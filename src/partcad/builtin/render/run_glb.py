@@ -99,11 +99,13 @@ def _quat_xyzw(quat):
     return [x / norm, y / norm, z / norm, w / norm]
 
 
-def write(path, run, frames, added_groups=()) -> dict:
+def write(path, run, frames, added_groups=(), placed=None) -> dict:
     """Write 'run' ('run_poses.PosedRun') animated through 'frames' (each a feed's frame) to 'path': what it holds.
 
     'added_groups' are what the engine added that is drawn (a ground plane's
     square, as 'PosedRun.build' makes it), written where they are and never moved.
+    'placed' is a state's bodies, for a still scene: each node where it says the
+    body is, and one it does not name where the scene has it.
     """
     import run_poses
 
@@ -152,8 +154,9 @@ def write(path, run, frames, added_groups=()) -> dict:
         meshes.append({"name": owner or "world", "primitives": primitives})
         node = {"name": owner or "world", "mesh": len(meshes) - 1}
         if rest is not None:
-            node["translation"] = [float(c) for c in shift]
-            node["rotation"] = _quat_xyzw(rest[0])
+            pose = (placed or {}).get(owner) or {}
+            node["translation"] = [float(c) for c in pose.get("pos", shift)]
+            node["rotation"] = _quat_xyzw(pose.get("quat", rest[0]))
         nodes.append(node)
         root["children"].append(len(nodes) - 1)
         if owner is not None:

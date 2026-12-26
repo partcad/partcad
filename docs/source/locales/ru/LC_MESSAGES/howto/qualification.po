@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PartCAD \n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-06 20:55+0000\n"
+"POT-Creation-Date: 2026-12-25 16:45+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: ru\n"
@@ -53,15 +53,16 @@ msgstr ""
 "сценариями анализа и тестами, которые поставляют плагины."
 
 #: ../../source/howto/qualification.rst:18
-#: ../../source/howto/qualification.rst:63
+#: ../../source/howto/qualification.rst:61
 msgid "In the IDE"
 msgstr "В IDE"
 
 #: ../../source/howto/qualification.rst:19
+#, fuzzy
 msgid ""
 "**Test** on an object in the Explorer runs them all. **Qualification** "
-"shows them a tab per subtype: **Basic**, **Topology**, **Simulation** and"
-" **Other**, each test with how it came out and why. A topology finding's "
+"shows them a tab per subtype: **Basic**, **Topology**, **Multibody** and "
+"**Other**, each test with how it came out and why. A topology finding's "
 "**Show** draws it on the model."
 msgstr ""
 "**Test** на объекте в Explorer запускает их все. **Qualification** "
@@ -70,7 +71,7 @@ msgstr ""
 "почему. **Show** у результата топологии рисует его на модели."
 
 #: ../../source/howto/qualification.rst:23
-#: ../../source/howto/qualification.rst:69
+#: ../../source/howto/qualification.rst:67
 msgid "On the command line"
 msgstr "В командной строке"
 
@@ -83,7 +84,7 @@ msgstr ""
 ":doc:`/digital_thread/lifecycle/qualification_tests`."
 
 #: ../../source/howto/qualification.rst:35
-#: ../../source/howto/qualification.rst:79
+#: ../../source/howto/qualification.rst:77
 msgid "With an agent"
 msgstr "С агентом"
 
@@ -115,21 +116,17 @@ msgstr ""
 "чём сообщила симуляция, того, что должно быть истинно в конце (см. "
 ":doc:`/digital_thread/lifecycle/simulation`)."
 
-#: ../../source/howto/qualification.rst:64
+#: ../../source/howto/qualification.rst:62
 msgid ""
-"**Qualification** > **Simulation** lists the simulations the object "
-"declares; selecting one runs it and shows whether its ``validation:`` "
-"held, with the video of the run, the pictures before and after, and under"
-" **Criteria**, **Before** and **After** what the validation was evaluated"
-" over. **Simulated by** runs it with another engine."
+"**Analysis** > **Multibody** lists the scenarios the object declares; "
+"selecting one runs it and plays the run, with the state before and after "
+"it under **Before** and **After**. **Simulated by** runs it with another "
+"engine. **Qualification** > **Multibody** judges the same run: each "
+"criterion with a tick or a cross, and what it read coloured green or red,"
+" in the state on **2D** and on the bodies on **3D**."
 msgstr ""
-"**Qualification** > **Simulation** перечисляет симуляции, которые "
-"объявляет объект; выбор одной запускает её и показывает, выполнилась ли "
-"её ``validation:``, с видео запуска, снимками до и после, а под "
-"**Criteria**, **Before** и **After** -- то, над чем вычислялась проверка."
-" **Simulated by** запускает её другим движком."
 
-#: ../../source/howto/qualification.rst:77
+#: ../../source/howto/qualification.rst:75
 msgid ""
 "Read ``--json`` before writing a validation: it is what ``before`` and "
 "``after`` hold."
@@ -137,12 +134,34 @@ msgstr ""
 "Прочитайте ``--json``, прежде чем писать проверку: это то, что содержат "
 "``before`` и ``after``."
 
-#: ../../source/howto/qualification.rst:80
+#: ../../source/howto/qualification.rst:78
+#, fuzzy
 msgid ""
-"``/pc:qual-sim-add`` writes the simulation for a behaviour described in "
-"words, looks at what the engine reports to write the validation against "
-"it, and runs it until it says what the behaviour means."
+"``/pc:cae-multibody-add`` writes the simulation for a behaviour described"
+" in words, looks at what the engine reports to write the validation "
+"against it, and runs it until it says what the behaviour means."
 msgstr ""
 "``/pc:qual-sim-add`` пишет симуляцию для поведения, описанного словами, "
 "смотрит, о чём сообщает движок, чтобы написать по этому проверку, и "
 "запускает её, пока она не скажет то, что означает это поведение."
+
+#~ msgid ""
+#~ "**Qualification** > **Simulation** lists the"
+#~ " simulations the object declares; selecting"
+#~ " one runs it and shows whether "
+#~ "its ``validation:`` held, with the video"
+#~ " of the run, the pictures before "
+#~ "and after, and under **Criteria**, "
+#~ "**Before** and **After** what the "
+#~ "validation was evaluated over. **Simulated "
+#~ "by** runs it with another engine."
+#~ msgstr ""
+#~ "**Qualification** > **Simulation** перечисляет "
+#~ "симуляции, которые объявляет объект; выбор "
+#~ "одной запускает её и показывает, "
+#~ "выполнилась ли её ``validation:``, с "
+#~ "видео запуска, снимками до и после, "
+#~ "а под **Criteria**, **Before** и "
+#~ "**After** -- то, над чем вычислялась "
+#~ "проверка. **Simulated by** запускает её "
+#~ "другим движком."

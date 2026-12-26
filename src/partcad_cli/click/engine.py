@@ -19,6 +19,7 @@ import rich_click as click
 
 from partcad_utils import impl_params
 
+from .analysis import subject_options, subject_param
 from .parameters import param_option, param_params
 from .service import run
 
@@ -83,7 +84,7 @@ def _apply(options, command):
 
 def cae_options(command):
     """The options of 'pc cae info' and 'pc cae params', '-p' for OBJECT's own parameters among them."""
-    return _apply(_CAE_OPTIONS, param_option(command))
+    return _apply(_CAE_OPTIONS, subject_options(param_option(command)))
 
 
 def sim_options(command):
@@ -101,12 +102,13 @@ def answer(cli_ctx, method: str, request: dict, as_json: bool):
     return result
 
 
-def cae_request(package, implementation, filter_name, analysis, object, params=()) -> dict:
+def cae_request(package, implementation, filter_name, analysis, object, params=(), assembly=False, scene=False) -> dict:
     return {
         "analysis": analysis,
         "package": package,
         "object": object,
         "scenario": filter_name,
+        **subject_param((analysis,), assembly, scene),
         "implementation": implementation,
         **param_params(params),
     }

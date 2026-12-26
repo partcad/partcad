@@ -1,0 +1,603 @@
+# SOME DESCRIPTIVE TITLE.
+# Copyright (C) 2024, PartCAD
+# This file is distributed under the same license as the PartCAD package.
+# FIRST AUTHOR <EMAIL@ADDRESS>, 2026.
+#
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: PartCAD \n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-25 22:55+0000\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language: ru\n"
+"Language-Team: ru <LL@li.org>\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && "
+"n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.18.0\n"
+
+#: ../../source/tutorials/delivery_van.rst:3
+msgid "A delivery van's drag"
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:5
+msgid ""
+"What does the air hold a delivery van back with on the motorway, and is "
+"it worth bringing its roof down at the rear? This tutorial gets two "
+"numbers for that question and then does the harder half of the work, "
+"which is to find out whether the two are different. They are not, as far "
+"as this mesh can tell, and the tutorial ends that step with a finding and"
+" not with a better van. It then asks what a crosswind does, where the "
+"numbers are large enough to be believed."
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:10
+msgid ""
+"It goes on from :doc:`garden_chair`, which explains a flow around an "
+"object, its world and a sweep of the wind. The package is "
+"``examples/drag_van`` in PartCAD's repository; this page shows what is "
+"new in it."
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:15
+msgid "Steps"
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:19
+msgid "Before you start"
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:21
+msgid ""
+"You need what :doc:`garden_chair` needs, **OpenFOAM included**, and time:"
+" a solve on this page took this machine an hour or more. Step 2 takes "
+"seconds and needs none of it."
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:26
+msgid ""
+"The OpenFOAM package in the public index does not solve a flow around "
+"something yet. The part that does is on the branch ``claude/analysis-"
+"framework`` of ``partcad/partcad-cae-openfoam``. Until it is released, "
+"take it as a dependency of your own, and name it where this page names "
+"``//pub/feature/cae/openfoam:cfd``:"
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:40
+msgid "1. The van"
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:42
+msgid ""
+"The body is one extruded outline with the corners at the front rounded, "
+"5.3 m long, on four wheels that stand on ``z = 0``. How far the roof has "
+"come down at its rear edge is a parameter of the assembly, ``roof_drop``:"
+" 200 mm as the van is drawn, and 0 for a roof that is level to its end."
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:49
+msgid "The van on its CFD tab, a row for each side the air comes from"
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:53
+msgid ""
+"A solid of this shape weighs nothing like a van, so the body states what "
+"it weighs and where its centre of mass is instead of a material, and the "
+"wheels likewise:"
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:62
+msgid ""
+"Its nose is at ``x = 0`` and faces -X. A stream with no ``yaw`` goes "
+"along +X, so it meets the van head on."
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:66
+msgid "2. A look in seconds"
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:68
+msgid ""
+"Ask the screening first, from ahead and from up to 30 degrees off the "
+"nose:"
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:81
+msgid ""
+"From ahead it says 2112 N with the roof brought down, and 2114 N with the"
+" roof level. That is no result, and could not have been one. ``bluff`` "
+"pushes each face the air meets with a coefficient of flat plates, and it "
+"does not work out what the air does once it is past. The two vans have "
+"the same front. All of what the lowered roof is for happens behind it."
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:85
+msgid ""
+"So this question needs the flow solved, whatever it costs. The one after "
+"it, about the crosswind, may not."
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:89
+msgid "3. At speed, on a moving road"
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:97
+msgid "Two things are new."
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:99
+msgid ""
+"``ground: moving``. In still air it is the van that moves, and the road "
+"goes by under it at the speed the air does. A road that stood still would"
+" have a layer of slow air on it, and the van would stand in that. The "
+"screening does not know the difference, and PartCAD does not let it "
+"guess: asked this scenario, it is refused."
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:108
+msgid ""
+"``reference:`` is what the coefficients and moments are made with. Here "
+"it moves the point the moments are taken about to the road under the "
+"front axle, which step 5 makes use of."
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:119
+#: ../../source/tutorials/delivery_van.rst:209
+msgid "``roof_drop``"
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:120
+#: ../../source/tutorials/delivery_van.rst:210
+msgid "200 mm"
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:121
+#: ../../source/tutorials/delivery_van.rst:211
+msgid "0"
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:122
+#: ../../source/tutorials/delivery_van.rst:167
+msgid "``drag``, N"
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:123
+#: ../../source/tutorials/delivery_van.rst:168
+msgid "1273"
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:124
+msgid "1333"
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:125
+msgid "``cd``"
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:126
+msgid "0.54"
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:127
+msgid "0.57"
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:128
+msgid "``drag_area``, m²"
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:129
+msgid "2.23"
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:130
+msgid "2.33"
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:132
+#, python-format
+msgid ""
+"The air holds the van back with 1273 N, three fifths of what the "
+"screening had, and at 30.6 m/s that is 39 kW. (The finer mesh of the next"
+" step has the drag 8 % lower, and so the power too: about 36 kW.) "
+"``drag_area`` is the number to keep: times half the air's density and the"
+" square of a speed it is the drag at that speed, so at 90 km/h it is 850 "
+"N."
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:138
+msgid "4. Is that a difference, or the mesh?"
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:140
+msgid ""
+"Lowering the roof saves 60 N, a twentieth. Before anybody builds that "
+"roof, read what the two runs say of themselves:"
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:151
+msgid ""
+"Each solve is done twice, the second time over cells twice as large, and "
+"that is what these compare. Halving the cells moved the one drag by 27 % "
+"and the other by 14 %. The two vans are 5 % apart. A difference six times"
+" smaller than the error of what it is the difference of is not a result, "
+"and it does not become one because it has the sign you hoped for. That is"
+" why these are findings, and why both scenarios **fail** although neither"
+" has a ``validation:``."
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:156
+msgid ""
+"What would settle it is a finer mesh, and then a finer one still, until "
+"halving the cells moves the drag by clearly less than the two roofs do. "
+"We tried one step of it, for the lowered roof: ``-I mesh_size=0.009``. "
+"The cells at the van are 33 mm then rather than 66, since they come in "
+"halves, and there are 3.2 million of them rather than 466 thousand:"
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:164
+msgid "``roof_drop=200``"
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:165
+msgid "``mesh_size: 0.0125``"
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:166
+msgid "``mesh_size=0.009``"
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:169
+msgid "1171"
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:170
+msgid "A mesh twice as coarse gives"
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:171
+#, python-format
+msgid "27 % from it"
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:172
+#, python-format
+msgid "8.8 % from it"
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:173
+msgid "It took"
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:174
+msgid "an hour"
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:175
+msgid "nearly seven"
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:177
+#, python-format
+msgid ""
+"The force has settled, and 8.8 % is under the 10 % allowed, so this run "
+"has nothing to find fault with, and what the van's drag is can be read "
+"off it, to a tenth or so. **It still cannot say whether the lower roof "
+"helps.** Halving the cells took 102 N off the drag, and the roof is about"
+" 60. So we stopped there: the level roof would have been another seven "
+"hours, for a difference that is smaller than what the mesh is still "
+"worth. On a machine with more cores and days to spare, halving the cells "
+"once more, for both roofs, is the next thing to do. Asking for a wider "
+"allowance on the first mesh instead (``-I mesh_sensitivity=0.3``) would "
+"turn the scenario green and tell you nothing. No finding means that the "
+"answer is as good as you asked for, and not that it is good enough for "
+"the next question."
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:187
+msgid ""
+"Those 1171 N did not come out of one ``pc cae cfd``. The solve was 887 "
+"iterations into its 1000 when the ``timeout:`` it had then ran out, and "
+"was :ref:`stopped with it <timeout-lost>`. It was finished by hand, "
+"outside PartCAD, from the files it had written at iteration 875. Yours "
+"starts at the beginning. The package now allows it 20 hours; if your "
+"machine may need more, put ``PC_DAEMON_IDLE_TIMEOUT=0`` before the "
+"command, and it is waited for as long as it takes."
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:194
+msgid "5. What the air takes off an axle"
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:196
+msgid ""
+"``lift`` says the air lifts the van with the lowered roof by 90 N, and "
+"presses the one with the level roof down with 135 N. Either is nothing: "
+"the van weighs 19 kN. Where it lifts is another matter, and the moment "
+"knows. It is taken about the road under the front axle, so whatever turns"
+" the van about that point is held by the rear axle, 3.3 m behind it:"
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:201
+msgid ""
+"L_\\text{rear} = -\\frac{M_y}{3.3\\ \\text{m}}, \\qquad L_\\text{front} ="
+" L - L_\\text{rear}"
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:212
+msgid "``moment``, about Y, N·m"
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:213
+msgid "-1073"
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:214
+msgid "-551"
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:215
+msgid "lifted at the rear axle, N"
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:216
+msgid "325"
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:217
+msgid "167"
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:218
+msgid "lifted at the front axle, N"
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:219
+msgid "-235"
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:220
+msgid "-302"
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:222
+msgid ""
+"The lowered roof takes about 160 N more off the rear axle. The air speeds"
+" up over the slope and pulls on it, which is how the back of a wing "
+"works. Out of the 8 kN that stand on that axle it hardly matters here. "
+"And the same caution holds: what the coarser mesh was compared by is the "
+"drag, and nobody has said how far off the moment is."
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:228
+msgid "6. A crosswind"
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:230
+msgid ""
+"A van that does 110 km/h in a crosswind meets air that comes from the "
+"side by the angle between the two: 20 degrees is a crosswind of 40 km/h, "
+"near enough. The scenario holds the air at 110 km/h and turns it:"
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:239
+msgid ""
+"An agent writes a scenario like this one with ``/pc:cae-add van can a "
+"crosswind turn it over at 110 km/h``: it asks for the road, the speed and"
+" the angles, and for what counts as a no."
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:242
+msgid ""
+"The margins come from the wheels, as they did from a chair's feet: what "
+"stands on ``z = 0`` is what the van can tip over and what it slides on. A"
+" road of concrete is named under it, with a friction somebody looked up, "
+"and so is the rubber. The scene cannot say that a wheel *rolls*: "
+"``sliding_margin`` is of a van with its brakes on."
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:254
+msgid "The air comes from"
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:255
+msgid "10°"
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:256
+msgid "20°"
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:257
+msgid "30°"
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:258
+msgid "``side``, N: screening"
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:259
+msgid "758"
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:260
+msgid "1413"
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:261
+msgid "1894"
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:262
+msgid "``side``, N: OpenFOAM"
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:263
+msgid "1658"
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:264
+msgid "2800"
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:265
+msgid "3494"
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:266
+msgid "``lift``, N: OpenFOAM"
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:267
+msgid "178"
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:268
+msgid "458"
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:269
+msgid "1039"
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:270
+msgid "``tipping_margin``: screening"
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:271
+msgid "13.7"
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:272
+msgid "7.0"
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:273
+msgid "4.8"
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:274
+msgid "``tipping_margin``: OpenFOAM"
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:275
+msgid "8.0"
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:276
+#: ../../source/tutorials/delivery_van.rst:281
+msgid "4.3"
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:277
+msgid "2.9"
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:278
+msgid "``sliding_margin``: screening"
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:279
+msgid "6.7"
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:280
+msgid "5.3"
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:282
+msgid "``sliding_margin``: OpenFOAM"
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:283
+msgid "6.6"
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:284
+msgid "4.1"
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:285
+msgid "3.1"
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:287
+msgid ""
+"The air pushes the van sideways with twice what the screening had, and at"
+" 30 degrees lifts a twentieth of its weight besides. The smallest margin "
+"is 2.9, where the screening had 4.8. Both are over the 2 that was asked "
+"for: 110 km/h of air from 30 degrees neither tips this van over nor "
+"pushes it off its lane, and ``tipping_speed`` says that the first would "
+"take 187 km/h."
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:291
+#, python-format
+msgid ""
+"At 10 degrees the run has the same finding as before: a mesh twice as "
+"coarse moves the force by 12 %. So this scenario fails too, and this time"
+" it is easier to live with. The margin there is 8 where 2 was asked for, "
+"and 12 % of a force does not make the one into the other. In step 4 the "
+"question was about a twentieth of the drag, and 14 % was far too much. "
+"How good an answer has to be depends on what is asked of it, and that is "
+"the one thing no solver knows. Whether to refine the mesh or to allow "
+"what it has (``-I mesh_sensitivity=0.15``) is yours to decide, and if you"
+" allow it, to write down why."
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:299
+msgid "Where to go next"
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:301
+msgid ""
+":ref:`cfd-around` -- everything a flow around an object may state, and "
+"everything it measures."
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:302
+msgid ""
+":doc:`carport` -- where the quick answer leaves out the one thing that "
+"matters."
+msgstr ""
+
+#: ../../source/tutorials/delivery_van.rst:303
+msgid ""
+"``examples/feature_cae_flow`` in PartCAD's repository -- the same solver "
+"on the Ahmed body, a car reduced to what its drag comes from, whose drag "
+"has been measured, and what each mesh said of it."
+msgstr ""
+
+#~ msgid ""
+#~ "What would settle it is a finer"
+#~ " mesh: ``-I mesh_size=0.009``, and then "
+#~ "finer still, until halving the cells "
+#~ "moves the drag by clearly less "
+#~ "than the two roofs do. The number"
+#~ " of cells grows with the cube "
+#~ "of that: these have 466,000, and "
+#~ "0.009 comes to over a million. It"
+#~ " was not run for this page. On"
+#~ " a machine with more cores and "
+#~ "a day to spare, that is the "
+#~ "next thing to do. Asking for a "
+#~ "wider allowance instead (``-I "
+#~ "mesh_sensitivity=0.3``) would turn the "
+#~ "scenario green and tell you nothing."
+#~ msgstr ""
+
+#~ msgid ""
+#~ "The air holds the van back with"
+#~ " 1273 N, three fifths of what "
+#~ "the screening had, and at 30.6 m/s"
+#~ " that is 39 kW. ``drag_area`` is "
+#~ "the number to keep: times half the"
+#~ " air's density and the square of "
+#~ "a speed it is the drag at "
+#~ "that speed, so at 90 km/h it "
+#~ "is 850 N."
+#~ msgstr ""

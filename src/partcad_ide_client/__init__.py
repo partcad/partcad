@@ -26,8 +26,8 @@ from .client import (
 from .protocol import (
     PARTCAD_IDE_HOST,
     PARTCAD_IDE_PORT,
-    TAB_ALIASES,
     VERSION,
+    VIEWER_STUDIES,
     VIEWER_TABS,
     FrameTooLarge,
     ProtocolError,
@@ -35,7 +35,6 @@ from .protocol import (
     encode_gltf,
     is_node,
     make_node,
-    show_tab_ids,
     viewer_tab_ids,
 )
 
@@ -51,8 +50,8 @@ __all__ = [
     "REPLY_TIMEOUT",
     "STATE_TIMEOUT",
     "StateNotSupported",
-    "TAB_ALIASES",
     "VERSION",
+    "VIEWER_STUDIES",
     "VIEWER_TABS",
     "ViewerNotAvailable",
     "clear",
@@ -63,7 +62,6 @@ __all__ = [
     "is_node",
     "make_node",
     "show",
-    "show_tab_ids",
     "state",
     "viewer_tab_ids",
 ]

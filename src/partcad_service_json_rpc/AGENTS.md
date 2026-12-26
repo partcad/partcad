@@ -196,7 +196,8 @@ processes, already follows every request.
   receives what the logger lets through, so DEBUG lines while a verbose client is connected. Each client still
   filters what it is sent by its own level. The Windows pipe server reads `level` alone.
 - `daemon.py` — workspace root discovery, hashing, socket path, liveness (`rpc.discover` probe), stale recovery,
-  double-fork/detach, `daemon.stop`. `win_pipe.py` — the Windows named-pipe counterpart.
+  double-fork/detach, `daemon.stop`. `leftovers.py` — what a daemon that stops takes with it: every process it
+  started that is still running, a solve that would go on for an hour with nobody to answer among them. `win_pipe.py` — the Windows named-pipe counterpart.
 
   CI **does** run Windows (`windows-latest` and `windows-2022` in `test.yml`), which is worth knowing because
   it is not what kept these bugs alive. `test_daemon.py` and `test_client.py` guard themselves on
@@ -505,10 +506,13 @@ Method names mirror `partcad-cli` subcommands: `inspect.part|sketch|interface|as
   and `finishes` the explorer lists ride on the `items` notification, read off the declarations as `pc list colors`
   reads them, and the `cmf` of each `bom` line and `manufacturing.tree` node is the item's own, building nothing.
 * `requirements.check`, behind the Digital Thread's Requirements tab: an object's `requirements:` as data -- the features,
-  each with the `qual: sim:` entries that name it (`feature:`), and a line per required port, interface and
+  each with the `multibody:` scenarios, the analysis scenarios and the plugins' `tests` that name it (`feature:`), the
+  `conditions` and `expect` it states and, verified, whether a scenario ensures it (`ensured`), and a line per required port, interface and
   physical property. Without `verify` nothing is built and every verdict is `null`, which is what lets the
   extension ask on every show whether there is a tab to offer at all; with it each line carries the verdict
-  `pc qual test`'s `requirements` check reaches, by the same code (`partcad/requirements.py`). An assembly is staged
+  `pc qual test`'s `requirements` check reaches, by the same code (`partcad/requirements.py`) -- which runs the scenarios a feature with conditions needs, unless
+  `run` is false or a list of the features they may be run for; `only` answers for some features alone. The receipt is
+  written when nothing was left out (`Report.complete`). An assembly is staged
   only when a physical property is to be checked, because that is what builds it -- what it weighs is worked out
   from the tree it is built as (`partcad/physics.py`), while its ports are read off a tree that needs no build.
   Each line carries the `address` of the requirement it is of, and the answer carries the section itself --
@@ -589,7 +593,10 @@ Its answer is shaped like `qual.simulate`'s: an entry per scenario under `analys
 that is null or the sentence saying why that scenario produced nothing -- one scenario's failure is that
 entry's, not a JSON-RPC error, and does not stop the next -- and every finding under `findings`, tagged with
 its scenario. What leaves nothing to run at all (no such part, no such section, no such scenario) is still a
-`USAGE_ERROR`. `cae.list` is `qual.simulations`'s twin: what each analysis declares, read and not run, which is
+`USAGE_ERROR`. Which object each is about is `_cae_subject`'s to find: a part, or an assembly for an analysis asked of
+one (`partcad_utils.cae_kinds`), as `kind` says or, where a request says none -- every client released before an
+assembly was asked anything -- as the name says. `cae.list` answers which analyses such an object is asked at all
+(`asked`). `cae.list` is `qual.simulations`'s twin: what each analysis declares, read and not run, which is
 what enables and fills each analysis tab. `warpage` is the analysis with no scenarios: `cae.list` answers with
 `locked`, why it does not apply to the part, or with what the part is printed at (`process`), and `cae.analyze` takes
 `stored`, which reads the last answer to the same question and never solves -- `not_run` when there is none -- since a

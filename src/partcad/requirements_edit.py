@@ -9,7 +9,7 @@
 one is changed without changing anything else it means. Each requirement is
 addressed the way 'pc qual test' reports it, by kind and name:
 
-    feature     'features: <name>: <sentence>'
+    feature     'features: <name>: <sentence>', or 'desc', 'conditions' and 'expect' of it
     param       'parameters: <name>: <desc, type, min, max, default, enum, value>'
     port        'ports: <name>: <location, sketch>'
     interface   'interfaces: <interface>: ...', or one instance of it
@@ -198,9 +198,21 @@ def _text(value):
         read = config_yaml.load(value)
     except Exception:  # pylint: disable=broad-except
         read = None
-    if isinstance(read, str) and read == value:
+    # ':bracket' reads as itself on a line of its own and not at all inside
+    # '{...}', where YAML 1.1 has the colon for a separator - and a section may
+    # be written either way.
+    if isinstance(read, str) and read == value and not value.startswith(":"):
         return value
     return SingleQuotedScalarString(value)
+
+
+def quoted(value):
+    """'value' with every string in it, keys among them, as '_text' writes one."""
+    if isinstance(value, dict):
+        return {_text(key): quoted(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [quoted(item) for item in value]
+    return _text(value)
 
 
 def _written(value):
@@ -219,7 +231,7 @@ def _written(value):
     return _text(value)
 
 
-def _schema_errors(section) -> list:
+def _schema_errors(section, package: bool = False) -> list:
     """What the schema says of 'section' as a 'requirements:' section: [message], each with where."""
     import jsonschema.validators
 
@@ -229,12 +241,13 @@ def _schema_errors(section) -> list:
     definitions = schema["definitions"]
     validator_class = jsonschema.validators.validator_for(schema)
     data = _plain(section)
-    target = {"$ref": "#/definitions/requirements"}
+    definition = "package-requirements" if package else "requirements"
+    target = {"$ref": "#/definitions/%s" % definition}
     if isinstance(data, dict):
         # Against the mapping's own branch of the section's 'oneOf', which
         # reports each entry that is wrong; the 'oneOf' itself would report one
         # of them, and an edit would be compared against whichever that was.
-        for branch in definitions["requirements"].get("oneOf", []):
+        for branch in definitions[definition].get("oneOf", []):
             if branch.get("type") == "object":
                 target = branch
     validator = validator_class({**target, "definitions": definitions})
@@ -246,18 +259,19 @@ def _schema_errors(section) -> list:
     return messages
 
 
-def _problems(section) -> list:
-    declaration = req.parse(_plain(section))
+def _problems(section, package: bool = False) -> list:
+    declaration = (req.parse_package if package else req.parse)(_plain(section))
     if declaration is None:
         return []
     return ["%s: %s" % (problem.name, problem.detail) for problem in declaration.problems]
 
 
-def _check(before, after) -> None:
+def _check(before, after, package: bool = False) -> None:
     """Refuse an edit that leaves the section reading worse than it did: a problem, or a schema error, it lacked."""
-    new = [problem for problem in _problems(after) if problem not in _problems(before)]
+    new = [problem for problem in _problems(after, package) if problem not in _problems(before, package)]
     if after is not None:
-        new += [error for error in _schema_errors(after) if before is None or error not in _schema_errors(before)]
+        known = [] if before is None else _schema_errors(before, package)
+        new += [error for error in _schema_errors(after, package) if error not in known]
     if new:
         raise EditError("Nothing was written, because the requirements would not read: %s" % "; ".join(new))
 
@@ -301,15 +315,23 @@ def _exists(what: str) -> EditError:
 # --- adding --------------------------------------------------------------------
 
 
-def add(declaration: dict, kind: str, name: str, value=None, instances=None, replace: bool = False) -> str:
+def add(
+    declaration: dict, kind: str, name: str, value=None, instances=None, replace: bool = False, package: bool = False
+) -> str:
     """Write one requirement into 'declaration' (the object's own), and say what was written.
 
     'value' is what the requirement's place in the section holds, as YAML holds
-    it: a feature's sentence, a parameter's declaration as far as it is required
+    it: a feature's sentence (or a mapping of its 'desc', 'conditions' and
+    'expect'), a parameter's declaration as far as it is required
     (or None), a port's location (or None), an interface's
     requirement -- or, with 'instances', where each of those instances has to be
     -- a physical property's value (three of them for a vector), the percentages
     of a match by amount, a yes-or-no requirement's boolean.
+
+    A feature that replaces one keeps what is not said of it: a sentence alone
+    changes the sentence, and a mapping what it has a key for, which takes it out
+    where its value is empty. 'package' is whether the requirements are a
+    package's own, which some of what an object's may say is refused in.
     """
     if kind not in KINDS:
         raise EditError("'%s' is not a kind of requirement: it is one of %s" % (kind, ", ".join(KINDS)))
@@ -320,7 +342,7 @@ def add(declaration: dict, kind: str, name: str, value=None, instances=None, rep
     def edit(target: dict) -> str:
         section, before = _section_of(target)
         said = globals()["_add_" + kind](section, target, name, copy.deepcopy(value), instances, replace)
-        _check(before, section)
+        _check(before, section, package)
         _store(target, section)
         return said
 
@@ -356,7 +378,16 @@ def _is_heading(section, name: str) -> bool:
 
 
 def _add_feature(section, like, name, value, _instances, replace) -> str:
-    if not isinstance(value, str) or not value.strip():
+    features = _plain(section.get(req.FEATURES)) if isinstance(section, dict) else None
+    replaced = features.get(name) if isinstance(features, dict) else None
+    if replace and isinstance(replaced, dict):
+        value = {**replaced, **(value if isinstance(value, dict) else {req.DESC: value})}
+    if isinstance(value, dict):
+        # When it has to hold, and what to expect then, beside the sentence.
+        value = {key: item for key, item in value.items() if item not in (None, "", {}, [])}
+        if set(value) <= {req.DESC}:
+            value = value.get(req.DESC)
+    if not isinstance(value, dict) and (not isinstance(value, str) or not value.strip()):
         raise EditError("The feature '%s' needs a sentence saying what it is" % name)
     features = _sub(section, req.FEATURES, like)
     # A heading of the free-form shape is a feature by that name too.
@@ -365,7 +396,7 @@ def _add_feature(section, like, name, value, _instances, replace) -> str:
         raise _exists("The feature '%s'" % name)
     if heading:
         del section[name]
-    features[_text(name)] = _text(value.strip())
+    features[_text(name)] = _written(value) if isinstance(value, dict) else _text(value.strip())
     return "the feature '%s'" % name
 
 
@@ -613,14 +644,33 @@ def _scenarios(declaration: dict, analysis: str) -> list:
     return [(name, entry) for name, entry in entries if isinstance(entry, dict)]
 
 
+def _plugin_checks(declaration: dict) -> list:
+    """[(subtype, name, entry)] of the checks plugins supply that the object declares under 'qual:'."""
+    qual = declaration.get(qual_config.SECTION)
+    found = []
+    if not isinstance(qual, dict):
+        return found
+    for subtype in qual_config.PLUGIN_SUBTYPES:
+        entries = qual.get(subtype)
+        found.extend(
+            (subtype, name, entry)
+            for name, entry in (entries.items() if isinstance(entries, dict) else ())
+            if isinstance(entry, dict) and qual_config.PATH in entry
+        )
+    return found
+
+
 def references(declaration: dict, feature: str) -> list:
-    """What in 'declaration' names the feature: [(section, entry)] -- a 'qual: sim:' entry or an analysis scenario."""
+    """What in 'declaration' names the feature: [(section, entry)] -- a scenario of any kind, or a plugin's check."""
     found = []
     qual = declaration.get(qual_config.SECTION)
     sims = qual.get(qual_config.SIM) if isinstance(qual, dict) else None
     for name, entry in (sims or {}).items() if isinstance(sims, dict) else []:
         if isinstance(entry, dict) and feature in declared_features(entry.get(SIM_FEATURE)):
             found.append(("%s: %s" % (qual_config.SECTION, qual_config.SIM), name))
+    for subtype, name, entry in _plugin_checks(declaration):
+        if feature in declared_features(entry.get(cae.FEATURE)):
+            found.append(("%s: %s" % (qual_config.SECTION, subtype), name))
     for analysis in cae.ANALYSES:
         for name, entry in _scenarios(declaration, analysis):
             if feature in declared_features(entry.get(cae.FEATURE)):
@@ -635,6 +685,7 @@ def _unname(declaration: dict, feature: str) -> None:
     sims = qual.get(qual_config.SIM) if isinstance(qual, dict) else None
     if isinstance(sims, dict):
         holders.extend((entry, SIM_FEATURE) for entry in sims.values() if isinstance(entry, dict))
+    holders.extend((entry, cae.FEATURE) for _subtype, _name, entry in _plugin_checks(declaration))
     for analysis in cae.ANALYSES:
         holders.extend((entry, cae.FEATURE) for _name, entry in _scenarios(declaration, analysis))
     for entry, key in holders:

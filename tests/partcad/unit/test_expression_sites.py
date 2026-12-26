@@ -15,6 +15,7 @@ package is what PartCAD reports loading it.
 """
 
 import inspect
+import json
 import re
 
 import pytest
@@ -22,13 +23,16 @@ import yaml
 
 import partcad as pc
 import partcad.logging as pc_logging
+import partcad_utils.expr
 from partcad import (
     basic_shapes,
+    cae,
     cmf,
     interface_config,
     part_config_manufacturing,
     part_factory_wall,
     shape_config,
+    validation,
     visual,
 )
 from partcad.assembly_ports import MAP
@@ -65,6 +69,88 @@ def test_the_fields_a_walls_scene_resolves_are_the_ones_lint_works_out():
 
     source = inspect.getsource(scene_factory_walls)
     assert set(re.findall(r'expr\.resolve\(config\.get\("(\w+)"\)', source)) == set(expression_sites.WALLS_SCENE_FIELDS)
+
+
+def test_a_criterion_is_worked_out_over_the_parameters_of_its_object():
+    document = yaml.safe_load("""
+        parts:
+          beam:
+            type: basic
+            cuboid: 10
+            parameters: {thickness: 5.0}
+            fea:
+              loaded: {fix: [m3], validation: "peak_displacement <= %thickness / 10%"}
+              named: {fix: [m3], validation: {stiff: "peak_displacement < %thicknes%", strong: "peak_von_mises < 1"}}
+            qual:
+              sim:
+                stands: {path: ":x", validation: ["%yes%", "1 < 2"]}
+            simulate:
+              old: {simulation: ":x", validation: "1 < %thickness%"}
+        """)
+    found = {
+        ".".join(map(str, site.path[2:])): site
+        for site in expression_sites.sites(document)
+        if "cuboid" not in site.path
+    }
+    assert set(found) == {
+        "fea.loaded.validation",
+        "fea.named.validation.stiff",
+        "qual.sim.stands.validation.0",
+        "simulate.old.validation",
+    }
+    assert all(site.literal and site.values == {"thickness": 5.0} for site in found.values())
+    # Every kind of analysis a scenario can state one for.
+    assert {steps[0] for steps in expression_sites.VALIDATION_SECTIONS} >= set(cae.ANALYSES) - {cae.WARPAGE}
+    assert validation.PATTERN.pattern == partcad_utils.expr.PATTERN.pattern
+    # And one reading of a criterion: what is an expression of the parameters in it, and what a remainder.
+    for stated in ("a %% b + %x%", "%x% %% 2", "a %% b %% c", "%x %% 2% < 1", "'50%%' in log and %x%", "a < 1"):
+        found = [whole for whole, _expression in partcad_utils.expr.in_criterion(stated)]
+        assert found == list(validation._masked(stated)[1].values())
+
+
+def test_lint_says_nothing_of_a_remainder_and_reads_what_is_beside_it():
+    source = """\
+parts:
+  beam:
+    type: basic
+    parameters:
+      count: 4
+    fea:
+      loaded:
+        fix: [m3]
+        validation: %s
+    requirements:
+      features:
+        even:
+          conditions: {kind: fea}
+          expect: %s
+"""
+    for stated in ("result['a'] %% 2 %% 2 == 0", "result['a'] %% %count% == 0", "result['a'] == %count %% 2%"):
+        assert validate_source(source % (json.dumps(stated), json.dumps(stated)), get_schema(PARTCAD_SCHEMA)) == []
+    ((message, _path),) = [
+        (d.message, d.path)
+        for d in validate_source(source % ('"a %% %coun% == 0"', '"a > 1"'), get_schema(PARTCAD_SCHEMA))
+    ]
+    assert "'%coun%' cannot be worked out" in message
+
+
+def test_lint_says_which_parameter_a_criterion_names_where_it_names_it():
+    source = """\
+parts:
+  beam:
+    type: basic
+    cuboid: 10
+    parameters: {thickness: 5.0, strict: true}
+    fea:
+      loaded:
+        fix: [m3]
+        validation:
+          stiff: peak_displacement <= %thicknes / 10%
+          strict: "%strict%"
+"""
+    found = [d for d in validate_source(source, get_schema(PARTCAD_SCHEMA)) if d.code == CODE_EXPRESSIONS]
+    assert [(d.line, source.splitlines()[d.line][d.column : d.end_column]) for d in found] == [(9, "%thicknes / 10%")]
+    assert "name 'thicknes' is not defined" in found[0].message
 
 
 # What a package says wrong, once per kind of place an expression is worked out.

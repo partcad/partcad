@@ -16,7 +16,7 @@
 // tabs apply where the part declares something, that the first scenario - or
 // the one a show asked for - is selected, that each is run once for an object
 // however often it is looked at, per implementation, and that the toolbar is
-// the Simulation tab's: the solver a scenario runs with unasked is selected,
+// the Multibody tab's: the solver a scenario runs with unasked is selected,
 // and choosing another runs it with that one. Beside it "Remeshed with" is a box
 // and a field of the same kind: ticked with the scenario's own 'remesh:' when it
 // says one, unticked with the first registered remesh plugin waiting otherwise,
@@ -33,6 +33,7 @@ import {
     analysisGroupHint,
     analysisTabSpecs,
     hollowReason,
+    studyTabSpecs,
     implementationChoices,
     remeshChoices,
     uncutReason,
@@ -40,6 +41,7 @@ import {
 import { LogMessage, MessageSink, setMessageSink } from '../../webview/banners';
 import { Waiting } from '../../webview/dom';
 import {
+    ANALYSIS_LEAVES,
     ANALYSIS_TABS,
     AnalysisId,
     AnalysisTabId,
@@ -48,10 +50,14 @@ import {
     CaeListData,
     CaeRunData,
     REMESH_PLUGINS,
+    DISCIPLINE_TABS,
+    DisciplineTabId,
     SCENARIO_TABS,
+    SolvedTabId,
+    TabId,
     analysisName,
-    groupOf,
-    tabOf,
+    analysisTabOf,
+    pathTo,
 } from '../../webview/messages';
 import { Bounds, Section, sectionRequest } from '../../webview/section';
 import { CaeDrawAsk } from '../../webview/caeControls';
@@ -230,10 +236,9 @@ function ran(scenario: string, findings = 0, error: string | null = null, implem
 
 /**
  * An Analysis tab: what it draws in, and every run it asks for - as the
- * scenario and the implementation ('runs'), and with the analysis it is of
- * ('asked'), which matters only where the tab lists more than one.
+ * scenario and the implementation ('runs'), and with the analysis it is of ('asked').
  */
-function pane(tab: AnalysisTabId = 'fea'): {
+function pane(tab: SolvedTabId = 'analysis-fea-static'): {
     root: FakeElement;
     view: AnalysisView;
     result: FakeResult;
@@ -265,19 +270,9 @@ function rows(root: FakeElement): FakeElement[] {
     return root.find('cae-item');
 }
 
-/** What each row says: the scenario's name, which two groups may share. */
+/** What each row says: the scenario's name. */
 function names(root: FakeElement): string[] {
     return rows(root).map((row) => row.find('build-title')[0].textContent);
-}
-
-/** The headings of the FEA tab's groups. */
-function headings(root: FakeElement): FakeElement[] {
-    return root.find('cae-group');
-}
-
-/** The rows under each group, as their containers hold them. */
-function groupRows(root: FakeElement): FakeElement[] {
-    return root.find('cae-group-rows');
 }
 
 /** The symbol before a scenario's name in the list. */
@@ -326,10 +321,10 @@ function analyseButton(root: FakeElement): FakeElement {
     return root.find('cae-run')[0];
 }
 
-function panes(): Record<AnalysisTabId, HTMLElement> {
+function panes(): Record<DisciplineTabId | AnalysisTabId, HTMLElement> {
     return Object.fromEntries(
-        ANALYSIS_TABS.map((id) => [id, new FakeElement('div') as unknown as HTMLElement]),
-    ) as Record<AnalysisTabId, HTMLElement>;
+        [...DISCIPLINE_TABS, ...ANALYSIS_LEAVES].map((id) => [id, new FakeElement('div') as unknown as HTMLElement]),
+    ) as Record<DisciplineTabId | AnalysisTabId, HTMLElement>;
 }
 
 const PART = { package: '//examples/feature_cae', kind: 'part' };
@@ -360,14 +355,15 @@ suite('Digital Thread Analysis tabs', () => {
         assert.deepStrictEqual(
             specs.map((spec) => [spec.id, spec.label, spec.disabled]),
             [
-                ['fea', 'FEA', false],
-                ['cfd', 'CFD', true],
-                ['warpage', 'Warpage', true],
+                ['analysis-fea', 'FEA', false],
+                ['analysis-cfd', 'CFD', true],
+                ['analysis-multibody', 'Multibody', true],
+                ['analysis-warpage', 'Warpage', true],
             ],
         );
         // What a disabled one says when hovered: why it does not apply.
         assert.strictEqual(
-            specs.find((spec) => spec.id === 'cfd')?.hint,
+            specs.find((spec) => spec.id === 'analysis-cfd')?.hint,
             "This part declares no CFD scenarios: it has no 'cfd:' section",
         );
 
@@ -378,14 +374,14 @@ suite('Digital Thread Analysis tabs', () => {
             listed({ analyses: { fea: [], dynamic: [], thermal: [{ name: 'sunlit', features: [] }], cfd: [] } }),
             panes(),
         );
-        assert.strictEqual(thermal.find((spec) => spec.id === 'fea')?.disabled, false);
+        assert.strictEqual(thermal.find((spec) => spec.id === 'analysis-fea')?.disabled, false);
         const none = analysisTabSpecs(
             PART,
             listed({ analyses: { fea: [], dynamic: [], thermal: [], cfd: [] } }),
             panes(),
         );
         assert.strictEqual(
-            none.find((spec) => spec.id === 'fea')?.hint,
+            none.find((spec) => spec.id === 'analysis-fea')?.hint,
             "This part declares no FEA scenarios: it has no 'fea:', 'dynamic:' or 'thermal:' section",
         );
     });
@@ -394,6 +390,8 @@ suite('Digital Thread Analysis tabs', () => {
         const pending = analysisTabSpecs(PART, undefined, panes());
         assert.ok(pending.every((spec) => spec.disabled));
         assert.strictEqual(pending[0].hint, 'Asking PartCAD what this declares under fea:, dynamic:, thermal:…');
+        const studies = studyTabSpecs('analysis-cfd', PART, undefined, panes());
+        assert.ok(studies.every((spec) => spec.disabled && spec.hint?.endsWith('declares under cfd:…')));
         assert.strictEqual(analysisGroupHint(PART, undefined), 'Asking PartCAD what this part analyses…');
 
         const failed = analysisTabSpecs(PART, 'failed', panes());
@@ -412,14 +410,86 @@ suite('Digital Thread Analysis tabs', () => {
         );
         assert.deepStrictEqual(
             specs.filter((spec) => !spec.disabled).map((spec) => spec.id),
-            ['fea'],
+            ['analysis-fea'],
         );
+        // On the study whose section it is; a flow's is of both, since nothing says where the fluid is.
+        const unread = (errors: Record<string, string>, tab: DisciplineTabId) =>
+            studyTabSpecs(tab, PART, listed({ analyses: {}, errors }), panes())
+                .filter((spec) => !spec.disabled)
+                .map((spec) => spec.label);
+        assert.deepStrictEqual(unread({ thermal: 'why' }, 'analysis-fea'), ['Thermal']);
+        assert.deepStrictEqual(unread({ cfd: 'why' }, 'analysis-cfd'), ['Internal', 'External']);
     });
 
-    test('only a part of a known package is analysed', () => {
-        const assembly = analysisTabSpecs({ package: '//p', kind: 'assembly' }, listed(), panes());
+    test('a study is enabled only where the object declares a scenario it lists, a flow by where its fluid is', () => {
+        const strip = (tab: DisciplineTabId, message: object, data: CaeListData) =>
+            studyTabSpecs(tab, message, data, panes()).map((spec) => [spec.id, spec.label, spec.disabled]);
+        assert.deepStrictEqual(strip('analysis-fea', PART, listed()), [
+            ['analysis-fea-static', 'Static', false],
+            ['analysis-fea-dynamic', 'Dynamic', true],
+            ['analysis-fea-thermal', 'Thermal', false],
+        ]);
+        const hints = studyTabSpecs('analysis-fea', PART, listed(), panes()).map((spec) => spec.hint);
+        assert.strictEqual(hints[1], "This part declares no Dynamic FEA scenarios: it has no 'dynamic:'");
+
+        const flows = (...domains: (string | undefined)[]) =>
+            listed({ analyses: { cfd: domains.map((domain, i) => ({ name: `flow${i}`, features: [], domain })) } });
+        const enabled = (data: CaeListData) =>
+            strip('analysis-cfd', PART, data)
+                .filter(([, , disabled]) => !disabled)
+                .map(([, label]) => label);
+        assert.deepStrictEqual(enabled(flows('around')), ['External']);
+        assert.deepStrictEqual(enabled(flows('self')), ['Internal']);
+        assert.deepStrictEqual(enabled(flows('inside')), ['Internal']);
+        assert.deepStrictEqual(enabled(flows('inside', 'around')), ['Internal', 'External']);
+        // A daemon from before a flow could be anywhere else, and a domain that is none: listed all the same.
+        assert.deepStrictEqual(enabled(flows(undefined)), ['Internal']);
+        assert.deepStrictEqual(enabled(flows('arround')), ['Internal']);
+        const external = studyTabSpecs('analysis-cfd', PART, flows('self'), panes())[1];
+        assert.strictEqual(
+            external.hint,
+            "This part declares no External CFD scenarios: it has no 'cfd:' with 'domain: around'",
+        );
+        // The tab they are on is enabled while either is.
+        assert.strictEqual(analysisTabSpecs(PART, flows('around'), panes())[1].disabled, false);
+    });
+
+    test('an analysis is asked of the kinds of object it is for, of a known package', () => {
+        const ASSEMBLY = { package: '//p', kind: 'assembly' };
+        const assembly = analysisTabSpecs(ASSEMBLY, listed(), panes());
+        // Whatever a list says: a load on the whole of an assembly is no question.
         assert.ok(assembly.every((spec) => spec.disabled));
-        assert.strictEqual(assembly[0].hint, 'Only a part is analysed');
+        assert.strictEqual(assembly[0].hint, 'Only a part is analysed by FEA');
+        assert.strictEqual(assembly[3].hint, 'Only a part is analysed for warpage');
+        // A flow is asked of one as of a part, where it declares any.
+        assert.strictEqual(assembly[1].hint, "This assembly declares no CFD scenarios: it has no 'cfd:' section");
+        const flowing = listed({ analyses: { cfd: [{ name: 'gale', desc: null, features: [], domain: 'around' }] } });
+        assert.deepStrictEqual(
+            analysisTabSpecs(ASSEMBLY, flowing, panes())
+                .filter((spec) => !spec.disabled)
+                .map((spec) => spec.id),
+            ['analysis-cfd'],
+        );
+        assert.strictEqual(analysisGroupHint(ASSEMBLY, undefined), 'Asking PartCAD what this assembly analyses…');
+
+        // And a world is switched on around a scene as much as around a part.
+        const SCENE = { package: '//p', kind: 'scene' };
+        const scene = analysisTabSpecs(SCENE, listed(), panes());
+        assert.ok(scene.every((spec) => spec.disabled));
+        assert.strictEqual(scene[1].hint, 'Only a part or an assembly is analysed by CFD');
+        const standing = { asked: ['multibody'], analyses: { multibody: [{ name: 'stands', features: [] }] } };
+        assert.deepStrictEqual(
+            analysisTabSpecs(SCENE, listed(standing), panes())
+                .filter((spec) => !spec.disabled)
+                .map((spec) => spec.id),
+            ['analysis-multibody'],
+        );
+        const still = analysisTabSpecs(SCENE, listed({ asked: ['multibody'] }), panes());
+        assert.strictEqual(still[2].hint, "This scene declares no Multibody scenarios: it has no 'multibody:'");
+        // A daemon from before a simulation was an analysis: where its simulations still are.
+        assert.match(scene[2].hint ?? '', /This PartCAD does not analyse multibody: see Multibody under Qualification/);
+        const sketch = analysisTabSpecs({ package: '//p', kind: 'sketch' }, listed(), panes());
+        assert.strictEqual(sketch[2].hint, 'Only a part, an assembly or a scene is analysed as a multibody system');
 
         const loose = analysisTabSpecs({ package: null, kind: 'part' }, listed(), panes());
         assert.ok(loose.every((spec) => spec.disabled));
@@ -432,69 +502,44 @@ suite('Digital Thread Analysis tabs', () => {
         view.setScenarios(listed());
 
         const listedRows = rows(root);
-        assert.deepStrictEqual(names(root), ['loaded', 'dropped', 'sunlit']);
+        assert.deepStrictEqual(names(root), ['loaded', 'dropped']);
         assert.ok(listedRows[0].className.includes('selected'));
         assert.ok(!listedRows[1].className.includes('selected'));
         assert.strictEqual(view.current?.scenario, 'loaded');
-        // Laid out and drawn like the Build and Simulation tabs' lists.
+        // Laid out and drawn like the Build and Multibody tabs' lists.
         assert.ok(listedRows.every((row) => row.className.split(' ').includes('build-item')));
         // What a scenario is about is its row's tooltip.
         assert.strictEqual(listedRows[0].title, 'loaded: A full shelf on it');
         assert.strictEqual(listedRows[1].title, 'dropped');
     });
 
-    test('the FEA tab lists the static, dynamic and thermal scenarios under a group each', () => {
-        const { root, view } = pane();
-        view.setScenarios(
-            listed({
-                analyses: {
-                    ...listed().analyses,
-                    dynamic: [{ name: 'ringing', desc: 'Clamped and left to ring', features: [] }],
-                },
-            }),
-        );
-
-        // A group per analysis that declares something, in the order the tab
-        // lists them, each saying how many it holds and what it is.
-        assert.deepStrictEqual(
-            headings(root).map((heading) => [
-                heading.find('build-title')[0].textContent,
-                heading.find('scenario-count')[0].textContent,
-            ]),
-            [
-                ['Static', '2'],
-                ['Dynamic', '1'],
-                ['Thermal', '1'],
-            ],
-        );
-        assert.ok(headings(root)[1].title.startsWith('Dynamic: natural frequencies and mode shapes'));
-        assert.deepStrictEqual(names(root), ['loaded', 'dropped', 'ringing', 'sunlit']);
-        // A tree, as a screen reader is told: headings that open and close, and rows under them.
-        assert.strictEqual(root.find('cae-items')[0].attributes.role, 'tree');
-        assert.strictEqual(headings(root)[0].attributes['aria-expanded'], 'true');
-        assert.strictEqual(rows(root)[0].attributes.role, 'treeitem');
-        assert.deepStrictEqual(
-            groupRows(root).map((group) => group.children.map((row) => row.find('build-title')[0].textContent)),
-            [['loaded', 'dropped'], ['ringing'], ['sunlit']],
-        );
-        // An analysis the part declares nothing of has no group.
-        view.setScenarios(listed());
-        assert.deepStrictEqual(
-            headings(root).map((heading) => heading.find('build-title')[0].textContent),
-            ['Static', 'Thermal'],
-        );
+    test('each study lists its own scenarios, in one flat list', () => {
+        const data = listed({
+            analyses: {
+                ...listed().analyses,
+                cfd: [
+                    { name: 'poiseuille', features: [], domain: 'self' },
+                    { name: 'gale', features: [], domain: 'around' },
+                    { name: 'manifold', features: [], domain: 'inside' },
+                ],
+            },
+        });
+        const lists = (tab: SolvedTabId) => {
+            const { root, view } = pane(tab);
+            view.setScenarios(data);
+            assert.strictEqual(root.find('cae-items')[0].attributes.role, 'listbox');
+            assert.ok(rows(root).every((row) => row.attributes.role === 'option'));
+            return names(root);
+        };
+        assert.deepStrictEqual(lists('analysis-fea-static'), ['loaded', 'dropped']);
+        assert.deepStrictEqual(lists('analysis-fea-dynamic'), []);
+        assert.deepStrictEqual(lists('analysis-fea-thermal'), ['sunlit']);
+        assert.deepStrictEqual(lists('analysis-cfd-internal'), ['poiseuille', 'manifold']);
+        assert.deepStrictEqual(lists('analysis-cfd-external'), ['gale']);
     });
 
-    test('CFD is a tab of its own, listed without groups', () => {
-        const { root, view } = pane('cfd');
-        view.setScenarios(listed({ analyses: { ...listed().analyses, cfd: [{ name: 'poiseuille', features: [] }] } }));
-        assert.deepStrictEqual(names(root), ['poiseuille']);
-        assert.strictEqual(headings(root).length, 0);
-        assert.strictEqual(root.find('cae-items')[0].attributes.role, 'listbox');
-    });
-
-    test('a scenario is run by its own analysis, and two groups may each have one of a name', () => {
-        const { root, view, result, asked } = pane();
+    test('a scenario is run by its own analysis, and two studies may each have one of a name', () => {
+        const { root, view, result, asked } = pane('analysis-fea-thermal');
         view.setScenarios(
             listed({
                 analyses: { ...listed().analyses, thermal: [{ name: 'loaded', implementation: null, features: [] }] },
@@ -502,111 +547,20 @@ suite('Digital Thread Analysis tabs', () => {
             }),
         );
         view.start();
-        assert.deepStrictEqual(names(root), ['loaded', 'dropped', 'loaded']);
+        assert.deepStrictEqual(names(root), ['loaded']);
 
-        // The thermal one: run as 'pc cae thermal -f loaded', with the solvers
-        // heat transfer has.
-        rows(root)[2].fire('click');
-        assert.deepStrictEqual(asked[asked.length - 1], ['thermal', 'loaded', undefined]);
+        // Run as 'pc cae thermal -f loaded', with the solvers heat transfer has.
+        assert.deepStrictEqual(asked, [['thermal', 'loaded', undefined]]);
         assert.strictEqual(solvers(root).value, '//pub/feature/cae/elmer:thermal');
         assert.ok(offered(root).every((solver) => solver.endsWith(':thermal')));
         assert.ok(solvers(root).title.startsWith('The implementation that runs this Thermal FEA scenario'));
 
-        // Each answer is its own analysis's: the static 'loaded' is still running.
         const heated = ran('loaded');
         heated.analyses[0].analysis = 'thermal';
         view.showRun('thermal', 'loaded', heated);
-        assert.strictEqual(mark(rows(root)[2]).textContent, '✓');
-        assert.strictEqual(mark(rows(root)[0]).textContent, '…');
+        assert.strictEqual(mark(rows(root)[0]).textContent, '✓');
         assert.strictEqual(result.last?.data?.analysis, 'thermal');
         assert.deepStrictEqual(view.current, { analysis: 'thermal', scenario: 'loaded' });
-    });
-
-    test('a group folds away and opens again, by the mouse and by the keyboard', () => {
-        const { root, view } = pane();
-        view.setScenarios(listed());
-        view.start();
-        const key = (name: string) => ({ key: name, preventDefault: () => undefined });
-        const active = () => (globalThis as unknown as { document: { activeElement: unknown } }).document.activeElement;
-
-        // Folded, the Static group's rows are hidden, and stay so when a run answers.
-        headings(root)[0].fire('click');
-        assert.strictEqual(groupRows(root)[0].hidden, true);
-        assert.strictEqual(headings(root)[0].attributes['aria-expanded'], 'false');
-        assert.strictEqual(headings(root)[0].find('scenario-twisty')[0].textContent, '▸');
-        view.showRun('fea', 'loaded', ran('loaded'));
-        assert.strictEqual(groupRows(root)[0].hidden, true);
-        // ... and what is on screen stays: folding is not selecting.
-        assert.strictEqual(view.current?.scenario, 'loaded');
-
-        // Right opens it again, Left folds it; the heading keeps the focus.
-        headings(root)[0].fire('keydown', key('ArrowRight'));
-        assert.strictEqual(groupRows(root)[0].hidden, false);
-        assert.strictEqual(active(), headings(root)[0]);
-        headings(root)[0].fire('keydown', key('ArrowLeft'));
-        assert.strictEqual(groupRows(root)[0].hidden, true);
-
-        // Down from a heading walks what is open: past the folded rows, onto
-        // the next heading, then onto its first row, which it selects.
-        headings(root)[0].fire('keydown', key('ArrowDown'));
-        assert.strictEqual(active(), headings(root)[1]);
-        headings(root)[1].fire('keydown', key('ArrowDown'));
-        assert.deepStrictEqual(view.current, { analysis: 'thermal', scenario: 'sunlit' });
-        // Left from a row goes up to its heading.
-        rows(root)[2].fire('keydown', key('ArrowLeft'));
-        assert.strictEqual(active(), headings(root)[1]);
-
-        // Selecting in a folded group opens it: a show asked for it.
-        view.request('fea', 'dropped');
-        view.setScenarios(listed());
-        assert.strictEqual(groupRows(root)[0].hidden, false);
-        assert.strictEqual(view.current?.scenario, 'dropped');
-    });
-
-    test('a show that names an analysis opens on its group: its first scenario, or the one named', () => {
-        const { view } = pane();
-        view.request('thermal');
-        view.setScenarios(listed());
-        assert.deepStrictEqual(view.current, { analysis: 'thermal', scenario: 'sunlit' });
-
-        // A name that group does not declare is its first, even where another group declares it.
-        view.request('thermal', 'loaded');
-        view.setScenarios(listed());
-        assert.deepStrictEqual(view.current, { analysis: 'thermal', scenario: 'sunlit' });
-
-        // A group with nothing in it opens the tab on its first.
-        view.request('dynamic');
-        view.setScenarios(listed());
-        assert.deepStrictEqual(view.current, { analysis: 'fea', scenario: 'loaded' });
-
-        // An analysis another tab lists is not this one's to select.
-        view.request('cfd', 'loaded');
-        view.setScenarios(listed());
-        assert.deepStrictEqual(view.current, { analysis: 'fea', scenario: 'loaded' });
-    });
-
-    test('a section that cannot be read is a row of its group, which says why and runs nothing', () => {
-        const { root, view, result, asked } = pane();
-        const why = "//examples/feature_cae:bracket: 'dynamic:' cannot be read: 'fix' is not a list";
-        view.setScenarios(listed({ errors: { dynamic: why } }));
-        view.start();
-
-        assert.deepStrictEqual(
-            headings(root).map((heading) => heading.find('build-title')[0].textContent),
-            ['Static', 'Dynamic', 'Thermal'],
-        );
-        const unreadable = groupRows(root)[1].children[0];
-        assert.strictEqual(unreadable.find('build-title')[0].textContent, "'dynamic:' cannot be read");
-        assert.strictEqual(mark(unreadable).textContent, '!');
-        unreadable.fire('click');
-        assert.deepStrictEqual(result.last, { kind: 'error', text: why });
-        assert.strictEqual(root.find('cae-toolbar')[0].hidden, true);
-        assert.deepStrictEqual(asked, [['fea', 'loaded', undefined]]);
-        // Not a scenario: 'pc ide state' does not list it.
-        assert.deepStrictEqual(
-            view.state().scenarios.map((scenario) => scenario.name),
-            ['loaded', 'dropped', 'sunlit'],
-        );
     });
 
     test('runs the selected scenario when the tab is opened, and once for the object', () => {
@@ -735,7 +689,7 @@ suite('Digital Thread Analysis tabs', () => {
         assert.deepStrictEqual(result.last, { kind: 'error', text: 'PartCAD is not connected.' });
     });
 
-    test("the toolbar is the Simulation tab's: the solver the scenario runs with unasked, and Analyse", () => {
+    test("the toolbar is the Multibody tab's: the solver the scenario runs with unasked, and Analyse", () => {
         const { root, view } = pane();
         view.setScenarios(listed());
 
@@ -964,7 +918,7 @@ suite('Digital Thread Analysis tabs', () => {
     test('a scenario a show asked for is selected instead of the first, and only once', () => {
         const { view, runs } = pane();
 
-        view.request('fea', 'dropped');
+        view.request('dropped');
         view.setScenarios(listed());
         assert.strictEqual(view.current?.scenario, 'dropped');
         view.start();
@@ -975,13 +929,13 @@ suite('Digital Thread Analysis tabs', () => {
         assert.strictEqual(view.current?.scenario, 'loaded');
 
         // A name the part does not declare selects the first, as no request does.
-        view.request('fea', 'misspelt');
+        view.request('misspelt');
         view.setScenarios(listed());
         assert.strictEqual(view.current?.scenario, 'loaded');
     });
 
-    test('a section that cannot be read is said in a tab of one analysis, with nothing listed', () => {
-        const { root, view, result, runs } = pane('cfd');
+    test('a section that cannot be read is said in its study, with nothing listed', () => {
+        const { root, view, result, runs } = pane('analysis-cfd-internal');
         const why = "//examples/feature_cae:pipe: 'cfd:' cannot be read: 'load' is not a force";
         view.setScenarios(listed({ errors: { cfd: why } }));
         view.start();
@@ -992,11 +946,14 @@ suite('Digital Thread Analysis tabs', () => {
     });
 
     test('a part that declares nothing for the analysis says so, and runs nothing', () => {
-        const { view, result, runs } = pane('cfd');
+        const { view, result, runs } = pane('analysis-cfd-internal');
         view.setScenarios(listed());
         view.start();
 
-        assert.strictEqual(result.last?.text, "This part declares no CFD scenarios: it has no 'cfd:' section.");
+        assert.strictEqual(
+            result.last?.text,
+            "This declares no Internal CFD scenarios: it has no 'cfd:' with 'domain: self' or 'inside'.",
+        );
         assert.deepStrictEqual(runs, []);
     });
 
@@ -1011,18 +968,11 @@ suite('Digital Thread Analysis tabs', () => {
             scenarios: [
                 { analysis: 'fea', name: 'loaded', implementation: CALCULIX, remesh: null, verdict: 'failed' },
                 { analysis: 'fea', name: 'dropped', implementation: ELMER, remesh: null, verdict: null },
-                {
-                    analysis: 'thermal',
-                    name: 'sunlit',
-                    implementation: '//pub/feature/cae/elmer:thermal',
-                    remesh: null,
-                    verdict: null,
-                },
             ],
         });
     });
 
-    test('another list forgets the runs and the solvers chosen, as the Simulation tab does', () => {
+    test('another list forgets the runs and the solvers chosen, as the Multibody tab does', () => {
         const { root, view, runs } = pane();
         view.setScenarios(listed());
         view.start();
@@ -1059,28 +1009,36 @@ suite('Digital Thread Analysis tabs', () => {
     });
 
     test('a scenario is selected on the tabs that list them, as pc ide view --scenario says', () => {
-        // What a show's 'scenario' can name a scenario on, and the group each
-        // tab is opened in: 'dynamic' and 'thermal' are the FEA tab's.
-        assert.deepStrictEqual(SCENARIO_TABS, ['fea', 'dynamic', 'thermal', 'cfd', 'simulation']);
-        for (const tab of ANALYSIS_TABS) {
-            assert.strictEqual(groupOf(tab), 'analysis');
-            assert.strictEqual(tabOf(tab), tab);
-        }
-        assert.deepStrictEqual(
-            ['dynamic', 'thermal'].map((analysis) => [tabOf(analysis), groupOf(analysis)]),
-            [
-                ['fea', 'analysis'],
-                ['fea', 'analysis'],
-            ],
-        );
-        // What each is called away from the list: a requirement's banner.
-        assert.deepStrictEqual((['fea', 'dynamic', 'thermal', 'cfd', 'warpage'] as AnalysisId[]).map(analysisName), [
-            'Static FEA',
-            'Dynamic FEA',
-            'Thermal FEA',
-            'CFD',
-            'Warpage',
+        // What a show's 'scenario' can name a scenario on, and the way each tab is opened.
+        assert.deepStrictEqual(SCENARIO_TABS, [
+            'analysis-fea',
+            'analysis-fea-static',
+            'analysis-fea-dynamic',
+            'analysis-fea-thermal',
+            'analysis-cfd',
+            'analysis-cfd-internal',
+            'analysis-cfd-external',
+            'analysis-multibody',
+            'qualification-multibody',
         ]);
+        for (const tab of ANALYSIS_TABS) {
+            assert.deepStrictEqual(pathTo(tab), ['analysis', tab]);
+        }
+        const path: TabId[] = ['analysis', 'analysis-cfd', 'analysis-cfd-external'];
+        assert.deepStrictEqual(pathTo('analysis-cfd-external'), path);
+        // The ids they had before the studies were tabs are none now.
+        for (const former of ['fea', 'dynamic', 'thermal', 'cfd', 'warpage', 'simulation', 'dynamics']) {
+            assert.strictEqual(pathTo(former), undefined);
+        }
+        assert.strictEqual(analysisTabOf('cfd', 'around'), 'analysis-cfd-external');
+        assert.strictEqual(analysisTabOf('cfd'), 'analysis-cfd-internal');
+        assert.strictEqual(analysisTabOf('dynamic'), 'analysis-fea-dynamic');
+        // What each is called away from the list: a requirement's banner.
+        assert.deepStrictEqual(
+            (['fea', 'dynamic', 'thermal', 'cfd', 'warpage'] as AnalysisId[]).map((each) => analysisName(each)),
+            ['Static FEA', 'Dynamic FEA', 'Thermal FEA', 'CFD', 'Warpage'],
+        );
+        assert.strictEqual(analysisName('cfd', 'around'), 'External CFD');
     });
     // ---- Sections ---------------------------------------------------------
     //
@@ -1105,7 +1063,7 @@ suite('Digital Thread Analysis tabs', () => {
         const notes: [string | undefined, boolean][] = [];
         const view = new AnalysisView(
             root as unknown as HTMLElement,
-            'fea',
+            'analysis-fea-static',
             {
                 onRun: (_analysis, scenario, implementation) => runs.push([scenario, implementation]),
                 onCut: (_analysis, scenario, implementation, section) =>
@@ -1511,7 +1469,7 @@ suite('Digital Thread Analysis tabs', () => {
         const asked: [AnalysisId, string, string | undefined][] = [];
         const view = new AnalysisView(
             root as unknown as HTMLElement,
-            'fea',
+            'analysis-fea-static',
             {
                 onRun: () => undefined,
                 onCut: () => undefined,
@@ -1655,7 +1613,7 @@ suite('Digital Thread Analysis tabs', () => {
         const root = new FakeElement('div');
         const view = new AnalysisView(
             root as unknown as HTMLElement,
-            'fea',
+            'analysis-fea-static',
             {
                 onRun: () => undefined,
                 onSave: (_analysis, scenario, implementation, _section, _ran, remesh) =>
@@ -1670,5 +1628,137 @@ suite('Digital Thread Analysis tabs', () => {
         view.showRun('fea', 'loaded', ran('loaded'), undefined, QUADWILD);
         root.find('cae-save')[0].fire('click');
         assert.deepStrictEqual(saved, [['loaded', undefined, QUADWILD]]);
+    });
+
+    /** A flow asked from two sides, as 'cae.analyze' answers it: every point, and the model of one of them. */
+    function blown(point: string | null = null): CaeRunData {
+        const answer = ran('gale');
+        const at = (name: string, drag: number) => ({
+            point: name,
+            results: [{ name: 'drag', label: 'Drag', unit: 'N', value: drag }],
+            findings: name === 'yaw=90' ? [{ message: 'it lets go' }] : [],
+        });
+        Object.assign(answer.analyses[0], {
+            analysis: 'cfd',
+            point,
+            points: [at('yaw=0', 24), at('yaw=90', 12)],
+            validation: { holds: true, expression: 'max(drag) < 100' },
+        });
+        return answer;
+    }
+
+    /** The CFD tab with a sweep in it, and everything it asks for with the point it asks at. */
+    function swept() {
+        const root = new FakeElement('div');
+        const result = new FakeResult();
+        const asked: [string, ...unknown[]][] = [];
+        const view = new AnalysisView(
+            root as unknown as HTMLElement,
+            'analysis-cfd-external',
+            {
+                onRun: (_analysis, scenario, _implementation, _remesh, point) => asked.push(['run', scenario, point]),
+                onCut: (_analysis, scenario, _implementation, _section, _remesh, point) =>
+                    asked.push(['cut', scenario, point]),
+                onDraw: (_analysis, scenario, _implementation, _remesh, ask, point) =>
+                    asked.push(['draw', scenario, point, ask.format]),
+                onSave: (_analysis, scenario, _implementation, _section, _ran, _remesh, point) =>
+                    asked.push(['save', scenario, point]),
+            },
+            () => result,
+        );
+        const declared = ['gale', 'calm'].map((name) => ({
+            name,
+            implementation: null,
+            features: [],
+            domain: 'around',
+        }));
+        view.setScenarios(listed({ analyses: { fea: [], dynamic: [], thermal: [], cfd: declared } }));
+        view.start();
+        return { root, view, result, asked };
+    }
+
+    test('the points of a sweep are rows under its scenario, each with a model of its own', () => {
+        const { root, view, result, asked } = swept();
+        assert.deepStrictEqual(names(root), ['gale', 'calm']);
+        view.showRun('cfd', 'gale', blown());
+
+        assert.deepStrictEqual(names(root), ['gale', 'yaw=0', 'yaw=90', 'calm']);
+        assert.deepStrictEqual(
+            rows(root).map((row) => row.className.split(' ').includes('scenario-under')),
+            [false, true, true, false],
+        );
+        // One verdict over all of them, and none of a point's own.
+        assert.deepStrictEqual(
+            rows(root).map((row) => mark(row).textContent),
+            ['✓', '•', '•', ''],
+        );
+        assert.deepStrictEqual(
+            rows(root).map((row) => mark(row).title),
+            ['Ran, and its validation holds', 'Measured', 'Found one thing here', 'Not run yet'],
+        );
+        assert.deepStrictEqual(asked, [['run', 'gale', undefined]]);
+
+        rows(root)[2].fire('click');
+        assert.deepStrictEqual(asked.at(-1), ['run', 'gale', 'yaw=90']);
+        assert.strictEqual(result.last?.text, 'Fetching the model at yaw=90…');
+        // The points and the verdict stay while that is fetched, and it is the point that is selected.
+        assert.deepStrictEqual(names(root), ['gale', 'yaw=0', 'yaw=90', 'calm']);
+        assert.strictEqual(mark(rows(root)[0]).textContent, '✓');
+        const chosen = () => rows(root).map((row) => row.attributes['aria-selected'] === 'true');
+        assert.deepStrictEqual(chosen(), [false, false, true, false]);
+        view.showRun('cfd', 'gale', blown('yaw=90'), undefined, undefined, false, 'yaw=90');
+        assert.strictEqual(result.last?.data?.point, 'yaw=90');
+        assert.deepStrictEqual(view.state().selected, { analysis: 'cfd', scenario: 'gale', point: 'yaw=90' });
+
+        // Back to the scenario, and to the point again: neither is asked twice.
+        const count = asked.length;
+        rows(root)[0].fire('click');
+        assert.strictEqual(result.last?.data?.point, null);
+        assert.deepStrictEqual(view.state().selected, { analysis: 'cfd', scenario: 'gale' });
+        // Picked in the table of the results, which is the same.
+        (result as CaeResultView).onPoint?.('yaw=90');
+        assert.deepStrictEqual(chosen(), [false, false, true, false]);
+        assert.strictEqual(asked.length, count);
+    });
+
+    test('what is cut, coloured and saved of a sweep is the point on screen, the first where none is chosen', () => {
+        const { root, view, result, asked } = swept();
+        view.showRun('cfd', 'gale', blown());
+        const ask: CaeDrawAsk = { format: 'glb', field: 'pressure' };
+        (result as CaeResultView).onDraw?.(ask);
+        root.find('cae-save')[0].fire('click');
+        assert.deepStrictEqual(asked.slice(1), [
+            ['draw', 'gale', 'yaw=0', 'glb'],
+            ['save', 'gale', 'yaw=0'],
+        ]);
+        rows(root)[2].fire('click');
+        const answer = blown('yaw=90');
+        answer.analyses[0].sectionable = true;
+        view.showRun('cfd', 'gale', answer, undefined, undefined, false, 'yaw=90');
+        view.setSection(HALF);
+        root.find('cae-save')[0].fire('click');
+        assert.deepStrictEqual(asked.slice(4), [
+            ['cut', 'gale', 'yaw=90'],
+            ['save', 'gale', 'yaw=90'],
+        ]);
+        // A cut of it is drawn, and one of another point is not.
+        const cut = blown('yaw=90');
+        Object.assign(cut.analyses[0], { section: sectionRequest(HALF), sectionable: true, solid: true });
+        view.showCut('cfd', 'gale', undefined, HALF, cut, undefined, 'yaw=0');
+        assert.ok(result.cuts.every((drawn) => drawn === null));
+        view.showCut('cfd', 'gale', undefined, HALF, cut, undefined, 'yaw=90');
+        assert.strictEqual(result.cuts.at(-1), cut.analyses[0]);
+    });
+
+    test('"Analyse" asks for a sweep again, and for its other models as they are looked at', () => {
+        const { root, view, asked } = swept();
+        view.showRun('cfd', 'gale', blown());
+        rows(root)[1].fire('click');
+        view.showRun('cfd', 'gale', blown('yaw=0'), undefined, undefined, false, 'yaw=0');
+        analyseButton(root).fire('click');
+        view.showRun('cfd', 'gale', blown('yaw=0'), undefined, undefined, false, 'yaw=0');
+        const count = asked.length;
+        rows(root)[0].fire('click');
+        assert.deepStrictEqual(asked.slice(count), [['run', 'gale', undefined]]);
     });
 });

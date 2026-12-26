@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-19 06:19+0000\n"
+"POT-Creation-Date: 2026-12-25 16:45+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: de\n"
@@ -17,7 +17,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.19.0\n"
+"Generated-By: Babel 2.18.0\n"
 
 #: ../../source/digital_thread/introduction.rst:5
 msgid "Introduction"
@@ -99,6 +99,7 @@ msgstr ""
 "Eigenschaften"
 
 #: ../../source/digital_thread/introduction.rst:38
+#: ../../source/digital_thread/introduction.rst:57
 msgid "``pc qual test``, ``/pc:qual-test``"
 msgstr "``pc qual test``, ``/pc:qual-test`` "
 
@@ -132,16 +133,17 @@ msgid ":doc:`Analysis </digital_thread/lifecycle/analysis>`"
 msgstr ":doc:`Analysis </digital_thread/lifecycle/analysis>`"
 
 #: ../../source/digital_thread/introduction.rst:46
+#, fuzzy
 msgid ""
 "``physics:``, materials, ``fea:``, ``dynamic:``, ``thermal:``, ``cfd:``, "
-"``qual: sim:``"
+"``warpage:``, ``multibody:``"
 msgstr ""
 "``physics:``, Materialien, ``fea:``, ``dynamic:``, ``thermal:``, "
 "``cfd:``, ``qual: sim:`` "
 
 #: ../../source/digital_thread/introduction.rst:48
-msgid "``pc info``, ``pc cae``, ``pc qual test --simulation``"
-msgstr "``pc info``, ``pc cae``, ``pc qual test --simulation`` "
+msgid "``pc info``, ``pc cae``"
+msgstr ""
 
 #: ../../source/digital_thread/introduction.rst:49
 msgid "**Analysis**"
@@ -175,10 +177,6 @@ msgstr ":doc:`Qualifizierung </digital_thread/lifecycle/qualification>` "
 #: ../../source/digital_thread/introduction.rst:56
 msgid "the claims all of the above make, checked"
 msgstr "die Behauptungen, die alles oben aufstellt, geprüft"
-
-#: ../../source/digital_thread/introduction.rst:57
-msgid "``pc qual test``, ``pc qual test --simulation``, ``/pc:qual-test``"
-msgstr "``pc qual test``, ``pc qual test --simulation``, ``/pc:qual-test`` "
 
 #: ../../source/digital_thread/introduction.rst:58
 msgid "**Qualification**"
@@ -252,12 +250,13 @@ msgid "Every claim can be checked"
 msgstr "Jede Behauptung lässt sich prüfen"
 
 #: ../../source/digital_thread/introduction.rst:88
+#, fuzzy
 msgid ""
 "A declaration states claims: this part is made by laser cutting, this "
 "assembly's parts do not overlap, this mass is under 50 grams, this robot "
 "does not tip over. ``pc qual test`` checks every claim that can be "
-"measured, ``pc qual test --simulation`` every claim about behaviour that "
-"a simulation can show, and the ``/pc:qual-test`` agent skill judges the "
+"measured, ``pc cae multibody`` every claim about behaviour that a "
+"simulation can show, and the ``/pc:qual-test`` agent skill judges the "
 "rest from evidence it gathers and names. See "
 ":doc:`/digital_thread/lifecycle/qualification`."
 msgstr ""
@@ -290,3 +289,9 @@ msgstr ""
 "Schraube gehört dem Schraubenpaket, ihr Lieferant dem Lieferantenpaket, "
 "und beide werden dort gelesen, wo sie deklariert sind, statt "
 "hereinkopiert zu werden."
+
+#~ msgid "``pc info``, ``pc cae``, ``pc qual test --simulation``"
+#~ msgstr "``pc info``, ``pc cae``, ``pc qual test --simulation`` "
+
+#~ msgid "``pc qual test``, ``pc qual test --simulation``, ``/pc:qual-test``"
+#~ msgstr "``pc qual test``, ``pc qual test --simulation``, ``/pc:qual-test`` "

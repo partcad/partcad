@@ -1,19 +1,19 @@
 ---
 name: cae-fea-from-sim
-description: Turn what a simulation of an assembly measured into a stress analysis of one part in it - run one of the simulations the assembly declares (`qual.sim`), read the forces and moments acting on the body the part is welded into at the end of the run (the "after" state), work out which of them load the part and where, and add the part a new named FEA scenario (an entry of its `fea:` section, beside any it already has) that applies them as forces with directions in its own frame (with its apparent gravity), then run that scenario with `pc cae fea -f` and, in an IDE, show the result in the Digital Thread. Use for /pc:cae-fea-from-sim, or when the user asks how a simulated motion stresses a part, wants an FEA "under the loads from the simulation", or asks whether a gear, a shaft or a bracket survives what a mechanism does to it.
+description: Turn what a simulation of an assembly, or a flow around it, measured into a stress analysis of one part in it - run a simulation the assembly declares (`multibody:`) and read the forces and moments on the body the part is welded into at the end, or solve a flow (`cfd:`) and read what the wind or the water pushes each member with; work out which of them load the part and where, and add the part a named FEA scenario (an entry of its `fea:`, beside any it has) that applies them as forces with directions in its own frame, then run it with `pc cae fea -f` and, in an IDE, show the result in the Digital Thread. Use for /pc:cae-fea-from-sim, or when the user asks how a simulated motion or the wind stresses a part, wants an FEA "under the loads from the simulation", or asks whether a gear, a shaft or a bracket survives what a mechanism does to it, or a post, a mast or a spar the wind on it.
 ---
 
 # pc:cae-fea-from-sim
 Find out what a mechanism does to one of its parts, and analyse the part under
 it. `$ARGUMENTS` names three things: the **assembly**, the **simulation** (the
-name of an entry in its `qual: sim:`), and the **part** (a link path in the
+name of an entry in its `multibody:`), and the **part** (a link path in the
 assembly, such as `lower/knee-worm-gear/gear`, or a part name such as
 `motion/worm_gear_28t` when only one placement of it is in the assembly). Ask
 for whichever is missing; `pc --no-ansi info -a <assembly>` prints the
-assembly's `qual: sim:` entries, and the result of a run lists its parts.
+assembly's `multibody:` scenarios, and the result of a run lists its parts.
 
 What you produce is a new **FEA scenario** -- one named entry of the part's
-`fea:` section, which is a map of scenarios the way `qual: sim:` is a map of
+`fea:` section, which is a map of scenarios the way `multibody:` is a map of
 simulations -- whose every number came out of the simulation, a run of that
 scenario with its result, and a short account of how each load got from the
 simulation to the part. You add a scenario; you never replace the section. A
@@ -27,6 +27,11 @@ the body's own business: no simulation reports it. So reading the loads is
 arithmetic, which the helper beside this file does for you, and turning them
 into the part's loads is engineering, which you do and explain. Never present
 the second as if it were the first.
+
+**From a flow instead.** Where the name given is an entry of the assembly's `cfd:`
+with `domain: around`, the loads are the stream's. Do §1 and §2 as "From a flow"
+at the end says, then go on from §3: the engineering, the scenario and the report
+are the same.
 
 Pass `--no-ansi` on every run (it is global and goes before the subcommand). Make
 sure PartCAD is available as `/pc:sys-init` describes.
@@ -53,7 +58,7 @@ the part does not meet it: that is the finding to report (§7).
 
 ```sh
 mkdir -p /tmp/pc-sim-fea
-pc --no-ansi qual test --simulation -a <assembly> -f <simulation> --json > /tmp/pc-sim-fea/sim.json 2> /tmp/pc-sim-fea/sim.log
+pc --no-ansi cae multibody -a <assembly> -f <simulation> --json > /tmp/pc-sim-fea/sim.json 2> /tmp/pc-sim-fea/sim.log
 ```
 
 `--json` prints the whole result on standard output and the log goes to
@@ -183,7 +188,7 @@ name too (`dropped_in_gazebo`). Then:
   (`default`, which is what PartCAD already calls it, or a better one if its
   comments say where it came from), then add yours beside it. Say that you did.
 - If the simulation names the requirement it demonstrates (`feature:` on the
-  `qual: sim:` entry), give the scenario the same `feature:`: the analysis is
+  `multibody:` scenario), give the scenario the same `feature:`: the analysis is
   evidence for the same claim, and the IDE's Requirements tab lists it there.
 
 ```yaml
@@ -290,7 +295,7 @@ running -- open the result in the Digital Thread, on its FEA tab, with your
 scenario selected in the tab's list:
 
 ```sh
-pc --no-ansi ide view --analysis-fea --scenario <scenario> :<part>
+pc --no-ansi ide view --analysis-fea-static --scenario <scenario> :<part>
 ```
 
 Opening the tab runs the selected scenario, as clicking it does, and shows the
@@ -306,3 +311,72 @@ stresses with the findings under them. Elsewhere, say where the model file is.
 - What the analysis measured (peak stress against the allowable, displacement)
   and its findings, and what was left out: an axial force, a contact the engine
   did not report, a moment that was not spelled.
+
+## From a flow (instead of §1 and §2)
+
+A flow around an assembly says what pushes each of its **members** - the links of
+its own ASSY file - and nothing of what passes between them, or of any weight.
+
+```sh
+mkdir -p /tmp/pc-sim-fea
+pc --no-ansi cae cfd -a -f <scenario> --json --whole <assembly> > /tmp/pc-sim-fea/flow.json 2> /tmp/pc-sim-fea/flow.log
+python <this skill's directory>/part_loads.py flow /tmp/pc-sim-fea/flow.json <member> [<member>...] \
+  [--at yaw=45] [--frame <member>] [--about X Y Z]
+```
+
+`--json` alone prints the findings; `--whole` is what has the numbers. Check that
+the scenario ran, who answered it (`implementation`) and what its findings and
+`quality` say. **A screening (`bluff`) has no lift in it and shares its drag out by
+shadow**: fine for a first look at a post, and not for what holds a roof down. Ask
+a solver (`-i`) for that, or say in the report that uplift is not in the numbers.
+
+`flow` prints, for each point of a sweep, the `force` (N) on the named members taken
+together, their `moment` (N·m) about `--about` (mm; the frame's origin if not
+said), and `through`, where the force's line passes nearest to it - all in the frame
+of the first member named, or of `--frame`. `largest` is the point with the largest
+force. That is not always the worst one for the part: with several supports it is
+the point that loads *this* one most, so work the split out for each point before
+choosing, and say which you chose.
+
+Then by statics (§3), as for a simulation:
+
+- **What the part holds up is its load too.** A post bears the wind on itself and
+  its share of the wind on the roof: name the roof as the member, the post as the
+  frame, and the post's head as `--about`.
+- **Share it between the supports.** A force through the middle of four like posts
+  is a quarter each; a moment is a pair of forces, up on one side and down on the
+  other, over the distance between them. Write the arithmetic down.
+- **The weight is not in a flow.** Add what the part carries of the weight above
+  it, or leave it out where that is the worse case (uplift), and say which. The
+  part's own weight is the scenario's `gravity:`, and CalculiX takes 9.81 m/s² along the part's
+  -Z where none is stated: state it when the part does not stand as it is drawn, or
+  `params: {self_weight: false}` to leave it out.
+- A flow is steady: a gust, and what sheds from a bluff body, are not in it.
+
+**Where the arithmetic is one line, leave it to PartCAD**: a load may name the
+scenario it comes from instead of its number, and is worked out again whenever
+that one's answer changes:
+
+```yaml
+load:
+  post-head:
+    from: cfd/storm                                  # <analysis>/<scenario>
+    of: ":carport"                                   # whose; this object if left out
+    at: yaw=45                                       # a point of a sweep has to be named
+    take: '[f / 4 for f in bodies["roof"]["force"]]' # what a validation: there reads, in N
+    in: post-high-left                               # the member whose frame it is wanted in
+```
+
+Write it so where the sharing is that simple, and still say in the comments why it
+is shared that way. Write numbers where it is not - moments, statics over several
+members - since a reader has to be able to redo them. `in:` is needed for a force with a
+direction of an assembly, and names one of the assembly's own members, not a member of
+one. A part that is inside such a member, and turned in it, has no frame here: with `in:` naming the
+member around it the load is off by that turn, so write numbers where it is more than a few degrees. What a
+load came to is in the log of the FEA's run and under `made_of` of its `--json --whole`: read it there. A `multibody` run is read the same way (`from: multibody/dropped`, over `after`) for
+a **number** only: its bodies move, so PartCAD refuses three of them, `in:` or not. Use
+`part_loads.py` for a load with a direction.
+
+The scenario's name is the `scenario` that `flow` printed: the flow's, and the
+point's (`storm-yaw45`). Its comments say which flow, which point, which
+implementation and on how many cells.

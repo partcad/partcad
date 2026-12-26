@@ -21,6 +21,14 @@ terms whoever asked for the design thinks in:
                 Everything else is for a reader -- a
                 person, or an LLM running ``/pc:qual-test`` -- to judge against
                 the renders, the bill of materials and the instructions.
+                A feature that is about behaviour can say when it has to hold
+                and what has to be measured then, and is then checked like
+                everything below: ``conditions:``, in the vocabulary of the
+                kind of scenario that can show it ('partcad.scenario_conditions'),
+                and ``expect:``, criteria over what that scenario measures. One
+                of the scenarios that name the feature has to **ensure** it: be
+                asked under those conditions, run, pass its own ``validation:``
+                and meet the expectation (see '_ensured_async').
     parameters  the parameters the object has to take, by name, and as much of
                 their declaration as matters: the 'type', the range ('min' and
                 'max'), the 'default' and the 'enum', each a required value --
@@ -81,7 +89,7 @@ terms whoever asked for the design thinks in:
                 object that is going to be published says that everything it
                 needs is published too.
 
-All but the features are what ``pc qual test`` checks (the ``requirements`` test, see
+All but a feature in words alone is what ``pc qual test`` checks (the ``requirements`` test, see
 'qual/basic/requirements.py'), and this module is the one place that says what they
 mean -- the test, the daemon's ``requirements.check`` that the IDE's
 Requirements tab is drawn from, and anything else that asks, all go through
@@ -129,8 +137,8 @@ about that direction from where the shortest turn from +Z leaves it. For a port
 written as a turn about Z, that is the angle it was written with; for one
 written as a tilt about an axis across Z, it is 0.
 
-What is deliberately not here: any judgement about features. PartCAD checks
-what it can measure. Whether a part "survives a drop from a desk" is for a
+What is deliberately not here: any judgement about a feature that is a sentence.
+PartCAD checks what it can measure. Whether a part "survives a drop from a desk" is for a
 simulation or an analysis that names the feature, or for whoever reads the
 evidence.
 """
@@ -165,8 +173,13 @@ DIMENSIONS = "dimensions"
 HAS = "has"
 
 # The sections 'pc qual test' verifies against the model, in the order a report
-# lists them. 'features' is not one of them: a feature is prose.
+# lists them. 'features' is not one of them: a feature is a sentence, or is held
+# to the scenarios that name it.
 STRUCTURED = (PARAMETERS, PORTS, INTERFACES, PHYSICS, MATCH, PRICE, HAS)
+
+# Every section a check is made of: the features that state conditions, and then
+# what the model itself is held to.
+CHECKED = (FEATURES,) + STRUCTURED
 
 # What a parameter requirement may say of a parameter: the fields of a parameter
 # declaration it holds the design's to (see 'partcad_utils.parameters'); 'value',
@@ -969,6 +982,40 @@ class PriceRequirement:
         return PriceRequirement(self.currency, bound)
 
 
+# What a feature written as a mapping may say of itself.
+DESC = "desc"
+CONDITIONS = "conditions"
+EXPECT = "expect"
+FEATURE_KEYS = (DESC, CONDITIONS, EXPECT)
+
+
+class FeatureRequirement:
+    """A feature that states when it has to hold, or what has to be measured then: one a scenario has to ensure.
+
+    'kind' is the kind of scenario that can show it, or None for any;
+    'conditions' what the scenario has to be asked under, and 'expect' criteria
+    over what it measures ('partcad.validation'), or None.
+    """
+
+    def __init__(self, name: str, kind=None, conditions=None, expect=None):
+        self.name = name
+        self.kind: typing.Optional[str] = kind
+        self.conditions: list = conditions or []
+        self.expect = expect
+
+    # Its expressions are worked out as it is compared with a scenario, which
+    # is what says over what ('scenario_conditions.unmet').
+    expressions = False
+
+    def describe(self) -> str:
+        return "ensured by a scenario"
+
+    def stated(self) -> list:
+        """Its conditions as a listing says them: [{name, required}], the kind of scenario first."""
+        kind = [{"name": "kind", "required": self.kind}] if self.kind else []
+        return kind + [condition.to_dict() for condition in self.conditions]
+
+
 class HasRequirement:
     """A yes-or-no requirement: 'has_material: true' - the object has to have every solid in a material."""
 
@@ -1015,6 +1062,8 @@ class Declaration:
 
     def __init__(self):
         self.features: dict = {}
+        # Those of them that state conditions or an expectation, which are checked.
+        self.ensured: list = []
         self.parameters: list = []
         self.ports: list = []
         self.interfaces: list = []
@@ -1028,7 +1077,8 @@ class Declaration:
     def structured(self) -> bool:
         """Whether anything here is for 'pc qual test' to check."""
         return bool(
-            self.parameters
+            self.ensured
+            or self.parameters
             or self.ports
             or self.interfaces
             or self.physics
@@ -1470,7 +1520,37 @@ def _parse_features(raw, declaration: Declaration) -> None:
         )
         return
     for name, desc in raw.items():
-        declaration.features[str(name)] = "" if desc is None else str(desc).strip()
+        name = str(name)
+        if isinstance(desc, dict):
+            _parse_feature(name, desc, declaration)
+        else:
+            declaration.features[name] = "" if desc is None else str(desc).strip()
+
+
+def _parse_feature(name: str, raw: dict, declaration: Declaration) -> None:
+    """A feature written as a mapping: what it is in words, the conditions it has to hold under, what to expect then."""
+    from . import scenario_conditions, validation
+
+    declaration.features[name] = "" if raw.get(DESC) is None else str(raw[DESC]).strip()
+    unknown = [str(key) for key in raw if key not in FEATURE_KEYS]
+    kind, conditions, problem = None, [], None
+    if unknown:
+        problem = "'%s' is not something a feature says: it says %s" % (
+            "', '".join(unknown),
+            ", ".join("'%s'" % key for key in FEATURE_KEYS),
+        )
+    elif raw.get(CONDITIONS) is not None:
+        try:
+            kind, conditions = scenario_conditions.parse(raw[CONDITIONS])
+        except ValueError as e:
+            problem = str(e)
+    expect = raw.get(EXPECT)
+    if problem is None and expect is not None:
+        _criteria, problem = validation.parse(expect, "'%s'" % EXPECT)
+    if problem is not None:
+        declaration.problems.append(Problem(FEATURES, name, problem, address("feature", name)))
+    elif raw.get(CONDITIONS) is not None or expect is not None:
+        declaration.ensured.append(FeatureRequirement(name, kind, conditions, expect))
 
 
 def _parse_has(raw: dict, declaration: Declaration) -> None:
@@ -1525,6 +1605,17 @@ def parse(raw) -> typing.Optional[Declaration]:
             declaration.features.setdefault(str(key), _fmt(value).strip())
             continue
         if key in (FEATURES,) + STRUCTURED or key in HAS_KEYS or value is None:
+            continue
+        if isinstance(value, dict) and (CONDITIONS in value or EXPECT in value):
+            # Read as a sentence it would be one nobody wrote, checked by nothing.
+            problem = "a feature that states '%s' or '%s' is written under '%s:', as '%s: {%s: ...}'" % (
+                CONDITIONS,
+                EXPECT,
+                FEATURES,
+                FEATURES,
+                key,
+            )
+            declaration.problems.append(Problem(FEATURES, str(key), problem))
             continue
         # A free-form paragraph under a heading of its own: the mapping form of
         # the section before it had structure. A feature by another name, and
@@ -1749,6 +1840,15 @@ async def dimensions_async(ctx, shape):
 # ---------------------------------------------------------------------------
 
 
+# Whether a scenario ensures a feature that states conditions.
+ENSURED = "ensured"
+NOT_ENSURED = "not-ensured"
+# Its scenario could not be run here, and its own check is skipped for it.
+NOT_KNOWN = "not-known"
+# Its scenario was not run, because the report was asked for without.
+NOT_RUN = "not-run"
+
+
 class Check:
     """One requirement and what the model made of it.
 
@@ -1794,6 +1894,10 @@ class Report:
         self.kind = kind
         self.declaration = declaration
         self.verified = False
+        # Asked of some of the features and of nothing else ('check_async', 'only').
+        self.partial = False
+        # What was found wrong that is no requirement not met, as sentences.
+        self.warnings: list = []
         self.checks: list = []
         # feature name -> the 'qual: sim:' entries that name it, in declaration order.
         self.simulations: dict = {}
@@ -1801,6 +1905,26 @@ class Report:
         # {"analysis": "fea", "name": "<scenario>"}, in the order 'cae.ANALYSES'
         # and then each section lists them.
         self.analyses: dict = {}
+        # feature name -> the checks plugins supply that name it, as
+        # {"subtype": "other", "name": "<check>"}.
+        self.tests: dict = {}
+        # feature name -> what a verified report found of one that states
+        # conditions: {"by": {"analysis", "name"} or None, "verdict": 'ENSURED',
+        # 'NOT_ENSURED', 'NOT_KNOWN' or 'NOT_RUN', "detail"}.
+        self.ensured: dict = {}
+
+    @property
+    def feature_counts(self) -> dict:
+        """How many features there are of each sort: ensured, not ensured, not known to be, stating no conditions."""
+        declared = self.declaration
+        stating = declared.ensured if declared is not None else []
+        found = [self.ensured.get(feature.name, {}).get("verdict") for feature in stating]
+        return {
+            "ensured": sum(verdict == ENSURED for verdict in found),
+            "not_ensured": sum(verdict == NOT_ENSURED for verdict in found),
+            "not_known": sum(verdict in (NOT_KNOWN, NOT_RUN) for verdict in found),
+            "no_conditions": (len(declared.features) if declared is not None else 0) - len(stating),
+        }
 
     @property
     def defined(self) -> bool:
@@ -1810,8 +1934,25 @@ class Report:
     def failed(self) -> list:
         return [check for check in self.checks if check.passed is False]
 
+    @property
+    def unknown(self) -> list:
+        """The features with no verdict once asked: a scenario of one is skipped here by its own check, or was not run."""
+        return [check for check in self.checks if check.section == FEATURES and check.passed is None and self.verified]
+
+    @property
+    def complete(self) -> bool:
+        """Whether every requirement was asked, and so whether a verdict on all of them can be made of it."""
+        return (
+            self.verified
+            and not self.partial
+            and not any(found["verdict"] == NOT_RUN for found in self.ensured.values())
+        )
+
     def to_dict(self) -> dict:
+        from . import validation
+
         features = []
+        stated = {each.name: each for each in (self.declaration.ensured if self.declaration is not None else [])}
         for name, desc in (self.declaration.features if self.declaration is not None else {}).items():
             features.append(
                 {
@@ -1819,6 +1960,12 @@ class Report:
                     "desc": desc,
                     "simulations": list(self.simulations.get(name, [])),
                     "analyses": [dict(entry) for entry in self.analyses.get(name, [])],
+                    "tests": [dict(entry) for entry in self.tests.get(name, [])],
+                    # Null for a feature that is a sentence: nothing here is
+                    # for PartCAD to say of it.
+                    "conditions": stated[name].stated() if name in stated else None,
+                    "expect": validation.text_of(stated[name].expect, folded=True) if name in stated else None,
+                    "ensured": self.ensured.get(name),
                 }
             )
         return {
@@ -1826,14 +1973,18 @@ class Report:
             "kind": self.kind,
             "defined": self.defined,
             "verified": self.verified,
+            "complete": self.complete,
             "features": features,
+            "feature_counts": self.feature_counts,
             "requirements": [check.to_dict() for check in self.checks],
+            "warnings": list(self.warnings),
         }
 
 
 def _feature_references(shape, declaration: typing.Optional[Declaration], report: Report) -> None:
     """Which 'qual: sim:' entries and analysis scenarios demonstrate which feature, and which name one nobody declared."""
-    from . import cae, simulation
+    from . import cae, simulation, validation
+    from .qual import config as qual_config
 
     features = declaration.features if declaration is not None else {}
     declared = (": they declare %s" % ", ".join(sorted(features))) if features else ""
@@ -1853,7 +2004,27 @@ def _feature_references(shape, declaration: typing.Optional[Declaration], report
                     )
                 )
 
+    for subtype in qual_config.PLUGIN_SUBTYPES:
+        for name, entry in qual_config.subtype_section(shape, subtype).items():
+            if not isinstance(entry, dict) or qual_config.PATH not in entry:
+                # A built-in check's parameters, which are not about a feature.
+                continue
+            for feature in cae.declared_features(entry.get(cae.FEATURE)):
+                if feature in features:
+                    report.tests.setdefault(feature, []).append({"subtype": subtype, "name": str(name)})
+                    continue
+                # Not a requirement not met, as it is of a simulation: the key was
+                # accepted here and read by nothing, so a released package may
+                # hold one (docs/design/analysis-framework.md, section 13).
+                report.warnings.append(
+                    "the '%s: %s: %s:' check names the feature '%s', which the requirements do not declare%s"
+                    % (qual_config.SECTION, subtype, name, feature, declared)
+                )
+
     for analysis in cae.ANALYSES:
+        if analysis == cae.MULTIBODY:
+            # The simulations above, whichever section they are stated in.
+            continue
         try:
             scenarios = cae.of_shape(shape, analysis)
         except cae.CaeConfigError:
@@ -1867,7 +2038,14 @@ def _feature_references(shape, declaration: typing.Optional[Declaration], report
                     # what a reader of the feature wants beside it, and the one
                     # place the requirement and the number it is held to meet.
                     report.analyses.setdefault(feature, []).append(
-                        {"analysis": analysis, "name": scenario.name, "validation": scenario.validation}
+                        {
+                            "analysis": analysis,
+                            "name": scenario.name,
+                            "validation": validation.text_of(scenario.validation),
+                            # Where the fluid of a flow is, which says what a
+                            # client calls it ('cae_kinds.title') and opens it on.
+                            "domain": scenario.domain,
+                        }
                     )
                     continue
                 report.checks.append(
@@ -1879,11 +2057,7 @@ def _feature_references(shape, declaration: typing.Optional[Declaration], report
                         # 'warpage:' has no scenarios, and so none to name.
                         detail="the %s names the feature '%s', which the requirements do not declare%s"
                         % (
-                            (
-                                "'warpage:' section"
-                                if analysis == cae.WARPAGE
-                                else "%s scenario '%s'" % (cae.LABELS[analysis], scenario.name)
-                            ),
+                            ("'warpage:' section" if analysis == cae.WARPAGE else scenario.said),
                             feature,
                             declared,
                         ),
@@ -1893,7 +2067,10 @@ def _feature_references(shape, declaration: typing.Optional[Declaration], report
 
 def _declared_checks(declaration: Declaration) -> dict:
     """{section: [(requirement, Check)]} with nothing verified yet."""
-    checks = {section: [] for section in STRUCTURED}
+    checks = {section: [] for section in CHECKED}
+    for feature in declaration.ensured:
+        check = Check(FEATURES, feature.name, feature.describe(), address=address("feature", feature.name))
+        checks[FEATURES].append((feature, check))
     for parameter in declaration.parameters:
         check = Check(
             PARAMETERS,
@@ -2807,6 +2984,232 @@ async def _verify_has(ctx, shape, entries) -> None:
         check.detail = detail
 
 
+class Asking(typing.NamedTuple):
+    """How the features held to a scenario are asked: with what the run was given, and whether anything may be run.
+
+    'run' is True, False - only what is known already - or the names of the
+    features scenarios may be run for.
+    """
+
+    test_ctx: dict
+    run: typing.Union[bool, typing.Collection[str]] = True
+
+    @property
+    def fast_only(self) -> bool:
+        """Whether a scenario that says it is slow is passed over ('--fast-only')."""
+        from .qual.qualification import Qualification
+
+        return bool(self.test_ctx.get(Qualification.FAST_ONLY))
+
+    def runs(self, feature: str) -> bool:
+        return self.run if isinstance(self.run, bool) else feature in self.run
+
+
+async def _verify_features(ctx, shape, entries, report: Report, asking: Asking) -> None:
+    """Hold each feature that states conditions to one of the scenarios that name it, one after another.
+
+    Not together, for the reason the analyses' own checks give: a solver is
+    what fills the machine. One that is not known, or has not been run, has no
+    verdict: neither met nor not.
+    """
+    from . import cae_from
+
+    # What a scenario is made of is asked for once, whoever needs it.
+    with cae_from.once():
+        for feature, check in entries:
+            found = await _ensured_async(ctx, shape, feature, asking)
+            report.ensured[feature.name] = found
+            check.passed = {ENSURED: True, NOT_ENSURED: False}.get(found["verdict"])
+            check.detail = found["detail"]
+
+
+def scenarios_naming(shape, feature: str) -> tuple:
+    """The scenarios of 'shape' that name 'feature', of every kind, and what could not be read, as sentences."""
+    from . import cae
+
+    found, unread = [], []
+    for analysis in cae.ANALYSES:
+        try:
+            scenarios = cae.of_shape(shape, analysis)
+        except cae.CaeConfigError as e:
+            unread.append(str(e))
+            continue
+        found.extend(scenario for scenario in scenarios if feature in scenario.features)
+    return found, unread
+
+
+async def _ensured_async(ctx, shape, feature: FeatureRequirement, asking: Asking) -> dict:
+    """Which scenario ensures a feature, or why none does: 'Report.ensured'.
+
+    A scenario ensures it when it names it, is of the kind the feature says can
+    show it, is asked under everything the feature states, runs, passes its own
+    'validation:' and meets the feature's 'expect:'. What the declaration
+    settles is settled first: only a scenario that could ensure it is asked for,
+    and its kind's own check is who is asked ('ImplementationTest.ask_async').
+
+    So what becomes of one that did not run is that check's rule too: where it
+    is excused here the feature is not known, unless another scenario ensures
+    it, and anywhere else it is one more that does not ensure it.
+    """
+    from . import cae
+    from .qual import registry
+
+    naming, unread = scenarios_naming(shape, feature.name)
+    candidates, reasons, unknown, waiting = [], [], [], []
+    for scenario in naming:
+        try:
+            why = await _asked_otherwise(ctx, shape, feature, scenario, asking)
+        except BindError as e:
+            # The requirement's own: no scenario mends it.
+            return {"by": None, "verdict": NOT_ENSURED, "detail": str(e)}
+        except Exception as e:  # pylint: disable=broad-except
+            why = "%s names it, and it could not be read: %s" % (_scenario_said(scenario), e)
+        if why is None:
+            candidates.append(scenario)
+        else:
+            reasons.append(why)
+    for scenario in candidates:
+        said = _scenario_said(scenario)
+        if scenario.analysis == cae.MULTIBODY and not scenario.validation and feature.expect is None:
+            reasons.append("%s names it, and it states no 'validation:', so nothing says how to judge it" % said)
+            continue
+        check = registry.check_of(scenario.analysis)
+        passed_over = scenario.timeout is not None and asking.fast_only
+        answer = await check.ask_async(
+            ctx,
+            shape,
+            scenario,
+            asking.test_ctx,
+            measured=feature.expect is not None,
+            run=asking.runs(feature.name) and not passed_over,
+        )
+        if passed_over and answer is not None and not answer.ran:
+            # Nobody asks it in this run, so that nobody could have answered it is not found out here.
+            answer = None
+        if answer is None:
+            waiting.append((scenario, check.slow(ctx, shape, scenario)))
+        elif answer.excused:
+            unknown.append("%s names it, and could not be run here: %s" % (said, answer.said))
+        elif not answer.ran:
+            reasons.append("%s names it, and did not run: %s" % (said, answer.said))
+        elif not answer.holds:
+            reasons.append("%s names it, and it did not pass" % said)
+        else:
+            why = await _expected_otherwise(ctx, shape, feature, scenario, answer.result)
+            if why is None:
+                by = {"analysis": scenario.analysis, "name": scenario.name}
+                return {"by": by, "verdict": ENSURED, "detail": "%s ensures it" % said}
+            reasons.append("%s names it, and %s" % (said, why))
+    if waiting:
+        return {
+            "by": None,
+            "verdict": NOT_RUN,
+            "detail": "; ".join(
+                ["not run yet: %s" % ", ".join(_scenario_said(each) + _made_of(each) for each, _slow in waiting)]
+                + unknown
+                + reasons
+            ),
+            # Whether finding out takes a run its kind says is slow.
+            "slow": any(slow for _scenario, slow in waiting),
+        }
+    if unknown:
+        return {"by": None, "verdict": NOT_KNOWN, "detail": "not known: %s" % "; ".join(unknown + reasons)}
+    if not naming:
+        reasons.append("no scenario names it")
+        reasons.extend(unread)
+    return {"by": None, "verdict": NOT_ENSURED, "detail": "; ".join(reasons)}
+
+
+def _scenario_said(scenario) -> str:
+    """A scenario as a sentence about a feature calls it: the Static FEA scenario 'loaded'."""
+    return "the " + scenario.said
+
+
+def _made_of(scenario) -> str:
+    """Whose answers a scenario's conditions are, where they are anybody's: it is not run before those are."""
+    from . import cae_from
+
+    names = cae_from.names_of(scenario)
+    return ", which is made of %s" % " and ".join(names) if names else ""
+
+
+async def _asked_otherwise(ctx, shape, feature: FeatureRequirement, scenario, asking) -> typing.Optional[str]:
+    """Why 'scenario' cannot ensure 'feature' whatever it finds: it is another kind, or is asked under something else."""
+    from partcad_utils import cae_kinds
+
+    from . import cae_from, scenario_conditions
+    from .qual import registry
+
+    said = _scenario_said(scenario)
+    if feature.kind is not None and scenario.analysis != feature.kind:
+        return "%s names it, and what can show it is a scenario of '%s:' (%s)" % (
+            said,
+            feature.kind,
+            cae_kinds.BY_NAME[feature.kind].label,
+        )
+    if not feature.conditions:
+        return None
+    given = registry.check_of(scenario.analysis).given(asking.test_ctx)
+    stated = await scenario_conditions.conditions_of(ctx, shape, scenario, given)
+    unmet = scenario_conditions.unmet(shape, feature.conditions, stated, lambda: expression_values(shape))
+    if not unmet and scenario_conditions.open_of(shape, feature.conditions, stated):
+        # What it is asked under is another scenario's answer, which is asked as this one would be.
+        if not asking.runs(feature.name):
+            return None
+        try:
+            stated = await scenario_conditions.conditions_of(ctx, shape, scenario, given, run=True)
+        except cae_from.ProducerFailed:
+            # So this one has no answer either: its own check says so, and what it costs.
+            return None
+        unmet = scenario_conditions.unmet(shape, feature.conditions, stated, lambda: expression_values(shape))
+    return "%s names it, and %s" % (said, " and ".join(unmet)) if unmet else None
+
+
+async def _expected_otherwise(ctx, shape, feature: FeatureRequirement, scenario, found) -> typing.Optional[str]:
+    """How a scenario that passed falls short of what 'feature' expects of it; None where it does not.
+
+    'found' is what its kind's check was answered with ('Answer.result').
+    """
+    from . import cae, simulation, subject_facts, validation
+
+    if feature.expect is None:
+        return None
+    label = "the '%s' of the feature '%s'" % (EXPECT, feature.name)
+    if scenario.analysis == cae.MULTIBODY:
+        verdict = await simulation.judge_async(ctx, shape, scenario, found or {}, feature.expect, label)
+    else:
+        measurements = cae.normalize_measurements((found or {}).get(cae.MEASUREMENTS_KEY))
+        facts, not_known = await subject_facts.read_async(
+            ctx,
+            shape,
+            feature.expect,
+            gravity=scenario.conditions().gravity,
+            but=measurements,
+            also=(found or {}).get(cae.NOT_KNOWN_KEY),
+        )
+        verdict = cae.validate(
+            scenario.analysis,
+            feature.expect,
+            measurements,
+            "%s:%s" % (shape.project_name, shape.name),
+            str((found or {}).get("implementation") or "its implementation"),
+            resolve=subject_facts.resolver(shape),
+            facts=facts,
+            not_known=not_known,
+            label=label,
+        )
+    # None is what is said of no criteria, and there are some.
+    assert verdict is not None
+    if verdict["holds"]:
+        return None
+    failing = [
+        each.get("problem") or validation.one_line(each["expression"])
+        for each in verdict["criteria"]
+        if not each["holds"]
+    ]
+    return "its expectation does not hold: %s" % "; ".join(failing or [verdict.get("problem") or "it says nothing"])
+
+
 def _declared(shape):
     """The report on 'shape' with nothing verified, and its checks by section.
 
@@ -2836,17 +3239,26 @@ def _declared(shape):
     if declaration is None:
         return report, None
     sections = _declared_checks(declaration)
-    for section in STRUCTURED:
+    for section in CHECKED:
         report.checks.extend(check for _, check in sections[section])
     return report, sections
 
 
 def anything_to_check(shape) -> bool:
     """Whether 'pc qual test' has anything to check 'shape' against: what its 'requirements' test applies to."""
-    return bool(_declared(shape)[0].checks)
+    report = _declared(shape)[0]
+    return bool(report.checks or report.warnings)
 
 
-async def check_async(ctx, shape, verify: bool = True) -> Report:
+async def check_async(
+    ctx,
+    shape,
+    verify: bool = True,
+    scenarios: bool = True,
+    test_ctx: typing.Optional[dict] = None,
+    run: typing.Union[bool, typing.Collection[str]] = True,
+    only: typing.Optional[typing.Collection[str]] = None,
+) -> Report:
     """The requirements of one object, and - when 'verify' - whether the model meets each.
 
     Without 'verify' nothing is asked of the model: the report lists what is
@@ -2857,8 +3269,34 @@ async def check_async(ctx, shape, verify: bool = True) -> Report:
     A section the model cannot be asked about - its ports would not resolve, it
     would not build - fails every requirement in it, saying why, rather than
     failing the report: the other sections still have something to say.
+
+    A feature that states conditions is checked by the scenarios that name it, as
+    each one's own check finds it, and what that check has not found is **run**.
+    'test_ctx' is what the checks of the object are handed in this run, their
+    '--impl-param' and the runs they share among it. 'run' False runs nothing -
+    a feature it would take a run to judge is 'NOT_RUN' - and the names of
+    features run those features' scenarios alone. 'scenarios' False leaves those
+    features out of the report's checks: what an object that is tested for what
+    another is made of is not asked again (see 'partcad.qual.sim').
+
+    'only' is the features that state conditions to answer for, and nothing
+    else: a report of a part of the requirements, which no verdict on all of
+    them can be made of.
     """
+    from .qual.qualification import Qualification
+
     report, sections = _declared(shape)
+    if only is not None and sections is not None:
+        sections = {
+            section: [entry for entry in entries if section == FEATURES and entry[0].name in only]
+            for section, entries in sections.items()
+        }
+        report.checks = [check for _, check in sections[FEATURES]]
+        report.partial = True
+    if not scenarios and sections is not None:
+        left_out = {id(check) for _, check in sections[FEATURES]}
+        report.checks = [check for check in report.checks if id(check) not in left_out]
+        sections[FEATURES] = []
     object_name = report.object_name
     if report.declaration is None:
         report.verified = verify
@@ -2867,7 +3305,15 @@ async def check_async(ctx, shape, verify: bool = True) -> Report:
         return report
     assert sections is not None
 
+    if test_ctx is None or not test_ctx.get(Qualification.RUNS):
+        test_ctx = Qualification.of_one_object(test_ctx)
+    asking = Asking(test_ctx, run)
+
+    async def verify_features(ctx, shape, entries):
+        await _verify_features(ctx, shape, entries, report, asking)
+
     verifiers = {
+        FEATURES: verify_features,
         PARAMETERS: _verify_parameters,
         PORTS: _verify_ports,
         INTERFACES: _verify_interfaces,
@@ -2877,7 +3323,7 @@ async def check_async(ctx, shape, verify: bool = True) -> Report:
         HAS: _verify_has,
     }
     bound = _bind_sections(ctx, shape, sections)
-    for section in STRUCTURED:
+    for section in CHECKED:
         entries = [(requirement, check) for requirement, check, _ in bound[section]]
         if not entries:
             continue
@@ -3001,6 +3447,16 @@ def parse_package(raw) -> typing.Optional[Declaration]:
                     section, section, "a package has no %s of its own: require them of the objects that do" % section
                 )
             )
+    for feature in declaration.ensured:
+        declaration.problems.append(
+            Problem(
+                FEATURES,
+                feature.name,
+                "a package is not analysed: require '%s' and '%s' of the objects it declares" % (CONDITIONS, EXPECT),
+                address("feature", feature.name),
+            )
+        )
+    declaration.ensured = []
     for section, entries in ((PHYSICS, declaration.physics), (MATCH, declaration.match), (PRICE, declaration.price)):
         if entries:
             declaration.problems.append(

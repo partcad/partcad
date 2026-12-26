@@ -11,6 +11,7 @@ Analysis
    analysis_dynamic.rst
    analysis_thermal.rst
    analysis_cfd.rst
+   simulation.rst
    analysis_warpage.rst
 
 
@@ -41,8 +42,7 @@ section named after the analysis -- ``fea:`` for a finite element analysis,
 ``dynamic:`` for the frequencies it rings at, ``thermal:`` for heat transfer,
 ``cfd:`` for computational fluid dynamics -- because the conditions are a
 property of the part rather than of the solver asked about it. Each section is a
-map of named scenarios, one per question of that kind the part is asked, the way
-``qual: sim:`` is a map of simulations. Each condition names an interface the
+map of named scenarios, one per question of that kind the part is asked. Each condition names an interface the
 part implements, so it lands where the part connects. ``pc cae fea``, ``pc cae
 dynamic``, ``pc cae thermal`` and ``pc cae cfd`` run the scenarios through the
 implementation configured -- all of them, or one with ``-f`` -- and report what
@@ -54,14 +54,14 @@ A part printed on a filament printer has one more, ``pc cae warpage``: how far t
 print comes out from its design. It declares no conditions, because how the part
 is made already says them. See :doc:`/digital_thread/lifecycle/analysis_warpage`.
 
-Simulations
------------
+Multibody
+---------
 
 A part, an assembly or a scene says what it is supposed to *do* in a
-``qual: sim:`` section: the scene it is placed in, the simulation plugin that runs
+``multibody:`` section, a map of scenarios like the others: the scene it is placed in, the engine that runs
 it, and a ``validation:`` condition over what happened that holds when it went as
-it should -- "after ten seconds on a 10° slope it is still upright". ``pc qual test --simulation``
-runs them. A simulation may name the feature of the requirements it demonstrates
+it should -- "after ten seconds on a 10° slope it is still upright". ``pc cae multibody``
+runs them. (``dynamic:`` is the frequencies a part rings at, and another question.) A scenario may name the feature of the requirements it demonstrates
 (``feature:``), which makes it evidence for that feature. See
 :doc:`/digital_thread/lifecycle/simulation` and :ref:`simulate`.
 
@@ -70,38 +70,185 @@ Analysis and validation
 
 An analysis answers a question; validation asks whether the answer is the one
 that was needed. The same runs serve both: ``pc qual test`` runs every scenario of
-every ``fea:``, ``dynamic:``, ``thermal:`` and ``cfd:``, and every ``qual: sim:``
-entry, declared as its checks of the same names (``sim`` for a simulation), and
-fails an object any of whose scenarios finds a problem or whose simulation does
+every ``fea:``, ``dynamic:``, ``thermal:``, ``cfd:`` and ``multibody:``, as its
+checks of the same names, and
+fails an object any of whose scenarios finds a problem or does
 not behave as it says (see :doc:`/digital_thread/lifecycle/qualification`).
+
+.. _criteria:
+
+Criteria
+========
+
+What the answer has to be is stated on the scenario, as its ``validation:``: one
+or more **criteria**, each a Python expression that is true when the object is
+what it has to be. It is written the same way for an analysis and for a
+simulation, in any of three forms:
+
+.. code-block:: yaml
+
+  validation: peak_von_mises <= 120 and peak_displacement <= %thickness / 10%
+
+  validation:                       # a list
+    - peak_von_mises <= 120
+    - peak_displacement <= %thickness / 10%
+
+  validation:                       # each with a name
+    strong-enough: peak_von_mises <= 120
+    stiff-enough: peak_displacement <= %thickness / 10%
+    load-landed: reaction >= 0.99 * weight
+
+The scenario holds when every criterion does, and the report says of each
+whether it holds. One expression that is an ``and`` is judged conjunct by
+conjunct, so the first form says as much as the second. A criterion with no name
+is called by its number.
+
+**What it reads.** For an analysis, what the implementation measured
+(:ref:`the names <cae-validation>`); for a simulation, ``before``, ``after`` and
+``result`` (:ref:`what the plugins report <sim-validation>`). Beside those, what
+PartCAD knows of the object itself -- the numbers ``pc info`` reports, in full:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 22 14 64
+
+   * - Name
+     - Unit
+     - What it is
+   * - ``mass``
+     - kg
+     - What the object weighs, stated or worked out from its material.
+   * - ``weight``
+     - N
+     - The same under the gravity the scenario is run in: the scene's, a ``fea:``
+       scenario's ``gravity:``, or 9.8 m/s² where neither states one -- which is what a
+       ``load:`` written as a mass is weighed at.
+   * - ``center_of_mass``
+     - mm
+     - ``[x, y, z]`` in the frame the scenario is run in: the object's own for an
+       analysis, the world's, where the scene puts the object, for a simulation.
+   * - ``inertia``
+     - kg·m²
+     - ``ixx``, ``iyy``, ``izz``, ``ixy``, ``ixz``, ``iyz`` about the centre of mass, in
+       the object's own frame.
+   * - ``volume``
+     - mm³
+     - How much of it there is.
+   * - ``bounds``
+     - mm
+     - ``[x_min, y_min, z_min, x_max, y_max, z_max]``, in the object's own frame.
+
+A number an implementation measures under one of these names is the
+implementation's. One PartCAD cannot find out -- a mass with no density -- is
+not known, and a criterion that reads it does not hold and says so.
+
+**A limit that follows the design.** ``%...%`` in a criterion is worked out
+first, over the object's parameters as it is being judged, and its value put in
+its place: ``%thickness / 10%`` is 0.3 for a 3 mm beam, and 0.5 once ``-p
+thickness=5`` asks about a thicker one. It is the expression syntax of the rest
+of ``partcad.yaml``, and ``pc lint`` reports one that names a parameter the object does
+not have, where it is written. So a single ``%`` is not Python's remainder here:
+write ``%%``, as in ``after["count"] %% 2 == 0``, on either side of a ``%...%``
+or inside one, or ``divmod(a, b)[1]``. In a text of the expression, ``'50%%'``,
+the two are two characters.
+
+**A condition that follows the design.** What a scenario is asked under may be said the same way, where it is a
+quantity: a load, a gravity, a temperature, a stream, a rotor's thrust, how much is let in, where the object stands.
+
+.. code-block:: yaml
+
+  parameters:
+    thrust: 2.53
+  cfd:
+    hover:
+      stream: {speed: 0}
+      disk: {rotor: "%thrust% N"}
+      validation: 4 * %thrust% >= weight
+
+It is worked out before anything else reads it: a sweep is of what its points come to, a requirement's conditions are
+held to it, and the answer is remembered by the number and not by the text. A name is no quantity -- what is held
+(``fix:``), a scene, a material -- and neither is what is read ``from:`` another scenario, whose ``take:`` is an
+expression already. An expression that cannot be worked out fails its own scenario, and ``pc lint`` says so where it is written.
+
+**What a criterion decided by.** With ``--json``, each criterion of a verdict
+says what it read (``reads``): ``after.bodies.block.pos[2]``, or
+``peak_von_mises``. A list or a mapping that an expression walks, measures or
+hands whole to a function is read whole, so ``all(... for b in after["bodies"])``
+read every body. A criterion for the one body that matters is how a package says
+which.
 
 In the UI
 =========
 
-**Analysis** holds three tabs: **FEA**, for the finite element analyses of the
-part's solid -- static, dynamic and thermal, each a group of its list --
-**CFD**, for the fluid it holds, and **Warpage**, for how its print comes out.
-The first two are enabled for a part that declares scenarios of their analyses,
-and Warpage for a part printed on a filament printer; for everything else a tab
-is disabled, with the reason on hover. FEA and CFD each list the scenarios down the left, runs the one selected
-with the solver chosen over it, and shows the model it produced and what it
-found. Each analysis has a chapter of its own:
+**Analysis** holds a tab for each discipline: **FEA**, finite element analysis of the
+part's solid; **CFD**, of a fluid; **Multibody**, what becomes of the object once it is
+placed in a world; and **Warpage**, how its print comes out. The first two hold a strip
+of studies of their own, and each study lists the scenarios of one analysis:
+
+.. list-table::
+  :header-rows: 1
+  :widths: 14 14 38 34
+
+  * - Tab
+    - Study
+    - Scenarios
+    - Asked of
+  * - FEA
+    - Static
+    - ``fea:`` (``pc cae fea``)
+    - a part
+  * - FEA
+    - Dynamic
+    - ``dynamic:`` (``pc cae dynamic``)
+    - a part
+  * - FEA
+    - Thermal
+    - ``thermal:`` (``pc cae thermal``)
+    - a part
+  * - CFD
+    - Internal
+    - ``cfd:``, ``domain: self`` or ``inside`` (``pc cae cfd``)
+    - a part or an assembly
+  * - CFD
+    - External
+    - ``cfd:``, ``domain: around`` (``pc cae cfd``)
+    - a part or an assembly
+  * - Multibody
+    -
+    - ``multibody:`` (``pc cae multibody``)
+    - a part, an assembly or a scene
+  * - Warpage
+    -
+    - ``warpage:`` (``pc cae warpage``)
+    - a part
+
+A tab is enabled while the object declares scenarios it lists -- Warpage, for a part printed
+on a filament printer, which declares nothing more for it -- and is disabled otherwise, with
+the reason on hover; one that holds studies is enabled while any of them is, and opens on the
+first that is, or on the one you last opened for that kind of object. Each
+lists the scenarios down the left, runs the one selected with the solver chosen over it,
+and shows what it produced and what it found. Each analysis has a chapter of its own:
 
 :doc:`FEA </digital_thread/lifecycle/analysis_fea>`
   Does the part hold up under what it carries: the stress in it, and how far it
-  moves. Read from ``fea:``, and listed under **Static** on the FEA tab.
+  moves. Read from ``fea:``, and listed on **FEA** > **Static**.
 
 :doc:`Dynamic FEA </digital_thread/lifecycle/analysis_dynamic>`
   At which frequencies does it ring, held as it is held, and in what shape.
-  Read from ``dynamic:``, and listed under **Dynamic** on the FEA tab.
+  Read from ``dynamic:``, and listed on **FEA** > **Dynamic**.
 
 :doc:`Heat Transfer </digital_thread/lifecycle/analysis_thermal>`
   How hot does it get, heated and cooled as it is. Read from ``thermal:``, and
-  listed under **Thermal** on the FEA tab.
+  listed on **FEA** > **Thermal**.
 
 :doc:`CFD </digital_thread/lifecycle/analysis_cfd>`
-  How does a fluid flow through it -- where the part *is* the fluid volume.
-  Read from ``cfd:``.
+  How does a fluid flow through it -- where the part *is* the fluid volume, or
+  encloses it -- listed on **CFD** > **Internal**, and what does one push it with as
+  it flows around it, on **CFD** > **External**. Read from ``cfd:``.
+
+:ref:`Multibody <sim-in-the-ui>`
+  Does it stand, fall, float or reach, once it is put down in a world and the world
+  is switched on. Read from ``multibody:``, and played back.
 
 :doc:`Warpage </digital_thread/lifecycle/analysis_warpage>`
   How far does a print come out from its design, as it cools and once it is off
@@ -110,7 +257,7 @@ found. Each analysis has a chapter of its own:
 .. image:: /images/dt-analysis.png
   :width: 100%
   :align: center
-  :alt: The Analysis group: its two tabs, the scenario list, and the result of the one selected
+  :alt: The Analysis group: its tabs, the scenario list, and the result of the one selected
 
 These tabs are the exception to "every tab is a question": looking at one
 **runs** the analysis (but for Warpage, which waits to be told: it can take
@@ -118,10 +265,16 @@ hours). That is why each is a chapter rather than a line -- what
 it costs, what it needs installed and what its failure means are particular to
 the analysis.
 
-The simulations are not here. They are run from
-:ref:`Qualification → Simulation <sim-in-the-ui>`, because what a simulation
-answers is whether the object does what it says it does, which is a question of
-qualification rather than of analysis.
+Multibody is on two tabs. Here a run is played, and nothing judged; whether the
+object did what it says it does is a question of qualification, and
+:ref:`Qualification → Multibody <sim-tab-qualification>` holds the same runs to their
+criteria.
+
+Where a scenario states a ``validation:``, a row of what the analysis measured is
+green when every criterion that read it holds, and red when one that does not hold
+read it, so a passing verdict says which numbers it passed on. How far the result can
+be trusted, where the implementation says so (``quality``), is a quieter row under
+them.
 
 
 On the command line
@@ -134,8 +287,8 @@ On the command line
   pc cae fea -f loaded :bracket        # one of them, by name
   pc cae thermal :heatsink             # another analysis
   pc cae warpage :bracket-printed      # how far a print comes out from its design
-  pc qual test --simulation -a gearbox                    # the simulations, which are the other half of this phase
-  pc qual test -f fea :bracket              # an analysis as the check pc qual test makes of it
+  pc cae multibody -a gearbox           # what it does once a world is switched on around it
+  pc qual test -f fea :bracket         # an analysis as the check pc qual test makes of it
 
 Each analysis has a chapter of its own above, with the keys its section takes
 and the packages that implement it. What follows here is what they have in
@@ -147,17 +300,18 @@ Running an analysis
 
 A part can say what holds it, what it carries, how it is heated and where a
 fluid goes through it, and PartCAD can put that question to a solver. There are
-four questions, each its own command: ``pc cae fea`` for a finite element
+four such questions, each its own command: ``pc cae fea`` for a finite element
 analysis, ``pc cae dynamic`` for its natural frequencies, ``pc cae thermal`` for
-heat transfer, and ``pc cae cfd`` for computational fluid dynamics. (A
-fifth, ``pc cae warpage``, is asked of a print and works differently: see
-:doc:`/digital_thread/lifecycle/analysis_warpage`.) The
+heat transfer, and ``pc cae cfd`` for computational fluid dynamics. (Two more
+work differently and have a chapter each: ``pc cae warpage`` is asked of a print,
+:doc:`/digital_thread/lifecycle/analysis_warpage`, and ``pc cae multibody`` of an
+object in a world, :doc:`/digital_thread/lifecycle/simulation`.) The
 conditions live on the part, in a section named after the analysis, because they
 are a property of the part rather than of whoever analyses it -- a bracket is
 bolted down at the same holes whichever solver is asked about it. A part is
 asked more than one question of each kind -- a shelf bracket loaded, and the
 same bracket knocked sideways -- so the section is a map of named
-**scenarios**, the way ``qual: sim:`` is a map of named simulations:
+**scenarios**:
 
 .. code-block:: yaml
 
@@ -204,7 +358,11 @@ implementation's parameters for that scenario alone (``params:``, a finer
 ``mesh_size`` say). ``pc cae info fea`` says everything about the implementation
 that runs an analysis, ``pc cae params fea`` lists the parameters it
 declares, and ``-I``/``--impl-param <name>=<value>`` sets one for a single run of
-``pc cae`` or ``pc qual test``, over ``params:`` (see :ref:`pc cae <cae-params>`). A scenario cannot be named after any of those keys or after a
+``pc cae`` or ``pc qual test``, over ``params:`` (see :ref:`pc cae <cae-params>`). One that takes
+longer than anybody waits by default says so with ``timeout:``, in seconds: PartCAD waits that long, and
+``pc qual test --fast-only`` :ref:`passes it over <fast-only>`, and not the rest of what the object declares. Be generous with it: a
+solve that takes longer than its ``timeout:`` is stopped when ``pc`` gives up on it, and :ref:`nothing of it is kept <timeout-lost>`.
+A scenario cannot be named after any of those keys or after a
 condition. A section written the way it was before scenarios -- ``fea:`` holding
 ``fix:`` and ``load:`` itself -- is still read, as one scenario named
 ``default``, and PartCAD says once that it is deprecated: move its conditions
@@ -261,6 +419,8 @@ configuration option named after the analysis: ``caeFeaImplementation``,
 
 ``caeWarpageImplementation`` is ``//pub/feature/cae/dawn:warpage``, which is not in
 the index yet (see :doc:`/digital_thread/lifecycle/analysis_warpage`).
+``caeMultibodyImplementation`` is ``//pub/feature/simulate/mujoco:mujoco``, one of
+the :ref:`six engines <sim-engine-table>` there are.
 
 Each package's README says what it needs and what every parameter means. Each
 names a ``dockerImage`` carrying its solver and mesher, so a container runtime is
@@ -375,8 +535,7 @@ runtime for this, or for choosing a sandbox. Every image PartCAD builds, pulls o
 documents is a Linux image, and such a daemon answers a ping and then fails every
 pull with ``no matching manifest for windows/amd64``.
 
-The same policy, from the same code, decides ``pc qual test``'s ``sim`` check, which
-holds a part, an assembly or a scene to the ``qual: sim:`` claims it makes: a simulator
+The same policy, from the same code, decides the ``multibody`` check: a simulator
 that resolved and did not run is a failure, but for the one excuse, and a
 simulation plugin that cannot be found is never excused. See "Running a
 simulation" in :doc:`/digital_thread/lifecycle/simulation`.
@@ -396,7 +555,7 @@ Agent skills
 
 ``/pc:cae-fea-from-sim``
   Turns what a simulation measured into a stress analysis of one part. It runs
-  the assembly's ``qual: sim:`` entry, reads the forces and moments acting on the
+  the assembly's ``multibody:`` scenario, reads the forces and moments acting on the
   body the part is welded into at the end of the run, works out which of them
   load that part and where, and writes a new named scenario into the part's
   ``fea:`` section beside any already there. It is the bridge between the two
@@ -408,7 +567,7 @@ Agent skills
   reports a scenario that names a ``feature:`` as evidence for that feature.
 
 ``/pc:cae-add``
-  Writes a scenario of any of the four analyses from the conditions *you* state
+  Writes a scenario of ``fea:``, ``dynamic:``, ``thermal:`` or ``cfd:`` from the conditions *you* state
   -- where the part is held, what loads it and where, and the limits -- runs it,
   and reads the result against them. It never guesses a condition: how the part
   is really held and loaded is an engineering judgement, and a plausible-looking

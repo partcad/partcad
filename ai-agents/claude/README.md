@@ -23,7 +23,7 @@ It brings PartCAD's skills and one MCP server.
   finish; `/pc:des-interfaces-add` gives a part ports so others mate to it.
 - `/pc:req-add` writes down what an object is required to be, and `/pc:qual-test`
   holds it to that. `/pc:cae-add` adds a stress, vibration, heat or flow analysis,
-  `/pc:qual-sim-add` a simulation that shows a behaviour, and
+  `/pc:cae-multibody-add` a simulation that shows a behaviour, and
   `/pc:cae-fea-from-sim` turns a simulation into a stress analysis of one part.
 - `/pc:mfg-add` says how a part is made; `/pc:mfg-bvb` helps decide what to build
   and what to buy; `/pc:mfg-buy` lists what to procure and gets quotes, and

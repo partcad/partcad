@@ -1,0 +1,96 @@
+# Answers in seconds: closed forms and exact geometry, and no mesh of the fluid.
+#
+# `bluff` is what a wind code does by hand: each face the wind meets, times the
+# wind's pressure, times a force coefficient. PartCAD works out what comes of the
+# force, and runs a sweep a point at a time. `rotor` is the momentum of what goes
+# through a disk that pushes, and the power that takes.
+#
+# Nothing here solves a flow. What each type is good for, what it leaves out and
+# where its numbers come from is in README.md, and each says so of every run.
+name: //pub/feature/cae/screening
+desc: |
+  Screening analyses: closed forms over exact geometry, in seconds and with no
+  mesh of the fluid.
+
+  `bluff` answers a `cfd:` scenario with `domain: around` for a bluff body - a
+  sign, a chair, a shed - by a force coefficient on each face the stream meets.
+  `rotor` answers one with a `disk:` for the rotors alone: how fast the fluid goes
+  through them, and how much power that takes.
+
+# It needs the first PartCAD release that asks what flows around an object
+# (`domain: around`), and names it in a `partcad:` once it has a repository of its
+# own. Here it is always beside the PartCAD it is written for, whose own version is
+# raised only as that is released.
+
+pythonRequirements:
+  - numpy
+
+cae:
+  bluff:
+    desc: What a stream pushes a bluff body with, by a force coefficient on each face. No lift, and no flow solved.
+    nickname: Bluff-body screening
+    path: bluff.py
+    extension: glb
+    result: values
+    # 'profile' is a wind that is slower near the ground.
+    reads: [domain.around, sweep, profile]
+    parameters:
+      force_coefficient:
+        type: float
+        default: 0
+        min: 0
+        desc: |
+          The object's drag over the stream's pressure and its shadow, all of it
+          along the stream. 0, the default, is a flat plate's on each face
+          instead, square to it (README.md). State what a wind code or a
+          measurement gives for the object's shape where there is one.
+  rotor:
+    desc: What rotors do to the fluid they push, and the power that takes, by its momentum. No blades, and no flow solved.
+    nickname: Rotor momentum
+    path: rotor.py
+    extension: glb
+    result: values
+    reads: [domain.around, sweep, disk]
+    measures: [disk_loading, induced_speed, ideal_power, rotor_power]
+    parameters:
+      figure_of_merit:
+        type: float
+        default: 0.6
+        min: 0.05
+        max: 1
+        desc: |
+          The least power that could push the fluid so hard, over what the rotors
+          take. An assumption until it is stated: a small propeller's is measured
+          on a stand, and is its maker's to give.
+
+  hydrostatics:
+    desc: Where an object floats, and whether it comes back when it is pushed over. Its weight and what it displaces, and no flow.
+    nickname: Hydrostatics
+    path: hydrostatics.py
+    extension: glb
+    result: values
+    reads: [domain.around, still, surface, mass]
+    measures:
+      [displacement, draught, freeboard, heel, trim, metacentric_height, heel_angles, gz, righting_range, downflooding_angle, downflooding_trim, net_buoyancy, trim_moment]
+    parameters:
+      heel_angles:
+        type: array
+        default: []
+        desc: |
+          The angles the righting arm is worked out at, in degrees about the object's
+          length. From 0 to 90 by 10 where they are not stated, and of a boat that is
+          open as far as water comes in over its rim: one that is stated past that is
+          a finding.
+      forward:
+        type: array
+        default: []
+        desc: |
+          The level direction of the object's length in the scene, such as [0, 1, 0]:
+          what it heels about. The way its skin is longest, where it is not stated.
+      deck:
+        type: string
+        default: ""
+        desc: |
+          How high the deck's edge is in the scene as the object is drawn, in mm:
+          what 'freeboard' is of. Where it is not stated, the lowest place of the rim
+          of a boat that is open at the top, and the top of any other object.

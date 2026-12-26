@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-19 06:19+0000\n"
+"POT-Creation-Date: 2026-12-25 16:45+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: zh_CN\n"
@@ -17,7 +17,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.19.0\n"
+"Generated-By: Babel 2.18.0\n"
 
 #: ../../source/plugins/analyses.rst:3
 msgid "Analyses and toolpaths"
@@ -58,26 +58,28 @@ msgid "``cae:`` -- analyses"
 msgstr "``cae:`` -- 各项分析"
 
 #: ../../source/plugins/analyses.rst:23
+#, fuzzy
 msgid ""
 "Structural analysis (``fea``), the frequencies a part rings at "
-"(``dynamic``), heat transfer (``thermal``) and fluid flow (``cfd``). A "
-"plugin wraps a solver and a mesher and reports **findings**: what it has "
-"to say about the part."
+"(``dynamic``), heat transfer (``thermal``), fluid flow (``cfd``) and how "
+"far a print comes out from its design (``warpage``). A plugin wraps a "
+"solver and a mesher and reports **findings**: what it has to say about "
+"the part."
 msgstr ""
 "结构分析（ ``fea`` ）、零件共振的频率（ ``dynamic`` ）、传热（ ``thermal`` ）和流体流动（ ``cfd`` "
 "）。插件封装一个求解器和一个网格器，并报告 **各项发现**：也就是它对这个零件有什么要说的。"
 
-#: ../../source/plugins/analyses.rst:27
+#: ../../source/plugins/analyses.rst:28
 msgid "``cam:`` -- toolpaths"
 msgstr "``cam:`` -- 刀路"
 
-#: ../../source/plugins/analyses.rst:28
+#: ../../source/plugins/analyses.rst:29
 msgid ""
 "The program a machine cuts the part with. A plugin wraps a post-processor"
 " for a controller that wants a dialect of its own."
 msgstr "机床用来切削该零件的那个程序。插件封装一个后处理器，用于某个要求自有方言的控制器。"
 
-#: ../../source/plugins/analyses.rst:31
+#: ../../source/plugins/analyses.rst:32
 msgid ""
 "The reason both are plugins is the same: a solver is somebody's program "
 "with a release cycle, a licence and an install procedure of its own, and "
@@ -88,23 +90,26 @@ msgstr ""
 "两者之所以都是插件，理由是同一个：求解器是某个人的程序，有它自己的发布周期、许可证和安装流程，而控制器方言是某个人的固件。PartCAD "
 "提供的是概念 -- 那些小节、沙箱、各个场景、缓存、各项检查 -- 而由某个包来提供那个程序。"
 
-#: ../../source/plugins/analyses.rst:38
+#: ../../source/plugins/analyses.rst:39
 msgid "Using one"
 msgstr "使用一个插件"
 
-#: ../../source/plugins/analyses.rst:40
+#: ../../source/plugins/analyses.rst:41
+#, fuzzy
 msgid ""
 "**For an analysis**, PartCAD ships no implementation, so one has to be "
 "named. The user configuration option for each analysis says which package"
 " and file type runs it by default -- ``caeFeaImplementation``, "
 "``caeDynamicImplementation``, ``caeThermalImplementation``, "
-"``caeCfdImplementation``:"
+"``caeCfdImplementation``, ``caeWarpageImplementation``, and "
+"``caeMultibodyImplementation`` for :doc:`an engine "
+"</plugins/simulations>`:"
 msgstr ""
 "**对于分析**，PartCAD 不附带任何实现，所以必须指名一个。每一项分析都有一个用户配置选项，说明默认由哪个包和哪种文件类型来运行它 -- "
 "``caeFeaImplementation`` 、 ``caeDynamicImplementation`` 、 "
 "``caeThermalImplementation`` 、 ``caeCfdImplementation`` ："
 
-#: ../../source/plugins/analyses.rst:51
+#: ../../source/plugins/analyses.rst:53
 msgid ""
 "A scenario may also name its own with ``implementation:``, which is how a"
 " package ships an analysis that works for whoever opens it. The order is:"
@@ -115,7 +120,28 @@ msgstr ""
 "指名它自己的实现，而一个包正是靠这一点来发布一项对任何打开它的人都能用的分析。优先顺序是：命令行上的 ``-i`` "
 "，然后是场景，再然后是用户配置。"
 
-#: ../../source/plugins/analyses.rst:55
+#: ../../source/plugins/analyses.rst:59
+msgid ""
+"A parameter of an implementation can also be **yours**, for every run of "
+"it on your machine, in the ``parameters:`` of ``~/.partcad/config.yaml``,"
+" under the implementation's ``<package>:<file type>``. It outranks what "
+"packages say, and a scenario's ``params:`` and ``-I`` outrank it:"
+msgstr ""
+
+#: ../../source/plugins/analyses.rst:70
+msgid ""
+"It is the only place for a **credential**, a parameter whose name ends in"
+" ``key``, ``token``, ``password`` or the like: one written in a "
+"``partcad.yaml`` is refused, since a package is what is shared. PartCAD "
+"hands it to the implementation and shows it nowhere: not in ``pc config``"
+" or ``pc cae info``, not in a log or an error, and a cached result "
+"remembers only whether there was one. Nor in what a run keeps: a kept "
+"file that holds it is left out of the record, and said by its name (see "
+":ref:`What a run keeps <cae-keeps>`) -- so a script that writes its log "
+"or its deck with the key in it loses that file, not the key."
+msgstr ""
+
+#: ../../source/plugins/analyses.rst:79
 msgid ""
 "**For a route**, PartCAD *does* ship one -- ``//builtin/cam`` writes "
 "G-code, and ``camImplementation`` names it by default:"
@@ -123,7 +149,7 @@ msgstr ""
 "**对于加工路径**，PartCAD *确实* 附带了一个 -- ``//builtin/cam`` 会写出 G 代码，而 "
 "``camImplementation`` 默认就指名它："
 
-#: ../../source/plugins/analyses.rst:64
+#: ../../source/plugins/analyses.rst:88
 msgid ""
 ":doc:`/digital_thread/lifecycle/analysis` and :ref:`machine routes <cam-"
 "routes>` are the chapters on using these; the list of solver packages "
@@ -132,17 +158,17 @@ msgstr ""
 ":doc:`/digital_thread/lifecycle/analysis` 和 :ref:`机床加工路径 <cam-routes>` "
 "是讲如何使用它们的那两章；那里列出的求解器包清单，就是现有插件的清单。"
 
-#: ../../source/plugins/analyses.rst:69
+#: ../../source/plugins/analyses.rst:93
 msgid "Writing one"
 msgstr "编写一个插件"
 
-#: ../../source/plugins/analyses.rst:81
+#: ../../source/plugins/analyses.rst:105
 msgid ""
 "Three things differ from an output type, and all three follow from an "
 "analysis not being a file type of the object:"
 msgstr "有三点与输出类型不同，而这三点都源自一件事：分析不是该对象的一种文件类型。"
 
-#: ../../source/plugins/analyses.rst:84
+#: ../../source/plugins/analyses.rst:108
 msgid ""
 "**There is no built-in package to fall back on.** An export "
 "implementation cannot stand in for an analysis, and an ``fea`` declared "
@@ -151,7 +177,7 @@ msgstr ""
 "**没有可供退回的内置包。** 导出实现不能替代一项分析，而在 ``export:`` 下声明的 ``fea`` 只是一种恰好叫做 ``fea``"
 " 的导出格式。"
 
-#: ../../source/plugins/analyses.rst:88
+#: ../../source/plugins/analyses.rst:112
 msgid ""
 "**``extension`` is required.** Which model format an analysis writes -- a"
 " 3D field, a 2D plot -- is the implementation's decision, and guessing on"
@@ -160,7 +186,7 @@ msgstr ""
 "**``extension`` 是必填的。** 分析写出哪种模型格式——3D 场、2D "
 "图——是实现的决定，替它猜测只会给一个内容完全是别的东西的文件安上名字。"
 
-#: ../../source/plugins/analyses.rst:92
+#: ../../source/plugins/analyses.rst:116
 msgid ""
 "**The implementation reports findings.** Beside ``success`` it returns "
 "``findings``, a JSON array of what it has to say about the part. An empty"
@@ -172,7 +198,7 @@ msgid ""
 "something to fix on every run that passed."
 msgstr ""
 
-#: ../../source/plugins/analyses.rst:101
+#: ../../source/plugins/analyses.rst:125
 #, python-brace-format
 msgid ""
 "**The numbers themselves are data.** Return them as ``measurements``, a "
@@ -180,19 +206,79 @@ msgid ""
 "PartCAD gives each analysis and in its units -- ``peak_von_mises`` in "
 "MPa, ``frequencies`` in Hz, ``peak_temperature`` and ``min_temperature`` "
 "in degrees Celsius, and the rest of ``partcad.cae.MEASUREMENTS``. They "
-"are what a scenario's ``validation:`` reads, and what every client shows:"
-" the editor's Analysis tab draws them above the model, for as long as the"
-" model is on screen, as *Key: value unit* -- a pair as one range "
-"(*Temperature: 21 – 85.3 °C*), a list as its values (*Natural "
-"frequencies: 813.3, 1650 Hz*) -- and ``pc cae --json`` prints the same "
-"rows (``results``, worked out by ``partcad.cae.results``). A number of "
-"the implementation's own is shown too, under its name in words, and with "
-"the unit given for it in ``units``, a map from the name to the unit "
-"(``{\"heat_input\": \"W\"}``). PartCAD's names keep PartCAD's units "
-"whatever ``units`` says."
+"are what a scenario's ``validation:`` reads (see :ref:`criteria`; the "
+"object's own ``mass``, ``weight`` and the like are PartCAD's to hand "
+"over, and an implementation that measures one under the same name "
+"replaces it), and what every client shows: the editor's Analysis tab "
+"draws them above the model, for as long as the model is on screen, as "
+"*Key: value unit* -- a pair as one range (*Temperature: 21 – 85.3 °C*), a"
+" list as its values (*Natural frequencies: 813.3, 1650 Hz*) -- and ``pc "
+"cae --json`` prints the same rows (``results``, worked out by "
+"``partcad.cae.results``). A number of the implementation's own is shown "
+"too, under its name in words, and with the unit given for it in "
+"``units``, a map from the name to the unit (``{\"heat_input\": \"W\"}``)."
+" PartCAD's names keep PartCAD's units whatever ``units`` says."
 msgstr ""
 
-#: ../../source/plugins/analyses.rst:116
+#: ../../source/plugins/analyses.rst:142
+msgid ""
+"**It says what it reads and what it measures.** ``reads:`` lists the "
+"optional things a scenario may state that it takes into account: "
+"``force`` (a load with a direction), ``gravity``, and for a flow whose "
+"fluid is not the part itself ``domain.inside`` or ``domain.around``, and "
+"``flow`` where an inlet may say how much comes in. PartCAD refuses to ask"
+" an implementation a question it does not say it reads, rather than have "
+"it answer another one. ``measures:`` lists the names it reports, or maps "
+"each to its ``unit:`` and ``desc:`` where PartCAD does not name it; a "
+"criterion that reads another name is then refused before the solve "
+"instead of after it, and ``pc cae info`` says which are measured. Both "
+"are optional, and one that says neither is asked as before:"
+msgstr ""
+
+#: ../../source/plugins/analyses.rst:164
+msgid ""
+"An ``around`` or ``inside`` request carries ``domain``, and what "
+"``wrapped`` is goes with it. For ``around`` it is the object itself, an "
+"assembly whole, where it stands in its scene. For ``inside`` it is **the "
+"fluid**: PartCAD has made the solid that the object's members enclose, "
+"closed at the inlets and the outlets, and hands over that, as it hands "
+"over the part that is the fluid where there is no ``domain``. So an "
+"implementation solves the two alike, and makes no cavity of it. "
+"``shape_tree`` is the object's members in either case, and for ``inside``"
+" they are the walls. A cavity that cannot be made fails the run before "
+"the implementation is started."
+msgstr ""
+
+#: ../../source/plugins/analyses.rst:172
+msgid ""
+"An implementation that says what each member bears, ``bodies``, gives "
+"each one's ``force`` and its ``moment`` **about the same point as the "
+"whole's**, ``reference: point``, and not about the member: they have to "
+"add up to the ``force`` and the ``moment`` beside them, to a hundredth, "
+"or a simulation that takes them (``aero:``) takes the whole instead."
+msgstr ""
+
+#: ../../source/plugins/analyses.rst:177
+msgid ""
+"**It may say how good its answer is**, as ``quality`` beside "
+"``measurements``: a map from a name to a number or a word -- ``method``, "
+"``cells``, ``iterations``, ``cell_size`` in mm, ``residual``, "
+"``blockage`` in %, ``y_plus``, ``mesh_sensitivity`` in %, or names of its"
+" own. A client shows it under the results, and it decides nothing. A run "
+"whose numbers are not to be trusted says so as a finding that names no "
+"``limit``, which fails the scenario."
+msgstr ""
+
+#: ../../source/plugins/analyses.rst:184
+msgid ""
+"A solver that meshes has to look for that: a mesh too coarse gives a "
+"number like any other. Such an implementation takes the parameter "
+"``mesh_study``, on by default, which solves the scenario on a mesh twice "
+"as coarse as well, and says how far the answer moved as "
+"``mesh_sensitivity``."
+msgstr ""
+
+#: ../../source/plugins/analyses.rst:189
 msgid ""
 "**It declares its parameters**, on its file type, as a default each "
 "(``mesh_size: 0.05``) or in the long form under ``parameters:``, with a "
@@ -201,7 +287,7 @@ msgid ""
 " them; see :ref:`cae-section`."
 msgstr ""
 
-#: ../../source/plugins/analyses.rst:122
+#: ../../source/plugins/analyses.rst:195
 msgid ""
 "**It hands over its result as values, and PartCAD colours it.** What the "
 "solver worked out goes into the run's record through ``Record.result``: "
@@ -214,7 +300,7 @@ msgid ""
 ":ref:`the result, as values <cae-result>`):"
 msgstr ""
 
-#: ../../source/plugins/analyses.rst:145
+#: ../../source/plugins/analyses.rst:218
 msgid ""
 "The script then writes no model of its own: PartCAD writes the one the "
 "analysis hands back -- what ``pc cae fea``, the Analysis tabs and a "
@@ -231,7 +317,7 @@ msgid ""
 "value of the field it is on."
 msgstr ""
 
-#: ../../source/plugins/analyses.rst:157
+#: ../../source/plugins/analyses.rst:230
 msgid ""
 "The file type says it hands over its result this way -- ``result: "
 "values`` beside ``path:`` -- and for such a type ``scale_to_allowable`` "
@@ -247,7 +333,7 @@ msgid ""
 "neither is handed to the script, and neither is in the key of a run."
 msgstr ""
 
-#: ../../source/plugins/analyses.rst:169
+#: ../../source/plugins/analyses.rst:242
 msgid ""
 "**It keeps what the solver wrote**, for ``pc cae export`` to hand out "
 "byte for byte. PartCAD makes a directory for each run -- its *record* -- "
@@ -257,7 +343,7 @@ msgid ""
 "run keeps <cae-keeps>`):"
 msgstr ""
 
-#: ../../source/plugins/analyses.rst:193
+#: ../../source/plugins/analyses.rst:266
 msgid ""
 "Keep them before the solver's working directory is deleted: what is not "
 "in the record is gone. The record is cached whole with the model, so a "
@@ -271,7 +357,7 @@ msgid ""
 "with any release, and its record is one file, its model."
 msgstr ""
 
-#: ../../source/plugins/analyses.rst:203
+#: ../../source/plugins/analyses.rst:276
 msgid ""
 "A record holds regular files and directories and nothing else: a link is "
 "not kept - ``keep`` refuses one, and a directory is copied without the "
@@ -282,7 +368,7 @@ msgid ""
 "through no link, so a link would be handed out as nothing anyway."
 msgstr ""
 
-#: ../../source/plugins/analyses.rst:211
+#: ../../source/plugins/analyses.rst:284
 msgid ""
 "**It judges its limits one way.** ``cae_support`` has the verdicts the "
 "solver packages report, each the finding a package has always written -- "
@@ -308,7 +394,7 @@ msgid ""
 "limit of the package's own."
 msgstr ""
 
-#: ../../source/plugins/analyses.rst:232
+#: ../../source/plugins/analyses.rst:305
 msgid ""
 "A plugin that needs a solver ``pip`` cannot install names a "
 "``dockerImage`` carrying it, which is the one case where a check that "
@@ -322,63 +408,63 @@ msgstr ""
 "并且仅限于完全没有容器运行时的机器。:doc:`/digital_thread/lifecycle/analysis` "
 "完整地阐述了这条策略，因为它决定了一个共享的包会让每一个打开它的人付出多少代价。"
 
-#: ../../source/plugins/analyses.rst:239
+#: ../../source/plugins/analyses.rst:312
 msgid "An example"
 msgstr "一个例子"
 
-#: ../../source/plugins/analyses.rst:241
+#: ../../source/plugins/analyses.rst:314
 msgid "Six solver packages exist, each wrapping one program:"
 msgstr "现有六个求解器包，每一个封装一个程序："
 
-#: ../../source/plugins/analyses.rst:246
+#: ../../source/plugins/analyses.rst:319
 msgid "package"
 msgstr "包"
 
-#: ../../source/plugins/analyses.rst:247
+#: ../../source/plugins/analyses.rst:320
 msgid "solver"
 msgstr "求解器"
 
-#: ../../source/plugins/analyses.rst:248
+#: ../../source/plugins/analyses.rst:321
 msgid "analyses"
 msgstr "各项分析"
 
-#: ../../source/plugins/analyses.rst:249
+#: ../../source/plugins/analyses.rst:322
 msgid "`partcad-cae-calculix <https://github.com/partcad/partcad-cae-calculix>`_"
 msgstr "`partcad-cae-calculix <https://github.com/partcad/partcad-cae-calculix>`_"
 
-#: ../../source/plugins/analyses.rst:250
+#: ../../source/plugins/analyses.rst:323
 msgid "`CalculiX <https://www.calculix.de/>`_"
 msgstr "`CalculiX <https://www.calculix.de/>`_"
 
-#: ../../source/plugins/analyses.rst:251
+#: ../../source/plugins/analyses.rst:324
 msgid "``fea`` (the default)"
 msgstr "``fea`` （默认）"
 
-#: ../../source/plugins/analyses.rst:252
+#: ../../source/plugins/analyses.rst:325
 msgid "`partcad-cae-elmer <https://github.com/partcad/partcad-cae-elmer>`_"
 msgstr "`partcad-cae-elmer <https://github.com/partcad/partcad-cae-elmer>`_"
 
-#: ../../source/plugins/analyses.rst:253
+#: ../../source/plugins/analyses.rst:326
 msgid "`Elmer <https://www.elmerfem.org/>`_"
 msgstr "`Elmer <https://www.elmerfem.org/>`_"
 
-#: ../../source/plugins/analyses.rst:254
+#: ../../source/plugins/analyses.rst:327
 msgid "``fea``, ``dynamic`` (the default), ``thermal`` (the default), ``cfd``"
 msgstr "``fea``、``dynamic`` （默认）、``thermal`` （默认）、``cfd``"
 
-#: ../../source/plugins/analyses.rst:255
+#: ../../source/plugins/analyses.rst:328
 msgid "`partcad-cae-openfoam <https://github.com/partcad/partcad-cae-openfoam>`_"
 msgstr "`partcad-cae-openfoam <https://github.com/partcad/partcad-cae-openfoam>`_"
 
-#: ../../source/plugins/analyses.rst:256
+#: ../../source/plugins/analyses.rst:329
 msgid "`OpenFOAM <https://www.openfoam.com/>`_"
 msgstr "`OpenFOAM <https://www.openfoam.com/>`_"
 
-#: ../../source/plugins/analyses.rst:257
+#: ../../source/plugins/analyses.rst:330
 msgid "``cfd`` (the default)"
 msgstr "``cfd`` （默认）"
 
-#: ../../source/plugins/analyses.rst:258
+#: ../../source/plugins/analyses.rst:331
 msgid ""
 "`partcad-cae-code-aster <https://github.com/partcad/partcad-cae-code-"
 "aster>`_"
@@ -386,27 +472,27 @@ msgstr ""
 "`partcad-cae-code-aster <https://github.com/partcad/partcad-cae-code-"
 "aster>`_"
 
-#: ../../source/plugins/analyses.rst:259
+#: ../../source/plugins/analyses.rst:332
 msgid "`Code_Aster <https://www.code-aster.org/>`_"
 msgstr "`Code_Aster <https://www.code-aster.org/>`_"
 
-#: ../../source/plugins/analyses.rst:260
+#: ../../source/plugins/analyses.rst:333
 msgid "``fea``, ``dynamic``, ``thermal``"
 msgstr "``fea``、``dynamic``、``thermal``"
 
-#: ../../source/plugins/analyses.rst:261
+#: ../../source/plugins/analyses.rst:334
 msgid "`partcad-cae-moose <https://github.com/partcad/partcad-cae-moose>`_"
 msgstr "`partcad-cae-moose <https://github.com/partcad/partcad-cae-moose>`_"
 
-#: ../../source/plugins/analyses.rst:262
+#: ../../source/plugins/analyses.rst:335
 msgid "`MOOSE <https://mooseframework.inl.gov/>`_"
 msgstr "`MOOSE <https://mooseframework.inl.gov/>`_"
 
-#: ../../source/plugins/analyses.rst:263
+#: ../../source/plugins/analyses.rst:336
 msgid "``fea``, ``dynamic``, ``thermal``, ``cfd``"
 msgstr "``fea``、``dynamic``、``thermal``、``cfd``"
 
-#: ../../source/plugins/analyses.rst:264
+#: ../../source/plugins/analyses.rst:337
 msgid ""
 "`partcad-cae-code-saturne <https://github.com/partcad/partcad-cae-code-"
 "saturne>`_"
@@ -414,15 +500,15 @@ msgstr ""
 "`partcad-cae-code-saturne <https://github.com/partcad/partcad-cae-code-"
 "saturne>`_"
 
-#: ../../source/plugins/analyses.rst:265
+#: ../../source/plugins/analyses.rst:338
 msgid "`code_saturne <https://www.code-saturne.org/>`_"
 msgstr "`code_saturne <https://www.code-saturne.org/>`_"
 
-#: ../../source/plugins/analyses.rst:266
+#: ../../source/plugins/analyses.rst:339
 msgid "``cfd``"
 msgstr "``cfd``"
 
-#: ../../source/plugins/analyses.rst:268
+#: ../../source/plugins/analyses.rst:341
 msgid ""
 "Each names a ``dockerImage`` carrying its solver and mesher, so a "
 "container runtime is all it asks of a host that has neither installed -- "
@@ -433,7 +519,7 @@ msgstr ""
 "每一个都指名了一个带有它的求解器和网格器的 ``dockerImage`` ，所以对于两者都没有装的主机，它只要求一个容器运行时 -- "
 "而当没有容器运行时、或者它被关掉时，每一个也都能运行装在主机上的求解器。每个包的 README 都说明了每个参数是什么意思。"
 
-#: ../../source/plugins/analyses.rst:273
+#: ../../source/plugins/analyses.rst:346
 msgid ""
 "``examples/feature_cae`` is the set of cases to check an implementation "
 "against -- a cantilever analysed for stress, for its natural frequencies "
@@ -461,3 +547,35 @@ msgstr ""
 #~ "**实现要报告各项发现。** 除了 ``success`` 之外，它还返回 "
 #~ "``findings``，这是一个 JSON 数组，内容是它对这个零件有什么要说的。空数组表示通过，而这正是 "
 #~ "``pc qual test`` 的各项分析检查所要求的。"
+
+#~ msgid ""
+#~ "**The numbers themselves are data.** "
+#~ "Return them as ``measurements``, a map"
+#~ " from a name to a number (or"
+#~ " a list of numbers), under the "
+#~ "names PartCAD gives each analysis and"
+#~ " in its units -- ``peak_von_mises`` "
+#~ "in MPa, ``frequencies`` in Hz, "
+#~ "``peak_temperature`` and ``min_temperature`` in "
+#~ "degrees Celsius, and the rest of "
+#~ "``partcad.cae.MEASUREMENTS``. They are what a"
+#~ " scenario's ``validation:`` reads, and what"
+#~ " every client shows: the editor's "
+#~ "Analysis tab draws them above the "
+#~ "model, for as long as the model"
+#~ " is on screen, as *Key: value "
+#~ "unit* -- a pair as one range "
+#~ "(*Temperature: 21 – 85.3 °C*), a "
+#~ "list as its values (*Natural "
+#~ "frequencies: 813.3, 1650 Hz*) -- and "
+#~ "``pc cae --json`` prints the same "
+#~ "rows (``results``, worked out by "
+#~ "``partcad.cae.results``). A number of the "
+#~ "implementation's own is shown too, under"
+#~ " its name in words, and with "
+#~ "the unit given for it in "
+#~ "``units``, a map from the name to"
+#~ " the unit (``{\"heat_input\": \"W\"}``). "
+#~ "PartCAD's names keep PartCAD's units "
+#~ "whatever ``units`` says."
+#~ msgstr ""

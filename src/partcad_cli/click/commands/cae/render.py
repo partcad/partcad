@@ -21,15 +21,14 @@ import os
 
 import rich_click as click
 
-from partcad_utils.impl_params import ANALYSES
-
+from ...analysis import chosen_kinds, kind_options, subject_options, subject_param
 from ...canvas import NO_CREDIT, QUALITY, SIZE, credit_params
 from ...cut import cut_options, cut_params
 from ...data import data_params, field_data_options
-from ...exported import write_renders
+from ...exported import Growing, write_renders
 from ...impl_params import impl_param_option, impl_param_params
-from ...look import RESULT_BACKGROUND
-from ...moment import step_options, step_params
+from ...look import RESULT_BACKGROUND, STYLE
+from ...moment import moment_options, moment_params, step_options, step_params
 from ...parameters import param_option, param_params
 from ...service import run
 from ...video import result_video_options, result_video_params
@@ -45,17 +44,21 @@ from ...viewport import camera_options, camera_params
         "nothing of it is cached; another viewpoint, size, field or section draws again and solves nothing"
     )
 )
-@click.option("--fea", is_flag=True, help="Render the finite element analysis scenarios")
-@click.option("--dynamic", is_flag=True, help="Render the dynamic analysis scenarios")
-@click.option("--thermal", is_flag=True, help="Render the thermal analysis scenarios")
-@click.option("--cfd", is_flag=True, help="Render the CFD scenarios")
-@click.option("--warpage", is_flag=True, help="Render how far the part's 3D print comes out from its design")
+@kind_options("Render")
 @click.option("-P", "--package", help="Package to retrieve the object from", type=str, show_envvar=True)
 @click.option(
     "-f",
     "--filter",
     "filter_name",
     help="Only the scenario declared under this name",
+    type=str,
+    default=None,
+    metavar="NAME",
+    show_envvar=True,
+)
+@click.option(
+    "--point",
+    help="Only this point of a sweep, by the name its results have ('yaw=45'), instead of each of them",
     type=str,
     default=None,
     metavar="NAME",
@@ -95,34 +98,42 @@ from ...viewport import camera_options, camera_params
 )
 @camera_options
 @cut_options
+@STYLE
 @RESULT_BACKGROUND
 @SIZE
 @QUALITY
 @NO_CREDIT
 @field_data_options
 @step_options
+@moment_options
 @result_video_options
+@subject_options
 @param_option
 @impl_param_option
-@click.argument("object", type=str, required=True)  # The part whose analysis to render
+@click.argument("object", type=str, required=True)  # The object whose analysis to render
 @click.pass_obj
-def cli(cli_ctx, fea, dynamic, thermal, cfd, warpage, package, filter_name, implementation, format_name, output_dir,
-        options_package, params, impl_params, object, **kwargs):  # fmt: skip
+def cli(cli_ctx, package, filter_name, point, implementation, format_name, output_dir,
+        options_package, params, impl_params, object, assembly=False,
+        scene=False, **kwargs):  # fmt: skip
     """Ask the daemon for the picture of each scenario's result, and write it here.
 
-    With none of `--fea`, `--dynamic`, `--thermal`, `--cfd` and `--warpage`,
-    every analysis the part declares: how it warps among them only where it has
-    a `warpage:` section, since every filament print can be asked. Each is written as `<part>.<analysis>.<scenario>.<extension>`
-    under `-O` or the current directory: the daemon sends the bytes, and no path
+    With none of the flags that name an analysis, every one the object declares:
+    how it warps among them only where it has a `warpage:` section, since every
+    filament print can be asked, and what it does in a world only where it
+    declares nothing else, since what a run leaves is drawn on its own
+    (`--multibody`). Each is written as `<part>.<analysis>.<scenario>.<extension>`
+    under `-O` or the current directory - and each point of a sweep as
+    `<part>.<analysis>.<scenario>.<point>.<extension>`: the daemon sends the bytes, and no path
     of its own.
     """
-    chosen = {"fea": fea, "dynamic": dynamic, "thermal": thermal, "cfd": cfd, "warpage": warpage}
-    analyses = [name for name in ANALYSES if chosen.get(name)]
+    analyses = chosen_kinds(kwargs)
     request = {
         "package": package,
         "object": object,
         "analyses": analyses,
         "scenario": filter_name,
+        "point": point,
+        **subject_param(analyses, assembly, scene),
         "implementation": implementation,
         "format": format_name,
         "options_package": options_package,
@@ -130,19 +141,28 @@ def cli(cli_ctx, fea, dynamic, thermal, cfd, warpage, package, filter_name, impl
         **cut_params(kwargs),
         **data_params(kwargs),
         **step_params(kwargs),
+        **moment_params(kwargs),
         **result_video_params(kwargs),
         **credit_params(kwargs.pop("no_credit")),
         **param_params(params),
         **impl_param_params(impl_params),
     }
-    for key in ("background", "size", "quality"):
+    for key in ("style", "background", "size", "quality"):
         value = kwargs.pop(key)
         if value is not None:
             request[key] = value
-    result = run(
-        cli_ctx,
-        "cae.render",
-        {key: value for key, value in request.items() if value is not None},
-        needs_context=True,
-    )
+    request = {key: value for key, value in request.items() if value is not None}
+    extra = {}
+    growing = None
+    if analyses == ["multibody"]:
+        # A video of a run drawn beside it is written here as it grows, as 'pc
+        # qual sim render' writes it.
+        request["live"] = True
+        growing = Growing(os.path.abspath(output_dir) if output_dir else None)
+        extra = {"on_event": growing.event, "closing": growing.closing}
+    try:
+        result = run(cli_ctx, "cae.render", request, needs_context=True, **extra)
+    finally:
+        if growing is not None:
+            growing.close()
     write_renders(result, os.path.abspath(output_dir) if output_dir else None)

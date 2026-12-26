@@ -1,0 +1,767 @@
+# SOME DESCRIPTIVE TITLE.
+# Copyright (C) 2024, PartCAD
+# This file is distributed under the same license as the PartCAD package.
+# FIRST AUTHOR <EMAIL@ADDRESS>, 2026.
+#
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: PartCAD \n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-25 22:18+0000\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language: de\n"
+"Language-Team: de <LL@li.org>\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.18.0\n"
+
+#: ../../source/tutorials/carport.rst:3
+msgid "A carport in a storm"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:5
+msgid ""
+"A roof on four posts is not pushed over by the wind. It is lifted. This "
+"tutorial asks a carport the two questions a storm asks it: does it stay "
+"on the ground, and do its posts hold what the roof pulls on them with. "
+"You will see a quick answer pass because it left the question out, have "
+"the flow solved for the real one, hold that to what a wind code says of "
+"such a roof, hand what the storm does to one post to a stress analysis, "
+"and end at the sign beside the drive, whose trouble is not a force at all"
+" but a frequency."
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:11
+msgid ""
+"It goes on from :doc:`garden_chair`, which explains a flow around an "
+"object, its world, a sweep of the wind and a requirement that states its "
+"conditions. The package is ``examples/wind_carport`` in PartCAD's "
+"repository; this page shows what is new in it."
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:17
+msgid "Steps"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:21
+msgid "Before you start"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:23
+msgid ""
+"You need what :doc:`garden_chair` needs, **OpenFOAM included**: this one "
+"cannot be answered without it. `CalculiX <http://www.calculix.de/>`_ "
+"(``ccx``) runs step 6, and `Elmer <https://www.elmerfem.org/>`_ step 7, "
+"unless PartCAD runs them in a container."
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:29
+msgid ""
+"The OpenFOAM package in the public index does not solve a flow around "
+"something yet. The part that does is on the branch ``claude/analysis-"
+"framework`` of ``partcad/partcad-cae-openfoam``. Until it is released, "
+"take it as a dependency of your own, and name it where this page names "
+"``//pub/feature/cae/openfoam:cfd``:"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:43
+msgid "1. The carport"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:45
+msgid ""
+"Four square steel tubes, with a plate welded on either end, carry a roof "
+"of 5 by 3 m. It is a sandwich panel, 120 mm deep and 12 kg to the square "
+"metre, and it falls 5 degrees towards +X so that the rain runs off. Each "
+"post is bolted to a block of concrete, 500 by 500 by 400 mm:"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:52
+msgid "The carport on its CFD tab, with the first look passed"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:58
+msgid "2. A look that lies"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:60
+msgid ""
+"The storm is the strongest that is still Beaufort 10, 28.4 m/s, from five"
+" sides; the carport is the same left and right, so the other three would "
+"repeat them. It is the wind of the open country, 10 m up. Down where the "
+"roof is there is less of it, and the scene says how much less, with a "
+"``profile:``:"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:69
+msgid ""
+"``roughness`` is the length a wind code gives for the ground it blows "
+"over, here grass with single trees. Under 2 m, by the same code, the wind"
+" is held to what it is there. At the roof it goes at three quarters of "
+"the 28.4 m/s."
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:72
+msgid ""
+"All of that is an average over ten minutes, and it is not the average "
+"that turns a carport over. **A gust pushes harder.** By how much is the "
+"code's too, `EN 1991-1-4 <https://eurocodes.jrc.ec.europa.eu/>`_ in its "
+"expressions 4.7 and 4.8: 1 + 7 / ln(z / z0), which at 2.5 m over ground "
+"with a roughness of 0.05 m is 2.79 times the average's pressure. What "
+"answers a flow here answers for a wind that does not change. But a force "
+"goes with the pressure, and so a margin against the average is 2.79 times"
+" the one against its gusts. The gusts can therefore be in the criterion: "
+"where a margin of 1 is just enough, 2.79 is."
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:78
+msgid "Ask it of ``bluff``, which takes seconds:"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:86
+msgid ""
+"It passes, and by a lot: the storm pushes with 0.5 to 0.9 kN, and the "
+"smallest ``tipping_margin`` is 15. Even without the blocks (``-p "
+"footings=false``) it is 5.0, and passes."
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:89
+msgid ""
+"Read the note under it: *Lift is not in it.* There is no ``lift`` in what"
+" it measured, and no ``liftoff_margin``. Had the validation asked for "
+"one, the answer would have been that ``bluff`` did not measure it, and "
+"not that there is none. The wind goes over this roof and under it, and "
+"what it does there is the whole question."
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:95
+msgid "3. The same storm, solved"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:97
+msgid ""
+"So the requirement asks for it by name, and names a scenario that has the"
+" flow solved:"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:111
+msgid ""
+"``mesh_size`` is how big a cell may be at the object, as a fraction of "
+"its length: 0.02, and finer than that where the roof and the posts are "
+"thin. ``timeout:`` says that this takes hours, so that whatever runs with"
+" ``--fast-only`` -- a commit hook, a CI job -- passes it over. It is also"
+" how long ``pc`` waits for each side, in seconds, and a solve that takes "
+"longer :ref:`is stopped and lost <timeout-lost>`: 20 hours here, for what"
+" took five at the most."
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:116
+msgid "Two hours for each side later, on a machine that had other things to do:"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:122
+#: ../../source/tutorials/carport.rst:186
+msgid "The wind from"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:123
+#: ../../source/tutorials/carport.rst:187
+msgid "0°"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:124
+#: ../../source/tutorials/carport.rst:188
+msgid "45°"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:125
+#: ../../source/tutorials/carport.rst:189
+msgid "90°"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:126
+#: ../../source/tutorials/carport.rst:190
+msgid "135°"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:127
+#: ../../source/tutorials/carport.rst:191
+msgid "180°"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:128
+#: ../../source/tutorials/carport.rst:192
+msgid "``lift``, N"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:129
+msgid "925"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:130
+msgid "1344"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:131
+msgid "206"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:132
+msgid "-418"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:133
+msgid "-530"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:134
+#: ../../source/tutorials/carport.rst:198
+msgid "``liftoff_margin``"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:135
+msgid "13"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:136
+msgid "9.2"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:137
+#: ../../source/tutorials/carport.rst:373
+msgid "60"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:138
+#: ../../source/tutorials/carport.rst:139
+#: ../../source/tutorials/carport.rst:145
+#: ../../source/tutorials/carport.rst:202
+#: ../../source/tutorials/carport.rst:203
+#: ../../source/tutorials/carport.rst:208
+#: ../../source/tutorials/carport.rst:209
+msgid "never"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:140
+#: ../../source/tutorials/carport.rst:204
+msgid "``tipping_margin``"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:141
+#: ../../source/tutorials/carport.rst:279
+msgid "6.9"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:142
+msgid "5.0"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:143
+msgid "10"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:144
+msgid "110"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:147
+msgid ""
+"From under its high side, at 0 degrees, the wind lifts the carport, and "
+"at 45 degrees it lifts it most. From behind it presses the roof down, and"
+" what is pressed down is hard to tip (PartCAD writes 1000 for *never*). "
+"The carport weighs 12.4 kN, and by this it stands, gusts and all: 5.0 is "
+"over 2.79. Compare it with the quick answer's, which was 15."
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:151
+msgid ""
+"It holds the criteria, and **the scenario fails all the same**, on all "
+"five sides and for one thing:"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:153
+msgid ""
+"The CFD tab: the storm from five sides, its two criteria green, and the "
+"scenario red for five findings"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:162
+msgid ""
+"Read what it is about before you do anything about it. The 10 mm are the "
+"plates at the ends of the posts, and what the flow does round *them* is "
+"not to be believed. Look at what that spoils: at 0 degrees the posts take"
+" nearly half of the ``drag``, and of the ``lift`` 4 N out of 925. Whether"
+" the roof stays down does not turn on them. The other check, which solves"
+" each side on cells twice as big and compares, had nothing to say on any "
+"side: the force moved by less than the tenth that is allowed. What would "
+"settle the finding is cells of 4 mm on every post, a quarter of what is "
+"there, and many times as many of them. It is left red here, since it is "
+"true."
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:168
+msgid ""
+"An engineer would do neither, and leave out of the flow what the flow "
+"does not turn on: a parameter of the carport that drops the plates, as "
+"``footings`` drops the blocks. Then mind what else that changes, since "
+"the margins are worked out from the weight, and the eight plates are some"
+" 30 kg of it."
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:173
+msgid "4. The same, on its plates"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:175
+msgid ""
+"What are the blocks for? Leave them out and ask again. The carport is "
+"then 3.36 kN of steel and panel, standing on the plates under its posts:"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:193
+msgid "797"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:194
+msgid "1201"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:195
+msgid "130"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:196
+msgid "-586"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:197
+msgid "-600"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:199
+msgid "4.2"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:200
+msgid "2.8"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:201
+msgid "26"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:205
+msgid "2.3"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:206
+msgid "1.53"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:207
+msgid "3.6"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:211
+msgid ""
+"**It goes over.** It would stand the average of the storm, by half as "
+"much again, and its gusts turn it over at a little more than half of what"
+" they are: 1.53, where 2.79 is asked. They all but lift it off its four "
+"plates, too. That is what the blocks are for."
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:214
+msgid ""
+"And the quick answer had said 5.0 here, three times too much, and had let"
+" it stand. With the chair of :doc:`garden_chair` its push was a sixth too"
+" small at the most. Why so much more? ``bluff`` pushes each face by "
+"itself, by how much of it the wind meets, and adds that up. A chair is "
+"mostly such faces. This roof lies all but flat, and shows the wind an "
+"edge of 120 mm; so it is given a small push along the wind and nothing "
+"else. What the wind does is to go over it and under it at different "
+"speeds, and that difference pulls on all of its 15 square metres: at 0 "
+"degrees the solved air pushes the roof along with 262 N and lifts it with"
+" 798. No sum over the faces the wind meets has that in it. So take the "
+"quick answer for what stands in the wind's way, and never for what lies "
+"in it: a roof, a canopy, a panel."
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:222
+msgid "5. Hold it to the code"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:224
+msgid ""
+"So it stands on its blocks? Ask the code before you build it. It has a "
+"table for this very thing, a flat roof on posts that slopes to one side "
+"(EN 1991-1-4, section 7.3, table 7.6 and figure 7.16):"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:227
+msgid ""
+"With a slope of 5 degrees and nothing under the roof, the wind lifts it "
+"with **0.7** times the pressure of the gust, over all of it, from "
+"whichever side it comes."
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:229
+msgid ""
+"With goods piled up under it that the wind cannot get past, with **1.4** "
+"times."
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:230
+msgid ""
+"That force is a quarter of the roof's length in from the edge the wind "
+"comes at."
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:232
+msgid ""
+"At the height of this roof the gust's pressure is half of 1.25 kg/m³, "
+"times the square of 21.9 m/s, times 2.71: 813 N/m². (That is the factor "
+"of step 2 again. The code takes it at the high edge of the roof, 2.97 m "
+"up, where a gust adds a little less than at the 2.5 m of the criterion.) "
+"On its 15 square metres:"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:241
+#: ../../source/tutorials/carport.rst:266
+msgid "nothing under it"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:242
+#: ../../source/tutorials/carport.rst:267
+msgid "blocked"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:243
+msgid "lifted with, kN"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:244
+msgid "8.5"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:245
+msgid "17.1"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:246
+msgid "... for the 12.4 kN it weighs, a margin of"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:247
+msgid "1.45"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:248
+msgid "0.73"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:249
+msgid "tipped about the blocks at the far end, a margin of"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:250
+msgid "**0.96**"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:251
+msgid "0.48"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:253
+msgid ""
+"By the code it goes over, blocks and all, and no factor of safety is in "
+"that yet. The solved flow, its gusts with it, lifts the carport with 3.7 "
+"kN where the code has 8.5. The one is a steady wind, on one mesh, round "
+"one roof. The other is meant to cover every roof of the kind, in every "
+"wind. Which is nearer to *this* carport nobody has measured, and only one"
+" of them is what a building is held to. So **do not build this one**."
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:258
+msgid ""
+"What would it take? The wind tips it about the outer edge of the blocks "
+"on the far side, 2.45 m from the middle, and lifts it 1.25 m from the "
+"middle on the other: 3.7 m from that edge. For a margin of 1.5, which is "
+"this page's and not the code's, its weight has to be 1.5 × lift × 3.7 / "
+"2.45:"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:268
+msgid "weighs in all, kN"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:269
+msgid "19.4"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:270
+msgid "38.7"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:271
+msgid "each block, kg (now 230)"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:272
+msgid "408"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:273
+msgid "901"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:274
+msgid "as wide, if as high, mm (now 500)"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:275
+msgid "670"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:276
+msgid "990"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:277
+msgid "or each windward post held, kN"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:278
+msgid "1.8"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:281
+msgid ""
+"The last row is for anchors in place of heavier blocks, what each of the "
+"two posts the wind comes at is held down with. They go under the posts on"
+" both sides, since the wind comes from either. That is a size to begin "
+"with. It is the wind along the slope, in one storm that was picked for "
+"this page, on ground that holds: what the wind is where it is to stand, "
+"what the ground holds, and what margin the code wants of it, is for "
+"somebody who answers for it."
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:285
+msgid ""
+"What was the flow good for, then? It showed that the quick answer had "
+"left out what matters, from which side the wind is worst, and what the "
+"blocks are worth. Comparing is what such an answer is best at. It is no "
+"licence."
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:290
+msgid "6. What one post has to hold"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:292
+msgid ""
+"Whatever holds the carport down, its posts have to hold the roof. Do "
+"they? What the storm does to the roof is in the answer already: "
+"``bodies`` has a force and a moment for each member of the assembly. A "
+"stress analysis of one post needs that force as its load, and may ask for"
+" it by name instead of having it copied:"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:302
+msgid ""
+"``from:`` names the scenario, ``of:`` whose it is, and ``at:`` which of "
+"its five sides: 45 degrees, the worst. ``take:`` is an expression over "
+"what was measured there. PartCAD asks the flow first, which it already "
+"has, and puts the three numbers it comes to in the load's place. When the"
+" roof changes, so does the load."
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:306
+msgid ""
+"``in:`` is there because a force has a direction. The flow answers in the"
+" frame of the yard, and the post is analysed in its own; the member that "
+"is named is where that is. An agent writes the scenario from ``/pc:cae-"
+"fea-from-sim carport storm post``, and asks you which of the member's "
+"forces the post has, and where."
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:310
+msgid ""
+"How the roof hands its load to four posts is **your** arithmetic, and "
+"nobody checks it. The lift is under one corner when the wind comes at 45 "
+"degrees, and does not divide by four. By the roof's ``force`` and "
+"``moment``, the post under that corner has two fifths of it, so the "
+"example takes a half."
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:314
+msgid ""
+"Two things are not in that load, and are yours to add where they matter. "
+"The roof's ``moment`` is not handed over: a post that is bolted to a "
+"stiff roof is bent by it as well. Nor is what the roof weighs, some 440 N"
+" on each post, which pulls the other way and so is on the safe side here."
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:326
+msgid ""
+"The FEA tab of the post: held at its foot, pulled up and sideways at its "
+"head by what the storm does to the roof"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:330
+msgid ""
+"A warning goes with it: what the load was taken from had found something "
+"wrong with its mesh, and *what is made of it is no better*. PartCAD does "
+"not let a finding get lost on the way from one analysis to the next. Here"
+" it is the posts' plates again, and the load is the roof's."
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:333
+msgid ""
+"Check such an answer against a beam. A tube of 120 by 120 by 4 mm that is"
+" held at one end and pulled sideways by 144 N at 2.485 m bends by 0.84 "
+"mm. The first run of this page said 0.73, and that was the scenario's "
+"fault: CalculiX's package holds whatever is within ``port_radius`` of the"
+" port, by default a twentieth of the part's length, and that was the "
+"lowest 124 mm of the tube as well as the plate. ``params:`` says less "
+"now. The stress is the sharp corner's between the tube and its plate, and"
+" grows as the cells there get smaller: 7.0, 7.6 and 9.4 MPa on three "
+"meshes. None of them is near the 117 that is asked for. Multiply the "
+"highest by 2.79 for the gusts, and it is 26. So the tube is strong enough"
+" for this storm by far, whichever of the numbers above is right: it is "
+"the one thing on this page that the gusts do not change."
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:342
+msgid "7. The sign beside it"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:344
+msgid ""
+"The last thing in the yard is a sign on a mast, and what threatens it is "
+"not a force. Behind anything blunt the wind sheds vortices, to one side "
+"and then to the other, and it does so at a rate of its own: about 0.2 "
+"times its speed over the thing's width. If that is near the rate the mast"
+" swings at by itself, each vortex arrives in time to push the last swing "
+"further."
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:348
+msgid ""
+"One number is the wind's. Any flow around an object has it, the quick one"
+" included:"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:354
+msgid ""
+"It says a ``strouhal_frequency`` of 6.65 Hz: the 600 mm of the sign, in "
+"the 20 m/s that the storm has at its height. The other is the mast's, and"
+" is what a ``dynamic:`` analysis is for:"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:372
+msgid "Across the tube, mm"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:374
+msgid "90"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:375
+msgid "100"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:376
+msgid "120"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:377
+msgid "``first_frequency``, Hz"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:378
+msgid "4.6"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:379
+msgid "7.9"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:380
+msgid "9.1"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:381
+msgid "11.5"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:382
+msgid "at least 8.0"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:383
+#: ../../source/tutorials/carport.rst:384
+msgid "no"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:385
+#: ../../source/tutorials/carport.rst:386
+msgid "yes"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:388
+msgid ""
+"A tube of 60 mm carries the sign's weight with ease, and swings at 4.6 "
+"Hz, which a wind of 14 m/s on the sign sheds at: long before the storm. "
+"At 90 mm it is over the storm's own rate and still too near it. The "
+"example takes 120."
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:391
+msgid ""
+"Notice what the criterion is written with: a number, 6.65, copied by hand"
+" from the other scenario. A condition may be read ``from:`` another "
+"scenario, and a criterion may not. Leave a comment that says where it "
+"came from, as the package does."
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:394
+msgid ""
+"The factor of 0.2 is a rule of thumb for blunt things. Flat plates have "
+"been measured at half of that. So this keeps the sign clear of what the "
+"storm sheds at by that rule, over the whole range up to the storm if it "
+"is over it, and is no proof that it never swings."
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:399
+msgid "Where to go next"
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:401
+msgid ""
+":ref:`cfd-around` -- everything a flow around an object may state, and "
+"everything it measures."
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:402
+msgid ":doc:`delivery_van` -- when two answers differ by less than the mesh does."
+msgstr ""
+
+#: ../../source/tutorials/carport.rst:403
+msgid ":doc:`printed_stand` -- a stress analysis from the beginning."
+msgstr ""
+
+#~ msgid ""
+#~ "``mesh_size`` is how big a cell "
+#~ "may be at the object, as a "
+#~ "fraction of its length: 0.02, and "
+#~ "finer than that where the roof and"
+#~ " the posts are thin. ``timeout:`` "
+#~ "says that this takes hours, so "
+#~ "that whatever runs with ``--fast-only``"
+#~ " -- a commit hook, a CI job "
+#~ "-- passes it over."
+#~ msgstr ""

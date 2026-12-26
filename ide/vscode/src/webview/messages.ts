@@ -28,13 +28,18 @@ import type { SpaceMouseSettings } from './spacemouse';
  * 'dependencies', what it uses, 'usedby', what uses it, and 'impact', what a
  * change to it reaches. Each group is a strip of its own:
  * the object as '3d' (first, always), '2d', 'draft' and 'cmf' (what each of
- * its items is in: colour, material, finish); 'fea' (the static, dynamic and
- * thermal analyses, a group each) and 'cfd'; 'bvb' (Build vs Buy), 'build',
+ * its items is in: colour, material, finish); a tab per discipline of analysis -
+ * 'analysis-fea', 'analysis-cfd', 'analysis-multibody', 'analysis-warpage' - of
+ * which FEA and CFD hold a strip of studies ('STUDY_TABS'); 'bvb' (Build vs Buy), 'build',
  * 'supply' (labelled Buy),
  * 'bom' and 'assembly'; and a tab per subtype of qualification - 'basic' and
- * 'topology', what 'pc qual test' says of it test by test, 'simulation', and
+ * 'topology', what 'pc qual test' says of it test by test, 'qualification-multibody', and
  * 'other', the tests plugins supply - before 'emulation' (Process Emulation),
  * which has nothing in it yet and is shown disabled.
+ *
+ * An id is one namespace over every strip, so one that says more than its own
+ * name says it all: the group, the tab and, on a strip of studies, the study
+ * ('analysis-fea-static') - which is also its flag of 'pc ide view'.
  *
  * In front of the five, for every object of a kind that can declare
  * requirements, whether it declares any yet or not: 'requirements', a tab of
@@ -70,10 +75,16 @@ export type TabId =
     | 'bom'
     | 'supply'
     | 'assembly'
-    | 'fea'
-    | 'cfd'
-    | 'warpage'
-    | 'simulation'
+    | 'analysis-fea'
+    | 'analysis-fea-static'
+    | 'analysis-fea-dynamic'
+    | 'analysis-fea-thermal'
+    | 'analysis-cfd'
+    | 'analysis-cfd-internal'
+    | 'analysis-cfd-external'
+    | 'analysis-multibody'
+    | 'analysis-warpage'
+    | 'qualification-multibody'
     | 'emulation'
     | 'basic'
     | 'topology'
@@ -86,7 +97,7 @@ export type TabId =
 /**
  * The Qualification tabs drawn from 'qual.report', each the tests of one subtype
  * of qualification, and that subtype as 'pc qual test' and the daemon name it.
- * The Simulation tab is the 'sim' subtype, and has a list and a player of its own.
+ * The Multibody tab ('qualification-multibody') is the 'sim' subtype, and has a list and a page of its own.
  */
 export const QUAL_TEST_TABS: Partial<Record<TabId, string>> = {
     basic: 'basic',
@@ -101,17 +112,18 @@ export function isQualTestTab(tab: TabId | string): boolean {
 
 /**
  * An engineering analysis: the name 'pc cae <analysis>' takes, a part declares
- * a section of ('fea:', 'dynamic:', 'thermal:', 'cfd:', 'warpage:') and
- * 'cae.analyze' is asked with, which the host passes on as it is.
+ * a section of ('fea:', 'dynamic:', 'thermal:', 'cfd:', 'multibody:', 'warpage:')
+ * and 'cae.analyze' is asked with, which the host passes on as it is - but for
+ * 'multibody', whose runs are asked for as the Qualification tab's are (see 'RUN_TABS').
  */
-export type AnalysisId = 'fea' | 'dynamic' | 'thermal' | 'cfd' | 'warpage';
+export type AnalysisId = 'fea' | 'dynamic' | 'thermal' | 'cfd' | 'multibody' | 'warpage';
 
 /**
  * Every analysis, in the order the Analysis tabs list them: structural first,
- * static, dynamic, then heat transfer, then flow, then what printing the part
- * does to it.
+ * static, dynamic, then heat transfer, then flow, then what the object does in a
+ * world, then what printing the part does to it.
  */
-export const ANALYSES: AnalysisId[] = ['fea', 'dynamic', 'thermal', 'cfd', 'warpage'];
+export const ANALYSES: AnalysisId[] = ['fea', 'dynamic', 'thermal', 'cfd', 'multibody', 'warpage'];
 
 /** Whether a name is one of 'ANALYSES'. */
 export function isAnalysis(name: string | null | undefined): name is AnalysisId {
@@ -119,45 +131,98 @@ export function isAnalysis(name: string | null | undefined): name is AnalysisId 
 }
 
 /**
- * The Analysis group's tabs: FEA, which lists the static, the dynamic and the
- * thermal scenarios, a group each - all three analyse the part's solid - CFD,
- * which analyses the fluid, and Warpage, which analyses the printing of the
- * part and has no scenarios (see 'warpage.ts'). Spelled out in 'TabId' as well,
- * where 'tests/partcad_ide_client/unit/test_protocol.py' reads every tab id from.
+ * The Analysis group's tabs that hold a strip of their own, and the studies on
+ * it, in order: FEA, whose three analyse the part's solid, and CFD, whose two
+ * analyse a fluid, through the object or around it. Opened by its own name, such
+ * a tab opens on the first of them that the object declares scenarios of.
+ * 'VIEWER_STUDIES' in 'src/partcad_ide_client/protocol.py' is the other copy.
  */
-export type AnalysisTabId = Extract<TabId, 'fea' | 'cfd' | 'warpage'>;
+export const STUDY_TABS = {
+    // eslint-disable-next-line @typescript-eslint/naming-convention
+    'analysis-fea': ['analysis-fea-static', 'analysis-fea-dynamic', 'analysis-fea-thermal'],
+    // eslint-disable-next-line @typescript-eslint/naming-convention
+    'analysis-cfd': ['analysis-cfd-internal', 'analysis-cfd-external'],
+} as const;
 
-/** The analyses each Analysis tab lists, in order: a group each, on a tab that lists more than one. */
-export const ANALYSES_ON: Record<AnalysisTabId, AnalysisId[]> = {
-    fea: ['fea', 'dynamic', 'thermal'],
-    cfd: ['cfd'],
-    warpage: ['warpage'],
-};
+/** A tab that holds a strip of studies. */
+export type DisciplineTabId = keyof typeof STUDY_TABS;
 
-/** The Analysis tab that lists an analysis. */
-export function analysisTabOf(analysis: AnalysisId): AnalysisTabId {
-    return (Object.keys(ANALYSES_ON) as AnalysisTabId[]).find((tab) => ANALYSES_ON[tab].includes(analysis))!;
-}
+/** One study of a discipline. */
+export type StudyTabId = (typeof STUDY_TABS)[DisciplineTabId][number];
+
+/** The tabs of 'STUDY_TABS', in the order the Analysis strip shows them. */
+export const DISCIPLINE_TABS = Object.keys(STUDY_TABS) as DisciplineTabId[];
 
 /**
- * What a show's 'tab' may name besides a tab: an analysis that is a group of
- * the FEA tab rather than a tab of its own - 'pc ide view --analysis-dynamic',
- * which opens the FEA tab on its Dynamic group. 'TAB_ALIASES' in
- * 'src/partcad_ide_client/protocol.py' is the other copy.
+ * The Analysis tabs that list scenarios, or what is asked in place of them: each
+ * study, and the two disciplines that are one question - Multibody, which runs
+ * the object in a world (see 'simulation.ts'), and Warpage, which analyses the
+ * printing of the part and has no scenarios (see 'warpage.ts').
  */
-export const TAB_ALIASES: Record<string, TabId> = {
-    dynamic: 'fea',
-    thermal: 'fea',
+export type AnalysisTabId = StudyTabId | 'analysis-multibody' | 'analysis-warpage';
+
+/** The Analysis tabs whose scenarios a solver answers with a result drawn on the object: every one but Multibody. */
+export type SolvedTabId = Exclude<AnalysisTabId, 'analysis-multibody'>;
+
+/** The analysis whose scenarios each Analysis tab lists. The two of CFD list the same one's: see 'STUDY_DOMAINS'. */
+/* eslint-disable @typescript-eslint/naming-convention */
+export const ANALYSIS_ON: Record<AnalysisTabId, AnalysisId> = {
+    'analysis-fea-static': 'fea',
+    'analysis-fea-dynamic': 'dynamic',
+    'analysis-fea-thermal': 'thermal',
+    'analysis-cfd-internal': 'cfd',
+    'analysis-cfd-external': 'cfd',
+    'analysis-multibody': 'multibody',
+    'analysis-warpage': 'warpage',
 };
 
-/** What a show's 'tab' may name: a tab, or an analysis the FEA tab lists. */
-export type ShowTabId = TabId | AnalysisId;
+/**
+ * Where the fluid is ('domain:') in the scenarios a study lists, for the two that
+ * list the same analysis's: through the object or in a cavity of it, and around it.
+ */
+export const STUDY_DOMAINS: Partial<Record<AnalysisTabId, string[]>> = {
+    'analysis-cfd-internal': ['self', 'inside'],
+    'analysis-cfd-external': ['around'],
+};
+/* eslint-enable @typescript-eslint/naming-convention */
+
+/**
+ * What each analysis is asked of. A structural question is a part's: a load on
+ * an assembly as a whole says nothing about which of its members bears it. A
+ * fluid meets an assembly as one body, so a flow is asked of either; and a world
+ * is switched on around anything that is placed in one.
+ *
+ * With 'ANALYSES', 'STUDY_TABS', 'ANALYSIS_ON' and 'STUDY_DOMAINS', this panel's
+ * copy of 'partcad_utils.cae_kinds', which it cannot import: a test reads both
+ * ('tests/partcad_utils/test_cae_kinds.py').
+ */
+export const ANALYSIS_SUBJECTS: Record<AnalysisId, string[]> = {
+    fea: ['part'],
+    dynamic: ['part'],
+    thermal: ['part'],
+    cfd: ['part', 'assembly'],
+    multibody: ['part', 'assembly', 'scene'],
+    warpage: ['part'],
+};
+
+/** Every Analysis tab that lists scenarios, in the order the strips show them. */
+export const ANALYSIS_LEAVES = Object.keys(ANALYSIS_ON) as AnalysisTabId[];
+
+/**
+ * The Analysis tab that lists a scenario of an analysis, by where its fluid is.
+ * One whose 'domain:' is none there is - or is not said, by an older PartCAD,
+ * which knew no flow but through a solid - is on the first: its run says what is
+ * wrong with it. 'cae_kinds.study_of' is the same rule.
+ */
+export function analysisTabOf(analysis: AnalysisId, domain?: string | null): AnalysisTabId {
+    const listing = ANALYSIS_LEAVES.filter((tab) => ANALYSIS_ON[tab] === analysis);
+    return listing.find((tab) => STUDY_DOMAINS[tab]?.includes(domain ?? '')) ?? listing[0];
+}
 
 /**
  * What a 'fetchTab' asks to fill in, a 'tabData' answers and a 'cancelTab'
  * takes back: a tab - or, for a run of one scenario, the analysis it is of,
- * which is what the host asks 'cae.analyze' for and is not always a tab of its
- * own ('dynamic' and 'thermal' are groups of the FEA tab).
+ * which is what the host asks 'cae.analyze' for and is no tab's id.
  */
 export type FetchedId = TabId | AnalysisId;
 
@@ -197,34 +262,47 @@ export const CMF_KINDS = ['part', 'assembly', 'scene'];
  */
 export const TAB_GROUPS: Partial<Record<TabId, TabId[]>> = {
     design: DESIGN_TABS,
-    analysis: ['fea', 'cfd', 'warpage'],
+    analysis: ['analysis-fea', 'analysis-cfd', 'analysis-multibody', 'analysis-warpage'],
     manufacturing: ['bvb', 'build', 'supply', 'bom', 'assembly'],
     // Not 'emulation' (Process Emulation) yet: it holds nothing and is always
     // disabled, so a request for it could never be met.
-    qualification: ['basic', 'topology', 'simulation', 'other'],
+    qualification: ['basic', 'topology', 'qualification-multibody', 'other'],
     operations: ['revisions', 'dependencies', 'usedby', 'impact'],
 };
 
 /**
- * The tab a show's 'tab' opens: the tab it names, or the one an alias stands
- * for ('dynamic' is the FEA tab).
+ * The way to a tab: the group, the tab on its strip and, where that holds a strip
+ * of studies, the study - each opened by the one before it. Undefined for a name
+ * that is no tab of 'TAB_GROUPS' or 'STUDY_TABS'.
  */
-export function tabOf(tab: string | null | undefined): TabId | undefined {
-    if (!tab) {
-        return undefined;
-    }
-    return Object.prototype.hasOwnProperty.call(TAB_ALIASES, tab) ? TAB_ALIASES[tab] : (tab as TabId);
-}
-
-/** The group a tab of 'TAB_GROUPS' is in - or the tab an alias stands for is - or undefined for anything else. */
-export function groupOf(tab: string | null | undefined): TabId | undefined {
-    const opened = tabOf(tab);
+export function pathTo(tab: string | null | undefined): TabId[] | undefined {
     for (const [group, tabs] of Object.entries(TAB_GROUPS)) {
-        if (tabs?.includes(opened as TabId)) {
-            return group as TabId;
+        for (const each of tabs ?? []) {
+            if (each === tab) {
+                return [group as TabId, each];
+            }
+            const studies: readonly string[] = STUDY_TABS[each as DisciplineTabId] ?? [];
+            if (studies.includes(tab ?? '')) {
+                return [group as TabId, each, tab as TabId];
+            }
         }
     }
     return undefined;
+}
+
+/**
+ * The two tabs that list an object's multibody scenarios and run them: Analysis >
+ * Multibody, which plays what happened, and Qualification > Multibody, which says
+ * what each criterion came to.
+ * Both ask the host for the same runs ('qual.simulate'), which the daemon answers
+ * from one cache.
+ */
+export const RUN_TABS = ['analysis-multibody', 'qualification-multibody'] as const;
+
+export type RunTabId = (typeof RUN_TABS)[number];
+
+export function isRunTab(tab: string | null | undefined): tab is RunTabId {
+    return (RUN_TABS as readonly string[]).includes(tab ?? '');
 }
 
 /** The two tabs that show the object rendered to a file, and save it. */
@@ -235,19 +313,25 @@ export function isRenderTab(tab: TabId): boolean {
 }
 
 /**
- * The simulation plugins the Simulation tab offers, as '<package>:<name>': the two
- * registered at '//pub/feature/simulate', until there are more. The one a
- * simulation names in its 'simulation:' is the one selected; see 'simulation.ts'.
+ * The engines "Simulated by" offers, as '<package>:<name>': the ones registered at
+ * '//pub/feature/simulate', the user configuration's default first. The one a
+ * scenario names as its 'implementation:' is the one selected; see 'simulation.ts'.
  */
-export const SIMULATION_PLUGINS = ['//pub/feature/simulate/mujoco:mujoco', '//pub/feature/simulate/gazebo:gazebo'];
+export const SIMULATION_PLUGINS = [
+    '//pub/feature/simulate/mujoco:mujoco',
+    '//pub/feature/simulate/gazebo:gazebo',
+    '//pub/feature/simulate/isaac:isaac',
+    '//pub/feature/simulate/physx:physx',
+    '//pub/feature/simulate/pybullet:pybullet',
+    '//pub/feature/simulate/webots:webots',
+];
 
 /**
  * The solvers each analysis offers, as '<package>:<file type>': the ones
  * registered at '//pub/feature/cae' that implement that analysis, the user
  * configuration's default first ('caeFeaImplementation' and the rest). The one
  * a scenario runs with unasked -- its own 'implementation:', or that default --
- * is the one selected; see 'analysis.ts'. The Simulation tab's
- * 'SIMULATION_PLUGINS', for an analysis.
+ * is the one selected; see 'analysis.ts'. For 'multibody', the engines.
  */
 export const CAE_IMPLEMENTATIONS: Record<AnalysisId, string[]> = {
     fea: [
@@ -273,6 +357,7 @@ export const CAE_IMPLEMENTATIONS: Record<AnalysisId, string[]> = {
         '//pub/feature/cae/elmer:cfd',
         '//pub/feature/cae/moose:cfd',
     ],
+    multibody: SIMULATION_PLUGINS,
     warpage: ['//pub/feature/cae/dawn:warpage'],
 };
 
@@ -286,62 +371,77 @@ export const CAE_IMPLEMENTATIONS: Record<AnalysisId, string[]> = {
  */
 export const REMESH_PLUGINS = ['//pub/feature/remesh/quadwild-bimdf:quadmesh'];
 
-/**
- * The tabs that run an analysis rather than ask a question about the object,
- * in the order the Analysis strip shows them: FEA, then CFD, then Warpage.
- */
-export const ANALYSIS_TABS = TAB_GROUPS.analysis as AnalysisTabId[];
+/** The Analysis group's tabs, in the order its strip shows them: a discipline each. */
+export const ANALYSIS_TABS = TAB_GROUPS.analysis as (DisciplineTabId | 'analysis-multibody' | 'analysis-warpage')[];
 
-/** What each Analysis tab is called on the strip. */
-export const ANALYSIS_TAB_LABELS: Record<AnalysisTabId, string> = {
-    fea: 'FEA',
-    cfd: 'CFD',
-    warpage: 'Warpage',
+/** Those of 'ANALYSIS_LEAVES' that draw a solver's result: each has an analysis pane ('analysis.ts', 'warpage.ts'). */
+export const SOLVED_TABS = ANALYSIS_LEAVES.filter((tab): tab is SolvedTabId => tab !== 'analysis-multibody');
+
+/** What each Analysis tab, and each study, is called on its strip. */
+/* eslint-disable @typescript-eslint/naming-convention */
+export const ANALYSIS_TAB_LABELS: Record<DisciplineTabId | AnalysisTabId, string> = {
+    'analysis-fea': 'FEA',
+    'analysis-fea-static': 'Static',
+    'analysis-fea-dynamic': 'Dynamic',
+    'analysis-fea-thermal': 'Thermal',
+    'analysis-cfd': 'CFD',
+    'analysis-cfd-internal': 'Internal',
+    'analysis-cfd-external': 'External',
+    'analysis-multibody': 'Multibody',
+    'analysis-warpage': 'Warpage',
 };
 
 /**
- * What each analysis is called where a person reads it: the FEA tab's group it
- * is listed under, and in its pane - the implementation field's tooltip, and the
- * result picture's alt text.
+ * What each study is called on its own, away from the strip it is on: "Static
+ * FEA", "External CFD". A requirement's banner and a tab that has nothing to list
+ * say it, and the pane's tooltips and the result picture's alt text do.
  *
- * Not derived from the id. The id is a command's word - 'pc cae fea' runs a
- * linear static analysis, and "FEA" is what all three on the FEA tab are - so
- * it stays where a person would type it ('pc cae <id> --implementation') and
- * this is what is shown. One table for the list and the pane, so the two cannot
- * come to disagree.
+ * Not derived from the analysis's id. The id is a command's word - 'pc cae fea'
+ * runs a linear static analysis, and "FEA" is what all three on the FEA tab are -
+ * so it stays where a person would type it ('pc cae <id> --implementation') and
+ * this is what is shown.
  */
-export const ANALYSIS_LABELS: Record<AnalysisId, string> = {
-    fea: 'Static',
-    dynamic: 'Dynamic',
-    thermal: 'Thermal',
-    cfd: 'CFD',
-    warpage: 'Warpage',
+export const STUDY_TITLES: Record<AnalysisTabId, string> = {
+    'analysis-fea-static': 'Static FEA',
+    'analysis-fea-dynamic': 'Dynamic FEA',
+    'analysis-fea-thermal': 'Thermal FEA',
+    'analysis-cfd-internal': 'Internal CFD',
+    'analysis-cfd-external': 'External CFD',
+    'analysis-multibody': 'Multibody',
+    'analysis-warpage': 'Warpage',
 };
+/* eslint-enable @typescript-eslint/naming-convention */
 
 /**
- * What an analysis is called on its own, away from the list that groups it:
- * its group and its tab - "Static FEA", "Dynamic FEA", "Thermal FEA" - or the
- * tab alone, for a tab of one analysis ("CFD"). A requirement's banner says it.
+ * What an analysis is called on its own: its study's title - or, for a flow of
+ * which nobody says where the fluid is, the discipline's.
  */
-export function analysisName(analysis: AnalysisId): string {
-    const tab = analysisTabOf(analysis);
-    return ANALYSES_ON[tab].length > 1
-        ? `${ANALYSIS_LABELS[analysis]} ${ANALYSIS_TAB_LABELS[tab]}`
-        : ANALYSIS_TAB_LABELS[tab];
+export function analysisName(analysis: AnalysisId, domain?: string | null): string {
+    return analysis === 'cfd' && !domain
+        ? ANALYSIS_TAB_LABELS['analysis-cfd']
+        : STUDY_TITLES[analysisTabOf(analysis, domain)];
 }
 
-export function isAnalysisTab(tab: FetchedId): tab is AnalysisTabId {
-    return (ANALYSIS_TABS as string[]).includes(tab);
+/** Whether a tab is one of 'SOLVED_TABS': one with an analysis pane. */
+export function isSolvedTab(tab: FetchedId): tab is SolvedTabId {
+    return (SOLVED_TABS as string[]).includes(tab);
+}
+
+/** Whether a tab holds a strip of studies. */
+export function isDisciplineTab(tab: FetchedId): tab is DisciplineTabId {
+    return (DISCIPLINE_TABS as string[]).includes(tab);
 }
 
 /**
- * What a show's 'tab' can select a scenario on, by its 'scenario': the
- * Simulation tab's simulations, and each analysis's scenarios - 'fea', the FEA
- * tab's Static group, 'dynamic' its Dynamic one, and so on. Not 'warpage', which
- * has none. 'SCENARIO_TABS' in 'src/partcad_ide_client/protocol.py' is the
- * other copy.
+ * What a show's 'tab' can select a scenario on, by its 'scenario': every tab that
+ * lists an object's scenarios, and FEA and CFD, whose studies do - the first of
+ * them that has one of that name. Not Warpage, which has none. 'SCENARIO_TABS' in
+ * 'src/partcad_ide_client/protocol.py' is the other copy.
  */
-export const SCENARIO_TABS: ShowTabId[] = ['fea', 'dynamic', 'thermal', 'cfd', 'simulation'];
+export const SCENARIO_TABS: TabId[] = [
+    ...DISCIPLINE_TABS.flatMap((tab): TabId[] => [tab, ...STUDY_TABS[tab]]),
+    ...RUN_TABS,
+];
 
 /** A packed rigid placement: [[tx, ty, tz], [ax, ay, az], angleInDegrees]. */
 export type Placement = [[number, number, number], [number, number, number], number];
@@ -524,14 +624,14 @@ export interface ShowMessage {
     package: string | null;
     keepCamera: boolean;
     /**
-     * The tab to open on, one of those in 'TAB_GROUPS' or 'TAB_ALIASES', or
+     * The tab to open on, one of those in 'TAB_GROUPS' or 'STUDY_TABS', or
      * null to stay on the one that is open. What 'pc ide view --analysis-fea'
-     * asks for - and '--analysis-dynamic', the FEA tab on its Dynamic group; a
+     * asks for - and '--analysis-fea-dynamic', that tab on its Dynamic study; a
      * tab that does not apply to this object is not opened.
      */
-    tab?: ShowTabId | null;
+    tab?: TabId | null;
     /**
-     * With a 'tab' that lists scenarios - the Simulation tab, and each analysis
+     * With a 'tab' that lists scenarios - the Multibody tab, and each analysis
      * tab - which of them to select, by the name the object declares it under:
      * what 'pc ide view --analysis-fea --scenario loaded' asks for. Null selects
      * the first, as opening the tab by hand does, and so does a name the object
@@ -851,6 +951,8 @@ export interface FetchTabMessage {
      * 'remesh:' decides; sent only once "Remeshed with" says otherwise.
      */
     remesh?: string | false;
+    /** On the CFD tab: the point of a sweep whose model is asked for ('yaw=45'); left out, the first's. */
+    point?: string;
     /**
      * On the Warpage tab: run nothing, and answer with what this very run last
      * came to - or 'not_run', when it has not been run as the part stands.
@@ -863,14 +965,14 @@ export interface FetchTabMessage {
      * file type, as 'pc render -e' names one. The 2D tab leaves it out and gets
      * PartCAD's own.
      *
-     * On the Simulation tab, for a run: false asks for its verdict alone, with
+     * On the Multibody tab, for a run: false asks for its verdict alone, with
      * neither its pictures nor its video - after a watch, which played the
      * video, and whose pictures are drawn when they are shown ('qual.simulate'
      * 'pictures').
      */
     pictures?: false;
     /**
-     * On the Simulation tab: the simulation plugin to run it with instead of
+     * On the Multibody tab: the simulation plugin to run it with instead of
      * the one it names, as '<package>:<name>' -- 'pc qual test --simulation --plugin'. Left out,
      * it runs with its own.
      */
@@ -937,9 +1039,13 @@ export interface FetchTabMessage {
      * (false, nothing run), or their verdicts as well (true, 'pc qual test').
      */
     verify?: boolean;
+    /** On the Requirements tab: whether a scenario may be run to judge a feature that states conditions. */
+    mayRun?: boolean;
+    /** And the features to answer for, which such a run is asked for one at a time; all of the requirements when left out. */
+    only?: string[];
     /**
-     * On the Simulation tab: the simulation to run, by the name the object's
-     * 'qual: sim:' section declares it under -- 'pc qual test --simulation -f'. Left out, the tab
+     * On the Multibody tab: the simulation to run, by the name the object's
+     * 'multibody:' section declares it under -- 'pc qual test --simulation -f'. Left out, the tab
      * is asking what the object declares rather than running anything.
      *
      * For an analysis: the scenario to run, by the name the part's section of
@@ -949,7 +1055,7 @@ export interface FetchTabMessage {
      */
     scenario?: string;
     /**
-     * On the 2D tab and the Simulation tab: where the picture is to be looked
+     * On the 2D tab and the Multibody tab: where the picture is to be looked
      * at from, as the view panel says it -- 'viewport_origin' and
      * 'viewport_up', 'pc render --viewport-origin/--viewport-up'. Left out, it
      * is looked at from where the package's configuration says, or from the
@@ -999,7 +1105,7 @@ export interface FetchTabMessage {
      */
     formats?: FormatsQuery;
     /**
-     * On the Simulation tab, instead of running 'scenario': a picture of its run
+     * On the Multibody tab, instead of running 'scenario': a picture of its run
      * drawn by PartCAD from what the run left - 'pc qual sim render -t <format>
      * --at <at>', from 'viewportOrigin'/'viewportUp' - never running it again
      * (docs/design/export-and-render.md, 10.2). Answered as 'qual.sim.render'
@@ -1442,12 +1548,12 @@ export interface CancelTabMessage {
     tab: FetchedId;
     /** On an analysis tab: every drawing of a run it has in flight, rather than the tab's own request (review D8). */
     draws?: true;
-    /** On an analysis tab: the drawing in flight of this one run - its scenario, solver and remesh - alone. */
-    run?: { scenario: string; implementation?: string; remesh?: string | false };
+    /** On an analysis tab: the drawing in flight of this one run - its scenario, solver, remesh and point - alone. */
+    run?: { scenario: string; implementation?: string; remesh?: string | false; point?: string };
 }
 
 /**
- * Renderer to host: the Simulation tab's video went full screen, or came back.
+ * Renderer to host: the Multibody tab's video went full screen, or came back.
  *
  * Only where the webview cannot go full screen itself -- Visual Studio Code
  * allows its webviews no Fullscreen API -- so the player fills the panel, and
@@ -1477,7 +1583,8 @@ export interface SaveMessage {
  */
 export interface SaveToMessage {
     type: 'saveTo';
-    tab: TabId;
+    /** The tab, or, for a run of an analysis, the analysis, as its runs are asked for. */
+    tab: FetchedId;
     /**
      * What the tab shows, for a render to be the picture on screen: the same
      * fields the tab sends to draw it ('FetchTabMessage': viewport, section,
@@ -1485,8 +1592,6 @@ export interface SaveToMessage {
      * range and moment as the record methods read them.
      */
     shown?: Record<string, unknown>;
-    /** Which analysis, on a tab that runs several (the FEA tab); the tab's own otherwise. */
-    analysis?: string;
     /** An analysis's or a simulation's scenario, and who runs it, as the tab's run asked. */
     scenario?: string;
     implementation?: string;
@@ -1496,6 +1601,8 @@ export interface SaveToMessage {
      * run it is, so sent with an export as much as with a render.
      */
     remesh?: string | false;
+    /** The point of a sweep whose model is on screen: a run of its own, with a record of its own. */
+    point?: string;
     plugin?: string;
     /** Said instead, where the tab has nothing to save yet: it has not run. */
     nothingYet?: string;
@@ -1647,6 +1754,8 @@ export interface CaeFinding {
      * scenario that states one. Absent from every other finding.
      */
     limit?: string | null;
+    /** Of a sweep: the point it was found at ('yaw=45'). */
+    point?: string;
     /** An implementation may carry anything else it wants to show. */
     [key: string]: unknown;
 }
@@ -1663,6 +1772,8 @@ export interface CaeValidation {
     holds: boolean;
     problem?: string | null;
     missing?: string | null;
+    /** Each criterion of it, judged on its own; absent from a daemon that judged it whole. */
+    criteria?: CriterionData[];
 }
 
 /**
@@ -1684,6 +1795,14 @@ export interface CaeValidation {
  * the request, so they come back here, one scenario's alone, and the tab shows
  * the sentence where the model would have been.
  */
+/** One point of a sweep: what was measured there. Its model is another request's ('point'). */
+export interface CaePoint {
+    /** What it is called: 'yaw=45', or 'speed=10, yaw=45' where two things are swept. */
+    point: string;
+    results?: CaeResultRow[];
+    findings?: CaeFinding[];
+}
+
 export interface CaeData {
     object: string;
     analysis: string;
@@ -1714,6 +1833,13 @@ export interface CaeData {
      * tab shows the measurements of by name instead.
      */
     results?: CaeResultRow[];
+    /** Of a sweep: the point 'content' is the model of, by its name ('yaw=45'), or null for the first of them. */
+    point?: string | null;
+    /** Of a sweep ('stream: {yaw: [0, 45]}'): what each point came to, in their order, its measurements being lists. */
+    points?: CaePoint[];
+    /** What says whether those can be trusted, as rows ('partcad.cae.quality_rows'); absent where nothing does. */
+    // eslint-disable-next-line @typescript-eslint/naming-convention
+    quality_rows?: CaeResultRow[];
     /** What the scenario's 'validation:' made of them, or null when it states none. */
     validation?: CaeValidation | null;
     /**
@@ -1751,6 +1877,12 @@ export interface CaeData {
      * an older daemon.
      */
     boundary?: CaeBoundary[];
+    /**
+     * Of a flow around the object: what it is asked under - the stream, the
+     * ground, the medium - which no port of it carries ('partcad.scenario_conditions').
+     */
+    // eslint-disable-next-line @typescript-eslint/naming-convention
+    asked_under?: { name: string; text: string }[];
     /**
      * What the colour bar of the model PartCAD drew from the run's result says
      * ('cae_result.scale_of'): absent where the implementation drew its own,
@@ -1892,6 +2024,10 @@ export interface CaeResultRow {
     of?: string[];
     /** One number - or, of the implementation's own, whatever it gave. */
     value?: unknown;
+    /** 'value' is a mapping of members to these: what is said of each member of an assembly, its force and its moment. */
+    columns?: { name: string; label: string; unit: string }[];
+    /** A margin nothing works against, or its speed: 'value' is words, for there is no number to show. */
+    endless?: boolean;
     /** The low and the high end of a pair ('min_temperature' to 'peak_temperature'). */
     range?: [number, number];
     /** A list of numbers, such as the natural frequencies. */
@@ -1920,6 +2056,11 @@ export interface CaeScenario {
      * daemon, for as it is.
      */
     remesh?: string | null;
+    /**
+     * Where the fluid of a flow is ('domain:'), which says which of the CFD tab's
+     * studies lists it; null for any other analysis, absent from an older daemon.
+     */
+    domain?: string | null;
     /** The part has it without declaring a section for it: 'warpage', of a part printed on a filament printer. */
     implied?: boolean;
 }
@@ -1937,6 +2078,8 @@ export interface CaeListData {
     object: string;
     kind: string;
     analyses: Record<string, CaeScenario[]>;
+    /** The analyses an object of this kind is asked, in order. Absent from a daemon that analyses parts alone. */
+    asked?: string[];
     errors?: Record<string, string>;
     /**
      * Why an analysis is not for this part, by analysis: 'warpage', of a part
@@ -2409,7 +2552,29 @@ export interface RequirementFeature {
      * the limit the scenario holds the part to ('validation:'), or null when it
      * states none; absent from a daemon from before scenarios stated one.
      */
-    analyses?: { analysis: string; name: string; validation?: string | null }[];
+    analyses?: { analysis: string; name: string; validation?: string | null; domain?: string | null }[];
+    /** The tests plugins supply that name it ('feature:' on an entry of 'qual: other:'). Absent from an older daemon. */
+    tests?: { subtype: string; name: string }[];
+    /**
+     * When it has to hold, as '{name, required}' each - the kind of scenario
+     * first - for a feature that says; null for one that is a sentence, which
+     * PartCAD has no verdict on. Absent from a daemon from before features could.
+     */
+    conditions?: { name: string; required: string }[] | null;
+    /** What has to be measured then ('expect:'), as text. */
+    expect?: string | null;
+    /**
+     * Whether a scenario ensures it, and which or why none does; null until it
+     * is checked, and for a sentence. 'not-run' is one it would take a run to
+     * judge, asked without ('run' of 'requirements.check'), and 'slow' whether
+     * that run is one its kind says takes long.
+     */
+    ensured?: {
+        by: { analysis: string; name: string } | null;
+        verdict: 'ensured' | 'not-ensured' | 'not-known' | 'not-run';
+        detail: string;
+        slow?: boolean;
+    } | null;
 }
 
 /**
@@ -2439,6 +2604,11 @@ export interface RequirementsData {
     /** Whether the verdicts are in, or only what is required. */
     verified: boolean;
     features: RequirementFeature[];
+    /** How many features there are of each sort. Absent from a daemon from before features stated conditions. */
+    // eslint-disable-next-line @typescript-eslint/naming-convention
+    feature_counts?: { ensured: number; not_ensured: number; not_known?: number; no_conditions: number };
+    /** What was found wrong that is no requirement not met. Absent from an older daemon. */
+    warnings?: string[];
     requirements: RequirementCheck[];
     /**
      * The 'requirements:' section the object's own declaration holds, as a
@@ -2837,7 +3007,7 @@ export interface ImpactData {
     summary: Partial<Record<ImpactSeverity, number>>;
 }
 
-/** One simulation an object declares, as 'qual.simulations' answers: its 'qual: sim:' entry. */
+/** One simulation an object declares, as 'qual.simulations' answers: a scenario of its 'multibody:'. */
 export interface SimulationScenario {
     name: string;
     desc?: string | null;
@@ -2850,10 +3020,10 @@ export interface SimulationScenario {
 }
 
 /**
- * What an object declares under 'qual: sim:', without running any of it.
+ * What an object declares under 'multibody:', without running any of it.
  *
  * Configuration, so it costs what reading the object costs: it is asked for on
- * every show of a part or an assembly, because whether the Simulation tab
+ * every show of a part or an assembly, because whether the Multibody tab
  * applies at all depends on it.
  */
 export interface SimulationListData {
@@ -2867,6 +3037,29 @@ export interface SimulationImage {
     filename: string;
     extension: string;
     content: Uint8Array;
+}
+
+/** One criterion of a 'validation:', judged: see 'partcad.validation'. */
+export interface CriterionData {
+    /** Its name, or its number where it has none. */
+    name: string;
+    expression: string;
+    /** As it is declared, where a '%...%' in it was worked out. */
+    written?: string;
+    holds: boolean;
+    problem?: string | null;
+    /** What it read, each as a path: 'after.bodies.block.pos[2]'. */
+    reads?: string[];
+}
+
+/** What a 'validation:' came to: holds when every criterion of it does. */
+export interface VerdictData {
+    expression?: string | null;
+    holds: boolean;
+    problem?: string | null;
+    criteria?: CriterionData[];
+    /** The object's own numbers that were read ('mass', 'center_of_mass'), as they were. */
+    facts?: Record<string, unknown>;
 }
 
 /**
@@ -2887,6 +3080,8 @@ export interface SimulationRun {
     plugin?: string | null;
     validation?: string | null;
     passed: boolean | null;
+    /** What each criterion came to, and what it read; absent from a PartCAD that judged a 'validation:' whole. */
+    verdict?: VerdictData | null;
     error?: string | null;
     result?: Record<string, unknown>;
     images?: { before?: SimulationImage; after?: SimulationImage };

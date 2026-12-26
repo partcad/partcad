@@ -16,6 +16,7 @@ numbers, which is precisely why it can be tested like this.
 """
 
 import json
+import types
 
 import pytest
 
@@ -886,6 +887,7 @@ def test_what_a_scenario_says_about_itself():
         "implied": False,
         "validation": None,
         "remesh": None,
+        "domain": None,
     }
     config = scenario.conditions()
     assert config.name == "loaded"
@@ -1063,10 +1065,12 @@ def test_a_scenario_with_no_validation_has_none():
     assert cae.validate(cae.FEA, None, MEASURED, "//p:bracket", CALCULIX) is None
 
 
-@pytest.mark.parametrize("validation", ["peak_von_mises <=", "", 120, ["peak_von_mises <= 120"]])
+@pytest.mark.parametrize("validation", ["peak_von_mises <=", "", 120, ["peak_von_mises <="], {"strong": 120}])
 def test_a_validation_that_is_not_an_expression_is_refused_before_anything_is_solved(validation):
     scenario = cae.declared(cae.FEA, {"loaded": {"fix": ["m3-screw"], "validation": validation}})[0]
-    with pytest.raises(CaeConfigError, match=r"'fea: loaded: validation:' is not a Python expression"):
+    with pytest.raises(
+        CaeConfigError, match=r"'fea: loaded: validation:'( \(criterion .*\))? is not a Python expression"
+    ):
         scenario.conditions()
 
 
@@ -1079,12 +1083,19 @@ def test_no_scenario_can_be_called_validation():
 
 def test_a_validation_holds_or_does_not_over_what_was_measured():
     held = _judged("peak_von_mises <= 120 and peak_displacement <= 0.5 and reaction >= 45")
+    criteria = held.pop("criteria")
     assert held == {
         "expression": "peak_von_mises <= 120 and peak_displacement <= 0.5 and reaction >= 45",
         "holds": True,
         "problem": None,
         "missing": None,
     }
+    # The one expression is judged conjunct by conjunct, each with what it read.
+    assert [(each["name"], each["expression"], each["holds"], each["reads"]) for each in criteria] == [
+        ("1", "peak_von_mises <= 120", True, ["peak_von_mises"]),
+        ("2", "peak_displacement <= 0.5", True, ["peak_displacement"]),
+        ("3", "reaction >= 45", True, ["reaction"]),
+    ]
     broken = _judged("peak_von_mises <= 50")
     assert broken["holds"] is False and broken["problem"] is None
 
@@ -1169,6 +1180,8 @@ def test_every_analysis_names_what_a_validation_of_it_reads():
         cae.DYNAMIC: ["first_frequency", "frequencies"],
         cae.THERMAL: ["min_temperature", "peak_temperature"],
         cae.CFD: ["flow_rate", "mean_speed", "peak_speed", "pressure_drop", "reynolds"],
+        # A run reports two states, not numbers ('partcad.simulation.STATE').
+        cae.MULTIBODY: [],
         cae.WARPAGE: ["peak_deviation", "peak_residual_stress"],
     }
     for analysis, names in cae.MEASUREMENTS.items():
@@ -1199,6 +1212,41 @@ def test_a_validation_that_does_not_hold_is_a_finding_and_one_that_holds_is_not(
     }
     missing = _judged("reaction >= 95", {})
     assert cae.validation_finding(missing)["message"] == missing["problem"]
+
+
+def test_a_finding_of_several_criteria_says_which_do_not_hold():
+    judged = _judged({"strong": "peak_von_mises <= 50", "stiff": "peak_displacement <= 0.5"})
+    finding = cae.validation_finding(judged)
+    assert finding["message"] == "The 'validation' does not hold: strong: peak_von_mises <= 50"
+    assert [each["holds"] for each in finding["criteria"]] == [False, True]
+
+
+def test_the_report_of_several_criteria_says_each_on_a_line():
+    judged = _judged({"strong": "peak_von_mises <= 50", "stiff": "peak_displacement <= 0.5"})
+    report = cae.validation_report("//p:bracket", cae.FEA, judged, MEASURED, CALCULIX, "loaded")
+    assert report.splitlines()[:4] == [
+        "//p:bracket: FEA 'loaded' ran, and its 'validation' does not hold",
+        "\tvalidation:",
+        "\t\tdoes not hold: strong: peak_von_mises <= 50",
+        "\t\tholds:         stiff: peak_displacement <= 0.5",
+    ]
+
+
+def test_a_criterion_reads_what_is_known_of_the_part_and_a_measurement_of_the_name_wins():
+    def judged(validation, facts, not_known=None):
+        return cae.validate(
+            cae.FEA, validation, MEASURED, "//p:bracket", CALCULIX, "loaded", facts=facts, not_known=not_known
+        )
+
+    held = judged("reaction >= 0.9 * weight", {"weight": 49.0})
+    assert held["holds"] and held["facts"] == {"weight": 49.0}
+    report = cae.validation_report("//p:bracket", cae.FEA, held, MEASURED, CALCULIX, "loaded")
+    assert "\t\tweight of the object: 49" in report.splitlines()
+    assert judged("reaction == 49", {"reaction": 1.0})["holds"]
+    unknown = judged("weight < 1", {}, lambda whose, name: "%s reads '%s', which is not known: why" % (whose, name))
+    # About the part and not about the implementation: nothing it left out.
+    assert unknown["missing"] is None
+    assert unknown["problem"].endswith("reads 'weight', which is not known: why")
 
 
 def test_the_report_quotes_the_claim_and_every_number_in_its_unit():
@@ -1236,7 +1284,7 @@ def test_the_report_lists_the_measurements_in_the_order_partcad_names_them():
 
 
 def test_every_measurement_partcad_names_has_a_label_to_be_shown_under():
-    named = {name for names in cae.MEASUREMENTS.values() for name in names}
+    named = {name for names in (*cae.MEASUREMENTS.values(), cae.MEASUREMENTS_AROUND) for name in names}
     assert set(cae.MEASUREMENT_LABELS) == named
     for analysis, ranges in cae.RESULT_RANGES.items():
         for _name, label, low, high, desc in ranges:
@@ -1381,3 +1429,109 @@ def test_only_a_flow_s_drive_given_as_a_magnitude_pushes_into_the_part():
     assert not cae.pushes_inward(_said_port(load=0), "cfd")
     assert not cae.pushes_inward(_said_port(load=True), "cfd")
     assert not cae.pushes_inward(_said_port(load=float("nan")), "cfd")
+
+
+# ---- what an analysis is asked of, and where a flow's fluid is ----------------
+
+
+def _of(kind, **config):
+    return types.SimpleNamespace(project_name="//p", name="chair", kind=kind, config=config)
+
+
+def test_a_section_on_an_object_its_analysis_is_not_asked_of_is_refused():
+    """'fea:' is a part's: a load on the whole of an assembly says nothing about which member bears it."""
+    with pytest.raises(CaeConfigError, match="'fea:' is declared by a part, not by an assembly") as raised:
+        cae.of_shape(_of("assembly", fea={"loaded": {"fix": ["m3"]}}), cae.FEA)
+    assert "analysed part by part" in str(raised.value)
+    # Saying nothing of it is not a mistake, on any object.
+    for kind in ("assembly", "scene", "sketch"):
+        assert cae.of_shape(_of(kind), cae.FEA) == []
+    (scenario,) = cae.of_shape(_of("assembly", cfd={"gale": {"domain": "around"}}), cae.CFD)
+    assert scenario.subject == "assembly" and scenario.conditions().domain == "around"
+
+
+def test_a_flow_with_no_domain_is_through_the_part_and_is_asked_as_it_always_was():
+    flow = {"load": {"in": "1 N"}, "outlet": ["out"]}
+    (unsaid,) = cae.declared(cae.CFD, {"through": dict(flow)})
+    (said,) = cae.declared(cae.CFD, {"through": dict(flow, domain="self")})
+    assert unsaid.conditions().domain == said.conditions().domain == "self"
+    # The one question: neither says anything new to an implementation, nor to a cache key.
+    assert unsaid.conditions().to_data() == said.conditions().to_data()
+    assert "domain" not in unsaid.conditions().to_data()
+    assert unsaid.conditions().reads() == set()
+    assert cae.declared(cae.FEA, {"a": {"fix": ["m3"]}})[0].conditions().domain is None
+
+
+def test_a_flow_elsewhere_is_answered_by_an_implementation_that_reads_it_and_refused_by_one_that_does_not():
+    (inside,) = cae.declared(cae.CFD, {"m": {"domain": "inside", "load": {"in": "1 N"}, "outlet": ["out"]}})
+    conditions = inside.conditions()
+    assert conditions.to_data()["domain"] == "inside"
+    assert conditions.reads() == {"domain.inside"}
+    refused = cae.unread_by(conditions, [], "//o:cfd")
+    assert "'cfd: m:' states 'domain: inside', and //o:cfd does not read it" in refused
+    assert cae.unread_by(conditions, ["domain.inside"], "//o:cfd") is None
+
+
+@pytest.mark.parametrize(
+    "stated, subject, said",
+    [
+        ({"load": {"in": "1 N"}}, "assembly", "does not say where the fluid is"),
+        ({"domain": "self", "load": {"in": "1 N"}}, "assembly", "states 'domain: self'"),
+        ({"domain": "outside"}, "part", "self, inside and around"),
+        ({"domain": "around", "load": {"in": "1 N"}}, "part", "does not take 'load:' with 'domain: around'"),
+        ({"domain": "inside"}, "assembly", "declares neither 'fix:' nor 'load:'"),
+    ],
+)
+def test_a_flow_whose_fluid_is_nowhere_is_refused(stated, subject, said):
+    (scenario,) = cae.declared(cae.CFD, {"gale": stated}, subject)
+    with pytest.raises(CaeConfigError, match="'cfd: gale:?") as raised:
+        scenario.conditions()
+    assert said in str(raised.value)
+
+
+def test_a_criterion_over_what_an_implementation_says_it_does_not_measure_is_refused_before_the_solve():
+    (scenario,) = cae.declared(
+        cae.FEA,
+        {"loaded": {"fix": ["m3"], "validation": "peak_von_mises < 1 and all(x < weight for x in range(3))"}},
+    )
+    config = scenario.conditions()
+    assert cae.unmeasured_by(config, cae.measures_of(["peak_von_mises"]), ("weight",), "//c:fea") is None
+    refused = cae.unmeasured_by(config, cae.measures_of({"reaction": {"unit": "N"}}), ("weight",), "//c:fea")
+    assert "reads 'peak_von_mises', which //c:fea does not measure: it measures reaction" in refused
+    # One that does not say is asked, as it always was.
+    assert cae.unmeasured_by(config, cae.measures_of(None), (), "//c:fea") is None
+
+
+def test_what_each_member_bears_says_what_its_numbers_are_and_in_what():
+    borne = {"roof": {"force": [1.0, 0.0, 2.0], "moment": [0.0, 3.0, 0.0]}}
+    force, bodies = cae.results(cae.CFD, {"force": [1.0, 0.0, 2.0], "bodies": borne})
+    assert force["values"] == [1.0, 0.0, 2.0] and "columns" not in force
+    # The mapping as it was, for a client older than the columns, and for '--json'.
+    assert bodies["value"] == borne and bodies["unit"] == ""
+    assert bodies["columns"] == [
+        {"name": "force", "label": "Force", "unit": "N"},
+        {"name": "moment", "label": "Moment", "unit": "N*m"},
+    ]
+    # An implementation's own of that name, of an analysis with no such measurement, is its own.
+    (own,) = cae.results(cae.FEA, {"bodies": borne})
+    assert "columns" not in own
+    # A column is one of the whole object's own measurements.
+    for name, columns in cae.MEMBER_COLUMNS.items():
+        assert {name, *columns} <= set(cae.MEASUREMENTS_AROUND)
+
+
+def test_a_cell_s_size_is_in_millimetres():
+    units = {row["name"]: row["unit"] for row in cae.quality_rows({"cells": 5, "cell_size": 62.39, "own": 1.0})}
+    assert units == {"cells": "", "cell_size": "mm", "own": ""}
+
+
+def test_how_good_an_answer_is_is_shown_and_decides_nothing():
+    quality = cae.normalize_quality({"cells": 120000, "mine": "rough", "residual": 1e-5, "odd": [1]})
+    assert quality == {"cells": 120000, "mine": "rough", "residual": 1e-5}
+    rows = cae.quality_rows(quality)
+    assert [(row["name"], row["label"], row["value"]) for row in rows] == [
+        ("cells", "Cells", 120000),
+        ("residual", "Residual", 1e-5),
+        ("mine", "Mine", "rough"),
+    ]
+    assert cae.normalize_quality(None) == {} and cae.quality_rows({}) == []

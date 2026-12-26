@@ -563,7 +563,7 @@ def test_q3_a_feed_s_types_are_listed_only_for_a_plugin_that_hands_poses_over(si
 
 
 def test_a_recorded_run_s_pictures_read_no_viewpoint_and_a_drawn_run_s_do(simulated):
-    """What the IDE's Simulation tab offers its viewpoint by (10.2): a recording is from one viewpoint, and a picture
+    """What the IDE's Multibody tab offers its viewpoint by (10.2): a recording is from one viewpoint, and a picture
     of it is picked from it (specification 13); a run PartCAD draws from its poses is drawn from wherever it is
     asked. Everything else the type reads is read either way."""
     reads = {
@@ -591,7 +591,7 @@ def test_a_recorded_run_s_pictures_read_no_viewpoint_and_a_drawn_run_s_do(simula
 def test_q3_an_object_that_declares_no_simulation_or_no_cam_is_refused_in_words(designed, simulated):
     with pytest.raises(JsonRpcError) as refused:
         _formats(designed, subject="simulation", object="cube")
-    assert "//:cube declares no simulation ('qual: sim:')" in str(refused.value)
+    assert "//:cube declares no simulation ('multibody:')" in str(refused.value)
     with pytest.raises(JsonRpcError) as refused:
         _formats(designed, subject="cam", object="cube")
     assert "says nothing about being cut, so there is nothing to route" in str(refused.value)

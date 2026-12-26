@@ -272,7 +272,8 @@ ASSEMBLY_NO_FIXED = (
 #        outside them or not one of its 'enum'.
 #   7 -- 'check_expressions': a '%...%' expression that fails with the default
 #        parameters, or comes to what its field does not take.
-CHECKER_VERSION = 7
+#   8 -- 'check_expressions' of the '%...%' in a 'validation:'.
+CHECKER_VERSION = 8
 
 # An upper bound on how many findings a single file reports. A file that is
 # mid-edit can cascade; an editor gains nothing from the thousandth squiggle.
@@ -803,7 +804,8 @@ def _declared_branch(error):
     (``type`` matching a pattern). An object whose ``type`` is a built-in one is
     that second form and no other, so what is wrong with it is what that form
     says -- not what the plugin form says about a ``type`` it was never meant to
-    take, which is what ``best_match`` prefers.
+    take, which is what ``best_match`` prefers. One whose ``type`` is a plugin's
+    (``<package>:<name>``, a name no built-in one has) is the third.
     """
     if error.validator not in ("anyOf", "oneOf") or not error.context:
         return None
@@ -816,6 +818,11 @@ def _declared_branch(error):
         if isinstance(branch, dict)
         and instance["type"] in (((branch.get("properties") or {}).get("type") or {}).get("enum") or [])
     ]
+    if not branches:
+        for index, branch in enumerate(error.validator_value):
+            taken = ((branch.get("properties") or {}).get("type") or {}) if isinstance(branch, dict) else {}
+            if taken.get("pattern") and re.search(taken["pattern"], instance["type"]):
+                branches.append(index)
     if len(branches) != 1:
         return None
     found = [sub for sub in error.context if sub.relative_schema_path and sub.relative_schema_path[0] == branches[0]]
@@ -1596,12 +1603,17 @@ def check_expressions(data, schema, root_node=None, masked=None, reported=()) ->
         node = _site_node(root_node, site)
         whose = "the %s '%s'" % (site.kind, site.name)
         failed = False
-        for match in expr.PATTERN.finditer(site.text):
+        found = (
+            expr.in_criterion(site.text)
+            if site.literal
+            else [(match.group(0), match.group(1)) for match in expr.PATTERN.finditer(site.text)]
+        )
+        for whole, expression in found:
             try:
-                expr.evaluate(match.group(1), site.values)
+                expr.evaluate(expression, site.values)
             except expr.ExpressionError as error:
                 failed = True
-                written = expr.show_escapes(match.group(0))
+                written = expr.show_escapes(whole)
                 start, end = _span_within(text, node, written)
                 diagnostics.append(
                     Diagnostic(
@@ -1616,7 +1628,7 @@ def check_expressions(data, schema, root_node=None, masked=None, reported=()) ->
                         path=_json_path(site.path),
                     )
                 )
-        if not failed and not site.key:
+        if not failed and not site.key and not site.literal:
             try:
                 value = expr.show_escapes(expr.substitute(site.text, site.values))
             except expr.ExpressionError:  # pragma: no cover - each one was just worked out

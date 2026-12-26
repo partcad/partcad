@@ -4,14 +4,17 @@
 # Licensed under Apache License, Version 2.0.
 #
 
+import functools
+
 import rich_click as click
 
-from ...analysis import analysis_command, analysis_options
+from ...analysis import analysis_command, analysis_options, subject_options
 
 
-@click.command(help="Run the computational fluid dynamics scenarios of a part and report their findings")
+@click.command(help="Run the computational fluid dynamics scenarios of a part or an assembly and report their findings")
 @analysis_options
-@click.argument("object", type=str, required=True)  # The part to analyse
+@functools.partial(subject_options, analysis="cfd")
+@click.argument("object", type=str, required=True)  # The part or the assembly to analyse
 @click.pass_obj
 def cli(
     cli_ctx,
@@ -22,15 +25,18 @@ def cli(
     no_remesh,
     output_dir,
     as_json,
+    whole,
     params,
     impl_params,
     object,
+    assembly=False,
 ):
-    """Ask the configured solver how the flow behaves through the part.
+    """Ask the configured solver how the flow behaves through the object, or around it.
 
-    The part is read as the fluid volume and says what its walls are in the
-    scenarios of its own `cfd:` section; everything else about the run is
-    `analysis_command`, shared with `pc cae fea`.
+    Each scenario of its `cfd:` section says where the fluid is (`domain:`): a
+    part is the fluid volume itself unless it says otherwise, and an assembly
+    always does. Everything else about the run is `analysis_command`, shared
+    with `pc cae fea`.
     """
     analysis_command(
         cli_ctx,
@@ -45,4 +51,6 @@ def cli(
         impl_params,
         remesh=remesh,
         no_remesh=no_remesh,
+        assembly=assembly,
+        whole=whole,
     )

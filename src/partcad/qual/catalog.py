@@ -483,17 +483,26 @@ reports; and what buying one costs, the total of its supply quote, is within the
 constraint (`%...%`) is worked out first, over the parameters of the instance
 being tested. Asked again every time, never read from the cache.
 
-The `features:` are sentences rather than measurements, and are judged by the
-`/pc:qual-test` agent skill. What this check asks of them is only that a
-`qual: sim:` entry or an analysis scenario naming one (`feature:`) names one that
-is declared.
+A feature that says when it has to hold (`conditions:`) or what has to be
+measured then (`expect:`) has to be **ensured** by one of the scenarios that name
+it (`feature:`): one of the kind the feature names, asked under everything it
+states, that runs, passes its own `validation:` and meets the feature's `expect:`.
+Each scenario is its own test's to judge: what that found is read, or the scenario
+is run. Where that test is skipped - the scenario runs in a container or on a GPU,
+and there is none here - and no other scenario ensures the feature, this one is
+skipped too, and never passed.
+
+A feature that is a sentence is judged by the `/pc:qual-test` agent skill. What
+this check asks of it is only that a scenario or a plugin's check naming a
+feature names one that is declared.
 
 ### When it does not apply
 
 An object that requires no parameter, port, interface, physical property, match
 with another object, price or `has_` fact (`has_color`, `has_material`, `has_finish`,
-`has_weight`, `has_dependencies`, `has_private_dependencies`), and whose
-simulations and analysis scenarios name no feature.
+`has_weight`, `has_dependencies`, `has_private_dependencies`), none of whose
+features states conditions, and none of whose scenarios names a feature that is
+not declared.
 
 ### When it fails
 
@@ -502,6 +511,15 @@ what is there instead. The requirements are what the design was asked to be, so
 what fails is the design, and the design is what changes. A requirement that is
 itself wrong is for whoever wrote it to change - never to make this check pass.
 
+- `features: <name>: ensured by a scenario: no scenario names it`: write one
+  that does (`feature:`), under the conditions the feature states.
+- `features: <name>: ...: the Static FEA scenario 'loaded' names it, and its 'load: shelf' is
+  10 N, where >=20 N is required`: that scenario asks for less than was required. Ask
+  it under the required conditions, and make the design pass.
+- `features: <name>: ...: names it, and it did not pass`, or `its expectation does
+  not hold`: the design falls short. Look at what the scenario measured.
+- `features: <name>: ...: not known: ... could not be run here`: the solver or the
+  simulator is missing on this machine. It is not met until it has been run.
 - `parameters: <name>: ...: it declares no parameter '<name>'`: declare it under
   the object's `parameters:`, with the type and the range required.
 - `parameters: <name>: ...: its min is 0, and has to be 10` (or its `max`, its
@@ -1078,6 +1096,8 @@ Anything but a part, and a part that declares no `fea:` section.
 - `FEA 'loaded' could not be run by ...`: the solver or the mesher is not
   installed, or failed; the report says which. Install it, or name another
   implementation.
+- `FEA 'loaded' ran, and its 'validation' does not hold`: the part is not what
+  the scenario says it has to be; each criterion is listed with whether it holds.
 - `FEA 'loaded' findings: ...`: the analysis ran and found a problem - a stress,
   a deflection - at the place named. Change the design, or the load if the load
   is what is wrong.
@@ -1164,19 +1184,21 @@ watts), `convection:` (a film coefficient, in W/(m^2*K)), `implementation:` and
     ),
     "cfd": Entry(
         "Flow analysis (CFD)",
-        "parts that declare a `cfd:` section",
+        "parts and assemblies that declare a `cfd:` section",
         """
-Whether a part behaves in the flow each scenario of its `cfd:` section declares:
-every scenario is run by the implementation configured, and the part passes when
+Whether an object behaves in the flow each scenario of its `cfd:` section declares:
+every scenario is run by the implementation configured, and the object passes when
 each ran and found nothing - the same analyses as `pc cae cfd`.
 
 ### When it does not apply
 
-Anything but a part, and a part that declares no `cfd:` section.
+Anything but a part or an assembly, and one that declares no `cfd:` section.
 
 ### When it fails
 
 - A sentence about a scenario: fix the scenario it names.
+- `... states 'domain: around', and ... does not read it`: the implementation
+  answers a flow through the part only; name one that reads the domain.
 - `CFD '<scenario>' could not be run by ...`: the solver is not installed, or
   failed; the report says which.
 - `CFD '<scenario>' findings: ...`: the analysis ran and found a problem at the
@@ -1187,8 +1209,8 @@ and there is no container runtime here.
 
 ### Settings
 
-`cfd: <scenario>: fix:`, `load:`, `outlet:`, `implementation:` and `params:`;
-the user setting `caeCfdImplementation`.
+`cfd: <scenario>: domain:`, `fix:`, `load:`, `outlet:`, `implementation:` and
+`params:`; the user setting `caeCfdImplementation`.
 """,
     ),
     "warpage": Entry(
@@ -1230,30 +1252,36 @@ material's own properties, the design's `tolerance:`, and
 `caeWarpageImplementation`.
 """,
     ),
-    "sim": Entry(
-        "Does what its simulations say",
-        "parts, assemblies and scenes that declare simulations (`qual: sim:`)",
+    "multibody": Entry(
+        "Does what its multibody scenarios say",
+        "parts, assemblies and scenes that declare a `multibody:` section",
         """
-Whether the object does what its simulations say it does: each simulation
-declared under `qual: sim:` is run - the object placed in its scene and handed to
-the simulation plugin its `path:` names - and its `validation:` condition has to
-hold over what came back. `pc qual test --simulation` runs these alone, and then
-also prints everything the plugin reported (`--json`). It is the most expensive
-question asked, and is asked last; the IDE plays each run in the Simulation tab.
+Whether the object does what its scenarios say it does: each scenario of its
+`multibody:` section is run - the object placed in its scene and handed to the
+engine its `implementation:` names, or to the one configured - and its
+`validation:` criteria have to hold over what came back. It is the same as `pc cae
+multibody`, and as `pc qual test --multibody`, which runs these alone and then also
+prints everything the engine reported (`--json`). It is the most expensive
+question asked, and is asked last; the IDE plays each run in the Multibody tabs.
+
+It was called `sim`, and `-f sim` goes on selecting it. `-f dynamic` does not: that
+is the vibration analysis.
 
 ### When it does not apply
 
 Anything but a part, an assembly or a scene, and one that declares no
-simulation.
+`multibody:` section (nor one in its older spelling, `qual: sim:`).
 
 ### When it fails
 
 - `... ran, and its 'validation' does not hold`: the object did not behave as
-  claimed. Run `pc qual test --simulation --json` to see `before` and `after`, then change the
-  design, or the condition if the condition is what is wrong.
-- `... could not be run`: the plugin or the scene the entry names is not found,
-  or the simulator failed; the report says which.
-- `... states no 'validation'`: asked about by name, an entry with no condition
+  claimed; where the scenario states several criteria, each is listed with
+  whether it holds. Run `pc qual test --multibody --json` to see `before` and
+  `after`, then change the design, or the condition if the condition is what is
+  wrong.
+- `... could not be run`: the engine or the scene the scenario names is not
+  found, or the simulator failed; the report says which.
+- `... states no 'validation'`: asked about by name, a scenario with no condition
   fails; add one over `before` and `after`. Walked to as part of a package, it is
   skipped instead.
 
@@ -1262,8 +1290,9 @@ is no container runtime here.
 
 ### Settings
 
-`qual: sim: <name>:` - `path:` (the plugin), `scene:`, `offset:`, `validation:`,
-`params:`, and `feature:`, the feature of the requirements it demonstrates.
+`multibody: <scenario>:` - `implementation:` (the engine), `scene:`, `offset:`,
+`validation:`, `params:`, and `feature:`, the feature of the requirements it
+demonstrates; the user setting `caeMultibodyImplementation`.
 """,
     ),
 }
@@ -1360,8 +1389,8 @@ SUBTYPE_INTROS = {
         "--topology` runs these alone."
     ),
     "sim": (
-        "The simulations an object declares under `qual: sim:`, run and judged. `pc qual test --simulation` runs "
-        "this alone."
+        "What an object does in a world, as its `multibody:` scenarios say: run and judged. `pc qual test --multibody` "
+        "(or `--simulation`, its older name) runs this alone. The subtype is `sim` where it is a key."
     ),
     "other": "Checks of other tools' own, which plugins supply. None is built in.",
 }

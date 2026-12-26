@@ -41,6 +41,11 @@ working, and before ``pip`` could report what was actually wrong. Such a window
 carries a :data:`REASON` saying what it is for, which is what a client quotes
 when even that runs out; one without is an object's declared timeout.
 
+When even a declared one runs out, the client gives up and is gone, and the
+daemon stops what it was doing for it (``partcad_utils.interruption``): what
+was being worked on is lost, and only what had been finished and cached before
+it is kept. An analysis's sweep opens a window for each of its points.
+
 Declaring one is also saying the assembly is slow, and that is the other thing
 this key is read for: a command run with ``--fast-only`` -- a recursive render
 or test of a whole tree, typically -- passes over every assembly (and scene)

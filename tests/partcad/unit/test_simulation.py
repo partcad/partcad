@@ -473,8 +473,8 @@ def test_a_part_reads_its_own_declaration(package):
     assert entry.offset == [[0.0, 0.0, 10.0], [0.0, 0.0, 1.0], 0.0]
 
 
-def test_a_declaration_that_names_no_plugin_says_where_to_get_one(package, monkeypatch):
-    """The one thing PartCAD cannot supply, and the message says who can."""
+def test_a_declaration_that_names_no_engine_asks_the_configured_one_by_name(package, monkeypatch):
+    """PartCAD supplies none, and the message says which it looked for and where to add it."""
     context, part = package
     entry = simulation.SimulationDeclaration("stands", {"validation": "True"})
 
@@ -482,8 +482,14 @@ def test_a_declaration_that_names_no_plugin_says_where_to_get_one(package, monke
 
     assert result.failed is True
     assert result.passed is None
-    assert "names no plugin to run it ('path:')" in result.error
-    assert simulation.KNOWN_SIMULATION in result.error
+    assert "'//pub/feature/simulate/mujoco:mujoco' is not found" in result.error
+    assert "'dependencies:'" in result.error
+
+    monkeypatch.setattr(context.user_config, "cae_multibody_implementation", "")
+    monkeypatch.setattr(type(context.user_config), "cae_implementation", lambda _self, _analysis: "")
+    result = asyncio.run(simulation.run_async(context, part, "part", entry))
+    assert "names no engine to run it ('implementation:')" in result.error
+    assert "caeMultibodyImplementation" in result.error
 
 
 #
@@ -570,7 +576,7 @@ def test_a_package_says_how_every_scene_in_it_is_looked_at(tmp_path):
 
 
 def test_a_viewpoint_asked_for_wins_over_the_one_the_scene_says(tmp_path):
-    """The IDE's Simulation tab, its viewpoint moved: the pictures of this run are taken from there."""
+    """The IDE's Multibody tab, its viewpoint moved: the pictures of this run are taken from there."""
     context = scene_package(
         tmp_path,
         scene_render="    render:\n      png:\n        viewport_origin: [100, 0, 0]\n        width: 300\n",

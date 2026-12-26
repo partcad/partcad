@@ -88,8 +88,8 @@ Feature: `pc qual test` command
 
   @success @pc-qual-test @pc-qual-test-sim
   Scenario: A part that claims something no simulator can run fails `pc qual test`
-    # The claim is written first, which is the point of the 'sim' check: a
-    # 'qual: sim:' is held to by every test run. This one names a plugin the
+    # The claim is written first, which is the point of the 'multibody' check: a
+    # 'multibody:' is held to by every test run. This one names a plugin the
     # package does not declare, so it fails before anything is built -- no
     # geometry, no scene, no sandbox -- and fails on any machine: a name that
     # resolves to nothing is not excused by what the machine has installed.
@@ -99,11 +99,10 @@ Feature: `pc qual test` command
         block:
           type: step
           path: block.step
-          qual:
-            sim:
-              stands:
-                path: :nosuch
-                validation: after["bodies"]["block"]["pos"][2] > 5.0
+          multibody:
+            stands:
+              implementation: :nosuch
+              validation: after["bodies"]["block"]["pos"][2] > 5.0
       """
     And a file named "block.step" with content:
       """
@@ -114,16 +113,17 @@ Feature: `pc qual test` command
       ENDSEC;
       END-ISO-10303-21;
       """
-    When I run "pc qual test -f sim block"
+    When I run "pc qual test -f multibody block"
     Then the command should exit with a status code of "1"
-    And STDOUT should contain "//:block: sim: the simulation 'stands' could not be run"
+    And STDOUT should contain "//:block: multibody: the simulation 'stands' could not be run"
     And STDOUT should contain "declares no simulation 'nosuch'"
 
   @success @pc-qual-test @pc-qual-test-sim
   Scenario: A scene that claims something is held to it like a part
     # A stack of blocks is an arrangement, not a product, so it is a scene --
     # and it claims to stand like anything else. The same check, the same
-    # verdict; and it is named with '-S', as a scene is everywhere else.
+    # verdict; and it is named with '-S', as a scene is everywhere else. It is
+    # declared and filtered here as both were before a simulation was an analysis.
     Given a file named "partcad.yaml" with content:
       """
       parts:
@@ -159,7 +159,7 @@ Feature: `pc qual test` command
       """
     When I run "pc qual test -S -f sim stack"
     Then the command should exit with a status code of "1"
-    And STDOUT should contain "//:stack: sim: the simulation 'stands' could not be run"
+    And STDOUT should contain "//:stack: multibody: the simulation 'stands' could not be run"
     And STDOUT should contain "declares no simulation 'nosuch'"
 
   @success @pc-qual-test @pc-qual-test-sim

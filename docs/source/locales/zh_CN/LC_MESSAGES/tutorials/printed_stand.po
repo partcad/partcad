@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PartCAD \n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-19 06:19+0000\n"
+"POT-Creation-Date: 2026-12-25 16:45+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: zh_CN\n"
@@ -17,7 +17,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.19.0\n"
+"Generated-By: Babel 2.18.0\n"
 
 #: ../../source/tutorials/printed_stand.rst:3
 msgid "A printed stand under load"
@@ -297,11 +297,19 @@ msgid ""
 "seconds, and judges what happened. Add one to the assembly's declaration:"
 msgstr "仿真把装配体放到地面上，让它稳定两秒，然后判定发生了什么。给装配体的声明添加一个仿真："
 
-#: ../../source/tutorials/printed_stand.rst:287
+#: ../../source/tutorials/printed_stand.rst:285
 msgid ""
-"Select ``stand-with-block`` and open **Qualification > Simulation**. Run "
-"``stands``: it passes, with the run's video and pictures of before and "
-"after. Unfold **After**: the assembly is one rigid body of 7.889 kg -- "
+"It names no engine, so the one your configuration names runs it: MuJoCo, "
+"unless you have said otherwise."
+msgstr ""
+
+#: ../../source/tutorials/printed_stand.rst:287
+#, fuzzy
+msgid ""
+"Select ``stand-with-block`` and open **Analysis > Multibody**. ``stands``"
+" runs, and is played back: nothing moves, which is what was asked of it, "
+"and what **Qualification > Multibody** says with a green tick. Unfold "
+"**After** under the run: the assembly is one rigid body of 7.889 kg -- "
 "the block and the 39 g of printed stand -- and its ``loads`` are what "
 "holds it up: a ``contact`` from the ``world`` of 77.39 N at its four "
 "feet, against the ``gravity`` of the same."
@@ -312,7 +320,8 @@ msgstr ""
 "N，与同样大小的 ``gravity`` 相对。"
 
 #: ../../source/tutorials/printed_stand.rst:292
-msgid "The simulation tab: the run passed, and the forces at its end"
+#, fuzzy
+msgid "The Multibody tab of Analysis: the run played, and the forces at its end"
 msgstr "仿真标签页：运行已通过，以及运行结束时的各个力"
 
 #: ../../source/tutorials/printed_stand.rst:296
@@ -327,26 +336,29 @@ msgid "8. The same, on the command line"
 msgstr "8. 同样的事，在命令行上"
 
 #: ../../source/tutorials/printed_stand.rst:303
+#, fuzzy
 msgid ""
 "Open a terminal in the IDE (**Terminal > New Terminal**) and run the same"
-" simulation, writing its end state to a file:"
+" simulation, writing its end state to a file, ``stand-with-"
+"block.stands.after.yaml``:"
 msgstr "在 IDE 中打开一个终端（**Terminal > New Terminal**），运行同样的仿真，把它的最终状态写入一个文件："
 
-#: ../../source/tutorials/printed_stand.rst:323
+#: ../../source/tutorials/printed_stand.rst:324
+#, fuzzy
 msgid ""
-"``--json`` prints the whole result instead, ``loads`` included, which is "
-"what a script or an agent reads."
+"``pc cae multibody --json`` prints the whole result instead, ``loads`` "
+"included, which is what a script or an agent reads."
 msgstr "``--json`` 会改为打印整个结果，包括 ``loads``，脚本或智能体读取的就是它。"
 
-#: ../../source/tutorials/printed_stand.rst:325
+#: ../../source/tutorials/printed_stand.rst:327
 msgid "The simulation run in the IDE's terminal"
 msgstr "在 IDE 的终端中运行的仿真"
 
-#: ../../source/tutorials/printed_stand.rst:331
+#: ../../source/tutorials/printed_stand.rst:333
 msgid "9. Turn the simulation into an analysis -- with Claude Code"
 msgstr "9. 把仿真转化为分析——使用 Claude Code"
 
-#: ../../source/tutorials/printed_stand.rst:333
+#: ../../source/tutorials/printed_stand.rst:335
 msgid ""
 "The simulation says what holds the assembly up; it cannot say what that "
 "does to the stand, which is rigid there. A stress analysis can, given the"
@@ -356,7 +368,7 @@ msgstr ""
 "仿真说明了是什么托住装配体；它无法说明这对支架意味着什么，因为在那里支架是刚性的。应力分析可以做到，只要给出载荷。PartCAD 的 ``cae-"
 "fea-from-sim`` 技能会依据仿真算出这些载荷：在 Claude Code 中，在这个包里，运行"
 
-#: ../../source/tutorials/printed_stand.rst:341
+#: ../../source/tutorials/printed_stand.rst:343
 msgid ""
 "It runs ``stands``, reads the loads at its end in the stand's own frame "
 "(its helper, ``part_loads.py``, does the arithmetic), and works out what "
@@ -370,15 +382,15 @@ msgstr ""
 "做算术），并算出它们对支架意味着什么：支架和钢块是一个整体，所以钢块的重量会穿过支架——从 pad "
 "进入，从四个脚出去。它给支架添加一个以该仿真命名的 FEA 场景，在载荷离开的地方固定支架，在载荷进入的地方对它施加载荷，并运行它："
 
-#: ../../source/tutorials/printed_stand.rst:363
+#: ../../source/tutorials/printed_stand.rst:365
 msgid "The FEA scenario the skill added, in partcad.yaml"
 msgstr "该技能在 partcad.yaml 中添加的 FEA 场景"
 
-#: ../../source/tutorials/printed_stand.rst:369
+#: ../../source/tutorials/printed_stand.rst:371
 msgid "10. Or write the analysis yourself"
 msgstr "10. 或者自己编写分析"
 
-#: ../../source/tutorials/printed_stand.rst:371
+#: ../../source/tutorials/printed_stand.rst:373
 msgid ""
 "Without Claude Code, write the same scenario under ``stand:`` in "
 "``partcad.yaml``. The editor checks it against PartCAD's schema as you "
@@ -387,40 +399,40 @@ msgstr ""
 "没有 Claude Code 时，在 ``partcad.yaml`` 的 ``stand:`` 之下写同样的场景。编辑器会在你输入时依据 "
 "PartCAD 的模式对它进行检查。每个键的含义如下："
 
-#: ../../source/tutorials/printed_stand.rst:374
+#: ../../source/tutorials/printed_stand.rst:376
 msgid ""
 "``fea:`` holds named **scenarios**, each one set of conditions; a part "
 "may have several."
 msgstr "``fea:`` 保存具名的 **场景**，每一个都是一组条件；一个零件可以有多个。"
 
-#: ../../source/tutorials/printed_stand.rst:375
+#: ../../source/tutorials/printed_stand.rst:377
 msgid ""
 "``implementation:`` is who runs it: the CalculiX package from the public "
 "index."
 msgstr "``implementation:`` 是由谁来运行它：公共索引中的 CalculiX 包。"
 
-#: ../../source/tutorials/printed_stand.rst:376
+#: ../../source/tutorials/printed_stand.rst:378
 msgid ""
 "``fix:`` lists the interfaces whose ports are held still -- every "
 "``foot``."
 msgstr "``fix:`` 列出其端口被固定不动的接口——每一个 ``foot``。"
 
-#: ../../source/tutorials/printed_stand.rst:377
+#: ../../source/tutorials/printed_stand.rst:379
 msgid ""
 "``load:`` puts a force on a port: an interface, then the force, as a "
 "magnitude (``77 N``, pulling straight down) or as a vector in the part's "
 "frame."
 msgstr "``load:`` 在端口上施加一个力：先是接口，然后是力，可以是大小（``77 N``，笔直向下拉）或者零件坐标系中的向量。"
 
-#: ../../source/tutorials/printed_stand.rst:379
+#: ../../source/tutorials/printed_stand.rst:381
 msgid "``gravity:`` adds the part's own weight."
 msgstr "``gravity:`` 加上零件自身的重量。"
 
-#: ../../source/tutorials/printed_stand.rst:383
+#: ../../source/tutorials/printed_stand.rst:385
 msgid "11. One question at a time"
 msgstr "11. 一次一个问题"
 
-#: ../../source/tutorials/printed_stand.rst:385
+#: ../../source/tutorials/printed_stand.rst:387
 msgid ""
 "The analysis passes a part only if it reports nothing, and it asks two "
 "questions. *Will it break?* The peak stress is held to the material's "
@@ -436,7 +448,7 @@ msgstr ""
 "mm。这是不同的问题，有不同的答案和不同的解决办法，所以一次处理一个：对支架关掉第二个。在 ``stand:`` 之下、它的 ``fea:`` "
 "之上，添加："
 
-#: ../../source/tutorials/printed_stand.rst:404
+#: ../../source/tutorials/printed_stand.rst:406
 msgid ""
 "``fea:`` holds the stand's scenarios: what it is asked. ``cae: fea:`` "
 "holds the settings of the implementation that answers every one of them "
@@ -446,17 +458,17 @@ msgstr ""
 "``fea:`` 保存支架的场景：向它提出什么要求。``cae: fea:`` 保存回答其中每一个场景的那个实现的设置——CalculiX 包的 "
 "``fea`` 文件类型——仅针对支架。``null`` 把这项检查关掉。"
 
-#: ../../source/tutorials/printed_stand.rst:408
+#: ../../source/tutorials/printed_stand.rst:410
 msgid ""
 "The stand's cae section in partcad.yaml, with the displacement limit "
 "switched off"
 msgstr "支架在 partcad.yaml 中的 cae 小节，位移限值已关闭"
 
-#: ../../source/tutorials/printed_stand.rst:414
+#: ../../source/tutorials/printed_stand.rst:416
 msgid "12. Will it break? Run the analysis, and see it fail"
 msgstr "12. 它会断吗？运行分析，看它失败"
 
-#: ../../source/tutorials/printed_stand.rst:416
+#: ../../source/tutorials/printed_stand.rst:418
 #, python-format
 msgid ""
 "Select ``stand`` and open **Analysis > FEA**. Pick ``stands`` and press "
@@ -469,7 +481,7 @@ msgstr ""
 "**Analyse**。支架按它的设计划分网格，而它由其打印结果所是的东西制成：两层壁、顶部和底部各两层实心层以及 10% "
 "的填充，沉积了设计体积的 38%，所以交给分析的是刚度、强度和密度都只有 38% 的 PLA。日志是这么说的："
 
-#: ../../source/tutorials/printed_stand.rst:425
+#: ../../source/tutorials/printed_stand.rst:427
 #, python-format
 msgid ""
 "38% of PLA yields at 19 MPa, and the stand reaches 16.2 MPa holding the "
@@ -482,11 +494,11 @@ msgstr ""
 "MPa：它今天托得住，处于使它断裂的载荷的七分之六，剩下的就是一次碰撞或更重的钢块。这就是安全系数的用处——允许值是 12.6 "
 "MPa，而支架已经超过了它。场景被标记为失败，带有红叉，发现就在图片下方："
 
-#: ../../source/tutorials/printed_stand.rst:434
+#: ../../source/tutorials/printed_stand.rst:436
 msgid "The FEA tab: the scenario failed, short of its safety factor"
 msgstr "FEA 标签页：场景失败，未达到它的安全系数"
 
-#: ../../source/tutorials/printed_stand.rst:438
+#: ../../source/tutorials/printed_stand.rst:440
 msgid ""
 "The colours are the stress, from none (blue) to the peak of this run "
 "(red): they say *where* the stand works hardest -- where the legs hold "
@@ -498,11 +510,11 @@ msgstr ""
 "工作得最吃力——腿托住顶面的地方，以及钢块下方——而不是说明那是否过大。判定才说明这一点。日志行还说顶面移动了 10.3 "
 "mm；位移限值关闭后，判定对此什么也不说。"
 
-#: ../../source/tutorials/printed_stand.rst:444
+#: ../../source/tutorials/printed_stand.rst:446
 msgid "13. ``pc qual test`` fails for the same reason"
 msgstr "13. ``pc qual test`` 因同样的原因失败"
 
-#: ../../source/tutorials/printed_stand.rst:446
+#: ../../source/tutorials/printed_stand.rst:448
 msgid ""
 "The analysis is one of the checks ``pc qual test`` runs (``fea``), so "
 "what failed in the IDE fails a qualification run, a commit hook or a CI "
@@ -511,19 +523,19 @@ msgstr ""
 "分析是 ``pc qual test`` 所运行的检查之一（``fea``），所以在 IDE 中失败的东西，在校验运行、提交钩子或 CI "
 "作业中同样会失败："
 
-#: ../../source/tutorials/printed_stand.rst:458
+#: ../../source/tutorials/printed_stand.rst:460
 msgid "It exits with status 1."
 msgstr "它以状态码 1 退出。"
 
-#: ../../source/tutorials/printed_stand.rst:460
+#: ../../source/tutorials/printed_stand.rst:462
 msgid "pc qual test failing in the IDE's terminal, on strength"
 msgstr "pc qual test 在 IDE 的终端中失败，原因是强度"
 
-#: ../../source/tutorials/printed_stand.rst:466
+#: ../../source/tutorials/printed_stand.rst:468
 msgid "14. Print it denser, and it holds"
 msgstr "14. 打印得更密，它就撑得住了"
 
-#: ../../source/tutorials/printed_stand.rst:468
+#: ../../source/tutorials/printed_stand.rst:470
 msgid ""
 "Open the stand's **Design > CAM** tab, set **infill** to 50% and press "
 "**Save** -- or change ``infill: 10%`` to ``infill: 50%`` in "
@@ -534,15 +546,15 @@ msgstr ""
 "``partcad.yaml`` 中把 ``infill: 10%`` 改为 ``infill: 50%``。打开剖面后，CAM "
 "标签页在你保存之前就会显示更密的内部。"
 
-#: ../../source/tutorials/printed_stand.rst:471
+#: ../../source/tutorials/printed_stand.rst:473
 msgid "The CAM tab with the infill raised to 50%"
 msgstr "CAM 标签页，填充提高到 50%"
 
-#: ../../source/tutorials/printed_stand.rst:475
+#: ../../source/tutorials/printed_stand.rst:477
 msgid "Run the check again:"
 msgstr "再次运行检查："
 
-#: ../../source/tutorials/printed_stand.rst:486
+#: ../../source/tutorials/printed_stand.rst:488
 #, python-format
 msgid ""
 "The print now deposits 65% of the design -- 67 g of PLA rather than 39 --"
@@ -552,16 +564,16 @@ msgstr ""
 "现在打印件沉积了设计的 65%——67 g PLA 而不是 39 g——所以同样的 16.2 MPa 是允许值 21.6 MPa 的 "
 "75%，运行以状态码 0 退出。"
 
-#: ../../source/tutorials/printed_stand.rst:489
+#: ../../source/tutorials/printed_stand.rst:491
 #, python-format
 msgid "pc qual test passing in the IDE's terminal, at 50% infill"
 msgstr "pc qual test 在 IDE 的终端中通过，填充为 50%"
 
-#: ../../source/tutorials/printed_stand.rst:495
+#: ../../source/tutorials/printed_stand.rst:497
 msgid "15. See it hold in the IDE, and look at the sag"
 msgstr "15. 在 IDE 中看它撑住，并查看下垂"
 
-#: ../../source/tutorials/printed_stand.rst:497
+#: ../../source/tutorials/printed_stand.rst:499
 msgid ""
 "Back on **Analysis > FEA**, press **Analyse** again: the scenario's red "
 "cross is a tick, and there is no finding under it. The picture's colours "
@@ -573,12 +585,12 @@ msgstr ""
 "**Analyse**：场景的红叉变成了对勾，下面也没有发现了。图片的颜色几乎没有变化，因为应力没有变——更密的支架以同样的方式承载同一块钢块——变化的是"
 " PLA 有多少强度可用来承载它。"
 
-#: ../../source/tutorials/printed_stand.rst:501
+#: ../../source/tutorials/printed_stand.rst:503
 #, python-format
 msgid "The FEA tab: the scenario passed at 50% infill"
 msgstr "FEA 标签页：场景在 50% 填充下通过"
 
-#: ../../source/tutorials/printed_stand.rst:505
+#: ../../source/tutorials/printed_stand.rst:507
 msgid ""
 "So the stand will not break. Whether it is good enough is the other "
 "question. The FEA tab colours the stress; how far the part moves is in "
@@ -588,11 +600,11 @@ msgstr ""
 "所以支架不会断。它是否足够好是另一个问题。FEA 标签页给应力着色；零件移动了多远则在每次运行都会记录的那一行里（上面第 14 "
 "步的那行）：顶面中央在钢块下方下沉了 5.99 mm。"
 
-#: ../../source/tutorials/printed_stand.rst:510
+#: ../../source/tutorials/printed_stand.rst:512
 msgid "16. Will it bend too far? Say how far, and see it fail"
 msgstr "16. 它会弯得太厉害吗？说明到什么程度，并看它失败"
 
-#: ../../source/tutorials/printed_stand.rst:512
+#: ../../source/tutorials/printed_stand.rst:514
 msgid ""
 "Six millimetres is a lot for a table 200 mm long: what stands on it "
 "leans, and what rolls, rolls to the middle. Hold the top to 2 mm, a "
@@ -602,23 +614,23 @@ msgstr ""
 "对于一张 200 mm 长的桌子，六毫米太多了：放在上面的东西会倾斜，滚动的东西会滚到中间。通过把第 11 步中的 "
 "``max_displacement`` 行设为 ``2``，把顶面限制在 2 mm，即其长度的百分之一。"
 
-#: ../../source/tutorials/printed_stand.rst:521
+#: ../../source/tutorials/printed_stand.rst:523
 msgid "Press **Analyse**: the scenario fails again, on how far it moves alone."
 msgstr "按 **Analyse**：场景再次失败，仅仅是因为它移动了多远。"
 
-#: ../../source/tutorials/printed_stand.rst:523
+#: ../../source/tutorials/printed_stand.rst:525
 msgid "The FEA tab: the scenario failed, sagging past 2 mm"
 msgstr "FEA 标签页：场景失败，下垂超过 2 mm"
 
-#: ../../source/tutorials/printed_stand.rst:527
+#: ../../source/tutorials/printed_stand.rst:529
 msgid "``pc qual test`` says the same, and exits with status 1:"
 msgstr "``pc qual test`` 说的是同样的话，并以状态码 1 退出："
 
-#: ../../source/tutorials/printed_stand.rst:534
+#: ../../source/tutorials/printed_stand.rst:536
 msgid "pc qual test failing in the IDE's terminal, on sag"
 msgstr "pc qual test 在 IDE 的终端中失败，原因是下垂"
 
-#: ../../source/tutorials/printed_stand.rst:538
+#: ../../source/tutorials/printed_stand.rst:540
 #, python-format
 msgid ""
 "Printing denser will not fix this one, and the numbers say why. The "
@@ -638,11 +650,11 @@ msgstr ""
 " 时顶面下垂 10.3 mm，在 65% 时下垂 5.99 mm，而实心打印时，在 99% 下仍然下垂 3.94 mm。这个比例到 100% "
 "就到顶了，所以无论怎么打印，这个形状都无法降到 2 mm 以下。形状必须改变。"
 
-#: ../../source/tutorials/printed_stand.rst:548
+#: ../../source/tutorials/printed_stand.rst:550
 msgid "17. Make the top thicker"
 msgstr "17. 把顶面加厚"
 
-#: ../../source/tutorials/printed_stand.rst:550
+#: ../../source/tutorials/printed_stand.rst:552
 msgid ""
 "A plate's sag goes roughly with one over its thickness cubed, so "
 "thickness is the cheap way to stiffness: a top 6 mm thick is (6 / 2.8)\\ "
@@ -653,7 +665,7 @@ msgstr ""
 "板的下垂大致与厚度的立方分之一成正比，所以厚度是获得刚度的廉价办法：6 mm 厚的顶面，其刚度是 2.8 mm 厚的 (6 / 2.8)\\ "
 ":sup:`3`，约十倍。向下加厚，这样它的上表面、底座、钢块和各个端口都停留在原处。在 ``top:`` 中修改两个数字："
 
-#: ../../source/tutorials/printed_stand.rst:561
+#: ../../source/tutorials/printed_stand.rst:563
 msgid ""
 "The top now reaches 3.2 mm down over the legs; ``stand-design`` is the "
 "union of the two, so the overlap is simply gone. Nothing else changes: "
@@ -663,15 +675,15 @@ msgstr ""
 "顶面现在在腿的上方向下延伸 3.2 mm；``stand-design`` "
 "是两者的并集，所以重叠部分就这样消失了。其他一切都没变：装配体、仿真和场景保持原样，载荷仍然是钢块的重量。"
 
-#: ../../source/tutorials/printed_stand.rst:565
+#: ../../source/tutorials/printed_stand.rst:567
 msgid "The thicker top in partcad.yaml, and the design in the 3D view"
 msgstr "partcad.yaml 中更厚的顶面，以及 3D 视图中的设计"
 
-#: ../../source/tutorials/printed_stand.rst:571
+#: ../../source/tutorials/printed_stand.rst:573
 msgid "18. Pass, on the command line and in the IDE"
 msgstr "18. 通过，在命令行和 IDE 中"
 
-#: ../../source/tutorials/printed_stand.rst:582
+#: ../../source/tutorials/printed_stand.rst:584
 #, python-format
 msgid ""
 "It exits with status 0. A thicker top is stiffer and stronger both: the "
@@ -685,11 +697,11 @@ msgstr ""
 "mm，略多于它所允许的一半。更厚的顶面打印得更稀疏，是设计的 58% 而不是 65%，打印件仍重 115 g，而此前是 67 "
 "g：刚度要用塑料来换，强度也是如此。"
 
-#: ../../source/tutorials/printed_stand.rst:587
+#: ../../source/tutorials/printed_stand.rst:589
 msgid "pc qual test passing in the IDE's terminal, with the thicker top"
 msgstr "pc qual test 在 IDE 的终端中通过，顶面更厚"
 
-#: ../../source/tutorials/printed_stand.rst:591
+#: ../../source/tutorials/printed_stand.rst:593
 msgid ""
 "On **Analysis > FEA**, press **Analyse**: the tick is back, with no "
 "finding under it. The colours have changed this time, because the shape "
@@ -700,15 +712,15 @@ msgstr ""
 "在 **Analysis > FEA** 上按 "
 "**Analyse**：对勾回来了，下面没有发现。这一次颜色变了，因为形状变了。它们仍然是从零到本次运行自己的峰值，而峰值已经移动：厚顶面大部分是蓝色，现在工作得最吃力的是腿，就在顶面下方。"
 
-#: ../../source/tutorials/printed_stand.rst:595
+#: ../../source/tutorials/printed_stand.rst:597
 msgid "The FEA tab: the scenario passed with the thicker top"
 msgstr "FEA 标签页：场景在更厚的顶面下通过"
 
-#: ../../source/tutorials/printed_stand.rst:601
+#: ../../source/tutorials/printed_stand.rst:603
 msgid "Where to go next"
 msgstr "接下来去哪里"
 
-#: ../../source/tutorials/printed_stand.rst:603
+#: ../../source/tutorials/printed_stand.rst:605
 #, fuzzy
 msgid ""
 ":ref:`manufactured-parts` -- parts that are what their machine makes: "
@@ -717,35 +729,35 @@ msgstr ""
 ":ref:`manufactured-parts` —— 就是其机床所制造出来的东西的零件：打印件、切削零件、模塑件，以及 ``pc cam "
 "--materialize``。"
 
-#: ../../source/tutorials/printed_stand.rst:605
+#: ../../source/tutorials/printed_stand.rst:607
 msgid ""
 ":ref:`additive` -- every printer setting, and what each one does to the "
 "route."
 msgstr ":ref:`additive` —— 打印机的每一项设置，以及每一项对路径有什么影响。"
 
-#: ../../source/tutorials/printed_stand.rst:606
+#: ../../source/tutorials/printed_stand.rst:608
 msgid ""
 ":ref:`cae-section` and :ref:`pc cae <cae>` -- analyses, their scenarios "
 "and their implementations."
 msgstr ":ref:`cae-section` 和 :ref:`pc cae <cae>` —— 分析、它们的场景和它们的实现。"
 
-#: ../../source/tutorials/printed_stand.rst:607
+#: ../../source/tutorials/printed_stand.rst:609
 msgid ""
 ":doc:`/digital_thread/lifecycle/simulation` -- simulations, and how their"
 " verdicts are judged."
 msgstr ":doc:`/digital_thread/lifecycle/simulation` —— 仿真，以及如何判定它们的结论。"
 
-#: ../../source/tutorials/printed_stand.rst:611
+#: ../../source/tutorials/printed_stand.rst:613
 msgid "The whole package"
 msgstr "整个包"
 
-#: ../../source/tutorials/printed_stand.rst:613
+#: ../../source/tutorials/printed_stand.rst:615
 #, python-format
 msgid ""
 "``partcad.yaml`` as it stands at the end of the tutorial -- the top 6 mm "
 "thick, printed at 50% infill, held to a 2 mm sag:"
 msgstr "教程结束时的 ``partcad.yaml``——顶面 6 mm 厚，以 50% 填充打印，下垂限制在 2 mm："
 
-#: ../../source/tutorials/printed_stand.rst:620
+#: ../../source/tutorials/printed_stand.rst:622
 msgid "and ``stand-with-block.assy``:"
 msgstr "以及 ``stand-with-block.assy``："

@@ -189,7 +189,7 @@ _OPERATIONS = {
     # A simulation's run - its sheet, a frame, its recording - drawn from what it left: 'pc qual sim render'.
     "qual.sim.render": operations.qual_sim_render,
     # Not a CLI command: what an object declares under 'qual: sim:', read rather
-    # than run -- what the IDE's Simulation tab (Qualification) is enabled by
+    # than run -- what the IDE's Multibody tab (Qualification) is enabled by
     # and lists.
     "qual.simulations": operations.qual_simulations,
     "lint.run": operations.lint_run,

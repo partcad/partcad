@@ -1,0 +1,147 @@
+desc: The drag of a delivery van, and what a crosswind does to it.
+
+docs:
+  intro: |
+    The package of the tutorial
+    [A delivery van's drag](https://partcad.readthedocs.io/en/latest/tutorials/delivery_van.html),
+    as it stands at its end: a van of a simple shape on a road, asked how hard
+    the air holds it back at 110 km/h, how much of its weight the air takes off
+    each axle, and whether a crosswind can turn it over.
+
+  usage: |
+    ```shell
+    # In seconds, by a force coefficient for each face
+    pc cae cfd -a -f first-look :van
+
+    # At speed, with the flow solved: `drag_area`, and the lift. An hour, and an OpenFOAM
+    pc cae cfd -a -f motorway :van
+
+    # The same van with its roof brought down at the rear, or left straight
+    pc cae cfd -a -f motorway -p roof_drop=0 :van
+
+    # A crosswind, from three angles
+    pc cae cfd -a -f crosswind :van
+    ```
+
+    The first look is a screening, `bluff`, that is still incubated in PartCAD's
+    own repository.
+
+    > **OpenFOAM's `domain: around` is not released yet.** It is on the branch
+    > `claude/analysis-framework` of `partcad/partcad-cae-openfoam`. Until the
+    > public index pins a revision that has it, the package it pins refuses
+    > these scenarios, naming what it does not read. They say `timeout:`, so
+    > whatever runs with `--fast-only` passes them over.
+
+dependencies:
+  # The screening is still incubated in PartCAD's own repository, where this
+  # example is too. Once it has a repository of its own, it is
+  # `//pub/feature/cae/screening`, and this goes.
+  screening:
+    type: local
+    path: ../../incubator/partcad-cae-screening
+
+materials:
+  # The static coefficient of soft rubber on dry concrete that the University of
+  # Florida's design laboratory lists ("Coefficients of Friction",
+  # web.mae.ufl.edu/designlab), with no test named behind it.
+  tyre:
+    formal: Rubber
+    density: 1150 # kg/m^3
+    mu: 0.85
+  concrete:
+    formal: Concrete
+    density: 2300
+    # What stands on it is what gives way first: it is never the lower of two here.
+    mu: 1.0
+
+scenes:
+  road:
+    type: assy
+    desc: Air over a level road of dry concrete.
+    path: road.assy
+    gravity: [0, 0, -9.81] # m/s^2
+    medium: //pub/std/manufacturing/material/fluid:air
+    ground:
+      height: 0
+      material: ":concrete"
+    parameters:
+      subject: {type: string, default: ":van"}
+      subject_kind: {type: string, default: assembly}
+
+parts:
+  body:
+    type: build123d
+    desc: The van's body, its nose at X = 0 and facing -X.
+    path: body.py
+    parameters:
+      roof_drop:
+        desc: How far the roof has come down at its rear edge, in mm
+        type: float
+        default: 0.0
+        min: 0
+        max: 400
+    properties:
+      # An empty van's, all of it but the wheels: a solid of this shape says nothing of it.
+      physics: {mass: 1840, centerOfMass: [2300, 0, 750]}
+  wheel:
+    type: build123d
+    path: wheel.py
+    properties:
+      material: ":tyre"
+      physics: {mass: 25}
+
+assemblies:
+  van:
+    type: assy
+    desc: A delivery van on its wheels, empty, its nose at X = 0 and facing -X.
+    path: van.assy
+    parameters:
+      roof_drop:
+        desc: How far the roof has come down at its rear edge, in mm
+        type: float
+        default: 200.0
+        min: 0
+        max: 400
+    cfd:
+      first-look:
+        desc: 110 km/h of air from ahead and from up to 30 degrees off the nose, by a force coefficient for each face
+        implementation: screening:bluff
+        domain: around
+        scene: :road
+        stream: {speed: 110 km/h, yaw: [0, 10, 20, 30]}
+        ground: fixed
+        validation:
+          stays-on-its-wheels: min(tipping_margin) >= 2
+          stays-in-its-lane: min(sliding_margin) >= 2
+      motorway:
+        desc: At 110 km/h in still air, over a road that goes by at the same speed
+        implementation: //pub/feature/cae/openfoam:cfd
+        domain: around
+        scene: :road
+        stream: {speed: 110 km/h}
+        ground: moving
+        # The moments are about the road under the front axle, so that what they say is of the rear one.
+        reference: {point: [950, 0, 0]}
+        params: {mesh_size: 0.0125}
+        # What '--fast-only' passes it over for, and how long is waited for it. An hour or more as it stands, and some
+        # seven with 'mesh_size=0.009': what takes longer than this is stopped, and nothing of it is kept.
+        timeout: 72000
+      crosswind:
+        desc: 110 km/h of air, from 10, 20 and 30 degrees off the van's nose
+        implementation: //pub/feature/cae/openfoam:cfd
+        domain: around
+        scene: :road
+        stream: {speed: 110 km/h, yaw: [10, 20, 30]}
+        ground: fixed
+        params: {mesh_size: 0.0125}
+        timeout: 36000 # what '--fast-only' passes it over for
+        validation:
+          stays-on-its-wheels: min(tipping_margin) >= 2
+          stays-in-its-lane: min(sliding_margin) >= 2
+
+render:
+  readme:
+  svg:
+    # This drawing is checked in: see 'reproducible' at the top of 'examples/partcad.yaml'.
+    reproducible: true
+    prefix: ./

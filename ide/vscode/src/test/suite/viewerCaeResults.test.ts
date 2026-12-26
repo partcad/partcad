@@ -12,7 +12,7 @@
 
 import * as assert from 'assert';
 
-import { displayUnit, drawResults, formatNumber, resultValue, rowsOf } from '../../webview/caeResults';
+import { displayUnit, drawPoints, drawResults, formatNumber, resultValue, rowsOf } from '../../webview/caeResults';
 import { CaeData, CaeResultRow } from '../../webview/messages';
 
 /** The few DOM members the band is drawn with. */
@@ -21,8 +21,10 @@ class FakeElement {
     public className = '';
     public hidden = false;
     public title = '';
+    public tabIndex = -1;
     public readonly dataset: Record<string, string> = {};
     private text = '';
+    private readonly listeners: Record<string, (event?: unknown) => void> = {};
 
     constructor(public readonly tagName: string) {}
 
@@ -42,6 +44,15 @@ class FakeElement {
 
     public append(...children: FakeElement[]): void {
         children.forEach((child) => this.appendChild(child));
+    }
+
+    public addEventListener(name: string, handler: (event?: unknown) => void): void {
+        this.listeners[name] = handler;
+    }
+
+    /** Raise an event the way the user would. */
+    public fire(name: string, event?: unknown): void {
+        this.listeners[name]?.(event);
     }
 }
 
@@ -70,6 +81,12 @@ suite('What an analysis worked out, above its model', () => {
         assert.strictEqual(formatNumber(-21.04), '-21.04');
         assert.strictEqual(formatNumber(1.5512e-6), '1.551×10⁻⁶');
         assert.strictEqual(formatNumber(2.5e8), '2.5×10⁸');
+    });
+
+    test('a vector is said without what the arithmetic left of the axes it has nothing along', () => {
+        const row: CaeResultRow = { name: 'force', label: 'Force', unit: 'N', values: [3.9e-15, 63.92, -1e-12] };
+        assert.strictEqual(resultValue(row), '0, 63.92, 0 N');
+        assert.strictEqual(resultValue({ ...row, values: [0, 1e-12] }), '0, 1×10⁻¹² N');
     });
 
     test('a unit is written as on paper', () => {
@@ -143,6 +160,32 @@ suite('What an analysis worked out, above its model', () => {
         assert.strictEqual(band.children.length, 0);
     });
 
+    test('a number is coloured by the criteria that read it, and what says it can be trusted is apart', () => {
+        const band = new FakeElement('div');
+        const rows: CaeResultRow[] = [
+            { name: 'cd', label: 'Drag coefficient', unit: '', of: ['cd'], value: 0.41 },
+            { name: 'temperature', label: 'Temperature', unit: 'C', of: ['min_t', 'peak_t'], range: [20, 85] },
+            { name: 'lift', label: 'Lift', unit: 'N', value: 3 },
+        ];
+        const criteria = [
+            { name: 'slips', expression: 'cd < 0.4', holds: false, reads: ['cd'] },
+            { name: 'cool', expression: '...', holds: true, reads: ['measurements.peak_t', 'mass'] },
+        ];
+        drawResults(band as unknown as HTMLElement, rows, criteria, [
+            { name: 'cells', label: 'Cells', unit: '', value: 120000 },
+        ]);
+        const [numbers, quality] = band.children;
+        assert.deepStrictEqual(
+            numbers.children.map((item) => item.className),
+            ['cae-result cae-result-fails', 'cae-result cae-result-holds', 'cae-result'],
+        );
+        assert.strictEqual(quality.className, 'cae-results-list cae-quality');
+        assert.deepStrictEqual(
+            quality.children.map((item) => item.className),
+            ['cae-result'],
+        );
+    });
+
     test("PartCAD's rows are shown as they are; an older daemon's measurements by name, without a unit", () => {
         const rows: CaeResultRow[] = [{ name: 'reaction', label: 'Reaction force', unit: 'N', value: 49 }];
         assert.strictEqual(rowsOf(cae({ results: rows, measurements: { reaction: 49 } })), rows);
@@ -156,5 +199,129 @@ suite('What an analysis worked out, above its model', () => {
         assert.deepStrictEqual(rowsOf(cae({})), []);
         // PartCAD measured nothing it could name: nothing to show, not the measurements underneath.
         assert.deepStrictEqual(rowsOf(cae({ results: [], measurements: { stray: 1 } })), []);
+    });
+
+    test('a sweep is a table: a row a point, what the criteria read first, and the point on screen marked', () => {
+        const band = new FakeElement('div');
+        const at = (point: string, drag: number, lift?: number) => ({
+            point,
+            results: [
+                { name: 'drag', label: 'Drag', unit: 'N', of: ['drag'], value: drag },
+                { name: 'cd', label: 'Drag coefficient', unit: '', of: ['cd'], value: 1.2 },
+                ...(lift === undefined ? [] : [{ name: 'lift', label: 'Lift', unit: 'N', of: ['lift'], value: lift }]),
+            ],
+        });
+        const picked: string[] = [];
+        drawPoints(
+            band as unknown as HTMLElement,
+            [at('yaw=0', 24.5), at('yaw=90', 12.25, 3)],
+            'yaw=90',
+            [{ name: 'slips', expression: 'max(cd) < 1', holds: false, reads: ['cd'] }],
+            [{ name: 'method', label: 'Method', unit: '', value: 'screening' }],
+            (point) => picked.push(point),
+        );
+        assert.strictEqual(band.hidden, false);
+        const [table, quality] = band.children;
+        const [head, body] = table.children;
+        assert.deepStrictEqual(
+            head.children[0].children.map((cell) => [cell.textContent, cell.className]),
+            [
+                ['At', ''],
+                ['Drag coefficient', 'cae-result-fails'],
+                ['Drag, N', ''],
+                ['Lift, N', ''],
+            ],
+        );
+        assert.deepStrictEqual(
+            body.children.map((row) => [row.className, ...row.children.map((cell) => cell.textContent)]),
+            [
+                ['cae-point', 'yaw=0', '1.2', '24.5', '—'],
+                ['cae-point selected', 'yaw=90', '1.2', '12.25', '3'],
+            ],
+        );
+        assert.strictEqual(quality.className, 'cae-results-list cae-quality');
+        body.children[0].fire('click');
+        body.children[1].fire('keydown', { key: 'Enter', preventDefault: () => undefined });
+        body.children[1].fire('keydown', { key: 'a', preventDefault: () => undefined });
+        assert.deepStrictEqual(picked, ['yaw=0', 'yaw=90']);
+    });
+
+    /* eslint-disable @typescript-eslint/naming-convention -- a member is called what its assembly calls it. */
+    const bodies: CaeResultRow = {
+        name: 'bodies',
+        label: 'Of each member',
+        unit: '',
+        of: ['bodies'],
+        value: {
+            plate: { force: [0.00032806044, -1e-14, -0.02209014471], moment: [-0.0000203378, 0, 0] },
+            'link#3': { force: [0.006877406806, 0, -0.192034910297] },
+        },
+        columns: [
+            { name: 'force', label: 'Force', unit: 'N' },
+            { name: 'moment', label: 'Moment', unit: 'N*m' },
+        ],
+    };
+    /* eslint-enable @typescript-eslint/naming-convention */
+    const BORNE = [
+        ['', 'Force, N', 'Moment, N·m'],
+        ['plate', '3.281×10⁻⁴, 0, -0.02209', '-2.034×10⁻⁵, 0, 0'],
+        ['link#3', '0.006877, 0, -0.192', '—'],
+    ];
+    const read = (table: FakeElement): string[][] =>
+        table.children.flatMap((part) => part.children.map((line) => line.children.map((cell) => cell.textContent)));
+
+    test('what each member bears is a row a member, its numbers rounded as every other, and never JSON', () => {
+        const band = new FakeElement('div');
+        const drag: CaeResultRow = { name: 'drag', label: 'Drag', unit: 'N', of: ['drag'], value: 1 };
+        const criteria = [{ name: 'light', expression: '...', holds: false, reads: ['bodies.plate.force[2]'] }];
+        drawResults(band as unknown as HTMLElement, [drag, bodies], criteria);
+        const [, item] = band.children[0].children;
+        assert.strictEqual(item.className, 'cae-result cae-result-fails cae-result-members');
+        assert.strictEqual(item.children[0].textContent, 'Of each member:');
+        assert.deepStrictEqual(read(item.children[1].children[0]), BORNE);
+        // A daemon that does not say what the columns are is shown as it was.
+        assert.ok(resultValue({ ...bodies, columns: undefined }).startsWith('{"plate"'));
+    });
+
+    test("a sweep has no column of them: the drawn point's are under it, and say which point's they are", () => {
+        const band = new FakeElement('div');
+        const drag: CaeResultRow = { name: 'drag', label: 'Drag', unit: 'N', of: ['drag'], value: 1 };
+        const points = [
+            { point: 'yaw=0', results: [drag, { ...bodies, value: {} }] },
+            { point: 'yaw=90', results: [drag, bodies] },
+        ];
+        drawPoints(band as unknown as HTMLElement, points, 'yaw=90', [], [], () => undefined);
+        const [table, list] = band.children;
+        assert.deepStrictEqual(
+            table.children[0].children[0].children.map((cell) => cell.textContent),
+            ['At', 'Drag, N'],
+        );
+        const [item] = list.children;
+        assert.strictEqual(item.children[0].textContent, 'Of each member, at yaw=90:');
+        assert.deepStrictEqual(read(item.children[1].children[0]), BORNE);
+    });
+
+    test('a margin nothing works against is words, and its column keeps the unit of the points that have a number', () => {
+        const band = new FakeElement('div');
+        const words = { value: 'none, at any speed', unit: '', endless: true };
+        const row = { name: 'liftoff_speed', label: 'Lift-off speed', unit: 'm/s', of: ['liftoff_speed'], value: 12 };
+        drawPoints(
+            band as unknown as HTMLElement,
+            [
+                { point: 'yaw=0', results: [{ ...row, ...words }] },
+                { point: 'yaw=90', results: [row] },
+            ],
+            'yaw=0',
+            [],
+            [],
+            () => undefined,
+        );
+        const [head, body] = band.children[0].children;
+        assert.strictEqual(head.children[0].children[1].textContent, 'Lift-off speed, m/s');
+        assert.deepStrictEqual(
+            body.children.map((line) => line.children[1].textContent),
+            ['none, at any speed', '12'],
+        );
+        assert.strictEqual(resultValue({ ...row, ...words }), 'none, at any speed');
     });
 });

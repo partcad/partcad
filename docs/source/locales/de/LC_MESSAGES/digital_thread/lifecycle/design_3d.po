@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-19 06:19+0000\n"
+"POT-Creation-Date: 2026-12-24 10:59+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: de\n"
@@ -17,7 +17,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.19.0\n"
+"Generated-By: Babel 2.18.0\n"
 
 #: ../../source/digital_thread/lifecycle/design_3d.rst:5
 msgid "3D"
@@ -122,9 +122,10 @@ msgid ""
 "its title and **Fit** and **Reset** beside it; a two-ended **section** "
 "slider per axis, starting at the faces of the bounding box, which cuts "
 "the exact geometry before it is drawn rather than clipping the picture; "
-"**Animate**, **Auto-fit** and **Opacity**; and, last, **Extra details**. "
-"Animate turns the model on its own, and is on from the start (but see "
-"below for a window with no graphics card); Opacity makes it see-through."
+"**Animate**, **Auto-fit** and **Opacity**; for an assembly, **Explode**; "
+"and, last, **Extra details**. Animate turns the model on its own, and is "
+"on from the start (but see below for a window with no graphics card); "
+"Opacity makes it see-through."
 msgstr ""
 "An der rechten Seite ist das **View-Panel**, weggeklappt, bis der "
 "Seitenleisten-Button oben an diesem Rand es hervorholt -- und dann auf "
@@ -143,7 +144,22 @@ msgstr ""
 " an an (aber siehe unten für ein Fenster ohne Grafikkarte); Opacity macht"
 " es durchsichtig."
 
-#: ../../source/digital_thread/lifecycle/design_3d.rst:57
+#: ../../source/digital_thread/lifecycle/design_3d.rst:58
+msgid ""
+"**Explode** pulls an assembly apart, to see how it goes together. It is "
+"there for an assembly and for nothing else. At 0% the assembly is as it "
+"is put together; moving the slider backs every item out of what it is "
+"connected to, along the connection, and at 100% they are where "
+"``exploded=true`` draws them (see :doc:`/config_objects`). Only the "
+"assembly's own items move: a sub-assembly moves as one piece, and is "
+"pulled apart by opening it on its own. The items stay apart when the same"
+" assembly is shown again after an edit, and another object starts put "
+"together. A section is still of the assembly as it is put together: the "
+"pieces it leaves are what is drawn apart. With **Auto-fit** ticked, the "
+"view fits the items once the slider is let go of."
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/design_3d.rst:71
 msgid ""
 "**Extra details** says how the object is drawn. Ticked, it is drawn as it"
 " is, and finely: every part as its own geometry, and every curve "
@@ -171,7 +187,7 @@ msgstr ""
 "einer Baugruppe, einer Szene oder einer Schnittstelle, und bleibt "
 "erhalten, solange dasselbe Objekt erneut angezeigt wird."
 
-#: ../../source/digital_thread/lifecycle/design_3d.rst:68
+#: ../../source/digital_thread/lifecycle/design_3d.rst:82
 msgid ""
 "A part made by following a route -- printed, cut or molded -- is drawn, "
 "with the box ticked, as what its machine makes: a print as the beads its "
@@ -200,7 +216,7 @@ msgstr ""
 "Der :doc:`Tab CAM <design_cam>` zeichnet dasselbe fein, neben den "
 "Einstellungen, mit denen es hergestellt wird."
 
-#: ../../source/digital_thread/lifecycle/design_3d.rst:82
+#: ../../source/digital_thread/lifecycle/design_3d.rst:96
 msgid ""
 "Which faces \"nothing can see\" is worked out approximately, and on the "
 "safe side. Each layer is sampled on a grid half a layer fine; its empty "
@@ -231,7 +247,7 @@ msgstr ""
 "Raupen oder wo eine Hautlinie auf eine Wand trifft --, ausgelassen werden"
 " kann und als feine dunkle Linie erscheint."
 
-#: ../../source/digital_thread/lifecycle/design_3d.rst:94
+#: ../../source/digital_thread/lifecycle/design_3d.rst:108
 msgid ""
 "**A section is cut by PartCAD, once the slider is let go.** While a "
 "slider is being dragged, the view clips what it already holds, so that "
@@ -258,7 +274,7 @@ msgstr ""
 "unter den Schiebereglern. Extra details an- oder abzuhaken, fragt das "
 "Objekt auf dieselbe Weise erneut an."
 
-#: ../../source/digital_thread/lifecycle/design_3d.rst:104
+#: ../../source/digital_thread/lifecycle/design_3d.rst:118
 msgid ""
 "The 3D tab with Extra details ticked: a printed block cut through along "
 "Y, its walls, skins and infill showing in the cut"
@@ -266,7 +282,7 @@ msgstr ""
 "Der Tab 3D mit angehaktem Extra details: ein gedruckter Block, entlang Y "
 "durchgeschnitten, seine Wände, Häute und Füllung im Schnitt sichtbar"
 
-#: ../../source/digital_thread/lifecycle/design_3d.rst:109
+#: ../../source/digital_thread/lifecycle/design_3d.rst:123
 msgid ""
 "The projection is how the model is drawn. **Perspective**, the default, "
 "draws what is nearer larger, as an eye sees it; **Orthographic** draws it"
@@ -289,7 +305,7 @@ msgstr ""
 "Orthographic. Ohne Perspektive zeigt Hineinzoomen weniger vom Modell, "
 "statt hineinzugehen."
 
-#: ../../source/digital_thread/lifecycle/design_3d.rst:118
+#: ../../source/digital_thread/lifecycle/design_3d.rst:132
 msgid ""
 "**Fit** brings the camera in or out, over a second and from where it is "
 "looking, until the whole model fits however it turns; **Reset** goes back"
@@ -314,7 +330,7 @@ msgstr ""
 "sind, und ein Speichern lässt die Ansicht genau dort, wo Sie sie "
 "hingesetzt haben."
 
-#: ../../source/digital_thread/lifecycle/design_3d.rst:127
+#: ../../source/digital_thread/lifecycle/design_3d.rst:141
 msgid ""
 "The Design group's 3D tab: the tree of what is on screen, the shape, and "
 "the view panel"
@@ -322,7 +338,7 @@ msgstr ""
 "Der 3D-Tab der Gruppe Design: der Baum dessen, was auf dem Bildschirm "
 "ist, die Form und der Ansichtsbereich"
 
-#: ../../source/digital_thread/lifecycle/design_3d.rst:132
+#: ../../source/digital_thread/lifecycle/design_3d.rst:146
 msgid ""
 "The view uses the graphics card where the window can (WebGL, else "
 "WebGPU). In a window that cannot -- a virtual machine, a remote desktop, "
@@ -341,11 +357,11 @@ msgstr ""
 "sagt das. Eine `3Dconnexion <https://3dconnexion.com/>`_ **SpaceMouse** "
 "bewegt das Modell hier ebenfalls; siehe :doc:`/tools_vscode`."
 
-#: ../../source/digital_thread/lifecycle/design_3d.rst:140
+#: ../../source/digital_thread/lifecycle/design_3d.rst:154
 msgid "On the command line"
 msgstr "Auf der Befehlszeile"
 
-#: ../../source/digital_thread/lifecycle/design_3d.rst:149
+#: ../../source/digital_thread/lifecycle/design_3d.rst:163
 msgid ""
 "``pc ide view`` shows an object in the Digital Thread from a terminal, "
 "and ``pc ide state`` reports what the panel is showing -- including the "
@@ -358,15 +374,15 @@ msgstr ""
 "Screenshots des Tabs auf dem Bildschirm, und das ist es, was ein Agent "
 "liest, der neben Ihnen arbeitet."
 
-#: ../../source/digital_thread/lifecycle/design_3d.rst:155
+#: ../../source/digital_thread/lifecycle/design_3d.rst:169
 msgid "Agent skills"
 msgstr "Agent-Skills"
 
-#: ../../source/digital_thread/lifecycle/design_3d.rst:157
+#: ../../source/digital_thread/lifecycle/design_3d.rst:171
 msgid "``/pc:des-part-gen``, ``/pc:des-assy-gen``, ``/pc:des-sketch-gen``"
 msgstr "``/pc:des-part-gen``, ``/pc:des-assy-gen``, ``/pc:des-sketch-gen``"
 
-#: ../../source/digital_thread/lifecycle/design_3d.rst:158
+#: ../../source/digital_thread/lifecycle/design_3d.rst:172
 msgid ""
 "Model from a description, and check what they wrote by rendering it from "
 "several angles rather than by looking at one. With this view open, ``/pc"
@@ -378,11 +394,11 @@ msgstr ""
 "Bei geöffneter Ansicht zeigen ``/pc:des-part-gen`` und ``/pc:des-assy-"
 "gen`` jede Version, die hier baut und rendert, während sie entsteht."
 
-#: ../../source/digital_thread/lifecycle/design_3d.rst:163
+#: ../../source/digital_thread/lifecycle/design_3d.rst:177
 msgid "``/pc:des-interfaces-add``"
 msgstr "``/pc:des-interfaces-add``"
 
-#: ../../source/digital_thread/lifecycle/design_3d.rst:164
+#: ../../source/digital_thread/lifecycle/design_3d.rst:178
 msgid ""
 "Works the ports out of the geometry and proves them twice -- drawn on the"
 " part, and mated in a throwaway assembly -- which is what this tab shows."

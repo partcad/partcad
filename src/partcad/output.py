@@ -585,7 +585,10 @@ READS_KEY = "reads"
 # other layer, and never handed to the implementation.
 RESULT_DECLARED_KEY = "result"
 RESULT_VALUES = "values"
-ANALYSIS_KEYS = frozenset({READS_KEY, RESULT_DECLARED_KEY})
+# What it says it measures ('partcad.cae.measures_of'): what a criterion may read
+# of it, checked before it is asked, and no parameter of the run either.
+MEASURES_KEY = "measures"
+ANALYSIS_KEYS = frozenset({READS_KEY, RESULT_DECLARED_KEY, MEASURES_KEY})
 
 # The sections nested under a 'cae:' or a 'simulation:' section - and under a
 # scenario, a 'qual: sim:' entry and an implementation of either - for the file
@@ -1313,7 +1316,7 @@ class Implementation:
     def reserved(self) -> frozenset:
         """The fields of this configuration that are not parameters."""
         if self.section == SIMULATE:
-            return RESERVED_KEYS | SIMULATION_KEYS | NESTED_KEYS | {IMPLEMENTATION_PARAMETERS_KEY}
+            return RESERVED_KEYS | SIMULATION_KEYS | NESTED_KEYS | {IMPLEMENTATION_PARAMETERS_KEY, READS_KEY}
         if self.section == QUAL:
             return RESERVED_KEYS | QUAL_KEYS
         if self.section == IMPORT:
@@ -1587,6 +1590,16 @@ class Implementation:
         if isinstance(declared, str):
             declared = [declared]
         return frozenset(str(entry) for entry in declared or ())
+
+    @property
+    def measures(self) -> Optional[dict]:
+        """What an analysis implementation says it measures ('measures:'), as {name: (unit, what it is)}; None if it does not say.
+
+        The implementing package's word, as 'reads' is. See 'partcad.cae.measures_of'.
+        """
+        from . import cae
+
+        return cae.measures_of(self._declared(MEASURES_KEY))
 
     @property
     def gpu(self) -> bool:

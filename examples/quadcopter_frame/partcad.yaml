@@ -1,0 +1,166 @@
+desc: A quadcopter's frame, what its rotors take to hover, and how fast it can go.
+
+docs:
+  intro: |
+    The package of the tutorial
+    [A quadcopter's lift](https://partcad.readthedocs.io/en/latest/tutorials/quadcopter.html),
+    as it stands at its end: a 450 mm frame that weighs 949 g, hovers on 76 W,
+    which its battery has for half an hour, and goes 24 m/s when it leans into it.
+
+  usage: |
+    ```shell
+    # What hovering costs, by momentum
+    pc cae cfd -f hover :quadcopter
+
+    # The same with the air solved, for what the arms take back. Hours, and an OpenFOAM
+    pc cae cfd -f downwash :quadcopter
+
+    # How fast it can go, and what that costs
+    pc cae cfd -f forward :quadcopter
+    pc cae cfd -f cruise :quadcopter
+    ```
+
+    > **OpenFOAM's `domain: around` is not released yet.** It is on the branch
+    > `claude/analysis-framework` of `partcad/partcad-cae-openfoam`. Until the
+    > public index pins a revision that has it, the package it pins refuses
+    > `downwash`, naming what it does not read.
+
+dependencies:
+  # The screening is still incubated in PartCAD's own repository, where this
+  # example is too. Once it has a repository of its own, it is
+  # `//pub/feature/cae/screening`, and this goes.
+  screening:
+    type: local
+    path: ../../incubator/partcad-cae-screening
+
+materials:
+  carbon:
+    formal: Carbon fibre plate
+    density: 1600 # kg/m^3
+  motor:
+    formal: A motor, as heavy as its maker says for its size
+    density: 4400
+  battery:
+    formal: Lithium polymer pack
+    density: 2000
+
+sketches:
+  swept:
+    type: basic
+    desc: What a 10 inch rotor sweeps.
+    circle: 127
+
+interfaces:
+  rotor:
+    desc: Where a rotor turns. Its Z goes where the air goes, which is down.
+    ports: {disk: {sketch: swept}}
+
+scenes:
+  air:
+    type: assy
+    desc: Nothing but air
+    path: air.assy
+    gravity: [0, 0, -9.81] # m/s^2
+    medium: //builtin/scene:air
+    parameters:
+      subject: {type: string, default: ":quadcopter"}
+      subject_kind: {type: string, default: assembly}
+
+parts:
+  plate:
+    type: basic
+    cuboid: [120, 120, 3]
+    properties: {material: ":carbon"}
+  arm:
+    type: basic
+    desc: A flat arm, its length along X.
+    cuboid: [190, 25, 5]
+    properties: {material: ":carbon"}
+  battery:
+    type: basic
+    cuboid: [130, 45, 40]
+    properties: {material: ":battery"}
+  motor:
+    type: basic
+    desc: A motor, drawn about its middle, with its rotor 12 mm over it
+    cylinder: {radius: 14, height: 24}
+    properties: {material: ":motor"}
+    implements:
+      rotor: [[0, 0, 24], [1, 0, 0], 180]
+
+assemblies:
+  quadcopter:
+    type: assy
+    desc: A 450 mm frame with a battery on it and a motor at the end of each arm.
+    path: quadcopter.assy
+    parameters:
+      thrust:
+        desc: What each rotor pushes the air down with, in N
+        type: float
+        default: 2.53
+        min: 0
+    requirements:
+      features:
+        stays-up:
+          desc: Hangs in still air for half an hour on a pack of 74 Wh, of which a fifth is kept back
+          conditions:
+            kind: cfd
+            stream: {speed: 0}
+            disk: {rotor: ">=%thrust% N"}
+          expect: rotor_power <= 0.8 * 74 / 0.5
+    cfd:
+      hover:
+        desc: Standing still in still air, on what four rotors push down
+        feature: stays-up
+        implementation: screening:rotor
+        domain: around
+        scene: :air
+        stream: {speed: 0}
+        disk: {rotor: "%thrust% N"}
+        validation:
+          carries-itself: 4 * %thrust% >= weight
+          lasts: rotor_power <= 0.8 * 74 / 0.5
+      downwash:
+        desc: The same, with the air solved, for how much of the thrust the frame takes back
+        timeout: 36000 # It takes hours, and '--fast-only' passes it over
+        implementation: //pub/feature/cae/openfoam:cfd
+        params: {mesh_size: 0.025, thin_levels: 3}
+        domain: around
+        scene: :air
+        stream: {speed: 0}
+        disk: {rotor: "%thrust% N"}
+        validation:
+          # The thrust is stated, so it is held to what it has to carry: the weight, and what the air pushes the frame
+          # down with, which 'lift' has as less than nought.
+          carries-itself: abs(4 * %thrust% + lift - weight) <= 0.1
+          little-taken: -lift <= 0.1 * weight
+      forward:
+        desc: Leant into 15 m/s by 0 to 40 degrees
+        implementation: screening:bluff
+        domain: around
+        scene: :air
+        stream: {speed: 15 m/s, pitch: [0, -10, -20, -30, -40]}
+        validation:
+          # Leant by so much, thrust that still carries it pushes it on with weight * tan(lean). The air holds it back
+          # with 'drag' at 15 m/s and by the square of the speed otherwise, so this is the speed it comes to. The
+          # five numbers are the tangents of the five pitches.
+          fast: >-
+            max(15 * (weight * tangent / held) ** 0.5
+            for tangent, held in zip([0, 0.176, 0.364, 0.577, 0.839], drag)) >= 20
+      cruise:
+        desc: At 18 m/s, which is what it comes to when it is leant by 10 degrees
+        implementation: screening:rotor
+        domain: around
+        scene: :air
+        stream: {speed: 18 m/s, pitch: -10}
+        # A quarter of the weight over the cosine of 10 degrees: leant, the thrust carries less.
+        disk: {rotor: 2.36 N}
+        validation:
+          lasts: rotor_power <= 0.8 * 74 / 0.5
+
+render:
+  readme:
+  svg:
+    # This drawing is checked in: see 'reproducible' at the top of 'examples/partcad.yaml'.
+    reproducible: true
+    prefix: ./

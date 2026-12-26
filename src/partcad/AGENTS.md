@@ -395,12 +395,13 @@ at all).
   (words), `topology` (a place on the object, left behind as geometry), `sim` (a simulation run) and `other` (a
   report of another tool's own). The built-in checks are `qual/registry.py`'s list, each subtype by its class
   (`BasicQualification`, `TopologyQualification`, ...): `defects`, `interference`, `tolerance-surfaces`,
-  `tolerance-edges` and `printability` are topology, `sim` is sim, the rest basic. They are always applied; what an object says
+  `tolerance-edges` and `printability` are topology, `multibody` is sim, the rest basic. They are always applied; what an object says
   about them is its `qual:` section -- `<object>.qual.<subtype>.<test>.<param>` is a built-in check's parameter,
   read through `Qualification.params()`, and an entry with `path:` is a check a **plugin** supplies, declared by
   a package's own `qual:` section (`qual/plugin.py`, `wrappers/wrapper_qual.py`) and run only where an object
   declares it (`registry.for_shape()`). `qual` is outside the shape's hash and in the *test's*: every parameter a
-  check is given is, without its having to say so (see "A test has a hash of its own" below). Simulations are `qual: sim:` with the plugin as `path:`. The keys
+  check is given is, without its having to say so (see "A test has a hash of its own" below). What an analysis asks, a simulation's
+  `multibody:` among them, is the object's own section and not under `qual:`. The keys
   `qual:` replaced on an object -- `simulate:`, `interference:`, `connectivity:`, `cmf:` -- are still read, as
   what `qual:` says where it says nothing, with a warning naming what to write (`qual_config.LEGACY`): they are
   what the index's packages say until they move, and they go after that, in the order "Branches, releases and
@@ -474,7 +475,8 @@ at all).
   with that of each object `Shape.made_from` and `usage.references_how` say it uses -- less what it names under a key
   its hash leaves out, a `visual:` or a simulation's scene: that moves nothing, and an OpenUSD model has no hash until
   it is built, which made a `pc qual test` of the examples a tenth slower), and each verdict with its
-  test's: `{verdict, version | plugin, hash}`, one line each. A verdict a run did not ask for is kept only while both
+  test's: `{verdict, version | plugin, hash}`, one line each. The `multibody` check is `sim` there and in its own hash
+  (`qual.config.recorded_name`), as it was first called: a check renamed in either loses every verdict kept of it. A verdict a run did not ask for is kept only while both
   are what they were (`merge`), which takes asking what those tests are now -- before the file's lock is taken, and
   again if another run added one meanwhile (`_merge_async`). Both hashes are machine-independent because the file is
   committed and read on other machines. The file holds nothing that changes when nothing did, which is why a check's runtime "not
@@ -484,7 +486,8 @@ at all).
   it is on disk: git is the client's, on the client's machine, and the hook is where a commit is.
 
 - **What an object is required to be is one module** (`requirements.py`): the `requirements:` section of a
-  part, an assembly, a scene or a sketch -- `features` in words, `parameters`, `ports`, `interfaces`, `physics`
+  part, an assembly, a scene or a sketch -- `features` in words (and, of behaviour, the conditions they hold under), `parameters`, `ports`,
+  `interfaces`, `physics`
   and `price` where any part of each may be null and the rest is a constant or a comparison (`>0`, `!0`, joined with
   commas). Any such value may be a *constraint*: `%...%` expressions over the object's parameters
   (`ValueSpec.bind`, by `partcad_utils.expr` like every other expression), worked out as the object is checked --
@@ -522,6 +525,19 @@ at all).
   `%...%` expression of the declaration, or a parameter the object's type takes and PartCAD acts on itself
   (`factory.accepted_object_type_parameters`). Which reader applies is decided by the factory class a type is
   built by, so a new type built like a CadQuery script is read like one; anything else is "not known".
+
+  A feature that states `conditions:` or `expect:` is checked as well: one of the scenarios naming it has to
+  **ensure** it (`_ensured_async`) -- be of the kind named, be asked under everything stated, run, pass its own
+  `validation:` and meet the `expect:`. Each scenario is its **own check's** to answer for, never this one's
+  (`ImplementationTest.ask_async`): the outcome kept with that check's verdict, or a run every check of the object
+  shares (`qualification.Runs`, on `test_ctx`; whoever gathers the checks of one object makes one with
+  `Qualification.of_one_object`). So `--impl-param` reaches it, nothing is solved twice, and what did not run costs what
+  `_verdict` says: skipped there, the feature is "not known" and this check is skipped; anything else does not ensure it.
+  `check_async(run=False)` runs nothing and says 'not-run', which is how a tab is shown. What a scenario is asked under is said once,
+  flat and resolved, by `scenario_conditions.conditions_of`: a requirement is compared with it and `pc cae info` prints
+  it. `scenario_conditions.KEYS` is the vocabulary, by kind; **a condition a kind of scenario gains is added there**, and
+  to the schema's `requirement-conditions`, which a test holds to it. `check_async(scenarios=False)` leaves those
+  features out: an object tested only for what another is made of is not simulated for it.
 
 - **Changing the section is one module too** (`requirements_edit.py`), behind `pc req add`/`pc req remove` and the
   Requirements tab's forms (`requirements.add`, `requirements.remove`): one requirement written or taken out by
@@ -803,7 +819,7 @@ at all).
 
   What is genuinely new is the two halves either side of the script. Going in, the *part* declares the
   boundary conditions in a section named after the analysis, because they belong to the part and not to
-  whoever analyses it -- as a map of named **scenarios**, the way `qual: sim:` is a map of simulations, since a
+  whoever analyses it -- as a map of named **scenarios**, since a
   part is asked more than one question of each kind. `cae.of_shape()` reads the section into `cae.Scenario`s
   (name, `desc:`, `feature:`, `implementation:`, `params:`) without failing on a malformed one, so a listing --
   `cae.list`, the IDE's tabs, `partcad.requirements`' feature references -- never fails on one scenario's
@@ -838,7 +854,7 @@ at all).
   unit (`MEASUREMENT_LABELS`, `RESULT_RANGES`, `RESULT_COVERED_BY`) -- and `Shape.analyze_async` answers with
   them as `results`: the IDE draws them above the model as *Key: value unit*, and `pc cae --json` prints them.
   The implementation's `notes` (its summary sentence, logged at INFO) are for the log. A scenario's `validation:` is a
-  Python expression over those, evaluated by `partcad.validation` (which `qual: sim:` shares) after the run and
+  Python expression over those, evaluated by `partcad.validation` (which `multibody:` shares) after the run and
   outside its cached answer, and a scenario that states one is judged by it **and** by every finding it does not
   replace -- a finding made by one of the implementation's thresholds names it as `limit` (`cae.LIMIT_KEY`) and
   does not decide; any other says the numbers are not to be trusted (a port that reached nothing, a flow that
@@ -847,6 +863,72 @@ at all).
   artifact key, so editing one re-judges without re-solving; it *is* in the check's verdict key. `cae.py` imports
   nothing from `partcad` but `partcad.validation`, which is the standard library alone -- which is what lets
   it be tested without a sandbox.
+
+  **A `validation:` is criteria** (`./src/partcad/validation.py`, whose docstrings are the reference): one
+  expression, a list or a map of names, `parse()`d into `Criterion`s before anything is solved. One expression is
+  split at a top-level `and`, with `ast`. `judge()` gives the one verdict both kinds answer with -- `expression`
+  (always a text, `text_of()`: every released client shows a string), `holds`, `problem`, `missing` and `criteria`,
+  each with its `reads` -- and `None` where nothing is stated. A scenario's or a declaration's own `.validation` is
+  as declared, any of the three forms: hand a client `text_of()` of it, and a legend `one_line()`. A `%...%` is
+  worked out first (`worked_out()`, over `subject_facts.resolver(shape)`), so a verdict's key takes the criteria as
+  they come out (`subject_facts.key_async`); a `%` operator is refused. The scope is handed over wrapped
+  (`TracedDict`, `TracedList`: real subclasses, so every builtin takes them), which is how `reads` is known: a new
+  builtin that reads a list in C without asking its `__iter__` is caught by `Reads.pending`, which records what was
+  reached and never seen used. `subject_facts.FACTS` is what a criterion reads of the object itself, worked out only
+  where one names it.
+
+  **What analyses there are is one table**, `partcad_utils.cae_kinds`: each kind's name, label, default
+  implementation, tab, and `subjects` -- the kinds of object it is asked of. `cae.ANALYSES` and `LABELS`,
+  `DEFAULT_CAE_IMPLEMENTATIONS`, `impl_params.ANALYSES`, the CLI's flags and the MCP server's `Analysis` are derived
+  from it; the schema, `partcad_ide_client.protocol` and the extension's TypeScript are held to it by
+  `tests/partcad_utils/test_cae_kinds.py`. A structural analysis is a part's; `cfd` is a part's or an assembly's, and
+  an assembly's scenario states `domain: inside` or `around` (`AnalysisConfig._check_domain`), which only an
+  implementation whose `reads:` lists `domain.<it>` is asked. A section on an object its kind is not asked of is a
+  `CaeConfigError` (`cae.declared`), a `USAGE_ERROR` (`operations._cae_subject`, the one place an analysis request
+  finds its object), and a schema finding (`part-analysis-only`, `no-analysis`); `cae_kinds.not_asked_of` is the
+  sentence. Never write `ctx.get_part` for an analysis again, nor "only a part" as a literal.
+
+  **A flow around an object is asked in four modules** (`docs/design/analysis-framework.md`, 8.2, 8.3 and 8.5).
+  `cae_flow` reads `stream:`, `ground:`, `reference:` and `offset:` and lists the points of a sweep; `cae_around.Around`
+  makes a scenario ready -- the scene, the object where it is in it, its shadow (`measure.silhouettes`,
+  `wrappers/flow_shape.py`) -- and its docstring is the request and the answer; `cae_derived` is the arithmetic, of no
+  geometry and no solver, and the only place a coefficient or a margin is worked out: an implementation answers with a
+  force. `Shape._analysis_points_async` runs each point as a run of its own (its own record, key and model,
+  `cae.point_suffix`) and answers with lists, and with each under `points`. What reads one record -- `pc cae render`,
+  `export` -- is about one point: `Scenario.at_points()`, whose `point` is in its title and its file's name.
+
+  A `disk:` is a rotor and no surface: `cae_support._sweep` puts what its port's sketch draws on the record as `area`,
+  `centroid` and `normal`, and imprints nothing. A stream whose `speed` is nought is a hover with one, and needs `reads:
+  still` without one -- what floats. `reads: mass` is the one name that states no condition: it has PartCAD hand over the
+  object's mass, its centre and its inertia (`Around.weighed`), and nobody else's request has them, so no other run is keyed
+  on a weight.
+
+  **A flow through the object** is `domain: self` or `inside`, and an implementation is handed the solid of the fluid for
+  both: `cae_support.prepare` has `wrappers/flow_cavity.py` make it for `inside`, out of the solids and the sketches of the ports
+  the fluid passes, and a cavity that is none fails the run before the implementation is started (`ToolFailed`). `flow:`
+  and `speed:` say how much comes in where `load:` says what pushes it; the record has both of whichever was stated.
+
+  **One scenario's answer as another's condition** is `cae_from` (section 4.6 of the record): any amount of a condition may be
+  `{from: <analysis>/<scenario>, of, at, take, in}`, and `Shape.analyze_async` has `resolved_async` put the number in
+  its place before anything reads it, so implementations and keys see numbers. Refuse what can be refused in `_producer_async`,
+  before anything is solved; the producer's failure is a `ProducerFailed` carrying *its* implementation, by which a check excuses it.
+  A vector is turned out of the scene's frame into the part's or the member's, and one of a `multibody` run is refused. `forces_async` makes the table of an `aero:`, for
+  `simulation._with_forces_async`: what a flow around an object does to it from each side, over the pressure of the stream and in
+  the object's frame, which an engine that lists `aero` reads with `wrappers/aero_table.py`, with which sides are next to each other
+  (`between`): outside of them the table answers with how far outside it is, and an engine stops with a finding of severity `error`
+  (`simulation.findings_of`), which fails a run whatever its criteria say. A new condition that takes an amount
+  gets its unit in `cae_from.UNITS`. A verdict that rests on one is `NOT_CACHEABLE`: the other object is in no key of it.
+
+  **A scenario may say that it is slow** (`timeout:`, `Scenario.timeout`): the window its run is waited for, and what
+  `--fast-only` passes it over for (`ImplementationTest._asked_now`, and `requirements.Asking.fast_only` for what turns on it).
+  A package's run hands the flag down as `Qualification.FAST_ONLY`.
+
+  An implementation's `measures:` (`Implementation.measures`) is checked before the solve
+  (`cae.unmeasured_by`), and `quality` in its answer is shown and decides nothing. The analysis sections and `cae:` are
+  in `shape._NON_GEOMETRIC_CONFIG_KEYS`: hashed into the shape's key, as they once were, an edited
+  `validation:` moved the key its cached answer was under and every edit solved again. `requirements:` is in it for the same
+  reason, since an expectation is edited like a claim, and the check that reads it has it in `RequirementsTest.READS`: a
+  check that comes to read `requirements:` has to name it there too, as nothing else tells it of an edit.
 
   **`warpage` is the fifth analysis, and the exception to most of the above** (`./src/partcad/warpage.py`, whose
   docstring is the reference). It is asked of a part printed on a filament printer (`warpage.locked`), under how the
@@ -860,7 +942,8 @@ at all).
   compared), and answers with a displacement field; comparing it with the design, face by
   face and edge by edge against the design's general tolerance, is PartCAD's (`wrappers/wrapper_warpage.py`). `pc cae
   warpage` and the IDE run it for any such part, and `pc qual test` only where there is a `warpage:` section, because a
-  run can take hours. `stored=True` asks for the last answer and never solves. Its record is written by PartCAD too,
+  run can take hours. `stored=True` asks for the last answer and never solves, as it does of every
+  analysis (`cae.NotRun` where there is none). Its record is written by PartCAD too,
   from the comparison: the faces and edges with their deviation, the displacement and the tolerance as the limit
   (`wrapper_warpage.solved`), which is what `pc cae render --warpage` and the tab's controls draw. A picture or an
   export with no analysis named leaves out one no `warpage:` section asks for (`Scenario.implied`).
@@ -888,7 +971,7 @@ at all).
   sentence usually omits and the reader always needs -- which implementation was asked, and which machine it
   did not work on. Whether that is a failure or the one excuse -- an implementation that names a `container:`
   or a `dockerImage`, on a machine with no container runtime; one that names neither is never excused -- is
-  `ImplementationTest._verdict()` in `./src/partcad/qual/basic/implementation.py`, which the `sim` check shares:
+  `ImplementationTest._verdict()` in `./src/partcad/qual/basic/implementation.py`, which the `multibody` check shares:
   one rule for a missing solver and a missing simulator, not one per check.
 
   This was the other way round until it was found to be hiding things worth failing over: a CFD implementation
@@ -1702,10 +1785,13 @@ at all).
   remove-run-verify and calls `get_wrapped` and `_run_implementation_async` inside that), which a bare
   `asyncio.Lock` cannot do without waiting on itself for good. The cost is that two different outputs of one
   shape no longer overlap; PartCAD's parallelism is across shapes.
-  `//builtin/scene` is the odd one out: it declares an *object* rather than a way of producing one — the
-  scene a `qual: sim:` places its subject in when it names none of its own. It is an ordinary `assy` scene
+  `//builtin/scene` is the odd one out: it declares *objects* rather than a way of producing one — the
+  scene a `multibody:` scenario places its subject in when it names none of its own. It is an ordinary `assy` scene
   whose `.assy` is a Jinja2 template, and the only thing that makes it the default is that
-  `simulation.DEFAULT_SCENE` names it. `//builtin/color` is the other: one colour declaration, the
+  `simulation.DEFAULT_SCENE` names it. Beside it are the plain worlds a `cfd:` scenario around an object names as its
+  `scene:` (`air`, `ground-air`, `road`, `water`, `sea`) with the three fluids they are filled with, materials of the
+  package's own: they are here rather than in the public index so that an example, a tutorial and a test can name one
+  before the release that reads it. `//builtin/color` is the other: one colour declaration, the
   display-only `rgba` (`//builtin/color:rgba;color=C91A09FF`, `manufacturable: false`). It is PartCAD's because
   PartCAD writes references to it (`cmf.RGBA`) - for a hex or CSS colour, and for a source's colour nothing
   claims - and a reference it writes has to resolve in any context, with or without the public index.
@@ -1777,8 +1863,22 @@ at all).
   `simulation:` is also **not** in `output.SECTIONS`: everything that reads that tuple is asking which file
   types exist, and a simulation is not one.
 
-  **`pc qual test` runs `qual: sim:` as its `sim` check** (`./src/partcad/qual/sim.py`), through
-  `simulation.run_async()` -- the code `pc qual test --simulation` runs, so the two cannot come to run a simulation differently.
+  **A simulation is an analysis**, the kind `multibody` of `partcad_utils.cae_kinds`, asked of a part, an assembly or
+  a scene in its `multibody:` section. `simulation.SimulationDeclaration` is a `cae.Scenario` of that kind, so
+  `cae.of_shape(shape, "multibody")`, `partcad.requirements`, `cae.list` and the CLI enumerate it as they do any
+  other, and `Shape.analyze_async("multibody")` answers through `simulation.analyze_async` in an analysis's shape,
+  with `before`, `after`, `result` and the pictures instead of a model. **The two older spellings are read as the
+  same scenarios** -- `qual: sim:` with `path:`, and `simulate:` with `simulation:` -- by `qual_config.simulations()`,
+  which is the one place that merges the three: `multibody:` first, a name stated twice an error and the first kept,
+  each taking its own key for its engine and refusing the others', and one warning per package per process. Nothing else reads any of the three keys. A scenario that names no
+  engine is run by the user configuration's `caeMultibodyImplementation`. **What an engine reports is a contract**,
+  `simulation.STATE`, checked as a run comes back (`missing_of_state`, a warning): criteria, the Digital Thread and
+  loads read from a run all depend on it, so a key added to it is added to
+  `docs/source/plugins/simulations.rst` with it.
+
+  **`pc qual test` runs it as its `multibody` check** (`./src/partcad/qual/sim.py`; `-f sim` and `--simulation` still
+  name it, and `sim` stays the subtype's key), through
+  `simulation.run_async()` -- the code `pc cae multibody` runs, so the two cannot come to run a simulation differently.
   Same gate as `fea`/`cfd`/`cam` (a part, an assembly or a scene that declares the section, nothing else), same verdict
   on a run that did not deliver (`ImplementationTest._verdict()`), and `simulation.SimulationConfigError` is
   what keeps a plugin or a scene that cannot be found out of the one excuse. `run_async(report=False)` is how
@@ -1801,14 +1901,14 @@ at all).
   run that did not deliver -- a failure, with the one excuse -- and neither is cached.
 
   A declaration with **no `validation:`** is not run: in a walk over a package it is skipped, and asked about
-  by name (`Qualification.NAMED`, which `_test_async` sets for an object named without a walk) it fails. `pc qual test --simulation` still
+  by name (`Qualification.NAMED`, which `_test_async` sets for an object named without a walk) it fails. `pc cae multibody` still
   runs it and reports that it ran -- there it is how somebody looks at what a plugin reports before writing the
   condition.
 
   **The verdict is cached** like every check's, keyed by `SimTest.cache_key_suffix()` on the declarations
   (`validation:` included) and on each run's artifact key from `simulation.question_key_async()` -- the very
-  key `run_async` looks the run up under, so a verdict cannot outlive the run it was judged on. `simulate` is
-  in `shape._NON_GEOMETRIC_CONFIG_KEYS`, so editing a `validation:` changes the verdict key and nothing else,
+  key `run_async` looks the run up under, so a verdict cannot outlive the run it was judged on. `multibody` and its older
+  spellings are in `shape._NON_GEOMETRIC_CONFIG_KEYS`, so editing a `validation:` changes the verdict key and nothing else,
   and is re-judged from the cached run rather than by rebuilding the object and simulating again. Only a
   verdict reached on keyed runs that came back is stored: a skip, a plugin that did not deliver, a declaration
   that does not resolve and one with no `validation:` are worked out again every time. An object reached through
@@ -1965,7 +2065,12 @@ at all).
   (`output.WORLD_KEY`), where they go into the engine's format unconverted. A body's buoyancy needs what it
   displaces, which is the `volume` (mm^3) `physics` resolves beside each shape's mass and
   `mass_properties.volume_of()` adds up per body, and where it is lifted from, the `centerOfVolume` (mm) that
-  `mass_properties.displacement_of()` combines with it. Both default to *nothing sent*, which is
+  `mass_properties.displacement_of()` combines with it. A medium may move (`velocity`, m/s), and a scene may state a
+  free `surface:` and a `ground:` (heights in mm along the world's up). An engine that does not say it `reads:` one of
+  them (`wind`, `surface`, `ground`) is **refused** the scene (`scene_world.unread_by`), and a `cfd:` scenario with
+  `domain: around`, whose world is `AnalysisConfig.world` -- its `scene:`'s with its own `medium:` over it -- is held to
+  `surface` the same way. A new thing a scene states about its world goes into `facts`, `needs` and that rule together.
+  All of it defaults to *nothing sent*, which is
   what keeps every existing export byte-identical: the engine's own gravity, and vacuum. A bad gravity or a
   medium nothing answers to raises `scene_world.WorldError` (it is a different world, not a less detailed
   one), which `_render_one_async` reports against the scene. It lives in its own module because `shape.py`

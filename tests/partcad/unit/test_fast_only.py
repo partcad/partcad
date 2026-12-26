@@ -151,7 +151,7 @@ class _RecordingTest:
     def __init__(self):
         self.checked = []
 
-    async def test_log_wrapper(self, tests, ctx, shape):
+    async def test_log_wrapper(self, tests, ctx, shape, test_ctx={}):
         self.checked.append(shape.name)
         return True
 

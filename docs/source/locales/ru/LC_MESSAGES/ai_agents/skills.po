@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-19 06:19+0000\n"
+"POT-Creation-Date: 2026-12-25 16:45+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: ru\n"
@@ -18,7 +18,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.19.0\n"
+"Generated-By: Babel 2.18.0\n"
 
 #: ../../source/ai_agents/skills.rst:3
 msgid "Skills"
@@ -1092,23 +1092,27 @@ msgid "``/pc:cae-fea-from-sim``"
 msgstr "``/pc:cae-fea-from-sim``"
 
 #: ../../source/ai_agents/skills.rst:411
+#, fuzzy
 msgid ""
 "Turns what a simulation measured into a stress analysis of one part, "
-"which is a thing neither tool does on its own."
+"which is a thing neither tool does on its own. A flow around an assembly "
+"is read the same way: what the wind pushes each member with becomes a "
+"load on the post or the mast that holds it."
 msgstr ""
 "Превращает то, что измерила симуляция, в расчёт напряжений одной детали, "
 "а этого ни один из инструментов сам по себе не делает."
 
-#: ../../source/ai_agents/skills.rst:414
+#: ../../source/ai_agents/skills.rst:416
+#, fuzzy
 msgid ""
-"It runs the assembly's ``qual: sim:`` entry, reads the forces and moments"
-" acting at the end of the run on the body the part is welded into, works "
-"out which of them actually load that part and where they land, and writes"
-" a new named scenario into the part's ``fea:`` section beside any already"
-" there. Then it runs ``pc cae fea`` on it and shows the result where "
-"there is somewhere to show it. The step that matters is the third: a "
-"force on a welded body is not a force on the part until somebody decides "
-"which of it the part carries."
+"It runs the assembly's ``multibody:`` scenario, reads the forces and "
+"moments acting at the end of the run on the body the part is welded into,"
+" works out which of them actually load that part and where they land, and"
+" writes a new named scenario into the part's ``fea:`` section beside any "
+"already there. Then it runs ``pc cae fea`` on it and shows the result "
+"where there is somewhere to show it. The step that matters is the third: "
+"a force on a welded body is not a force on the part until somebody "
+"decides which of it the part carries."
 msgstr ""
 "Он выполняет запись ``qual: sim:`` сборки, читает силы и моменты, "
 "действующие в конце запуска на то тело, в которое вварена деталь, "
@@ -1120,11 +1124,11 @@ msgstr ""
 "действующей на деталь, пока кто-нибудь не решит, какую её часть несёт "
 "деталь."
 
-#: ../../source/ai_agents/skills.rst:422
+#: ../../source/ai_agents/skills.rst:424
 msgid "``/pc:req-add``"
 msgstr "``/pc:req-add``"
 
-#: ../../source/ai_agents/skills.rst:423
+#: ../../source/ai_agents/skills.rst:425
 msgid ""
 "Writes the requirements of an object that already exists, in terms of "
 "what it is for rather than how it happens to be modelled now: features in"
@@ -1140,11 +1144,11 @@ msgstr ""
 " которыми вы согласились, а требование, которого объект не выполняет, -- "
 "это находка, но никогда не повод его ослабить."
 
-#: ../../source/ai_agents/skills.rst:429
+#: ../../source/ai_agents/skills.rst:431
 msgid "``/pc:cae-add``"
 msgstr "``/pc:cae-add``"
 
-#: ../../source/ai_agents/skills.rst:430
+#: ../../source/ai_agents/skills.rst:432
 msgid ""
 "Adds an analysis scenario -- FEA, dynamic, thermal or CFD -- from the "
 "conditions *you* state: where the part is held, what loads it and where, "
@@ -1160,11 +1164,12 @@ msgstr ""
 "спрашивает про каждое, которое ему не дали. Затем он запускает сценарий и"
 " читает результат относительно его пределов."
 
-#: ../../source/ai_agents/skills.rst:436
-msgid "``/pc:qual-sim-add``"
-msgstr "``/pc:qual-sim-add``"
+#: ../../source/ai_agents/skills.rst:438
+#, fuzzy
+msgid "``/pc:cae-multibody-add``"
+msgstr "``/pc:cae-add``"
 
-#: ../../source/ai_agents/skills.rst:437
+#: ../../source/ai_agents/skills.rst:439
 msgid ""
 "Turns a behaviour you state -- \"it does not tip over\", \"the float "
 "rights itself\" -- into a simulation check tied to the requirement it "
@@ -1180,11 +1185,11 @@ msgstr ""
 " порогом, далеко отстоящим от обоих исходов, и запускает её, пока она не "
 "скажет, что означает это поведение."
 
-#: ../../source/ai_agents/skills.rst:443
+#: ../../source/ai_agents/skills.rst:445
 msgid "``/pc:sys-issue-report``"
 msgstr "``/pc:sys-issue-report``"
 
-#: ../../source/ai_agents/skills.rst:444
+#: ../../source/ai_agents/skills.rst:446
 msgid ""
 "When PartCAD itself fails, finds the defect's issue on GitHub, upvotes it"
 " or files it, and applies the workaround PartCAD's maintainers give "
@@ -1197,15 +1202,15 @@ msgstr ""
 "конфигурации (``PC_AGENT_ISSUES``) принимает значения ``auto`` (по "
 "умолчанию: без вопросов), ``ask`` или ``off``."
 
-#: ../../source/ai_agents/skills.rst:450
+#: ../../source/ai_agents/skills.rst:452
 msgid "Making and buying"
 msgstr "Изготовление и закупка"
 
-#: ../../source/ai_agents/skills.rst:452
+#: ../../source/ai_agents/skills.rst:454
 msgid "``/pc:mfg-add``"
 msgstr "``/pc:mfg-add``"
 
-#: ../../source/ai_agents/skills.rst:453
+#: ../../source/ai_agents/skills.rst:455
 #, fuzzy
 msgid ""
 "Declares how a part is made, in its ``manufacturing:`` section -- "
@@ -1220,11 +1225,11 @@ msgstr ""
 "Он выбирает настройки под то, что деталь должна делать, и смотрит на то, "
 "что станок делает, в разрезе, где видны стенки, оболочки и заполнение."
 
-#: ../../source/ai_agents/skills.rst:459
+#: ../../source/ai_agents/skills.rst:461
 msgid "``/pc:mfg-bvb``"
 msgstr "``/pc:mfg-bvb``"
 
-#: ../../source/ai_agents/skills.rst:460
+#: ../../source/ai_agents/skills.rst:462
 msgid ""
 "Works out, for every line an object is made of, what can be bought and "
 "what can be made, recommends one or the other with the reasons, and "
@@ -1236,11 +1241,11 @@ msgstr ""
 " согласованные вами решения туда, где их читают вкладка **Build vs Buy** "
 "в IDE и ``pc instructions``. Он рекомендует; решаете вы."
 
-#: ../../source/ai_agents/skills.rst:465
+#: ../../source/ai_agents/skills.rst:467
 msgid "``/pc:mfg-buy``"
 msgstr "``/pc:mfg-buy``"
 
-#: ../../source/ai_agents/skills.rst:466
+#: ../../source/ai_agents/skills.rst:468
 msgid ""
 "Lists what has to be procured (``pc bom``), asks every supplier that can "
 "provide it (``pc supply find`` and ``quote``), and lays the quotes side "
@@ -1251,11 +1256,11 @@ msgstr ""
 " и выкладывает котировки рядом друг с другом. Он никогда ничего не "
 "заказывает."
 
-#: ../../source/ai_agents/skills.rst:470
+#: ../../source/ai_agents/skills.rst:472
 msgid "``/pc:mfg-buy-order``"
 msgstr "``/pc:mfg-buy-order``"
 
-#: ../../source/ai_agents/skills.rst:471
+#: ../../source/ai_agents/skills.rst:473
 msgid ""
 "Turns a quote into an order you place: quotes again, leaves out what you "
 "chose to build, and lays out exactly what to order from each supplier, at"
@@ -1270,11 +1275,11 @@ msgstr ""
 "не заполняет оформление заказа или платёж. PartCAD пока не может сам "
 "разместить заказ и не ведёт складских запасов."
 
-#: ../../source/ai_agents/skills.rst:477
+#: ../../source/ai_agents/skills.rst:479
 msgid "``/pc:mfg-assy-instructions``"
 msgstr "``/pc:mfg-assy-instructions``"
 
-#: ../../source/ai_agents/skills.rst:478
+#: ../../source/ai_agents/skills.rst:480
 msgid ""
 "Writes the assembly instructions with ``pc instructions``, reads every "
 "page -- its pictures included -- against the bill of materials and the "
@@ -1286,15 +1291,15 @@ msgstr ""
 "материалов и решениями Build vs Buy и исправляет сборку там, где шаг "
 "невозможно выполнить."
 
-#: ../../source/ai_agents/skills.rst:484
+#: ../../source/ai_agents/skills.rst:486
 msgid "Reviewing and changing"
 msgstr "Рецензирование и изменение"
 
-#: ../../source/ai_agents/skills.rst:486
+#: ../../source/ai_agents/skills.rst:488
 msgid "``/pc:ops-comments``"
 msgstr "``/pc:ops-comments``"
 
-#: ../../source/ai_agents/skills.rst:487
+#: ../../source/ai_agents/skills.rst:489
 msgid ""
 "Reads the review comments on an object, sorts what each thread asks for, "
 "makes the changes you agree to, and answers each thread saying what was "
@@ -1308,11 +1313,11 @@ msgstr ""
 "config user.name``, и с пометкой, что изменение сделал агент. Вопросы и "
 "разногласия оставляются вам."
 
-#: ../../source/ai_agents/skills.rst:492
+#: ../../source/ai_agents/skills.rst:494
 msgid "``/pc:ops-impact``"
 msgstr "``/pc:ops-impact``"
 
-#: ../../source/ai_agents/skills.rst:493
+#: ../../source/ai_agents/skills.rst:495
 msgid ""
 "Before a change, finds what uses an object; after it, what the change "
 "reaches and what each of those risks (``pc ops used-by``, ``pc ops "
@@ -1381,3 +1386,6 @@ msgstr ""
 #~ " -- это то, из чего детали "
 #~ "выдавливаются и протягиваются, и то, чем"
 #~ " рисуется граница порта."
+
+#~ msgid "``/pc:qual-sim-add``"
+#~ msgstr "``/pc:qual-sim-add``"

@@ -299,11 +299,14 @@ them up. Only shapes that declare something, or have a mass worked out for
 them, appear.
 
 With ``properties: true``, an implementation writing a :ref:`scene <scenes>`
-that states a ``gravity:`` or a ``medium:`` is also handed that scene's world,
-as ``world``: the gravity in
-m/s², and the medium as its material's full name with its ``density`` (kg/m³)
+that states a ``gravity:``, a ``medium:``, a ``surface:`` or a ``ground:`` is also
+handed that scene's world, as ``world``: the ``gravity`` in
+m/s²; the ``medium`` as its ``material``'s full name with its ``density`` (kg/m³)
 and ``viscosity`` (Pa·s), resolved by PartCAD from the package that catalogues
-it. A scene that states neither sends no ``world`` at all, so an implementation
+it, its ``velocity`` (m/s) where it moves and the ``profile`` of that where it states one; the ``surface`` as its ``height``
+(mm) and the fluid ``above`` it, said as the medium is; and the ``ground`` as its
+``height`` (mm), its ``material`` and that material's ``friction``. A scene that
+states none of it sends no ``world`` at all, so an implementation
 that has never heard of it writes exactly what it always did. What a body
 displaces of that medium is the ``volume`` and ``centerOfVolume`` each shape
 with a solid in it is handed beside its mass (see :ref:`properties`).
@@ -1174,7 +1177,7 @@ declaration of one. ``pc cae params`` lists the declarations, ``pc cae info``
 describes the implementation whole, and ``-I``/``--impl-param`` is checked
 against them (see :ref:`pc cae <cae-params>`). A simulation engine's
 ``simulation:`` file type declares its parameters the same two ways, which
-``pc sim params`` and ``pc sim info`` list.
+``pc sim params`` and ``pc sim info`` list, and ``pc cae params multibody`` and ``pc cae info multibody``.
 
 Three things are different from ``export:`` and ``render:``, and all three
 follow from an analysis not being a file type of the object:
@@ -1186,7 +1189,7 @@ follow from an analysis not being a file type of the object:
   implementation runs by default is the user configuration option named after
   the analysis -- ``caeFeaImplementation``, ``caeDynamicImplementation``,
   ``caeThermalImplementation``, ``caeCfdImplementation``,
-  ``caeWarpageImplementation`` -- naming a package and a file type in it.
+  ``caeWarpageImplementation``, ``caeMultibodyImplementation`` -- naming a package and a file type in it.
 * **``extension`` is required.** Which model format an analysis writes -- a 3D
   field, a 2D plot -- is the implementation's decision, and guessing on its
   behalf would put a name on a file whose contents are something else.
@@ -1221,9 +1224,16 @@ the analysis gets:
 * where the part states them, ``force`` on the record of each port a load with a
   direction landed on -- ``[x, y, z]`` newtons in the part's frame, beside the
   magnitude under ``load`` -- and ``gravity``, ``[x, y, z]`` m/s² in the part's
-  frame.
+  frame;
+* on the record of an inlet that says how much comes in or how fast, both ``flow``, in
+  m³/s, and ``speed``, in m/s, whichever was stated, over the area the port covers: for
+  an implementation that lists ``flow`` in ``reads:``;
+* ``domain`` -- ``inside`` where the scenario says so. ``wrapped`` is then the solid of
+  the cavity the object encloses, which PartCAD makes of it, and the records' ``faces``
+  are that solid's: an implementation that solves a part that is the fluid itself solves
+  this one with nothing more than ``domain.inside`` in its ``reads:``.
 
-Those last two are things an implementation has to *read*, and one that does not
+A direction and a gravity are things an implementation has to *read*, and one that does not
 would pull every load straight down and weigh the part under its own gravity --
 and answer as if it had been told to. So an implementation lists what it reads
 of them in ``reads:``, which PartCAD keeps for itself rather than handing it on as
@@ -1237,6 +1247,55 @@ it, saying which implementation and what to do about it:
       path: solve_fea.py
       extension: glb
       reads: [force, gravity]   # a load's direction, and the part's own gravity
+
+A flow asked with ``domain: around`` is handed the world the object is in as
+``world``, in the shape an exporter is (above): its scene's, with the scenario's
+own ``medium:`` over that one's. There is always a medium in it. An
+implementation is refused a world with a free surface unless its ``reads:``
+lists ``surface``, beside the ``domain.around`` it has to list to be asked at all.
+It is asked about one point at a time, in one frame, the scene's, and is given:
+
+* ``wrapped`` and ``boundary`` -- the object where it stands in the scene, and its
+  ports with it;
+* ``stream`` -- ``speed`` in m/s and ``direction``, a vector of length one. The
+  ``velocity`` of ``world``'s medium is the two of them;
+* ``ground`` -- ``fixed`` or ``moving``, where there is one, at
+  ``world: ground: height``;
+* ``world: medium: profile`` -- where :ref:`the wind is slower near that ground
+  <scene-wind-profile>`: its ``height`` (mm over the ground, where it goes at the
+  stream's ``speed``), its ``roughness`` (mm) or its ``exponent``, and the ``minimum``
+  height (mm) under which it is no slower than there, always stated: ``0`` is a law all
+  the way down. Handed only to an implementation that lists ``profile`` in ``reads:``;
+* ``reference`` -- the ``area`` (m²) and ``length`` (m) its coefficients are made
+  with, and the ``point`` (mm) its ``moment`` is about;
+* ``silhouette`` -- the object's shadow along the stream: its ``area`` (mm²),
+  ``center``, ``width``, ``height``, and the object's ``length`` along the stream (mm);
+* ``bodies`` -- the names of an assembly's members, in the order ``wrapped`` has them;
+* ``surroundings`` -- whatever else is in the scene, where anything is: a wall of
+  the flow, and not measured. An implementation that is given any lists
+  ``surroundings`` in ``reads:``;
+* a ``disk`` value, in newtons, on the record of each port one is on, for an
+  implementation that lists ``disk``. What that port's sketch draws is what the rotor
+  sweeps: its ``area`` (mm²), its ``centroid`` (mm) and, in ``normal``, the way the
+  fluid is pushed. It is no surface of the object, so the record has no ``faces``;
+* ``mass`` (kg), ``center_of_mass`` (mm) and ``inertia`` (kg·m², the three rows of its
+  tensor about that point), of the object where it stands in the scene, for an
+  implementation that lists ``mass``. Each is ``None`` where PartCAD does not know it.
+
+``reads:`` lists ``ground.moving`` for one that can do that, ``sweep`` for one
+that may be asked at several points, and ``still`` for one that may be asked of a fluid
+whose ``speed`` is nought with no ``disk`` in it: about what floats, and no flow. It answers, under ``measurements``, with
+``force`` (N) and ``moment`` (N·m) in the scene's frame, or with ``drag``, ``lift``
+and ``side``, or, where it works out no lift, with a ``drag`` alone, and what turns on
+a lift is then not worked out; with ``bodies``, a ``force`` and a ``moment`` for each name, the
+moment about the ``reference`` point as the whole's is; and with
+``peak_pressure``, ``min_pressure`` and ``peak_speed`` where it has them. PartCAD
+works out the coefficients and the margins (:ref:`cfd-around`), and an
+implementation leaves them to it.
+
+A simulation's engine lists what it reads of its scene's world the same way:
+``wind``, for a medium that moves, ``profile``, for one that is slower near the ground,
+``surface`` and ``ground``.
 
 **A** ``warpage`` **implementation is asked something else**, since a print's
 conditions are how it is made (:doc:`/digital_thread/lifecycle/analysis_warpage`).

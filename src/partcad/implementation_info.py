@@ -65,6 +65,13 @@ def describe(
     if section in output.ANALYSIS_SECTIONS:
         result["extension"] = own.get("extension") or None
         result["reads"] = sorted(impl.reads)
+        # None where it does not say, and is asked only by running it.
+        measures = impl.measures
+        result["measures"] = (
+            None
+            if measures is None
+            else {name: {"unit": unit, "desc": desc} for name, (unit, desc) in measures.items()}
+        )
     if section == output.SIMULATE:
         result["format"] = own.get("format") or None
         result["format_options"] = own.get("formatOptions") or None
@@ -111,6 +118,7 @@ _LABELS = (
     ("path", "Path"),
     ("extension", "Extension"),
     ("reads", "Reads"),
+    ("measures", "Measures"),
     ("keeps", "Keeps"),
     ("keeps_problem", "KeepsProblem"),
     ("format", "Format"),
@@ -133,6 +141,8 @@ def lines(described: dict) -> list:
             value = "%s: %s" % (described["package"], value)
         elif key == "keeps":
             value = [_kept(each) for each in value]
+        if key == "measures":
+            value = sorted(value)
         if isinstance(value, (list, tuple)):
             value = ", ".join(str(each) for each in value)
         result.append("INFO: %s: %s" % (label, value))

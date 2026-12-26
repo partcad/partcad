@@ -4,7 +4,7 @@
 #
 # Licensed under Apache License, Version 2.0.
 #
-"""The loads a simulation measured on the body a part is welded into, in that part's own frame.
+"""The loads a simulation or a flow measured on what a part is made into, in that part's own frame.
 
 Shipped beside the `cae-fea-from-sim` skill's `SKILL.md`, which says when to run
 it. A simulation reports, in every reading, what acts on each *body* -- its
@@ -16,8 +16,9 @@ by hand. This does it, with the standard library alone:
 
     python part_loads.py loads <sim.json> <part> [--simulation NAME] [--reading after]
     python part_loads.py point <sim.json> <from part> <to part> X Y Z [--direction]
+    python part_loads.py flow <cfd.json> <member> [<member>...] [--scenario NAME] [--at yaw=45] [--frame PART] [--about X Y Z]
 
-`<sim.json>` is what `pc --no-ansi qual test --simulation ... --json` printed (or the result of one
+`<sim.json>` is what `pc --no-ansi cae multibody ... --json` printed (or the result of one
 run, `{"before": ..., "after": ...}`); `-` reads it from standard input. A part
 is named by its path of labels (`subject/lower/knee-worm-gear/gear`), by the end
 of one (`knee-worm-gear/gear`), or by the part it is (`motion/worm_gear_28t`, or
@@ -33,6 +34,15 @@ the FEA scenario these loads become (the simulation's, and the reading's for any
 `after`). `point` turns a point (mm) --
 or with `--direction` a direction -- from one part's frame into another's, at
 the same reading: where another part's port is in this part's frame.
+
+`flow` reads what `pc --no-ansi cae cfd ... --json` printed of a flow around an
+assembly, which says what pushes each of its members (`bodies`). It prints, for
+each point of a sweep or the one `--at` names, the force in N of the members named
+taken together, its `moment` in N*m about `--about` (mm, in the frame; its origin
+where that is not said), and `through`, the point nearest that one the force acts
+through, all in the frame of the first member, or of the one `--frame` names. So a
+roof's loads can be read where its posts hold it. `largest` is the point whose
+force is largest, and `scenario` the name for the FEA scenario of it.
 
 Which of the body's loads act on the part itself, and how the rest reach it, is
 not arithmetic: see the skill.
@@ -124,38 +134,69 @@ def cross(a, b):
     return (a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
 
 
+def _is_entry(document):
+    """Whether a document is one entry of a list of runs: what 'pc' says of a run, with the engine's own result in it.
+
+    One of 'pc cae multibody --json' says 'before' and 'after' beside its
+    'result', as the result itself does; an engine may report a 'result' of its
+    own, which is neither named nor a reading.
+    """
+    if not isinstance(document, dict) or "result" not in document:
+        return False
+    result = document["result"]
+    named = "scenario" in document or "simulation" in document
+    return named or (isinstance(result, dict) and "before" in result and "after" in result)
+
+
+def _is_run(document):
+    """Whether a document is one run's result, which names no simulation, rather than a list of runs."""
+    return isinstance(document, dict) and "before" in document and "after" in document and not _is_entry(document)
+
+
+def _runs_of(document):
+    """Each run of a document, as (name, result, error).
+
+    'pc cae multibody --json' prints a list of them, each named by its
+    'scenario'; 'pc qual test --simulation --json' an object of 'simulations',
+    each named by its 'simulation'.
+    """
+    runs = document.get("simulations") if isinstance(document, dict) else document
+    if _is_entry(document):
+        runs = [document]
+    if not isinstance(runs, list) or not all(isinstance(run, dict) for run in runs):
+        runs = []
+    return [(run.get("scenario") or run.get("simulation"), run.get("result"), run.get("error")) for run in runs]
+
+
 def run_of(document, simulation=None):
-    """The result of one run out of 'pc qual test --simulation --json', or the document itself where it is one."""
-    if isinstance(document, dict) and "before" in document and "after" in document:
+    """The result of one run out of 'pc cae multibody --json', or the document itself where it is one."""
+    if _is_run(document):
         return document
-    runs = (document or {}).get("simulations") if isinstance(document, dict) else None
+    runs = _runs_of(document)
     if not runs:
-        raise SystemExit(
-            "No simulation in this document: it is neither 'pc qual test --simulation --json' nor a run's result"
-        )
+        raise SystemExit("No simulation in this document: it is neither 'pc cae multibody --json' nor a run's result")
     if simulation is not None:
-        runs = [run for run in runs if run.get("simulation") == simulation]
+        runs = [run for run in runs if run[0] == simulation]
         if not runs:
             raise SystemExit("No simulation called '%s' in this document" % simulation)
     if len(runs) > 1:
         raise SystemExit(
             "There are %d simulations here (%s): name one with --simulation"
-            % (len(runs), ", ".join(str(run.get("simulation")) for run in runs))
+            % (len(runs), ", ".join(str(name) for name, _result, _error in runs))
         )
-    result = runs[0].get("result")
+    ((name, result, error),) = runs
     if not result:
-        raise SystemExit("The simulation '%s' did not run: %s" % (runs[0].get("simulation"), runs[0].get("error")))
+        raise SystemExit("The simulation '%s' did not run: %s" % (name, error))
     return result
 
 
 def simulation_of(document, simulation=None):
     """The name of the run 'run_of' reads, or None for a document that is one run's result and names none."""
-    if isinstance(document, dict) and "before" in document and "after" in document:
+    if _is_run(document):
         return None
     if simulation is not None:
         return simulation
-    runs = (document or {}).get("simulations") if isinstance(document, dict) else None
-    return (runs or [{}])[0].get("simulation")
+    return next((name for name, _result, _error in _runs_of(document)), None)
 
 
 # The keys a scenario of any analysis takes, which no scenario may be named:
@@ -171,6 +212,7 @@ RESERVED_SCENARIO_NAMES = frozenset(
         "render",
         "remesh",
         "validation",
+        "domain",
         "fix",
         "load",
         "gravity",
@@ -325,15 +367,94 @@ def point(document, source, target, xyz, direction=False, simulation=None, which
     return list(transform_point(relative, xyz))
 
 
+def flow_of(document, scenario=None):
+    """The one answer of a flow around an assembly in what 'pc cae cfd --json' printed."""
+    entries = document.get("analyses") if isinstance(document, dict) else document
+    if isinstance(document, dict) and entries is None:
+        entries = [document]
+    entries = [entry for entry in entries or [] if isinstance(entry, dict) and "measurements" in entry]
+    if scenario is not None:
+        entries = [entry for entry in entries if entry.get("scenario") == scenario]
+    if len(entries) != 1:
+        raise SystemExit(
+            "%s in this document%s"
+            % (
+                "There are %d flows" % len(entries) if entries else "There is no flow",
+                " called '%s'" % scenario if scenario is not None else ": name one with --scenario" if entries else "",
+            )
+        )
+    (entry,) = entries
+    if entry.get("error"):
+        raise SystemExit("The flow '%s' was not solved: %s" % (entry.get("scenario"), entry["error"]))
+    if not entry.get("parts") or not (entry.get("reference") or {}).get("point"):
+        raise SystemExit(
+            "This flow says nothing about where the members of its object are ('parts'): it is around a part, which "
+            "bears all of it, or of a PartCAD older than this helper"
+        )
+    return entry
+
+
+def flow(document, members, scenario=None, at=None, frame=None, about=None):
+    """Everything 'flow' prints, as data (see the module docstring)."""
+    entry = flow_of(document, scenario)
+    points = entry.get("points") or [entry]
+    if at is not None:
+        points = [point for point in points if point.get("point") == at]
+        if not points:
+            named = [str(point.get("point")) for point in entry.get("points") or ()]
+            raise SystemExit("No point '%s' in this flow%s" % (at, ": it has " + ", ".join(named) if named else ""))
+    labels = [find_part(entry, member)[0] for member in members]
+    label, placed = find_part(entry, frame or members[0])
+    pose = pose_of_placement(placed.get("placement"))
+    back = conjugate(pose[0])
+    about = tuple(about or (0.0, 0.0, 0.0))
+    # Every member's moment is about the one point the scenario's are, in the scene's frame.
+    measured_about = entry["reference"]["point"]
+    lever = [(a - b) / 1000.0 for a, b in zip(measured_about, transform_point(pose, about))]
+    found = []
+    for point in points:
+        bodies = (point.get("measurements") or {}).get("bodies") or {}
+        missing = [name for name in labels if name not in bodies]
+        if missing:
+            raise SystemExit("The implementation did not say what pushes %s" % ", ".join(missing))
+        force = [sum(bodies[name]["force"][i] for name in labels) for i in range(3)]
+        moment = [sum(bodies[name]["moment"][i] for name in labels) for i in range(3)]
+        moment = [m + c for m, c in zip(moment, cross(lever, force))]
+        force, moment = rotate(back, force), rotate(back, moment)
+        size = sum(c * c for c in force)
+        arm = cross(force, moment) if size else (0.0, 0.0, 0.0)
+        found.append(
+            {
+                "point": point.get("point"),
+                "force": [round(c, 9) for c in force],
+                "moment": [round(c, 9) for c in moment],
+                "through": [round(a + c / size * 1000.0, 6) for a, c in zip(about, arm)] if size else None,
+            }
+        )
+    largest = max(found, key=lambda each: sum(c * c for c in each["force"]))
+    name = scenario_name(entry.get("scenario") or "flow")
+    if largest["point"]:
+        name += "-" + re.sub(r"[^a-zA-Z0-9_.]+", "-", str(largest["point"]).replace("=", "")).strip("-")
+    return {
+        "members": labels,
+        "frame": {"label": label, "name": placed.get("part"), "placement": placed.get("placement")},
+        "about": list(about),
+        "points": found,
+        "largest": largest["point"],
+        "scenario": name,
+        "implementation": entry.get("implementation"),
+    }
+
+
 def _read(path):
     if path == "-":
         return json.load(sys.stdin)
     with open(path, encoding="utf-8") as f:
         text = f.read()
-    # 'pc qual test --simulation --json' can be captured with the log on the same stream: the
+    # What 'pc ... --json' prints can be captured with the log on the same stream: the
     # document is from the first line that opens it.
-    start = text.find("{\n")
-    return json.loads(text[start:] if start > 0 else text)
+    start = re.search(r"^[\[{]$", text, re.MULTILINE)
+    return json.loads(text[start.start() :] if start else text)
 
 
 def main(argv=None):
@@ -352,9 +473,18 @@ def main(argv=None):
     for command in (first, second):
         command.add_argument("--simulation", help="which simulation, where the document holds several")
         command.add_argument("--reading", default="after", help="'before', 'after' (the default) or a sample's index")
+    third = commands.add_parser("flow", help="what a flow around an assembly pushes some of its members with")
+    third.add_argument("document")
+    third.add_argument("members", nargs="+")
+    third.add_argument("--scenario", help="which flow, where the document holds several")
+    third.add_argument("--at", help="one point of a sweep, such as 'yaw=45'")
+    third.add_argument("--frame", help="the member whose frame it is said in: the first one named, if not said")
+    third.add_argument("--about", nargs=3, type=float, help="what the moment is about, in that frame, in mm")
     arguments = parser.parse_args(argv)
     document = _read(arguments.document)
-    if arguments.command == "loads":
+    if arguments.command == "flow":
+        answer = flow(document, arguments.members, arguments.scenario, arguments.at, arguments.frame, arguments.about)
+    elif arguments.command == "loads":
         answer = loads(document, arguments.part, arguments.simulation, arguments.reading)
     else:
         answer = point(

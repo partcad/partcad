@@ -44,7 +44,7 @@ def test_a_check_that_does_not_apply_says_why_before_anything_is_run(ctx):
     ]
     assert part["manufacturability-laser"].status == report.NOT_APPLICABLE
     # What applies is left to be run.
-    for name in ("cad", "shell", "solidity", "requirements", "sim"):
+    for name in ("cad", "shell", "solidity", "requirements", "multibody"):
         assert part[name].status is None, name
 
     assembly = _listed(ctx, ctx.get_assembly("//:pair"))
@@ -54,7 +54,7 @@ def test_a_check_that_does_not_apply_says_why_before_anything_is_run(ctx):
 
     sketch = _listed(ctx, ctx.get_sketch("//:m3-boundary"))
     assert sketch["solidity"].findings[0]["text"] == "a sketch has no solid"
-    assert sketch["fea"].findings[0]["text"] == "only a part is analysed"
+    assert sketch["fea"].findings[0]["text"] == "only a part is analysed by FEA"
 
 
 def test_an_interface_is_listed_with_nothing_that_applies_but_whether_it_builds(ctx):

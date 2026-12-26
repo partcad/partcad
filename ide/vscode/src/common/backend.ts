@@ -84,7 +84,7 @@ export interface PartcadBackend {
 const NOTIFICATION_PREFIX = '?/partcad/';
 
 /**
- * What the Simulation tab asks 'qual.simulate' for when it runs the simulation
+ * What the Multibody tab asks 'qual.simulate' for when it runs the simulation
  * selected: that one, of that object, with the plugin and the viewpoint the tab
  * says, its pictures back as bytes.
  */
@@ -115,7 +115,7 @@ export function simulateRunRequest(a: any): Record<string, unknown> {
 }
 
 /**
- * What the Simulation tab asks 'qual.sim.render' for when it draws a picture of
+ * What the Multibody tab asks 'qual.sim.render' for when it draws a picture of
  * a run from another viewpoint: that simulation's run, read back from the
  * cache, drawn as 'pc qual sim render -t <format> --at <at>' draws it - never
  * running it again (docs/design/export-and-render.md, 10.2) - without the
@@ -197,6 +197,7 @@ export function caeDrawRequest(a: any): Record<string, unknown> {
         scenario: a.scenario,
         implementation: a.implementation || undefined,
         remesh: a.remesh,
+        point: a.point,
         // A run of this one can take hours: what it last answered is drawn, or
         // nothing is, and moving a control never starts a solver.
         stored: a.analysis === 'warpage' ? true : undefined,
@@ -378,7 +379,7 @@ const DESIGN_SHOWN = [
 ];
 
 /** What names an analysis's runs - its remesh among it, where the tab says one - and a simulation's. */
-const CAE_RUNS = ['package', 'object', 'analyses', 'scenario', 'implementation', 'remesh'];
+const CAE_RUNS = ['package', 'object', 'analyses', 'scenario', 'implementation', 'remesh', 'point'];
 const SIM_RUNS = ['package', 'object', 'assembly', 'scene', 'filter', 'exact', 'plugin'];
 
 /** What a picture of a record reads: where it is looked from, what it is cut to, and what of it is drawn. */
@@ -1238,7 +1239,14 @@ class JsonRpcBackend implements PartcadBackend {
             this.send(
                 'requirements.check',
                 // A package is asked about as a package: it names no object.
-                { package: a.pkg, object: a.kind === 'package' ? undefined : a.name, kind: a.kind, verify: a.verify },
+                {
+                    package: a.pkg,
+                    object: a.kind === 'package' ? undefined : a.name,
+                    kind: a.kind,
+                    verify: a.verify,
+                    ...(a.run === undefined ? {} : { run: a.run }),
+                    ...(a.only === undefined ? {} : { only: a.only }),
+                },
                 a.cancellation,
             ),
         );
@@ -1359,6 +1367,8 @@ class JsonRpcBackend implements PartcadBackend {
                     // plugin's full name, or false for none; left out (undefined
                     // is not sent), the scenario's own 'remesh:'.
                     remesh: a.remesh,
+                    // The point of a sweep whose model comes back; every point is answered.
+                    point: a.point,
                     // 'warpage' alone: only what this run last answered.
                     stored: a.stored === true ? true : undefined,
                     // The panel has no file system in reach, so the model comes back
@@ -1379,7 +1389,7 @@ class JsonRpcBackend implements PartcadBackend {
         // range or deformation, or played - from what the run left: 'pc cae
         // render', never solving it again.
         reg('partcad.caeDraw', (a) => this.send('cae.render', caeDrawRequest(a), a.cancellation));
-        // The Qualification group's Simulation tab. What an object declares under
+        // The Qualification group's Multibody tab. What an object declares under
         // 'qual: sim:' is configuration, read on every show to decide whether the
         // tab applies; running one is 'pc qual test --simulation -f <name>', with the pictures
         // the plugin took of the scene sent back as bytes rather than as paths.

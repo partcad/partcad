@@ -31,6 +31,46 @@ documentation does not say how the program is handed a license key, which its au
 cd incubator/partcad-cae-dawn && pytest -c /dev/null --rootdir . .
 ```
 
+## What a stream does to an object, in seconds
+
+[`partcad-cae-screening`](partcad-cae-screening/README.md) answers analyses with closed forms over
+exact geometry, and has no solver to install. Its first type is `bluff`, for a `cfd:` scenario with
+`domain: around`: what a stream pushes a bluff body with, by a force coefficient on each face, as a wind code has
+it. It is held to published coefficients, and its README says how far off it is on what is not a
+flat plate. `examples/feature_cae_flow` takes it from here by its path, and names
+`//pub/feature/cae/screening` once it has a repository and the index pins it.
+
+Its second is `rotor`, for one with a `disk:`: how fast the fluid goes through a rotor, by its momentum,
+and how much power that takes. Its third is `hydrostatics`: where something floats, and whether it comes back
+when it is pushed over.
+
+```shell
+cd incubator/partcad-cae-screening && pytest -c /dev/null --rootdir . .
+```
+
+## How a wing flies
+
+[`partcad-cae-aerosandbox`](partcad-cae-aerosandbox/README.md) answers the same kind of scenario for
+what flies, by [AeroSandbox](https://github.com/peterdsharpe/AeroSandbox)'s vortex lattice over the wings
+it cuts back out of the object's solids. It is held to what theory has an elliptical wing do, and no
+aeroplane has been measured against it.
+
+```shell
+cd incubator/partcad-cae-aerosandbox && pytest -c /dev/null --rootdir . .
+```
+
+## How something afloat moves in waves
+
+[`partcad-cae-capytaine`](partcad-cae-capytaine/README.md) answers a scenario in a scene with a `surface:`
+by [Capytaine](https://github.com/capytaine/capytaine), a boundary element solver: the periods a hull
+heaves, rolls and pitches at by itself, and how far it does for a metre of wave. It is held to a ball, a
+cylinder and the energy of the waves, and to no hull in a tank. `floating.py` is one file in it and in
+`partcad-cae-screening`, which a test holds together.
+
+```shell
+cd incubator/partcad-cae-capytaine && pytest -c /dev/null --rootdir . .
+```
+
 ## Slicers as a printed part's route
 
 Three `cam:` implementations were incubated here and have moved out, with their history: each

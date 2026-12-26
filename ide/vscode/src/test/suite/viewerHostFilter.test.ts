@@ -378,6 +378,23 @@ suite('The Digital Thread host, asked to analyse', () => {
         return { viewer, host, posted };
     }
 
+    test('the point of a sweep whose model is asked for is sent as the panel says it, and only then', async () => {
+        sent.length = 0;
+        const { viewer, host } = bracket();
+        await host.fetchTab({ tab: 'cfd', token: 1, scenario: 'gale' });
+        await host.fetchTab({ tab: 'cfd', token: 2, scenario: 'gale', point: 'yaw=45' });
+        assert.deepStrictEqual(
+            sent.map((args) => ['point' in args, args.point]),
+            [
+                [false, undefined],
+                [true, 'yaw=45'],
+            ],
+        );
+        viewer.dispose();
+        const drawn = caeDrawRequest({ analysis: 'cfd', scenario: 'gale', point: 'yaw=45', draw: { format: 'glb' } });
+        assert.strictEqual(drawn.point, 'yaw=45');
+    });
+
     test('a remesh is sent only when the panel says one, a plugin or false, over what the scenario says', async () => {
         sent.length = 0;
         const { viewer, host } = bracket();
@@ -406,8 +423,9 @@ suite('The Digital Thread host, asked to analyse', () => {
 
         // A run names its analysis, not the tab it is listed on: the FEA tab
         // runs the static, dynamic and thermal scenarios alike.
+        // Multibody is a pane of runs, which asks for its own ('partcad.simulateRun').
         let token = 0;
-        for (const tab of ANALYSES) {
+        for (const tab of ANALYSES.filter((analysis) => analysis !== 'multibody')) {
             await host.fetchTab({ tab, token: ++token, scenario: 'loaded' });
         }
         // A typed implementation is the override 'pc cae <analysis> --implementation' is.
@@ -1278,7 +1296,7 @@ suite('The Digital Thread host, asked by an Operations tab', () => {
     });
 });
 
-suite('What the Simulation tab asks for', () => {
+suite('What the Multibody tab asks for', () => {
     test('the simulation selected and no other: its name exactly, not as a prefix', () => {
         // '-f' is a prefix, so 'dropped' alone ran 'dropped_in_gazebo' as well
         // and drew what that one said over the run on screen.
@@ -1665,12 +1683,23 @@ suite('The Digital Thread host, and what a request is kept in flight under (revi
     test('a second simulation chosen while the first is watched takes back nothing of the first', async () => {
         const { viewer, host } = block();
         const watch = { format: 'webm', live: true, closeOnCancel: false };
-        const first = host.fetchTab({ tab: 'simulation', token: 1, scenario: 'falls', draw: watch });
+        const first = host.fetchTab({ tab: 'qualification-multibody', token: 1, scenario: 'falls', draw: watch });
         await drawn(1);
-        const second = host.fetchTab({ tab: 'simulation', token: 2, scenario: 'falls_in_gazebo', draw: watch });
+        const second = host.fetchTab({
+            tab: 'qualification-multibody',
+            token: 2,
+            scenario: 'falls_in_gazebo',
+            draw: watch,
+        });
         await drawn(2);
         // And the same simulation with another plugin is another run too.
-        const third = host.fetchTab({ tab: 'simulation', token: 3, scenario: 'falls', plugin: '//x:y', draw: watch });
+        const third = host.fetchTab({
+            tab: 'qualification-multibody',
+            token: 3,
+            scenario: 'falls',
+            plugin: '//x:y',
+            draw: watch,
+        });
         await drawn(3);
         assert.deepStrictEqual(cancelled(), [false, false, false]);
         draws.forEach(({ answer }) => answer({ exports: [] }));
@@ -1681,21 +1710,21 @@ suite('The Digital Thread host, and what a request is kept in flight under (revi
     test('a picture taken back by a newer one of its run and moment is told so, and can be asked again', async () => {
         const { viewer, host, posted } = block();
         const first = host.fetchTab({
-            tab: 'simulation',
+            tab: 'qualification-multibody',
             token: 1,
             scenario: 'falls',
             draw: { format: 'png', at: 'before' },
         });
         await drawn(1);
         const other = host.fetchTab({
-            tab: 'simulation',
+            tab: 'qualification-multibody',
             token: 2,
             scenario: 'falls',
             draw: { format: 'png', at: 'after' },
         });
         await drawn(2);
         const again = host.fetchTab({
-            tab: 'simulation',
+            tab: 'qualification-multibody',
             token: 3,
             scenario: 'falls',
             draw: { format: 'png', at: 'before' },
@@ -1706,7 +1735,7 @@ suite('The Digital Thread host, and what a request is kept in flight under (revi
         // Told, under its own token, that nothing of it will come.
         assert.deepStrictEqual(
             posted.filter((message) => message.token === 1),
-            [{ type: 'tabData', tab: 'simulation', token: 1, cancelled: true }],
+            [{ type: 'tabData', tab: 'qualification-multibody', token: 1, cancelled: true }],
         );
         draws.slice(1).forEach(({ answer }) => answer({ exports: [] }));
         await Promise.all([other, again]);
@@ -1718,26 +1747,30 @@ suite('The Digital Thread host, and what a request is kept in flight under (revi
         const draw = (format: string, at?: string) => ({ format, ...(at === undefined ? {} : { at }) });
         const keys = [
             inFlightKey(
-                { tab: 'simulation', scenario: 'a', draw: draw('png', 'before') },
+                { tab: 'qualification-multibody', scenario: 'a', draw: draw('png', 'before') },
                 'partcad.simulateDraw',
                 undefined,
             ),
             inFlightKey(
-                { tab: 'simulation', scenario: 'b', draw: draw('png', 'before') },
+                { tab: 'qualification-multibody', scenario: 'b', draw: draw('png', 'before') },
                 'partcad.simulateDraw',
                 undefined,
             ),
             inFlightKey(
-                { tab: 'simulation', scenario: 'a', plugin: 'p', draw: draw('png', 'before') },
+                { tab: 'qualification-multibody', scenario: 'a', plugin: 'p', draw: draw('png', 'before') },
                 'partcad.simulateDraw',
                 undefined,
             ),
             inFlightKey(
-                { tab: 'simulation', scenario: 'a', draw: draw('png', 'after') },
+                { tab: 'qualification-multibody', scenario: 'a', draw: draw('png', 'after') },
                 'partcad.simulateDraw',
                 undefined,
             ),
-            inFlightKey({ tab: 'simulation', scenario: 'a', draw: draw('webm') }, 'partcad.simulateDraw', undefined),
+            inFlightKey(
+                { tab: 'qualification-multibody', scenario: 'a', draw: draw('webm') },
+                'partcad.simulateDraw',
+                undefined,
+            ),
             inFlightKey({ tab: 'fea', scenario: 'a', draw: draw('glb') }, 'partcad.caeDraw', undefined),
             inFlightKey({ tab: 'fea', scenario: 'b', draw: draw('glb') }, 'partcad.caeDraw', undefined),
             inFlightKey(
@@ -1746,19 +1779,20 @@ suite('The Digital Thread host, and what a request is kept in flight under (revi
                 undefined,
             ),
             inFlightKey({ tab: 'fea', scenario: 'a', remesh: false, draw: draw('glb') }, 'partcad.caeDraw', undefined),
+            inFlightKey({ tab: 'fea', scenario: 'a', point: 'p', draw: draw('glb') }, 'partcad.caeDraw', undefined),
             inFlightKey(
-                { tab: 'simulation', formats: { subject: 'simulation', filter: 'a' } },
+                { tab: 'qualification-multibody', formats: { subject: 'simulation', filter: 'a' } },
                 'partcad.outputFormats',
                 undefined,
             ),
             inFlightKey(
-                { tab: 'simulation', formats: { subject: 'simulation', filter: 'b' } },
+                { tab: 'qualification-multibody', formats: { subject: 'simulation', filter: 'b' } },
                 'partcad.outputFormats',
                 undefined,
             ),
             // A watch of the run and its video asked for this editor take nothing back of each other (review E1).
             inFlightKey(
-                { tab: 'simulation', scenario: 'a', draw: { format: 'webm', live: true } },
+                { tab: 'qualification-multibody', scenario: 'a', draw: { format: 'webm', live: true } },
                 'partcad.simulateDraw',
                 undefined,
             ),
@@ -1766,7 +1800,7 @@ suite('The Digital Thread host, and what a request is kept in flight under (revi
         assert.strictEqual(new Set(keys).size, keys.length, keys.join('\n'));
         // A run is kept under none: nothing takes it back but the panel moving on.
         assert.strictEqual(
-            inFlightKey({ tab: 'simulation', scenario: 'a' }, 'partcad.simulateRun', undefined),
+            inFlightKey({ tab: 'qualification-multibody', scenario: 'a' }, 'partcad.simulateRun', undefined),
             undefined,
         );
         assert.strictEqual(inFlightKey({ tab: 'fea', scenario: 'a' }, 'partcad.cae', undefined), undefined);

@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-19 06:19+0000\n"
+"POT-Creation-Date: 2026-12-25 16:45+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: zh_CN\n"
@@ -17,7 +17,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.19.0\n"
+"Generated-By: Babel 2.18.0\n"
 
 #: ../../source/config_scenes.rst:3
 msgid "Scenes"
@@ -76,7 +76,7 @@ msgstr ""
 msgid "Declare scenes"
 msgstr "声明场景"
 
-#: ../../source/config_scenes.rst:83
+#: ../../source/config_scenes.rst:93
 msgid ""
 "The declaration points at the file that holds the scene and nothing else:"
 " there is no assembly object in between. An ``.assy`` file in an "
@@ -86,11 +86,11 @@ msgstr ""
 "声明只指向存放该场景的文件，别无其他：中间不存在任何装配体对象。位于 ``assemblies:`` 小节中的 ``.assy`` "
 "文件是一个装配体，而完全相同的文件位于 ``scenes:`` 小节中则是一个场景。"
 
-#: ../../source/config_scenes.rst:99
+#: ../../source/config_scenes.rst:109
 msgid "Scenes take parameters, aliases and enriches exactly as assemblies do:"
 msgstr "场景接受参数、别名和 enrich 的方式与装配体完全相同："
 
-#: ../../source/config_scenes.rst:110
+#: ../../source/config_scenes.rst:120
 msgid ""
 "A scene's ASSY file may place another scene (``scene:``) and weld what a "
 "link places to the world (``fixed: true``), and neither is allowed in an "
@@ -102,18 +102,19 @@ msgstr ""
 "），而这两者在装配体中都是不允许的：在场景中，每一个元素各自是一个刚体；而在装配体中，一切都固连在它身上。相关键见 :ref:`assy-"
 "scenes` ，而规则见 :ref:`sim-bodies` 。"
 
-#: ../../source/config_scenes.rst:117
+#: ../../source/config_scenes.rst:127
 msgid "Gravity, and the fluid a scene is filled with"
 msgstr "重力，以及场景中注满的流体"
 
-#: ../../source/config_scenes.rst:118
+#: ../../source/config_scenes.rst:128
+#, fuzzy
 msgid ""
-"A scene is a world as well as an arrangement, and may say two things "
-"about that world which an assembly cannot: the gravity in it, and the "
-"fluid it is filled with."
+"A scene is a world as well as an arrangement, and may say things about "
+"that world which an assembly cannot: the gravity in it, the fluid it is "
+"filled with, and where that fluid ends and the floor is."
 msgstr "场景既是一种摆放，也是一个世界，而它可以就那个世界说出两件装配体说不了的事：其中的重力，以及它所注满的流体。"
 
-#: ../../source/config_scenes.rst:130
+#: ../../source/config_scenes.rst:140
 msgid ""
 "``gravity:`` is a vector in **m/s^2**, in the scene's own frame: ``[0, 0,"
 " -9.81]`` is Earth with Z up, ``[0, 0, -1.62]`` the Moon, ``[0, 0, 0]`` "
@@ -131,7 +132,7 @@ msgstr ""
 "下的提示）。没有写明它的场景会把这件事交给引擎，而引擎自己的默认值是沿 -Z 方向的地球重力。不是三个数字的取值都是错误；而大于 1000 "
 "m/s^2 的重力 -- 一个误以 mm/s^2 写出的矢量就是一千个 g -- 会被报告为很可能用错了单位。"
 
-#: ../../source/config_scenes.rst:139
+#: ../../source/config_scenes.rst:149
 msgid ""
 "``medium:`` names a :ref:`material <materials>`, resolved the way a "
 "part's material is (``:brine`` is the ``brine`` this package catalogues),"
@@ -149,7 +150,106 @@ msgstr ""
 " 收录了 ``air`` 、 ``water`` 和 ``seawater`` "
 "。没有指名任何介质的场景就是真空，而这也是每个引擎所假定的情况。一个介质指名了没有任何东西与之对应的材料，这是一个错误，而不是真空；而一个材料既没有写明密度也没有写明黏度的介质会被报告出来。"
 
-#: ../../source/config_scenes.rst:149
+#: ../../source/config_scenes.rst:159
+msgid ""
+"A medium that moves -- a wind, a current -- is a mapping, of the "
+"``material`` and its ``velocity``, a vector in **m/s** in the scene's own"
+" frame. A scene may also say where the medium ends and where the floor "
+"is:"
+msgstr ""
+
+#: ../../source/config_scenes.rst:179
+msgid ""
+"``surface:`` is a free surface: the medium is below its ``height``, and "
+"what is ``above`` it is another fluid, or a vacuum where it says nothing."
+" ``ground:`` is a floor, level and without an end, at a ``height`` and of"
+" a ``material``. Both heights are in millimetres along the world's "
+"**up**, which is the opposite of its gravity: Z where the scene states "
+"none, and in most that do."
+msgstr ""
+
+#: ../../source/config_scenes.rst:187
+msgid ""
+"A wind is slower near the ground, which matters to whatever is not as "
+"tall as the place its speed was measured at. ``profile:`` says by how "
+"much:"
+msgstr ""
+
+#: ../../source/config_scenes.rst:204
+msgid ""
+"``height:`` is how far over the ground it goes at the speed that is "
+"stated, and beside it is one of two:"
+msgstr ""
+
+#: ../../source/config_scenes.rst:207
+msgid ""
+"``roughness:``, the roughness length of the ground, for the logarithmic "
+"law ``V(z) = V ln((z + z0) / z0) / ln((height + z0) / z0)`` [#richards]_."
+" The lengths of EN 1991-1-4:2005, table 4.1, are 3 mm for the sea, 10 for"
+" flat ground with nothing on it, 50 for grass and scattered obstacles, "
+"300 for a village or a forest and 1000 for a town."
+msgstr ""
+
+#: ../../source/config_scenes.rst:211
+msgid ""
+"``exponent:``, for the power law ``V(z) = V (z / height)^exponent``: "
+"0.154 (1/6.5) over open ground and 0.25 over a built-up one, for an "
+"hour's mean wind [#asce]_."
+msgstr ""
+
+#: ../../source/config_scenes.rst:214
+msgid ""
+"Under a ``minimum:`` height, in mm, the wind is no slower than it is "
+"there. Near the ground the mean wind is little and its gusts are not, so "
+"a code holds whatever is low to the wind at that height. With a "
+"``roughness:`` it is what EN 1991-1-4's table 4.1 has for that ground "
+"unless you say otherwise: 1 m up to 10 mm, 2 m up to 50, 5 m up to 300, "
+"and 10 m over rougher ground. With an ``exponent:``, which names no "
+"ground, it has to be stated: ASCE 7 has 4572 mm (15 ft). ``minimum: 0`` "
+"is either law all the way down, and too little wind for a chair."
+msgstr ""
+
+#: ../../source/config_scenes.rst:221
+msgid ""
+"The code's own logarithm is ``ln(z / z0)``, with nothing under its "
+"minimum height; ``ln((z + z0) / z0)`` goes on down to the ground. Over "
+"``roughness: 50`` the two are both 1 at 10 m, and at 1 m, which is held "
+"to 2 m, 0.700 here and 0.696 there."
+msgstr ""
+
+#: ../../source/config_scenes.rst:225
+msgid ""
+"It needs a ``ground:`` to be over. It is the wind of a level country: "
+"what a house or a hedge upwind does to it is not in it, and stands in the"
+" scene if it matters. Which wind and which ground a design is held to is "
+"a code's to say, or its author's."
+msgstr ""
+
+#: ../../source/config_scenes.rst:229
+msgid ""
+"Not every engine and not every solver reads all of that. One says what it"
+" does under ``reads:`` in its package -- ``wind``, ``profile``, "
+"``surface``, ``ground`` -- and a run is **refused** by one that does not "
+"list what the scene states, before anything is started: it would answer "
+"as if the wind had dropped, or the sea were everywhere, and nothing in "
+"the answer would say so. A scene that states none of it is run as it "
+"always was. A scene exported to a file, by contrast, says in the file "
+"what the format can hold."
+msgstr ""
+
+#: ../../source/config_scenes.rst:237
+msgid ""
+"Plain worlds to put anything in come with PartCAD, in "
+"``//builtin/scene``, each filled with a fluid at 15 °C and with whatever "
+"is asked about standing in it: ``air``, ``ground-air`` (air over a level "
+"floor at ``z = 0``), ``road`` (the same, for what is driven along it), "
+"``water`` (deep and fresh) and ``sea`` (seawater up to ``z = 0``). A flow"
+" names one as its ``scene:``, and so may a simulation. None of their "
+"floors says what it is made of, so whether something slides is asked in a"
+" scene of your own, whose ``ground:`` names a ``material:``."
+msgstr ""
+
+#: ../../source/config_scenes.rst:244
 msgid ""
 "``pc info`` reports the world a scene resolved to. What each engine makes"
 " of either key, and what it does not model, is in :ref:`sim-scenes` and "
@@ -158,11 +258,11 @@ msgstr ""
 "``pc info`` 会报告某个场景所解析到的那个世界。每个引擎如何理解这两个键、以及它没有建模什么，见 :ref:`sim-scenes` 和"
 " :ref:`sim-engines` 。"
 
-#: ../../source/config_scenes.rst:156
+#: ../../source/config_scenes.rst:251
 msgid "Background and lighting"
 msgstr ""
 
-#: ../../source/config_scenes.rst:157
+#: ../../source/config_scenes.rst:252
 msgid ""
 "A scene is also seen: a workcell against the wall of the factory it "
 "stands in, lit by the lamps over its bench. It may say both, the way "
@@ -170,7 +270,7 @@ msgid ""
 "headlight do, under the names those formats use:"
 msgstr ""
 
-#: ../../source/config_scenes.rst:183
+#: ../../source/config_scenes.rst:278
 msgid ""
 "``background:`` is a colour: any CSS colour (``\"#20232A\"``, "
 "``slategray``, ``\"rgb(32 35 42)\"``), a colour a package catalogues "
@@ -179,7 +279,7 @@ msgid ""
 "through it is not the scene's to say."
 msgstr ""
 
-#: ../../source/config_scenes.rst:188
+#: ../../source/config_scenes.rst:283
 msgid ""
 "``lighting:`` says what lights it. ``studio`` is how strongly PartCAD's "
 "own lights light it -- the rig the 3D view has always been lit with, "
@@ -199,7 +299,7 @@ msgid ""
 " declares."
 msgstr ""
 
-#: ../../source/config_scenes.rst:203
+#: ../../source/config_scenes.rst:298
 msgid ""
 "What a scene leaves unsaid is **PartCAD's defaults**, which are also how "
 "anything that is not a scene is seen: the editor's own background in the "
@@ -211,7 +311,7 @@ msgid ""
 "about everything:"
 msgstr ""
 
-#: ../../source/config_scenes.rst:220
+#: ../../source/config_scenes.rst:315
 msgid ""
 "It is what the Digital Thread's 3D view and a shaded picture or a video "
 "``pc design render`` draws are both seen as, so that the two draw one "
@@ -225,7 +325,7 @@ msgid ""
 " be made sense of is said once and left to PartCAD."
 msgstr ""
 
-#: ../../source/config_scenes.rst:230
+#: ../../source/config_scenes.rst:325
 msgid ""
 "A scene that is an ``alias`` or an ``enrich`` of another is seen as that "
 "one is, under whichever of the two keys it states itself -- a "
@@ -235,7 +335,7 @@ msgid ""
 " refers to it."
 msgstr ""
 
-#: ../../source/config_scenes.rst:236
+#: ../../source/config_scenes.rst:331
 msgid ""
 "The Digital Thread's 3D view draws all of it, on every graphics backend, "
 "and so does ``pc design render``: a shaded PNG or JPEG of the scene and "
@@ -251,25 +351,25 @@ msgid ""
 "shows the scene as it would any other."
 msgstr ""
 
-#: ../../source/config_scenes.rst:251
+#: ../../source/config_scenes.rst:346
 msgid "Rooms: the walls standing on a plan"
 msgstr "房间：立在平面图上的墙"
 
-#: ../../source/config_scenes.rst:252
+#: ../../source/config_scenes.rst:347
 msgid ""
 "For laying out a space rather than making anything -- a floor plan, an "
 "apartment for sale, the room a machine is going to stand in -- a scene "
 "can be the walls standing on a sketch of its plan:"
 msgstr "为了布置一个空间而不是制造任何东西 -- 平面图、待售的公寓、机器将要放置其中的房间 -- 场景可以是立在它的平面草图上的墙："
 
-#: ../../source/config_scenes.rst:271
+#: ../../source/config_scenes.rst:366
 msgid ""
 "The plan is made of **straight lines and arcs of circles**, on the XY "
 "plane, and draws three kinds of thing, told apart by their geometry "
 "alone:"
 msgstr "平面图由 **直线和圆弧** 构成，位于 XY 平面上，绘制三种东西，仅凭它们的几何形状来区分："
 
-#: ../../source/config_scenes.rst:274
+#: ../../source/config_scenes.rst:369
 msgid ""
 "An **outline** -- a face, or a closed wire inside no other -- is a "
 "**room**: its walls look into it, and are named ``wall-1``, ``wall-2``, "
@@ -279,7 +379,7 @@ msgstr ""
 "**轮廓** -- 一个面，或不在任何其他闭合线框之内的闭合线框 -- 是一个 **房间** ：它的墙朝向里面，按沿它走一圈所遇到的顺序命名为 "
 "``wall-1`` 、 ``wall-2`` ……，从一个房间到下一个房间接续编号。"
 
-#: ../../source/config_scenes.rst:277
+#: ../../source/config_scenes.rst:372
 msgid ""
 "A **closed space** -- a hole in a face, or a closed wire inside an "
 "outline -- is a closet, a lift shaft, a column: a space walled in rather "
@@ -289,7 +389,7 @@ msgstr ""
 "**封闭空间** -- 面中的一个洞，或轮廓之内的一条闭合线框 -- "
 "是壁橱、电梯井、柱子：是被围起来的空间，而不是朝里看的空间。它的墙朝向外面，即它周围的房间，命名为 ``enclosure-<k>-<n>`` 。"
 
-#: ../../source/config_scenes.rst:280
+#: ../../source/config_scenes.rst:375
 msgid ""
 "A **standalone wall** -- a line, or lines joined end to end, that close "
 "nothing -- is a wall standing in a room, ``partition-<k>-<n>``: between "
@@ -298,7 +398,7 @@ msgstr ""
 "**独立墙** -- 一条线，或首尾相连却不围成任何东西的若干条线 -- 是立在房间里的一堵墙， ``partition-<k>-<n>`` "
 "：在房间的两部分之间，或在同一轮廓的两个房间之间。"
 
-#: ../../source/config_scenes.rst:284
+#: ../../source/config_scenes.rst:379
 msgid ""
 "Loose edges, as a DXF of lines nobody joined into polylines draws them, "
 "are joined end to end first. The scene is one :ref:`wall <walls>` per "
@@ -309,7 +409,7 @@ msgstr ""
 "松散的边，比如没有人把线连成多段线的 DXF 所绘制的那样，会先被首尾相连。场景是每条边一堵 :ref:`墙 <walls>` "
 "，每堵墙立在它的边的起点，并按边的走向转动。直线是直墙，而圆弧是具有该圆弧半径和长度的弧形墙。"
 
-#: ../../source/config_scenes.rst:289
+#: ../../source/config_scenes.rst:384
 msgid ""
 "A wall's face is on the plan, and its thickness goes back from there, to "
 "the left of the walk. Every wall of a room looks into it, whichever way "
@@ -326,7 +426,7 @@ msgstr ""
 "而它的厚度在外侧：轮廓就是房间的内侧，保持绘制时的尺寸。封闭空间的每堵墙朝向外面 -- 行走方向是逆时针 -- "
 "而它的厚度在内侧：轮廓就是封闭空间的外侧，而它周围的房间也保持它的尺寸。独立墙按绘制时的方向行走，它的厚度在那方向的左侧：反过来画，就把它的厚度放到线的另一侧。"
 
-#: ../../source/config_scenes.rst:299
+#: ../../source/config_scenes.rst:394
 #, fuzzy
 msgid ""
 "A room's walls are ``//builtin/building:wall`` unless the scene says "
@@ -355,7 +455,7 @@ msgstr ""
 "：同样的实体墙，但没有可视外观，画成它本来的实体，这样壁橱、管井或两个房间之间的墙，无论从哪里看都像是墙。同一平面图的 STEP "
 "导出、它的仿真和它的尺寸标注图纸里，每堵墙都带着它的厚度。"
 
-#: ../../source/config_scenes.rst:314
+#: ../../source/config_scenes.rst:409
 msgid ""
 "Where two walls meet at a **right angle**, they meet the way they are "
 "built: with nothing missing and nothing in both. Their thickness is "
@@ -388,7 +488,7 @@ msgstr ""
 " -- "
 "钝角或锐角的外拐角处有缝隙，这样的内拐角处则在墙内重叠。封闭空间周围的情形相同，只是它的厚度在另一侧，独立墙的拐角处也是如此；它的两端则保持绘制时的样子。"
 
-#: ../../source/config_scenes.rst:333
+#: ../../source/config_scenes.rst:428
 msgid ""
 "A plan is refused, with the reason, rather than approximated where its "
 "walls would stand in each other or could not be built: two outlines that "
@@ -402,7 +502,7 @@ msgstr ""
 "请把它们画成一个轮廓，中间加一条线）、接触它的房间的封闭空间（那是房间轮廓上的一个缺口）、封闭空间之内的闭合线框、样条（ ``edge 3 of "
 "... is a B-spline`` ），或任何不在 XY 平面上的东西。"
 
-#: ../../source/config_scenes.rst:340
+#: ../../source/config_scenes.rst:435
 msgid ""
 "``sketch:``, ``height:`` and ``thickness:`` may be ``%...%`` expressions "
 "over the scene's parameters, and PartCAD ships one such scene, "
@@ -417,7 +517,7 @@ msgstr ""
 "``height`` 和 ``thickness`` （114.3 mm，4.5 英寸，除非另有指定）。任何包都可以使用它而不必声明自己的场景 "
 "-- 按名称，或通过 ``enrich`` 。请完整地指名草图，因为它属于你的包，而不属于 ``//builtin`` ："
 
-#: ../../source/config_scenes.rst:357
+#: ../../source/config_scenes.rst:452
 msgid ""
 "A room's own :ref:`CMF <cmf>` -- its ``color``, ``material`` and "
 "``finish`` parameters -- paints every wall of it, over whatever colour "
@@ -426,7 +526,7 @@ msgstr ""
 "房间自己的 :ref:`CMF <cmf>` -- 它的 ``color`` 、 ``material`` 和 ``finish`` 参数 -- "
 "会给它的每堵墙上色，压过墙自己所声明的任何颜色："
 
-#: ../../source/config_scenes.rst:376
+#: ../../source/config_scenes.rst:471
 msgid ""
 "That goes further than an assembly's CMF goes, which reaches only an item"
 " that states none of its own, and on purpose: a room *is* its walls, and "
@@ -436,7 +536,7 @@ msgstr ""
 "这比装配体的 CMF 走得更远，后者只作用于自己没有声明的条目，而这是有意为之：房间 *就是* 它的墙，而 PartCAD 自带的墙声明了一种颜色"
 " -- 仅用于显示的暖灰色 -- 这样没有人给它上过色的房间也会以一种颜色绘制。"
 
-#: ../../source/config_scenes.rst:381
+#: ../../source/config_scenes.rst:476
 msgid ""
 "``wall:`` names the part each wall is, ``//builtin/building:wall`` unless"
 " it says otherwise. Whatever it names is asked for with the parameters "
@@ -460,18 +560,18 @@ msgstr ""
 " ``//builtin/building:wall`` 那样。 ``//builtin/building:wall-surface`` 本身是 "
 ":ref:`私有 <private-objects>` 的，房间不能用它来构建。"
 
-#: ../../source/config_scenes.rst:392
+#: ../../source/config_scenes.rst:487
 msgid ""
 "A room is a scene, so it is not manufacturable, and its walls are not "
 "either: see :ref:`walls` for what that excuses them from in ``pc qual "
 "test``."
 msgstr "房间是场景，所以它不可制造，它的墙也是如此：关于这在 ``pc qual test`` 中使它们免于哪些检查，参见 :ref:`walls` 。"
 
-#: ../../source/config_scenes.rst:396
+#: ../../source/config_scenes.rst:491
 msgid "Scene types a plugin adds"
 msgstr "插件添加的场景类型"
 
-#: ../../source/config_scenes.rst:397
+#: ../../source/config_scenes.rst:492
 msgid ""
 "Beside ``assy`` and ``walls``, a scene may be declared in a format an "
 ":doc:`import plugin </plugins/importers>` reads, and PartCAD itself ships"
@@ -480,11 +580,11 @@ msgstr ""
 "除了 ``assy`` 和 ``walls`` 之外，场景还可以用某个 :doc:`导入插件 </plugins/importers>` "
 "所读取的格式来声明，而 PartCAD 自己一个都不附带："
 
-#: ../../source/config_scenes.rst:400
+#: ../../source/config_scenes.rst:495
 msgid "``sim-gazebo:world``"
 msgstr "``sim-gazebo:world``"
 
-#: ../../source/config_scenes.rst:401
+#: ../../source/config_scenes.rst:496
 msgid ""
 "An `SDFormat <http://sdformat.org/>`_ ``.world`` file, read as a scene "
 "directly. Declared by `partcad-sim-gazebo <https://github.com/partcad"
@@ -493,11 +593,11 @@ msgstr ""
 "一个 `SDFormat <http://sdformat.org/>`_ ``.world`` 文件，直接作为场景读入。由 `partcad-"
 "sim-gazebo <https://github.com/partcad/partcad-sim-gazebo>`_ 声明。"
 
-#: ../../source/config_scenes.rst:405
+#: ../../source/config_scenes.rst:500
 msgid "``sim-mujoco:mjcf``"
 msgstr "``sim-mujoco:mjcf``"
 
-#: ../../source/config_scenes.rst:406
+#: ../../source/config_scenes.rst:501
 msgid ""
 "A `MuJoCo <https://mujoco.org/>`_ model, which is the one format that is "
 "both a scene type and an assembly type -- the section that declares it is"
@@ -508,7 +608,7 @@ msgstr ""
 "声明它的那个小节决定它是哪一种。由 `partcad-sim-mujoco <https://github.com/partcad"
 "/partcad-sim-mujoco>`_ 声明。"
 
-#: ../../source/config_scenes.rst:411
+#: ../../source/config_scenes.rst:506
 msgid ""
 "Both are read, written and opened by the same package that simulates the "
 "format. :doc:`/plugins/importers` describes each in full, with the "
@@ -517,32 +617,33 @@ msgstr ""
 "两者的读取、写出和打开都由仿真该格式的同一个包来完成。:doc:`/plugins/importers` "
 "对它们各自作了完整描述，并给出了导入、导出以及在两者之间转换的那些命令。"
 
-#: ../../source/config_scenes.rst:416
+#: ../../source/config_scenes.rst:511
 msgid "Simulating a scene"
 msgstr "对一个场景做仿真"
 
-#: ../../source/config_scenes.rst:417
+#: ../../source/config_scenes.rst:512
+#, fuzzy
 msgid ""
 "A scene can be the thing a claim is about, not only the world another "
 "object is tested in: a stack of blocks that stands, a pile that does not "
-"slide. It declares ``qual: sim:`` exactly as a part or an assembly does, "
-"and ``pc qual test --simulation`` and ``pc qual test`` hold it to it. See"
-" :ref:`Simulating a scene <qualifying-a-scene>` in the Qualification "
+"slide. It declares ``multibody:`` exactly as a part or an assembly does, "
+"and ``pc cae multibody`` and ``pc qual test`` hold it to it. See "
+":ref:`Simulating a scene <qualifying-a-scene>` in the Qualification "
 "phase."
 msgstr ""
 "场景可以是断言所针对的那样东西，而不只是另一个对象被测试所处的那个世界：一摞立得住的方块、一堆不滑动的东西。它声明 ``qual: sim:`` "
 "的方式与零件或装配体完全相同，而 ``pc qual test --simulation`` 和 ``pc qual test`` "
 "会以它来约束它。参见 Qualification 阶段中的 :ref:`对一个场景做仿真 <qualifying-a-scene>` 。"
 
-#: ../../source/config_scenes.rst:424
+#: ../../source/config_scenes.rst:519
 msgid "Agent skills"
 msgstr "智能体技能"
 
-#: ../../source/config_scenes.rst:426
+#: ../../source/config_scenes.rst:521
 msgid "``/pc:des-scene-gen``"
 msgstr "``/pc:des-scene-gen``"
 
-#: ../../source/config_scenes.rst:427
+#: ../../source/config_scenes.rst:522
 msgid ""
 "Lays out a scene from a description. Every object is a basic part (see "
 ":ref:`basic_parts`) unless it needs more detail, is placed with "
@@ -560,3 +661,27 @@ msgstr ""
 "或其上，太空除外，那里没有底面，也没有重力。只需要内部的建筑，立在平面图上：即上文“房间”中的 ``walls`` 场景，嵌套在一个 "
 "``assy`` 场景中，由它连同地板和陈设一起放置。外部也要建模的建筑，则改用实体墙，由立面草图拉伸而成，门窗从中切出。参见 "
 ":doc:`/ai_agents/skills` 。"
+
+#: ../../source/config_scenes.rst:533
+#, fuzzy
+msgid "Sources"
+msgstr "场景"
+
+#: ../../source/config_scenes.rst:534
+msgid ""
+"P. J. Richards and R. P. Hoxey, \"Appropriate boundary conditions for "
+"computational wind engineering models using the k-ε turbulence model\", "
+"*Computational Wind Engineering 1*, 1993, pp. 145-153, "
+"`doi:10.1016/B978-0-444-81688-7.50018-8 "
+"<https://doi.org/10.1016/B978-0-444-81688-7.50018-8>`_. The lengths are "
+"from `EN 1991-1-4:2005 "
+"<https://structuraldynamics.ulb.be/DOS/en.1991.1.4.2005.pdf>`_, table "
+"4.1."
+msgstr ""
+
+#: ../../source/config_scenes.rst:538
+msgid ""
+"The exponents of ASCE 7 for a mean hourly wind, as `Zhou and Kareem "
+"<https://nathaz.nd.edu/journals/(2003)ClosuretoDefinitionofWindProfilesinASCE7.pdf>`_"
+" set them out."
+msgstr ""

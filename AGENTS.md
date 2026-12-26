@@ -64,7 +64,8 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
   announces (as a pair of `log` markers, like the process and action ones), and the client waits that long
   instead of its default five minutes for as long as it is open. A client reading the markers differently from
   the daemon writing them gives up on exactly the assemblies that said they would be slow. The same key is
-  what `--fast-only` leaves an assembly out for (`partcad.fast_only`). The daemon opens a window of its own,
+  what `--fast-only` leaves an assembly out for (`partcad.fast_only`), and a scenario of any analysis may declare it for
+  itself, to the same two ends. The daemon opens a window of its own,
   with a `reason` and nobody's declaration, around creating a sandbox and every install into one
   (`runtime_python.INSTALL_WINDOW_SECONDS`): `pip` is silent while it downloads, and without it a slow network
   ended in "the service stopped responding" before `pip` could say what was wrong.
@@ -137,6 +138,11 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
   where it is written -- and a rule with a copy per reader is a rule whose copies disagree about which object a
   name is.
 
+  `cae_kinds` is the one table of the kinds of analysis there are -- each one's name, what it is asked of (a part, or a
+  part or an assembly), who runs it by default and which tab lists it. The CLI builds its options from it, the MCP
+  server its schemas, the daemon and the core refuse by it, and a test holds to it what cannot import it: the schema
+  and the extension's TypeScript. A kind is added there first.
+
   `part_kinds` is the same kind of rule for `pc add part`: the types a part is added from a file as. The CLI
   refuses any other before it starts a daemon, and the daemon's `add.object` refuses it too, because the editor
   extension and an agent's `execute` reach that method without the CLI. Only PartCAD's own factory types are
@@ -179,8 +185,9 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
   the expression's own line and column. So the evaluator is here too, as `expr` (`partcad.expr` is the same
   module object, aliased in `partcad/__init__.py`), and so is `expression_sites`, which fields of which kind of
   declaration PartCAD works expressions out in and over which values: `Interface.EXPRESSION_SECTIONS` and
-  `WithPorts.EXPRESSION_SECTIONS` are its tuples, and `tests/partcad/unit/test_expression_sites.py` holds the
-  rest of it to the factories that read those fields.
+  `WithPorts.EXPRESSION_SECTIONS` are its tuples, `VALIDATION_SECTIONS` the scenarios whose criteria hold one, `CONDITION_KEYS` the
+  conditions of a scenario that may (worked out as the scenarios are read, by `partcad.scenario_expressions`), and
+  `tests/partcad/unit/test_expression_sites.py` holds the rest of it to the factories that read those fields.
 
 * [src/partcad_client](./src/partcad_client):
 
@@ -323,11 +330,17 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
 
   PartCAD *packages* - plugins, not code of the wheel - kept here until they have repositories of their own
   that the public index pins. Each directory is one future repository, named as it will be, and moves out
-  whole. Two are here today. `partcad-render-vdmc` is `vmesh`, a render type a package supplies, which
+  whole. Five are here today. `partcad-render-vdmc` is `vmesh`, a render type a package supplies, which
   takes a run's or an analysis's mesh frames (`frames: mesh`) and encodes them as MPEG V-DMC with the reference
   software its `Dockerfile` builds at a pinned commit (BSD, (c) ISO/IEC; the licences kept beside the binaries).
   `partcad-cae-dawn` is the `warpage` analysis by Dawn, which `caeWarpageImplementation` names by default; it runs
   with Dawn 2026.12, and no print has been measured against it yet (its README says what has been checked).
+  `partcad-cae-screening` answers analyses with closed forms over exact geometry: `bluff`, what a stream pushes an object
+  with by a force coefficient on each face it meets; `rotor`, how fast a rotor drives the fluid through itself and at what power; and
+  `hydrostatics`, where something floats and whether it comes back up. `partcad-cae-aerosandbox` answers for what flies, by AeroSandbox's
+  vortex lattice, and `partcad-cae-capytaine` for what floats in waves, by Capytaine's boundary elements; its `floating.py` is the screening's,
+  byte for byte, which a test holds. `examples/feature_cae_flow` and the tutorials' packages take all three from here by their paths, and
+  section 13.1 of `docs/design/analysis-framework.md` lists every place that does.
   `partdown`, the part type and the assembly type that read the designs (`.part`) and assemblies (`.asm`) of Claude's 3D
   Builds with UpPart, has moved out to `partcad/partcad-3d-builds`. DigiKey, Octopart, McMaster-Carr and
   Mouser -- each a store provider and
@@ -797,7 +810,7 @@ projection or a generated document, re-render and commit the result. The `exampl
 catches the cheap half of this instantly (a README pointing at an image that is not checked in); the
 `Examples (PartCAD)` job in `test.yml` renders everything and fails if the tree changed, on one cell of the
 matrix because what is checked in is one rendering. "Everything" short of what declares a `timeout:`: every
-recursive run over `//pub` in CI says `--fast-only`, which passes over an assembly or a scene whose package says
+recursive run over `//pub` in CI says `--fast-only`, which passes over a scenario, an assembly or a scene whose package says
 it is slow (`partcad.fast_only`), so an example like that is re-rendered locally and nowhere else.
 
 **Every drawing under `examples/` is rendered with `reproducible: true`, and a new one has to say so too.**

@@ -24,11 +24,10 @@ parameter at all -- is the implementation's declaration, which only the daemon
 can read (see 'partcad.implementation_parameters').
 """
 
-from . import parameters
-from .user_config import DEFAULT_CAE_IMPLEMENTATIONS
+from . import cae_kinds, parameters
 
 # The analyses a value can be scoped to: 'pc cae <analysis>'.
-ANALYSES = tuple(DEFAULT_CAE_IMPLEMENTATIONS)
+ANALYSES = cae_kinds.NAMES
 
 # What the values travel as in a request, beside '-p''s 'params'.
 REQUEST_KEY = "impl_params"

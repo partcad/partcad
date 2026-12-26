@@ -32,6 +32,7 @@ from partcad_utils.utils import resolve_resource_path, total_size
 
 from . import cache_artifacts
 from . import cae as pc_cae
+from . import cae_derived, cae_from
 from . import cae_material as pc_cae_material
 from . import cae_remesh as pc_cae_remesh
 from . import cam as pc_cam
@@ -44,8 +45,10 @@ from . import physics as pc_physics
 from . import records, render_overlay, request_paths
 from . import runtime as pc_runtime
 from . import sandbox_versions, scene_look, scene_world, shape_ports, shape_section, source_key
+from . import subject_facts as pc_subject_facts
 from . import surface as pc_surface
 from . import sync_threads
+from . import validation as pc_validation
 from . import warpage as pc_warpage
 from . import wrapper, wrapper_container
 from .cache_hash import CacheHash
@@ -224,6 +227,19 @@ _NON_GEOMETRIC_CONFIG_KEYS = frozenset(
         "background",
         "cache",
         "cache_dependencies_ignore",
+        # What is asked of the object, and not what it is: who analyses it and
+        # with what, and the scenarios of each analysis. An analysis is keyed on
+        # what it is asked - the conditions, the parameters, who runs it - and
+        # deliberately not on the 'validation:' its answer is judged by, so that
+        # editing a limit judges the last solve again. Hashed here, such an edit
+        # moved the key of the shape the answer is keyed on, and every one of
+        # them solved again. ('warpage' and the simulations are below.)
+        "cae",
+        "fea",
+        "dynamic",
+        "thermal",
+        "cfd",
+        "multibody",
         "category",
         # The old spelling of 'qual: basic: cmf:', still read (see
         # 'partcad.qual.config.LEGACY') and no more geometry than 'qual' below.
@@ -275,6 +291,13 @@ _NON_GEOMETRIC_CONFIG_KEYS = frozenset(
         # Outputs, not inputs. A part that gains a material has not become a
         # different shape (see test_shape_properties.py).
         "properties",
+        # What the object has to be, not what it is: nothing that makes one reads
+        # it. A feature states the conditions it holds under and what to expect
+        # of them, which is edited as a claim is, over and over; hashed here,
+        # as it was, each edit rebuilt the object, moved the key its analyses
+        # are kept under and solved hours of flow again to the same numbers. The
+        # check that reads it has it in its own hash ('RequirementsTest.READS').
+        "requirements",
         # How the object is qualified, not what it is: the parameters of the
         # built-in checks -- whether the 'cmf' check fails or warns, say, which
         # hashed rebuilt the part and every assembly holding it, to the same
@@ -4984,6 +5007,14 @@ class Shape(ShapeConfiguration):
             )
         return options_project, format_name
 
+    async def _analysis_world_async(self, ctx, config) -> Optional[dict]:
+        """The world the flow of 'config' is around this object in ('cae.AnalysisConfig.world'); None for any other."""
+        from . import cae_around
+
+        if config.domain != pc_cae.DOMAIN_AROUND:
+            return None
+        return config.world(ctx, self.project_name, await cae_around.scene_of_async(ctx, self, config))
+
     async def _analysis_boundary_async(self, ctx, config):
         """Where the boundary conditions this analysis was given actually are.
 
@@ -5004,6 +5035,9 @@ class Shape(ShapeConfiguration):
         from . import shape_ports
         from .render_overlay import Overlay, collect_async
 
+        if not config.interfaces:
+            # A flow around an object lands on none of its ports.
+            return []
         try:
             records = await collect_async(self, ctx, Overlay(ports=True, interfaces=True, internals=True))
         except Exception as e:
@@ -5104,6 +5138,8 @@ class Shape(ShapeConfiguration):
         remesh=None,
         draw_model: bool = True,
         stored: bool = False,
+        viewport: Optional[dict] = None,
+        point: Optional[str] = None,
         **kwargs,
     ) -> dict:
         """Run one scenario of one CAE analysis on this shape and report what it found.
@@ -5145,8 +5181,16 @@ class Shape(ShapeConfiguration):
                 the record is then the answer, and the run's model is not drawn
                 only to be passed over (review N13).
             stored: Only what this very question was last answered, and never a
-                solve: 'partcad.warpage.NotRun' where it has not been asked.
-                'warpage' only, whose runs can take hours.
+                solve: 'partcad.cae.NotRun' where it has not been asked.
+            point: The one point of a sweep to run, by its name ('yaw=45'), for a
+                caller that wants its model or its record: its measurements are
+                then that point's own numbers, and are not judged, since a
+                scenario's 'validation:' reads them as lists over all of them.
+                None runs every point, and answers with those lists and with
+                each point under 'points' (see 'partcad.cae_around').
+            viewport: Where a run's pictures are taken from instead of where its
+                scene says. 'multibody' only, whose answer has 'before', 'after'
+                and the rest of 'partcad.simulation.analyze_async' in it.
             kwargs: Analysis parameters, overriding what the configuration and
                 the scenario's own 'params:' say.
 
@@ -5166,6 +5210,20 @@ class Shape(ShapeConfiguration):
                 sentence it carries.
         """
         what = "%s:%s" % (self.project_name, self.name)
+        if analysis == pc_cae.MULTIBODY:
+            # Placed in a world and run by an engine rather than meshed and
+            # solved: what is the same of it is the answer.
+            from . import simulation as pc_simulation
+
+            return await pc_simulation.analyze_async(
+                ctx,
+                self,
+                scenario=scenario,
+                implementation=implementation,
+                impl_params=impl_params,
+                viewport=viewport,
+                stored=stored,
+            )
         scenarios = pc_cae.of_shape(self, analysis)
         if not scenarios:
             if analysis == pc_cae.WARPAGE:
@@ -5173,8 +5231,6 @@ class Shape(ShapeConfiguration):
             raise pc_cae.CaeConfigError(
                 "%s declares no '%s:' section, so there is nothing to analyse" % (what, analysis)
             )
-        if stored and analysis != pc_cae.WARPAGE:
-            raise ValueError("Only the '%s' analysis answers with what it last found" % pc_cae.WARPAGE)
         chosen = pc_cae.choose(scenarios, scenario, what, analysis)
         config = chosen.conditions()
         # The run's remesh over the scenario's, as its implementation is.
@@ -5197,6 +5253,11 @@ class Shape(ShapeConfiguration):
         options_project, format_name = self._analysis_implementation(
             ctx, analysis, implementation, declared=config.implementation
         )
+        resolve = pc_subject_facts.resolver(self) if config.validation is not None else None
+        problem = pc_validation.unworkable(config.validation, "'%s: %s:'" % (config.label, pc_cae.VALIDATION), resolve)
+        if problem:
+            # Known before anything is solved, as an expression that is not one is.
+            raise pc_cae.CaeConfigError(problem)
         stated = config.params
         if analysis == pc_cae.WARPAGE and stated:
             # Held to what the implementation declares, as a run's are: a
@@ -5228,6 +5289,22 @@ class Shape(ShapeConfiguration):
                 )
             )
 
+        if cae_from.found(chosen):
+            # What another scenario has to say of its conditions is a number like any once it was asked. That can
+            # take hours, so it is asked last: of a question that this one's implementation is there for and reads.
+            impl, _path = self.analysis_getopts(
+                ctx, analysis, format_name, project, None, options_project, None, chosen
+            )
+            whose = "%s:%s" % (options_project.name, format_name)
+            around = None
+            if config.domain == pc_cae.DOMAIN_AROUND:
+                from . import cae_around
+
+                around = await cae_around.Around(self, config).world_async(ctx)
+            self._refuse_unread(config, impl, whose, around)
+            chosen = await cae_from.resolved_async(ctx, self, chosen, stored=stored)
+            config = chosen.conditions()
+
         # A credential among them is the implementation's to have and nobody's
         # to read: taken out of everything logged for as long as this runs, and
         # out of what is raised and answered below.
@@ -5248,7 +5325,7 @@ class Shape(ShapeConfiguration):
                         stored,
                     )
                 else:
-                    result = await self._analysis_run_async(
+                    result = await self._analysis_points_async(
                         ctx,
                         analysis,
                         chosen,
@@ -5259,15 +5336,17 @@ class Shape(ShapeConfiguration):
                         filepath,
                         output_dir,
                         kwargs,
+                        point,
                         # Only when an export asks: a run is otherwise asked as it was.
                         **({"kept_files": True} if kept_files else {}),
                         # Only when there is one, so that a run without is asked as it always was.
                         **({"remesh": remeshed} if remeshed is not None else {}),
                         # Only when a caller draws its own (review N13).
                         **({"draw_model": False} if not draw_model else {}),
+                        **({"stored": True} if stored else {}),
                     )
             result = pc_logging.scrub(result, credentials) if credentials else result
-        except (pc_cae.CaeConfigError, pc_runtime.SandboxUnavailable, pc_warpage.NotRun):
+        except (pc_cae.CaeConfigError, pc_runtime.SandboxUnavailable, pc_cae.NotRun):
             # Neither is the implementation failing, and neither gets the
             # report. The first is the part's own section being wrong, which is
             # answered by editing it; the second is this machine having no
@@ -5292,14 +5371,35 @@ class Shape(ShapeConfiguration):
             raise pc_cae.CaeFailed(pc_logging.scrub(report, credentials)) from (None if credentials else e)
         result["scenario"] = chosen.name
         result["desc"] = chosen.desc
+        if chosen.made_of:
+            result[cae_from.MADE_OF] = chosen.made_of
+            borrowed = cae_from.said_of(chosen.made_of)
+            for each in borrowed:
+                # What the implementation notes is logged as it answers, and this is PartCAD's to say.
+                pc_logging.info("%s:%s: %s" % (self.project_name, self.name, each))
+            result["notes"] = borrowed + list(result.get("notes") or [])
         measurements = pc_cae.normalize_measurements(result.get(pc_cae.MEASUREMENTS_KEY))
+        # One point of a sweep is not what its criteria are over.
+        judged = config.validation if result.get("point") is None else None
+        facts, not_known = await pc_subject_facts.read_async(
+            ctx,
+            self,
+            judged,
+            gravity=config.gravity,
+            but=measurements,
+            placed=result.pop("placed", None),
+            also=result.get(pc_cae.NOT_KNOWN_KEY),
+        )
         result[pc_cae.VALIDATION] = pc_cae.validate(
             analysis,
-            config.validation,
+            judged,
             measurements,
             what,
             "%s:%s" % (options_project.name, format_name),
             scenario=None if chosen.legacy else chosen.name,
+            resolve=resolve,
+            facts=facts,
+            not_known=not_known,
         )
         # The numbers as every client shows them -- 'Key: value unit', a range
         # where a pair is one -- worked out here, as the validation is, from
@@ -5307,6 +5407,7 @@ class Shape(ShapeConfiguration):
         result[pc_cae.RESULTS_KEY] = pc_cae.results(
             analysis, measurements, pc_cae.normalize_units(result.get(pc_cae.UNITS_KEY))
         )
+        result[pc_cae.QUALITY_ROWS_KEY] = pc_cae.quality_rows(result.get(pc_cae.QUALITY_KEY))
         return result
 
     async def _model_from_result_async(
@@ -5449,6 +5550,100 @@ class Shape(ShapeConfiguration):
                 drawn["bar"] = prepared["bar"]
         return None
 
+    def _refuse_unread(self, config, impl, name: str, around=None) -> None:
+        """Refuse to ask 'impl' what it does not say it reads.
+
+        A load with a direction, or a gravity, asked of an implementation that
+        does not read it would be answered as if it had not been said, and so
+        would a world with a surface in it: refused, as the section asking
+        something this implementation cannot answer (see 'partcad.cae.unread_by').
+        """
+        unread = pc_cae.unread_by(config, impl.reads, name, also=around.reads() if around is not None else ())
+        if unread is None and around is not None:
+            unread = scene_world.unread_by(
+                # A stream is what is asked about, and a floor the scenario's own to state.
+                scene_world.needs(around.world) - {scene_world.READS_WIND, scene_world.READS_GROUND},
+                impl.reads,
+                "the world of '%s:'" % config.label,
+                name,
+            )
+        if unread:
+            raise pc_cae.CaeConfigError(unread)
+
+    async def _analysis_points_async(self, ctx, analysis, scenario, config, *how, **asked) -> dict:
+        """'_analysis_run_async', at each point a flow around this object is asked at, and as one answer.
+
+        '*how' ends with the point asked for alone, by its name, or None for all
+        of them. Any other analysis is one point, and is run as it always was.
+        """
+        from . import cae_around
+
+        *how, wanted = how
+        if config.domain != pc_cae.DOMAIN_AROUND:
+            if wanted is not None:
+                raise pc_cae.CaeConfigError("'%s:' is no sweep, and has no point '%s'" % (config.label, wanted))
+            return await self._analysis_run_async(ctx, analysis, scenario, config, *how, **asked)
+        around = await cae_around.Around(self, config).world_async(ctx)
+        # Refused before anything is built or measured, where it is known by then.
+        implementing, format_name, project = how[1], how[2], how[0]
+        impl, _path = self.analysis_getopts(ctx, analysis, format_name, project, None, implementing, None, scenario)
+        self._refuse_unread(config, impl, "%s:%s" % (implementing.name, format_name), around)
+        await around.prepare_async(ctx)
+        named = [name for name, _point, _config in around.points]
+        if wanted is not None and wanted not in named:
+            known = ", ".join("'%s'" % name for name in named if name is not None)
+            raise pc_cae.CaeConfigError(
+                "'%s:' has no point '%s'%s"
+                % (config.label, wanted, ": it has %s" % known if known else ", and is no sweep")
+            )
+        cae_around.said_notes(around, "%s:%s: '%s:'" % (self.project_name, self.name, config.label))
+        answers = []
+        for index, (name, point, one) in enumerate(around.points):
+            if wanted is not None and name != wanted:
+                continue
+            answer = await self._analysis_run_async(
+                ctx, analysis, scenario, one, *how, around=(around, index, name), **asked
+            )
+            answer[pc_cae.MEASUREMENTS_KEY] = around.finished(index, answer[pc_cae.MEASUREMENTS_KEY])
+            answer["point"], answer["at"] = name, point
+            answer[cae_around.STREAM_KEY] = {
+                "speed": around.streams[index].speed,
+                "direction": list(around.streams[index].direction),
+                "up": list(around.streams[index].up),
+            }
+            answer["findings"] = [
+                {**finding, "point": name} if name is not None else finding for finding in answer["findings"]
+            ]
+            answers.append(answer)
+        # A place of the object is said where it is in its scene, as the run's are.
+        placed = around.placement.transform_point
+        # And why what was not worked out was not, for a criterion that reads it.
+        answers[0][pc_cae.NOT_KNOWN_KEY] = around.unknown
+        answers[0].update(around.answered())
+        if wanted is not None or named == [None]:
+            return {**answers[0], "placed": placed}
+        # Answered as one: the numbers as lists, every finding, and the first
+        # point's model, whose others are each under its point.
+        whole = {**answers[0], "placed": placed}
+        whole["point"], whole["at"] = None, {}
+        whole["findings"] = [finding for answer in answers for finding in answer["findings"]]
+        whole["unreported"] = [limit for answer in answers for limit in answer.get("unreported") or ()]
+        whole["notes"] = list(dict.fromkeys(note for answer in answers for note in answer.get("notes") or ()))
+        whole[pc_cae.MEASUREMENTS_KEY] = around.together([answer[pc_cae.MEASUREMENTS_KEY] for answer in answers])
+        # How good they are is each point's to say; what is so of every one of them is the scenario's too.
+        whole[pc_cae.QUALITY_KEY] = {
+            name: value
+            for name, value in answers[0][pc_cae.QUALITY_KEY].items()
+            if all(answer[pc_cae.QUALITY_KEY].get(name) == value for answer in answers)
+        }
+        for answer in answers:
+            answer[pc_cae.RESULTS_KEY] = pc_cae.results(
+                analysis, answer[pc_cae.MEASUREMENTS_KEY], answer.get(pc_cae.UNITS_KEY)
+            )
+            answer[pc_cae.QUALITY_ROWS_KEY] = pc_cae.quality_rows(answer[pc_cae.QUALITY_KEY])
+        whole[cae_around.POINTS_KEY] = answers
+        return whole
+
     async def _analysis_run_async(
         self,
         ctx: Context,
@@ -5464,6 +5659,8 @@ class Shape(ShapeConfiguration):
         kept_files: bool = False,
         remesh=None,
         draw_model: bool = True,
+        stored: bool = False,
+        around=None,
     ) -> dict:
         """`analyze_async` once it knows what to run and who runs it.
 
@@ -5480,16 +5677,27 @@ class Shape(ShapeConfiguration):
                 ctx, analysis, format_name, project, filepath, options_project, output_dir, scenario
             )
             final_filepath = os.path.abspath(final_filepath)
+            # A flow around the object: what it is asked with ('cae_around.Around'),
+            # which of its points this is, and what that is called, where it is a sweep.
+            around, index, point_name = around or (None, 0, None)
+            if point_name is not None:
+                stem, extension = os.path.splitext(final_filepath)
+                final_filepath = stem + pc_cae.point_suffix(point_name) + extension
             pc_impl_parameters.refuse_written_credentials(
                 {**(impl.parameters or {}), **config.params}, "%s:%s" % (options_project.name, format_name)
             )
-            # A load with a direction, or a gravity, asked of an implementation
-            # that does not read it would be answered as if it had not been
-            # said: refused, as the section asking something this
-            # implementation cannot answer (see 'partcad.cae.unread_by').
-            unread = pc_cae.unread_by(config, impl.reads, "%s:%s" % (options_project.name, format_name))
-            if unread:
-                raise pc_cae.CaeConfigError(unread)
+            asked = config if around is None else scenario.conditions()
+            self._refuse_unread(asked, impl, "%s:%s" % (options_project.name, format_name), around)
+            # And a criterion over a number it says it does not work out.
+            unmeasured = pc_cae.unmeasured_by(
+                config,
+                impl.measures,
+                # And what PartCAD works out of a flow's force itself.
+                {**pc_subject_facts.FACTS, **(dict.fromkeys(cae_derived.NAMES) if around is not None else {})},
+                "%s:%s" % (options_project.name, format_name),
+            )
+            if unmeasured:
+                raise pc_cae.CaeConfigError(unmeasured)
 
             # A solve is a long silence: the sandbox says nothing between
             # starting the solver and the solver finishing, and a client gives
@@ -5502,7 +5710,9 @@ class Shape(ShapeConfiguration):
             # 'partcad_utils.timeouts').
             # A scenario that says it takes longer ('params: {timeout: ...}')
             # is taken at its word, as one run's parameters are.
-            window = timeouts.seconds({**(impl.parameters or {}), **kwargs}.get(timeouts.KEY))
+            # So is one that says it itself, as an assembly does ('timeout:'), over what the implementation takes for all.
+            window = timeouts.seconds(kwargs.get(timeouts.KEY)) or scenario.timeout
+            window = window or timeouts.seconds((impl.parameters or {}).get(timeouts.KEY))
 
             # A print is meshed as its design, at the print's density (see
             # 'partcad.cae_material'); everything else as itself. Worked out
@@ -5558,6 +5768,9 @@ class Shape(ShapeConfiguration):
                         raise Exception("Cannot analyse '%s': shape is empty" % self.name)
 
                     boundary = await self._analysis_boundary_async(ctx, config)
+                    if around is not None:
+                        # Where it is in its scene, with its ports: one frame for all of it.
+                        obj, boundary = around.place(obj), around.placed_boundary(boundary)
                     # Where each condition pushes into the part: for the answer
                     # alone, never the solver's request (review D7).
                     inward = await self._inward_at_ports_async(ctx, obj, boundary, analysis)
@@ -5571,6 +5784,13 @@ class Shape(ShapeConfiguration):
                     if filled:
                         pc_logging.debug("%s:%s: from its material: %s" % (self.project_name, self.name, filled))
                     request.update(config.to_data())
+                    if around is not None:
+                        # What the scenario's words come to, in the place of them.
+                        for key in pc_cae.AROUND:
+                            request.pop(key, None)
+                        request.update(around.request(index))
+                        if "mass" in impl.reads:
+                            request.update(around.weighed())
                     # The ports each condition landed on, in the shape's own
                     # coordinate system. 'fix' and 'load' above say what the user
                     # wrote; this says where it goes, which is what a solver needs.
@@ -5625,7 +5845,7 @@ class Shape(ShapeConfiguration):
                         ctx,
                         "%s:%s" % (self.project_name, self.name),
                         analysis,
-                        getattr(scenario, "name", scenario),
+                        "%s\0%s" % (scenario.name, point_name) if point_name else getattr(scenario, "name", scenario),
                         implementation,
                         where=getattr(project, "config_dir", ""),
                     )
@@ -5723,6 +5943,12 @@ class Shape(ShapeConfiguration):
                             open(final_filepath, "wb") as copy,
                         ):
                             shutil.copyfileobj(model, copy)
+                    elif not cached and stored:
+                        records.empty(record)
+                        raise pc_cae.NotRun(
+                            "%s has not been answered yet: %s:%s"
+                            % (pc_cae.titled(analysis, scenario.name), self.project_name, self.name)
+                        )
                     elif not cached:
                         modelless = None
                         result = None
@@ -5871,7 +6097,7 @@ class Shape(ShapeConfiguration):
                         # and the manifest always; what the run kept with them
                         # where the whole record fits a cache entry.
                         result = pc_logging.scrub(result)
-                        stored = await cache_artifacts.store_async(
+                        kept_as = await cache_artifacts.store_async(
                             cache,
                             artifact,
                             {
@@ -5891,7 +6117,7 @@ class Shape(ShapeConfiguration):
                         if not record.still_there():
                             swapped = True
                             self._record_was_swapped(options_project, format_name, analysis)
-                        if stored == cache_artifacts.PARTIAL or stored is cache_artifacts.TOO_LARGE:
+                        if kept_as == cache_artifacts.PARTIAL or kept_as is cache_artifacts.TOO_LARGE:
                             # Said plainly, with the setting (review K2): what
                             # of the run is not cached is solved again by each
                             # command that needs it.
@@ -5907,7 +6133,7 @@ class Shape(ShapeConfiguration):
                                     (
                                         "the model, the result and the findings are cached, and the files it kept "
                                         "are not - every export of one of them solves it again"
-                                        if stored == cache_artifacts.PARTIAL
+                                        if kept_as == cache_artifacts.PARTIAL
                                         else "even its model and its result are, so nothing of it is cached - "
                                         "every analysis, render and export of it solves it again"
                                     ),
@@ -6002,6 +6228,8 @@ class Shape(ShapeConfiguration):
             # the rows the numbers are shown in say beside them (see
             # 'partcad.cae.results').
             pc_cae.UNITS_KEY: pc_cae.normalize_units(result.get(pc_cae.UNITS_KEY)),
+            # And how good they are, as it says: the mesh, the convergence.
+            pc_cae.QUALITY_KEY: pc_cae.normalize_quality(result.get(pc_cae.QUALITY_KEY)),
             # What it said beside them, already logged: the summary of the
             # numbers, for a client that shows the run rather than the log.
             "notes": output.messages(result, output.NOTES_KEY),
@@ -7774,11 +8002,14 @@ class Shape(ShapeConfiguration):
             # so nothing failed ('Project._run_test_async' passes over them too).
             return True
 
+        from .qual.qualification import Qualification
+
         if tests is None:
             tests = ctx.get_all_tests()
 
         test_method = "test_log_wrapper" if use_wrapper else "test_cached"
-        tasks = [asyncio.create_task(getattr(t, test_method)(tests, ctx, self)) for t in tests]
+        shared = Qualification.of_one_object()
+        tasks = [asyncio.create_task(getattr(t, test_method)(tests, ctx, self, shared)) for t in tests]
 
         return all(await asyncio.gather(*tasks))
 

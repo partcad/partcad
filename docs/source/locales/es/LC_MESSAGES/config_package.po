@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-21 21:30+0000\n"
+"POT-Creation-Date: 2026-12-24 10:59+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: es\n"
@@ -17,7 +17,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.19.0\n"
+"Generated-By: Babel 2.18.0\n"
 
 #: ../../source/config_package.rst:3
 msgid "Packages and dependencies"
@@ -982,6 +982,17 @@ msgstr ""
 
 #: ../../source/config_package.rst:576
 msgid ""
+"Only your workspace's own dependencies are fetched again. What they "
+"import in turn is loaded when something needs it, the way that release of"
+" theirs declares it: a commit it pins is fetched if it is not there yet, "
+"and a branch it names without a pin is used as it was downloaded. ``-r`` "
+"(``--recursive``) fetches everything below them again as well, all the "
+"way down -- for a workspace importing ``//pub``, every package of the "
+"public index."
+msgstr ""
+
+#: ../../source/config_package.rst:580
+msgid ""
 "A dependency without ``track:`` works as it always did: ``revision:`` "
 "names a commit, a tag or a branch, and with no ``revision:`` the "
 "repository's default branch is used. A branch named that way is not moved"
@@ -998,7 +1009,7 @@ msgstr ""
 " su máquina y la siguiente pueden estar construyendo contra commits "
 "distintos sin que nada lo diga -- añada ``track:`` para arreglar eso."
 
-#: ../../source/config_package.rst:581
+#: ../../source/config_package.rst:585
 msgid ""
 "``pc ops deps update --all`` only rewrites a ``revision:`` it can find "
 "unambiguously: one plain line in the dependency's own block under the "
@@ -1019,11 +1030,11 @@ msgstr ""
 "revisión que es ella misma una expresión de plantilla -- se informa, "
 "junto con el commit que hay que escribir en ella a mano."
 
-#: ../../source/config_package.rst:588
+#: ../../source/config_package.rst:592
 msgid "Forcing auto-update"
 msgstr "Forzar la actualización automática"
 
-#: ../../source/config_package.rst:590
+#: ../../source/config_package.rst:594
 msgid ""
 "The ``forceUpdate`` user setting -- ``--force-update`` on the command "
 "line, ``PC_FORCE_UPDATE`` in the environment, ``partcad.forceUpdate`` in "
@@ -1041,7 +1052,7 @@ msgstr ""
 "que tenga ``track:`` se usa en el commit más reciente de esa rama y no en"
 " su ``revision:``. Con ello no se cambia ``partcad.yaml``."
 
-#: ../../source/config_package.rst:596
+#: ../../source/config_package.rst:600
 msgid ""
 "That is for trying a package out against whatever its dependencies are "
 "about to release. It is not a way to keep a package up to date: what it "
@@ -1055,7 +1066,7 @@ msgstr ""
 "en el paquete registra qué commits fueron esos. ``pc ops deps update "
 "--all`` sí lo es."
 
-#: ../../source/config_package.rst:600
+#: ../../source/config_package.rst:604
 msgid ""
 "How to run a library of packages that other packages pin -- branches, "
 "releases, and making a breaking change -- is in "
@@ -1065,11 +1076,11 @@ msgstr ""
 " releases y hacer un cambio incompatible -- está en "
 ":doc:`/digital_thread/change_management`."
 
-#: ../../source/config_package.rst:604
+#: ../../source/config_package.rst:608
 msgid "External packages"
 msgstr "Paquetes externos"
 
-#: ../../source/config_package.rst:606
+#: ../../source/config_package.rst:610
 msgid ""
 "A dependency of type ``external`` is a package whose contents are served "
 "by a **repository plugin** instead of being read from a folder "
@@ -1083,7 +1094,7 @@ msgstr ""
 "``plugin`` referencia un repositorio declarado en la sección "
 "``repositories`` (consulte :ref:`repositories`):"
 
-#: ../../source/config_package.rst:622
+#: ../../source/config_package.rst:626
 msgid ""
 "The package's objects (parts, sketches, assemblies, ...), its child "
 "packages, and its metadata are all fetched from the plugin on demand, "
@@ -1097,7 +1108,7 @@ msgstr ""
 "incluso cuando el repositorio es grande o remoto: una pieza se obtiene "
 "solo cuando realmente se usa."
 
-#: ../../source/config_package.rst:627
+#: ../../source/config_package.rst:631
 msgid ""
 "An external package can host a hierarchy. When its children are listed, "
 "the plugin reports child package names; each child is imported as another"
@@ -1114,7 +1125,7 @@ msgstr ""
 "completo de paquetes, cada uno con sus propios bocetos, piezas, "
 "ensamblajes, proveedores y más hijos."
 
-#: ../../source/config_package.rst:634
+#: ../../source/config_package.rst:638
 msgid ""
 "Non-null responses from a plugin are cached on disk, keyed by the "
 "plugin's full object path - the directory of the package that declares "
@@ -1139,7 +1150,7 @@ msgstr ""
 " propios del plugin, y un archivo que ya está ahí se sirve sin volver a "
 "preguntar al plugin."
 
-#: ../../source/config_package.rst:643
+#: ../../source/config_package.rst:647
 msgid ""
 "The cache does not know when the plugin's code changes, so a plugin that "
 "starts answering differently - a new field on every part it serves, or "
@@ -1153,7 +1164,7 @@ msgstr ""
 " las entradas obsoletas anteriores al cambio. El propio plugin lo indica,"
 " con una constante a nivel de módulo en su script::"
 
-#: ../../source/config_package.rst:653
+#: ../../source/config_package.rst:657
 #, fuzzy
 msgid ""
 "It is folded into the cache location, so raising it moves the whole "
@@ -1179,7 +1190,7 @@ msgstr ""
 "script propio - uno ``enrich``, que reescribe las respuestas de otro "
 "repositorio - no tiene código que versionar y se queda en ``0``."
 
-#: ../../source/config_package.rst:664
+#: ../../source/config_package.rst:668
 msgid ""
 "An ``enrich`` repository has no script of its own: it runs the plugin it "
 "enriches, in whatever package that is, so its version is that plugin's, "
@@ -1193,7 +1204,7 @@ msgid ""
 "so that a new tree is a new declaration."
 msgstr ""
 
-#: ../../source/config_package.rst:674
+#: ../../source/config_package.rst:678
 msgid ""
 "Every other piece of code PartCAD runs to produce something it caches "
 "reports a version the same way: a ``partType`` script (see :ref:`part-"
@@ -1208,7 +1219,7 @@ msgstr ""
 "(véase :ref:`output-files`), y cada uno de los wrappers e "
 "implementaciones propios de PartCAD."
 
-#: ../../source/config_package.rst:679
+#: ../../source/config_package.rst:683
 msgid ""
 "The number lives in the plugin because it is the plugin's own business. A"
 " package that imports a plugin-backed library has no way of knowing that "
@@ -1229,7 +1240,7 @@ msgstr ""
 "se necesita antes de poder hacer la primera pregunta. El script se "
 "analiza, nunca se ejecuta."
 
-#: ../../source/config_package.rst:688
+#: ../../source/config_package.rst:692
 msgid ""
 "See ``examples/plugin_repository_basic`` (a package backed by a local "
 "file), ``examples/plugin_repository_full`` (backed by an HTTP endpoint) "
@@ -1240,11 +1251,11 @@ msgstr ""
 " endpoint HTTP) y ``examples/plugin_repository_tree`` (una jerarquía de "
 "paquetes)."
 
-#: ../../source/config_package.rst:696
+#: ../../source/config_package.rst:700
 msgid "Repositories"
 msgstr "Repositorios"
 
-#: ../../source/config_package.rst:698
+#: ../../source/config_package.rst:702
 msgid ""
 "A repository plugin serves the contents of a package: its objects, its "
 "child packages and its metadata. It is what backs an ``external`` "
@@ -1254,13 +1265,13 @@ msgstr ""
 "sus paquetes hijos y sus metadatos. Es lo que respalda una dependencia "
 "``external`` (consulte `External packages`_)."
 
-#: ../../source/config_package.rst:702
+#: ../../source/config_package.rst:706
 msgid "Repositories are declared in ``partcad.yaml`` using the following syntax:"
 msgstr ""
 "Los repositorios se declaran en ``partcad.yaml`` usando la siguiente "
 "sintaxis:"
 
-#: ../../source/config_package.rst:718
+#: ../../source/config_package.rst:722
 msgid ""
 "``enrich`` repositories are references to other repositories with some "
 "parameters modified to specific values."
@@ -1268,7 +1279,7 @@ msgstr ""
 "Los repositorios ``enrich`` son referencias a otros repositorios con "
 "algunos parámetros modificados a valores específicos."
 
-#: ../../source/config_package.rst:721
+#: ../../source/config_package.rst:725
 msgid ""
 "``basic`` repositories are implemented as Python scripts, invoked the "
 "same way as provider scripts (via ``runpy``, with the input in the global"
@@ -1281,15 +1292,15 @@ msgstr ""
 "global ``output``). Un script de repositorio responde a una única "
 "solicitud genérica de clave/valor:"
 
-#: ../../source/config_package.rst:726
+#: ../../source/config_package.rst:730
 msgid "`request[\"api\"] == \"get\"`"
 msgstr "`request[\"api\"] == \"get\"`"
 
-#: ../../source/config_package.rst:727
+#: ../../source/config_package.rst:731
 msgid "`request[\"key\"]`: the key being requested"
 msgstr "`request[\"key\"]`: la clave que se solicita"
 
-#: ../../source/config_package.rst:728
+#: ../../source/config_package.rst:732
 msgid ""
 "`output[\"result\"]`: the value stored under that key (or ``null`` if "
 "unknown)"
@@ -1297,7 +1308,7 @@ msgstr ""
 "`output[\"result\"]`: el valor almacenado bajo esa clave (o ``null`` si "
 "se desconoce)"
 
-#: ../../source/config_package.rst:730
+#: ../../source/config_package.rst:734
 msgid ""
 "The keys address every kind of data uniformly, so serving a new kind of "
 "object or a new piece of metadata needs no new API:"
@@ -1306,7 +1317,7 @@ msgstr ""
 "servir un nuevo tipo de objeto o un nuevo dato de metadatos no requiere "
 "una nueva API:"
 
-#: ../../source/config_package.rst:733
+#: ../../source/config_package.rst:737
 #, python-brace-format
 msgid ""
 "``objects/<kind>`` -- all objects of a kind, as ``{name: config, ...}``. "
@@ -1321,7 +1332,7 @@ msgstr ""
 " ``scene``, ``provider``, ``repository``, ``software``, ``partType``, "
 "``sketchType``"
 
-#: ../../source/config_package.rst:737
+#: ../../source/config_package.rst:741
 msgid ""
 "``objects/<kind>/<name>`` -- a single object's config, fetched without "
 "listing the whole repository"
@@ -1329,11 +1340,11 @@ msgstr ""
 "``objects/<kind>/<name>`` -- la configuración de un único objeto, "
 "obtenida sin listar todo el repositorio"
 
-#: ../../source/config_package.rst:739
+#: ../../source/config_package.rst:743
 msgid "``deps`` -- the names of the child packages"
 msgstr "``deps`` -- los nombres de los paquetes hijos"
 
-#: ../../source/config_package.rst:740
+#: ../../source/config_package.rst:744
 msgid ""
 "``meta`` -- package-level properties (``desc``, ``render``, "
 "``manufacturable``, ``suppliers``, ...), and ``objectKinds``, "
@@ -1343,7 +1354,7 @@ msgstr ""
 "``manufacturable``, ``suppliers``, ...), y ``objectKinds``, "
 "``searchKinds`` e ``instanceKinds`` (véase más abajo)"
 
-#: ../../source/config_package.rst:743
+#: ../../source/config_package.rst:747
 #, python-brace-format
 msgid ""
 "``search/<kind>?q=<text>&limit=<n>`` -- the objects of a kind the "
@@ -1360,7 +1371,7 @@ msgstr ""
 "``\"searchScope\": \"tree\"`` responde por todos los paquetes que tiene "
 "debajo, a los cuales una búsqueda recursiva ya no vuelve a preguntar"
 
-#: ../../source/config_package.rst:748
+#: ../../source/config_package.rst:752
 msgid ""
 "``objects/<kind>/<name>;<param>=<value>,...`` -- one parametrized "
 "instance, resolved by the repository itself. Asked only of a package "
@@ -1370,7 +1381,7 @@ msgstr ""
 "parametrizada, resuelta por el propio repositorio. Solo se le pregunta a "
 "un paquete cuyo ``meta`` lista el tipo bajo ``instanceKinds``"
 
-#: ../../source/config_package.rst:751
+#: ../../source/config_package.rst:755
 msgid ""
 "``files/<path>`` -- the base64-encoded content of a file an object "
 "references by ``path``. A plugin-backed package has no source tree, so a "
@@ -1383,7 +1394,7 @@ msgstr ""
 "en archivo se obtiene del plugin y se materializa en el directorio de "
 "caché del paquete cuando se construye el objeto."
 
-#: ../../source/config_package.rst:756
+#: ../../source/config_package.rst:760
 msgid ""
 "For a hierarchy, a child package's requests are prefixed with its "
 "``subfolder``: a child in ``motors`` asks for ``motors/objects/part``, "
@@ -1393,11 +1404,11 @@ msgstr ""
 " ``subfolder``: un hijo en ``motors`` solicita ``motors/objects/part``, "
 "``motors/deps``, etc., todos servidos por el mismo script."
 
-#: ../../source/config_package.rst:761
+#: ../../source/config_package.rst:765
 msgid "Say which kinds a package has"
 msgstr "Decir qué tipos tiene un paquete"
 
-#: ../../source/config_package.rst:763
+#: ../../source/config_package.rst:767
 msgid ""
 "Every key is a separate run of the script, and a package has ten kinds of"
 " object. Something as ordinary as listing the packages that hold anything"
@@ -1411,7 +1422,7 @@ msgstr ""
 "para una jerarquía de cien paquetes eso son cuatrocientas ejecuciones -- "
 "la mayoría para que le digan \"ninguno\"."
 
-#: ../../source/config_package.rst:768
+#: ../../source/config_package.rst:772
 msgid ""
 "A package's ``meta`` may therefore carry ``objectKinds``, the kinds that "
 "package holds at all:"
@@ -1419,7 +1430,7 @@ msgstr ""
 "Por eso el ``meta`` de un paquete puede llevar ``objectKinds``, los tipos"
 " que ese paquete contiene realmente:"
 
-#: ../../source/config_package.rst:775
+#: ../../source/config_package.rst:779
 msgid ""
 "PartCAD then answers \"none\" for every other kind without asking. This "
 "narrows what is asked for and never what may be served: a plugin that "
@@ -1440,11 +1451,11 @@ msgstr ""
 "un recorrido, que lee ``meta`` de cada paquete a medida que avanza -- se "
 "le consulta exactamente igual que antes."
 
-#: ../../source/config_package.rst:784
+#: ../../source/config_package.rst:788
 msgid "Search a catalog nobody can list"
 msgstr "Buscar en un catálogo que nadie puede listar"
 
-#: ../../source/config_package.rst:786
+#: ../../source/config_package.rst:790
 msgid ""
 "``pc search parts -k bolt`` matches the keyword against what each package"
 " declares. A repository whose catalog is a model site's, or anything else"
@@ -1457,13 +1468,13 @@ msgstr ""
 " que comparar -- así que puede buscar él mismo en su catálogo. El "
 "``meta`` de un paquete dice qué tipos busca:"
 
-#: ../../source/config_package.rst:795
+#: ../../source/config_package.rst:799
 msgid "and the search is then asked of the repository, as a query string:"
 msgstr ""
 "y entonces la búsqueda se le plantea al repositorio, como una cadena de "
 "consulta:"
 
-#: ../../source/config_package.rst:801
+#: ../../source/config_package.rst:805
 #, python-brace-format
 msgid ""
 "The answer has the shape of an enumeration, ``{name: config, ...}``, in "
@@ -1490,7 +1501,7 @@ msgstr ""
 "escriben como los escribe PartCAD: ordenados por nombre, separados por "
 "comas."
 
-#: ../../source/config_package.rst:811
+#: ../../source/config_package.rst:815
 msgid ""
 "A search is never cached on disk -- a catalog moves on, and the queries "
 "are whatever anyone typed -- but each declaration it returned is kept for"
@@ -1505,11 +1516,11 @@ msgstr ""
 "repositorio. Una búsqueda por ``--interface`` se compara con lo que "
 "declara el paquete, como antes."
 
-#: ../../source/config_package.rst:817
+#: ../../source/config_package.rst:821
 msgid "Resolve an instance"
 msgstr "Resolver una instancia"
 
-#: ../../source/config_package.rst:819
+#: ../../source/config_package.rst:823
 msgid ""
 "A parametrized name -- ``bolt;length=20`` -- is ordinarily the base "
 "declaration with the parameters' defaults set to the values the name "
@@ -1526,7 +1537,7 @@ msgstr ""
 "distinto. Por tanto, el ``meta`` de un paquete puede listar los tipos "
 "cuyas instancias resuelve el propio repositorio:"
 
-#: ../../source/config_package.rst:830
+#: ../../source/config_package.rst:834
 msgid ""
 "PartCAD then asks for the instance by its whole name before deriving "
 "anything from the base:"
@@ -1534,7 +1545,7 @@ msgstr ""
 "PartCAD pide entonces la instancia por su nombre completo antes de "
 "derivar nada de la base:"
 
-#: ../../source/config_package.rst:837
+#: ../../source/config_package.rst:841
 msgid ""
 "and a declaration that comes back is the instance, created as it is: its "
 "parameters, if it declares any, should already carry the values the name "
@@ -1557,11 +1568,11 @@ msgstr ""
 "una instancia, de modo que ``pc info`` y la grafía canónica de un nombre "
 "los conozcan."
 
-#: ../../source/config_package.rst:848
+#: ../../source/config_package.rst:852
 msgid "Keep nothing beyond the process"
 msgstr "No conservar nada más allá del proceso"
 
-#: ../../source/config_package.rst:850
+#: ../../source/config_package.rst:854
 msgid ""
 "A repository that serves somebody else's data, fetched with the user's "
 "own credentials under terms that limit keeping it -- Google's, for the "
@@ -1572,7 +1583,7 @@ msgstr ""
 " -- los de Google, en el paquete de Google Earth -- lo dice en su "
 "``meta``:"
 
-#: ../../source/config_package.rst:858
+#: ../../source/config_package.rst:862
 msgid ""
 "PartCAD then keeps every other answer of that package in the memory of "
 "the process that fetched it, and writes none of them to disk; a file the "
@@ -1589,7 +1600,7 @@ msgstr ""
 "deberían decir también ``cache: false``, para que tampoco se conserve lo "
 "que se construye con ellos."
 
-#: ../../source/config_package.rst:865
+#: ../../source/config_package.rst:869
 msgid ""
 "Responses are cached per key (in memory and, unless the package says "
 "``\"persist\": false``, on disk), so a repository that is slow or remote "

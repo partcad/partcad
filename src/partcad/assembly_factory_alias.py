@@ -10,6 +10,7 @@
 import copy
 import typing
 
+from partcad_utils import cae_kinds
 from partcad_utils.utils import format_parameterized_name
 
 from . import assembly_explode
@@ -211,13 +212,16 @@ class AssemblyFactoryAlias(pf.AssemblyFactory):
         """The declaration this reference resolves to, as this reference reports it.
 
         The source's, but for the purchasing record this reference may state of
-        its own - an assembly is bought or put together the same way a part is.
+        its own - an assembly is bought or put together the same way a part is -
+        and what each analysis asks of it, which is about where it is used.
         See 'PartFactoryAlias.get_final_config' for why it is resolved here.
         """
         source = self.get_source_object(self.source)
         if not source:
             raise Exception(f"The alias source {self.source} is not found")
-        return resolve_store_properties(source.get_final_config(), self.config)
+        resolved = resolve_store_properties(source.get_final_config(), self.config)
+        asked = {name: self.config[name] for name in cae_kinds.NAMES if (self.config or {}).get(name)}
+        return {**resolved, **asked} if asked else resolved
 
     def get_cacheable(self) -> bool:
         # Cacheable once it knows which entry it shares: a reference keys on

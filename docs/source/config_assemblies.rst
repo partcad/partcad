@@ -143,8 +143,9 @@ STEP assembly is declared with its URL and read from there.
 minutes for the daemon to say *something* while it works, and one large assembly
 built or rendered in a sandbox can say nothing for longer than that; one that
 declares ``timeout: 1800`` is waited on for half an hour instead, for as long as
-it is being worked on. It never shortens the wait, and it does not change the
-assembly's cache key. Declaring it also marks the assembly as slow:
+it is being worked on. Be generous: when it runs out, ``pc`` gives up, and what
+the daemon was working on for it :ref:`is stopped and lost <timeout-lost>`.
+It never shortens the wait, and it does not change the assembly's cache key. Declaring it also marks the assembly as slow:
 ``--fast-only`` leaves it out of a render, a test or a listing, which is what a
 sweep over a large tree in CI wants (see :ref:`fast-only`). A scene takes the
 same key.

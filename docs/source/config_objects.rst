@@ -371,7 +371,10 @@ manufacturing, say -- but those are not part of this section.
       requirements:
         features:
           mounting: Four M3 clearance holes on a 40 mm square, reachable from the top
-          shelf-load: Holds a 2 kg shelf at its free end without visible bending
+          shelf-load:         # about behaviour: when it has to hold, and what is measured then
+            desc: Holds a 2 kg shelf at its free end without visible bending
+            conditions: {kind: fea, fix: wall, load: {shelf: ">=20 N"}}
+            expect: peak_displacement <= 1
         parameters:
           width:
             desc: Bought in widths from 30 to 90 mm
@@ -405,11 +408,26 @@ manufacturing, say -- but those are not part of this section.
 ``features``
   What the object has to have or do: a name for each, and a sentence saying
   what. Most of what anybody asks of a product is said this way, and PartCAD
-  does not judge it. A ``qual: sim:`` entry may name the feature it demonstrates
-  (``feature:``, see :doc:`/digital_thread/lifecycle/simulation`); every feature, demonstrated or not, is
+  does not judge a sentence. A scenario of any analysis may name the feature it
+  demonstrates (``feature:``, see :doc:`/digital_thread/lifecycle/simulation`), and so may a
+  plugin's check under ``qual:``; a feature that is a sentence, demonstrated or not, is
   for whoever reads the evidence to judge -- the renders, the simulations, the
   bill of materials and the assembly instructions. That is what the
   ``/pc:qual-test`` agent skill does.
+
+  A feature may be a mapping instead, and is then checked:
+
+  * ``desc``: the sentence.
+  * ``conditions``: when it has to hold, in the words of the kind of scenario
+    that can show it. ``kind`` names the kind (``fea``, ``dynamic``, ``thermal``,
+    ``cfd``, ``multibody``), and every other key is one a scenario of that kind
+    has, with a required value (below) where the scenario has the value itself.
+  * ``expect``: what has to be measured then, written as a ``validation:`` is.
+
+  One of the scenarios that name it has to *ensure* it: be of that kind, be asked
+  under all of those conditions, run, pass its own ``validation:`` and meet the
+  ``expect``. :ref:`requirements-ensured` says it in full, with the conditions of
+  each kind.
 
 ``parameters``
   The parameters the object has to take: each one declared in its own
@@ -562,7 +580,7 @@ manufacturing, say -- but those are not part of this section.
   its geometry; one that does not build fails either requirement as "not
   known", as for the ones above.
 
-``pc qual test`` checks every one of these but ``features`` against the model --
+``pc qual test`` checks every one of these, but a feature that is only a sentence, against the model --
 its ``requirements`` check, ``pc req test`` to run it alone -- and says, for each
 one that is not met, what it found instead. ``pc req add`` and ``pc req remove``
 change the section one requirement at a time (see :ref:`pc-req`).
@@ -726,7 +744,7 @@ feature ``price``: a price is said under its currency.
 
 **A package may state requirements of its own**, at the top of its
 ``partcad.yaml``, and they are a subset of an object's: the ``features`` it has
-to provide, in words, and the yes-or-no ``has_color``, ``has_material``,
+to provide, in words alone, and the yes-or-no ``has_color``, ``has_material``,
 ``has_finish`` and ``has_weight`` (``has_mass``), which of a package are said of
 **every part it declares** -- as of an assembly they are said of every part in it.
 Parameters, ports, interfaces, physical properties and ``match`` are properties

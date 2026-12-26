@@ -1,0 +1,19 @@
+# The boat as it is built, its keel's line on Z = 0 and its bow towards +X.
+links:
+  - part: hull
+    name: hull
+    params: {side: {{ param_side }}}
+    location: [[0, 0, 0], [0, 0, 1], 0]
+  - part: mast
+    name: mast
+    location: [[50, 0, 435], [0, 0, 1], 0]
+  - part: battery
+    name: battery
+    location: [[-150, 0, 90], [0, 0, 1], 0]
+  - part: ballast
+    name: ballast
+    location: [[-20, 0, {{ param_ballast }}], [0, 0, 1], 0]
+  - part: fin
+    name: fin
+    location: [[-20, 0, {{ param_ballast / 2 }}], [0, 0, 1], 0]
+    params: {drop: {{ -param_ballast }}}

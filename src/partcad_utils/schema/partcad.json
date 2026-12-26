@@ -367,8 +367,13 @@
       "pattern": "^[a-zA-Z0-9_/./-]+$",
       "description": "A scenario's name: what 'pc cae <analysis> -f' selects, what a report prints beside the findings, and what names the model file a run writes ('<part>.<analysis>.<name>.<extension>'). It cannot be a key a scenario takes, which is what tells a section of named scenarios from the one unnamed set of conditions a section used to be",
       "not": {
-        "enum": ["desc", "feature", "implementation", "params", "remesh", "validation", "fix", "load", "gravity", "outlet", "temperature", "heat", "convection"]
+        "enum": ["desc", "feature", "implementation", "params", "render", "remesh", "validation", "fix", "load", "gravity", "domain", "outlet", "temperature", "heat", "convection"]
       }
+    },
+    "cae-scenario-timeout": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "description": "How long this scenario's run may take, in seconds, where it is known to be slow. 'pc qual test --fast-only' passes it over, as it does an assembly that says so of itself"
     },
     "cae-scenario-feature": {
       "description": "The feature of this object's 'requirements:' that this scenario demonstrates, by name, or a list of them",
@@ -404,10 +409,25 @@
         { "type": "null" }
       ]
     },
+    "validation-criteria": {
+      "oneOf": [
+        { "type": "string", "minLength": 1 },
+        { "type": "array", "items": { "type": "string", "minLength": 1 }, "minItems": 1 },
+        {
+          "type": "object",
+          "propertyNames": { "minLength": 1 },
+          "additionalProperties": { "type": "string", "minLength": 1 },
+          "minProperties": 1
+        }
+      ]
+    },
+    "simulation-validation": {
+      "description": "What has to be true when the simulation went as it should: a Python expression over 'before', 'after' and 'result' - or a list of them, or a map of names to them, each a criterion that has to hold - and over what PartCAD knows of the object: 'mass' (kg), 'weight' (N), 'center_of_mass' (mm, in the world), 'inertia', 'volume' (mm^3) and 'bounds' (mm). A '%...%' in one is worked out over the object's parameters first, so the remainder of a division is 'divmod(a, b)[1]'. One expression is judged conjunct by conjunct where it is an 'and'",
+      "allOf": [{ "$ref": "#/definitions/validation-criteria" }]
+    },
     "cae-scenario-validation": {
-      "type": "string",
-      "minLength": 1,
-      "description": "What the answer has to be: a Python expression over what the implementation measured, true when the object is what it has to be - for 'fea', 'peak_von_mises' in MPa, 'peak_displacement' in mm and 'reaction' in N (e.g. 'peak_von_mises <= 120 and peak_displacement <= 0.5'), plus any the implementation measures under names of its own, and all of them as 'measurements'. A scenario that states one is judged by it, and the implementation's findings are reported beside it without deciding; one that states none is judged by its findings ('pc cae info' lists the names)"
+      "description": "What the answer has to be: a Python expression - or a list of them, or a map of names to them, each a criterion that has to hold - over what the implementation measured, true when the object is what it has to be - for 'fea', 'peak_von_mises' in MPa, 'peak_displacement' in mm and 'reaction' in N (e.g. 'peak_von_mises <= 120 and peak_displacement <= 0.5'), plus any the implementation measures under names of its own, and all of them as 'measurements'; and over what PartCAD knows of the object: 'mass' (kg), 'weight' (N), 'center_of_mass' (mm), 'inertia', 'volume' (mm^3) and 'bounds' (mm). A '%...%' in one is worked out over the object's parameters first ('peak_displacement <= %thickness / 10%'), so the remainder of a division is 'divmod(a, b)[1]'. One expression is judged conjunct by conjunct where it is an 'and'. A scenario that states one is judged by it, and the implementation's findings are reported beside it without deciding; one that states none is judged by its findings ('pc cae info' lists the names)",
+      "allOf": [{ "$ref": "#/definitions/validation-criteria" }]
     },
     "cae-set": {
       "description": "Interface types this object implements, each meaning every instance of it: a name, a list of names, or a map from a name to the instances meant (nothing under a name is all of them)",
@@ -436,11 +456,13 @@
         "^[a-zA-Z0-9_/./:;=,-]+$": {
           "oneOf": [
             { "type": ["number", "string"] },
+            { "$ref": "#/definitions/cae-from" },
             {
               "type": "object",
               "patternProperties": {
-                "^[a-zA-Z0-9_/./-]*$": { "type": ["number", "string"] }
+                "^[a-zA-Z0-9_/./-]*$": { "oneOf": [{ "type": ["number", "string"] }, { "$ref": "#/definitions/cae-from" }] }
               },
+              "not": { "$ref": "#/definitions/cae-from-named" },
               "additionalProperties": false,
               "minProperties": 1
             }
@@ -448,6 +470,37 @@
         }
       },
       "additionalProperties": false
+    },
+    "cae-from-named": {
+      "description": "What tells a value of another scenario's from an instance or a port that is called 'from': a name, where an amount begins with a digit or a sign",
+      "type": "object",
+      "properties": { "from": { "type": "string", "pattern": "^\\s*[a-zA-Z]" } },
+      "required": ["from"]
+    },
+    "cae-from": {
+      "description": "A value that another scenario measured, asked as this one is run: 'from:' names it, '<analysis>/<scenario>', and 'take:' says what of its answer is wanted, in the condition's own unit",
+      "type": "object",
+      "properties": {
+        "from": { "type": "string", "pattern": "^(fea|dynamic|thermal|cfd|warpage|multibody)/.+$", "description": "The scenario, as '<analysis>/<scenario>': 'cfd/storm'" },
+        "of": { "type": "string", "minLength": 1, "description": "The part, the assembly or the scene the scenario is of; this object if left out" },
+        "at": { "type": "string", "minLength": 1, "description": "Which point of a sweep, by its name: 'yaw=90'" },
+        "take": { "type": "string", "minLength": 1, "description": "What of the answer is wanted: a Python expression over the names a 'validation:' of that scenario reads, that comes to a number, or, for a 'load:', to three" },
+        "in": { "type": "string", "minLength": 1, "description": "The member of the assembly in whose own frame a vector is wanted, rather than the frame of the scene" }
+      },
+      "required": ["from", "take"],
+      "additionalProperties": false
+    },
+    "no-multibody": {
+      "description": "What an object does in a world ('multibody:') is asked of a part, an assembly or a scene",
+      "not": {}
+    },
+    "part-analysis-only": {
+      "description": "This analysis is a part's: an assembly is analysed part by part, since a load on the whole of one says nothing about which of its members bears it. State it on the part it is about ('cfd:' is asked of an assembly too)",
+      "not": {}
+    },
+    "no-analysis": {
+      "description": "An analysis is asked of a part, and a flow ('cfd:') of a part or an assembly. State it on the object it is about",
+      "not": {}
     },
     "cae-fea": {
       "description": "The scenarios a static stress analysis ('pc cae fea') is run in, each under a name of its own: 'fea: {<name>: {fix: ...}}'. The one unnamed set of conditions a section used to be is still read, as the scenario 'default', and is deprecated",
@@ -468,6 +521,7 @@
         "desc": { "type": "string", "maxLength": 1000 },
         "feature": { "$ref": "#/definitions/cae-scenario-feature" },
         "params": { "$ref": "#/definitions/cae-scenario-params" },
+        "timeout": { "$ref": "#/definitions/cae-scenario-timeout" },
         "remesh": { "$ref": "#/definitions/cae-scenario-remesh" },
         "validation": { "$ref": "#/definitions/cae-scenario-validation" },
         "implementation": { "$ref": "#/definitions/cae-implementation" },
@@ -497,17 +551,77 @@
         { "$ref": "#/definitions/cae-cfd-scenario" }
       ]
     },
+    "cae-speed": {
+      "oneOf": [{ "type": "number", "minimum": 0 }, { "type": "string", "minLength": 1 }]
+    },
+    "cae-direction": { "type": "array", "items": { "$ref": "#/definitions/number-or-expression" }, "minItems": 3, "maxItems": 3 },
+    "cae-angles": {
+      "oneOf": [
+        { "$ref": "#/definitions/number-or-expression" },
+        { "type": "array", "items": { "$ref": "#/definitions/number-or-expression" }, "minItems": 1, "uniqueItems": true }
+      ]
+    },
     "cae-cfd-scenario": {
       "type": "object",
-      "description": "One scenario: the boundary conditions a flow analysis ('pc cae cfd') is run under. The object is the fluid volume. 'load:' names where the flow is driven in, as a force over the port's surface; 'outlet:' where it leaves, held at the reference pressure; 'fix:' names walls the fluid is held still against (an implementation treats every surface no condition names as a wall)",
+      "description": "One scenario: the boundary conditions a flow analysis ('pc cae cfd') is run under. The object is the fluid volume unless 'domain:' says otherwise. 'load:' names where the flow is driven in, as a force over the port's surface; 'outlet:' where it leaves, held at the reference pressure; 'fix:' names walls the fluid is held still against (an implementation treats every surface no condition names as a wall)",
       "properties": {
         "desc": { "type": "string", "maxLength": 1000 },
         "feature": { "$ref": "#/definitions/cae-scenario-feature" },
         "params": { "$ref": "#/definitions/cae-scenario-params" },
+        "timeout": { "$ref": "#/definitions/cae-scenario-timeout" },
         "remesh": { "$ref": "#/definitions/cae-scenario-remesh" },
         "validation": { "$ref": "#/definitions/cae-scenario-validation" },
         "implementation": { "$ref": "#/definitions/cae-implementation" },
         "render": { "$ref": "#/definitions/record-output-section" },
+        "domain": {
+          "type": "string",
+          "enum": ["self", "inside", "around"],
+          "description": "Where the fluid is: 'self' - the object itself, a bore or a duct, which is what a part's scenario means that does not say; 'inside' - the cavity the solids enclose, closed at the ports the fluid passes; 'around' - the world around the object. An assembly says 'inside' or 'around'. Only an implementation whose 'reads:' lists 'domain.inside' or 'domain.around' answers one that states it"
+        },
+        "scene": { "type": "string", "minLength": 1, "description": "The world the object is in, by the name of a scene: its medium, its gravity, its surface and its ground. With 'domain: around' alone" },
+        "medium": { "$ref": "#/definitions/scene-medium", "description": "The fluid around the object, over the scene's own: a reference to a material, or a mapping of that, its 'velocity' and its 'profile', as a scene states it. With 'domain: around' alone, which has to have one, here or in its scene" },
+        "offset": { "$ref": "#/definitions/OCCTLocation", "description": "Where the object is in its scene, with 'domain: around'" },
+        "stream": {
+          "type": "object",
+          "description": "The flow around the object, with 'domain: around': how fast it goes and which way. The object stands still and the fluid moves; a vehicle at speed is the same flow. 'speed', 'yaw' and 'pitch' may each be a list, a sweep: the scenario is then asked at every combination of them, a run each and no more than 64, and what it measures are lists, in that order",
+          "properties": {
+            "speed": {
+              "description": "In m/s, or with a unit: 'm/s', 'km/h', 'mph', 'kn', 'ft/s'",
+              "oneOf": [
+                { "$ref": "#/definitions/cae-speed" },
+                { "type": "array", "items": { "$ref": "#/definitions/cae-speed" }, "minItems": 1, "uniqueItems": true }
+              ]
+            },
+            "direction": { "$ref": "#/definitions/cae-direction", "description": "Which way it goes, in the scene's frame: [1, 0, 0] by default" },
+            "yaw": { "$ref": "#/definitions/cae-angles", "description": "How far it is turned about the world's up, in degrees" },
+            "pitch": { "$ref": "#/definitions/cae-angles", "description": "How far it is tilted, in degrees: a positive one goes up as well, an angle of attack for an object whose nose points into the stream" }
+          },
+          "required": ["speed"],
+          "additionalProperties": false
+        },
+        "ground": { "enum": ["none", "fixed", "moving"], "description": "The floor under the object, with 'domain: around', which is where its scene says: 'fixed', a floor the fluid slips past, which is what a scene with a ground means that does not say; 'moving', one that goes with the fluid, a road under a car; or 'none', as if it were not there" },
+        "reference": {
+          "type": "object",
+          "description": "What the coefficients of a flow around the object are made with, with 'domain: around'",
+          "properties": {
+            "area": {
+              "description": "'frontal', the area of the object's shadow along the stream, which is the default; or an area, of a wing's planform say: in m^2, or with a unit",
+              "oneOf": [{ "type": "number", "exclusiveMinimum": 0 }, { "type": "string", "minLength": 1 }]
+            },
+            "length": {
+              "description": "A length: in mm, or with a unit. The object's own along the stream by default",
+              "oneOf": [{ "type": "number", "exclusiveMinimum": 0 }, { "type": "string", "minLength": 1 }]
+            },
+            "point": {
+              "description": "What the moments are about: a place of the object, in mm in its own frame, or the name of one of its ports. Its centre of mass by default",
+              "oneOf": [{ "$ref": "#/definitions/cae-direction" }, { "type": "string", "minLength": 1 }]
+            }
+          },
+          "additionalProperties": false
+        },
+        "disk": { "$ref": "#/definitions/cae-values", "description": "The rotors in a flow around the object, with 'domain: around': by the interface each is on, the thrust it pushes the fluid with along the port's axis, across the port's sketch" },
+        "flow": { "$ref": "#/definitions/cae-values", "description": "How much of the fluid comes in at an inlet, by the interface it is on, where 'load:' says what pushes it in: m^3/s, or a number and a unit such as '1.5 L/min'. Needs an implementation that says it reads 'flow'" },
+        "speed": { "$ref": "#/definitions/cae-values", "description": "How fast it comes in, over the whole of an inlet's sketch: m/s, or a number and a unit. Needs an implementation that says it reads 'flow'" },
         "fix": { "$ref": "#/definitions/cae-set" },
         "load": { "$ref": "#/definitions/cae-load-values" },
         "outlet": { "$ref": "#/definitions/cae-set" }
@@ -521,6 +635,7 @@
       "properties": {
         "feature": { "$ref": "#/definitions/cae-scenario-feature" },
         "params": { "$ref": "#/definitions/cae-scenario-params" },
+        "timeout": { "$ref": "#/definitions/cae-scenario-timeout" },
         "implementation": { "$ref": "#/definitions/cae-implementation" }
       },
       "additionalProperties": false
@@ -544,6 +659,7 @@
         "desc": { "type": "string", "maxLength": 1000 },
         "feature": { "$ref": "#/definitions/cae-scenario-feature" },
         "params": { "$ref": "#/definitions/cae-scenario-params" },
+        "timeout": { "$ref": "#/definitions/cae-scenario-timeout" },
         "remesh": { "$ref": "#/definitions/cae-scenario-remesh" },
         "validation": { "$ref": "#/definitions/cae-scenario-validation" },
         "implementation": { "$ref": "#/definitions/cae-implementation" },
@@ -572,6 +688,7 @@
         "desc": { "type": "string", "maxLength": 1000 },
         "feature": { "$ref": "#/definitions/cae-scenario-feature" },
         "params": { "$ref": "#/definitions/cae-scenario-params" },
+        "timeout": { "$ref": "#/definitions/cae-scenario-timeout" },
         "remesh": { "$ref": "#/definitions/cae-scenario-remesh" },
         "validation": { "$ref": "#/definitions/cae-scenario-validation" },
         "implementation": { "$ref": "#/definitions/cae-implementation" },
@@ -589,11 +706,13 @@
         "^[a-zA-Z0-9_/./:;=,-]+$": {
           "oneOf": [
             { "$ref": "#/definitions/cae-load-value" },
+            { "$ref": "#/definitions/cae-from" },
             {
               "type": "object",
               "patternProperties": {
-                "^[a-zA-Z0-9_/./-]*$": { "$ref": "#/definitions/cae-load-value" }
+                "^[a-zA-Z0-9_/./-]*$": { "oneOf": [{ "$ref": "#/definitions/cae-load-value" }, { "$ref": "#/definitions/cae-from" }] }
               },
+              "not": { "$ref": "#/definitions/cae-from-named" },
               "additionalProperties": false,
               "minProperties": 1
             }
@@ -916,6 +1035,12 @@
         "export": { "$ref": "#/definitions/record-output-section" },
         "format": { "type": "string", "minLength": 1, "description": "The file type the scene is exported to before the plugin is started" },
         "formatOptions": { "type": "object", "description": "Export parameters for that conversion, e.g. 'static: false' to let the bodies move" },
+        "reads": {
+          "type": "array",
+          "description": "What the engine reads of its scene's world beyond its gravity and what it is filled with: 'wind' - a 'medium:' that moves ('velocity'); 'profile' - one that is slower near the ground; 'surface' - the scene's 'surface:'; 'ground' - its 'ground:'. A scene that states one the engine does not list is refused, rather than run as if it had not been said",
+          "items": { "enum": ["wind", "profile", "surface", "ground", "aero"] },
+          "uniqueItems": true
+        },
         "feed": { "enum": ["poses", "mesh"], "description": "The feed the plugin writes, from which PartCAD draws the run itself, from any viewpoint, at any size, afterwards ('pc qual sim render'): 'poses' - where each body is, frame by frame - or 'mesh' - the points of what deforms, with a value or a colour each where it has one, and the triangles between them. A plugin that says so is asked for no picture and no video" },
         "pythonVersion": { "type": "string", "minLength": 1 },
         "pythonRequirements": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true },
@@ -1029,7 +1154,7 @@
     },
     "simulate": {
       "type": ["object", "null"],
-      "description": "The simulations this object declares: what it is supposed to do, or not do, once it is placed in a world and the world is run. The old spelling of 'qual: sim:', each entry naming its plugin as 'simulation:' rather than 'path:'. Still read, with a warning, until the index's packages have moved to 'qual: sim:'; write that instead",
+      "description": "The simulations this object declares: what it is supposed to do, or not do, once it is placed in a world and the world is run. The oldest spelling of 'multibody:', each entry naming its engine as 'simulation:' rather than 'implementation:'. Still read, with a warning; write 'multibody:' instead",
       "patternProperties": {
         "^[a-zA-Z0-9_/./-]+$": { "$ref": "#/definitions/simulate-entry" }
       },
@@ -1048,13 +1173,9 @@
         "simulation": {
           "type": "string",
           "minLength": 1,
-          "description": "The simulation plugin that runs it, by full path, declared in that package's 'simulation:' section. Required: PartCAD implements no simulator, so a package imports one (e.g. github.com/partcad/partcad-sim-mujoco) and names it here"
+          "description": "The simulation plugin that runs it, by full path, declared in that package's 'simulation:' section. Left out, it is the user configuration's 'caeMultibodyImplementation'"
         },
-        "validation": {
-          "type": "string",
-          "minLength": 1,
-          "description": "A Python expression over 'before', 'after' and 'result' that is true when the simulation went as it should"
-        },
+        "validation": { "$ref": "#/definitions/simulation-validation" },
         "params": {
           "type": "object",
           "description": "Parameter values handed to the simulation plugin, overriding what its own declaration defaults to (e.g. 'duration')"
@@ -1067,7 +1188,6 @@
           ]
         }
       },
-      "required": ["simulation"],
       "additionalProperties": false
     },
     "qual": {
@@ -1178,6 +1298,53 @@
       },
       "additionalProperties": false
     },
+    "multibody": {
+      "type": ["object", "null"],
+      "description": "What this object does once it is placed in a world and the world is switched on ('pc cae multibody'): scenarios, each under a name of its own. The object is placed in a scene and handed to an engine, which reports the state of the world before and after, and the scenario's 'validation:' says what has to be true of them",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[a-zA-Z0-9_/./-]+$",
+        "not": { "enum": ["desc", "feature", "implementation", "params", "render", "validation", "scene", "offset"] }
+      },
+      "additionalProperties": { "$ref": "#/definitions/multibody-scenario" }
+    },
+    "multibody-scenario": {
+      "type": "object",
+      "properties": {
+        "desc": { "type": "string", "maxLength": 1000 },
+        "feature": { "$ref": "#/definitions/cae-scenario-feature" },
+        "implementation": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Who runs it, as '<package>:<name>': an engine, declared in that package's 'simulation:' section. Left out, it is the user configuration's 'caeMultibodyImplementation'; '-i' on the command line overrides both"
+        },
+        "params": {
+          "type": "object",
+          "description": "Parameter values handed to the engine, overriding what its own declaration defaults to (e.g. 'duration')"
+        },
+        "timeout": { "$ref": "#/definitions/cae-scenario-timeout" },
+        "render": { "$ref": "#/definitions/record-output-section" },
+        "scene": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The scene this object is placed in, by full path. Its 'subject' parameter is assigned this object's own full path. Defaults to '//builtin/scene:subject', an empty world holding the subject and nothing else"
+        },
+        "offset": { "$ref": "#/definitions/OCCTLocation" },
+        "aero": {
+          "description": "What the medium of the scene does to a body as it moves through it, as a flow around an object was worked out to: 'from:' names a 'cfd:' scenario with 'domain: around', whose sweep of 'yaw' and 'pitch' is the directions that are known. Only an engine whose 'reads:' lists 'aero' takes it",
+          "type": "object",
+          "properties": {
+            "from": { "type": "string", "pattern": "^cfd/.+$", "description": "The scenario, as 'cfd/<name>'" },
+            "of": { "type": "string", "minLength": 1, "description": "The object it is of; this one if left out" },
+            "body": { "type": "string", "minLength": 1, "description": "The body of the run it pushes; the only one that is free to move if left out" }
+          },
+          "required": ["from"],
+          "additionalProperties": false
+        },
+        "validation": { "$ref": "#/definitions/simulation-validation" }
+      },
+      "additionalProperties": false
+    },
     "qual-sim-entry": {
       "type": "object",
       "properties": {
@@ -1186,7 +1353,7 @@
         "path": {
           "type": "string",
           "minLength": 1,
-          "description": "The simulation plugin that runs it, by full path, declared in that package's 'simulation:' section. Required: PartCAD implements no simulator, so a package imports one (e.g. github.com/partcad/partcad-sim-mujoco) and names it here"
+          "description": "The simulation plugin that runs it, by full path, declared in that package's 'simulation:' section. Left out, it is the user configuration's 'caeMultibodyImplementation'"
         },
         "scene": {
           "type": "string",
@@ -1194,11 +1361,7 @@
           "description": "The scene this object is simulated in, by full path. Its 'subject' parameter is assigned this object's own full path. Defaults to '//builtin/scene:subject', an empty world holding the subject and nothing else"
         },
         "offset": { "$ref": "#/definitions/OCCTLocation" },
-        "validation": {
-          "type": "string",
-          "minLength": 1,
-          "description": "A Python expression over 'before', 'after' and 'result' that is true when the simulation went as it should"
-        },
+        "validation": { "$ref": "#/definitions/simulation-validation" },
         "params": {
           "type": "object",
           "description": "Parameter values handed to the simulation plugin, overriding what its own declaration defaults to (e.g. 'duration')"
@@ -1211,7 +1374,6 @@
           ]
         }
       },
-      "required": ["path"],
       "additionalProperties": false
     },
     "qual-section": {
@@ -1301,9 +1463,61 @@
       "additionalProperties": false
     },
     "scene-medium": {
-      "type": "string",
-      "minLength": 1,
-      "description": "The fluid that fills this scene, as a reference to a material ('//pub/std/manufacturing/material/fluid:water', or ':brine' for one this package catalogues). Its 'density' and 'viscosity' are what a simulation of the scene drags and buoys what moves through it with. Absent is vacuum, which is what every engine assumes"
+      "description": "The fluid that fills this scene, as a reference to a material ('//pub/std/manufacturing/material/fluid:water', or ':brine' for one this package catalogues), or a mapping of that 'material', the 'velocity' it goes at and the 'profile' of that over the ground. Its 'density' and 'viscosity' are what a simulation of the scene drags and buoys what moves through it with. Absent is vacuum, which is what every engine assumes",
+      "oneOf": [
+        { "type": "string", "minLength": 1 },
+        {
+          "type": "object",
+          "properties": {
+            "material": { "type": "string", "minLength": 1, "description": "The fluid, as a reference to a material" },
+            "velocity": {
+              "type": ["array", "null"],
+              "description": "How fast it goes, and which way: a vector [x, y, z] in m/s in the scene's own frame, a wind or a current. Absent, or nought, is at rest. An engine that does not say it reads 'wind' ('reads:') is refused a scene whose medium moves",
+              "items": { "type": "number" },
+              "minItems": 3,
+              "maxItems": 3
+            },
+            "profile": {
+              "type": ["object", "null"],
+              "description": "How a wind is slower near the ground, by one of two laws: over ground of a 'roughness' length, the logarithmic one, or an 'exponent', the power one. It goes at the speed stated at 'height'. There has to be a 'ground' for it to be over, and an engine or a solver that does not say it reads 'profile' ('reads:') is refused such a scene. Absent, it goes at one speed at every height",
+              "properties": {
+                "height": { "type": "number", "exclusiveMinimum": 0, "description": "Where it goes at the speed stated, in mm over the ground: 10000 for the wind of a weather report" },
+                "roughness": { "type": "number", "exclusiveMinimum": 0, "description": "The roughness length of the ground, in mm, as EN 1991-1-4 (table 4.1) has it: 3 for the sea, 10 for flat ground with nothing on it, 50 for grass and scattered obstacles, 300 for a village or a forest, 1000 for a town" },
+                "exponent": { "type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1, "description": "The exponent of the power law: 0.154 (1/6.5) over open ground and 0.25 over a built-up one, of an hour's mean wind (ASCE 7)" },
+                "minimum": { "type": "number", "minimum": 0, "description": "Under this height over the ground, in mm, it goes no slower than there; 0 for the law all the way down. By default what EN 1991-1-4 (table 4.1) has for the 'roughness': 1000 up to 10 mm of it, 2000 up to 50, 5000 up to 300 and 10000 over that. An 'exponent' needs one: ASCE 7 has 4572 (15 ft)" }
+              },
+              "required": ["height"],
+              "oneOf": [
+                { "required": ["roughness"], "not": { "required": ["exponent"] } },
+                { "required": ["exponent", "minimum"], "not": { "required": ["roughness"] } }
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": ["material"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "scene-surface": {
+      "type": "object",
+      "description": "A free surface: where the scene's 'medium' ends. The medium is below it, and 'above' it is another one. An engine or a solver that does not say it reads 'surface' ('reads:') is refused such a scene, rather than run with the medium everywhere",
+      "properties": {
+        "height": { "type": "number", "description": "Where it is, in mm along the world's up, which is the opposite of its gravity (+Z where the scene states none)" },
+        "above": { "type": ["string", "null"], "minLength": 1, "description": "The fluid above it, as a reference to a material: air, over water. Absent is a vacuum" }
+      },
+      "required": ["height"],
+      "additionalProperties": false
+    },
+    "scene-ground": {
+      "type": "object",
+      "description": "The floor of this scene, which is there in every direction, beside whatever stands in it. An engine that does not say it reads 'ground' ('reads:') is refused such a scene, rather than run with a floor of its own, or none",
+      "properties": {
+        "height": { "type": "number", "description": "Where it is, in mm along the world's up, which is the opposite of its gravity (+Z where the scene states none)" },
+        "material": { "type": ["string", "null"], "minLength": 1, "description": "What it is made of, as a reference to a material, whose 'mu' is what friction is taken against" }
+      },
+      "required": ["height"],
+      "additionalProperties": false
     },
     "requirements": {
       "description": "What this object is required to be, written before the design is: the features it has to have, in words, and the parameters it has to take, the ports, interfaces and physical properties (its dimensions among them) it has to have, how closely its volume and mass have to match another object's, and what buying one may cost, which 'pc qual test' checks against the model (the 'requirements' test). Any part of a port, an interface or a physical property may be null, and most of it should be: null is no requirement. A required value is a constant (a number, a string or a boolean) or a comparison ('>0', '>=1', '<10', '<=1', '!0'), and several are joined with commas: constants are alternatives ('1,2,4'), comparisons all have to hold ('>0,<=1'). A value may be a constraint on the object's parameters, with '%...%' expressions worked out over the values it is built with ('<=%width / 4%'). A paragraph, a list of paragraphs, or a mapping of headings to paragraphs is also accepted and read as features, which is the shape this section had before it had structure.",
@@ -1340,7 +1554,7 @@
         {
           "type": "object",
           "properties": {
-            "features": { "$ref": "#/definitions/requirement-features" },
+            "features": { "$ref": "#/definitions/package-requirement-features" },
             "has_color": { "type": "boolean", "description": "true: every face of every part the package declares is in a colour that is a CMF declaration claiming it can be had. false: none may be." },
             "has_material": { "type": "boolean", "description": "true: every solid of every part the package declares is in a material that is a CMF declaration claiming it can be had. false: none may be." },
             "has_finish": { "type": "boolean", "description": "true: every face of every part the package declares is in a finish that is a CMF declaration claiming it can be had. false: none may be." },
@@ -1411,11 +1625,154 @@
     },
     "requirement-features": {
       "type": ["object", "null"],
-      "description": "The features this object has to have: a name for each, and a sentence saying what it is. A 'qual: sim:' entry may name the one it demonstrates ('feature:'); the rest are judged by whoever reads the evidence -- see the '/pc:qual-test' skill",
+      "description": "The features this object has to have: a name for each, and a sentence saying what it is. A scenario of an analysis or of 'multibody:', and a test a plugin supplies, may name the one it demonstrates ('feature:'). One that is about behaviour may say when it has to hold ('conditions') and what has to be measured then ('expect'), and is then checked: one of the scenarios that name it has to ensure it. The rest are judged by whoever reads the evidence -- see the '/pc:qual-test' skill",
       "patternProperties": {
-        "^[a-zA-Z0-9_/.%-]+$": { "type": ["string", "null"] }
+        "^[a-zA-Z0-9_/.%-]+$": {
+          "oneOf": [
+            { "type": ["string", "null"] },
+            { "$ref": "#/definitions/requirement-feature" }
+          ]
+        }
       },
       "additionalProperties": false
+    },
+    "package-requirement-features": {
+      "type": ["object", "null"],
+      "description": "The features this package has to provide: a name for each, and a sentence saying what it is. A package is not analysed, so none of them states 'conditions' or what to 'expect': require those of the objects it declares",
+      "patternProperties": {
+        "^[a-zA-Z0-9_/.%-]+$": {
+          "oneOf": [
+            { "type": ["string", "null"] },
+            {
+              "type": "object",
+              "properties": { "desc": { "type": ["string", "null"], "description": "What the feature is, in a sentence", "maxLength": 1000 } },
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "requirement-feature": {
+      "type": "object",
+      "description": "A feature that says when it has to hold, or what has to be measured then. 'pc qual test' holds it to the scenarios that name it ('feature:'): one of them has to be of the kind the conditions name, be asked under every condition stated, run, pass its own 'validation:' and meet 'expect'",
+      "properties": {
+        "desc": { "type": ["string", "null"], "description": "What the feature is, in a sentence", "maxLength": 1000 },
+        "conditions": { "$ref": "#/definitions/requirement-conditions" },
+        "expect": {
+          "description": "What has to be measured under those conditions: a Python expression that has to be true, a list of them or a map of names to them, over what the scenario that ensures the feature measures and what PartCAD knows of the object ('mass', 'weight', 'bounds', ...). The scenario's own 'validation:' is what the design claims, and may be stricter",
+          "$ref": "#/definitions/validation-criteria"
+        }
+      },
+      "additionalProperties": false
+    },
+    "requirement-conditions": {
+      "type": "object",
+      "description": "The conditions this feature has to hold under, in the words of the scenarios that can show it: 'kind' names their kind, and every other key is a condition a scenario of that kind states, with a required value in place of the value itself -- a constant, a comparison ('>=200 N'), or either over the object's parameters ('>=%load% N')",
+      "properties": {
+        "kind": { "enum": ["fea", "dynamic", "thermal", "cfd", "multibody"], "description": "The kind of scenario that can show it; any kind when it is left out" },
+        "fix": { "$ref": "#/definitions/requirement-condition-set" },
+        "outlet": { "$ref": "#/definitions/requirement-condition-set" },
+        "load": { "$ref": "#/definitions/requirement-condition-values" },
+        "temperature": { "$ref": "#/definitions/requirement-condition-amounts" },
+        "heat": { "$ref": "#/definitions/requirement-condition-amounts" },
+        "convection": { "$ref": "#/definitions/requirement-condition-amounts" },
+        "gravity": { "$ref": "#/definitions/requirement-condition-vector", "description": "The gravity it is asked in, in m/s^2: three required values, any of them null, or one its size is held to" },
+        "domain": { "$ref": "#/definitions/requirement-value", "description": "Where the fluid of a flow is: self, inside or around" },
+        "stream": {
+          "type": "object",
+          "description": "The flow around the object: what each of its speed (in m/s, or with a unit), its yaw and its pitch (in degrees) has to be. Every point of a sweep is held to a value, and a list of values has to be among its points",
+          "properties": {
+            "speed": { "$ref": "#/definitions/requirement-condition-points" },
+            "yaw": { "$ref": "#/definitions/requirement-condition-points" },
+            "pitch": { "$ref": "#/definitions/requirement-condition-points" }
+          },
+          "additionalProperties": false
+        },
+        "ground": { "$ref": "#/definitions/requirement-value", "description": "The floor under it: none, fixed or moving" },
+        "disk": { "$ref": "#/definitions/requirement-condition-amounts" },
+        "flow": { "$ref": "#/definitions/requirement-condition-amounts" },
+        "speed": { "$ref": "#/definitions/requirement-condition-amounts" },
+        "scene": { "$ref": "#/definitions/requirement-value", "description": "The scene it is asked in, by name" },
+        "medium": {
+          "description": "The material the scene is filled with, by name, or a mapping of that 'material' and of the 'velocity' it has to go at, in m/s: three required values, any of them null, or one its speed is held to; and the 'profile' of that over the ground",
+          "oneOf": [
+            { "$ref": "#/definitions/requirement-value" },
+            {
+              "type": "object",
+              "properties": {
+                "material": { "$ref": "#/definitions/requirement-value" },
+                "velocity": { "$ref": "#/definitions/requirement-condition-vector" },
+                "profile": {
+                  "type": "object",
+                  "description": "How it has to be slower near the ground, as a scene states it",
+                  "properties": {
+                    "height": { "$ref": "#/definitions/requirement-value" },
+                    "roughness": { "$ref": "#/definitions/requirement-value" },
+                    "exponent": { "$ref": "#/definitions/requirement-value" },
+                    "minimum": { "$ref": "#/definitions/requirement-value" }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "additionalProperties": false
+            }
+          ]
+        },
+        "duration": { "$ref": "#/definitions/requirement-condition-points", "description": "How long it is simulated for, in seconds" }
+      },
+      "additionalProperties": false
+    },
+    "requirement-condition-set": {
+      "description": "The interfaces, or the instances of one, that a scenario has to name here",
+      "oneOf": [
+        { "type": "null" },
+        { "type": "string", "minLength": 1 },
+        { "type": "array", "items": { "type": "string", "minLength": 1 }, "minItems": 1, "uniqueItems": true },
+        {
+          "type": "object",
+          "additionalProperties": {
+            "oneOf": [
+              { "type": "null" },
+              { "type": "string", "minLength": 1 },
+              { "type": "array", "items": { "type": "string", "minLength": 1 }, "minItems": 1, "uniqueItems": true }
+            ]
+          }
+        }
+      ]
+    },
+    "requirement-condition-points": {
+      "description": "A required value, which every point of a sweep has to meet, or a list of them, each of which has to be among what the scenario is asked under. '5,10' is not a list: it is one value or the other, here as everywhere",
+      "oneOf": [
+        { "$ref": "#/definitions/requirement-value" },
+        { "type": "array", "items": { "$ref": "#/definitions/requirement-value" }, "minItems": 1 }
+      ]
+    },
+    "requirement-condition-vector": {
+      "oneOf": [
+        { "$ref": "#/definitions/requirement-value" },
+        { "type": "array", "items": { "$ref": "#/definitions/requirement-value" }, "minItems": 3, "maxItems": 3 }
+      ]
+    },
+    "requirement-condition-values": {
+      "description": "What has to land on each interface, or on an instance of it: a required value, with a unit where the scenario takes one, or three for a force with a direction. A bare number means what it means in a scenario: kilograms, of a 'load'",
+      "type": ["object", "null"],
+      "additionalProperties": {
+        "oneOf": [
+          { "$ref": "#/definitions/requirement-condition-vector" },
+          { "type": "object", "additionalProperties": { "$ref": "#/definitions/requirement-condition-vector" } }
+        ]
+      }
+    },
+    "requirement-condition-amounts": {
+      "description": "What has to land on each interface, or on an instance of it: a required value, with a unit where the scenario takes one, or a list of them, each of which has to be among what the scenario is asked under",
+      "type": ["object", "null"],
+      "additionalProperties": {
+        "oneOf": [
+          { "$ref": "#/definitions/requirement-condition-points" },
+          { "type": "object", "additionalProperties": { "$ref": "#/definitions/requirement-condition-points" } }
+        ]
+      }
     },
     "requirement-value": {
       "description": "A required value: null (no requirement), a constant, or comparisons. Numbers are compared to within 1e-6. Constants joined with commas are alternatives ('1,2,4'); comparisons ('>0', '>=1', '<10', '<=1', '!0', '=5') joined with commas all have to hold ('>0,<=1'); a value given both has to be one of the constants and meet every comparison",
@@ -1661,12 +2018,12 @@
             },
             "extension": { "type": "string", "minLength": 1 },
             "reads": {
-              "description": "What the implementation reads. For an analysis ('cae:'): what it reads of a part's analysis section beyond where each condition lands and how big it is - 'force': a load's direction, handed in each port's record beside its magnitude; 'gravity': the section's 'gravity:' - and PartCAD refuses to ask an implementation that does not say it reads what the section states, rather than have it answer as if it had not been said. For an 'export:' or a 'render:' type: which options of one run it reads, as groups of them or one by one - 'camera' (viewport_origin, viewport_up, turn), 'look' (style, background, visuals), 'canvas' (size, quality, reproducible, credit), 'overlays' (the ports, interfaces and callouts drawn on it), 'video' (fps, duration, speed, append, preset, from, to, codec), and for a record's render types 'data' (legend; of a result field, range and deformation) and 'moment' (at; of a result step) - and a run that asks it for one it does not read says so. The implementing package's word; unset reads whatever it is handed",
+              "description": "What the implementation reads. For an analysis ('cae:'): what it reads of a part's analysis section beyond where each condition lands and how big it is - 'force': a load's direction, handed in each port's record beside its magnitude; 'gravity': the section's 'gravity:'; 'domain.inside', 'domain.around': a flow whose fluid is not the object itself ('cfd: <scenario>: domain:'); 'sweep', 'ground.moving', 'disk', 'surroundings', 'aero': what a flow around an object may state, and what else its scene holds; 'flow': how much comes in at an inlet, or how fast; 'still': a fluid that stands still, asked what floats in it; 'mass': to be handed the object's mass and where it is centred; 'surface', 'wind', 'profile', 'ground': a scene's 'surface:', a 'medium:' that moves, one that is slower near the ground, and its 'ground:', which a simulation's engine ('simulation:') says as well - and PartCAD refuses to ask an implementation that does not say it reads what the section states, rather than have it answer as if it had not been said. For an 'export:' or a 'render:' type: which options of one run it reads, as groups of them or one by one - 'camera' (viewport_origin, viewport_up, turn), 'look' (style, background, visuals), 'canvas' (size, quality, reproducible, credit), 'overlays' (the ports, interfaces and callouts drawn on it), 'video' (fps, duration, speed, append, preset, from, to, codec), and for a record's render types 'data' (legend; of a result field, range and deformation) and 'moment' (at; of a result step) - and a run that asks it for one it does not read says so. The implementing package's word; unset reads whatever it is handed",
               "type": "array",
               "items": {
                 "type": "string",
                 "enum": [
-                  "force", "gravity",
+                  "force", "gravity", "domain.inside", "domain.around", "sweep", "ground.moving", "disk", "flow", "surface", "wind", "profile", "ground", "surroundings", "still", "mass", "aero",
                   "camera", "look", "canvas", "overlays", "video", "data", "moment",
                   "viewport_origin", "viewport_up", "turn",
                   "style", "background", "visuals",
@@ -1678,6 +2035,23 @@
                 ]
               },
               "uniqueItems": true
+            },
+            "measures": {
+              "description": "What an analysis implementation ('cae:') measures: the names a scenario's 'validation:' may read of it, as a list, or as a map from each to its 'unit:' and 'desc:' for the ones PartCAD does not name. A criterion that reads another name is then refused before the solve rather than after it. Unsaid, what it measures is known once it has run",
+              "oneOf": [
+                { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true },
+                {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": ["object", "null"],
+                    "properties": {
+                      "unit": { "type": "string" },
+                      "desc": { "type": "string" }
+                    },
+                    "additionalProperties": false
+                  }
+                }
+              ]
             },
             "prefix": { "type": "string", "minLength": 1 },
             "output_dir": { "type": "string", "minLength": 1 },
@@ -3043,6 +3417,7 @@
                 "cfd": { "$ref": "#/definitions/cae-cfd" },
                 "warpage": { "$ref": "#/definitions/cae-warpage" },
                 "simulate": { "$ref": "#/definitions/simulate" },
+                "multibody": { "$ref": "#/definitions/multibody" },
                 "qual": { "$ref": "#/definitions/qual" },
                 "requirements": { "$ref": "#/definitions/requirements" },
                 "vendor": { "type": "string", "minLength": 1 },
@@ -3373,6 +3748,13 @@
                 "render": { "$ref": "#/definitions/render" },
                 "export": { "$ref": "#/definitions/output-section" },
                 "simulate": { "$ref": "#/definitions/simulate" },
+                "cae": { "$ref": "#/definitions/cae-section" },
+                "cfd": { "$ref": "#/definitions/cae-cfd" },
+                "fea": { "$ref": "#/definitions/part-analysis-only" },
+                "dynamic": { "$ref": "#/definitions/part-analysis-only" },
+                "thermal": { "$ref": "#/definitions/part-analysis-only" },
+                "warpage": { "$ref": "#/definitions/part-analysis-only" },
+                "multibody": { "$ref": "#/definitions/multibody" },
                 "qual": { "$ref": "#/definitions/qual" },
                 "requirements": { "$ref": "#/definitions/requirements" },
                 "manufacturable": { "type": "boolean" },
@@ -3428,6 +3810,13 @@
                 "render": { "$ref": "#/definitions/render" },
                 "export": { "$ref": "#/definitions/output-section" },
                 "simulate": { "$ref": "#/definitions/simulate" },
+                "cae": { "$ref": "#/definitions/cae-section" },
+                "cfd": { "$ref": "#/definitions/cae-cfd" },
+                "fea": { "$ref": "#/definitions/part-analysis-only" },
+                "dynamic": { "$ref": "#/definitions/part-analysis-only" },
+                "thermal": { "$ref": "#/definitions/part-analysis-only" },
+                "warpage": { "$ref": "#/definitions/part-analysis-only" },
+                "multibody": { "$ref": "#/definitions/multibody" },
                 "qual": { "$ref": "#/definitions/qual" },
                 "requirements": { "$ref": "#/definitions/requirements" },
                 "manufacturable": { "type": "boolean" },
@@ -3522,6 +3911,12 @@
                 "render": { "$ref": "#/definitions/render" },
                 "export": { "$ref": "#/definitions/output-section" },
                 "simulate": { "$ref": "#/definitions/simulate" },
+                "cfd": { "$ref": "#/definitions/no-analysis" },
+                "fea": { "$ref": "#/definitions/no-analysis" },
+                "dynamic": { "$ref": "#/definitions/no-analysis" },
+                "thermal": { "$ref": "#/definitions/no-analysis" },
+                "warpage": { "$ref": "#/definitions/no-analysis" },
+                "multibody": { "$ref": "#/definitions/multibody" },
                 "qual": { "$ref": "#/definitions/qual" },
                 "manufacturable": {
                   "type": "boolean",
@@ -3530,6 +3925,8 @@
                 },
                 "gravity": { "$ref": "#/definitions/scene-gravity" },
                 "medium": { "$ref": "#/definitions/scene-medium" },
+                "surface": { "$ref": "#/definitions/scene-surface" },
+                "ground": { "$ref": "#/definitions/scene-ground" },
                 "background": { "$ref": "#/definitions/scene-background" },
                 "lighting": { "$ref": "#/definitions/scene-lighting" },
                 "interference": { "$ref": "#/definitions/check-interference" },
@@ -3571,11 +3968,19 @@
                 "render": { "$ref": "#/definitions/render" },
                 "export": { "$ref": "#/definitions/output-section" },
                 "simulate": { "$ref": "#/definitions/simulate" },
+                "cfd": { "$ref": "#/definitions/no-analysis" },
+                "fea": { "$ref": "#/definitions/no-analysis" },
+                "dynamic": { "$ref": "#/definitions/no-analysis" },
+                "thermal": { "$ref": "#/definitions/no-analysis" },
+                "warpage": { "$ref": "#/definitions/no-analysis" },
+                "multibody": { "$ref": "#/definitions/multibody" },
                 "qual": { "$ref": "#/definitions/qual" },
                 "requirements": { "$ref": "#/definitions/requirements" },
                 "manufacturable": { "type": "boolean", "default": false },
                 "gravity": { "$ref": "#/definitions/scene-gravity" },
                 "medium": { "$ref": "#/definitions/scene-medium" },
+                "surface": { "$ref": "#/definitions/scene-surface" },
+                "ground": { "$ref": "#/definitions/scene-ground" },
                 "background": { "$ref": "#/definitions/scene-background" },
                 "lighting": { "$ref": "#/definitions/scene-lighting" },
                 "interference": { "$ref": "#/definitions/check-interference" },
@@ -3608,6 +4013,12 @@
               "desc": { "type": "string", "maxLength": 1000 },
               "comments": { "$ref": "#/definitions/comments" },
               "url": { "$ref": "#/definitions/url", "description": "Where to read about this: its product page, its datasheet, its documentation." },
+              "cfd": { "$ref": "#/definitions/no-analysis" },
+              "fea": { "$ref": "#/definitions/no-analysis" },
+              "dynamic": { "$ref": "#/definitions/no-analysis" },
+              "thermal": { "$ref": "#/definitions/no-analysis" },
+              "warpage": { "$ref": "#/definitions/no-analysis" },
+              "multibody": { "$ref": "#/definitions/no-multibody" },
               "qual": { "$ref": "#/definitions/qual" },
               "images": {
                 "description": "The images this object was modeled from -- a drawing, a photo, a sketch. Paths relative to the package, shown beside the object in the generated README.",
@@ -3768,6 +4179,12 @@
                 "dependencies": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "Other files the sketch is read from, relative to this package: the sketch is built again when one of them changes" },
                 "unless": { "$ref": "#/definitions/unless" },
                 "private": { "$ref": "#/definitions/object-private" },
+                "cfd": { "$ref": "#/definitions/no-analysis" },
+                "fea": { "$ref": "#/definitions/no-analysis" },
+                "dynamic": { "$ref": "#/definitions/no-analysis" },
+                "thermal": { "$ref": "#/definitions/no-analysis" },
+                "warpage": { "$ref": "#/definitions/no-analysis" },
+                "multibody": { "$ref": "#/definitions/no-multibody" },
                 "qual": { "$ref": "#/definitions/qual" },
                 "images": {
                   "description": "The images this object was modeled from -- a drawing, a photo, a sketch. Paths relative to the package, shown beside the object in the generated README.",

@@ -3,7 +3,7 @@
 //
 // Licensed under Apache License, Version 2.0.
 //
-// A run watched on the Simulation tab, in the editor these tests run in: that
+// A run watched on Analysis -> Multibody, in the editor these tests run in: that
 // its video loads and says how long it is - not only that it was asked for
 // (review E1 of the N re-check).
 //
@@ -86,7 +86,7 @@ async function videoSaying(
         if (typeof state.screenshot === 'string') {
             fs.rmSync(state.screenshot, { force: true });
         }
-        const videos = state.subTabs?.simulation?.selections?.videos ?? [];
+        const videos = state.subTabs?.['analysis-multibody']?.selections?.videos ?? [];
         last = videos;
         const found = videos.find((video) => video.video.split(' ').includes(which) && done(video));
         if (found !== undefined) {
@@ -101,7 +101,7 @@ async function videoSaying(
     }
 }
 
-suite('The Simulation tab, in this editor: a watched run plays (review E1)', () => {
+suite('Analysis -> Multibody, in this editor: a watched run plays (review E1)', () => {
     const registrations: vscode.Disposable[] = [];
     let viewer: PartcadViewer | undefined;
 
@@ -124,12 +124,30 @@ suite('The Simulation tab, in this editor: a watched run plays (review E1)', () 
         const answer = (command: string, reply: (args: Record<string, unknown>) => unknown) =>
             registrations.push(standIn(command, reply));
         answer('partcad.simulateList', () => record['qual.simulations']);
+        // What enables the tab: the analyses PartCAD has, and what the object declares for each.
+        answer('partcad.caeList', () => ({
+            object: '//sim:block',
+            kind: 'part',
+            asked: ['fea', 'dynamic', 'thermal', 'cfd', 'multibody'],
+            analyses: {
+                fea: [],
+                dynamic: [],
+                thermal: [],
+                cfd: [],
+                multibody: [{ name: 'falls', implementation: null }],
+            },
+            errors: {},
+        }));
         answer('partcad.outputFormats', (args) =>
             args.subject === 'simulation' ? record['output.formats'] : { types: [] },
         );
         answer('partcad.simulateRun', () => record['qual.simulate']);
         answer('partcad.simulateDraw', async (args) => {
             const request = simulateDrawRequest(args);
+            if (request.format === 'glb') {
+                // Not drawn in 3D, which is what the tab shows of such a run: its video is then what is played.
+                throw new Error('No glTF of this run');
+            }
             asked.push(request);
             // The watch in the codec asked - the type's own, VP9, where none is.
             const draw = recorded(typeof request.codec === 'string' ? request.codec : 'vp9')['qual.sim.render'];
@@ -158,7 +176,7 @@ suite('The Simulation tab, in this editor: a watched run plays (review E1)', () 
             name: 'block',
             kind: 'part',
             package: '//sim',
-            tab: 'simulation',
+            tab: 'analysis-multibody',
             object: null,
         } as unknown as ViewerMessage);
 

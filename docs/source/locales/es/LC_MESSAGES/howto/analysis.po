@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PartCAD \n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-19 06:19+0000\n"
+"POT-Creation-Date: 2026-12-25 16:45+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: es\n"
@@ -17,7 +17,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.19.0\n"
+"Generated-By: Babel 2.18.0\n"
 
 #: ../../source/howto/analysis.rst:3
 msgid "Analysis"
@@ -31,7 +31,8 @@ msgid ""
 "heats (thermal FEA) and how something flows through or around it (CFD). "
 "These are the **Analysis** tabs of the Digital Thread -- **FEA**, whose "
 "list has a **Static**, a **Dynamic** and a **Thermal** group, and **CFD**"
-" -- and the skills are ``cae-``. See "
+" -- and the skills are ``cae-``. What becomes of it in a world, the "
+"**Multibody** tab beside them, is :ref:`howto-simulation`. See "
 ":doc:`/digital_thread/lifecycle/analysis`."
 msgstr ""
 "Lo que dice el análisis de ingeniería sobre una pieza: cómo se flexiona y"
@@ -40,7 +41,7 @@ msgstr ""
 "alrededor (CFD). Son las pestañas **Analysis** del Digital Thread, y las "
 "skills son ``cae-``. Véase :doc:`/digital_thread/lifecycle/analysis`."
 
-#: ../../source/howto/analysis.rst:10
+#: ../../source/howto/analysis.rst:11
 msgid ""
 "An analysis is declared on the part as a set of **scenarios** -- the "
 "loads, where they act and where the part is held, given at its ports -- "
@@ -54,25 +55,25 @@ msgstr ""
 "material dice cuán rígida y cuán resistente es la pieza, así que una "
 "pieza sin él no se puede analizar (véase :ref:`howto-cmf`)."
 
-#: ../../source/howto/analysis.rst:18
+#: ../../source/howto/analysis.rst:19
 msgid "Analyse it"
 msgstr "Analizarla"
 
-#: ../../source/howto/analysis.rst:20 ../../source/howto/analysis.rst:54
+#: ../../source/howto/analysis.rst:21 ../../source/howto/analysis.rst:55
 msgid "In the IDE"
 msgstr "En el IDE"
 
-#: ../../source/howto/analysis.rst:21
+#: ../../source/howto/analysis.rst:22
 #, fuzzy
 msgid ""
-"Display the part and open **Analysis** > **FEA** (or **CFD**): the "
-"scenarios the part declares are listed on the left, under **Static**, "
-"**Dynamic** and **Thermal** on the FEA tab, and selecting one runs it, as"
-" ``pc cae fea -f <scenario>`` (or ``dynamic``, ``thermal``) does, and "
-"shows the model coloured by the result with the findings under it. "
-"**Analysed by** chooses the solver, and **Analyse** runs the scenario "
-"again. A tab is enabled only for a part that declares scenarios of its "
-"analyses."
+"Display the part and open **Analysis** > **FEA** and, on it, **Static**, "
+"**Dynamic** or **Thermal** (or **CFD** and **Internal** or **External**):"
+" the scenarios the part declares are listed on the left, and selecting "
+"one runs it, as ``pc cae fea -f <scenario>`` (or ``dynamic``, "
+"``thermal``) does, and shows the model coloured by the result with the "
+"findings under it. **Analysed by** chooses the solver, and **Analyse** "
+"runs the scenario again. A tab is enabled only for a part that declares "
+"scenarios of its analyses."
 msgstr ""
 "Muestre la pieza y abra **Analysis** > **FEA** (o **Dynamic FEA**, **Heat"
 " Transfer**, **CFD**): los escenarios que declara la pieza se enumeran a "
@@ -82,21 +83,21 @@ msgstr ""
 " ejecutar el escenario. Una pestaña solo está activada para una pieza que"
 " declara escenarios de su análisis."
 
-#: ../../source/howto/analysis.rst:27 ../../source/howto/analysis.rst:58
+#: ../../source/howto/analysis.rst:28 ../../source/howto/analysis.rst:59
 msgid "On the command line"
 msgstr "En la línea de comandos"
 
-#: ../../source/howto/analysis.rst:38
+#: ../../source/howto/analysis.rst:39
 msgid "See :ref:`cae` for the scenarios' keys and what each analysis reports."
 msgstr ""
 "Véase :ref:`cae` para las claves de los escenarios y lo que informa cada "
 "análisis."
 
-#: ../../source/howto/analysis.rst:40 ../../source/howto/analysis.rst:65
+#: ../../source/howto/analysis.rst:41 ../../source/howto/analysis.rst:66
 msgid "With an agent"
 msgstr "Con un agente"
 
-#: ../../source/howto/analysis.rst:41
+#: ../../source/howto/analysis.rst:42
 msgid ""
 "``/pc:cae-add`` turns a load case in words (\"a 20 kg shelf on the top "
 "flange, screwed to the wall\") into a scenario on the right ports, with "
@@ -108,11 +109,11 @@ msgstr ""
 "escenario en los puertos correctos, con límites tomados de los requisitos"
 " o del material, lo ejecuta y lee el resultado frente a ellos."
 
-#: ../../source/howto/analysis.rst:49
+#: ../../source/howto/analysis.rst:50
 msgid "Analyse it under the loads a simulation measured"
 msgstr "Analizarla bajo las cargas que midió una simulación"
 
-#: ../../source/howto/analysis.rst:51
+#: ../../source/howto/analysis.rst:52
 msgid ""
 "A simulation of the whole assembly knows what each part carries -- the "
 "weight on a shelf, the pull of a joint -- and a stress analysis of one "
@@ -122,9 +123,10 @@ msgstr ""
 "peso sobre una estantería, el tirón de una articulación -- y un análisis "
 "de tensiones de una pieza necesita exactamente eso."
 
-#: ../../source/howto/analysis.rst:55
+#: ../../source/howto/analysis.rst:56
+#, fuzzy
 msgid ""
-"**Qualification** > **Simulation** runs the simulation and shows, under "
+"**Analysis** > **Multibody** runs the simulation and shows, under "
 "**After**, the loads it measured; the scenario made from them is then on "
 "the part's **Analysis** > **FEA** tab, like any other."
 msgstr ""
@@ -133,7 +135,7 @@ msgstr ""
 "está entonces en la pestaña **Analysis** > **FEA** de la pieza, como "
 "cualquier otro."
 
-#: ../../source/howto/analysis.rst:66
+#: ../../source/howto/analysis.rst:67
 msgid ""
 "``/pc:cae-fea-from-sim`` runs the simulation, reads every load on the "
 "part's body, turns each into a condition at one of its ports, writes the "

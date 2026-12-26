@@ -3,9 +3,12 @@
 #
 # Licensed under Apache License, Version 2.0.
 #
-"""The `sim` check `pc qual test` runs: an object does what its `qual: sim:` says.
+"""The `multibody` check `pc qual test` runs: an object does what its `multibody:` says.
 
-`qual: sim:` is where a part, an assembly or a scene states what it is supposed
+It was called `sim`, which goes on selecting it (`pc qual test -f sim`), and is
+the one check of the `sim` subtype of qualification, which is shown as Multibody.
+
+`multibody:` is where a part, an assembly or a scene states what it is supposed
 to do -- or not do -- once it is placed in a world and the world is switched on:
 not fall over, not slide off. `pc qual test --simulation` runs those claims on request. This runs them as a
 check, so that the claim is held to every time the package is tested rather
@@ -17,8 +20,7 @@ There is one way to pass, and it is the same one `pc qual test --simulation` rep
 every simulation the object declares ran, and every `validation:` it states
 held. Everything else fails, and says which object, which simulation and why:
 
-* a declaration whose plugin or scene cannot be found -- no `simulation:`
-  named, a package that is not a dependency or did not load, a scene that is
+* a declaration whose engine or scene cannot be found -- a package that is not a dependency or did not load, a scene that is
   not there or cannot hold a subject. Wrong wherever the package is opened, so
   no machine excuses it;
 * a plugin that resolved and did not deliver -- a sandbox that will not build, a
@@ -51,7 +53,7 @@ says, and it says nothing.
 
 Only a **part, an assembly or a scene that declares the section** is checked. A
 `pc qual test -r` over a package tree would otherwise start a simulator for every
-bolt in it, and a bolt with no `qual: sim:` has nothing to be placed in a world
+bolt in it, and a bolt with no `multibody:` has nothing to be placed in a world
 for; declaring one is how a user says "check this one", which is why the check
 needs no flag of its own. The same gate the analyses and the route have.
 
@@ -80,12 +82,17 @@ import hashlib
 import json
 from typing import Optional, cast
 
+from partcad_utils import cae_kinds
+from partcad_utils import impl_params as pc_impl_params
+
 from .. import cae as pc_cae
+from .. import cae_from
 from .. import logging as pc_logging
 from .. import runtime as pc_runtime
 from .. import simulation as pc_simulation
+from .. import subject_facts as pc_subject_facts
 from .basic.implementation import ImplementationTest
-from .qualification import SIM, NoTestHash, Qualification
+from .qualification import SIM, NoTestHash, Qualification, _quiet
 
 # What 'force_manufacturing' is spelt as on a 'test_ctx': set by the
 # manufacturability checks when they test what another object is made from.
@@ -101,6 +108,11 @@ async def _described_async(ctx, shape, kind: str, declaration) -> dict:
         config["params"] = pc_simulation.without_budget(config["params"])
     entry = {"name": declaration.name, "config": config}
     if declaration.validation:
+        # Said beside the declaration only where it says more: a '%...%' as it
+        # comes out over the object's parameters, and what is read of the object.
+        judged_by = await pc_subject_facts.key_async(ctx, shape, declaration.validation)
+        if judged_by != declaration.validation:
+            entry["criteria"] = judged_by
         entry["run"] = await pc_simulation.question_key_async(ctx, shape, kind, declaration)
         if entry["run"] is None:
             raise NoTestHash("the simulation '%s' has no key" % declaration.name)
@@ -131,20 +143,37 @@ async def identity_async(ctx, shape, declaration) -> dict:
 
 
 class SimTest(ImplementationTest):
-    # What it produces is runs, which the Simulation tab plays: it is the
+    # What it produces is runs, which the Multibody tab plays: it is the
     # built-in check of the 'sim' subtype, and the only one.
     SUBTYPE = SIM
 
     def __init__(self) -> None:
-        """Named "sim", after `pc qual test --simulation`: `pc qual test -f sim` selects it, and nothing else starts with it."""
-        super().__init__("sim")
+        """Named after the analysis, as each analysis's check is; `-f sim`, what it was called, selects it too."""
+        super().__init__(pc_cae.MULTIBODY)
 
     def inapplicable(self, shape):
         if pc_simulation.subject_kind(shape) is None:
-            return "only a part, an assembly or a scene declares simulations ('qual: sim:')"
+            return cae_kinds.not_asked_of(pc_cae.MULTIBODY, getattr(shape, "kind", None))
         if not pc_simulation.of_shape(shape):
-            return "it declares no simulation ('qual: sim:')"
+            return "it declares no '%s' section" % pc_simulation.SECTION
         return None
+
+    def _impl_params(self, test_ctx: dict) -> dict:
+        """The '--impl-param' values said to be for this one ('multibody.duration=20').
+
+        Only those: a bare name is for whichever solver takes it, and an engine
+        that has no 'mesh_size' would refuse a run over it.
+        """
+        scope = self.name + "."
+        given = pc_impl_params.parameters.assignments((test_ctx or {}).get(self.IMPL_PARAMS))
+        return {name[len(scope) :]: value for name, value in given.items() if name.startswith(scope)}
+
+    def cache_key_context(self, test_ctx: dict) -> str:
+        """Another duration is another question; nothing is added without one."""
+        values = self._impl_params(test_ctx)
+        if not values:
+            return ""
+        return ".impl_params=" + hashlib.md5(json.dumps(values, sort_keys=True, default=str).encode()).hexdigest()
 
     def _declarations(self, shape) -> list:
         """The simulations this object declares, or nothing when the check does not apply."""
@@ -165,7 +194,7 @@ class SimTest(ImplementationTest):
         the second half the verdict would be keyed on the shape and the words of
         the declaration alone, and would outlive an edit to the plugin's script,
         to the scene, or to anything else `run_async` would have run again for:
-        `qual: sim:` is outside the shape's hash, and so is everything about the
+        `multibody:` is outside the shape's hash, and so is everything about the
         world it is placed in.
 
         A run with no key -- a declaration that does not resolve, a subject that
@@ -229,23 +258,67 @@ class SimTest(ImplementationTest):
             )
             return self.TEST_PASSED
 
-        kind = pc_simulation.subject_kind(shape)
-        assert kind is not None  # it has declarations, so it is a subject
+        declarations = self._asked_now(shape, declarations, test_ctx)
+        if not declarations:
+            return self.skipped(shape, "every scenario of it says that it is slow, and '--fast-only' was given")
+
         verdicts = []
         for declaration in declarations:
-            if not declaration.validation:
-                verdicts.append(self._unvalidated(shape, declaration, test_ctx))
-                continue
-            # Unreported: the verdict lines are this check's to write. See
-            # `run_async`'s `report`.
-            result = await pc_simulation.run_async(ctx, shape, kind, declaration, report=False)
-            if not self._judged_on_a_keyed_run(result):
-                test_ctx[self.NOT_CACHEABLE] = True
-            verdicts.append(self._judge(ctx, shape, result))
+            verdicts.append(await self._scenario(ctx, shape, declaration, test_ctx))
+            self._keep(ctx, shape, declaration, verdicts[-1], test_ctx)
 
         if all(verdicts):
             return self.passed(shape)
         return self.TEST_FAILED
+
+    async def _scenario(self, ctx, shape, scenario, test_ctx: dict) -> bool:
+        """The verdict on one simulation, said."""
+        if not scenario.validation and not test_ctx.get(self.JUDGED_ELSEWHERE):
+            return self._unvalidated(shape, scenario, test_ctx)
+        result = await self._result_async(ctx, shape, scenario, test_ctx)
+        if result.uncached:
+            raise pc_cae.NotRun("the simulation '%s' has not been run" % scenario.name)
+        if result.state_problem and not _quiet.get():
+            # Said, and no part of the verdict: it is about the engine, and
+            # what a criterion could not read for it fails that criterion.
+            pc_logging.warning(result.state_problem)
+        if scenario.aero is not None or not self._judged_on_a_keyed_run(result):
+            # Of one that another scenario's answer pushes, that answer is in no key of a verdict.
+            test_ctx[self.NOT_CACHEABLE] = True
+        return self._judge(ctx, shape, result)
+
+    async def _result_async(self, ctx, shape, scenario, test_ctx: dict):
+        """One run of 'scenario', which every check of the object that needs it is answered with."""
+        given = self._impl_params(test_ctx)
+        kind = pc_simulation.subject_kind(shape)
+        assert kind is not None  # it has scenarios, so it is a subject
+        asked: dict = {"impl_params": given} if given else {}
+        if test_ctx.get(self.STORED):
+            asked["cached_only"] = True
+
+        async def run():
+            # Unreported: the verdict lines are this check's to write. See
+            # `run_async`'s `report`.
+            return await pc_simulation.run_async(
+                ctx,
+                shape,
+                kind,
+                scenario,
+                report=False,
+                **asked,
+            )
+
+        return await self._runs(test_ctx).once(self._run_key(shape, scenario, test_ctx), run)
+
+    def _ran(self, result) -> bool:
+        return result is not None and result.error is None and not result.uncached
+
+    def _as_answered(self, result) -> dict:
+        """What the engine returned: the state another criterion is judged by, which is not small, and is not kept."""
+        return result.result if isinstance(result.result, dict) else {}
+
+    def _implementation_of(self, ctx, shape, scenario):
+        return pc_simulation.plugin_of(ctx, shape, scenario)
 
     @staticmethod
     def _judged_on_a_keyed_run(result) -> bool:
@@ -292,6 +365,10 @@ class SimTest(ImplementationTest):
                 # Nothing ran, and nothing on this machine is why: the
                 # declaration names a plugin or a scene that is not there.
                 return self.failed(shape, "the simulation '%s' could not be run: %s", result.name, result.error)
+
+            if isinstance(result.exception, cae_from.ProducerFailed):
+                # Not this plugin: what the run is made of was not answered, and it is that one's excuse or none.
+                return self._not_answered(ctx, shape, result.exception)
 
             # The plugin resolved and did not deliver. What it said is relayed as
             # it stands, with which plugin and which machine; whether that is a

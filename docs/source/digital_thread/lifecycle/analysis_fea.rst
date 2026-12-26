@@ -55,15 +55,92 @@ simulation found upside down or accelerating, whose weight is its mass times
           load:
             hook: [0 N, 50 N, 0 N]
 
+.. _cae-from:
+
+Conditions another scenario works out
+=====================================
+
+A load is often somebody else's answer: what a storm pulls on a post with, what a
+mechanism passes to a bracket. Instead of being copied into the scenario, it may be
+read there, each time it is asked:
+
+.. code-block:: yaml
+
+  parts:
+    post:
+      fea:
+        in-the-storm:
+          desc: Bolted down, and holding its quarter of what the storm does to the roof
+          fix: [post-foot]
+          load:
+            post-head:
+              from: cfd/storm                                # <analysis>/<scenario>
+              of: ":carport"
+              at: yaw=45
+              take: '[f / 4 for f in bodies["roof"]["force"]]'
+              in: post-high-left
+
+``from:``
+  the scenario, by its analysis and its name: ``cfd/storm``, ``thermal/hot``,
+  ``multibody/dropped``.
+
+``of:``
+  the object it is a scenario of: a part, an assembly or a scene. This one, if it is
+  left out.
+
+``at:``
+  which point of a sweep, by the name the point has in the results. A sweep has an
+  answer at each of its points, so one that is not told which is refused.
+
+``take:``
+  what of the answer is wanted: an expression over the same names a ``validation:`` of
+  that scenario reads - what was measured, and the object's ``mass`` and the like - with no
+  parameters (``%...%``) in it. Quote it where it begins with a ``[``, which YAML would read as a
+  list of its own. What it comes to is in the
+  condition's own unit - newtons for a ``load:``, degrees Celsius, watts - and for a
+  ``load:`` it may be three of them, a force with a direction.
+
+``in:``
+  for a force with a direction, the member of ``of:`` whose own frame it is wanted in. It is
+  needed where ``of:`` is an assembly, and is one of what that is put together of: a member of a
+  member is not looked for.
+
+A flow answers in the frame of its scene and a part is analysed in its own, so a force with a
+direction is turned into the part's: by how the scene has placed the part, or the assembly
+and the member in that. One component of it, as in ``take: force[0]``, is a number and is not turned.
+A ``multibody:`` run moves its bodies, so a force it reports has no one frame: only numbers are
+taken of one, and a load with a direction is worked out at an instant of it (see
+:ref:`sim-loads`).
+
+Any amount of any condition may be one of these: a ``load:``, a ``temperature:``, a
+``heat:``. What can be refused is refused first; then the other scenario is asked and answers
+from the cache where it can, and
+what is solved here turns on the numbers it gave: when they change, this is solved again.
+A scenario that would be made of its own answer, by however many others, is refused. The answer lists
+what it was made of, under ``made_of`` and among its notes: which scenario of which object, who solved it,
+and what the number came to.
+
+The other one is always asked as it is declared, by the implementation it names or your
+configuration does. An ``-i`` or an ``-I`` of this run is this one's alone, and a run of the other with one
+of its own is another answer, which is not used here. One that does not run fails this one, and in the
+name of its own implementation: where that is excused for want of a container, this is too.
+
+An interface's instance may itself be called ``from``: what tells the two apart is that a scenario
+is a name and an amount begins with a digit.
+
+It carries a number and nothing of what the number is worth. A flow that says it is not to
+be trusted says so in a warning when it is asked from here, and is used all the same; and
+how a roof's load is shared between four posts is arithmetic of yours, which ``take:``
+states and nothing checks.
+
 In the UI
 =========
 
-The scenarios are listed on the **FEA** tab, under **Static**, in the order they
+The scenarios are listed on **FEA** > **Static**, in the order they
 are declared, with the first selected and a mark before each name saying how its
 last run went: a green tick found nothing, a red cross found something, a red
 exclamation could not run. A part with ``dynamic:`` or ``thermal:`` scenarios
-too has them on the same tab, under **Dynamic** and **Thermal**; each group
-folds away with a click on its heading. Selecting one **runs** it -- this is the exception to "every other tab
+too has them beside it, on **Dynamic** and **Thermal**. Selecting one **runs** it -- this is the exception to "every other tab
 is a question" -- and shows the stress field over the model it produced, to
 turn and zoom like any other geometry, with what the analysis found listed
 under it.

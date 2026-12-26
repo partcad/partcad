@@ -127,3 +127,52 @@ Feature: `pc req` command
     Then the command should exit with a status code of "0"
     When I run "pc --no-ansi req test spacer"
     Then the command should exit with a status code of "0"
+
+  @success @pc-req-add @pc-req-test
+  Scenario: A feature that states when it has to hold is held to the scenarios that name it
+    When I run "pc --no-ansi req add feature bracket holds "Carries a shelf" --condition kind=fea --condition "load.shelf=>=200 N" --expect "peak_displacement <= 1""
+    Then the command should exit with a status code of "0"
+    And a file named "partcad.yaml" should contain "expect: peak_displacement <= 1"
+    # Another sentence for it is another sentence, and what it is held to stays.
+    When I run "pc --no-ansi req add feature bracket holds "Carries a full shelf" --replace"
+    Then the command should exit with a status code of "0"
+    And a file named "partcad.yaml" should contain "desc: Carries a full shelf"
+    And a file named "partcad.yaml" should contain "shelf: '>=200 N'"
+    When I run "pc --no-ansi req test bracket 2>&1"
+    Then the command should exit with a status code of "1"
+    And STDOUT should contain "features: holds: ensured by a scenario: no scenario names it"
+    # One that names it, and is asked under less than it states, is not run to say so.
+    Given a file named "solve.py" with content
+      """
+      raise RuntimeError("nothing here is to be solved")
+      """
+    And a file named "partcad.yaml" with content
+      """
+      cae:
+        solver: {path: solve.py, extension: glb}
+      interfaces:
+        wall: {ports: {wall: }}
+        shelf: {ports: {shelf: }}
+      parts:
+        bracket:
+          type: basic
+          cuboid: [20, 10, 5]
+          implements:
+            wall: [[0, 0, -2.5], [0, 0, 1], 0]
+            shelf: [[0, 0, 2.5], [0, 0, 1], 0]
+          requirements:
+            features:
+              holds: {desc: Carries a shelf, conditions: {kind: fea, load: {shelf: ">=200 N"}}}
+              bends: {desc: Bends little, conditions: {kind: fea}, expect: peak_displacement <= 1}
+          fea:
+            loaded:
+              implementation: :solver
+              feature: [holds, bends]
+              fix: wall
+              load: {shelf: 150 N}
+      """
+    When I run "pc --no-ansi req list bracket --verify --no-run"
+    Then the command should exit with a status code of "0"
+    And STDOUT should contain "where >=200 N is required"
+    And STDOUT should contain "not run yet: the Static FEA scenario"
+    And STDOUT should contain "not_known: 1"

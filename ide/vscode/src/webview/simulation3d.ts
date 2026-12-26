@@ -3,7 +3,7 @@
 //
 // Licensed under Apache License, Version 2.0.
 //
-// The Simulation tab's run played in 3D: the animated glTF PartCAD draws of a
+// The Multibody tab's run played in 3D: the animated glTF PartCAD draws of a
 // run from the poses its plugin handed over ('pc qual sim render -t glb',
 // docs/design/export-and-render.md, 4.5 and 10.2), played on a stage of its own
 // that is turned, panned and zoomed while it plays - which neither a video nor
@@ -29,8 +29,14 @@
 // the glTF says of it ('extras.bar', in the words a picture of the run says it
 // in, 'scale_said.said' - review V8 of stage 9).
 //
-// Kept out of 'simulation.ts', which only asks for a player through
-// 'SimulationCallbacks.player3d': three and its loaders are ES modules the
+// And the scene as a run left it, for Qualification's Multibody tab ('stageBodies3d'):
+// the still glTF of its last state ('--at after'), a node per body named as the
+// state names it, each in the colour of what the criteria that read it came to and
+// the rest faded (docs/design/analysis-framework.md, 10.2). It is coloured here, so
+// that another criterion colours it again with no other model.
+//
+// Kept out of 'simulation.ts', which only asks for one through
+// 'SimulationCallbacks.player3d' and 'stage': three and its loaders are ES modules the
 // extension's tests, which run the panes under CommonJS with no DOM, do not
 // load. 'viewer.ts' hands this in.
 //
@@ -44,7 +50,8 @@ import { el } from './dom';
 import { LOOK_CHANGED } from './look';
 import type { CaeData } from './messages';
 import { posedTime, runTime } from './simulation';
-import type { SimulationPlayer } from './simulation';
+import type { SimulationPlayer, SimulationStage } from './simulation';
+import type { Judged } from './stateView';
 import { Surface, createSurface, lookOf, softwareNotice } from './surface';
 
 /** How the scene is lit: a sky, a ground, and a light from above and to one side, so that faces read apart. */
@@ -61,12 +68,24 @@ const FRAMING_SAMPLES = 240;
 /** How much room is left around what moves, as a share of its size. */
 const FRAMING_MARGIN = 1.15;
 
+/** What a body whose criteria all hold is drawn in, and one a criterion that does not hold read. */
+const HOLDS_COLOR = 0x2ea043;
+const FAILS_COLOR = 0xe5534b;
+
+/** How much of what no criterion is about shows, beside what one is. */
+const FADED_OPACITY = 0.25;
+
 /** Play an animated glTF of a run ('pc qual sim render -t glb') on a stage of its own. */
 export function playRun3d(glb: Uint8Array): SimulationPlayer {
     return new RunPlayer3d(glb);
 }
 
-class RunPlayer3d implements SimulationPlayer {
+/** The scene a run left ('pc qual sim render -t glb --at after') on a stage of its own, its bodies coloured. */
+export function stageBodies3d(glb: Uint8Array, bodies: ReadonlyMap<string, Judged>): SimulationStage {
+    return new RunPlayer3d(glb, bodies);
+}
+
+class RunPlayer3d implements SimulationStage {
     public readonly element = el('div', 'simulation-3d');
     private readonly view = el('div', 'simulation-3d-view');
     private readonly host = el('div', 'simulation-3d-stage');
@@ -94,7 +113,11 @@ class RunPlayer3d implements SimulationPlayer {
     private frameRequest: number | undefined;
     private disposed = false;
 
-    constructor(glb: Uint8Array) {
+    /** 'bodies' for a still scene: what each is coloured by. */
+    constructor(
+        glb: Uint8Array,
+        private bodies?: ReadonlyMap<string, Judged>,
+    ) {
         this.play.type = 'button';
         this.play.title = 'Play or pause the run';
         this.play.addEventListener('click', () => this.setPlaying(!this.playing));
@@ -111,6 +134,8 @@ class RunPlayer3d implements SimulationPlayer {
         });
         const bar = el('div', 'simulation-time simulation-3d-bar');
         bar.append(this.play, this.slider, this.said);
+        // Nothing of a still scene is played.
+        bar.hidden = bodies !== undefined;
         this.side.hidden = true;
         this.view.append(this.host, this.side);
         this.element.append(this.view, bar);
@@ -162,6 +187,9 @@ class RunPlayer3d implements SimulationPlayer {
         this.scene.add(key);
         this.model = gltf.scene;
         this.scene.add(gltf.scene);
+        if (this.bodies !== undefined) {
+            this.tint(this.bodies);
+        }
 
         this.mixer = new THREE.AnimationMixer(gltf.scene);
         this.clips = gltf.animations;
@@ -181,7 +209,7 @@ class RunPlayer3d implements SimulationPlayer {
             this.dirty = true;
         });
         this.controls = controls;
-        this.frame(sweptBox(gltf.scene, gltf.animations, this.mixer, this.length), gltf.scene);
+        this.frame(this.framed(), gltf.scene);
         this.lookAgain();
         window.addEventListener(LOOK_CHANGED, this.lookAgain);
         this.observer = new ResizeObserver(() => this.resize());
@@ -189,6 +217,34 @@ class RunPlayer3d implements SimulationPlayer {
         this.resize();
         this.clock.start();
         this.loop();
+    }
+
+    /** Colour a still scene's bodies by what the criteria came to of each, and fade the rest. */
+    public tint(bodies: ReadonlyMap<string, Judged>): void {
+        this.bodies = bodies;
+        if (this.model !== undefined) {
+            tintBodies(this.model, bodies);
+            this.dirty = true;
+        }
+    }
+
+    /** What the stage is framed on: a still scene's bodies, or what the run moves wherever it takes it. */
+    private framed(): THREE.Box3 {
+        const model = this.model;
+        if (model === undefined) {
+            return new THREE.Box3();
+        }
+        if (this.bodies === undefined) {
+            return sweptBox(model, this.clips, this.mixer, this.length);
+        }
+        const box = new THREE.Box3();
+        model.updateMatrixWorld(true);
+        model.traverse((node) => {
+            if (this.bodies?.has(nameOf(node))) {
+                box.union(new THREE.Box3().setFromObject(node));
+            }
+        });
+        return box.isEmpty() ? new THREE.Box3().setFromObject(model) : box;
     }
 
     /** Say why there is nothing to play, where the stage would be. */
@@ -291,7 +347,7 @@ class RunPlayer3d implements SimulationPlayer {
         if (first && this.model !== undefined && this.mixer !== undefined) {
             // Framed again for the stage's own shape, the first time it has one.
             const time = this.mixer.time;
-            this.frame(sweptBox(this.model, this.clips, this.mixer, this.length), this.model);
+            this.frame(this.framed(), this.model);
             this.mixer.setTime(time);
         }
         this.camera.updateProjectionMatrix();
@@ -320,6 +376,59 @@ class RunPlayer3d implements SimulationPlayer {
             this.surface = undefined;
         }
     }
+}
+
+/** What the glTF names a node: three keeps it as it was, beside the name it makes of it for its own tracks. */
+function nameOf(node: THREE.Object3D): string {
+    return typeof node.userData.name === 'string' ? node.userData.name : node.name;
+}
+
+/**
+ * Draw each body of a scene in the colour of what the criteria came to of it, and
+ * fade the rest - or, where no criterion is about any, all of it as it is. What
+ * a mesh is made of itself is kept on it ('userData.own'), so that it is the
+ * scene's own colours that are gone back to, however often it is coloured.
+ */
+export function tintBodies(scene: THREE.Object3D, bodies: ReadonlyMap<string, Judged>): void {
+    const any = [...bodies.values()].some((judged) => judged !== undefined);
+    const bodyOf = (node: THREE.Object3D | null): string | undefined =>
+        node === null ? undefined : bodies.has(nameOf(node)) ? nameOf(node) : bodyOf(node.parent);
+    scene.traverse((node) => {
+        const mesh = node as THREE.Mesh;
+        if (!mesh.isMesh) {
+            return;
+        }
+        const own = (mesh.userData.own ??= mesh.material) as THREE.Material | THREE.Material[];
+        if (mesh.material !== own) {
+            [mesh.material].flat().forEach((material) => material.dispose());
+        }
+        const body = bodyOf(mesh);
+        const judged = body === undefined ? undefined : bodies.get(body);
+        if (!any) {
+            mesh.material = own;
+            return;
+        }
+        const drawn = (material: THREE.Material): THREE.Material => {
+            const copy = material.clone() as THREE.MeshStandardMaterial;
+            if (judged === undefined) {
+                copy.transparent = true;
+                copy.opacity = FADED_OPACITY;
+                copy.depthWrite = false;
+            } else {
+                copy.color?.set(judged === 'holds' ? HOLDS_COLOR : FAILS_COLOR);
+                // The colour is what is said, whatever the body is made of: a
+                // metal reflects a room there is none of here, and was all but black.
+                copy.metalness = 0;
+                copy.roughness = 0.8;
+                copy.map = null;
+                copy.vertexColors = false;
+                copy.transparent = false;
+                copy.opacity = 1;
+            }
+            return copy;
+        };
+        mesh.material = Array.isArray(own) ? own.map(drawn) : drawn(own);
+    });
 }
 
 /** A '.glb' as three reads it: its scene, its animations, and what the file says of itself ('extras'). */
@@ -456,6 +565,30 @@ export function blendMorphColours(object: THREE.Object3D): void {
 /** How thin a thing that does not move is, against its size, to be a ground the painter paints first. */
 const GROUND_THINNESS = 0.01;
 
+/** Whether a mesh is as thin as a ground is ('GROUND_THINNESS'). */
+function isFlat(mesh: THREE.Mesh): boolean {
+    const size = new THREE.Box3().setFromObject(mesh).getSize(new THREE.Vector3());
+    const sides = [size.x, size.y, size.z].sort((a, b) => a - b);
+    return sides[2] > 0 && sides[0] <= sides[2] * GROUND_THINNESS;
+}
+
+/**
+ * The box a scene in which nothing moves is looked at in: everything but the
+ * ground under it, which is several times as wide - or all of it, where there
+ * is nothing else.
+ */
+export function stillBox(scene: THREE.Object3D): THREE.Box3 {
+    scene.updateMatrixWorld(true);
+    const box = new THREE.Box3();
+    scene.traverse((node) => {
+        const mesh = node as THREE.Mesh;
+        if (mesh.isMesh && !isFlat(mesh)) {
+            box.union(new THREE.Box3().setFromObject(mesh));
+        }
+    });
+    return box.isEmpty() ? new THREE.Box3().setFromObject(scene) : box;
+}
+
 /**
  * Have the painter paint a ground first: every mesh no channel of the run moves
  * - neither it nor what holds it - that is flat (no thicker than GROUND_THINNESS
@@ -487,9 +620,7 @@ export function paintStillFirst(scene: THREE.Object3D, clips: readonly THREE.Ani
         if (!mesh.isMesh || movedBy(mesh)) {
             return;
         }
-        const size = new THREE.Box3().setFromObject(mesh).getSize(new THREE.Vector3());
-        const sides = [size.x, size.y, size.z].sort((a, b) => a - b);
-        if (sides[2] > 0 && sides[0] <= sides[2] * GROUND_THINNESS) {
+        if (isFlat(mesh)) {
             mesh.renderOrder = -1;
             first += 1;
         }
@@ -514,7 +645,7 @@ function dispose(object: THREE.Object3D): void {
  * The box what the run moves is in, over the whole run: every node an animation
  * names, looked at at its key times (at most FRAMING_SAMPLES of them, evenly
  * spread), the mixer put back at the start afterwards. A run that moves nothing
- * is the whole scene.
+ * is a still scene ('stillBox').
  */
 function sweptBox(
     scene: THREE.Object3D,
@@ -537,7 +668,7 @@ function sweptBox(
         }
     }
     if (moved.size === 0 || mixer === undefined) {
-        return new THREE.Box3().setFromObject(scene);
+        return stillBox(scene);
     }
     let looked = [...times].sort((a, b) => a - b);
     if (looked.length > FRAMING_SAMPLES) {

@@ -27,7 +27,7 @@ pc cae cfd :pipe             # how does oil flow through it     section 4
 ```
 
 Each analysis section of a part is a map of named **scenarios**, the way
-`qual: sim:` is a map of simulations: every question of that kind the part is
+`multibody:` is a map of simulations: every question of that kind the part is
 asked, each under a name of its own. These parts declare one scenario each --
 `fea: tip-load`, `dynamic: clamped`, `thermal: tip-heated`, `cfd: poiseuille`
 -- because each is the one textbook case below; a part asked more than one
@@ -304,9 +304,9 @@ The model itself is written beside the package, one per scenario, as
 `cantilever.fea.tip-load.glb`, `cantilever.dynamic.clamped.glb`,
 `cantilever.thermal.tip-heated.glb` and `pipe.cfd.poiseuille.glb`, and the
 Digital Thread's FEA tab lists the `fea:`, `dynamic:` and `thermal:` scenarios
-under a Static, a Dynamic and a Thermal group, and its CFD tab the `cfd:` ones;
-each shows the same thing for the one selected, with the findings under it
-(`pc ide view --analysis-fea --scenario tip-load :cantilever`).
+on its Static, Dynamic and Thermal sub-tabs, and its CFD tab the `cfd:` ones, on
+Internal; each shows the same thing for the one selected, with the findings under
+it (`pc ide view --analysis-fea-static --scenario tip-load :cantilever`).
 
 ### Two things that will waste your time
 

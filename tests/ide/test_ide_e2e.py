@@ -27,12 +27,15 @@ What a person does on a first afternoon, done by the commands a person types:
    leaves the cantilever out (64-bit Arm, Apple silicon included), there is
    nothing to open: this step is not tried, and a `NOTE:` says so, as it does
    for the excused analysis (see `excluded_here`);
-5. `pc ide view --qualification-simulation -S --scenario stands :stable` opens the
-   Simulation tab on the stack of blocks, which runs it, and its video has to play
-   in this editor: no error from the player, VP8 read from the file's own bytes -
-   the codec this editor's player plays - and the ten seconds of the run as its
-   length (reviews E1 of the N re-check and H7 of the G re-check). Left out where
-   the example's `unless:` leaves the scene out, as the cantilever is.
+5. `pc ide view --analysis-multibody -S --scenario stands :stable` opens Analysis's
+   Multibody tab on the stack of blocks, which runs it and plays the run: in 3D
+   where its engine hands over its poses, and otherwise its video, which has to
+   play in this editor: no error from the player, VP8 read from the file's own
+   bytes - the codec this editor's player plays - and the ten seconds of the run
+   as its length (reviews E1 of the N re-check and H7 of the G re-check).
+   `pc ide view --qualification-multibody` then opens Qualification's, which judges
+   the same run. Left out where the example's `unless:` leaves the scene out, as
+   the cantilever is.
 
 The editor is driven over the Chrome DevTools protocol, which every editor built
 on Electron speaks when started with `--remote-debugging-port`. Not through
@@ -442,7 +445,7 @@ VIEWER_PROBE = """(() => {
     const d = %s;
     if (!d || !d.getElementById('pane-3d')) return null;
     const text = (id) => d.getElementById(id)?.innerText ?? null;
-    const fea = d.getElementById('pane-fea');
+    const fea = d.getElementById('pane-analysis-fea-static');
     return {
         overlay: text('overlay'),
         failure: d.getElementById('overlay')?.classList.contains('failure') ?? false,
@@ -807,7 +810,12 @@ def test_install_open_view_and_analyse_in_a_real_editor(session):
 
         probe = wait_for("the FEA result", analysed, BUILD_TIMEOUT, interval=5)
         viewer = viewer_state()
-        assert (viewer["subject"]["name"], viewer["tab"], viewer["subTab"]) == ("cantilever", "analysis", "fea")
+        assert (viewer["subject"]["name"], viewer["tab"], viewer["subTab"], viewer["study"]) == (
+            "cantilever",
+            "analysis",
+            "analysis-fea",
+            "analysis-fea-static",
+        )
         excused = probe["fea"]["errors"] and not container_runtime()
         if excused:
             # The one excuse `pc qual test` accepts for an analysis that came back with
@@ -829,36 +837,64 @@ def test_install_open_view_and_analyse_in_a_real_editor(session):
             "NOTE: %s is excluded here by 'unless' (%s): the FEA tab was not tried" % (CANTILEVER, cantilever_left_out)
         )
 
-    # 5. A run on the Simulation tab: selecting it runs it, and its video plays in
-    # this editor -- the one the tab asks, drawn again in the codec the editor's
-    # player plays, read from its bytes -- and says how long it is.
+    # 5. A run on the Multibody tabs: selecting it runs it, and it is played -- in
+    # 3D, or as its video, the one the tab asks, drawn again in the codec the
+    # editor's player plays, read from its bytes, which says how long it is --
+    # and then judged on the other tab.
     if stable_left_out is None:
-        output = pc(env, "ide", "view", "--qualification-simulation", "-S", "--scenario", "stands", STABLE)
+        output = pc(env, "ide", "view", "--analysis-multibody", "-S", "--scenario", "stands", STABLE)
         assert daemon_errors(output) == []
 
+        def shown_on(tab):
+            selections = ((viewer_state().get("subTabs") or {}).get(tab) or {}).get("selections") or {}
+            simulation = selections.get("simulation") or {}
+            verdicts = {each["name"]: each["verdict"] for each in simulation.get("simulations") or []}
+            return selections, simulation.get("shows"), verdicts.get("stands")
+
         def played():
-            viewer = viewer_state()
-            simulation = (viewer.get("subTabs") or {}).get("simulation") or {}
-            for video in (simulation.get("selections") or {}).get("videos") or []:
+            selections, shows, verdict = shown_on("analysis-multibody")
+            if verdict == "error":
+                return {"error": "the run could not be made"}
+            if verdict is not None and shows == "3d":
+                return {"error": None, "in3d": True}
+            for video in selections.get("videos") or []:
                 if video.get("error"):
                     return video
                 if (video.get("readyState") or 0) >= 1 and (video.get("duration") or 0) > 0 and not video.get("live"):
                     return video
             return None
 
-        video = wait_for("the run's video on the Simulation tab", played, BUILD_TIMEOUT, interval=5)
+        video = wait_for("the run played on Analysis's Multibody tab", played, BUILD_TIMEOUT, interval=5)
         viewer = viewer_state()
-        assert (viewer["subject"]["name"], viewer["tab"], viewer["subTab"]) == ("stable", "qualification", "simulation")
+        assert (viewer["subject"]["name"], viewer["tab"], viewer["subTab"]) == (
+            "stable",
+            "analysis",
+            "analysis-multibody",
+        )
         assert video["error"] is None, video
-        assert video["codec"] == "VP8", video
-        assert 9.0 < video["duration"] < 11.0, video
-        say("The run's video plays: %s, %.2f s, fed from %s" % (video["codec"], video["duration"], video["source"]))
+        if video.get("in3d"):
+            say("The run plays in 3D")
+        else:
+            assert video["codec"] == "VP8", video
+            assert 9.0 < video["duration"] < 11.0, video
+            say("The run's video plays: %s, %.2f s, fed from %s" % (video["codec"], video["duration"], video["source"]))
+
+        output = pc(env, "ide", "view", "--qualification-multibody", "-S", "--scenario", "stands", STABLE)
+        assert daemon_errors(output) == []
+
+        def judged():
+            verdict = shown_on("qualification-multibody")[2]
+            return None if verdict in (None, "running") else verdict
+
+        assert (
+            wait_for("the run judged on Qualification's Multibody tab", judged, BUILD_TIMEOUT, interval=5) == "passed"
+        )
+        viewer = viewer_state()
+        assert (viewer["tab"], viewer["subTab"]) == ("qualification", "qualification-multibody")
         for target in devtools.partcad_webviews():
             assert js_errors(devtools.session(target)[0]) == [], target["url"]
     else:
-        print(
-            "NOTE: %s is excluded here by 'unless' (%s): the Simulation tab was not tried" % (STABLE, stable_left_out)
-        )
+        print("NOTE: %s is excluded here by 'unless' (%s): the Multibody tab was not tried" % (STABLE, stable_left_out))
 
     # What the extension heard from the daemon over the whole session -- less the
     # one line saying the excused analysis did not run, when it was excused.

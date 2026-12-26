@@ -12,7 +12,7 @@
 // role that matched it under its own key: 'fix', 'load' (newtons, with the
 // vector as 'force' where the part gave one, and pulling straight down where
 // it gave a magnitude), 'temperature', 'heat',
-// 'convection', 'outlet'. A finding is pinned where it says it is: 'at', the
+// 'convection', 'flow', 'speed', 'outlet'. A finding is pinned where it says it is: 'at', the
 // point PartCAD's verdicts write ('cae_support.verdict'), and nowhere for a
 // finding whose 'where' is only words - a label is not a place, and a pin
 // guessed from one would be a place nobody said. A limit of the result that
@@ -29,7 +29,7 @@ import { CaeFinding } from './messages';
 export type Point = [number, number, number];
 
 /** What a mark is of, which is how it is drawn and in which colour. */
-export type MarkKind = 'fix' | 'load' | 'temperature' | 'heat' | 'convection' | 'outlet' | 'finding' | 'peak';
+export type MarkKind = 'fix' | 'load' | 'temperature' | 'heat' | 'convection' | 'flow' | 'outlet' | 'finding' | 'peak';
 
 export interface Mark {
     kind: MarkKind;
@@ -56,6 +56,7 @@ export const MARK_COLORS: Record<MarkKind, number> = {
     temperature: 0xe08a1e,
     heat: 0xe0541e,
     convection: 0x1e9ee0,
+    flow: 0xd6342f,
     outlet: 0x2fa84f,
     finding: 0xe0b01e,
     peak: 0x8e44ad,
@@ -171,6 +172,16 @@ export function conditionMarks(boundary: unknown, analysis?: string): Mark[] {
             const direction: Point | undefined =
                 said ?? vector ?? (analysis === 'cfd' ? undefined : finite(load) && load < 0 ? [0, 0, 1] : [0, 0, -1]);
             marks.push({ kind: 'load', at, direction, label: `${name}: ${figures(newtons)} N` });
+        }
+        // How much comes in at an inlet, or how fast, where no force pushes it.
+        for (const [key, unit_] of [
+            ['flow', 'm³/s'],
+            ['speed', 'm/s'],
+        ] as const) {
+            const value = record[key];
+            if (finite(value)) {
+                marks.push({ kind: 'flow', at, direction: axis, label: `${name}: ${figures(value)} ${unit_} in` });
+            }
         }
         for (const [key, words] of [
             ['temperature', (v: number) => `held at ${figures(v)} °C`],

@@ -27,6 +27,8 @@ import os
 
 import rich_click as click
 
+from partcad_utils import cae_kinds
+
 from .impl_params import impl_param_option, impl_param_params
 from .parameters import param_option, param_params
 from .service import run
@@ -44,7 +46,7 @@ _OPTIONS = {
         "-f",
         "--filter",
         "filter_name",
-        help="Only run the scenario declared under this name (as 'pc qual test --simulation -f' runs one simulation)",
+        help="Only run the scenario declared under this name",
         type=str,
         default=None,
         metavar="NAME",
@@ -56,8 +58,11 @@ _OPTIONS = {
         help=(
             "Who runs the analysis, as '<package>:<file type>'. Overrides the default "
             "for this run only; the default itself is the user configuration option named "
-            "after the analysis: 'caeFeaImplementation', 'caeDynamicImplementation', "
-            "'caeThermalImplementation', 'caeCfdImplementation' or 'caeWarpageImplementation'"
+            "after the analysis: %s or '%s'"
+            % (
+                ", ".join("'%s'" % kind.option for kind in cae_kinds.KINDS[:-1]),
+                cae_kinds.KINDS[-1].option,
+            )
         ),
         type=str,
         show_envvar=True,
@@ -99,7 +104,85 @@ _OPTIONS = {
         is_flag=True,
         show_envvar=True,
     ),
+    "whole": click.option(
+        "--whole",
+        help=(
+            "With '--json': print each scenario whole instead - what was measured, at each point of a sweep, "
+            "what its 'validation' came to and its findings - as 'pc cae multibody --json' prints its runs"
+        ),
+        is_flag=True,
+        show_envvar=True,
+    ),
 }
+
+
+# What says OBJECT is no part, for an analysis asked of more than parts
+# ('partcad_utils.cae_kinds'). A flag as everywhere else, and as optional: a name
+# is one object of its package, and the daemon looks up which.
+_SUBJECT_FLAGS = {cae_kinds.ASSEMBLY: ("--assembly", "-a"), cae_kinds.SCENE: ("--scene", "-S")}
+
+
+def _refused_flag(analysis, subject):
+    """A flag for a kind of object an analysis is not asked of: in no help, and refused saying why, not as unknown."""
+
+    def refuse(_ctx, _param, value):
+        if value:
+            raise click.UsageError(cae_kinds.not_asked_of(analysis, subject))
+
+    return click.option(*_SUBJECT_FLAGS[subject], is_flag=True, hidden=True, expose_value=False, callback=refuse)
+
+
+def subject_options(command, analysis=None):
+    """Add '-a' (and '-S') for the kinds of object `analysis` is asked of, or that any analysis is."""
+    for subject, flags in reversed(_SUBJECT_FLAGS.items()):
+        if subject in (cae_kinds.SUBJECTS if analysis is None else cae_kinds.BY_NAME[analysis].subjects):
+            command = click.option(
+                *flags, is_flag=True, show_envvar=True, help="OBJECT is %s" % cae_kinds.noun(subject)
+            )(command)
+        elif analysis is not None:
+            command = _refused_flag(analysis, subject)(command)
+    return command
+
+
+def subject_param(analyses=(), assembly=False, scene=False) -> dict:
+    """What a request says OBJECT is: nothing unless a flag did, and refused for an analysis not asked of such an object."""
+    if assembly and scene:
+        raise click.UsageError("OBJECT is an assembly or a scene, not both")
+    kind = cae_kinds.ASSEMBLY if assembly else cae_kinds.SCENE if scene else None
+    if kind is None:
+        return {}
+    for analysis in analyses:
+        if not cae_kinds.takes(analysis, kind):
+            raise click.UsageError(cae_kinds.not_asked_of(analysis, kind))
+    return {"kind": kind}
+
+
+# What 'pc cae export' and 'pc cae render' call each kind in the help of its flag.
+_OF_KIND = {
+    "fea": "the finite element analysis scenarios",
+    "dynamic": "the dynamic analysis scenarios",
+    "thermal": "the thermal analysis scenarios",
+    "cfd": "the CFD scenarios",
+    "multibody": "the multibody scenarios: what a run in a world left",
+    "warpage": "how far the part's 3D print comes out from its design",
+}
+
+
+def kind_options(verb: str):
+    """Add a flag for each kind of analysis ('--fea', '--dynamic', ...), as '<verb> <what it is>' in the help."""
+
+    def add(command):
+        for name in reversed(cae_kinds.NAMES):
+            said = "%s %s" % (verb, _OF_KIND[name])
+            command = click.option("--%s" % name, is_flag=True, help=said)(command)
+        return command
+
+    return add
+
+
+def chosen_kinds(kwargs: dict) -> list:
+    """The kinds those flags chose, taken out of a command's keyword arguments, in the order of the table."""
+    return [name for name in cae_kinds.NAMES if kwargs.pop(name)]
 
 
 # The ones that are about a scenario: which to run, and what it is meshed as.
@@ -144,6 +227,9 @@ def analysis_command(
     impl_params=(),
     remesh=None,
     no_remesh=False,
+    assembly=False,
+    scene=False,
+    whole=False,
 ):
     """Run the scenarios of one analysis on the daemon and let it report.
 
@@ -151,8 +237,11 @@ def analysis_command(
     `pc bom` prints its table, so that what a user sees does not depend on which
     client asked -- and so is why a scenario did not run. `--json` is the
     exception: a machine-readable array has to reach stdout of *this* process to
-    be piped anywhere.
+    be piped anywhere. `--whole` says the answers themselves rather than their
+    findings alone, which is where a script finds what was measured.
     """
+    if whole and not as_json:
+        raise click.UsageError("--whole says what '--json' prints: ask for both")
     result = run(
         cli_ctx,
         "cae.analyze",
@@ -161,6 +250,7 @@ def analysis_command(
             "package": package,
             "object": object,
             "scenario": filter_name,
+            **subject_param((analysis,), assembly, scene),
             **param_params(params),
             **impl_param_params(impl_params),
             "implementation": implementation,
@@ -177,7 +267,7 @@ def analysis_command(
     if as_json:
         import json
 
-        click.echo(json.dumps((result or {}).get("findings") or [], indent=2))
+        click.echo(json.dumps((result or {}).get("analyses" if whole else "findings") or [], indent=2))
 
     if result and result.get("failed"):
         # Each one's reason is in the log already, said by the daemon.

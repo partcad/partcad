@@ -208,6 +208,41 @@ def test_the_run_is_found_in_what_pc_sim_json_prints(part_loads):
         part_loads.run_of(document, "held")
 
 
+def test_the_run_is_found_in_what_pc_cae_multibody_json_prints(part_loads):
+    document = [
+        {"scenario": "dropped", "result": run(), "before": {}, "after": {}, "error": None},
+        {"scenario": "held", "result": None, "error": "the engine was not found"},
+    ]
+    with pytest.raises(SystemExit, match="2 simulations here"):
+        part_loads.run_of(document)
+    assert part_loads.run_of(document, "dropped")["parts"]
+    assert part_loads.simulation_of(document[:1]) == "dropped"
+    with pytest.raises(SystemExit, match="'held' did not run: the engine was not found"):
+        part_loads.run_of(document, "held")
+
+
+def test_one_entry_of_the_list_is_read_and_so_is_an_engine_that_reports_a_result(part_loads):
+    """An entry says 'before', 'after' and 'result'; an engine may report a 'result' of its own."""
+    entry = {"scenario": "dropped", "error": None, "before": run()["before"], "after": run()["after"], "result": run()}
+    assert part_loads.run_of(entry)["parts"] and part_loads.simulation_of(entry) == "dropped"
+    assert part_loads.loads(entry, "gear")["scenario"] == "dropped"
+    of_old = {"simulation": "dropped", "result": run()}
+    assert part_loads.run_of(of_old)["parts"] and part_loads.simulation_of(of_old) == "dropped"
+    raw = {**run(), "result": "settled"}
+    assert part_loads.run_of(raw) is raw and part_loads.simulation_of(raw) is None
+    failed = {"scenario": "held", "error": "the engine was not found", "before": None, "after": None, "result": None}
+    with pytest.raises(SystemExit, match="'held' did not run: the engine was not found"):
+        part_loads.run_of(failed)
+
+
+def test_the_command_line_reads_a_list_of_runs_past_a_log(part_loads, tmp_path, capsys):
+    captured = tmp_path / "sim.json"
+    listed = json.dumps([{"scenario": "dropped", "result": run()}], indent=2)
+    captured.write_text("2026-10-19T06:00:00.000Z INFO:partcad:a line [of the log]\n" + listed, encoding="utf-8")
+    part_loads.main(["loads", str(captured), "arm/gear"])
+    assert json.loads(capsys.readouterr().out)["part"]["label"] == "subject/arm/gear"
+
+
 def test_the_command_line_reads_past_a_log_on_the_same_stream(part_loads, tmp_path, capsys):
     captured = tmp_path / "sim.json"
     captured.write_text(
@@ -247,10 +282,87 @@ def test_the_reserved_names_are_partcad_s(part_loads):
     """Spelt out beside the skill, which runs on the standard library alone, and held to 'partcad.cae' here."""
     from partcad import cae
 
-    assert part_loads.RESERVED_SCENARIO_NAMES == {key for each in cae.ANALYSES for key in cae.section_keys(each)}
+    assert part_loads.RESERVED_SCENARIO_NAMES == cae.reserved_names()
 
 
 def test_two_samples_are_never_given_one_name(part_loads):
     assert part_loads.scenario_name("dropped", "3", 1e-07) != part_loads.scenario_name("dropped", "4", 2e-07)
     assert part_loads.scenario_name("dropped", "3", 1e-07) == "dropped-t1e-07"
     assert part_loads.scenario_name("dropped", "3", 1e20) == "dropped-t1e20"
+
+
+# A roof 2 m up, turned a quarter about Z, and a post under it, in a flow of two points.
+def blown(**overrides):
+    def point(name, push):
+        return {
+            "point": name,
+            "measurements": {
+                "bodies": {
+                    # About the reference's point, 1 m up: half of the push comes a metre over it.
+                    "roof": {"force": [push, 0.0, 300.0], "moment": [0.0, push, 0.0]},
+                    "post": {"force": [20.0, 0.0, 0.0], "moment": [0.0, 0.0, 0.0]},
+                }
+            },
+        }
+
+    entry = {
+        "scenario": "storm",
+        "implementation": "//solver:cfd",
+        "error": None,
+        "measurements": {"bodies": [{}, {}]},
+        "reference": {"point": [0.0, 0.0, 1000.0], "length": 500.0},
+        "parts": {
+            "roof": {"part": "//yard:roof", "placement": [[0, 0, 2000], [0, 0, 1], 90]},
+            "post": {"part": "//yard:post", "placement": [[0, 0, 0], [0, 0, 1], 0]},
+        },
+        "points": [point("yaw=0", 100.0), point("yaw=45", 200.0)],
+    }
+    return {**entry, **overrides}
+
+
+def test_what_a_flow_pushes_a_member_with_is_said_in_its_own_frame(part_loads):
+    found = part_loads.flow([blown()], ["roof"])
+    first, second = found["points"]
+    # The world's +X is the roof's -Y; the push goes through its origin, so nothing turns it there.
+    assert close(first["force"], [0.0, -100.0, 300.0]) and close(first["moment"], [0.0, 0.0, 0.0])
+    assert close(second["force"], [0.0, -200.0, 300.0])
+    assert found["largest"] == "yaw=45" and found["scenario"] == "storm-yaw45"
+    assert found["frame"]["label"] == "roof" and found["implementation"] == "//solver:cfd"
+
+
+def test_members_are_taken_together_in_the_frame_and_about_the_point_asked_for(part_loads):
+    # What the post's foot holds: 100 N two metres up and 20 N one metre up, over 300 N of lift.
+    found = part_loads.flow(blown(), ["roof", "post"], at="yaw=0", frame="post")
+    (one,) = found["points"]
+    assert close(one["force"], [120.0, 0.0, 300.0]) and close(one["moment"], [0.0, 220.0, 0.0])
+    # And at its head, where the roof's push has no arm.
+    (one,) = part_loads.flow(blown(), ["//yard:roof"], at="yaw=0", frame="post", about=[0, 0, 2000])["points"]
+    assert close(one["moment"], [0.0, 0.0, 0.0]) and close(one["through"], [0.0, 0.0, 2000.0])
+    # A scenario that is no sweep is one point with no name.
+    whole = blown(points=None, point=None, measurements=blown()["points"][0]["measurements"])
+    found = part_loads.flow(whole, ["roof"])
+    assert found["largest"] is None and found["scenario"] == "storm"
+
+
+def test_a_flow_that_cannot_be_read_says_why(part_loads, tmp_path, capsys):
+    refused = (
+        ([], {}, "There is no flow in this document"),
+        ([blown(), blown(scenario="calm")], {}, "There are 2 flows in this document: name one with --scenario"),
+        ([blown()], {"scenario": "calm"}, "There is no flow in this document called 'calm'"),
+        ([blown(error="no solver")], {}, "was not solved: no solver"),
+        ([blown(parts=None)], {}, "says nothing about where the members"),
+        ([blown()], {"at": "yaw=9"}, "No point 'yaw=9' in this flow: it has yaw=0, yaw=45"),
+    )
+    for document, asked, said in refused:
+        with pytest.raises(SystemExit) as raised:
+            part_loads.flow(document, ["roof"], **asked)
+        assert said in str(raised.value)
+    with pytest.raises(SystemExit) as raised:
+        part_loads.flow([blown()], ["door"])
+    assert "No part 'door' in this run" in str(raised.value)
+    # Taken from the file the command wrote, as the skill runs it.
+    path = tmp_path / "flow.json"
+    path.write_text(json.dumps([blown()], indent=2), encoding="utf-8")
+    part_loads.main(["flow", str(path), "roof", "--at", "yaw=0", "--about", "0", "0", "-1000"])
+    printed = json.loads(capsys.readouterr().out)
+    assert close(printed["points"][0]["moment"], [100.0, 0.0, 0.0])

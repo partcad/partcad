@@ -1872,10 +1872,10 @@ def test_the_viewer_tab_asked_for_goes_with_the_show():
     part = FakeShape(name="widget")
     session.partcad_ctx.shapes[("part", "//:widget")] = part
 
-    operations.inspect_object(session, {"package": "//", "object": "widget", "tab": "fea"})
+    operations.inspect_object(session, {"package": "//", "object": "widget", "tab": "analysis-fea"})
 
     assert part.shown is True
-    assert part.shown_on == "fea"
+    assert part.shown_on == "analysis-fea"
 
 
 def test_a_show_with_no_tab_leaves_the_viewer_where_it_is():
@@ -1894,20 +1894,24 @@ def test_the_scenario_asked_for_goes_with_the_tab():
     part = FakeShape(name="widget")
     session.partcad_ctx.shapes[("part", "//:widget")] = part
 
-    operations.inspect_object(session, {"package": "//", "object": "widget", "tab": "fea", "scenario": "loaded"})
+    operations.inspect_object(
+        session, {"package": "//", "object": "widget", "tab": "analysis-fea", "scenario": "loaded"}
+    )
 
-    assert (part.shown_on, part.shown_scenario) == ("fea", "loaded")
+    assert (part.shown_on, part.shown_scenario) == ("analysis-fea", "loaded")
 
 
-def test_a_group_of_the_fea_tab_goes_with_the_show_by_its_own_name():
-    """'pc ide view --analysis-dynamic': no tab of its own any more, and the viewer opens the FEA tab on it."""
+def test_a_study_of_the_fea_tab_goes_with_the_show_by_its_own_id():
+    """'pc ide view --analysis-fea-dynamic': the viewer opens the FEA tab on it."""
     session, _ = make_session()
     part = FakeShape(name="widget")
     session.partcad_ctx.shapes[("part", "//:widget")] = part
 
-    operations.inspect_object(session, {"package": "//", "object": "widget", "tab": "dynamic", "scenario": "ringing"})
+    operations.inspect_object(
+        session, {"package": "//", "object": "widget", "tab": "analysis-fea-dynamic", "scenario": "ringing"}
+    )
 
-    assert (part.shown_on, part.shown_scenario) == ("dynamic", "ringing")
+    assert (part.shown_on, part.shown_scenario) == ("analysis-fea-dynamic", "ringing")
 
 
 class FakeSectionable(FakeShape):
@@ -1981,7 +1985,7 @@ def test_a_scenario_on_a_tab_that_lists_none_is_refused(tab):
         operations.inspect_object(session, params)
 
     assert caught.value.code == operations.USAGE_ERROR
-    assert "fea, dynamic, thermal, cfd, simulation" in caught.value.message
+    assert "analysis-fea, analysis-fea-static, " in caught.value.message
     assert part.shown is False
 
 
@@ -2136,6 +2140,10 @@ class FakeTestBase:
     NAMED = "named"
     IMPL_PARAMS = "impl_params"
 
+    @staticmethod
+    def of_one_object(test_ctx=None):
+        return dict(test_ctx or {})
+
 
 class FakeRecorder:
     """'partcad.qual.receipt.Recorder': what a run noted, as (method, arguments)."""
@@ -2147,7 +2155,7 @@ class FakeRecorder:
     def __getattr__(self, name):
         if not name.startswith(("record", "unmade", "walked")):
             raise AttributeError(name)
-        return lambda *arguments: self.noted.append((name, arguments))
+        return lambda *arguments, **_found: self.noted.append((name, arguments))
 
 
 async def _recorded(recorder, test, shape, verdict_coroutine):
@@ -4298,11 +4306,13 @@ def _requirements_session(monkeypatch, kind="part", name="plate", physics=(), ma
             # What 'qual.basic.requirements.verdict_of' reads: nothing required.
             self.checks = []
             self.failed = []
+            self.ensured = {}
+            self.complete = verify
 
         def to_dict(self):
             return {"object": "//:%s" % self.shape.name, "verified": self.verify}
 
-    async def check_async(ctx, shape, verify=True):
+    async def check_async(ctx, shape, verify=True, run=True, only=None):
         asked.append((shape, verify))
         return Report(shape, verify)
 
@@ -5333,6 +5343,7 @@ def test_cae_list_says_what_each_analysis_declares_without_running_any():
         "implied": False,
         "validation": None,
         "remesh": None,
+        "domain": None,
     }
     assert listed["analyses"]["fea"][1]["implementation"] == "//pkg:fea"
     # Nothing declared is nothing listed, and not an error.
@@ -5369,6 +5380,7 @@ def test_cae_defaults_answers_for_every_analysis():
         "dynamic": "//pub/feature/cae/calculix:dynamic",
         "thermal": "//pub/feature/cae/calculix:thermal",
         "cfd": "//pub/feature/cae/calculix:cfd",
+        "multibody": "//pub/feature/cae/calculix:multibody",
         "warpage": "//pub/feature/cae/calculix:warpage",
     }
 
@@ -6627,7 +6639,7 @@ def test_the_overlay_reader_takes_the_flags_and_the_ports(monkeypatch):
 # ---- simulate.list and the snapshots of simulate.run ------------------------
 #
 # What the IDE's Validation tab is enabled by (what an object declares under
-# 'qual: sim:') and what its Simulation tab shows (a run's two pictures, as
+# 'qual: sim:') and what its Multibody tab shows (a run's two pictures, as
 # bytes: the daemon may be on another machine).
 
 
@@ -6635,7 +6647,19 @@ def install_fake_simulation(monkeypatch, declared):
     def of_shape(shape):
         return declared.get(shape.name, [])
 
-    install_fake_partcad_modules(monkeypatch, {"partcad.simulation": {"of_shape": of_shape}})
+    def engine_of(ctx, simulation):
+        return simulation.simulation, True
+
+    install_fake_partcad_modules(
+        monkeypatch,
+        {
+            "partcad.simulation": {
+                "of_shape": of_shape,
+                "engine_of": engine_of,
+                "SimulationConfigError": type("SimulationConfigError", (Exception,), {}),
+            }
+        },
+    )
 
 
 def declared_simulation(name, **config):
@@ -6772,7 +6796,7 @@ def test_the_snapshots_of_a_run_come_back_as_bytes_when_asked(tmp_path):
 
 
 def test_the_video_of_a_run_comes_back_as_bytes_when_asked_and_its_path_is_said(tmp_path, monkeypatch):
-    """What the IDE's Simulation tab plays, and 'pc qual test --simulation --video' saves: the daemon may be on another machine."""
+    """What the IDE's Multibody tab plays, and 'pc qual test --simulation --video' saves: the daemon may be on another machine."""
     session, _ = make_session()
     session.partcad_ctx.projects["//"] = FakeObject("//")
     held = _held_run(tmp_path, session)
@@ -7878,7 +7902,7 @@ def test_sim_info_describes_the_engine_and_its_format():
 @pytest.mark.parametrize(
     "request_, words",
     [
-        ({}, "PartCAD has no default engine"),
+        ({}, "Name a simulation engine"),
         ({"engine": "//engine:gazebo"}, "declares no simulation 'gazebo'"),
         ({"engine": "//nowhere:mujoco"}, "is not found"),
     ],
@@ -8021,7 +8045,7 @@ def test_cae_params_refuses_a_blank_implementation_as_the_run_does():
 
 
 def test_a_simulation_asked_for_exactly_is_that_one_and_by_prefix_every_one_it_starts():
-    """'-f' is a prefix; the Simulation tab asks for the one selected ('exact'), not 'dropped_in_gazebo' with 'dropped'."""
+    """'-f' is a prefix; the Multibody tab asks for the one selected ('exact'), not 'dropped_in_gazebo' with 'dropped'."""
     assert operations._simulation_selected("dropped", None)
     assert operations._simulation_selected("dropped_in_gazebo", "dropped")
     assert operations._simulation_selected("dropped", "dropped", exact=True)
@@ -8059,7 +8083,7 @@ def test_a_simulation_matching_nothing_is_said_as_it_was_asked_and_no_flag_as_a_
     operations.qual_simulate(session, {"package": "//", "object": "stable", "filter": "nos"})
     said = [text for level, text in session.partcad.logging.records if "declares a simulation" in text]
     assert said == [
-        "Nothing here declares a simulation ('qual: sim:') named 'nosuch' on 'stable'",
-        "Nothing here declares a simulation ('qual: sim:') whose name starts with 'nos' on 'stable'",
+        "Nothing here declares a simulation ('multibody:') named 'nosuch' on 'stable'",
+        "Nothing here declares a simulation ('multibody:') whose name starts with 'nos' on 'stable'",
     ]
     assert operations._simulation_asked({"assembly": "arm"}, None) == "on 'arm'"

@@ -104,7 +104,7 @@ parts:
     implements:
       beam-root: [[-50, 0, 0], [0, 0, 1], 0]
       beam-tip: [[50, 0, 0], [0, 0, 1], 0]
-    # Each analysis is a map of named scenarios, as 'qual: sim:' is a map of
+    # Each analysis is a map of named scenarios, as 'multibody:' is a map of
     # simulations -- one each here, because each is the one textbook case
     # README.md compares the solver with; a part asked more than one question
     # of an analysis declares more than one. `pc cae fea -f tip-load

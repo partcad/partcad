@@ -1,0 +1,174 @@
+desc: A garden chair that has to stay where it is in a gale.
+
+docs:
+  intro: |
+    The package of the tutorial
+    [A garden chair in a gale](https://partcad.readthedocs.io/en/latest/tutorials/garden_chair.html),
+    as it stands at its end. A plastic chair of 9.5 kg is required to stay put
+    in the strongest wind that is still a gale, from five sides. By itself it
+    does not: a wind of little more than half that speed tips it over backwards. On a wider
+    base, a slab of concrete on rubber feet, it does.
+
+  usage: |
+    ```shell
+    # In seconds: drag, and the wind each side tips and slides it at
+    pc cae cfd -a :chair
+
+    # The chair without its base, which the same gale takes
+    pc cae cfd -a -p base=false :chair
+
+    # Whether the requirement is ensured
+    pc qual test -a -f requirements :chair
+
+    # Let go in the gale, with the wind that turns with it: what it does
+    pc cae multibody -a -p base=false :chair
+    ```
+
+    The wind is worked out by a screening, `bluff`, that is still incubated in
+    PartCAD's own repository. The tutorial compares it with a flow that is
+    solved.
+
+    > **MuJoCo's `aero:` is not released yet.** It is on the branch
+    > `claude/analysis-framework` of `partcad/partcad-sim-mujoco`. Until the public index pins a
+    > revision that has it, the package it pins refuses `let-go`, naming what
+    > it does not read, and with it `pc qual test -a :chair` fails. Say
+    > `--fast-only`, which passes `let-go` over, or `-f requirements`.
+
+dependencies:
+  # The screening is still incubated in PartCAD's own repository, where this
+  # example is too. Once it has a repository of its own, it is
+  # `//pub/feature/cae/screening`, and this goes.
+  screening:
+    type: local
+    path: ../../incubator/partcad-cae-screening
+
+materials:
+  # What grips what is a number of the two of them, and PartCAD takes the lower
+  # of what each says. These are the static coefficients on dry concrete that
+  # the University of Florida's design laboratory lists for hard plastic and for
+  # hard rubber ("Coefficients of Friction", web.mae.ufl.edu/designlab), with no
+  # test named behind them.
+  plastic:
+    formal: Polypropylene
+    density: 905 # kg/m^3
+    mu: 0.3
+  rubber:
+    formal: Hard rubber
+    density: 1150
+    mu: 0.6
+  concrete:
+    formal: Concrete
+    density: 2300
+    # What stands on it is what gives way first: it is never the lower of two here.
+    mu: 1.0
+
+scenes:
+  patio:
+    type: assy
+    desc: Air over level concrete paving.
+    path: patio.assy
+    gravity: [0, 0, -9.81] # m/s^2
+    medium: //pub/std/manufacturing/material/fluid:air
+    ground:
+      height: 0
+      material: ":concrete"
+    parameters:
+      subject: {type: string, default: ":chair"}
+      subject_kind: {type: string, default: assembly}
+
+  gale:
+    type: assy
+    desc: Air that goes by at the strongest a gale is, for a chair that may go with it. The engine has a floor of its own.
+    path: gale.assy
+    gravity: [0, 0, -9.81] # m/s^2
+    medium:
+      material: //pub/std/manufacturing/material/fluid:air
+      velocity: [-20.7, 0, 0] # m/s: on the front of the chair
+    parameters:
+      subject: {type: string, default: ":chair"}
+      subject_kind: {type: string, default: assembly}
+      subject_offset: {type: string, default: "0 0 0 0 0 1 0"}
+
+parts:
+  seat:
+    type: basic
+    cuboid: [440, 440, 20]
+    properties: {material: ":plastic"}
+  back:
+    type: basic
+    cuboid: [20, 440, 450]
+    properties: {material: ":plastic"}
+  leg:
+    type: basic
+    cuboid: [40, 40, 410]
+    properties: {material: ":plastic"}
+  base:
+    type: basic
+    desc: Paving, 50 mm thick, that the chair is bolted to
+    cuboid: [560, 560, 50]
+    properties: {material: ":concrete"}
+  foot:
+    type: basic
+    desc: What the base stands on, one under each corner
+    cuboid: [80, 80, 30]
+    properties: {material: ":rubber"}
+
+assemblies:
+  chair:
+    type: assy
+    desc: A garden chair of plastic boards, facing +X, on a base of concrete.
+    path: chair.assy
+    parameters:
+      base:
+        desc: Whether it is bolted to the concrete base
+        type: bool
+        default: true
+    requirements:
+      features:
+        stays-put:
+          desc: Stays where it is in a gale, whichever way it is turned
+          conditions:
+            kind: cfd
+            # The strongest wind that is still Beaufort 8, a gale: 17.2 to 20.7 m/s.
+            stream: {speed: ">=20.7 m/s", yaw: [0, 45, 90, 135, 180]}
+            ground: fixed
+          expect:
+            - min(tipping_margin) >= 1
+            - min(sliding_margin) >= 1
+    cfd:
+      gale:
+        desc: A gale from behind, from the side, from the front and between them
+        feature: stays-put
+        implementation: screening:bluff
+        domain: around
+        scene: :patio
+        # Along +X: from behind at a yaw of 0, and from the front at 180.
+        stream: {speed: 20.7 m/s, yaw: [0, 45, 90, 135, 180]}
+        validation:
+          stands: min(tipping_margin) >= 1.5
+          grips: min(sliding_margin) >= 1.5
+      any-way:
+        desc: The same wind from everywhere, from over and under as well, for a chair that turns in it
+        implementation: screening:bluff
+        domain: around
+        medium: //pub/std/manufacturing/material/fluid:air
+        stream: {speed: 20.7 m/s, yaw: [0, 45, 90, 135, 180, 225, 270, 315], pitch: [-89, -45, 0, 45, 89]}
+        # Forty sides. Whatever runs with '--fast-only' passes over what says that it is slow.
+        timeout: 600
+    multibody:
+      let-go:
+        desc: Left alone in the gale, which blows on its front
+        implementation: //pub/feature/simulate/mujoco:mujoco
+        scene: :gale
+        aero: {from: cfd/any-way}
+        timeout: 900
+        params: {duration: 2, samples: 40}
+        validation:
+          still-stands: abs(after["bodies"]["chair"]["quat"][0]) >= 0.99
+
+render:
+  readme:
+  svg:
+    # This drawing is checked in: see 'reproducible' at the top of 'examples/partcad.yaml'.
+    reproducible: true
+    prefix: ./

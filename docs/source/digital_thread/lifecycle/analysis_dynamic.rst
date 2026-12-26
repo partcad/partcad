@@ -44,7 +44,7 @@ section or per scenario in ``params:``.
 In the UI
 =========
 
-The scenarios are listed on the **FEA** tab, under **Dynamic**, each marked
+The scenarios are listed on **FEA** > **Dynamic**, each marked
 with how its last run went, and selecting one runs it. What is shown is the
 model the implementation produced -- the mode shapes, drawn as geometry to turn
 and zoom -- with the frequencies and any findings under it.
@@ -57,12 +57,11 @@ exactly as they do on the
 .. image:: /images/dt-analysis-dynamic.png
   :width: 100%
   :align: center
-  :alt: The FEA tab's Dynamic group: the scenario list and the mode shape
+  :alt: The FEA tab's Dynamic study: the scenario list and the mode shape
 
-The group is there for a part that declares ``dynamic:``; a part that declares
-none of ``fea:``, ``dynamic:`` and ``thermal:`` has the tab disabled, with the
-reason on hover. ``pc ide view --analysis-dynamic`` opens the tab on this
-group.
+**Dynamic** is enabled for a part that declares ``dynamic:``; a part that declares
+none of ``fea:``, ``dynamic:`` and ``thermal:`` has the whole tab disabled, with the
+reason on hover. ``pc ide view --analysis-fea-dynamic`` opens it.
 
 On the command line
 ===================
@@ -71,7 +70,7 @@ On the command line
 
   pc cae dynamic :bracket                                     # every scenario
   pc cae dynamic -f bolted-down :bracket                      # one of them
-  pc ide view --analysis-dynamic :bracket                     # shown in the panel
+  pc ide view --analysis-fea-dynamic :bracket                 # shown in the panel
   pc qual test -f dynamic :bracket                                 # as the check pc qual test runs
 
 Who runs it

@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-19 06:19+0000\n"
+"POT-Creation-Date: 2026-12-24 10:59+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: zh_CN\n"
@@ -17,7 +17,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.19.0\n"
+"Generated-By: Babel 2.18.0\n"
 
 #: ../../source/config_parts.rst:3 ../../source/config_parts.rst:38
 msgid "Parts"
@@ -402,18 +402,18 @@ msgstr "CAD 脚本"
 msgid "Define parts with CodeCAD scripts using the following syntax:"
 msgstr "使用以下语法通过 CodeCAD 脚本来定义零件："
 
-#: ../../source/config_parts.rst:381 ../../source/config_parts.rst:875
-#: ../../source/config_parts.rst:1137 ../../source/config_parts.rst:1165
+#: ../../source/config_parts.rst:381 ../../source/config_parts.rst:892
+#: ../../source/config_parts.rst:1154 ../../source/config_parts.rst:1182
 msgid "Example"
 msgstr "示例"
 
-#: ../../source/config_parts.rst:381 ../../source/config_parts.rst:875
-#: ../../source/config_parts.rst:1332
+#: ../../source/config_parts.rst:381 ../../source/config_parts.rst:892
+#: ../../source/config_parts.rst:1349
 msgid "Configuration"
 msgstr "配置"
 
-#: ../../source/config_parts.rst:381 ../../source/config_parts.rst:875
-#: ../../source/config_parts.rst:1137 ../../source/config_parts.rst:1165
+#: ../../source/config_parts.rst:381 ../../source/config_parts.rst:892
+#: ../../source/config_parts.rst:1154 ../../source/config_parts.rst:1182
 msgid "Result"
 msgstr "结果"
 
@@ -1237,6 +1237,16 @@ msgstr ""
 
 #: ../../source/config_parts.rst:812
 msgid ""
+"An element drawn as several bodies - a hanger and the bolts through it, "
+"written as one element - is a part of several solids. Its ``body`` "
+"parameter, a number from 1, makes the part one of those solids, in the "
+"order they are found; asking for one past the last fails the part and "
+"says how many there are. That is what each part of such an element is in "
+"an ``ifc`` assembly (see :ref:`assembly-ifc`):"
+msgstr ""
+
+#: ../../source/config_parts.rst:829
+msgid ""
 "**As what.** The exact geometry IfcOpenShell builds - extrusions, "
 "revolutions, sweeps, Booleans and B-reps, and an element's type's "
 "geometry where the type gives it - as an OpenCASCADE B-rep, in "
@@ -1257,7 +1267,7 @@ msgid ""
 " part worse."
 msgstr ""
 
-#: ../../source/config_parts.rst:829
+#: ../../source/config_parts.rst:846
 #, python-brace-format
 msgid ""
 "**In what.** Each face in the colour its style gives it, named as the "
@@ -1271,7 +1281,7 @@ msgid ""
 "<https://github.com/partcad/partcad/issues/1059>`_)."
 msgstr ""
 
-#: ../../source/config_parts.rst:838
+#: ../../source/config_parts.rst:855
 msgid ""
 "**What it is.** What the file says of itself - its schema, the "
 "application that wrote it, the project, its unit - and of the element: "
@@ -1281,7 +1291,7 @@ msgid ""
 " counted by class, for a part of several)."
 msgstr ""
 
-#: ../../source/config_parts.rst:845
+#: ../../source/config_parts.rst:862
 msgid ""
 "**Ports.** An element that carries a medium - a pipe, a fitting, a valve,"
 " a duct, a cable carrier - is connected to the elements around it through"
@@ -1295,14 +1305,14 @@ msgid ""
 " :doc:`config_interfaces`), so:"
 msgstr ""
 
-#: ../../source/config_parts.rst:855
+#: ../../source/config_parts.rst:872
 msgid ""
 "``pc import part`` declares them: a part imported from an IFC file has a "
 "``ports:`` entry for every port the file gives it, where the file puts "
 "it;"
 msgstr ""
 
-#: ../../source/config_parts.rst:857
+#: ../../source/config_parts.rst:874
 msgid ""
 "``pc info`` lists, besides the ports the part declares (``Ports``), the "
 "ones the file defines that the part does not declare "
@@ -1312,7 +1322,7 @@ msgid ""
 " part's ``offset`` and ``scale``."
 msgstr ""
 
-#: ../../source/config_parts.rst:863
+#: ../../source/config_parts.rst:880
 msgid ""
 "An IFC file of several elements is also an :ref:`assembly <assembly-"
 "ifc>`: a part per element, placed as the file places them - and imported "
@@ -1320,7 +1330,7 @@ msgid ""
 " their ports."
 msgstr ""
 
-#: ../../source/config_parts.rst:867
+#: ../../source/config_parts.rst:884
 msgid ""
 "``iges`` and ``fcstd`` to ``pvz`` also **require a solid** "
 "(``requireSolid``, see :ref:`part-types`). A body that did not come "
@@ -1336,21 +1346,21 @@ msgstr ""
 "不会成为带有一个洞的零件：它会构建失败，并说明它有什么问题，用的是对任何其他非实体零件只发出警告的同一项检查。所以，面不围成任何实体的 IGES "
 "曲面模型不是 ``iges`` 零件。"
 
-#: ../../source/config_parts.rst:877
+#: ../../source/config_parts.rst:894
 msgid "CAD file"
 msgstr "CAD 文件"
 
-#: ../../source/config_parts.rst:878
+#: ../../source/config_parts.rst:895
 msgid "(`STEP <https://en.wikipedia.org/wiki/ISO_10303>`_ in ``screw.step``,"
 msgstr "（ `STEP <https://en.wikipedia.org/wiki/ISO_10303>`_ 位于 ``screw.step`` ，"
 
-#: ../../source/config_parts.rst:879
+#: ../../source/config_parts.rst:896
 msgid "`STL <https://en.wikipedia.org/wiki/STL_(file_format)>`_ in ``screw.stl``,"
 msgstr ""
 "`STL <https://en.wikipedia.org/wiki/STL_(file_format)>`_ 位于 ``screw.stl``"
 " ，"
 
-#: ../../source/config_parts.rst:880
+#: ../../source/config_parts.rst:897
 msgid ""
 "or `3MF <https://en.wikipedia.org/wiki/3D_Manufacturing_Format>`_ in "
 "``screw.3mf``)"
@@ -1358,11 +1368,11 @@ msgstr ""
 "或 `3MF <https://en.wikipedia.org/wiki/3D_Manufacturing_Format>`_ 位于 "
 "``screw.3mf`` ）"
 
-#: ../../source/config_parts.rst:891
+#: ../../source/config_parts.rst:908
 msgid "Height maps, point clouds and voxels"
 msgstr "高度图、点云和体素"
 
-#: ../../source/config_parts.rst:893
+#: ../../source/config_parts.rst:910
 msgid ""
 "Measured data bounds no solid as it is: a height map is pixels, a scan is"
 " points, a voxel grid is cells. Each of these types makes one, exact or "
@@ -1384,7 +1394,7 @@ msgstr ""
 " ``path`` 指名。某种格式需要库的地方，该类型会用 pip 把它安装到它的沙箱中；这些库所需的原生代码 -- "
 "GDAL、libE57Format -- 包含在它们的 wheel 里，因此 PartCAD 旁边不会安装任何东西。"
 
-#: ../../source/config_parts.rst:918
+#: ../../source/config_parts.rst:935
 msgid ""
 "**A height field** -- what ``heightmap`` makes, and ``pointcloud`` by "
 "default -- is the solid under the heights: one cubic B-spline face over "
@@ -1406,11 +1416,11 @@ msgstr ""
 "无数据值、透明像素、没有点落入的单元 -- 取最近的有数据者的值。零件以原点为中心，它的最低高度在 z = 0 之上 ``base`` mm "
 "处（默认为单元大小的两倍），而每个高度是它高出最低点的高度的 ``exaggeration`` 倍。"
 
-#: ../../source/config_parts.rst:927
+#: ../../source/config_parts.rst:944
 msgid "A ``heightmap`` reads:"
 msgstr "``heightmap`` 读取："
 
-#: ../../source/config_parts.rst:929
+#: ../../source/config_parts.rst:946
 msgid ""
 "an ESRI ASCII grid (``.asc``), what GIS tools export an elevation model "
 "as, at its own cell size, its heights in ``unit`` (``m`` by default; "
@@ -1419,7 +1429,7 @@ msgstr ""
 "ESRI ASCII 网格（ ``.asc`` ），即 GIS 工具导出高程模型所用的格式，采用它自己的单元大小，高度以 ``unit`` "
 "为单位（默认为 ``m`` ；还有 ``cm`` 、 ``mm`` 、 ``in`` 、 ``ft`` 、 ``us-ft`` ）；"
 
-#: ../../source/config_parts.rst:931
+#: ../../source/config_parts.rst:948
 msgid ""
 "an image (``.png``, ``.tif`` and what else Pillow reads), by its "
 "``encoding``: ``gray`` (the default) is one channel -- integer levels "
@@ -1433,11 +1443,11 @@ msgstr ""
 "``unit`` 为单位的浮点高度，就像 GeoTIFF 的那样； ``terrarium`` 和 ``terrain-rgb`` 是 AWS "
 "Terrain Tiles 和 Mapbox 的 RGB 编码，以米为单位；"
 
-#: ../../source/config_parts.rst:935
+#: ../../source/config_parts.rst:952
 msgid "a two-dimensional NumPy array (``.npy``) of heights in ``unit``."
 msgstr "高度为 ``unit`` 的二维 NumPy 数组（ ``.npy`` ）。"
 
-#: ../../source/config_parts.rst:937
+#: ../../source/config_parts.rst:954
 msgid ""
 "The first row of a raster is its north edge, as an image is drawn, so the"
 " part looks from above as the file does. A pixel is ``cell`` mm (one "
@@ -1448,7 +1458,7 @@ msgstr ""
 "栅格的第一行是它的北边，与图像的绘制方式一致，因此零件从上方看去与文件一致。一个像素是 ``cell`` mm（一个数，或两个数：沿 X 和沿 "
 "Y），网格自己给出时用它的，否则是一米。地理参照不会被读取：零件处在它自己的坐标系中。"
 
-#: ../../source/config_parts.rst:941
+#: ../../source/config_parts.rst:958
 msgid ""
 "A ``dem`` is an elevation model as surveys publish one, in any raster "
 "format GDAL reads -- a GeoTIFF (``.tif``), an SRTM tile (``.hgt``, named "
@@ -1475,7 +1485,7 @@ msgstr ""
 " ``m`` ）为单位； ``base`` 、 ``exaggeration`` 和 ``maxPoles`` 与 ``heightmap`` "
 "的相同。"
 
-#: ../../source/config_parts.rst:951
+#: ../../source/config_parts.rst:968
 msgid ""
 "A ``pointcloud`` reads LAS and LAZ (``.las``, ``.laz``, with `laspy "
 "<https://laspy.readthedocs.io>`_ and lazrs, which the type installs into "
@@ -1504,7 +1514,7 @@ msgstr ""
 "（20 000 000）个点，均匀分布在整个文件中，而激光雷达数据按其点的类别过滤： ``classes: 2`` 保留地面， ``6`` "
 "保留建筑物， ``\"3,4,5\"`` 保留植被。它生成什么，由它的 ``as`` 决定："
 
-#: ../../source/config_parts.rst:961
+#: ../../source/config_parts.rst:978
 msgid ""
 "``heightfield`` (the default): the points binned on the plan into cells "
 "``cell`` mm wide (by default, about four points a cell), each cell as "
@@ -1517,7 +1527,7 @@ msgstr ""
 "``statistic`` -- ``max`` （默认：屋顶和树冠）、 ``min`` （它们下面的地面）或 ``mean`` -- "
 "而零件就是那个高度场。机载扫描或摄影测量勘测就是这样被做成零件的。"
 
-#: ../../source/config_parts.rst:965
+#: ../../source/config_parts.rst:982
 msgid ""
 "``voxels``: the cells ``cell`` mm a side (by default, a 128th of the "
 "cloud's longest side) that hold at least ``minPoints`` points, as voxels "
@@ -1528,7 +1538,7 @@ msgstr ""
 "``voxels`` ：边长为 ``cell`` mm 的单元（默认为点云最长边的 128 分之一）中，至少含有 ``minPoints`` "
 "个点的那些，作为体素（见下）。扫描的点位于表面上，所以这是被扫描的表层，一个单元厚。点有颜色时，每个单元取它的点的平均颜色，量化为 64 种色阶。"
 
-#: ../../source/config_parts.rst:969
+#: ../../source/config_parts.rst:986
 msgid ""
 "``origin: file`` keeps the points where the file has them, rather than "
 "centring the cloud on the origin: a height field's lowest point at its "
@@ -1543,7 +1553,7 @@ msgstr ""
 "``classes`` 在已读取的点中保留属于其类别的那些。超过 2\\ :sup:`27` 个单元的体素网格，在分配之前就会被拒绝：请把 "
 "``cell`` 取粗一些。"
 
-#: ../../source/config_parts.rst:975
+#: ../../source/config_parts.rst:992
 msgid ""
 "**Voxels** -- what ``voxels`` makes, and ``pointcloud`` with ``as: "
 "voxels`` -- are exact: each filled cell is a box, the boxes of one colour"
@@ -1559,7 +1569,7 @@ msgstr ""
 "是精确的：每个填充的单元是一个长方体，同一种颜色或标签的长方体被贪心地合并成网格所容许的尽可能少的更大长方体，并融合为它们构成的实体，零件就是这些实体，每种颜色一个或多个。相互接触的两种颜色仍是两个实体，面与面相贴，因此每个都保持自己的外观，多材料打印的每种材料也有一个本体；同一种颜色的单元只沿一条棱接触时是两个实体，因为有效的"
 " B-rep 必须如此。 ``maxBoxes`` （50 000）会拒绝细到无法在合理时间内融合的网格。 ``voxels`` 零件读取："
 
-#: ../../source/config_parts.rst:982
+#: ../../source/config_parts.rst:999
 #, python-brace-format
 msgid ""
 "a MagicaVoxel model (``.vox``): every model its scene places, where it "
@@ -1574,13 +1584,13 @@ msgstr ""
 "``\"1\"`` 到 ``\"255\"`` 来表述，因此包的颜色、材料或表面处理可以认领一个索引（ ``ids: {vox: "
 "\"17\"}`` ），而该索引的体素就由它制成（参见 :doc:`config_cmf` ）；"
 
-#: ../../source/config_parts.rst:986
+#: ../../source/config_parts.rst:1003
 msgid ""
 "a binvox grid (``.binvox``), as mesh voxelizers write one, at its own "
 "scale unless ``size`` says otherwise;"
 msgstr "binvox 网格（ ``.binvox`` ），即网格体素化工具写出的那种，采用它自己的比例，除非 ``size`` 另有说明；"
 
-#: ../../source/config_parts.rst:987
+#: ../../source/config_parts.rst:1004
 msgid ""
 "a three-dimensional NumPy array (``.npy``): booleans, filled where true; "
 "integers, a solid per value other than nought -- the labels of a "
@@ -1591,7 +1601,7 @@ msgstr ""
 "三维 NumPy 数组（ ``.npy`` ）：布尔值，为真处填充；整数，每个非零的值对应一个实体 -- 即分割的标签 -- 除非 "
 "``threshold`` 说明它们是密度；浮点数，在 ``threshold`` （0.5）及以上处填充，即 CT 扫描或仿真的密度场；"
 
-#: ../../source/config_parts.rst:990
+#: ../../source/config_parts.rst:1007
 msgid ""
 "a volume as research and medical imaging tools write one, read the way an"
 " array is: NRRD (``.nrrd``, ``.nhdr``, as 3D Slicer and ITK write it, "
@@ -1607,7 +1617,7 @@ msgstr ""
 "），每个体素沿各轴的大小由它的头信息给出 -- NIfTI 头信息所声明的单位，而 NRRD "
 "没有声明单位，就按毫米。数组的各轴就是网格的各轴；体数据在扫描仪中的朝向不会被应用。"
 
-#: ../../source/config_parts.rst:996
+#: ../../source/config_parts.rst:1013
 msgid ""
 "A voxel is ``size`` mm (one number, or three, along the file's axes), 1 "
 "mm unless the file says otherwise. The grid is cut to its filled cells, "
@@ -1622,11 +1632,11 @@ msgstr ""
 "则让它保持在文件所在的位置），而 ``up: y`` 把 Y 轴向上的模型转到 Z 向上，它的体素的各面随之转动。分离的 NRRD 头文件（ "
 "``.nhdr`` ）会连同它所指名的数据文件一起读取，两者中任一个变化时，零件都会重新构建。"
 
-#: ../../source/config_parts.rst:1004
+#: ../../source/config_parts.rst:1021
 msgid "glTF and compressed web assets"
 msgstr "glTF 和压缩的 Web 资产"
 
-#: ../../source/config_parts.rst:1006
+#: ../../source/config_parts.rst:1023
 msgid ""
 "A ``gltf`` part is everything a `glTF 2.0 "
 "<https://www.khronos.org/gltf/>`_ file draws: a ``.gltf`` with the "
@@ -1640,7 +1650,7 @@ msgstr ""
 "``<name>.gltf`` ，或者在包里的文件是二进制 glb 时为 ``<name>.glb`` （对于 ``fileFrom`` "
 "获取的文件，则取它的 URL 以哪个结尾）："
 
-#: ../../source/config_parts.rst:1025
+#: ../../source/config_parts.rst:1042
 #, fuzzy
 msgid ""
 "**Where it is.** The scene the file shows is read node by node, each mesh"
@@ -1653,32 +1663,32 @@ msgstr ""
 "PartCAD 的毫米和 +Z 向上 -- 因此 ``pc export -t gltf`` "
 "写出的内容读回来时就在原来的位置。节点的缩放，包括非均匀缩放，会被做进它所缩放的网格里。"
 
-#: ../../source/config_parts.rst:1031
+#: ../../source/config_parts.rst:1048
 msgid ""
 "**What it is made of.** A mesh file states only triangles, and a part is "
 "a body, so the triangles are made into bodies:"
 msgstr "**它由什么构成。** 网格文件只表述三角形，而零件是本体，所以三角形会被做成本体："
 
-#: ../../source/config_parts.rst:1034
+#: ../../source/config_parts.rst:1051
 msgid ""
 "vertices at the very same place are made one, so a mesh drawn with a "
 "vertex per corner of each face -- as a mesh with hard edges always is -- "
 "is joined up again;"
 msgstr "位置完全相同的顶点会被合并为一个，这样，为每个面的每个角各画一个顶点的网格 -- 带硬边的网格总是这样 -- 就会被重新连起来；"
 
-#: ../../source/config_parts.rst:1037
+#: ../../source/config_parts.rst:1054
 msgid ""
 "a triangle with no area (two corners at one place, or all three on one "
 "line) is dropped, and counted;"
 msgstr "面积为零的三角形（两个角在同一处，或三个角在同一条直线上）会被丢弃并计数；"
 
-#: ../../source/config_parts.rst:1039
+#: ../../source/config_parts.rst:1056
 msgid ""
 "triangles that share an edge are one piece, so a file that draws three "
 "boxes in one mesh is three solids;"
 msgstr "共用一条边的三角形是一块，因此在一个网格中画了三个盒子的文件就是三个实体；"
 
-#: ../../source/config_parts.rst:1041
+#: ../../source/config_parts.rst:1058
 msgid ""
 "a piece every edge of which has a triangle on both sides is a solid, its "
 "triangles turned to face out of it; any other piece is a surface (a "
@@ -1686,7 +1696,7 @@ msgid ""
 "not a solid."
 msgstr "一块的每条边两侧都有三角形，它就是一个实体，其三角形被转为朝外；任何其他的块是一个曲面（壳），零件保留它并给出警告，就像对待任何非实体的零件那样。"
 
-#: ../../source/config_parts.rst:1045
+#: ../../source/config_parts.rst:1062
 msgid ""
 "A body a file draws as several meshes -- a mesh per colour, which is how "
 "PartCAD's own export and OpenCASCADE's writer draw one -- is one solid "
@@ -1700,7 +1710,7 @@ msgstr ""
 "会再次成为一个实体：自身不闭合的各块在被做成本体之前会先拼合在一起，而仅仅相互接触的两个闭合本体则仍是两个。每个三角形是 B-rep "
 "的一个平面，共面的面不会被合并。场景中多次绘制的网格只构建一次，放置多次。"
 
-#: ../../source/config_parts.rst:1052
+#: ../../source/config_parts.rst:1069
 #, fuzzy, python-brace-format
 msgid ""
 "**Colours.** Each face is in the colour of its triangle's material, "
@@ -1720,7 +1730,7 @@ msgstr ""
 "按名称认领材质。PartCAD 自己的导出所写出的材质，会被读成它所保存的引用，因此导出为 glTF "
 "再读回来的零件，保有它原来的颜色、材料和表面处理。参见 :ref:`cmf-sources` 。"
 
-#: ../../source/config_parts.rst:1063
+#: ../../source/config_parts.rst:1080
 msgid ""
 "**Compressed web assets.** glTF made for delivery over the web is usually"
 " made smaller by the tools that prepare it -- ``gltfpack``, ``gltf-"
@@ -1732,29 +1742,29 @@ msgstr ""
 "transform`` 、Blender 和 three.js 的导出器、3D 资产商店 -- "
 "用下面某个扩展来缩小，这样制作出来的文件与其他任何文件一样读取："
 
-#: ../../source/config_parts.rst:1072
+#: ../../source/config_parts.rst:1089
 msgid "Extension"
 msgstr "扩展"
 
-#: ../../source/config_parts.rst:1073
+#: ../../source/config_parts.rst:1090
 msgid "What it does to the file"
 msgstr "它对文件做了什么"
 
-#: ../../source/config_parts.rst:1074
+#: ../../source/config_parts.rst:1091
 msgid "How PartCAD reads it"
 msgstr "PartCAD 如何读取它"
 
-#: ../../source/config_parts.rst:1075
+#: ../../source/config_parts.rst:1092
 msgid "``KHR_draco_mesh_compression``"
 msgstr "``KHR_draco_mesh_compression``"
 
-#: ../../source/config_parts.rst:1076
+#: ../../source/config_parts.rst:1093
 msgid ""
 "Compresses each primitive with Google's `Draco "
 "<https://google.github.io/draco/>`_"
 msgstr "用 Google 的 `Draco <https://google.github.io/draco/>`_ 压缩每个图元"
 
-#: ../../source/config_parts.rst:1077
+#: ../../source/config_parts.rst:1094
 msgid ""
 "Decoded by `DracoPy <https://github.com/seung-lab/DracoPy>`_, Python "
 "bindings to Draco's own decoder, which the sandbox installs the first "
@@ -1763,11 +1773,11 @@ msgstr ""
 "由 `DracoPy <https://github.com/seung-lab/DracoPy>`_ 解码，它是 Draco 自己解码器的 "
 "Python 绑定，沙箱在第一次读取 Draco 压缩的文件时安装它，读取其他任何文件时都不会安装"
 
-#: ../../source/config_parts.rst:1080
+#: ../../source/config_parts.rst:1097
 msgid "``EXT_meshopt_compression``, ``KHR_meshopt_compression``"
 msgstr "``EXT_meshopt_compression`` 、 ``KHR_meshopt_compression``"
 
-#: ../../source/config_parts.rst:1081
+#: ../../source/config_parts.rst:1098
 msgid ""
 "Compresses buffer views with `meshoptimizer "
 "<https://meshoptimizer.org/>`_'s codecs: vertex data (both versions of "
@@ -1777,39 +1787,39 @@ msgstr ""
 "用 `meshoptimizer <https://meshoptimizer.org/>`_ "
 "的编解码器压缩缓冲区视图：顶点数据（编解码器的两个版本）、三角形列表、索引序列，以及八面体、四元数、指数和颜色滤波器"
 
-#: ../../source/config_parts.rst:1084
+#: ../../source/config_parts.rst:1101
 msgid ""
 "Decoded by PartCAD itself, which is checked against meshoptimizer's own "
 "encoder and decoder"
 msgstr "由 PartCAD 自己解码，并已对照 meshoptimizer 自己的编码器和解码器核对过"
 
-#: ../../source/config_parts.rst:1086
+#: ../../source/config_parts.rst:1103
 msgid "``KHR_mesh_quantization``"
 msgstr "``KHR_mesh_quantization``"
 
-#: ../../source/config_parts.rst:1087
+#: ../../source/config_parts.rst:1104
 msgid ""
 "Stores positions as 8- or 16-bit integers, with the node's scale undoing "
 "it"
 msgstr "把位置存为 8 位或 16 位整数，由节点的缩放来还原"
 
-#: ../../source/config_parts.rst:1088
+#: ../../source/config_parts.rst:1105
 msgid "Read as the numbers they stand for"
 msgstr "按它们所代表的数值来读取"
 
-#: ../../source/config_parts.rst:1089
+#: ../../source/config_parts.rst:1106
 msgid "``EXT_mesh_gpu_instancing``"
 msgstr "``EXT_mesh_gpu_instancing``"
 
-#: ../../source/config_parts.rst:1090
+#: ../../source/config_parts.rst:1107
 msgid "Draws a node's mesh many times, a translation, rotation and scale per copy"
 msgstr "把节点的网格绘制多次，每个副本有各自的平移、旋转和缩放"
 
-#: ../../source/config_parts.rst:1091
+#: ../../source/config_parts.rst:1108
 msgid "Each copy is a body where its row puts it"
 msgstr "每个副本都是一个本体，位于它所在的那一行所指定的位置"
 
-#: ../../source/config_parts.rst:1093
+#: ../../source/config_parts.rst:1110
 msgid ""
 "Draco and quantization are lossy: what is read is what the file holds, "
 "which is the model rounded to the precision it was compressed at. A file "
@@ -1825,7 +1835,7 @@ msgstr ""
 "``KHR_texture_basisu`` 、 ``EXT_texture_webp`` 、 ``EXT_texture_avif`` "
 "）和灯光。"
 
-#: ../../source/config_parts.rst:1100
+#: ../../source/config_parts.rst:1117
 #, fuzzy
 msgid ""
 "**What is not read.** Points and lines, animations, morph targets, nodes "
@@ -1838,7 +1848,7 @@ msgstr ""
 "**不读取的内容。** 点和线、动画、变形目标、 ``KHR_node_visibility`` "
 "所隐藏的节点、相机和灯光、纹理和顶点颜色。带蒙皮的网格按它被绑定时的样子读取，而不是骨架会把它摆成的任何姿势。文件中有这些内容时，每一项都会以警告的形式报告一次。"
 
-#: ../../source/config_parts.rst:1106
+#: ../../source/config_parts.rst:1123
 msgid ""
 "**Size.** A face per triangle makes a large B-rep of a dense mesh: tens "
 "of thousands of triangles build in a second or two, a few hundred "
@@ -1851,7 +1861,7 @@ msgstr ""
 "B-rep：几万个三角形一两秒就能构建完，几十万个则要几十秒，而之后对这些面所做的任何事 -- 布尔运算、剖切、STEP 导出 -- "
 "都会因面数如此之多而变得同样缓慢。扫描或雕刻得到的模型，最好在做成零件之前先简化。"
 
-#: ../../source/config_parts.rst:1112
+#: ../../source/config_parts.rst:1129
 msgid ""
 "A ``.gltf``'s buffers and images are part of its cache key, and ``pc "
 "import part`` copies them along with it -- refusing one that would "
@@ -1864,7 +1874,7 @@ msgstr ""
 "如果会替换包中已有的一个同名但不同的文件，则拒绝。 ``.gltf`` 所指名的、位于它自己目录之外的缓冲区 -- 绝对路径，或用 ``..`` "
 "爬出去的路径 -- 不会被读取，零件会构建失败并说明这一点。 ``.glb`` 作为 ``.glb`` 导入。"
 
-#: ../../source/config_parts.rst:1118
+#: ../../source/config_parts.rst:1135
 msgid ""
 "A glTF file can also be declared as an :ref:`assembly <assembly-gltf>`, "
 "which keeps its meshes apart, a part each, placed as its nodes place "
@@ -1873,27 +1883,27 @@ msgstr ""
 "glTF 文件也可以声明为 :ref:`装配体 <assembly-gltf>` "
 "，这样会让它的网格保持分开，每个网格一个零件，按它的节点所放置的位置放置。"
 
-#: ../../source/config_parts.rst:1124
+#: ../../source/config_parts.rst:1141
 msgid "Extrude"
 msgstr "拉伸（Extrude）"
 
-#: ../../source/config_parts.rst:1126
+#: ../../source/config_parts.rst:1143
 msgid "Define parts by extruding a sketch using the following syntax:"
 msgstr "使用以下语法通过拉伸草图来定义零件："
 
-#: ../../source/config_parts.rst:1151
+#: ../../source/config_parts.rst:1168
 msgid "Sweep"
 msgstr "扫掠（Sweep）"
 
-#: ../../source/config_parts.rst:1153
+#: ../../source/config_parts.rst:1170
 msgid "Define parts by sweeping a sketch using the following syntax:"
 msgstr "使用以下语法通过扫掠草图来定义零件："
 
-#: ../../source/config_parts.rst:1179
+#: ../../source/config_parts.rst:1196
 msgid "Wall"
 msgstr "墙"
 
-#: ../../source/config_parts.rst:1181
+#: ../../source/config_parts.rst:1198
 msgid ""
 "A wall is what a room is laid out with when a space is planned rather "
 "than made: a floor plan, an apartment for sale, the room a machine is "
@@ -1905,7 +1915,7 @@ msgstr ""
 "当一个空间是被规划而不是被制造时，墙是布置房间所用的东西：平面图、待售的公寓、机器将要放置其中的房间。它就是它的 **立面** -- "
 "一个与它同长同高的矩形，笔直或沿圆弧弯曲，由一幅草图在其上切出门窗 -- 而那是什么，取决于它的 ``thickness`` ："
 
-#: ../../source/config_parts.rst:1187
+#: ../../source/config_parts.rst:1204
 msgid ""
 "With **no thickness** (the default) it is a **surface**, not a body -- a "
 "sheet of faces -- and it is **one-sided**: drawn from the side it faces, "
@@ -1916,7 +1926,7 @@ msgstr ""
 "**没有厚度** （默认）时，它是一个 **曲面** ，而不是本体 -- 一片面 -- 并且是 **单面** "
 "的：从它所朝向的一侧看去能画出来，从另一侧看则根本不存在。所以从外面拍摄的房间图片，是透过离相机最近的墙拍摄的，并且从内侧显示远处的墙。它是为图片而存在的几何形状。"
 
-#: ../../source/config_parts.rst:1192
+#: ../../source/config_parts.rst:1209
 msgid ""
 "With a **thickness** it is a **solid**: the elevation extruded straight "
 "back through the thickness from the side it is seen from -- a prism of it"
@@ -1927,7 +1937,7 @@ msgstr ""
 "有 **厚度** 时，它是一个 **实体** ：把立面从被看到的一侧笔直地向后拉伸出厚度 -- "
 "直墙是它的棱柱，弧形墙则沿半径方向。这是一堵实体的墙： ``pc qual test`` 像测量任何零件那样测量它，仿真会与它碰撞，导出会写出它。"
 
-#: ../../source/config_parts.rst:1198
+#: ../../source/config_parts.rst:1215
 msgid ""
 "``//builtin/building:wall`` is a solid wall that is drawn as the surface "
 "of it: its :ref:`visual <part-visual>` is the one-sided ``wall-surface`` "
@@ -1944,7 +1954,7 @@ msgstr ""
 "wall`` 是同样的实体墙，但没有可视外观，从每一侧看都画成它本来的实体：这就是立在房间里的那些墙 -- "
 "围着平面图中的壁橱或管井，以及各部分之间的墙（参见 :ref:`scenes-walls` ）。"
 
-#: ../../source/config_parts.rst:1221
+#: ../../source/config_parts.rst:1238
 #, fuzzy
 msgid ""
 "The base of the wall starts at the origin and sets off along +X, and the "
@@ -1967,7 +1977,7 @@ msgstr ""
 "``length`` 长，最多绕一整圈。它的 ``thickness`` 从它的正面向后延伸，朝向 "
 "+Y：在顺时针描绘的房间之外，这样墙面就在平面图所画的位置，房间也是所画的尺寸。背离正面弯曲的弧形墙必须比它的半径薄。"
 
-#: ../../source/config_parts.rst:1234
+#: ../../source/config_parts.rst:1251
 msgid ""
 "``extendStart`` and ``extendEnd`` move the ends of a straight wall's "
 "solid along its base -- on past either end by so many millimetres, or "
@@ -1980,7 +1990,7 @@ msgstr ""
 "而墙面保持原位。两堵墙就是这样在拐角处相接的：参见 :ref:`scenes-walls` "
 "，它在房间的每个直角拐角处设置它们。没有厚度的墙只是一个面而已，弧形墙也一样，都会拒绝它们。"
 
-#: ../../source/config_parts.rst:1241
+#: ../../source/config_parts.rst:1258
 msgid ""
 "The openings are a sketch drawn as if the wall were unrolled flat in "
 "front of you: X along its base from 0 to ``length``, Y up from 0 to "
@@ -1999,7 +2009,7 @@ msgstr ""
 "墙的洞口是一个错误，会说明超出多少，而不是悄悄地被裁剪到合适：画得太宽的窗，要么是图画错了，要么是墙有问题，两者都值得知道。不在 XY "
 "平面上的洞口，以及不闭合的洞口，同样如此。"
 
-#: ../../source/config_parts.rst:1251
+#: ../../source/config_parts.rst:1268
 msgid ""
 "Any of the five may be a ``%...%`` expression over the part's parameters,"
 " which is how PartCAD's own wall is declared: ``//builtin/building:wall``"
@@ -2013,13 +2023,13 @@ msgstr ""
 "``openings`` 和 ``thickness`` （114.3 mm -- 4.5 英寸，即两块半英寸石膏板之间夹一根 2x4 龙骨 --"
 " 除非另有指定）作为参数，因此任何包都可以使用墙而无需自己声明一堵："
 
-#: ../../source/config_parts.rst:1268
+#: ../../source/config_parts.rst:1285
 msgid ""
 "A room is the walls standing on the outline of a sketch, each looking in:"
 " see :ref:`scenes-walls`."
 msgstr "房间是立在一幅草图轮廓上的墙，每堵都朝向里面：参见 :ref:`scenes-walls` 。"
 
-#: ../../source/config_parts.rst:1271
+#: ../../source/config_parts.rst:1288
 msgid ""
 "Whatever its thickness, a wall is **never manufacturable**, and has to "
 "say so. A ``type: wall`` part that does not state ``manufacturable: "
@@ -2032,19 +2042,19 @@ msgstr ""
 "wall`` 零件 -- 无论是它自己，还是通过它的包 -- 都会被拒绝，并给出说明该添加什么的信息。 ``pc qual test`` "
 "的可制造性检查会略过它，而对要制造的、其中含有墙的装配体则会失败：请把墙放进场景。"
 
-#: ../../source/config_parts.rst:1277
+#: ../../source/config_parts.rst:1294
 msgid ""
 "A wall with no thickness is a surface on purpose, and that is decided by "
 "the type and its thickness and by nothing else the part could say:"
 msgstr "没有厚度的墙是刻意设成曲面的，而这由类型及其厚度决定，零件所能说的其他任何东西都不起作用："
 
-#: ../../source/config_parts.rst:1280
+#: ../../source/config_parts.rst:1297
 msgid ""
 "It is **not turned into a solid**, nor reported for not being one, as it "
 "is built (see \"A part is a body, not a skin\" in the contributor notes)."
 msgstr "它在构建时 **不会被变成实体** ，也不会因为不是实体而被报告（参见贡献者说明中的“A part is a body, not a skin”）。"
 
-#: ../../source/config_parts.rst:1282
+#: ../../source/config_parts.rst:1299
 msgid ""
 "The checks that ask whether a part is a body -- ``shell``, "
 "``degenerate``, ``solidity`` and ``validity`` -- pass over it as not "
@@ -2054,7 +2064,7 @@ msgstr ""
 "询问零件是否为本体的那些检查 -- ``shell`` 、 ``degenerate`` 、 ``solidity`` 和 "
 "``validity`` -- 会把它当作不适用而略过，并说明原因。直墙像一张纸那样平，因为它本来就是这样。"
 
-#: ../../source/config_parts.rst:1285
+#: ../../source/config_parts.rst:1302
 msgid ""
 "It reports ``oneSided: true`` among its :ref:`properties <properties>`, "
 "and that is what everything that draws it reads: the 3D view in the IDE "
@@ -2069,14 +2079,14 @@ msgstr ""
 "）逐帧做同样的事，而线条图会略去相机会从背后看到的面 -- 在弯曲的墙转向背离的地方把它切开 -- "
 "这样从正上方看，每堵墙都被侧着看到，图纸就是平面图。墙的别名也是单面的。"
 
-#: ../../source/config_parts.rst:1293
+#: ../../source/config_parts.rst:1310
 msgid ""
 "A wall with a thickness is a body like any other part, and the checks "
 "hold it to being one. What a picture draws of it is its ``visual:``, if "
 "it says one."
 msgstr "有厚度的墙与其他任何零件一样是本体，各项检查要求它必须如此。图片所绘制的它的样子是它的 ``visual:`` ，如果它声明了的话。"
 
-#: ../../source/config_parts.rst:1296
+#: ../../source/config_parts.rst:1313
 msgid ""
 "A wall is coloured as any part is, by its :ref:`CMF <cmf>` ``color`` "
 "parameter (and given a ``material`` or a ``finish`` the same way): what "
@@ -2093,7 +2103,7 @@ msgstr ""
 "``wall;color=//my/apartment:sage`` "
 "是一堵鼠尾草绿的墙。墙所涂的颜色也不必是谁都能买到的；仅仅是一幅图的颜色会这样声明："
 
-#: ../../source/config_parts.rst:1311
+#: ../../source/config_parts.rst:1328
 msgid ""
 "A wall papered or tiled is a wall in a colour drawn with an image (see "
 ":ref:`cmf-textures`): the image is laid on its front, and the wall is "
@@ -2102,46 +2112,46 @@ msgstr ""
 "贴了壁纸或瓷砖的墙，是一堵用图像绘制颜色的墙（参见 :ref:`cmf-textures` ）：图像铺在它的正面，而墙仍是单面的 -- "
 "从背后看，它不存在，图像也一并不存在。"
 
-#: ../../source/config_parts.rst:1322
+#: ../../source/config_parts.rst:1339
 msgid "References"
 msgstr "引用"
 
-#: ../../source/config_parts.rst:1324
+#: ../../source/config_parts.rst:1341
 msgid ""
 "It is also possible to declare new parts by referencing other parts that "
 "are already defined elsewhere."
 msgstr "也可以通过引用在别处已经定义的其他零件来声明新的零件。"
 
-#: ../../source/config_parts.rst:1331
+#: ../../source/config_parts.rst:1348
 msgid "Method"
 msgstr "方式"
 
-#: ../../source/config_parts.rst:1333
+#: ../../source/config_parts.rst:1350
 msgid "Description"
 msgstr "说明"
 
-#: ../../source/config_parts.rst:1334
+#: ../../source/config_parts.rst:1351
 msgid "Alias"
 msgstr "Alias"
 
-#: ../../source/config_parts.rst:1341
+#: ../../source/config_parts.rst:1358
 msgid ""
 "Create a shallow clone of the existing part. For example, to make it "
 "easier to reference it locally."
 msgstr "创建现有零件的一个浅层克隆。例如，为了更方便地在本地引用它。"
 
-#: ../../source/config_parts.rst:1343
+#: ../../source/config_parts.rst:1360
 msgid "Enrich"
 msgstr "Enrich"
 
-#: ../../source/config_parts.rst:1354
+#: ../../source/config_parts.rst:1371
 msgid ""
 "Create an opinionated alternative to the existing part by initializing "
 "some of its parameters, and overriding any of its properties. For "
 "example, to avoid passing the same set of parameters many times."
 msgstr "创建一个现有零件的、带有既定倾向的替代版本，方式是初始化其部分参数，并覆盖其任意属性。例如，为了避免多次传入同一组参数。"
 
-#: ../../source/config_parts.rst:1358
+#: ../../source/config_parts.rst:1375
 msgid ""
 "Both are references rather than parts of their own. An ``enrich`` "
 "resolves to the *instance* of the object it points at that has the values"
@@ -2156,7 +2166,7 @@ msgstr ""
 "产出的那个对象——因此该实例属于声明源对象的那个包，而且一个实例可以服务于任何包中要求相同取值的每一个 enrich。 ``alias`` "
 "则解析到对象本身。"
 
-#: ../../source/config_parts.rst:1365
+#: ../../source/config_parts.rst:1382
 msgid ""
 "That is also what the shape cache is keyed on: a reference takes the key "
 "of what it points at, so the geometry is stored once however many "
@@ -2165,7 +2175,7 @@ msgid ""
 "keys differently -- on the source's key, plus what it adds."
 msgstr "形状缓存也是按同样的方式取键的：引用采用它所指向对象的键，因此无论有多少个引用指向它，几何体都只存储一次，而不是每个引用存一份。会平移或缩放其所指对象的引用，交回的是不同的几何体，因此取键方式也不同——取源对象的键，再加上它自己添加的内容。"
 
-#: ../../source/config_parts.rst:1371
+#: ../../source/config_parts.rst:1388
 msgid ""
 "Because asking for a value is asking for the instance that has it, and an"
 " instance is named ``<name>;<param>=<value>,...``, a ``with:`` value may "
@@ -2182,7 +2192,7 @@ msgstr ""
 "``//pub/std/materials:water`` 这样的材料引用，或者一个 URL，都和其他取值一样，因为只有位于参数 *之前* 的 "
 "``:`` 才会把包与它所指名的对象分开。"
 
-#: ../../source/config_parts.rst:1379
+#: ../../source/config_parts.rst:1396
 msgid ""
 "A reference may also say what the object it points at carries where it is"
 " used: its own analysis sections (``fea:``, ``dynamic:``, ``thermal:``, "
@@ -2200,7 +2210,7 @@ msgstr ""
 "替换的是它的每一个场景，所以声明了一个场景的引用不会连源对象的其他场景也一起被问到。一个齿轮在一个齿轮箱里是这样加载的，在下一个里是那样加载的，而知道具体怎样的是采购它的那个包"
 " -- 也就是仿真在其中测得了载荷的那个产品。引用是以它源对象的几何、按它源对象的端口、在它自己的条件下被分析的："
 
-#: ../../source/config_parts.rst:1404
+#: ../../source/config_parts.rst:1421
 msgid ""
 "An enrich says which values it wants, and nothing about how the object is"
 " built. ``path``, the requirements, the sandbox versions, the inputs of "
@@ -2213,17 +2223,17 @@ msgstr ""
 "、各项依赖要求、沙箱版本、那些由一个对象构建出另一个对象的类型所需的输入——以及 ``parameters:`` ，它应当通过 ``with:``"
 " 来表述——都属于对象自身的声明。在 enrich 上声明其中任何一项都会被报告为已忽略，它产出的对象与不写这些时产出的对象相同。"
 
-#: ../../source/config_parts.rst:1411
+#: ../../source/config_parts.rst:1428
 msgid ""
 "Both are available for :ref:`sketches` and :ref:`assemblies` too, spelled"
 " the same way."
 msgstr "两者同样可用于 :ref:`sketches` 和 :ref:`assemblies` ，写法完全相同。"
 
-#: ../../source/config_parts.rst:1417
+#: ../../source/config_parts.rst:1434
 msgid "Compound"
 msgstr "复合体"
 
-#: ../../source/config_parts.rst:1419
+#: ../../source/config_parts.rst:1436
 msgid ""
 "An assembly is kept as the tree of what it places -- a node per part, "
 "each with its name, its placement and what it says about itself -- and "
@@ -2239,7 +2249,7 @@ msgstr ""
 "``compound`` 零件是获得装配体的另一种方式： **一个零件** "
 "，装配体的每个条目都按装配体放置的方式放在其中，各按自己所声明的颜色和材料。"
 
-#: ../../source/config_parts.rst:1435
+#: ../../source/config_parts.rst:1452
 msgid ""
 "It is a part like any other: built in a sandbox once and cached, keyed on"
 " the assembly's own key, so an edit to anything inside the assembly "
@@ -2250,7 +2260,7 @@ msgstr ""
 "它是与其他任何零件一样的零件：在沙箱中构建一次并缓存，以装配体自己的键为键，因此对装配体内部任何东西的编辑都会重新构建它。其中的每个条目都已作为它自己的零件构建过，因此复合体在输出时不会被闭合成实体：被报告为壳的"
 " STEP 零件，仍然是原来的壳。"
 
-#: ../../source/config_parts.rst:1441
+#: ../../source/config_parts.rst:1458
 #, fuzzy
 msgid ""
 "The same part can be had without declaring it: ``pc design export "
@@ -2269,11 +2279,11 @@ msgstr ""
 "part`` 会拒绝包含装配体的文件。实现是为一个形状而写的文件类型，在它的 ``export:`` 或 ``render:`` 声明中写 "
 "``compound: true`` ，这样无论运行时怎么要求，装配体都会以它的复合体交给它。"
 
-#: ../../source/config_parts.rst:1452
+#: ../../source/config_parts.rst:1469
 msgid "Part types the package defines itself"
 msgstr "包自行定义的零件类型"
 
-#: ../../source/config_parts.rst:1454
+#: ../../source/config_parts.rst:1471
 msgid ""
 "The types above are the ones PartCAD implements. A package can also "
 "declare a type of its own, in a ``partTypes`` section, and then build "
@@ -2286,7 +2296,7 @@ msgstr ""
 "上面这些类型是 PartCAD 自身实现的。包也可以在 ``partTypes`` "
 "小节中声明属于自己的类型，然后用它来构建零件。当一族零件每次都以相同方式产出——从表格生成、从目录获取、由包中已有的建模辅助工具构建——而它们之间的差别只是少数几个参数、而不是各写一份脚本时，这样做是值得的。"
 
-#: ../../source/config_parts.rst:1476
+#: ../../source/config_parts.rst:1493
 msgid ""
 "``kind`` is ``wrapper``, which is the default and currently the only "
 "kind. Its ``path`` (``<name>.py`` if left out) is a Python script that "
@@ -2298,7 +2308,7 @@ msgstr ""
 "``<name>.py`` ）是一个 Python 脚本，PartCAD 会在沙箱中为每个零件运行它一次，并把该零件的 ``request`` "
 "放入脚本的全局变量中——其中包括解析后的 ``parameters`` ——而脚本则把几何体留在全局变量 ``output`` 中："
 
-#: ../../source/config_parts.rst:1490
+#: ../../source/config_parts.rst:1507
 msgid ""
 "Because the script runs in a sandbox it may import OCP, build123d or "
 "CadQuery; ``pythonRequirements`` on the ``partType`` says what that "
@@ -2310,7 +2320,7 @@ msgstr ""
 "``pythonRequirements`` 说明该沙箱需要什么，与它在包上的作用完全一样。这与自定义输出实现（参见 :ref:`output-"
 "files` ）是同一套机制，只不过指向的是构建形状而不是写出文件。"
 
-#: ../../source/config_parts.rst:1496
+#: ../../source/config_parts.rst:1513
 msgid ""
 "A ``type`` beginning with ``:`` names a ``partType`` of the part's own "
 "package and is expanded to ``<package path>:<name>`` when the package is "
@@ -2325,7 +2335,7 @@ msgstr ""
 "的包，就是别人可以导入并用来构建零件的包。 ``partType`` "
 "会像其他对象一样被列出，但它本身从来不是一个形状——它是零件的制造方式，而不是零件之一。"
 
-#: ../../source/config_parts.rst:1503
+#: ../../source/config_parts.rst:1520
 #, fuzzy
 msgid ""
 "A part built by a ``partType`` is cached like any other, and is keyed on "
@@ -2344,15 +2354,15 @@ msgstr ""
 "<int>``，它是在不运行脚本的情况下被读取的。只要对脚本的改动会改变它构建出来的零件，就把它提高；而不会改变零件的修改，比如一条注释或一次重构，就不会让任何人付出重新构建的代价。由仓库插件提供服务的"
 " ``partType`` 报告的则是该插件的版本（参见 :ref:`packages` ）。没有写明它的脚本，其缓存键就按它不存在来算。"
 
-#: ../../source/config_parts.rst:1513
+#: ../../source/config_parts.rst:1530
 msgid "See ``examples/produce_part_wrapper`` for the whole of the example above."
 msgstr "上面这个示例的完整内容请参见 ``examples/produce_part_wrapper`` 。"
 
-#: ../../source/config_parts.rst:1516
+#: ../../source/config_parts.rst:1533
 msgid "A ``partType`` that reads a file"
 msgstr "读取文件的 ``partType``"
 
-#: ../../source/config_parts.rst:1518
+#: ../../source/config_parts.rst:1535
 msgid ""
 "A ``partType`` that declares an ``extension`` reads a file format: each "
 "part built with it is one such file, declared exactly as a STEP or an STL"
@@ -2361,7 +2371,7 @@ msgstr ""
 "声明了 ``extension`` 的 ``partType`` 读取的是一种文件格式：用它构建的每一个零件都是这样的一个文件，声明方式与 "
 "STEP 或 STL 零件完全相同。"
 
-#: ../../source/config_parts.rst:1540
+#: ../../source/config_parts.rst:1557
 msgid ""
 "The file belongs to the package that declares the part, not to the one "
 "that declares the type: ``path`` is relative to the part's package, it "
@@ -2374,7 +2384,7 @@ msgstr ""
 "可以抓取它，而它也是零件缓存条目所依赖的东西，所以编辑它会导致零件重新构建。脚本通过 ``request[\"path\"]`` "
 "找到它，那是一个绝对路径。"
 
-#: ../../source/config_parts.rst:1546
+#: ../../source/config_parts.rst:1563
 msgid ""
 "A format whose files name other files -- an OpenUSD stage that composes "
 "layers and names textures -- is read from more than the one a part names,"
@@ -2388,7 +2398,7 @@ msgstr ""
 "``reportsDependencies: true`` ；脚本在构建零件时列出它们，用绝对路径或相对于 "
 "``request[\"path\"]`` 所在目录的路径："
 
-#: ../../source/config_parts.rst:1556
+#: ../../source/config_parts.rst:1573
 msgid ""
 "PartCAD keeps that list beside the part in its cache, and keys the part "
 "on the content of every file in it from then on, so editing one of them "
@@ -2407,7 +2417,7 @@ msgstr ""
 " ``output[\"dependencies\"] = None`` ，这样零件就完全不会被缓存。对于脚本没有报告的文件，零件的 "
 "``dependencies:`` 仍然会被读取。"
 
-#: ../../source/config_parts.rst:1566
+#: ../../source/config_parts.rst:1583
 msgid ""
 "The script is a converter more often than not, and a converter is often a"
 " program pip cannot install. Two things serve that. "
@@ -2426,7 +2436,7 @@ msgstr ""
 "上或它所在的包上）是当镜像能被拉取时 ``docker`` 沙箱用来运行该脚本的镜像，它像输出实现那样是从实现包读取的（参见 :ref"
 ":`output-files` ），而不是从零件所在的包读取。"
 
-#: ../../source/config_parts.rst:1575
+#: ../../source/config_parts.rst:1592
 msgid ""
 "A ``partType`` can instead say the program is in an image, with "
 "``container:`` -- the image alone, or ``image``, ``name`` and ``command``"
@@ -2444,7 +2454,7 @@ msgstr ""
 " ``python3`` 和 OCP，而零件以所声明的镜像为键，因此必须固定它。 :doc:`/plugins/part_types` "
 "说明了镜像需要什么，以及零件的文件和 ``cache_dir`` 如何到达它那里。"
 
-#: ../../source/config_parts.rst:1592
+#: ../../source/config_parts.rst:1609
 msgid ""
 "Every part is held to one definition of a solid as it is built, whatever "
 "made it: it has a solid in it, no faces that bound nothing, no open or "
@@ -2461,13 +2471,13 @@ msgstr ""
 "``requireSolid: true`` "
 "声明这一点，这样这样的零件会改为构建失败，并说明它有什么问题。检查本身没有任何改变；改变的只是它的结果意味着什么："
 
-#: ../../source/config_parts.rst:1609
+#: ../../source/config_parts.rst:1626
 msgid ""
 "An ``import:`` reader declares the same key for the parts it registers "
 "(see :ref:`assemblies`)."
 msgstr "``import:`` 读取器为它所注册的零件声明同一个键（参见 :ref:`assemblies` ）。"
 
-#: ../../source/config_parts.rst:1612
+#: ../../source/config_parts.rst:1629
 msgid ""
 "PartCAD ships ``partType`` s of its own in ``//builtin/import`` -- "
 "``iges`` and the CAD applications' files, ``fcstd`` to ``pvz`` (see :ref"
@@ -2487,7 +2497,7 @@ msgstr ""
 "的命令行工具，或者在它所发布的镜像中运行，它的测试就放在旁边一个 PartCAD 会忽略的文件夹里（参见 :ref:`.pcignore "
 "<pcignore>` ）。"
 
-#: ../../source/config_parts.rst:1621
+#: ../../source/config_parts.rst:1638
 msgid ""
 "Should PartCAD implement a type natively that you find yourself writing "
 "again and again, please file an issue on GitHub or write to "
@@ -2496,11 +2506,11 @@ msgstr ""
 "如果你发现自己反复在写同一种类型，希望 PartCAD 原生实现它，请在 GitHub 上提交 issue，或写信至 "
 "`support@partcad.org <mailto:support@partcad.org>`_ 。"
 
-#: ../../source/config_parts.rst:1628
+#: ../../source/config_parts.rst:1645
 msgid "Parameters"
 msgstr "参数"
 
-#: ../../source/config_parts.rst:1630
+#: ../../source/config_parts.rst:1647
 msgid ""
 "Parameters are **inputs**. They are a request made of the object type "
 "that produces the part - the ``width`` a CadQuery script extrudes to, the"
@@ -2511,7 +2521,7 @@ msgstr ""
 "参数是 **输入** 。它们是向产出该零件的对象类型提出的请求——CadQuery 脚本拉伸到的 ``width`` 、网格据以做网格化的 "
 "``tolerance`` ——只有该类型接受它们，它们才有意义。两个在某个参数上不同的零件是不同的形状，因此参数是形状缓存取键所依据的一部分。"
 
-#: ../../source/config_parts.rst:1636
+#: ../../source/config_parts.rst:1653
 msgid ""
 "What comes back out is :ref:`properties`, and the two are not the same "
 "thing even where they share a name: ``parameters.material`` asks for a "
@@ -2521,7 +2531,7 @@ msgstr ""
 "与之相对，产出来的那一侧是 :ref:`properties` ；即使两者同名也不是一回事： ``parameters.material`` "
 "要求零件用某种材料制造，而 ``properties.material`` 陈述产出的零件是用什么做成的。"
 
-#: ../../source/config_parts.rst:1641
+#: ../../source/config_parts.rst:1658
 msgid ""
 "Most parameters are the part's own invention. A script may call one "
 "whatever it likes, and nothing outside that script knows what it means, "
@@ -2535,7 +2545,7 @@ msgstr ""
 "允许零件声明它想要的任何名称。少数几个则是 **对象类型参数** ：它们由零件 *类型* 贡献，而不是凭空声明出来，并且带有 PartCAD "
 "自身会据以行动的含义。因此它们只在能够兑现它们的类型上可用。共有两组。"
 
-#: ../../source/config_parts.rst:1648
+#: ../../source/config_parts.rst:1665
 msgid ""
 "The **CMF parameters** - ``color``, ``material``, ``finish``, "
 "``sourceCmf`` and ``cmfConvention`` - are accepted by every part type and"
@@ -2549,7 +2559,7 @@ msgstr ""
 "）。无论零件由什么构建，它的来源都可以声明它自己的 CMF -- STEP 文件按每个实体和每个面声明，脚本按每个子形体声明 -- "
 "而这些参数会补全它，或在有 ``sourceCmf`` 时替换它。"
 
-#: ../../source/config_parts.rst:1654
+#: ../../source/config_parts.rst:1671
 msgid ""
 "``tolerance`` is accepted only by the types that build a single "
 "homogeneous body - one solid, made of one thing - because that is what "
@@ -2571,7 +2581,7 @@ msgstr ""
 "文件；这样的零件必须做到多精确，另有它自己的答案，见下文：参见 :ref:`tolerance-field` "
 "。其他每种零件类型也都拒绝它，但原因不同：它们是否应该接受，目前还没有决定。"
 
-#: ../../source/config_parts.rst:1665
+#: ../../source/config_parts.rst:1682
 msgid ""
 "Declaring one of these under ``parameters:`` of a type that does not "
 "accept it is an error, not a warning. It costs the package that one part "
@@ -2589,7 +2599,7 @@ msgstr ""
 "，而不是其声明的形态——无论零件类型是什么，任何参数都可以带有自己的 ``color:`` 和 ``material:`` "
 "字段，用来描述它的某个取值看起来是什么样子。"
 
-#: ../../source/config_parts.rst:1675
+#: ../../source/config_parts.rst:1692
 msgid ""
 "``tolerance`` is the one of them that has a default, ``0.0``: it reads "
 "back as that on any type that accepts it, whether or not a part declares "
@@ -2605,7 +2615,7 @@ msgstr ""
 "小节，因为该小节是形状缓存取键所依据的一部分 - "
 "把默认值写进去，会让每一个从未提到过公差的零件的缓存键发生变化，而这个值根本没有人设置过。有人确实声明过的公差，则会像其他任何输入一样参与缓存取键，因为它本来就是一个输入。"
 
-#: ../../source/config_parts.rst:1683
+#: ../../source/config_parts.rst:1700
 msgid ""
 "A tolerance of ``0.0`` means nobody said. It reads as a demand for "
 "perfect precision, which is not something a manufacturer can be asked "
@@ -2618,7 +2628,7 @@ msgstr ""
 "</cli>` 会让将要被 *制造* 、却没有公差的零件失败 - "
 "包括通过包中某个装配体才触及到的零件。对于采购而非制造的零件则不作此要求：它来的时候是什么样就是什么样。"
 
-#: ../../source/config_parts.rst:1689
+#: ../../source/config_parts.rst:1706
 msgid ""
 "A CadQuery or build123d script is handed every parameter the part "
 "declares, each as a variable of the same name, and the script has to "
@@ -2637,7 +2647,7 @@ msgstr ""
 " ``material`` 赋值的脚本仍会收到声明的材料，而没有提到它的脚本会被放过，而不是被拒绝。除此之外一概不予通融。SDF "
 "脚本接收参数的方式不同——参数会以赋值语句的形式前置到脚本中——所以那里从来没有出现过这个问题。"
 
-#: ../../source/config_parts.rst:1700
+#: ../../source/config_parts.rst:1717
 msgid ""
 "Each part may have a list of parameters that are passed into the scripts "
 "to modify the part. The parameters can be of types ``string``, ``float``,"
@@ -2652,7 +2662,7 @@ msgstr ""
 "``float`` 参数则可以用 ``min`` 和 ``max`` 限制它可以取的范围。两者都会被强制执行，方式相同（见下文）。参数的初始值使用"
 " ``default`` 来设置。"
 
-#: ../../source/config_parts.rst:1721
+#: ../../source/config_parts.rst:1738
 #, fuzzy
 msgid ""
 "``min`` and ``max`` are both included: ``min: 1`` takes 1 and refuses "
@@ -2692,7 +2702,7 @@ msgstr ""
 "-- 草图、装配体、场景、提供方、颜色、材料、表面处理，以及接口的构造参数，后者要声明它们的 ``type`` 以便与运动自由度区分开来（参见 "
 ":ref:`interface-parameters` ）。"
 
-#: ../../source/config_parts.rst:1747
+#: ../../source/config_parts.rst:1764
 msgid ""
 "An ``array`` is a list however a reference hands it over -- "
 "``holes=30,40`` in a name or on the command line, ``holes: [30, 40]`` in "
@@ -2711,18 +2721,18 @@ msgstr ""
 "；如果默认值是空的或者没有默认值，各项就是文本。因此一份取值列表就是一个实例，名为 ``<part>;holes=30,40`` "
 "并作为一个实例被缓存，不管它当初是用哪种方式写的。"
 
-#: ../../source/config_parts.rst:1756
+#: ../../source/config_parts.rst:1773
 msgid ""
 "There are several parameter names that are reserved for values used in "
 "visualization, simulation calculations and, if applicable, manufacturing "
 "(also referred to as **MCFT parameters** using their first letters):"
 msgstr "有几个参数名称是保留的，用于可视化、仿真计算以及（如适用）制造中所使用的值（取其首字母，也被称为 **MCFT 参数** ）："
 
-#: ../../source/config_parts.rst:1760
+#: ../../source/config_parts.rst:1777
 msgid "``material``, ``color`` and ``finish``"
 msgstr "``material`` 、 ``color`` 和 ``finish``"
 
-#: ../../source/config_parts.rst:1762
+#: ../../source/config_parts.rst:1779
 msgid ""
 "The CMF parameters: each a reference to a declaration of its kind, as "
 "``<package>:<name>`` (see :ref:`cmf`). Some materials are declared in "
@@ -2740,7 +2750,7 @@ msgstr ""
 "的请求目前不携带这些声明：其中每个零件都以它的格式和文件发送（参见 :ref:`providers` "
 "）。把声明交给提供方，以便按其他系统对它们的称呼（ ``ids`` ）来匹配，已在计划之中。"
 
-#: ../../source/config_parts.rst:1771
+#: ../../source/config_parts.rst:1788
 msgid ""
 "A part drawn with a texture -- wood grain, a fabric, a printed label -- "
 "names a colour whose ``display`` is an image (see :ref:`cmf-textures`). "
@@ -2749,11 +2759,11 @@ msgstr ""
 "用纹理绘制的零件 -- 木纹、织物、印刷标签 -- 指名一个其 ``display`` 为图像的颜色（参见 :ref:`cmf-textures`"
 " ）。纹理是该颜色的绘制方式，而不是它自己的参数。"
 
-#: ../../source/config_parts.rst:1775
+#: ../../source/config_parts.rst:1792
 msgid "``tolerance``"
 msgstr "``tolerance``"
 
-#: ../../source/config_parts.rst:1777
+#: ../../source/config_parts.rst:1794
 msgid ""
 "An object-type parameter as well, and the one with a default: omitting it"
 " is the same as writing ``0.0``, which is a claim to perfect precision "
@@ -2763,7 +2773,7 @@ msgstr ""
 "这也是一个对象类型参数，而且是带默认值的那个：省略它等同于写成 ``0.0`` ，而这是对完美精度的宣称，正是 ``pc qual test`` "
 "在将要被制造的零件上会拒绝的情形。凡是打算让人制造的东西，都请给它一个真实的取值。"
 
-#: ../../source/config_parts.rst:1782
+#: ../../source/config_parts.rst:1799
 msgid ""
 "``step`` and ``kicad`` parts state this as a ``tolerance:`` field instead"
 " of as a parameter, and their file may state it for them; see :ref"
@@ -2772,7 +2782,7 @@ msgstr ""
 "``step`` 和 ``kicad`` 零件以 ``tolerance:`` 字段而不是参数来陈述这一点，而且它们的文件也可能代为陈述；参见 "
 ":ref:`tolerance-field` 。"
 
-#: ../../source/config_parts.rst:1786
+#: ../../source/config_parts.rst:1803
 msgid ""
 "A part whose colour or finish differs from face to face, or whose "
 "material differs from solid to solid, states that through its source: a "
@@ -2783,7 +2793,7 @@ msgstr ""
 "各面颜色或表面处理不同、或各实体材料不同的零件，通过它的来源来表述这一点：STEP 文件、脚本，或给它所构建的东西上色的 OpenSCAD "
 "模型（参见 :ref:`cmf` ）。CMF 参数随后补全来源未设置的内容。"
 
-#: ../../source/config_parts.rst:1791
+#: ../../source/config_parts.rst:1808
 msgid ""
 "The MCFT parameters are not required and have no impact on parts that "
 "have ``vendor`` and ``sku`` set and that are procured using providers of "
@@ -2792,7 +2802,7 @@ msgstr ""
 "对于已设置 ``vendor`` 和 ``sku`` 、并使用 ``store`` 类型提供方进行采购的零件，MCFT "
 "参数不是必需的，也不会对其产生任何影响。"
 
-#: ../../source/config_parts.rst:1795
+#: ../../source/config_parts.rst:1812
 msgid ""
 "The MCFT parameters are a request, and the request is a manufacturing "
 "one: they say what the part should be made of, and how well, for the "
@@ -2805,11 +2815,11 @@ msgstr ""
 "参数是一种请求，而且是制造方面的请求：它们面向将要制造该零件的提供方，说明零件应当用什么做成、做到多好。它们不是对一个已存在形状的陈述。从一个已经陈述了材料的"
 " STEP 文件读入的零件并不回答它们，导出器写入文件的内容也不是它们的答案。那是下面的 :ref:`properties` 。"
 
-#: ../../source/config_parts.rst:1804
+#: ../../source/config_parts.rst:1821
 msgid "Tolerance on the types that state it in the file"
 msgstr "由文件陈述公差的类型"
 
-#: ../../source/config_parts.rst:1806
+#: ../../source/config_parts.rst:1823
 msgid ""
 "``step`` and ``kicad`` reject the ``tolerance`` *parameter*, for the "
 "reason above, which would leave them with no way to say how precisely a "
@@ -2824,7 +2834,7 @@ msgstr ""
 "STEP 文件本身就有地方可以表述它：AP242 承载了完整的 GD&T - 尺寸上的正负公差、特征上的平面度或位置度公差 - 所以 "
 "PartCAD 会去读取该文件。"
 
-#: ../../source/config_parts.rst:1813
+#: ../../source/config_parts.rst:1830
 msgid ""
 "Plenty of STEP files carry none of it. For them - and only on the types "
 "whose file could have carried it - the part declaration takes a "
@@ -2833,7 +2843,7 @@ msgstr ""
 "有大量 STEP 文件完全不带这些内容。对于它们——并且只在其文件本来可以承载这些内容的类型上——零件声明可以带有自己的 "
 "``tolerance:`` **字段** ："
 
-#: ../../source/config_parts.rst:1824
+#: ../../source/config_parts.rst:1841
 msgid ""
 "It is a field rather than a parameter because it asks nothing of the type"
 " that produces the shape: the file is read the same way whether or not it"
@@ -2848,13 +2858,13 @@ msgstr ""
 " ``field`` 而不是 ``parameter`` ，以免两者混淆。 ``alias`` 或 ``enrich`` "
 "可以带上它，但会忽略它，就像它所带的其他描述源对象如何构建的内容一样。"
 
-#: ../../source/config_parts.rst:1833
+#: ../../source/config_parts.rst:1850
 msgid ""
 "There are then three places a part's tolerance can come from, and PartCAD"
 " reads them in this order:"
 msgstr "这样一来，零件的公差可以来自三个地方，PartCAD 按以下顺序读取它们："
 
-#: ../../source/config_parts.rst:1836
+#: ../../source/config_parts.rst:1853
 msgid ""
 "The ``tolerance:`` field, where the type takes one. It outranks the file:"
 " it is written precisely because the file did not say, and a file that "
@@ -2864,20 +2874,20 @@ msgstr ""
 "``tolerance:`` "
 "字段，用于接受该字段的类型。它的优先级高于文件：之所以要写它，正是因为文件没有说；而文件后来开始说出别的内容，这是一处需要查看的变化，而不是应当被悄悄采纳的变化。"
 
-#: ../../source/config_parts.rst:1840
+#: ../../source/config_parts.rst:1857
 msgid ""
 "What the file itself states. A file that states one tolerance answers "
 "with it, whatever unit it is written in - a file in inches is read as "
 "inches."
 msgstr "文件自身陈述的内容。陈述了单一公差的文件就以该公差作答，无论它用什么单位书写——以英寸书写的文件就按英寸读取。"
 
-#: ../../source/config_parts.rst:1842
+#: ../../source/config_parts.rst:1859
 msgid ""
 "The ``tolerance`` parameter, for the homogeneous types that accept it, "
 "with its default of ``0.0``."
 msgstr "``tolerance`` 参数，用于接受它的均质类型，其默认值为 ``0.0`` 。"
 
-#: ../../source/config_parts.rst:1845
+#: ../../source/config_parts.rst:1862
 msgid ""
 "A file that tolerances several features differently has no single "
 "tolerance, and PartCAD does not invent one: the tightest overstates what "
@@ -2893,7 +2903,7 @@ msgstr ""
 "``NaN`` ，意思是 *逐个特征已给出公差* - 而 ``pc qual test`` "
 "接受这种情况。这样的零件确实说明了它必须做到多精确，而且比一个数字所能承载的更详细，送到制造方手里的正是这个文件。"
 
-#: ../../source/config_parts.rst:1853
+#: ../../source/config_parts.rst:1870
 msgid ""
 "What ``pc qual test`` rejects is still only a part that could have said "
 "and did not: ``0.0`` on a type that takes the field or the parameter. A "
@@ -2904,7 +2914,7 @@ msgstr ""
 "``pc qual test`` 拒绝的始终只是那种本可以说却没有说的零件：在接受该字段或该参数的类型上写成 ``0.0`` "
 "。如果某个零件的类型两者都不接受、其文件又没有任何陈述，报告方式又会不同，会指明该类型 - 那是关于零件类型的事实，而不是关于这份声明的事实。"
 
-#: ../../source/config_parts.rst:1858
+#: ../../source/config_parts.rst:1875
 msgid ""
 "The geometric uncertainty every STEP file carries "
 "(``UNCERTAINTY_MEASURE_WITH_UNIT``, typically ``1e-07`` mm) is "
@@ -2916,11 +2926,31 @@ msgstr ""
 "mm）是刻意不去读取的。它是写出几何体时所用的精度，而不是要求任何人遵守的公差；读取它会让每一个曾经导出过的 STEP "
 "文件都带上一个没有哪家工厂做得到的制造公差。"
 
-#: ../../source/config_parts.rst:1867
+#: ../../source/config_parts.rst:1884
+msgid "Validation"
+msgstr ""
+
+#: ../../source/config_parts.rst:1886
+msgid ""
+"What a part's geometry has to measure, as a STEP file's *geometric "
+"validation properties* state it -- what its writer measured, for whoever "
+"reads the file to compare with what they read:"
+msgstr ""
+
+#: ../../source/config_parts.rst:1899
+msgid ""
+"``pc qual test`` holds the part to it (see :ref:`test-validation`). A "
+"part a ``type: step`` assembly makes of a product the file states them "
+"for carries them here (see :ref:`assembly_step_products`); any other part"
+" may declare them, as a statement of what it has to measure. Nothing in "
+"it is built into the part."
+msgstr ""
+
+#: ../../source/config_parts.rst:1907
 msgid "Properties"
 msgstr "属性"
 
-#: ../../source/config_parts.rst:1869
+#: ../../source/config_parts.rst:1909
 msgid ""
 "Properties are **outputs**. They are what instantiating the object "
 "produced - what the resulting shape reports about itself - and they are "
@@ -2933,7 +2963,7 @@ msgstr ""
 "。它们是实例化该对象所产出的结果——也就是最终形状对自身的陈述——并且在形状无法自行陈述时由声明给出。网格既没有材料也没有质量，因此从 STL "
 "读入的零件要具备其中任何一项，唯一的办法就是把它写出来；URDF 导入则会根据文件中已有的陈述来填写这一小节。"
 
-#: ../../source/config_parts.rst:1888
+#: ../../source/config_parts.rst:1928
 msgid ""
 "Assemblies take the same section. Nothing in it takes part in the shape "
 "cache - it says nothing about the geometry - which also means nothing "
@@ -2954,7 +2984,7 @@ msgstr ""
 " *内部* 零件上的属性，属于该装配体缓存树的一部分，修改它们不会使缓存失效，正如重命名一个零件也不会一样。要让它们生效，靠的是 ``pc "
 "system reset`` ，或者改动装配体确实会参与哈希的内容。"
 
-#: ../../source/config_parts.rst:1900
+#: ../../source/config_parts.rst:1940
 #, fuzzy
 msgid ""
 "``color`` is what a shape is drawn in: by ``pc design render``'s ``svg``,"
@@ -2977,7 +3007,7 @@ msgstr ""
 "参数指名了一个声称有颜色的 CMF 材料（参见 :ref:`cmf-declarations` ），而它的 ``color`` "
 "参数没有指名任何颜色，就会按那个颜色绘制。"
 
-#: ../../source/config_parts.rst:1911
+#: ../../source/config_parts.rst:1951
 msgid ""
 "``oneSided`` is how a shape is drawn too, by the same three and by the "
 "IDE: from the front of its faces only -- the side their normals point to "
@@ -2992,7 +3022,7 @@ msgstr ""
 "绘制，从背后则完全不画。这是 :ref:`墙 <walls>` "
 "对自己所作的报告，而它像颜色一样被继承，且是独立继承的：声明它的装配体会让其中每个没有另行声明的东西都成为单面的，无论它们各自是什么颜色。绘图会在隐藏任何东西之前，先略去相机会从背后看到的面，因此显示出它们后面的东西；恰好侧着看的面会被保留。"
 
-#: ../../source/config_parts.rst:1920
+#: ../../source/config_parts.rst:1960
 msgid ""
 "Every ``physics`` property has a PartCAD name and a PartCAD unit, and the"
 " set of them is closed. Lengths are millimetres and angles degrees, as "
@@ -3013,7 +3043,7 @@ msgstr ""
 "中说了某件 PartCAD 没有对应属性的事，导入会中止，而不是把它当作不透明内容原样带着；而 PartCAD 持有、URDF "
 "却无法表述的属性，会在导出时被报告出来。参见 :ref:`sim-urdf` 。"
 
-#: ../../source/config_parts.rst:1931
+#: ../../source/config_parts.rst:1971
 msgid ""
 "Most parts state none of these, and have most of them all the same. A "
 "shape made of a :ref:`material <materials>` has the material's ``mu`` as "
@@ -3026,57 +3056,58 @@ msgstr ""
 "取该材料的 ``mu``，其 ``density`` 取该材料的 ``density`` -- 单位相同，所以不需要换算 -- "
 "而内部有实体的形状具有质量、质心和惯量：也就是它的实体在那个密度下的结果。PartCAD 在所有地方都按同一个顺序算出这些："
 
-#: ../../source/config_parts.rst:1939
+#: ../../source/config_parts.rst:1979
 msgid "property"
 msgstr "属性"
 
-#: ../../source/config_parts.rst:1939
+#: ../../source/config_parts.rst:1979
 msgid "where it comes from, first one that applies"
 msgstr "来源，取第一个适用的"
 
-#: ../../source/config_parts.rst:1941
+#: ../../source/config_parts.rst:1981
 msgid "``density``"
 msgstr "``density``"
 
-#: ../../source/config_parts.rst:1941
+#: ../../source/config_parts.rst:1981
+#, fuzzy
 msgid ""
-"stated; else the material's; else, for an export only, the export's "
-"``density`` parameter, else 2700 kg/m³"
+"stated; else the material's (below); else, for an export only, the "
+"export's ``density`` parameter, else 2700 kg/m³"
 msgstr "写明的值；否则取材料的；否则，仅在导出时，取导出的 ``density`` 参数，再否则取 2700 kg/m³"
 
-#: ../../source/config_parts.rst:1943
+#: ../../source/config_parts.rst:1983
 msgid "``mass``"
 msgstr "``mass``"
 
-#: ../../source/config_parts.rst:1943
+#: ../../source/config_parts.rst:1983
 msgid "stated; else the volume at that density"
 msgstr "写明的值；否则取该体积在那个密度下算出的结果"
 
-#: ../../source/config_parts.rst:1944
+#: ../../source/config_parts.rst:1984
 msgid "``centerOfMass``"
 msgstr "``centerOfMass``"
 
-#: ../../source/config_parts.rst:1944
+#: ../../source/config_parts.rst:1984
 msgid "stated; else the centroid of the solid"
 msgstr "写明的值；否则取实体的形心"
 
-#: ../../source/config_parts.rst:1945
+#: ../../source/config_parts.rst:1985
 msgid "``inertia``"
 msgstr "``inertia``"
 
-#: ../../source/config_parts.rst:1945
+#: ../../source/config_parts.rst:1985
 msgid "stated; else the solid's, scaled to the mass above"
 msgstr "写明的值；否则取实体的惯量，并按上面的质量缩放"
 
-#: ../../source/config_parts.rst:1946
+#: ../../source/config_parts.rst:1986
 msgid "``friction``"
 msgstr "``friction``"
 
-#: ../../source/config_parts.rst:1946
+#: ../../source/config_parts.rst:1986
 msgid "stated; else the material's ``mu``"
 msgstr "写明的值；否则取材料的 ``mu``"
 
-#: ../../source/config_parts.rst:1949
+#: ../../source/config_parts.rst:1989
 msgid ""
 "So a part that states its mass and nothing else still turns the way its "
 "solid says it does, at the weight it says it is. The centre of mass is "
@@ -3095,7 +3126,24 @@ msgstr ""
 " ``pc info`` 会如实说明，而不是凭空编一个；导出时会按导出的 ``density`` 参数、或者按铝的 2700 kg/m³ "
 "来计算它的重量，因为交给仿真器一个没有质量的刚体，它反正也会自己编一个。"
 
-#: ../../source/config_parts.rst:1959
+#: ../../source/config_parts.rst:1999
+msgid ""
+"The material a part is made of is the one it declares -- its ``material``"
+" parameter, which is what ``properties: material`` carries -- and, where "
+"it declares none, the one its source makes every solid of it of: a STEP "
+"file's, a script's, a part type's (see :ref:`cmf-sources`), converted "
+"into PartCAD's references as the part is read. Its ``density`` then says "
+"where it came from (``the material "
+"//pub/std/manufacturing/material/metal:steel-1018, which its source makes"
+" every solid of``). A source that makes the solids of several materials, "
+"or says what only some of them are made of, leaves the part with no known"
+" mass: each material's solids would have to be measured apart, which they"
+" are not yet, and ``pc info`` says which of the two it was. Finding that "
+"out reads the part's geometry, from the cache or by building it, where a "
+"part that declares its material is weighed from the cache alone."
+msgstr ""
+
+#: ../../source/config_parts.rst:2012
 msgid ""
 "``pc info`` reports all of this as ``MassProperties`` -- each value with "
 "its unit and where it came from -- and an assembly's as its parts' added "
@@ -3113,7 +3161,7 @@ msgstr ""
 "所以对它材料密度的修改、或者对它所写明质量的修改，同样是一个新键，而对其他任何东西的修改则不是。仿真如何使用它们见 :ref:`sim-"
 "physics` 。"
 
-#: ../../source/config_parts.rst:1969
+#: ../../source/config_parts.rst:2022
 msgid ""
 "A file type that has a way to state these declares ``properties: true`` "
 "in its ``export:`` section, and is handed them keyed by the full name of "

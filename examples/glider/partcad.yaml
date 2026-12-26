@@ -1,0 +1,235 @@
+desc: A glider whose battery decides whether it flies straight.
+
+docs:
+  intro: |
+    The package of the tutorial
+    [A glider that flies straight](https://partcad.readthedocs.io/en/latest/tutorials/glider.html),
+    as it stands at its end: a wing in two halves on a rod of carbon, a tail
+    behind it and a battery ahead. With the battery under the wing it has no
+    straight flight in it, whatever its wing lifts. Moved forward it has, and
+    goes 14 m for each one it comes down.
+
+  usage: |
+    ```shell
+    # Whether it keeps its nose to the wind, what it glides like, how slowly it can go
+    pc cae cfd -f pitch :glider
+
+    # The same with the battery under the wing, which it does not
+    pc cae cfd -f pitch -p battery=0 :glider
+
+    # The wing's rod under what the wing lifts as it is pulled out of a dive
+    pc cae fea :spar
+
+    # Let it fly
+    pc cae multibody :glider
+    ```
+
+    The wing is worked out by AeroSandbox's vortex lattice, whose package is
+    still incubated in PartCAD's own repository.
+
+    > **MuJoCo's `aero:` is not released yet.** It is on the branch
+    > `claude/analysis-framework` of `partcad/partcad-sim-mujoco`. Until the
+    > public index pins a revision that has it, the package it pins refuses
+    > `glides`, naming what it does not read, and with it `pc qual test -a
+    > :glider` fails. Say `--fast-only`, which passes `glides` over, or
+    > `-f requirements`.
+
+dependencies:
+  # Still incubated in PartCAD's own repository, where this example is too. Once
+  # it has a repository of its own, it is `//pub/feature/cae/aerosandbox`, and
+  # this goes.
+  aerosandbox:
+    type: local
+    path: ../../incubator/partcad-cae-aerosandbox
+
+materials:
+  foam:
+    formal: EPP
+    density: 30 # kg/m^3
+  # A pultruded rod's, along its length, and taken as alike every way, which it is not. The strength is what this
+  # design counts on, with a third of it kept back: what a rod bears is for its maker to say.
+  carbon:
+    formal: Carbon fibre rod
+    density: 1600
+    youngsModulus: 1.2e+11 # Pa
+    poissonsRatio: 0.3
+    yieldStrength: 4.5e+8 # Pa
+  battery:
+    formal: Lithium polymer pack
+    density: 2000
+
+interfaces:
+  spar-root:
+    desc: Where the rod is held, in the middle of the glider. The port has no sketch, so it is all of that end.
+    ports: {root: }
+  spar-grip:
+    desc: Where half a wing lifts it. All of the other end.
+    ports: {grip: }
+
+scenes:
+  sky:
+    type: assy
+    desc: Nothing but air
+    path: air.assy
+    gravity: [0, 0, -9.81] # m/s^2
+    medium: //builtin/scene:air
+    parameters: &asked
+      subject: {type: string, default: ":glider"}
+      subject_kind: {type: string, default: assembly}
+      subject_offset: {type: string, default: "0 0 0 0 0 1 0"}
+  headwind:
+    type: assy
+    desc: Air that comes at the glider as fast as it flies, so that it is let go already flying
+    path: air.assy
+    gravity: [0, 0, -9.81] # m/s^2
+    # The speed at which 'polar' has it carry its weight where nothing turns its nose: the tutorial works it out.
+    medium: {material: //builtin/scene:air, velocity: [6.1, 0, 0]} # m/s
+    parameters: *asked
+
+parts:
+  wing:
+    type: build123d
+    desc: Half of a wing 1.5 m across, a NACA 2412, its tip raised by 3 degrees.
+    path: surface.py
+    parameters:
+      half: {type: string, enum: [left, right], default: right}
+      dihedral: {type: float, default: 3.0}
+    properties: {material: ":foam"}
+  tailplane:
+    type: build123d
+    desc: 450 mm across, a NACA 0008.
+    path: surface.py
+    parameters:
+      span: {type: float, default: 450.0}
+      root: {type: float, default: 110.0}
+      tip: {type: float, default: 90.0}
+      camber: {type: float, default: 0.0}
+      thickness: {type: float, default: 8.0}
+      incidence: {type: float, default: 0.0}
+    properties: {material: ":foam"}
+  fin:
+    type: basic
+    desc: A plate, upright once it is on the glider.
+    cuboid: [100, 150, 4]
+    properties: {material: ":foam"}
+  boom:
+    type: basic
+    cylinder: {radius: 4, height: 1000}
+    properties: {material: ":carbon"}
+  battery:
+    type: basic
+    cuboid: [70, 35, 18]
+    properties: {material: ":battery"}
+  spar:
+    type: build123d
+    desc: A rod from the middle of the glider to where half of the wing's lift acts, along Y.
+    path: spar.py
+    parameters:
+      diameter:
+        desc: In mm
+        type: float
+        default: 4.0
+        min: 2
+        max: 8
+      length: {type: float, default: 320.0}
+    properties: {material: ":carbon"}
+    implements:
+      spar-root: [[0, 0, 0], [1, 0, 0], 90]
+      spar-grip: [[0, "%length%", 0], [1, 0, 0], -90]
+    fea:
+      pulled-up:
+        desc: Held in the middle, under what half of the wing lifts as the glider is pulled out of a dive
+        implementation: //pub/feature/cae/calculix:fea
+        fix: [spar-root]
+        load:
+          spar-grip:
+            from: cfd/pull-up
+            of: ":glider"
+            take: bodies["right"]["force"]
+            # Its axes are the rod's, but for the 3 degrees the wing is raised by.
+            in: right
+        # Both are of the rod's length: cells of 0.64 mm, and each end held or pulled by no more of the rod than its
+        # own face, where CalculiX's package takes 16 mm of it. It may bend by 40 mm, an eighth of that length.
+        params: {mesh_size: 0.002, port_radius: 0.0065, max_displacement: 40}
+        # Two solvers, one after the other. '--fast-only' passes it over.
+        timeout: 900
+        validation:
+          strong: peak_von_mises <= 450 / 1.5 # MPa
+          stiff: peak_displacement <= 40 # mm
+
+assemblies:
+  glider:
+    type: assy
+    desc: A wing on a rod of carbon, a tail and a battery on a boom.
+    path: glider.assy
+    parameters:
+      battery:
+        desc: Where the battery is, in mm behind the wing's quarter chord
+        type: float
+        default: -200.0
+        min: -230
+        max: 200
+    requirements:
+      features:
+        flies-itself:
+          desc: Turns its nose back to the wind by itself when a gust has lifted it
+          conditions:
+            kind: cfd
+            stream: {speed: 9 m/s, pitch: [-2, 0, 2, 4, 6]}
+          expect: static_margin >= 0.05
+    cfd:
+      pitch:
+        desc: Its nose from 2 degrees down to 6 up, at 9 m/s
+        feature: flies-itself
+        implementation: aerosandbox:cfd
+        domain: around
+        scene: :sky
+        stream: {speed: 9 m/s, pitch: [-2, 0, 2, 4, 6]}
+        # What an aeroplane's coefficients are made with: the wing as a plan, and its mean chord.
+        reference: {area: 0.255 m^2, length: 170 mm}
+        params: {surfaces: [left, right, tail]}
+        validation:
+          stable: static_margin >= 0.05
+          goes-far: max(l / d for l, d in zip(lift, drag)) >= 12
+          # The speed at which all that the wing can lift is what it weighs.
+          slow: (2 * weight / (1.204 * 0.255 * min(cl_max))) ** 0.5 <= 5
+      pull-up:
+        desc: Pulled out of a dive at 10 m/s, its nose 4 degrees up
+        implementation: aerosandbox:cfd
+        domain: around
+        scene: :sky
+        stream: {speed: 10 m/s, pitch: 4}
+        reference: {area: 0.255 m^2, length: 170 mm}
+        params: {surfaces: [left, right, tail, fin]}
+        validation:
+          three-of-its-weights: lift >= 3 * weight
+      polar:
+        desc: From every side it turns to the wind as it flies
+        implementation: aerosandbox:cfd
+        domain: around
+        scene: :sky
+        stream: {speed: 6.1 m/s, pitch: [-4, 0, 4, 8, 12], yaw: [-12, 0, 12]}
+        timeout: 900
+        reference: {area: 0.255 m^2, length: 170 mm}
+        params: {surfaces: [left, right, tail, fin]}
+    multibody:
+      glides:
+        desc: Let go 100 m up in a wind that comes at it as fast as it flies
+        implementation: //pub/feature/simulate/mujoco:mujoco
+        scene: :headwind
+        offset: [[0, 0, 100000], [0, 1, 0], 1]
+        aero: {from: cfd/polar}
+        timeout: 1800
+        params: {duration: 10, samples: 40, timestep: 0.002}
+        validation:
+          # How far it has gone through the air, which has gone the other way, over how far it has come down.
+          far: >-
+            (6100 * after["time"] - after["bodies"]["glider"]["pos"][0])
+            / (100000 - after["bodies"]["glider"]["pos"][2]) >= 12
+
+render:
+  readme:
+  svg:
+    # This drawing is checked in: see 'reproducible' at the top of 'examples/partcad.yaml'.
+    reproducible: true
+    prefix: ./
