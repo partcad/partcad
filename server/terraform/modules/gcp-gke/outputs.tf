@@ -19,6 +19,11 @@ output "backend_service" {
 }
 
 output "service_account" {
-  description = "Who the server is to Google Cloud, with 'instance_identity': for a role on a cache's bucket."
+  description = "Who the server is to Google Cloud, with 'cache' or 'instance_identity': for a role on what else it is to use."
   value       = one(google_service_account.this[*].email)
+}
+
+output "cache_url" {
+  description = "Where the cache is, for 'cacheBucket' of whoever reads it without 'pc remote use'."
+  value       = one(module.cache[*].url)
 }

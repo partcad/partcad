@@ -4,6 +4,7 @@
 locals {
   made   = var.network == null
   public = var.exposure == "public"
+  cached = var.cache != null
   token  = contains(var.auth, "token")
   entra  = contains(var.auth, "entra")
   # A Bastion's subnet has this name, and is a subnet of its own.
@@ -16,12 +17,12 @@ locals {
     {
       listen = [merge(
         {
-          address               = "0.0.0.0:8017"
+          address               = module.boot.address
           tlsTerminatedUpstream = true
           auth                  = distinct([for name in var.auth : name == "entra" ? "oidc" : name])
         },
-        # Caddy, on the machine itself, which a container sees at Docker's own address.
-        var.exposure == "none" ? {} : { trustedProxies = ["172.17.0.1/32"] },
+        # Caddy, on the machine itself.
+        var.exposure == "none" ? {} : { trustedProxies = [module.boot.beside] },
       )]
       serverNames = compact([var.domain, "localhost"])
     },
@@ -32,17 +33,19 @@ locals {
   )
 }
 
+# Of the cache only what it is: who may use it depends on who the machine is, and that on the machine.
 module "boot" {
   source            = "../vm-boot"
   partcad_version   = var.partcad_version
   config            = local.config
   server_config     = var.server_config
   workspaces        = var.workspaces
-  partcad_env       = var.partcad_env
+  partcad_env       = merge(local.cached ? module.cache[0].env : {}, var.partcad_env)
   bind              = "127.0.0.1"
   caddy             = { none = "", private = "internal", public = "acme" }[var.exposure]
   domain            = var.domain
   instance_identity = var.instance_identity
+  server_identity   = local.cached
   runs_once         = true
   # By the disk's number, which the two kinds of controller a machine can have spell differently.
   state_device = "readlink -e /dev/disk/azure/data/by-lun/0 || readlink -e /dev/disk/azure/scsi1/lun0"
@@ -50,6 +53,18 @@ module "boot" {
   publish_token = local.token ? templatefile("${path.module}/publish-token.sh.tftpl", {
     vault = azurerm_key_vault.this[0].vault_uri
   }) : ""
+}
+
+module "cache" {
+  source              = "../cache-azure"
+  count               = local.cached ? 1 : 0
+  name                = var.name
+  cache               = var.cache
+  readers             = var.cache_readers
+  resource_group_name = local.group
+  location            = var.location
+  server_principal_id = azurerm_linux_virtual_machine.this.identity[0].principal_id
+  tags                = var.tags
 }
 
 module "entra" {

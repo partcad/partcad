@@ -57,6 +57,9 @@ class CacheUserConfig:
         self.cache_bucket_max_entry_size = 0
         self.cache_bucket_min_build_time = 0.0
 
+        # What 'pc healthcheck' asks besides.
+        self.offline = False
+
         for key, value in overrides.items():
             if not hasattr(self, key):
                 raise AttributeError("no such cache option: %s" % key)

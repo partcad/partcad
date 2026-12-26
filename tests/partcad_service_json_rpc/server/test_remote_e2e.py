@@ -311,6 +311,51 @@ def test_one_workspace_is_a_server_s_and_the_one_beside_it_this_machine_s(server
     assert "country: SE" not in user.pc("daemon", "status", "config")
 
 
+def test_a_workspace_follows_the_cache_of_its_remote(server_process, state_dir, user, monkeypatch):
+    """Specification 64, against a server. Nothing is built, so nobody asks the bucket for anything."""
+    monkeypatch.setenv("PC_CACHE_BUCKET", "az://acmecad/cache/partcad")
+    server = server_process(data_for(user.root, auth={"token": {"value": TOKEN}}))
+    user.pc("remote", "add", "farm", server.url(), "--workspace", "robot")
+    # Not logged in: it is given to the remote as it always was, and told what is missing.
+    said = user.pc("remote", "use", "farm")
+    assert "is served by the remote 'farm'" in said and "could not be asked for its cache" in said
+    assert "pc remote login farm" in user.pc("remote", "use", "farm", "--cache-only", fails=True)
+    user.pc("remote", "login", "farm", stdin=TOKEN + "\n")
+    said = user.pc("remote", "status")
+    assert "cache:      az://acmecad/cache/partcad/\n" in said and "not read by this workspace" in said
+
+    said = user.pc("remote", "use", "farm")
+    assert "az://acmecad/cache/partcad/ first" in said and "'az login'" in said and "cacheBucketWrite" in said
+    assert "partcad/ <- read by this workspace" in user.pc("remote", "status")
+    assert "az://acmecad/cache/partcad/  (this workspace's)" in user.pc("config")
+    # Its cache alone: this machine's daemon.
+    assert "is served by this machine" in user.pc("remote", "use", "farm", "--cache-only")
+    said = user.pc("config")
+    assert "az://acmecad/cache/partcad/  (this workspace's)" in said
+    assert "served by this machine" in user.pc("remote", "status")
+    for asked, why in (
+        (("farm", "--cache-profile", "cad"), "what AWS calls somebody"),
+        (("farm", "--no-cache", "--cache-only"), "not asked for"),
+        (("farm", "--cache-only", "--workspace", "robot"), "this machine serves"),
+        (("--local", "--cache-only"), "not asked for"),
+    ):
+        assert why in user.pc("remote", "use", *asked, fails=True)
+    user.pc("remote", "use", "farm", "--no-cache")
+    assert "acmecad" not in user.pc("config")
+    # A server that has moved its cache since.
+    user.pc("remote", "use", "farm")
+    server.process.terminate()
+    server.process.wait(60)
+    monkeypatch.setenv("PC_CACHE_BUCKET", "az://acmecad/elsewhere")
+    moved = server_process(data_for(user.root, auth={"token": {"value": TOKEN}}))
+    user.pc("remote", "add", "farm", moved.url(), "--workspace", "robot", "--replace")
+    user.pc("remote", "login", "farm", stdin=TOKEN + "\n")
+    said = user.pc("remote", "status")
+    assert "cache:      az://acmecad/elsewhere/" in said and "'pc remote use farm' sets it again" in said
+    user.pc("remote", "use", "--local")
+    assert "acmecad" not in user.pc("config")
+
+
 def test_a_server_is_told_of_its_workspaces_from_the_command_line(server_process, state_dir, user):
     """`pc server workspace`, over the socket of the server of this machine."""
     path = os.path.join(state_dir, "server", "server.sock")

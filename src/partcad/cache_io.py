@@ -589,6 +589,16 @@ async def contains(backend, names: list) -> dict:
     return await _call(_Loop.contains, backend, names)
 
 
+async def ask(backend, name: str) -> Optional[bool]:
+    """Whether the server of 'backend' says it holds 'name'; None where it did not answer that.
+
+    'contains', without what is queued or remembered here, and without making a "no" of
+    a server that cannot be reached: for whoever asks about the server itself.
+    """
+    held = await _call(lambda io, tier, names: tier._contains_guarded(names), backend, [name])
+    return held.get(name)
+
+
 async def write(backend, items: dict) -> dict:
     """Queue 'items' for 'backend', and say which were taken: every one, once it is queued."""
     return await _call(lambda io, *args: io.writes.put(*args), backend, items)

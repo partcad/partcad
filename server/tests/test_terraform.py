@@ -227,6 +227,64 @@ def test_no_module_makes_or_reads_a_credential():
         assert not SECRETS.search(text), path
 
 
+# What anybody may be granted by these modules, whole: specification 62. An action and what it is granted on, as
+# Amazon's policies say it; a role, and what it is granted on or under, as the other two do.
+GRANTS = [
+    r"attached arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore",
+    # The secret of the first token, which a machine writes, and the task's tokens, which whoever starts it reads.
+    r"secretsmanager:(PutSecretValue|GetSecretValue) arn:aws:secretsmanager:[\w:/-]+",
+    r"roles/secretmanager.secretVersionAdder partcad-token",
+    r"Key Vault Secrets (Officer|User) \S+/vaults/partcad-1",
+    r"Virtual Machine Administrator Login \S+/virtualMachines/partcad",
+    r"logs:(CreateLogStream|PutLogEvents) \S+:\*",
+    r"roles/logging.logWriter the project",
+    r"projects/example/roles/partcad_server_backend the project",
+    r"roles/iam.workloadIdentityUser \S+/partcad-server@example.iam.gserviceaccount.com",
+    r"roles/iap.httpsResourceAccessor \S+",
+    # The cache, under its prefix; a listing names its bucket.
+    r"s3:(GetObject|PutObject) arn:aws:s3:::[\w-]+/(partcad|cad)/\*",
+    r"s3:ListBucket arn:aws:s3:::[\w-]+",
+    r"roles/storage.object(User|Viewer) .+/buckets/[\w-]+/objects/(partcad|cad)/\"\)",
+    r"Storage Blob Data (Contributor|Reader) \S+/containers/cache .+ StringStartsWith '(partcad|cad)/'\)\)",
+]
+
+
+def _grants(state):
+    """What the resources of a state let anybody do."""
+    for resource in _resources(state["root_module"]):
+        kind, values = resource["type"], resource["values"]
+        if kind == "aws_iam_role_policy":
+            for statement in json.loads(values["policy"])["Statement"]:
+                assert statement["Effect"] == "Allow" and set(statement) <= {"Effect", "Action", "Resource", "Condition"}
+                for action in statement["Action"] if isinstance(statement["Action"], list) else [statement["Action"]]:
+                    named = statement["Resource"]
+                    for on in named if isinstance(named, list) else [named]:
+                        yield "%s %s" % (action, on)
+        elif kind == "aws_iam_role_policy_attachment":
+            yield "attached " + values["policy_arn"]
+        elif kind.startswith("google_") and "_iam_" in kind and "role" in values:
+            on = values.get("secret_id") or values.get("service_account_id") or values.get("web_backend_service")
+            under = " ".join(one["expression"] for one in values.get("condition") or ())
+            yield "%s %s" % (values["role"], under or on or "the project")
+        elif kind == "azurerm_role_assignment":
+            yield " ".join(filter(None, (values["role_definition_name"], values["scope"], values.get("condition"))))
+        else:
+            assert not re.search(r"_iam_(user|group|policy$|binding$)|_role_policy|_access_policy", kind) or kind in (
+                "google_iap_web_backend_service_iam_binding",
+            ), kind
+
+
+@pytest.mark.parametrize("name", MODULES)
+def test_nobody_is_granted_more_than_this(name, terraform):
+    """Specification 62: who the server is, and who reads its cache, may do what is listed here and nothing else."""
+    seen = 0
+    for run, state in _run(terraform, "newest", name).items():
+        for grant in _grants(state):
+            seen += 1
+            assert any(re.fullmatch(one, grant) for one in GRANTS), "%s: %s" % (run, grant)
+    assert seen
+
+
 @pytest.mark.parametrize("release", RELEASES)
 @pytest.mark.parametrize("name", MACHINES)
 def test_what_a_module_promises_and_what_its_machine_runs(name, release, terraform, accepted, tmp_path):
@@ -248,6 +306,14 @@ def test_what_a_module_promises_and_what_its_machine_runs(name, release, terrafo
         # A caller is asked who they are whatever stands in front.
         for listener in yaml.safe_load(config)["listen"]:
             assert listener["auth"], run
+
+        # Specification 62: the server is on the machine's network, where it can ask who it is, for its cache and for
+        # nothing else, and what a container may ask is refused unless the module was told otherwise.
+        served = re.search(r"^ExecStart=.* --name partcad-server .*$", script, re.MULTILINE).group(0)
+        cached = "PC_CACHE_BUCKET=" in _written(script, "/etc/partcad/environment")
+        assert ("--network host" in served) == cached and ("--publish" in served) != cached, run
+        assert "\nExecStartPre=/usr/local/sbin/partcad-no-identity\n" in script, run
+        assert script.count("--network host") == cached + ("partcad-caddy" in script), run
 
         # Specification 38: the token is made on the machine, and what is known here is where it goes.
         assert not re.search(r"\bpc_[0-9a-f]{12}_", json.dumps(state)), run

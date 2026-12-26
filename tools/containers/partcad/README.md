@@ -27,8 +27,8 @@ replaces on its own; this one is pulled by a person, and PartCAD never pulls it.
 * The GStreamer flavour of the Python base image (`../python`), for the default Python version: the shared libraries
   an OpenCASCADE wheel needs, the prebuilt `pycairo` wheel, cadmpeg, GStreamer for video, a non-root `pc` user.
   Everything a sandbox needs to render *inside* this container.
-* The `partcad` wheel with its `lint` extra -- the very file the release uploaded to PyPI, from a build context of
-  its own (`wheels`), never a second build of the source. Built from this directory alone, with no such context,
+* The `partcad` wheel with its `lint` and `aws` extras (the second is what a cache in S3 needs) -- the very file the
+  release uploaded to PyPI, from a build context of its own (`wheels`), never a second build of the source. Built from this directory alone, with no such context,
   it installs `PARTCAD_VERSION` from PyPI instead, which is what Docker's MCP Catalog does (below).
 * **micromamba**, the release the standalone bundles carry, on `PATH`. PartCAD finds it there
   (`partcad_utils.conda.PATH_NAMES`) and so chooses the `conda` sandbox, which provisions whatever Python version a

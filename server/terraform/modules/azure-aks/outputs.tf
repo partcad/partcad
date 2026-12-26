@@ -14,6 +14,11 @@ output "client_id" {
 }
 
 output "principal_id" {
-  description = "Who the server is to Azure, with 'instance_identity': for a role on a cache's storage account."
+  description = "Who the server is to Azure, with 'cache' or 'instance_identity': for a role on what else it is to use."
   value       = one(azurerm_user_assigned_identity.this[*].principal_id)
+}
+
+output "cache_url" {
+  description = "Where the cache is, for 'cacheBucket' of whoever reads it without 'pc remote use'."
+  value       = one(module.cache[*].url)
 }

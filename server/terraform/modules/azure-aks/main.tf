@@ -1,9 +1,12 @@
 # A PartCAD server on an AKS cluster that is there. docs/design/server.md, sections 13 and 14.3.
 
 locals {
-  entra  = contains(var.auth, "entra")
-  token  = contains(var.auth, "token")
-  routed = var.exposure == "public" && var.gateway != null
+  entra = contains(var.auth, "entra")
+  token = contains(var.auth, "token")
+  # Whoever the pod is, every script in it is. The node stays out of its reach either way: what a
+  # pod is is a token in a file, which Entra takes.
+  somebody = var.instance_identity || var.cache != null
+  routed   = var.exposure == "public" && var.gateway != null
   # A load balancer of its own, which passes connections on and ends no TLS.
   balanced = var.exposure != "none" && !local.routed
 
@@ -13,11 +16,11 @@ locals {
     {
       serviceAccount = merge(
         { name = var.name },
-        var.instance_identity ? {
+        local.somebody ? {
           annotations = { "azure.workload.identity/client-id" = azurerm_user_assigned_identity.this[0].client_id }
         } : {},
       )
-      podLabels = var.instance_identity ? { "azure.workload.identity/use" = "true" } : {}
+      podLabels = local.somebody ? { "azure.workload.identity/use" = "true" } : {}
     },
     local.balanced ? {
       service = {
@@ -67,7 +70,7 @@ module "chart" {
   namespace          = var.namespace
   partcad_version    = var.partcad_version
   server_config      = var.server_config
-  partcad_env        = var.partcad_env
+  partcad_env        = merge(concat(module.cache[*].env, [var.partcad_env])...)
   workspaces         = var.workspaces
   auth               = distinct([for name in var.auth : name == "entra" ? "oidc" : name])
   auth_config        = {}
@@ -96,6 +99,18 @@ module "chart" {
   depends_on = [azurerm_federated_identity_credential.this]
 }
 
+module "cache" {
+  source              = "../cache-azure"
+  count               = var.cache != null ? 1 : 0
+  name                = var.name
+  cache               = var.cache
+  readers             = var.cache_readers
+  resource_group_name = var.resource_group_name
+  location            = data.azurerm_resource_group.this.location
+  server_principal_id = azurerm_user_assigned_identity.this[0].principal_id
+  tags                = var.tags
+}
+
 module "entra" {
   source      = "../entra"
   count       = local.entra ? 1 : 0
@@ -111,8 +126,8 @@ data "azurerm_client_config" "this" {
       error_message = "exposure = \"${var.exposure}\" needs 'tls_secret', the certificate the server serves, or a 'gateway' to be behind: a token would cross in the clear."
     }
     postcondition {
-      condition     = !var.instance_identity || var.oidc_issuer_url != ""
-      error_message = "instance_identity needs the 'oidc_issuer_url' of the cluster, which has workload identity."
+      condition     = !local.somebody || var.oidc_issuer_url != ""
+      error_message = "'cache' and 'instance_identity' need the 'oidc_issuer_url' of the cluster, which has workload identity."
     }
   }
 }
@@ -125,7 +140,7 @@ data "azurerm_resource_group" "this" {
 # ---- who the server is, where it is to be somebody
 
 resource "azurerm_user_assigned_identity" "this" {
-  count               = var.instance_identity ? 1 : 0
+  count               = local.somebody ? 1 : 0
   name                = "${var.name}-server"
   resource_group_name = var.resource_group_name
   location            = data.azurerm_resource_group.this.location
@@ -133,7 +148,7 @@ resource "azurerm_user_assigned_identity" "this" {
 }
 
 resource "azurerm_federated_identity_credential" "this" {
-  count                     = var.instance_identity ? 1 : 0
+  count                     = local.somebody ? 1 : 0
   name                      = "${var.name}-server"
   user_assigned_identity_id = azurerm_user_assigned_identity.this[0].id
   audience                  = ["api://AzureADTokenExchange"]

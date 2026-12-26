@@ -13,6 +13,10 @@
 
 The 'cacheS3*' options are the older spelling of the first of these and mean what
 they always did. One tier either way: there is one furthest place.
+
+Here, and not beside the tier ('partcad.cache_backend'), because who names the place is
+not only who reads it: a server says which bucket is its cache, and 'pc remote use' has a
+workspace of another machine read it.
 """
 
 import re
@@ -20,9 +24,8 @@ import shlex
 from typing import NamedTuple, Optional, Tuple
 from urllib.parse import urlsplit
 
-from partcad_utils.server_protocol import is_loopback
-
 from . import logging as pc_logging
+from .server_protocol import is_loopback
 
 S3 = "s3"
 GS = "gs"
@@ -141,6 +144,33 @@ def _older(user_config) -> Optional[Place]:
         min_build_seconds=getattr(user_config, "cache_s3_min_build_time", 0.0),
         max_entry_size_setting="cacheS3MaxEntrySize",
     )
+
+
+def told_by_a_server(said) -> Place:
+    """The place a server says its cache is, checked before anything of this machine's is pointed there; or ValueError.
+
+    A server is not this machine's user. What it may name is a bucket, and for S3 the
+    address of something that speaks its API: a request there is signed, and what is
+    signed is of no use to anybody else. The other two are sent a token -- the user's own
+    login to that cloud, where that is what they have -- so they are asked at their
+    cloud's address and at no other.
+    """
+    if not isinstance(said, dict) or not isinstance(said.get("url"), str):
+        raise ValueError("what it says of its cache is no place")
+    found = parse(said["url"])
+    region, endpoint = said.get("region") or "", said.get("endpointUrl") or ""
+    if not isinstance(region, str) or not re.fullmatch(r"[A-Za-z0-9-]{0,64}", region) or not isinstance(endpoint, str):
+        raise ValueError("what it says of its cache is no place")
+    if endpoint and found.scheme != S3:
+        raise ValueError("its cache is at an address of its own, where your login to that cloud would be sent")
+    parts = urlsplit(endpoint)
+    if endpoint and (parts.scheme != "https" or parts.username is not None or parts.query or parts.fragment):
+        raise ValueError(
+            "its cache is not reached over TLS (%s), and whoever is between could answer for it: set "
+            "'cacheBucketEndpointUrl' yourself if you trust that network"
+            % endpoint.partition("?")[0].rpartition("@")[2]
+        )
+    return found._replace(region=region, endpoint=endpoint.rstrip("/"), write=False)
 
 
 def configured(user_config) -> bool:

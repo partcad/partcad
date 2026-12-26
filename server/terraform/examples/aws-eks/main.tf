@@ -66,6 +66,11 @@ module "partcad" {
   #   claims    = { groups = "groups" }
   # }]
   # server_config = { roles = { editor = ["group:cad"] } }
+
+  # What it builds, kept in a bucket that these may read from their own machines:
+  #
+  # cache         = { create = true, expire_days = 90 }
+  # cache_readers = ["arn:aws:iam::123456789012:role/cad"]
 }
 
 output "url" {

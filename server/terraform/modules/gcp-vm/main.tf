@@ -5,6 +5,7 @@ locals {
   region = regex("^(.+)-[a-z]$", var.zone)[0]
   iap    = contains(var.auth, "iap")
   public = var.exposure == "public"
+  cached = var.cache != null
   # What Google's load balancers and health checks come from.
   balancers = ["35.191.0.0/16", "130.211.0.0/22"]
   # What IAP's tunnel comes from: SSH, and nothing else, for nobody it did not let in.
@@ -14,13 +15,13 @@ locals {
   subnetwork = var.network != null ? var.network.subnetwork : google_compute_subnetwork.this[0].id
 
   # The load balancer adds its own address after the caller's.
-  proxies = local.public ? concat(local.balancers, ["${google_compute_global_address.this[0].address}/32"]) : ["172.17.0.1/32"]
+  proxies = local.public ? concat(local.balancers, ["${google_compute_global_address.this[0].address}/32"]) : [module.boot.beside]
 
   config = merge(
     {
       listen = [merge(
         {
-          address               = "0.0.0.0:8017"
+          address               = module.boot.address
           tlsTerminatedUpstream = true
           auth                  = local.iap ? ["proxy.jwt"] : var.auth
         },
@@ -43,11 +44,12 @@ module "boot" {
   config            = local.config
   server_config     = var.server_config
   workspaces        = var.workspaces
-  partcad_env       = var.partcad_env
+  partcad_env       = merge(concat(module.cache[*].env, [var.partcad_env])...)
   bind              = local.public ? "0.0.0.0" : "127.0.0.1"
   caddy             = var.exposure == "private" ? "internal" : ""
   domain            = var.domain
   instance_identity = var.instance_identity
+  server_identity   = local.cached
   runs_once         = false
   state_device      = "readlink -f /dev/disk/by-id/google-partcad-state"
 
@@ -59,6 +61,18 @@ module "boot" {
     project = var.project
     backend = "${var.name}-server"
   }) : ""
+}
+
+module "cache" {
+  source        = "../cache-gcs"
+  count         = local.cached ? 1 : 0
+  name          = var.name
+  cache         = var.cache
+  readers       = var.cache_readers
+  project       = var.project
+  location      = local.region
+  server_member = google_service_account.this.member
+  labels        = var.labels
 }
 
 # ---- who the machine is

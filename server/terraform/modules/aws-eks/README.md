@@ -12,3 +12,9 @@ The chart, in a cluster that is there, with a storage class.
   two `load_balancer_subnet_ids`.
 
 In EKS Auto Mode, `storage_provisioner = "ebs.csi.eks.amazonaws.com"`.
+
+## The cache
+
+`cache` has what the server builds kept in a bucket. `cache_readers` assume the role of the output
+`cache_reader_role`. The pod is who writes it, by the EKS Pod Identity Agent, which the cluster has to have; every CAD
+script in the pod can write it too.

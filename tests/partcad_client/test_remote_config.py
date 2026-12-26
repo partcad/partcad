@@ -15,6 +15,7 @@ import subprocess
 import sys
 
 import pytest
+import yaml
 
 from partcad_client import client
 from partcad_client.client import RemoteError
@@ -384,6 +385,54 @@ def test_a_workspace_is_given_to_a_remote_in_settings_of_its_own(home):
     assert chosen(root) is None and not os.path.exists(path)
     with open(UserConfig.get_config_path(), encoding="utf-8") as f:
         assert f.read() == before
+
+
+def test_a_workspace_reads_the_cache_it_is_told_of(home):
+    """Specification 64, of the files; asking the server for it is 'test_remote_e2e.py''s."""
+    from partcad_client.remote import cache
+    from partcad_utils.cache_place import told_by_a_server
+
+    root, state_dir = str(home / "robot"), str(home / "state")
+    edit.add("farm", {"url": "https://farm.example.com"})
+    with open(UserConfig.get_config_path(), encoding="utf-8") as f:
+        before = f.read()
+
+    def says():
+        with open(path, encoding="utf-8") as f:
+            return yaml.safe_load(f)
+
+    s3 = told_by_a_server({"url": "s3://acme-cad/partcad/", "region": "eu-central-1"})
+    path, written = edit.use("farm", root, state_dir, None, cache.settings(s3, "cad-cache"))
+    assert says() == {
+        "remote": "farm",
+        "cacheBucket": "s3://acme-cad/partcad/",
+        "cacheBucketRegion": "eu-central-1",
+        "cacheBucketWrite": False,
+        "cacheBucketProfile": "cad-cache",
+    }
+    assert set(written) == set(says())
+    # The cache alone; another server's, with nothing left of the first; and no cache.
+    azure = told_by_a_server({"url": "az://acmecad/cache/partcad/"})
+    edit.use(None, root, state_dir, None, cache.settings(azure))
+    assert says() == {"cacheBucket": "az://acmecad/cache/partcad/", "cacheBucketWrite": False}
+    edit.use("farm", root, state_dir)
+    assert says() == {"remote": "farm"}
+    with pytest.raises(RemoteError, match="what AWS calls somebody"):
+        cache.settings(azure, "cad-cache")
+    edit.use("farm", root, state_dir, None, cache.settings(s3))
+    edit.use(None, root, state_dir)
+    assert not os.path.exists(path)
+    with open(UserConfig.get_config_path(), encoding="utf-8") as f:
+        assert f.read() == before
+
+
+def test_what_a_server_says_of_its_cache_and_cannot_be_is_an_error_that_names_it():
+    from partcad_client.remote import cache
+
+    remote = parse("farm", {"url": "https://farm.example.com"})
+    assert cache.told(remote, {"principal": {}}) is None
+    with pytest.raises(RemoteError, match="cache of the remote 'farm' is not used"):
+        cache.told(remote, {"cache": {"url": "gs://acme-cad", "endpointUrl": "https://elsewhere.example.com"}})
 
 
 def test_the_file_keeps_what_else_it_says(home):

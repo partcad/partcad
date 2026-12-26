@@ -37,6 +37,11 @@ module "partcad" {
   #   programmatic_clients = ["<the desktop client pc remote login logs in as>"]
   # }
   # server_config = { roles = { editor = ["*"] } }
+
+  # What it builds, kept in a bucket that these may read from their own machines:
+  #
+  # cache         = { create = true, expire_days = 90 }
+  # cache_readers = ["group:cad@example.com"]
 }
 
 output "url" {

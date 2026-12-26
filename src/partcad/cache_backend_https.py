@@ -9,7 +9,7 @@ What the S3 tier is ('cache_backend_s3'), over the other two clouds' own APIs: o
 object for each entry, under the bucket's prefix, whose body is the entry as every tier
 stores it. Both take a bearer token on a plain HTTPS request, so both are asked with
 aiohttp and neither cloud's library is a dependency. Where the token comes from is
-'cache_tokens'; which bucket it is, 'cache_place'.
+'cache_tokens'; which bucket it is, 'partcad_utils.cache_place'.
 """
 
 import asyncio
@@ -17,10 +17,11 @@ from email.utils import formatdate
 from typing import Dict, Optional, cast
 from urllib.parse import quote
 
+from partcad_utils.cache_place import AZ, Place
+
 from . import logging as pc_logging
 from . import telemetry
 from .cache_backend import RemoteCacheBackend
-from .cache_place import AZ, Place
 from .cache_tokens import Tokens
 
 GOOGLE = "https://storage.googleapis.com"

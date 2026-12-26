@@ -5,7 +5,7 @@ variable "resource_group_name" {
 
 variable "oidc_issuer_url" {
   type        = string
-  description = "With 'instance_identity': the cluster's issuer, 'az aks show --query oidcIssuerProfile.issuerUrl'."
+  description = "With 'cache' or 'instance_identity': the cluster's issuer, 'az aks show --query oidcIssuerProfile.issuerUrl'."
   default     = ""
 }
 

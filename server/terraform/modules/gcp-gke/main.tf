@@ -3,6 +3,8 @@
 locals {
   iap    = contains(var.auth, "iap")
   public = var.exposure == "public"
+  # Whoever the pod is, every script in it is.
+  somebody = var.instance_identity || var.cache != null
   # What Google's load balancers and health checks come from.
   balancers = ["35.191.0.0/16", "130.211.0.0/22"]
 
@@ -92,11 +94,15 @@ locals {
     {
       serviceAccount = merge(
         { name = var.name },
-        var.instance_identity ? {
+        local.somebody ? {
           annotations = { "iam.gke.io/gcp-service-account" = one(google_service_account.this[*].email) }
         } : {},
       )
     },
+    # A node without Workload Identity would answer the pod as itself.
+    local.somebody && !var.autopilot ? {
+      nodeSelector = { "iam.gke.io/gke-metadata-server-enabled" = "true" }
+    } : {},
   )
 }
 
@@ -106,7 +112,7 @@ module "chart" {
   namespace          = var.namespace
   partcad_version    = var.partcad_version
   server_config      = var.server_config
-  partcad_env        = var.partcad_env
+  partcad_env        = merge(concat(module.cache[*].env, [var.partcad_env])...)
   workspaces         = var.workspaces
   auth               = local.iap ? ["proxy.jwt"] : var.auth
   auth_config        = local.iap ? { proxy = { jwt = { preset = "iap", audiences = [local.audience] } } } : {}
@@ -122,23 +128,36 @@ module "chart" {
   storage_class      = var.storage_class
   storage            = { provisioner = "pd.csi.storage.gke.io", parameters = { type = "pd-balanced" } }
   runtime_class_name = var.runtime_class_name
-  instance_identity  = var.instance_identity
-  values             = local.values
-  objects            = local.objects
-  chart_values       = var.chart_values
+  # It is asked at the address a node is asked at.
+  instance_identity = local.somebody
+  values            = local.values
+  objects           = local.objects
+  chart_values      = var.chart_values
+}
+
+module "cache" {
+  source        = "../cache-gcs"
+  count         = var.cache != null ? 1 : 0
+  name          = var.name
+  cache         = var.cache
+  readers       = var.cache_readers
+  project       = var.project
+  location      = ""
+  server_member = google_service_account.this[0].member
+  labels        = var.labels
 }
 
 # ---- who the server is, where it is to be somebody
 
 resource "google_service_account" "this" {
-  count        = var.instance_identity ? 1 : 0
+  count        = local.somebody ? 1 : 0
   project      = var.project
   account_id   = "${var.name}-server"
   display_name = "PartCAD server ${var.name}"
 }
 
 resource "google_service_account_iam_member" "this" {
-  count              = var.instance_identity ? 1 : 0
+  count              = local.somebody ? 1 : 0
   service_account_id = google_service_account.this[0].name
   role               = "roles/iam.workloadIdentityUser"
   member             = "serviceAccount:${var.project}.svc.id.goog[${var.namespace}/${var.name}]"

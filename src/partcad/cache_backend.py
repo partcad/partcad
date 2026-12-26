@@ -37,9 +37,10 @@ caller's own loop, as it always was.
 import contextlib
 from typing import Optional
 
+from partcad_utils import cache_place
 from partcad_utils.credential_command import CredentialError
 
-from . import cache_io, cache_place
+from . import cache_io
 from . import logging as pc_logging
 
 # The cache keys that hold geometry, and so are the ones a size window applies
@@ -320,6 +321,10 @@ class RemoteCacheBackend(CacheBackend):
             pc_logging.debug("cache: %s: not written: %s" % (self.name, e))
             return {}
 
+    async def ask_async(self, name: str) -> Optional[bool]:
+        """Whether this tier holds 'name', asked of the server itself: None where it did not say."""
+        return await cache_io.ask(self, name)
+
     async def flush_async(self) -> None:
         """Wait until what this process has written to this tier so far has landed."""
         await cache_io.flush_async(self.location)
@@ -382,17 +387,23 @@ def build(user_config, data_type: str) -> list[CacheBackend]:
     return backends
 
 
+def build_bucket(user_config, data_type: str) -> "RemoteCacheBackend":
+    """The furthest tier, whichever store it is in; ValueError or CacheDependencyError where it cannot be used."""
+    place = cache_place.place(user_config)
+    if place is None:
+        raise ValueError("no bucket is configured")
+    if place.scheme == cache_place.S3:
+        from .cache_backend_s3 import S3CacheBackend as backend_class
+    else:
+        from .cache_backend_https import HttpsCacheBackend as backend_class
+    return backend_class(user_config, data_type, place)
+
+
 def _add_bucket(backends: list, user_config, data_type: str) -> None:
-    """Build the furthest tier, whichever store it is in, or report why it will not be there."""
+    """Build the furthest tier, or report why it will not be there."""
     option = "cacheBucket" if getattr(user_config, "cache_bucket", "") else "cacheS3"
     try:
-        place = cache_place.place(user_config)
-        assert place is not None
-        if place.scheme == cache_place.S3:
-            from .cache_backend_s3 import S3CacheBackend as backend_class
-        else:
-            from .cache_backend_https import HttpsCacheBackend as backend_class
-        backends.append(backend_class(user_config, data_type, place))
+        backends.append(build_bucket(user_config, data_type))
     except (CacheDependencyError, ValueError) as e:
         pc_logging.error("%s is enabled but unusable, and is being skipped: %s" % (option, e))
 

@@ -27,9 +27,8 @@ import time
 from typing import Awaitable, Callable, List, Optional
 
 from partcad_utils import credential_command
+from partcad_utils.cache_place import AZ, GS, Place
 from partcad_utils.credential_command import CredentialError, Printed, expiry, usable
-
-from .cache_place import AZ, GS, Place
 
 # How long before it expires a token is replaced.
 EARLY_SECONDS = 60.0

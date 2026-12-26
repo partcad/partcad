@@ -30,6 +30,26 @@ it to what is there now, and ``refresh`` in the server's configuration does so b
 
 Paths in what the server says are named as they are on your machine, so that a message names a file you can open.
 
+The server's cache, on your machine
+===================================
+
+A server that keeps what it builds in a bucket says so once you are logged in, and ``pc remote use farm`` has this copy of
+the workspace read that bucket as well: whatever your machine builds for it is looked for there first, and never written there.
+
+.. code-block:: bash
+
+  pc remote use farm --cache-only    # this machine builds, your edits and all, and downloads what the server has built
+  pc remote use farm --no-cache      # the server does the work, and the bucket is left alone
+
+Reading it takes a login of your own to that cloud, with the right to read the bucket: ``aws sso login``, ``gcloud auth
+application-default login`` or ``az login``. On AWS that right is usually a role (the output ``cache_reader_role``), which a
+profile of yours assumes; name it with ``--cache-profile``, since an editor starts PartCAD without your shell's
+``AWS_PROFILE``. An installation by ``pip`` needs ``partcad[aws]`` for a bucket in S3.
+
+A cache that cannot be read is silent, being no more than builds that are not faster: ``pc healthcheck --filters cache`` in the
+checkout says whether it can, and why not. ``pc remote status`` says which bucket the server has and whether this workspace
+reads it.
+
 The editor, FreeCAD and AI agents
 =================================
 

@@ -76,6 +76,9 @@ puts there: the examples say how.
 | [`azure-aks`](./terraform/modules/azure-aks) | an AKS cluster; `public` by a Gateway there is, or a load balancer; `auth = ["entra"]` | *unverified* |
 | [`aws-ecs`](./terraform/modules/aws-ecs) | a Fargate task with its state on EFS: **no Docker**, so no KiCad and no plugin's own container, and slow with sandboxes. `aws-vm` first | *unverified* |
 
+Every one of them takes `cache`: a bucket for what the server builds, made or one that is there, which `cache_readers` read
+from their own machines and the server alone writes. `pc remote use` sets a checkout up for it.
+
 *Unverified*: planned against clouds that are mocked, by the tests here, and never applied. `tests/live/<module>.sh` makes
 the example in your own account, uses it and destroys it again; whoever has run one writes the date into this table.
 
@@ -107,4 +110,5 @@ network without asking who is calling.
 pc remote add farm https://partcad.example.com --workspace robot
 pc remote login farm
 pc remote use farm                    # in your copy of the workspace: every command there goes to the server
+pc remote use farm --cache-only       # or: this machine builds, and downloads what the server has built
 ```

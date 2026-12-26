@@ -19,10 +19,11 @@ from partcad_client.client import RemoteError
 from partcad_utils import config_file, workspace_config
 from partcad_utils.user_config import CONFIG_LOCK_TIMEOUT, UserConfig
 
+from .cache import OPTIONS as CACHE_OPTIONS
 from .config import SECTION, parse
 
 # What 'pc remote use' writes into the settings of a workspace, and takes out again.
-OPTIONS = ("remote", "remoteWorkspace")
+OPTIONS = ("remote", "remoteWorkspace") + CACHE_OPTIONS
 
 
 @contextlib.contextmanager
@@ -72,12 +73,20 @@ def remove(name: str) -> str:
     return _change(change)
 
 
-def use(name: Optional[str], root: str, state_dir: str, workspace: Optional[str] = None) -> Tuple[str, List[str]]:
+def use(
+    name: Optional[str],
+    root: str,
+    state_dir: str,
+    workspace: Optional[str] = None,
+    cache: Optional[Dict[str, Any]] = None,
+) -> Tuple[str, List[str]]:
     """Have the workspace at ``root`` served by ``name``, or by this machine's daemon for None.
 
     In the workspace's own settings and nowhere else (``partcad_utils.workspace_config``):
     the user's other workspaces are as they were. ``workspace`` is which of the server's
-    this one is. Answers the file, and the options written there.
+    this one is, and ``cache`` what it says of a server's cache (``.cache.settings``):
+    with it and no ``name``, this machine builds, and looks there first. Answers the
+    file, and the options written there.
     """
     values: Dict[str, Any] = dict.fromkeys(OPTIONS)
     if name is not None:
@@ -90,6 +99,7 @@ def use(name: Optional[str], root: str, state_dir: str, workspace: Optional[str]
         parse(name, {**section[name], "workspace": workspace} if workspace else section[name])
         values["remote"] = name
         values["remoteWorkspace"] = workspace
+    values.update(cache or {})
     try:
         path = workspace_config.change(root, state_dir, values)
     except workspace_config.WorkspaceConfigError as e:

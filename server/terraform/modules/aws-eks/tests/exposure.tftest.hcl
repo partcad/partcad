@@ -4,6 +4,21 @@
 mock_provider "helm" {}
 
 mock_provider "aws" {
+  mock_data "aws_caller_identity" {
+    defaults = {
+      account_id = "123456789012"
+    }
+  }
+  mock_data "aws_region" {
+    defaults = {
+      region = "eu-central-1"
+    }
+  }
+  mock_data "aws_partition" {
+    defaults = {
+      partition = "aws"
+    }
+  }
   mock_data "aws_subnet" {
     defaults = {
       cidr_block = "10.80.0.0/24"
@@ -81,4 +96,19 @@ run "a_certificate_is_asked_for" {
     certificate_arn = ""
   }
   expect_failures = [data.aws_eks_cluster.this]
+}
+
+run "the_cache_is_the_pod_s" {
+  variables {
+    cache         = { create = true }
+    cache_readers = ["arn:aws:iam::123456789012:role/cad"]
+  }
+  assert {
+    condition     = output.cache_url == module.chart.values.env.PC_CACHE_BUCKET && module.cache[0].made.private && output.cache_reader_role != null
+    error_message = "the server is not told of a cache that is its own"
+  }
+  assert {
+    condition     = length(aws_eks_pod_identity_association.this) == 1 && strcontains(jsonencode(module.chart.values.networkPolicy.egress), "169.254.169.254/32")
+    error_message = "the pod is nobody, or can be the node"
+  }
 }

@@ -12,3 +12,9 @@ The chart, in a cluster that is there, with a storage class.
 - `public`: behind a Gateway of the cluster's (`gateway`), or by a load balancer of its own and `tls_secret`.
 
 `auth = ["entra"]` is as in [`azure-vm`](../azure-vm).
+
+## The cache
+
+`cache` has what the server builds kept in a bucket. A bucket that is there is `<storage account>/<container>`. The
+pod is who writes it, by the cluster's workload identity (`oidc_issuer_url`); every CAD script in the pod can write it
+too.

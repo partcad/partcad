@@ -144,11 +144,12 @@ RequiresMountsFor=$ROOT
 %{ if !identity ~}
 # No container asks the machine who it is: a CAD script would be the machine to the cloud.
 # Not every port, since a cloud's name server can have the same address. The second address is
-# Azure's, whose agent has the machine's settings from it.
+# Azure's, whose agent has the machine's settings from it. The rule is of what Docker forwards: a
+# server that is somebody, for its cache, is on the machine's own network, and nothing else is.
 ExecStartPre=/usr/local/sbin/partcad-no-identity
 %{ endif ~}
 ExecStartPre=-/usr/bin/docker rm --force partcad-server
-ExecStart=/usr/bin/docker run --rm --name partcad-server --stop-timeout ${stop_seconds} --publish ${bind}:8017:8017 $${CONTAINER[*]} $IMAGE partcad-json-rpc --http --config $CONFIG
+ExecStart=/usr/bin/docker run --rm --name partcad-server --stop-timeout ${stop_seconds} ${network} $${CONTAINER[*]} $IMAGE partcad-json-rpc --http --config $CONFIG
 ExecStop=/usr/bin/docker stop partcad-server
 ExecReload=/usr/bin/docker kill --signal HUP partcad-server
 TimeoutStopSec=${stop_seconds + 15}

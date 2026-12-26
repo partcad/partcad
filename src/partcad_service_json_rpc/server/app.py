@@ -411,6 +411,27 @@ class Gateway:
     async def _info(self, request: web.Request) -> web.Response:
         return web.json_response(self.info(request.app[LISTENING].listener))
 
+    @staticmethod
+    def _cache() -> dict:
+        """Which bucket this server's cache is, for a client to read it as well (section 13.2).
+
+        To somebody who said who they are, and never in 'info', which anybody may ask.
+        Whether they may read it is the cloud's to say. No credential, and no word of
+        how this server has one.
+        """
+        from partcad_utils import cache_place
+        from partcad_utils.user_config import user_config
+
+        try:
+            place = cache_place.place(user_config)
+        except ValueError:
+            # It is not used here either, which the log says.
+            return {}
+        if place is None:
+            return {}
+        said = {"url": place.url, "region": place.region, "endpointUrl": place.endpoint}
+        return {"cache": {key: value for key, value in said.items() if value}}
+
     def info(self, listener: Listener) -> dict:
         auth: List[dict] = []
         for name in listener.auth:
@@ -644,6 +665,7 @@ class Gateway:
             visible = self.workspaces.visible_to(principal, self.roles)
             return {
                 **self.info(listener),
+                **self._cache(),
                 "principal": {"id": principal.id, "name": principal.name, "auth": principal.auth},
                 "role": role_in(principal, self.roles),
                 "roles": {w.name: role_on(principal, self.roles, w.access) for w in visible},

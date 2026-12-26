@@ -5,6 +5,7 @@ locals {
   balanced = var.exposure != "none"
   made     = var.network == null
   tags     = merge(var.tags, { Name = var.name })
+  cached   = var.cache != null
 
   vpc_id    = local.made ? module.network[0].vpc_id : var.network.vpc_id
   subnet_id = local.made ? module.network[0].subnet_ids[0] : var.network.subnet_id
@@ -16,7 +17,7 @@ locals {
     {
       listen = [merge(
         {
-          address               = "0.0.0.0:8017"
+          address               = module.boot.address
           tlsTerminatedUpstream = true
           auth                  = var.auth
         },
@@ -35,9 +36,10 @@ module "boot" {
   config            = local.config
   server_config     = var.server_config
   workspaces        = var.workspaces
-  partcad_env       = var.partcad_env
+  partcad_env       = merge(concat(module.cache[*].env, [var.partcad_env])...)
   bind              = local.balanced ? "0.0.0.0" : "127.0.0.1"
   instance_identity = var.instance_identity
+  server_identity   = local.cached
   state_device      = "readlink -f /dev/disk/by-id/nvme-Amazon_Elastic_Block_Store_${replace(aws_ebs_volume.state.id, "-", "")}"
   runs_once         = true
 
@@ -45,6 +47,16 @@ module "boot" {
     secret = aws_secretsmanager_secret.token[0].arn
     region = data.aws_region.this.region
   }) : ""
+}
+
+module "cache" {
+  source      = "../cache-s3"
+  count       = local.cached ? 1 : 0
+  name        = var.name
+  cache       = var.cache
+  readers     = var.cache_readers
+  server_role = aws_iam_role.this.name
+  tags        = var.tags
 }
 
 module "network" {

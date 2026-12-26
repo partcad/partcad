@@ -1,6 +1,11 @@
 # Specifications 37 to 39 of docs/design/server.md. AWS is mocked: nothing is made.
 
 mock_provider "aws" {
+  mock_data "aws_caller_identity" {
+    defaults = {
+      account_id = "123456789012"
+    }
+  }
   mock_data "aws_availability_zones" {
     defaults = {
       names = ["eu-central-1a", "eu-central-1b", "eu-central-1c"]
@@ -202,4 +207,23 @@ run "no_credential_goes_into_the_state" {
     partcad_env = { PC_REMOTE_SANDBOX_TOKEN = "x" }
   }
   expect_failures = [var.partcad_env]
+}
+
+run "the_cache_is_the_server_s_and_no_script_s" {
+  variables {
+    cache         = { create = true }
+    cache_readers = ["arn:aws:iam::123456789012:role/cad"]
+  }
+  assert {
+    condition     = output.cache_url == module.boot.environment.PC_CACHE_BUCKET && module.cache[0].made.private && output.cache_reader_role != null
+    error_message = "the server is not told of a cache that is its own"
+  }
+  assert {
+    condition     = strcontains(module.boot.script, " --network host ") && !strcontains(module.boot.script, "--publish") && module.boot.config.listen[0].address == "127.0.0.1:8017"
+    error_message = "the server is not somebody, or is reached past the machine's loopback"
+  }
+  assert {
+    condition     = strcontains(module.boot.script, "ExecStartPre=/usr/local/sbin/partcad-no-identity") && aws_instance.this.metadata_options[0].http_put_response_hop_limit == 1
+    error_message = "a CAD script can be the machine"
+  }
 }

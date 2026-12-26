@@ -520,9 +520,12 @@ Host commands
   - ``pc remote use <name>`` — Have that remote serve this workspace from now on, and no other: it is written into
     the workspace's own settings (see :doc:`maintenance/automation`), so another workspace of yours can be served by
     this machine at the same time. ``--workspace <workspace>`` says which of the server's workspaces this one is, where
-    the remote does not. ``pc remote use --local`` gives it back to this machine's daemon.
+    the remote does not. A server with a cache in a bucket has the workspace read that too, and never write it:
+    ``--cache-only`` sets that alone, and leaves the building to this machine, and ``--no-cache`` leaves it out.
+    ``--cache-profile <profile>`` is the AWS profile to read it as. ``pc remote use --local`` gives the workspace back to
+    this machine's daemon, with the cache it had.
   - ``pc remote status [<name>]`` — Ask the server who you are to it, what release it runs, and which workspaces it has
-    for you and in which role.
+    for you and in which role; and where its cache is, and whether this workspace reads it.
   - ``pc remote list`` — The remotes, and which of them serves this workspace. ``pc remote remove <name>`` forgets one.
 
   .. code-block:: bash
@@ -3104,6 +3107,9 @@ Other commands
   replaces PartCAD and leaves them where they are, so without this an agent goes on reading instructions for a
   CLI that has moved -- silently, since a stale skill looks exactly like a current one. ``--fix`` reinstalls
   them, for the agents that had them and no others.
+
+  ``CacheBucket`` asks the bucket of ``cacheBucket`` for something nobody stored, as this user. A cache that cannot be
+  read is otherwise silent, since everything in it is built instead.
 
 ``pc search``
   Search for objects by keyword. Subcommands: ``all``, ``parts``, ``sketches``, ``assemblies``,

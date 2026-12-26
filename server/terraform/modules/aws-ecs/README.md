@@ -12,3 +12,8 @@ sandboxes on a network file system, which are slow. [`aws-vm`](../aws-vm) has no
 the way to a task without one is a role that every CAD script in it would have as well.
 
 `shutdown.grace` is 90 at most, since Fargate stops a task 120 s after it is told to.
+
+## The cache
+
+`cache` has what the server builds kept in a bucket. `cache_readers` assume the role of the output
+`cache_reader_role`. The task is who writes it; every CAD script in it can too.

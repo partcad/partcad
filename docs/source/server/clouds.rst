@@ -79,6 +79,33 @@ Who is calling
 - **AWS** has nothing of the kind for programs: use ``oidc`` with your provider. ``load_balancer_jwt`` has the load balancer
   verify the token as well.
 
+A cache everybody reads
+=======================
+
+With ``cache`` the server keeps what it builds in a bucket, where the next server finds it, and so do people's own machines:
+
+.. code-block:: terraform
+
+  cache         = { create = true, expire_days = 90 }               # a bucket of its own
+  # cache       = { bucket = "acme-cad-cache", prefix = "partcad/" }  # or one you have
+  cache_readers = ["group:cad@example.com"]                         # who may read it
+
+``cache_readers`` are named the way their cloud names them: ``user:``, ``group:`` or ``domain:`` and an address on Google
+Cloud, ARNs of roles and users on AWS, object ids of users and groups on Azure, where a bucket you have is
+``<storage account>/<container>``. They read and cannot write; the server alone does. In a checkout, ``pc remote use farm``
+then sets the cache up as well: see :doc:`clients`.
+
+- **Whoever reads the cache can read every design the server has built**, whatever its workspaces let them see.
+- A bucket made here is reached by nobody from outside, and goes with the module. What is in it goes ``expire_days`` after it
+  was written, and is built again if it is still wanted.
+- A bucket you have is changed in nothing but who may use it, and with ``manage_access = false`` not in that either. In
+  one that holds other things, the cache's readers can see what those are called. A key of your own that encrypts it is
+  yours to grant.
+- On a machine a CAD script is kept from it, unless the script runs in the server's own container: a part in JavaScript, or
+  ``PC_PYTHON_SANDBOX=conda``. On a cluster and on ``aws-ecs`` a script can write to it.
+- The cluster has to say who a pod is: the EKS Pod Identity Agent, Workload Identity on GKE (``autopilot = true`` on an
+  Autopilot cluster), workload identity and ``oidc_issuer_url`` on AKS.
+
 What else to know
 =================
 
@@ -87,7 +114,7 @@ What else to know
 - **The state outlives the server.** The disk of a machine stays when the machine is replaced, and the volume of a cluster's
   server stays when the module is destroyed, for you to delete.
 - **A CAD script is not the server to the cloud.** The machine's identity is kept from the containers unless
-  ``instance_identity`` is on, which a cache in object storage needs.
+  ``instance_identity`` is on.
 - For a cluster and for ``aws-ecs``, you make the token and put its file into a secret the module is told of; the examples
   begin with how. A pod has one identity for everything in it, a CAD script included, so it is not given the right to write
   to a secret store.

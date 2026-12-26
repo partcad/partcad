@@ -20,9 +20,10 @@ from bucket_server import a_token, serve_bucket
 from cache_config import CacheUserConfig
 from s3_server import serve_s3
 
-from partcad import cache_backend, cache_place, cache_tokens
+from partcad import cache_backend, cache_tokens
 from partcad.cache import Cache
 from partcad.cache_hash import CacheHash
+from partcad_utils import cache_place
 
 pytestmark = pytest.mark.timeout(120)
 
@@ -434,3 +435,64 @@ def test_no_token_is_in_a_log_at_any_level(tmp_path, monkeypatch, caplog):
     for record in caplog.records:
         assert not [secret for secret in secrets if secret in record.getMessage()], record.getMessage()
     assert TOKEN not in repr(cache_tokens.Printed(TOKEN))
+
+
+# ---- what a server says its cache is (section 13.2)
+
+
+def test_a_server_names_a_bucket_and_nowhere_else_to_send_anything():
+    told = cache_place.told_by_a_server
+    place = told({"url": "s3://acme-cad/partcad", "region": "eu-central-1", "endpointUrl": "https://minio.acme.com/"})
+    assert (place.url, place.region) == ("s3://acme-cad/partcad/", "eu-central-1")
+    assert place.endpoint == "https://minio.acme.com" and place.write is False
+    assert told({"url": "az://acmecad/cache"}).endpoint == ""
+    for said in (
+        None,
+        {"url": 5},
+        {"url": "https://acme.com/cache"},
+        {"url": "s3://acme-cad", "region": "eu central"},
+        {"url": "s3://acme-cad", "endpointUrl": 5},
+        {"url": "s3://acme-cad", "endpointUrl": "http://minio.acme.com"},
+        {"url": "s3://acme-cad", "endpointUrl": "https://who:what@minio.acme.com"},
+        # Where the user's own login to that cloud would go.
+        {"url": "gs://acme-cad", "endpointUrl": "https://storage.example.com"},
+        {"url": "az://acmecad/cache", "endpointUrl": "https://storage.example.com"},
+    ):
+        with pytest.raises(ValueError):
+            told(said)
+
+
+# ---- pc healthcheck
+
+
+def _checked(monkeypatch, config):
+    from partcad.healthcheck import cache_bucket
+
+    monkeypatch.setattr(cache_bucket, "user_config", config)
+    check = cache_bucket.CacheBucketCheck()
+    if not check.is_applicable():
+        return None
+    return check.test().findings
+
+
+def test_the_health_check_says_whether_the_bucket_is_read(tmp_path, monkeypatch, said):
+    with serve_bucket() as store:
+        config = _config(tmp_path, "gs://acme-cad/partcad", store.url)
+        # A store that says 'no such object' has answered.
+        assert _checked(monkeypatch, config) == []
+        assert [method for method, _ in store.requests] == ["HEAD"]
+        store.tokens = {"another"}
+        (found,) = _checked(monkeypatch, config)
+        assert "gs://acme-cad/partcad/ cannot be read" in found and "401" in found and TOKEN not in found
+        # And no warning of it beside the finding.
+        assert said == {}
+    (found,) = _checked(monkeypatch, _config(tmp_path, "gs://acme-cad", None))
+    assert "cannot be read" in found
+    nobody = _config(tmp_path, "gs://acme-cad", None, cache_bucket_credential_command=None)
+    assert "gcloud auth application-default login" in _checked(monkeypatch, nobody)[0]
+    assert "not used" in _checked(monkeypatch, _config(tmp_path, "ftp://acme-cad", None))[0]
+
+
+def test_the_health_check_is_of_a_bucket_somebody_configured(tmp_path, monkeypatch):
+    assert _checked(monkeypatch, CacheUserConfig(tmp_path, cache_bucket="")) is None
+    assert _checked(monkeypatch, _config(tmp_path, "gs://acme-cad", None, offline=True)) is None

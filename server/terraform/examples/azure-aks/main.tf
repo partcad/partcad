@@ -61,6 +61,12 @@ module "partcad" {
   # gateway     = { name = "external", namespace = "gateways", cidrs = ["10.225.0.0/24"] }
   # auth        = ["entra"]
   # entra_roles = { editor = ["<the object id of a group>"] }
+
+  # What it builds, kept in a storage account that these may read from their own machines, by
+  # their object ids:
+  #
+  # cache         = { create = true, expire_days = 90 }
+  # cache_readers = ["00000000-0000-0000-0000-000000000000"]
 }
 
 output "url" {

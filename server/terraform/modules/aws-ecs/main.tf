@@ -9,6 +9,8 @@ locals {
   made = var.network == null
   tags = merge(var.tags, { Name = var.name })
   root = "/var/lib/partcad"
+  # Whoever the task is, every script in it is.
+  somebody = var.instance_identity || var.cache != null
 
   vpc_id              = local.made ? module.network[0].vpc_id : var.network.vpc_id
   subnet_ids          = local.made ? module.network[0].subnet_ids : var.network.subnet_ids
@@ -53,6 +55,16 @@ module "config" {
   config        = local.config
   server_config = var.server_config
   workspaces    = var.workspaces
+}
+
+module "cache" {
+  source      = "../cache-s3"
+  count       = var.cache != null ? 1 : 0
+  name        = var.name
+  cache       = var.cache
+  readers     = var.cache_readers
+  server_role = aws_iam_role.task[0].name
+  tags        = var.tags
 }
 
 module "network" {
@@ -164,7 +176,8 @@ resource "aws_efs_access_point" "state" {
   }
 }
 
-# ---- who it is. The task's role is what a CAD script in it has as well, so it is given nothing.
+# ---- who it is. The task's role is what a CAD script in it has as well, so it is given nothing but
+#      the cache, where there is one.
 
 data "aws_iam_policy_document" "tasks" {
   statement {
@@ -177,7 +190,7 @@ data "aws_iam_policy_document" "tasks" {
 }
 
 resource "aws_iam_role" "task" {
-  count              = var.instance_identity ? 1 : 0
+  count              = local.somebody ? 1 : 0
   name_prefix        = "${var.name}-server-"
   assume_role_policy = data.aws_iam_policy_document.tasks.json
   tags               = local.tags
@@ -263,7 +276,7 @@ resource "aws_ecs_task_definition" "this" {
         { name = "PC_INTERNAL_STATE_DIR", value = "${local.root}/state" },
         { name = "MAMBA_ROOT_PREFIX", value = "${local.root}/state/conda" },
       ],
-      [for name, value in var.partcad_env : { name = name, value = value }],
+      [for name, value in merge(concat(module.cache[*].env, [var.partcad_env])...) : { name = name, value = value }],
     )
     secrets      = [for arn in compact([var.token_secret_arn]) : { name = "PARTCAD_TOKENS", valueFrom = arn } if local.tokens]
     portMappings = [{ containerPort = 8017, protocol = "tcp" }]

@@ -33,3 +33,9 @@ variable "labels" {
   description = "On everything of Google Cloud's that takes them."
   default     = {}
 }
+
+variable "autopilot" {
+  type        = bool
+  description = "The cluster is an Autopilot one. Where the server is somebody to Google Cloud ('cache', 'instance_identity'), it is kept to nodes with Workload Identity, on which it cannot be the node; Autopilot has no others, and takes no such rule."
+  default     = false
+}

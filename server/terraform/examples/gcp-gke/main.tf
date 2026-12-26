@@ -66,6 +66,11 @@ module "partcad" {
   #   backend_service      = var.backend_service
   # }
   # server_config = { roles = { editor = ["*"] } }
+
+  # What it builds, kept in a bucket that these may read from their own machines:
+  #
+  # cache         = { create = true, location = "europe-west4" }
+  # cache_readers = ["group:cad@example.com"]
 }
 
 output "url" {

@@ -54,6 +54,12 @@ if not user_config.use_docker_remote:
 print("verify: conda found at %s; pythonSandbox=conda; useDockerRemote=true" % found)
 PY
 
+# A server's cache in S3 is read by a client only the `aws` extra has.
+python3 -c 'import aioboto3' || {
+  echo "verify: aioboto3 is not installed, and a cache in S3 would not be used" >&2
+  exit 1
+}
+
 # `pc upgrade` refuses: this installation is replaced by pulling an image.
 python3 - <<'PY'
 import sys

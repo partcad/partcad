@@ -19,11 +19,16 @@ output "tunnel" {
 }
 
 output "service_account" {
-  description = "Who the server is to Google Cloud: for a role on a cache's bucket."
+  description = "Who the server is to Google Cloud: for a role on what else it is to use, with 'instance_identity'."
   value       = google_service_account.this.email
 }
 
 output "certificate_authority" {
   description = "With exposure = 'private': the file on the machine with the certificate of the authority that signed the server's, for 'pc remote add --ca-file'."
   value       = var.exposure == "private" ? "/var/lib/partcad/caddy/caddy/pki/authorities/local/root.crt" : null
+}
+
+output "cache_url" {
+  description = "Where the cache is, for 'cacheBucket' of whoever reads it without 'pc remote use'."
+  value       = one(module.cache[*].url)
 }

@@ -16,3 +16,9 @@ One machine with Docker and the PartCAD image, and a disk that outlives it.
 
 `auth = ["entra"]` makes an application registration, and `entra_roles` gives the server's roles to users and groups. Making one
 needs a right in the tenant that not everybody has. A client needs `pc remote add ... --auth oidc` and nothing else.
+
+## The cache
+
+`cache` has what the server builds kept in a bucket. A bucket that is there is `<storage account>/<container>`. The
+machine is who writes it, and the server's container alone can be the machine: a CAD script in a sandbox's container
+cannot. One in JavaScript, or under `PC_PYTHON_SANDBOX=conda`, runs in the server's own container and can.

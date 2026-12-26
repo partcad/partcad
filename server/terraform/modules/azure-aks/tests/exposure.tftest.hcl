@@ -16,11 +16,14 @@ mock_provider "azurerm" {
   }
   mock_resource "azurerm_user_assigned_identity" {
     defaults = {
-      id        = "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/cad/providers/Microsoft.ManagedIdentity/userAssignedIdentities/partcad-server"
-      client_id = "00000000-0000-0000-0000-000000000008"
+      id           = "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/cad/providers/Microsoft.ManagedIdentity/userAssignedIdentities/partcad-server"
+      client_id    = "00000000-0000-0000-0000-000000000008"
+      principal_id = "00000000-0000-0000-0000-00000000000a"
     }
   }
 }
+
+mock_provider "azapi" {}
 
 mock_provider "azuread" {
   mock_data "azuread_client_config" {
@@ -124,6 +127,30 @@ run "nothing_crosses_in_the_clear" {
   variables {
     exposure = "public"
     domain   = "partcad.example.com"
+  }
+  expect_failures = [data.azurerm_client_config.this]
+}
+
+run "the_cache_is_the_pod_s" {
+  variables {
+    cache           = { create = true }
+    cache_readers   = ["00000000-0000-0000-0000-000000000009"]
+    oidc_issuer_url = "https://westeurope.oic.prod-aks.azure.com/1/2/"
+  }
+  assert {
+    condition     = output.cache_url == module.chart.values.env.PC_CACHE_BUCKET && module.cache[0].made.private && length(module.cache[0].granted) == 2
+    error_message = "the server is not told of a cache that is its own"
+  }
+  assert {
+    condition     = module.chart.values.podLabels["azure.workload.identity/use"] == "true" && length(azurerm_federated_identity_credential.this) == 1 && strcontains(jsonencode(module.chart.values.networkPolicy.egress), "169.254.169.254/32")
+    error_message = "the pod is nobody, or can be the node"
+  }
+}
+
+run "a_cache_needs_the_cluster_s_issuer" {
+  command = plan
+  variables {
+    cache = { create = true }
   }
   expect_failures = [data.azurerm_client_config.this]
 }

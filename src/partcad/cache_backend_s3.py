@@ -5,7 +5,7 @@
 #
 """The object-store tier of the cache in Amazon S3, and in whatever speaks its API.
 
-What 'cacheBucket: s3://...' names, and the older 'cacheS3' ('cache_place'); the
+What 'cacheBucket: s3://...' names, and the older 'cacheS3' ('partcad_utils.cache_place'); the
 other clouds' are in 'cache_backend_https'.
 
 The furthest tier and the slowest, but the one that keeps what the others lose:
@@ -28,12 +28,12 @@ The client library ('aioboto3') is an optional extra: pip install
 import asyncio
 from typing import Optional, cast
 
+from partcad_utils.cache_place import Place
 from partcad_utils.credential_command import CredentialError
 
 from . import logging as pc_logging
 from . import telemetry
 from .cache_backend import RemoteCacheBackend, missing_dependency
-from .cache_place import Place
 
 # The errors S3 answers a missing object with. Both are ordinary cache misses,
 # not failures: a HEAD-less GET says NoSuchKey, and a bucket the caller may not

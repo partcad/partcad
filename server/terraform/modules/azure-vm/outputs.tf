@@ -27,11 +27,16 @@ output "client_id" {
 }
 
 output "principal_id" {
-  description = "Who the server's machine is to Azure: for a role on a cache's storage account, with 'instance_identity'."
+  description = "Who the server's machine is to Azure: for a role on what else it is to use, with 'instance_identity'."
   value       = azurerm_linux_virtual_machine.this.identity[0].principal_id
 }
 
 output "certificate_authority" {
   description = "With exposure = 'private': the file on the machine with the certificate of the authority that signed the server's, for 'pc remote add --ca-file'."
   value       = var.exposure == "private" ? "/var/lib/partcad/caddy/caddy/pki/authorities/local/root.crt" : null
+}
+
+output "cache_url" {
+  description = "Where the cache is, for 'cacheBucket' of whoever reads it without 'pc remote use'."
+  value       = one(module.cache[*].url)
 }

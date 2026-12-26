@@ -1,6 +1,16 @@
 # Specifications 38 and 39 of docs/design/server.md. AWS is mocked: nothing is made.
 
 mock_provider "aws" {
+  mock_data "aws_caller_identity" {
+    defaults = {
+      account_id = "123456789012"
+    }
+  }
+  mock_data "aws_partition" {
+    defaults = {
+      partition = "aws"
+    }
+  }
   mock_data "aws_availability_zones" {
     defaults = {
       names = ["eu-central-1a", "eu-central-1b"]
@@ -141,4 +151,21 @@ run "a_token_is_somebody_s_to_make" {
     token_secret_arn = ""
   }
   expect_failures = [aws_ecs_task_definition.this]
+}
+
+run "the_cache_is_the_task_s" {
+  variables {
+    exposure      = "private"
+    allowed_cidrs = ["10.0.0.0/8"]
+    cache         = { create = true }
+    cache_readers = ["arn:aws:iam::123456789012:role/cad"]
+  }
+  assert {
+    condition     = output.cache_url == { for one in jsondecode(aws_ecs_task_definition.this.container_definitions)[0].environment : one.name => one.value }.PC_CACHE_BUCKET && module.cache[0].made.private && output.cache_reader_role != null
+    error_message = "the server is not told of a cache that is its own"
+  }
+  assert {
+    condition     = aws_ecs_task_definition.this.task_role_arn == aws_iam_role.task[0].arn
+    error_message = "the task is nobody"
+  }
 }

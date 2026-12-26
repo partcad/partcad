@@ -33,7 +33,7 @@ variable "partcad_env" {
 
 variable "bind" {
   type        = string
-  description = "The address of the machine the server's port is published on."
+  description = "The address of the machine the server is at."
 }
 
 variable "caddy" {
@@ -73,6 +73,12 @@ variable "prepare" {
 variable "instance_identity" {
   type        = bool
   description = "Whether what runs in a container may act as the machine: a CAD script is such a thing."
+}
+
+variable "server_identity" {
+  type        = bool
+  description = "Whether the server's own container may act as the machine, for the cache, and no other: it is then on the machine's network, and listens at 'bind' itself."
+  default     = false
 }
 
 variable "runs_once" {

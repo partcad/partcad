@@ -115,6 +115,12 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
   pieces, for the tunnel in the server and the link in the client. A new daemon method, a parameter of one that names a file, and a
   new option of the user configuration are each classified there, and a test fails until they are.
 
+  `cache_place` is which bucket the cache's furthest tier is, whatever cloud it is in (`cacheBucket`, or the older
+  `cacheS3*`): read by the tier (`partcad.cache_backend`), by a server saying which one is its own (`server.info`) and by
+  `pc remote use`, which has a workspace read that one and never write it. What a server may name there is held to
+  `told_by_a_server`, since a user's own login to a cloud is what is sent. `credential_command` runs a command somebody
+  configured to print a token, for that tier and for a remote alike.
+
   `shows` is how a show leaves the machine PartCAD runs on: `partcad.viewer` connects to the editor on its own 127.0.0.1,
   which for a client of a server is the wrong machine. That client's end of the connection asks for the shows of a request
   (`returnShows`), the service sends each as an event, and `partcad_client.remote.shows` draws it in the editor there. A

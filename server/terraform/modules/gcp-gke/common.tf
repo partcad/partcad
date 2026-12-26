@@ -73,6 +73,39 @@ variable "state_disk_gb" {
 
 variable "instance_identity" {
   type        = bool
-  description = "Let the server act as an identity of its own in the cloud, for an object-store cache. Every CAD script it runs can then do so too, which is why it is not the default."
+  description = "Let the server act as an identity of its own in the cloud, for what you grant it. Every CAD script it runs can then do so too, which is why it is not the default. 'cache' does not need it."
   default     = false
+}
+
+variable "cache" {
+  type = object({
+    create         = optional(bool, false)
+    bucket         = optional(string, "")
+    prefix         = optional(string, "partcad/")
+    location       = optional(string, "")
+    resource_group = optional(string, "")
+    expire_days    = optional(number, 90)
+    manage_access  = optional(bool, true)
+  })
+  description = "A bucket for what the server has built, which it reads and writes and 'cache_readers' read: 'create' has one made, whose entries go 'expire_days' after they were written; 'bucket' is one that is there ('<account>/<container>' on Azure, and 'resource_group' where that is another), which nothing is changed of but who may use it, and with 'manage_access = false' not even that. 'location' is the bucket's, where it is not the server's. Whoever reads it can read every design the server has built."
+  default     = null
+
+  validation {
+    condition     = var.cache == null || try(var.cache.create != (var.cache.bucket != ""), false)
+    error_message = "cache is one that is made ('create = true') or one that is there ('bucket'), and not both."
+  }
+  validation {
+    condition     = var.cache == null || can(regex("^([A-Za-z0-9_-][A-Za-z0-9_.-]*/)+$", var.cache.prefix))
+    error_message = "cache.prefix is what every entry's name begins with, and ends with a slash: 'partcad/'."
+  }
+  validation {
+    condition     = var.cache == null || try(var.cache.expire_days >= 1 && floor(var.cache.expire_days) == var.cache.expire_days, false)
+    error_message = "cache.expire_days is a number of days."
+  }
+}
+
+variable "cache_readers" {
+  type        = list(string)
+  description = "Who may read the cache from their own machines ('pc remote use'), and not write it, by the names their cloud has for them: ARNs of roles and users on AWS, 'group:cad@example.com' on Google Cloud, object ids on Azure."
+  default     = []
 }

@@ -105,7 +105,8 @@ def test_built_from_its_directory_alone_it_is_this_release():
     assert _arg("PARTCAD_VERSION") == release
     assert 'filename = "tools/containers/partcad/Dockerfile"' in bumpversion
     assert re.search(r"^FROM scratch AS wheels$", DOCKERFILE, re.M)
-    assert "partcad[lint]==${PARTCAD_VERSION}" in DOCKERFILE
+    # With what a server's cache in S3 needs, whichever way the wheel came.
+    assert "partcad[lint,aws]==${PARTCAD_VERSION}" in DOCKERFILE and "${wheels[0]}[lint,aws]" in DOCKERFILE
     for source in re.findall(r"^COPY (?:--\S+ )*(\S+)", DOCKERFILE, re.M):
         assert (IMAGE_DIR / source).is_file(), source
 

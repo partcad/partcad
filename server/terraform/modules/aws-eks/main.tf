@@ -2,6 +2,9 @@
 
 locals {
   balanced = var.exposure != "none"
+  # Whoever the pod is, every script in it is. The node stays out of its reach either way: who a
+  # pod is is asked of an agent at another address.
+  somebody = var.instance_identity || var.cache != null
   # Where the load balancer's nodes are, which is what the server and the pod's network see.
   balancers = [for subnet in data.aws_subnet.balancer : subnet.cidr_block]
 
@@ -40,7 +43,7 @@ module "chart" {
   namespace          = var.namespace
   partcad_version    = var.partcad_version
   server_config      = var.server_config
-  partcad_env        = var.partcad_env
+  partcad_env        = merge(concat(module.cache[*].env, [var.partcad_env])...)
   workspaces         = var.workspaces
   auth               = var.auth
   auth_config        = {}
@@ -65,6 +68,16 @@ module "chart" {
   depends_on = [aws_eks_pod_identity_association.this]
 }
 
+module "cache" {
+  source      = "../cache-s3"
+  count       = var.cache != null ? 1 : 0
+  name        = var.name
+  cache       = var.cache
+  readers     = var.cache_readers
+  server_role = aws_iam_role.this[0].name
+  tags        = var.tags
+}
+
 data "aws_eks_cluster" "this" {
   name = var.cluster_name
 
@@ -84,7 +97,7 @@ data "aws_subnet" "balancer" {
 # ---- who the server is, where it is to be somebody
 
 resource "aws_iam_role" "this" {
-  count       = var.instance_identity ? 1 : 0
+  count       = local.somebody ? 1 : 0
   name_prefix = "${var.name}-server-"
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
@@ -98,7 +111,7 @@ resource "aws_iam_role" "this" {
 }
 
 resource "aws_eks_pod_identity_association" "this" {
-  count           = var.instance_identity ? 1 : 0
+  count           = local.somebody ? 1 : 0
   cluster_name    = data.aws_eks_cluster.this.name
   namespace       = var.namespace
   service_account = var.name

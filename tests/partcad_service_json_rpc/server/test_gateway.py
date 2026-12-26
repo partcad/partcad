@@ -425,6 +425,33 @@ def test_who_holds_no_role_on_a_workspace_neither_sees_it_nor_reaches_it(serving
 # ---- the gateway's own methods
 
 
+def test_the_cache_is_named_to_whoever_said_who_they_are(serving, connected, make_workspace, monkeypatch):
+    """Specification 63."""
+    from partcad_utils.user_config import user_config
+
+    config = _config(make_workspace("robot"))
+
+    async def ask(name):
+        async with serving(config) as running, _http() as http:
+            async with connected(running, running.token(name)) as client:
+                info = (await client.call("server.info"))["result"]
+            async with http.get(running.url + "/v1/info") as answer:
+                anybody = await answer.text()
+            assert "cache" not in anybody and "acme-cad" not in anybody
+            return info.get("cache")
+
+    for option in ("cache_s3", "cache_bucket", "cache_bucket_region", "cache_bucket_endpoint_url"):
+        monkeypatch.setattr(user_config, option, "" if option != "cache_s3" else False)
+    monkeypatch.setattr(user_config, "cache_bucket_credential_command", ["print-a-token"])
+    assert asyncio.run(ask("a")) is None
+    monkeypatch.setattr(user_config, "cache_bucket", "s3://acme-cad/partcad")
+    monkeypatch.setattr(user_config, "cache_bucket_region", "eu-central-1")
+    # Where it is, and nothing of how this server is somebody there.
+    assert asyncio.run(ask("b")) == {"url": "s3://acme-cad/partcad/", "region": "eu-central-1"}
+    monkeypatch.setattr(user_config, "cache_bucket", "s3://key:secret@acme-cad")
+    assert asyncio.run(ask("c")) is None
+
+
 def test_a_method_of_the_server_s_never_reaches_the_registry(serving, connected, make_workspace):
     """Specification 7."""
     seen = []

@@ -16,7 +16,7 @@ locals {
     root          = local.root
     config        = base64encode(yamlencode(module.config.config))
     environment   = base64encode(join("", [for name, value in var.partcad_env : "${name}=${value}\n"]))
-    bind          = var.bind
+    network       = var.server_identity ? "--network host" : "--publish ${var.bind}:8017:8017"
     caddy         = var.caddy
     caddyfile     = base64encode(local.caddyfile)
     state_device  = var.state_device

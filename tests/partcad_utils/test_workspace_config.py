@@ -105,6 +105,23 @@ def test_a_process_follows_one_workspace_at_a_time_and_keeps_what_its_command_li
     assert config.currency != "NOK" and config.offline is True
 
 
+def test_what_the_user_s_file_says_of_its_own_bucket_is_not_of_the_workspace_s(user):
+    """One user, a bucket of their own and the one of a server: neither is asked as the other is."""
+    own = "cacheBucket: gs://mine\ncacheBucketRegion: us-east-1\ncacheBucketCredentialCommand: my-token\n"
+    user.configured(own + "cacheS3: true\ncacheS3Bucket: older\ncacheBucketMinBuildTime: 3\n")
+    workspace_config.change(user.robot, user.state_dir, {"cacheBucket": "s3://acme-cad", "cacheBucketWrite": False})
+    config = user.config(user.robot)
+    assert (config.cache_bucket, config.cache_bucket_write) == ("s3://acme-cad", False)
+    assert (config.cache_bucket_region, config.cache_bucket_credential_command) == ("", None)
+    assert config.cache_s3 is False and config.cache_bucket_min_build_time == 3
+    config = user.config(user.arm)
+    assert (config.cache_bucket, config.cache_bucket_region) == ("gs://mine", "us-east-1")
+    assert config.cache_bucket_credential_command == "my-token" and config.cache_s3 is True
+    # How this user is somebody to that cloud, where they said it of no bucket.
+    user.configured("cacheBucketCredentialCommand: my-token\n")
+    assert user.config(user.robot).cache_bucket_credential_command == "my-token"
+
+
 def test_nothing_is_made_for_a_workspace_with_no_settings(user):
     config = user.config(user.robot)
     assert not os.path.exists(user.state_dir)

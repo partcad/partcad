@@ -23,3 +23,9 @@ the namespace and the name of the server in it.
 - `none`: whoever may `kubectl port-forward`. The output `tunnel` is the command.
 - `private`: `allowed_cidrs`, by an internal load balancer that passes connections on; the server serves `tls_secret`.
 - `public`: a Gateway with a certificate Google makes. Lead `domain` to the output `address`.
+
+## The cache
+
+`cache` has what the server builds kept in a bucket. The pod is who writes it, by the cluster's Workload Identity, and
+is kept to nodes that have that (`autopilot = true` where the cluster is one); every CAD script in the pod can write
+it too. `cache.location` says where one is made.

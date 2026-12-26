@@ -13,13 +13,13 @@ the vendor's documentation on 2026-12-25 and is linked in [section 22](#22-sourc
 again before relying on one.
 
 Where it stands: **stages 1 to 11b of the roadmap ([section 20](#20-roadmap)) are built**, and with them everything in
-sections 4 to 17 that is not marked otherwise; so are **stages 13 to 16**: a daemon that serves a request for each
+sections 4 to 17 that is not marked otherwise; so are **stages 13 to 17**: a daemon that serves a request for each
 context at the same time and is the server itself, one process on each machine ([section 5](#5-the-server-one-process)),
 settings of a workspace's own, which is where `pc remote use` writes
-([section 10.7](#107-a-workspaces-own-settings)), and a cache in the bucket of any of the three clouds
-([section 13.2](#132-a-shared-cache)). **Decided and not built**, as stages 17 to 21: a fleet of identical machines behind a load balancer that keeps a
-user on theirs ([section 13.1](#131-a-fleet)); that cache made or adopted by every module and
-followed by a workspace that uses the remote (section 13.2 too); and a tutorial for the whole of it
+([section 10.7](#107-a-workspaces-own-settings)), and a cache in the bucket of any of the three clouds, which every
+module makes or takes and a workspace that uses the remote reads
+([section 13.2](#132-a-shared-cache)). **Decided and not built**, as stages 18 to 21: a fleet of identical machines
+behind a load balancer that keeps a user on theirs ([section 13.1](#131-a-fleet)), and a tutorial for the whole of it
 on AWS. What is written here and not agreed is marked **proposed** where it is described, and listed as stage 12:
 `mirror` workspaces, `gcp-cloud-run`, `azure-container-apps`, an Application Gateway and a certificate that closes
 port 80 on Azure, a Docker sidecar in the chart, an ALB's browser login, the job that installs the chart on a kind
@@ -1246,16 +1246,16 @@ else can write it. One that is not is passed over with a warning that names it, 
 
 | | writes | so that |
 | --- | --- | --- |
-| `pc remote use farm` | `remote: farm`, and, with stage 17, the remote's cache ([section 13.2](#132-a-shared-cache)) | the server serves this workspace, and what runs on this machine for it reads the server's cache |
+| `pc remote use farm` | `remote: farm`, and the remote's cache ([section 13.2](#132-a-shared-cache)) | the server serves this workspace, and what runs on this machine for it reads the server's cache |
 | `... --workspace robot` | `remoteWorkspace: robot` besides | one remote is a whole server, and each checkout says which of its workspaces it is. Without it, the remote's own `workspace`. It is of the remote named beside it: `--remote lab` in that checkout goes to `lab`'s own |
-| `... --cache-only` (stage 17) | the cache, and no `remote` | this machine's daemon serves the workspace, edits and all, and downloads what the server has built |
-| `... --no-cache` (stage 17) | `remote` alone | |
+| `... --cache-only` | the cache, and no `remote` | this machine's daemon serves the workspace, edits and all, and downloads what the server has built |
+| `... --no-cache` | `remote` alone | |
 | `pc remote use --local` | takes out everything the rows above write | the user's own settings apply again |
 
 It names the file, and says what it wrote. A token in `PC_REMOTE_TOKEN` is not sent to a remote a file names
 ([section 10.4](#104-credentials)). `--remote` and `PC_REMOTE` outrank the file, as the environment outranks
 every file, so `pc --remote local` is still this machine once. `pc remote status` says which remote serves the
-workspace it is run in, and which bucket it reads with stage 17; `pc config`, `pc system status config` and
+workspace it is run in, and whether it reads the server's bucket; `pc config`, `pc system status config` and
 `pc daemon status config` say of each value whether it is the workspace's, and where the file is. Nothing that cleans up after a daemon, and no `pc system` command but one that is asked to forget
 workspaces, removes it.
 
@@ -1371,8 +1371,8 @@ be told, a deployment can tell it, without the tool knowing the key.
 | `domain`, and a certificate | the name it is known by |
 | `network` | one to use, or nothing, to have one made |
 | a size, and `state_disk_gb` | the machine, and the disk the state directory and the workspaces are on |
-| `instance_identity` | whether the server, and so every CAD script it runs, may act as the machine: off, unless a cache in the cloud's object store needs it |
-| `cache`, `cache_readers` | a bucket for the cache, made or adopted, and who may read it from their own machines ([section 13.2](#132-a-shared-cache)). **Decided, not built** |
+| `instance_identity` | whether the server, and so every CAD script it runs, may act as the machine: off. A cache does not need it ([section 13.2](#132-a-shared-cache)) |
+| `cache`, `cache_readers` | a bucket for the cache, made or adopted, and who may read it from their own machines ([section 13.2](#132-a-shared-cache)) |
 | `tokens_secret`, `warmup` | in a fleet's module: the secret the file of tokens is read from, which whoever deploys made, and the workspaces a new member opens before it takes anybody. **Decided, not built** |
 | `instances`, `drain_seconds` | in a fleet's module: the least and the most members, and how long one that is leaving has ([section 13.1](#131-a-fleet)). **Decided, not built** |
 | `labels` / `tags` | on everything |
@@ -1584,13 +1584,13 @@ that is one process. Nothing else on the machine competes for its cores, and `th
 
 ### 13.2 A shared cache
 
-**Decided**, as stages 16 and 17. **Stage 16 is built**: the tier. PartCAD already had an object-store tier in its
+**Built**, as stages 16 and 17: the tier, and what makes, names and reads one. PartCAD already had an object-store tier in its
 cache, `cacheS3`
 (`partcad/cache_backend_s3.py`): one object per entry under a bucket and a prefix, the furthest tier and the one that
-outlives the others. Nothing in the deployment tooling uses it, it spoke to S3 and what imitates S3, and the image
-cannot use it at all -- it is installed as `partcad[lint]`, without the `aws` extra the tier needs. Three things
-change: the tier reads the other two clouds' buckets, every module can make or adopt a bucket (stage 17), and a client that
-uses a remote uses its bucket (stage 17).
+outlives the others. Nothing in the deployment tooling used it, it spoke to S3 and what imitates S3, and the image
+could not use it at all -- it was installed as `partcad[lint]`, without the `aws` extra the tier needs. Three things
+changed: the tier reads the other two clouds' buckets, every module can make or adopt a bucket, and a client that
+uses a remote uses its bucket.
 
 **The tier.** One new option names the place, as a URL:
 
@@ -1606,7 +1606,7 @@ has (`cacheBucketMaxEntrySize`, `...MinEntrySize`, `...MinBuildTime`). The `cach
 meant: they are the older spelling of `cacheBucket: s3://...`, and a configuration that sets both to different places
 is told so and uses `cacheBucket`. A credential in the URL -- a user, a shared access signature -- is refused, and so is
 a prefix that a URL would not come through with (`..`, an empty segment). An endpoint that a token is sent to is
-`https://`, or this machine's. `partcad.cache_place` is what reads all of it, `partcad.cache_backend_https` the two new
+`https://`, or this machine's. `partcad_utils.cache_place` is what reads all of it, `partcad.cache_backend_https` the two new
 stores, and `partcad.cache_tokens` where a token comes from.
 
 A store that does not answer is weather, and silent. One that answers `401` or `403`, or that there is nobody to ask it as,
@@ -1649,12 +1649,19 @@ reads ([section 3.5](#35-more-than-one-server-and-a-cache-they-share)) -- and it
 
 - **A server writes; a client reads.** `pc remote use` sets `cacheBucketWrite: false`, and the module gives readers a
   role that cannot write, so the setting is not what holds it.
-- **A CAD script does not write.** On a machine, a cache needs the server to be somebody to the cloud, and a script
-  must not be: the server's container is on a network of its own, which alone may ask the machine who it is, and the
-  sandboxes' containers stay refused as they are today. `instance_identity` remains the switch that lets scripts ask
-  too, and a cache does not turn it on. In a pod or a task there is one identity for everything in it, and a script
-  in the conda sandbox, which runs in the server's own container, has it: said in the module's description, and the
-  reason a machine with Docker is the tier to prefer. *Unverified*: the rule on a real machine.
+- **A script in a sandbox's container does not write.** On a machine, a cache needs the server to be somebody to the
+  cloud, and a script must not be. So where there is a cache the server's container is on the machine's own network
+  (`--network host`), where the metadata service answers it, and the sandboxes' containers stay on Docker's bridge,
+  where the rule in front of what Docker forwards refuses them as it did, and AWS's hop limit of one besides. *Not* a
+  Docker network of its own, which is what this said first: Docker keeps its networks apart, and the server has to
+  reach the sandboxes it starts on the default one. The server then listens at the address it was published at, and
+  sees Caddy as `127.0.0.1` rather than as Docker's gateway. `instance_identity` remains the switch that lets scripts
+  ask too, and a cache does not turn it on. *Unverified*: the rule, and this network, on a real machine.
+- **A script that runs in the server's own container does**, and there are two kinds on a machine: a part in
+  JavaScript, whose sandbox has no container of its own, and everything under `pythonSandbox: conda`. It is no more than
+  such a script could do without a cache: that container has the machine's Docker socket. In a pod or a task there
+  is one identity for everything in it, and every script has it: said in the module's description, and the reason a
+  machine with Docker is the tier to prefer.
 - **One bucket, one trust domain.** The cache holds what every workspace of a server built, by content, with nothing
   in a name saying whose it was: whoever may read the bucket may read every design that server has built. Its readers
   are the people who may see all of its workspaces, and two servers that must not see each other's work do not share
@@ -1675,24 +1682,32 @@ and none by default. With it a module:
 
 - **makes the bucket, or takes the one named**: private, with the cloud's public access blocked (S3's Block Public
   Access; Cloud Storage's public access prevention and uniform bucket-level access; a storage account with public
-  blob access and shared keys off), encrypted at rest, no versions kept, and -- for one it made -- a lifecycle rule
+  blob access and shared keys off, made with the `azapi` provider, since `azurerm_storage_account` writes the account's
+  keys into Terraform's state whether or not anybody may use them), encrypted at rest, no versions kept, and -- for one it made -- a lifecycle rule
   that deletes an entry `expire_days` after it was written. A read does not renew an entry, so one that is still
   wanted is built once more and written again: the price of a rule the store runs by itself. A bucket that was there
   is not reconfigured: only access to it is granted, and with `manage_access = false` not even that;
 - **lets the server read and write** under the prefix, as the machine's, the pod's or the task's own identity, which
   is granted this prefix and nothing else; on a machine, without letting a sandbox's container be that identity
-  (above);
+  (above). A listing is granted of the whole bucket, since a request for one object names no prefix and is where a
+  store needs it: whoever reads the cache in a bucket with other things in it can see what those are called. On GKE
+  the pod is kept to nodes that have Workload Identity (`autopilot = true` on a cluster that has no others), because
+  the metadata service that gives it the cache is the one that would otherwise make it the node; on EKS and AKS who
+  the pod is comes from elsewhere, and that service stays refused. *Unverified*: each cloud's condition on the prefix;
 - **lets `cache_readers` read** and not write: `s3:GetObject` and a listing of the prefix; `roles/storage.objectViewer`;
   `Storage Blob Data Reader`. The server's own is `s3:PutObject` besides, `roles/storage.objectUser`,
-  `Storage Blob Data Contributor`;
+  `Storage Blob Data Contributor`. *Everybody* (`*`, `allUsers`) is no reader, and is refused;
 - **tells the server**: `PC_CACHE_BUCKET` and its region in the server's own PartCAD environment;
 - **says what it is**: outputs `cache_url`, and `cache_reader_role`: on AWS a role `cache_readers` may assume, which
   is what a profile on each engineer's machine names.
 
-The image is installed with the `aws` extra from now on, so the tier works in it on every cloud.
+What they share is three modules that are nobody's to use, `cache-s3`, `cache-gcs` and `cache-azure`. The image is
+installed with the `aws` extra, so the tier works in it on every cloud.
 
 **A workspace follows its remote.** A server that has a cache says so to a caller who has said who they are:
-`server.info` answers `cache: {url, region, endpointUrl}` (never `/v1/info`, which anybody may ask). Then
+`server.info` answers `cache: {url, region, endpointUrl}` (never `/v1/info`, which anybody may ask). What it says is
+held to what a server may say (`cache_place.told_by_a_server`): a place and nothing else, an address of its own for S3
+alone, whose requests are signed, and over TLS -- the other two would be sent the user's own login to that cloud. Then
 `pc remote use <name>` writes, into the settings of the workspace it is run in
 ([section 10.7](#107-a-workspaces-own-settings)) and nowhere else:
 
@@ -1705,7 +1720,10 @@ cacheBucketProfile: cad-cache         # with --cache-profile: who this machine r
 ```
 
 - **The user's own configuration is not touched**, so another workspace of the same user keeps the cache it had: one
-  window on a remote and its bucket, one on this machine with the user's own.
+  window on a remote and its bucket, one on this machine with the user's own. What the user's file says of a bucket of
+  their own -- its region, its address, who to be there -- is not read as said of the remote's.
+- **A server that cannot be asked** -- nobody is logged in yet -- is used all the same, with no cache, and the command
+  says to run it again. With `--cache-only`, which is about nothing else, that is an error.
 - **What reads the bucket on this machine** is whatever PartCAD does here for that workspace: its daemon, with
   `--cache-only` or under `--remote local`, and the commands that run in the client. With `remote:` set the server
   does the building and reads and writes the bucket itself.
@@ -1717,7 +1735,7 @@ cacheBucketProfile: cad-cache         # with --cache-profile: who this machine r
   changed.
 - A server whose bucket has changed since is noticed by `pc remote status`, which compares, and `pc remote use`
   again writes the new one.
-- `pc healthcheck` gains a check that the bucket can be read as this user, since a cache that cannot be reached is
+- `pc healthcheck` has a check, `CacheBucket`, that the bucket can be read as this user, since a cache that cannot be reached is
   silent by design -- a miss and a debug line -- and would otherwise go unnoticed.
 
 *Proposed*, not built: the server handing a caller a short-lived, read-only credential for its bucket
@@ -1846,7 +1864,7 @@ network: nothing.
 | a viewer changing a workspace | the method table, default-deny |
 | a viewer acting on a third party with the server's credentials (a quote, a cart) | **not prevented**; keep those credentials off a server whose viewers are not trusted with them ([section 9.3](#93-one-server-one-trust-domain)) |
 | an editor reaching beyond a workspace | **not prevented** in the `venv` and `conda` sandboxes; narrowed by `docker` ([section 9.3](#93-one-server-one-trust-domain)) |
-| a CAD script reaching the instance's or the pod's identity in the cloud | on a machine of the Terraform modules everything, the server too, is in containers, which a firewall rule keeps from the metadata service, and on AWS the hop limit. In a cluster it is a NetworkPolicy: **not prevented** where the cluster does not enforce those. Nor with `instance_identity`, nor on a cloud's machine the server was installed on by hand |
+| a CAD script reaching the instance's or the pod's identity in the cloud | on a machine of the Terraform modules it is in a container, which a firewall rule keeps from the metadata service, and on AWS the hop limit: **not prevented** for what runs in the server's own container where that has a cache ([section 13.2](#132-a-shared-cache)). In a cluster it is a NetworkPolicy: **not prevented** where the cluster does not enforce those, and with a cache the pod's own identity is every script's. Nor with `instance_identity`, nor on a cloud's machine the server was installed on by hand |
 | a sandboxed script calling the server as somebody else | no credential is in a sandbox's environment; the socket admits by uid, which is the limit of the previous row |
 | a client that stops reading, a frame of a gigabyte | the daemon's writer drops it; `limits.maxRequestSize` |
 | a stolen audit log | holds no parameter and no credential |
@@ -1875,8 +1893,8 @@ of that is touched. `tests/partcad_service_json_rpc/server` is ordinary source t
 `src/`.
 
 The cache's two new stores add no dependency: they are spoken to with
-aiohttp, which is there. The **image** is installed with the `aws` extra from stage 17 on, since a server's cache in S3
-needs `aioboto3` and the image had `lint` alone; the bundles carry it already.
+aiohttp, which is there. The **image** is installed with the `aws` extra as well as `lint`, since a server's cache in S3
+needs `aioboto3`; the bundles carry it already.
 
 **`./server` is a subject of its own** in `.github/actions/changed-scopes`, like `browsers/` and `ai-agents/`: a
 change under it turns on one job, "Server (deployment tooling)" in `test.yml`, and nothing else (`server/service/`, which
@@ -2092,8 +2110,8 @@ Each is something a test asserts. The stage that builds it is in brackets.
     and grants the server reading and writing under its prefix and `cache_readers` reading alone. Given
     `cache.bucket` it plans no bucket and no change to one. [17]
 62. No module grants a server's identity anything but its cache's prefix and, on a machine, its own token's
-    secret. A machine's boot script lets the server's container ask the machine who it is and no other container,
-    unless `instance_identity` says so. [17]
+    secret. A machine's boot script lets the server's container ask the machine who it is and no container a script is
+    run in, unless `instance_identity` says so. [17]
 63. `server.info` names the cache to a caller who has authenticated, and `/v1/info` does not. [17]
 64. `pc remote use` writes the remote's cache into the workspace's file, read-only, and leaves the user's file as it
     was; `--cache-only` writes no `remote`; `--no-cache` writes no cache; `--local` takes out both. [17]

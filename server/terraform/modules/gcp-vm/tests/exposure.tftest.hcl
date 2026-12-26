@@ -177,3 +177,39 @@ run "no_credential_goes_into_the_state" {
   }
   expect_failures = [var.partcad_env]
 }
+
+run "the_cache_is_the_server_s_and_no_script_s" {
+  variables {
+    cache         = { create = true }
+    cache_readers = ["group:cad@example.com"]
+  }
+  assert {
+    condition     = output.cache_url == module.boot.environment.PC_CACHE_BUCKET && module.cache[0].made.private && length(module.cache[0].granted) == 2
+    error_message = "the server is not told of a cache that is its own"
+  }
+  assert {
+    condition     = strcontains(module.boot.script, " --network host ") && !strcontains(module.boot.script, "--publish") && module.boot.config.listen[0].address == "127.0.0.1:8017"
+    error_message = "the server is not somebody, or is reached past the machine's loopback"
+  }
+  assert {
+    condition     = strcontains(module.boot.script, "ExecStartPre=/usr/local/sbin/partcad-no-identity")
+    error_message = "a CAD script can be the machine"
+  }
+}
+
+run "caddy_is_believed_beside_a_server_with_a_cache" {
+  variables {
+    exposure      = "private"
+    domain        = "partcad.corp.example.com"
+    allowed_cidrs = ["10.0.0.0/8"]
+    cache         = { bucket = "acme-cad", prefix = "cad/" }
+  }
+  assert {
+    condition     = module.boot.config.listen[0].trustedProxies == ["127.0.0.1/32"] && module.boot.config.listen[0].address == "127.0.0.1:8017"
+    error_message = "every client would be one address, or the server is reached past Caddy"
+  }
+  assert {
+    condition     = module.cache[0].made == null && strcontains(output.cache_url, "/cad/")
+    error_message = "it is another cache"
+  }
+}

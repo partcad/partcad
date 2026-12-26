@@ -232,6 +232,32 @@ def _replace(held, path: str, content: bytes) -> None:
     os.rename(temporary, FILE, src_dir_fd=held.fd, dst_dir_fd=held.fd)
 
 
+# What the user's file says of its own bucket, and of no other: a region, an address, or
+# who to be there. 'cacheS3' is a bucket itself, in its older spelling.
+_OF_A_BUCKET = (
+    "cacheBucketRegion",
+    "cacheBucketEndpointUrl",
+    "cacheBucketProfile",
+    "cacheBucketCredentialCommand",
+)
+
+
+def laid_over(user: Mapping[str, Any], workspace: Mapping[str, Any]) -> Dict[str, Any]:
+    """The user's file with the workspace's over it.
+
+    Key by key, but for a bucket: where the workspace names one, what the user's file
+    says of another is not of this one. It would be asked in the wrong region, or as
+    somebody whose credential is for elsewhere.
+    """
+    named = {str(key).lower() for key, value in workspace.items() if value}
+    if "cachebucket" in named:
+        others = {"caches3"}
+        if any(str(key).lower() == "cachebucket" and value for key, value in user.items()):
+            others |= {key.lower() for key in _OF_A_BUCKET}
+        user = {key: value for key, value in user.items() if str(key).lower() not in others}
+    return merged(user, workspace)
+
+
 def merged(under: Mapping[str, Any], over: Mapping[str, Any]) -> Dict[str, Any]:
     """``over`` laid over ``under``: a section a key at a time, anything else whole. Neither is changed.
 

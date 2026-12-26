@@ -10,6 +10,7 @@ import io
 from typing import Any, List, Optional, Tuple
 
 from partcad_client.client import RemoteError
+from partcad_utils.cache_place import Place
 from partcad_utils.framing import encode_message, read_message
 
 from .config import Remote
@@ -25,6 +26,9 @@ def _version() -> str:
 
 # A method, and what it is asked with.
 Call = Tuple[str, dict]
+
+# A bucket somebody reads, if they read one, and whether it is their workspace that says so.
+Reads = Tuple[Optional[Place], bool]
 
 
 async def _ask(tunnel, remote: Remote, calls: List[Call], seconds: Optional[float] = CONNECT_SECONDS) -> List[Any]:
@@ -100,8 +104,38 @@ def older(one: Optional[str], other: str) -> bool:
         return False
 
 
-def report(remote: Remote, state_dir: str, serves: Optional[str] = None) -> Tuple[List[str], List[str]]:
-    """What ``pc remote status`` prints: lines, and warnings. ``serves`` is the workspace here that the remote serves."""
+def _report_cache(remote: Remote, info: dict, serves: Optional[str], reads: Reads, lines: List[str], warnings):
+    """Where the server's cache is, and whether the workspace reads the one it was told of."""
+    from .cache import told
+
+    try:
+        cache = told(remote, info)
+    except RemoteError as e:
+        warnings.append(str(e))
+        return
+    read, its_own = reads
+    same = cache is not None and read is not None and read.where == cache.where
+    if cache is not None:
+        lines.append("cache:      %s%s" % (cache.url, " <- read by this workspace" if same else ""))
+    if serves is None or same:
+        return
+    if read is not None and its_own:
+        # 'pc remote use' wrote it, and the server has moved since; or somebody by hand.
+        warnings.append(
+            "this workspace is set to read the cache %s, and the server's is %s: 'pc remote use %s' sets it again"
+            % (read.url, "another" if cache is not None else "none", remote.name)
+        )
+    elif cache is not None:
+        lines.append("            not read by this workspace: 'pc remote use %s' has it read" % remote.name)
+
+
+def report(remote: Remote, state_dir: str, serves: Optional[str] = None, reads: Reads = (None, False)):
+    """What ``pc remote status`` prints: lines, and warnings.
+
+    ``serves`` is the workspace here that the remote serves, and ``reads`` the bucket the
+    workspace it is asked in reads, and whether that workspace's own settings say so.
+    """
+    warnings: List[str] = []
     lines = ["remote:     %s" % remote.name, "url:        %s" % remote.url]
     if remote.address.scheme == "ssh":
         _, (answer,) = asyncio.run(_with(remote, state_dir, [("version", {})]))
@@ -119,9 +153,9 @@ def report(remote: Remote, state_dir: str, serves: Optional[str] = None) -> Tupl
             lines.append("workspace:  %s (%s, you are its %s)%s" % (entry["name"], entry["state"], entry["role"], mark))
         if not listed["workspaces"]:
             lines.append("workspace:  none for you")
+        _report_cache(remote, info, serves, reads, lines, warnings)
     own = _version()
     lines += ["version:    %s there, %s here" % (version or "unknown", own)]
-    warnings = []
     if older(version, own):
         warnings.append(
             "the server's PartCAD is older than this one: a command it does not know yet is answered 'Method not found'"

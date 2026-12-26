@@ -11,8 +11,9 @@ mock_provider "google" {
   }
   mock_resource "google_service_account" {
     defaults = {
-      name  = "projects/example/serviceAccounts/partcad-server@example.iam.gserviceaccount.com"
-      email = "partcad-server@example.iam.gserviceaccount.com"
+      name   = "projects/example/serviceAccounts/partcad-server@example.iam.gserviceaccount.com"
+      email  = "partcad-server@example.iam.gserviceaccount.com"
+      member = "serviceAccount:partcad-server@example.iam.gserviceaccount.com"
     }
   }
   mock_data "google_project" {
@@ -132,5 +133,31 @@ run "iap_says_who_is_calling" {
   assert {
     condition     = google_service_account_iam_member.this[0].member == "serviceAccount:example.svc.id.goog[partcad/partcad]"
     error_message = "another pod is the server to the cloud"
+  }
+}
+
+run "the_cache_is_the_pod_s" {
+  variables {
+    cache         = { create = true, location = "europe-west4" }
+    cache_readers = ["group:cad@example.com"]
+  }
+  assert {
+    condition     = output.cache_url == module.chart.values.env.PC_CACHE_BUCKET && module.cache[0].made.private && length(module.cache[0].granted) == 2
+    error_message = "the server is not told of a cache that is its own"
+  }
+  assert {
+    condition     = module.chart.values.serviceAccount.annotations["iam.gke.io/gcp-service-account"] == google_service_account.this[0].email && module.chart.values.nodeSelector["iam.gke.io/gke-metadata-server-enabled"] == "true"
+    error_message = "the pod is nobody, or can be the node"
+  }
+}
+
+run "autopilot_takes_no_such_rule" {
+  variables {
+    cache     = { bucket = "acme-cad" }
+    autopilot = true
+  }
+  assert {
+    condition     = !contains(keys(module.chart.values), "nodeSelector") && module.cache[0].made == null
+    error_message = "it would not be installed, or it is another cache"
   }
 }

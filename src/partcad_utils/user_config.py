@@ -1219,9 +1219,9 @@ class UserConfig(vyper.Vyper):
                 pc_logging.error("ERROR: Failed to parse %s: %s" % (config_path, str(e)))
 
         if workspace is not None and workspace.values:
-            from .workspace_config import merged
+            from .workspace_config import laid_over
 
-            self._config = merged(self._config, workspace.values)
+            self._config = laid_over(self._config, workspace.values)
 
         # A configuration handed over by another process, applied before
         # anything below reads a value back. These land as vyper overrides,

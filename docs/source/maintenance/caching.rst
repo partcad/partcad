@@ -137,7 +137,9 @@ Whoever may read the bucket may read everything that was built into it. Reading 
 listing of what is under the prefix: without the second a store answers "not allowed" where it means "not there".
 
 A bucket that cannot be reached is not an error: what is in it is built instead. One that does not let you in, or that
-there is no credential for, is said once in the log.
+there is no credential for, is said once in the log, and ``pc healthcheck --filters cache`` says which it is.
+
+A PartCAD server can keep its cache in one, and ``pc remote use`` has a workspace read it: see :doc:`/server/clients`.
 
 ``cacheS3``, ``cacheS3Bucket``, ``cacheS3Prefix``, ``cacheS3Region`` and ``cacheS3EndpointUrl`` are the older way to say an
 ``s3://`` one, and mean what they did. Where they name one place and ``cacheBucket`` another, the second is used.

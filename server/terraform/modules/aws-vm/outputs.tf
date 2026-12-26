@@ -19,6 +19,16 @@ output "tunnel" {
 }
 
 output "role" {
-  description = "Who the server's machine is to AWS: for a policy on a cache's bucket, with 'instance_identity'."
+  description = "Who the server's machine is to AWS: for a policy on what else it is to use, with 'instance_identity'."
   value       = aws_iam_role.this.name
+}
+
+output "cache_url" {
+  description = "Where the cache is, for 'cacheBucket' of whoever reads it without 'pc remote use'."
+  value       = one(module.cache[*].url)
+}
+
+output "cache_reader_role" {
+  description = "The role 'cache_readers' assume to read it: the 'role_arn' of a profile on each one's machine, which 'pc remote use --cache-profile' names."
+  value       = one(module.cache[*].reader_role)
 }

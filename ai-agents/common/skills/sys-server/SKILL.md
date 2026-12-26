@@ -136,6 +136,10 @@ pc remote use farm                    # this copy of the workspace is served by 
 
 `pc remote use` is about the workspace it is run in and no other (`--workspace
 <name>` says which of the server's it is); `pc config` names the file it writes.
+Where the server has a cache in a bucket it has this workspace read that too.
+`--cache-only` is that and nothing else: this machine builds, and downloads what
+the server has built. It takes the user's own login to that cloud, which is
+theirs to do; `pc --no-ansi healthcheck --filters cache` says whether it works.
 
 `PC_REMOTE_TOKEN` with `PC_REMOTE` is for CI. In a workspace given to a remote:
 
