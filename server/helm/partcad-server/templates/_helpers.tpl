@@ -66,7 +66,74 @@ does. Whole, whatever a key of it is: nothing here has to know what the server c
 {{- end }}
 {{- end }}
 {{- end }}
+{{- if gt (int .Values.replicas) 1 }}
+{{- $spaces := default (dict) $whole.workspaces }}
+{{- if not $spaces.fixed }}
+{{- fail "'replicas' is more than one, and the list of workspaces could be another on each: say 'config.workspaces.fixed: true'" }}
+{{- end }}
+{{- range $spaces.list }}
+{{- if not .readOnly }}
+{{- fail (printf "'replicas' is more than one, and what is written into the workspace '%s' would be on one of them alone: say 'readOnly: true' of it" .name) }}
+{{- end }}
+{{- end }}
+{{- if .Values.firstToken.acceptInLog }}
+{{- fail "'replicas' is more than one, and each would make a token the others do not know: give them one file of tokens ('existingSecret')" }}
+{{- end }}
+{{- if and .Values.persistence.enabled .Values.persistence.existingClaim }}
+{{- fail "'replicas' is more than one, and 'persistence.existingClaim' is one volume: a server's state is its own" }}
+{{- end }}
+{{- end }}
 {{- toYaml $whole }}
+{{- end }}
+
+{{/*
+What a Service, an Ingress or a gateway is told, for a client to be kept on the pod that answered it last.
+
+By a cookie where there is something that reads one, for a week. A Service of its own knows an
+address and no more, and is told that.
+*/}}
+{{- define "partcad-server.ingressAnnotations" -}}
+{{- $said := deepCopy .Values.ingress.annotations }}
+{{- if gt (int .Values.replicas) 1 }}
+{{- $class := .Values.ingress.className }}
+{{- if eq $class "nginx" }}
+{{- $said = merge $said (dict
+      "nginx.ingress.kubernetes.io/affinity" "cookie"
+      "nginx.ingress.kubernetes.io/affinity-mode" "persistent"
+      "nginx.ingress.kubernetes.io/session-cookie-max-age" "604800"
+      "nginx.ingress.kubernetes.io/session-cookie-expires" "604800") }}
+{{- else if eq $class "alb" }}
+{{- $key := "alb.ingress.kubernetes.io/target-group-attributes" }}
+{{- $attributes := default "" (get $said $key) }}
+{{- if not (contains "stickiness." $attributes) }}
+{{- $sticky := "stickiness.enabled=true,stickiness.type=lb_cookie,stickiness.lb_cookie.duration_seconds=604800" }}
+{{- $_ := set $said $key (join "," (compact (list $attributes $sticky))) }}
+{{- end }}
+{{- else if eq $class "azure-application-gateway" }}
+{{- $said = merge $said (dict "appgw.ingress.kubernetes.io/cookie-based-affinity" "true") }}
+{{- else if not (regexMatch "(?i)affinity|sticky|stickiness" (toJson $said)) }}
+{{- fail (printf "'replicas' is more than one, and this chart does not know how the ingress class '%s' is told to keep a client on its pod: say it in 'ingress.annotations'" $class) }}
+{{- end }}
+{{- end }}
+{{- if $said }}
+{{- toYaml $said }}
+{{- end }}
+{{- end }}
+
+{{- define "partcad-server.affinity" -}}
+{{- $said := deepCopy .Values.affinity }}
+{{- if and (gt (int .Values.replicas) 1) .Values.onePerNode }}
+{{- $apart := dict
+      "topologyKey" "kubernetes.io/hostname"
+      "labelSelector" (dict "matchLabels" (include "partcad-server.selectorLabels" . | fromYaml)) }}
+{{- $others := default (dict) $said.podAntiAffinity }}
+{{- $required := append (default (list) $others.requiredDuringSchedulingIgnoredDuringExecution) $apart }}
+{{- $_ := set $others "requiredDuringSchedulingIgnoredDuringExecution" $required }}
+{{- $_ := set $said "podAntiAffinity" $others }}
+{{- end }}
+{{- if $said }}
+{{- toYaml $said }}
+{{- end }}
 {{- end }}
 
 {{/* What to do about a server that takes tokens and is given none. */}}

@@ -18,13 +18,14 @@ locals {
         className = var.ingress_class
         annotations = merge(
           {
-            "${local.alb}/scheme"           = var.exposure == "public" ? "internet-facing" : "internal"
-            "${local.alb}/subnets"          = join(",", var.load_balancer_subnet_ids)
-            "${local.alb}/target-type"      = "ip"
-            "${local.alb}/listen-ports"     = jsonencode([{ HTTPS = 443 }])
-            "${local.alb}/certificate-arn"  = var.certificate_arn
-            "${local.alb}/ssl-policy"       = "ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09"
-            "${local.alb}/healthcheck-path" = "/healthz"
+            "${local.alb}/scheme"          = var.exposure == "public" ? "internet-facing" : "internal"
+            "${local.alb}/subnets"         = join(",", var.load_balancer_subnet_ids)
+            "${local.alb}/target-type"     = "ip"
+            "${local.alb}/listen-ports"    = jsonencode([{ HTTPS = 443 }])
+            "${local.alb}/certificate-arn" = var.certificate_arn
+            "${local.alb}/ssl-policy"      = "ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09"
+            # Of several, the one that is not warm yet is sent nobody.
+            "${local.alb}/healthcheck-path" = var.replicas > 1 ? "/readyz" : "/healthz"
             # The most there is. The server's ping, every 20 s, is what keeps a tunnel from being idle.
             "${local.alb}/load-balancer-attributes" = "idle_timeout.timeout_seconds=4000,routing.http.drop_invalid_header_fields.enabled=true"
             "${local.alb}/target-group-attributes"  = "deregistration_delay.timeout_seconds=90"
@@ -59,6 +60,9 @@ module "chart" {
   storage_class      = var.storage_class
   storage            = { provisioner = var.storage_provisioner, parameters = { type = "gp3", encrypted = "true" } }
   runtime_class_name = var.runtime_class_name
+  replicas           = var.replicas
+  resources          = var.resources
+  cached             = var.cache != null
   instance_identity  = var.instance_identity
   values             = local.values
   objects            = []

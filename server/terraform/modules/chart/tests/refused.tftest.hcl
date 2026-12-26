@@ -48,6 +48,14 @@ run "a_token_is_somebody_s_to_make" {
   expect_failures = [helm_release.this]
 }
 
+run "what_one_built_the_others_have" {
+  command = plan
+  variables {
+    replicas = 2
+  }
+  expect_failures = [helm_release.this]
+}
+
 run "a_name_is_asked_for" {
   command = plan
   variables {

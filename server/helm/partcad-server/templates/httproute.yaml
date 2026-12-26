@@ -2,6 +2,9 @@
 {{- if or (not .Values.hostnames) (not .Values.httpRoute.parentRefs) }}
 {{- fail "'httpRoute.enabled' needs 'hostnames' and 'httpRoute.parentRefs'" }}
 {{- end }}
+{{- if and (gt (int .Values.replicas) 1) (not (regexMatch "(?i)affinity|sticky|sessionPersistence" (toJson .Values.extraObjects))) }}
+{{- fail "'replicas' is more than one, and nothing in 'extraObjects' tells the gateway to keep a client on its pod: a GCPBackendPolicy with 'sessionAffinity' on GKE, a RoutePolicy on Azure's" }}
+{{- end }}
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:

@@ -67,7 +67,8 @@ def test_kubernetes_would_take_what_it_renders(values, version, tmp_path):
 @pytest.mark.parametrize("values", [None, *VALUES], ids=lambda path: path.stem if path else "nothing")
 def test_one_server_with_its_state_on_a_volume_and_no_root(values):
     found, _ = _rendered(*(["--values", values] if values else []))
-    assert found["StatefulSet"]["spec"]["replicas"] == 1
+    fleet = values is not None and values.stem == "fleet-values"
+    assert found["StatefulSet"]["spec"]["replicas"] == (3 if fleet else 1)
     [claim] = found["StatefulSet"]["spec"]["volumeClaimTemplates"]
     pod = _pod(found)
     [server] = pod["containers"]
@@ -102,9 +103,98 @@ def test_what_would_let_somebody_in_is_asked_for():
         assert found is not None and kind in found, said
     # A network policy that names nobody lets nobody in.
     assert found["NetworkPolicy"]["spec"]["ingress"] == []
-    # And there is no value for a second replica.
-    found, said = _rendered(replicaCount=2)
-    assert found is None and "replicaCount" in said
+
+
+# ---- more than one (specification 72)
+
+FLEET = {
+    "replicas": 2,
+    "config": {"workspaces": {"fixed": True, "list": [{"name": "robot", "directory": "/srv/robot", "readOnly": True}]}},
+}
+STICKY = {
+    "nginx": {
+        "nginx.ingress.kubernetes.io/affinity": "cookie",
+        "nginx.ingress.kubernetes.io/affinity-mode": "persistent",
+    },
+    "azure-application-gateway": {"appgw.ingress.kubernetes.io/cookie-based-affinity": "true"},
+}
+
+
+@pytest.mark.parametrize(
+    "more, why",
+    [
+        ({"config": {}}, "config.workspaces.fixed"),
+        ({"config": {"workspaces": {"fixed": True, "list": [{"name": "arm", "directory": "/srv/arm"}]}}}, "'arm'"),
+        ({"existingSecret": {}, "firstToken__acceptInLog": True}, "each would make a token"),
+        ({"persistence__existingClaim": "one"}, "a server's state is its own"),
+        ({"hostnames": ["cad.example.com"], "ingress__enabled": True, "ingress__className": "other"}, "'other'"),
+        (
+            {"hostnames": ["cad.example.com"], "httpRoute__enabled": True, "httpRoute__parentRefs": [{"name": "g"}]},
+            "extraObjects",
+        ),
+        ({"replicas": 0}, "replicas"),
+    ],
+)
+def test_more_than_one_is_refused_where_they_would_not_be_one(more, why):
+    found, said = _rendered(**{**FLEET, **more})
+    assert found is None and why in said, said
+
+
+def test_several_are_kept_apart_and_a_client_is_kept_on_its_own():
+    found, said = _rendered(**FLEET)
+    assert found is not None, said
+    assert found["StatefulSet"]["spec"]["replicas"] == 2
+    labels = found["StatefulSet"]["spec"]["selector"]["matchLabels"]
+    [apart] = _pod(found)["affinity"]["podAntiAffinity"]["requiredDuringSchedulingIgnoredDuringExecution"]
+    assert apart == {"topologyKey": "kubernetes.io/hostname", "labelSelector": {"matchLabels": labels}}
+    assert found["Service"]["spec"]["sessionAffinity"] == "ClientIP"
+    assert len(found["StatefulSet"]["spec"]["volumeClaimTemplates"]) == 1
+    # What is said of the pods besides stays.
+    zone = {"topologyKey": "topology.kubernetes.io/zone", "labelSelector": {}}
+    more = {"affinity": {"podAntiAffinity": {"requiredDuringSchedulingIgnoredDuringExecution": [zone]}}}
+    found, _ = _rendered(**FLEET, **more)
+    kept = _pod(found)["affinity"]["podAntiAffinity"]["requiredDuringSchedulingIgnoredDuringExecution"]
+    assert kept == [zone, apart]
+    assert "affinity" not in _pod(_rendered(**FLEET, onePerNode=False)[0])
+    # And of one nothing is said that was not said before.
+    found, _ = _rendered()
+    assert "affinity" not in _pod(found) and "sessionAffinity" not in found["Service"]["spec"]
+
+
+@pytest.mark.parametrize("name", [*STICKY, "alb", "other"])
+def test_what_is_in_front_of_several_is_told_the_way_it_reads_it(name):
+    ingress = {"hostnames": ["cad.example.com"], "ingress__enabled": True, "ingress__className": name}
+    key = "alb.ingress.kubernetes.io/target-group-attributes"
+    more = {
+        "alb": {key: "deregistration_delay.timeout_seconds=90"},
+        "other": {"other.example.com/sticky": "yes"},
+    }.get(name, {})
+    found, said = _rendered(**FLEET, **ingress, ingress__annotations=more)
+    assert found is not None, said
+    told = found["Ingress"]["metadata"]["annotations"]
+    if name == "alb":
+        attributes = told[key].split(",")
+        assert attributes[0] == more[key] and "stickiness.enabled=true" in attributes
+        assert "stickiness.lb_cookie.duration_seconds=604800" in attributes
+    else:
+        assert {**STICKY.get(name, {}), **more}.items() <= told.items()
+    # One server has nobody to be kept from.
+    found, _ = _rendered(**ingress, ingress__annotations=more)
+    assert (found["Ingress"]["metadata"].get("annotations") or {}) == more
+
+
+def test_a_pod_is_told_how_much_of_its_node_it_has():
+    def threads(**more):
+        [server] = _pod(_rendered(**more)[0])["containers"]
+        return [one for one in server["env"] if one["name"] == "PC_THREADS_MAX"]
+
+    assert threads() == []
+    [said] = threads(resources={"limits": {"cpu": "3500m"}})
+    assert said == {"name": "PC_THREADS_MAX", "valueFrom": {"resourceFieldRef": {"resource": "limits.cpu"}}}
+    # Whoever says it themselves is not told twice.
+    assert threads(resources={"limits": {"cpu": 4}}, env={"PC_THREADS_MAX": "2"}) == [
+        {"name": "PC_THREADS_MAX", "value": "2"}
+    ]
 
 
 # ---- the configuration

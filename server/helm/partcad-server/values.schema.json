@@ -609,6 +609,13 @@
       "type": "integer",
       "minimum": 0
     },
+    "replicas": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "onePerNode": {
+      "type": "boolean"
+    },
     "ingress": {
       "type": "object",
       "additionalProperties": false,

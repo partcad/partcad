@@ -154,3 +154,28 @@ run "a_cache_needs_the_cluster_s_issuer" {
   }
   expect_failures = [data.azurerm_client_config.this]
 }
+
+run "several_are_one" {
+  variables {
+    exposure        = "public"
+    domain          = "cad.example.com"
+    allowed_cidrs   = ["198.51.100.0/24"]
+    gateway         = { name = "gateway", cidrs = ["10.1.0.0/24"], application_gateway_for_containers = true }
+    cache           = { bucket = "acmecad/cache" }
+    oidc_issuer_url = "https://westeurope.oic.prod-aks.azure.com/1/2/"
+    replicas        = 3
+    resources       = { limits = { cpu = "15" } }
+  }
+  assert {
+    condition     = module.chart.values.replicas == 3 && module.chart.values.config.workspaces.fixed && alltrue([for one in module.chart.values.config.workspaces.list : one.readOnly]) && module.chart.values.resources.limits.cpu == "15"
+    error_message = "one of them could have what the others have not, or counts the cores of its node"
+  }
+  assert {
+    condition     = [for one in module.chart.values.extraObjects : one.spec.default.sessionAffinity.affinityType if one.kind == "RoutePolicy"] == ["managed-cookie"]
+    error_message = "a user would be a stranger each time"
+  }
+  assert {
+    condition     = one([for one in module.chart.values.extraObjects : one.spec.default.http.path if one.kind == "HealthCheckPolicy"]) == "/readyz"
+    error_message = "one that is not warm yet is sent somebody"
+  }
+}

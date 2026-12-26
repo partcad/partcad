@@ -5,9 +5,13 @@ metadata:
   name: {{ include "partcad-server.fullname" . }}
   labels: {{- include "partcad-server.labels" . | nindent 4 }}
 spec:
-  # One, and no value for it: the state is on a volume and the warm packages are in a
-  # process, so two would be two servers with one name.
-  replicas: 1
+  # Each with a volume of its own. More than one is held to what makes them one server: see
+  # 'partcad-server.config'.
+  replicas: {{ .Values.replicas }}
+  {{- if gt (int .Values.replicas) 1 }}
+  # None waits for another to be warm before it starts.
+  podManagementPolicy: Parallel
+  {{- end }}
   serviceName: {{ include "partcad-server.fullname" . }}
   selector:
     matchLabels: {{- include "partcad-server.selectorLabels" . | nindent 6 }}
@@ -81,6 +85,13 @@ spec:
                   name: {{ .Values.remoteSandbox.existingSecret }}
                   key: {{ .Values.remoteSandbox.tokenKey }}
             {{- end }}
+            {{- end }}
+            {{- if and (dig "limits" "cpu" "" .Values.resources) (not (hasKey .Values.env "PC_THREADS_MAX")) }}
+            # Rounded up: PartCAD would count the cores of the node.
+            - name: PC_THREADS_MAX
+              valueFrom:
+                resourceFieldRef:
+                  resource: limits.cpu
             {{- end }}
             {{- range $key, $value := .Values.env }}
             - name: {{ $key }}
@@ -191,8 +202,8 @@ spec:
       {{- with .Values.nodeSelector }}
       nodeSelector: {{- toYaml . | nindent 8 }}
       {{- end }}
-      {{- with .Values.affinity }}
-      affinity: {{- toYaml . | nindent 8 }}
+      {{- with include "partcad-server.affinity" . }}
+      affinity: {{- . | nindent 8 }}
       {{- end }}
       {{- with .Values.tolerations }}
       tolerations: {{- toYaml . | nindent 8 }}

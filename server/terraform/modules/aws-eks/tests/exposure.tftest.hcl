@@ -112,3 +112,24 @@ run "the_cache_is_the_pod_s" {
     error_message = "the pod is nobody, or can be the node"
   }
 }
+
+run "several_are_one" {
+  variables {
+    exposure                 = "private"
+    domain                   = "cad.example.com"
+    allowed_cidrs            = ["10.0.0.0/8"]
+    certificate_arn          = "arn:aws:acm:eu-central-1:123456789012:certificate/1"
+    load_balancer_subnet_ids = ["subnet-2", "subnet-3"]
+    cache                    = { create = true }
+    replicas                 = 3
+    resources                = { limits = { cpu = "15" } }
+  }
+  assert {
+    condition     = module.chart.values.replicas == 3 && module.chart.values.config.workspaces.fixed && alltrue([for one in module.chart.values.config.workspaces.list : one.readOnly]) && module.chart.values.resources.limits.cpu == "15"
+    error_message = "one of them could have what the others have not, or counts the cores of its node"
+  }
+  assert {
+    condition     = one([for value in [module.chart.values.ingress.annotations] : value["alb.ingress.kubernetes.io/healthcheck-path"]]) == "/readyz"
+    error_message = "one that is not warm yet is sent somebody"
+  }
+}

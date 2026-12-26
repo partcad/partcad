@@ -55,3 +55,23 @@ variable "chart_values" {
   description = "Any other values of the chart 'server/helm/partcad-server', over what this module decides."
   default     = {}
 }
+
+variable "replicas" {
+  type        = number
+  description = "How many servers. More than one is one to whoever uses it, each on a node of its own and a client kept on theirs: every workspace is then read-only, the list of them is this module's alone, and 'cache' is needed, for what one of them built to be the others'."
+  default     = 1
+
+  validation {
+    condition     = var.replicas >= 1 && floor(var.replicas) == var.replicas
+    error_message = "replicas is a number of servers, one at least."
+  }
+}
+
+variable "resources" {
+  type = object({
+    requests = optional(map(string), { cpu = "1", memory = "4Gi" })
+    limits   = optional(map(string), {})
+  })
+  description = "What each server is given of its node, as a container's 'resources'. With a limit of 'cpu' it starts no more than fit in that; without one it counts the cores of the node."
+  default     = {}
+}

@@ -85,3 +85,14 @@ variable "tags" {
   description = "On everything."
   default     = {}
 }
+
+variable "replicas" {
+  type        = number
+  description = "How many servers. More than one is one to whoever uses it, a client kept on theirs: every workspace is then read-only, the list of them is this module's alone, and 'cache' is needed, for what one of them built to be the others'. The state of each is then the task's own, on its ephemeral storage, and not on EFS."
+  default     = 1
+
+  validation {
+    condition     = var.replicas >= 1 && floor(var.replicas) == var.replicas
+    error_message = "replicas is a number of servers, one at least."
+  }
+}

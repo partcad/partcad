@@ -119,7 +119,7 @@ run "a_load_balancer_waits_as_long_as_there_is" {
     error_message = "there could be two servers"
   }
   assert {
-    condition     = one(one(aws_ecs_task_definition.this.volume).efs_volume_configuration).transit_encryption == "ENABLED" && aws_efs_file_system.state.encrypted
+    condition     = one(one(aws_ecs_task_definition.this.volume).efs_volume_configuration).transit_encryption == "ENABLED" && aws_efs_file_system.state[0].encrypted
     error_message = "the state is to be read on its way"
   }
 }
@@ -168,4 +168,35 @@ run "the_cache_is_the_task_s" {
     condition     = aws_ecs_task_definition.this.task_role_arn == aws_iam_role.task[0].arn
     error_message = "the task is nobody"
   }
+}
+
+run "several_are_one" {
+  variables {
+    exposure      = "private"
+    allowed_cidrs = ["10.0.0.0/8"]
+    cache         = { create = true }
+    replicas      = 3
+  }
+  assert {
+    condition     = aws_ecs_service.this.desired_count == 3 && aws_ecs_service.this.deployment_minimum_healthy_percent == 100 && module.balancer.made.sticky == "lb_cookie 604800" && module.balancer.made.health == "/readyz"
+    error_message = "a user would be a stranger each time, or one goes before there is another"
+  }
+  assert {
+    condition     = module.config.config.workspaces.fixed && alltrue([for one in module.config.config.workspaces.list : one.readOnly])
+    error_message = "one of them could have what the others have not"
+  }
+  assert {
+    condition     = length(aws_efs_file_system.state) == 0 && length(aws_ecs_task_definition.this.volume) == 0 && length(jsondecode(aws_ecs_task_definition.this.container_definitions)[0].mountPoints) == 0 && startswith(module.config.config.workspaces.root, "/home/pc/server/")
+    error_message = "two servers write into one state"
+  }
+}
+
+run "what_one_built_the_others_have" {
+  command = plan
+  variables {
+    exposure      = "private"
+    allowed_cidrs = ["10.0.0.0/8"]
+    replicas      = 2
+  }
+  expect_failures = [aws_ecs_task_definition.this]
 }

@@ -49,19 +49,32 @@ locals {
     } : {},
   )
 
-  objects = local.routed && try(var.gateway.application_gateway_for_containers, false) ? [{
-    apiVersion = "alb.networking.azure.io/v1"
-    kind       = "HealthCheckPolicy"
-    metadata   = { name = var.name }
-    spec = {
-      targetRef = { group = "", kind = "Service", name = var.name }
-      default = {
-        interval = "15s"
-        timeout  = "10s"
-        http     = { path = "/healthz" }
-      }
-    }
-  }] : []
+  objects = [
+    for object in [
+      {
+        apiVersion = "alb.networking.azure.io/v1"
+        kind       = "HealthCheckPolicy"
+        metadata   = { name = var.name }
+        spec = {
+          targetRef = { group = "", kind = "Service", name = var.name }
+          default = {
+            interval = "15s"
+            timeout  = "10s"
+            http     = { path = var.replicas > 1 ? "/readyz" : "/healthz" }
+          }
+        }
+      },
+      {
+        apiVersion = "alb.networking.azure.io/v1"
+        kind       = "RoutePolicy"
+        metadata   = { name = var.name }
+        spec = {
+          targetRef = { group = "gateway.networking.k8s.io", kind = "HTTPRoute", name = var.name }
+          default   = { sessionAffinity = { affinityType = "managed-cookie", cookieDuration = "604800s" } }
+        }
+      },
+    ] : object if local.routed && try(var.gateway.application_gateway_for_containers, false) && (object.kind != "RoutePolicy" || var.replicas > 1)
+  ]
 }
 
 module "chart" {
@@ -86,6 +99,9 @@ module "chart" {
   storage_class      = var.storage_class
   storage            = { provisioner = "disk.csi.azure.com", parameters = { skuName = "Premium_LRS" } }
   runtime_class_name = var.runtime_class_name
+  replicas           = var.replicas
+  resources          = var.resources
+  cached             = var.cache != null
   instance_identity  = var.instance_identity
   values             = local.values
   objects            = local.objects

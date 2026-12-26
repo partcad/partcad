@@ -14,6 +14,13 @@ spec:
   {{- with .Values.service.externalTrafficPolicy }}
   externalTrafficPolicy: {{ . }}
   {{- end }}
+  {{- if gt (int .Values.replicas) 1 }}
+  # For whoever comes to it by its own address: an ingress controller goes to the pods themselves.
+  sessionAffinity: ClientIP
+  sessionAffinityConfig:
+    clientIP:
+      timeoutSeconds: 86400
+  {{- end }}
   ports:
     - name: http
       port: {{ .Values.service.port }}

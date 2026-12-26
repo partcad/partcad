@@ -20,15 +20,22 @@ locals {
   # a pod that asks, unless the cluster was told not to. The second is Azure's own.
   identity = ["169.254.169.254/32", "168.63.129.16/32"]
 
+  # What makes several of them one: nobody adds a workspace to one, or writes into one.
+  fleet = { for key, value in { fixed = true } : key => value if var.replicas > 1 }
+  workspaces = [
+    for one in var.workspaces : merge(one, { for key, value in { readOnly = true } : key => value if var.replicas > 1 })
+  ]
+
   values = merge(
     {
       fullnameOverride = var.name
+      replicas         = var.replicas
       image            = { tag = var.partcad_version }
       hostnames        = compact([var.domain])
       auth             = var.auth
       trustedProxies   = var.trusted_proxies
       config = merge(
-        { workspaces = { list = var.workspaces } },
+        { workspaces = merge(local.fleet, { list = local.workspaces }) },
         length(var.auth_config) > 0 || length(var.oidc) > 0 ? {
           auth = merge(var.auth_config, length(var.oidc) > 0 ? { oidc = var.oidc } : {})
         } : {},
@@ -52,6 +59,7 @@ locals {
       }
       extraObjects = concat(local.storage, var.objects)
     },
+    var.resources == null ? {} : { resources = var.resources },
     var.token_secret == null ? {} : {
       existingSecret = { name = var.token_secret.name, tokensKey = var.token_secret.key }
     },
@@ -78,6 +86,10 @@ resource "helm_release" "this" {
     precondition {
       condition     = !contains(var.auth, "token") || var.token_secret != null
       error_message = "auth has 'token': make one with 'pc server token add default --file tokens', put that file into a Secret of the namespace ('kubectl create secret generic partcad --from-file=tokens'), and name it in 'token_secret'. The server would otherwise say its first token in the pod's log, which a cluster keeps."
+    }
+    precondition {
+      condition     = var.replicas == 1 || var.cached
+      error_message = "'replicas' is more than one, which needs 'cache': without one each builds everything for itself."
     }
     precondition {
       condition     = var.exposure == "none" || var.domain != ""

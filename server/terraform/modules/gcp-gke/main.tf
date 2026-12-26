@@ -53,7 +53,7 @@ locals {
           default = {
             checkIntervalSec = 15
             timeoutSec       = 10
-            config           = { type = "HTTP", httpHealthCheck = { port = 8017, requestPath = "/healthz" } }
+            config           = { type = "HTTP", httpHealthCheck = { port = 8017, requestPath = var.replicas > 1 ? "/readyz" : "/healthz" } }
           }
           targetRef = local.target
         }
@@ -69,6 +69,9 @@ locals {
               timeoutSec         = 86400
               connectionDraining = { drainingTimeoutSec = 60 }
             },
+            # Two weeks, which is the most there is. GKE has no word for the cookie that outlives a change of
+            # the group's size, so that one more server costs some of its users their warm one.
+            var.replicas > 1 ? { sessionAffinity = { type = "GENERATED_COOKIE", cookieTtlSec = 1209600 } } : {},
             length(var.allowed_cidrs) > 0 ? { securityPolicy = one(google_compute_security_policy.this[*].name) } : {},
             local.iap ? { iap = { enabled = true } } : {},
           )
@@ -128,6 +131,9 @@ module "chart" {
   storage_class      = var.storage_class
   storage            = { provisioner = "pd.csi.storage.gke.io", parameters = { type = "pd-balanced" } }
   runtime_class_name = var.runtime_class_name
+  replicas           = var.replicas
+  resources          = var.resources
+  cached             = var.cache != null
   # It is asked at the address a node is asked at.
   instance_identity = local.somebody
   values            = local.values

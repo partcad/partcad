@@ -1,0 +1,46 @@
+# Three pods that are one server: a node each, a cookie to come back by, and a cache for what any of them built.
+hostnames: [cad.example.com]
+auth: [oidc]
+trustedProxies: [10.0.0.0/16]
+replicas: 3
+config:
+  auth:
+    oidc:
+      - alias: corp
+        issuer: https://id.example.com
+        audiences: [partcad]
+        clientId: partcad-cli
+        claims: { groups: groups }
+  roles:
+    viewer: ["group:engineering"]
+  workspaces:
+    fixed: true
+    list:
+      - name: robot
+        readOnly: true
+        git: { url: "https://github.com/example/robot.git", ref: main, refresh: 300 }
+  warmup:
+    workspaces: [robot]
+env:
+  PC_CACHE_BUCKET: s3://example-partcad-cache/partcad/
+  PC_CACHE_BUCKET_REGION: eu-central-1
+persistence:
+  storageClass: gp3
+# A pool of nodes for these pods alone, so that a node is a server's.
+nodeSelector:
+  partcad.org/pool: cad
+tolerations:
+  - { key: partcad.org/pool, operator: Equal, value: cad, effect: NoSchedule }
+resources:
+  requests: { cpu: "15", memory: 48Gi }
+  limits: { cpu: "15", memory: 56Gi }
+ingress:
+  enabled: true
+  className: alb
+  annotations:
+    alb.ingress.kubernetes.io/scheme: internal
+    alb.ingress.kubernetes.io/target-type: ip
+    alb.ingress.kubernetes.io/healthcheck-path: /readyz
+    alb.ingress.kubernetes.io/load-balancer-attributes: idle_timeout.timeout_seconds=4000
+    alb.ingress.kubernetes.io/target-group-attributes: deregistration_delay.timeout_seconds=90
+shutdownGrace: 300

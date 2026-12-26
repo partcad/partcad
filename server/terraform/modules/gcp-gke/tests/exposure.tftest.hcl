@@ -161,3 +161,25 @@ run "autopilot_takes_no_such_rule" {
     error_message = "it would not be installed, or it is another cache"
   }
 }
+
+run "several_are_one" {
+  variables {
+    exposure  = "public"
+    domain    = "cad.example.com"
+    cache     = { bucket = "acme-cad" }
+    replicas  = 3
+    resources = { limits = { cpu = "15" } }
+  }
+  assert {
+    condition     = module.chart.values.replicas == 3 && module.chart.values.config.workspaces.fixed && alltrue([for one in module.chart.values.config.workspaces.list : one.readOnly]) && module.chart.values.resources.limits.cpu == "15"
+    error_message = "one of them could have what the others have not, or counts the cores of its node"
+  }
+  assert {
+    condition     = [for one in module.chart.values.extraObjects : one.spec.default.sessionAffinity.type if one.kind == "GCPBackendPolicy"] == ["GENERATED_COOKIE"]
+    error_message = "a user would be a stranger each time"
+  }
+  assert {
+    condition     = one([for one in module.chart.values.extraObjects : one.spec.default.config.httpHealthCheck.requestPath if one.kind == "HealthCheckPolicy"]) == "/readyz"
+    error_message = "one that is not warm yet is sent somebody"
+  }
+}

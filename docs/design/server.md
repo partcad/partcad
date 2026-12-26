@@ -13,14 +13,14 @@ the vendor's documentation on 2026-12-25 and is linked in [section 22](#22-sourc
 again before relying on one.
 
 Where it stands: **stages 1 to 11b of the roadmap ([section 20](#20-roadmap)) are built**, and with them everything in
-sections 4 to 17 that is not marked otherwise; so are **stages 13 to 19**: a daemon that serves a request for each
+sections 4 to 17 that is not marked otherwise; so are **stages 13 to 20**: a daemon that serves a request for each
 context at the same time and is the server itself, one process on each machine ([section 5](#5-the-server-one-process)),
 settings of a workspace's own, which is where `pc remote use` writes
 ([section 10.7](#107-a-workspaces-own-settings)), and a cache in the bucket of any of the three clouds, which every
 module makes or takes and a workspace that uses the remote reads
 ([section 13.2](#132-a-shared-cache)), and a fleet: several identical machines behind a load balancer that
-keeps a user on theirs, with a module for each cloud ([section 13.1](#131-a-fleet)). **Decided and not built**, as
-stages 20 and 21: more than one replica in the chart, and a tutorial for the whole of it on AWS. What is written here and not agreed is marked **proposed** where it is described, and listed as stage 12:
+keeps a user on theirs, with a module for each cloud, and more than one replica of the chart and of the modules that
+install it ([section 13.1](#131-a-fleet)). **Decided and not built**, as stage 21: a tutorial for the whole of it on AWS. What is written here and not agreed is marked **proposed** where it is described, and listed as stage 12:
 `mirror` workspaces, `gcp-cloud-run`, `azure-container-apps`, an Application Gateway and a certificate that closes
 port 80 on Azure, a Docker sidecar in the chart, an ALB's browser login, the job that installs the chart on a kind
 cluster, and signatures. [Section 21](#21-open-questions) is what is open, for the owner, with what was assumed.
@@ -1391,10 +1391,11 @@ A module for a cluster has these as well, by the same names in each: `namespace`
 
 **What every tool decides for itself, the same way:**
 
-- **One replica**, in everything that is built. The state is on a disk and the context is in a process; two replicas
+- **One replica**, unless more are asked for. The state is on a disk and the context is in a process; two replicas
   are two servers that share a name -- until what they hold apart is nothing a client depends on, which is what
-  [section 13.1](#131-a-fleet) arranges. A StatefulSet of one, an instance group of one, a service with a desired
-  count of one and a deployment strategy that stops the old task before starting the new.
+  [section 13.1](#131-a-fleet) arranges and what the chart and the modules hold a second one to. A StatefulSet of one, a
+  group of one, a service with a desired count of one and a deployment strategy that stops the old task before starting
+  the new.
 - **State on a volume that outlives the machine**: the state directory and `workspaces.root` under it, so that a
   replacement finds its sandboxes built and its repositories cloned.
 - **The generated token goes to the cloud's secret store, by the server's own identity**, and never through
@@ -1470,8 +1471,8 @@ is the cluster's to say.
 
 ### 13.1 A fleet
 
-**Built**, as stages 18 and 19: what the server and the client need, and `aws-fleet`, `gcp-fleet` and `azure-fleet`. In a
-cluster it is stage 20, decided and not built. Everything above is one server. A **fleet** is several identical ones
+**Built**, as stages 18 to 20: what the server and the client need, `aws-fleet`, `gcp-fleet` and `azure-fleet`, and more
+than one replica in a cluster and on ECS. Everything above is one server. A **fleet** is several identical ones
 -- machines in an Auto Scaling group, a managed instance group or a scale set -- behind one load balancer that sends
 each user back to the machine that served them last, and that adds machines under load and takes them away after it.
 It is what [section 5.1](#51-one-process) is for: every member is one process, started by the same command from the
@@ -1595,19 +1596,32 @@ reached but by the load balancer.
 **One daemon for each machine** is what a fleet's module gives by construction: a member runs one container, and
 that is one process. Nothing else on the machine competes for its cores, and `threadsMax` is the machine's.
 
-**Kubernetes and ECS** follow the same rules and are the lesser half of this. **Decided**, as stage 20:
+**Kubernetes and ECS** follow the same rules and are the lesser half of this:
 
-- the chart's schema stops refusing a second replica once `workspaces.fixed` and `readOnly` are set; each replica
-  keeps a volume of its own, and the Service or the Ingress is told to be sticky the way its controller spells it;
+- `replicas` in the chart is refused over one until `workspaces.fixed` and every workspace's `readOnly` are set, where
+  each would make a token of its own, and where they would share one volume; each replica keeps a volume of its own;
+- **the chart tells what is in front of them** to keep a client on its pod, the way each reads it: NGINX's, the AWS
+  controller's and Azure's Ingress by their annotations, for a week. A class it does not know, and a gateway -- Gateway
+  API's own word for it is still experimental -- are refused until something says it: a policy among `extraObjects`,
+  which the modules for GKE and AKS add. A Service of its own keeps a client by its address, which is all a balancer of
+  connections knows. GKE's policy offers no strong cookie, so there a change of the number of replicas moves some users;
 - **one for each node.** With more than one replica the pods refuse to share a node (a required anti-affinity on
   `kubernetes.io/hostname`; `onePerNode`, on by default), so a replica that has no node of its own waits, and the
-  cluster's autoscaler adds one. The values for each cloud name a node pool for PartCAD alone, which is what makes
-  the node the daemon's. A DaemonSet was weighed: it is one for each node by definition, and nothing scales it with
-  load;
+  cluster's autoscaler adds one. The values for a fleet (`ci/fleet-values.yaml`) name a node pool for PartCAD alone, which
+  is what makes the node the daemon's. A DaemonSet was weighed: it is one for each node by definition, and nothing scales
+  it with load;
 - **a pod is told how much of the node is its own.** PartCAD counts the cores the machine has, not the ones a
   container may use (`user_config.cpu_cores`), so a pod with a CPU limit is given `PC_THREADS_MAX` from that limit,
-  through the downward API. Without it a daemon limited to four cores of sixty-four starts sixty-four sandboxes;
-- `aws-ecs` takes a desired count the same way. A Fargate task is the only thing on its share of a machine already.
+  through the downward API, rounded up. Without it a daemon limited to four cores of sixty-four starts sixty-four
+  sandboxes;
+- the number of replicas is a number: nothing here changes it with load. An autoscaler of pods that shares the field
+  with the chart is **proposed**;
+- the modules for a cluster take `replicas` and `resources`, say `fixed` and `readOnly` themselves, and need a `cache`;
+- a second replica is sent requests once it is warm: what is in front asks `/readyz` there and not `/healthz`, which
+  answers before the sandboxes are built;
+- `aws-ecs` takes `replicas` the same way. EFS is then not made: two servers in one state directory are two that write
+  into it, so the state is the task's own and goes with it. A Fargate task is the only thing on its share of a machine
+  already.
 
 ### 13.2 A shared cache
 
@@ -2072,7 +2086,7 @@ Each is something a test asserts. The stage that builds it is in brackets.
 **Deployment tooling.**
 
 35. Every example configuration validates and is accepted by `partcad-json-rpc --http --check`. [7]
-36. The chart renders one replica, a volume claim, a non-root security context and both probes, and no Ingress,
+36. The chart renders one replica unless told more (72), a volume claim, a non-root security context and both probes, and no Ingress,
     route or network policy unless asked. [8]
 37. Each VM module's plan with `exposure = "none"` has no inbound rule but SSH's, from the cloud's own tunnel, and none
     at all on AWS. [9]

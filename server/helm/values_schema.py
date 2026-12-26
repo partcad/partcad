@@ -64,6 +64,8 @@ def values_schema() -> dict:
         extraObjects={"type": "array", "items": {"type": "object", "required": ["apiVersion", "kind", "metadata"]}},
         serviceAccount=_object(create=FLAG, name=TEXT, annotations=MAP),
         shutdownGrace={"type": "integer", "minimum": 0},
+        replicas={"type": "integer", "minimum": 1},
+        onePerNode=FLAG,
         ingress=_object(enabled=FLAG, className=TEXT, annotations=MAP, tlsSecret=TEXT),
         httpRoute=_object(enabled=FLAG, annotations=MAP, parentRefs=LIST, timeout=TEXT),
         networkPolicy=_object(**{"enabled": FLAG, "from": LIST, "egress": LIST}),

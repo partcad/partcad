@@ -24,6 +24,13 @@ the namespace and the name of the server in it.
 - `private`: `allowed_cidrs`, by an internal load balancer that passes connections on; the server serves `tls_secret`.
 - `public`: a Gateway with a certificate Google makes. Lead `domain` to the output `address`.
 
+## Several
+
+With `replicas` over one, each server is on a node of its own and has a volume of its own, and one that finds no node
+waits for the cluster's autoscaler to add it. `chart_values.nodeSelector` and `tolerations` keep them to a pool of
+nodes that is theirs, and `resources` says how much of a node each has. `cache` is needed. The cookie is one GKE
+makes, which a change of their number moves some users by: `gcp-fleet`'s does not.
+
 ## The cache
 
 `cache` has what the server builds kept in a bucket. The pod is who writes it, by the cluster's Workload Identity, and

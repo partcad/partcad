@@ -44,7 +44,8 @@ cd server/compose && docker compose up -d && docker compose logs server
 helm install farm server/helm/partcad-server --set 'hostnames={partcad.example.com}' --values my-values.yaml
 ```
 
-Its `config:` is the configuration below; [`ci/`](./helm/partcad-server/ci) has values for GKE, EKS and AKS.
+Its `config:` is the configuration below; [`ci/`](./helm/partcad-server/ci) has values for GKE, EKS and AKS, and for three
+pods that are one server (`fleet-values.yaml`).
 
 **A machine in a cloud**, [`terraform/`](./terraform), for Terraform 1.7 or OpenTofu 1.8, or newer:
 

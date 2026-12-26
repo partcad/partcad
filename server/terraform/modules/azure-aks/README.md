@@ -13,6 +13,13 @@ The chart, in a cluster that is there, with a storage class.
 
 `auth = ["entra"]` is as in [`azure-vm`](../azure-vm).
 
+## Several
+
+With `replicas` over one, each server is on a node of its own and has a volume of its own, and one that finds no node
+waits for the cluster's autoscaler to add it. `chart_values.nodeSelector` and `tolerations` keep them to a pool of
+nodes that is theirs, and `resources` says how much of a node each has. `cache` is needed. With a `gateway` that is
+not Application Gateway for Containers', what keeps a client on its server is said in `chart_values.extraObjects`.
+
 ## The cache
 
 `cache` has what the server builds kept in a bucket. A bucket that is there is `<storage account>/<container>`. The

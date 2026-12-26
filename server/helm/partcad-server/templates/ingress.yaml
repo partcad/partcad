@@ -8,8 +8,8 @@ kind: Ingress
 metadata:
   name: {{ $name }}
   labels: {{- include "partcad-server.labels" . | nindent 4 }}
-  {{- with .Values.ingress.annotations }}
-  annotations: {{- toYaml . | nindent 4 }}
+  {{- with include "partcad-server.ingressAnnotations" . }}
+  annotations: {{- . | nindent 4 }}
   {{- end }}
 spec:
   {{- with .Values.ingress.className }}

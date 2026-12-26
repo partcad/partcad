@@ -13,6 +13,11 @@ the way to a task without one is a role that every CAD script in it would have a
 
 `shutdown.grace` is 90 at most, since Fargate stops a task 120 s after it is told to.
 
+## Several
+
+With `replicas` over one, each task has its state on its own ephemeral storage and EFS is not made; the load balancer keeps
+a client on its task. `cache` is needed.
+
 ## The cache
 
 `cache` has what the server builds kept in a bucket. `cache_readers` assume the role of the output

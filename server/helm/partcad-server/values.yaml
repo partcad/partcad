@@ -1,4 +1,5 @@
-# A PartCAD server: one pod, its state on a volume, and one configuration file.
+# A PartCAD server: one pod, or several that are one to whoever uses them, each with its state on
+# a volume of its own, and one configuration file.
 #
 # Whoever may change a workspace runs programs in this pod, since a workspace holds CAD
 # scripts. Two teams that must not see each other's work are two releases of this chart.
@@ -104,16 +105,28 @@ serviceAccount:
 # has 30 s more to go. 'config.shutdown.grace' is set from it.
 shutdownGrace: 60
 
+# How many. More than one is one server only while none has what the others have not: so
+# 'config.workspaces.fixed' is true, every workspace is 'readOnly', the tokens are a Secret's, and
+# what is in front of them keeps a client on the pod that answered it last. What one of them
+# built the others find in a bucket: 'env.PC_CACHE_BUCKET'.
+replicas: 1
+# With more than one: no two on one node, since each uses all the cores it is given. One that has
+# no node of its own waits for one, which is what has a cluster's autoscaler add it.
+onePerNode: true
+
 ingress:
   enabled: false
   className: ""
   # The timeouts matter: a tunnel is one request for as long as it is open. For NGINX:
   #   nginx.ingress.kubernetes.io/proxy-read-timeout: "86400"
   #   nginx.ingress.kubernetes.io/proxy-send-timeout: "86400"
+  # With more than one replica a cookie keeps a client on its pod: the chart says so to the classes
+  # 'nginx', 'alb' and 'azure-application-gateway', and for another it is said here.
   annotations: {}
   tlsSecret: ""
 
-# Gateway API.
+# Gateway API. It has no word of its own yet for keeping a client on its pod: with more than one
+# replica that is a policy of the gateway's own, among 'extraObjects'.
 httpRoute:
   enabled: false
   annotations: {}
@@ -134,6 +147,8 @@ networkPolicy:
   # sandboxes and repositories.
   egress: []
 
+# With a limit of 'cpu' the server is told of it ('PC_THREADS_MAX'): PartCAD counts the cores of
+# the node otherwise, and starts as many sandboxes.
 resources:
   requests:
     cpu: "1"

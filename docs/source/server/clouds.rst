@@ -138,6 +138,13 @@ the same variables.
   that leaves has to finish: an hour at most, and a quarter of one on Azure. On Azure ``key_vault`` says where the secrets
   and the certificate are.
 
+**In a cluster, and on ECS**, the same is ``replicas``, in the modules ``gcp-gke``, ``aws-eks``, ``azure-aks`` and ``aws-ecs``.
+The workspaces are then read-only and their list the module's, and ``cache`` is needed. In a cluster each server is on a node
+of its own, and ``resources`` says how much of it is the server's: see :ref:`server-kubernetes-several`. On GKE a change of
+``replicas`` sends some people to another server than theirs, which loads their packages again. On ECS the state goes with the
+task, so a new one starts from the cache alone. The number is yours to change: only the fleets of machines grow by
+themselves.
+
 What else to know
 =================
 

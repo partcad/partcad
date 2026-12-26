@@ -129,3 +129,21 @@ variable "chart_values" {
   type        = any
   description = "What the deployment says of the chart's values, last."
 }
+
+variable "replicas" {
+  type        = number
+  description = "How many servers."
+  default     = 1
+}
+
+variable "resources" {
+  type        = any
+  description = "What each is given of its node, or null for what the chart gives."
+  default     = null
+}
+
+variable "cached" {
+  type        = bool
+  description = "Whether they are told of a cache."
+  default     = false
+}

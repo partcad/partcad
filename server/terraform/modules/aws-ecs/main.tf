@@ -8,7 +8,8 @@
 locals {
   made = var.network == null
   tags = merge(var.tags, { Name = var.name })
-  root = "/var/lib/partcad"
+  # On EFS; or, of one of several, in the task's own file system, where its user may write.
+  root = var.replicas > 1 ? "/home/pc/server" : "/var/lib/partcad"
   # Whoever the task is, every script in it is.
   somebody = var.instance_identity || var.cache != null
 
@@ -17,6 +18,8 @@ locals {
   balancer_subnet_ids = local.made ? module.network[0].subnet_ids : var.network.load_balancer_subnet_ids
 
   tokens = contains(var.auth, "token")
+  # Several, each with a state of its own: two servers in one directory are two that write into it.
+  fleet = var.replicas > 1
   auth = merge(
     contains(var.auth, "oidc") ? { oidc = var.oidc } : {},
     local.tokens ? { token = { file = "/tmp/partcad/tokens" } } : {},
@@ -55,6 +58,7 @@ module "config" {
   config        = local.config
   server_config = var.server_config
   workspaces    = var.workspaces
+  fleet         = local.fleet
 }
 
 module "cache" {
@@ -87,7 +91,10 @@ module "balancer" {
   certificate_arn          = var.certificate_arn
   zone_id                  = var.zone_id
   load_balancer_jwt        = var.load_balancer_jwt
-  tags                     = local.tags
+  sticky                   = local.fleet
+  # Of several, the one that is not warm yet is sent nobody.
+  health_path = local.fleet ? "/readyz" : "/healthz"
+  tags        = local.tags
 }
 
 data "aws_region" "this" {}
@@ -127,6 +134,7 @@ resource "aws_vpc_security_group_ingress_rule" "task" {
 }
 
 resource "aws_security_group" "state" {
+  count       = local.fleet ? 0 : 1
   name_prefix = "${var.name}-state-"
   description = "The state of the PartCAD server ${var.name}"
   vpc_id      = local.vpc_id
@@ -138,7 +146,8 @@ resource "aws_security_group" "state" {
 }
 
 resource "aws_vpc_security_group_ingress_rule" "state" {
-  security_group_id            = aws_security_group.state.id
+  count                        = local.fleet ? 0 : 1
+  security_group_id            = aws_security_group.state[0].id
   description                  = "The server"
   ip_protocol                  = "tcp"
   from_port                    = 2049
@@ -147,20 +156,22 @@ resource "aws_vpc_security_group_ingress_rule" "state" {
 }
 
 resource "aws_efs_file_system" "state" {
+  count           = local.fleet ? 0 : 1
   encrypted       = true
   throughput_mode = "elastic"
   tags            = merge(local.tags, { Name = "${var.name}-state" })
 }
 
 resource "aws_efs_mount_target" "state" {
-  count           = local.made ? 2 : length(var.network.subnet_ids)
-  file_system_id  = aws_efs_file_system.state.id
+  count           = local.fleet ? 0 : local.made ? 2 : length(var.network.subnet_ids)
+  file_system_id  = aws_efs_file_system.state[0].id
   subnet_id       = local.subnet_ids[count.index]
-  security_groups = [aws_security_group.state.id]
+  security_groups = [aws_security_group.state[0].id]
 }
 
 resource "aws_efs_access_point" "state" {
-  file_system_id = aws_efs_file_system.state.id
+  count          = local.fleet ? 0 : 1
+  file_system_id = aws_efs_file_system.state[0].id
   tags           = local.tags
   posix_user {
     uid = 1000
@@ -253,13 +264,16 @@ resource "aws_ecs_task_definition" "this" {
   ephemeral_storage {
     size_in_gib = var.ephemeral_storage_gb
   }
-  volume {
-    name = "state"
-    efs_volume_configuration {
-      file_system_id     = aws_efs_file_system.state.id
-      transit_encryption = "ENABLED"
-      authorization_config {
-        access_point_id = aws_efs_access_point.state.id
+  dynamic "volume" {
+    for_each = local.fleet ? [] : ["state"]
+    content {
+      name = volume.value
+      efs_volume_configuration {
+        file_system_id     = aws_efs_file_system.state[0].id
+        transit_encryption = "ENABLED"
+        authorization_config {
+          access_point_id = aws_efs_access_point.state[0].id
+        }
       }
     }
   }
@@ -280,7 +294,7 @@ resource "aws_ecs_task_definition" "this" {
     )
     secrets      = [for arn in compact([var.token_secret_arn]) : { name = "PARTCAD_TOKENS", valueFrom = arn } if local.tokens]
     portMappings = [{ containerPort = 8017, protocol = "tcp" }]
-    mountPoints  = [{ sourceVolume = "state", containerPath = local.root, readOnly = false }]
+    mountPoints  = [for name in ["state"] : { sourceVolume = name, containerPath = local.root, readOnly = false } if !local.fleet]
     # A shell that waits for what it started, and no more of it than there has to be.
     linuxParameters = { initProcessEnabled = true, capabilities = { drop = ["ALL"] } }
     # The most Fargate waits. 'shutdown.grace' is held below it.
@@ -320,6 +334,10 @@ resource "aws_ecs_task_definition" "this" {
       error_message = "auth has 'oidc', and 'oidc' names no issuer."
     }
     precondition {
+      condition     = !local.fleet || var.cache != null
+      error_message = "'replicas' is more than one, which needs 'cache': without one each builds everything for itself."
+    }
+    precondition {
       condition     = local.grace <= 90
       error_message = "Fargate stops a task 120 s after it is told to, and the server has 30 s of those to let go of what still runs in: 'shutdown.grace' is 90 at most."
     }
@@ -335,11 +353,12 @@ resource "aws_ecs_service" "this" {
   cluster         = aws_ecs_cluster.this.id
   task_definition = aws_ecs_task_definition.this.arn
   launch_type     = "FARGATE"
-  # One, whose state is its own: the old one is stopped before there is a new one.
-  desired_count                      = 1
-  deployment_maximum_percent         = 100
-  deployment_minimum_healthy_percent = 0
-  health_check_grace_period_seconds  = 300
+  desired_count   = var.replicas
+  # One, whose state is its own, is stopped before there is a new one; of several a new one is there first.
+  deployment_maximum_percent         = local.fleet ? 200 : 100
+  deployment_minimum_healthy_percent = local.fleet ? 100 : 0
+  # What a server may take to be warm, and then what one takes to start.
+  health_check_grace_period_seconds = local.fleet ? 1200 : 300
   # A shell in the task is not what this is for, and would need a role a CAD script has too.
   enable_execute_command = false
   propagate_tags         = "SERVICE"
