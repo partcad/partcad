@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PartCAD \n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-25 22:18+0000\n"
+"POT-Creation-Date: 2026-12-26 00:55+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: zh_CN\n"
@@ -26,17 +26,17 @@ msgstr ""
 #: ../../source/tutorials/react_website.rst:7
 msgid ""
 "This tutorial takes a design you have in PartCAD to a page of your own "
-"website: a wall hook that a visitor turns in 3D, chooses the size of, and"
-" sees the price of. You will model the hook with parameters, decide which"
-" of their values are on offer and what each combination costs, make a "
-"React page of it, show the design itself below, and publish the website "
-"with GitHub Pages."
+"website: a wall hook that a visitor turns in 3D, chooses the size of, "
+"sees the price of, and buys. You will model the hook with parameters, "
+"decide which of their values are on offer and what each combination "
+"costs, make a React page of it, have Stripe take the money, show the "
+"design itself below, and publish the website with GitHub Pages."
 msgstr ""
 
 #: ../../source/tutorials/react_website.rst:12
 msgid ""
 "The finished page: the hook in 3D, its size, width and holes to choose, "
-"and its price"
+"its price, and a button to buy it"
 msgstr ""
 
 #: ../../source/tutorials/react_website.rst:16
@@ -80,100 +80,116 @@ msgid "`Node.js <https://nodejs.org/>`_ 22 or newer, which has ``npm``."
 msgstr ""
 
 #: ../../source/tutorials/react_website.rst:38
+msgid ""
+"To sell it, an account at `Stripe <https://stripe.com>`_, or at another "
+"service. A new one can try everything here without any money being moved."
+msgstr ""
+
+#: ../../source/tutorials/react_website.rst:40
 msgid "For the last step, a repository on GitHub."
 msgstr ""
 
-#: ../../source/tutorials/react_website.rst:42
+#: ../../source/tutorials/react_website.rst:44
 msgid "1. Model the hook"
 msgstr ""
 
-#: ../../source/tutorials/react_website.rst:50
+#: ../../source/tutorials/react_website.rst:52
 msgid ""
 "``pc init`` wrote a ``partcad.yaml`` with an empty ``parts:`` section. "
 "Declare the hook there, with what may differ from one hook to another as "
 ":ref:`parameters <howto-parameters>`:"
 msgstr ""
 
-#: ../../source/tutorials/react_website.rst:79
+#: ../../source/tutorials/react_website.rst:81
 msgid ""
 "The descriptions are worth writing: a visitor reads them beside each "
 "control. Then the part itself, in ``hook.py``:"
 msgstr ""
 
-#: ../../source/tutorials/react_website.rst:115
+#: ../../source/tutorials/react_website.rst:117
 msgid "Look at it, as it is and as another one:"
 msgstr ""
 
-#: ../../source/tutorials/react_website.rst:122
+#: ../../source/tutorials/react_website.rst:124
 msgid ""
 "An agent does all of this step with ``/pc:des-part-gen`` and ``/pc:des-"
 "params-add``."
 msgstr ""
 
-#: ../../source/tutorials/react_website.rst:126
+#: ../../source/tutorials/react_website.rst:128
 msgid "2. Create the website"
 msgstr ""
 
-#: ../../source/tutorials/react_website.rst:128
+#: ../../source/tutorials/react_website.rst:130
 msgid "Inside of the package, so that the two are one repository:"
 msgstr ""
 
-#: ../../source/tutorials/react_website.rst:137
+#: ../../source/tutorials/react_website.rst:139
 msgid ""
 "The packages have PartCAD's own version numbers, and what one version of "
 "them reads is made by that version of PartCAD. ``pc version`` and ``npm "
 "ls @partcad/core`` should say the same."
 msgstr ""
 
-#: ../../source/tutorials/react_website.rst:142
+#: ../../source/tutorials/react_website.rst:144
 msgid "3. Decide what is on offer"
 msgstr ""
 
-#: ../../source/tutorials/react_website.rst:144
+#: ../../source/tutorials/react_website.rst:146
 msgid ""
 "``@partcad/core`` comes with ``configurator.py``, which builds one "
 "product in every combination of the values you give it. Add it to the "
 "``scripts`` of ``website/package.json``:"
 msgstr ""
 
-#: ../../source/tutorials/react_website.rst:151
+#: ../../source/tutorials/react_website.rst:153
 msgid "and run it:"
 msgstr ""
 
-#: ../../source/tutorials/react_website.rst:157
+#: ../../source/tutorials/react_website.rst:159
 msgid ""
 "It ends with ``30 combination(s) of 3 parameter(s)``, and there are now "
 "``src/product.json``, which is what can be chosen, and "
 "``public/product/``, which has the models. What it was told:"
 msgstr ""
 
-#: ../../source/tutorials/react_website.rst:160
+#: ../../source/tutorials/react_website.rst:162
+msgid "``--title``"
+msgstr ""
+
+#: ../../source/tutorials/react_website.rst:163
+msgid ""
+"What to call it, on the page and on a customer's receipt. Without it, "
+"that is made of the part's name: *Hook*."
+msgstr ""
+
+#: ../../source/tutorials/react_website.rst:165
 msgid "``--parameter size=S,M,L``"
 msgstr ""
 
-#: ../../source/tutorials/react_website.rst:161
+#: ../../source/tutorials/react_website.rst:166
 msgid ""
 "Offer these values. ``size`` and ``holes`` have an ``enum``, which is "
 "offered without being named; naming one says which of its values, and "
 "puts it first on the page."
 msgstr ""
 
-#: ../../source/tutorials/react_website.rst:164
+#: ../../source/tutorials/react_website.rst:169
 msgid "``--parameter width=40:80:10``"
 msgstr ""
 
-#: ../../source/tutorials/react_website.rst:165
+#: ../../source/tutorials/react_website.rst:170
 msgid ""
 "Offer the numbers from 40 to 80 by 10. A number has no values to offer "
 "until you say which. One that you do not name stays at its default, and "
 "the script says so."
 msgstr ""
 
-#: ../../source/tutorials/react_website.rst:168
+#: ../../source/tutorials/react_website.rst:173
 msgid "``--price``"
 msgstr ""
 
-#: ../../source/tutorials/react_website.rst:169
+#: ../../source/tutorials/react_website.rst:174
 msgid ""
 "What a combination costs: an expression over the part's parameters, in US"
 " dollars unless ``--currency EUR`` says otherwise. ``pick`` looks a value"
@@ -181,7 +197,7 @@ msgid ""
 "website."
 msgstr ""
 
-#: ../../source/tutorials/react_website.rst:172
+#: ../../source/tutorials/react_website.rst:177
 msgid ""
 "Each combination is built, and they multiply: three sizes, five widths "
 "and two numbers of holes are 30. Beyond 200 the script stops and asks for"
@@ -190,7 +206,7 @@ msgid ""
 "again builds only what changed."
 msgstr ""
 
-#: ../../source/tutorials/react_website.rst:178
+#: ../../source/tutorials/react_website.rst:183
 msgid ""
 "When what the product is made of has suppliers (see :ref:`howto-buy`), an"
 " expression may use ``cost``: what they quote for it, as ``pc supply "
@@ -199,11 +215,11 @@ msgid ""
 "run it again when their prices move."
 msgstr ""
 
-#: ../../source/tutorials/react_website.rst:184
+#: ../../source/tutorials/react_website.rst:189
 msgid "4. Make the page"
 msgstr ""
 
-#: ../../source/tutorials/react_website.rst:186
+#: ../../source/tutorials/react_website.rst:191
 msgid "Replace ``website/src/App.jsx``:"
 msgstr ""
 
@@ -218,34 +234,169 @@ msgstr ""
 #: ../../source/tutorials/react_website.rst:220
 msgid ""
 "Choose another size: the hook changes, the camera stays where you put it,"
-" and the price follows. Leave out ``controls`` for a page without the "
-"buttons of the camera. **Buy** is grey, and nothing is behind it yet: to "
-"sell something today, lay the page out yourself, as below, with a link to"
-" your shop in its place."
+" and the price follows. **Buy** is grey, since nothing is behind it yet; "
+"that is the next step."
 msgstr ""
 
-#: ../../source/tutorials/react_website.rst:224
-msgid "The look is yours to change, by variables or by classes of your own:"
+#: ../../source/tutorials/react_website.rst:223
+msgid ""
+"A visitor sees the hook and nothing around it, and turns it by dragging. "
+"How the view begins is yours to choose, with ``view``:"
 msgstr ""
 
 #: ../../source/tutorials/react_website.rst:234
+msgid ""
+"``from`` is the side the camera is on: a direction, or one of "
+"``'Isometric'``, ``'X'``, ``'-X'``, ``'Y'``, ``'-Y'``, ``'Z'`` and "
+"``'-Z'``. ``animate`` turns the camera around the hook, and ``opacity`` "
+"lets one see through it. For visitors who are engineers rather than "
+"customers, ``axes`` shows which way X, Y and Z are, and ``controls`` puts"
+" buttons for all of this beside the hook:"
+msgstr ""
+
+#: ../../source/tutorials/react_website.rst:239
+msgid ""
+"The same page with the axes in a corner of the 3D view, and the buttons "
+"of the camera beside it"
+msgstr ""
+
+#: ../../source/tutorials/react_website.rst:243
+msgid "The look is yours to change, by variables or by classes of your own:"
+msgstr ""
+
+#: ../../source/tutorials/react_website.rst:253
 msgid ""
 "and so is the layout. With children, ``<Configurator>`` shows those and "
 "nothing else:"
 msgstr ""
 
-#: ../../source/tutorials/react_website.rst:246
+#: ../../source/tutorials/react_website.rst:266
 msgid ""
 "The `README of the package "
 "<https://github.com/partcad/partcad/tree/main/web/react-"
 "configurator#readme>`_ has the rest, Next.js included."
 msgstr ""
 
-#: ../../source/tutorials/react_website.rst:251
-msgid "5. Show the design as well"
+#: ../../source/tutorials/react_website.rst:271
+msgid "5. Sell it"
 msgstr ""
 
-#: ../../source/tutorials/react_website.rst:253
+#: ../../source/tutorials/react_website.rst:273
+msgid ""
+"``onBuy`` is what the button does: a function that is given the order, "
+"and answers with the address to send the customer to. The order says what"
+" was chosen, and has a ``sku`` of its own for each combination: "
+"``hook;holes=2,size=M,width=40``."
+msgstr ""
+
+#: ../../source/tutorials/react_website.rst:277
+msgid ""
+"It has a price too, and **that one is only for showing**. A visitor can "
+"change whatever their browser sends, so what is charged has to come from "
+"somewhere else. A website of files has no server to ask, and needs none: "
+"`Stripe <https://docs.stripe.com/payment-links>`_ has *Payment Links*, an"
+" address for each thing that is sold, with the price kept at Stripe. "
+"``@partcad/core`` has a command that makes one for each combination. Add "
+"it to the ``scripts``:"
+msgstr ""
+
+#: ../../source/tutorials/react_website.rst:286
+msgid ""
+"``--ship-to`` lists the countries you deliver to, and has Stripe ask for "
+"the address. Now run it with the secret key of a *sandbox*, where no "
+"money moves. It begins with ``sk_test_``, and is on the page `API keys "
+"<https://dashboard.stripe.com/test/apikeys>`_:"
+msgstr ""
+
+#: ../../source/tutorials/react_website.rst:295
+msgid ""
+"It ends with ``30 link(s), 30 of them new, in test mode``, and "
+"``src/links.json`` has their addresses. Give them to the button, in "
+"``App.jsx``:"
+msgstr ""
+
+#: ../../source/tutorials/react_website.rst:316
+msgid ""
+"Press **Buy**, and pay with the card ``4242 4242 4242 4242``, any date to"
+" come, and any three digits. The payment is in your `dashboard "
+"<https://dashboard.stripe.com/test/payments>`_, and its metadata has the "
+"``sku``. That is the name PartCAD makes this very hook under:"
+msgstr ""
+
+#: ../../source/tutorials/react_website.rst:324
+msgid ""
+"Run ``npm run links`` again after ``npm run product``. It finds the links"
+" it made in your account, and makes only those that are missing or whose "
+"price has changed."
+msgstr ""
+
+#: ../../source/tutorials/react_website.rst:329
+msgid ""
+"The key can move money. It is for the command alone: never write it into "
+"a file of the website, and never into a variable that begins with "
+"``VITE_``, which Vite puts into the page."
+msgstr ""
+
+#: ../../source/tutorials/react_website.rst:332
+msgid "Stripe is one of many. The same ``onBuy`` takes:"
+msgstr ""
+
+#: ../../source/tutorials/react_website.rst:334
+#, python-brace-format
+msgid "``checkoutLinks({ 'hook;holes=2,size=M,width=40': 'https://…' })``"
+msgstr ""
+
+#: ../../source/tutorials/react_website.rst:335
+msgid "Payment links of any other service."
+msgstr ""
+
+#: ../../source/tutorials/react_website.rst:337
+#, python-brace-format
+msgid ""
+"``shopifyCart({ shop, variants })`` and ``wooCommerceCart({ shop, "
+"variations })``"
+msgstr ""
+
+#: ../../source/tutorials/react_website.rst:338
+msgid ""
+"The checkout of a shop you have, with the variant that each ``sku`` is "
+"sold as."
+msgstr ""
+
+#: ../../source/tutorials/react_website.rst:340
+msgid "``checkoutAt('/api/buy')``"
+msgstr ""
+
+#: ../../source/tutorials/react_website.rst:341
+msgid ""
+"A server of yours, for a Stripe Checkout Session, PayPal or Square. It is"
+" told what was chosen and not what that costs, and looks the price up in "
+"``product.json``."
+msgstr ""
+
+#: ../../source/tutorials/react_website.rst:344
+#, python-brace-format
+msgid ""
+"``({ sku }) => 'https://example.com/quote?item=' + "
+"encodeURIComponent(sku)``"
+msgstr ""
+
+#: ../../source/tutorials/react_website.rst:345
+msgid "Anything else."
+msgstr ""
+
+#: ../../source/tutorials/react_website.rst:347
+msgid ""
+"The `README of the package "
+"<https://github.com/partcad/partcad/tree/main/web/react-configurator"
+"#sell-it>`__ has an example of each."
+msgstr ""
+
+#: ../../source/tutorials/react_website.rst:352
+msgid "6. Show the design as well"
+msgstr ""
+
+#: ../../source/tutorials/react_website.rst:354
 msgid ""
 "A product page shows what is for sale. ``@partcad/react-prerendered`` "
 "shows the package as the IDE does: its parts and assemblies, their "
@@ -253,11 +404,11 @@ msgid ""
 "step out if that is not for everybody to see."
 msgstr ""
 
-#: ../../source/tutorials/react_website.rst:257
+#: ../../source/tutorials/react_website.rst:358
 msgid "Its files come from ``prerender.py``. Add a second script:"
 msgstr ""
 
-#: ../../source/tutorials/react_website.rst:265
+#: ../../source/tutorials/react_website.rst:366
 msgid ""
 "Keep ``--exclude //pub``. ``pc init`` made the public index a dependency "
 "of your package, and a package is exported with everything below it: "
@@ -265,69 +416,74 @@ msgid ""
 " hours."
 msgstr ""
 
-#: ../../source/tutorials/react_website.rst:268
+#: ../../source/tutorials/react_website.rst:369
 msgid ""
 "Run it with ``npm run design``, and show it below the product in "
 "``App.jsx``:"
 msgstr ""
 
-#: ../../source/tutorials/react_website.rst:296
-msgid "6. Publish it"
+#: ../../source/tutorials/react_website.rst:397
+msgid "7. Publish it"
 msgstr ""
 
-#: ../../source/tutorials/react_website.rst:298
+#: ../../source/tutorials/react_website.rst:399
 msgid ""
 "GitHub Pages serves a website below the name of its repository, so have "
 "its addresses be relative to the page, in ``website/vite.config.js``:"
 msgstr ""
 
-#: ../../source/tutorials/react_website.rst:308
+#: ../../source/tutorials/react_website.rst:409
 msgid ""
 "``npm run build`` makes ``website/dist``, and that directory is the "
 "website: any web server, or any host of static files, can serve it. ``npm"
 " run preview`` shows it as it will be."
 msgstr ""
 
-#: ../../source/tutorials/react_website.rst:311
+#: ../../source/tutorials/react_website.rst:412
 msgid ""
 "To have GitHub build and publish it at every push, first keep what the "
 "scripts write out of the repository, since they write it again there. Add"
 " to ``website/.gitignore``:"
 msgstr ""
 
-#: ../../source/tutorials/react_website.rst:321
+#: ../../source/tutorials/react_website.rst:423
 msgid "Then add ``.github/workflows/website.yml`` to the repository:"
 msgstr ""
 
-#: ../../source/tutorials/react_website.rst:361
+#: ../../source/tutorials/react_website.rst:474
 msgid ""
 "In the repository on GitHub, set **Settings > Pages > Source** to "
-"**GitHub Actions**, and push. The address of the website is on that page "
-"when the workflow is done."
+"**GitHub Actions**, and add your Stripe key under **Settings > Secrets "
+"and variables > Actions**, as ``STRIPE_SECRET_KEY``. That of the sandbox "
+"makes a website to try. When you are ready to sell, put a live key there,"
+" with `permission <https://docs.stripe.com/keys#assign-permissions>`_ to "
+"write Payment Links, Products and Prices and nothing else. Then push. The"
+" address of the website is on the page **Pages** when the workflow is "
+"done."
 msgstr ""
 
-#: ../../source/tutorials/react_website.rst:364
+#: ../../source/tutorials/react_website.rst:480
 msgid ""
 "A configuration that fails to build fails the workflow, and what is "
 "online stays as it was."
 msgstr ""
 
-#: ../../source/tutorials/react_website.rst:368
+#: ../../source/tutorials/react_website.rst:484
 msgid "When the design changes"
 msgstr ""
 
-#: ../../source/tutorials/react_website.rst:370
+#: ../../source/tutorials/react_website.rst:486
 msgid ""
 "Push the change: the website is built again from it. To see it first, run"
 " ``npm run product`` and ``npm run dev``. To move to a newer PartCAD, "
 "move the packages and PartCAD together:"
 msgstr ""
 
-#: ../../source/tutorials/react_website.rst:380
+#: ../../source/tutorials/react_website.rst:496
 msgid "What is next"
 msgstr ""
 
-#: ../../source/tutorials/react_website.rst:382
+#: ../../source/tutorials/react_website.rst:498
 msgid ""
 "A whole catalogue on a website, with a page for every part: `the example "
 "website "
@@ -335,7 +491,7 @@ msgid ""
 " shows PartCAD's own examples."
 msgstr ""
 
-#: ../../source/tutorials/react_website.rst:385
+#: ../../source/tutorials/react_website.rst:501
 msgid ""
 "Another framework: a package can be shown with Vue, Svelte, or a single "
 "HTML element for any page; see `web/ "
@@ -343,8 +499,56 @@ msgid ""
 "configurator is for React."
 msgstr ""
 
-#: ../../source/tutorials/react_website.rst:386
+#: ../../source/tutorials/react_website.rst:502
 msgid ""
 "Whether the hook holds: :doc:`printed_stand` asks a printed part that "
 "question."
 msgstr ""
+
+#~ msgid ""
+#~ "This tutorial takes a design you "
+#~ "have in PartCAD to a page of "
+#~ "your own website: a wall hook that"
+#~ " a visitor turns in 3D, chooses "
+#~ "the size of, and sees the price"
+#~ " of. You will model the hook "
+#~ "with parameters, decide which of their"
+#~ " values are on offer and what "
+#~ "each combination costs, make a React "
+#~ "page of it, show the design itself"
+#~ " below, and publish the website with"
+#~ " GitHub Pages."
+#~ msgstr ""
+
+#~ msgid ""
+#~ "The finished page: the hook in 3D,"
+#~ " its size, width and holes to "
+#~ "choose, and its price"
+#~ msgstr ""
+
+#~ msgid ""
+#~ "Choose another size: the hook changes,"
+#~ " the camera stays where you put "
+#~ "it, and the price follows. Leave "
+#~ "out ``controls`` for a page without "
+#~ "the buttons of the camera. **Buy** "
+#~ "is grey, and nothing is behind it"
+#~ " yet: to sell something today, lay"
+#~ " the page out yourself, as below, "
+#~ "with a link to your shop in "
+#~ "its place."
+#~ msgstr ""
+
+#~ msgid "5. Show the design as well"
+#~ msgstr ""
+
+#~ msgid "6. Publish it"
+#~ msgstr ""
+
+#~ msgid ""
+#~ "In the repository on GitHub, set "
+#~ "**Settings > Pages > Source** to "
+#~ "**GitHub Actions**, and push. The "
+#~ "address of the website is on that"
+#~ " page when the workflow is done."
+#~ msgstr ""
