@@ -532,6 +532,10 @@ ATTRIBUTE_OPTIONS = {
     "cache_min_entry_size": "cacheFilesMinEntrySize",
     "cache_remote": "cacheRemote",
     "cache_remote_server": "cacheRemoteServer",
+    "cache_bucket": "cacheBucket",
+    "cache_s3": "cacheS3",
+    "cache_s3_bucket": "cacheS3Bucket",
+    "cache_s3_endpoint_url": "cacheS3EndpointUrl",
     "devel_index": "develIndex",
     "force_update": "forceUpdate",
     "ignore_bundled_openscad": "ignoreBundledOpenscad",
@@ -569,6 +573,15 @@ OPTION_KEYS = (
     "cacheS3MaxEntrySize",
     "cacheS3MinEntrySize",
     "cacheS3MinBuildTime",
+    "cacheBucket",
+    "cacheBucketWrite",
+    "cacheBucketRegion",
+    "cacheBucketEndpointUrl",
+    "cacheBucketProfile",
+    "cacheBucketCredentialCommand",
+    "cacheBucketMaxEntrySize",
+    "cacheBucketMinEntrySize",
+    "cacheBucketMinBuildTime",
     "cacheDependenciesIgnore",
     "cacheBypass",
     "exportMaxSize",
@@ -1238,8 +1251,9 @@ class UserConfig(vyper.Vyper):
         #   cacheMem     this process's memory. Nearest, and lost on exit.
         #   cacheFiles   a directory under the internal state directory. Local.
         #   cacheRemote  a memcached server shared by a team or a CI fleet.
-        #   cacheS3      an object store, which outlives all of the above.
-        #                Needs the 'aws' extra.
+        #   cacheBucket  an object store, which outlives all of the above:
+        #                Amazon's (which needs the 'aws' extra), Google's or
+        #                Azure's. 'cacheS3' is the older way to say the first.
         #
         # A read walks them in that order and stops at the first hit; a write
         # offers the entry to every tier whose window accepts it. The two remote
@@ -1290,6 +1304,11 @@ class UserConfig(vyper.Vyper):
         self.set_default("cacheS3MaxEntrySize", 100 * 1024 * 1024)
         self.set_default("cacheS3MinEntrySize", 100)
         self.set_default("cacheS3MinBuildTime", 0.05)
+        # The same, for whichever store 'cacheBucket' names.
+        self.set_default("cacheBucketWrite", True)
+        self.set_default("cacheBucketMaxEntrySize", 100 * 1024 * 1024)
+        self.set_default("cacheBucketMinEntrySize", 100)
+        self.set_default("cacheBucketMinBuildTime", 0.05)
         self.set_default("cacheDependenciesIgnore", False)
         self.set_default("cacheBypass", False)
         self.set_default("fileFingerprintSampleSize", FILE_FINGERPRINT_SAMPLE_SIZE)
@@ -1695,6 +1714,82 @@ class UserConfig(vyper.Vyper):
         # default: 0.05 (50ms)
         self.bind_env("cacheS3MinBuildTime", "PC_CACHE_S3_MIN_BUILD_TIME")
         self.cache_s3_min_build_time = _seconds_or(self.get("cacheS3MinBuildTime"), 0.05)
+
+        # option: cacheBucket
+        # description: the bucket the cache's furthest tier is, as a URL:
+        #              's3://<bucket>/<prefix>' (which needs the 'aws' extra),
+        #              'gs://<bucket>/<prefix>' or
+        #              'az://<account>/<container>/<prefix>'. Whoever can write
+        #              it is trusted by everybody who reads it: what is stored
+        #              under a name is taken for what it says. 'cacheS3' and what
+        #              goes with it are the older way to say the first of these,
+        #              and are not used where this names another place.
+        # values: <string>
+        # default: "" (none)
+        self.bind_env("cacheBucket", "PC_CACHE_BUCKET")
+        self.cache_bucket = self.get_string("cacheBucket")
+
+        # option: cacheBucketWrite
+        # description: whether what is built here is stored in the bucket, or the
+        #              bucket only read: a cache a server fills, or a CI
+        # values: [True | False]
+        # default: True
+        self.bind_env("cacheBucketWrite", "PC_CACHE_BUCKET_WRITE")
+        self.cache_bucket_write = self.get_bool("cacheBucketWrite")
+
+        # option: cacheBucketRegion
+        # description: the AWS region of an 's3://' bucket
+        # values: <string>
+        # default: "" (leave it to the standard AWS resolution chain)
+        self.bind_env("cacheBucketRegion", "PC_CACHE_BUCKET_REGION")
+        self.cache_bucket_region = self.get_string("cacheBucketRegion")
+
+        # option: cacheBucketEndpointUrl
+        # description: where the store is asked, in place of its cloud's own
+        #              address: a MinIO or Ceph deployment, or an emulator
+        # values: <string>
+        # default: ""
+        self.bind_env("cacheBucketEndpointUrl", "PC_CACHE_BUCKET_ENDPOINT_URL")
+        self.cache_bucket_endpoint_url = self.get_string("cacheBucketEndpointUrl")
+
+        # option: cacheBucketProfile
+        # description: the AWS profile an 's3://' bucket is read and written as
+        # values: <string>
+        # default: "" (leave it to the standard AWS resolution chain)
+        self.bind_env("cacheBucketProfile", "PC_CACHE_BUCKET_PROFILE")
+        self.cache_bucket_profile = self.get_string("cacheBucketProfile")
+
+        # option: cacheBucketCredentialCommand
+        # description: a command that prints the token a 'gs://' or 'az://'
+        #              bucket is asked with, or JSON with 'token' and 'expiry'.
+        #              Without one, the identity of the workload or the machine is
+        #              used, and then the user's own login to that cloud.
+        # values: <string>, or a list of its words
+        # default: none
+        self.bind_env("cacheBucketCredentialCommand", "PC_CACHE_BUCKET_CREDENTIAL_COMMAND")
+        self.cache_bucket_credential_command = self.get("cacheBucketCredentialCommand") or None
+
+        # option: cacheBucketMaxEntrySize
+        # description: the maximum size of a single entry in the bucket, in bytes
+        # values: >=0, 0 means no limit
+        # default: 100*1024*1024 (100MB)
+        self.bind_env("cacheBucketMaxEntrySize", "PC_CACHE_BUCKET_MAX_ENTRY_SIZE")
+        self.cache_bucket_max_entry_size = self.get_int("cacheBucketMaxEntrySize")
+
+        # option: cacheBucketMinEntrySize
+        # description: the minimum size of a single entry in the bucket (except test results), in bytes
+        # values: >=0
+        # default: 100
+        self.bind_env("cacheBucketMinEntrySize", "PC_CACHE_BUCKET_MIN_ENTRY_SIZE")
+        self.cache_bucket_min_entry_size = self.get_int("cacheBucketMinEntrySize")
+
+        # option: cacheBucketMinBuildTime
+        # description: how long a shape has to have taken to build, in seconds,
+        #              for the bucket to keep it
+        # values: >=0, 0 means every shape
+        # default: 0.05 (50ms)
+        self.bind_env("cacheBucketMinBuildTime", "PC_CACHE_BUCKET_MIN_BUILD_TIME")
+        self.cache_bucket_min_build_time = _seconds_or(self.get("cacheBucketMinBuildTime"), 0.05)
 
         # option: cacheDependenciesIgnore
         # description: ignore broken dependencies and cache at your own risk

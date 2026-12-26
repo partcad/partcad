@@ -23,7 +23,7 @@ Rendered models (OpenSCAD, CadQuery, build123d and Chili3D included) are cached:
 - In memory
 - On disk
 - In a memcached server shared by a team or a CI fleet (``cacheRemote``)
-- In an S3 bucket that outlives both (``cacheS3``)
+- In a bucket that outlives both, in S3, Google Cloud Storage or Azure Blob Storage (``cacheBucket``)
 
 See :ref:`caching`.
 

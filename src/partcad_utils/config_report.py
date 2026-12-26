@@ -38,7 +38,8 @@ SCRUBBED = "<scrubbed>"
 # that people legitimately need to read back, and would go on hiding things
 # nobody meant to hide as options are added. The environment below is the one
 # place a pattern is right, and the comment there says why.
-SECRET_OPTIONS = ("remote_sandbox_token",)
+# A command that prints a credential can have one among its arguments.
+SECRET_OPTIONS = ("remote_sandbox_token", "cache_bucket_credential_command")
 
 # Options that are personal rather than secret, reported the same way and for
 # the reason the 'user' section below is: where somebody is on Earth is not a

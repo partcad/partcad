@@ -109,6 +109,7 @@ option_groups = [
             "--cache-memory-double-cache-max-entry-size",
             "--cache-remote",
             "--cache-remote-server",
+            "--cache-bucket",
             "--cache-s3",
             "--cache-s3-bucket",
             "--cache-s3-endpoint-url",
@@ -337,11 +338,19 @@ click.rich_click.COMMAND_GROUPS = {
     help='The memcached server backing the remote cache, "host" or "host:port"',
 )
 @click.option(
+    "--cache-bucket",
+    type=str,
+    default=None,
+    show_envvar=True,
+    help="The bucket of the object store cache: s3://BUCKET/PREFIX (needs the 'aws' extra), gs://BUCKET/PREFIX or "
+    "az://ACCOUNT/CONTAINER/PREFIX",
+)
+@click.option(
     "--cache-s3",
     is_flag=True,
     default=None,
     show_envvar=True,
-    help="Enable the object store cache; needs the 'aws' extra",
+    help="Enable the object store cache in Amazon S3; needs the 'aws' extra. '--cache-bucket s3://...' says the same",
 )
 @click.option(
     "--cache-s3-bucket",
@@ -541,6 +550,7 @@ def cli(ctx: click.Context, verbose: bool, quiet: bool, no_ansi: bool, path: str
         ("PC_CACHE_MEM", "cache_memory"),
         ("PC_CACHE_REMOTE", "cache_remote"),
         ("PC_CACHE_REMOTE_SERVER", "cache_remote_server"),
+        ("PC_CACHE_BUCKET", "cache_bucket"),
         ("PC_CACHE_S3", "cache_s3"),
         ("PC_CACHE_S3_BUCKET", "cache_s3_bucket"),
         ("PC_CACHE_S3_ENDPOINT_URL", "cache_s3_endpoint_url"),
@@ -684,6 +694,7 @@ def cli(ctx: click.Context, verbose: bool, quiet: bool, no_ansi: bool, path: str
             ("PC_CACHE_MEM", "cache_memory"),
             ("PC_CACHE_REMOTE", "cache_remote"),
             ("PC_CACHE_REMOTE_SERVER", "cache_remote_server"),
+            ("PC_CACHE_BUCKET", "cache_bucket"),
             ("PC_CACHE_S3", "cache_s3"),
             ("PC_CACHE_S3_BUCKET", "cache_s3_bucket"),
             ("PC_CACHE_S3_ENDPOINT_URL", "cache_s3_endpoint_url"),

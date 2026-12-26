@@ -20,8 +20,9 @@ The tiers, fastest first:
                   directory. Always local, always available.
   * remote      - 'cacheRemote', a memcached-protocol server shared by a team or
                   a CI fleet.
-  * S3          - 'cacheS3', an object store. Slowest and furthest away, but it
-                  survives everything else. Needs the 'aws' extra.
+  * bucket      - 'cacheBucket' or 'cacheS3', an object store of Amazon's,
+                  Google's or Azure's. Slowest and furthest away, but it
+                  survives everything else. Amazon's needs the 'aws' extra.
 
 Each tier has its own size window, because what is worth a local file is not
 necessarily worth a network round trip.
@@ -36,7 +37,9 @@ caller's own loop, as it always was.
 import contextlib
 from typing import Optional
 
-from . import cache_io
+from partcad_utils.credential_command import CredentialError
+
+from . import cache_io, cache_place
 from . import logging as pc_logging
 
 # The cache keys that hold geometry, and so are the ones a size window applies
@@ -231,6 +234,31 @@ class RemoteCacheBackend(CacheBackend):
     loop and reach the client through 'connected()'.
     """
 
+    # Whether this tier is written to, or only read: what somebody else fills, and
+    # this machine may not ('cacheBucketWrite').
+    writable = True
+
+    def refused(self, where: str, verb: str, code: str) -> None:
+        """Say once that this machine is somebody the store does not let ``verb``.
+
+        A tier that cannot be reached is silent, being an optimization. One that is
+        configured wrong stays so until somebody is told.
+        """
+        may = "Listing what is in it is needed besides reading: without it a store says 'no' to an entry it has not."
+        pc_logging.warning_once(
+            ("cache-refused", where, verb),
+            "The cache's bucket %s does not let this machine %s (%s), and is built without. %s"
+            % (where, verb, code, may if verb == "read" else "'cacheBucketWrite: false' reads it alone."),
+        )
+
+    def unanswered(self, where: str, error: Exception) -> None:
+        """Say once that there is nobody to ask the store as, where that is why ``error`` was raised."""
+        if isinstance(error, CredentialError):
+            pc_logging.warning_once(
+                ("cache-credential", where, str(error)),
+                "The cache's bucket %s is not used: %s" % (where, error),
+            )
+
     @property
     def client_key(self) -> tuple:
         """Which server this tier talks to: tiers with the same key share one client."""
@@ -284,7 +312,7 @@ class RemoteCacheBackend(CacheBackend):
         awaited one always was, and the entry is not there next time - as if the
         tier had evicted it, which a shared cache may do anyway.
         """
-        if not items:
+        if not items or not self.writable:
             return {}
         try:
             return await cache_io.write(self, items)
@@ -328,7 +356,7 @@ def build(user_config, data_type: str) -> list[CacheBackend]:
 
     Order is what makes the tiers a hierarchy: a read stops at the first tier
     that has the entry, so the local file wins over the memcached server, which
-    wins over S3. A tier that cannot be built - its client library is not
+    wins over the bucket. A tier that cannot be built - its client library is not
     installed, or it was switched on without an address - is reported once and
     left out, rather than failing the run: the cache is an optimization, and
     losing one of its tiers must never be fatal.
@@ -348,10 +376,25 @@ def build(user_config, data_type: str) -> list[CacheBackend]:
     if getattr(user_config, "cache_remote", False):
         _add(backends, "cacheRemote", ".cache_backend_memcache", "MemcacheCacheBackend", user_config, data_type)
 
-    if getattr(user_config, "cache_s3", False):
-        _add(backends, "cacheS3", ".cache_backend_s3", "S3CacheBackend", user_config, data_type)
+    if cache_place.configured(user_config):
+        _add_bucket(backends, user_config, data_type)
 
     return backends
+
+
+def _add_bucket(backends: list, user_config, data_type: str) -> None:
+    """Build the furthest tier, whichever store it is in, or report why it will not be there."""
+    option = "cacheBucket" if getattr(user_config, "cache_bucket", "") else "cacheS3"
+    try:
+        place = cache_place.place(user_config)
+        assert place is not None
+        if place.scheme == cache_place.S3:
+            from .cache_backend_s3 import S3CacheBackend as backend_class
+        else:
+            from .cache_backend_https import HttpsCacheBackend as backend_class
+        backends.append(backend_class(user_config, data_type, place))
+    except (CacheDependencyError, ValueError) as e:
+        pc_logging.error("%s is enabled but unusable, and is being skipped: %s" % (option, e))
 
 
 def _add(backends: list, option: str, module: str, class_name: str, user_config, data_type: str) -> None:

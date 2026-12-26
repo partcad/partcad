@@ -312,7 +312,7 @@ at all).
   the rest. `get_wrapped()` prepares before it takes its lock for the same reason. A caller that only needs the
   preparation started passes nothing and returns at once, as before.
 - **The cache's remote tiers do their I/O on one thread of their own** (`cache_io.py`,
-  `cache_backend.RemoteCacheBackend`). The memcached and S3 clients belong to an event loop that lives as long as
+  `cache_backend.RemoteCacheBackend`). The memcached and bucket clients belong to an event loop that lives as long as
   the process -- one client per server, shared by every context's tiers, closed at exit or by `partcad.fini()` --
   because every pool task is an `asyncio.run()` of its own and a client per loop was a connection (a TLS handshake,
   against S3) per read and per write of every shape. A remote write is **write-behind**: queued, sent from that loop,
@@ -325,7 +325,7 @@ at all).
   (`Cache._promote_async`), which judges it exactly as a write would (`Cache._admission_sizes`). So a test asserting on what a server holds flushes first (`cache_io.flush()`,
   `Cache.flush_async()`), and `tests/partcad/conftest.py` stops the thread after every test.
 - **A tier keeps what took long enough to build to be worth fetching** (`Cache.write_data_async(build_seconds=)`,
-  `CacheBackend.min_build_seconds`, `cacheFilesMinBuildTime` / `cacheRemoteMinBuildTime` / `cacheS3MinBuildTime`,
+  `CacheBackend.min_build_seconds`, `cacheFilesMinBuildTime` / `cacheRemoteMinBuildTime` / `cacheBucketMinBuildTime`,
   10, 50 and 50 ms). `Shape.get_wrapped` times a shape's build -- from the cache miss to the write, the validation,
   the move and the scale included -- and a tier whose threshold it did not reach is not offered the entry: a file read
   is milliseconds and a remote round trip tens of them, so an entry built faster costs about as much to fetch as to

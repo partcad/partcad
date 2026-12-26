@@ -46,6 +46,17 @@ class CacheUserConfig:
         self.cache_s3_min_entry_size = 0
         self.cache_s3_max_entry_size = 0
 
+        # Whichever store a URL names
+        self.cache_bucket = ""
+        self.cache_bucket_write = True
+        self.cache_bucket_region = "us-east-1"
+        self.cache_bucket_endpoint_url = ""
+        self.cache_bucket_profile = ""
+        self.cache_bucket_credential_command = None
+        self.cache_bucket_min_entry_size = 0
+        self.cache_bucket_max_entry_size = 0
+        self.cache_bucket_min_build_time = 0.0
+
         for key, value in overrides.items():
             if not hasattr(self, key):
                 raise AttributeError("no such cache option: %s" % key)

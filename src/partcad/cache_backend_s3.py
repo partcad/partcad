@@ -3,7 +3,10 @@
 #
 # Licensed under Apache License, Version 2.0.
 #
-"""The object-store tier of the cache ('cacheS3').
+"""The object-store tier of the cache in Amazon S3, and in whatever speaks its API.
+
+What 'cacheBucket: s3://...' names, and the older 'cacheS3' ('cache_place'); the
+other clouds' are in 'cache_backend_https'.
 
 The furthest tier and the slowest, but the one that keeps what the others lose:
 a memcached server evicts under pressure and a developer's cache directory goes
@@ -14,7 +17,7 @@ from before building anything itself.
 One object per entry, at '<prefix><data type>/<name>'. The body is the entry as
 every other tier stores it - for a shape, the zstd-compressed BREP frame - so
 S3 receives exactly the bytes the core already holds, with no copy, no base64
-and no transfer encoding of our own. 'cacheS3EndpointUrl' points the client at
+and no transfer encoding of our own. 'cacheBucketEndpointUrl' points the client at
 something other than AWS, which is both how a MinIO or Ceph deployment is used
 and how the tests drive it against a mock server.
 
@@ -25,14 +28,28 @@ The client library ('aioboto3') is an optional extra: pip install
 import asyncio
 from typing import Optional, cast
 
+from partcad_utils.credential_command import CredentialError
+
 from . import logging as pc_logging
 from . import telemetry
 from .cache_backend import RemoteCacheBackend, missing_dependency
+from .cache_place import Place
 
 # The errors S3 answers a missing object with. Both are ordinary cache misses,
 # not failures: a HEAD-less GET says NoSuchKey, and a bucket the caller may not
 # list says 404.
 _MISS_CODES = ("NoSuchKey", "404", "NoSuchBucket")
+
+# botocore's own ways of saying that it found nobody to sign as, or somebody whose
+# login has run out. By name: it is not a dependency of the module that imports this.
+_NOBODY = (
+    "NoCredentialsError",
+    "PartialCredentialsError",
+    "CredentialRetrievalError",
+    "TokenRetrievalError",
+    "SSOTokenLoadError",
+    "UnauthorizedSSOTokenError",
+)
 
 # What a lookup answered "no such object" with, before the answer is put
 # together: absent from it, as a miss is everywhere else.
@@ -44,32 +61,33 @@ class S3CacheBackend(RemoteCacheBackend):
     """Cache entries as S3 objects under a configured bucket and prefix."""
 
     name = "s3"
-    max_entry_size_setting = "cacheS3MaxEntrySize"
 
-    def __init__(self, user_config, data_type: str) -> None:
+    def __init__(self, user_config, data_type: str, place: Place) -> None:
         super().__init__(
             user_config,
             data_type,
-            min_entry_size=user_config.cache_s3_min_entry_size,
-            max_entry_size=user_config.cache_s3_max_entry_size,
-            min_build_seconds=getattr(user_config, "cache_s3_min_build_time", 0.0),
+            min_entry_size=place.min_entry_size,
+            max_entry_size=place.max_entry_size,
+            min_build_seconds=place.min_build_seconds,
         )
+        self.max_entry_size_setting = place.max_entry_size_setting
+        self.writable = place.write
+        self.place = place
         try:
             import aioboto3
         except ImportError:
-            raise missing_dependency("cacheS3", "aioboto3", "aws")
+            raise missing_dependency(place.url, "aioboto3", "aws")
 
-        self.bucket = user_config.cache_s3_bucket
-        if not self.bucket:
-            raise ValueError("cacheS3Bucket is not set, but cacheS3 is enabled")
-        prefix = user_config.cache_s3_prefix or ""
-        if prefix and not prefix.endswith("/"):
-            prefix += "/"
-        self._prefix = "%s%s/" % (prefix, data_type)
-        self._client_kwargs = _client_kwargs(user_config)
+        self.bucket = place.bucket
+        self._prefix = "%s%s/" % (place.prefix, data_type)
+        self._client_kwargs = _client_kwargs(place)
         # The session is not bound to a loop and caches the loaded service
         # model, so keeping it is what makes opening a client cheap.
-        self._session = aioboto3.Session()
+        try:
+            self._session = aioboto3.Session(**({"profile_name": place.profile} if place.profile else {}))
+        except Exception as e:
+            # Of botocore's own kinds, one of which is that there is no such profile.
+            raise ValueError("there is no AWS profile '%s' here: %s" % (place.profile, e)) from e
 
     @property
     def client_key(self) -> tuple:
@@ -77,7 +95,7 @@ class S3CacheBackend(RemoteCacheBackend):
         # every bucket and every data type at one endpoint shares one client:
         # one connection pool, and one TLS handshake per connection in it for
         # the life of the process.
-        return ("s3",) + tuple(sorted(self._client_kwargs.items()))
+        return ("s3", self.place.profile) + tuple(sorted(self._client_kwargs.items()))
 
     @property
     def location(self) -> tuple:
@@ -85,6 +103,16 @@ class S3CacheBackend(RemoteCacheBackend):
 
     def _key(self, name: str) -> str:
         return self._prefix + name
+
+    def _told(self, error: Exception, verb: str) -> None:
+        """Say once what is wrong with who this machine is to the store, where that is what is wrong."""
+        response = getattr(error, "response", None)
+        if isinstance(response, dict):
+            status = response.get("ResponseMetadata", {}).get("HTTPStatusCode")
+            if status in (401, 403):
+                self.refused(self.place.url, verb, str(response.get("Error", {}).get("Code") or status))
+        elif type(error).__name__ in _NOBODY:
+            self.unanswered(self.place.url, CredentialError(str(error)))
 
     async def _open(self):
         # An aioboto3 client is an async context manager over an HTTP session,
@@ -107,6 +135,7 @@ class S3CacheBackend(RemoteCacheBackend):
                     if _is_miss(e):
                         return name, _ABSENT
                     pc_logging.debug("cache: %s: failed to read '%s': %s" % (self.name, name, e))
+                    self._told(e, "read")
                     # Not a miss: nothing is known about the entry, and saying
                     # None (see 'CacheBackend._read_async') keeps it from being
                     # remembered as one.
@@ -130,6 +159,7 @@ class S3CacheBackend(RemoteCacheBackend):
                     if _is_miss(e):
                         return name, False
                     pc_logging.debug("cache: %s: failed to check '%s': %s" % (self.name, name, e))
+                    self._told(e, "read")
                     # As for a read: not known, rather than not there.
                     return name, None
                 return name, int(response.get("ContentLength", 0)) > 0
@@ -146,13 +176,14 @@ class S3CacheBackend(RemoteCacheBackend):
                     return name, True
                 except Exception as e:
                     pc_logging.debug("cache: %s: failed to store '%s': %s" % (self.name, name, e))
+                    self._told(e, "write")
                     return name, False
 
             results = await asyncio.gather(*[asyncio.create_task(task_item(n, v)) for n, v in items.items()])
         return {name: ok for name, ok in results if ok}
 
 
-def _client_kwargs(user_config) -> dict:
+def _client_kwargs(place: Place) -> dict:
     """The client options the user configured, leaving the rest to boto3.
 
     Anything not set here falls through to the standard AWS resolution chain -
@@ -160,10 +191,10 @@ def _client_kwargs(user_config) -> dict:
     credentials needs nothing but the bucket name.
     """
     kwargs = {}
-    if user_config.cache_s3_endpoint_url:
-        kwargs["endpoint_url"] = user_config.cache_s3_endpoint_url
-    if user_config.cache_s3_region:
-        kwargs["region_name"] = user_config.cache_s3_region
+    if place.endpoint:
+        kwargs["endpoint_url"] = place.endpoint
+    if place.region:
+        kwargs["region_name"] = place.region
     return kwargs
 
 

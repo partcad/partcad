@@ -13,12 +13,13 @@ the vendor's documentation on 2026-12-25 and is linked in [section 22](#22-sourc
 again before relying on one.
 
 Where it stands: **stages 1 to 11b of the roadmap ([section 20](#20-roadmap)) are built**, and with them everything in
-sections 4 to 17 that is not marked otherwise; so are **stages 13 to 15**: a daemon that serves a request for each
+sections 4 to 17 that is not marked otherwise; so are **stages 13 to 16**: a daemon that serves a request for each
 context at the same time and is the server itself, one process on each machine ([section 5](#5-the-server-one-process)),
-and settings of a workspace's own, which is where `pc remote use` writes
-([section 10.7](#107-a-workspaces-own-settings)). **Decided and not built**, as stages 16 to 21: a fleet of identical machines behind a load balancer that keeps a
-user on theirs ([section 13.1](#131-a-fleet)); a cache in the cloud's object store, made or adopted by every module and
-followed by a workspace that uses the remote ([section 13.2](#132-a-shared-cache)); and a tutorial for the whole of it
+settings of a workspace's own, which is where `pc remote use` writes
+([section 10.7](#107-a-workspaces-own-settings)), and a cache in the bucket of any of the three clouds
+([section 13.2](#132-a-shared-cache)). **Decided and not built**, as stages 17 to 21: a fleet of identical machines behind a load balancer that keeps a
+user on theirs ([section 13.1](#131-a-fleet)); that cache made or adopted by every module and
+followed by a workspace that uses the remote (section 13.2 too); and a tutorial for the whole of it
 on AWS. What is written here and not agreed is marked **proposed** where it is described, and listed as stage 12:
 `mirror` workspaces, `gcp-cloud-run`, `azure-container-apps`, an Application Gateway and a certificate that closes
 port 80 on Azure, a Docker sidecar in the chart, an ALB's browser login, the job that installs the chart on a kind
@@ -1573,12 +1574,13 @@ that is one process. Nothing else on the machine competes for its cores, and `th
 
 ### 13.2 A shared cache
 
-**Decided**, as stages 16 and 17, and not built. PartCAD already has an object-store tier in its cache, `cacheS3`
+**Decided**, as stages 16 and 17. **Stage 16 is built**: the tier. PartCAD already had an object-store tier in its
+cache, `cacheS3`
 (`partcad/cache_backend_s3.py`): one object per entry under a bucket and a prefix, the furthest tier and the one that
-outlives the others. Nothing in the deployment tooling uses it, it speaks to S3 and what imitates S3, and the image
+outlives the others. Nothing in the deployment tooling uses it, it spoke to S3 and what imitates S3, and the image
 cannot use it at all -- it is installed as `partcad[lint]`, without the `aws` extra the tier needs. Three things
-change: the tier reads the other two clouds' buckets, every module can make or adopt a bucket, and a client that
-uses a remote uses its bucket.
+change: the tier reads the other two clouds' buckets, every module can make or adopt a bucket (stage 17), and a client that
+uses a remote uses its bucket (stage 17).
 
 **The tier.** One new option names the place, as a URL:
 
@@ -1592,7 +1594,14 @@ with `cacheBucketWrite` (true by default; false reads and never writes), `cacheB
 `cacheBucketEndpointUrl`, `cacheBucketProfile` (S3: the AWS profile to read it as), and the three windows the S3 tier
 has (`cacheBucketMaxEntrySize`, `...MinEntrySize`, `...MinBuildTime`). The `cacheS3*` options stay and mean what they
 meant: they are the older spelling of `cacheBucket: s3://...`, and a configuration that sets both to different places
-is told so and uses `cacheBucket`.
+is told so and uses `cacheBucket`. A credential in the URL -- a user, a shared access signature -- is refused, and so is
+a prefix that a URL would not come through with (`..`, an empty segment). An endpoint that a token is sent to is
+`https://`, or this machine's. `partcad.cache_place` is what reads all of it, `partcad.cache_backend_https` the two new
+stores, and `partcad.cache_tokens` where a token comes from.
+
+A store that does not answer is weather, and silent. One that answers `401` or `403`, or that there is nobody to ask it as,
+is a mistake, and is said once -- for S3 too, which it was not. A store says `403` of an object that is not there to
+whoever may not list, so every reader is granted the listing of the prefix as well.
 
 **No client library for the two new stores.** Both take a bearer token on a plain HTTPS request. Cloud Storage is
 `GET`, `HEAD` and `PUT` on `https://storage.googleapis.com/<bucket>/<object>`; Blob Storage is the same three on
@@ -1610,11 +1619,15 @@ Where a token for `gs://` or `az://` comes from, the first of these that answers
 2. the workload's federated token, on AKS: the file `AZURE_FEDERATED_TOKEN_FILE` names, exchanged at the tenant's
    token endpoint for one for `https://storage.azure.com/`;
 3. the machine's metadata service: `metadata.google.internal` with `Metadata-Flavor: Google`, which is also a GKE
-   pod's workload identity; Azure's `169.254.169.254` with `Metadata: true`;
-4. the user's own login: Google's `application_default_credentials.json`, refreshed at
+   pod's workload identity; Azure's `169.254.169.254` with `Metadata: true`; neither is asked through a proxy;
+4. the user's own login: Google's `application_default_credentials.json` (or the file
+   `GOOGLE_APPLICATION_CREDENTIALS` names, a user's login too: a service account's key is a secret that does not expire,
+   and is not read), refreshed at
    `https://oauth2.googleapis.com/token`; `az account get-access-token`.
 
-It is kept until a minute before it expires and written to no log. Cloud Storage can also be read through the S3
+The first two are somebody saying who to be: where one of them fails, that is said and nobody else is asked. A token
+is kept until a minute before it expires and written to no log, and where nobody gives one, nobody is asked again for a
+minute, since a build looks up an entry at a time. Cloud Storage can also be read through the S3
 tier, with its interoperability keys and `cacheS3EndpointUrl`; those keys are a secret that does not expire, and
 whether today's `botocore` checksums are accepted there is *unverified*, so no module does it.
 

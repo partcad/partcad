@@ -17,16 +17,15 @@ in the configuration file, which ``pc config`` reads back and people paste.
 """
 
 import contextlib
-import datetime
 import json
 import os
 import shutil
-import subprocess
 import tempfile
 import time
 from typing import Any, Dict, Mapping, NamedTuple, Optional
 
 from partcad_client.client import RemoteError
+from partcad_utils import credential_command
 
 from .config import COMMAND, MTLS, NAME, NONE, OIDC, Remote
 
@@ -34,9 +33,6 @@ TOKEN_VARIABLE = "PC_REMOTE_TOKEN"
 
 # How long before a credential expires another is had.
 FRESH_SECONDS = 60.0
-# How long a command that prints one is given: it may ask the network, and may not
-# ask a person.
-COMMAND_SECONDS = 60.0
 
 
 class Credential(NamedTuple):
@@ -117,59 +113,18 @@ def forget(state_dir: str, name: str) -> bool:
 
 def usable(token: str) -> str:
     """``token`` as a header holds it, or :class:`RemoteError`: what a pipe or a file adds is taken off."""
-    token = token.strip()
-    if not token or not token.isascii() or any(character.isspace() for character in token):
-        # Not said what it was.
-        raise RemoteError("That is not a token: it has to be one word of ASCII")
-    return token
-
-
-def _expiry(value) -> Optional[float]:
-    """When a command says its token expires: seconds since the epoch, or an ISO 8601 date."""
-    if value is None:
-        return None
-    if isinstance(value, (int, float)) and not isinstance(value, bool):
-        return float(value)
     try:
-        # 'Z' is not read by 'fromisoformat' before Python 3.11.
-        parsed = datetime.datetime.fromisoformat(str(value).strip().replace("Z", "+00:00"))
-    except ValueError as e:
-        raise RemoteError("the 'expiry' it printed is neither a number of seconds nor a date") from e
-    return (parsed if parsed.tzinfo is not None else parsed.replace(tzinfo=datetime.timezone.utc)).timestamp()
+        return credential_command.usable(token)
+    except credential_command.CredentialError as e:
+        raise RemoteError(str(e)) from e
 
 
 def from_command(remote: Remote) -> Credential:
     """What the command of ``remote`` prints: a token, or JSON with ``token`` and ``expiry``."""
-    argv = list(remote.auth["command"])
-    where = "The command that has the credential of the remote '%s' (%s)" % (remote.name, argv[0])
     try:
-        result = subprocess.run(
-            argv,
-            stdin=subprocess.DEVNULL,
-            capture_output=True,
-            timeout=COMMAND_SECONDS,
-            check=False,
-        )
-    except FileNotFoundError as e:
-        raise RemoteError("%s is not there" % where) from e
-    except subprocess.TimeoutExpired as e:
-        raise RemoteError("%s was still running after %gs" % (where, COMMAND_SECONDS)) from e
-    except OSError as e:
-        raise RemoteError("%s could not be run: %s" % (where, e)) from e
-    if result.returncode != 0:
-        # What it wrote to standard error, which is for a person. Never its standard
-        # output, which is where a token would be.
-        said = result.stderr.decode("utf-8", errors="replace").strip()[-2000:]
-        raise RemoteError("%s failed with status %d%s" % (where, result.returncode, ":\n" + said if said else ""))
-    try:
-        text = result.stdout.decode("utf-8").strip()
-        data = json.loads(text) if text.startswith("{") else {"token": text}
-        if not isinstance(data.get("token"), str):
-            raise RemoteError("it printed JSON with no 'token'")
-        return Credential(usable(data["token"]), _expiry(data.get("expiry")))
-    except (RemoteError, ValueError) as e:
-        reason = str(e) if isinstance(e, RemoteError) else "it printed neither a token nor JSON"
-        raise RemoteError("%s did not give one: %s" % (where, reason)) from e
+        return Credential(*credential_command.ask(remote.auth["command"], "the remote '%s'" % remote.name))
+    except credential_command.CredentialError as e:
+        raise RemoteError(str(e)) from e
 
 
 def credential_for(remote: Remote, state_dir: str, environ: Optional[Mapping[str, str]] = None) -> Optional[Credential]:

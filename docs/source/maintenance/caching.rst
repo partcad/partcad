@@ -48,7 +48,8 @@ Tier                    Where it keeps things                                   
 ``cacheMem``            This process's memory. Nearest, and lost on exit.            on
 ``cacheFiles``          A directory under the internal state directory. Local.       on
 ``cacheRemote``         A memcached server, shared by a team or a CI fleet.          off
-``cacheS3``             An S3 bucket, which outlives all of the above.               off
+``cacheBucket``         A bucket in S3, Google Cloud Storage or Azure Blob Storage.  off
+                        Outlives all of the above.
 ======================= ============================================================ ==========
 
 A read walks them in that order and stops at the first hit; a write offers the
@@ -61,9 +62,8 @@ by default because they need an address that only a deployment can supply:
     cacheRemote: True
     cacheRemoteServer: memcached.example.com:11211
 
-    cacheS3: True
-    cacheS3Bucket: my-partcad-cache
-    cacheS3Region: us-east-1
+    cacheBucket: s3://my-partcad-cache/partcad/
+    cacheBucketRegion: us-east-1
 
 Each tier also takes ``...MaxEntrySize`` and ``...MinEntrySize`` to set the
 window of object sizes it accepts, and ``...MinBuildTime`` -- in seconds -- for
@@ -74,11 +74,11 @@ Setting                     Default
 =========================== =======
 ``cacheFilesMinBuildTime``  0.01
 ``cacheRemoteMinBuildTime`` 0.05
-``cacheS3MinBuildTime``     0.05
+``cacheBucketMinBuildTime`` 0.05
 =========================== =======
 
 Reading an entry back costs time of its own -- a file read is a millisecond or
-two, a memcached or S3 round trip tens of them -- so an object built faster than
+two, a round trip to memcached or a bucket tens of them -- so an object built faster than
 that is kept in the process's memory instead, and a shared tier is spared an
 entry nobody would gain by fetching. Nought keeps everything, as before these
 settings existed. An object that memory will not hold either (larger than
@@ -89,23 +89,58 @@ written to these tiers at all; what is derived from it -- a render, an export,
 a test result -- is cached as usual.
 
 The memcached tier takes
-``cacheRemoteNamespace`` and ``cacheRemoteExpiration``. ``cacheS3`` additionally
-accepts ``cacheS3Prefix`` and ``cacheS3EndpointUrl``, the latter for an
-S3-compatible store that is not AWS.
+``cacheRemoteNamespace`` and ``cacheRemoteExpiration``. The bucket is the next section's.
 
-``cacheRemote`` needs nothing installed. ``cacheS3`` needs the ``aws`` extra
-(``pip install -U 'partcad[aws]'``); enabling it without that reports an error
+``cacheRemote`` needs nothing installed, and neither does a bucket of Google's or Azure's. One in S3 needs the ``aws``
+extra (``pip install -U 'partcad[aws]'``); enabling it without that reports an error
 naming the package to install and leaves the remaining tiers working. See
 :doc:`/installation` for both.
 
 A hit in a farther tier is copied into the nearer tiers that missed it, so an
-entry another machine put in S3 is downloaded once and is a local file from
+entry another machine put in a bucket is downloaded once and is a local file from
 then on. Writes to the two shared tiers are sent in the background: a build
-does not wait for memcached or S3, what is still waiting to be sent is visible
+does not wait for memcached or a bucket, what is still waiting to be sent is visible
 to the process that wrote it, and it is sent before PartCAD exits. What a
 shared tier answered it does not hold is believed for a minute, so the many
 lookups of entries that are usually absent -- a part's components, its
 properties -- cost a round trip a minute rather than one each.
+
+A bucket
+========
+
+``cacheBucket`` names it, whichever cloud it is in:
+
+============================================ =====================================================================
+``cacheBucket``                              Who PartCAD is there
+============================================ =====================================================================
+``s3://<bucket>/<prefix>``                   Whoever the AWS tools would be: ``AWS_PROFILE``, ``aws sso login``, a
+                                             machine's role. ``cacheBucketProfile`` names a profile for the cache
+                                             alone. ``cacheBucketRegion`` is the bucket's, and
+                                             ``cacheBucketEndpointUrl`` an S3-compatible store that is not AWS.
+``gs://<bucket>/<prefix>``                   The machine or the pod it runs on, else ``gcloud auth
+                                             application-default login``.
+``az://<account>/<container>/<prefix>``      The pod's or the machine's identity, else ``az login``.
+============================================ =====================================================================
+
+For the last two, ``cacheBucketCredentialCommand`` is a command that prints a token instead, or JSON with ``token`` and
+``expiry``. A credential in the URL is refused.
+
+**Whoever can write the bucket is trusted by everybody who reads it.** An entry is found by the hash of what it was built
+from, and what is stored under that name is taken for the result. So let a server or a CI fleet write it, and have
+everybody else read it alone:
+
+  .. code-block:: yaml
+
+    cacheBucketWrite: False
+
+Whoever may read the bucket may read everything that was built into it. Reading takes two permissions, an object's and the
+listing of what is under the prefix: without the second a store answers "not allowed" where it means "not there".
+
+A bucket that cannot be reached is not an error: what is in it is built instead. One that does not let you in, or that
+there is no credential for, is said once in the log.
+
+``cacheS3``, ``cacheS3Bucket``, ``cacheS3Prefix``, ``cacheS3Region`` and ``cacheS3EndpointUrl`` are the older way to say an
+``s3://`` one, and mean what they did. Where they name one place and ``cacheBucket`` another, the second is used.
 
 Cache keys
 ==========
