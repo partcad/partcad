@@ -1362,6 +1362,10 @@ squash merge, the pull request's title. It is the patch number unless that messa
 * ``[SKIP]`` makes no release at all: no ``Version updated`` commit, no tag, and so none of the jobs that run on
   ``devel`` only for such a commit.
 
+Merges that land close together are released together. The bump waits until ``devel`` has been quiet for ten minutes,
+or for half an hour at most, and moves the largest number that any of them asked for. It does nothing when everything
+that landed is in a bump already.
+
 That is why a pull request never edits a version itself, not even to ask for a minor release. The files that state
 it are the ones ``dev-tools/bumpversion.toml`` names, and ``.github/workflows/version-bump.yml`` is what moves them
 and writes the tag the release is built from. A pull request that wrote ``0.9.0`` by hand would be bumped once more
