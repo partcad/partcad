@@ -119,9 +119,9 @@ jobs:
         working-directory: ${{ env.SITE }}
         run: npm run render -- --metadata-only
 
-      # And what the examples' pictures are drawn with: "pycairo" is built where
-      # it is installed, in the "venv" sandbox this uses.
-      - name: Install OpenSCAD and cairo
+      # Cairo's headers because "pycairo", which PartCAD draws the PNG pictures
+      # with, has no wheel for Linux: "pip" builds it in the sandbox.
+      - name: Install OpenSCAD and what builds pycairo
         if: ${{ needs.scope.outputs.deep == 'true' }}
         run: |
           sudo apt-get update

@@ -13,7 +13,7 @@
  * shows the object and opens its file -- but the panel stays on whatever was
  * shown last while the user goes from one editor to another, and this is the
  * way back to the file in front, as "Open Preview" is for a Markdown file.
- * "View", as `pc ide view` is: "Open in" is the Explorer's menu that hands a
+ * "View", as `pc ide view` is: "Edit in..." is the Explorer's menu that hands a
  * file to another application (`pc ide open`).
  *
  * A `partcad.yaml` is its package, and an ASSY file is the scene or the

@@ -67,6 +67,7 @@ it, and its stock is not listed. Say so when choices have been made.
 ```sh
 pc --no-ansi list providers 2>&1                           # this package's
 pc --no-ansi list providers '<package>...' 2>&1             # and every package below it
+pc --no-ansi supply find --list <object>#<count> 2>&1       # who would be asked; asks nobody
 pc --no-ansi supply find <object>#<count> 2>&1
 pc --no-ansi supply find --json --ignore-missing <object>#<count> 2>&1
 pc --no-ansi supply caps -p '<package>:<provider>' 2>&1    # a manufacturer's capabilities
@@ -79,6 +80,8 @@ parsed: write `#`.
 - `-r` breaks every assembly down to its parts, instead of stopping at one sold
   assembled.
 - `--provider <provider>` asks one provider only.
+- `--list` names the providers that would be asked, whether or not they have the
+  item, without running any. Use it to see who there is, not who sells it.
 - `--ignore-missing` names what nobody supplies instead of failing. In
   `--json`, such a line is `{}` where a supplied one is a list.
 - `--qos <text>` is handed to providers as it is. PartCAD gives it no meaning,

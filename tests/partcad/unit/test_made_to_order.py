@@ -171,6 +171,32 @@ def test_a_manufacturer_that_cannot_say_whether_it_has_a_part_is_passed_over_for
     assert _routed(ctx, "knob") == [FARM, VAULT]
 
 
+def test_every_manufacturer_that_would_be_asked_is_routed_to_while_nobody_is(ctx, monkeypatch):
+    """'pc supply find --list': what each one makes is what it is not asked, so all of them count."""
+    ran = []
+    original = PluginFactoryProviderManufacturer.query_script
+
+    async def query_script(self, plugin, api, request):
+        ran.append((plugin.name, api))
+        return await original(self, plugin, api, request)
+
+    monkeypatch.setattr(PluginFactoryProviderManufacturer, "query_script", query_script)
+    with procurement.asking_nobody():
+        routed = _routed(ctx, "knob")
+        # One with an SKU is still bought by it, and made to order by nobody.
+        assert _routed(ctx, "spacer") == []
+    assert routed[0] == PRINTER
+    assert sorted(routed) == sorted([PRINTER, FARM, "//:meshes", ROUTER, VAULT])
+    assert ran == []
+
+    # And only while it is open, however it was left.
+    with pytest.raises(RuntimeError):
+        with procurement.asking_nobody():
+            raise RuntimeError("interrupted")
+    assert _routed(ctx, "knob") == [PRINTER, FARM, VAULT]
+    assert (ROUTER, "caps") in ran
+
+
 def test_an_abstract_provider_is_never_routed_to(ctx):
     ctx.get_project("//")  # loaded, with its providers declared
     loaded = procurement.loaded_manufacturer_names(ctx)

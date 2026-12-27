@@ -66,6 +66,9 @@ _OPERATIONS = {
     # 'supply.quote.cart' puts the whole cart to the suppliers, as ordering it
     # would.
     "supply.find": operations.supply_find,
+    # Who would be asked, nobody asked. Not a parameter of the one above, which a
+    # daemon without it would ignore, asking them all.
+    "supply.find.list": operations.supply_find_list,
     "supply.quote.cart": operations.supply_quote_cart,
     "supply.prices": operations.supply_prices,
     # Not a CLI command: what the IDE's CMF tab is drawn from -- an object's

@@ -12,6 +12,7 @@ import * as path from 'path';
 
 import { convertToTokens, isConvertKind } from './conversions';
 import { EXPLORER_CLICK, rowKey } from './explorerClicks';
+import { FIND_IN_TOKEN, orderedBy } from './findIn';
 
 /**
  * An object type without the package that declares it.
@@ -163,6 +164,9 @@ export type PartConfig = {
     parameters?: Record<string, Record<string, unknown>>;
     /** An SVG sketch's 'origin:': where its (0, 0) is, 'page' or 'drawing' (`partcad.sketch_factory_svg`). */
     origin?: string;
+    /** What a part or an assembly is ordered by, where it says both: who sells it and their SKU, as written. */
+    vendor?: string;
+    sku?: string | number;
 };
 
 /**
@@ -286,7 +290,7 @@ export class PartcadItem extends vscode.TreeItem {
                 dark: vscode.Uri.file(path.join(__filename, '..', '..', 'resources', 'dark', 'misc.svg')),
             };
             // Every sketch PartCAD reads from a file can be opened in an
-            // application that opens drawings ("Open in > CADCraft"): a DXF as it
+            // application that edits drawings ("Edit in... > CADCraft"): a DXF as it
             // is, an SVG or a script converted into one. A DXF gets a value of its
             // own, as a 'kicad' part does below, and so does a CadQuery or
             // build123d script, which is converted on the way rather than handed
@@ -332,7 +336,7 @@ export class PartcadItem extends vscode.TreeItem {
             // *is* what MuJoCo reads. An ASSY scene is PartCAD's own format and
             // is nothing but references to the parts of a package, so there is
             // nothing to hand over. Only once there is a file, though - the
-            // value is what puts "Open in > ..." and "Open source" on the row,
+            // value is what puts "Edit in..." and "Open source" on the row,
             // and neither has anything to act on without one.
             //
             // Each takes only its own format. Nothing converts between them
@@ -435,6 +439,11 @@ export class PartcadItem extends vscode.TreeItem {
         // as it was.
         if (isConvertKind(itemType) && this.contextValue !== undefined) {
             this.contextValue += convertToTokens(itemType, { pkg, itemPath, config }, isInWorkspace);
+        }
+        // And so does what is ordered by a vendor's SKU, for "Find in...". Only
+        // that it can be looked for: at whom is asked when it is (see 'findIn.ts').
+        if ((itemType === ITEM_TYPE_PART || itemType === ITEM_TYPE_ASSEMBLY) && orderedBy(config) !== undefined) {
+            this.contextValue += FIND_IN_TOKEN;
         }
     }
 }

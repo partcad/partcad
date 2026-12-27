@@ -4,7 +4,7 @@
   "description": "Build system and package manager for CAD files, and assembly modeling framework",
   "markdown": "github",
   "icon": "resources/logo_128x128.png",
-  "version": "0.10.148",
+  "version": "0.10.151",
   "serverInfo": {
     "name": "PartCAD",
     "module": "partcad"
@@ -260,7 +260,7 @@
         "properties": {
           "partcad.open.useDocker": {
             "default": true,
-            "description": "Let PartCAD run a third-party application (\"Open in...\": FreeCAD, Blender, Gazebo, MuJoCo, KiCad, SolidCraft, CADCraft) in a Docker container when it is not installed on this machine, and Docker is running here. The container is named after the application ('partcad-freecad', 'partcad-blender', 'partcad-gazebo', 'partcad-mujoco', 'partcad-kicad', 'partcad-solidcraft', 'partcad-cadcraft'), keeps the workspace mounted at the path it has here, and shows its windows on this machine's X display - which macOS and Windows need an X server for.",
+            "description": "Let PartCAD run a third-party application (\"Edit in...\": FreeCAD, Blender, Gazebo, MuJoCo, KiCad, SolidCraft, CADCraft) in a Docker container when it is not installed on this machine, and Docker is running here. The container is named after the application ('partcad-freecad', 'partcad-blender', 'partcad-gazebo', 'partcad-mujoco', 'partcad-kicad', 'partcad-solidcraft', 'partcad-cadcraft'), keeps the workspace mounted at the path it has here, and shows its windows on this machine's X display - which macOS and Windows need an X server for.",
             "scope": "machine",
             "type": "boolean"
           },
@@ -843,7 +843,7 @@
       {
         "command": "partcad.openInFreeCAD",
         "category": "PartCAD",
-        "group": "Open in",
+        "group": "Edit in",
         "title": "FreeCAD",
         "icon": "$(link-external)",
         "enablement": "!partcad.editingExternally"
@@ -851,7 +851,7 @@
       {
         "command": "partcad.openInGazebo",
         "category": "PartCAD",
-        "group": "Open in",
+        "group": "Edit in",
         "title": "Gazebo",
         "icon": "$(link-external)",
         "enablement": "!partcad.editingExternally"
@@ -859,7 +859,7 @@
       {
         "command": "partcad.openInKiCad",
         "category": "PartCAD",
-        "group": "Open in",
+        "group": "Edit in",
         "title": "KiCad",
         "icon": "$(link-external)",
         "enablement": "!partcad.editingExternally"
@@ -867,7 +867,7 @@
       {
         "command": "partcad.openInBlender",
         "category": "PartCAD",
-        "group": "Open in",
+        "group": "Edit in",
         "title": "Blender",
         "icon": "$(link-external)",
         "enablement": "!partcad.editingExternally"
@@ -875,7 +875,7 @@
       {
         "command": "partcad.openInMuJoCo",
         "category": "PartCAD",
-        "group": "Open in",
+        "group": "Edit in",
         "title": "MuJoCo",
         "icon": "$(link-external)",
         "enablement": "!partcad.editingExternally"
@@ -883,7 +883,7 @@
       {
         "command": "partcad.openInSolidCraft",
         "category": "PartCAD",
-        "group": "Open in",
+        "group": "Edit in",
         "title": "SolidCraft",
         "icon": "$(link-external)",
         "enablement": "!partcad.editingExternally"
@@ -891,9 +891,16 @@
       {
         "command": "partcad.openInCADCraft",
         "category": "PartCAD",
-        "group": "Open in",
+        "group": "Edit in",
         "title": "CADCraft",
         "icon": "$(link-external)",
+        "enablement": "!partcad.editingExternally"
+      },
+      {
+        "command": "partcad.findIn",
+        "category": "PartCAD",
+        "title": "Find in...",
+        "icon": "$(search)",
         "enablement": "!partcad.editingExternally"
       }
     ],
@@ -920,7 +927,7 @@
       },
       {
         "id": "partcad.submenu.openWith",
-        "label": "Open in",
+        "label": "Edit in...",
         "icon": "$(link-external)"
       }
     ],
@@ -1044,6 +1051,10 @@
         {
           "command": "partcad.convertTo.assy",
           "when": "false"
+        },
+        {
+          "command": "partcad.findIn",
+          "when": "false"
         }
       ],
       "view/item/context": [
@@ -1119,6 +1130,11 @@
         {
           "submenu": "partcad.submenu.openWith",
           "when": "view == partcadExplorer && (viewItem =~ /^part(;|$)/ || viewItem =~ /^partWithAI(;|$)/ || viewItem =~ /^partWithCode(;|$)/ || viewItem =~ /^partKicad(;|$)/ || viewItem =~ /^partDrawing(;|$)/ || viewItem =~ /^assembly(;|$)/ || viewItem =~ /^assemblyWithCode(;|$)/ || viewItem =~ /^assemblyDrawing(;|$)/ || viewItem =~ /^sceneWorld(;|$)/ || viewItem =~ /^sceneMjcf(;|$)/ || viewItem =~ /^sketchDrawing(;|$)/ || viewItem =~ /^sketchWithCode(;|$)/ || viewItem =~ /^sketchScript(;|$)/)",
+          "group": "additional_commands"
+        },
+        {
+          "command": "partcad.findIn",
+          "when": "view == partcadExplorer && viewItem =~ /;findIn(;|$)/",
           "group": "additional_commands"
         }
       ],

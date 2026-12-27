@@ -43,6 +43,7 @@ import { ExplorerItemLike, collectIdeState } from './ideState';
 import * as PartcadItem from './PartcadItem';
 import { examples } from './examples';
 import { convertObject } from './convertObject';
+import { findIn } from './findIn';
 import { OFFERED_TARGETS, asConvertible, isConvertKind, whyNotConvertible } from './conversions';
 import { PART_TYPE_CHOICES, partTypeChoice, partTypeDescription, partTypeFilters } from './partTypes';
 import { PartcadTerminals, setTerminalWriter, TERMINAL_PROFILE_ID, writeTerminal } from './terminal';
@@ -1247,11 +1248,11 @@ location: [[100, 0, 0], [0, 0, 1], 0]
             if (typeof name !== 'string' || !name) {
                 return;
             }
-            // Not while an object is open in another application: every
+            // Not while an object is edited in another application: every
             // PartCAD command waits for it, and a click on a row would too.
             const editing = partcadExplorer?.editing;
             if (editing !== undefined) {
-                activity.warning(`'${editing}' is still open in another application. Close it there first.`, {
+                activity.warning(`'${editing}' is still being edited in another application. Close it there first.`, {
                     title: `${name} cannot be opened now`,
                 });
                 return;
@@ -1348,6 +1349,13 @@ location: [[100, 0, 0], [0, 0, 1], 0]
                 );
             }),
         ),
+        // The Explorer's "Find in...", on what names a vendor and an SKU: who it
+        // can be looked for at is asked now, for this one object (see 'findIn.ts').
+        registerCommand('partcad.findIn', async (row?: PartcadItem.PartcadItem) => {
+            if (row !== undefined) {
+                await findIn({ name: row.name, pkg: row.pkg, config: row.config });
+            }
+        }),
         registerCommand(`partcad.inspectAssembly`, async (assy, params, doNotMemorize, options?: InspectOptions) => {
             const asked = claimsNow(options);
             if (!doNotMemorize) {

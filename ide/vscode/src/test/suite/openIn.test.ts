@@ -3,7 +3,7 @@
 //
 // Licensed under Apache License, Version 2.0.
 //
-// Which objects the "Open in > ..." menu is on, and which applications it offers
+// Which objects the "Edit in..." menu is on, and which applications it offers
 // for each.
 //
 
@@ -56,7 +56,7 @@ function whenOf(menu: MenuEntry[], command: string): string {
     return entry.when ?? '';
 }
 
-suite('Opening an object in another application', () => {
+suite('Editing an object in another application', () => {
     test('a drawing is told apart from the rest of its kind', () => {
         assert.strictEqual(contextOf('dxf', ITEM_TYPE_SKETCH, '/pkg/outline.dxf'), 'sketchDrawing');
         assert.strictEqual(contextOf('svg', ITEM_TYPE_SKETCH, '/pkg/outline.svg'), 'sketchWithCode');

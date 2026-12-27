@@ -440,7 +440,7 @@ export type RevealedRow = RowLike & { open?: vscode.Command; itemPath?: string }
 
 /** What following a link needs from the rest of the extension: the Explorer, as far as it goes. */
 export interface LinkHost {
-    /** The object open in another application while one is (`PartcadExplorer.editing`). */
+    /** The object being edited in another application while one is (`PartcadExplorer.editing`). */
     editing(): string | undefined;
     /** `PartcadExplorer.packageOfConfig`. */
     packageOfConfig(file: string): Promise<string | undefined>;
@@ -464,7 +464,7 @@ export interface LinkHost {
 export function refusedWhileEditing(host: Pick<LinkHost, 'editing'>): boolean {
     const editing = host.editing();
     if (editing !== undefined) {
-        activity.warning(`'${editing}' is still open in another application. Close it there first.`);
+        activity.warning(`'${editing}' is still being edited in another application. Close it there first.`);
     }
     return editing !== undefined;
 }
