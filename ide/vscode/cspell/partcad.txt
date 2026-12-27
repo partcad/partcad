@@ -13,6 +13,7 @@ allow
 along
 also
 ambient
+analysis
 anchored
 and
 angle
