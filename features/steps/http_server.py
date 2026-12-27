@@ -60,6 +60,11 @@ def file_is_served_over_http(context: Context, filename: str):
     if not hasattr(context, "env"):
         context.env = {}
     context.env["PC_TEST_HTTP_URL"] = "http://127.0.0.1:%d" % server.server_address[1]
+    # Never through a proxy, which cannot reach this machine's loopback. Added to
+    # what the run was started with, since what is set here replaces it.
+    for name in ("no_proxy", "NO_PROXY"):
+        exempt = context.env.get(name) or os.environ.get(name)
+        context.env[name] = "127.0.0.1,%s" % exempt if exempt else "127.0.0.1"
 
 
 @given('a file named "{filename}" that names the HTTP server, with content')
