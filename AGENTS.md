@@ -712,8 +712,9 @@ nothing when there is no such commit. A bump is some 200 jobs, and several at on
 **A release's dev container image is published by one job of one run, so nothing may depend on it being there.** The
 `CI-Dev` run of the bump is what pushes `partcad-devcontainer:<release>`; when that job failed (0.10.142, 0.10.151),
 every job that starts the dev container failed on every branch at that version. So each of them runs
-`dev-tools/ci/pull-devcontainer.sh` first, which puts the image this run built, or one it builds there and then, under
-the pinned name when the pinned one is missing. A new job that uses `.devcontainer/devcontainer.json` needs that step.
+`dev-tools/ci/prepare-devcontainer.sh` first, which puts the image this run built, or one it builds there and then, under
+the pinned name when the pinned one is missing. It also builds the features, retrying:
+they download, and `devcontainers/ci` tries once. A new job that uses `.devcontainer/devcontainer.json` needs that step.
 
 **Neither gate trusts pytest's exit code.** On Windows it disagrees with the run in both directions — exit `0`
 with a test having failed (which is what #444 was written for), and exit `127` after a session where every test

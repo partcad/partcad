@@ -4,10 +4,11 @@
 #
 # Licensed under Apache License, Version 2.0.
 #
-# Put the image ".devcontainer/devcontainer.json" pins into the local Docker
-# daemon, whether or not the registry has it.
+# Leave the local Docker daemon with all that starting the dev container needs:
+# the image ".devcontainer/devcontainer.json" pins, whether or not the registry
+# has it, and what that file's features add to it.
 #
-#     dev-tools/ci/pull-devcontainer.sh ghcr.io/partcad/partcad-devcontainer:0.10.151-my_branch
+#     dev-tools/ci/prepare-devcontainer.sh ghcr.io/partcad/partcad-devcontainer:0.10.151-my_branch
 #
 # The argument is the image this run built itself ("Build: Dev Container").
 #
@@ -23,6 +24,14 @@
 # for the image locally before it asks the registry, so whichever it was is what
 # it starts.
 #
+# The features are built by "devcontainers/ci" too, in every job and once per
+# job, and they download: the "node" one, which "typescript" brings, pipes nvm's
+# installer into a shell without asking whether it got one, and an error page of
+# GitHub's ended "Run: behave" of 0.10.151 that way. The code is not ours and the
+# action tries once. So they are built here first, as often as it takes, and the
+# action finds every layer in the cache.
+#
+#   PC_BUILD_DELAYS  optional. The same as PC_PULL_DELAYS, for the features.
 #   PC_PULL_DELAYS   optional. The seconds to wait before each further attempt
 #                    at a pull, space separated, so also how many there are.
 #   PC_PULL_TIMEOUT  optional. The seconds one attempt may take.
@@ -63,14 +72,22 @@ pull() {
 
 if pull "${pinned}"; then
   echo "Using ${pinned}."
-  exit 0
-fi
-
-if [ "${own}" != "${pinned}" ] && pull "${own}"; then
+elif [ "${own}" != "${pinned}" ] && pull "${own}"; then
   echo "::warning::${pinned} is not to be had. Using ${own}, which this run built, in its place."
   docker tag "${own}" "${pinned}"
-  exit 0
+else
+  echo "::warning::Neither ${pinned} nor ${own} is to be had. Building the dev container here."
+  docker build --tag "${pinned}" "${root}/.devcontainer"
 fi
 
-echo "::warning::Neither ${pinned} nor ${own} is to be had. Building the dev container here."
-docker build --tag "${pinned}" "${root}/.devcontainer"
+for delay in ${PC_BUILD_DELAYS-10 30 60} last; do
+  if npx --yes @devcontainers/cli build --workspace-folder "${root}"; then
+    exit 0
+  fi
+  if [ "${delay}" != last ]; then
+    echo "::warning::Could not build the dev container's features. Trying again in ${delay}s."
+    sleep "${delay}"
+  fi
+done
+echo "::error::Could not build the dev container's features." >&2
+exit 1

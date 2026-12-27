@@ -203,7 +203,7 @@ jobs:
       #
       # Nothing is lost by not pushing. The jobs below run in the image
       # ".devcontainer/devcontainer.json" pins -- the release's -- and want
-      # this tag only when that one is missing, where "pull-devcontainer.sh"
+      # this tag only when that one is missing, where "prepare-devcontainer.sh"
       # builds what it cannot pull; "cacheFrom" turns a missing tag into a
       # warning. So the build is the whole of what this job tests on a pull
       # request, and a fork's still runs it.
@@ -227,7 +227,7 @@ jobs:
       contents: read
       packages: read
     runs-on: ubuntu-24.04
-    # 10 -> 20: enough to build the dev container too, which "Pull Dev Container"
+    # 10 -> 20: enough to build the dev container too, which "Prepare Dev Container"
     # does when there is no image to pull.
     timeout-minutes: 20
     steps:
@@ -262,12 +262,13 @@ jobs:
           restore-keys: |
             devcontainer-poetry-v2-
 
-      # The image the step below starts, from wherever it is to be had: a release
-      # whose image was never published must not fail every branch.
-      - name: Pull Dev Container
+      # What the step below starts, from wherever it is to be had: neither a
+      # release whose image was never published nor a feature's download that
+      # failed once may fail this job.
+      - name: Prepare Dev Container
         env:
           IMAGE: ${{ env.CONTAINER_REGISTRY }}/${{ env.IMAGE_NAME }}:${{ steps.setup.outputs.IMAGE_TAG }}
-        run: dev-tools/ci/pull-devcontainer.sh "${IMAGE}"
+        run: dev-tools/ci/prepare-devcontainer.sh "${IMAGE}"
 
       - name: "Run: poetry install"
         uses: devcontainers/ci@v0.3
@@ -387,12 +388,13 @@ jobs:
           restore-keys: |
             devcontainer-poetry-v2-
 
-      # The image the step below starts, from wherever it is to be had: a release
-      # whose image was never published must not fail every branch.
-      - name: Pull Dev Container
+      # What the step below starts, from wherever it is to be had: neither a
+      # release whose image was never published nor a feature's download that
+      # failed once may fail this job.
+      - name: Prepare Dev Container
         env:
           IMAGE: ${{ env.CONTAINER_REGISTRY }}/${{ env.IMAGE_NAME }}:${{ steps.setup.outputs.IMAGE_TAG }}
-        run: dev-tools/ci/pull-devcontainer.sh "${IMAGE}"
+        run: dev-tools/ci/prepare-devcontainer.sh "${IMAGE}"
 
       - name: Run PyTest
         uses: devcontainers/ci@v0.3
@@ -570,12 +572,13 @@ jobs:
         with:
           ssh-private-key: ${{ secrets.SSH_PRIVATE_KEY_RO }}
 
-      # The image the step below starts, from wherever it is to be had: a release
-      # whose image was never published must not fail every branch.
-      - name: Pull Dev Container
+      # What the step below starts, from wherever it is to be had: neither a
+      # release whose image was never published nor a feature's download that
+      # failed once may fail this job.
+      - name: Prepare Dev Container
         env:
           IMAGE: ${{ env.CONTAINER_REGISTRY }}/${{ env.IMAGE_NAME }}:${{ steps.setup.outputs.IMAGE_TAG }}
-        run: dev-tools/ci/pull-devcontainer.sh "${IMAGE}"
+        run: dev-tools/ci/prepare-devcontainer.sh "${IMAGE}"
 
       - name: Run Behave
         uses: devcontainers/ci@v0.3
@@ -852,12 +855,13 @@ jobs:
           PC_CONTAINER_IMAGE_TAG: ${{ needs.scope.outputs.image-override }}
           PC_CONTAINER_IMAGE_OWNER: ${{ needs.scope.outputs.image-owner }}
 
-      # The image the step below starts, from wherever it is to be had: a release
-      # whose image was never published must not fail every branch.
-      - name: Pull Dev Container
+      # What the step below starts, from wherever it is to be had: neither a
+      # release whose image was never published nor a feature's download that
+      # failed once may fail this job.
+      - name: Prepare Dev Container
         env:
           IMAGE: ${{ env.CONTAINER_REGISTRY }}/${{ env.IMAGE_NAME }}:${{ steps.setup.outputs.IMAGE_TAG }}
-        run: dev-tools/ci/pull-devcontainer.sh "${IMAGE}"
+        run: dev-tools/ci/prepare-devcontainer.sh "${IMAGE}"
 
       - name: Run Acceptance Tests
         uses: devcontainers/ci@v0.3
