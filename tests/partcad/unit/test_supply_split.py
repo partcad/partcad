@@ -245,6 +245,33 @@ def test_two_parts_of_a_supplier_that_only_says_yes_are_not_one_stock():
     }
 
 
+@pytest.mark.parametrize("has, shares", [(8, [("shelf", 2), ("shop", 8)]), (7, [("shelf", 2), ("shop", 6), ("", 2)])])
+def test_who_said_yes_to_a_part_of_a_line_is_asked_for_more_of_it(has, shares):
+    """Four on the shelf leave six to find, which the shop says yes to; another line takes two of the four."""
+
+    class _Shop:
+        name = "shop"
+
+        async def is_part_available(self, item):
+            return item.count <= has
+
+    class _Asks:
+        def get_provider(self, name):
+            return _Shop()
+
+        async def offer_at(self, provider, item, cart=None):
+            item.stock_by_provider[provider.name] = await supply_split.stock_of_async(provider, item)
+
+    cart = _lines(
+        ("a", 2, {"shelf": Stock(True, 4, "BOLT")}),
+        ("b", 10, {"shelf": Stock(False, 4, "BOLT"), "shop": Stock(False)}),
+    )
+    for item in cart.parts.values():
+        asyncio.run(supply_split.ask_for_the_rest_async(_Asks(), item))
+    assert item.stock_by_provider["shop"].pieces == 6
+    assert supply_split.split_lines(_Asks(), cart, {"a#2": "shelf", "b#10": ""}) == {"a#2": "shelf", "b#10": shares}
+
+
 def test_who_was_not_asked_for_a_part_of_a_line_is_asked_for_what_the_lines_before_took(context):
     """Seven on the shelf are enough for either line and not for both: the shop has not five, and has three."""
     shelf, shop = _Store(EAST, {"BOLT-1": 7}), _Store(WEST, {"BOLT-1": 3}, tells=False)

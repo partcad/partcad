@@ -41,6 +41,9 @@ class Stock(typing.NamedTuple):
     # What the count is of: two lines of a cart with the same are supplied from
     # the same ones.
     what: typing.Any = None
+    # Whether 'pieces' is a count, rather than how many of this one line it said
+    # yes to: who only says yes and no can have more, and is asked about each line.
+    counted: bool = True
 
 
 # A line's supplier: its name, '' when nobody has it, or a list of
@@ -117,11 +120,13 @@ async def ask_for_the_rest_async(ctx, item, cart=None, taken: typing.Optional[di
     twice about a line that no supplier has a part of.
 
     'taken' is what the lines before it took of what each has (see 'take()'), for
-    a line that is short of that.
+    a line that is short of that: who said yes to the six is asked for the eight
+    there are to find now, and still has the six where it says no.
     """
     needed = item.count
     for name, has in list(item.stock_by_provider.items()):
-        if not has.all and has.pieces is None and needed < item.count:
+        more = has.pieces is None or not has.counted and has.pieces < needed
+        if not has.all and more and needed < item.count:
             rest = copy.deepcopy(item)
             rest.count = needed
             try:
@@ -131,11 +136,11 @@ async def ask_for_the_rest_async(ctx, item, cart=None, taken: typing.Optional[di
                 continue
             found = rest.stock_by_provider[name]
             if found.all and found.pieces is None:
-                # As many of this item, where it does not say what they are of.
-                found = found._replace(pieces=needed, what=found.what or item.name)
-            has = item.stock_by_provider[name] = found._replace(all=False)
-            if name in rest.offer_by_provider:
-                item.offer_by_provider[name] = rest.offer_by_provider[name]
+                found = found._replace(pieces=needed, counted=False)
+            if found.pieces is not None or has.pieces is None:
+                has = item.stock_by_provider[name] = found._replace(all=False)
+                if name in rest.offer_by_provider:
+                    item.offer_by_provider[name] = rest.offer_by_provider[name]
         there = _left_with(name, has, taken)
         needed -= needed if there is None else min(needed, there)
         if not needed:
@@ -150,6 +155,8 @@ def _left_with(name: str, has: Stock, taken: typing.Optional[dict]) -> typing.Op
     """
     if has.pieces is None:
         return None if has.all else 0
+    if not has.counted:
+        return has.pieces
     return max(0, has.pieces - (taken or {}).get((name, has.what), 0))
 
 
@@ -207,12 +214,11 @@ def take(item, shares: Shares, ones: dict, taken: dict) -> None:
 
     By the stock each share is ordered from, which is not always what the whole
     line was found as ('ones', see 'allot_async'): a pack of ten for the ten, and
-    singles for the six. A supplier that did not say how many it has has as many
-    as it said yes to.
+    singles for the six. Nothing is counted of a supplier that does not count.
     """
     for name, count in shares:
         has = _stock(ones.get(name, item)).get(name)
-        if has is not None and has.pieces is not None:
+        if has is not None and has.pieces is not None and has.counted:
             taken[(name, has.what)] = taken.get((name, has.what), 0) + count
 
 
