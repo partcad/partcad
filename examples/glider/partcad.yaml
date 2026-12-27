@@ -192,7 +192,8 @@ assemblies:
         implementation: //pub/feature/cae/aerosandbox:cfd
         domain: around
         scene: :sky
-        stream: {speed: 6.1 m/s, pitch: [-4, 0, 4, 8, 12], yaw: [-12, 0, 12]}
+        # Not to 12 degrees up: there a strip of the wing is stalled, and a lattice has no stall in it to answer with.
+        stream: {speed: 6.1 m/s, pitch: [-4, 0, 4, 8], yaw: [-12, 0, 12]}
         timeout: 900
         reference: {area: 0.255 m^2, length: 170 mm}
         params: {surfaces: [left, right, tail, fin]}

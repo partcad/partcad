@@ -195,6 +195,10 @@ that:
   :end-before: render:
   :dedent: 6
 
+The sweep stops at 8 degrees of ``pitch`` on purpose. At 12 a strip of the wing is stalled, and the lattice, which has no stall in it, says that
+what it answers there is not to be believed. The flight goes nowhere near: it is let go with the air 1 degree under its nose, and meets it at
+3.6 degrees at the most.
+
 A glider that is let go at rest dives until it is fast enough to fly. This one is let go in a wind that comes at it as fast as it flies, and
 so is flying from the start. How fast that is, ``polar`` says. Of its points with no ``yaw``:
 
