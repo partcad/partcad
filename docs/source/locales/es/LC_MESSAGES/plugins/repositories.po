@@ -160,7 +160,6 @@ msgstr ""
 "propio, sin tocar el paquete que lo declara:"
 
 #: ../../source/plugins/repositories.rst:98
-#, fuzzy
 msgid ""
 "It runs as that package's plugin -- its script, the "
 "``pythonRequirements`` its sandbox is prepared with, its directory -- "
@@ -182,7 +181,11 @@ msgstr ""
 "de fijarlos es el propio ``~/.partcad/config.yaml`` del usuario, bajo "
 "``parameters``, por el nombre del plugin; PartCAD indexa lo que guarda en"
 " caché de las respuestas de un plugin por esas sobrescrituras, de modo "
-"que un cambio en una no se responde con lo que se guardó antes."
+"que un cambio en una no se responde con lo que se guardó antes. Lo mismo "
+"vale para el propio ``enrich``: lo que da al plugin (``with:``) y la "
+"versión que declara el plugin que ejecuta (``CACHE_VERSION``) nombran su "
+"caché, así que un paquete que cambia su ``with:`` -- el índice de un "
+"catálogo nombrado por un commit más reciente -- se responde de nuevo."
 
 #: ../../source/plugins/repositories.rst:106
 msgid ""
@@ -358,6 +361,14 @@ msgid ""
 " keys what it keeps of a plugin's answers on it as well, so an answer "
 "given for one country is not served in another."
 msgstr ""
+"A un script de repositorio se le dice lo que se le dice a todo plugin "
+"sobre el usuario, ``request[\"userInfo\"]``: el país, el estado y la "
+"ciudad, el idioma y la moneda (véase \"What a provider is told about the "
+"user\" en :ref:`providers`). Un catálogo puede servir con ello la gama de"
+" su país -- un fabricante cuyas gamas estadounidense y europea difieren, "
+"por ejemplo -- y PartCAD indexa además por ello lo que guarda de las "
+"respuestas de un plugin, de modo que una respuesta dada para un país no "
+"se sirve en otro."
 
 #: ../../source/plugins/repositories.rst:168
 msgid ""

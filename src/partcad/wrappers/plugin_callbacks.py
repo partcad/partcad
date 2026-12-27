@@ -3,7 +3,11 @@
 #
 # Licensed under Apache License, Version 2.0.
 #
-"""PartCAD's side of what any plugin may ask about the user, inside the sandbox: the 'partcad_user' callback.
+"""PartCAD's side of what any plugin may ask, inside the sandbox: 'partcad_user' and 'partcad_inventory'.
+
+'partcad_inventory' is PartCAD's toolkit for a provider that is somebody's
+inventory system ('plugin_inventory'), handed to the plugin the same way: see
+'InventoryCallback'. The rest of this is about 'partcad_user'.
 
 Every plugin is run with 'request["userInfo"]', what PartCAD tells it about the
 user - their country, state and city, the language they read and the currency
@@ -90,3 +94,38 @@ class UserCallback:
         if index < len(self._answers):
             return self._answers[index].get("id")
         raise PlaceNeeded(spec)
+
+
+class InventoryCallback:
+    """'partcad_inventory' in a plugin's globals: PartCAD's toolkit for a provider that is an inventory system.
+
+    Everything of 'plugin_inventory' is an attribute of it, so that a plugin
+    says how its system is asked in the toolkit's own terms, and 'serve' answers
+    the request the plugin is being run for:
+
+        class Shelves(partcad_inventory.Inventory):
+            ...
+
+        output = partcad_inventory.serve(Shelves)
+
+    The toolkit is imported by the first of its names that is asked for: every
+    plugin is given this, and few are inventory systems.
+    """
+
+    def __init__(self, request, login=None):
+        self._request = request
+        self._login = login
+
+    def __getattr__(self, name):
+        # Only for a name that is not here already, and never for one of Python's own.
+        if name.startswith("_"):
+            raise AttributeError(name)
+        import plugin_inventory
+
+        return getattr(plugin_inventory, name)
+
+    def serve(self, inventory_class):
+        """The 'output' of this run: what an 'Inventory' answers the api the plugin was asked, 'login' included."""
+        import plugin_inventory
+
+        return plugin_inventory.answer(inventory_class, self._request.get("api"), self._request, self._login)

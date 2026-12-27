@@ -178,7 +178,7 @@ msgstr ""
 
 #: ../../source/config_bom.rst:94
 msgid "Concrete is not the same as bought"
-msgstr ""
+msgstr "Concreta no es lo mismo que comprada"
 
 #: ../../source/config_bom.rst:96
 msgid ""
@@ -195,6 +195,19 @@ msgid ""
 "*contains* as well as what to buy, so there the part stays under Parts "
 "and its stock is added under Stock."
 msgstr ""
+"Una pieza concreta se puede comprar; que *usted* la compre es su "
+"elección, hecha en la pestaña :doc:`Build vs Buy "
+"</digital_thread/lifecycle/manufacturing_bvb>` del IDE y guardada en su "
+"máquina. Una pieza que nombra un SKU *y* dice cómo se fabrica se compra "
+"hasta que usted elige fabricarla, y a partir de entonces ``pc bom``, ``pc"
+" supply find`` y ``pc supply quote`` la enumeran en su lugar como el "
+"material en bruto del que está hecha -- la misma posición en la lista de "
+"materiales, cubierta desde la plancha y no desde la estantería. Un "
+"subensamblaje que se vende montado funciona igual: elegido para "
+"fabricarse, aparece como aquello de lo que está hecho. La lista de "
+"materiales de ``pc instructions`` es una lista de lo que el ensamblaje "
+"*contiene* además de lo que hay que comprar, así que ahí la pieza se "
+"queda en Parts y su material en bruto se añade en Stock."
 
 #: ../../source/config_bom.rst:105
 msgid ""

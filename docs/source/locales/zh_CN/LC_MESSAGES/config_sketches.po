@@ -155,6 +155,8 @@ msgid ""
 "arcs, circles, ellipses, splines and polylines are taken together "
 "wherever they **touch or cross**, whichever entities drew them:"
 msgstr ""
+"草图是所选图层画出的 **每一个面** ，按人读图纸的方式读取。每个图层单独读取，其直线、圆弧、圆、椭圆、样条和多段线只要 **接触或相交** "
+"就合在一起处理，不论由哪些实体绘制："
 
 #: ../../source/config_sketches.rst:153
 msgid ""
@@ -162,21 +164,21 @@ msgid ""
 "Four lines meeting end to end enclose a rectangle, and an outline drawn "
 "in pieces that stop where a bend line meets it encloses the whole plate, "
 "not the part on one side of the bend;"
-msgstr ""
+msgstr "每个这样的线组围出其 **外边界** 所围的范围。首尾相接的四条线围成矩形；分段画出、停在折弯线相交处的轮廓围出整块板，而不是折弯线一侧的部分；"
 
 #: ../../source/config_sketches.rst:157
 msgid ""
 "a group inside the area another one encloses is a **hole** in it, a group"
 " inside that hole is an island again, and so on: a plate and the circles "
 "drawn inside it are a plate with holes;"
-msgstr ""
+msgstr "位于另一组所围区域内的线组是其中的 **孔** ，孔内的线组又是岛，依此类推：板和画在其内的圆就是带孔的板；"
 
 #: ../../source/config_sketches.rst:160
 msgid ""
 "the lines that bound no face -- a bend line across a plate, a line that "
 "ends inside the area or sticks out of it, an outline with a gap in it -- "
 "are kept as the **wires** they are, beside the faces."
-msgstr ""
+msgstr "不围成任何面的线 -- 横跨板的折弯线、终止于区域内部或伸出区域的线、带缺口的轮廓 -- 按其本来的 **线框** 保留，与面并列。"
 
 #: ../../source/config_sketches.rst:164
 msgid ""
@@ -189,6 +191,9 @@ msgid ""
 "default) are one end, and a line drawn twice is one line. Text, "
 "dimensions and hatches are not geometry and are left out of it."
 msgstr ""
+"所以多个轮廓的图纸 -- 并排，或每层各一个 -- "
+"是多个面的草图；相互交叉画出的轮廓是它们共同覆盖的区域；一个轮廓加横跨它的折弯线是一个面两条线的草图。轮廓在另一条线相交处按图纸画法分段。相距在 "
+"``tolerance`` 以内的端点（默认一个单位的百万分之一）视为同一端点，画两次的线视为一条。文字、尺寸标注和剖面线不是几何，会略去。"
 
 #: ../../source/config_sketches.rst:172
 msgid ""
@@ -280,7 +285,6 @@ msgstr ""
 "方式引用的草图，只按那条排除规则读取。同时设置 *两者* 的引用会被拒绝，正如同时写出两者的声明会被拒绝一样。"
 
 #: ../../source/config_sketches.rst:245
-#, fuzzy
 msgid ""
 "What the selected layers draw that bounds no face is imported as the "
 "**wires** it is, beside the faces the rest bound. That is what a drawing "
@@ -291,9 +295,10 @@ msgid ""
 "close an outline but do not lie in one plane bound no face at all, and "
 "the whole drawing is then imported as its lines, with a warning."
 msgstr ""
-"所选图层所画的、不闭合的那部分内容，会按它本来的样子作为 **线框** "
+"所选图层所画的、不闭合出任何面的内容，会按它本来的样子作为 **线框** "
 "导入，与其余部分所围出的那些面并列。折弯线图就是这样的东西：横跨一块毛坯的两条平行线就是它被折弯的位置，而线天生就是开放的。发生这种情况时 "
-"PartCAD 会如实说明，因为走到这一步的另一种可能是一条有缺口的轮廓，而那是一个错误，不是一张线的图。"
+"PartCAD "
+"会如实说明，因为走到这一步的另一种可能是一条有缺口的轮廓，而那是一个错误，不是一张线的图。闭合出轮廓但不在同一平面的线完全不围成面，整张图纸会作为线导入，并给出警告。"
 
 #: ../../source/config_sketches.rst:254
 msgid ""
@@ -413,7 +418,7 @@ msgstr ""
 
 #: ../../source/config_sketches.rst:341
 msgid "Line weights"
-msgstr ""
+msgstr "线宽"
 
 #: ../../source/config_sketches.rst:343
 msgid ""
@@ -424,6 +429,8 @@ msgid ""
 "from a centre line, and a sketch is faces and edges, which have nowhere "
 "to keep it."
 msgstr ""
+"DXF 为每个实体或其图层声明每条线的打印粗细 -- 即 **线宽** ，从 0（设备能画的最细线）到 2.11 mm -- "
+"自身未说明的实体按图层线宽绘制。图纸靠它区分切割线与刻线、轮廓与中心线，而草图是面和边，没有地方保存它。"
 
 #: ../../source/config_sketches.rst:349
 msgid ""
@@ -435,6 +442,9 @@ msgid ""
 "(``lineweight``, in millimetres), and each layer ``pc info`` lists "
 "carries the one it states."
 msgstr ""
+"所以 PartCAD 连同其余内容一起读取，并在几何旁记录草图中哪些边以哪个线宽绘制。实体自身线宽优先于图层；块中以 ``BYBLOCK`` "
+"绘制的取其引用的线宽；图层未声明线宽时写 ``DEFAULT`` 的没有自己的线宽。注记中的每个元素带其线宽（ ``lineweight`` "
+"，单位毫米），``pc info`` 列出的每个图层带它声明的线宽。"
 
 #: ../../source/config_sketches.rst:356
 msgid ""
@@ -452,6 +462,12 @@ msgid ""
 "offset or scaled; the weights do not change, since a line weight is how "
 "wide a line is plotted, whatever the size of what it draws."
 msgstr ""
+"草图的图纸会再按这些线宽绘制（参见 :ref:`图纸中的线宽 <output-line-weights>` ）：DXF 作为各图层线宽，SVG "
+"作为各图层描边宽度。作为数据的图纸（ ``pc design export -t svg`` 以及 ``pc convert sketch`` "
+"写出的）也在图层上标记线宽（ ``data-partcad-line-weight`` ，毫米）；其图片（ ``pc design render "
+"-t svg`` ）是单一图层，线条显示线宽而不再多说。SVG 草图读回该标记，因此 DXF 转 SVG 再转回保持线宽；这是 SVG "
+"中唯一读取线宽的依据 -- 描边宽度是线的画法，每个 SVG "
+"都有，无论作者是否想过线宽。记录的边随草图偏移或缩放而移动；线宽不变，因为线宽是线的打印宽度，与所画之物大小无关。"
 
 #: ../../source/config_sketches.rst:369
 msgid ""
@@ -461,6 +477,8 @@ msgid ""
 "the DXF read back as a sketch has the layers it had. A rendered DXF is "
 "one layer, as a picture is."
 msgstr ""
+"DXF 的图层以同样方式保留：记录每个图层画了草图中哪些边，随之移动，草图的 ``pc design export -t dxf`` "
+"把每条边写回原图层 -- 因此 DXF 作为草图读回时拥有原有图层。渲染的 DXF 是单一图层，与图片一样。"
 
 #: ../../source/config_sketches.rst:377
 msgid ""
@@ -480,6 +498,10 @@ msgid ""
 "(20, 30). Unsaid, the file decides, and a file that says nothing is read "
 "from its page."
 msgstr ""
+"``origin`` 说明图纸的 (0, 0) 在哪里。``page`` "
+"把页面左下角放在那里，无论文件把页面放在何处：编辑器绘制的图纸通常排在页面上，而页面在文件坐标中的位置是编辑器的事而非图纸的。``drawing``"
+" 保留文件自身坐标（按其 ``viewBox`` 声明），因此画在 (20, 30) 的圆就读在 (20, "
+"30)。未声明时由文件决定，文件什么都没说时按页面读取。"
 
 #: ../../source/config_sketches.rst:402
 msgid ""
@@ -497,6 +519,13 @@ msgid ""
 "millimetres wide. The line weights such a file marks its layers with are "
 "read as the sketch's own (see :ref:`sketch-line-weights`)."
 msgstr ""
+"PartCAD 导出的图纸说明其 (0, 0) 在哪里：``<metadata>`` 中的 ``origin=\"drawing\"`` "
+"，因为它是对象处于自身坐标中的图纸，页面只是四周留半线宽的图纸本身。无论 ``origin`` 如何声明，这种文件 **总是** 按自身坐标读取 "
+"-- 那个声明是针对编辑器生成的文件写的，而本文件已取代它。这正是 ``pc ide open`` "
+"把编辑写回源文件时草图保持原位的原因：若从页面角读取，每次都会移动半线宽。转换为 SVG 的草图（ ``pc convert sketch "
+"<name> -t svg`` ）同样声明 ``origin: drawing`` 。``mm`` 或 ``cm`` "
+"长度按精确值读取：``viewBox=\"0 0 120 40\"`` 上的 ``width=\"120mm\"`` 就是 120 "
+"毫米宽。这类文件用来标记图层的线宽作为草图自身线宽读取（参见 :ref:`sketch-line-weights` ）。"
 
 #: ../../source/config_sketches.rst:415
 msgid ""
@@ -513,6 +542,12 @@ msgid ""
 "true`` reads only the outlines -- those of the filled elements among them"
 " -- and ``use-faces: true`` only the filled elements."
 msgstr ""
+"SVG 所画内容按 :ref:`DXF 线条的读取方式 <sketch-outlines>` 读取。**填充** "
+"的元素就是它填充的面，连同孔洞。**未填充** 元素所画的 -- 直线、折线、矩形、圆、椭圆和路径 -- "
+"只要接触或相交就合在一起，无论各段来自哪个元素：PartCAD 用四个 ``<line>`` "
+"元素画矩形，编辑器常把轮廓及其中的孔画成各自的路径。每组围出其外边界所围范围，组内的组是孔，不围成面的部分作为 **线框** "
+"保留在面旁并给出警告。重叠的面，无论填充与否，是一个区域。``use-wires: true`` 只读取轮廓 -- 包括填充元素的轮廓 -- "
+"``use-faces: true`` 只读取填充元素。"
 
 #: ../../source/config_sketches.rst:427
 msgid ""
@@ -522,6 +557,8 @@ msgid ""
 " as a wire. A sketch meant to be extruded is better drawn as one: its "
 "outline and its holes, and nothing else."
 msgstr ""
+"读取实体的 *图片* 也是如此，例如 PartCAD 渲染某零件得到的 "
+"SVG：其线条相交，因此是一组，草图就是零件的轮廓剪影，内部画的每条线作为线框保留。打算拉伸的草图最好就按草图来画：只有轮廓及其孔，别无其他。"
 
 #: ../../source/config_sketches.rst:433
 msgid ""
@@ -533,6 +570,9 @@ msgid ""
 "twice, and misplaces a skewed circle or ellipse; PartCAD reads those "
 "elements itself."
 msgstr ""
+"每个元素按文件绘制处、在放置它的任何 ``transform`` 下读取。为 PartCAD 读取 SVG 文件的库（ `ocpsvg "
+"<https://github.com/snoyer/ocpsvg>`_ 0.6 和 0.7）对无法折进矩形坐标的 ``<rect>`` "
+"变换（翻转、旋转或倾斜的）应用两次，并会把倾斜的圆或椭圆放错位置；PartCAD 自己读取这些元素。"
 
 #: ../../source/config_sketches.rst:441
 msgid "CAD Scripts"

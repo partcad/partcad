@@ -495,13 +495,12 @@ msgstr ""
 " y las dependencias descargadas;"
 
 #: ../../source/maintenance/sandboxes.rst:194
-#, fuzzy
 msgid ""
 "**PartCAD's own installation**, because the interpreter over there is "
 "handed PartCAD's scripts by path and has to be able to open them;"
 msgstr ""
 "**la instalación propia de PartCAD**, porque al intérprete de allí se le "
-"entregan los scripts de PartCAD por su ruta y tiene que poder abrirlos."
+"entregan los scripts de PartCAD por su ruta y tiene que poder abrirlos;"
 
 #: ../../source/maintenance/sandboxes.rst:196
 msgid ""
@@ -516,9 +515,19 @@ msgid ""
 "already mounted changes nothing - the container is the same, and is not "
 "asked for again."
 msgstr ""
+"**cada paquete cargado desde los archivos de esta máquina** -- una "
+"dependencia ``type: local`` está donde diga su ``path:``, y los archivos "
+"de un paquete se entregan por su ruta como los del propio PartCAD. Se "
+"vuelve a leer antes de cada comando, ya que los paquetes se cargan según "
+"se piden: uno fuera de todo lo anterior es un montaje más, y por tanto un"
+" contenedor propio, que no sustituye a ninguno que otro ``pc`` esté "
+"usando. Un paquete al que se llega a través de un enlace se monta tanto "
+"donde está el enlace como donde apunta, ya que dentro del contenedor el "
+"enlace tiene que llevar a alguna parte; y uno que esté dentro de un "
+"directorio ya montado no cambia nada -- el contenedor es el mismo, y no "
+"se vuelve a pedir."
 
 #: ../../source/maintenance/sandboxes.rst:206
-#, fuzzy
 msgid ""
 "Nested directories are mounted once, by the outermost of them, since two "
 "views of one directory leave it undecided which a write lands in. So when"
@@ -540,8 +549,8 @@ msgstr ""
 "montaje, ya que el directorio temporal reside dentro del perfil de "
 "usuario; en Linux y macOS no, así que son dos. Los demás se siguen "
 "nombrando porque no siempre están bajo ninguno de los dos: un paquete en "
-"otro volumen, una instalación para todo el sistema, un archivo al que un "
-"comando ad-hoc apuntó en otro sitio."
+"otro volumen o junto al espacio de trabajo, una instalación para todo el "
+"sistema, un archivo al que un comando ad-hoc apuntó en otro sitio."
 
 #: ../../source/maintenance/sandboxes.rst:216
 msgid ""

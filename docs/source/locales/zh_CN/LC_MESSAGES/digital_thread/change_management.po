@@ -304,6 +304,11 @@ msgid ""
 "every PartCAD release they supported, which is what lets a product stay "
 "on an older PartCAD for a while."
 msgstr ""
+"公共索引对第一点有一个例外：它只支持最新的 PartCAD 发布版，因此它跟踪的分支可以把 ``partcad:`` 提高到已在 PyPI "
+"上的某个版本，而仍在使用旧版 PartCAD 的人会被要求升级（其 `CONTRIBUTING.md "
+"<https://github.com/partcad/partcad-index/blob/devel/CONTRIBUTING.md"
+"#which-partcad-the-index-supports>`_ 说明了原因）。你自己的库可以照做，也可以让分支坚持支持它们曾支持的每一个"
+" PartCAD 版本，这样某个产品就能在旧版 PartCAD 上停留一段时间。"
 
 #: ../../source/digital_thread/change_management.rst:140
 msgid "Making a breaking change"

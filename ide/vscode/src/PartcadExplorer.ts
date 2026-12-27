@@ -86,7 +86,7 @@ function assyPaths(items: PartConfig[] | undefined): string[] {
         .map((item) => item.item_path as string);
 }
 
-// What the applications behind the "Open in..." menu are called in a sentence.
+// What the applications behind the "Edit in..." menu are called in a sentence.
 // A tool a package declares and this table does not name is called by its name.
 const APPLICATION_NAMES: { [tool: string]: string } = {
     freecad: 'FreeCAD',
@@ -125,7 +125,7 @@ export class PartcadExplorer implements vscode.TreeDataProvider<PartcadItem> {
 
     packages: { [name: string]: ItemMetadata };
     root: string;
-    // The object open in another application right now, if one is: `pc ide open`
+    // The object being edited in another application right now, if one is: `pc ide open`
     // waits for it to close, and a second one while it does is refused.
     editing: string | undefined = undefined;
 
@@ -217,8 +217,8 @@ export class PartcadExplorer implements vscode.TreeDataProvider<PartcadItem> {
     }
 
     /**
-     * Open the file an object is defined by in a third-party application
-     * ("Open in..." in the context menu).
+     * Edit the file an object is defined by in a third-party application
+     * ("Edit in..." in the context menu).
      *
      * It is the item's own source file that is handed over, not a rendering of
      * it: rendering is the daemon's work, and this deliberately has none in it.
@@ -237,11 +237,11 @@ export class PartcadExplorer implements vscode.TreeDataProvider<PartcadItem> {
         // is a fact about KiCad rather than about this tree.
         const path = item?.config?.item_path ?? item?.itemPath;
         if (path === undefined) {
-            activity.warning(`'${item?.name}' has no file of its own to open in another application.`);
+            activity.warning(`'${item?.name}' has no file of its own to edit in another application.`);
             return;
         }
         if (this.editing !== undefined) {
-            activity.warning(`'${this.editing}' is still open in another application. Close it there first.`);
+            activity.warning(`'${this.editing}' is still being edited in another application. Close it there first.`);
             return;
         }
         const application = APPLICATION_NAMES[tool] ?? tool;
@@ -328,9 +328,9 @@ export class PartcadExplorer implements vscode.TreeDataProvider<PartcadItem> {
             };
             const report = failureReport(item.name, application, failure);
             // Not the dialog's `detail`: a notification does not show it, which
-            // is how the reason used to vanish and leave only "Could not open".
+            // is how the reason used to vanish and leave only "Could not edit".
             // The reason is in the text, and the rest is one click away.
-            await showWithDetails('error', report.summary, `Could not open '${item.name}'`, report.details);
+            await showWithDetails('error', report.summary, `Could not edit '${item.name}'`, report.details);
         } else if (outcome) {
             const message = outcomeMessage(item.name, application, outcome);
             if (outcomeIsWarning(outcome)) {
@@ -906,7 +906,7 @@ export class PartcadExplorer implements vscode.TreeDataProvider<PartcadItem> {
             // The scene types that *are* a file, so the tree can open one.
             // 'mjcf' belongs here for the same reason 'world' does: without a
             // path 'PartcadItem' cannot tell it from a scene with no source,
-            // and "Open in > MuJoCo" has nothing to act on.
+            // and "Edit in... > MuJoCo" has nothing to act on.
             //
             // Compared bare: both engine formats are declared through the
             // package that implements them ('sim-gazebo:world'), which is the

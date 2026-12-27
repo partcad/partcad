@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-25 16:45+0000\n"
+"POT-Creation-Date: 2026-12-19 06:19+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: de\n"
@@ -17,7 +17,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.18.0\n"
+"Generated-By: Babel 2.19.0\n"
 
 #: ../../source/digital_thread/lifecycle/analysis_fea.rst:5
 msgid "FEA"
@@ -107,155 +107,37 @@ msgstr ""
 "ist; ohne das wiegt die Implementierung das Teil unter ihrer eigenen "
 "Gravitation."
 
-#: ../../source/digital_thread/lifecycle/analysis_fea.rst:61
-msgid "Conditions another scenario works out"
-msgstr ""
-
-#: ../../source/digital_thread/lifecycle/analysis_fea.rst:63
-msgid ""
-"A load is often somebody else's answer: what a storm pulls on a post "
-"with, what a mechanism passes to a bracket. Instead of being copied into "
-"the scenario, it may be read there, each time it is asked:"
-msgstr ""
-
-#: ../../source/digital_thread/lifecycle/analysis_fea.rst:83
-#, fuzzy
-msgid "``from:``"
-msgstr "``fix:``"
-
-#: ../../source/digital_thread/lifecycle/analysis_fea.rst:84
-msgid ""
-"the scenario, by its analysis and its name: ``cfd/storm``, "
-"``thermal/hot``, ``multibody/dropped``."
-msgstr ""
-
-#: ../../source/digital_thread/lifecycle/analysis_fea.rst:87
-#, fuzzy
-msgid "``of:``"
-msgstr "``fix:``"
-
-#: ../../source/digital_thread/lifecycle/analysis_fea.rst:88
-msgid ""
-"the object it is a scenario of: a part, an assembly or a scene. This one,"
-" if it is left out."
-msgstr ""
-
-#: ../../source/digital_thread/lifecycle/analysis_fea.rst:91
-#, fuzzy
-msgid "``at:``"
-msgstr "``load:``"
-
-#: ../../source/digital_thread/lifecycle/analysis_fea.rst:92
-msgid ""
-"which point of a sweep, by the name the point has in the results. A sweep"
-" has an answer at each of its points, so one that is not told which is "
-"refused."
-msgstr ""
-
-#: ../../source/digital_thread/lifecycle/analysis_fea.rst:95
-#, fuzzy
-msgid "``take:``"
-msgstr "``load:``"
-
-#: ../../source/digital_thread/lifecycle/analysis_fea.rst:96
-msgid ""
-"what of the answer is wanted: an expression over the same names a "
-"``validation:`` of that scenario reads - what was measured, and the "
-"object's ``mass`` and the like - with no parameters (``%...%``) in it. "
-"Quote it where it begins with a ``[``, which YAML would read as a list of"
-" its own. What it comes to is in the condition's own unit - newtons for a"
-" ``load:``, degrees Celsius, watts - and for a ``load:`` it may be three "
-"of them, a force with a direction."
-msgstr ""
-
-#: ../../source/digital_thread/lifecycle/analysis_fea.rst:103
-#, fuzzy
-msgid "``in:``"
-msgstr "``fix:``"
-
-#: ../../source/digital_thread/lifecycle/analysis_fea.rst:104
-msgid ""
-"for a force with a direction, the member of ``of:`` whose own frame it is"
-" wanted in. It is needed where ``of:`` is an assembly, and is one of what"
-" that is put together of: a member of a member is not looked for."
-msgstr ""
-
-#: ../../source/digital_thread/lifecycle/analysis_fea.rst:108
-msgid ""
-"A flow answers in the frame of its scene and a part is analysed in its "
-"own, so a force with a direction is turned into the part's: by how the "
-"scene has placed the part, or the assembly and the member in that. One "
-"component of it, as in ``take: force[0]``, is a number and is not turned."
-" A ``multibody:`` run moves its bodies, so a force it reports has no one "
-"frame: only numbers are taken of one, and a load with a direction is "
-"worked out at an instant of it (see :ref:`sim-loads`)."
-msgstr ""
-
-#: ../../source/digital_thread/lifecycle/analysis_fea.rst:115
-msgid ""
-"Any amount of any condition may be one of these: a ``load:``, a "
-"``temperature:``, a ``heat:``. What can be refused is refused first; then"
-" the other scenario is asked and answers from the cache where it can, and"
-" what is solved here turns on the numbers it gave: when they change, this"
-" is solved again. A scenario that would be made of its own answer, by "
-"however many others, is refused. The answer lists what it was made of, "
-"under ``made_of`` and among its notes: which scenario of which object, "
-"who solved it, and what the number came to."
-msgstr ""
-
-#: ../../source/digital_thread/lifecycle/analysis_fea.rst:123
-msgid ""
-"The other one is always asked as it is declared, by the implementation it"
-" names or your configuration does. An ``-i`` or an ``-I`` of this run is "
-"this one's alone, and a run of the other with one of its own is another "
-"answer, which is not used here. One that does not run fails this one, and"
-" in the name of its own implementation: where that is excused for want of"
-" a container, this is too."
-msgstr ""
-
-#: ../../source/digital_thread/lifecycle/analysis_fea.rst:128
-msgid ""
-"An interface's instance may itself be called ``from``: what tells the two"
-" apart is that a scenario is a name and an amount begins with a digit."
-msgstr ""
-
-#: ../../source/digital_thread/lifecycle/analysis_fea.rst:131
-msgid ""
-"It carries a number and nothing of what the number is worth. A flow that "
-"says it is not to be trusted says so in a warning when it is asked from "
-"here, and is used all the same; and how a roof's load is shared between "
-"four posts is arithmetic of yours, which ``take:`` states and nothing "
-"checks."
-msgstr ""
-
-#: ../../source/digital_thread/lifecycle/analysis_fea.rst:137
+#: ../../source/digital_thread/lifecycle/analysis_fea.rst:59
 msgid "In the UI"
 msgstr "In der Benutzeroberfläche"
 
-#: ../../source/digital_thread/lifecycle/analysis_fea.rst:139
-#, fuzzy
+#: ../../source/digital_thread/lifecycle/analysis_fea.rst:61
 msgid ""
-"The scenarios are listed on **FEA** > **Static**, in the order they are "
-"declared, with the first selected and a mark before each name saying how "
-"its last run went: a green tick found nothing, a red cross found "
-"something, a red exclamation could not run. A part with ``dynamic:`` or "
-"``thermal:`` scenarios too has them beside it, on **Dynamic** and "
-"**Thermal**. Selecting one **runs** it -- this is the exception to "
+"The scenarios are listed on the **FEA** tab, under **Static**, in the "
+"order they are declared, with the first selected and a mark before each "
+"name saying how its last run went: a green tick found nothing, a red "
+"cross found something, a red exclamation could not run. A part with "
+"``dynamic:`` or ``thermal:`` scenarios too has them on the same tab, "
+"under **Dynamic** and **Thermal**; each group folds away with a click on "
+"its heading. Selecting one **runs** it -- this is the exception to "
 "\"every other tab is a question\" -- and shows the stress field over the "
 "model it produced, to turn and zoom like any other geometry, with what "
 "the analysis found listed under it."
 msgstr ""
-"Die Szenarien sind links aufgelistet, in der Reihenfolge ihrer "
-"Deklaration, das erste ausgewählt und vor jedem Namen ein Zeichen, das "
-"sagt, wie sein letzter Lauf ausgegangen ist: ein grüner Haken hat nichts "
-"gefunden, ein rotes Kreuz hat etwas gefunden, ein rotes Ausrufezeichen "
-"konnte nicht ausgeführt werden. Eines auszuwählen **führt es aus** -- das"
-" ist die Ausnahme von \"jeder andere Tab ist eine Frage\" -- und zeigt "
+"Die Szenarien sind auf dem **FEA**-Tab unter **Static** aufgeführt, in "
+"der Reihenfolge ihrer Deklaration, das erste ausgewählt und vor jedem "
+"Namen ein Zeichen, das sagt, wie sein letzter Lauf ausgegangen ist: Ein "
+"grüner Haken hat nichts gefunden, ein rotes Kreuz hat etwas gefunden, ein"
+" rotes Ausrufezeichen konnte nicht ausgeführt werden. Ein Teil mit auch "
+"``dynamic:``- oder ``thermal:``-Szenarien hat diese auf demselben Tab "
+"unter **Dynamic** und **Thermal**; jede Gruppe lässt sich mit einem Klick"
+" auf ihre Überschrift einklappen. Eines auszuwählen **führt es aus** -- "
+"das ist die Ausnahme von „jeder andere Tab ist eine Frage“ -- und zeigt "
 "das Spannungsfeld über dem Modell, das es erzeugt hat, zum Drehen und "
 "Zoomen wie jede andere Geometrie, mit dem, was die Analyse gefunden hat, "
 "darunter aufgelistet."
 
-#: ../../source/digital_thread/lifecycle/analysis_fea.rst:148
+#: ../../source/digital_thread/lifecycle/analysis_fea.rst:71
 msgid ""
 "Over the model, **Analysed by** names the solver: filled in with the "
 "scenario's own ``implementation:`` or the configured default, offering "
@@ -272,7 +154,7 @@ msgstr ""
 " Antwort entfernt und nicht an einem Fehler festgefahren. **Analyse** "
 "führt es erneut aus."
 
-#: ../../source/digital_thread/lifecycle/analysis_fea.rst:154
+#: ../../source/digital_thread/lifecycle/analysis_fea.rst:77
 msgid ""
 "**Save**, after it, opens **Save to ...** (see :ref:`partcad-save-to`) "
 "for the scenario on screen: what its run kept, by the types ``pc cae "
@@ -288,8 +170,23 @@ msgid ""
 "many of so many frames drawn, and kept. Before the scenario has run there"
 " is nothing to save, and the dialog says so."
 msgstr ""
+"**Save** danach öffnet **Save to ...** (siehe :ref:`partcad-save-to`) für"
+" das angezeigte Szenario: was sein Lauf behalten hat, nach den Typen, die"
+" ``pc cae export`` schreibt (``vtu`` der Felder des Ergebnisses, die "
+"eigenen Dateien des Solvers, die seine Implementierung behält), und "
+"Bilder des Ergebnisses, nach denen, die ``pc cae render`` zeichnet (PNG, "
+"JPEG, das binäre glTF des eingefärbten Modells und die Videos bei einem "
+"Ergebnis aus Werten) -- jedes als ``<nickname> (<package>)``, wobei das "
+"Paket das ist, das es schreibt. Ein Bild wird so gezeichnet, wie der Tab "
+"es zeigt: von seinem Blickpunkt, geschnitten, wo sein Schnitt schneidet. "
+"Ein Video ist die eigene Datei des Typs -- seine eigene Größe, Rate und "
+"sein Codec, was ``pc cae render -t <type>`` schreibt -- dessen, was der "
+"Tab zeigt (Feld, Schritt, Bereich, Verformung und Schnitt), einmal unter "
+"einer Benachrichtigung gezeichnet, die sagt, so und so viele von so und "
+"so vielen Frames gezeichnet, und behalten. Bevor das Szenario gelaufen "
+"ist, gibt es nichts zu speichern, und der Dialog sagt das."
 
-#: ../../source/digital_thread/lifecycle/analysis_fea.rst:166
+#: ../../source/digital_thread/lifecycle/analysis_fea.rst:89
 msgid ""
 "Beside it, **Remeshed with** says whether the part is remade by a remesh "
 "plugin before it is meshed (see `Remeshing it first`_), and with which: "
@@ -301,8 +198,17 @@ msgid ""
 "unticking it or choosing another runs the scenario that way, the way "
 "another solver does."
 msgstr ""
+"Daneben sagt **Remeshed with**, ob das Teil von einem Remesh-Plugin neu "
+"erzeugt wird, bevor es vernetzt wird (siehe `Remeshing it first`_), und "
+"mit welchem: angehakt, mit dem eigenen ``remesh:`` des Szenarios "
+"ausgewählt, bei einem Szenario, das eines hat, und sonst nicht angehakt, "
+"mit ``//pub/feature/remesh/quadwild-bimdf:quadmesh`` im Feld wartend. Das"
+" Feld ist nur aktiviert, solange das Kästchen angehakt ist, bietet die "
+"Plugins an, die ``//pub/feature/remesh`` registriert, und nimmt jeden "
+"anderen eingetippten Namen samt Parametern. Anhaken, Abwählen oder eine "
+"andere Wahl führt das Szenario so aus, wie es ein anderer Solver tut."
 
-#: ../../source/digital_thread/lifecycle/analysis_fea.rst:175
+#: ../../source/digital_thread/lifecycle/analysis_fea.rst:98
 msgid ""
 "The Analysis group's FEA tab: the scenario list, the stress field, and "
 "\"Analysed by\""
@@ -310,7 +216,7 @@ msgstr ""
 "Der FEA-Tab der Gruppe Analysis: die Szenarienliste, das Spannungsfeld "
 "und \"Analysed by\""
 
-#: ../../source/digital_thread/lifecycle/analysis_fea.rst:180
+#: ../../source/digital_thread/lifecycle/analysis_fea.rst:103
 msgid ""
 "A solver that hands its result over as values -- PartCAD colours it -- "
 "offers beside the legend what else it can be drawn as: **Field**, "
@@ -320,14 +226,24 @@ msgid ""
 "viewpoint and the **section** the result is cut to, which a choice is "
 "drawn cut to as well:"
 msgstr ""
+"Ein Solver, der sein Ergebnis als Werte übergibt -- PartCAD färbt es ein "
+"--, bietet neben der Legende an, als was es sonst gezeichnet werden kann:"
+" **Field**, **Step**, **Range**, **Deformation** und **Play**, wobei "
+"jedes ``pc cae render`` nach dem so gezeichneten Lauf fragt und keines "
+"erneut löst (siehe :doc:`/tools_vscode`). Das Ansichtsfeld daneben, "
+"ausgeklappt, hält den Blickpunkt und den **section**, auf den das "
+"Ergebnis geschnitten ist, mit dem auch eine Wahl geschnitten gezeichnet "
+"wird:"
 
-#: ../../source/digital_thread/lifecycle/analysis_fea.rst:187
+#: ../../source/digital_thread/lifecycle/analysis_fea.rst:110
 msgid ""
 "The FEA tab of a result handed over as values: Field, Range, Deformation "
 "and Play beside the legend, and the view panel out"
 msgstr ""
+"Der FEA-Tab eines als Werte übergebenen Ergebnisses: Field, Range, "
+"Deformation und Play neben der Legende und das Ansichtsfeld ausgeklappt"
 
-#: ../../source/digital_thread/lifecycle/analysis_fea.rst:192
+#: ../../source/digital_thread/lifecycle/analysis_fea.rst:115
 msgid ""
 "Solved by a CalculiX that hands its result over as values, which the "
 "public index does not pin yet: the picture is taken from a copy of the "
@@ -336,22 +252,28 @@ msgid ""
 "index's CalculiX, which colours its model itself and offers none of "
 "these."
 msgstr ""
+"Gelöst von einem CalculiX, das sein Ergebnis als Werte übergibt, was der "
+"öffentliche Index noch nicht festlegt: Das Bild stammt aus einer Kopie "
+"der Beispiele, die es als lokales Paket benennt, "
+"``//calculix_local:fea``, was der Name ist, den **Analysed by** zeigt. "
+"Aus ``examples/`` nennt der Tab das CalculiX des Index, das sein Modell "
+"selbst einfärbt und nichts davon anbietet."
 
-#: ../../source/digital_thread/lifecycle/analysis_fea.rst:197
-#, fuzzy
+#: ../../source/digital_thread/lifecycle/analysis_fea.rst:120
 msgid ""
 "The tab is enabled for a part that declares ``fea:``, ``dynamic:`` or "
 "``thermal:`` and disabled for everything else, which it says when the "
 "mouse is over it."
 msgstr ""
-"Der Tab ist für ein Teil aktiviert, das ``fea:`` deklariert, und für "
-"alles andere deaktiviert, was er sagt, wenn die Maus darüber steht."
+"Der Tab ist für ein Teil aktiviert, das ``fea:``, ``dynamic:`` oder "
+"``thermal:`` deklariert, und für alles andere deaktiviert, was er sagt, "
+"wenn die Maus darüber steht."
 
-#: ../../source/digital_thread/lifecycle/analysis_fea.rst:202
+#: ../../source/digital_thread/lifecycle/analysis_fea.rst:125
 msgid "On the command line"
 msgstr "Auf der Befehlszeile"
 
-#: ../../source/digital_thread/lifecycle/analysis_fea.rst:215
+#: ../../source/digital_thread/lifecycle/analysis_fea.rst:138
 msgid ""
 "What comes back is the model -- ``bracket.fea.loaded.glb``, in whichever "
 "format the implementation chose -- and the **findings**, which ``pc qual "
@@ -365,12 +287,24 @@ msgid ""
 "screen: *Peak von Mises stress: 58.28 MPa*, *Peak displacement: 0.1655 "
 "mm*, *Reaction force: 49 N*."
 msgstr ""
+"Zurück kommt das Modell -- ``bracket.fea.loaded.glb``, in dem Format, das"
+" die Implementierung gewählt hat -- und die **Befunde**, die ``pc qual "
+"test`` als seine Prüfung ``fea`` berichtet: Ein Teil, bei dem eines der "
+"Szenarien etwas gefunden hat, schlägt fehl. Ein Lauf, der nichts gefunden"
+" hat, sagt trotzdem, was er gemessen hat -- CalculiX protokolliert die "
+"Spitzenspannung als Anteil am Zulässigen, die Spitzenverschiebung und die"
+" Elementanzahl -- als ``INFO``-Zeile, da ein Bestehen nichts vom Leser "
+"verlangt. Die Zahlen selbst kommen als Daten zurück, ``measurements`` "
+"(und ``results``, die Zeilen, in denen sie angezeigt werden), und der "
+"Analysis-Tab des Editors zeigt sie über dem Modell, solange es angezeigt "
+"wird: *Peak von Mises stress: 58.28 MPa*, *Peak displacement: 0.1655 mm*,"
+" *Reaction force: 49 N*."
 
-#: ../../source/digital_thread/lifecycle/analysis_fea.rst:227
+#: ../../source/digital_thread/lifecycle/analysis_fea.rst:150
 msgid "Tuning the solver"
-msgstr ""
+msgstr "Den Solver abstimmen"
 
-#: ../../source/digital_thread/lifecycle/analysis_fea.rst:229
+#: ../../source/digital_thread/lifecycle/analysis_fea.rst:152
 msgid ""
 "The solver's own settings -- ``mesh_size``, ``safety_factor``, "
 "``max_displacement`` and the rest -- are parameters its package declares."
@@ -380,8 +314,16 @@ msgid ""
 ":bracket`` describes the solver whole, with the value each parameter ends"
 " up with for the bracket."
 msgstr ""
+"Die eigenen Einstellungen des Solvers -- ``mesh_size``, "
+"``safety_factor``, ``max_displacement`` und die übrigen -- sind "
+"Parameter, die sein Paket deklariert. ``pc cae params fea`` listet sie "
+"auf, mit Typ, Standardwert und Grenzen, erlaubten Werten und "
+"Beschreibung, wo das Paket sie gibt; ``pc info -P "
+"//pub/feature/cae/calculix`` tut das ebenfalls, und ``pc cae info fea "
+":bracket`` beschreibt den Solver als Ganzes, mit dem Wert, den jeder "
+"Parameter für den Winkel am Ende hat."
 
-#: ../../source/digital_thread/lifecycle/analysis_fea.rst:237
+#: ../../source/digital_thread/lifecycle/analysis_fea.rst:160
 msgid ""
 "Each is set in three places, each over the one before: a ``cae: fea:`` "
 "section of the package (for every part of it), a scenario's ``params:`` "
@@ -390,16 +332,23 @@ msgid ""
 "parameters instead. A name the solver does not declare is an error, and a"
 " value is checked against its type and bounds before anything runs::"
 msgstr ""
+"Jeder wird an drei Stellen gesetzt, jede über der vorherigen: in einem "
+"``cae: fea:``-Abschnitt des Pakets (für jedes seiner Teile), in den "
+"``params:`` eines Szenarios (für diese Frage) und mit ``-I``/``--impl-"
+"param <name>=<value>`` bei ``pc cae fea`` oder ``pc qual test`` (für "
+"einen Lauf). ``-p`` setzt stattdessen die Parameter des *Teils*. Ein "
+"Name, den der Solver nicht deklariert, ist ein Fehler, und ein Wert wird "
+"gegen Typ und Grenzen geprüft, bevor etwas läuft::"
 
-#: ../../source/digital_thread/lifecycle/analysis_fea.rst:247
+#: ../../source/digital_thread/lifecycle/analysis_fea.rst:170
 msgid "See :ref:`pc cae <cae-params>` for the details."
-msgstr ""
+msgstr "Die Einzelheiten stehen unter :ref:`pc cae <cae-params>`."
 
-#: ../../source/digital_thread/lifecycle/analysis_fea.rst:250
+#: ../../source/digital_thread/lifecycle/analysis_fea.rst:173
 msgid "Remeshing it first"
-msgstr ""
+msgstr "Vorher neu vernetzen"
 
-#: ../../source/digital_thread/lifecycle/analysis_fea.rst:252
+#: ../../source/digital_thread/lifecycle/analysis_fea.rst:175
 msgid ""
 "A scenario may ask for the part to be remade by a **remesh plugin** "
 "before it is meshed, and analysed as that: a quad remesh whose faces "
@@ -408,15 +357,25 @@ msgid ""
 "full, as ``<package>:<part type>``, with its parameters after it the way "
 "an object's name carries its own:"
 msgstr ""
+"Ein Szenario kann verlangen, dass das Teil vor dem Vernetzen von einem "
+"**Remesh-Plugin** neu erzeugt und so analysiert wird: etwa ein Quad-"
+"Remesh, dessen Flächen den Merkmalslinien des Teils folgen statt den "
+"Flächen, die sein CAD-Kernel erzeugt hat. Ein Remesh-Plugin ist ein "
+"Teiletyp, der eine Datei liest, mit vollem Namen als ``<package>:<part "
+"type>`` benannt, mit seinen Parametern dahinter, so wie der Name eines "
+"Objekts seine eigenen trägt:"
 
-#: ../../source/digital_thread/lifecycle/analysis_fea.rst:267
+#: ../../source/digital_thread/lifecycle/analysis_fea.rst:190
 msgid ""
 "or, the same thing, the plugin under ``plugin:`` and its parameters under"
 " ``with:`` -- a map, or a list of one-entry maps and ``<param>=<value>`` "
 "strings:"
 msgstr ""
+"oder, was dasselbe ist, das Plugin unter ``plugin:`` und seine Parameter "
+"unter ``with:`` -- eine Abbildung oder eine Liste von Abbildungen mit je "
+"einem Eintrag und ``<param>=<value>``-Zeichenfolgen:"
 
-#: ../../source/digital_thread/lifecycle/analysis_fea.rst:279
+#: ../../source/digital_thread/lifecycle/analysis_fea.rst:202
 msgid ""
 "PartCAD writes the part out in the format the part type reads (STEP, for "
 "QuadWild with Bi-MDF), makes a part of the plugin's type of that file, "
@@ -424,18 +383,27 @@ msgid ""
 "ports, in its own frame, and its material is still its own. ``dynamic:``,"
 " ``thermal:`` and ``cfd:`` scenarios take ``remesh:`` too."
 msgstr ""
+"PartCAD schreibt das Teil in dem Format heraus, das der Teiletyp liest "
+"(STEP bei QuadWild mit Bi-MDF), macht aus dieser Datei ein Teil vom Typ "
+"des Plugins und vernetzt das. Die Randbedingungen landen weiterhin an den"
+" eigenen Ports des Teils, in seinem eigenen Koordinatensystem, und sein "
+"Material ist weiterhin sein eigenes. Auch ``dynamic:``-, ``thermal:``- "
+"und ``cfd:``-Szenarien nehmen ``remesh:``."
 
-#: ../../source/digital_thread/lifecycle/analysis_fea.rst:285
+#: ../../source/digital_thread/lifecycle/analysis_fea.rst:208
 msgid ""
 "For one run, ``--remesh`` names another remesh and ``--no-remesh`` meshes"
 " the part as it is, over what the scenario says::"
 msgstr ""
+"Für einen Lauf benennt ``--remesh`` ein anderes Remesh, und ``--no-"
+"remesh`` vernetzt das Teil, wie es ist, über das hinweg, was das Szenario"
+" sagt::"
 
-#: ../../source/digital_thread/lifecycle/analysis_fea.rst:292
+#: ../../source/digital_thread/lifecycle/analysis_fea.rst:215
 msgid "Who runs it"
 msgstr "Wer es ausführt"
 
-#: ../../source/digital_thread/lifecycle/analysis_fea.rst:294
+#: ../../source/digital_thread/lifecycle/analysis_fea.rst:217
 msgid ""
 "The default is `partcad-cae-calculix <https://github.com/partcad/partcad-"
 "cae-calculix>`_, which runs `CalculiX <https://www.calculix.de/>`_; "
@@ -453,11 +421,11 @@ msgstr ""
 " Analyse ebenfalls aus -- siehe die Tabelle in "
 ":doc:`/digital_thread/lifecycle/analysis`."
 
-#: ../../source/digital_thread/lifecycle/analysis_fea.rst:303
+#: ../../source/digital_thread/lifecycle/analysis_fea.rst:226
 msgid "An example"
 msgstr "Ein Beispiel"
 
-#: ../../source/digital_thread/lifecycle/analysis_fea.rst:305
+#: ../../source/digital_thread/lifecycle/analysis_fea.rst:228
 msgid ""
 "`examples/feature_cae "
 "<https://github.com/partcad/partcad/tree/main/examples/feature_cae>`_ "
@@ -478,15 +446,15 @@ msgstr ""
 " Solver gemessen hat -- und so wird eine Implementierung geprüft, statt "
 "ihr geglaubt zu werden."
 
-#: ../../source/digital_thread/lifecycle/analysis_fea.rst:313
+#: ../../source/digital_thread/lifecycle/analysis_fea.rst:236
 msgid "Agent skills"
 msgstr "Agent-Skills"
 
-#: ../../source/digital_thread/lifecycle/analysis_fea.rst:315
+#: ../../source/digital_thread/lifecycle/analysis_fea.rst:238
 msgid "``/pc:cae-fea-from-sim``"
 msgstr "``/pc:cae-fea-from-sim``"
 
-#: ../../source/digital_thread/lifecycle/analysis_fea.rst:316
+#: ../../source/digital_thread/lifecycle/analysis_fea.rst:239
 msgid ""
 "Writes an ``fea:`` scenario from what a simulation of the assembly "
 "measured: it reads the forces and moments acting on the body the part is "
@@ -503,11 +471,11 @@ msgstr ""
 "eine Skill, der einen Lastfall erzeugt, und er erzeugt ihn aus einer "
 "Messung und nicht aus einer Beschreibung."
 
-#: ../../source/digital_thread/lifecycle/analysis_fea.rst:323
+#: ../../source/digital_thread/lifecycle/analysis_fea.rst:246
 msgid "``/pc:qual-test``"
 msgstr "``/pc:qual-test``"
 
-#: ../../source/digital_thread/lifecycle/analysis_fea.rst:324
+#: ../../source/digital_thread/lifecycle/analysis_fea.rst:247
 msgid ""
 "Runs every scenario as part of giving each requirement a verdict, and "
 "reports one that names a ``feature:`` as evidence for that feature."
@@ -516,11 +484,11 @@ msgstr ""
 "berichtet eines, das ein ``feature:`` nennt, als Nachweis für dieses "
 "Feature."
 
-#: ../../source/digital_thread/lifecycle/analysis_fea.rst:327
+#: ../../source/digital_thread/lifecycle/analysis_fea.rst:250
 msgid "``/pc:cae-add``"
 msgstr "``/pc:cae-add``"
 
-#: ../../source/digital_thread/lifecycle/analysis_fea.rst:328
+#: ../../source/digital_thread/lifecycle/analysis_fea.rst:251
 msgid ""
 "Writes an ``fea:`` scenario from the conditions you state, and asks for "
 "each one you do not: how a part is really held and loaded is an "

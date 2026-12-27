@@ -91,7 +91,7 @@ Objects
 - **Display** (inspect) a part, assembly, scene, sketch, or interface in the ``Digital Thread``; parts can
   also be opened for display and editing together, or their source edited directly.
 - **Test** a part, assembly, or scene.
-- **Open in >** — Open the object's own source file in the application that made it: **FreeCAD** or
+- **Edit in...** — Edit the object's own source file in the application that made it: **FreeCAD** or
   **Blender** for a part or an assembly, **KiCad** for a part of type ``kicad``, and **Gazebo** or
   **MuJoCo** for a scene held in that engine's own format (``sim-gazebo:world``, ``sim-mujoco:mjcf``) when
   the workspace imports the package that declares the engine. This runs
@@ -101,6 +101,8 @@ Objects
   way -- a script to STEP for FreeCAD, a solid to STL for Blender. The editor then waits, behind a banner
   saying so and with every PartCAD command paused, until the application is closed; what was saved in it is
   brought back into the object's own file, converted back when it had been converted.
+- **Find in...** — On a part or an assembly that declares both a ``vendor`` and an ``sku``: list the suppliers it
+  can be looked for at, and look for it at the one you pick (see :ref:`vscode-find`).
 
 A part's, a sketch's or an assembly's **Type** in the Inspector is a list of the types it can be converted into,
 besides its own: STEP, BREP, IGES, STL, 3MF, OBJ, glTF and three.js JSON for a part, SVG and DXF for a sketch,
@@ -577,19 +579,20 @@ the way out of the editor and back.
 
 .. _vscode-open:
 
-Open
-====
+Edit in another application
+===========================
 
-**Open in >**, on an object in the Explorer, opens the object's own source file
-in the application that made it -- a design application that draws, next to an
-editor that does not. It is one command, ``pc adhoc ide open``, run **on your
-machine**: the window does not go near the PartCAD daemon, which may be
-somewhere else entirely, and there is no RPC method for opening a window. (A
-PartCAD from before that command is asked with ``pc ide open``, as it was then.)
-``pc ide open <object>`` is the same from a terminal, by the object's name --
-except that an object with no file of its own the application can open, or none
-this machine has, is opened as a copy its package writes, and an edit to the copy
-does not change the object.
+**Edit in...**, on an object in the Explorer, opens the object's own source file
+in the application that made it, to be changed there -- a design application
+that draws, next to an editor that does not. To look at an object, show it in
+the Digital Thread instead: PartCAD is what views it. It is one command,
+``pc adhoc ide open``, run **on your machine**: the window does not go near the
+PartCAD daemon, which may be somewhere else entirely, and there is no RPC method
+for opening a window. (A PartCAD from before that command is asked with
+``pc ide open``, as it was then.) ``pc ide open <object>`` is the same from a
+terminal, by the object's name -- except that an object with no file of its own
+the application can open, or none this machine has, is opened as a copy its
+package writes, and an edit to the copy does not change the object.
 
 Seven applications, each offered for the objects it can actually open:
 
@@ -679,6 +682,29 @@ close the application: what you saved is brought back into the object's own file
 and kept beside the file where it cannot be (a drawing made from a script). What
 PartCAD then has is a changed file, which is the same thing as a change typed in
 the editor.
+
+.. _vscode-find:
+
+Find at a supplier
+==================
+
+**Find in...** is on the parts and the assemblies whose declaration says what to
+order them by: a ``vendor`` and an ``sku``, both of them. It lists the suppliers
+the object can be looked for at, each beside the package it comes from: the ones
+the object's package names under ``suppliers:``, and those of a package that
+sells it under an alias. The list is worked out when you ask for it, for that one
+object, and no supplier is asked anything for it: it is ``pc supply find --list``
+(see :doc:`/cli`). It can take a moment the first time, while the packages those
+suppliers are in are fetched; closing the list stops that.
+
+Pick one, and PartCAD asks that supplier alone, as ``pc supply find --provider``
+does, and says whether it has the object. For what it costs, see the
+:doc:`Buy tab </digital_thread/lifecycle/manufacturing_buy>`.
+
+An object that is sold under another name only -- it declares no ``sku`` of its
+own, and an alias of it does (see :ref:`bought-through-alias`) -- has the entry on
+the alias. What you chose in **Build vs Buy** changes nothing here: an object you
+build is still looked for as it is sold.
 
 .. _partcad-save-to:
 

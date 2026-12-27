@@ -31,6 +31,7 @@ On the command line
 .. code-block:: shell
 
   pc ide view --manufacturing-buy :robot    # the tab itself
+  pc supply find --list :bolt               # who there is to ask, without asking
   pc supply find :bolt                      # who carries it
   pc supply quote :bolt                     # what they want for it
   pc supply order :bolt                     # order it
@@ -54,6 +55,10 @@ parts and assemblies -- ``store`` and ``manufacturer``. ``store`` quotes and
 orders parts from existing lists, by ``vendor`` and ``SKU``. ``manufacturer``
 quotes and orders parts from their 3D model, by making them -- 3D printing
 them, for instance.
+
+What you have in stock already, and the vendors you buy from, can be suppliers
+too, when an inventory system such as InvenTree, ERPNext, Odoo or Zoho Inventory
+keeps them: see :doc:`/plugins/inventory`.
 
 .. code-block:: yaml
 

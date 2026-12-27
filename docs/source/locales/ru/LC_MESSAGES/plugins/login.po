@@ -70,12 +70,19 @@ msgid ""
 "(``partcad_utils.config_report.is_credential_parameter``) and handles "
 "such a parameter in two ways:"
 msgstr ""
+"Называйте параметр, содержащий секрет, тем, что он есть, -- ``token``, "
+"``api_key``, ``oauth_token``, ``session``, ``password``, "
+"``client_secret``, -- потому что PartCAD читает это последнее слово имени"
+" (``partcad_utils.config_report.is_credential_parameter``) и обращается с"
+" таким параметром двумя способами:"
 
 #: ../../source/plugins/login.rst:26
 msgid ""
 "``pc config`` and ``pc system status config`` print its value as "
 "``<scrubbed>``, and so does the daemon's ``pc daemon status config``."
 msgstr ""
+"``pc config`` и ``pc system status config`` выводят его значение как "
+"``<scrubbed>``, как и ``pc daemon status config`` у демона."
 
 #: ../../source/plugins/login.rst:28
 msgid ""
@@ -87,6 +94,13 @@ msgid ""
 "nothing is never kept, so a refusal under an expired token is not served "
 "under the next one."
 msgstr ""
+"То, что PartCAD хранит из пакета, обслуживаемого плагином, ключуется по "
+"переопределениям параметров плагина пользователем, но секрет учитывается "
+"там только тем, задан ли он, а не своим значением. Вход и выход из "
+"системы заставляют PartCAD спросить плагин заново. Обновлённый токен -- "
+"нет: сайт отдаёт тот же файл, какой бы токен его ни запросил. Пустой "
+"ответ плагина никогда не сохраняется, так что отказ при истёкшем токене "
+"не отдаётся при следующем."
 
 #: ../../source/plugins/login.rst:35
 msgid "The script"

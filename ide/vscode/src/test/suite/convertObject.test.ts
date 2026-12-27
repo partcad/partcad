@@ -233,14 +233,14 @@ suite('Changing a type: converting', () => {
         assert.deepStrictEqual(recorded.warned, ["'cube' is not converted: // no longer declares it."]);
     });
 
-    test('while something is open in another application, it is refused before anything is asked', async () => {
+    test('while something is edited in another application, it is refused before anything is asked', async () => {
         const { recorded, context } = harness({ editing: 'cube' });
 
         assert.strictEqual(await convertObject(CUBE, 'step', context), undefined);
         assert.strictEqual(recorded.asked.length, 0);
         assert.deepStrictEqual(recorded.ran, []);
         assert.strictEqual(recorded.warned.length, 1);
-        assert.ok(recorded.warned[0].startsWith("'cube' is still open in another application."));
+        assert.ok(recorded.warned[0].startsWith("'cube' is still being edited in another application."));
     });
 
     test('its own type, or none, is not a conversion', async () => {

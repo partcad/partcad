@@ -141,7 +141,6 @@ msgid "``pc init`` also:"
 msgstr "``pc init`` 还会："
 
 #: ../../source/howto/setup.rst:64
-#, fuzzy
 msgid ""
 "adds a **Render** command to ``.vscode/launch.json`` at the root of the "
 "git repository, which renders the package from the editor's \"Run and "
@@ -149,7 +148,7 @@ msgid ""
 "existing ``launch.json`` rather than replacing it;"
 msgstr ""
 "在 git 仓库根目录的 ``.vscode/launch.json`` 中添加一个 **Render** "
-"命令，它在编辑器的“运行和调试”视图中渲染该包，效果与在终端中运行 ``pc render`` 相同——会添加到已有的 "
+"命令，它在编辑器的“运行和调试”视图中渲染该包，效果与在终端中运行 ``pc design render`` 相同——会添加到已有的 "
 "``launch.json`` 中，而不是替换它；"
 
 #: ../../source/howto/setup.rst:67

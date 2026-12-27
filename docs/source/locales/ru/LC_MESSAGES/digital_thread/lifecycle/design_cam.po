@@ -104,12 +104,11 @@ msgstr ""
 "отливается в форме из своей полости;"
 
 #: ../../source/digital_thread/lifecycle/design_cam.rst:39
-#, fuzzy
 msgid ""
 "where its geometry is kept: in the file ``pc design cam --materialize`` "
 "wrote, or made on demand;"
 msgstr ""
-"где хранится её геометрия: в файле, который записал ``pc cam "
+"где хранится её геометрия: в файле, который записал ``pc design cam "
 "--materialize``, или делается по требованию;"
 
 #: ../../source/digital_thread/lifecycle/design_cam.rst:41
@@ -195,11 +194,10 @@ msgid "On the command line"
 msgstr "В командной строке"
 
 #: ../../source/digital_thread/lifecycle/design_cam.rst:83
-#, fuzzy
 msgid ""
 "Save is what editing the ``manufacturing:`` section by hand does, "
 "followed by ``pc design cam --materialize`` where the part was "
 "materialized."
 msgstr ""
 "Save -- это то, что делает ручная правка раздела ``manufacturing:``, а "
-"затем ``pc cam --materialize``, где деталь была материализована."
+"затем ``pc design cam --materialize``, где деталь была материализована."

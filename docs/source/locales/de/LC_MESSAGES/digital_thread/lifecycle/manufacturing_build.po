@@ -89,12 +89,10 @@ msgid "On the command line"
 msgstr "Auf der Befehlszeile"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_build.rst:46
-#, fuzzy
 msgid "Machine routes: ``pc design cam``"
-msgstr "Maschinenbahnen: ``pc cam``"
+msgstr "Maschinenbahnen: ``pc design cam``"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_build.rst:48
-#, fuzzy
 msgid ""
 "An object can say what is cut out of it and how, and ``pc design cam`` "
 "writes the program a machine does it with. The job lives on the object, "
@@ -103,14 +101,13 @@ msgid ""
 "cut through whichever router is asked:"
 msgstr ""
 "Ein Objekt kann sagen, was aus ihm herausgeschnitten wird und wie, und "
-"``pc cam`` schreibt das Programm, mit dem eine Maschine das tut. Der "
-"Arbeitsgang steht am Objekt, in seinem Abschnitt ``manufacturing:``, denn"
-" er ist eine Eigenschaft des Objekts und nicht desjenigen, der es "
+"``pc design cam`` schreibt das Programm, mit dem eine Maschine das tut. "
+"Der Arbeitsgang steht am Objekt, in seinem Abschnitt ``manufacturing:``, "
+"denn er ist eine Eigenschaft des Objekts und nicht desjenigen, der es "
 "schneidet -- eine Platte ist 18 mm dick und muss durchgeschnitten werden,"
 " welche Fräse auch gefragt wird:"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_build.rst:72
-#, fuzzy
 msgid ""
 "Saying something about being cut is the object's **opt-in**, and the "
 "whole of it. ``pc design cam`` with nothing named produces a route for "
@@ -121,11 +118,11 @@ msgid ""
 "error, because naming one is asking about it."
 msgstr ""
 "Etwas darüber zu sagen, geschnitten zu werden, ist die **ausdrückliche "
-"Anmeldung** des Objekts, und das ist alles. ``pc cam`` ohne Benennung "
-"erzeugt eine Bahn für jede Skizze und jedes Teil des Pakets, das eine "
-"deklariert, und übergeht stillschweigend jedes Objekt, das das nicht tut "
-"-- die meisten Objekte werden nie geschnitten, und ein Paket, in dem drei"
-" von vierzig Teilen es werden, ist der Normalfall und nicht "
+"Anmeldung** des Objekts, und das ist alles. ``pc design cam`` ohne "
+"Benennung erzeugt eine Bahn für jede Skizze und jedes Teil des Pakets, "
+"das eine deklariert, und übergeht stillschweigend jedes Objekt, das das "
+"nicht tut -- die meisten Objekte werden nie geschnitten, und ein Paket, "
+"in dem drei von vierzig Teilen es werden, ist der Normalfall und nicht "
 "siebenunddreißig Warnungen. Ein Objekt zu benennen, das nichts "
 "deklariert, ist ein Fehler, denn eines zu benennen heißt, nach ihm zu "
 "fragen."
@@ -201,7 +198,6 @@ msgstr ""
 "Fehlschlag, der bis hin zur Maschine wie ein Erfolg aussieht."
 
 #: ../../source/digital_thread/lifecycle/manufacturing_build.rst:107
-#, fuzzy
 msgid ""
 "``pc qual test`` runs the same thing as its ``cam`` check -- it produces "
 "the route and passes the object only if one came back -- and applies it "
@@ -216,12 +212,11 @@ msgstr ""
 "-- und wendet sie auf ein Objekt an, das den Abschnitt deklariert, und "
 "auf nichts sonst, sodass ein Paket aus Schrauben nichts dafür zahlt. "
 "Anders als die Analysen behält sie nicht, was sie erzeugt hat: Eine "
-"Route, die eine Prüfung geschrieben hat, wäre von der, die ``pc cam`` "
-"schreibt, nicht zu unterscheiden, daher routet sie in ein temporäres "
-"Verzeichnis und löscht es."
+"Route, die eine Prüfung geschrieben hat, wäre von der, die ``pc design "
+"cam`` schreibt, nicht zu unterscheiden, daher routet sie in ein "
+"temporäres Verzeichnis und löscht es."
 
 #: ../../source/digital_thread/lifecycle/manufacturing_build.rst:114
-#, fuzzy
 msgid ""
 "The check that used to be called ``cam`` is ``manufacturability``. It "
 "asks whether an object can be made or bought *at all* -- whether its "
@@ -238,13 +233,12 @@ msgstr ""
 "woraus es besteht, reproduzierbar ist, ob ein Lieferant gefunden werden "
 "konnte --, und das ist eine andere Frage als die, ob ein Postprozessor "
 "ein Programm dafür erzeugen kann. Ein Wort beantwortete beide, bis ``pc "
-"cam`` existierte. ``-f`` filtert nach Namenspräfix, ``-f "
+"design cam`` existierte. ``-f`` filtert nach Namenspräfix, ``-f "
 "manufacturability`` wählt also diese Prüfung und ihre sieben "
 "verfahrensspezifischen Geschwister, und ``-f cam`` wählt allein die "
 "Bahnprüfung."
 
 #: ../../source/digital_thread/lifecycle/manufacturing_build.rst:123
-#, fuzzy
 msgid ""
 "`examples/feature_cam "
 "<https://github.com/partcad/partcad/tree/main/examples/feature_cam>`_ is "
@@ -255,8 +249,8 @@ msgstr ""
 "`examples/feature_cam "
 "<https://github.com/partcad/partcad/tree/main/examples/feature_cam>`_ "
 "sind die drei Operationen an drei Objekten und ein viertes, das keinen "
-"Abschnitt deklariert und übergangen wird. Siehe :ref:`pc cam <cam>` für "
-"den Befehl und die Einheiten, die er annimmt."
+"Abschnitt deklariert und übergangen wird. Siehe :ref:`pc design cam "
+"<cam>` für den Befehl und die Einheiten, die er annimmt."
 
 #: ../../source/digital_thread/lifecycle/manufacturing_build.rst:129
 msgid "Agent skills"

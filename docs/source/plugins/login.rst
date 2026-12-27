@@ -39,6 +39,7 @@ PartCAD runs the script with ``__name__ == "login"``, as it runs ``get`` or ``qu
 ``request``
   As for any api. ``request["parameters"]`` holds the plugin's parameters with the user's overrides applied --
   so the credentials an earlier ``pc login`` saved, or the user set by hand or with ``--extra-param``.
+  ``request["plugin"]`` is the plugin's full name, which is what ``pc login`` was given.
 
 ``partcad_login``
   PartCAD's callback. ``partcad_login.open_browser(...)`` opens the user's browser and returns what it

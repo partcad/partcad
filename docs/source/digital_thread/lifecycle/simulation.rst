@@ -2144,7 +2144,7 @@ Each opens a window on the machine the command was run on -- from an
 installation there, or with ``--use-docker`` from a container when there is
 none -- and never on the daemon's machine, which can be somebody else's. The ``gazebo`` and ``mujoco``
 applications are declared by the engine plugins, so they are offered in a
-workspace that imports one. The editor extension's **Open in** menu runs
+workspace that imports one. The editor extension's **Edit in...** menu runs
 ``pc adhoc ide open`` on the scene's file, and offers each engine for scenes in
 its own format only.
 

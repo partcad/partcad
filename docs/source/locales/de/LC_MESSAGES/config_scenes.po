@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-25 16:45+0000\n"
+"POT-Creation-Date: 2026-12-19 06:19+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: de\n"
@@ -17,7 +17,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.18.0\n"
+"Generated-By: Babel 2.19.0\n"
 
 #: ../../source/config_scenes.rst:3
 msgid "Scenes"
@@ -67,7 +67,6 @@ msgstr ""
 "Stückliste, ``pc ide view`` zeigt sie."
 
 #: ../../source/config_scenes.rst:27
-#, fuzzy
 msgid ""
 "What separates the two is intent, and one rule follows from it. An "
 "assembly is a *product*: it says what it is made of and, through the "
@@ -80,16 +79,16 @@ msgstr ""
 "Was die zwei trennt, ist die Absicht, und eine Regel folgt daraus. Eine "
 "Baugruppe ist ein *Produkt*: sie sagt, woraus sie besteht, und, über den "
 "``how:``-Abschnitt jedes ``connect:``, wie sie zusammengesetzt wird, und "
-"daraus wird das Montageanleitungsbuch (``pc render -t pdf``) erzeugt. "
-"Eine Szene gibt nur einen Endzustand an. Nichts in ihr wurde montiert, es"
-" gibt also nichts über das Montieren zu sagen, und ``how:`` wird "
-"zurückgewiesen statt ignoriert (siehe :doc:`/assy`)."
+"daraus wird das Montageanleitungsbuch (``pc design render -t pdf``) "
+"erzeugt. Eine Szene gibt nur einen Endzustand an. Nichts in ihr wurde "
+"montiert, es gibt also nichts über das Montieren zu sagen, und ``how:`` "
+"wird zurückgewiesen statt ignoriert (siehe :doc:`/assy`)."
 
 #: ../../source/config_scenes.rst:36
 msgid "Declare scenes"
 msgstr "Szenen deklarieren"
 
-#: ../../source/config_scenes.rst:93
+#: ../../source/config_scenes.rst:83
 msgid ""
 "The declaration points at the file that holds the scene and nothing else:"
 " there is no assembly object in between. An ``.assy`` file in an "
@@ -101,11 +100,11 @@ msgstr ""
 "einem Abschnitt ``assemblies:`` ist eine Baugruppe, und genau dieselbe "
 "Datei in einem Abschnitt ``scenes:`` ist eine Szene."
 
-#: ../../source/config_scenes.rst:109
+#: ../../source/config_scenes.rst:99
 msgid "Scenes take parameters, aliases and enriches exactly as assemblies do:"
 msgstr "Szenen nehmen Parameter, Aliasse und Enriches genau so wie Baugruppen:"
 
-#: ../../source/config_scenes.rst:120
+#: ../../source/config_scenes.rst:110
 msgid ""
 "A scene's ASSY file may place another scene (``scene:``) and weld what a "
 "link places to the world (``fixed: true``), and neither is allowed in an "
@@ -120,22 +119,21 @@ msgstr ""
 "Baugruppe ist alles daran befestigt. Siehe :ref:`assy-scenes` für die "
 "Schlüssel und :ref:`sim-bodies` für die Regel."
 
-#: ../../source/config_scenes.rst:127
+#: ../../source/config_scenes.rst:117
 msgid "Gravity, and the fluid a scene is filled with"
 msgstr "Gravitation und das Fluid, mit dem eine Szene gefüllt ist"
 
-#: ../../source/config_scenes.rst:128
-#, fuzzy
+#: ../../source/config_scenes.rst:118
 msgid ""
-"A scene is a world as well as an arrangement, and may say things about "
-"that world which an assembly cannot: the gravity in it, the fluid it is "
-"filled with, and where that fluid ends and the floor is."
+"A scene is a world as well as an arrangement, and may say two things "
+"about that world which an assembly cannot: the gravity in it, and the "
+"fluid it is filled with."
 msgstr ""
 "Eine Szene ist eine Welt und nicht nur eine Anordnung und darf zwei Dinge"
 " über diese Welt sagen, die eine Baugruppe nicht kann: die Gravitation "
 "darin und das Fluid, mit dem sie gefüllt ist."
 
-#: ../../source/config_scenes.rst:140
+#: ../../source/config_scenes.rst:130
 msgid ""
 "``gravity:`` is a vector in **m/s^2**, in the scene's own frame: ``[0, 0,"
 " -9.81]`` is Earth with Z up, ``[0, 0, -1.62]`` the Moon, ``[0, 0, 0]`` "
@@ -158,7 +156,7 @@ msgstr ""
 "Vektor ist tausend g -- wird als eine berichtet, die wahrscheinlich in "
 "der falschen Einheit ist."
 
-#: ../../source/config_scenes.rst:149
+#: ../../source/config_scenes.rst:139
 msgid ""
 "``medium:`` names a :ref:`material <materials>`, resolved the way a "
 "part's material is (``:brine`` is the ``brine`` this package catalogues),"
@@ -182,106 +180,7 @@ msgstr ""
 "eines, dessen Material weder eine Dichte noch eine Viskosität angibt, "
 "wird berichtet."
 
-#: ../../source/config_scenes.rst:159
-msgid ""
-"A medium that moves -- a wind, a current -- is a mapping, of the "
-"``material`` and its ``velocity``, a vector in **m/s** in the scene's own"
-" frame. A scene may also say where the medium ends and where the floor "
-"is:"
-msgstr ""
-
-#: ../../source/config_scenes.rst:179
-msgid ""
-"``surface:`` is a free surface: the medium is below its ``height``, and "
-"what is ``above`` it is another fluid, or a vacuum where it says nothing."
-" ``ground:`` is a floor, level and without an end, at a ``height`` and of"
-" a ``material``. Both heights are in millimetres along the world's "
-"**up**, which is the opposite of its gravity: Z where the scene states "
-"none, and in most that do."
-msgstr ""
-
-#: ../../source/config_scenes.rst:187
-msgid ""
-"A wind is slower near the ground, which matters to whatever is not as "
-"tall as the place its speed was measured at. ``profile:`` says by how "
-"much:"
-msgstr ""
-
-#: ../../source/config_scenes.rst:204
-msgid ""
-"``height:`` is how far over the ground it goes at the speed that is "
-"stated, and beside it is one of two:"
-msgstr ""
-
-#: ../../source/config_scenes.rst:207
-msgid ""
-"``roughness:``, the roughness length of the ground, for the logarithmic "
-"law ``V(z) = V ln((z + z0) / z0) / ln((height + z0) / z0)`` [#richards]_."
-" The lengths of EN 1991-1-4:2005, table 4.1, are 3 mm for the sea, 10 for"
-" flat ground with nothing on it, 50 for grass and scattered obstacles, "
-"300 for a village or a forest and 1000 for a town."
-msgstr ""
-
-#: ../../source/config_scenes.rst:211
-msgid ""
-"``exponent:``, for the power law ``V(z) = V (z / height)^exponent``: "
-"0.154 (1/6.5) over open ground and 0.25 over a built-up one, for an "
-"hour's mean wind [#asce]_."
-msgstr ""
-
-#: ../../source/config_scenes.rst:214
-msgid ""
-"Under a ``minimum:`` height, in mm, the wind is no slower than it is "
-"there. Near the ground the mean wind is little and its gusts are not, so "
-"a code holds whatever is low to the wind at that height. With a "
-"``roughness:`` it is what EN 1991-1-4's table 4.1 has for that ground "
-"unless you say otherwise: 1 m up to 10 mm, 2 m up to 50, 5 m up to 300, "
-"and 10 m over rougher ground. With an ``exponent:``, which names no "
-"ground, it has to be stated: ASCE 7 has 4572 mm (15 ft). ``minimum: 0`` "
-"is either law all the way down, and too little wind for a chair."
-msgstr ""
-
-#: ../../source/config_scenes.rst:221
-msgid ""
-"The code's own logarithm is ``ln(z / z0)``, with nothing under its "
-"minimum height; ``ln((z + z0) / z0)`` goes on down to the ground. Over "
-"``roughness: 50`` the two are both 1 at 10 m, and at 1 m, which is held "
-"to 2 m, 0.700 here and 0.696 there."
-msgstr ""
-
-#: ../../source/config_scenes.rst:225
-msgid ""
-"It needs a ``ground:`` to be over. It is the wind of a level country: "
-"what a house or a hedge upwind does to it is not in it, and stands in the"
-" scene if it matters. Which wind and which ground a design is held to is "
-"a code's to say, or its author's."
-msgstr ""
-
-#: ../../source/config_scenes.rst:229
-msgid ""
-"Not every engine and not every solver reads all of that. One says what it"
-" does under ``reads:`` in its package -- ``wind``, ``profile``, "
-"``surface``, ``ground`` -- and a run is **refused** by one that does not "
-"list what the scene states, before anything is started: it would answer "
-"as if the wind had dropped, or the sea were everywhere, and nothing in "
-"the answer would say so. A scene that states none of it is run as it "
-"always was. A scene exported to a file, by contrast, says in the file "
-"what the format can hold."
-msgstr ""
-
-#: ../../source/config_scenes.rst:237
-msgid ""
-"Plain worlds to put anything in come with PartCAD, in "
-"``//builtin/scene``, each filled with a fluid at 15 °C and with whatever "
-"is asked about standing in it: ``air``, ``ground-air`` (air over a level "
-"floor at ``z = 0``), ``road`` (the same, for what is driven along it), "
-"``water`` (deep and fresh) and ``sea`` (seawater up to ``z = 0``). A flow"
-" names one as its ``scene:``, and so may a simulation. None of their "
-"floors says what it is made of, so whether something slides is asked in a"
-" scene of your own, whose ``ground:`` names a ``material:``."
-msgstr ""
-
-#: ../../source/config_scenes.rst:244
+#: ../../source/config_scenes.rst:149
 msgid ""
 "``pc info`` reports the world a scene resolved to. What each engine makes"
 " of either key, and what it does not model, is in :ref:`sim-scenes` and "
@@ -291,19 +190,24 @@ msgstr ""
 "Was jede Engine aus einem der beiden Schlüssel macht und was sie nicht "
 "modelliert, steht in :ref:`sim-scenes` und :ref:`sim-engines`."
 
-#: ../../source/config_scenes.rst:251
+#: ../../source/config_scenes.rst:156
 msgid "Background and lighting"
-msgstr ""
+msgstr "Hintergrund und Beleuchtung"
 
-#: ../../source/config_scenes.rst:252
+#: ../../source/config_scenes.rst:157
 msgid ""
 "A scene is also seen: a workcell against the wall of the factory it "
 "stands in, lit by the lamps over its bench. It may say both, the way "
 "SDFormat's ``<scene>`` and ``<light>`` and MuJoCo's ``<light>`` and "
 "headlight do, under the names those formats use:"
 msgstr ""
+"Eine Szene wird auch gesehen: eine Werkzelle an der Wand der Fabrik, in "
+"der sie steht, beleuchtet von den Lampen über ihrer Werkbank. Sie darf "
+"beides sagen, so wie es ``<scene>`` und ``<light>`` von SDFormat und "
+"``<light>`` und Headlight von MuJoCo tun, unter den Namen, die diese "
+"Formate verwenden:"
 
-#: ../../source/config_scenes.rst:278
+#: ../../source/config_scenes.rst:183
 msgid ""
 "``background:`` is a colour: any CSS colour (``\"#20232A\"``, "
 "``slategray``, ``\"rgb(32 35 42)\"``), a colour a package catalogues "
@@ -311,8 +215,14 @@ msgid ""
 "0 to 1, as SDFormat and MuJoCo write one. It is opaque: what would show "
 "through it is not the scene's to say."
 msgstr ""
+"``background:`` ist eine Farbe: jede CSS-Farbe (``\"#20232A\"``, "
+"``slategray``, ``\"rgb(32 35 42)\"``), eine von einem Paket "
+"katalogisierte Farbe (``:wall``, siehe :ref:`cmf-declarations`) oder "
+"``[red, green, blue]`` von 0 bis 1, wie SDFormat und MuJoCo eine "
+"schreiben. Sie ist deckend: Was durch sie hindurchschiene, hat nicht die "
+"Szene zu sagen."
 
-#: ../../source/config_scenes.rst:283
+#: ../../source/config_scenes.rst:188
 msgid ""
 "``lighting:`` says what lights it. ``studio`` is how strongly PartCAD's "
 "own lights light it -- the rig the 3D view has always been lit with, "
@@ -331,8 +241,27 @@ msgid ""
 "distance would light a 10 mm part and a 10 m hall alike in no way anybody"
 " declares."
 msgstr ""
+"``lighting:`` sagt, was sie beleuchtet. ``studio`` ist, wie stark "
+"PartCADs eigene Lichter sie beleuchten -- die Anordnung, mit der die 3D-"
+"Ansicht immer beleuchtet war, nach der Größe dessen platziert, was sie "
+"zeigt, was für ein MuJoCo-Modell das Headlight von MuJoCo ist: 1 wie "
+"immer, 0 oder ``false`` aus, jeder andere Wert skaliert alles davon. "
+"``ambient`` ist Licht, das aus jeder Richtung gleichermaßen auf jede "
+"Fläche fällt, als Farbe (``<ambient>`` in SDFormat). ``lights`` sind die "
+"eigenen der Szene, jedes ein ``directional``-Licht, das entlang seiner "
+"``direction`` aus unendlicher Ferne scheint, ein ``point``-Licht, das von"
+" seiner ``position`` in alle Richtungen scheint, oder ein ``spot``, das "
+"von seiner ``position`` entlang seiner ``direction`` in einem Kegel "
+"scheint. Positionen sind Millimeter im Koordinatensystem der Szene, wie "
+"jede Platzierung darin, und Winkel Grad. Eine ``intensity`` eines Lichts "
+"von 1 zeichnet eine ihm direkt zugewandte Fläche in der eigenen Farbe "
+"dieser Fläche, und es wird innerhalb seiner ``range`` nicht mit der "
+"Entfernung schwächer: Eine Szene wird in jedem Maßstab gezeichnet, und "
+"ein mit dem Quadrat der Entfernung verblassendes Licht würde ein 10-mm-"
+"Teil und eine 10-m-Halle auf keine Weise gleich beleuchten, die jemand "
+"deklariert."
 
-#: ../../source/config_scenes.rst:298
+#: ../../source/config_scenes.rst:203
 msgid ""
 "What a scene leaves unsaid is **PartCAD's defaults**, which are also how "
 "anything that is not a scene is seen: the editor's own background in the "
@@ -343,8 +272,16 @@ msgid ""
 " lights -- a light stands somewhere in a scene, and the configuration is "
 "about everything:"
 msgstr ""
+"Was eine Szene ungesagt lässt, sind **PartCADs Standardwerte**, mit denen"
+" auch alles gesehen wird, was keine Szene ist: der eigene Hintergrund des"
+" Editors in der PartCAD IDE, ``#1F1F1F``, allein vom Studio beleuchtet, "
+"ohne Umgebungslicht und ohne eigene Lichter. Ein Benutzer darf für alles "
+"auf einmal etwas anderes sagen, im Abschnitt ``look:`` der PartCAD-"
+"Konfiguration (``~/.partcad/config.yaml``), geschrieben wie das Aussehen "
+"einer Szene, aber ohne Lichter zu platzieren -- ein Licht steht irgendwo "
+"in einer Szene, und die Konfiguration betrifft alles:"
 
-#: ../../source/config_scenes.rst:315
+#: ../../source/config_scenes.rst:220
 msgid ""
 "It is what the Digital Thread's 3D view and a shaded picture or a video "
 "``pc design render`` draws are both seen as, so that the two draw one "
@@ -357,8 +294,20 @@ msgid ""
 "configuration or a setting says. A field of the configuration that cannot"
 " be made sense of is said once and left to PartCAD."
 msgstr ""
+"Als das werden sowohl die 3D-Ansicht des Digital Thread als auch ein "
+"schattiertes Bild oder ein Video, das ``pc design render`` zeichnet, "
+"gesehen, sodass beide ein Objekt auf eine Weise zeichnen. Nähere Angaben "
+"stehen darüber: in der 3D-Ansicht die Einstellungen der VS-Code-"
+"Erweiterung (``partcad.viewer.background``, ``.studioLighting`` und "
+"``.ambientLight``, siehe :doc:`/tools_vscode`); in einem Rendering "
+"``background`` und ``lighting`` des Dateityps selbst (siehe :ref:`shaded-"
+"pictures`); und in beiden eine Szene, die eines angibt. Jedes Feld wird "
+"für sich nachgeschlagen -- eine Szene, die nur ``studio`` angibt, behält "
+"das ``ambient``, das die Konfiguration oder eine Einstellung sagt. Ein "
+"Feld der Konfiguration, das nicht sinnvoll gelesen werden kann, wird "
+"einmal genannt und PartCAD überlassen."
 
-#: ../../source/config_scenes.rst:325
+#: ../../source/config_scenes.rst:230
 msgid ""
 "A scene that is an ``alias`` or an ``enrich`` of another is seen as that "
 "one is, under whichever of the two keys it states itself -- a "
@@ -367,8 +316,14 @@ msgid ""
 "the scene being referred to is that package's ``wall``, whichever package"
 " refers to it."
 msgstr ""
+"Eine Szene, die ein ``alias`` oder ein ``enrich`` einer anderen ist, wird"
+" so gesehen wie jene, unter welchem der beiden Schlüssel sie selbst einen"
+" angibt -- ein eigenes ``lighting:`` ersetzt das der anderen als Ganzes. "
+"Eine Farbe, die eine der beiden per Referenz benennt, ist die, die ihr "
+"eigenes Paket katalogisiert: ``:wall`` in der referenzierten Szene ist "
+"``wall`` jenes Pakets, welches Paket auch darauf verweist."
 
-#: ../../source/config_scenes.rst:331
+#: ../../source/config_scenes.rst:236
 msgid ""
 "The Digital Thread's 3D view draws all of it, on every graphics backend, "
 "and so does ``pc design render``: a shaded PNG or JPEG of the scene and "
@@ -383,12 +338,26 @@ msgid ""
 "than drawn on a colour nobody asked for, and the 3D view says so and "
 "shows the scene as it would any other."
 msgstr ""
+"Die 3D-Ansicht des Digital Thread zeichnet all dies, in jedem Grafik-"
+"Backend, ebenso ``pc design render``: Ein schattiertes PNG oder JPEG der "
+"Szene und ihre Videos werden auf ihrem Hintergrund gezeichnet und von "
+"ihrer Beleuchtung beleuchtet -- das Studio skaliert, die Umgebungsfarbe, "
+"ihre eigenen Lichter in ihren Farben --, wie die 3D-Ansicht sie "
+"beleuchtet, sofern nicht ``background`` oder ``lighting`` des Dateityps "
+"-- das des Pakets, der Form oder ``--background`` -- etwas anderes sagt. "
+"Eine Liniendarstellung behält ihr weißes Papier und wird von nichts "
+"beleuchtet. Keiner der beiden Schlüssel ist Geometrie, sodass eine "
+"Änderung nichts neu baut, und ``pc info`` berichtet beide. Ein "
+"``background`` oder ein Licht, das nicht sinnvoll gelesen werden kann, "
+"ist ein Fehler, der die Szene nennt: Ein Bild wird abgelehnt, statt auf "
+"einer Farbe gezeichnet zu werden, um die niemand gebeten hat, und die 3D-"
+"Ansicht sagt das und zeigt die Szene wie jede andere."
 
-#: ../../source/config_scenes.rst:346
+#: ../../source/config_scenes.rst:251
 msgid "Rooms: the walls standing on a plan"
 msgstr "Räume: die Wände, die auf einem Plan stehen "
 
-#: ../../source/config_scenes.rst:347
+#: ../../source/config_scenes.rst:252
 msgid ""
 "For laying out a space rather than making anything -- a floor plan, an "
 "apartment for sale, the room a machine is going to stand in -- a scene "
@@ -398,7 +367,7 @@ msgstr ""
 "Wohnung zum Verkauf, der Raum, in dem eine Maschine stehen wird --, kann "
 "eine Szene die Wände sein, die auf einer Skizze ihres Plans stehen: "
 
-#: ../../source/config_scenes.rst:366
+#: ../../source/config_scenes.rst:271
 msgid ""
 "The plan is made of **straight lines and arcs of circles**, on the XY "
 "plane, and draws three kinds of thing, told apart by their geometry "
@@ -408,7 +377,7 @@ msgstr ""
 "und zeichnet drei Arten von Dingen, die allein an ihrer Geometrie "
 "unterschieden werden: "
 
-#: ../../source/config_scenes.rst:369
+#: ../../source/config_scenes.rst:274
 msgid ""
 "An **outline** -- a face, or a closed wire inside no other -- is a "
 "**room**: its walls look into it, and are named ``wall-1``, ``wall-2``, "
@@ -421,7 +390,7 @@ msgstr ""
 "ihn auf sie trifft, von einem Raum zum nächsten weiternummeriert, ab "
 "eins. "
 
-#: ../../source/config_scenes.rst:372
+#: ../../source/config_scenes.rst:277
 msgid ""
 "A **closed space** -- a hole in a face, or a closed wire inside an "
 "outline -- is a closet, a lift shaft, a column: a space walled in rather "
@@ -434,7 +403,7 @@ msgstr ""
 "hineingeblickt wird. Seine Wände blicken hinaus, in den Raum um ihn "
 "herum, und heißen ``enclosure-<k>-<n>``. "
 
-#: ../../source/config_scenes.rst:375
+#: ../../source/config_scenes.rst:280
 msgid ""
 "A **standalone wall** -- a line, or lines joined end to end, that close "
 "nothing -- is a wall standing in a room, ``partition-<k>-<n>``: between "
@@ -445,7 +414,7 @@ msgstr ""
 "steht, ``partition-<k>-<n>``: zwischen zwei Teilen davon oder den zwei "
 "Räumen eines Umrisses. "
 
-#: ../../source/config_scenes.rst:379
+#: ../../source/config_scenes.rst:284
 msgid ""
 "Loose edges, as a DXF of lines nobody joined into polylines draws them, "
 "are joined end to end first. The scene is one :ref:`wall <walls>` per "
@@ -460,7 +429,7 @@ msgstr ""
 "gerade Wand und ein Bogen eine Bogenwand mit Radius und Länge des Bogens."
 " "
 
-#: ../../source/config_scenes.rst:384
+#: ../../source/config_scenes.rst:289
 msgid ""
 "A wall's face is on the plan, and its thickness goes back from there, to "
 "the left of the walk. Every wall of a room looks into it, whichever way "
@@ -486,8 +455,7 @@ msgstr ""
 "davon: Zeichnen Sie sie andersherum, um ihre Dicke auf die andere Seite "
 "der Linie zu legen. "
 
-#: ../../source/config_scenes.rst:394
-#, fuzzy
+#: ../../source/config_scenes.rst:299
 msgid ""
 "A room's walls are ``//builtin/building:wall`` unless the scene says "
 "otherwise (``wall``), and that is a **solid** -- a physical wall, which "
@@ -512,12 +480,12 @@ msgstr ""
 "kollidiert und die ein Export schreibt --, dessen :ref:`visuelle "
 "Darstellung <part-visual>` die einseitige Fläche ihrer Vorderseite ist, "
 "vom Raum aus gesehen. Ein Bild des Raumes von außen, in der 3D-Ansicht "
-"oder mit ``pc render``, wird also *durch* die der Kamera nächsten Wände "
-"aufgenommen und zeigt die fernen Wände von innen, so wie ein Puppenhaus "
-"oder ein Verkaufsprospekt eine Wohnung zeigt; von direkt oben wird jede "
-"Wand von der Kante gesehen, und die Zeichnung ist der Grundriss. Was im "
-"Raum steht -- die Wände um seine geschlossenen Bereiche und seine "
-"freistehenden Wände --, wird von jeder Seite gesehen und ist "
+"oder mit ``pc design render``, wird also *durch* die der Kamera nächsten "
+"Wände aufgenommen und zeigt die fernen Wände von innen, so wie ein "
+"Puppenhaus oder ein Verkaufsprospekt eine Wohnung zeigt; von direkt oben "
+"wird jede Wand von der Kante gesehen, und die Zeichnung ist der "
+"Grundriss. Was im Raum steht -- die Wände um seine geschlossenen Bereiche"
+" und seine freistehenden Wände --, wird von jeder Seite gesehen und ist "
 "``//builtin/building:interior-wall``, sofern die Szene nichts anderes "
 "sagt (``interiorWall``): dieselbe Volumenwand ohne visuelle Darstellung, "
 "als der Volumenkörper gezeichnet, der sie ist, sodass ein Schrank, ein "
@@ -525,7 +493,7 @@ msgstr ""
 "wird, wie Wände aussieht. Ein STEP-Export desselben Plans, seine "
 "Simulation und seine bemaßte Zeichnung haben jede Wand mit ihrer Dicke. "
 
-#: ../../source/config_scenes.rst:409
+#: ../../source/config_scenes.rst:314
 msgid ""
 "Where two walls meet at a **right angle**, they meet the way they are "
 "built: with nothing missing and nothing in both. Their thickness is "
@@ -574,7 +542,7 @@ msgstr ""
 " der anderen Seite liegt, und an den Ecken einer freistehenden Wand; ihre"
 " zwei Enden bleiben, wie sie gezeichnet wurden. "
 
-#: ../../source/config_scenes.rst:428
+#: ../../source/config_scenes.rst:333
 msgid ""
 "A plan is refused, with the reason, rather than approximated where its "
 "walls would stand in each other or could not be built: two outlines that "
@@ -593,7 +561,7 @@ msgstr ""
 "Bereichs, ein Spline (``edge 3 of ... is a B-spline``) oder alles, was "
 "nicht auf der XY-Ebene liegt. "
 
-#: ../../source/config_scenes.rst:435
+#: ../../source/config_scenes.rst:340
 msgid ""
 "``sketch:``, ``height:`` and ``thickness:`` may be ``%...%`` expressions "
 "over the scene's parameters, and PartCAD ships one such scene, "
@@ -611,7 +579,7 @@ msgstr ""
 "deklarieren -- per Namen oder über ein ``enrich``. Nennen Sie die Skizze "
 "vollständig, weil sie Ihrem Paket gehört und nicht ``//builtin``: "
 
-#: ../../source/config_scenes.rst:452
+#: ../../source/config_scenes.rst:357
 msgid ""
 "A room's own :ref:`CMF <cmf>` -- its ``color``, ``material`` and "
 "``finish`` parameters -- paints every wall of it, over whatever colour "
@@ -621,7 +589,7 @@ msgstr ""
 "``material`` und ``finish`` -- streicht jede Wand davon, über welche "
 "Farbe die Wand selbst auch angibt: "
 
-#: ../../source/config_scenes.rst:471
+#: ../../source/config_scenes.rst:376
 msgid ""
 "That goes further than an assembly's CMF goes, which reaches only an item"
 " that states none of its own, and on purpose: a room *is* its walls, and "
@@ -634,7 +602,7 @@ msgstr ""
 "ein warmes Grau nur zur Anzeige --, sodass ein Raum, den niemand "
 "gestrichen hat, in einer gezeichnet wird. "
 
-#: ../../source/config_scenes.rst:476
+#: ../../source/config_scenes.rst:381
 msgid ""
 "``wall:`` names the part each wall is, ``//builtin/building:wall`` unless"
 " it says otherwise. Whatever it names is asked for with the parameters "
@@ -663,7 +631,7 @@ msgstr ""
 "selbst ist :ref:`privat <private-objects>`, und ein Raum kann nicht "
 "daraus gebaut werden. "
 
-#: ../../source/config_scenes.rst:487
+#: ../../source/config_scenes.rst:392
 msgid ""
 "A room is a scene, so it is not manufacturable, and its walls are not "
 "either: see :ref:`walls` for what that excuses them from in ``pc qual "
@@ -673,11 +641,11 @@ msgstr ""
 "auch nicht: Siehe :ref:`walls`, wovon das sie in ``pc qual test`` "
 "befreit. "
 
-#: ../../source/config_scenes.rst:491
+#: ../../source/config_scenes.rst:396
 msgid "Scene types a plugin adds"
 msgstr "Szenentypen, die ein Plugin hinzufügt"
 
-#: ../../source/config_scenes.rst:492
+#: ../../source/config_scenes.rst:397
 msgid ""
 "Beside ``assy`` and ``walls``, a scene may be declared in a format an "
 ":doc:`import plugin </plugins/importers>` reads, and PartCAD itself ships"
@@ -687,11 +655,11 @@ msgstr ""
 "werden, das ein :doc:`Import-Plugin </plugins/importers>` liest, und "
 "PartCAD selbst liefert keines davon mit: "
 
-#: ../../source/config_scenes.rst:495
+#: ../../source/config_scenes.rst:400
 msgid "``sim-gazebo:world``"
 msgstr "``sim-gazebo:world``"
 
-#: ../../source/config_scenes.rst:496
+#: ../../source/config_scenes.rst:401
 msgid ""
 "An `SDFormat <http://sdformat.org/>`_ ``.world`` file, read as a scene "
 "directly. Declared by `partcad-sim-gazebo <https://github.com/partcad"
@@ -701,11 +669,11 @@ msgstr ""
 "Szene gelesen. Deklariert von `partcad-sim-gazebo "
 "<https://github.com/partcad/partcad-sim-gazebo>`_."
 
-#: ../../source/config_scenes.rst:500
+#: ../../source/config_scenes.rst:405
 msgid "``sim-mujoco:mjcf``"
 msgstr "``sim-mujoco:mjcf``"
 
-#: ../../source/config_scenes.rst:501
+#: ../../source/config_scenes.rst:406
 msgid ""
 "A `MuJoCo <https://mujoco.org/>`_ model, which is the one format that is "
 "both a scene type and an assembly type -- the section that declares it is"
@@ -717,7 +685,7 @@ msgstr ""
 " der es deklariert, entscheidet, was davon. Deklariert von `partcad-sim-"
 "mujoco <https://github.com/partcad/partcad-sim-mujoco>`_."
 
-#: ../../source/config_scenes.rst:506
+#: ../../source/config_scenes.rst:411
 msgid ""
 "Both are read, written and opened by the same package that simulates the "
 "format. :doc:`/plugins/importers` describes each in full, with the "
@@ -728,18 +696,17 @@ msgstr ""
 "vollständig, mit den Befehlen, die zwischen ihnen importieren, "
 "exportieren und konvertieren."
 
-#: ../../source/config_scenes.rst:511
+#: ../../source/config_scenes.rst:416
 msgid "Simulating a scene"
 msgstr "Eine Szene simulieren"
 
-#: ../../source/config_scenes.rst:512
-#, fuzzy
+#: ../../source/config_scenes.rst:417
 msgid ""
 "A scene can be the thing a claim is about, not only the world another "
 "object is tested in: a stack of blocks that stands, a pile that does not "
-"slide. It declares ``multibody:`` exactly as a part or an assembly does, "
-"and ``pc cae multibody`` and ``pc qual test`` hold it to it. See "
-":ref:`Simulating a scene <qualifying-a-scene>` in the Qualification "
+"slide. It declares ``qual: sim:`` exactly as a part or an assembly does, "
+"and ``pc qual test --simulation`` and ``pc qual test`` hold it to it. See"
+" :ref:`Simulating a scene <qualifying-a-scene>` in the Qualification "
 "phase."
 msgstr ""
 "Eine Szene kann das sein, worum es in einer Behauptung geht, und nicht "
@@ -750,15 +717,15 @@ msgstr ""
 ":ref:`Eine Szene simulieren <qualifying-a-scene>` in der "
 "Qualifizierungsphase. "
 
-#: ../../source/config_scenes.rst:519
+#: ../../source/config_scenes.rst:424
 msgid "Agent skills"
 msgstr "Agent-Skills "
 
-#: ../../source/config_scenes.rst:521
+#: ../../source/config_scenes.rst:426
 msgid "``/pc:des-scene-gen``"
 msgstr "``/pc:des-scene-gen`` "
 
-#: ../../source/config_scenes.rst:522
+#: ../../source/config_scenes.rst:427
 msgid ""
 "Lays out a scene from a description. Every object is a basic part (see "
 ":ref:`basic_parts`) unless it needs more detail, is placed with "
@@ -782,27 +749,3 @@ msgstr ""
 "platziert. Ein Gebäude, dessen Außenseite ebenfalls modelliert wird, "
 "erhält stattdessen Volumenwände, extrudiert aus Ansichtsskizzen, mit den "
 "ausgeschnittenen Türen und Fenstern. Siehe :doc:`/ai_agents/skills`. "
-
-#: ../../source/config_scenes.rst:533
-#, fuzzy
-msgid "Sources"
-msgstr "Szenen"
-
-#: ../../source/config_scenes.rst:534
-msgid ""
-"P. J. Richards and R. P. Hoxey, \"Appropriate boundary conditions for "
-"computational wind engineering models using the k-ε turbulence model\", "
-"*Computational Wind Engineering 1*, 1993, pp. 145-153, "
-"`doi:10.1016/B978-0-444-81688-7.50018-8 "
-"<https://doi.org/10.1016/B978-0-444-81688-7.50018-8>`_. The lengths are "
-"from `EN 1991-1-4:2005 "
-"<https://structuraldynamics.ulb.be/DOS/en.1991.1.4.2005.pdf>`_, table "
-"4.1."
-msgstr ""
-
-#: ../../source/config_scenes.rst:538
-msgid ""
-"The exponents of ASCE 7 for a mean hourly wind, as `Zhou and Kareem "
-"<https://nathaz.nd.edu/journals/(2003)ClosuretoDefinitionofWindProfilesinASCE7.pdf>`_"
-" set them out."
-msgstr ""
