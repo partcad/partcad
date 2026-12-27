@@ -335,7 +335,8 @@ Host commands
   picks another browser by path or by name (``chrome``, ``edge``, ``brave``, ``chromium``, ``firefox``), and
   ``--manual`` opens none: it prints the address of a page where what the site gave you is pasted by hand, which
   is also where a browser without the extension ends up. A default browser the extension cannot go into is
-  passed over for an installed one it can.
+  passed over for an installed one it can. A window ``pc supply open`` left open in that profile has to be closed
+  first; ``pc login`` says so, and waits.
 
   ``--agent`` (or ``--non-interactive``; ``--interactive`` is the default) is for an AI agent or a script with
   nobody at the screen: no browser is opened, and what a person would do in it -- where to sign in, what to copy,
@@ -3012,6 +3013,8 @@ Workflow commands
     its own SKU, or an alias's (see :ref:`bought-through-alias`). ``--cheapest`` prices every way each
     supplier has each part, packs included, and orders the cheapest.
   - ``pc supply order`` — Order a quote, once you have seen what it comes to and agreed (see :ref:`supply-order`).
+  - ``pc supply open`` — Open a supplier's inventory in your browser, on one item if you name one (see
+    :ref:`supply-open`).
 
   ``find`` and ``quote`` take parts and assemblies alike. A requested assembly that is sold assembled (one with
   ``vendor`` and ``sku`` set, see :ref:`procurement`) is ordered as one item. Any other assembly is procured as
@@ -3050,6 +3053,33 @@ Workflow commands
   Every price is printed in the currency it is in. A provider that does not say which is taken to quote in its
   ``currency`` parameter, and one that does not declare that either in US dollars, with a warning (see
   :ref:`providers`).
+
+.. _supply-open:
+
+********************
+Opening an inventory
+********************
+
+``pc supply open -p <provider> [<object>]`` opens the inventory of a supplier, or the item of it that a part or an
+assembly is ordered from it by:
+
+.. code-block:: shell
+
+  pc supply open -p //vendor/store:shop                      # the inventory itself
+  pc supply open -p //vendor/store:shop :bolt                # on :bolt
+  pc supply open -p //vendor/store:shop --vendor acme --sku 12   # on what acme calls 12
+  pc supply open -p //vendor/store:shop --no-browser :bolt   # only print the address
+
+The supplier says which page it is (see :ref:`provider-open`), and one with no page may say where the inventory is
+instead. This machine opens it, in the browser ``pc login`` signs in with and in the same profile, so that a supplier
+you signed in to there is still signed in to. ``--browser`` (``PC_LOGIN_BROWSER``) picks another, as it does for ``pc
+login``. The window is yours to close. A later ``pc login`` needs it closed, and asks for that.
+
+It fails, saying why, when the supplier has no inventory to open, when it wants a ``pc login`` first, and when there is
+no browser or no display here; the address is printed in the last case. ``--json`` prints one object in every case:
+``ok``, with ``url``, ``message``, ``opened`` and ``browser``, or with the ``error`` and, where it is one of those two,
+``login`` or ``unsupported``. An object that several aliases sell is opened as the first of them the supplier has, so
+the supplier may be asked for that too.
 
 .. _supply-order:
 

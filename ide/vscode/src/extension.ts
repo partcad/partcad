@@ -1353,7 +1353,7 @@ location: [[100, 0, 0], [0, 0, 1], 0]
         // can be looked for at is asked now, for this one object (see 'findIn.ts').
         registerCommand('partcad.findIn', async (row?: PartcadItem.PartcadItem) => {
             if (row !== undefined) {
-                await findIn({ name: row.name, pkg: row.pkg, config: row.config });
+                await findIn({ name: row.name, pkg: row.pkg, config: row.config, root: lastConfigPath });
             }
         }),
         registerCommand(`partcad.inspectAssembly`, async (assy, params, doNotMemorize, options?: InspectOptions) => {

@@ -1715,8 +1715,18 @@ the packages naming it are loaded, and drawing a row loads nothing.
 puts up (a quick pick) and not a submenu: VS Code reads a menu's entries from `package.json` once for every row, so a
 submenu could not name one object's suppliers, and working them out for every row of a tree would load the package of
 every store. The list is `supply.find.list` -- `pc supply find --list` -- which names who would be asked and
-runs no provider; closing it before it arrives cancels the request. Picking a supplier is `supply.find` with that
-`provider`, and what it answers is a message. That is sent `ignore_missing`, so that "it does not have it" is an answer
+runs no provider; closing it before it arrives cancels the request.
+
+**Picking a supplier opens its inventory on the object, and it is `pc` that opens it**: `partcad.supplyOpen` runs
+`pc supply open --json`, for the reason `pc ide open` is run. Which browser that is, on which profile, and what a
+supplier may have opened are decided in `partcad_client.browser`, and nothing of it is repeated here. `pc` rather than a
+request over this connection for a second reason: what `pc login` saves is read by a `pc` that starts after it, while
+the context behind this connection was made before. What it prints is read by `readInventoryAnswer`
+(`common/supplyOpen.ts`), which is pure. A supplier that wants a login gets a **Log In** button, which runs `pc login` as
+a task in a terminal (`common/loginTask.ts`), because it talks to the user the whole time, and then opens the inventory
+once more and no more than that. A page `pc` could not open here is offered as a link, `http(s)` only. A supplier with no
+`open`, and a `pc` from before the command, fall back to `supply.find` with that `provider`, and what it answers is a
+message. That is sent `ignore_missing`, so that "it does not have it" is an answer
 rather than an error the daemon logs, and neither is sent the Build vs Buy choices: the menu asks who sells the object,
 which is the same whatever the user decided to build. The list is a method of its own so that a service from before it
 refuses, which is said with what to do about it: a parameter of `supply.find` it would have ignored, and asked every

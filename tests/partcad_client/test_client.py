@@ -9,11 +9,13 @@ import io
 import logging
 import os
 import pathlib
+import select
 import shutil
 import socket
 import tempfile
 import threading
 import time
+import types
 
 import pytest
 
@@ -1104,6 +1106,149 @@ def test_a_signal_in_the_middle_of_writing_a_request_has_it_sent_once_and_then_c
         assert b"KeyboardInterrupt" in err
     else:
         assert child.returncode == -getattr(signal, name)
+
+
+_SIGNALLED_ELSEWHERE = _CHILD_CHECK + r"""
+import signal, socket, sys, threading
+from partcad_client.client import DaemonClient
+
+# Taken by this thread, and never by the one that waits: its flag is set, and
+# no system call of the other's is interrupted. That is how a signal leaves it
+# that arrives after Python last looked at the flag and before the read has
+# gone to sleep, which cannot be had on purpose.
+threading.Thread(target=threading.Event().wait, daemon=True).start()
+signal.pthread_sigmask(signal.SIG_BLOCK, [getattr(signal, sys.argv[2])])
+s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+s.connect(sys.argv[1])
+DaemonClient(s.makefile("rb"), s.makefile("wb"), timeout=float(sys.argv[3])).call("slow", {})
+"""
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX signals")
+@pytest.mark.parametrize("name", ["SIGINT", "SIGTERM", "SIGHUP"])
+@pytest.mark.parametrize("bound", ["0", "600"])
+def test_a_signal_that_interrupts_no_read_is_taken_all_the_same(socket_dir, name, bound):
+    """A Ctrl-C sent just as the client went to wait was slept through until the service said something, or a second one.
+
+    With a bound on the wait and without: either is one call into the kernel, which nothing but what it waits for ends.
+    """
+    import signal
+    import subprocess
+    import sys
+
+    path = str(socket_dir / "socket")
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(path)
+    listener.listen(1)
+    received = []
+    asked, done = threading.Event(), threading.Event()
+
+    def serve():
+        conn, _ = listener.accept()
+        stream = conn.makefile("rb")
+        try:
+            while True:
+                message = read_message(stream)
+                if message is None:
+                    break
+                received.append(message)
+                asked.set()
+        finally:
+            stream.close()
+            conn.close()
+            done.set()
+
+    threading.Thread(target=serve, daemon=True).start()
+    environment, source = _under_test()
+    child = subprocess.Popen(
+        [sys.executable, "-c", _SIGNALLED_ELSEWHERE, path, name, bound, source],
+        stderr=subprocess.PIPE,
+        env=environment,
+    )
+    try:
+        assert asked.wait(30)
+        # Asleep in the read by now, which is where it would stay.
+        time.sleep(0.2)
+        child.send_signal(getattr(signal, name))
+        _, err = child.communicate(timeout=30)
+        assert done.wait(30)
+    finally:
+        if child.poll() is None:
+            child.kill()
+        listener.close()
+
+    assert [m.get("method") for m in received] == ["slow", client_module.CANCEL_METHOD], err
+    assert received[1]["params"] == {"id": received[0]["id"]}
+    if name == "SIGINT":
+        assert b"KeyboardInterrupt" in err
+    else:
+        assert child.returncode == -getattr(signal, name)
+
+
+def test_a_bounded_wait_for_a_silent_service_ends_when_its_bound_does():
+    """It is waited for a slice at a time, and all of the slices together are no longer than the bound, nor shorter."""
+    bound = client_module._WAIT_SLICE_SECONDS * 1.5
+    reading, writing = os.pipe()
+    with os.fdopen(reading, "rb") as stream, os.fdopen(writing, "wb", buffering=0) as service:
+        wakeful = client_module._Wakeful(stream, stream.raw, lambda: bound)
+        began = time.monotonic()
+        with pytest.raises(TimeoutError, match="timed out"):
+            wakeful.readinto(bytearray(16))
+        # Not at the end of the first slice. As for how late: the machine is shared with other tests.
+        assert bound <= time.monotonic() - began < bound + 20
+        # Nothing was lost by it: what the service says next is read.
+        service.write(b"at last")
+        buffer = bytearray(16)
+        assert bytes(buffer[: wakeful.readinto(buffer)]) == b"at last"
+
+
+def test_a_wait_is_the_same_where_there_is_no_poll(monkeypatch):
+    """Python has 'select.poll' where the system does: without it the wait is 'select()', for as long as was asked."""
+    # This module's own name for it, and not the module, which other threads of this process may be waiting with.
+    monkeypatch.setattr(client_module, "select", types.SimpleNamespace(select=select.select))
+    reading, writing = os.pipe()
+    try:
+        began = time.monotonic()
+        assert client_module._readable_within(reading, 0.3) is False
+        assert 0.29 <= time.monotonic() - began < 20
+        os.write(writing, b"x")
+        began = time.monotonic()
+        assert client_module._readable_within(reading, 60) is True
+        assert time.monotonic() - began < 30
+        # The end of it is something to read as well, or a service that has gone would be waited for.
+        os.read(reading, 1)
+        os.close(writing)
+        writing = None
+        assert client_module._readable_within(reading, 60) is True
+    finally:
+        os.close(reading)
+        if writing is not None:
+            os.close(writing)
+
+
+class _OverNoDescriptor(io.BytesIO):
+    """A stream with something under it, as a buffered one has, which is no file of the system's."""
+
+    def __init__(self, content, raw):
+        super().__init__(content)
+        self.raw = raw
+
+
+@pytest.mark.parametrize(
+    "raw",
+    # One that has no 'fileno()' at all, one whose 'fileno()' says so (io.UnsupportedOperation), and one that is closed.
+    [object(), io.BytesIO(), io.FileIO(os.devnull)],
+    ids=["none", "unsupported", "closed"],
+)
+def test_a_stream_over_no_descriptor_is_read_as_it_is(raw):
+    if isinstance(raw, io.FileIO):
+        raw.close()
+    answer = io.BytesIO()
+    write_message(answer, {"jsonrpc": "2.0", "id": 1, "result": {"read": True}})
+    stream = _OverNoDescriptor(answer.getvalue(), raw)
+    client = DaemonClient(stream, io.BytesIO())
+    assert client._read is stream
+    assert client.call("anything", {}) == {"read": True}
 
 
 _CLOSING_ON_CTRL_C = _CHILD_CHECK + r"""

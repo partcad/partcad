@@ -226,11 +226,10 @@ such as a `desc:`, is still checked.
 
 ## Editing an object in another application
 
-Right-click an object in the PartCAD Explorer and pick **Edit in...** and an application to change the file it is
-defined by in an application that draws, next to what the extension does with it. Where the application reads the
-object's own file, that file is what opens. Where it does not, a converted copy opens and what you save is converted
-back; the list below says which it is for each. (To look at an object, show it in the Digital Thread: PartCAD is what
-views it.)
+Right-click an object in the PartCAD Explorer, pick **Edit in...** and then an application to change the object in.
+Where the application reads the object's own file, that file is what opens. Where it does not, a converted copy usually
+opens and what you save is converted back; the list below says what opens for each. (To look at an object, show it in
+the Digital Thread: PartCAD is what views it.)
 
 * **FreeCAD**, for a part or an assembly.
 * **Blender**, for a part or an assembly. Blender reads meshes and nothing else, so an object that is not
@@ -282,8 +281,10 @@ it after that is not brought back.
 
 Right-click a part or an assembly that declares a `vendor` and an `sku` and pick **Find in...** for the suppliers it
 can be looked for at. The list is worked out when you ask, for that object alone, and nobody is asked anything for it
-(it is `pc supply find --list`). Pick a supplier, and PartCAD asks that one whether it has the object. What it costs is
-in the Digital Thread's **Buy** tab.
+(it is `pc supply find --list`). Pick a supplier, and PartCAD opens its inventory on the object, in the browser
+`pc login` signs in with (it is `pc supply open`). If the supplier wants you to log in first, **Log In** runs `pc login`
+in a terminal and the inventory opens afterwards. A supplier with no inventory to open is asked whether it has the
+object instead. What it costs is in the Digital Thread's **Buy** tab.
 
 ## Inspecting published PartCAD packages
 

@@ -213,6 +213,14 @@ the client turns into text (`partcad_client.login.instructions_text`) rather tha
 finds is sent back as `values` (`--set`), which answer the callback directly. Nothing about that is the daemon's
 either: the daemon still opens nothing and writes nothing.
 
+**`pc supply open` is split the same way, with one step instead of a loop.** A provider's `open`, which is optional,
+says where its inventory is (`supply.inventory` on the daemon answers the address, and what kind of answer it is where
+there is none), and this process opens it, with `partcad_client.browser.open_page`: `pc login`'s browser on `pc login`'s
+profile, so that what was signed in to there still is. The address is checked on both sides
+(`partcad_utils.web_address`), because it is a plugin's, and a system opens more than web pages. The window outlives the
+command, and a login cannot share the profile with it -- a running browser takes a second one's page and none of its
+flags, the extension's among them -- so `pc login` asks for it to be closed and waits (`browser.in_use`).
+
 `pc ide install` and `pc ide workspace <directory>` are in-process too, and make **no** daemon call either: one
 installs the PartCAD extension into an editor on this machine, the other opens a folder as that editor's
 workspace, in the PartCAD workbench (`partcad_client.ide`). Both change this machine -- its editor, its screen --

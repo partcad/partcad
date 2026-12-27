@@ -4,15 +4,19 @@
 // Licensed under Apache License, Version 2.0.
 //
 // "Find in..." on an object that names a vendor and an SKU: which suppliers it
-// can be looked for at, and whether the one picked has it.
+// can be looked for at, and the inventory of the one picked, opened on it.
 //
-// The daemon answers both: `supply.find.list`, which is `pc supply find --list`
-// and names who would be asked without asking anybody, and `supply.find` with
-// the one picked. The suppliers are listed when the menu is used and for that
-// object alone: working them out
-// loads the packages that sell the object, which is nothing to do for every row
-// of a tree. That is also why this is a list the editor puts up and not a
-// submenu, whose entries VS Code reads from `package.json` once for every row.
+// Who there is to pick from is `supply.find.list`, which is `pc supply find
+// --list` and names who would be asked without asking anybody. They are listed
+// when the menu is used and for that object alone: working them out loads the
+// packages that sell the object, which is nothing to do for every row of a
+// tree. That is also why this is a list the editor puts up and not a submenu,
+// whose entries VS Code reads from `package.json` once for every row.
+//
+// The one picked is opened by `pc supply open`, in the browser `pc login` signs
+// in with, after a `pc login` where the supplier wants one. A supplier need not
+// have an inventory to open. One that has none is asked whether it has the
+// object, which is `supply.find` with that supplier alone.
 //
 
 import * as vscode from 'vscode';
@@ -20,6 +24,7 @@ import * as vscode from 'vscode';
 import { activity } from './common/activity';
 import { isCancellation } from './common/cancellation';
 import { traceError } from './common/log/logging';
+import { InventoryAnswer } from './common/supplyOpen';
 
 /** What of a row says what to order it by, as its package declares it. */
 export interface Orderable {
@@ -57,6 +62,8 @@ export interface ObjectToFind {
     name: string;
     pkg: string;
     config?: Orderable;
+    /** The configuration of the package the window has loaded, which `pc` is run for. */
+    root?: string;
 }
 
 /** One supplier in the list: its name, and the package it is declared in beside it. */
@@ -75,6 +82,10 @@ export interface FindInUi {
     info(message: string): void;
     warn(message: string): void;
     error(message: string): void;
+    /** Say ``message`` with a button called ``action``, and answer whether it was pressed. */
+    offer(message: string, action: string): Thenable<boolean>;
+    /** Open ``url`` the way the editor opens a link. */
+    openLink(url: string): Thenable<unknown>;
     /** Do ``task`` with the user told that ``title`` is what is being done. */
     progress<T>(title: string, task: () => Thenable<T>): Thenable<T>;
     /** Run a command, `vscode.commands.executeCommand`. */
@@ -115,6 +126,8 @@ const EDITOR_UI: FindInUi = {
     info: (message) => activity.info(message),
     warn: (message) => activity.warning(message),
     error: (message) => activity.error(message),
+    offer: async (message, action) => (await vscode.window.showWarningMessage(message, action)) === action,
+    openLink: (url) => vscode.env.openExternal(vscode.Uri.parse(url, true)),
     progress: (title, task) => activity.action(title, '', async () => task()),
     run: (command, ...args) => vscode.commands.executeCommand(command, ...args),
 };
@@ -152,8 +165,66 @@ function reasonOf(error: unknown): string {
     return error instanceof Error ? error.message : `${error}`;
 }
 
+const LOG_IN = 'Log In';
+const OPEN_LINK = 'Open Link';
+
 /**
- * List the suppliers ``object`` can be looked for at, and look for it at the one picked.
+ * Open the inventory of ``supplier`` on ``object``, once the user has logged in to it where it wants that.
+ *
+ * Answers whether there is nothing more to do, which is not so for a supplier
+ * with no inventory to open. ``label`` is what the user calls it.
+ */
+async function openAt(ui: FindInUi, object: ObjectToFind, supplier: string, label: string): Promise<boolean> {
+    const root = object.root;
+    const open = () =>
+        ui.progress(`Opening ${object.name} at ${label}`, () =>
+            ui.run('partcad.supplyOpen', { provider: supplier, object: `${object.pkg}:${object.name}`, root }),
+        ) as Thenable<InventoryAnswer>;
+
+    let answer = await open();
+    if (answer.outcome === 'login') {
+        if (!(await ui.offer(`${label} wants you to log in first: ${answer.message}`, LOG_IN))) {
+            return true;
+        }
+        if (!(await ui.run('partcad.login', { plugin: answer.provider || supplier, root }))) {
+            ui.error(`You are not logged in to ${label}: the terminal it was done in says why.`);
+            return true;
+        }
+        answer = await open();
+    }
+    switch (answer.outcome) {
+        case 'unsupported':
+            return false;
+        case 'opened':
+            ui.info(
+                `Opened '${object.name}' at ${label} in ${answer.browser || 'the browser'}.` +
+                    (answer.message ? ` ${answer.message}` : ''),
+            );
+            return true;
+        case 'said':
+            ui.info(`${label}: ${answer.message}`);
+            return true;
+        case 'login':
+            // Logged in, and it is not satisfied: asking again would only go round.
+            ui.error(`${label} does not take the login: ${answer.message}`);
+            return true;
+        case 'failed': {
+            traceError(`PartCAD: opening ${object.pkg}:${object.name} at ${supplier} failed: ${answer.error}`);
+            const message = `Could not open '${object.name}' at ${label}: ${answer.error}`;
+            if (answer.url === undefined) {
+                ui.error(message);
+            } else if (await ui.offer(message, OPEN_LINK)) {
+                // PartCAD has no browser where it runs, which a window on
+                // another machine is: the editor's own way is the one left.
+                await ui.openLink(answer.url);
+            }
+            return true;
+        }
+    }
+}
+
+/**
+ * List the suppliers ``object`` can be looked for at, and open the inventory of the one picked on it.
  *
  * The list is asked for here, once the user wants it, and the request is
  * cancelled when the list is closed before it is answered. ``given`` replaces
@@ -198,6 +269,9 @@ export async function findIn(object: ObjectToFind, given: Partial<FindInUi> = {}
     // With its package: every store plugin may well be called 'store'.
     const label = picked.description === undefined ? picked.label : `${picked.label} (${picked.description})`;
     try {
+        if (await openAt(ui, object, supplier, label)) {
+            return;
+        }
         const answer = await ui.progress(`Looking for ${object.name} at ${label}`, () =>
             ui.run('partcad.supplyFind', { objects, provider: supplier }),
         );

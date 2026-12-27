@@ -102,7 +102,7 @@ Objects
   saying so and with every PartCAD command paused, until the application is closed; what was saved in it is
   brought back into the object's own file, converted back when it had been converted.
 - **Find in...** — On a part or an assembly that declares both a ``vendor`` and an ``sku``: list the suppliers it
-  can be looked for at, and look for it at the one you pick (see :ref:`vscode-find`).
+  can be looked for at, and open the inventory of the one you pick on it (see :ref:`vscode-find`).
 
 A part's, a sketch's or an assembly's **Type** in the Inspector is a list of the types it can be converted into,
 besides its own: STEP, BREP, IGES, STL, 3MF, OBJ, glTF and three.js JSON for a part, SVG and DXF for a sketch,
@@ -697,8 +697,16 @@ object, and no supplier is asked anything for it: it is ``pc supply find --list`
 (see :doc:`/cli`). It can take a moment the first time, while the packages those
 suppliers are in are fetched; closing the list stops that.
 
-Pick one, and PartCAD asks that supplier alone, as ``pc supply find --provider``
-does, and says whether it has the object. For what it costs, see the
+Pick one, and PartCAD opens that supplier's inventory on the object, as
+``pc supply open`` does: in the browser ``pc login`` signs in with, on this
+machine. A supplier that has to be logged in to first says so, with a **Log In**
+button that runs ``pc login`` in a terminal; the inventory opens once that is
+done. Where PartCAD has no browser to open -- a window connected to another
+machine, say -- **Open Link** opens the page the way the editor opens a link.
+
+Not every supplier has an inventory to open. One that has none is asked whether
+it has the object, as ``pc supply find --provider`` does, and PartCAD says what it
+answers. For what the object costs, see the
 :doc:`Buy tab </digital_thread/lifecycle/manufacturing_buy>`.
 
 An object that is sold under another name only -- it declares no ``sku`` of its

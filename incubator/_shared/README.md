@@ -26,7 +26,8 @@ client, its cache, the errors, the name grammar and the part types are
 * **a store** - `avail` and `quote` by the distributor's part number, or by a
   manufacturer and its part number; priced at the quantity actually ordered
   (the minimum, the order multiple, the price break it reaches), with stock
-  said per line and never refused;
+  said per line and never refused; and `open`, the page `pc supply open` opens: the website's
+  own search (`SEARCH`) for a number, which takes no key and none of an API's quota;
 * **OAuth 2.0 client credentials**, in the form or as HTTP Basic
   (`basic=True`, which OAuth prefers and Nexar takes), with the token kept on
   disk until it expires (each api is a process of its own);

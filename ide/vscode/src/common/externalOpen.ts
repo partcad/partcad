@@ -143,7 +143,7 @@ export function logTail(stderr: string, lines: number = LOG_TAIL_LINES): string 
 }
 
 /** The JSON object on standard output: the whole of it, or else its last line; undefined when there is none. */
-function answerIn(stdout: string): any {
+export function answerIn(stdout: string): any {
     const candidates = [stdout, stdout.trim().split(/\r?\n/).pop() ?? ''];
     for (const candidate of candidates) {
         try {
