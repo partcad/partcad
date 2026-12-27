@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PartCAD \n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-25 22:55+0000\n"
+"POT-Creation-Date: 2026-12-27 21:39+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: es\n"
@@ -58,19 +58,10 @@ msgid ""
 msgstr ""
 
 #: ../../source/tutorials/delivery_van.rst:26
-msgid ""
-"The OpenFOAM package in the public index does not solve a flow around "
-"something yet. The part that does is on the branch ``claude/analysis-"
-"framework`` of ``partcad/partcad-cae-openfoam``. Until it is released, "
-"take it as a dependency of your own, and name it where this page names "
-"``//pub/feature/cae/openfoam:cfd``:"
-msgstr ""
-
-#: ../../source/tutorials/delivery_van.rst:40
 msgid "1. The van"
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:42
+#: ../../source/tutorials/delivery_van.rst:28
 msgid ""
 "The body is one extruded outline with the corners at the front rounded, "
 "5.3 m long, on four wheels that stand on ``z = 0``. How far the roof has "
@@ -78,34 +69,34 @@ msgid ""
 " 200 mm as the van is drawn, and 0 for a roof that is level to its end."
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:49
+#: ../../source/tutorials/delivery_van.rst:35
 msgid "The van on its CFD tab, a row for each side the air comes from"
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:53
+#: ../../source/tutorials/delivery_van.rst:39
 msgid ""
 "A solid of this shape weighs nothing like a van, so the body states what "
 "it weighs and where its centre of mass is instead of a material, and the "
 "wheels likewise:"
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:62
+#: ../../source/tutorials/delivery_van.rst:48
 msgid ""
 "Its nose is at ``x = 0`` and faces -X. A stream with no ``yaw`` goes "
 "along +X, so it meets the van head on."
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:66
+#: ../../source/tutorials/delivery_van.rst:52
 msgid "2. A look in seconds"
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:68
+#: ../../source/tutorials/delivery_van.rst:54
 msgid ""
 "Ask the screening first, from ahead and from up to 30 degrees off the "
 "nose:"
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:81
+#: ../../source/tutorials/delivery_van.rst:67
 msgid ""
 "From ahead it says 2112 N with the roof brought down, and 2114 N with the"
 " roof level. That is no result, and could not have been one. ``bluff`` "
@@ -114,21 +105,21 @@ msgid ""
 "the same front. All of what the lowered roof is for happens behind it."
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:85
+#: ../../source/tutorials/delivery_van.rst:71
 msgid ""
 "So this question needs the flow solved, whatever it costs. The one after "
 "it, about the crosswind, may not."
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:89
+#: ../../source/tutorials/delivery_van.rst:75
 msgid "3. At speed, on a moving road"
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:97
+#: ../../source/tutorials/delivery_van.rst:83
 msgid "Two things are new."
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:99
+#: ../../source/tutorials/delivery_van.rst:85
 msgid ""
 "``ground: moving``. In still air it is the van that moves, and the road "
 "goes by under it at the speed the air does. A road that stood still would"
@@ -137,67 +128,67 @@ msgid ""
 "guess: asked this scenario, it is refused."
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:108
+#: ../../source/tutorials/delivery_van.rst:94
 msgid ""
 "``reference:`` is what the coefficients and moments are made with. Here "
 "it moves the point the moments are taken about to the road under the "
 "front axle, which step 5 makes use of."
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:119
-#: ../../source/tutorials/delivery_van.rst:209
+#: ../../source/tutorials/delivery_van.rst:105
+#: ../../source/tutorials/delivery_van.rst:195
 msgid "``roof_drop``"
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:120
-#: ../../source/tutorials/delivery_van.rst:210
+#: ../../source/tutorials/delivery_van.rst:106
+#: ../../source/tutorials/delivery_van.rst:196
 msgid "200 mm"
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:121
-#: ../../source/tutorials/delivery_van.rst:211
+#: ../../source/tutorials/delivery_van.rst:107
+#: ../../source/tutorials/delivery_van.rst:197
 msgid "0"
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:122
-#: ../../source/tutorials/delivery_van.rst:167
+#: ../../source/tutorials/delivery_van.rst:108
+#: ../../source/tutorials/delivery_van.rst:153
 msgid "``drag``, N"
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:123
-#: ../../source/tutorials/delivery_van.rst:168
+#: ../../source/tutorials/delivery_van.rst:109
+#: ../../source/tutorials/delivery_van.rst:154
 msgid "1273"
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:124
+#: ../../source/tutorials/delivery_van.rst:110
 msgid "1333"
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:125
+#: ../../source/tutorials/delivery_van.rst:111
 msgid "``cd``"
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:126
+#: ../../source/tutorials/delivery_van.rst:112
 msgid "0.54"
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:127
+#: ../../source/tutorials/delivery_van.rst:113
 msgid "0.57"
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:128
+#: ../../source/tutorials/delivery_van.rst:114
 msgid "``drag_area``, m²"
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:129
+#: ../../source/tutorials/delivery_van.rst:115
 msgid "2.23"
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:130
+#: ../../source/tutorials/delivery_van.rst:116
 msgid "2.33"
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:132
+#: ../../source/tutorials/delivery_van.rst:118
 #, python-format
 msgid ""
 "The air holds the van back with 1273 N, three fifths of what the "
@@ -208,17 +199,17 @@ msgid ""
 "N."
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:138
+#: ../../source/tutorials/delivery_van.rst:124
 msgid "4. Is that a difference, or the mesh?"
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:140
+#: ../../source/tutorials/delivery_van.rst:126
 msgid ""
 "Lowering the roof saves 60 N, a twentieth. Before anybody builds that "
 "roof, read what the two runs say of themselves:"
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:151
+#: ../../source/tutorials/delivery_van.rst:137
 msgid ""
 "Each solve is done twice, the second time over cells twice as large, and "
 "that is what these compare. Halving the cells moved the one drag by 27 % "
@@ -229,7 +220,7 @@ msgid ""
 " has a ``validation:``."
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:156
+#: ../../source/tutorials/delivery_van.rst:142
 msgid ""
 "What would settle it is a finer mesh, and then a finer one still, until "
 "halving the cells moves the drag by clearly less than the two roofs do. "
@@ -238,49 +229,49 @@ msgid ""
 "halves, and there are 3.2 million of them rather than 466 thousand:"
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:164
+#: ../../source/tutorials/delivery_van.rst:150
 msgid "``roof_drop=200``"
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:165
+#: ../../source/tutorials/delivery_van.rst:151
 msgid "``mesh_size: 0.0125``"
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:166
+#: ../../source/tutorials/delivery_van.rst:152
 msgid "``mesh_size=0.009``"
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:169
+#: ../../source/tutorials/delivery_van.rst:155
 msgid "1171"
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:170
+#: ../../source/tutorials/delivery_van.rst:156
 msgid "A mesh twice as coarse gives"
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:171
+#: ../../source/tutorials/delivery_van.rst:157
 #, python-format
 msgid "27 % from it"
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:172
+#: ../../source/tutorials/delivery_van.rst:158
 #, python-format
 msgid "8.8 % from it"
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:173
+#: ../../source/tutorials/delivery_van.rst:159
 msgid "It took"
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:174
+#: ../../source/tutorials/delivery_van.rst:160
 msgid "an hour"
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:175
+#: ../../source/tutorials/delivery_van.rst:161
 msgid "nearly seven"
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:177
+#: ../../source/tutorials/delivery_van.rst:163
 #, python-format
 msgid ""
 "The force has settled, and 8.8 % is under the 10 % allowed, so this run "
@@ -297,7 +288,7 @@ msgid ""
 "the next question."
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:187
+#: ../../source/tutorials/delivery_van.rst:173
 msgid ""
 "Those 1171 N did not come out of one ``pc cae cfd``. The solve was 887 "
 "iterations into its 1000 when the ``timeout:`` it had then ran out, and "
@@ -308,11 +299,11 @@ msgid ""
 "command, and it is waited for as long as it takes."
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:194
+#: ../../source/tutorials/delivery_van.rst:180
 msgid "5. What the air takes off an axle"
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:196
+#: ../../source/tutorials/delivery_van.rst:182
 msgid ""
 "``lift`` says the air lifts the van with the lowered roof by 90 N, and "
 "presses the one with the level roof down with 135 N. Either is nothing: "
@@ -321,49 +312,49 @@ msgid ""
 " the van about that point is held by the rear axle, 3.3 m behind it:"
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:201
+#: ../../source/tutorials/delivery_van.rst:187
 msgid ""
 "L_\\text{rear} = -\\frac{M_y}{3.3\\ \\text{m}}, \\qquad L_\\text{front} ="
 " L - L_\\text{rear}"
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:212
+#: ../../source/tutorials/delivery_van.rst:198
 msgid "``moment``, about Y, N·m"
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:213
+#: ../../source/tutorials/delivery_van.rst:199
 msgid "-1073"
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:214
+#: ../../source/tutorials/delivery_van.rst:200
 msgid "-551"
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:215
+#: ../../source/tutorials/delivery_van.rst:201
 msgid "lifted at the rear axle, N"
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:216
+#: ../../source/tutorials/delivery_van.rst:202
 msgid "325"
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:217
+#: ../../source/tutorials/delivery_van.rst:203
 msgid "167"
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:218
+#: ../../source/tutorials/delivery_van.rst:204
 msgid "lifted at the front axle, N"
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:219
+#: ../../source/tutorials/delivery_van.rst:205
 msgid "-235"
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:220
+#: ../../source/tutorials/delivery_van.rst:206
 msgid "-302"
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:222
+#: ../../source/tutorials/delivery_van.rst:208
 msgid ""
 "The lowered roof takes about 160 N more off the rear axle. The air speeds"
 " up over the slope and pulls on it, which is how the back of a wing "
@@ -372,25 +363,25 @@ msgid ""
 "drag, and nobody has said how far off the moment is."
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:228
+#: ../../source/tutorials/delivery_van.rst:214
 msgid "6. A crosswind"
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:230
+#: ../../source/tutorials/delivery_van.rst:216
 msgid ""
 "A van that does 110 km/h in a crosswind meets air that comes from the "
 "side by the angle between the two: 20 degrees is a crosswind of 40 km/h, "
 "near enough. The scenario holds the air at 110 km/h and turns it:"
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:239
+#: ../../source/tutorials/delivery_van.rst:225
 msgid ""
 "An agent writes a scenario like this one with ``/pc:cae-add van can a "
 "crosswind turn it over at 110 km/h``: it asks for the road, the speed and"
 " the angles, and for what counts as a no."
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:242
+#: ../../source/tutorials/delivery_van.rst:228
 msgid ""
 "The margins come from the wheels, as they did from a chair's feet: what "
 "stands on ``z = 0`` is what the van can tip over and what it slides on. A"
@@ -399,132 +390,132 @@ msgid ""
 "``sliding_margin`` is of a van with its brakes on."
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:254
+#: ../../source/tutorials/delivery_van.rst:240
 msgid "The air comes from"
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:255
+#: ../../source/tutorials/delivery_van.rst:241
 msgid "10°"
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:256
+#: ../../source/tutorials/delivery_van.rst:242
 msgid "20°"
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:257
+#: ../../source/tutorials/delivery_van.rst:243
 msgid "30°"
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:258
+#: ../../source/tutorials/delivery_van.rst:244
 msgid "``side``, N: screening"
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:259
+#: ../../source/tutorials/delivery_van.rst:245
 msgid "758"
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:260
+#: ../../source/tutorials/delivery_van.rst:246
 msgid "1413"
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:261
+#: ../../source/tutorials/delivery_van.rst:247
 msgid "1894"
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:262
+#: ../../source/tutorials/delivery_van.rst:248
 msgid "``side``, N: OpenFOAM"
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:263
+#: ../../source/tutorials/delivery_van.rst:249
 msgid "1658"
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:264
+#: ../../source/tutorials/delivery_van.rst:250
 msgid "2800"
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:265
+#: ../../source/tutorials/delivery_van.rst:251
 msgid "3494"
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:266
+#: ../../source/tutorials/delivery_van.rst:252
 msgid "``lift``, N: OpenFOAM"
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:267
+#: ../../source/tutorials/delivery_van.rst:253
 msgid "178"
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:268
+#: ../../source/tutorials/delivery_van.rst:254
 msgid "458"
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:269
+#: ../../source/tutorials/delivery_van.rst:255
 msgid "1039"
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:270
+#: ../../source/tutorials/delivery_van.rst:256
 msgid "``tipping_margin``: screening"
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:271
+#: ../../source/tutorials/delivery_van.rst:257
 msgid "13.7"
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:272
+#: ../../source/tutorials/delivery_van.rst:258
 msgid "7.0"
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:273
+#: ../../source/tutorials/delivery_van.rst:259
 msgid "4.8"
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:274
+#: ../../source/tutorials/delivery_van.rst:260
 msgid "``tipping_margin``: OpenFOAM"
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:275
+#: ../../source/tutorials/delivery_van.rst:261
 msgid "8.0"
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:276
-#: ../../source/tutorials/delivery_van.rst:281
+#: ../../source/tutorials/delivery_van.rst:262
+#: ../../source/tutorials/delivery_van.rst:267
 msgid "4.3"
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:277
+#: ../../source/tutorials/delivery_van.rst:263
 msgid "2.9"
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:278
+#: ../../source/tutorials/delivery_van.rst:264
 msgid "``sliding_margin``: screening"
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:279
+#: ../../source/tutorials/delivery_van.rst:265
 msgid "6.7"
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:280
+#: ../../source/tutorials/delivery_van.rst:266
 msgid "5.3"
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:282
+#: ../../source/tutorials/delivery_van.rst:268
 msgid "``sliding_margin``: OpenFOAM"
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:283
+#: ../../source/tutorials/delivery_van.rst:269
 msgid "6.6"
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:284
+#: ../../source/tutorials/delivery_van.rst:270
 msgid "4.1"
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:285
+#: ../../source/tutorials/delivery_van.rst:271
 msgid "3.1"
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:287
+#: ../../source/tutorials/delivery_van.rst:273
 msgid ""
 "The air pushes the van sideways with twice what the screening had, and at"
 " 30 degrees lifts a twentieth of its weight besides. The smallest margin "
@@ -534,7 +525,7 @@ msgid ""
 "take 187 km/h."
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:291
+#: ../../source/tutorials/delivery_van.rst:277
 #, python-format
 msgid ""
 "At 10 degrees the run has the same finding as before: a mesh twice as "
@@ -548,23 +539,23 @@ msgid ""
 " allow it, to write down why."
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:299
+#: ../../source/tutorials/delivery_van.rst:285
 msgid "Where to go next"
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:301
+#: ../../source/tutorials/delivery_van.rst:287
 msgid ""
 ":ref:`cfd-around` -- everything a flow around an object may state, and "
 "everything it measures."
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:302
+#: ../../source/tutorials/delivery_van.rst:288
 msgid ""
 ":doc:`carport` -- where the quick answer leaves out the one thing that "
 "matters."
 msgstr ""
 
-#: ../../source/tutorials/delivery_van.rst:303
+#: ../../source/tutorials/delivery_van.rst:289
 msgid ""
 "``examples/feature_cae_flow`` in PartCAD's repository -- the same solver "
 "on the Ahmed body, a car reduced to what its drag comes from, whose drag "
@@ -599,4 +590,16 @@ msgstr ""
 #~ "a speed it is the drag at "
 #~ "that speed, so at 90 km/h it "
 #~ "is 850 N."
+#~ msgstr ""
+
+#~ msgid ""
+#~ "The OpenFOAM package in the public "
+#~ "index does not solve a flow around"
+#~ " something yet. The part that does"
+#~ " is on the branch ``claude/analysis-"
+#~ "framework`` of ``partcad/partcad-cae-"
+#~ "openfoam``. Until it is released, take"
+#~ " it as a dependency of your "
+#~ "own, and name it where this page"
+#~ " names ``//pub/feature/cae/openfoam:cfd``:"
 #~ msgstr ""

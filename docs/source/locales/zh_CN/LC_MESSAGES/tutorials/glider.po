@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PartCAD \n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-27 20:48+0000\n"
+"POT-Creation-Date: 2026-12-27 21:39+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: zh_CN\n"
@@ -135,7 +135,7 @@ msgstr ""
 msgid "``battery``, mm"
 msgstr ""
 
-#: ../../source/tutorials/glider.rst:87 ../../source/tutorials/glider.rst:206
+#: ../../source/tutorials/glider.rst:87 ../../source/tutorials/glider.rst:210
 msgid "0"
 msgstr ""
 
@@ -240,7 +240,7 @@ msgstr ""
 msgid "``diameter``, mm"
 msgstr ""
 
-#: ../../source/tutorials/glider.rst:162 ../../source/tutorials/glider.rst:207
+#: ../../source/tutorials/glider.rst:162 ../../source/tutorials/glider.rst:211
 msgid "4"
 msgstr ""
 
@@ -309,41 +309,50 @@ msgstr ""
 
 #: ../../source/tutorials/glider.rst:198
 msgid ""
+"The sweep stops at 8 degrees of ``pitch`` on purpose. At 12 a strip of "
+"the wing is stalled, and the lattice, which has no stall in it, says that"
+" what it answers there is not to be believed. The flight goes nowhere "
+"near: it is let go with the air 1 degree under its nose, and meets it at "
+"3.6 degrees at the most."
+msgstr ""
+
+#: ../../source/tutorials/glider.rst:202
+msgid ""
 "A glider that is let go at rest dives until it is fast enough to fly. "
 "This one is let go in a wind that comes at it as fast as it flies, and so"
 " is flying from the start. How fast that is, ``polar`` says. Of its "
 "points with no ``yaw``:"
 msgstr ""
 
-#: ../../source/tutorials/glider.rst:205
+#: ../../source/tutorials/glider.rst:209
 msgid "``pitch``"
 msgstr ""
 
-#: ../../source/tutorials/glider.rst:208
+#: ../../source/tutorials/glider.rst:212
 msgid "``lift``, N, at 6.1 m/s"
 msgstr ""
 
-#: ../../source/tutorials/glider.rst:209
+#: ../../source/tutorials/glider.rst:213
 msgid "0.965"
 msgstr ""
 
-#: ../../source/tutorials/glider.rst:210
+#: ../../source/tutorials/glider.rst:214
 msgid "3.095"
 msgstr ""
 
-#: ../../source/tutorials/glider.rst:211
+#: ../../source/tutorials/glider.rst:215
 msgid "``moment``, about Y, N·m"
 msgstr ""
 
-#: ../../source/tutorials/glider.rst:212
+#: ../../source/tutorials/glider.rst:216
 msgid "0.0317"
 msgstr ""
 
-#: ../../source/tutorials/glider.rst:213
+#: ../../source/tutorials/glider.rst:217
 msgid "-0.0083"
 msgstr ""
 
-#: ../../source/tutorials/glider.rst:215
+#: ../../source/tutorials/glider.rst:219
 msgid ""
 "Nothing turns the nose where the moment is nought, and on a straight line"
 " between the two that is at 0.0317 / (0.0317 + 0.0083) of the way, 3.2 "
@@ -356,55 +365,55 @@ msgid ""
 "11.8 for the criterion's 12."
 msgstr ""
 
-#: ../../source/tutorials/glider.rst:224
+#: ../../source/tutorials/glider.rst:228
 msgid ""
 "(``/pc:cae-multibody-add glider how far does it glide`` is the agent's "
 "way to the same scenario.)"
 msgstr ""
 
-#: ../../source/tutorials/glider.rst:226
+#: ../../source/tutorials/glider.rst:230
 msgid ""
 "It goes 12.9 m through the air for each metre it comes down in those ten "
 "seconds, and the criterion wants 12."
 msgstr ""
 
-#: ../../source/tutorials/glider.rst:228
+#: ../../source/tutorials/glider.rst:232
 msgid ""
 "Is that what the lattice said it would do? Ask for the forty seconds in "
 "which it settles, and hold the end of them to ``polar``:"
 msgstr ""
 
-#: ../../source/tutorials/glider.rst:235
+#: ../../source/tutorials/glider.rst:239
 msgid "metres for a metre"
 msgstr ""
 
-#: ../../source/tutorials/glider.rst:236
+#: ../../source/tutorials/glider.rst:240
 msgid "The flight, over its last 20 s, at 6.2 m/s"
 msgstr ""
 
-#: ../../source/tutorials/glider.rst:237
+#: ../../source/tutorials/glider.rst:241
 msgid "12.8"
 msgstr ""
 
-#: ../../source/tutorials/glider.rst:238
+#: ../../source/tutorials/glider.rst:242
 msgid ""
 "``polar``, from the side the flight meets the air from: 3.0 degrees under"
 " the nose"
 msgstr ""
 
-#: ../../source/tutorials/glider.rst:239
+#: ../../source/tutorials/glider.rst:243
 msgid "12.7"
 msgstr ""
 
-#: ../../source/tutorials/glider.rst:240
+#: ../../source/tutorials/glider.rst:244
 msgid "``polar``, where nothing turns the nose: 3.2 degrees"
 msgstr ""
 
-#: ../../source/tutorials/glider.rst:241
+#: ../../source/tutorials/glider.rst:245
 msgid "13.1"
 msgstr ""
 
-#: ../../source/tutorials/glider.rst:243
+#: ../../source/tutorials/glider.rst:247
 #, python-format
 msgid ""
 "The simulation adds nothing of its own: it glides as the lattice has it "
@@ -415,13 +424,13 @@ msgid ""
 "was not looked into further."
 msgstr ""
 
-#: ../../source/tutorials/glider.rst:247
+#: ../../source/tutorials/glider.rst:251
 msgid ""
 "The Multibody tab: the glider before its flight and after it, the "
 "scenario passed"
 msgstr ""
 
-#: ../../source/tutorials/glider.rst:251
+#: ../../source/tutorials/glider.rst:255
 msgid ""
 "Each surface is asked in the air it meets where it is. That is why the "
 "wing is two parts: when the glider rolls, the half that goes down meets "
@@ -432,15 +441,15 @@ msgid ""
 "glider with nobody at the stick does."
 msgstr ""
 
-#: ../../source/tutorials/glider.rst:258
+#: ../../source/tutorials/glider.rst:262
 msgid "Where to go next"
 msgstr ""
 
-#: ../../source/tutorials/glider.rst:260
+#: ../../source/tutorials/glider.rst:264
 msgid ":ref:`sim-aero` -- how a flow pushes a body, and what that leaves out."
 msgstr ""
 
-#: ../../source/tutorials/glider.rst:261
+#: ../../source/tutorials/glider.rst:265
 msgid ":doc:`quadcopter` -- the same air, held up by rotors."
 msgstr ""
 

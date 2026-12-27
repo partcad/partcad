@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PartCAD \n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-27 19:26+0000\n"
+"POT-Creation-Date: 2026-12-27 21:39+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: es\n"
@@ -428,12 +428,10 @@ msgstr ""
 msgid ""
 "It hangs; now it has to go somewhere. What pushes against it at a walking"
 " pace is a flow, which neither of the two packages so far solves, so this"
-" one is OpenFOAM's. Until the public index has the version that solves a "
-"flow around something, take it as :doc:`delivery_van` says, from the "
-"branch ``claude/analysis-framework`` of ``partcad/partcad-cae-openfoam``."
+" one is OpenFOAM's."
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:257
+#: ../../source/tutorials/boat.rst:256
 msgid ""
 "The scene is the one it hangs in, and the stream comes at its nose. The "
 "criterion is about the battery: a force times a speed is the power it "
@@ -441,13 +439,13 @@ msgid ""
 "propeller and its motor."
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:264
+#: ../../source/tutorials/boat.rst:263
 msgid ""
 "Fifty minutes and 507 277 cells later it says 6.0 N, which is 9.0 W, and "
 "the criterion would hold. The scenario fails all the same::"
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:271
+#: ../../source/tutorials/boat.rst:270
 msgid ""
 "Believe the findings. There is a third sign, which nobody had to be told "
 "to look for: the answer has a ``side`` of -2.1 N and a ``lift`` of -2.2 "
@@ -455,7 +453,7 @@ msgid ""
 "nor down. That is a third of its drag, and it is all error."
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:275
+#: ../../source/tutorials/boat.rst:274
 msgid ""
 "What can be said for certain is less, and takes a pencil. Water rubs on "
 "whatever moves through it, and the 1957 line of the International Towing "
@@ -469,7 +467,7 @@ msgid ""
 "settle it."
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:282
+#: ../../source/tutorials/boat.rst:281
 msgid ""
 "A mesh that would is not a little finer. If the error goes with the "
 "square of the cells, as it does at best, it takes cells of about 3 mm to "
@@ -479,15 +477,15 @@ msgid ""
 "would not be met, and that is right for as long as nobody knows."
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:289
+#: ../../source/tutorials/boat.rst:288
 msgid "Where to go next"
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:291
+#: ../../source/tutorials/boat.rst:290
 msgid ":ref:`cfd-around` -- everything a scenario of what floats measures."
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:292
+#: ../../source/tutorials/boat.rst:291
 msgid ""
 ":doc:`delivery_van` -- the same trouble with a drag, and what can be done"
 " about it when it is two shapes that are compared."
@@ -501,4 +499,18 @@ msgstr ""
 #~ "of waves; both are still incubated "
 #~ "in PartCAD's own repository, and the "
 #~ "example takes them from there."
+#~ msgstr ""
+
+#~ msgid ""
+#~ "It hangs; now it has to go "
+#~ "somewhere. What pushes against it at "
+#~ "a walking pace is a flow, which"
+#~ " neither of the two packages so "
+#~ "far solves, so this one is "
+#~ "OpenFOAM's. Until the public index has"
+#~ " the version that solves a flow "
+#~ "around something, take it as "
+#~ ":doc:`delivery_van` says, from the branch "
+#~ "``claude/analysis-framework`` of ``partcad"
+#~ "/partcad-cae-openfoam``."
 #~ msgstr ""

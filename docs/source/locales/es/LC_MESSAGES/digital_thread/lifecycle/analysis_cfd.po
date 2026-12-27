@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-27 19:26+0000\n"
+"POT-Creation-Date: 2026-12-27 21:39+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: es\n"
@@ -367,7 +367,7 @@ msgid "Unit"
 msgstr ""
 
 #: ../../source/digital_thread/lifecycle/analysis_cfd.rst:213
-#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:324
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:323
 msgid "What it is"
 msgstr ""
 
@@ -691,100 +691,99 @@ msgstr ""
 #: ../../source/digital_thread/lifecycle/analysis_cfd.rst:316
 msgid ""
 "These answer it so far, each a package of the public index's "
-"``//pub/feature/cae``. Of the one of OpenFOAM, what the index pins does "
-"not answer it yet:"
+"``//pub/feature/cae``:"
 msgstr ""
 
-#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:323
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:322
 msgid "Implementation"
 msgstr ""
 
-#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:325
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:324
 msgid "Takes"
 msgstr ""
 
-#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:326
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:325
 msgid "`bluff <https://github.com/partcad/partcad-cae-screening>`_"
 msgstr ""
 
-#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:327
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:326
 msgid ""
 "Arithmetic: each face the stream meets, pushed square to itself with a "
 "flat plate's coefficient, or the scenario's own over the object's shadow."
 " No flow is solved, and there is no lift in it."
 msgstr ""
 
-#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:330
-#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:339
-#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:343
-#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:347
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:329
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:337
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:341
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:345
 msgid "seconds"
 msgstr ""
 
-#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:331
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:330
 msgid "`openfoam <https://github.com/partcad/partcad-cae-openfoam>`_"
 msgstr ""
 
-#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:332
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:331
 msgid ""
 "The averaged equations of the flow, over a mesh of the world around the "
 "object: the force on it and on each member, and the pressure on its "
-"surface. In a branch of its repository."
+"surface."
 msgstr ""
 
-#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:335
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:333
 msgid "minutes to hours"
 msgstr ""
 
-#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:336
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:334
 msgid "`rotor <https://github.com/partcad/partcad-cae-screening>`_"
 msgstr ""
 
-#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:337
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:335
 msgid ""
 "What a ``disk:`` does to the fluid and what that takes, by its momentum. "
 "Nothing of the object, nor of one rotor in another's wake. In the same "
 "package as ``bluff``."
 msgstr ""
 
-#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:340
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:338
 msgid "`hydrostatics <https://github.com/partcad/partcad-cae-screening>`_"
 msgstr ""
 
-#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:341
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:339
 msgid ""
 "Where the object floats, or hangs, and whether it comes back when it is "
 "pushed over: its weight and what it displaces, with no flow. In the same "
 "package."
 msgstr ""
 
-#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:344
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:342
 msgid "`aerosandbox <https://github.com/partcad/partcad-cae-aerosandbox>`_"
 msgstr ""
 
-#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:345
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:343
 msgid ""
 "A vortex lattice over the wings it reads back out of the object's solids,"
 " and a model of their aerofoils: lift, its drag, the moment and the "
 "stall. No fuselage is in it."
 msgstr ""
 
-#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:348
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:346
 msgid "`capytaine <https://github.com/partcad/partcad-cae-capytaine>`_"
 msgstr ""
 
-#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:349
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:347
 msgid ""
 "How what floats moves in waves, and the periods it rolls, pitches and "
 "heaves at by itself, by boundary elements. The water has no viscosity in "
 "it."
 msgstr ""
 
-#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:351
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:349
 msgid "minutes"
 msgstr ""
 
-#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:353
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:351
 msgid ""
 "Ask the first whether a question is worth an answer from the second. It "
 "is no safe side to stand on: a corner holds the wind, as that between a "
@@ -793,7 +792,7 @@ msgid ""
 "along the wind, a roof or a panel: that is lifted, which it leaves out."
 msgstr ""
 
-#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:358
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:356
 #, python-format
 msgid ""
 "**The second's answer is as good as its mesh.** One too coarse gives a "
@@ -808,11 +807,11 @@ msgid ""
 "unless the scene's medium has a :ref:`profile <scene-wind-profile>`."
 msgstr ""
 
-#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:368
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:366
 msgid "In the UI"
 msgstr "En la interfaz"
 
-#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:370
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:368
 #, fuzzy
 msgid ""
 "The **CFD** tab holds two: **Internal**, for the scenarios whose fluid is"
@@ -837,20 +836,20 @@ msgstr ""
 " imagen de él (véase la :doc:`pestaña FEA "
 "</digital_thread/lifecycle/analysis_fea>`)."
 
-#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:381
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:379
 msgid "The Analysis group's CFD tab: the scenario list and the flow field"
 msgstr ""
 "La pestaña CFD del grupo Analysis: la lista de escenarios y el campo de "
 "flujo"
 
-#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:386
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:384
 msgid ""
 "A sweep's points are listed under its scenario once it has answered, and "
 "what was measured is a table with a row for each. Selecting one in either"
 " shows its model. The verdict is the scenario's, over all of them."
 msgstr ""
 
-#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:390
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:388
 #, fuzzy
 msgid ""
 "Each of the two is enabled for a part or an assembly that declares a "
@@ -860,15 +859,15 @@ msgstr ""
 "La pestaña está activada para una pieza que declara ``cfd:`` y "
 "desactivada para todo lo demás."
 
-#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:394
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:392
 msgid "On the command line"
 msgstr "En la línea de comandos"
 
-#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:407
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:405
 msgid "Who runs it"
 msgstr "Quién lo ejecuta"
 
-#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:409
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:407
 msgid ""
 "The default is `partcad-cae-openfoam <https://github.com/partcad/partcad-"
 "cae-openfoam>`_, which runs `OpenFOAM <https://www.openfoam.com/>`_; "
@@ -884,12 +883,12 @@ msgstr ""
 "<https://mooseframework.inl.gov/>`_ y `code_saturne <https://www.code-"
 "saturne.org/>`_ también hacen este análisis."
 
-#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:416
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:414
 #, fuzzy
 msgid "Examples"
 msgstr "Un ejemplo"
 
-#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:418
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:416
 msgid ""
 "`examples/feature_cae_flow "
 "<https://github.com/partcad/partcad/tree/main/examples/feature_cae_flow>`_"
@@ -898,7 +897,7 @@ msgid ""
 "answered beside it."
 msgstr ""
 
-#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:422
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:420
 msgid ""
 "`examples/feature_cae "
 "<https://github.com/partcad/partcad/tree/main/examples/feature_cae>`_ "
@@ -923,15 +922,15 @@ msgstr ""
 "entrada repartida sobre el área del taladro, y la propia sección "
 "``render:`` de la pieza dibuja ese contorno para que se pueda mirar."
 
-#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:432
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:430
 msgid "Agent skills"
 msgstr "Skills de agente"
 
-#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:434
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:432
 msgid "``/pc:qual-test``"
 msgstr "``/pc:qual-test``"
 
-#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:435
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:433
 msgid ""
 "Runs every scenario as part of giving each requirement a verdict, and "
 "reports one that names a ``feature:`` as evidence for that feature."
@@ -940,11 +939,11 @@ msgstr ""
 "requisito, e informa de uno que nombra una ``feature:`` como evidencia de"
 " esa característica."
 
-#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:438
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:436
 msgid "``/pc:cae-add``"
 msgstr "``/pc:cae-add``"
 
-#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:439
+#: ../../source/digital_thread/lifecycle/analysis_cfd.rst:437
 #, fuzzy
 msgid ""
 "Writes a ``cfd:`` scenario from the conditions you state -- the inlet, "
@@ -1016,4 +1015,21 @@ msgstr ""
 #~ "and heaves at by itself, by "
 #~ "boundary elements. The water has no "
 #~ "viscosity in it. Incubated likewise."
+#~ msgstr ""
+
+#~ msgid ""
+#~ "These answer it so far, each a "
+#~ "package of the public index's "
+#~ "``//pub/feature/cae``. Of the one of "
+#~ "OpenFOAM, what the index pins does "
+#~ "not answer it yet:"
+#~ msgstr ""
+
+#~ msgid ""
+#~ "The averaged equations of the flow, "
+#~ "over a mesh of the world around"
+#~ " the object: the force on it "
+#~ "and on each member, and the "
+#~ "pressure on its surface. In a "
+#~ "branch of its repository."
 #~ msgstr ""
