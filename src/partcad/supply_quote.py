@@ -38,13 +38,17 @@ class QuoteError(ValueError):
     """An object nothing can be supplied for: said to whoever asked, nothing quoted."""
 
 
-async def quote_async(ctx, path: str, qos=None, recursive: bool = False, cheapest: bool = False, choices=None) -> dict:
+async def quote_async(
+    ctx, path: str, qos=None, recursive: bool = False, cheapest: bool = False, choices=None, currency=None
+) -> dict:
     """``{"items": [...], "totals": [...]}``: each line item of 'path' with every supplier's option, and what they add up to.
 
     'recursive' breaks every assembly down to its parts; 'cheapest' asks each
     supplier for its cheapest option; 'choices' are the user's Build vs Buy
     choices for the object (see 'ProviderCart.add_object'): what they build is
     not quoted, what it is made of is. 'totals' is 'totals()' of the items.
+    'currency' is the one all of it is to be bought in: what a line takes of what
+    a supplier has is by its cheapest option in it, not by its cheapest number.
     """
     from .plugin_provider_data_cart import ProviderCart, resolve_cart_object
 
@@ -72,7 +76,14 @@ async def quote_async(ctx, path: str, qos=None, recursive: bool = False, cheapes
         # A supplier that answered with no price at all sorts last rather than
         # winning by comparing as zero.
         options.sort(key=lambda option: (option.get("price") is None, option.get("price") or 0.0))
-        best = next((option for option in options if "error" not in option), None)
+        best = next(
+            (
+                option
+                for option in options
+                if "error" not in option and (currency is None or (option.get("currency") or "") == currency)
+            ),
+            None,
+        )
         if best is not None:
             whole = "split" not in best
             supply_split.take(
@@ -424,6 +435,8 @@ def total_in(items, currency: str):
     The cheapest of several currencies is not a thing PartCAD can say -- it has
     no exchange rate -- so a total is of one currency or none: what buying the
     object in US dollars costs, and whether it can be bought in them at all.
+    Where the items are quoted in more than one, they are to be those of
+    'quote_async()' in this one: only there is what a supplier has counted once.
     """
     total = 0.0
     suppliers = set()
@@ -444,7 +457,8 @@ def total_in(items, currency: str):
         offers = [offer for offer in _set_orders(members) if offer[1] == currency]
         if not offers:
             return None
-        price, _currency, names = min(offers)
+        # One order rather than two where they cost the same.
+        price, _currency, names = min(offers, key=lambda offer: (offer[0], len(offer[2]), offer[2]))
         total += price
         suppliers.update(names)
     return total, sorted(str(name) for name in suppliers)

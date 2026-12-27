@@ -133,14 +133,14 @@ async def ask_for_the_rest_async(ctx, item, cart=None, taken: typing.Optional[di
                 await ctx.offer_at(ctx.get_provider(name), rest, cart)
             except Exception as e:  # pylint: disable=broad-except
                 pc_logging.debug("Not asking %s about the rest of %s: %s" % (name, item.name, e))
-                continue
-            found = rest.stock_by_provider[name]
-            if found.all and found.pieces is None:
-                found = found._replace(pieces=needed, counted=False)
-            if found.pieces is not None or has.pieces is None:
-                has = item.stock_by_provider[name] = found._replace(all=False)
-                if name in rest.offer_by_provider:
-                    item.offer_by_provider[name] = rest.offer_by_provider[name]
+            else:
+                found = rest.stock_by_provider[name]
+                if found.all and found.pieces is None:
+                    found = found._replace(pieces=needed, counted=False)
+                if found.pieces is not None or has.pieces is None:
+                    has = item.stock_by_provider[name] = found._replace(all=False)
+                    if name in rest.offer_by_provider:
+                        item.offer_by_provider[name] = rest.offer_by_provider[name]
         there = _left_with(name, has, taken)
         needed -= needed if there is None else min(needed, there)
         if not needed:

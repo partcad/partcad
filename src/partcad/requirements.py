@@ -2543,7 +2543,11 @@ async def price_async(ctx, shape):
     if missing:
         return None, "nobody quoted %s" % _first_few(missing)
     prices = {}
-    for currency in supply_quote.currencies(items):
+    in_currencies = supply_quote.currencies(items)
+    for currency in in_currencies:
+        if len(in_currencies) > 1:
+            # Who has how many left for a line depends on whom the others are bought from.
+            items = (await supply_quote.quote_async(ctx, path, currency=currency)).get("items") or []
         total = supply_quote.total_in(items, currency)
         if total is not None:
             prices[currency] = total

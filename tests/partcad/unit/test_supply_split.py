@@ -12,11 +12,12 @@ points at is quoted for real at the end.
 """
 
 import asyncio
+import types
 
 import pytest
 
 import partcad as pc
-from partcad import supply_quote, supply_split
+from partcad import requirements, supply_quote, supply_split
 from partcad.plugin_provider_data_cart import ProviderCart, ProviderCartItem
 from partcad.supply_split import Stock, read_stock
 
@@ -272,6 +273,31 @@ def test_who_said_yes_to_a_part_of_a_line_is_asked_for_more_of_it(has, shares):
     assert supply_split.split_lines(_Asks(), cart, {"a#2": "shelf", "b#10": ""}) == {"a#2": "shelf", "b#10": shares}
 
 
+def test_who_could_not_be_asked_again_still_has_what_it_had():
+    """Eight to find: the shop has six and cannot be asked for more, so the last one is asked for two, which it has."""
+
+    class _Maker:
+        name = "maker"
+
+        async def is_part_available(self, item):
+            return item.count <= 2
+
+    class _Asks:
+        def get_provider(self, name):
+            return _Maker() if name == "maker" else None
+
+        async def offer_at(self, provider, item, cart=None):
+            if provider is None:
+                raise ConnectionError("no answer")
+            item.stock_by_provider[provider.name] = await supply_split.stock_of_async(provider, item)
+
+    six = Stock(False, 6, "BOLT", counted=False)
+    cart = _lines(("a", 10, {"shelf": Stock(False, 2, "BOLT"), "shop": six, "maker": Stock(False)}))
+    (item,) = cart.parts.values()
+    asyncio.run(supply_split.ask_for_the_rest_async(_Asks(), item))
+    assert supply_split.share_out(item) == [("shelf", 2), ("shop", 6), ("maker", 2)]
+
+
 def test_who_was_not_asked_for_a_part_of_a_line_is_asked_for_what_the_lines_before_took(context):
     """Seven on the shelf are enough for either line and not for both: the shop has not five, and has three."""
     shelf, shop = _Store(EAST, {"BOLT-1": 7}), _Store(WEST, {"BOLT-1": 3}, tells=False)
@@ -517,8 +543,8 @@ def test_a_line_one_supplier_has_all_of_is_not_split(context):
     assert _quote(ctx)[1] == []
 
 
-def _quote_lines(monkeypatch, ctx, *names, count=10):
-    """'quote_async' of an assembly of so many of each: lines that are all the one bolt the stores have."""
+def _assembly_of(monkeypatch, ctx, *names, count=10):
+    """Have every cart be of an assembly of so many of each: lines that are all the one bolt the stores have."""
 
     async def add_object(self, ctx, path, recursive=False, bvb=None):
         for name in names:
@@ -527,7 +553,22 @@ def _quote_lines(monkeypatch, ctx, *names, count=10):
             self.parts[name] = item
 
     monkeypatch.setattr(ProviderCart, "add_object", add_object)
+
+
+def _quote_lines(monkeypatch, ctx, *names, count=10):
+    _assembly_of(monkeypatch, ctx, *names, count=count)
     return asyncio.run(supply_quote.quote_async(ctx, "//:frame"))
+
+
+@pytest.mark.parametrize(
+    "has, prices", [(10, {"EUR": (20.0, [WEST])}), (20, {"EUR": (20.0, [WEST]), "USD": (40.0, [EAST])})]
+)
+def test_the_price_in_a_currency_counts_what_a_supplier_has_once(context, monkeypatch, has, prices):
+    """Ten for two lines of ten do not buy both in dollars, though it is the euros that are fewer."""
+    ctx = context(_Store(EAST, {"BOLT-1": has}, price=2.0), _Store(WEST, {"BOLT-1": 100}, price=1.0, currency="EUR"))
+    _assembly_of(monkeypatch, ctx, "b", "a")
+    frame = types.SimpleNamespace(kind="assembly", project_name="//", name="frame")
+    assert asyncio.run(requirements.price_async(ctx, frame)) == (prices, None)
 
 
 def test_the_lines_of_an_object_share_what_a_supplier_has(context, monkeypatch):
@@ -605,6 +646,11 @@ def test_a_set_is_had_from_the_suppliers_one_of_its_items_is_split_between(nut, 
     assert supply_quote.totals(items) == [{"currency": "USD", "price": price}]
     assert supply_quote.total_in(items, "USD") == (price, ["shelf", "shop"])
     assert supply_quote.unpriced(items) == []
+
+
+def test_a_set_that_costs_the_same_is_ordered_from_one():
+    items = [_of_a_set(name, 0.0, 10.0, {"zed": 10.0}) for name in ("nut", "screw")]
+    assert supply_quote.total_in(items, "USD") == (10.0, ["zed"])
 
 
 def test_a_set_nobody_has_whole_is_not_made_up_of_two():
