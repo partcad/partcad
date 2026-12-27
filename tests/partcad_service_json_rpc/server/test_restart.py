@@ -387,8 +387,12 @@ def test_a_request_is_asked_of_another_server(servers, slow):
         async with servers(one={"list.all": slow}, two={"list.all": lambda session, params: "by two"}) as farm:
             asking = asyncio.ensure_future(farm.asked(("list.all", {})))
             await slow.running()
-            path = cookies.path_of(farm.home, "farm")
-            assert json.load(open(path, encoding="utf-8"))["cookies"][0]["value"] == "one"
+
+            def kept():
+                with open(cookies.path_of(farm.home, "farm"), encoding="utf-8") as f:
+                    return json.load(f)
+
+            assert kept()["cookies"][0]["value"] == "one"
             await farm.restart("one")
             answers, told = await asking
             assert answers == ["by two"]
@@ -398,7 +402,7 @@ def test_a_request_is_asked_of_another_server(servers, slow):
             assert RESTARTING_EVENT not in [event for event, _ in told]
             # Led there by no cookie of the first's, and by one of its own from then on.
             assert farm.balancer.sent[-1] == ("two", None)
-            assert json.load(open(path, encoding="utf-8"))["cookies"][0]["value"] == "two"
+            assert kept()["cookies"][0]["value"] == "two"
             assert slow.times == 1
 
     asyncio.run(run())

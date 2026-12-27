@@ -54,7 +54,7 @@ class LinkStream:
             self._over,
         )
         try:
-            self._run(self._line.open())
+            self._run(self._line.connect())
         except BaseException:
             self._stop_loop()
             raise

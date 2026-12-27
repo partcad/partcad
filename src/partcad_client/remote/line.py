@@ -168,7 +168,7 @@ class Line:
     def ended(self) -> bool:
         return self._ended
 
-    async def open(self) -> None:
+    async def connect(self) -> None:
         """Connect, or raise :class:`RemoteError`; left out, the first message does."""
         self._take_up(await self._open(False))
 

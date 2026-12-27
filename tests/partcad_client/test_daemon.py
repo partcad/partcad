@@ -431,7 +431,8 @@ def test_a_daemon_makes_way_for_another(home, older):
     running = FakeDaemon(os.path.dirname(daemon.socket_path(root, _state_dir())), older=older)
     try:
         assert daemon.restart_daemon(root) is True
-        assert running.asked_to_restart and running._stopped.is_set()
+        # It answers, and then it goes.
+        assert running.asked_to_restart and running._stopped.wait(10)
         assert daemon.restart_daemon(root) is False
     finally:
         running.stop()
