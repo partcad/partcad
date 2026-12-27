@@ -247,6 +247,8 @@ def test_a_shape_that_is_not_its_members_is_said(tmp_path):
 def test_the_package_says_what_it_reads():
     yaml = pytest.importorskip("yaml")
     with open(os.path.join(os.path.dirname(__file__), "partcad.yaml")) as f:
-        declared = yaml.safe_load(f)["cae"]["bluff"]
+        package = yaml.safe_load(f)
+    # 'cae:' is what the section was called, and means the same.
+    declared = (package.get("analysis") or package["cae"])["bluff"]
     # A moving ground and what stands beside the object are not in it, so it is not asked with either.
     assert declared["reads"] == ["domain.around", "sweep", "profile"]
