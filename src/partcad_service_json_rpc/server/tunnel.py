@@ -226,8 +226,8 @@ class Tunnel:
         # The answers being made here, and the ids of the ones that are owed: one can take
         # as long as a clone does, and the tunnel goes on meanwhile.
         self._answering: Dict["asyncio.Task[None]", list] = {}
-        # What there was no time for has been answered: what comes of it is nobody's.
-        self._gave_back = False
+        # The time of what is still running is up: what comes of it is nobody's.
+        self._answers_no_more = False
         self._idle = asyncio.Event()
         self._idle.set()
         self._leaving: Optional[int] = None
@@ -256,7 +256,7 @@ class Tunnel:
         code = error.get("code", INTERNAL_ERROR) if isinstance(error, dict) else None
 
         def answer() -> None:
-            if self._gave_back:
+            if self._answers_no_more:
                 return
             self._out.put(frame)
             self._answered(message.get("id"), code)
@@ -299,9 +299,13 @@ class Tunnel:
         self._leaving = CLOSE_RESTARTING
         self._settle()
 
+    def answer_no_more(self) -> None:
+        """Whatever still runs is about to be stopped: how it ends is not told to its client."""
+        self._answers_no_more = True
+
     def give_back(self, why: str) -> None:
         """Answer what there was no time for, so that whoever asked can ask it elsewhere; it is stopped after this."""
-        self._gave_back = True
+        self.answer_no_more()
         for method, request_id, began in self._pending.values():
             self._record(audit.CALL, method=method, id=request_id, outcome=audit.ERROR, code=RESTARTING, ms=_ms(began))
             self._write(_error(request_id, RESTARTING, why))

@@ -29,7 +29,11 @@ from .daemon import Daemon
 
 _logger = logging.getLogger("partcad_service_json_rpc.server")
 
-# How long what is stopped, once its grace is over, is given to end.
+# How long everything has to end in once the grace is over: what is stopped, whoever is
+# still being sent something, the listeners and the clones. What cannot be stopped, such as a
+# part's own script, takes all of it. Every unit and module gives a server that is told to
+# stop longer than its grace and this, and a client of one that restarts waits longer too:
+# 'test_restart.py' holds them to it.
 STOP_SECONDS = 15.0
 
 
@@ -195,20 +199,35 @@ class Server:
             for minding in self._minding:
                 minding.cancel()
         await self.gateway.drain(config.grace, restarting)
+        # All at once, and none of it for longer than the rest: a client that reads nothing
+        # is no reason for a script to be left running, nor the other way round.
+        until = asyncio.get_running_loop().time() + STOP_SECONDS
+        letting_go = asyncio.ensure_future(self._let_go())
+        self.gateway.daemon.stop()
+        idle = await self.gateway.daemon.idle(STOP_SECONDS)
+        await asyncio.wait([letting_go], timeout=max(until - asyncio.get_running_loop().time(), 0.1))
+        self.idle = idle and letting_go.done()
+        letting_go.cancel()
+        await asyncio.gather(letting_go, return_exceptions=True)
+        self._remove_sockets()
+        self.gateway.audit.close()
+
+    async def _let_go(self) -> None:
         for minding in self._minding:
             minding.cancel()
+        await self.gateway.close_tunnels()
         await asyncio.gather(*self._minding, return_exceptions=True)
         await self._close_listeners()
         await asyncio.gather(*(workspace.close() for workspace in self.gateway.workspaces))
-        self.gateway.daemon.stop()
-        self.idle = await self.gateway.daemon.idle(STOP_SECONDS)
-        self.gateway.audit.close()
 
     async def _close_listeners(self) -> None:
         for runner in self._runners:
             with contextlib.suppress(Exception):
                 await runner.cleanup()
         self._runners.clear()
+        self._remove_sockets()
+
+    def _remove_sockets(self) -> None:
         for path in self._sockets:
             with contextlib.suppress(OSError):
                 os.unlink(path)

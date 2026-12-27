@@ -285,7 +285,8 @@ def test_a_token_file_for_a_server_elsewhere_is_made_by_its_name(tmp_path, monke
     assert done.exit_code == 0, done.output
     token = done.stdout.strip()
     assert token.startswith("pc_") and "\n" not in token
-    assert token.rpartition("_")[2] not in path.read_text(encoding="utf-8")
+    # What follows the id, whole: a secret can have a '_' of its own.
+    assert token.split("_", 2)[2] not in path.read_text(encoding="utf-8")
     authenticator = pc_token.TokenAuthenticator(pc_token.TokenFile(str(path)))
     assert authenticator.authenticate(_request("Bearer " + token)).id == "token:ana"
     assert CliRunner().invoke(list_tokens, ["--file", str(path)]).output.startswith("ana\t")

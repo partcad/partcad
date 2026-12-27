@@ -527,8 +527,18 @@ as it is sent. A client that stops reading is dropped by the connection's writer
 
 `SIGTERM` drains: `/readyz` turns `503`, no new connection is taken, open ones are given `shutdown.grace` (30 s by
 default, and what a deployment's stop timeout is set from) to finish their requests, and are then closed. What is still
-running is cancelled and given 15 s more to end, its sandboxes stopped with it; and then the process goes, whatever some
-thread of it is waiting for.
+running is cancelled, its sandboxes stopped with it; and then the process goes, whatever some thread of it is waiting for.
+
+**Nothing takes longer than the grace and 15 s** (`server.STOP_SECONDS`). Those are one bound for all that is left to do,
+at once: what was cancelled ends, whoever is still being sent something is, the listeners and the clones are let go of.
+A server with nothing left running goes at once. One that has something it cannot stop takes all of it: PartCAD stops a
+cut, a file being written, a simulation (`interruption.interruptible`), and has no way yet to stop a part's own script,
+whose sandbox goes when the process has, with the unit or the container. Whoever keeps a server running gives it more
+than that before it is killed -- 30 s beyond the grace from the units, Compose, the machines' container, a pod and Fargate, and a
+minute or more from the groups of machines -- and a client of one that restarts looks for another for the grace and a
+minute, which has room for the 15 s, the ten at most until it is started again, and the time it takes to listen. A test
+holds each of them to it. On Google Cloud nobody is told how long a group's server needs: its load balancer has given what
+runs `drain_seconds` before the machine is shut down.
 
 **`daemon.restart`.** Decided by PartCAD's owner, and built as stage 22. A server is one process for everybody, so stopping
 it from afar stays refused; what an administrator can ask from afar is that it end *well* and come back.

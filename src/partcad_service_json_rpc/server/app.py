@@ -966,7 +966,7 @@ class Gateway:
     # ---- stopping
 
     async def drain(self, grace: float, restarting: bool = False) -> None:
-        """Take nothing new, let what is being served finish within ``grace`` seconds, and close every tunnel.
+        """Take nothing new, and let what is being served finish within ``grace`` seconds: :meth:`close_tunnels` is next.
 
         ``restarting`` for one that comes back, or that others stand in for: everybody is
         told so, and whatever is not finished is answered so (section 5.5 of the design).
@@ -975,22 +975,28 @@ class Gateway:
         """
         self.draining = True
         deadline = time.monotonic() + grace
-        code, why = CLOSE_GOING_AWAY, "the server is stopping"
         if restarting:
-            code, why = CLOSE_RESTARTING, "the server is restarting"
             self._restarting_until = deadline
             for tunnel in list(self.tunnels):
                 tunnel.restarting(self.node, grace)
             self.daemon.serve_no_more(NO_TIME, RESTARTING)
         else:
             for tunnel in list(self.tunnels):
-                tunnel.leave(code)
+                tunnel.leave(CLOSE_GOING_AWAY)
         while self.connections and time.monotonic() < deadline:
             await asyncio.sleep(0.05)
         if restarting:
             self._time_is_up.set()
             for tunnel in list(self.tunnels):
                 tunnel.give_back(NO_TIME)
+        for tunnel in list(self.tunnels):
+            tunnel.answer_no_more()
+
+    async def close_tunnels(self) -> None:
+        """Send each client what it is still owed, and close its connection."""
+        code, why = CLOSE_GOING_AWAY, "the server is stopping"
+        if self._restarting_until is not None:
+            code, why = CLOSE_RESTARTING, "the server is restarting"
         await asyncio.gather(*(tunnel.close(code, why) for tunnel in list(self.tunnels)))
 
 

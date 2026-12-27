@@ -34,6 +34,8 @@ from partcad_client.remote.config import parse
 from partcad_client.remote.forwarder import Forwarder
 from partcad_service_json_rpc.server import command
 from partcad_service_json_rpc.server import server as server_module
+from partcad_service_json_rpc.server.config import from_data
+from partcad_service_json_rpc.server.service import templates
 from partcad_utils.framing import read_message, write_message
 from partcad_utils.server_protocol import CLOSE_RESTARTING, FORBIDDEN, RESTARTING, RESTARTING_EVENT
 
@@ -175,7 +177,7 @@ def test_everybody_is_told_and_what_there_is_time_for_is_finished(serving, conne
 
 
 def test_what_there_is_no_time_for_is_answered_so_once(serving, connected, make_workspace, slow, monkeypatch):
-    monkeypatch.setattr(server_module, "STOP_SECONDS", 0.5)
+    monkeypatch.setattr(server_module, "STOP_SECONDS", 10)
 
     async def run():
         data = _data(make_workspace("robot"), shutdown={"grace": 1})
@@ -188,6 +190,17 @@ def test_what_there_is_no_time_for_is_answered_so_once(serving, connected, make_
                 headers = {"Authorization": "Bearer " + viewer}
                 posted = asyncio.ensure_future(http.post(running.url + "/v1/rpc/robot", json=call, headers=headers))
                 await until(lambda: running.gateway.daemon.dispatch.counts()["waiting"] == 1)
+                [tunnel] = running.gateway.tunnels
+                close, ended = tunnel.close, asyncio.Event()
+
+                async def late(code=0, message=""):
+                    """A client that is slow to be sent the last of it: open for as long as what ran takes to end."""
+                    await until(lambda: not running.gateway.daemon.dispatch.counts()["running"])
+                    ended.set()
+                    await asyncio.sleep(0.1)
+                    await close(code, message)
+
+                monkeypatch.setattr(tunnel, "close", late)
                 ending = asyncio.ensure_future(running.server.stop(restarting=True))
                 async with await posted as said:
                     assert said.status == 503 and (await said.json())["error"]["code"] == RESTARTING
@@ -196,7 +209,7 @@ def test_what_there_is_no_time_for_is_answered_so_once(serving, connected, make_
                 assert answer["error"]["code"] == RESTARTING
                 # It ends after all, and there is nobody to be told.
                 slow.finish.set()
-                assert await client.message() is None and client.ws.close_code == CLOSE_RESTARTING
+                assert await client.message() is None and ended.is_set() and client.ws.close_code == CLOSE_RESTARTING
                 await asyncio.wait_for(ending, 60)
             calls = [line for line in running.lines("call") if line["id"] == request]
             assert [(line["outcome"], line["code"]) for line in calls] == [("error", RESTARTING)]
@@ -282,6 +295,77 @@ def test_whatever_keeps_a_server_running_starts_it_again():
         assert "restartPolicy" not in f.read()
     with open(os.path.join(server, "terraform", "modules", "aws-ecs", "main.tf"), encoding="utf-8") as f:
         assert 'resource "aws_ecs_service"' in f.read()
+
+
+def test_a_server_ends_within_what_everybody_gives_it():
+    """Its grace and `STOP_SECONDS`, which is all it takes: whoever keeps it running, and a client that waits, give more."""
+    takes = server_module.STOP_SECONDS
+    # The interpreter's own end, and whatever is between it and whoever is counting.
+    more = 10
+    assert templates.STOP_MARGIN >= takes + more
+    server = os.path.join(os.path.dirname(SRC), "server")
+
+    def read(*path):
+        with open(os.path.join(server, *path), encoding="utf-8") as f:
+            return f.read()
+
+    modules = ("terraform", "modules")
+    boot = read(*modules, "vm-boot", "boot.sh.tftpl")
+    [docker] = re.findall(r"stop_seconds +=\s*local\.grace \+ (\d+)", read(*modules, "vm-boot", "main.tf"))
+    [unit] = re.findall(r"^TimeoutStopSec=\$\{stop_seconds \+ (\d+)\}$", boot, re.MULTILINE)
+    assert int(docker) >= takes + more and int(unit) >= more
+    [pod] = re.findall(
+        r"terminationGracePeriodSeconds: .*shutdownGrace\) (\d+)",
+        read("helm", "partcad-server", "templates", "statefulset.yaml"),
+    )
+    assert int(pod) >= takes + more
+    task = read(*modules, "aws-ecs", "main.tf")
+    [stop], [grace] = re.findall(r"stopTimeout = (\d+)", task), re.findall(
+        r"condition +=\s*local\.grace <= (\d+)", task
+    )
+    assert int(stop) - int(grace) >= takes + more
+    [left] = re.findall(r"heartbeat_timeout +=\s*var\.drain_seconds \+ (\d+)", read(*modules, "aws-fleet", "main.tf"))
+    assert int(left) >= int(docker) + int(unit)
+    [notice] = re.findall(
+        r"min\(var\.drain_seconds, local\.notice \* 60 - (\d+)\)", read(*modules, "azure-fleet", "main.tf")
+    )
+    assert int(notice) >= int(docker) + int(unit)
+    compose = yaml.safe_load(read("compose", "compose.yaml"))["services"]
+    [given] = [one["stop_grace_period"] for one in compose.values() if "stop_grace_period" in one]
+    configured = from_data(yaml.safe_load(read("compose", "server.yaml")), "/x").grace
+    assert int(given.rstrip("s")) >= configured + takes + more
+    # Then it is started again, ten seconds later at the most ('RestartSec', 'ThrottleInterval', a pod's first
+    # restart), and takes a while to listen.
+    waits = [
+        int(n) for n in re.findall(r"^RestartSec=(\d+)$", boot + templates.systemd_system(templates.Service()), re.M)
+    ]
+    waits += [plistlib.loads(templates.launchd(templates.Service()).encode("utf-8"))["ThrottleInterval"], 10]
+    assert max(waits) == 10 and line.BEYOND_SECONDS >= takes + max(waits) + 30
+
+
+def test_one_that_reads_nothing_keeps_no_server(serving, connected, make_workspace, slow, monkeypatch):
+    """Each thing a server lets go of has a time of its own, and all of them together have one."""
+    monkeypatch.setattr(server_module, "STOP_SECONDS", 1.0)
+
+    async def run():
+        data = _data(make_workspace("robot"), shutdown={"grace": 0.2})
+        async with serving(data, {"list.all": slow}) as running:
+            async with connected(running, running.token("vi"), "robot") as client:
+                await client.ask("list.all")
+                await slow.running()
+
+                async def never(code=0, message=""):
+                    await asyncio.sleep(60)
+
+                [tunnel] = running.gateway.tunnels
+                monkeypatch.setattr(tunnel, "close", never)
+                began = asyncio.get_running_loop().time()
+                await asyncio.wait_for(running.server.stop(restarting=True), 30)
+                assert asyncio.get_running_loop().time() - began < 15
+                # Which the process is told, for it to go without them.
+                assert not running.server.idle
+
+    asyncio.run(run())
 
 
 # ---- a client (specification 78)
