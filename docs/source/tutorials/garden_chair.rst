@@ -550,6 +550,10 @@ from the front the flow did not quite settle, and that is a finding, which fails
 More iterations are what it asks for (``-I iterations_around=2000``). A number whose own solver will not stand behind it is not
 evidence, however near it is to the one you hoped for, so leave that column out of what follows.
 
+Four of the five runs warn of something besides: what one part of the chair bears by itself, mostly the base, had not settled.
+That is of that part's own load, and nothing on this page turns on it. It would matter to a scenario that takes that very load
+with ``from:``, as a stress analysis of the part might, and such a scenario fails by it.
+
 On the other four sides the wind pushes up to a sixth harder than the screening had it, and but for the wind from the side the
 margins come out within a twentieth of each other for tipping and an eighth for sliding. From the side the screening had the chair hold 15
 times over and the flow has it 9, and most of the difference is the lift it left out. Neither is near 1. So here the quick
