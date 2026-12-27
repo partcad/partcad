@@ -120,6 +120,10 @@ A scenario that would be made of its own answer, by however many others, is refu
 what it was made of, under ``made_of`` and among its notes: which scenario of which object, who solved it,
 and what the number came to.
 
+A solver may leave what one member bears still moving, and only warn of it: what is asked of a flow is the whole object's.
+A load that was read from such a member fails *this* scenario, whatever its own ``validation:`` says, since it was
+solved with that very number. The finding names the member and how far off it still was (see ``bodies`` in :ref:`cfd-around`).
+
 The other one is always asked as it is declared, by the implementation it names or your
 configuration does. An ``-i`` or an ``-I`` of this run is this one's alone, and a run of the other with one
 of its own is another answer, which is not used here. One that does not run fails this one, and in the

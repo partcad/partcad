@@ -222,6 +222,11 @@ def value_of(expression, scope: dict, label: str, source: str = "<value>"):
         return None, "%s could not be evaluated: %s: %s" % (label, type(e).__name__, e)
 
 
+def reads_of(expression, scope: dict, label: str, aliases: typing.Optional[dict] = None) -> list:
+    """What an expression that comes to a value ('value_of') reads on the way to it, as a criterion's 'reads' say it."""
+    return _evaluate_noting(expression, scope, label, "<value>", aliases)[1]
+
+
 def quoted(expression) -> str:
     """The expression as a report quotes it: indented under the line that names it."""
     return str(expression or "").strip().replace("\n", "\n\t\t")
@@ -582,6 +587,13 @@ def path_text(path: tuple) -> str:
     return text
 
 
+def touches(read: str, path: str) -> bool:
+    """Whether what was read, one of a criterion's 'reads', has the value at 'path' in it, or is a part of that value."""
+    return any(
+        one == other or one.startswith((other + ".", other + "[")) for one, other in ((read, path), (path, read))
+    )
+
+
 class _Traced:
     """What 'TracedDict' and 'TracedList' share: a container that says what is read out of it."""
 
@@ -739,6 +751,7 @@ def judge(
     resolve: typing.Optional[typing.Callable] = None,
     aliases: typing.Optional[dict] = None,
     unknown: typing.Optional[typing.Callable] = None,
+    doubt: typing.Optional[typing.Callable] = None,
 ) -> typing.Optional[dict]:
     """What a declaration's criteria make of 'scope', as the plain data every client is handed; None for no declaration.
 
@@ -760,6 +773,10 @@ def judge(
     hold, as 'unknown(label, name)', and answers with '(problem, missing)':
     the sentence that says so better than a NameError does, and whether it is
     the maker of the result that left it out.
+
+    'doubt' is asked about what a criterion read, as 'doubt(label, reads)', and answers
+    with the sentence why nothing can be told by it, or None: no verdict is reached on
+    a number that whoever made it says is not to be relied on.
 
     Where one expression was split at its 'and's, a conjunct after one that
     does not hold may have relied on it ('"b" in after and after["b"] > 0'), as
@@ -795,6 +812,9 @@ def judge(
                 better = unknown(named, outcome.unknown)
                 if better is not None:
                     problem, said["missing"] = better
+            if problem is None and doubt is not None:
+                problem = doubt(named, said["reads"])
+                said["holds"] = said["holds"] and problem is None
         said["problem"] = problem
         if not guarded:
             verdict["problem"] = verdict["problem"] or problem

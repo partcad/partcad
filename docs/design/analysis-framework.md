@@ -80,6 +80,7 @@ Decisions of 2026-12-27, which close what was left of [section 15](#15-open-ques
 | D18 | **The screening, AeroSandbox and Capytaine packages get repositories of their own** (O5): `partcad/partcad-cae-screening`, `partcad/partcad-cae-aerosandbox`, `partcad/partcad-cae-capytaine`. |
 | D19 | **A criterion reads its own scenario's measurements** and no other's (O6). |
 | D20 | **A solve stops with its client** (O8): one that is not there to wait is no reason to go on computing. |
+| D21 | **What a member bears that had not settled is warned of, and fails whoever reads it.** The supervisor's decision of 27 December, after CodeRabbit's finding on `partcad-cae-openfoam` #4, and the owner's to overrule. A solve goes on until every load it reports stands still. The whole object's force or moment that does not is a finding with no `limit`. A member's is settled to within `settled` of itself, or of a tenth of what the whole object bears, whichever is more; one that is not is a warning, and the scenario's verdict rests on what its criteria read (D19). It is marked where its number is, `bodies.<member>.unsettled`, and what reads that number is not let turn on it: sections [4.6](#46-one-scenarios-answer-feeding-another), [7.4](#74-what-a-world-does-to-a-body-wind-and-a-force-model) and [8.3](#83-what-around-measures). |
 
 ## 3. What PartCAD does today
 
@@ -326,6 +327,10 @@ and an engine's force model as a whole, `aero: {from: cfd/polar}` (section 7.4).
   run it is "not run yet", naming what it is made of; where the producer could not run here, "not known".
 - **A producer with error findings is used all the same, with a warning.** Refusing would leave no way to look at the
   consumer until every mesh is fine enough.
+- **A load that had not settled fails the scenario it is read into** (D21). The producer only warned of it, its verdict being of
+  the whole object, and this one was solved with that very number: so it has a finding of its own with no `limit`, and
+  `made_of` says which load of which member. What `take:` read is known as it is of a criterion (section 5.4), so a sum over all
+  the members is as bad as the one, and a neighbour that had settled is no worse.
 - **Any amount of a condition may be one** (`load`, `disk`, `temperature`, `heat`, `convection`), of an instance as well as
   of an interface. A `fix:` or a `gravity:` is none.
 
@@ -702,6 +707,9 @@ Built in stage 12, in PartCAD and in `partcad-sim-mujoco`. Where this was silent
 - **Each member is asked in the stream it meets where it is**, where the flow says what each bears (`bodies`): the table has them as
   `members`, each with the place its force acts at, which is worked out of its forces and its moments. So what a tail or a fin damps
   is in it, as nothing else of 7.4 had it. What a wing does by rolling about its own middle is not, unless its halves are two members.
+- **A member's load that had not settled is warned of here and is no finding** (D21): the run is of the whole body, whose force
+  and moment are held to standing still, and a member's to within a tenth of them. The warning says of how many sides and of
+  which members.
 - **`body:`** names which body it pushes; left out it is the only one that is free, and a run with several is refused.
 - **An engine that does not say `aero` under `reads:` is refused the scenario**, and so is a scene that is a vacuum, before
   the flow is asked.
@@ -863,7 +871,7 @@ PartCAD's names, SI, in the scene's frame unless said, each a list under a sweep
 | `frontal_area`, `dynamic_pressure`, `reynolds` | m², Pa, - | What the coefficients were made with. |
 | `center_of_pressure` | mm | Where the force acts. |
 | `peak_pressure`, `min_pressure`, `peak_speed` | Pa, m/s | Of the field. |
-| `bodies` | | `{<link>: {force, moment}}` for an assembly: what each member bears, which is what an FEA of it is loaded with. |
+| `bodies` | | `{<link>: {force, moment}}` for an assembly: what each member bears, which is what an FEA of it is loaded with. An implementation whose solve left one of the two moving writes `unsettled: {force: 0.14}` beside them, how far off it was (D21). A criterion that reads that load reaches no verdict and says why. The closed forms, AeroSandbox and Capytaine have nothing that moves, and write none. |
 
 **Worked out by PartCAD, not by the solver** (`partcad.cae_derived`; proposed names), from those and the subject's
 physics, wherever a ground is stated and the mass is known - so that every implementation gets them and none can get

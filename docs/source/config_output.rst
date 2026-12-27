@@ -1307,7 +1307,10 @@ whose ``speed`` is nought with no ``disk`` in it: about what floats, and no flow
 ``force`` (N) and ``moment`` (N·m) in the scene's frame, or with ``drag``, ``lift``
 and ``side``, or, where it works out no lift, with a ``drag`` alone, and what turns on
 a lift is then not worked out; with ``bodies``, a ``force`` and a ``moment`` for each name, the
-moment about the ``reference`` point as the whole's is; and with
+moment about the ``reference`` point as the whole's is, and, where the solver left one of the two moving,
+``unsettled``: a mapping of which (``force``, ``moment``) to how far off it was, as a part of it, ``{"force": 0.14}``.
+PartCAD then lets no criterion, and no load read ``from:`` it, turn on that number. One whose numbers all stand still
+leaves it out. And it answers with
 ``peak_pressure``, ``min_pressure`` and ``peak_speed`` where it has them. PartCAD
 works out the coefficients and the margins (:ref:`cfd-around`), and an
 implementation leaves them to it.

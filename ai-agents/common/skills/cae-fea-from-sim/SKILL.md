@@ -373,7 +373,8 @@ members - since a reader has to be able to redo them. `in:` is needed for a forc
 direction of an assembly, and names one of the assembly's own members, not a member of
 one. A part that is inside such a member, and turned in it, has no frame here: with `in:` naming the
 member around it the load is off by that turn, so write numbers where it is more than a few degrees. What a
-load came to is in the log of the FEA's run and under `made_of` of its `--json --whole`: read it there. A `multibody` run is read the same way (`from: multibody/dropped`, over `after`) for
+load came to is in the log of the FEA's run and under `made_of` of its `--json --whole`: read it there. A finding that
+the load "had not settled" is the flow's to mend, not the FEA's: solve that one for longer or on a finer mesh. A `multibody` run is read the same way (`from: multibody/dropped`, over `after`) for
 a **number** only: its bodies move, so PartCAD refuses three of them, `in:` or not. Use
 `part_loads.py` for a load with a direction.
 

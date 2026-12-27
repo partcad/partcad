@@ -207,7 +207,7 @@ async def resolved_async(ctx, shape, scenario, stored: bool = False):
             wanted.append((what, role, holder, key, asked, other))
         for what, role, holder, key, asked, other in wanted:
             answer = await answered_async(ctx, other, asked, what, stored)
-            value = await _taken_async(ctx, shape, asked, answer, other, what)
+            value, unsettled = await _taken_async(ctx, shape, asked, answer, other, what)
             holder[key] = _written(value, role, what)
             chosen.made_of.append(
                 {
@@ -215,6 +215,8 @@ async def resolved_async(ctx, shape, scenario, stored: bool = False):
                     **_whose(asked, other, answer),
                     **{each: asked[each] for each in (AT, TAKE, IN) if asked.get(each)},
                     "value": holder[key],
+                    # What of it the other's solver left moving, where it did.
+                    **({pc_cae.UNSETTLED_KEY: unsettled} if unsettled else {}),
                 }
             )
     return chosen
@@ -249,6 +251,24 @@ def said_of(made_of: list) -> typing.List[str]:
         return "'%s' is %s, from %s" % (each["condition"], text, of)
 
     return [one(each) for each in made_of]
+
+
+def findings_of(made_of: list) -> typing.List[dict]:
+    """What is wrong with an answer for what it was made of: a load it was handed that had not settled where it was read.
+
+    With no `limit`: no `validation:` stands in for it. The other scenario only warned of it, since what is asked of
+    that one may be the whole object's; this one was solved with that very number.
+    """
+    return [
+        {
+            "severity": "error",
+            "message": "'%s' was read from %s of %s, where %s had not settled: what was worked out with it is no better."
+            " Have that one solved for longer, or finer"
+            % (each["condition"], each[FROM], each[OF], pc_cae.unsettled_said(each[pc_cae.UNSETTLED_KEY])),
+        }
+        for each in made_of
+        if each.get(pc_cae.UNSETTLED_KEY)
+    ]
 
 
 @contextlib.contextmanager
@@ -433,8 +453,11 @@ def _failed(ctx, other, asked: From, what: str, error: Exception) -> ProducerFai
     return ProducerFailed("%s is read from %s of %s, which did not answer: %s" % (what, asked[FROM], whose, said), impl)
 
 
-async def _taken_async(ctx, shape, asked: From, answer: dict, other, what: str):
-    """The value `take:` comes to over an answer; of three, in the frame of what it is a load on."""
+async def _taken_async(ctx, shape, asked: From, answer: dict, other, what: str) -> tuple:
+    """The value `take:` comes to over an answer, and what of it had not settled ('cae.unsettled').
+
+    A value of three is in the frame of what it is a load on.
+    """
     from . import cae_around, subject_facts
     from .geom import Location
 
@@ -469,8 +492,10 @@ async def _taken_async(ctx, shape, asked: From, answer: dict, other, what: str):
         raise pc_cae.CaeConfigError(
             "%s. What %s measured: %s" % (problem, asked[FROM], ", ".join(sorted(key for key in scope)) or "nothing")
         )
+    reads = pc_validation.reads_of(asked[TAKE], scope, label, {pc_cae.MEASUREMENTS_KEY: tuple(measured)})
+    unsettled = pc_cae.unsettled(measured, reads)
     if not isinstance(value, (list, tuple)):
-        return value
+        return value, unsettled
     # A force with a direction, in the frame the other was asked in: its scene's where it stands in one.
     member = asked.get(IN)
     if analysis == pc_cae.MULTIBODY:
@@ -485,8 +510,8 @@ async def _taken_async(ctx, shape, asked: From, answer: dict, other, what: str):
         )
     if len(value) != 3 or any(isinstance(each, bool) or not isinstance(each, (int, float)) for each in value):
         # Whoever writes it down says what is wrong with it.
-        return value
-    return list(stands.inverse().rotate_vector([float(each) for each in value]))
+        return value, unsettled
+    return list(stands.inverse().rotate_vector([float(each) for each in value])), unsettled
 
 
 def _written(value, role: str, what: str):
@@ -672,6 +697,7 @@ async def forces_async(ctx, shape, scenario, value, scene, world: dict, stored: 
     members = _members(answers, back, table["point"])
     if members and _adds_up(members, table["force"], table["moment"]):
         table["members"] = members
+        _warn_unsettled(answers, what, asked[FROM])
     elif any(each[pc_cae.MEASUREMENTS_KEY].get("bodies") for each in answers):
         pc_logging.warning(
             "%s: what '%s' says each member bears is not all that the object does, so it is taken as a whole: nothing"
@@ -694,6 +720,32 @@ async def forces_async(ctx, shape, scenario, value, scene, world: dict, stored: 
     table["directions"] = [table["directions"][first] for first in firsts]
     table["between"] = _next_to_each_other(answers, rows)
     return table, {"condition": "aero", **_whose(asked, other, answer)}
+
+
+def _warn_unsettled(answers: list, what: str, named: str) -> None:
+    """Say where a member's load had not settled, of those a body is pushed with.
+
+    No more than said: a run is of the whole body, and the whole's force and moment are held to standing still by
+    whoever worked them out, as a member's is to within a tenth of them.
+    """
+    marked = [pc_cae.unsettled(each[pc_cae.MEASUREMENTS_KEY], ["bodies"]) for each in answers]
+    found = [each for one in marked for each in one]
+    if found:
+        members = sorted({each["member"] for each in found})
+        pc_logging.warning(
+            "%s: at %d of the %d sides of '%s' what %d of its members bear%s had not settled, by up to %.2g %%: %s. The body"
+            " is pushed with it as it is"
+            % (
+                what,
+                sum(1 for each in marked if each),
+                len(answers),
+                named,
+                len(members),
+                "s" if len(members) == 1 else "",
+                100 * max(each["off"] for each in found),
+                ", ".join("'%s'" % each for each in members[:5]) + (", ..." if len(members) > 5 else ""),
+            )
+        )
 
 
 def _members(answers: list, back, point: list) -> list:

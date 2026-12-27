@@ -194,6 +194,93 @@ def test_a_member_s_share_is_had_in_the_member_s_own_frame(blown):
 
 
 @pytest.mark.cad
+def test_a_load_that_had_not_settled_where_it_was_read_fails_what_was_worked_out_with_it(blown):
+    """The flow only warned of it: what is asked of the flow is the whole object's, and what is asked here is this load's."""
+    left = '"left": {"force": force, "moment": moment, "unsettled": {"force": 0.144}}'
+    bodies = '"bodies": {%s, "right": {"force": force, "moment": moment}}},' % left
+    split = BLUFF.replace('"asked": json.dumps(asked)},', bodies)
+
+    def found(take, member="left"):
+        return blown("{from: cfd/gale, of: \":pair\", take: '%s', in: %s}" % (take, member), bluff=split)[1]
+
+    answer = found('bodies["left"]["force"]')
+    (finding,) = answer["findings"]
+    assert finding["severity"] == "error" and "limit" not in finding
+    assert finding["message"].startswith(
+        "'load: hook' was read from cfd/gale of //wind:pair, where the force on 'left' (still 14 % off) had not settled"
+    )
+    assert answer["made_of"][0]["unsettled"] == [{"member": "left", "load": "force", "off": 0.144}]
+    # Its own criterion holds, and stands in for no such thing.
+    assert answer["validation"]["holds"] is True and cae.judge(answer) is False
+    # One number of it is as bad, whichever way it is come to; and so is a sum over all of them.
+    for take in ('bodies["left"]["force"][0]', 'measurements["bodies"]["left"]["force"][0]'):
+        assert len(found(take)["findings"]) == 1
+    assert len(found('sum(each["force"][0] for each in bodies.values())')["findings"]) == 1
+    # What had settled is no worse for a neighbour, nor the moment for the force, nor the whole for a member.
+    for take, member in (
+        ('bodies["right"]["force"]', "right"),
+        ('bodies["left"]["moment"]', "left"),
+        ("force", "left"),
+    ):
+        answer = found(take, member)
+        assert answer["findings"] == [] and "unsettled" not in answer["made_of"][0]
+
+
+def test_a_criterion_that_reads_what_had_not_settled_reaches_no_verdict():
+    def judged(validation, measurements):
+        return cae.validate(cae.CFD, validation, measurements, "//p:chair", "//s:cfd", "gale")
+
+    seat = {"force": [12.0, 0.0, 1.0], "moment": [0.0, 1.0, 0.0], "unsettled": {"force": 0.136}}
+    one = {"drag": 95.0, "bodies": {"seat": seat, "back": {"force": [60.0, 0.0, 0.0], "moment": [0.0, 9.0, 0.0]}}}
+    criteria = {
+        "whole": "drag < 100",
+        "seat": 'bodies["seat"]["force"][0] < 50',
+        "back": 'bodies["back"]["force"][0] < 70',
+    }
+    verdict = judged(criteria, one)
+    assert [each["holds"] for each in verdict["criteria"]] == [True, False, True] and verdict["holds"] is False
+    problem = verdict["criteria"][1]["problem"]
+    assert (
+        problem == verdict["problem"] and "(criterion 'seat') cannot be told: it reads the force on 'seat'" in problem
+    )
+    assert "(still 14 % off), and //s:cfd says that had not settled" in problem
+    assert verdict["criteria"][0]["problem"] is None and verdict["missing"] is None
+    # And one that would not hold by that number is not known to fail by it either.
+    assert "cannot be told" in judged('bodies["seat"]["force"][0] < 1', one)["problem"]
+    # Its moment had settled, and so may be asked about; as may whether anything had not.
+    assert judged('bodies["seat"]["moment"][1] < 2', one)["holds"] is True
+    assert judged('"unsettled" not in bodies["back"]', one)["holds"] is True
+    # Of a sweep it is the point that is read which counts, and of all of them the worst.
+    calm = {"drag": 95.0, "bodies": {"seat": {"force": [12.0, 0.0, 1.0], "moment": [0.0, 1.0, 0.0]}}}
+    swept = {"drag": [95.0, 95.0], "bodies": [calm["bodies"], one["bodies"]]}
+    assert judged('bodies[0]["seat"]["force"][0] < 50', swept)["holds"] is True
+    assert "still 14 % off" in judged('bodies[1]["seat"]["force"][0] < 50', swept)["problem"]
+    assert "still 14 % off" in judged('all(each["seat"]["force"][0] < 50 for each in bodies)', swept)["problem"]
+    # A point nobody could answer, and a mark that is none, are neither here nor there.
+    odd = {"bodies": [None, {"seat": {**seat, "unsettled": True}}, {"seat": {**seat, "unsettled": {"force": "yes"}}}]}
+    assert cae.unsettled(odd, ["bodies"]) == []
+
+
+def test_many_loads_that_had_not_settled_are_not_all_named():
+    found = [{"member": "leg-%d" % k, "load": "force", "off": 0.1 * k} for k in range(1, 6)]
+    assert cae.unsettled_said(found) == (
+        "the force on 'leg-5' (still 50 % off), the force on 'leg-4' (still 40 % off), the force on 'leg-3' (still 30 % off)"
+        " and 2 more"
+    )
+
+
+def test_what_was_read_and_what_is_marked_are_the_same_value_or_one_is_in_the_other():
+    assert pc_validation.touches("bodies.left.force", "bodies.left.force")
+    assert pc_validation.touches("bodies.left.force[0]", "bodies.left.force")
+    assert pc_validation.touches("bodies", "bodies.left.force") and pc_validation.touches(
+        "bodies.left", "bodies.left.force"
+    )
+    assert not pc_validation.touches("bodies.left.forces", "bodies.left.force")
+    assert not pc_validation.touches("bodies.left-2.force", "bodies.left.force")
+    assert not pc_validation.touches("bodies.left.unsettled", "bodies.left.force")
+
+
+@pytest.mark.cad
 def test_a_sweep_is_asked_at_one_of_its_points(blown):
     asked, _answer, _runs = blown("{from: cfd/turning, at: yaw=90, take: force}")
     assert asked["force"][1] == pytest.approx(1.2 * 0.5 * 1.225 * 100 * 0.2)

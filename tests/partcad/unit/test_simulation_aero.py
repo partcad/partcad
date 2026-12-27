@@ -282,7 +282,7 @@ def test_a_flow_that_does_not_answer_is_the_flow_s_failure(tumbling, monkeypatch
 
 @pytest.mark.cad
 @pytest.mark.parametrize("whole", [True, False])
-def test_each_member_of_an_assembly_is_handed_over_in_the_assembly_s_frame(tumbling, whole):
+def test_each_member_of_an_assembly_is_handed_over_in_the_assembly_s_frame(tumbling, whole, caplog):
     """A pair of signs, each bearing its half; and where they do not turn it as much as the whole is turned, none."""
     pair = """
 links:
@@ -298,6 +298,8 @@ links:
             "force": half,
             "moment": [y * half[2] - z * half[1], z * half[0] - x * half[2], (x * half[1] - y * half[0]) + %s],
         }
+        if name == "left" and stream["direction"][0] > 0.9:
+            bodies[name]["unsettled"] = {"force": 0.144, "moment": 0.2}
     return {
         "success": True,
         "findings": [],
@@ -321,9 +323,17 @@ links:
     ctx.cache_tests = tumbling.ctx.cache_tests
     answer = asyncio.run(ctx.get_assembly("//wind:pair").analyze_async(ctx, "multibody"))
     aero = answer["after"]["aero"]
+    # What its solver left moving is said of a load the body is pushed with, and fails nothing.
+    warned = [each for each in caplog.messages if "had not settled" in each]
+    assert answer["findings"] == []
     if not whole:
-        assert "members" not in aero
+        assert "members" not in aero and warned == []
         return
+    (said,) = warned
+    assert (
+        "at 1 of the 4 sides of 'cfd/polar' what 1 of its members bears had not settled, by up to 20 %: 'left'." in said
+    )
+    assert "unsettled" not in aero["members"][0]
     left, right = aero["members"]
     assert (left["name"], right["name"]) == ("left", "right")
     # Half a metre to either side in the pair's own frame, though its scene has it turned.

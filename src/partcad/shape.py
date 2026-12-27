@@ -5382,6 +5382,8 @@ class Shape(ShapeConfiguration):
                 # What the implementation notes is logged as it answers, and this is PartCAD's to say.
                 pc_logging.info("%s:%s: %s" % (self.project_name, self.name, each))
             result["notes"] = borrowed + list(result.get("notes") or [])
+            # And what was wrong with them, where whoever worked them out says so: this answer's fault as well.
+            result["findings"] = cae_from.findings_of(chosen.made_of) + list(result.get("findings") or [])
         measurements = pc_cae.normalize_measurements(result.get(pc_cae.MEASUREMENTS_KEY))
         # One point of a sweep is not what its criteria are over.
         judged = config.validation if result.get("point") is None else None

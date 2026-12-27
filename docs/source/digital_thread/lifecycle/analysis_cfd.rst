@@ -236,7 +236,9 @@ solver's answer comes to the same names:
     - of the field, where the solver has one
   * - ``bodies``
     -
-    - what each member of an assembly bears: its ``force`` and its ``moment``
+    - what each member of an assembly bears: its ``force`` and its ``moment``. One that the
+      solver left moving says so beside it, ``unsettled: {force: 0.14}``, and how far off it
+      was. A criterion that reads that load reaches no verdict, and the others are no worse for it
   * - ``tipping_margin``, ``sliding_margin``, ``liftoff_margin``
     -
     - on a ground, what holds the object over what moves it: it stays while each is

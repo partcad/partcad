@@ -2411,6 +2411,38 @@ def _named(analysis: str, measurements=None) -> str:
     )
 
 
+# What a member's entry of 'bodies' says of a load of it that the solver left moving: {"force": 0.14}, how far off, over
+# what it was held against. Any implementation may write it, and one whose numbers all stand still writes none.
+UNSETTLED_KEY = "unsettled"
+
+
+def unsettled(measurements: Optional[dict], reads) -> list:
+    """The loads of members that something read ('partcad.validation.Reads') and whoever worked them out says had not settled.
+
+    Each as {"member", "load", "off"}, once: the most it was off by, over the points of a sweep.
+    """
+    bodies = (measurements or {}).get("bodies")
+    answers = [((k,), each) for k, each in enumerate(bodies)] if isinstance(bodies, (list, tuple)) else [((), bodies)]
+    found: dict = {}
+    for at, answer in answers:
+        for member, said in answer.items() if isinstance(answer, dict) else ():
+            marks = said.get(UNSETTLED_KEY) if isinstance(said, dict) else None
+            for load, off in marks.items() if isinstance(marks, dict) else ():
+                path = pc_validation.path_text(("bodies", *at, member, load))
+                if _number(off) and any(pc_validation.touches(read, path) for read in reads):
+                    found[member, load] = max(off, found.get((member, load), 0.0))
+    return [{"member": member, "load": load, "off": off} for (member, load), off in found.items()]
+
+
+def unsettled_said(found: list) -> str:
+    """Loads that had not settled ('unsettled') as a sentence names them: "the force on 'post' (still 14 % off)"."""
+    worst = sorted(found, key=lambda each: -each["off"])
+    said = [
+        "the %s on '%s' (still %.2g %% off)" % (each["load"], each["member"], 100 * each["off"]) for each in worst[:3]
+    ]
+    return ", ".join(said) + (" and %d more" % (len(worst) - 3) if len(worst) > 3 else "")
+
+
 def validate(
     analysis: str,
     expression: Union[str, list, dict, None],
@@ -2446,6 +2478,9 @@ def validate(
     past an upgrade of the implementation. `label` is what a sentence about a
     criterion starts with, where the criteria are not the scenario's own: a
     requirement's `expect:` is judged over the same measurements.
+
+    A criterion that reads what a member bears where that had not settled (`unsettled`)
+    is not known to hold or not to, whatever the number: it is a problem of its own.
     """
     if not expression:
         return None
@@ -2478,6 +2513,19 @@ def validate(
         )
         return problem, missing
 
+    def doubt(whose, reads):
+        found = unsettled(measurements, reads)
+        if not found:
+            return None
+        return (
+            "%s cannot be told: it reads %s, and %s says that had not settled. Have it solved for longer, or finer"
+            % (
+                whose,
+                unsettled_said(found),
+                implementation,
+            )
+        )
+
     verdict = pc_validation.judge(
         expression,
         scope,
@@ -2486,6 +2534,7 @@ def validate(
         # A measurement read out of 'measurements' is the one its name reads.
         aliases={MEASUREMENTS_KEY: tuple(measurements)},
         unknown=unknown,
+        doubt=doubt,
     )
     if verdict is not None and facts:
         verdict["facts"] = dict(facts)
