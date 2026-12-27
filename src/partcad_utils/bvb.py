@@ -127,11 +127,14 @@ def lines(tree: dict, choices: Optional[dict] = None) -> dict:
         if not node.get("embedded"):
             line = found.setdefault(node["name"], Line(node["name"], node))
             if needed:
-                line.count += 1
-                # Used both where it is overridden into being made and where it
-                # is not: it is needed, so it is the first that counts.
-                if line.node.get("manufacturable") is False and node.get("manufacturable") is not False:
+                # It is what it is where it is needed, not inside something
+                # bought that it was met in first. Needed both where it is
+                # overridden into being made and where it is not, it is the
+                # former that counts.
+                overridden = line.node.get("manufacturable") is False and node.get("manufacturable") is not False
+                if not line.count or overridden:
                     line.node = node
+                line.count += 1
             looked_into = node is tree and node.get("kind") == "assembly"
             inner = needed and (looked_into or not is_bought(node, choices))
         if node.get("stock") is not None:

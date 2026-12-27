@@ -1218,7 +1218,9 @@ Object commands
   and a sub-assembly chosen to be built as what it is made of although it is sold assembled. Where nothing was
   chosen, the rules above apply, which is what buying everything that can be bought means.
 
-  This is the rule ``pc supply`` fills its cart by, so the two agree on every count. Whether a supplier has
+  This is the rule ``pc supply`` fills its cart by, so the two agree on every count -- except of an assembly that is
+  itself sold and was not chosen to be built, which ``pc supply`` buys as one item and ``pc bom`` still looks into.
+  Whether a supplier has
   something today is the supply quote's question; the bill of materials goes by what the model declares, and
   answers offline. Use ``-P`` to name the package the object comes from, ``-p <name>=<value>`` to set
   parameters, and ``-j``/``--json`` to produce JSON on standard output instead of a table.

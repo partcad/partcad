@@ -206,6 +206,9 @@ def test_a_command_writes_plain(fake_commands, click_runner: CliRunner, monkeypa
         (["-p", "pkg", "bvb", "--build", "bracket", ":frame", "-j"], True),
         (["bvb", ":frame"], False),
         (["bvb", ":frame", "--", "-j"], False),
+        # The command's name as the value of an option before it.
+        (["--path", "bvb", "--", "bvb", "--json", ":frame"], True),
+        (["--path", "open", "--", "ide", "open", "--json", "x.step"], True),
     ],
 )
 def test_stdout_is_a_document(args, expected) -> None:

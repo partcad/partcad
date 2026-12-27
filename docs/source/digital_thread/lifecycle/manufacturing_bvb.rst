@@ -86,7 +86,10 @@ A choice that would not be followed is refused, with what stands in its way: to
 build a line that can only be bought, say, or one used only in what is bought whole.
 Two things are listed that the tab leaves out: what is in a sub-assembly that is
 **Incomplete**, and what is in the object itself while it is bought. ``pc bom``
-lists both, so there is something to choose.
+lists both, so there is something to choose. The tab keeps what was chosen for
+them. It reads the choices as it is shown, and a switch moved in it saves the ones
+it holds: after ``pc bvb``, show the tab again before choosing in it.
+
 Nothing is chosen for you: these are the one input to this phase that is nobody
 else's to guess. What reads the choices is:
 

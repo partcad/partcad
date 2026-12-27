@@ -133,8 +133,9 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
 
   `bvb` is what such a choice comes to on a line -- followed, or not because the line can only be bought or built --
   which the daemon procures by and `pc bvb` refuses by; `ide/vscode/src/webview/bvb.ts` has the same rules, for a
-  table that lists less (see `lines`). A client that changes a choice reads and saves it within
-  `garage.changing_bvb`.
+  table that lists less (see `lines`). `pc bvb` reads, changes and saves the choices within `garage.changing_bvb`,
+  and so does any other Python client that changes them. The IDE takes no lock: a click there writes what its tab
+  holds, over whatever was saved since the tab was shown, so show the tab again before choosing in it.
 
   `object_names` is the rule that a name is one object of its package whatever its kind, and the order a bare
   name is looked for in (parts, interfaces, assemblies, sketches, scenes, software). It is here because both

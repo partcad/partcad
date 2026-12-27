@@ -73,7 +73,8 @@ def _error(result):
 
 def _json(result):
     assert result.exit_code == 0, result.output
-    return json.loads(result.stdout[result.stdout.index("{\n") :])
+    # All of it: nothing else may be on standard output.
+    return json.loads(result.stdout)
 
 
 def _lines(result):
@@ -207,3 +208,9 @@ def test_choices_that_cannot_be_kept_are_an_error_with_the_file(pc):
     assert "Thechoicescannotbekeptin'%s'" % garage.bvb_path(FRAME) in _error(result)
     # There is still something to show.
     assert _lines(pc("bvb", "--json", ":frame"))["BRACKET-KIT"] == (2, "buy", False)
+
+
+def test_json_is_all_there_is_on_standard_output(pc, click_runner):
+    """Where logs are drawn, too, which is on standard output for any other command."""
+    result = click_runner.invoke(cli, ["--path", "examples/feature_bvb", "bvb", "--json", ":frame"])
+    assert _json(result)["object"] == FRAME

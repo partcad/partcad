@@ -48,12 +48,13 @@ _DOCUMENT_OPTIONS = {"open": {"--json"}, "bvb": {"--json", "-j"}}
 def stdout_is_a_document(args) -> bool:
     """Whether this command line writes one document to standard output, which no log line may land in.
 
-    ``pc ide open --json`` and ``pc adhoc ide open --json``, and ``pc open
-    --json`` by its old name, and ``pc bvb --json`` (or ``-j``): standard output is one JSON object. The ANSI renderer draws on standard output, and
-    what the root callback says before the subcommand runs -- the warnings held
-    until there is a renderer -- comes before the subcommand could say
-    otherwise. So it is read off the arguments as given, like
-    'plain_output_requested', and the whole command logs plain lines on stderr.
+    ``pc ide open --json`` and ``pc adhoc ide open --json``, ``pc open --json``
+    by its old name, and ``pc bvb --json`` (or ``-j``): standard output is one
+    JSON object. The ANSI renderer draws on standard output, and what the root
+    callback says before the subcommand runs -- the warnings held until there
+    is a renderer -- comes before the subcommand could say otherwise. So it is
+    read off the arguments as given, like 'plain_output_requested', and the
+    whole command logs plain lines on stderr.
 
     A ``--`` ends the options of the command it is given to and no other: one
     before ``open`` is the root's, and open's own options still follow it
@@ -61,13 +62,12 @@ def stdout_is_a_document(args) -> bool:
     a ``--json`` behind it an argument.
     """
     words = list(args)
-    for command, options in _DOCUMENT_OPTIONS.items():
-        if command not in words:
-            continue
-        after = words[words.index(command) + 1 :]
+    # Every place the name is at: the first may be the value of an option before it.
+    for position, word in enumerate(words):
+        after = words[position + 1 :]
         if "--" in after:
             after = after[: after.index("--")]
-        if options.intersection(after):
+        if _DOCUMENT_OPTIONS.get(word, set()).intersection(after):
             return True
     return False
 

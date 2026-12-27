@@ -53,6 +53,23 @@ def test_what_nobody_sells_is_looked_into_though_it_cannot_be_built_as_it_is_dec
     assert bvb.lines(_node("//p:top", build=True, kind="assembly", children=[sold]))["//p:plate"].count == 0
 
 
+def test_a_line_is_what_it_is_where_it_is_needed():
+    """Not where it is met first, inside something bought: that one may be overridden into being made."""
+
+    def plate(manufacturable):
+        return _node("//p:plate", buy=True, build=True, manufacturable=manufacturable)
+
+    unit = _node("//p:unit", buy=True, build=True, kind="assembly", children=[plate(True)])
+    tree = _node("//p:top", kind="assembly", manufacturable=False, children=[unit, plate(False)])
+
+    line = bvb.lines(tree)["//p:plate"]
+    assert line.count == 1 and line.node["manufacturable"] is False
+    # Needed in both: it is the one that has to be made that counts, in either order.
+    for children in ([unit, plate(False)], [plate(False), unit]):
+        line = bvb.lines({**tree, "children": children}, {"//p:unit": "build"})["//p:plate"]
+        assert line.count == 2 and line.node["manufacturable"] is True
+
+
 def test_an_embedded_assembly_is_no_line_and_its_contents_are():
     inner = _node("//p:top/group", kind="assembly", embedded=True, children=[_node("//p:screw", buy=True)])
     tree = _node("//p:top", build=True, kind="assembly", children=[inner])

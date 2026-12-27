@@ -110,6 +110,11 @@ bought) is refused, with the reason, and then nothing is saved: fix the package,
 drop the line. `--reset <line>` takes a line back to its default, again only
 on the user's word.
 
+A sub-assembly that was bought hid what it is made of. Once one is saved as
+*build*, list the lines again (step 3). For every line that is new and can be
+both, go through steps 4 and 5 again: the user has not seen it, and it is bought
+until they choose. Repeat until nothing new appears.
+
 ## 6. Check it
 
 ```sh
