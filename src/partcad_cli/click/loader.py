@@ -41,15 +41,20 @@ def plain_output_requested(args) -> bool:
     return ansi.plain_requested()
 
 
+# The commands 'stdout_is_a_document' is about, and the options that ask each for one.
+_DOCUMENT_OPTIONS = {"open": {"--json"}, "bvb": {"--json", "-j"}}
+
+
 def stdout_is_a_document(args) -> bool:
     """Whether this command line writes one document to standard output, which no log line may land in.
 
-    ``pc ide open --json`` and ``pc adhoc ide open --json``, and ``pc open
-    --json`` by its old name: standard output is one JSON object. The ANSI renderer draws on standard output, and
-    what the root callback says before the subcommand runs -- the warnings held
-    until there is a renderer -- comes before the subcommand could say
-    otherwise. So it is read off the arguments as given, like
-    'plain_output_requested', and the whole command logs plain lines on stderr.
+    ``pc ide open --json`` and ``pc adhoc ide open --json``, ``pc open --json``
+    by its old name, and ``pc bvb --json`` (or ``-j``): standard output is one
+    JSON object. The ANSI renderer draws on standard output, and what the root
+    callback says before the subcommand runs -- the warnings held until there
+    is a renderer -- comes before the subcommand could say otherwise. So it is
+    read off the arguments as given, like 'plain_output_requested', and the
+    whole command logs plain lines on stderr.
 
     A ``--`` ends the options of the command it is given to and no other: one
     before ``open`` is the root's, and open's own options still follow it
@@ -57,12 +62,14 @@ def stdout_is_a_document(args) -> bool:
     a ``--json`` behind it an argument.
     """
     words = list(args)
-    if "open" not in words:
-        return False
-    after = words[words.index("open") + 1 :]
-    if "--" in after:
-        after = after[: after.index("--")]
-    return "--json" in after
+    # Every place the name is at: the first may be the value of an option before it.
+    for position, word in enumerate(words):
+        after = words[position + 1 :]
+        if "--" in after:
+            after = after[: after.index("--")]
+        if _DOCUMENT_OPTIONS.get(word, set()).intersection(after):
+            return True
+    return False
 
 
 class Loader(click.RichGroup):

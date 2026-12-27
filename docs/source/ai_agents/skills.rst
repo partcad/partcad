@@ -459,8 +459,8 @@ Making and buying
 ``/pc:mfg-bvb``
   Works out, for every line an object is made of, what can be bought and what
   can be made, recommends one or the other with the reasons, and records the
-  choices you agree to where the IDE's Build vs Buy tab and ``pc instructions``
-  read them. It recommends; you decide.
+  choices you agree to with ``pc bvb``, where the IDE's Build vs Buy tab,
+  ``pc bom``, ``pc supply`` and ``pc instructions`` read them. It recommends; you decide.
 
 ``/pc:mfg-buy``
   Lists what has to be procured (``pc bom``), asks every supplier that can

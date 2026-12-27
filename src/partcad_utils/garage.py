@@ -37,6 +37,7 @@ file name may, and an escaping that maps two names to one file (replacing both
 with '_', say) would hand one object the other's choices.
 """
 
+import contextlib
 import json
 import os
 import urllib.parse
@@ -49,6 +50,10 @@ DEFAULT_GARAGE = "default"
 BUILD = "build"
 BUY = "buy"
 CHOICES = (BUILD, BUY)
+
+# How long a change of the choices waits for another one to finish. Each holds
+# the lock for one read and one write of a file.
+LOCK_TIMEOUT = 10
 
 
 def garage_root(state_dir: Optional[str] = None) -> str:
@@ -130,11 +135,33 @@ def load_all_bvb(garage: str = DEFAULT_GARAGE) -> dict:
     return found
 
 
+@contextlib.contextmanager
+def changing_bvb(garage: str = DEFAULT_GARAGE):
+    """Hold the choices for the body, which reads them, changes them and saves them.
+
+    Two commands at once would otherwise both read a file as it was, and the
+    one that saves last would undo the other with nothing said. TimeoutError
+    when another change does not finish in time. The IDE takes no lock: it
+    writes on a click, what it has on the screen.
+    """
+    # Imported here, as elsewhere on the client: most commands only read.
+    from filelock import FileLock
+
+    os.makedirs(bvb_dir(garage), exist_ok=True)
+    with FileLock(os.path.join(bvb_dir(garage), ".lock"), timeout=LOCK_TIMEOUT):
+        yield
+
+
 def save_bvb(object_name: str, choices: dict, garage: str = DEFAULT_GARAGE) -> str:
-    """Save an object's Build vs Buy choices, and say where they went."""
+    """Save an object's Build vs Buy choices, and say where they went.
+
+    One that changes what is there reads and saves within 'changing_bvb'.
+    """
     path = bvb_path(object_name, garage)
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    temporary = path + ".tmp"
+    # One per process, as the IDE's is: two that wrote to one would each take
+    # the other's away.
+    temporary = "%s.%d.tmp" % (path, os.getpid())
     with open(temporary, "w", encoding="utf-8") as f:
         json.dump({"object": object_name, "choices": _clean(choices)}, f, indent=2, sort_keys=True)
         f.write("\n")

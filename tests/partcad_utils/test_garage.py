@@ -6,6 +6,7 @@
 
 import json
 import os
+import threading
 
 import pytest
 
@@ -51,6 +52,28 @@ def test_choices_are_saved_and_read_back(state):
 
     assert garage.load_bvb("//pkg:top") == {"//pkg:panel": "build", "//pkg:screw": "buy"}
     assert garage.load_all_bvb() == {"//pkg:top": {"//pkg:panel": "build", "//pkg:screw": "buy"}}
+
+
+def test_changes_made_at_once_are_all_kept(state):
+    """Each reads what the others saved: the last one to save undoes none of them."""
+    names = ["//pkg:part%d" % index for index in range(16)]
+    start = threading.Barrier(len(names))
+
+    def choose(name):
+        start.wait()
+        with garage.changing_bvb():
+            garage.save_bvb("//pkg:top", {**garage.load_bvb("//pkg:top"), name: "build"})
+
+    threads = [threading.Thread(target=choose, args=(name,)) for name in names]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert garage.load_bvb("//pkg:top") == dict.fromkeys(names, "build")
+    # The lock is no object's choices, and no temporary file is left behind.
+    assert list(garage.load_all_bvb()) == ["//pkg:top"]
+    assert set(os.listdir(garage.bvb_dir())) == {".lock", os.path.basename(garage.bvb_path("//pkg:top"))}
 
 
 def test_nothing_saved_and_something_unreadable_are_both_no_choices(state):

@@ -58,9 +58,15 @@ Each item has `name`, `kind`, `count`, `desc`, `vendor`, `sku`,
 A printed or molded part needs nothing bought and is not listed. `-s` is
 accepted and changes nothing.
 
-`pc bom` does not read the Build vs Buy choices (`/pc:mfg-bvb`). A part that can
-be both bought and made is listed as bought, even when the user chose to build
-it, and its stock is not listed. Say so when choices have been made.
+`pc bom`, `pc supply find` and `pc supply quote` follow the Build vs Buy choices
+(`/pc:mfg-bvb`) saved for the object they name. A line the user chose to build is
+listed, looked for and quoted as what it is made of: a part as its stock, a
+sub-assembly as its own lines. Anything that can be both and was not chosen is
+bought. `pc --no-ansi bvb <object> 2>&1` shows the choices; say which ones the
+list follows. They belong to that one object: a line named on its own is quoted
+as bought, whatever was chosen for it in an assembly. A scene has none of its
+own, and `pc bvb` refuses one: skip it there, and everything that can be bought
+is.
 
 ## 4. Who supplies it
 

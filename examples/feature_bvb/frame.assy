@@ -1,0 +1,23 @@
+links:
+  - part: beam
+
+  {% for end in ['left', 'right'] %}
+  - assembly: bracket
+    name: bracket-{{ end }}
+    connectPorts:
+      with: bottom
+      name: beam
+      to: {{ end }}
+      how:
+        pushForceMax: 5.0
+
+  - part: screw
+    name: screw-{{ end }}
+    connectPorts:
+      with: seat
+      name: bracket-{{ end }}
+      to: middle
+      how:
+        turnDirection: cw
+        turnTorqueMax: 0.5
+  {% endfor %}
