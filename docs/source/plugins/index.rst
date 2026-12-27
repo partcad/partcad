@@ -16,6 +16,7 @@ Plugins
    simulations.rst
    applications.rst
    repositories.rst
+   inventory.rst
    login.rst
 
 
@@ -69,6 +70,10 @@ has a chapter below.
    * - ``repositories:``
      - where a package's objects come from, when not a file
      - :doc:`/plugins/repositories`
+
+Who sells a part, and who makes it, is a script too: a ``providers:`` entry, described with the rest of
+procurement in :ref:`providers`. What is on your own shelves is one of those, and has a chapter here:
+:doc:`/plugins/inventory`.
 
 They are not eight unrelated mechanisms. Five of them -- ``render:``, ``export:``, ``cae:``, ``cam:`` and
 ``simulation:`` -- are **the same declaration with a different name**: a ``path`` to a script, the sandbox

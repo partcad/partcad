@@ -54,7 +54,11 @@ class PluginFactoryProviderStore(PluginFactoryProvider):
             "avail",
             request.compose(),
         )
-        return availability["available"] if availability and "available" in availability else False
+        available = availability["available"] if availability and "available" in availability else False
+        if not available and availability and availability.get("reason"):
+            # "20 of them are free, not 500": what "cannot provide" leaves to guess.
+            pc_logging.info("%s: %s" % (self.plugin.name, availability["reason"]))
+        return available
 
     async def load(self, cart_item: ProviderCartItem):
         """No-op. No CAD binary to be loaded."""
