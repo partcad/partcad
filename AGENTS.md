@@ -711,6 +711,17 @@ decides and a filter in front of it could only ever hide it — a bump touches `
 `ide/vscode/package.json` today, and the day `dev-tools/bumpversion.toml` stops naming such a file nothing would ever
 be built on `devel` again, with nothing to say so.
 
+**A burst of merges gets one version bump, not one each.** `dev-tools/ci/bump-version.sh` waits until `devel` has been
+quiet for ten minutes (half an hour at most), moves the largest part any commit since the last bump asked for, and does
+nothing when there is no such commit. A bump is some 200 jobs, and several at once only slow each other down.
+
+**A release's dev container image is published by one job of one run, so nothing may depend on it being there.** The
+`CI-Dev` run of the bump is what pushes `partcad-devcontainer:<release>`; when that job failed (0.10.142, 0.10.151),
+every job that starts the dev container failed on every branch at that version. So each of them runs
+`dev-tools/ci/prepare-devcontainer.sh` first, which puts the image this run built, or one it builds there and then, under
+the pinned name when the pinned one is missing. It also builds the features, retrying:
+they download, and `devcontainers/ci` tries once. A new job that uses `.devcontainer/devcontainer.json` needs that step.
+
 **Neither gate trusts pytest's exit code.** On Windows it disagrees with the run in both directions — exit `0`
 with a test having failed (which is what #444 was written for), and exit `127` after a session where every test
 passed (which is what `Pytest (windows-*, 3.12)` does today). So the `pytest` `pre-commit` hook and the
