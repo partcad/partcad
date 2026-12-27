@@ -60,12 +60,18 @@ msgid ""
 "(``partcad_utils.config_report.is_credential_parameter``) and handles "
 "such a parameter in two ways:"
 msgstr ""
+"给保存凭据的参数按其用途命名 -- "
+"``token``、``api_key``、``oauth_token``、``session``、``password``、``client_secret``"
+" -- 因为 PartCAD 读取名称最后那个词（ "
+"``partcad_utils.config_report.is_credential_parameter`` ），并以两种方式处理这类参数："
 
 #: ../../source/plugins/login.rst:26
 msgid ""
 "``pc config`` and ``pc system status config`` print its value as "
 "``<scrubbed>``, and so does the daemon's ``pc daemon status config``."
 msgstr ""
+"``pc config`` 和 ``pc system status config`` 把其值打印为 ``<scrubbed>`` ，守护进程的 "
+"``pc daemon status config`` 也是如此。"
 
 #: ../../source/plugins/login.rst:28
 msgid ""
@@ -77,6 +83,8 @@ msgid ""
 "nothing is never kept, so a refusal under an expired token is not served "
 "under the next one."
 msgstr ""
+"PartCAD 对插件所服务包保存的内容以用户对插件参数的覆盖为键，但凭据在那里只按是否设置计，而不按值计。登录和登出使 PartCAD "
+"重新询问插件。更新令牌则不会：无论哪个令牌请求，站点交回同一文件。插件的空回答从不保留，因此过期令牌下的拒绝不会在下一个令牌下返回。"
 
 #: ../../source/plugins/login.rst:35
 msgid "The script"

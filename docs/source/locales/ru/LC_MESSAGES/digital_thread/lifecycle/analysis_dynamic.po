@@ -91,7 +91,6 @@ msgid "In the UI"
 msgstr "В интерфейсе"
 
 #: ../../source/digital_thread/lifecycle/analysis_dynamic.rst:47
-#, fuzzy
 msgid ""
 "The scenarios are listed on the **FEA** tab, under **Dynamic**, each "
 "marked with how its last run went, and selecting one runs it. What is "
@@ -99,14 +98,13 @@ msgid ""
 "as geometry to turn and zoom -- with the frequencies and any findings "
 "under it."
 msgstr ""
-"Сценарии перечислены слева, первый выбран, каждый помечен тем, как прошёл"
-" его последний запуск, и выбор сценария его выполняет. Показывается та "
-"модель, которую создала реализация -- формы колебаний, нарисованные как "
-"геометрия, которую можно вращать и масштабировать, -- а под ней частоты и"
-" любые находки."
+"Сценарии перечислены на вкладке **FEA** в группе **Dynamic**, каждый "
+"помечен тем, как прошёл его последний запуск, и выбор сценария его "
+"выполняет. Показывается та модель, которую создала реализация -- формы "
+"колебаний, нарисованные как геометрия, которую можно вращать и "
+"масштабировать, -- а под ней частоты и любые находки."
 
 #: ../../source/digital_thread/lifecycle/analysis_dynamic.rst:52
-#, fuzzy
 msgid ""
 "**Analysed by** names the solver and takes another; **Analyse** runs the "
 "scenario again; **Save** saves what it kept or a picture of it. All three"
@@ -114,13 +112,13 @@ msgid ""
 "</digital_thread/lifecycle/analysis_fea>`."
 msgstr ""
 "**Analysed by** называет решатель и принимает другой; **Analyse** "
-"выполняет сценарий заново. И то и другое работает в точности так же, как "
-"на :doc:`вкладке FEA </digital_thread/lifecycle/analysis_fea>`."
+"выполняет сценарий заново; **Save** сохраняет то, что он сохранил, или "
+"картинку результата. Все три работают в точности так же, как на "
+":doc:`вкладке FEA </digital_thread/lifecycle/analysis_fea>`."
 
 #: ../../source/digital_thread/lifecycle/analysis_dynamic.rst:57
-#, fuzzy
 msgid "The FEA tab's Dynamic group: the scenario list and the mode shape"
-msgstr "Вкладка Dynamic FEA группы Analysis: список сценариев и форма колебаний"
+msgstr "Группа Dynamic вкладки FEA: список сценариев и форма колебаний"
 
 #: ../../source/digital_thread/lifecycle/analysis_dynamic.rst:62
 msgid ""
@@ -129,6 +127,10 @@ msgid ""
 "disabled, with the reason on hover. ``pc ide view --analysis-dynamic`` "
 "opens the tab on this group."
 msgstr ""
+"Эта группа есть у детали, объявляющей ``dynamic:``; у детали, не "
+"объявляющей ни ``fea:``, ни ``dynamic:``, ни ``thermal:``, вкладка "
+"отключена, с причиной при наведении. ``pc ide view --analysis-dynamic`` "
+"открывает вкладку на этой группе."
 
 #: ../../source/digital_thread/lifecycle/analysis_dynamic.rst:68
 msgid "On the command line"

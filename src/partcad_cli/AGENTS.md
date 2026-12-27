@@ -157,7 +157,7 @@ file only the client has. Opening a file needs no package graph and no context e
 no RPC method for *opening a file* and none may be added. The application, the container PartCAD keeps for one
 that is not installed, and the X forwarding into it are `partcad_client.external`, so neither command imports the
 heavy `partcad`; how an open is shown and reported is `click/external_open.py`, which both share, the way
-`click/analysis.py` is shared. The VS Code extension's "Open in..." context menu runs `pc adhoc ide open --json`
+`click/analysis.py` is shared. The VS Code extension's "Edit in..." context menu runs `pc adhoc ide open --json`
 on the object's file (and `pc ide open`, its name before, against a PartCAD older than it), so the two cannot
 drift apart.
 

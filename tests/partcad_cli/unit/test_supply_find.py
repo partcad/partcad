@@ -38,6 +38,17 @@ def test_find_without_provider_lists_suppliers_by_spec(click_runner):
     assert suppliers == {PART: [PROVIDER]}
 
 
+def test_find_list_names_who_would_be_asked(click_runner):
+    """In the shape 'find' answers in, for more than the store has: nobody was asked whether it has them."""
+    many = PART.replace("#3", "#1000000")
+    result = click_runner.invoke(
+        cli, ["--no-ansi", "--path", "examples/provider_store", "supply", "find", "--list", "--json", many]
+    )
+    assert result.exit_code == 0, result.output
+    suppliers = json.loads(result.stdout.strip().splitlines()[-1])
+    assert suppliers == {many: [PROVIDER]}
+
+
 def test_quote_prints_one_quote_per_supplier(click_runner):
     """The JSON '--json' has always printed: the quotes by supplier, the model a manufacturer was sent left out."""
     result = _supply(click_runner, "quote")

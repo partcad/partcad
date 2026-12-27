@@ -106,12 +106,11 @@ msgstr ""
 "Kavität;"
 
 #: ../../source/digital_thread/lifecycle/design_cam.rst:39
-#, fuzzy
 msgid ""
 "where its geometry is kept: in the file ``pc design cam --materialize`` "
 "wrote, or made on demand;"
 msgstr ""
-"wo seine Geometrie aufbewahrt wird: in der Datei, die ``pc cam "
+"wo seine Geometrie aufbewahrt wird: in der Datei, die ``pc design cam "
 "--materialize`` geschrieben hat, oder bei Bedarf erzeugt;"
 
 #: ../../source/digital_thread/lifecycle/design_cam.rst:41
@@ -202,12 +201,11 @@ msgid "On the command line"
 msgstr "Auf der Befehlszeile"
 
 #: ../../source/digital_thread/lifecycle/design_cam.rst:83
-#, fuzzy
 msgid ""
 "Save is what editing the ``manufacturing:`` section by hand does, "
 "followed by ``pc design cam --materialize`` where the part was "
 "materialized."
 msgstr ""
 "Save ist das, was das Bearbeiten des ``manufacturing:``-Abschnitts von "
-"Hand tut, gefolgt von ``pc cam --materialize``, wo das Teil "
+"Hand tut, gefolgt von ``pc design cam --materialize``, wo das Teil "
 "materialisiert wurde."

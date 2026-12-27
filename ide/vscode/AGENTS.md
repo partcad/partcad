@@ -237,7 +237,7 @@ the document lists -- each sub-package and dependency, which the daemon names by
 sub-folder's README, and any other's name, which the page links it by (the README on disk links a git one's
 repository, which two dependencies can share) -- opened as a click on its folder in the Explorer opens it
 (`partcad.openPackageFolder`: the row revealed, and its own command run; refused, as every PartCAD command is,
-while an object is open in another application), or with `showPackage` where the Explorer does not list it. A
+while an object is edited in another application), or with `showPackage` where the Explorer does not list it. A
 link `packages` names is a package before it is anything else (`linkTarget`): a name like `//pkg/dep` is otherwise
 no link at all. The other kinds have fewer groups than a part as well (`tabsFor`, `designTabsFor`): an interface
 is Design with the 3D view alone (one tab, so no strip, and `transient` like a declaration's) and Operations; a
@@ -907,7 +907,7 @@ what cannot is what asks the user something:
 
 - *Progress*: the inspection (`PartcadInspector`) and the export (`PartcadExplorer.doExportItem`) are the daemon's
   `Inspect` and `Export` processes and say nothing of their own; downloading and updating PartCAD and a
-  conversion are processes and actions of the extension's. Only "Open in…" keeps its two `withProgress`
+  conversion are processes and actions of the extension's. Only "Edit in…" keeps its two `withProgress`
   notifications -- waiting for the other application, and downloading its container image -- because their Cancel
   buttons are how the user stops either.
 - *Messages that ask nothing*: every `showErrorMessage`/`showWarningMessage`/`showInformationMessage` with only
@@ -917,7 +917,7 @@ what cannot is what asks the user something:
 - *What asks*: a choice or a modal confirmation stays a VS Code dialog, since a banner has nothing to answer with --
   downloading PartCAD or finding an installed one, replacing an object that exists, converting, the data folder's
   Keep / Choose, trusting the workspace, shell integration, installing the OpenSCAD extension, copying the details
-  of a package that would not load, showing or copying the details of an "Open in…" that failed, picking a directory
+  of a package that would not load, showing or copying the details of an "Edit in…" that failed, picking a directory
   without the service in it, and the terminal's "Restart PartCAD" / "Show Terminal". So does a failure while the
   extension deactivates, or before it has activated (`reportTrustedActivationFailure`), when nothing is there to
   present the model.
@@ -1443,8 +1443,8 @@ A file several declarations read from -- one ASSY file declared twice, with othe
 panel alone (`PartcadViewer.showPackage`), as `partcad.openPackageFolder` shows a package the Explorer does not list.
 
 **It is "View", not "Open".** It is the editor's spelling of `pc ide view`, which shows an object in this same panel
-from a terminal; "Open in" is the Explorer's submenu that hands an object's file to another application, FreeCAD and the
-rest (`pc adhoc ide open`, "Opening a file in a third-party application" below). One verb for each keeps the two apart.
+from a terminal; "Edit in..." is the Explorer's submenu that hands an object's file to another application, FreeCAD and
+the rest (`pc adhoc ide open`, "Editing a file in a third-party application" below). One verb for each keeps the two apart.
 
 Its `editor/title` entry is `navigation@-1000`. The `navigation` group is what puts it on the bar as an icon rather
 than under "..."; VS Code sorts that group by order (`order || 0`) and then by title, and the editor's own actions
@@ -1504,7 +1504,7 @@ compares the value **before** those tokens -- `viewItem =~ /^part(;|$)/`, never 
 stop matching a part the moment it could become something. `src/test/suite/convertMenu.test.ts` holds every clause
 in `package.json` to that, and the entries to the commands and the labels.
 
-The sequence is `src/convertObject.ts`: refused while something is open in another application
+The sequence is `src/convertObject.ts`: refused while something is edited in another application
 (`PartcadExplorer.editing`), asked, then `partcad.convertObject` under a progress notification, then
 `partcad.loadPackageContents` for the package -- **whether or not the conversion worked**, since one that fails
 part-way may already have rewritten the declaration -- and the object handed back as the Explorer now lists it
@@ -1516,9 +1516,15 @@ draws the Inspector again only when the converted object is the one it shows -- 
 was converted. `convert.object` reloads the package it wrote itself, as `filter.object` and `copy.object` do, so the
 reload does not depend on a stat noticing a write inside one tick.
 
-## Opening a file in a third-party application
+## Editing a file in a third-party application
 
-The Explorer's per-item **"Open in > ..."** menu hands the item's file to `partcad.openExternal`, which runs
+**The menu says "Edit", not "Open".** PartCAD is where an object is opened and viewed -- a click on its row does that --
+and this is for changing it: the editor waits, and what was saved comes back into the object's own file. Whatever the
+user reads says so (the menu, the messages, the documentation). The command IDs (`partcad.openIn*`), the submenu's
+(`partcad.submenu.openWith`) and the settings (`partcad.open.*`) keep the names they had, since keybindings and settings
+files hold those; so does `pc ide open`, which does open a window.
+
+The Explorer's per-item **"Edit in..."** menu hands the item's file to `partcad.openExternal`, which runs
 `pc --no-ansi adhoc ide open --with <tool> [--type <type>] [--use-docker] [--docker-image <image>] <path> --json`.
 A PartCAD from before `pc adhoc ide open` opened a file with `pc ide open` -- which takes an object's name now --
 and says it has no such command before doing anything; `commandUnknown` (`src/common/externalOpen.ts`) tells that
@@ -1559,7 +1565,7 @@ The narrow ones are why `PartcadItem` gives those objects a context value of the
 value a row starts with as a whole (`viewItem =~ /^partKicad(;|$)/`, see the tokens the "Convert to" menu reads
 after it), so "a scene Gazebo can open" and "a part KiCad can open" have to *be* separate values. Each is then added back to every other clause that names their kind, because a world scene is a scene
 everywhere else and a KiCad part is a part. `src/test/suite/openIn.test.ts` holds every clause to that, which is
-how an MJCF scene was found to have no "Open in" menu at all, and so no way to reach MuJoCo.
+how an MJCF scene was found to have no such menu at all, and so no way to reach MuJoCo.
 
 Each engine is offered for its own scene format and not the other's, which is not an oversight: `pc adhoc ide open`
 converts no scene. MJCF and SDFormat are written by the engines' plugin packages, and a file handed to
@@ -1583,10 +1589,10 @@ reason alone often does not say whether it was the local installation or a conta
 first thing anybody looking into it has to know.
 
 `PartcadExplorer.openWith` puts both **in the notification's text** (`failureReport` in `editingBanner.ts`):
-`Could not open '<object>' in <application>. <attempted> <reason>`, as one paragraph, with **Show Details** (a
+`Could not edit '<object>' in <application>. <attempted> <reason>`, as one paragraph, with **Show Details** (a
 modal dialog, which keeps line breaks) and **Copy Details** for everything else. Not in a dialog's `detail`: VS
 Code renders `detail` only for a *modal* message, so a notification passing it shows the title and nothing else --
-which is how the reason used to vanish and leave a bare "Could not open". A `pc` that printed no JSON at all is
+which is how the reason used to vanish and leave a bare "Could not open" (as it said then). A `pc` that printed no JSON at all is
 reported with its exit status and its standard error rather than as "update PartCAD", which is said only when
 that standard error is click's "No such command".
 
@@ -1598,7 +1604,7 @@ the steps are posted to it, and posted again when it says `ready`, in case one c
 from before this says no steps, and the banner then shows only the first one, which the extension writes itself.
 
 The banner and the commands it pauses are released *before* any message is shown, not after: a message with
-buttons stays until somebody answers it, and "Open in" refuses a second object while the first is open.
+buttons stays until somebody answers it, and "Edit in..." refuses a second object while the first is open.
 
 **The download of a container's image has a notification of its own** (`showImageDownload` in
 `editingBanner.ts`). `pc adhoc ide open` fetches the image as a step before anything is started from it
@@ -1664,6 +1670,27 @@ aborts the `pc adhoc ide open` child through an `AbortController` and leaves the
 in a session of its own -- and says that what is saved from then on is not brought back. What `pc adhoc ide open --json`
 reports (`changed`, `writtenBack`, `edited`) is turned into one sentence by `outcomeMessage`, which is pure so
 it is tested without a window. There is no timeout on that call, deliberately: somebody may edit for an hour.
+
+## Finding who sells an object: "Find in..."
+
+On the parts and the assemblies that declare a `vendor` **and** an `sku` (`orderedBy` in `src/findIn.ts`), which
+`PartcadItem` marks with `;findIn` after the value the other menus compare, as it marks what an object can be converted
+into. Off the declaration alone: an object bought through an alias, or an alias of one that is sold, says so only once
+the packages naming it are loaded, and drawing a row loads nothing.
+
+**Nothing is asked until the entry is picked, and then about that object alone.** That is why it is a list the editor
+puts up (a quick pick) and not a submenu: VS Code reads a menu's entries from `package.json` once for every row, so a
+submenu could not name one object's suppliers, and working them out for every row of a tree would load the package of
+every store. The list is `supply.find.list` -- `pc supply find --list` -- which names who would be asked and
+runs no provider; closing it before it arrives cancels the request. Picking a supplier is `supply.find` with that
+`provider`, and what it answers is a message. That is sent `ignore_missing`, so that "it does not have it" is an answer
+rather than an error the daemon logs, and neither is sent the Build vs Buy choices: the menu asks who sells the object,
+which is the same whatever the user decided to build. The list is a method of its own so that a service from before it
+refuses, which is said with what to do about it: a parameter of `supply.find` it would have ignored, and asked every
+supplier.
+
+`findIn` takes what of the editor it uses as an argument, as `convertObject` does; `src/test/suite/findIn.test.ts` runs
+it that way, and holds the menu entry to the rows it is for.
 
 ## Setup
 

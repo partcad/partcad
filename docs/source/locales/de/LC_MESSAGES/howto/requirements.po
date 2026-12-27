@@ -42,7 +42,6 @@ msgid "Write down what it must be"
 msgstr "Aufschreiben, was es sein muss"
 
 #: ../../source/howto/requirements.rst:15
-#, fuzzy
 msgid ""
 "A requirement is a feature in words (\"takes an M3 screw from either "
 "side\"), a port or an interface the object must have, a physical property"
@@ -56,9 +55,12 @@ msgstr ""
 "Eine Anforderung ist ein Feature in Worten („nimmt eine M3-Schraube von "
 "beiden Seiten auf“), ein Port oder ein Interface, das das Objekt haben "
 "muss, eine physikalische Eigenschaft innerhalb von Grenzen (eine Masse, "
-"ein Massenschwerpunkt), eine Übereinstimmung mit einem anderen Objekt "
-"oder etwas, das es haben oder nicht haben muss (ein Material, eine "
-"private Abhängigkeit)."
+"ein Massenschwerpunkt, seine Gesamtabmessungen), eine Übereinstimmung mit"
+" einem anderen Objekt, was der Kauf eines Stücks kosten darf (in einer "
+"Währung), oder etwas, das es haben oder nicht haben muss (ein Material, "
+"eine private Abhängigkeit). Jeder Wert kann eine Einschränkung auf den "
+"Parametern des Objekts sein, mit ``%...%`` für jede geprüfte Instanz "
+"ausgerechnet: ``mass: \"<=%width * 0.0005%\"``."
 
 #: ../../source/howto/requirements.rst:21
 msgid "In the IDE"

@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-19 06:19+0000\n"
+"POT-Creation-Date: 2026-12-25 22:54+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: ru\n"
@@ -72,25 +72,25 @@ msgstr "``sheet_metal``"
 msgid "A flat piece bent to shape -- see :ref:`sheet-metal`"
 msgstr "Плоская деталь, согнутая в форму, — см. :ref:`sheet-metal`"
 
-#: ../../source/config_making.rst:25 ../../source/config_making.rst:771
-#, fuzzy
+#: ../../source/config_making.rst:25 ../../source/config_making.rst:812
 msgid "``engraving``"
-msgstr "``forming``"
+msgstr "``engraving``"
 
 #: ../../source/config_making.rst:25
 msgid ""
 "Lines cut into stock to a depth: ``subtractive`` on a router, said in the"
 " words of the process -- see :ref:`engraving`"
 msgstr ""
+"Линии, прорезанные в заготовке на некоторую глубину: ``subtractive`` на "
+"фрезере, сказанное словами самого процесса, -- см. :ref:`engraving`"
 
-#: ../../source/config_making.rst:29 ../../source/config_making.rst:773
-#, fuzzy
+#: ../../source/config_making.rst:29 ../../source/config_making.rst:814
 msgid "``etching``"
-msgstr "``forming``"
+msgstr "``etching``"
 
 #: ../../source/config_making.rst:29
 msgid "An engraving 0.001 in deep -- see :ref:`engraving`"
-msgstr ""
+msgstr "Гравировка глубиной 0,001 дюйма -- см. :ref:`engraving`"
 
 #: ../../source/config_making.rst:31
 msgid "``pcbBasic``"
@@ -124,7 +124,6 @@ msgid "A part that is what its machine makes"
 msgstr "Деталь, которая есть то, что делает её станок"
 
 #: ../../source/config_making.rst:46
-#, fuzzy
 msgid ""
 "Three methods say what a part is made *from* and *how*, completely enough"
 " that the part itself follows: a print from the design it is a print of "
@@ -141,9 +140,9 @@ msgstr ""
 "которому идёт станок (:ref:`subtractive`). Такой детали собственная "
 "геометрия не нужна. Опустите ``type:``, и она **есть** то, что станок "
 "делает, следуя своим инструкциям, -- маршрут, который для неё записывает "
-"``pc cam``, пройденный:"
+"``pc design cam``, пройденный:"
 
-#: ../../source/config_making.rst:77 ../../source/config_making.rst:567
+#: ../../source/config_making.rst:77 ../../source/config_making.rst:608
 msgid "Machine"
 msgstr "Станок"
 
@@ -179,7 +178,7 @@ msgstr ""
 "вдоль своего маршрута, убран, а то, что отделяет вырез по профилю, -- "
 "обрезок вокруг детали, пробка в отверстии, -- остаётся на столе."
 
-#: ../../source/config_making.rst:89 ../../source/config_making.rst:485
+#: ../../source/config_making.rst:89 ../../source/config_making.rst:526
 msgid "``drill:``"
 msgstr "``drill:``"
 
@@ -187,7 +186,7 @@ msgstr "``drill:``"
 msgid "The stock with every hole the drill's own cylinder."
 msgstr "Заготовка, в которой каждое отверстие -- собственный цилиндр сверла."
 
-#: ../../source/config_making.rst:91 ../../source/config_making.rst:488
+#: ../../source/config_making.rst:91 ../../source/config_making.rst:529
 msgid "``cut:``"
 msgstr "``cut:``"
 
@@ -208,7 +207,6 @@ msgstr ""
 "(относительно начала координат детали)."
 
 #: ../../source/config_making.rst:98
-#, fuzzy
 msgid ""
 "Until it is written down, PartCAD works it out on demand: the same ``pc "
 "design cam`` implementation that writes the route is asked what following"
@@ -221,9 +219,9 @@ msgid ""
 " shrinks, so it is drawn as itself."
 msgstr ""
 "Пока это не записано, PartCAD вычисляет это по требованию: той же "
-"реализации ``pc cam``, которая записывает маршрут, в песочнице задаётся "
-"вопрос, что получится, если ему следовать, а ответ кэшируется, как у "
-"любой другой детали, под ключом, который охватывает конструкцию, "
+"реализации ``pc design cam``, которая записывает маршрут, в песочнице "
+"задаётся вопрос, что получится, если ему следовать, а ответ кэшируется, "
+"как у любой другой детали, под ключом, который охватывает конструкцию, "
 "заготовку и каждую настройку станка. Печать или литьё **рисуется** как её"
 " конструкция -- то, что имел в виду конструктор, -- если только не "
 "называет собственный :ref:`visual <part-visual>`; то, что показывает "
@@ -232,16 +230,15 @@ msgstr ""
 "рисуется как оно само."
 
 #: ../../source/config_making.rst:107
-#, fuzzy
 msgid ""
 "**Materializing it.** ``pc design cam --materialize`` (see :ref:`cam`) "
 "writes what the machine makes into the part's own file, and from then on "
 "that file is the part: read like any other, and not worked out again."
 msgstr ""
-"**Материализация.** ``pc cam --materialize`` (см. :ref:`cam`) записывает "
-"то, что делает станок, в собственный файл детали, и с этого момента этот "
-"файл -- и есть деталь: читается, как любой другой, и заново не "
-"вычисляется."
+"**Материализация.** ``pc design cam --materialize`` (см. :ref:`cam`) "
+"записывает то, что делает станок, в собственный файл детали, и с этого "
+"момента этот файл -- и есть деталь: читается, как любой другой, и заново "
+"не вычисляется."
 
 #: ../../source/config_making.rst:111
 msgid ""
@@ -358,7 +355,6 @@ msgstr ""
 "означала каждая деталь ``additive``, написанная до этого:"
 
 #: ../../source/config_making.rst:194
-#, fuzzy
 msgid ""
 "**No** ``type``. A part that names a ``source`` design needs no geometry "
 "of its own -- it is what the printer makes of the design -- so it may "
@@ -378,9 +374,9 @@ msgstr ""
 " поэтому может опустить ``type:`` (см. :ref:`manufactured-parts`): тогда "
 "это печать, валик за валиком, со стенками, оболочками и заполнением, "
 "которые говорит её раздел ``fff:``, и весит она то, что осаждает принтер."
-" ``pc cam --materialize`` записывает её в ``bracket-printed.brep`` или в "
-"файл ``step`` или ``sdf``, где так говорит ``type:``. Конструкцию можно "
-"называть с параметрами, как любую ссылку (``source: "
+" ``pc design cam --materialize`` записывает её в ``bracket-printed.brep``"
+" или в файл ``step`` или ``sdf``, где так говорит ``type:``. Конструкцию "
+"можно называть с параметрами, как любую ссылку (``source: "
 "bracket;color=:orange``). Деталь, которая записывает другой ``type:`` -- "
 "модель «как напечатано», импортированную из слайсера или скана, -- есть "
 "эта геометрия, по-прежнему рисуется как её конструкция, если не называет "
@@ -410,18 +406,17 @@ msgstr ""
 "Каждая настройка необязательна; пропущенная -- это значение принтера по "
 "умолчанию:"
 
-#: ../../source/config_making.rst:215
+#: ../../source/config_making.rst:215 ../../source/config_making.rst:261
 msgid "Key"
 msgstr "Ключ"
 
-#: ../../source/config_making.rst:215
+#: ../../source/config_making.rst:215 ../../source/config_making.rst:262
 msgid "What it is"
 msgstr "Что это"
 
 #: ../../source/config_making.rst:215
-#, fuzzy
 msgid "In ``pc design cam``'s terms"
-msgstr "В терминах ``pc cam``"
+msgstr "В терминах ``pc design cam``"
 
 #: ../../source/config_making.rst:215
 msgid "PrusaSlicer / Cura"
@@ -440,12 +435,11 @@ msgstr ""
 "``-Z`` (по умолчанию) печатает как смоделировано, ``-Y`` -- на спине"
 
 #: ../../source/config_making.rst:217
-#, fuzzy
 msgid ""
 "the same key, the same axis: ``pc design cam`` orients a print the way it"
 " orients a cut"
 msgstr ""
-"тот же ключ, та же ось: ``pc cam`` ориентирует печать так, как "
+"тот же ключ, та же ось: ``pc design cam`` ориентирует печать так, как "
 "ориентирует рез"
 
 #: ../../source/config_making.rst:217
@@ -591,19 +585,135 @@ msgid ""
 "Settings are the printer's and are written under it: an ``infill:`` or a "
 "``feed:`` directly under ``manufacturing:`` is an error that says where "
 "it goes, and a cut's keys (``diameter:``, ``cnc:``...) are refused on a "
-"printed part as on every method that makes no cut. Speeds other than the "
-"feed, temperatures and cooling decide whether a print succeeds rather "
-"than what shape it is, and are left to whoever prints it."
+"printed part as on every method that makes no cut."
 msgstr ""
 "Настройки принадлежат принтеру и записываются под ним: ``infill:`` или "
-"``feed:`` прямо под ``manufacturing:`` -- ошибка, которая говорит, куда "
-"они относятся, а ключи реза (``diameter:``, ``cnc:``...) отвергаются у "
-"печатной детали, как у каждого метода, не делающего реза. Скорости, кроме"
-" подачи, температуры и охлаждение решают, удастся ли печать, а не какова "
-"её форма, и оставлены тому, кто печатает."
+"``feed:`` прямо под ``manufacturing:`` -- это ошибка, которая говорит, "
+"куда они относятся, а ключи реза (``diameter:``, ``cnc:``...) у печатной "
+"детали отклоняются, как у любого метода, не делающего реза."
 
-#: ../../source/config_making.rst:254
-#, fuzzy
+#: ../../source/config_making.rst:252
+msgid ""
+"**What the part is printed at** is the printer's too. It does not change "
+"the route; it is written into the program, and it decides how far the "
+"print pulls out of shape as it cools, which is what ``pc cae warpage`` "
+"works out (see :doc:`/digital_thread/lifecycle/analysis_warpage`):"
+msgstr ""
+"**То, при чём печатается деталь**, тоже принадлежит принтеру. Это не "
+"меняет маршрут; это записывается в программу и решает, насколько печать "
+"коробится при остывании, а именно это вычисляет ``pc cae warpage`` (см. "
+":doc:`/digital_thread/lifecycle/analysis_warpage`):"
+
+#: ../../source/config_making.rst:263
+msgid "In the program"
+msgstr "В программе"
+
+#: ../../source/config_making.rst:264
+msgid "``nozzleTemperature``"
+msgstr "``nozzleTemperature``"
+
+#: ../../source/config_making.rst:265
+msgid ""
+"what the filament is laid at: ``210 C`` (a bare number is in Celsius, and"
+" ``483 K`` and ``410 F`` are converted). ``nozzle`` is its diameter"
+msgstr ""
+"при какой температуре укладывается нить: ``210 C`` (голое число -- в "
+"градусах Цельсия, а ``483 K`` и ``410 F`` преобразуются). ``nozzle`` -- "
+"это его диаметр"
+
+#: ../../source/config_making.rst:267
+msgid "``M109``"
+msgstr "``M109``"
+
+#: ../../source/config_making.rst:268
+msgid "``bedTemperature``"
+msgstr "``bedTemperature``"
+
+#: ../../source/config_making.rst:269
+msgid "what the bed is held at while it prints"
+msgstr "температура, на которой держится стол во время печати"
+
+#: ../../source/config_making.rst:270
+msgid "``M190``"
+msgstr "``M190``"
+
+#: ../../source/config_making.rst:271
+msgid "``chamberTemperature``"
+msgstr "``chamberTemperature``"
+
+#: ../../source/config_making.rst:272
+msgid "the air around the print: the room's, for a printer with no chamber"
+msgstr "воздух вокруг печати: комнатный -- для принтера без камеры"
+
+#: ../../source/config_making.rst:273 ../../source/config_making.rst:276
+msgid "a comment"
+msgstr "комментарий"
+
+#: ../../source/config_making.rst:274
+msgid "``releaseTemperature``"
+msgstr "``releaseTemperature``"
+
+#: ../../source/config_making.rst:275
+msgid "what the bed has cooled to when the print is taken off it"
+msgstr "до какой температуры остыл стол, когда с него снимают печать"
+
+#: ../../source/config_making.rst:277
+msgid "``fan``"
+msgstr "``fan``"
+
+#: ../../source/config_making.rst:278
+msgid "how fast the part cooling fan runs: ``100%`` or ``1.0``"
+msgstr "с какой скоростью работает вентилятор обдува детали: ``100%`` или ``1.0``"
+
+#: ../../source/config_making.rst:279
+msgid "``M106``"
+msgstr "``M106``"
+
+#: ../../source/config_making.rst:280
+msgid "``coolingCoefficient``"
+msgstr "``coolingCoefficient``"
+
+#: ../../source/config_making.rst:281
+msgid ""
+"how readily the print gives its heat to the air, in W/(m²·K), what it "
+"radiates included. **Instead of** ``fan``, not beside it"
+msgstr ""
+"насколько охотно печать отдаёт тепло воздуху, в Вт/(м²·К), включая то, "
+"что она излучает. **Вместо** ``fan``, а не наряду с ним"
+
+#: ../../source/config_making.rst:283
+msgid "nothing: it is not a fan's speed, and ``pc cam`` says so"
+msgstr "ничего: это не скорость вентилятора, и ``pc cam`` об этом сообщает"
+
+#: ../../source/config_making.rst:285
+msgid ""
+"``fan`` and ``coolingCoefficient`` say one thing in two ways, and stating"
+" both is an error. The fan is what a printer is set to; the coefficient "
+"is what an analysis is solved with. The coefficient will be calculated "
+"from the fan using the printer's properties, which PartCAD does not "
+"describe yet: until it does, an analysis that has only ``fan:`` to go by "
+"is an error and not an estimate."
+msgstr ""
+"``fan`` и ``coolingCoefficient`` говорят одно и то же двумя способами, и "
+"задавать оба -- ошибка. Вентилятор -- это то, что выставляется на "
+"принтере; коэффициент -- то, с чем решается расчёт. Коэффициент будет "
+"вычисляться по вентилятору по свойствам принтера, которые PartCAD пока не"
+" описывает: до тех пор расчёт, которому не на что опереться, кроме "
+"``fan:``, является ошибкой, а не оценкой."
+
+#: ../../source/config_making.rst:291
+msgid ""
+"None of them has a default. A program for a part that states none sets no"
+" temperature and no fan, and leaves them to whoever prints it, as are "
+"speeds other than ``feed`` and ``travel`` (how fast the head moves "
+"between lines)."
+msgstr ""
+"Ни у одного из них нет значения по умолчанию. Программа для детали, не "
+"задающей ни одного, не устанавливает ни температуры, ни вентилятора и "
+"оставляет их тому, кто печатает, как и скорости, кроме ``feed`` и "
+"``travel`` (как быстро головка движется между линиями)."
+
+#: ../../source/config_making.rst:295
 msgid ""
 "``pc design cam`` writes a printer's route as it writes a router's: "
 "``<part>.nc``, in G-code with relative extrusion (``M83``), one layer at "
@@ -624,23 +734,27 @@ msgid ""
 " cam -m fff :knob``), and passed over by ``pc design cam`` over a "
 "package, as a part only a saw cuts is."
 msgstr ""
-"``pc cam`` записывает маршрут принтера так же, как маршрут фрезера: "
-"``<part>.nc`` в G-code с относительной экструзией (``M83``), по одному "
-"слою за раз, снизу. Каждый слой -- это сечение конструкции на половине "
-"его высоты, уложенное как её стенки -- вокруг каждого контура и каждого "
-"отверстия, наружные первыми, -- затем сплошная оболочка везде, где верх "
-"или низ в пределах ``topLayers`` или ``bottomLayers``, затем заполнение, "
-"поворачивающееся на четверть оборота каждый слой. Встроенная реализация "
-"рисует заполнения ``rectilinear``, ``grid``, ``lines`` и ``concentric`` и"
-" отвергает любой другой шаблон, а не рисует другой; пакет слайсера, "
-"названный в ``implementation:``, может нарисовать остальные. ``pc cam "
-"--json`` сообщает слои, нить, которую подаёт маршрут, и объём, который он"
-" осаждает, -- а при плотности материала это и есть то, что весит печать. "
-"Деталь, не называющая принтер, печатается с обычными настройками, когда "
-"её запрашивают по имени (``pc cam -m fff :knob``), и пропускается ``pc "
-"cam`` по пакету, как деталь, которую режет только пила."
+"``pc design cam`` записывает маршрут принтера так же, как маршрут "
+"фрезера: ``<part>.nc`` в G-code с относительной экструзией (``M83``), по "
+"одному слою за раз, снизу. Каждый слой -- это сечение конструкции на "
+"половине его высоты, уложенное как её стенки -- вокруг каждого контура и "
+"каждого отверстия, наружные первыми, -- затем сплошная оболочка везде, "
+"где верх или низ в пределах ``topLayers`` или ``bottomLayers``, затем "
+"заполнение, поворачивающееся на четверть оборота каждый слой. Встроенная "
+"реализация рисует заполнения ``rectilinear``, ``grid``, ``lines`` и "
+"``concentric`` и отвергает любой другой шаблон, а не рисует другой; пакет"
+" слайсера, названный в ``implementation:``, может нарисовать остальные. "
+"``pc design cam --json`` сообщает слои, нить, которую подаёт маршрут, и "
+"объём, который он осаждает, -- а при плотности материала это и есть то, "
+"что весит печать, -- и сколько времени занимает маршрут (``print_time``, "
+"в секундах, с ограничениями принтера, по которым оно рассчитано, в "
+"``print_time_model``), о чём говорит и ``pc design cam`` (``about 1 h 09 "
+"min to print``). Деталь, не называющая принтер, печатается с обычными "
+"настройками, когда её запрашивают по имени (``pc design cam -m fff "
+":knob``), и пропускается ``pc design cam`` по пакету, как деталь, которую"
+" режет только пила."
 
-#: ../../source/config_making.rst:272
+#: ../../source/config_making.rst:313
 msgid ""
 "**What it is made of is its CMF, not its manufacturing section.** The "
 "filament is the part's ``material`` -- the CMF parameter every part type "
@@ -661,7 +775,7 @@ msgstr ""
 "проверка CMF, экспорты, корзина поставщика (см. :ref:`цвет, материал и "
 "отделка <cmf>`)."
 
-#: ../../source/config_making.rst:281
+#: ../../source/config_making.rst:322
 msgid ""
 "**A design is not stock.** Nothing of it goes into the printer, so it is "
 "never procured: the bill of materials and ``pc supply`` count a printed "
@@ -677,7 +791,7 @@ msgstr ""
 "настройки печати, которые задаёт деталь (``request[\"cart\"]``, позиция "
 "``manufacturing``), а собственная геометрия детали -- никогда."
 
-#: ../../source/config_making.rst:287
+#: ../../source/config_making.rst:328
 msgid ""
 "``pc qual test`` checks that the declaration can be read and that the "
 "design is a closed solid (``manufacturability-additive``), and that a "
@@ -689,14 +803,17 @@ msgstr ""
 "деталь с собственной геометрией -- то, что принтер делает из конструкции "
 "(``materialize``)."
 
-#: ../../source/config_making.rst:291
+#: ../../source/config_making.rst:332
 msgid ""
 "**And it says how the print will go** (``pc qual test -f print``), asked "
 "of the same layers ``pc design cam`` writes the route from, in the "
 "orientation ``fff:`` names:"
 msgstr ""
+"**И она говорит, как пройдёт печать** (``pc qual test -f print``) -- "
+"вопрос задаётся тем же слоям, по которым ``pc design cam`` записывает "
+"маршрут, в ориентации, названной в ``fff:``:"
 
-#: ../../source/config_making.rst:294
+#: ../../source/config_making.rst:335
 msgid ""
 "``printability`` **fails** a wall thinner than the line its printer lays "
 "-- the route has nothing to put there, so the feature is missing from the"
@@ -707,8 +824,17 @@ msgid ""
 "does not lay, and of a bridge longer than its material holds up, which "
 "sags. Each is drawn on the part in the IDE's Topology tab."
 msgstr ""
+"``printability`` **не пропускает** стенку тоньше линии, которую "
+"укладывает принтер детали, -- маршруту нечего туда положить, поэтому этот"
+" элемент отсутствует в печати (``a wall 0.30 mm thick, thinner than the "
+"0.45 mm line its printer lays ('fff: lineWidth'), from z 2.0 to 12.0 mm: "
+"nothing is printed there``). Она **предупреждает** о том, что нависает за"
+" вертикаль сильнее, чем держит материал, имея свободный край, и потому "
+"нуждается в поддержке, которую маршрут не укладывает, и о мосте длиннее "
+"того, что держит материал, который провисает. Всё это рисуется на детали "
+"во вкладке Topology в IDE."
 
-#: ../../source/config_making.rst:302
+#: ../../source/config_making.rst:343
 msgid ""
 "``print-time`` says how long the part's program takes at the speeds its "
 "printer states (``prints in about 1 h 09 min on PartCAD's own route, as "
@@ -719,8 +845,17 @@ msgid ""
 "its router's program (...)``). It fails only where the part or the "
 "assembly says how long it may take."
 msgstr ""
+"``print-time`` говорит, сколько времени занимает программа детали на "
+"скоростях, заданных её принтером (``prints in about 1 h 09 min on "
+"PartCAD's own route, as its printer states it (...)``), а для сборки -- "
+"сколько занимают все её печатные детали, каждая столько раз, сколько она "
+"размещена. Программа -- та, которую записывает ``pc design cam``: "
+"собственный маршрут PartCAD или маршрут пакета слайсера, если деталь его "
+"называет (``implementation:``), с поддержками и всем прочим (``on its "
+"router's program (...)``). Проверка не проходит, только когда деталь или "
+"сборка говорит, сколько времени это может занимать."
 
-#: ../../source/config_making.rst:310
+#: ../../source/config_making.rst:351
 msgid ""
 "**Every limit is the part's printer's or its material's; PartCAD assumes "
 "none.** How thin a wall prints is the line the printer lays; how steep an"
@@ -735,15 +870,32 @@ msgid ""
 "that is made holds it -- nor to one that is bought (``vendor:`` and "
 "``sku:``)."
 msgstr ""
+"**Каждое ограничение принадлежит принтеру детали или её материалу; "
+"PartCAD никаких не предполагает.** Насколько тонкую стенку можно "
+"напечатать -- это линия, которую укладывает принтер; насколько крутой "
+"выступ и насколько длинный мост держатся -- это то, что материал делает "
+"на принтере; сколько времени занимает печать -- это то, как быстро "
+"движется принтер. Число, встроенное в PartCAD, было бы верным для одного "
+"принтера и одного материала и молча неверным для всех остальных, поэтому "
+"обе проверки читают их из объявления, а деталь, которую предстоит "
+"изготовить и у которой одно из них пропущено, не проходит, с указанием, "
+"где его задать (``not checked: its printer does not say how wide a line "
+"it lays ('fff: lineWidth:')``). Ни одна не применяется к детали, которую "
+"не предстоит изготавливать, -- ``manufacturable: false``, если только её "
+"не содержит изготавливаемая сборка, -- а также к покупной (``vendor:`` и "
+"``sku:``)."
 
-#: ../../source/config_making.rst:321
+#: ../../source/config_making.rst:362
 msgid ""
 "The printer states what it lays and how it moves, in its ``fff:`` "
 "subsection; the material states what it holds up, under its own ``fff:``;"
 " and the part may state better for itself, under ``qual:``:"
 msgstr ""
+"Принтер сообщает, что он укладывает и как движется, в своём подразделе "
+"``fff:``; материал сообщает, что он держит, в собственном ``fff:``; а "
+"деталь может задать для себя лучшее в ``qual:``:"
 
-#: ../../source/config_making.rst:358
+#: ../../source/config_making.rst:399
 msgid ""
 "A bare number for a speed is millimetres per minute, as for every feed, "
 "so write the unit. The standard plastics catalogue "
@@ -751,8 +903,13 @@ msgid ""
 "ABS and PETG, with a source for each figure; for a material it states "
 "none for, state the figures on the part."
 msgstr ""
+"Голое число скорости -- это миллиметры в минуту, как для всякой подачи, "
+"поэтому пишите единицу измерения. Каталог стандартных пластиков "
+"(``//pub/std/manufacturing/material/plastic``) задаёт ``fff:`` для PLA, "
+"ABS и PETG с источником для каждого значения; для материала, для которого"
+" он ничего не задаёт, укажите значения в детали."
 
-#: ../../source/config_making.rst:364
+#: ../../source/config_making.rst:405
 msgid ""
 "**The orientation decides overhangs and bridges.** A T printed stem down "
 "hangs its plate over air; printed plate down (``fff: along: +Z``), "
@@ -760,8 +917,14 @@ msgid ""
 "``along:``, and then a chamfer its material holds up under the hanging "
 "edge, or a round hole printed on its side made a teardrop."
 msgstr ""
+"**Ориентация решает, что будет с нависаниями и мостами.** Буква T, "
+"напечатанная ножкой вниз, держит свою пластину над воздухом; напечатанная"
+" пластиной вниз (``fff: along: +Z``), ничего не держит на весу. Поэтому "
+"первое средство против нависания -- часто другой ``along:``, а затем "
+"фаска под нависающим краем, которую держит материал, или круглое "
+"отверстие, напечатанное боком, превращённое в каплю."
 
-#: ../../source/config_making.rst:370
+#: ../../source/config_making.rst:411
 #, python-format
 msgid ""
 "For a part PartCAD routes itself, what either says is about PartCAD's own"
@@ -775,8 +938,20 @@ msgid ""
 "cool. A feature thinner than a layer along the build direction can fall "
 "between two layers and go unseen."
 msgstr ""
+"Для детали, маршрут которой строит сам PartCAD, то, что говорят обе, "
+"относится к собственному маршруту PartCAD: слайсер добавляет поддержки, "
+"кайму и швы, которых PartCAD не видит, и его программа для той же детали "
+"занимает другое время. При тех же настройках программа PrusaSlicer для "
+"печатных деталей из примеров занимает от 1% меньше до 9% больше, "
+"укладывая на 1--20% больше нити; на его стандартном профиле для того же "
+"принтера, который замедляет каждый слой минимум до 10 с, чтобы PLA "
+"остывал, и укладывает наружные стенки медленнее, а заполнение быстрее, --"
+" от 8% больше на пластине до 66% больше на небольшой высокой детали. "
+"Маршрут PartCAD не замедляет слой для охлаждения. Элемент тоньше слоя "
+"вдоль направления построения может попасть между двумя слоями и остаться "
+"незамеченным."
 
-#: ../../source/config_making.rst:379
+#: ../../source/config_making.rst:420
 #, python-format
 msgid ""
 "**An analysis of a print is an analysis of its design, at the print's "
@@ -807,7 +982,7 @@ msgstr ""
 "печати порты её конструкции, поэтому ``fix:`` и ``load:`` конструкции "
 "попадают туда, куда попали бы на конструкции."
 
-#: ../../source/config_making.rst:391
+#: ../../source/config_making.rst:432
 msgid ""
 "**In a simulation, a print collides as its design and weighs what it "
 "deposits.** A rigid body is its outside -- MuJoCo collides with a mesh's "
@@ -830,11 +1005,11 @@ msgstr ""
 "отличается от того, что кладёт настоящий принтер, и чего стоит каждый "
 "способ её сохранения."
 
-#: ../../source/config_making.rst:404
+#: ../../source/config_making.rst:445
 msgid "Subtractive"
 msgstr "Субтрактивное изготовление"
 
-#: ../../source/config_making.rst:406
+#: ../../source/config_making.rst:447
 msgid ""
 "``subtractive`` is the method that takes material away: a router, a "
 "laser, a saw, a drill. What it says about a part is not a property of the"
@@ -850,15 +1025,15 @@ msgstr ""
 "она сделана, и между деталью и станком, который её изготавливает. "
 "Объявить можно и то и другое, и проверяется и то и другое."
 
-#: ../../source/config_making.rst:413
+#: ../../source/config_making.rst:454
 msgid "The stock it is cut from"
 msgstr "Заготовка, из которой она вырезается"
 
-#: ../../source/config_making.rst:415
+#: ../../source/config_making.rst:456
 msgid "``source`` names the piece the part is cut out of:"
 msgstr "``source`` называет ту заготовку, из которой вырезается деталь:"
 
-#: ../../source/config_making.rst:431
+#: ../../source/config_making.rst:472
 msgid ""
 "Cutting can only ever remove material, so the part has to be what is left"
 " of the stock. ``pc qual test`` asks both halves of that, because each "
@@ -869,7 +1044,7 @@ msgstr ""
 "этого, потому что каждая ловит свою ошибку и ни одна не следует из "
 "другой:"
 
-#: ../../source/config_making.rst:435
+#: ../../source/config_making.rst:476
 msgid ""
 "**Nothing of the part is outside the stock.** A part that pokes out of "
 "what it is cut from cannot be made from it however good the machine is --"
@@ -881,7 +1056,7 @@ msgstr ""
 "хорошим ни был станок, — чаще всего заготовка просто слишком мала или "
 "деталь расположена за её пределами."
 
-#: ../../source/config_making.rst:438
+#: ../../source/config_making.rst:479
 msgid ""
 "**The stock is bigger than the part somewhere.** A part that fills its "
 "stock exactly is one whose ``source`` names itself, or a copy of itself, "
@@ -891,7 +1066,7 @@ msgstr ""
 "свою заготовку, — это деталь, чей ``source`` называет её саму или её "
 "копию, а такую ошибку читатель YAML не видит."
 
-#: ../../source/config_making.rst:442
+#: ../../source/config_making.rst:483
 msgid ""
 "``source`` is **required**, the way :ref:`sheet-metal`'s two fields are, "
 "and for the same reason: subtraction is defined by what it starts from. A"
@@ -906,7 +1081,7 @@ msgstr ""
 "поэтому объявление, не называющее заготовку, не сказало того, что "
 "означает этот способ."
 
-#: ../../source/config_making.rst:448
+#: ../../source/config_making.rst:489
 msgid ""
 "A part genuinely made from no stock is a part made some other way: "
 "``additive``, or ``forming``. And a stock is used only to *build*: a part"
@@ -917,12 +1092,22 @@ msgid ""
 " marked \"build\" in Build vs Buy, an SKU no supplier carries, or nobody "
 "to buy it from at all -- and says which."
 msgstr ""
+"Деталь, действительно не сделанная ни из какой заготовки, -- это деталь, "
+"изготовленная иначе: ``additive`` или ``forming``. А заготовка "
+"используется только для того, чтобы *строить*: покупная деталь может "
+"опустить ``source`` -- будь то по ``vendor``/``sku`` у поставщика, "
+"который её возит, или изготовленная на заказ производителем, вырезающим "
+"её из своей заготовки (см. :ref:`made-to-order`). Проверка не проходит "
+"деталь, не называющую заготовку, только когда она изготавливается здесь "
+"-- отмечена «build» в Build vs Buy, артикула (SKU) нет ни у одного "
+"поставщика или купить её вообще не у кого -- и говорит, в каком из "
+"случаев."
 
-#: ../../source/config_making.rst:459
+#: ../../source/config_making.rst:500
 msgid "The machine it is cut on"
 msgstr "Станок, на котором она вырезается"
 
-#: ../../source/config_making.rst:461
+#: ../../source/config_making.rst:502
 msgid ""
 "Subtraction is one idea, but the machines that do it are not "
 "interchangeable, and what they **cannot** do is the useful thing to know."
@@ -932,19 +1117,19 @@ msgstr ""
 "взаимозаменяемы, и полезно знать именно то, чего они **не** могут. Станок"
 " называется добавлением собственного подраздела:"
 
-#: ../../source/config_making.rst:475
+#: ../../source/config_making.rst:516
 msgid "Subsection"
 msgstr "Подраздел"
 
-#: ../../source/config_making.rst:475
+#: ../../source/config_making.rst:516
 msgid "The machine, and what it cannot do"
 msgstr "Станок и то, чего он не может"
 
-#: ../../source/config_making.rst:477
+#: ../../source/config_making.rst:518
 msgid "*(none)*"
 msgstr "*(нет)*"
 
-#: ../../source/config_making.rst:477
+#: ../../source/config_making.rst:518
 msgid ""
 "A CNC router or mill. It follows any 2.5D path, so there is nothing it is"
 " held to beyond fitting its stock."
@@ -953,19 +1138,19 @@ msgstr ""
 "не предъявляется требований, кроме того, что деталь должна помещаться в "
 "заготовку."
 
-#: ../../source/config_making.rst:480
+#: ../../source/config_making.rst:521
 msgid "``cnc:``"
 msgstr "``cnc:``"
 
-#: ../../source/config_making.rst:480
+#: ../../source/config_making.rst:521
 msgid "The same machine, said out loud."
 msgstr "Тот же станок, названный явно."
 
-#: ../../source/config_making.rst:482
+#: ../../source/config_making.rst:523
 msgid "``laser:``"
 msgstr "``laser:``"
 
-#: ../../source/config_making.rst:482
+#: ../../source/config_making.rst:523
 msgid ""
 "A laser cutter. Its beam does not tilt, so every wall it makes is "
 "parallel to the axis it fires along."
@@ -973,7 +1158,7 @@ msgstr ""
 "Лазерный резак. Его луч не наклоняется, поэтому каждая стенка, которую он"
 " делает, параллельна оси, вдоль которой он светит."
 
-#: ../../source/config_making.rst:485
+#: ../../source/config_making.rst:526
 msgid ""
 "A drilling machine. It goes in and comes out, so the only thing it makes "
 "is a **round** hole along its own axis."
@@ -981,7 +1166,7 @@ msgstr ""
 "Сверлильный станок. Он входит и выходит, поэтому единственное, что он "
 "делает, — **круглое** отверстие вдоль собственной оси."
 
-#: ../../source/config_making.rst:488
+#: ../../source/config_making.rst:529
 msgid ""
 "A saw that cuts the stock across -- a board to length, a sheet to size. "
 "It makes **nothing but the stock with its ends cut off**, where its cuts "
@@ -991,7 +1176,7 @@ msgstr ""
 "Она делает **только заготовку с отрезанными концами**, там, где говорят "
 "её резы. См. :ref:`subtractive-cut`."
 
-#: ../../source/config_making.rst:494
+#: ../../source/config_making.rst:535
 msgid ""
 "Naming none of them means CNC. That is the machine that can make anything"
 " the other two can, so it is the answer that is never wrong -- and it is "
@@ -1003,8 +1188,7 @@ msgstr ""
 "бывает неверным — и именно это уже означала каждая деталь "
 "``subtractive``, написанная до того, как станки стало можно называть."
 
-#: ../../source/config_making.rst:498
-#, fuzzy
+#: ../../source/config_making.rst:539
 msgid ""
 "**Several may be named, and they are alternatives rather than stages.** A"
 " part that declares both ``laser:`` and ``cnc:`` is claiming it could be "
@@ -1020,15 +1204,16 @@ msgstr ""
 "**Назвать можно несколько станков, и они являются альтернативами, а не "
 "этапами.** Деталь, объявляющая и ``laser:``, и ``cnc:``, утверждает, что "
 "её можно изготовить любым способом, и ``pc qual test`` отвечает за оба "
-"утверждения. Тогда ``pc cam`` нужно сказать, для какого записывать, -- "
-"``pc cam -m laser :gasket``, -- потому что значение по умолчанию, "
-"которого никто не выбирал, -- это программа для не того станка; "
-"записываемый файл называется по станку (``gasket.laser.nc``), поэтому "
-"альтернативы ложатся рядом, а не перезаписывают друг друга. Деталь, "
-"которая действительно обрабатывается *этапами*, -- это другое: это "
-"цепочка деталей, каждая из которых называет предыдущую своим ``source``."
+"утверждения. Тогда ``pc design cam`` нужно сказать, для какого "
+"записывать, -- ``pc design cam -m laser :gasket``, -- потому что значение"
+" по умолчанию, которого никто не выбирал, -- это программа для не того "
+"станка; записываемый файл называется по станку (``gasket.laser.nc``), "
+"поэтому альтернативы ложатся рядом, а не перезаписывают друг друга. "
+"Деталь, которая действительно обрабатывается *этапами*, -- это другое: "
+"это цепочка деталей, каждая из которых называет предыдущую своим "
+"``source``."
 
-#: ../../source/config_making.rst:508
+#: ../../source/config_making.rst:549
 msgid ""
 "**A machine belongs to the method that makes the part with it**: "
 "``cnc:``, ``laser:``, ``drill:`` and ``cut:`` to ``subtractive``, "
@@ -1054,7 +1239,7 @@ msgstr ""
 "единственный раздел без ``method:``: чертёж ни из чего не сделан, поэтому"
 " он называет станок и задачу и ничего больше."
 
-#: ../../source/config_making.rst:519
+#: ../../source/config_making.rst:560
 msgid ""
 "Every machine takes a ``toolAxis``, which is the axis the tool, the beam,"
 " the drill or the saw approaches along, written as one of ``+X``, ``-X``,"
@@ -1083,11 +1268,11 @@ msgstr ""
 "материала, а не задания, — поэтому оно и является свойством станка, а не "
 "реза."
 
-#: ../../source/config_making.rst:531 ../../source/config_making.rst:925
+#: ../../source/config_making.rst:572 ../../source/config_making.rst:966
 msgid "What ``pc qual test`` checks"
 msgstr "Что проверяет ``pc qual test``"
 
-#: ../../source/config_making.rst:533
+#: ../../source/config_making.rst:574
 msgid ""
 "Beyond the stock, one question per limited machine, and each applies "
 "**only to a part that named that machine**:"
@@ -1096,7 +1281,7 @@ msgstr ""
 "каждый вопрос относится **только к той детали, которая назвала этот "
 "станок**:"
 
-#: ../../source/config_making.rst:536
+#: ../../source/config_making.rst:577
 msgid ""
 "``manufacturability-laser`` -- every face of the part is either a wall "
 "along the beam or a face across it. A chamfer, a taper, a dome or a "
@@ -1109,7 +1294,7 @@ msgstr ""
 "ориентации луча, которая порождала бы поверхность под углом к себе "
 "самому."
 
-#: ../../source/config_making.rst:540
+#: ../../source/config_making.rst:581
 msgid ""
 "``manufacturability-drill`` -- the same, and every wall is round. This "
 "one is asked of what the machine **took away** rather than of the part, "
@@ -1123,7 +1308,7 @@ msgstr ""
 "пластины пришли вместе с заготовкой, и проверка собственных стенок детали"
 " забраковала бы каждую пластину за то, что они у неё есть."
 
-#: ../../source/config_making.rst:544
+#: ../../source/config_making.rst:585
 msgid ""
 "``manufacturability-cut`` -- the stock, cut where every declared cut "
 "says, **is** the part. See :ref:`subtractive-cut`."
@@ -1131,7 +1316,7 @@ msgstr ""
 "``manufacturability-cut`` — заготовка, разрезанная там, где говорит "
 "каждый объявленный рез, **и есть** деталь. См. :ref:`subtractive-cut`."
 
-#: ../../source/config_making.rst:547
+#: ../../source/config_making.rst:588
 msgid ""
 "The first two are measured by sampling each face's own normal against the"
 " axis, not by reading its surface type. The type is not the question: a "
@@ -1145,7 +1330,7 @@ msgstr ""
 "лежит поперёк неё, а поверхность, выдавленная вдоль оси, — вполне годная "
 "стенка, из чего бы она ни была сделана."
 
-#: ../../source/config_making.rst:552
+#: ../../source/config_making.rst:593
 msgid ""
 "What is deliberately **not** checked is thickness, material or power. A "
 "laser will cut a 20 mm plate as readily as a 1 mm sheet given enough of "
@@ -1161,12 +1346,11 @@ msgstr ""
 "проверка, которая бы гадала, браковала бы детали, которые соседняя "
 "мастерская режет каждый день."
 
-#: ../../source/config_making.rst:559
-#, fuzzy
+#: ../../source/config_making.rst:600
 msgid "What ``pc design cam`` writes"
-msgstr "Что пишет ``pc cam``"
+msgstr "Что пишет ``pc design cam``"
 
-#: ../../source/config_making.rst:561
+#: ../../source/config_making.rst:602
 msgid ""
 "The same ``gcode`` file type produces a different program for each "
 "machine, and which one it writes for is the part's own statement rather "
@@ -1180,15 +1364,15 @@ msgstr ""
 "деталь, — свойство детали, а перенастраиваемый ключ для этого был бы "
 "траекторией, написанной для станка, которого ни у кого нет."
 
-#: ../../source/config_making.rst:567
+#: ../../source/config_making.rst:608
 msgid "The program"
 msgstr "Программа"
 
-#: ../../source/config_making.rst:569
+#: ../../source/config_making.rst:610
 msgid "CNC"
 msgstr "ЧПУ"
 
-#: ../../source/config_making.rst:569
+#: ../../source/config_making.rst:610
 msgid ""
 "Contours offset by the cutter's radius, cut at stepped depths. "
 "``M3``/``M5`` where a ``speed`` is named."
@@ -1196,11 +1380,11 @@ msgstr ""
 "Контуры, смещённые на радиус фрезы, прорезаемые на нескольких глубинах. "
 "``M3``/``M5`` там, где названа ``speed``."
 
-#: ../../source/config_making.rst:572
+#: ../../source/config_making.rst:613
 msgid "Laser"
 msgstr "Лазер"
 
-#: ../../source/config_making.rst:572
+#: ../../source/config_making.rst:613
 msgid ""
 "One pass, offset by half the ``kerf``, with the beam gated ``M3 "
 "S<power>``/``M5`` around each contour and no Z motion at all. Reads no "
@@ -1210,11 +1394,11 @@ msgstr ""
 "луча ``M3 S<power>``/``M5`` вокруг каждого контура и без каких-либо "
 "перемещений по Z. Не читает ни ``tool``, ни ``depth_per_pass``."
 
-#: ../../source/config_making.rst:576
+#: ../../source/config_making.rst:617
 msgid "Drilling"
 msgstr "Сверление"
 
-#: ../../source/config_making.rst:576
+#: ../../source/config_making.rst:617
 msgid ""
 "A rapid to each round feature's centre, a plunge and a retract, broken "
 "into steps where ``peck:`` says."
@@ -1222,11 +1406,11 @@ msgstr ""
 "Быстрый подвод к центру каждого круглого элемента, врезание и отвод, "
 "разбитые на шаги там, где это указывает ``peck:``."
 
-#: ../../source/config_making.rst:579
+#: ../../source/config_making.rst:620
 msgid "Printer"
 msgstr "Принтер"
 
-#: ../../source/config_making.rst:579
+#: ../../source/config_making.rst:620
 msgid ""
 "Every layer's walls, skins and infill, with the filament each move feeds "
 "(see :ref:`additive`)."
@@ -1234,8 +1418,7 @@ msgstr ""
 "Стенки, оболочки и заполнение каждого слоя с нитью, которую подаёт каждое"
 " движение (см. :ref:`additive`)."
 
-#: ../../source/config_making.rst:583
-#, fuzzy
+#: ../../source/config_making.rst:624
 msgid ""
 "A ``cut:`` gets no program: a saw cutting stock to size is told where to "
 "cut and nothing else, and the part's declaration already says that. ``pc "
@@ -1243,10 +1426,10 @@ msgid ""
 msgstr ""
 "Для ``cut:`` программы не бывает: пиле, режущей заготовку в размер, "
 "сообщают, где резать, и больше ничего, а это уже сказано в объявлении "
-"детали. ``pc cam`` пропускает деталь, которая только отрезается, и "
-"отвергает ``-m cut``."
+"детали. ``pc design cam`` пропускает деталь, которая только отрезается, и"
+" отвергает ``-m cut``."
 
-#: ../../source/config_making.rst:587
+#: ../../source/config_making.rst:628
 msgid ""
 "``power`` (a laser's S-word) and ``peck`` (how deep a drill goes before "
 "clearing the swarf) join the other :ref:`cam job keys <cam-section>`. A "
@@ -1261,8 +1444,7 @@ msgstr ""
 "траектории, так что программа получается в тех координатах, в которых "
 "деталь закреплена."
 
-#: ../../source/config_making.rst:592
-#, fuzzy
+#: ../../source/config_making.rst:633
 msgid ""
 "**A part that is what the machine leaves of its stock.** "
 "``instructions:`` names the drawing -- a sketch, or a part -- that the "
@@ -1278,11 +1460,11 @@ msgstr ""
 " идёт станок вместо собственной геометрии детали, а деталь, которая его "
 "называет, не нуждается в собственной геометрии: без ``type:`` это то, что"
 " фрезер, лазер или сверло оставляют от её заготовки ``source:`` вдоль "
-"маршрута, который ``pc cam`` записывает по этому чертежу (см. :ref"
+"маршрута, который ``pc design cam`` записывает по этому чертежу (см. :ref"
 ":`manufactured-parts`). Плоский чертёж прорезается сквозь заготовку, на "
 "которой лежит, сверху вниз, если ``depth:`` не говорит иного:"
 
-#: ../../source/config_making.rst:612
+#: ../../source/config_making.rst:653
 msgid ""
 "A cut that names no instructions is routed along its own file, and so has"
 " to have one. So does one that names a drawing and says nothing about how"
@@ -1293,7 +1475,7 @@ msgstr ""
 "чертёж и ничего не говорит о том, как он выполняется, -- ни станка, ни "
 "инструмента: нет маршрута, по которому его выполнить."
 
-#: ../../source/config_making.rst:616
+#: ../../source/config_making.rst:657
 msgid ""
 "``examples/produce_part_subtractive`` is the whole of the above in one "
 "package: two stocks, a laser-cut blank and gasket, a routed block whose "
@@ -1310,11 +1492,11 @@ msgstr ""
 "``//pub/furniture/workspace/basic`` вырезан — каждая его деталь — с "
 "помощью ``cut:``."
 
-#: ../../source/config_making.rst:625
+#: ../../source/config_making.rst:666
 msgid "Cutting stock to size"
 msgstr "Раскрой заготовки в размер"
 
-#: ../../source/config_making.rst:627
+#: ../../source/config_making.rst:668
 msgid ""
 "``cut:`` is the machine most parts that are cut at all are cut on: a saw "
 "taking a stud off an eight foot 2x4, or a shelf out of a sheet of "
@@ -1327,7 +1509,7 @@ msgstr ""
 "описывается тем, **где** она режет, в собственных координатах детали, "
 "которые являются и координатами её заготовки:"
 
-#: ../../source/config_making.rst:653
+#: ../../source/config_making.rst:694
 msgid ""
 "A saw is written the way every other machine is: by its ``toolAxis``, "
 "which points at the **offcut**. Each cut starts where the stock starts "
@@ -1343,11 +1525,11 @@ msgstr ""
 "оси, отрезается, а то, что позади пилы, — деталь. Поэтому ``toolAxis: "
 "-Y`` отсчитывает от другого конца."
 
-#: ../../source/config_making.rst:659
+#: ../../source/config_making.rst:700
 msgid "``length:`` is always there: it is the whole of *where*."
 msgstr "``length:`` присутствует всегда: это и есть всё *где*."
 
-#: ../../source/config_making.rst:660
+#: ../../source/config_making.rst:701
 msgid ""
 "``toolAxis:`` on a cut, or ``along:`` -- which says the same, the way a "
 "saw cut is usually said; one or the other -- is the axis that cut travels"
@@ -1358,7 +1540,7 @@ msgstr ""
 "это ось, вдоль которой идёт этот рез, записанная как ось (``+Y``) или как"
 " вектор (``[0, 1, 0]``)."
 
-#: ../../source/config_making.rst:663
+#: ../../source/config_making.rst:704
 msgid ""
 "A cut that names neither travels along the machine's ``toolAxis:`` (or "
 "``along:``), and a machine that names none has the default every machine "
@@ -1368,7 +1550,7 @@ msgstr ""
 "(или ``along:``) станка, а у станка, который их не называет, действует "
 "значение по умолчанию, общее для всех станков, — ``-Z``."
 
-#: ../../source/config_making.rst:667
+#: ../../source/config_making.rst:708
 msgid ""
 "Any number in a cut may be written as ``$name`` -- the value of the "
 "part's own parameter of that name, with a unit after it if it needs one "
@@ -1382,7 +1564,7 @@ msgstr ""
 "параметрическая, и рез, записанный числом, был бы верен для одного "
 "экземпляра и неверен для всех остальных."
 
-#: ../../source/config_making.rst:672
+#: ../../source/config_making.rst:713
 msgid ""
 "``pc qual test`` runs ``manufacturability-cut`` over it, which makes each"
 " cut in the stock in turn and compares what is left with the part. "
@@ -1402,11 +1584,11 @@ msgstr ""
 "доски или ось, смотрящая не туда. Каждое из трёх -- это сбой, который "
 "говорит, о какой плоскости речь."
 
-#: ../../source/config_making.rst:683
+#: ../../source/config_making.rst:724
 msgid "An instance that is its stock"
-msgstr ""
+msgstr "Экземпляр, являющийся своей заготовкой"
 
-#: ../../source/config_making.rst:685
+#: ../../source/config_making.rst:726
 msgid ""
 "A parametric part may have an instance that nothing is done to: a desk "
 "top as long as the sheet it is cut from is the sheet, and a cut at the "
@@ -1414,8 +1596,14 @@ msgid ""
 "a ``%...%`` expression over the part's own parameters that comes to it --"
 " and that instance is then **its source, as it comes**:"
 msgstr ""
+"У параметрической детали может быть экземпляр, с которым ничего не "
+"делают: столешница длиной с лист, из которого её режут, и есть этот лист,"
+" а рез по краю листа ничего не отнимает. ``skip:`` говорит об этом -- "
+"``true`` или выражение ``%...%`` от собственных параметров детали, дающее"
+" его, -- и тогда такой экземпляр -- это **его источник в том виде, в "
+"каком он есть**:"
 
-#: ../../source/config_making.rst:714
+#: ../../source/config_making.rst:755
 msgid ""
 "A skipped instance is instantiated as an **alias** of its ``source``. Its"
 " geometry, its colour, material and finish, its cache entry, and how it "
@@ -1424,8 +1612,14 @@ msgid ""
 "cannot carry -- it is an **enrich** of its source instead, which is the "
 "alias with those names."
 msgstr ""
+"Пропущенный экземпляр создаётся как **алиас** своего ``source``. Его "
+"геометрия, цвет, материал и отделка, запись в кэше и способ покупки -- "
+"всё от источника. Там, где деталь даёт собственные имена или интерфейсы "
+"-- ``map:``, ``implements:``, ``ports:``, которых алиас нести не может, "
+"-- она является **enrich** своего источника, то есть алиасом с этими "
+"именами."
 
-#: ../../source/config_making.rst:720
+#: ../../source/config_making.rst:761
 msgid ""
 "It keeps its description, those names, its analyses, its ``qual:``, its "
 "``requirements:``, its other names and whether it is private. It leaves "
@@ -1435,8 +1629,16 @@ msgid ""
 "placed by a parameter is placed by the source's value of it -- which is "
 "the same value, since the part is its source."
 msgstr ""
+"Она сохраняет своё описание, эти имена, свои расчёты, ``qual:``, "
+"``requirements:``, прочие имена и то, является ли она приватной. Она "
+"оставляет всё, чем её предстояло изготовить: ``manufacturing:`` (резы "
+"которого ничего бы не отняли), собственный тип и параметры. Enrich берёт "
+"параметры источника вместе со всем остальным, поэтому интерфейс, "
+"размещаемый по параметру, размещается по значению этого параметра у "
+"источника, а это то же самое значение, поскольку деталь и есть свой "
+"источник."
 
-#: ../../source/config_making.rst:728
+#: ../../source/config_making.rst:769
 msgid ""
 "``source:`` may say ``%...%`` too, worked out over the part's own "
 "parameters like ``skip:``, which is what lets a part cut in stages name "
@@ -1446,21 +1648,32 @@ msgid ""
 "it is the sheet itself, and bought as one. For an alias or an enrich, the"
 " part's own parameters are the values its ``with`` hands on."
 msgstr ""
+"``source:`` тоже может содержать ``%...%``, вычисляемое по собственным "
+"параметрам детали, как и ``skip:``, что позволяет детали, режущейся "
+"поэтапно, назвать нужный ей экземпляр предыдущего этапа. Так, столешница "
+"выше распиливается и отрезается при большинстве ширин и длин, а при длине"
+" 96 дюймов это сама полоса. При ширине 48 дюймов полоса, из которой она "
+"вырезается, и есть лист. При 96 на 48 это сам лист, и покупается он как "
+"один. Для алиаса или enrich собственные параметры детали -- это значения,"
+" которые передаёт дальше его ``with``."
 
-#: ../../source/config_making.rst:739
-#, fuzzy
+#: ../../source/config_making.rst:780
 msgid "Engraving and etching"
-msgstr "Изготовление и закупка"
+msgstr "Гравировка и травление"
 
-#: ../../source/config_making.rst:741
+#: ../../source/config_making.rst:782
 msgid ""
 "``engraving`` and ``etching`` are ``subtractive``, said in the words of "
 "the process. A nameplate is engraved and a serial number is etched, and a"
 " part may say so rather than spelling out the machine and the operation "
 "that do it:"
 msgstr ""
+"``engraving`` и ``etching`` -- это ``subtractive``, сказанное словами "
+"самого процесса. Табличку гравируют, а серийный номер вытравливают, и "
+"деталь может так и сказать, не расписывая станок и операцию, которые это "
+"делают:"
 
-#: ../../source/config_making.rst:763
+#: ../../source/config_making.rst:804
 msgid ""
 "Neither is a method of its own. Each is read as exactly the "
 "``subtractive`` section it stands for, and everything that reads a "
@@ -1468,28 +1681,33 @@ msgid ""
 "--materialize``, the bill of materials, the CAM tab -- reads it as that "
 "section:"
 msgstr ""
+"Ни то ни другое не является отдельным методом. Каждое читается в точности"
+" как раздел ``subtractive``, который оно обозначает, и всё, что читает "
+"вычитательную деталь, -- ``pc qual test``, ``pc design cam``, ``pc design"
+" cam --materialize``, спецификация материалов, вкладка CAM -- читает его "
+"как этот раздел:"
 
-#: ../../source/config_making.rst:769
+#: ../../source/config_making.rst:810
 msgid "Written"
-msgstr ""
+msgstr "Записано"
 
-#: ../../source/config_making.rst:769
+#: ../../source/config_making.rst:810
 msgid "Read as"
-msgstr ""
+msgstr "Читается как"
 
-#: ../../source/config_making.rst:771
+#: ../../source/config_making.rst:812
 #, python-brace-format
 msgid "``method: subtractive``, with ``cnc: {operation: engrave}``"
-msgstr ""
+msgstr "``method: subtractive``, с ``cnc: {operation: engrave}``"
 
-#: ../../source/config_making.rst:773
+#: ../../source/config_making.rst:814
 #, python-brace-format
 msgid ""
 "``method: subtractive``, with ``cnc: {operation: engrave, depth: 0.001 "
 "in}``"
-msgstr ""
+msgstr "``method: subtractive``, с ``cnc: {operation: engrave, depth: 0.001 in}``"
 
-#: ../../source/config_making.rst:777
+#: ../../source/config_making.rst:818
 msgid ""
 "So the router is named by the word: it is routed, checked and described "
 "like a ``cnc:`` the part wrote, and what the part does write under "
@@ -1502,52 +1720,80 @@ msgid ""
 "parts`). The instruction book says it in the part's own words: \"Engraved"
 " into ``blank``, along the lines drawn in ``logo``.\""
 msgstr ""
+"Так что слово называет фрезер: деталь фрезеруется, проверяется и "
+"описывается как ``cnc:``, записанный деталью, а то, что деталь всё же "
+"пишет под ``cnc:`` -- свою фрезу, подачу, -- дополняет то, что говорит "
+"слово. ``operation: engrave`` идёт по самим линиям чертежа без всякого "
+"смещения (см. :ref:`cam`), поэтому ``diameter:`` фрезы -- это ширина "
+"каждой линии, а не смещение. Как и всякая вырезаемая деталь, называющая "
+"заготовку и ``instructions:``, такая деталь не нуждается в собственном "
+"``type:``: это заготовка с выгравированными в ней линиями (см. :ref"
+":`manufactured-parts`). Книга инструкций говорит об этом собственными "
+"словами детали: \"Engraved into ``blank``, along the lines drawn in "
+"``logo``.\""
 
-#: ../../source/config_making.rst:787
+#: ../../source/config_making.rst:828
 msgid ""
 "What the word says, the part cannot say otherwise. A section that does is"
 " refused -- by ``pc qual test``, ``pc design cam`` and ``pc lint`` alike "
 "-- rather than read one way or the other:"
 msgstr ""
+"То, что говорит слово, деталь не может сказать иначе. Раздел, который это"
+" делает, отклоняется -- ``pc qual test``, ``pc design cam`` и ``pc lint``"
+" в равной мере, -- а не читается тем или иным образом:"
 
-#: ../../source/config_making.rst:791
+#: ../../source/config_making.rst:832
 msgid ""
 "**An engraving says how deep it goes**, with ``depth:`` under "
 "``manufacturing:`` or under ``cnc:``. Without one it would be cut through"
 " its stock, which is a cut and not an engraving."
 msgstr ""
+"**Гравировка говорит, на какую глубину идёт**, с помощью ``depth:`` под "
+"``manufacturing:`` или под ``cnc:``. Без неё деталь прорезалась бы "
+"насквозь, а это рез, а не гравировка."
 
-#: ../../source/config_making.rst:794
+#: ../../source/config_making.rst:835
 msgid ""
 "**An etching does not**: its depth is what the word means. One of another"
 " depth is an ``engraving``."
 msgstr ""
+"**Травление -- нет**: его глубина -- это то, что означает само слово. "
+"Травление другой глубины -- это ``engraving``."
 
-#: ../../source/config_making.rst:796
+#: ../../source/config_making.rst:837
 msgid ""
 "**A router, and nothing else.** A laser cuts through in one pass and "
 "never moves in Z, so it has no depth to engrave to, and a drill and a saw"
 " follow no line. ``laser:``, ``drill:`` and ``cut:`` are refused, and so "
 "are the keys only they read: ``kerf:``, ``power:`` and ``peck:``."
 msgstr ""
+"**Фрезер и ничего другого.** Лазер прорезает за один проход и никогда не "
+"движется по Z, поэтому у него нет глубины для гравировки, а сверло и пила"
+" не следуют ни по какой линии. ``laser:``, ``drill:`` и ``cut:`` "
+"отклоняются, как и ключи, которые читают только они: ``kerf:``, "
+"``power:`` и ``peck:``."
 
-#: ../../source/config_making.rst:800
+#: ../../source/config_making.rst:841
 msgid ""
 "**Along the line.** An ``operation:`` other than ``engrave`` is a pocket "
 "or a profile, not an engraving."
 msgstr ""
+"**По линии.** ``operation:``, отличный от ``engrave``, -- это выборка "
+"кармана или профиль, а не гравировка."
 
-#: ../../source/config_making.rst:803
+#: ../../source/config_making.rst:844
 msgid ""
 "A part cut any other way says ``method: subtractive`` and names its "
 "machine."
 msgstr ""
+"Деталь, вырезаемая любым другим способом, говорит ``method: subtractive``"
+" и называет свой станок."
 
-#: ../../source/config_making.rst:808
+#: ../../source/config_making.rst:849
 msgid "Forming"
 msgstr "Формование"
 
-#: ../../source/config_making.rst:810
+#: ../../source/config_making.rst:851
 msgid ""
 "``forming`` shapes a part without adding or taking away material: it is "
 "molded, cast, pressed or forged. What it can say is the cavity it is "
@@ -1557,7 +1803,7 @@ msgstr ""
 "формуется, отливается, прессуется или куётся. Он может сказать, в какой "
 "полости она формуется и какая форма её формует:"
 
-#: ../../source/config_making.rst:829
+#: ../../source/config_making.rst:870
 msgid ""
 "``source`` -- *optional*. The cavity the part is formed in: like a "
 "print's design, what the designer had in mind and what a picture of the "
@@ -1576,8 +1822,7 @@ msgstr ""
 "полости. Деталь, называющая полость, не нуждается в собственном ``type:``"
 " (см. :ref:`manufactured-parts`): это полость, усаженная."
 
-#: ../../source/config_making.rst:836
-#, fuzzy
+#: ../../source/config_making.rst:877
 msgid ""
 "``mold`` -- *optional*. The mold. It runs no program, so ``pc design "
 "cam`` writes nothing for it and refuses ``-m mold``; what it says is "
@@ -1586,16 +1831,16 @@ msgid ""
 " gives back its cavity as it is."
 msgstr ""
 "``mold`` -- *необязательный*. Форма. Она не выполняет программы, поэтому "
-"``pc cam`` ничего для неё не пишет и отвергает ``-m mold``; она говорит "
-"``shrinkage`` -- долю, на которую материал усаживается при остывании "
-"(``1.5%`` или ``0.015``, относительно начала координат детали). Форма, "
-"которая ничего не говорит, возвращает свою полость как есть."
+"``pc design cam`` ничего для неё не пишет и отвергает ``-m mold``; она "
+"говорит ``shrinkage`` -- долю, на которую материал усаживается при "
+"остывании (``1.5%`` или ``0.015``, относительно начала координат детали)."
+" Форма, которая ничего не говорит, возвращает свою полость как есть."
 
-#: ../../source/config_making.rst:845
+#: ../../source/config_making.rst:886
 msgid "Sheet metal"
 msgstr "Листовой металл"
 
-#: ../../source/config_making.rst:847
+#: ../../source/config_making.rst:888
 msgid ""
 "``sheet_metal`` is the one method that is not described by the part "
 "alone. The others say how a shape is produced from stock; this one says "
@@ -1607,8 +1852,7 @@ msgstr ""
 "этот говорит, что существующая плоская деталь была пропущена через "
 "листогибочный пресс, поэтому он называет две вещи:"
 
-#: ../../source/config_making.rst:862
-#, fuzzy
+#: ../../source/config_making.rst:903
 msgid ""
 "``source`` -- **required** of a part built here. A part that is bought "
 "may leave it and ``instructions`` out: by its ``vendor``/``sku`` nothing "
@@ -1619,14 +1863,16 @@ msgid ""
 "**part** rather than at a drawing because it is one. It has a thickness, "
 "a material, a tolerance, and a manufacturing method of its own."
 msgstr ""
-"``source`` — **обязателен.** Деталь, которая попадает в пресс: плоский "
-"бланк. Это ссылка, разрешаемая относительно этого пакета, как любая "
-"другая ссылка детали, и указывает она на **деталь**, а не на чертёж, "
-"потому что это и есть деталь. У неё есть толщина, материал, допуск и "
-"собственный способ изготовления."
+"``source`` -- **обязателен** для детали, изготавливаемой здесь. Покупная "
+"деталь может опустить его и ``instructions``: по её ``vendor``/``sku`` "
+"здесь ничего не гнут, а при изготовлении на заказ производитель вырезает "
+"и гнёт её из собственного листа (см. :ref:`made-to-order`). Это деталь, "
+"которая попадает в пресс: плоский бланк. Это ссылка, разрешаемая "
+"относительно этого пакета, как любая другая ссылка детали, и указывает "
+"она на **деталь**, а не на чертёж, потому что это и есть деталь. У неё "
+"есть толщина, материал, допуск и собственный способ изготовления."
 
-#: ../../source/config_making.rst:872
-#, fuzzy
+#: ../../source/config_making.rst:913
 msgid ""
 "``instructions`` -- **required** of a part built here, as ``source`` is. "
 "The sketch that says where the bends are and what each of them is. It is "
@@ -1635,17 +1881,18 @@ msgid ""
 "alone with ``;include=BEND_UP,BEND_DOWN``, which is what the DXF layer "
 "parameters are for."
 msgstr ""
-"``instructions`` — **обязательны.** Эскиз, в котором сказано, где "
-"находятся гибы и чем является каждый из них. Это ссылка на :ref:`эскиз "
-"<sketches>`, поэтому она может нести параметры: чертёж, содержащий и "
-"контур, *и* линии гиба, читается как одни только гибы с помощью "
-"``;include=BEND_UP,BEND_DOWN``, — для этого и нужны параметры слоёв DXF."
+"``instructions`` -- **обязательны** для детали, изготавливаемой здесь, "
+"как и ``source``. Эскиз, в котором сказано, где находятся гибы и чем "
+"является каждый из них. Это ссылка на :ref:`эскиз <sketches>`, поэтому "
+"она может нести параметры: чертёж, содержащий и контур, *и* линии гиба, "
+"читается как одни только гибы с помощью ``;include=BEND_UP,BEND_DOWN``, "
+"-- для этого и нужны параметры слоёв DXF."
 
-#: ../../source/config_making.rst:880
+#: ../../source/config_making.rst:921
 msgid "The outline belongs to the blank"
 msgstr "Контур принадлежит бланку"
 
-#: ../../source/config_making.rst:882
+#: ../../source/config_making.rst:923
 msgid ""
 "The outline of the part, its holes, its slots and its cut-outs are "
 "**not** the sheet metal process's to make, and must not be described as "
@@ -1659,7 +1906,7 @@ msgstr ""
 "гидроабразивом, штампом, фрезером, — и потому обычно является обычной "
 "деталью ``subtractive``:"
 
-#: ../../source/config_making.rst:910
+#: ../../source/config_making.rst:951
 msgid ""
 "That is how it is made, and so it is how it is written down. A shop cuts "
 "the flat pattern on one machine and bends it on another, they are quoted,"
@@ -1675,7 +1922,7 @@ msgstr ""
 "этапа гибки отнесло бы его к процессу, который его сделать не может, и "
 "оставило бы деталь без объявления того процесса, который может."
 
-#: ../../source/config_making.rst:917
+#: ../../source/config_making.rst:958
 msgid ""
 "``subtractive`` is the usual answer rather than a required one: what has "
 "to be true of a ``source`` is that it is flat, which is what ``pc qual "
@@ -1692,11 +1939,11 @@ msgstr ""
 "``alias`` или ``enrich`` детали, объявленной в другом месте, несёт то, "
 "что говорит та. Все они заготовки, и проверка принимает их."
 
-#: ../../source/config_making.rst:927
+#: ../../source/config_making.rst:968
 msgid "Two questions, one about each half of the declaration:"
 msgstr "Два вопроса, по одному о каждой половине объявления:"
 
-#: ../../source/config_making.rst:929
+#: ../../source/config_making.rst:970
 msgid ""
 "**The blank is flat, top and bottom.** What goes into a brake is a piece "
 "of sheet, so the horizontal plane through its highest point and the one "
@@ -1711,7 +1958,7 @@ msgstr ""
 "выдерживает, бланком не является — чаще всего это по ошибке названная "
 "сама согнутая деталь."
 
-#: ../../source/config_making.rst:935
+#: ../../source/config_making.rst:976
 msgid ""
 "**Every bend line says what kind of bend it is.** Each line of the "
 "instructions sketch carries three annotations:"
@@ -1719,27 +1966,27 @@ msgstr ""
 "**Каждая линия гиба говорит, каким гибом она является.** Каждая линия "
 "эскиза с инструкциями несёт три аннотации:"
 
-#: ../../source/config_making.rst:939
+#: ../../source/config_making.rst:980
 msgid "Annotation"
 msgstr "Аннотация"
 
-#: ../../source/config_making.rst:939
+#: ../../source/config_making.rst:980
 msgid "What it has to be"
 msgstr "Чем она должна быть"
 
-#: ../../source/config_making.rst:941
+#: ../../source/config_making.rst:982
 msgid "``angle``"
 msgstr "``angle``"
 
-#: ../../source/config_making.rst:941
+#: ../../source/config_making.rst:982
 msgid "How far the metal is turned, in degrees. Positive."
 msgstr "На сколько поворачивается металл, в градусах. Положительное число."
 
-#: ../../source/config_making.rst:943
+#: ../../source/config_making.rst:984
 msgid "``radius``"
 msgstr "``radius``"
 
-#: ../../source/config_making.rst:943
+#: ../../source/config_making.rst:984
 msgid ""
 "The **inner** radius of the bend, in millimetres. More than zero -- zero "
 "is a fold, not a bend."
@@ -1747,15 +1994,15 @@ msgstr ""
 "**Внутренний** радиус гиба, в миллиметрах. Больше нуля: ноль — это фальц,"
 " а не гиб."
 
-#: ../../source/config_making.rst:946
+#: ../../source/config_making.rst:987
 msgid "``direction``"
 msgstr "``direction``"
 
-#: ../../source/config_making.rst:946
+#: ../../source/config_making.rst:987
 msgid "``up`` or ``down``; letter case does not matter."
 msgstr "``up`` или ``down``, в любом регистре."
 
-#: ../../source/config_making.rst:949
+#: ../../source/config_making.rst:990
 msgid ""
 "Where they come from is the sketch's business, not this check's: a DXF "
 "states them as :ref:`extended data <sketch-annotations>`, and the check "
@@ -1765,7 +2012,7 @@ msgstr ""
 "виде :ref:`расширенных данных <sketch-annotations>`, а проверка читает "
 "то, что сообщает эскиз, а не файл, из которого он прочитан."
 
-#: ../../source/config_making.rst:953
+#: ../../source/config_making.rst:994
 msgid ""
 "What is *not* checked is the geometry of the part against those "
 "instructions. Whether bending the blank as described produces the shape "
@@ -1779,7 +2026,7 @@ msgstr ""
 "пор деталь — это то, что построил её собственный тип, а это "
 "производственные входные данные рядом с ней."
 
-#: ../../source/config_making.rst:958
+#: ../../source/config_making.rst:999
 msgid ""
 "``examples/produce_part_sheet_metal`` is the whole of the above in one "
 "package: one DXF holding the flat pattern and two bend lines, a blank "
@@ -1795,11 +2042,11 @@ msgstr ""
 "выбирают их ``instructions``, — ради этого случая и существуют параметры "
 "слоёв."
 
-#: ../../source/config_making.rst:968
+#: ../../source/config_making.rst:1009
 msgid "Procurement"
 msgstr "Закупка"
 
-#: ../../source/config_making.rst:970
+#: ../../source/config_making.rst:1011
 msgid ""
 "A part that can be bought off the shelf instead of being manufactured is "
 "declared using the following syntax:"
@@ -1807,19 +2054,19 @@ msgstr ""
 "Деталь, которую можно купить готовой, а не изготавливать, объявляется "
 "следующим образом:"
 
-#: ../../source/config_making.rst:983
+#: ../../source/config_making.rst:1024
 msgid "``vendor``"
 msgstr "``vendor``"
 
-#: ../../source/config_making.rst:985
+#: ../../source/config_making.rst:1026
 msgid "Optional. The vendor that sells the part."
 msgstr "Необязательно. Поставщик, который продаёт деталь."
 
-#: ../../source/config_making.rst:987
+#: ../../source/config_making.rst:1028
 msgid "``sku``"
 msgstr "``sku``"
 
-#: ../../source/config_making.rst:989
+#: ../../source/config_making.rst:1030
 msgid ""
 "Optional. The vendor's `stock keeping unit "
 "<https://en.wikipedia.org/wiki/Stock_keeping_unit>`_ identifying what is "
@@ -1829,7 +2076,7 @@ msgstr ""
 "<https://en.wikipedia.org/wiki/Stock_keeping_unit>`_ поставщика, "
 "идентифицирующая то, что у него заказывается."
 
-#: ../../source/config_making.rst:993
+#: ../../source/config_making.rst:1034
 msgid ""
 "Both ``vendor`` and ``sku`` must be set for the part to be considered "
 "purchasable. If either is missing, the part has to be manufactured "
@@ -1839,15 +2086,15 @@ msgstr ""
 "``sku``. Если чего-то из этого нет, деталь приходится изготавливать, а "
 "это опирается на параметры MCFT, описанные выше."
 
-#: ../../source/config_making.rst:997
+#: ../../source/config_making.rst:1038
 msgid "``count_per_sku``"
 msgstr "``count_per_sku``"
 
-#: ../../source/config_making.rst:999
+#: ../../source/config_making.rst:1040
 msgid "Optional. Defaults to ``1``. Must be a positive integer."
 msgstr "Необязательно. По умолчанию ``1``. Должно быть положительным целым числом."
 
-#: ../../source/config_making.rst:1001
+#: ../../source/config_making.rst:1042
 msgid ""
 "The number of parts that come in a single SKU, for the parts that are "
 "sold in packs: a bag of 25 nuts is one SKU that yields 25 parts. "
@@ -1862,11 +2109,11 @@ msgstr ""
 "количество SKU на складе магазина — в количество деталей, которые он "
 "может поставить."
 
-#: ../../source/config_making.rst:1007
+#: ../../source/config_making.rst:1048
 msgid "``item_in_sku``"
 msgstr "``item_in_sku``"
 
-#: ../../source/config_making.rst:1009
+#: ../../source/config_making.rst:1050
 msgid ""
 "Optional. Which item this is, where one SKU is a *set* of different "
 "things rather than a pack of one: a shaft sold with the clip that goes on"
@@ -1885,7 +2132,7 @@ msgstr ""
 " ``vendor`` и ``sku`` набора и указывает, каким предметом набора она "
 "является:"
 
-#: ../../source/config_making.rst:1030
+#: ../../source/config_making.rst:1071
 msgid ""
 "``count_per_sku`` is then how many of that one kind come in a set. What "
 "is ordered is the set, as many times as the most demanding kind needs: "
@@ -1899,7 +2146,7 @@ msgstr ""
 "четыре. Объекты одной SKU, не называющие ``item_in_sku``, являются одним "
 "видом друг с другом, а это и есть SKU из одинаковых вещей."
 
-#: ../../source/config_making.rst:1036
+#: ../../source/config_making.rst:1077
 msgid ""
 "An object sold in more than one set -- the same clip comes with every "
 "length of shaft -- is declared once for the geometry, with an ``alias`` "
@@ -1911,7 +2158,7 @@ msgstr ""
 "него для каждого набора, в который он входит, — так же, как деталь, "
 "продаваемая несколькими поставщиками (см. ниже)."
 
-#: ../../source/config_making.rst:1040
+#: ../../source/config_making.rst:1081
 msgid ""
 "These values are passed on to providers of the type ``store`` as "
 "``request[\"vendor\"]``, ``request[\"sku\"]``, "
@@ -1925,12 +2172,11 @@ msgstr ""
 ":ref:`providers`). Корзина также говорит, что заказывать, по одной строке"
 " на SKU, в ``request[\"cart\"][\"skus\"]``."
 
-#: ../../source/config_making.rst:1048
+#: ../../source/config_making.rst:1089
 msgid "Parts that are made"
 msgstr "Детали, которые изготавливаются"
 
-#: ../../source/config_making.rst:1050
-#, fuzzy
+#: ../../source/config_making.rst:1091
 msgid ""
 "A part with manufacturing instructions -- a ``manufacturing:`` section "
 "naming a method -- is **made**, and whoever builds the assembly is taken "
@@ -1949,15 +2195,16 @@ msgstr ""
 " называющим способ, -- **изготавливается**, и тому, кто собирает сборку, "
 "верят на слово, что он может её изготовить: у PartCAD есть инструкции, и "
 "пока он предполагает наличие возможностей им следовать. Поэтому никого не"
-" просят поставить такую деталь. Закупать нужно то, *из чего* она сделана:"
-" ``source:`` её раздела ``manufacturing:``, который в свою очередь "
-"закупается по тому же правилу, -- кронштейн, согнутый из заготовки, "
-"вырезанной из листа, закупается как лист. Деталь, сделанная ни из чего "
-"названного (``additive``, ``forming``), вообще ничего не требует закупать"
-" -- а ``source:`` печатной детали -- это её конструкция, которая не "
-"является заготовкой (см. :ref:`additive`)."
+" просят поставить такую деталь, если только производитель не делает её на"
+" заказ (см. :ref:`made-to-order`). Закупать нужно то, *из чего* она "
+"сделана: ``source:`` её раздела ``manufacturing:``, который в свою "
+"очередь закупается по тому же правилу, -- кронштейн, согнутый из "
+"заготовки, вырезанной из листа, закупается как лист. Деталь, сделанная ни"
+" из чего названного (``additive``, ``forming``), вообще ничего не требует"
+" закупать -- а ``source:`` печатной детали -- это её конструкция, которая"
+" не является заготовкой (см. :ref:`additive`)."
 
-#: ../../source/config_making.rst:1062
+#: ../../source/config_making.rst:1103
 msgid ""
 "**The bills of materials** list every part that goes into the assembly, "
 "and beside them a **Stock** section: what the made parts are made from, "
@@ -1981,7 +2228,7 @@ msgstr ""
 "является отдельной позицией, а является ею заготовка, из которой она "
 "делается, с видом ``stock``, с поставщиком и артикулом для заказа."
 
-#: ../../source/config_making.rst:1071
+#: ../../source/config_making.rst:1112
 msgid ""
 "**The assembly instructions** open, after the bill of materials, with the"
 " parts to manufacture: each one, how many of it, what it is made from, "
@@ -1992,11 +2239,11 @@ msgstr ""
 "из чего она делается и её производственные инструкции, выписанные "
 "полностью."
 
-#: ../../source/config_making.rst:1074
+#: ../../source/config_making.rst:1115
 msgid "**pc supply** puts the stock in the cart instead of the part."
 msgstr "**pc supply** кладёт в корзину заготовку вместо детали."
 
-#: ../../source/config_making.rst:1075
+#: ../../source/config_making.rst:1116
 msgid ""
 "**pc qual test** does not look for a supplier of a made part. It checks "
 "that its instructions are complete (a tolerance), and that its stock can "
@@ -2008,8 +2255,7 @@ msgstr ""
 "-- прогоняя те же тесты по заготовке, что для покупной означает "
 "поставщика, который её имеет."
 
-#: ../../source/config_making.rst:1080
-#, fuzzy
+#: ../../source/config_making.rst:1121
 msgid ""
 "A part that has manufacturing instructions **and** a ``vendor`` and an "
 "``sku`` can be had either way. It is tried as bought first: ``pc qual "
@@ -2023,14 +2269,18 @@ msgstr ""
 "Деталь, у которой есть и производственные инструкции, **и** ``vendor`` с "
 "``sku``, можно получить любым способом. Сначала она пробуется как "
 "покупная: ``pc qual test`` запрашивает поставщика, и только если ни один "
-"поставщик её не подтверждает, он проверяет, что деталь можно изготовить. "
-"Спецификации материалов и корзина перечисляют её как покупную."
+"поставщик её не подтверждает, он проверяет, что деталь можно изготовить "
+"-- если только она не отмечена «build» в Build vs Buy (см. :ref:`dt-"
+"manufacturing-bvb`), тогда она проверяется как изготавливаемая. "
+"Спецификации материалов и корзина следуют тому же выбору: покупная "
+"перечисляется как она сама, отмеченная «build» -- как заготовка, из "
+"которой она делается."
 
-#: ../../source/config_making.rst:1091
+#: ../../source/config_making.rst:1132
 msgid "Made to order"
-msgstr ""
+msgstr "Изготовление на заказ"
 
-#: ../../source/config_making.rst:1093
+#: ../../source/config_making.rst:1134
 msgid ""
 "A made part with nothing to order it by can still be bought: **made to "
 "order**, by a ``manufacturer`` provider that takes its CAD model (see "
@@ -2043,23 +2293,42 @@ msgid ""
 "declared ``abstract: true`` is one others enrich, and is never routed to "
 "itself."
 msgstr ""
+"Изготавливаемую деталь, по которой нечего заказать, всё равно можно "
+"купить: **изготовленной на заказ** у поставщика ``manufacturer``, который"
+" принимает её CAD-модель (см. :ref:`providers`). Она направляется каждому"
+" производителю, который изготавливает детали её способом изготовления, "
+"работает с её материалом, цветом и отделкой и принимает формат, который "
+"записывает PartCAD (STEP): сначала тем, которые её пакет называет в "
+"``suppliers:``, в их порядке, а затем всем остальным производителям, "
+"объявленным пакетами, загруженными в контекст. ``suppliers:`` загружает "
+"поставщика и даёт ему приоритет; остальных он не отсекает. Поставщик, "
+"объявленный ``abstract: true``, -- это поставщик, который обогащают "
+"другие, и сам он никогда не получает заказов."
 
-#: ../../source/config_making.rst:1103
+#: ../../source/config_making.rst:1144
 msgid ""
 "Such a part can be built or bought, and is **bought** until somebody "
 "marks it \"build\" in Build vs Buy (see :ref:`dt-manufacturing-bvb`), "
 "whose choices every command below follows:"
 msgstr ""
+"Такую деталь можно изготовить или купить, и она **покупается**, пока "
+"кто-нибудь не отметит её «build» в Build vs Buy (см. :ref:`dt-"
+"manufacturing-bvb`), а этому выбору следует каждая команда ниже:"
 
-#: ../../source/config_making.rst:1107
+#: ../../source/config_making.rst:1148
 msgid ""
 "**The bills of materials** and **pc supply** list it as itself, bought "
 "from the manufacturer, rather than the stock it is made from; it is not "
 "among the parts to manufacture. Marked \"build\", it is listed as its "
 "stock, as a part with an ``sku`` and manufacturing instructions is."
 msgstr ""
+"**Спецификации материалов** и **pc supply** перечисляют её как саму себя,"
+" купленную у производителя, а не как заготовку, из которой она делается; "
+"она не входит в число деталей для изготовления. Отмеченная «build», она "
+"перечисляется как своя заготовка, как деталь с ``sku`` и "
+"производственными инструкциями."
 
-#: ../../source/config_making.rst:1111
+#: ../../source/config_making.rst:1152
 msgid ""
 "**pc qual test** (``-f manufacturability``) asks the manufacturers "
 "whether they would make it, by their ``test`` (see :ref:`providers`), in "
@@ -2076,8 +2345,23 @@ msgid ""
 "marked \"build\" for the object being tested is tested as made here "
 "instead."
 msgstr ""
+"**pc qual test** (``-f manufacturability``) спрашивает производителей, "
+"изготовят ли они её, через их ``test`` (см. :ref:`providers`), в том "
+"порядке, в каком их спрашивает корзина. Первый, кто согласен, и есть "
+"вердикт, а остальных не спрашивают. Тот, у которого нет ``test``, ничего "
+"не имеет против детали, и она проходит. Тот, кого нельзя спросить, -- "
+"недоступен, дал сбой или ждёт входа в систему, -- приводит к "
+"непрохождению: проверка изготавливаемости не может быть успешной без "
+"производителя. Когда изготовить её не берётся никто, она не проходит с "
+"тем, что нашёл каждый, а рядом сообщается, о чём они ещё предупредили -- "
+"как это можно было бы сделать иначе. Деталь всё равно должна говорить, с "
+"какой точностью она изготавливается (допуск); её заготовка не закупается,"
+" поскольку материал поставляет производитель. ``pc qual test`` читает "
+"выбор Build vs Buy, сохранённый на машине, где он запущен, как и ``pc "
+"instructions``, а деталь, отмеченная «build» для проверяемого объекта, "
+"вместо этого проверяется как изготавливаемая здесь."
 
-#: ../../source/config_making.rst:1124
+#: ../../source/config_making.rst:1165
 msgid ""
 "**It may name no stock.** A ``subtractive`` part may leave out its "
 "``source``, and a ``sheet_metal`` part its ``source`` and "
@@ -2093,8 +2377,22 @@ msgid ""
 "nothing to make it from. (A part bought by its ``vendor``/``sku`` may "
 "name none either: a stock is used only to build.)"
 msgstr ""
+"**Она может не называть заготовку.** Деталь ``subtractive`` может "
+"опустить ``source``, а деталь ``sheet_metal`` -- ``source`` и "
+"``instructions``: производитель вырезает и гнёт её из собственного листа "
+"по CAD-модели. Тогда проверка её способа (``manufacturability-"
+"subtractive``, ``manufacturability-sheet-metal``) *зависит от* проверки "
+"``manufacturability``: она проходит, только если проходит та -- "
+"производитель изготовил бы деталь, -- и запускает её для детали, даже "
+"когда ``-f`` её не запрашивал, сообщая о найденном от своего имени. То, "
+"что такая деталь всё же называет, проверяется как прежде, и вычитательная"
+" деталь по-прежнему должна быть твёрдым телом. Деталь, изготавливаемая "
+"здесь, -- отмеченная «build» или без производителя, которому её можно "
+"направить, -- всё равно не проходит, не называя заготовки: сделать её не "
+"из чего. (Деталь, покупаемая по ``vendor``/``sku``, тоже может её не "
+"называть: заготовка используется только для изготовления.)"
 
-#: ../../source/config_making.rst:1136
+#: ../../source/config_making.rst:1177
 msgid ""
 "A part that says ``private: true`` (see :ref:`private-objects`) is routed"
 " only to manufacturers that say ``private: true`` too, and so is a print "
@@ -2106,8 +2404,18 @@ msgid ""
 "Anything that asks a manufacturer that is not private for its CAD model "
 "all the same is refused before the model is written."
 msgstr ""
+"Деталь, говорящая ``private: true`` (см. :ref:`private-objects`), "
+"направляется только производителям, которые тоже говорят ``private: "
+"true``, и так же поступают с печатью конструкции, говорящей это, "
+"поскольку отправляется именно конструкция. Все прочие производители "
+"пропускаются, как будто их нет: их не просят проверить, оценить или "
+"назвать цену и ничего им не отправляют. Без приватного производителя "
+"деталь изготавливается здесь. Отметьте поставщика ``private: true``, если"
+" он может её получить, -- собственная мастерская или такая, которой "
+"доверяют так же. Всё, что всё равно просит для неприватного производителя"
+" её CAD-модель, отклоняется до того, как модель будет записана."
 
-#: ../../source/config_making.rst:1146
+#: ../../source/config_making.rst:1187
 msgid ""
 "The `SendCutSend <https://github.com/partcad/partcad-sendcutsend>`_ "
 "package is such a manufacturer, with a ``test`` of its own: it measures "
@@ -2115,8 +2423,12 @@ msgid ""
 "bends -- and holds it to the catalogue and specifications SendCutSend "
 "publishes."
 msgstr ""
+"Пакет `SendCutSend <https://github.com/partcad/partcad-sendcutsend>`_ -- "
+"это такой производитель с собственным ``test``: он измеряет STEP-модель "
+"каждой детали как лист -- толщину, контур, отверстия и гибы -- и сверяет "
+"с каталогом и спецификациями, которые публикует SendCutSend."
 
-#: ../../source/config_making.rst:1151
+#: ../../source/config_making.rst:1192
 msgid ""
 "Which manufacturers are loaded, what the user chose and what a "
 "manufacturer answers are none of them part of the shape, so a verdict on "
@@ -2124,8 +2436,12 @@ msgid ""
 "manufacturer's answers are kept for as long as it is loaded, as its "
 "capabilities are."
 msgstr ""
+"То, какие производители загружены, что выбрал пользователь и что отвечает"
+" производитель, не является частью формы, поэтому вердикт по детали, "
+"покупаемой как изготовленная на заказ, в кэше проверок не хранится. "
+"Ответы производителя хранятся, пока он загружен, как и его возможности."
 
-#: ../../source/config_making.rst:1156
+#: ../../source/config_making.rst:1197
 msgid ""
 "Note that ``count_per_sku`` is a property of how the part is packaged for"
 " sale, not of the CAD model. If the same part is sold by several vendors "
@@ -2137,7 +2453,7 @@ msgstr ""
 "продаётся несколькими поставщиками в упаковках разного размера, объявите "
 "по детали на каждую пару (поставщик, SKU), например с помощью ``alias``."
 
-#: ../../source/config_making.rst:1179
+#: ../../source/config_making.rst:1220
 msgid ""
 "What an object is bought as is the one thing an ``alias`` or an "
 "``enrich`` may state of its own: everything else it reports -- where the "
@@ -2162,7 +2478,7 @@ msgstr ""
 "только ``count_per_sku`` поправляет, сколько единиц той же SKU приходит в"
 " одной упаковке."
 
-#: ../../source/config_making.rst:1189
+#: ../../source/config_making.rst:1230
 msgid ""
 "This travels down a chain: an alias of an alias, and an enrich of an "
 "enrich, report what the reference in the middle declared rather than only"
@@ -2172,11 +2488,11 @@ msgstr ""
 "сообщают то, что объявила промежуточная ссылка, а не только то, что "
 "находится в конце цепочки."
 
-#: ../../source/config_making.rst:1196
+#: ../../source/config_making.rst:1237
 msgid "Bought through an alias"
 msgstr "Покупается через алиас"
 
-#: ../../source/config_making.rst:1198
+#: ../../source/config_making.rst:1239
 msgid ""
 "The geometry need not say how to buy it at all. A part with no ``vendor``"
 " and ``sku`` of its own is **bought** all the same when an ``alias`` of "
@@ -2192,7 +2508,7 @@ msgstr ""
 " записывается одна деталь, продаваемая упаковками разного размера, -- "
 "деталь один раз, как она есть, и алиас на каждый SKU:"
 
-#: ../../source/config_making.rst:1224
+#: ../../source/config_making.rst:1265
 msgid ""
 "An assembly links ``resistor_10k_0603``, and Build vs Buy, the bills of "
 "materials, ``pc supply find`` and ``pc supply quote`` treat it as bought:"
@@ -2200,7 +2516,7 @@ msgstr ""
 "Сборка включает ``resistor_10k_0603``, а Build vs Buy, спецификации "
 "материалов, ``pc supply find`` и ``pc supply quote`` считают её покупной:"
 
-#: ../../source/config_making.rst:1227
+#: ../../source/config_making.rst:1268
 msgid ""
 "The cart orders it by whichever alias buys the fewest parts beyond the "
 "number needed, and of those the one with the fewest SKUs. Ten resistors "
@@ -2212,7 +2528,7 @@ msgstr ""
 "Десять резисторов отрезаются от ленты, а пять тысяч берутся катушкой; 120"
 " винтов, продаваемых пакетами по 25 и по 100, -- это пять пакетов по 25."
 
-#: ../../source/config_making.rst:1231
+#: ../../source/config_making.rst:1272
 msgid ""
 "The bills of materials and the Build vs Buy table name the alias with the"
 " smallest pack, and the table lists every alias it can be bought as."
@@ -2221,7 +2537,7 @@ msgstr ""
 "маленькой упаковкой, а таблица перечисляет каждый алиас, которым её можно"
 " купить."
 
-#: ../../source/config_making.rst:1233
+#: ../../source/config_making.rst:1274
 msgid ""
 "The suppliers of the alias's package are asked as well as those of the "
 "part's: a catalogue that sells another package's part names the store "
@@ -2231,7 +2547,7 @@ msgstr ""
 "каталог, продающий деталь другого пакета, называет магазин, который её "
 "продаёт."
 
-#: ../../source/config_making.rst:1237
+#: ../../source/config_making.rst:1278
 msgid ""
 "A part that names a ``vendor`` and an ``sku`` itself is bought as it says"
 " when nothing else is asked -- in the bills of materials and in Build vs "
@@ -2241,7 +2557,7 @@ msgstr ""
 "она говорит, когда больше ничего не запрашивается, -- в спецификациях "
 "материалов и в Build vs Buy."
 
-#: ../../source/config_making.rst:1240
+#: ../../source/config_making.rst:1281
 msgid ""
 "**Each supplier is handed the part the way it sells it.** ``pc supply "
 "find``, ``pc supply quote`` and the manufacturability test put each way "
@@ -2260,7 +2576,7 @@ msgstr ""
 "Depot, всё равно покупается в Lowe's, когда Lowe's публикует её алиас, а "
 "``--provider`` выбирает магазин, а не SKU."
 
-#: ../../source/config_making.rst:1247
+#: ../../source/config_making.rst:1288
 msgid ""
 "**Buying the pack when it is cheaper.** ``pc supply quote --cheapest`` "
 "prices every way each supplier has the part, hands each supplier its "
@@ -2277,7 +2593,7 @@ msgstr ""
 "котировку на каждый способ заказа, поэтому медленнее и по умолчанию "
 "выключен."
 
-#: ../../source/config_making.rst:1253
+#: ../../source/config_making.rst:1294
 msgid ""
 "**Loaded** means declared in a package PartCAD has loaded, or served by a"
 " repository plugin and already asked for (by a search, a listing, or an "
@@ -2306,11 +2622,11 @@ msgstr ""
 "Lowe's. Цепочки прослеживаются: алиас алиаса детали -- тоже способ её "
 "заказать."
 
-#: ../../source/config_making.rst:1268
+#: ../../source/config_making.rst:1309
 msgid "Materials"
 msgstr "Материалы"
 
-#: ../../source/config_making.rst:1270
+#: ../../source/config_making.rst:1311
 msgid ""
 "A part is made of something, and ``materials`` is where a package says "
 "what that something is. It is the object the ``material`` parameter of a "
@@ -2324,7 +2640,7 @@ msgstr ""
 "значит назвать то, чему PartCAD может задавать вопросы, а не повторять "
 "строку, которую каждый читатель вынужден толковать сам."
 
-#: ../../source/config_making.rst:1276
+#: ../../source/config_making.rst:1317
 msgid ""
 "A material is **not** a shape. PLA has no geometry: there is nothing to "
 "render, to export or to tessellate, and none of what :ref:`parts` and "
@@ -2336,7 +2652,7 @@ msgstr ""
 ":ref:`детали <parts>` и :ref:`сборки <assemblies>`, к нему не относится. "
 "Чем он является, так это набором фактов о веществе:"
 
-#: ../../source/config_making.rst:1300
+#: ../../source/config_making.rst:1344
 msgid ""
 "A material is one of the three kinds of CMF declaration, and takes the "
 "fields they share -- ``display``, ``manufacturable``, ``ids``, "
@@ -2354,11 +2670,11 @@ msgstr ""
 "подчиняется одному и тому же диапазону, выписанное или вычисленное: см. "
 ":ref:`cmf-parametric`."
 
-#: ../../source/config_making.rst:1305
+#: ../../source/config_making.rst:1349
 msgid "The short form gives the full name and nothing else:"
 msgstr "Короткая форма задаёт полное имя и больше ничего:"
 
-#: ../../source/config_making.rst:1312
+#: ../../source/config_making.rst:1356
 msgid ""
 "Density is in ``kg/m^3``. It is the one unit PartCAD has for a density --"
 " a material's, a part's own ``density`` property and an export's "
@@ -2382,7 +2698,7 @@ msgstr ""
 "массу, равную нулю: ниже по потоку ничто не отличило бы выдуманное число "
 "от указанного."
 
-#: ../../source/config_making.rst:1322
+#: ../../source/config_making.rst:1366
 msgid ""
 "A part made of a material is weighed at its density. Its mass, its centre"
 " of mass and its inertia are worked out from its solid and that density "
@@ -2399,8 +2715,7 @@ msgstr ""
 " в :ref:`properties`, а то, что читает симуляция, -- в :ref:`sim-"
 "physics`."
 
-#: ../../source/config_making.rst:1329
-#, fuzzy
+#: ../../source/config_making.rst:1373
 msgid ""
 "``mu`` is the coefficient of sliding friction, the same dimensionless "
 "number in every format a part is written into. A part made of the "
@@ -2412,10 +2727,11 @@ msgstr ""
 "``mu`` -- это коэффициент трения скольжения, одно и то же безразмерное "
 "число в каждом формате, в который записывается деталь. У детали, "
 "сделанной из этого материала, он является её ``friction``, если она не "
-"указывает собственного; о том, как движок складывает два коэффициента "
-"контакта, см. :ref:`sim-engines`."
+"указывает собственного или не получает отделку, для которой материал "
+"перечисляет ``friction:`` (см. :ref:`cmf-friction`); о том, как движок "
+"складывает два коэффициента контакта, см. :ref:`sim-engines`."
 
-#: ../../source/config_making.rst:1337
+#: ../../source/config_making.rst:1381
 msgid ""
 "PartCAD used to take a material's density in ``g/mm^3``, a million times "
 "smaller than the same density in ``kg/m^3``. A catalogue written for the "
@@ -2436,7 +2752,7 @@ msgstr ""
 "кг/м³, поэтому более старый PartCAD их отвергает, а не взвешивает что-то "
 "неверно, и вашему собственному каталогу стоит говорить то же."
 
-#: ../../source/config_making.rst:1346
+#: ../../source/config_making.rst:1390
 msgid ""
 "``youngsModulus``, ``poissonsRatio`` and ``yieldStrength`` are what an "
 ":ref:`analysis <cae-section>` of a part made of the material is handed: "
@@ -2460,7 +2776,7 @@ msgstr ""
 "такой принимает, а ни пакет, ни деталь, ни сценарий, ни запуск его не "
 "задают."
 
-#: ../../source/config_making.rst:1356
+#: ../../source/config_making.rst:1400
 msgid ""
 "``thermalConductivity`` is how readily heat crosses the substance, in "
 "``W/(m*K)`` near room temperature -- PLA is about ``0.13``, aluminium "
@@ -2474,7 +2790,32 @@ msgstr ""
 "расчёта теплопроводности, как это называет каждая тепловая реализация в "
 "индексе, на тех же условиях."
 
-#: ../../source/config_making.rst:1361
+#: ../../source/config_making.rst:1405
+msgid ""
+"``specificHeat``, ``thermalExpansion`` and ``glassTransition`` are what "
+"else decides how a print pulls out of shape as it cools: how much heat it"
+" takes to warm the substance, how much it shrinks for each degree it "
+"cools, and the temperature it goes stiff at, below which shrinking puts a"
+" stress in it. PLA is about ``1800`` J/(kg*K), ``6.8e-5`` 1/K and ``60 "
+"C``. ``pc cae warpage`` needs all three, with the stiffness, the density "
+"and the conductivity above, and names the ones that are missing (see "
+":doc:`/digital_thread/lifecycle/analysis_warpage`). The glass transition "
+"is the one figure here that may be written with its unit: a bare number "
+"is in Celsius, and ``333 K`` is converted."
+msgstr ""
+"``specificHeat``, ``thermalExpansion`` и ``glassTransition`` -- это то, "
+"что ещё решает, как коробится печать при остывании: сколько тепла нужно, "
+"чтобы нагреть вещество, насколько оно усаживается на каждый градус "
+"остывания и температура, при которой оно затвердевает, ниже которой "
+"усадка создаёт в нём напряжение. Для PLA это около ``1800`` J/(kg*K), "
+"``6.8e-5`` 1/K и ``60 C``. ``pc cae warpage`` нужны все три вместе с "
+"жёсткостью, плотностью и теплопроводностью, описанными выше, и он "
+"называет те, которых не хватает (см. "
+":doc:`/digital_thread/lifecycle/analysis_warpage`). Температура "
+"стеклования -- единственное значение здесь, которое можно записывать с "
+"единицей: голое число -- в градусах Цельсия, а ``333 K`` преобразуется."
+
+#: ../../source/config_making.rst:1415
 msgid ""
 "``fff:`` is what the material does on a filament printer: how steep an "
 "overhang it holds up with nothing under it (``maxOverhangAngle``, in "
@@ -2488,8 +2829,21 @@ msgid ""
 "cooled desktop printer holds, with its source, and let a part with a "
 "printer of its own state better under ``qual:``."
 msgstr ""
+"``fff:`` -- это то, что материал делает на принтере с нитью: насколько "
+"крутое нависание он держит, не имея под собой ничего "
+"(``maxOverhangAngle``, в градусах от вертикали, меньше 90), и какой длины"
+" мост перекидывает, не провисая (``maxBridge``, в мм). Именно по ним "
+"``printability`` судит о детали, напечатанной из него (см. :ref:`проверки"
+" печати <additive>`), а печатная деталь, которую предстоит изготовить, "
+"материал которой не задаёт ни одного из них и которая не задаёт ни одного"
+" сама, не проверяется, а не проходит, с их названием: ни одно значение не"
+" предполагается для материала, который его не задаёт. Оба зависят от "
+"охлаждения принтера не меньше, чем от вещества, поэтому указывайте "
+"значение, которое держит настольный принтер с хорошим охлаждением, с "
+"источником, а деталь с собственным принтером пусть задаёт лучшее в "
+"``qual:``."
 
-#: ../../source/config_making.rst:1372
+#: ../../source/config_making.rst:1426
 msgid ""
 "A catalogue states each of these only where it is known for the substance"
 " it names, and says where the number comes from: a value nobody stated "
@@ -2506,7 +2860,7 @@ msgstr ""
 "состояние закалки, литое или печатное, температуру -- в комментарии рядом"
 " с каждым значением."
 
-#: ../../source/config_making.rst:1379
+#: ../../source/config_making.rst:1433
 msgid ""
 "``viscosity`` is what a *fluid* states: how hard it resists being "
 "sheared, which is what a simulator drags a body moving through it with. "
@@ -2531,7 +2885,7 @@ msgstr ""
 "ничего не говорит расчёту напряжений, мод или теплопроводности, как и "
 "твёрдое тело -- расчёту гидродинамики."
 
-#: ../../source/config_making.rst:1391
+#: ../../source/config_making.rst:1445
 msgid ""
 "**Every physical quantity PartCAD states is SI, except lengths and "
 "angles.** Lengths are millimetres and angles degrees, as everywhere else "
@@ -2551,7 +2905,7 @@ msgstr ""
 "сборки (см. :doc:`/assy`), и именно оно позволяет значению попадать в "
 "формат симуляции таким, каким оно было написано."
 
-#: ../../source/config_making.rst:1399
+#: ../../source/config_making.rst:1453
 msgid ""
 "``tags`` is free-form on purpose. There is no controlled vocabulary of "
 "material properties that survives contact with real catalogues, and "
@@ -2562,7 +2916,7 @@ msgstr ""
 "каталогами, и навязывание такого словаря означало бы лишь, что пакеты не "
 "смогут сказать то, что имеют в виду."
 
-#: ../../source/config_making.rst:1403
+#: ../../source/config_making.rst:1457
 msgid ""
 "Materials are addressed like every other object, as ``<package>:<name>``,"
 " so a part in one package names a material catalogued in another:"
@@ -2571,7 +2925,7 @@ msgstr ""
 "``<package>:<name>``, — поэтому деталь в одном пакете называет материал, "
 "каталогизированный в другом:"
 
-#: ../../source/config_making.rst:1416
+#: ../../source/config_making.rst:1470
 msgid ""
 "List what a package catalogues with ``pc list materials`` (and ``pc list "
 "materials //...`` to walk the packages it imports)."
@@ -2579,7 +2933,7 @@ msgstr ""
 "Что каталогизирует пакет, перечисляет ``pc list materials`` (а ``pc list "
 "materials //...`` обходит и импортируемые им пакеты)."
 
-#: ../../source/config_making.rst:1419
+#: ../../source/config_making.rst:1473
 msgid ""
 "``pc info`` on a material shows what it states, by the name a part would "
 "give it::"
@@ -2587,7 +2941,7 @@ msgstr ""
 "``pc info`` для материала показывает, что он задаёт, под именем, которое "
 "дала бы ему деталь::"
 
-#: ../../source/config_making.rst:1426
+#: ../../source/config_making.rst:1480
 msgid ""
 "It prints the declaration and then its formal and full names, its "
 "description, its density, a fluid's viscosity, its Young's modulus, "
@@ -2608,11 +2962,11 @@ msgstr ""
 " этот объект, поэтому ``pc info -m <name>`` -- способ добраться до "
 "материала, делящего имя с деталью (см. :ref:`pc-info`)."
 
-#: ../../source/config_making.rst:1436
+#: ../../source/config_making.rst:1490
 msgid "Standard catalogues"
 msgstr "Стандартные каталоги"
 
-#: ../../source/config_making.rst:1438
+#: ../../source/config_making.rst:1492
 msgid ""
 "The PartCAD index publishes three families of standard materials, so that"
 " a part made of something ordinary -- or a scene filled with it -- need "
@@ -2622,7 +2976,7 @@ msgstr ""
 "детали из чего-то обычного -- или сцене, этим заполненной, -- не "
 "приходилось заново описывать всё изложенное выше:"
 
-#: ../../source/config_making.rst:1442
+#: ../../source/config_making.rst:1496
 msgid ""
 "``//pub/std/manufacturing/material/plastic`` -- polymers: the commodity "
 "and printable thermoplastics (``pla``, ``abs``, ``asa``, ``petg``, "
@@ -2639,7 +2993,7 @@ msgstr ""
 "композиты с полимерной матрицей (``cfrp``, ``gfrp``) и эластомеры "
 "(``tpu``, ``nr``, ``nbr``, ``epdm``, ``fkm``, ``silicone``)."
 
-#: ../../source/config_making.rst:1449
+#: ../../source/config_making.rst:1503
 msgid ""
 "``//pub/std/manufacturing/material/metal`` -- metals and alloys, named by"
 " their standard designation and temper: ``al-5052-h32``, ``al-6061-t6``, "
@@ -2653,7 +3007,7 @@ msgstr ""
 "4v``, ``inconel-718`` и всё остальное, из чего делаются детали для "
 "робототехники, авиации и автомобилестроения."
 
-#: ../../source/config_making.rst:1454
+#: ../../source/config_making.rst:1508
 msgid ""
 "``//pub/std/manufacturing/material/fluid`` -- what a scene is filled "
 "with: ``air`` (the ICAO standard atmosphere at sea level), ``water`` "
@@ -2667,7 +3021,7 @@ msgstr ""
 "плотностью и своей вязкостью. ``vacuum`` там нет: сцена, которая не "
 "называет среды, и является вакуумом."
 
-#: ../../source/config_making.rst:1459
+#: ../../source/config_making.rst:1513
 msgid ""
 "An alloy is named ``<metal>-<designation>-<temper>`` rather than by the "
 "bare designation for two reasons: ``5052:`` in YAML is the *number* 5052 "
@@ -2679,11 +3033,11 @@ msgstr ""
 " имя, а состояние поставки — часть того, что было заказано: 6061-T6 и "
 "6061-O — это один сплав, но не один материал, из которого строят."
 
-#: ../../source/config_making.rst:1468
+#: ../../source/config_making.rst:1522
 msgid "Software"
 msgstr "Программное обеспечение"
 
-#: ../../source/config_making.rst:1470
+#: ../../source/config_making.rst:1524
 msgid ""
 "A product is rarely hardware alone: the board in it runs a firmware "
 "image, the controller boots a disk image, the tool that talks to it is a "
@@ -2695,7 +3049,7 @@ msgstr ""
 " ним общается, — это двоичный файл на хосте. ``software`` объявляет такие"
 " вещи объектами пакета, рядом с его деталями и сборками."
 
-#: ../../source/config_making.rst:1475
+#: ../../source/config_making.rst:1529
 msgid ""
 "Software is **not** a shape. There is no geometry to render, to export or"
 " to measure, and none of what :ref:`parts` and :ref:`assemblies` can do "
@@ -2706,11 +3060,11 @@ msgstr ""
 "умеют :ref:`детали <parts>` и :ref:`сборки <assemblies>`, к нему не "
 "относится. Чем оно является, всегда, так это *файлом*:"
 
-#: ../../source/config_making.rst:1492
+#: ../../source/config_making.rst:1546
 msgid "The short form declares nothing but the path:"
 msgstr "Короткая форма объявляет только путь:"
 
-#: ../../source/config_making.rst:1499
+#: ../../source/config_making.rst:1553
 msgid ""
 "``path`` behaves as it does everywhere else (see :ref:`files`): without "
 "it the file is the object's own name, and a file the package does not "
@@ -2724,7 +3078,7 @@ msgstr ""
 "нет расширения, потому что образ прошивки с тем же успехом может быть "
 "``.img``, ``.uf2`` или вовсе без расширения, как и ``.bin``."
 
-#: ../../source/config_making.rst:1505
+#: ../../source/config_making.rst:1559
 msgid ""
 "``raw`` is the file handed over as it is: PartCAD carries it, says which "
 "one it is, and what to do with it is the reader's business. Every type is"
@@ -2740,11 +3094,11 @@ msgstr ""
 "связывая с образом конкретную процедуру прошивки (какой инструмент, какой"
 " загрузчик, какая последовательность сброса)."
 
-#: ../../source/config_making.rst:1513
+#: ../../source/config_making.rst:1567
 msgid "Which software an object ships with"
 msgstr "С каким программным обеспечением поставляется объект"
 
-#: ../../source/config_making.rst:1515
+#: ../../source/config_making.rst:1569
 msgid ""
 "A part or an assembly says what it ships with in its own ``software`` "
 "list. A bare name is software of the same package; a qualified one is "
@@ -2754,7 +3108,7 @@ msgstr ""
 "``software``. Голое имя — это программное обеспечение того же пакета; "
 "квалифицированное — другого:"
 
-#: ../../source/config_making.rst:1535
+#: ../../source/config_making.rst:1589
 msgid ""
 "``software`` is optional, and most parts declare none. A single one may "
 "be written on its own instead of as a list (``software: controller-"
@@ -2769,7 +3123,7 @@ msgstr ""
 "заставляет ``pc qual test`` настаивать, чтобы файл можно было получить "
 "(см. `Manufacturability`_ ниже)."
 
-#: ../../source/config_making.rst:1541
+#: ../../source/config_making.rst:1595
 msgid ""
 "The reference is resolved against the package that *wrote* it, so an "
 "``alias`` or an ``enrich`` of that part in another package still points "
@@ -2779,11 +3133,11 @@ msgstr ""
 "поэтому ``alias`` или ``enrich`` этой детали в другом пакете по-прежнему "
 "указывает на тот же файл."
 
-#: ../../source/config_making.rst:1545
+#: ../../source/config_making.rst:1599
 msgid "In the bill of materials"
 msgstr "В спецификации материалов"
 
-#: ../../source/config_making.rst:1547
+#: ../../source/config_making.rst:1601
 msgid ""
 "Every assembly's bill of materials lists the software of the parts and "
 "sub-assemblies it is made of, and its own, under a heading of its own:"
@@ -2792,7 +3146,7 @@ msgstr ""
 " деталей и подсборок, из которых она состоит, и своё собственное, под "
 "отдельным заголовком:"
 
-#: ../../source/config_making.rst:1561
+#: ../../source/config_making.rst:1615
 msgid ""
 "Each software line names the package it came from **and the revision of "
 "that package** -- the commit its files were read at. A bracket is the "
@@ -2809,7 +3163,7 @@ msgstr ""
 "пакета, который не находится в git-репозитории, ревизии нет, и строка так"
 " и говорит, а не выдумывает её."
 
-#: ../../source/config_making.rst:1568
+#: ../../source/config_making.rst:1622
 msgid ""
 "The count is how many times something in the assembly needs it: three "
 "boards running one image is a count of three, the same way three of "
@@ -2824,7 +3178,7 @@ msgstr ""
 "раскрывается, поэтому её прошивка является позицией не в большей степени,"
 " чем её винты."
 
-#: ../../source/config_making.rst:1574
+#: ../../source/config_making.rst:1628
 msgid ""
 "Software is not procured: ``pc supply`` and the manufacturability tests "
 "walk the hardware only, because nobody sells a firmware image."
@@ -2833,29 +3187,28 @@ msgstr ""
 "технологичность обходят только аппаратную часть, потому что образ "
 "прошивки никто не продаёт."
 
-#: ../../source/config_making.rst:1578
+#: ../../source/config_making.rst:1632
 msgid "In the package's README"
 msgstr "В README пакета"
 
-#: ../../source/config_making.rst:1580
-#, fuzzy
+#: ../../source/config_making.rst:1634
 msgid ""
 "``pc design render -t readme`` lists the software of a package in a table"
 " of its own, saying which file each one is, the version it declares, and "
 "the hash it is pinned to. The file is linked where the package carries "
 "it; where it is fetched, the URL it comes from is shown instead."
 msgstr ""
-"``pc render -t readme`` перечисляет программное обеспечение пакета в "
-"отдельной таблице, указывая, каким файлом является каждый элемент, какую "
-"версию он объявляет и каким хешом он закреплён. Там, где файл несёт сам "
-"пакет, на него даётся ссылка; там, где он загружается, вместо этого "
+"``pc design render -t readme`` перечисляет программное обеспечение пакета"
+" в отдельной таблице, указывая, каким файлом является каждый элемент, "
+"какую версию он объявляет и каким хешом он закреплён. Там, где файл несёт"
+" сам пакет, на него даётся ссылка; там, где он загружается, вместо этого "
 "показывается URL, с которого он приходит."
 
-#: ../../source/config_making.rst:1586
+#: ../../source/config_making.rst:1640
 msgid "Which file is it?"
 msgstr "Какой это файл?"
 
-#: ../../source/config_making.rst:1588
+#: ../../source/config_making.rst:1642
 msgid ""
 "The whole point of listing software beside the hardware is being able to "
 "say which file went into a product. There are two ways a package can be "
@@ -2867,7 +3220,7 @@ msgstr ""
 "продукт. Есть два способа, которыми пакет может быть настолько точным, и "
 "``pc lint`` требует одного из них (проверка ``Software``):"
 
-#: ../../source/config_making.rst:1592
+#: ../../source/config_making.rst:1646
 msgid ""
 "The package **carries the file**. It is content of the repository, so the"
 " revision recorded beside every software line item identifies it exactly."
@@ -2876,7 +3229,7 @@ msgstr ""
 " записанная рядом с каждой позицией программного обеспечения, "
 "идентифицирует его точно."
 
-#: ../../source/config_making.rst:1594
+#: ../../source/config_making.rst:1648
 msgid ""
 "The package **pulls it in** with ``fileFrom``, and pins it with "
 "``fileHash``. Without a hash nothing identifies it: the URL serves "
@@ -2888,7 +3241,7 @@ msgstr ""
 "отдаёт в момент обращения, и та же ревизия пакета завтра даст другой "
 "образ."
 
-#: ../../source/config_making.rst:1612
+#: ../../source/config_making.rst:1666
 msgid ""
 "``fileHash`` is not a software-specific idea: it pins the bytes of any "
 "file a package fetches rather than carries, and the download is refused "
@@ -2904,7 +3257,7 @@ msgstr ""
 "технологичным; программное обеспечение — единственный вид, для которого "
 "его отсутствие сообщает ещё и ``pc lint``, до того как что-либо собрано."
 
-#: ../../source/config_making.rst:1618
+#: ../../source/config_making.rst:1672
 msgid ""
 "See ``examples/produce_software`` for a package that does both, and "
 "``examples/produce_part_kicad`` for a board that pulls its host-side tool"
@@ -2914,11 +3267,11 @@ msgstr ""
 " а плату, которая подтягивает свой хостовой инструмент с публичного URL, "
 "— в ``examples/produce_part_kicad``."
 
-#: ../../source/config_making.rst:1623
+#: ../../source/config_making.rst:1677
 msgid "Manufacturability"
 msgstr "Технологичность"
 
-#: ../../source/config_making.rst:1625
+#: ../../source/config_making.rst:1679
 msgid ""
 "A board nobody can flash is not a board anybody can make. So the "
 "manufacturing test (``pc qual test``, the ``manufacturability`` check) "
@@ -2932,19 +3285,19 @@ msgstr ""
 " что и всему остальному, что нужно детали, и деталь проваливается, если "
 "не выполнено всё:"
 
-#: ../../source/config_making.rst:1630
+#: ../../source/config_making.rst:1684
 msgid "every reference resolves to a software object;"
 msgstr "каждая ссылка разрешается в объект программного обеспечения;"
 
-#: ../../source/config_making.rst:1631
+#: ../../source/config_making.rst:1685
 msgid "the file is there -- carried by the package, or fetched successfully;"
 msgstr "файл на месте — его несёт пакет либо он успешно загружен;"
 
-#: ../../source/config_making.rst:1632
+#: ../../source/config_making.rst:1686
 msgid "it matches its ``fileHash``, where one is declared;"
 msgstr "он соответствует своему ``fileHash``, там, где тот объявлен;"
 
-#: ../../source/config_making.rst:1633
+#: ../../source/config_making.rst:1687
 msgid ""
 "and the declaration is reproducible at all, which is the same "
 "``fileFrom``-needs-a-``fileHash`` rule the part's own file is held to "
@@ -2954,7 +3307,7 @@ msgstr ""
 "требует ``fileHash``», которому подчиняется и собственный файл детали "
 "(:ref:`reproducibility`)."
 
-#: ../../source/config_making.rst:1637
+#: ../../source/config_making.rst:1691
 msgid ""
 "That applies whether the part is bought or made: buying the board does "
 "not answer the question of which image goes on it. An assembly that "
@@ -2967,7 +3320,7 @@ msgstr ""
 "программное обеспечение её деталей проверяется их собственным прогоном "
 "теста."
 
-#: ../../source/config_making.rst:1642
+#: ../../source/config_making.rst:1696
 msgid ""
 "Software is otherwise absent from procurement -- ``pc supply`` walks the "
 "hardware only, because nobody sells a firmware image."
@@ -2976,15 +3329,15 @@ msgstr ""
 "обходит только аппаратную часть, потому что образ прошивки никто не "
 "продаёт."
 
-#: ../../source/config_making.rst:1649
+#: ../../source/config_making.rst:1703
 msgid "Providers"
 msgstr "Поставщики"
 
-#: ../../source/config_making.rst:1651
+#: ../../source/config_making.rst:1705
 msgid "Providers are declared in ``partcad.yaml`` using the following syntax:"
 msgstr "Поставщики объявляются в ``partcad.yaml`` с помощью следующего синтаксиса:"
 
-#: ../../source/config_making.rst:1676
+#: ../../source/config_making.rst:1730
 msgid ""
 "``private: true`` says that a ``manufacturer`` may be sent the CAD model "
 "of a part that is ``private: true`` itself, or printed after a design "
@@ -2992,8 +3345,14 @@ msgid ""
 "so (see :ref:`made-to-order`). ``abstract: true`` says that a provider is"
 " only there to be enriched, and is never routed to itself."
 msgstr ""
+"``private: true`` говорит, что производителю (``manufacturer``) можно "
+"отправлять CAD-модель детали, которая сама ``private: true`` или "
+"напечатана по такой конструкции: такая деталь не направляется ни одному "
+"производителю, который этого не говорит (см. :ref:`made-to-order`). "
+"``abstract: true`` говорит, что поставщик существует только для того, "
+"чтобы его обогащали, и сам он никогда не получает заказов."
 
-#: ../../source/config_making.rst:1682
+#: ../../source/config_making.rst:1736
 msgid ""
 "``enrich`` providers are just references to other providers with some "
 "parameters modified to specific values. ``with:`` sets any of the "
@@ -3011,7 +3370,7 @@ msgstr ""
 " сам PartCAD — как валюту, в которой выражены расценки поставщика, — "
 "поэтому это должно быть название вида ``USD``."
 
-#: ../../source/config_making.rst:1689
+#: ../../source/config_making.rst:1743
 msgid ""
 "``store`` and ``manufacturer`` providers are implemented as Python "
 "scripts. These scripts are invoked using the ``runpy`` module which "
@@ -3023,7 +3382,7 @@ msgstr ""
 "позволяет передавать входные данные как значения глобальных объектов. "
 "Выходные данные также извлекаются из значений глобальных объектов."
 
-#: ../../source/config_making.rst:1694
+#: ../../source/config_making.rst:1748
 msgid ""
 "The input is passed as the dictionary ``request``. The output is "
 "extracted from the dictionary ``output``"
@@ -3031,11 +3390,11 @@ msgstr ""
 "Входные данные передаются как словарь ``request``. Выходные данные "
 "извлекаются из словаря ``output``"
 
-#: ../../source/config_making.rst:1698
+#: ../../source/config_making.rst:1752
 msgid "What a provider is told about the user"
 msgstr "Что поставщику сообщается о пользователе"
 
-#: ../../source/config_making.rst:1700
+#: ../../source/config_making.rst:1754
 msgid ""
 "Every provider is run with ``request[\"userInfo\"]``: where the user is, "
 "as far as it takes to answer with the right country's range, in the right"
@@ -3045,7 +3404,7 @@ msgstr ""
 "пользователь, настолько, насколько нужно, чтобы ответить диапазоном "
 "нужной страны, на нужном языке и в нужных деньгах, и ничего подробнее."
 
-#: ../../source/config_making.rst:1713
+#: ../../source/config_making.rst:1767
 msgid ""
 "What is not known is absent. All of it is the configuration of whoever "
 "ran the command, worked out on their machine (see :ref:`user-location`), "
@@ -3061,7 +3420,7 @@ msgstr ""
 "``request[\"user\"]``, выдаётся только ``manufacturer``, который "
 "отправляет изготовленное по адресу."
 
-#: ../../source/config_making.rst:1718
+#: ../../source/config_making.rst:1772
 msgid ""
 "A provider with several places to choose between -- a store's shops in "
 "that state or city -- asks PartCAD which one is nearest the user, with "
@@ -3072,7 +3431,7 @@ msgstr ""
 "пользователю, через ``partcad_user``, который есть в глобальных "
 "переменных каждого поставщика:"
 
-#: ../../source/config_making.rst:1731
+#: ../../source/config_making.rst:1785
 msgid ""
 "The answer is the ``id`` of the place nearest the user's ``location``, as"
 " the crow flies; without one, the first place whose ``zip``, ``city`` or "
@@ -3094,7 +3453,7 @@ msgstr ""
 " ``state``; всё остальное исключается из того, что получает PartCAD, и "
 "рассматривается не более 1000 мест."
 
-#: ../../source/config_making.rst:1738
+#: ../../source/config_making.rst:1792
 msgid ""
 "The call is a replay, the way ``partcad_login.open_browser`` is (see "
 ":doc:`/plugins/login`): the first time, the script stops, PartCAD "
@@ -3109,11 +3468,11 @@ msgstr ""
 "вызова -- а чтение списка магазинов именно такое, -- и не должен ловить "
 "``BaseException`` вокруг него."
 
-#: ../../source/config_making.rst:1744
+#: ../../source/config_making.rst:1798
 msgid "Parameters the user sets"
 msgstr "Параметры, которые задаёт пользователь"
 
-#: ../../source/config_making.rst:1746
+#: ../../source/config_making.rst:1800
 msgid ""
 "Any parameter a provider declares can be set by its user, in "
 "``~/.partcad/config.yaml``, by the provider's full name:"
@@ -3121,7 +3480,7 @@ msgstr ""
 "Любой параметр, который объявляет поставщик, пользователь может задать в "
 "``~/.partcad/config.yaml`` по полному имени поставщика:"
 
-#: ../../source/config_making.rst:1756
+#: ../../source/config_making.rst:1810
 msgid ""
 "A parameter the provider declares ``shared: true`` -- an API token it has"
 " in common with a repository plugin of the same package -- is the "
@@ -3132,7 +3491,7 @@ msgstr ""
 "общий у него с плагином репозитория того же пакета, -- принадлежит пакету"
 " и задаётся один раз для всех них (см. :ref:`shared-parameters`)."
 
-#: ../../source/config_making.rst:1759
+#: ../../source/config_making.rst:1813
 msgid ""
 "That is how a provider that would otherwise choose for itself -- a store,"
 " its shop -- is told what to use instead. A provider's own ``currency`` "
@@ -3143,11 +3502,11 @@ msgstr ""
 " ``currency`` поставщика не такой выбор: он говорит, в чём поставщик "
 "котирует."
 
-#: ../../source/config_making.rst:1763
+#: ../../source/config_making.rst:1817
 msgid "What a quote is in"
 msgstr "В чём котировка"
 
-#: ../../source/config_making.rst:1765
+#: ../../source/config_making.rst:1819
 msgid ""
 "A price is a number, and a number is not a price without its currency. So"
 " every quote PartCAD takes says one: ``output[\"currency\"]``, an ISO "
@@ -3164,27 +3523,27 @@ msgstr ""
 "нескольких валютах -- магазин в нескольких странах, -- говорит это в "
 "каждом ответе."
 
-#: ../../source/config_making.rst:1771
+#: ../../source/config_making.rst:1825
 msgid "Store"
 msgstr "Store"
 
-#: ../../source/config_making.rst:1773
+#: ../../source/config_making.rst:1827
 msgid "``store`` providers use the following input and output values:"
 msgstr "Поставщики ``store`` используют следующие входные и выходные значения:"
 
-#: ../../source/config_making.rst:1775 ../../source/config_making.rst:1860
+#: ../../source/config_making.rst:1829 ../../source/config_making.rst:1914
 msgid "`request[\"parameters\"]`: The configuration parameters of the provider."
 msgstr "`request[\"parameters\"]`: параметры конфигурации поставщика."
 
-#: ../../source/config_making.rst:1776 ../../source/config_making.rst:1861
+#: ../../source/config_making.rst:1830 ../../source/config_making.rst:1915
 msgid "`request[\"api\"]`: The API method called."
 msgstr "`request[\"api\"]`: вызванный метод API."
 
-#: ../../source/config_making.rst:1778 ../../source/config_making.rst:1863
+#: ../../source/config_making.rst:1832 ../../source/config_making.rst:1917
 msgid "`request[\"api\"] == \"caps\"`"
 msgstr "`request[\"api\"] == \"caps\"`"
 
-#: ../../source/config_making.rst:1780
+#: ../../source/config_making.rst:1834
 msgid ""
 "Get capabilities of this provider. Currently PartCAD does not use "
 "capabilities for ``store`` providers."
@@ -3192,35 +3551,35 @@ msgstr ""
 "Получить возможности этого поставщика. В настоящее время PartCAD не "
 "использует возможности для поставщиков ``store``."
 
-#: ../../source/config_making.rst:1783
+#: ../../source/config_making.rst:1837
 msgid "`output`: no output is expected"
 msgstr "`output`: вывод не ожидается"
 
-#: ../../source/config_making.rst:1785
+#: ../../source/config_making.rst:1839
 msgid "`request[\"api\"] == \"avail\"`"
 msgstr "`request[\"api\"] == \"avail\"`"
 
-#: ../../source/config_making.rst:1787
+#: ../../source/config_making.rst:1841
 msgid "Check availability of the specific part."
 msgstr "Проверить наличие конкретной детали."
 
-#: ../../source/config_making.rst:1789
+#: ../../source/config_making.rst:1843
 msgid "`request[\"vendor\"]`: the vendor of the part"
 msgstr "`request[\"vendor\"]`: поставщик (vendor) детали"
 
-#: ../../source/config_making.rst:1790
+#: ../../source/config_making.rst:1844
 msgid "`request[\"sku\"]`: the SKU of the part"
 msgstr "`request[\"sku\"]`: SKU детали"
 
-#: ../../source/config_making.rst:1791
+#: ../../source/config_making.rst:1845
 msgid "`request[\"count\"]`: the requested quantity of the parts"
 msgstr "`request[\"count\"]`: запрошенное количество деталей"
 
-#: ../../source/config_making.rst:1792
+#: ../../source/config_making.rst:1846
 msgid "`request[\"count_per_sku\"]`: the known number of parts per SKU"
 msgstr "`request[\"count_per_sku\"]`: известное количество деталей на один SKU"
 
-#: ../../source/config_making.rst:1793
+#: ../../source/config_making.rst:1847
 msgid ""
 "`request[\"item_in_sku\"]`: which item of the SKU this is, where the SKU "
 "is a set of several kinds of items, or `None`"
@@ -3228,15 +3587,15 @@ msgstr ""
 "`request[\"item_in_sku\"]`: какой это предмет SKU, когда SKU является "
 "набором из нескольких видов предметов, либо `None`"
 
-#: ../../source/config_making.rst:1795
+#: ../../source/config_making.rst:1849
 msgid "`output[\"available\"]`: boolean, whether it is available in this store"
 msgstr "`output[\"available\"]`: булево значение, доступна ли она в этом магазине"
 
-#: ../../source/config_making.rst:1797 ../../source/config_making.rst:1913
+#: ../../source/config_making.rst:1851 ../../source/config_making.rst:1967
 msgid "`request[\"api\"] == \"quote\"`"
 msgstr "`request[\"api\"] == \"quote\"`"
 
-#: ../../source/config_making.rst:1799 ../../source/config_making.rst:1915
+#: ../../source/config_making.rst:1853 ../../source/config_making.rst:1969
 msgid ""
 "Get a quote for the specific cart of parts. Quote API is the core of the "
 "provider. It is expected to return the price of a cart."
@@ -3244,21 +3603,21 @@ msgstr ""
 "Получить расценку для конкретной корзины деталей. API расценки — это ядро"
 " поставщика. Ожидается, что оно вернёт цену корзины."
 
-#: ../../source/config_making.rst:1803 ../../source/config_making.rst:1919
+#: ../../source/config_making.rst:1857 ../../source/config_making.rst:1973
 msgid "`request[\"cart\"][\"parts\"]`: the dictionary of parts"
 msgstr "`request[\"cart\"][\"parts\"]`: словарь деталей"
 
-#: ../../source/config_making.rst:1804
+#: ../../source/config_making.rst:1858
 msgid "`request[\"cart\"][\"parts\"][<id>][\"vendor\"]`: the vendor of the part"
 msgstr ""
 "`request[\"cart\"][\"parts\"][<id>][\"vendor\"]`: поставщик (vendor) "
 "детали"
 
-#: ../../source/config_making.rst:1805
+#: ../../source/config_making.rst:1859
 msgid "`request[\"cart\"][\"parts\"][<id>][\"sku\"]`: the SKU of the part"
 msgstr "`request[\"cart\"][\"parts\"][<id>][\"sku\"]`: SKU детали"
 
-#: ../../source/config_making.rst:1806
+#: ../../source/config_making.rst:1860
 msgid ""
 "`request[\"cart\"][\"parts\"][<id>][\"count\"]`: the requested quantity "
 "of the parts"
@@ -3266,7 +3625,7 @@ msgstr ""
 "`request[\"cart\"][\"parts\"][<id>][\"count\"]`: запрошенное количество "
 "деталей"
 
-#: ../../source/config_making.rst:1807
+#: ../../source/config_making.rst:1861
 msgid ""
 "`request[\"cart\"][\"parts\"][<id>][\"count_per_sku\"]`: the known number"
 " of parts per SKU"
@@ -3274,7 +3633,7 @@ msgstr ""
 "`request[\"cart\"][\"parts\"][<id>][\"count_per_sku\"]`: известное "
 "количество деталей на один SKU"
 
-#: ../../source/config_making.rst:1808
+#: ../../source/config_making.rst:1862
 msgid ""
 "`request[\"cart\"][\"parts\"][<id>][\"item_in_sku\"]`: which item of the "
 "SKU the part is, where the SKU is a set of several kinds of items (absent"
@@ -3284,7 +3643,7 @@ msgstr ""
 "SKU является деталь, когда SKU является набором из нескольких видов "
 "предметов (в остальных случаях отсутствует)"
 
-#: ../../source/config_making.rst:1810
+#: ../../source/config_making.rst:1864
 msgid ""
 "`request[\"cart\"][\"skus\"]`: what to order, a list with one entry per "
 "SKU"
@@ -3292,11 +3651,11 @@ msgstr ""
 "`request[\"cart\"][\"skus\"]`: что заказывать — список с одной записью на"
 " каждую SKU"
 
-#: ../../source/config_making.rst:1811
+#: ../../source/config_making.rst:1865
 msgid "`request[\"cart\"][\"skus\"][<n>][\"vendor\"]`, `[\"sku\"]`: the SKU"
 msgstr "`request[\"cart\"][\"skus\"][<n>][\"vendor\"]`, `[\"sku\"]`: сама SKU"
 
-#: ../../source/config_making.rst:1812
+#: ../../source/config_making.rst:1866
 msgid ""
 "`request[\"cart\"][\"skus\"][<n>][\"count\"]`: how many of that SKU to "
 "order, which is already worked out from `count_per_sku` and "
@@ -3309,15 +3668,15 @@ msgstr ""
 "собой набор из нескольких деталей, была бы куплена по разу для каждой из "
 "них."
 
-#: ../../source/config_making.rst:1816
+#: ../../source/config_making.rst:1870
 msgid "`request[\"cart\"][\"skus\"][<n>][\"parts\"]`: the parts that SKU is for"
 msgstr "`request[\"cart\"][\"skus\"][<n>][\"parts\"]`: детали, для которых эта SKU"
 
-#: ../../source/config_making.rst:1817 ../../source/config_making.rst:1927
+#: ../../source/config_making.rst:1871 ../../source/config_making.rst:1981
 msgid "`output[\"price\"]`: the total price of the cart"
 msgstr "`output[\"price\"]`: общая цена корзины"
 
-#: ../../source/config_making.rst:1818 ../../source/config_making.rst:1928
+#: ../../source/config_making.rst:1872 ../../source/config_making.rst:1982
 msgid ""
 "`output[\"currency\"]`: what the price is in, an ISO 4217 code (see "
 "\"What a quote is in\" above)"
@@ -3325,65 +3684,87 @@ msgstr ""
 "`output[\"currency\"]`: в чём цена, код ISO 4217 (см. «В чём котировка» "
 "выше)"
 
-#: ../../source/config_making.rst:1819 ../../source/config_making.rst:1929
+#: ../../source/config_making.rst:1873 ../../source/config_making.rst:1983
 msgid "`output[\"cartId\"]`: the id of the cart (to be used for the order later)"
 msgstr ""
 "`output[\"cartId\"]`: идентификатор корзины (используется позже для "
 "заказа)"
 
-#: ../../source/config_making.rst:1820
+#: ../../source/config_making.rst:1874
 msgid ""
 "`output[\"message\"]`: (optional) what the price is of, printed beside it"
 " -- \"the parts alone: shipping and tax are added when it is ordered\", "
 "say"
 msgstr ""
+"`output[\"message\"]`: (необязательно) на что указана цена, печатается "
+"рядом с ней -- скажем, \"the parts alone: shipping and tax are added when"
+" it is ordered\""
 
-#: ../../source/config_making.rst:1823 ../../source/config_making.rst:1932
+#: ../../source/config_making.rst:1877 ../../source/config_making.rst:1986
 msgid "`request[\"api\"] == \"order\"`"
 msgstr "`request[\"api\"] == \"order\"`"
 
-#: ../../source/config_making.rst:1825
+#: ../../source/config_making.rst:1879
 msgid ""
 "Order a quote: what ``pc supply order`` asks (see :ref:`supply-order`). "
 "It is always asked twice, and the first time orders nothing:"
 msgstr ""
+"Заказ по котировке: то, что спрашивает ``pc supply order`` (см. :ref"
+":`supply-order`). Запрос всегда делается дважды, и в первый раз ничего не"
+" заказывается:"
 
-#: ../../source/config_making.rst:1828
-#, fuzzy
+#: ../../source/config_making.rst:1882
 msgid "`request[\"cartId\"]`: the id of the cart its `\"quote\"` answered"
-msgstr "`request[\"cartId\"]`: идентификатор корзины, которую нужно приобрести"
+msgstr ""
+"`request[\"cartId\"]`: идентификатор корзины, который вернул её "
+"`\"quote\"`"
 
-#: ../../source/config_making.rst:1829
+#: ../../source/config_making.rst:1883
 msgid ""
 "`request[\"dryRun\"]`: `true` the first time: work out what ordering the "
 "quote would come to *now* -- delivered and taxed, everything that would "
 "be charged -- order nothing, and answer `output[\"total\"]`. ``pc supply "
 "order`` prints it and asks the person whether to order."
 msgstr ""
+"`request[\"dryRun\"]`: `true` в первый раз: вычислить, во что обошёлся бы"
+" заказ по котировке *сейчас* -- с доставкой и налогами, всё, что было бы "
+"списано, -- ничего не заказывать и вернуть `output[\"total\"]`. ``pc "
+"supply order`` печатает его и спрашивает человека, заказывать ли."
 
-#: ../../source/config_making.rst:1832
+#: ../../source/config_making.rst:1886
 msgid ""
 "`request[\"maxTotal\"]`: set the second time, once they have agreed: the "
 "total they agreed to. Order the quote for no more than that; if it would "
 "now come to more, order nothing and fail."
 msgstr ""
+"`request[\"maxTotal\"]`: задаётся во второй раз, когда человек "
+"согласился: сумма, на которую он согласился. Заказать по котировке не "
+"дороже этой суммы; если теперь получилось бы больше, ничего не заказывать"
+" и завершиться с ошибкой."
 
-#: ../../source/config_making.rst:1834
+#: ../../source/config_making.rst:1888
 msgid ""
 "`request[\"currency\"]`: set with `maxTotal`: the currency the total was "
 "agreed in, an ISO 4217 code. Order nothing and fail if the order would be"
 " charged in another."
 msgstr ""
+"`request[\"currency\"]`: задаётся вместе с `maxTotal`: валюта, в которой "
+"согласована сумма, код ISO 4217. Если заказ был бы списан в другой, "
+"ничего не заказывать и завершиться с ошибкой."
 
-#: ../../source/config_making.rst:1836
+#: ../../source/config_making.rst:1890
 msgid ""
 "`output[\"total\"]`: what the order comes to (the dry run) or what it was"
 " ordered for. A number, finite and not below zero. Once ordered it is "
 "**required**: an order is held to the total agreed, and an answer that "
 "does not say what it was ordered for cannot be."
 msgstr ""
+"`output[\"total\"]`: во что обходится заказ (пробный прогон) или на какую"
+" сумму он сделан. Число, конечное и не меньше нуля. После заказа оно "
+"**обязательно**: заказ сверяется с согласованной суммой, а ответ, не "
+"говорящий, на какую сумму сделан заказ, сверить нельзя."
 
-#: ../../source/config_making.rst:1839
+#: ../../source/config_making.rst:1893
 msgid ""
 "`output[\"currency\"]`: what the total is in, an ISO 4217 code. For a dry"
 " run, without it, the provider's ``currency`` parameter; a dry run in "
@@ -3391,21 +3772,31 @@ msgid ""
 "**required**, with nothing to fall back on: the configuration says what a"
 " provider quotes in, not what it took an order in."
 msgstr ""
+"`output[\"currency\"]`: в какой валюте сумма, код ISO 4217. Для пробного "
+"прогона без него берётся параметр поставщика ``currency``; пробный прогон"
+" без того и другого никому не предлагается для согласия. После заказа он "
+"**обязателен**, без всякой замены: конфигурация говорит, в чём поставщик "
+"котирует, а не в чём он принял заказ."
 
-#: ../../source/config_making.rst:1843
+#: ../../source/config_making.rst:1897
 msgid ""
 "`output[\"orderId\"]`: (once ordered, **required**) the provider's own id"
 " of the order. An answer without one is not reported as an order."
 msgstr ""
+"`output[\"orderId\"]`: (после заказа **обязательно**) собственный "
+"идентификатор заказа у поставщика. Ответ без него не считается заказом."
 
-#: ../../source/config_making.rst:1845
+#: ../../source/config_making.rst:1899
 msgid ""
 "`output[\"url\"]`, `output[\"message\"]`: (optional) where to follow the "
 "order, and a line saying what it is -- to where, paid with what -- "
 "printed beside the total"
 msgstr ""
+"`output[\"url\"]`, `output[\"message\"]`: (необязательно) где следить за "
+"заказом, и строка, говорящая, что это такое -- куда и чем оплачено, -- "
+"печатаемая рядом с суммой"
 
-#: ../../source/config_making.rst:1848
+#: ../../source/config_making.rst:1902
 msgid ""
 "A provider must order nothing when it is handed neither `dryRun` nor "
 "`maxTotal`, and fail rather than answer something it cannot stand by. A "
@@ -3417,54 +3808,76 @@ msgid ""
 "provider got. ``examples/provider_store`` and the `SendCutSend "
 "<https://github.com/partcad/partcad-sendcutsend>`_ provider implement it."
 msgstr ""
+"Поставщик не должен ничего заказывать, если ему не передали ни `dryRun`, "
+"ни `maxTotal`, и должен завершиться с ошибкой, а не отвечать тем, за что "
+"не может ручаться. Неудавшийся пробный прогон ничего не заказывает. "
+"Заказ, который не удался, ничего не ответил или ответил без `orderId`, "
+"`total` или `currency`, на сумму больше `maxTotal` или в другой валюте, "
+"сообщается как заказ, который *мог* быть размещён, и человеку говорят "
+"проверить у поставщика, прежде чем заказывать снова: ``pc supply order`` "
+"не может знать, насколько далеко продвинулся поставщик. "
+"``examples/provider_store`` и поставщик `SendCutSend "
+"<https://github.com/partcad/partcad-sendcutsend>`_ это реализуют."
 
-#: ../../source/config_making.rst:1856
+#: ../../source/config_making.rst:1910
 msgid "Manufacturer"
 msgstr "Manufacturer"
 
-#: ../../source/config_making.rst:1858
+#: ../../source/config_making.rst:1912
 msgid "``manufacturer`` providers use the following input and output values:"
 msgstr ""
 "Поставщики ``manufacturer`` используют следующие входные и выходные "
 "значения:"
 
-#: ../../source/config_making.rst:1865
+#: ../../source/config_making.rst:1919
 msgid "Get capabilities of this provider."
 msgstr "Получить возможности этого поставщика."
 
-#: ../../source/config_making.rst:1867
+#: ../../source/config_making.rst:1921
 msgid "`output[\"materials\"]`: the dictionary of supported materials"
 msgstr "`output[\"materials\"]`: словарь поддерживаемых материалов"
 
-#: ../../source/config_making.rst:1877
+#: ../../source/config_making.rst:1931
 msgid ""
 "`output[\"formats\"]`: the list of supported formats (e.g. `[\"step\"]`)."
 " A manufacturer is sent the part's CAD model in STEP, so one that does "
 "not list `\"step\"` is not routed anything. (`output[\"format\"]`, which "
 "this page used to say, is read too.)"
 msgstr ""
+"`output[\"formats\"]`: список поддерживаемых форматов (например, "
+"`[\"step\"]`). Производителю отправляется CAD-модель детали в STEP, "
+"поэтому тому, кто не перечисляет `\"step\"`, ничего не направляется. "
+"(Читается и `output[\"format\"]`, который раньше указывался на этой "
+"странице.)"
 
-#: ../../source/config_making.rst:1881
+#: ../../source/config_making.rst:1935
 msgid ""
 "`output[\"methods\"]`: the manufacturing methods it makes parts by (e.g. "
 "`[\"additive\"]`, or `[\"subtractive\", \"sheet_metal\"]`; see :ref"
 ":`manufacturing-methods`). A part that declares a method is made to order"
 " (see :ref:`made-to-order`) only by a manufacturer that lists it."
 msgstr ""
+"`output[\"methods\"]`: способы изготовления, которыми он делает детали "
+"(например, `[\"additive\"]` или `[\"subtractive\", \"sheet_metal\"]`; см."
+" :ref:`manufacturing-methods`). Деталь, объявляющая способ, "
+"изготавливается на заказ (см. :ref:`made-to-order`) только "
+"производителем, который его перечисляет."
 
-#: ../../source/config_making.rst:1885
+#: ../../source/config_making.rst:1939
 msgid ""
 "`output[\"apis\"]`: (optional) the optional APIs it answers, of which "
 "there is one: `\"test\"`. A manufacturer that does not list it is never "
 "asked it."
 msgstr ""
+"`output[\"apis\"]`: (необязательно) необязательные API, на которые он "
+"отвечает, и такой один: `\"test\"`. Производителя, не перечисляющего его,"
+" об этом никогда не спрашивают."
 
-#: ../../source/config_making.rst:1888
-#, fuzzy
+#: ../../source/config_making.rst:1942
 msgid "`request[\"api\"] == \"test\"`"
-msgstr "`request[\"api\"] == \"quote\"`"
+msgstr "`request[\"api\"] == \"test\"`"
 
-#: ../../source/config_making.rst:1890
+#: ../../source/config_making.rst:1944
 msgid ""
 "Whether it would make the parts in the cart: what ``pc qual test -f "
 "manufacturability`` asks of every part bought from it (see :ref:`made-to-"
@@ -3472,21 +3885,31 @@ msgid ""
 "under `output[\"apis\"]`, and a provider that does not has nothing "
 "against any part."
 msgstr ""
+"Изготовит ли он детали из корзины: то, что ``pc qual test -f "
+"manufacturability`` спрашивает про каждую деталь, покупаемую у него (см. "
+":ref:`made-to-order`). Необязательно: спрашивают только того поставщика, "
+"в чьих возможностях это перечислено в `output[\"apis\"]`, а поставщик, у "
+"которого этого нет, ничего не имеет против какой бы то ни было детали."
 
-#: ../../source/config_making.rst:1896
+#: ../../source/config_making.rst:1950
 msgid ""
 "`request`: exactly what `\"quote\"` is handed, below, the CAD model of "
 "the part included -- so that what it checks is what it would be sent to "
 "make"
 msgstr ""
+"`request`: в точности то, что передаётся `\"quote\"` (ниже), включая "
+"CAD-модель детали, чтобы он проверял то, что ему отправят для "
+"изготовления"
 
-#: ../../source/config_making.rst:1898
+#: ../../source/config_making.rst:1952
 msgid ""
 "`output[\"passed\"]`: whether it would make them. When absent, whether it"
 " found no `\"error\"` below."
 msgstr ""
+"`output[\"passed\"]`: изготовит ли он их. Если отсутствует -- не нашёл ли"
+" он ниже ни одной `\"error\"`."
 
-#: ../../source/config_making.rst:1900
+#: ../../source/config_making.rst:1954
 #, python-brace-format
 msgid ""
 "`output[\"findings\"]`: (optional) what it found, each `{\"severity\": "
@@ -3496,22 +3919,34 @@ msgid ""
 "makes the test's verdict a warning, and notes alone are reported at the "
 "`INFO` level beside a pass."
 msgstr ""
+"`output[\"findings\"]`: (необязательно) что он нашёл, каждая находка -- "
+"`{\"severity\": \"error\"|\"warning\"|\"info\", \"message\": \"...\"}`. "
+"Ошибки сообщаются как причина, почему он не стал бы изготавливать деталь,"
+" а его предупреждения -- рядом с отказом, когда ни один производитель не "
+"берётся. Для детали, которую он изготовил бы, предупреждение делает "
+"вердикт проверки предупреждением, а одни только замечания сообщаются на "
+"уровне `INFO` рядом с прохождением."
 
-#: ../../source/config_making.rst:1906
+#: ../../source/config_making.rst:1960
 msgid ""
 "`output[\"login\"]`: (optional) set instead, to what to do, when it needs"
 " a login before it can test anything. The test then fails, as it does "
 "when the script fails or cannot reach the manufacturer: a "
 "manufacturability test cannot succeed without the manufacturer's."
 msgstr ""
+"`output[\"login\"]`: (необязательно) вместо этого указывает, что делать, "
+"когда прежде чем что-либо проверить, нужен вход в систему. Тогда проверка"
+" не проходит, как и когда скрипт даёт сбой или не может достучаться до "
+"производителя: проверка изготавливаемости не может быть успешной без "
+"производителя."
 
-#: ../../source/config_making.rst:1911
+#: ../../source/config_making.rst:1965
 msgid ""
 "Its answers are kept for as long as the provider is loaded, one per "
 "request."
-msgstr ""
+msgstr "Его ответы хранятся, пока поставщик загружен, по одному на запрос."
 
-#: ../../source/config_making.rst:1920
+#: ../../source/config_making.rst:1974
 msgid ""
 "`request[\"cart\"][\"parts\"][<id>][\"format\"]`: the format of the "
 "binary (e.g. `\"step\"`)"
@@ -3519,27 +3954,34 @@ msgstr ""
 "`request[\"cart\"][\"parts\"][<id>][\"format\"]`: формат двоичных данных "
 "(например, `\"step\"`)"
 
-#: ../../source/config_making.rst:1921
+#: ../../source/config_making.rst:1975
 msgid "`request[\"cart\"][\"parts\"][<id>][\"binary\"]`: the geometry data"
 msgstr "`request[\"cart\"][\"parts\"][<id>][\"binary\"]`: данные геометрии"
 
-#: ../../source/config_making.rst:1922
+#: ../../source/config_making.rst:1976
 msgid ""
 "`request[\"cart\"][\"parts\"][<id>][\"material\"]`, `[\"color\"]`, "
 "`[\"finish\"]`: what it is made of, as the part declares them "
 "(references, e.g. "
 "`\"//pub/std/manufacturing/material/metal:al-6061-t6\"`)"
 msgstr ""
+"`request[\"cart\"][\"parts\"][<id>][\"material\"]`, `[\"color\"]`, "
+"`[\"finish\"]`: из чего она сделана, как это объявляет деталь (ссылки, "
+"например `\"//pub/std/manufacturing/material/metal:al-6061-t6\"`)"
 
-#: ../../source/config_making.rst:1924
+#: ../../source/config_making.rst:1978
 #, python-brace-format
 msgid ""
 "`request[\"cart\"][\"parts\"][<id>][\"manufacturing\"]`: how it is made, "
 "for a part that says (see :ref:`manufacturing-methods`): `{\"method\": "
 "\"sheet_metal\"}`, and for a printed part how it is printed as well"
 msgstr ""
+"`request[\"cart\"][\"parts\"][<id>][\"manufacturing\"]`: как она "
+"изготавливается, для детали, которая это говорит (см. :ref"
+":`manufacturing-methods`): `{\"method\": \"sheet_metal\"}`, а для "
+"печатной -- ещё и как она печатается"
 
-#: ../../source/config_making.rst:1926
+#: ../../source/config_making.rst:1980
 msgid ""
 "`request[\"user\"]`: the ``user`` section of the user's configuration, "
 "with the addresses to ship and bill to"
@@ -3547,15 +3989,17 @@ msgstr ""
 "`request[\"user\"]`: раздел ``user`` пользовательской конфигурации с "
 "адресами доставки и выставления счёта"
 
-#: ../../source/config_making.rst:1930
+#: ../../source/config_making.rst:1984
 msgid "`output[\"message\"]`: (optional) as a store's"
-msgstr ""
+msgstr "`output[\"message\"]`: (необязательно) как у магазина"
 
-#: ../../source/config_making.rst:1934
+#: ../../source/config_making.rst:1988
 msgid ""
 "Order a quote, as a store's `\"order\"` does (above): a dry run first, "
 "then for at most the total agreed to."
 msgstr ""
+"Заказ по котировке, как это делает `\"order\"` у магазина (выше): сначала"
+" пробный прогон, затем не дороже согласованной суммы."
 
 #~ msgid ""
 #~ "A part genuinely made from no "

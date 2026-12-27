@@ -88,12 +88,10 @@ msgid "On the command line"
 msgstr "В командной строке"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_build.rst:46
-#, fuzzy
 msgid "Machine routes: ``pc design cam``"
-msgstr "Траектории для станка: ``pc cam``"
+msgstr "Траектории для станка: ``pc design cam``"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_build.rst:48
-#, fuzzy
 msgid ""
 "An object can say what is cut out of it and how, and ``pc design cam`` "
 "writes the program a machine does it with. The job lives on the object, "
@@ -101,14 +99,13 @@ msgid ""
 " rather than of whoever cuts it -- a panel is 18 mm thick and has to be "
 "cut through whichever router is asked:"
 msgstr ""
-"Объект может сказать, что из него вырезается и как, а ``pc cam`` пишет "
-"программу, по которой это делает станок. Задание находится на объекте, в "
-"его разделе ``manufacturing:``, потому что это свойство объекта, а не "
-"того, кто его режет: панель имеет толщину 18 мм, и её нужно прорезать "
-"насквозь, какой бы фрезер ни запросили:"
+"Объект может сказать, что из него вырезается и как, а ``pc design cam`` "
+"пишет программу, по которой это делает станок. Задание находится на "
+"объекте, в его разделе ``manufacturing:``, потому что это свойство "
+"объекта, а не того, кто его режет: панель имеет толщину 18 мм, и её нужно"
+" прорезать насквозь, какой бы фрезер ни запросили:"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_build.rst:72
-#, fuzzy
 msgid ""
 "Saying something about being cut is the object's **opt-in**, and the "
 "whole of it. ``pc design cam`` with nothing named produces a route for "
@@ -119,8 +116,8 @@ msgid ""
 "error, because naming one is asking about it."
 msgstr ""
 "Сказать что-либо о резе — это и есть **явное согласие** объекта, и этим "
-"всё исчерпывается. ``pc cam``, запущенный без указания объекта, строит "
-"траекторию для каждого эскиза и каждой детали пакета, которые её "
+"всё исчерпывается. ``pc design cam``, запущенный без указания объекта, "
+"строит траекторию для каждого эскиза и каждой детали пакета, которые её "
 "объявляют, и молча пропускает все остальные объекты: большинство объектов"
 " никогда не режут, и пакет, в котором режутся три детали из сорока, — "
 "обычный случай, а не тридцать семь предупреждений. Указать объект, "
@@ -196,7 +193,6 @@ msgstr ""
 "самого станка."
 
 #: ../../source/digital_thread/lifecycle/manufacturing_build.rst:107
-#, fuzzy
 msgid ""
 "``pc qual test`` runs the same thing as its ``cam`` check -- it produces "
 "the route and passes the object only if one came back -- and applies it "
@@ -211,11 +207,10 @@ msgstr ""
 "применяет её к объекту, объявляющему раздел, и ни к чему больше, так что "
 "пакет болтов за неё ничего не платит. В отличие от расчётов, она не "
 "сохраняет полученное: маршрут, записанный проверкой, нельзя было бы "
-"отличить от записанного ``pc cam``, поэтому она прокладывает его во "
-"временный каталог и удаляет его."
+"отличить от записанного ``pc design cam``, поэтому она прокладывает его "
+"во временный каталог и удаляет его."
 
 #: ../../source/digital_thread/lifecycle/manufacturing_build.rst:114
-#, fuzzy
 msgid ""
 "The check that used to be called ``cam`` is ``manufacturability``. It "
 "asks whether an object can be made or bought *at all* -- whether its "
@@ -232,13 +227,12 @@ msgstr ""
 "объявляет, воспроизводимо ли то, из чего он сделан, удалось ли найти "
 "поставщика, -- а это другой вопрос, чем вопрос о том, может ли "
 "постпроцессор построить для него программу. Одно слово отвечало на оба "
-"вопроса, пока не появился ``pc cam``. ``-f`` фильтрует по префиксу имени,"
-" поэтому ``-f manufacturability`` выбирает эту проверку и семь её "
+"вопроса, пока не появился ``pc design cam``. ``-f`` фильтрует по префиксу"
+" имени, поэтому ``-f manufacturability`` выбирает эту проверку и семь её "
 "собратьев, относящихся к конкретным методам, а ``-f cam`` выбирает только"
 " проверку траектории."
 
 #: ../../source/digital_thread/lifecycle/manufacturing_build.rst:123
-#, fuzzy
 msgid ""
 "`examples/feature_cam "
 "<https://github.com/partcad/partcad/tree/main/examples/feature_cam>`_ is "
@@ -250,7 +244,7 @@ msgstr ""
 "<https://github.com/partcad/partcad/tree/main/examples/feature_cam>`_ -- "
 "это три операции на трёх объектах и четвёртый, который никакого раздела "
 "не объявляет и пропускается. О самой команде и о тех единицах, которые "
-"она принимает, см. :ref:`pc cam <cam>`."
+"она принимает, см. :ref:`pc design cam <cam>`."
 
 #: ../../source/digital_thread/lifecycle/manufacturing_build.rst:129
 msgid "Agent skills"

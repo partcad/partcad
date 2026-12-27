@@ -39,6 +39,9 @@ def process(path, request):
         import plugin_login
 
         init_globals["partcad_login"] = plugin_login.LoginCallback(request.get("login"))
+    # The toolkit of a provider that is an inventory system, which costs
+    # nothing until the plugin asks it for something.
+    init_globals["partcad_inventory"] = plugin_callbacks.InventoryCallback(request, init_globals.get("partcad_login"))
     # What a model-site plugin's toolkit says went wrong ('plugin_models.serve'),
     # forgotten first: a process can answer more than one request.
     toolkit = sys.modules.get("plugin_models")

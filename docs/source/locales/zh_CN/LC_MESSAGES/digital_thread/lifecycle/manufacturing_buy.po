@@ -24,7 +24,6 @@ msgid "Buy"
 msgstr "采购"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:7
-#, fuzzy
 msgid ""
 "**Buy** is what is bought: where each line can be obtained, and a quote "
 "per supplier. It is the other half of :doc:`Build vs Buy "
@@ -37,7 +36,8 @@ msgid ""
 msgstr ""
 "**Buy** 讲的是哪些东西是采购的：每一个条目可以从哪里得到，以及每个供应商各给一份报价。它是 :doc:`Build vs Buy "
 "</digital_thread/lifecycle/manufacturing_bvb>` 的另一半 -- 开关拨到 *buy* "
-"的每一个条目都会在这里被问到。"
+"的每一个条目都会在这里被问到，拨到 *build* 的则不会：你自制的零件按制造它的坯料询问，你自己组装的子装配体按其构成询问。该标签页和 "
+"``pc supply find`` / ``pc supply quote`` 从本机读取选择，因此在每一行上都与物料清单一致。"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:17
 msgid "In the UI"
@@ -63,7 +63,6 @@ msgid "On the command line"
 msgstr "在命令行中"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:39
-#, fuzzy
 msgid ""
 "``find`` and ``quote`` take parts and assemblies alike. An assembly that "
 "is sold assembled is ordered as one item, unless you chose to build it, "
@@ -74,8 +73,9 @@ msgid ""
 "``bracket``'s Build vs Buy table says it is built."
 msgstr ""
 "``find`` 和 ``quote`` "
-"对零件和装配体一样接受。整装出售的装配体会作为一个条目来订购，而往下走查的过程会在每一个这样的子装配体处停下；加上 ``-r`` "
-"则不管怎样都一直走查到零件为止。"
+"对零件和装配体一样接受。整装出售的装配体会作为一个条目来订购（除非你选择自制它），而往下走查的过程会在每一个采购的子装配体处停下；加上 "
+"``-r`` 则不管怎样都一直走查到零件为止。你选择自制的零件无论哪种情况都按其坯料报价，包括它就是所询对象时：一旦 ``bracket`` 的 "
+"Build vs Buy 表说它是自制的，``pc supply quote :bracket`` 就给切出它的板材定价。"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:50
 msgid "Providers and suppliers"

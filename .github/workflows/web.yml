@@ -119,11 +119,13 @@ jobs:
         working-directory: ${{ env.SITE }}
         run: npm run render -- --metadata-only
 
-      - name: Install OpenSCAD
+      # Cairo's headers because "pycairo", which PartCAD draws the PNG pictures
+      # with, has no wheel for Linux: "pip" builds it in the sandbox.
+      - name: Install OpenSCAD and what builds pycairo
         if: ${{ needs.scope.outputs.deep == 'true' }}
         run: |
           sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends openscad
+          sudo apt-get install --yes --no-install-recommends openscad libcairo2-dev pkg-config
 
       # The one image an example cannot do without. On the version bump "CI" is
       # building it at this very moment, and a "needs:" does not reach across

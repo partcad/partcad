@@ -2553,7 +2553,7 @@ Interacting with IDE
 
 Putting an object in front of a person, in one of two windows -- the IDE's own **Digital Thread**
 (``pc ide view``), or **another application** on this machine (``pc ide open``, and ``pc adhoc ide open`` for a
-file, which is what the editor extension's "Open in..." menu runs) -- and asking the IDE what it is showing
+file, which is what the editor extension's "Edit in..." menu runs) -- and asking the IDE what it is showing
 (``pc ide state``). Two more set the IDE up: ``pc ide install`` puts the PartCAD extension into an editor, and
 ``pc ide workspace <directory>`` opens a package as an editor's workspace, in the PartCAD workbench. None of them
 leaves anything new in the package: that is what ``pc design export`` and ``pc design render`` are for. ``pc ide view`` used to
@@ -2827,7 +2827,7 @@ be ``pc inspect``, and ``pc adhoc ide open`` used to be ``pc open``; those names
   applications the workspace's packages declare, which object a name is, a conversion, a copy -- and none of it
   is an opening. ``pc adhoc ide open`` outside a workspace asks it nothing unless there is something to convert.
   ``--json`` prints what happened (or the reason it did not) as one object, which is what the VS Code
-  extension's "Open in..." context menu reads; a copy's object is in it as ``object``.
+  extension's "Edit in..." context menu reads; a copy's object is in it as ``object``.
 
   Each thing it does on the way -- a conversion, which of the two routes it took (the application installed
   here, and where, or a container, and from which image), the command -- is a progress line. Without ``--json``
@@ -2890,7 +2890,8 @@ Workflow commands
   Manage the supply chain of the current project:
 
   - ``pc supply caps`` — Show the capabilities of a provider.
-  - ``pc supply find`` — Find suppliers.
+  - ``pc supply find`` — Find suppliers: ask each one whether it has the item, and name the ones that do.
+    ``--list`` names the ones that would be asked instead, and asks none of them (see below).
   - ``pc supply quote`` — Get a quote from suppliers. Each supplier is quoted the part the way it sells it --
     its own SKU, or an alias's (see :ref:`bought-through-alias`). ``--cheapest`` prices every way each
     supplier has each part, packs included, and orders the cheapest.
@@ -2907,6 +2908,21 @@ Workflow commands
   chosen to be built is procured as the stock it is made from, and an assembly chosen to be built as what it is
   made of, even when it is sold assembled. Both run on the daemon, like ``pc bom``: a provider is a plugin, and
   asking one runs its code in a sandbox or a container the daemon owns.
+
+  ``pc supply find --list`` answers who there is to ask, before anybody is asked: every provider each item would be
+  looked for at, in the order they would be asked, whether or not they have it. No provider's code is run, so it needs
+  no account and no key of theirs; only the packages the providers are in are fetched when they are not here yet. Ask
+  one of them alone with ``--provider``:
+
+  .. code-block:: shell
+
+    pc supply find --list :bolt                       # who :bolt would be looked for at
+    pc supply find --provider //vendor/store:shop :bolt   # whether that one has it
+
+  A part that is made to order (see :ref:`procurement`) is listed as itself, with every manufacturer that would be
+  asked: whether any of them makes it is what was not asked, so its stock is not listed in its place. An item with
+  nobody to ask is listed with no supplier, which is not an error here. ``--json`` prints ``{item: [provider, ...]}``,
+  the shape ``find`` prints.
 
   A scene is never ordered as one item -- nobody sells an arrangement -- and what nobody supplies in it, its
   walls and its floor among them, is left out of the quote and listed under "Left out, as nobody supplies them"

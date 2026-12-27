@@ -197,15 +197,15 @@ msgid ":doc:`2D </digital_thread/lifecycle/design_2d>`"
 msgstr ":doc:`2D </digital_thread/lifecycle/design_2d>`"
 
 #: ../../source/digital_thread/lifecycle/design.rst:81
-#, fuzzy
 msgid ""
 "The object rendered to a picture by PartCAD, as ``pc design render`` "
 "renders it, and saved from the tab. The same boxes decide what is drawn "
 "and which ports are drawn on it."
 msgstr ""
-"Das Objekt, von PartCAD zu einem Bild gerendert, so wie ``pc render`` es "
-"rendert, und aus dem Tab gespeichert. Dieselben Kästchen entscheiden, was"
-" gezeichnet wird und welche Ports darauf gezeichnet werden."
+"Das Objekt, von PartCAD zu einem Bild gerendert, so wie ``pc design "
+"render`` es rendert, und aus dem Tab gespeichert. Dieselben Kästchen "
+"entscheiden, was gezeichnet wird und welche Ports darauf gezeichnet "
+"werden."
 
 #: ../../source/digital_thread/lifecycle/design.rst:85
 msgid ":doc:`Draft </digital_thread/lifecycle/design_draft>`"
@@ -308,7 +308,6 @@ msgstr ""
 "Parameter und physikalischen Eigenschaften."
 
 #: ../../source/digital_thread/lifecycle/design.rst:124
-#, fuzzy
 msgid ""
 "``pc design render`` draws it -- a picture from any view, with its ports "
 "and interfaces drawn on, or a dimensioned drawing -- and ``pc design "
@@ -316,11 +315,11 @@ msgid ""
 "convert`` changes what the object *is*, by rewriting its declaration to "
 "point at the new file."
 msgstr ""
-"``pc render`` zeichnet es -- ein Bild aus jeder Ansicht, mit "
+"``pc design render`` zeichnet es -- ein Bild aus jeder Ansicht, mit "
 "eingezeichneten Ports und Interfaces, oder eine bemaßte Zeichnung -- und "
-"``pc export`` schreibt es in einem anderen Format (siehe :ref:`output-"
-"files`). ``pc convert`` ändert, was das Objekt *ist*, indem es seine "
-"Deklaration so umschreibt, dass sie auf die neue Datei zeigt."
+"``pc design export`` schreibt es in einem anderen Format (siehe :ref"
+":`output-files`). ``pc convert`` ändert, was das Objekt *ist*, indem es "
+"seine Deklaration so umschreibt, dass sie auf die neue Datei zeigt."
 
 #: ../../source/digital_thread/lifecycle/design.rst:128
 msgid ""

@@ -91,7 +91,6 @@ msgstr ""
 "-- 无法查询，该需求会以“未知”判为失败。"
 
 #: ../../source/digital_thread/lifecycle/requirements.rst:69
-#, fuzzy
 msgid ""
 "An entry may also say what the declaration has to be: its ``type``, its "
 "``min`` and ``max``, its ``default``, its ``enum``, each a value as above"
@@ -104,15 +103,16 @@ msgid ""
 "used\", and nothing more."
 msgstr ""
 "条目还可以说明声明必须是什么样：它的 ``type``、``min`` 和 ``max``、``default``、``enum`` "
-"，每一项都是如上所述的取值（``min: \"<=30\"`` -- 其范围必须下探到 30），或者是它必须等于的常量。``desc`` "
-"说明该参数的用途，并显示在它旁边。``null`` 表示“已声明且已使用”，仅此而已。"
+"，每一项都是如上所述的取值（``min: \"<=30\"`` -- 其范围必须下探到 "
+"30），或者是它必须等于的常量。被检查的是声明，无论对象用什么构建：实例（ ``bracket;width=20`` ）、``enrich`` "
+"或用户对参数的覆盖会给它另一个值，而其默认值仍如声明。``desc`` 说明该参数的用途，并显示在它旁边。``null`` "
+"表示“已声明且已使用”，仅此而已。"
 
 #: ../../source/digital_thread/lifecycle/requirements.rst:78
 msgid "``ports``, ``interfaces`` and ``physics``"
 msgstr "``ports`` 、 ``interfaces`` 和 ``physics``"
 
 #: ../../source/digital_thread/lifecycle/requirements.rst:79
-#, fuzzy
 msgid ""
 "What PartCAD can measure: a port that has to be there and face a given "
 "way, an interface that has to be implemented and where, a physical "
@@ -122,15 +122,14 @@ msgid ""
 "``<=1``, ``!0``) or several of them. ``pc qual test`` checks every one of"
 " them, every time."
 msgstr ""
-"PartCAD "
-"能够测量的东西：某个必须存在并朝向特定方向的端口、某个必须被实现并且实现在何处的接口、某项必须具有特定取值的物理属性。其中每一项的任何部分都可以是"
-" ``null``——表示没有要求——而取值可以是一个常量、一个比较（``>0``、``<=1``、``!0``），或者若干个这样的东西。``pc"
-" qual test`` 每一次都会把它们逐一检查过。"
+"PartCAD 能够测量的东西：某个必须存在并朝向特定方向的端口、某个必须被实现并且实现在何处的接口、某项必须具有特定取值的物理属性 -- "
+"包括它的整体 ``dimensions`` ，即包围盒尺寸。其中每一项的任何部分都可以是 "
+"``null``——表示没有要求——而取值可以是一个常量、一个比较（``>0``、``<=1``、``!0``），或者若干个这样的东西。``pc "
+"qual test`` 每一次都会把它们逐一检查过。"
 
 #: ../../source/digital_thread/lifecycle/requirements.rst:86
-#, fuzzy
 msgid "``price``"
-msgstr "``parameters``"
+msgstr "``price``"
 
 #: ../../source/digital_thread/lifecycle/requirements.rst:87
 msgid ""
@@ -140,10 +139,13 @@ msgid ""
 "currency. PartCAD has no exchange rate, so the currencies named are "
 "alternatives, and each one it can be bought in holds it to its price."
 msgstr ""
+"购买一个可能花费多少，以货币为键（ ``USD: \"<=12\"`` "
+"）：该货币下其供应报价总额，为制造它而订购的每样东西从以该货币出售它的最便宜供应商购买。PartCAD "
+"没有汇率，所以列出的货币是可选方案，能以其购买的每一种都让它受价格约束。"
 
 #: ../../source/digital_thread/lifecycle/requirements.rst:93
 msgid "Constraints"
-msgstr ""
+msgstr "约束"
 
 #: ../../source/digital_thread/lifecycle/requirements.rst:94
 #, python-brace-format
@@ -155,6 +157,10 @@ msgid ""
 "``value`` is how one parameter is held to the others: ``lip: {value: "
 "\"<=%width / 4%\"}``. See :ref:`requirements-constraints`."
 msgstr ""
+"这些值中的任何一个都可以写成对象参数上的 ``%...%`` 表达式 -- ``mass: \"<=%width * "
+"0.0005%\"``、``dimensions: [\"%width%\", null, null]`` -- "
+"随后对每个被检查的实例，按构建它所用的值算出。参数的 ``value`` 是让一个参数受其他参数约束的方式：``lip: {value: "
+"\"<=%width / 4%\"}`` 。参见 :ref:`requirements-constraints` 。"
 
 #: ../../source/digital_thread/lifecycle/requirements.rst:101
 msgid "``has_color``, ``has_material``, ``has_finish`` and ``has_weight``"
@@ -249,9 +255,13 @@ msgid ""
 ":doc:`/digital_thread/lifecycle/operations`), unless the tab last opened "
 "was **Operations**."
 msgstr ""
+"在 Package Explorer 中选中的包也有这样一个标签页，用于它自己的需求，这些需求适用于它包含的每个对象 -- "
+"标签页首先在包所要求内容的上方说明这一点：“Package requirements apply to all objects contained"
+" in the package.” 显示包时打开的是它的 **Contents** （参见 "
+":doc:`/digital_thread/lifecycle/operations` ），除非上次打开的标签页是 **Operations** "
+"。"
 
 #: ../../source/digital_thread/lifecycle/requirements.rst:150
-#, fuzzy
 msgid ""
 "It lists every parameter, port, interface, physical property and price "
 "required, each with a green or a red mark from the same check ``pc qual "
@@ -262,7 +272,7 @@ msgid ""
 " using /pc-qual-test\" -- since a sentence is for an agent or a person to"
 " judge and for no program to measure."
 msgstr ""
-"它会列出每一项被要求的参数、端口、接口和物理属性，每一项都带着一个来自 ``pc qual test`` "
+"它会列出每一项被要求的参数、端口、接口、物理属性和价格，每一项都带着一个来自 ``pc qual test`` "
 "所运行的那同一项检查的绿色或红色标记，然后是一张特性表。每一项特性都带着它的描述，以及每一样校验它的东西各一条横幅：每一个用 "
 "``feature:`` 指名了它的仿真各一条、每一个这样做的分析场景各一条（**FEA: loaded**），再加上一条 **LLM** 横幅 "
 "-- “Validate using /pc-qual-test” -- 因为一句话是要由智能体或人来判定的，任何程序都测量不了。"
@@ -274,7 +284,6 @@ msgid ""
 msgstr "Requirements 标签页：带标记的那些可测量需求，以及各项特性及其校验依据"
 
 #: ../../source/digital_thread/lifecycle/requirements.rst:163
-#, fuzzy
 msgid ""
 "Every requirement can be changed there. The strip over the lists -- "
 "**Feature**, **Parameter**, **Port**, **Interface**, **Physics**, "
@@ -290,7 +299,7 @@ msgid ""
 "one in a templated ``partcad.yaml`` -- says why, and offers no buttons."
 msgstr ""
 "每一项需求都可以在那里修改。列表上方的那一条 -- "
-"**Feature**、**Parameter**、**Port**、**Interface**、**Physics**、**Match**、**Specified**"
+"**Feature**、**Parameter**、**Port**、**Interface**、**Physics**、**Match**、**Price**、**Specified**"
 " -- 会打开一个表单来添加该类的一项，每一行都有 **Edit** 和 **Remove**。它们就是 ``pc req add`` 和 "
 "``pc req remove`` "
 "，通过同样的守护进程方法，所以标签页写入的正是命令行会写入的内容，拒绝的也正是命令行会拒绝的，措辞也相同。字段的输入方式与命令行中取值的输入方式一样：``5``"
@@ -318,7 +327,6 @@ msgstr ""
 "一次修改一项需求，可以只用选项，也可以从标准输入读取 YAML（参见 :ref:`pc-req` ）::"
 
 #: ../../source/digital_thread/lifecycle/requirements.rst:189
-#, fuzzy
 msgid ""
 "``pc req test`` -- ``pc qual test --basic --filter requirements`` -- runs"
 " the ``requirements`` check alone, and ``pc qual test`` runs it with all "
@@ -331,7 +339,7 @@ msgid ""
 msgstr ""
 "``pc req test`` -- 即 ``pc qual test --basic --filter requirements`` -- "
 "单独运行 ``requirements`` 检查，而 ``pc qual test`` 则连同其他所有检查一起运行它（参见 :ref:`test-"
-"requirements` ）：检查每一项可测量的需求，并对每一项未被满足的需求说明实际发现了什么 -- "
+"requirements` ）；对整个包运行时还检查包自身的需求：每一项可测量的需求，并对每一项未被满足的需求说明实际发现了什么 -- "
 "参数未声明、声明得不同，或脚本从未读取它。PartCAD 查不出来的取值 -- 比如没有密度可据以算出质量 -- "
 "会以“未知”判为失败，而不是让它通过。"
 
