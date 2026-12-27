@@ -39,13 +39,13 @@ def asked(monkeypatch):
     """Every store has everything; returns the (provider, item) pairs asked."""
     asked = []
 
-    async def stock_of(self, cart_item):
+    async def stock_of_async(self, cart_item):
         asked.append((self.name, cart_item.name))
         return Stock(True)
 
     # The store's factory hands its own method to the provider it makes, so it
     # is replaced there rather than on 'Provider'.
-    monkeypatch.setattr(PluginFactoryProviderStore, "stock_of", stock_of)
+    monkeypatch.setattr(PluginFactoryProviderStore, "stock_of_async", stock_of_async)
     return asked
 
 

@@ -198,7 +198,9 @@ function renderOption(option: SupplyOption, item: SupplyItem): HTMLElement {
         // rather than hiding: the others still have prices, and the reason is
         // usually the answer (out of stock, below a minimum order).
         card.appendChild(el('p', 'placeholder', `No quote: ${option.error}`));
-        return card;
+        if (option.split === undefined) {
+            return card;
+        }
     }
 
     if (option.split !== undefined) {

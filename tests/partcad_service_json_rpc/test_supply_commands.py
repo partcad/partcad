@@ -496,10 +496,10 @@ def test_find_names_those_that_have_a_line_together(monkeypatch, caplog):
     session = _session(SHARED)
     garage = session.partcad_ctx.get_provider(PROVIDER)
 
-    async def stock_of(item):
+    async def stock_of_async(item):
         return Stock(False, 6)
 
-    monkeypatch.setattr(garage, "stock_of", stock_of)
+    monkeypatch.setattr(garage, "stock_of_async", stock_of_async)
     with caplog.at_level("INFO"):
         answer = operations.supply_find(session, {"objects": [SCREWS + "#10"]})
     assert answer == {SCREWS + "#10": [SHELF, PROVIDER]}

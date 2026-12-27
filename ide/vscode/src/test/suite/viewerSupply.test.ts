@@ -139,6 +139,21 @@ suite('Viewer Buy tab', () => {
         );
     });
 
+    test('an offer whose shares cannot be added up still says what each supplier asks', () => {
+        const error = 'they quote in EUR and USD, which cannot be added up';
+        const split = [
+            { name: '//:shelf', price: 1, currency: 'EUR', count: 4 },
+            { name: '//:shop', price: 2, currency: 'USD', count: 6 },
+        ];
+        const root = shown(data({ name: '//:shelf + //:shop', count: 10, error, split }), 'part');
+        assert.ok(root.textContent.includes(`No quote: ${error}`));
+        const shares = root.all(isCard).filter((card) => card.all(isCard).length === 0);
+        assert.deepStrictEqual(
+            shares.map((card) => card.all((element) => element.className === 'price').map((one) => one.textContent)),
+            [['€1.00'], ['$2.00']],
+        );
+    });
+
     test('a supplier that has some of it, where nobody has the rest, says how many', () => {
         const root = shown(data({ name: '//:shelf', count: 4, error: 'it has 4 of the 10' }), 'part');
         assert.ok(root.textContent.includes('No quote: it has 4 of the 10'));

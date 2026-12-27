@@ -2024,15 +2024,21 @@ class Context:
             # takes; a supplier that would not say what it wants comes last.
             providers.sort(key=lambda name: (prices[name] is None, prices[name] or 0.0))
 
+            # And by the piece, for a line that is split - as far as they are in
+            # one currency: the ones quoting in another come after those.
+            asked_in = part_item.currency_by_provider
+            currencies = [asked_in.get(name) for name in providers + list(part_item.stock_by_provider)]
+
             def by_the_piece(name):
                 price, has = part_item.price_by_provider.get(name), part_item.stock_by_provider[name]
-                return (price is None, (price or 0.0) / (part_item.count if has.all else has.pieces or 1))
+                pieces = part_item.count if has.all else has.pieces or 1
+                return (price is None, currencies.index(asked_in.get(name)), (price or 0.0) / pieces)
 
             part_item.stock_by_provider = {
                 name: part_item.stock_by_provider[name]
                 for name in sorted(part_item.stock_by_provider, key=by_the_piece)
             }
-        await supply_split.ask_for_the_rest(self, part_item, cart)
+        await supply_split.ask_for_the_rest_async(self, part_item, cart)
         return providers
 
     def suppliers_to_ask(self, part_item: ProviderCartItem, cart: Optional[ProviderCart] = None) -> list[str]:
@@ -2153,7 +2159,7 @@ class Context:
             if offer_name is not None:
                 trial = copy.deepcopy(part_item)
                 trial.use_offer(offer_name)
-            has = await supply_split.stock_of(provider, trial)
+            has = await supply_split.stock_of_async(provider, trial)
             if has.all:
                 available.append((offer_name, trial, has))
                 if not price:
@@ -2162,32 +2168,35 @@ class Context:
                 some.append((offer_name, trial, has))
             none = none and has.pieces == 0
 
-        cost = None
+        cost = currency = None
         if available:
             chosen, _trial, has = available[0]
             if price:
-                priced = [(await self.price_at(provider, trial, cart), name, has) for name, trial, has in available]
+                priced = [
+                    (*await self.price_at_async(provider, trial, cart), name, has) for name, trial, has in available
+                ]
                 known = [one for one in priced if one[0] is not None]
-                cost, chosen, has = min(known, key=lambda one: cast(float, one[0])) if known else priced[0]
+                cost, currency, chosen, has = min(known, key=lambda one: cast(float, one[0])) if known else priced[0]
         elif some:
             chosen, trial, has = max(some, key=lambda one: one[2].pieces)
             if price:
                 trial = copy.copy(trial)
                 trial.count = has.pieces
-                cost = await self.price_at(provider, trial, cart)
+                cost, currency = await self.price_at_async(provider, trial, cart)
         else:
-            # None at all, or it does not say (see 'supply_split.ask_for_the_rest').
+            # None at all, or it does not say (see 'supply_split.ask_for_the_rest_async').
             part_item.stock_by_provider[provider.name] = supply_split.Stock(False, 0 if none else None)
             return None
 
         part_item.stock_by_provider[provider.name] = has
         part_item.price_by_provider[provider.name] = cost
+        part_item.currency_by_provider[provider.name] = currency
         if chosen is not None:
             part_item.offer_by_provider[provider.name] = chosen
         return (chosen, cost) if available else None
 
-    async def price_at(self, provider, part_item, cart=None):
-        """What 'provider' quotes for 'part_item' alone, or None when it will not say."""
+    async def price_at_async(self, provider, part_item, cart=None) -> tuple[Optional[float], Optional[str]]:
+        """What 'provider' quotes for 'part_item' alone, as '(price, currency)'; '(None, None)' when it will not say."""
         one = ProviderCart(qos=getattr(cart, "qos", None))
         item = one.add_item(part_item)
         try:
@@ -2196,12 +2205,12 @@ class Context:
             result = await provider.query_quote(request)
         except Exception as e:  # pylint: disable=broad-except
             pc_logging.debug("No price from %s for %s as %s: %s" % (provider.name, part_item.name, part_item.sku, e))
-            return None
+            return None, None
         value = result.get("price") if isinstance(result, dict) else None
         try:
-            return float(value) if value is not None else None
+            return (float(value), result.get("currency")) if value is not None else (None, None)
         except (TypeError, ValueError):
-            return None
+            return None, None
 
     def select_preferred_supplier(self, suppliers: list[str]):
         """From a list of suppliers, select the preferred one, or '' if there is none.
@@ -2296,7 +2305,7 @@ class Context:
         'cart' is the cart those were chosen for: each item is then ordered
         from its supplier the way that supplier was found to have it, which a
         spec alone does not say (see 'offer_at'). An item that is split between
-        suppliers ('supply_split.split_lines()') is in the cart of each, for as
+        suppliers ('supply_split.split_lines_async()') is in the cart of each, for as
         many as that one supplies.
         """
         originals = {str(item): item for item in cart.parts.values()} if cart is not None else {}
@@ -2317,7 +2326,7 @@ class Context:
                 original = originals.get(part_spec)
                 if original is not None:
                     cart_item.offer_by_provider = dict(getattr(original, "offer_by_provider", None) or {})
-                    await supply_split.settle_share(self, cart, cart_item, provider_name, whole)
+                    cart_item.use_offer_of(provider_name)
 
                 # Load the provider-supported CAD mode.
                 # This is what makes it a 'supplier cart' instead of a regular cart.

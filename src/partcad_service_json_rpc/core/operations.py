@@ -10486,7 +10486,7 @@ def supply_quote_cart(session, params):
             pc.logging.debug("Preferred suppliers: %s" % str(preferred_suppliers))
 
         # What one supplier has some of is taken from it, and the rest from the next.
-        preferred_suppliers = asyncio.run(supply_split.split_lines(ctx, cart, preferred_suppliers))
+        preferred_suppliers = supply_split.split_lines(ctx, cart, preferred_suppliers)
         pc.logging.debug("Split between suppliers: %s" % str(preferred_suppliers))
 
         # What a scene holds, and with 'ignore_missing' anything, is quoted

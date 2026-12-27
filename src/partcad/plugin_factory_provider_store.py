@@ -35,15 +35,15 @@ class PluginFactoryProviderStore(PluginFactoryProvider):
     def _create(self, config):
         super()._create(config)
         self.plugin.is_part_available = self.is_part_available
-        self.plugin.stock_of = self.stock_of
+        self.plugin.stock_of_async = self.stock_of_async
         self.plugin.load = self.load
         self.plugin.query_quote = self.query_quote
         self.plugin.query_order = self.query_order
 
     async def is_part_available(self, cart_item: ProviderCartItem):
-        return (await self.stock_of(cart_item)).all
+        return (await self.stock_of_async(cart_item)).all
 
-    async def stock_of(self, cart_item: ProviderCartItem) -> supply_split.Stock:
+    async def stock_of_async(self, cart_item: ProviderCartItem) -> supply_split.Stock:
         """What the store has of 'cart_item': all of it, or some where its script says how many ('pieces')."""
         pc_logging.debug("Checking availability of %s" % cart_item)
         request = ProviderRequestAvail(

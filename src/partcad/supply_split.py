@@ -22,6 +22,7 @@ the name of its supplier. By a list and not by one more key per part of it: two
 suppliers can have as many each, and '<name>#5' twice is one key.
 """
 
+import asyncio
 import copy
 import math
 import typing
@@ -73,9 +74,9 @@ def read_stock(answer, item) -> Stock:
     return Stock(everything, pieces, (what, getattr(item, "item_in_sku", None)))
 
 
-async def stock_of(provider, item) -> Stock:
+async def stock_of_async(provider, item) -> Stock:
     """What 'provider' has of 'item': all of it, some of it where it says how many, or nothing."""
-    ask = getattr(provider, "stock_of", None)
+    ask = getattr(provider, "stock_of_async", None)
     if ask is not None:
         return await ask(item)
     return Stock(bool(await provider.is_part_available(item)))
@@ -107,20 +108,20 @@ def missing(cart, suppliers: dict) -> dict:
     return short
 
 
-async def ask_for_the_rest(ctx, item, cart=None) -> None:
+async def ask_for_the_rest_async(ctx, item, cart=None, left: typing.Optional[dict] = None) -> None:
     """Ask who does not have all of 'item' for what is left of it once the suppliers before have given what they have.
 
     Only those that said no without saying how many they have: a shop out of ten
     may have the six that are not on the shelf. What each answers is recorded as
     the others' is, in 'ProviderCartItem.stock_by_provider'. Nobody is asked
     twice about a line that no supplier has a part of.
+
+    'left' is what the lines before it left of what each has, for a line that is
+    short of what they took.
     """
     needed = item.count
     for name, has in list(item.stock_by_provider.items()):
-        if has.all:
-            # It has the rest as well.
-            return
-        if has.pieces is None and needed < item.count:
+        if not has.all and has.pieces is None and needed < item.count:
             rest = copy.deepcopy(item)
             rest.count = needed
             try:
@@ -134,16 +135,29 @@ async def ask_for_the_rest(ctx, item, cart=None) -> None:
             has = item.stock_by_provider[name] = found._replace(all=False)
             if name in rest.offer_by_provider:
                 item.offer_by_provider[name] = rest.offer_by_provider[name]
-        needed -= min(needed, has.pieces or 0)
+        there = _left_with(name, has, left)
+        needed -= needed if there is None else min(needed, there)
         if not needed:
             return
 
 
-def _left_with(name: str, has: Stock, left: dict) -> typing.Optional[int]:
+def _left_with(name: str, has: Stock, left: typing.Optional[dict]) -> typing.Optional[int]:
     """How many the supplier has that no line before took; None for as many as are asked for."""
     if not has.all and has.pieces is None:
         return 0
-    return left.get((name, has.what), has.pieces)
+    return (left or {}).get((name, has.what), has.pieces)
+
+
+def _stock(item) -> dict:
+    """What each supplier has of 'item', by its name; empty for one that nobody was asked about."""
+    return getattr(item, "stock_by_provider", None) or {}
+
+
+def has_left(item, name: str, left: typing.Optional[dict]) -> bool:
+    """Whether the supplier can give all of 'item' out of what the lines before it left: True for one that never said."""
+    has = _stock(item).get(name)
+    there = None if has is None else _left_with(name, has, left)
+    return there is None or there >= item.count
 
 
 def share_out(item, left: typing.Optional[dict] = None) -> Shares:
@@ -153,8 +167,8 @@ def share_out(item, left: typing.Optional[dict] = None) -> Shares:
     '' for what nobody has.
     """
     needed, shares = item.count, []
-    for name, has in item.stock_by_provider.items():
-        there = _left_with(name, has, left or {})
+    for name, has in _stock(item).items():
+        there = _left_with(name, has, left)
         taken = needed if there is None else min(needed, there)
         if taken > 0:
             shares.append((name, taken))
@@ -164,13 +178,52 @@ def share_out(item, left: typing.Optional[dict] = None) -> Shares:
     return shares + [("", needed)]
 
 
-async def split_lines(ctx, cart, preferred: dict) -> dict:
+async def allot_async(ctx, cart, item, left: dict) -> tuple[Shares, dict]:
+    """Who supplies how many of 'item', once the lines before it have theirs: '(shares, {supplier: item})'.
+
+    The second is what each share of a line that is split is ordered as (see
+    'share_async'); empty for a line that is not. Nothing is taken from 'left',
+    which is what those lines left of what each supplier has: that is 'take()',
+    for whoever settles on these shares.
+    """
+    shares = share_out(item, left)
+    if not shares[-1][0] and any((name, has.what) in left for name, has in _stock(item).items()):
+        # Short of what the lines before it took. Who was not asked for a part
+        # of this line, since another had all of it, may have what is missing.
+        await ask_for_the_rest_async(ctx, item, cart, left)
+        shares = share_out(item, left)
+    if len(shares) == 1:
+        return shares, {}
+    return shares, {name: await share_async(ctx, cart, item, name, count, left) for name, count in shares if name}
+
+
+def take(item, shares: Shares, ones: dict, left: dict) -> None:
+    """Take 'shares' of 'item' out of 'left', what each supplier has that no line took yet.
+
+    Out of the stock each share is ordered from, which is not always what the
+    whole line was found as ('ones', see 'allot_async'): a pack of ten for the
+    ten, and singles for the six.
+    """
+    for name, count in shares:
+        has = _stock(ones.get(name, item)).get(name)
+        there = None if has is None else _left_with(name, has, left)
+        if has is not None and there is not None:
+            left[(name, has.what)] = there - count
+
+
+def split_lines(ctx, cart, preferred: dict) -> dict:
+    """'split_lines_async()', for a caller with no loop running."""
+    return asyncio.run(split_lines_async(ctx, cart, preferred))
+
+
+async def split_lines_async(ctx, cart, preferred: dict) -> dict:
     """'preferred', with every line split that no one supplier is to supply whole.
 
     'preferred' is 'Context.select_preferred_suppliers()': the supplier of each
     line by its spec, '' for nobody. It comes back with a list of '(supplier,
     count)' for a line that is split, the last of them '' when what is left of
-    it is nobody's to supply.
+    it is nobody's to supply. How each share is ordered is recorded on the item,
+    as 'prepare_supplier_carts()' reads it ('offer_by_provider').
 
     A supplier that comes before the preferred one and has some of the line is
     given what it has: the suppliers are asked in the order the package names
@@ -189,19 +242,20 @@ async def split_lines(ctx, cart, preferred: dict) -> dict:
         spec = str(item)
         if spec not in preferred:
             continue
-        asked = getattr(item, "stock_by_provider", None)
-        if not asked:
+        if not _stock(item):
             result[spec] = preferred[spec]
             continue
-        shares = share_out(item, left)
-        if len(shares) > 1 and getattr(cart, "cheapest", False):
-            shares = await _cheaper(ctx, cart, item, shares, left)
-        for name, count in shares:
-            there = _left_with(name, asked[name], left) if name else None
-            if there is not None:
-                left[(name, asked[name].what)] = there - count
+        shares, ones = await allot_async(ctx, cart, item, left)
+        if ones and getattr(cart, "cheapest", False):
+            whole = await _cheaper_whole_async(ctx, cart, item, shares, ones, left)
+            if whole is not None:
+                shares, ones = [(whole, item.count)], {}
+        take(item, shares, ones, left)
+        for name, one in ones.items():
+            if name in one.offer_by_provider:
+                item.offer_by_provider[name] = one.offer_by_provider[name]
         nobody = sum(count for name, count in shares if not name)
-        if nobody and sum(item.count if has.all else has.pieces or 0 for has in asked.values()) >= item.count:
+        if nobody and sum(item.count if has.all else has.pieces or 0 for has in _stock(item).values()) >= item.count:
             # Enough on its own, as far as each supplier was asked: other lines
             # of this cart took it. Any other shortage was reported when the
             # suppliers were asked.
@@ -214,49 +268,44 @@ async def split_lines(ctx, cart, preferred: dict) -> dict:
     return result
 
 
-async def _cheaper(ctx, cart, item, shares: Shares, left: dict) -> Shares:
-    """'shares', or all of 'item' from the one supplier asking the least, whichever costs less.
+async def _cheaper_whole_async(ctx, cart, item, shares: Shares, ones: dict, left: dict) -> typing.Optional[str]:
+    """The supplier to buy all of 'item' from rather than 'shares' of it, or None where the shares cost less.
 
     One order rather than two where they cost the same. A price that is not
-    known is no reason to prefer what has it.
+    known is no reason to prefer what has it, and neither are two that are not
+    in one currency: there is no telling which is less.
     """
-    whole = next(
-        (
-            name
-            for name, has in item.stock_by_provider.items()
-            if has.all and (_left_with(name, has, left) is None or _left_with(name, has, left) >= item.count)
-        ),
-        None,
-    )
+    whole = next((name for name, has in _stock(item).items() if has.all and has_left(item, name, left)), None)
     if whole is None:
-        return shares
+        return None
     at_once = item.price_by_provider.get(whole)
     split = 0.0
-    for name, count in shares:
-        one = await share(ctx, cart, item, name, count)
-        price = await ctx.price_at(ctx.get_provider(name), one, cart)
-        if price is None:
-            return [(whole, item.count)]
+    currencies = set() if at_once is None else {item.currency_by_provider.get(whole)}
+    for name, _count in shares:
+        price, currency = await ctx.price_at_async(ctx.get_provider(name), ones[name], cart)
+        currencies.add(currency)
+        if price is None or len(currencies) > 1:
+            return whole
         split += price
-    return shares if at_once is None or split < at_once else [(whole, item.count)]
+    return None if at_once is None or split < at_once else whole
 
 
-async def share(ctx, cart, item, provider_name: str, count: int):
+async def share_async(ctx, cart, item, provider_name: str, count: int, left: typing.Optional[dict] = None):
     """'count' of 'item' as one supplier is to supply them: a copy of it, ordered the way that supplier sells so many.
 
     Which pack is the one to buy is a question of how many (see
     'ProviderCartItem.candidates'), so a supplier that can sell it more than one
     way is asked again: a reel for the thousand is not a reel for the forty the
-    shelf is short of.
+    shelf is short of. Unless the lines before it left too few of that ('left'):
+    then it is ordered as the supplier was found to have it.
     """
     one = copy.deepcopy(item)
     one.count = count
-    await settle_share(ctx, cart, one, provider_name, item.count)
-    return one
-
-
-async def settle_share(ctx, cart, one, provider_name: str, whole: int) -> None:
-    """Order 'one', which may be some of a line of 'whole', the way the supplier sells that many (see 'share')."""
-    if one.count != whole and len(one.candidates()) > 1:
-        await ctx.offer_at(ctx.get_provider(provider_name), one, cart, price=bool(getattr(cart, "cheapest", False)))
+    if count != item.count and len(one.candidates()) > 1:
+        again = copy.deepcopy(one)
+        cheapest = bool(getattr(cart, "cheapest", False))
+        await ctx.offer_at(ctx.get_provider(provider_name), again, cart, price=cheapest)
+        if has_left(again, provider_name, left):
+            one = again
     one.use_offer_of(provider_name)
+    return one

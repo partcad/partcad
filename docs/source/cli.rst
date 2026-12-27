@@ -2966,8 +2966,9 @@ that has not all ten, and does not say how many it has, is asked again for the s
 
 - It is the supplier's to offer. One that does not say how many it has supplies a line whole, or what is left of one. The
   :doc:`inventory systems </plugins/inventory>` say it; how a provider of your own does is in :ref:`providers`.
-- Two lines supplied from the same stock share it: what one takes is gone for the next.
-- With ``--cheapest``, a line is split only where that costs less than all of it from one supplier.
+- Two lines supplied from the same stock share it: what one takes is gone for the next, in the **Buy** tab as well.
+- With ``--cheapest``, a line is split only where that costs less than all of it from one supplier, in one
+  currency.
 - With ``--provider``, that one is quoted for what it has, and the rest is reported as supplied by nobody.
 - Where even together they do not have all of it, the quote says how many are missing, and fails, unless
   ``--ignore-missing`` is given.

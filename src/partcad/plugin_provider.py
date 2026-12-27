@@ -46,7 +46,7 @@ class Provider(Plugin):
     async def is_part_available(self, cart_item: ProviderCartItem):
         raise NotImplementedError()
 
-    async def stock_of(self, cart_item: ProviderCartItem) -> supply_split.Stock:
+    async def stock_of_async(self, cart_item: ProviderCartItem) -> supply_split.Stock:
         """What the provider has of 'cart_item'. Only a store can have some of it (see 'supply_split')."""
         return supply_split.Stock(bool(await self.is_part_available(cart_item)))
 

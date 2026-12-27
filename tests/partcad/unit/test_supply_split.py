@@ -38,13 +38,13 @@ class _Store:
     async def load(self, item):
         pass
 
-    async def stock_of(self, item):
+    async def stock_of_async(self, item):
         self.asked.append((item.sku, item.count))
         there = self.stock.get(item.sku, 0)
         return read_stock({"available": there >= item.count, "pieces": there if self.tells else None}, item)
 
     async def is_part_available(self, item):
-        return (await self.stock_of(item)).all
+        return (await self.stock_of_async(item)).all
 
     async def query_quote(self, request):
         self.quoted.append({name: item.count for name, item in request.cart.parts.items()})
@@ -72,7 +72,7 @@ def _split(ctx, *specs, cheapest=False, optional=False):
     for item in cart.parts.values():
         item.optional = optional
     preferred = ctx.select_preferred_suppliers(asyncio.run(ctx.find_suppliers(cart)))
-    return asyncio.run(supply_split.split_lines(ctx, cart, preferred)), cart
+    return supply_split.split_lines(ctx, cart, preferred), cart
 
 
 def _carts(ctx, suppliers, cart):
@@ -198,13 +198,93 @@ def test_what_one_line_takes_is_gone_for_the_next(caplog):
         ("d", 5, {"shelf": Stock(True, 7, "BOLT")}),
     )
     preferred = {"a#5": "shelf", "b#5": "shelf", "c#5": "shelf", "d#5": "shelf"}
-    assert asyncio.run(supply_split.split_lines(None, cart, preferred)) == {
+    assert supply_split.split_lines(None, cart, preferred) == {
         "a#5": "shelf",
         "b#5": [("shelf", 2), ("shop", 3)],
         "c#5": "shelf",
         "d#5": "",
     }
     assert "No supplier found for 5 of the 5 d: the rest of the cart takes them" in caplog.text
+
+
+def test_who_was_not_asked_for_a_part_of_a_line_is_asked_for_what_the_lines_before_took(context):
+    """Seven on the shelf are enough for either line and not for both: the shop has not five, and has three."""
+    shelf, shop = _Store(EAST, {"BOLT-1": 7}), _Store(WEST, {"BOLT-1": 3}, tells=False)
+    ctx = context(shelf, shop)
+    cart = _lines(
+        ("a", 5, {EAST: Stock(True, 7, "BOLT-1"), WEST: Stock(False)}),
+        ("b", 5, {EAST: Stock(True, 7, "BOLT-1"), WEST: Stock(False)}),
+    )
+    for item in cart.parts.values():
+        item.vendor, item.sku = "maker", "BOLT-1"
+    assert supply_split.split_lines(ctx, cart, {"a#5": EAST, "b#5": EAST}) == {
+        "a#5": EAST,
+        "b#5": [(EAST, 2), (WEST, 3)],
+    }
+    assert shelf.asked == [] and shop.asked == [("BOLT-1", 3)]
+
+
+class _Sells:
+    """A context whose one store sells an item as 'singles' and as 'tens', so many of each."""
+
+    def __init__(self, **pieces):
+        self.pieces = pieces
+
+    def get_provider(self, name):
+        return name
+
+    async def offer_at(self, provider, item, cart=None, price=False):
+        way = next(name for name, _record in item.offers if name != "tens" or item.count % 10 == 0)
+        there = self.pieces[way]
+        item.stock_by_provider[provider] = Stock(there >= item.count, there, way)
+        item.offer_by_provider[provider] = way
+        return (way, None) if there >= item.count else None
+
+
+def _found_as_tens(name, count, **stock):
+    """A line the shop was found to have as tens, sold there singly as well."""
+    item = ProviderCartItem()
+    item.name, item.count = name, count
+    record = ProviderCartItem()
+    item.offers = [("tens", record), ("singles", record)]
+    item.stock_by_provider = {**stock, "shop": Stock(True, 100, "tens")}
+    item.offer_by_provider = {"shop": "tens"}
+    return item
+
+
+@pytest.mark.parametrize(
+    "singles, ordered_as, for_the_other",
+    [
+        # Six singles of the eight: the other line, all singles, has two of them.
+        (8, "singles", [("shop", 2), ("", 4)]),
+        # Too few singles for the six: as it was found to have it.
+        (5, "tens", [("shop", 5), ("", 1)]),
+    ],
+)
+def test_a_share_is_taken_from_the_stock_it_is_ordered_from(caplog, singles, ordered_as, for_the_other):
+    first = _found_as_tens("a", 10, shelf=Stock(False, 4, "BOX"))
+    other = ProviderCartItem()
+    other.name, other.count = "b", 6
+    other.stock_by_provider = {"shop": Stock(singles >= 6, singles, "singles")}
+    cart = ProviderCart()
+    cart.parts = {"a": first, "b": other}
+    split = supply_split.split_lines(_Sells(singles=singles, tens=100), cart, {"a#10": "shop", "b#6": "shop"})
+    assert split == {"a#10": [("shelf", 4), ("shop", 6)], "b#6": for_the_other}
+    # Which is what the shop's cart is made with.
+    assert first.offer_by_provider["shop"] == ordered_as
+
+
+def test_a_share_is_not_ordered_from_what_another_line_took():
+    """The first line has the singles: the six of the second are a pack of ten, rather than singles there are none of."""
+    first = ProviderCartItem()
+    first.name, first.count = "a", 8
+    first.stock_by_provider = {"shop": Stock(True, 10, "singles")}
+    second = _found_as_tens("b", 10, shelf=Stock(False, 4, "BOX"))
+    cart = ProviderCart()
+    cart.parts = {"a": first, "b": second}
+    split = supply_split.split_lines(_Sells(singles=10, tens=100), cart, {"a#8": "shop", "b#10": "shop"})
+    assert split == {"a#8": "shop", "b#10": [("shelf", 4), ("shop", 6)]}
+    assert second.offer_by_provider["shop"] == "tens"
 
 
 def test_each_kind_in_a_set_is_counted_on_its_own():
@@ -223,7 +303,7 @@ def test_each_kind_in_a_set_is_counted_on_its_own():
         items.append(item)
     cart = ProviderCart()
     cart.parts = {item.name: item for item in items}
-    split = asyncio.run(supply_split.split_lines(None, cart, {"nut#8": "shop", "screw#8": "shop"}))
+    split = supply_split.split_lines(None, cart, {"nut#8": "shop", "screw#8": "shop"})
     assert split == {"nut#8": [("shelf", 4), ("shop", 4)], "screw#8": [("shelf", 6), ("shop", 2)]}
     for position, supplier in enumerate(("shelf", "shop")):
         shares = [split["%s#8" % item.name][position] for item in items]
@@ -240,7 +320,7 @@ def test_the_rest_is_ordered_in_the_pack_that_suits_it(context):
     asked = []
 
     class _Packs(_Store):
-        async def stock_of(self, item):
+        async def stock_of_async(self, item):
             asked.append((item.via, item.count))
             return Stock(True) if item.count % int(item.count_per_sku or 1) == 0 else Stock(False)
 
@@ -252,7 +332,7 @@ def test_the_rest_is_ordered_in_the_pack_that_suits_it(context):
     ways = [name for name, _record in one.candidates()]
     assert len(ways) > 1
     asked.clear()
-    share = asyncio.run(supply_split.share(ctx, None, one, WEST, 7))
+    share = asyncio.run(supply_split.share_async(ctx, None, one, WEST, 7))
     assert share.count == 7 and share.count_per_sku in (None, 1)
     assert asked and {count for _via, count in asked} == {7}
     assert one.count == 20
@@ -286,6 +366,20 @@ def test_cheapest_takes_the_cheaper_ones_first(context):
     assert _split(ctx, BOLT + "#10", cheapest=True)[0] == {BOLT + "#10": [(WEST, 4), (EAST, 6)]}
 
 
+def test_cheapest_does_not_compare_two_currencies(context):
+    """Four euros' worth and six dollars' are not less than ten dollars': all of it from the one that has it."""
+    ctx = context(_Store(EAST, {"BOLT-1": 4}, price=0.1, currency="EUR"), _Store(WEST, {"BOLT-1": 100}))
+    assert _split(ctx, BOLT + "#10", cheapest=True)[0] == {BOLT + "#10": WEST}
+
+
+def test_who_has_some_is_taken_from_though_it_quotes_in_another_currency(context):
+    """Where nobody has all of it there is nothing to compare: in the order they are asked."""
+    ctx = context(
+        _Store(EAST, {"BOLT-1": 6}, price=2.0, currency="EUR"), _Store(WEST, {"BOLT-1": 6}, price=1.0, currency="USD")
+    )
+    assert _split(ctx, BOLT + "#10", cheapest=True)[0] == {BOLT + "#10": [(EAST, 6), (WEST, 4)]}
+
+
 # --- one supplier alone ---
 
 
@@ -295,7 +389,7 @@ def test_a_provider_that_is_named_supplies_what_it_has(context, caplog):
     cart = ProviderCart()
     asyncio.run(cart.add_objects(ctx, [BOLT + "#10"]))
     preferred = asyncio.run(ctx.select_supplier(east, cart))
-    assert asyncio.run(supply_split.split_lines(ctx, cart, preferred)) == {BOLT + "#10": [(EAST, 4), ("", 6)]}
+    assert supply_split.split_lines(ctx, cart, preferred) == {BOLT + "#10": [(EAST, 4), ("", 6)]}
     assert "//east:store has only 4 of the 10 //:bolt" in caplog.text
 
 
@@ -308,7 +402,8 @@ def _quote(ctx, path=BOLT, count=10):
     asyncio.run(cart.add_objects(ctx, ["%s#%d" % (path, count)]))
     item = cart.parts[path]
     asyncio.run(supply_quote.item_suppliers(ctx, item, cart))
-    return item, asyncio.run(supply_quote.split_options(ctx, item, cart))
+    shares, ones = asyncio.run(supply_split.allot_async(ctx, cart, item, {}))
+    return item, asyncio.run(supply_quote.split_options(ctx, item, shares, ones))
 
 
 def test_a_line_that_is_split_is_one_option_with_a_price(context):
@@ -357,6 +452,69 @@ def test_a_line_one_supplier_has_all_of_is_not_split(context):
     assert _quote(ctx)[1] == []
 
 
+def _quote_lines(monkeypatch, ctx, *names, count=10):
+    """'quote_async' of an assembly of so many of each: lines that are all the one bolt the stores have."""
+
+    async def add_object(self, ctx, path, recursive=False, bvb=None):
+        for name in names:
+            item = ProviderCartItem()
+            await item.set_spec(ctx, "%s#%d" % (BOLT, count))
+            self.parts[name] = item
+
+    monkeypatch.setattr(ProviderCart, "add_object", add_object)
+    return asyncio.run(supply_quote.quote_async(ctx, "//:frame"))
+
+
+def test_the_lines_of_an_object_share_what_a_supplier_has(context, monkeypatch):
+    """Four on the shelf are four for one of the two lines, whichever the cart holds first."""
+    ctx = context(_Store(EAST, {"BOLT-1": 4}, price=0.5), _Store(WEST, {"BOLT-1": 100}, price=1.0))
+    quote = _quote_lines(monkeypatch, ctx, "b", "a")
+    assert [item["name"] for item in quote["items"]] == ["a", "b"]
+    offers = {item["name"]: [(one["name"], one["price"]) for one in item["suppliers"]] for item in quote["items"]}
+    assert offers == {"b": [(EAST + " + " + WEST, 8.0), (WEST, 10.0)], "a": [(WEST, 10.0)]}
+    assert quote["totals"] == [{"currency": "USD", "price": 18.0}]
+
+
+def test_a_supplier_that_has_enough_for_one_line_only_is_no_offer_for_the_next(context, monkeypatch, caplog):
+    ctx = context(_Store(EAST, {"BOLT-1": 12}, price=0.5), _Store(WEST, {}))
+    first, second = _quote_lines(monkeypatch, ctx, "a", "b")["items"]
+    assert [(one["name"], one["price"]) for one in first["suppliers"]] == [(EAST, 5.0)]
+    assert second["suppliers"] == [
+        {"name": EAST, "count": 2, "error": "it has 2 of the 10 once the other items have theirs"}
+    ]
+
+
+def test_an_offer_that_is_not_the_cheapest_takes_nothing(context, monkeypatch):
+    """The shelf is the dearer here: nothing is bought from it, so it is offered for the second line as well."""
+    ctx = context(_Store(EAST, {"BOLT-1": 12}, price=2.0), _Store(WEST, {"BOLT-1": 100}, price=1.0))
+    quote = _quote_lines(monkeypatch, ctx, "a", "b")
+    assert [[one["name"] for one in item["suppliers"]] for item in quote["items"]] == [[WEST, EAST]] * 2
+    assert quote["totals"] == [{"currency": "USD", "price": 20.0}]
+
+
+def _of_a_set(name, shelf, shop, **alias):
+    """One item of a set, split between the shelf and the shop, which can sell it as something else."""
+    split = [{"name": "shelf", "price": shelf}, {"name": "shop", "price": shop, **alias}]
+    option = {"name": "shelf + shop", "currency": "USD", "price": shelf + shop, "split": split}
+    return {"name": name, "count": 10, "item_in_sku": name, "vendor": "v", "sku": "kit", "suppliers": [option]}
+
+
+@pytest.mark.parametrize(
+    "shaft, clip, price",
+    [
+        # One order of the set from each: the more demanding item's.
+        (_of_a_set("shaft", 0.0, 6.0), _of_a_set("clip", 2.0, 3.0), 8.0),
+        # The shop sells them apart: two orders there.
+        (_of_a_set("shaft", 0.0, 6.0, vendor="w", sku="A"), _of_a_set("clip", 0.0, 3.0, vendor="w", sku="B"), 9.0),
+    ],
+)
+def test_a_set_that_is_split_is_ordered_from_each_supplier(shaft, clip, price):
+    items = [shaft, clip]
+    assert supply_quote.set_offers(items) == [(price, "USD", "shelf + shop")]
+    assert supply_quote.totals(items) == [{"currency": "USD", "price": price}]
+    assert supply_quote.total_in(items, "USD") == (price, ["shelf", "shop"])
+
+
 # --- the example, for real ---
 
 EXAMPLE = "examples/feature_inventory"
@@ -378,7 +536,7 @@ def test_the_example_costs_what_its_readme_says(choices, from_the_shelf, from_th
     cart = ProviderCart()
     asyncio.run(cart.add_object(ctx, FRAME, bvb={FRAME: choices}))
     preferred = ctx.select_preferred_suppliers(asyncio.run(ctx.find_suppliers(cart)))
-    suppliers = asyncio.run(supply_split.split_lines(ctx, cart, preferred))
+    suppliers = supply_split.split_lines(ctx, cart, preferred)
     quotes = asyncio.run(ctx.supplier_carts_to_quotes(asyncio.run(ctx.prepare_supplier_carts(suppliers, cart))))
     assert {
         name: {part.removeprefix(BVB): item.count for part, item in quote.cart.parts.items()}
