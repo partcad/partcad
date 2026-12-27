@@ -1524,7 +1524,7 @@ list to the tree: a file that names either and is not here fails it, and so does
 | `partcad-sim-mujoco`'s `claude/analysis-framework` is merged and pinned | `docs/source/tutorials/garden_chair.rst`, `docs/source/tutorials/glider.rst`, `examples/wind_garden_chair/partcad.yaml`, `examples/glider/partcad.yaml`: the same, for `aero:`. Until then `let-go` and `glides`, as they are checked in, are refused wherever `--fast-only` is not said |
 | `partcad-cae-screening`, `-aerosandbox` and `-capytaine` have repositories, and the index pins them | The `dependencies:` of `examples/wind_garden_chair/partcad.yaml`, `examples/drag_van/partcad.yaml`, `examples/wind_carport/partcad.yaml`, `examples/quadcopter_frame/partcad.yaml`, `examples/glider/partcad.yaml`, `examples/boat_and_submersible/partcad.yaml` and `examples/feature_cae_flow/partcad.yaml`, which take them by their path, and `examples/feature_cae_flow/README.md`; the `relPath:` of `docs/source/tutorials/garden_chair.rst` and what `docs/source/tutorials/boat.rst` says of them; the links of `docs/source/digital_thread/lifecycle/analysis_cfd.rst`; `ai-agents/common/skills/cae-add/SKILL.md` |
 
-And once a release has `analysis:` (section 7.6), in this order, which is the one `docs/source/contributing.rst` gives:
+And once a release has `analysis:` (section 7.6), in the order the contributor's guide gives for a change like it:
 
 1. `partcad-cae-dawn` and `partcad-render-vdmc` in `incubator/`, which name an older PartCAD in their `partcad:` and so keep
    `cae:` and `simulation:` until they can name that release.
