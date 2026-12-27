@@ -27,6 +27,7 @@ import io
 import logging
 import math
 import os
+import select
 import signal
 import socket
 import subprocess
@@ -189,6 +190,63 @@ class _Signals:
             except (OSError, ValueError):
                 pass
         self.replaced = {}
+
+
+# How long one wait for the service is, in seconds, before Python is given a
+# moment to take a signal (see '_Wakeful').
+_WAIT_SLICE_SECONDS = 0.5
+
+
+class _Wakeful(io.RawIOBase):
+    """What a client reads its service from, waited for a slice at a time, so that no signal is slept through. POSIX only.
+
+    Python's handler of a signal runs between two of its instructions: what the
+    signal itself runs only sets a flag, and interrupts a system call for the
+    flag to be looked at. One that arrives after Python last looked and before
+    the read has gone to sleep in the kernel interrupts nothing, so a first
+    Ctrl-C was now and then slept through until the service next said something
+    - and a silent sandbox says nothing for minutes. Between two slices the flag
+    is looked at, so that such a signal is late by one slice at the most.
+
+    Slices rather than 'signal.set_wakeup_fd()', which would wake the wait at
+    once: that is one descriptor for the whole process, set from its main
+    thread alone, and an event loop of whoever uses this client has its own
+    there. Half a second, because it is waited only by a signal that would have
+    been lost, and costs a waiting client two wake-ups a second.
+
+    'bound' says how long all of it may take, in seconds, 0 for as long as it
+    does: what a timeout of the socket itself said while the read was one call.
+    """
+
+    def __init__(self, stream, raw, bound: Callable[[], float]) -> None:
+        super().__init__()
+        # Kept, since a buffered stream nobody holds closes what it is over.
+        self._stream = stream
+        self._raw = raw
+        self._bound = bound
+
+    def readable(self) -> bool:
+        return True
+
+    def readinto(self, buffer):  # pyright: ignore[reportIncompatibleMethodOverride]
+        bound = self._bound()
+        deadline = time.monotonic() + bound if bound > 0 else None
+        while True:
+            left = _WAIT_SLICE_SECONDS if deadline is None else deadline - time.monotonic()
+            if left <= 0:
+                raise TimeoutError("timed out")
+            if _readable_within(self._raw.fileno(), min(left, _WAIT_SLICE_SECONDS)):
+                return self._raw.readinto(buffer)
+
+
+def _readable_within(descriptor: int, seconds: float) -> bool:
+    """Whether there is something to read - an end of it, or an error, included - within 'seconds'."""
+    if hasattr(select, "poll"):
+        # Not 'select()', which takes no descriptor past 1023.
+        waiting = select.poll()
+        waiting.register(descriptor, select.POLLIN)
+        return bool(waiting.poll(max(1, math.ceil(seconds * 1000))))
+    return bool(select.select([descriptor], [], [], seconds)[0])
 
 
 class DaemonGone(RuntimeError):
@@ -467,7 +525,9 @@ class DaemonClient:
     the connector passes ``interrupt``, a way to unblock a read that is never
     going to return, and a watchdog calls it: killing a stdio service ends its
     read with the end of the stream, and cancelling the read of a named pipe
-    ends it with an error. Either way the stall is what is reported.
+    ends it with an error. Either way the stall is what is reported. On POSIX
+    the wait is taken a slice at a time, whichever it is, and keeps the same
+    bound: a signal is not slept through ('_Wakeful').
 
     The bound can move while a request is in flight: an assembly that declares
     a ``timeout:`` is worked on inside a window the service announces, and for
@@ -487,7 +547,7 @@ class DaemonClient:
         interrupt: Optional[Callable[[], None]] = None,
         settimeout: Optional[Callable[[float], None]] = None,
     ):
-        self._read = read_stream
+        self._read = self._wakeful(read_stream)
         self._write = write_stream
         self._closer = closer
         self._next_id = 0
@@ -508,6 +568,22 @@ class DaemonClient:
         # only ever compares it against the clock, so this needs no lock.
         self._last_heard = 0.0
         self._stall: Optional[str] = None
+
+    def _wakeful(self, stream):
+        """'stream' read so that a signal is not slept through ('_Wakeful'), or as it is where that cannot be.
+
+        Not on Windows, where a named pipe takes no such wait, nor a stream that
+        is over no descriptor. A socket's bound is kept there, since the wait is
+        what it bounds; a pipe's is its watchdog's ('interrupt').
+        """
+        raw = getattr(stream, "raw", None)
+        if os.name == "nt" or raw is None:
+            return stream
+        try:
+            raw.fileno()
+        except (AttributeError, OSError, ValueError):
+            return stream
+        return io.BufferedReader(_Wakeful(stream, raw, lambda: 0.0 if self._interrupt is not None else self._timeout))
 
     def call(
         self,
@@ -964,19 +1040,21 @@ def _open_socket(path: str) -> DaemonClient:
     except BaseException:
         sock.close()
         raise
-    stream = sock.makefile("rwb")
+    # One of each rather than a pair, which does not say what it reads from ('_Wakeful').
+    reading, writing = sock.makefile("rb"), sock.makefile("wb")
 
     def closer():
         try:
-            stream.close()
+            writing.close()
         finally:
+            reading.close()
             sock.close()
 
     def settimeout(seconds: float) -> None:
         # The same 'None' for "no bound" as above, and for the same reason.
         sock.settimeout(seconds if seconds > 0 else None)
 
-    return DaemonClient(stream, stream, closer=closer, timeout=timeout, endpoint=path, settimeout=settimeout)
+    return DaemonClient(reading, writing, closer=closer, timeout=timeout, endpoint=path, settimeout=settimeout)
 
 
 def _open_pipe(name: str) -> DaemonClient:

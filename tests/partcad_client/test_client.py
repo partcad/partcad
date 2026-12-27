@@ -1106,6 +1106,83 @@ def test_a_signal_in_the_middle_of_writing_a_request_has_it_sent_once_and_then_c
         assert child.returncode == -getattr(signal, name)
 
 
+_SIGNALLED_ELSEWHERE = _CHILD_CHECK + r"""
+import signal, socket, sys, threading
+from partcad_client.client import DaemonClient
+
+# Taken by this thread, and never by the one that waits: its flag is set, and
+# no system call of the other's is interrupted. That is how a signal leaves it
+# that arrives after Python last looked at the flag and before the read has
+# gone to sleep, which cannot be had on purpose.
+threading.Thread(target=threading.Event().wait, daemon=True).start()
+signal.pthread_sigmask(signal.SIG_BLOCK, [getattr(signal, sys.argv[2])])
+s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+s.connect(sys.argv[1])
+DaemonClient(s.makefile("rb"), s.makefile("wb"), timeout=float(sys.argv[3])).call("slow", {})
+"""
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX signals")
+@pytest.mark.parametrize("name", ["SIGINT", "SIGTERM", "SIGHUP"])
+@pytest.mark.parametrize("bound", ["0", "600"])
+def test_a_signal_that_interrupts_no_read_is_taken_all_the_same(socket_dir, name, bound):
+    """A Ctrl-C sent just as the client went to wait was slept through until the service said something, or a second one.
+
+    With a bound on the wait and without: either is one call into the kernel, which nothing but what it waits for ends.
+    """
+    import signal
+    import subprocess
+    import sys
+
+    path = str(socket_dir / "socket")
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(path)
+    listener.listen(1)
+    received = []
+    asked, done = threading.Event(), threading.Event()
+
+    def serve():
+        conn, _ = listener.accept()
+        stream = conn.makefile("rb")
+        try:
+            while True:
+                message = read_message(stream)
+                if message is None:
+                    break
+                received.append(message)
+                asked.set()
+        finally:
+            stream.close()
+            conn.close()
+            done.set()
+
+    threading.Thread(target=serve, daemon=True).start()
+    environment, source = _under_test()
+    child = subprocess.Popen(
+        [sys.executable, "-c", _SIGNALLED_ELSEWHERE, path, name, bound, source],
+        stderr=subprocess.PIPE,
+        env=environment,
+    )
+    try:
+        assert asked.wait(30)
+        # Asleep in the read by now, which is where it would stay.
+        time.sleep(0.2)
+        child.send_signal(getattr(signal, name))
+        _, err = child.communicate(timeout=30)
+        assert done.wait(30)
+    finally:
+        if child.poll() is None:
+            child.kill()
+        listener.close()
+
+    assert [m.get("method") for m in received] == ["slow", client_module.CANCEL_METHOD], err
+    assert received[1]["params"] == {"id": received[0]["id"]}
+    if name == "SIGINT":
+        assert b"KeyboardInterrupt" in err
+    else:
+        assert child.returncode == -getattr(signal, name)
+
+
 _CLOSING_ON_CTRL_C = _CHILD_CHECK + r"""
 import socket, sys
 from partcad_client.client import DaemonClient
