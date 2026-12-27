@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-25 22:54+0000\n"
+"POT-Creation-Date: 2026-12-27 06:03+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: de\n"
@@ -17,7 +17,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.19.0\n"
+"Generated-By: Babel 2.18.0\n"
 
 #: ../../source/cli.rst:2
 msgid "Command Line (CLI)"
@@ -493,6 +493,7 @@ msgstr ""
 "Durchlauf heraus und kann mehrfach angegeben werden::"
 
 #: ../../source/cli.rst:170
+#, fuzzy
 msgid ""
 "An excluded package is not loaded by the walk at all, which is what makes"
 " it worth having for a package served by a repository plugin: none of the"
@@ -500,8 +501,8 @@ msgid ""
 "package unreachable -- an assembly elsewhere in the tree can still use "
 "one of its parts -- only absent from the walk. Every command that walks a"
 " subtree takes it: ``pc qual test``, ``pc design render``, ``pc design "
-"export``, ``pc lint``, ``pc info``, ``pc qual test --simulation``, ``pc "
-"design cam`` and the ``pc list`` commands."
+"export``, ``pc lint``, ``pc info``, ``pc design cam`` and the ``pc list``"
+" commands."
 msgstr ""
 "Ein ausgeschlossenes Paket wird vom Durchlauf gar nicht erst geladen, und"
 " genau das macht die Option für ein Paket wertvoll, das von einem "
@@ -567,15 +568,16 @@ msgstr ""
 "setzt::"
 
 #: ../../source/cli.rst:203
+#, fuzzy
 msgid ""
 "``pc design render``, ``pc design export``, ``pc design cam``, ``pc qual "
-"test``, ``pc qual test --simulation``, ``pc cae`` (``info``, ``params``, "
-"``export`` and ``render`` included), ``pc qual sim export``, ``pc qual "
-"sim render``, ``pc sim info``, ``pc sim params``, ``pc instructions``, "
-"``pc info``, ``pc params``, ``pc bom`` and ``pc ide view`` take it. A "
-"list is written with commas, ``-p include=BEND_UP,BEND_DOWN``, and each "
-"value is read as the type its parameter declares. ``-p`` with no object "
-"to give the values to is refused."
+"test``, ``pc cae`` (``info``, ``params``, ``export`` and ``render`` "
+"included), ``pc qual sim export``, ``pc qual sim render``, ``pc sim "
+"info``, ``pc sim params``, ``pc instructions``, ``pc info``, ``pc "
+"params``, ``pc bom`` and ``pc ide view`` take it. A list is written with "
+"commas, ``-p include=BEND_UP,BEND_DOWN``, and each value is read as the "
+"type its parameter declares. ``-p`` with no object to give the values to "
+"is refused."
 msgstr ""
 "``pc design render``, ``pc design export``, ``pc design cam``, ``pc qual "
 "test``, ``pc qual test --simulation``, ``pc cae`` (einschließlich "
@@ -678,7 +680,23 @@ msgstr ""
 "setzt weiterhin den Standardwert (``0`` wartet unbegrenzt, egal was eine "
 "Baugruppe deklariert)."
 
-#: ../../source/cli.rst:249
+#: ../../source/cli.rst:251
+msgid ""
+"**Declare it generously: what outlasts it is lost.** When the time runs "
+"out, ``pc`` gives up with \"the PartCAD service stopped responding\" and "
+"is gone, and the daemon stops what it was doing for it, as it does after "
+"Ctrl-C. A solver that had an hour to go is stopped where it is, and "
+"nothing of what it had worked out is kept: the next run of it starts from"
+" the beginning. So write what the work took on your slowest machine, and "
+"half as much again at the least. In a sweep, the seconds are for each "
+"point, not for all of them, and the points that were answered before it "
+"are kept: asked again, only the rest is solved. For one run that you know"
+" to be longer than what is declared -- a finer mesh, a busy machine -- "
+"set ``PC_DAEMON_IDLE_TIMEOUT=0``, and it is waited for as long as it "
+"takes:"
+msgstr ""
+
+#: ../../source/cli.rst:263
 msgid ""
 "Setting up a sandbox is the same kind of silence, and ``pc`` waits it out"
 " without anybody declaring anything. ``pip`` says nothing while it "
@@ -699,7 +717,7 @@ msgstr ""
 "konnte, ein Paket, das es nicht holen konnte -- statt mit „the PartCAD "
 "service stopped responding“."
 
-#: ../../source/cli.rst:255
+#: ../../source/cli.rst:269
 msgid ""
 "Declaring a timeout is also saying the assembly is slow, and ``--fast-"
 "only`` (``-f``) leaves out every assembly and scene that says so::"
@@ -708,16 +726,20 @@ msgstr ""
 "langsam ist, und ``--fast-only`` (``-f``) lässt jede Baugruppe und jede "
 "Szene aus, die das tut::"
 
-#: ../../source/cli.rst:261
+#: ../../source/cli.rst:275
+#, fuzzy
 msgid ""
 "It is read from the declaration alone, so leaving an object out builds "
 "nothing. An assembly that *places* a slow one is built by building that "
-"one, and is left out only if it declares a timeout of its own. The flag "
-"is offered by ``pc design render``, ``pc design export``, ``pc qual "
-"test``, ``pc qual test --simulation``, ``pc list`` and ``pc search``; on "
-"``pc qual test`` and ``pc qual test --simulation`` it is ``--fast-only`` "
-"alone, since ``-f`` is their ``--filter``. Every recursive run over "
-"``//pub`` in PartCAD's own CI passes it."
+"one, and is left out only if it declares a timeout of its own. An "
+"analysis scenario of any object may declare one too, and is then left out"
+" of ``pc qual test`` by itself: the rest of its object is held to what it"
+" declares, and a requirement that only such a scenario ensures is said "
+"not to have been run. The flag is offered by ``pc design render``, ``pc "
+"design export``, ``pc qual test``, ``pc list`` and ``pc search``; on ``pc"
+" qual test`` it is ``--fast-only`` alone, since ``-f`` is its "
+"``--filter``. Every recursive run over ``//pub`` in PartCAD's own CI "
+"passes it."
 msgstr ""
 "Das wird allein aus der Deklaration gelesen, ein ausgelassenes Objekt "
 "baut also nichts. Eine Baugruppe, die ein langsames Objekt *platziert*, "
@@ -729,11 +751,11 @@ msgstr ""
 " dort ihr ``--filter`` ist. Jeder rekursive Lauf über ``//pub`` in der "
 "eigenen CI von PartCAD übergibt es."
 
-#: ../../source/cli.rst:271
+#: ../../source/cli.rst:287
 msgid "When a sandbox process is killed"
 msgstr "Wenn ein Sandbox-Prozess beendet wird"
 
-#: ../../source/cli.rst:273
+#: ../../source/cli.rst:289
 msgid ""
 "Every piece of geometry is computed in a sandbox process, and the "
 "operating system can end one -- on a large model, most often the out-of-"
@@ -748,7 +770,7 @@ msgstr ""
 "läuft, und lässt die Arbeit, die davon abhing, mit dem Grund scheitern, "
 "statt still zu werden::"
 
-#: ../../source/cli.rst:281
+#: ../../source/cli.rst:297
 msgid ""
 "What was held for the process is let go -- its process slot, the "
 "sandbox's lock -- and whatever it left running is stopped, so the "
@@ -769,33 +791,33 @@ msgstr ""
 "weniger Sandbox-Prozesse gleichzeitig laufen: ``--threads-max`` "
 "(``threadsMax``) begrenzt, wie viele nebeneinander laufen."
 
-#: ../../source/cli.rst:289
+#: ../../source/cli.rst:305
 msgid "Host commands"
 msgstr "Host-Befehle"
 
-#: ../../source/cli.rst:291
+#: ../../source/cli.rst:307
 msgid "``pc version``"
 msgstr "``pc version``"
 
-#: ../../source/cli.rst:292
+#: ../../source/cli.rst:308
 msgid "Display the versions of the PartCAD Python module and CLI, then exit."
 msgstr ""
 "Zeigt die Versionen des PartCAD-Python-Moduls und der CLI an und beendet "
 "sich dann."
 
-#: ../../source/cli.rst:294
+#: ../../source/cli.rst:310
 msgid "``pc config``"
 msgstr "``pc config``"
 
-#: ../../source/cli.rst:295
+#: ../../source/cli.rst:311
 msgid "Show the current user configuration."
 msgstr "Zeigt die aktuelle Benutzerkonfiguration an."
 
-#: ../../source/cli.rst:297
+#: ../../source/cli.rst:313
 msgid "``pc login <package>:<plugin>``"
 msgstr "``pc login <package>:<plugin>``"
 
-#: ../../source/cli.rst:298
+#: ../../source/cli.rst:314
 msgid ""
 "Sign in to what a plugin is a client of -- a model site a repository "
 "plugin serves, a store a provider orders from -- and keep the "
@@ -827,7 +849,7 @@ msgstr ""
 " werden soll, wie das Plugin es sagt --, übergibt es einem Listener, den "
 "``pc login`` auf ``127.0.0.1`` betreibt, und schließt das Fenster."
 
-#: ../../source/cli.rst:314
+#: ../../source/cli.rst:330
 msgid ""
 "The credentials are saved in your configuration file "
 "(``~/.partcad/config.yaml``, made readable by you only) under "
@@ -860,7 +882,7 @@ msgstr ""
 " die Erweiterung nicht hineinkann, wird zugunsten eines installierten "
 "übergangen, in den sie kann."
 
-#: ../../source/cli.rst:324
+#: ../../source/cli.rst:340
 msgid ""
 "``--agent`` (or ``--non-interactive``; ``--interactive`` is the default) "
 "is for an AI agent or a script with nobody at the screen: no browser is "
@@ -881,7 +903,7 @@ msgstr ""
 "das Plugin prüft sie bei der Seite, bevor etwas gespeichert wird. Das "
 "``login``-Werkzeug von ``pc mcp`` arbeitet standardmäßig so."
 
-#: ../../source/cli.rst:330
+#: ../../source/cli.rst:346
 msgid ""
 "The browser, the listener and the configuration file are this machine's, "
 "so they are the client's; the plugin runs on the daemon, like every "
@@ -894,15 +916,15 @@ msgstr ""
 "(``plugin.login``). Es gibt keine Daemon-Methode, die einen Browser "
 "öffnet."
 
-#: ../../source/cli.rst:334
+#: ../../source/cli.rst:350
 msgid "``pc system``"
 msgstr "``pc system``"
 
-#: ../../source/cli.rst:335
+#: ../../source/cli.rst:351
 msgid "Manage PartCAD's system-wide state and settings:"
 msgstr "Verwaltet den systemweiten Zustand und die Einstellungen von PartCAD:"
 
-#: ../../source/cli.rst:337
+#: ../../source/cli.rst:353
 msgid ""
 "``pc system status`` — Display the state of the internal data used by "
 "PartCAD, including the location of the local cache."
@@ -911,7 +933,7 @@ msgstr ""
 "PartCAD verwendet werden, einschließlich des Speicherorts des lokalen "
 "Caches."
 
-#: ../../source/cli.rst:339
+#: ../../source/cli.rst:355
 msgid ""
 "``pc system status config`` — Dump the configuration this installation "
 "resolved, with the configuration file, the ``PC_*`` environment and the "
@@ -940,7 +962,7 @@ msgstr ""
 "``user`` wird danach berichtet, welche seiner Felder konfiguriert sind, "
 "nie als die Namen und Adressen darin."
 
-#: ../../source/cli.rst:347
+#: ../../source/cli.rst:363
 msgid ""
 "``pc system status env`` — Dump the ``PC_*`` environment variables this "
 "``pc`` process was started with. Not the same thing as the report above: "
@@ -965,7 +987,7 @@ msgstr ""
 "wird aufgeführt, aber als ``<scrubbed>`` ausgegeben, sodass der Bericht "
 "etwas bleibt, das Sie in einen Fehlerbericht einfügen können."
 
-#: ../../source/cli.rst:354
+#: ../../source/cli.rst:370
 msgid ""
 "``pc system reset`` — Reset all internal state maintained by PartCAD, for"
 " example to clear a corrupted cache."
@@ -973,7 +995,7 @@ msgstr ""
 "``pc system reset`` — Setzt den gesamten von PartCAD verwalteten internen"
 " Zustand zurück, zum Beispiel um einen beschädigten Cache zu leeren."
 
-#: ../../source/cli.rst:356
+#: ../../source/cli.rst:372
 msgid ""
 "``pc system prune`` — Remove the containers and images PartCAD created "
 "for the ``docker`` sandbox, and the records analyses and simulations left"
@@ -1032,7 +1054,7 @@ msgstr ""
 "für ein anderes PartCAD-Release gebaut wurden, und Container, die nichts "
 "verwendet."
 
-#: ../../source/cli.rst:372
+#: ../../source/cli.rst:388
 msgid ""
 "``pc system set`` — Set system-wide settings, such as the telemetry type,"
 " environment, and Sentry DSN."
@@ -1040,7 +1062,7 @@ msgstr ""
 "``pc system set`` — Legt systemweite Einstellungen fest, etwa den "
 "Telemetrietyp, die Umgebung und den Sentry-DSN."
 
-#: ../../source/cli.rst:373
+#: ../../source/cli.rst:389
 msgid ""
 "``pc system telemetry`` — Inspect or clear locally stored telemetry data "
 "(``info``, ``clear``)."
@@ -1048,11 +1070,11 @@ msgstr ""
 "``pc system telemetry`` — Zeigt lokal gespeicherte Telemetriedaten an "
 "oder löscht sie (``info``, ``clear``)."
 
-#: ../../source/cli.rst:375
+#: ../../source/cli.rst:391
 msgid "``pc upgrade``"
 msgstr "``pc upgrade``"
 
-#: ../../source/cli.rst:376
+#: ../../source/cli.rst:392
 msgid ""
 "Upgrade PartCAD itself to the latest version. This upgrades the "
 "installation on this machine; the packages a package imports are ``pc ops"
@@ -1062,7 +1084,7 @@ msgstr ""
 "die Installation auf diesem Rechner; für die Pakete, die ein Paket "
 "importiert, ist ``pc ops deps update --all`` zuständig."
 
-#: ../../source/cli.rst:379
+#: ../../source/cli.rst:395
 msgid ""
 "PartCAD upgrades itself whichever way it was installed: the Python wheels"
 " are upgraded with ``pip``, and a standalone bundle downloads the "
@@ -1090,7 +1112,7 @@ msgstr ""
 "Quell-Checkout läuft, wird gemeldet und übersprungen — diese "
 "aktualisieren Sie mit ``git``."
 
-#: ../../source/cli.rst:388
+#: ../../source/cli.rst:404
 msgid ""
 "Use ``--check`` to report whether a newer PartCAD is available without "
 "installing anything, and ``--to-version`` to install a specific version "
@@ -1102,7 +1124,7 @@ msgstr ""
 " Version statt der neuesten zu installieren. Unter dem globalen Flag "
 "``--offline`` entfällt die Versionsprüfung vollständig."
 
-#: ../../source/cli.rst:392
+#: ../../source/cli.rst:408
 msgid ""
 "The \"Update PartCAD\" command in the VS Code extension runs exactly "
 "this, so the two never drift apart."
@@ -1110,11 +1132,11 @@ msgstr ""
 "Der Befehl „Update PartCAD“ in der VS-Code-Erweiterung führt genau dies "
 "aus, sodass die beiden nie auseinanderlaufen."
 
-#: ../../source/cli.rst:394
+#: ../../source/cli.rst:410
 msgid "``pc daemon``"
 msgstr "``pc daemon``"
 
-#: ../../source/cli.rst:395
+#: ../../source/cli.rst:411
 msgid ""
 "Manage the background daemon described above. There is one per workspace,"
 " it is started on demand by the first command that needs it, and it is "
@@ -1125,7 +1147,7 @@ msgstr ""
 "braucht, und normalerweise muss man nicht an ihn denken — diese Befehle "
 "sind für die Fälle da, in denen man es doch muss:"
 
-#: ../../source/cli.rst:399
+#: ../../source/cli.rst:415
 msgid ""
 "``pc daemon start`` — Start this workspace's daemon if it is not already "
 "running, and print the endpoint it serves on — a socket path, or a named "
@@ -1141,7 +1163,7 @@ msgstr ""
 "und nicht eine pro Sprache. Der Endpunkt wird ausgegeben, sobald der "
 "Daemon darauf antwortet, sodass sich der Lesende sofort verbinden kann."
 
-#: ../../source/cli.rst:403
+#: ../../source/cli.rst:419
 msgid ""
 "``pc daemon stop`` — Stop the daemon serving this workspace, and say "
 "whether one was running. ``--all`` stops every PartCAD daemon on this "
@@ -1156,7 +1178,7 @@ msgstr ""
 "Dateien entfernen, aus denen ein Daemon läuft; es endet mit einem Wert "
 "ungleich null, wenn einer nicht gestoppt hat."
 
-#: ../../source/cli.rst:407
+#: ../../source/cli.rst:423
 msgid ""
 "``pc daemon status`` — Display the state of the internal data the daemon "
 "holds."
@@ -1164,7 +1186,7 @@ msgstr ""
 "``pc daemon status`` — Zeigt den Zustand der internen Daten an, die der "
 "Daemon hält."
 
-#: ../../source/cli.rst:408
+#: ../../source/cli.rst:424
 msgid ""
 "``pc daemon status config`` — Dump the configuration the daemon itself "
 "resolved, the daemon-side counterpart of ``pc system status config``. The"
@@ -1185,7 +1207,7 @@ msgstr ""
 "(das reist mit dem Befehl, wie oben erklärt); es ist das, worauf der "
 "Daemon für einen Client zurückfällt, der nichts mitschickt."
 
-#: ../../source/cli.rst:413
+#: ../../source/cli.rst:429
 msgid ""
 "``pc daemon status env`` — Dump the ``PC_*`` environment variables the "
 "daemon process is running with. This is the one report that cannot be "
@@ -1208,7 +1230,7 @@ msgstr ""
 "werden auf der anderen Seite gesäubert, der Wert erreicht also nie die "
 "Leitung."
 
-#: ../../source/cli.rst:419
+#: ../../source/cli.rst:435
 msgid ""
 "``pc daemon reset`` — Drop that state. ``--repo-only``, ``--sandbox-"
 "only`` and ``--cache-only`` narrow it to the cached dependencies, the "
@@ -1220,7 +1242,7 @@ msgstr ""
 "zwischengespeicherten Abhängigkeiten, die Sandbox-Laufzeitumgebungen "
 "beziehungsweise den Dateisystem-Cache ein; ohne sie geht alles davon."
 
-#: ../../source/cli.rst:422
+#: ../../source/cli.rst:438
 msgid ""
 "``pc daemon set telemetry`` — Set the daemon's telemetry settings "
 "(``type``, ``env``, ``sentryDsn``), the daemon-side counterpart of ``pc "
@@ -1230,7 +1252,7 @@ msgstr ""
 "Daemons (``type``, ``env``, ``sentryDsn``), das Gegenstück auf Daemon-"
 "Seite zu ``pc system set``."
 
-#: ../../source/cli.rst:425
+#: ../../source/cli.rst:441
 msgid ""
 "The three ``status`` reports reach the daemon serving this workspace and "
 "start one if none is answering yet — there is no reading the "
@@ -1245,7 +1267,7 @@ msgstr ""
 "Shell geerbt hat; fragen Sie also, wenn der Daemon, den Sie meinen, "
 "bereits läuft."
 
-#: ../../source/cli.rst:429
+#: ../../source/cli.rst:445
 msgid ""
 "There is no daemon to restart after changing a setting: every command "
 "hands the daemon its own resolved user configuration, as explained above."
@@ -1256,7 +1278,7 @@ msgstr ""
 " wie oben erklärt. Einen zu stoppen ist für Upgrades und zum Auflösen "
 "eines verklemmten Zustands da."
 
-#: ../../source/cli.rst:434
+#: ../../source/cli.rst:450
 msgid ""
 "On Windows the daemon serves a named pipe rather than a Unix socket, and "
 "it is started as a detached process rather than by forking; ``pc daemon "
@@ -1271,15 +1293,15 @@ msgstr ""
 "diesen Daemon so wie überall sonst — derselbe warme Kontext, aus dem die "
 "Editor-Erweiterung bedient wird."
 
-#: ../../source/cli.rst:441
+#: ../../source/cli.rst:457
 msgid "Package commands"
 msgstr "Paketbefehle"
 
-#: ../../source/cli.rst:443
+#: ../../source/cli.rst:459
 msgid "``pc init``"
 msgstr "``pc init``"
 
-#: ../../source/cli.rst:444
+#: ../../source/cli.rst:460
 msgid ""
 "Create a new PartCAD package (a ``partcad.yaml`` file) in the current "
 "directory. Use ``-i`` for interactive mode, and options such as "
@@ -1291,7 +1313,7 @@ msgstr ""
 "sowie Optionen wie ``--desc``, ``--url`` und ``--manufacturable``, um "
 "Paket-Metadaten vorab auszufüllen."
 
-#: ../../source/cli.rst:447
+#: ../../source/cli.rst:463
 msgid ""
 "Unless it is ``-p`` (private), the package depends on the public index as"
 " ``pub``, with ``track: main`` and ``revision:`` pinned to the commit "
@@ -1312,7 +1334,7 @@ msgstr ""
 "dennoch erzeugt, ohne die ``revision:``-Zeile, und eine Warnung sagt, "
 "dass ``pc ops deps update --all`` auszuführen ist."
 
-#: ../../source/cli.rst:453
+#: ../../source/cli.rst:469
 msgid ""
 "It also sets up the folder your editor opens: a **Render** command in "
 "``.vscode/launch.json``, and the AI agent skills that teach a coding "
@@ -1329,7 +1351,7 @@ msgstr ""
 "installierten PartCAD und nennen daher die Version, die sie geschrieben "
 "hat. Keines von beiden ist ein Grund, den Befehl scheitern zu lassen."
 
-#: ../../source/cli.rst:459
+#: ../../source/cli.rst:475
 msgid ""
 "That folder is ``--editor-folder DIR`` when given -- a folder holding "
 "several repositories, or one inside a repository, if that is what your "
@@ -1356,7 +1378,7 @@ msgstr ""
 "**Render**-Befehl, der erste heißt ``Render`` und die anderen ``Render "
 "(<path>)``."
 
-#: ../../source/cli.rst:467
+#: ../../source/cli.rst:483
 msgid ""
 "``--no-skills`` skips the skills. ``--skills-only`` installs *just* them "
 "and touches no package at all, which is how a repository that has a "
@@ -1377,7 +1399,7 @@ msgstr ""
 "ein Fehler, denn ein Tippfehler, der nichts installiert, sieht genauso "
 "aus wie ein Agent, der noch nicht unterstützt wird."
 
-#: ../../source/cli.rst:474
+#: ../../source/cli.rst:490
 msgid ""
 "With the skills, each agent is also given the **MCP server**, ``pc mcp`` "
 "(see :doc:`/ai_agents/mcp`): an entry in its project configuration -- "
@@ -1416,7 +1438,7 @@ msgstr ""
 "``pc`` starten (siehe :ref:`docker-image`). ``--no-mcp`` lässt die "
 "Dateien unangetastet."
 
-#: ../../source/cli.rst:486
+#: ../../source/cli.rst:502
 msgid ""
 "Installing again updates what is there and **removes the skills PartCAD "
 "has stopped shipping**: a retired skill left behind describes a CLI that "
@@ -1434,7 +1456,7 @@ msgstr ""
 "hat, und ein ``pc-``-Skill ohne einen solchen gehört jemand anderem und "
 "bleibt unangetastet."
 
-#: ../../source/cli.rst:491
+#: ../../source/cli.rst:507
 msgid ""
 "And it installs a git **pre-commit hook** into the repository holding the"
 " package's PartCAD root, which runs ``pc qual test --pre-commit`` on that"
@@ -1470,11 +1492,11 @@ msgstr ""
 "``--pre-commit-hook-only`` installiert nur den Hook, neben einem bereits "
 "vorhandenen Paket."
 
-#: ../../source/cli.rst:501
+#: ../../source/cli.rst:517
 msgid "``pc install``"
 msgstr "``pc install``"
 
-#: ../../source/cli.rst:502
+#: ../../source/cli.rst:518
 msgid ""
 "Download everything the current package needs to be built - the PartCAD "
 "counterpart of ``npm install``. It fetches all imported packages at the "
@@ -1505,11 +1527,11 @@ msgstr ""
 "``-P <package>...``, um auch die Objekte der Pakete darunter "
 "vorzubereiten (siehe :ref:`recursive-names`)."
 
-#: ../../source/cli.rst:512
+#: ../../source/cli.rst:528
 msgid "``pc update``"
 msgstr "``pc update``"
 
-#: ../../source/cli.rst:513
+#: ../../source/cli.rst:529
 msgid ""
 "The old name of ``pc ops deps update --all``: every tracked dependency of"
 " the workspace moved to the newest commit of its branch, then the "
@@ -1523,11 +1545,11 @@ msgstr ""
 "erneut geholt -- und mit ``-r`` auch alles darunter, wie es ``pc update``"
 " schon immer tat. Er bleibt erhalten, damit er weiter funktioniert."
 
-#: ../../source/cli.rst:517
+#: ../../source/cli.rst:533
 msgid "``pc lint``"
 msgstr "``pc lint``"
 
-#: ../../source/cli.rst:518
+#: ../../source/cli.rst:534
 msgid ""
 "Run linting checks on the files within packages. Name the package as ``-P"
 " <package>...`` to check the packages below it too (see :ref:`recursive-"
@@ -1552,15 +1574,15 @@ msgstr ""
 "(dasselbe mit verbotenem ``how:``) oder ``auto``, die Voreinstellung, die"
 " die Deklaration aus dem Paket liest, das die Datei benennt."
 
-#: ../../source/cli.rst:528
+#: ../../source/cli.rst:544
 msgid "Object commands"
 msgstr "Objektbefehle"
 
-#: ../../source/cli.rst:530
+#: ../../source/cli.rst:546
 msgid "``pc list``"
 msgstr "``pc list``"
 
-#: ../../source/cli.rst:531
+#: ../../source/cli.rst:547
 msgid ""
 "List components. Subcommands select what to list: ``all``, ``parts``, "
 "``sketches``, ``assemblies``, ``scenes``, ``interfaces``, ``mates``, "
@@ -1570,7 +1592,7 @@ msgstr ""
 "``all``, ``parts``, ``sketches``, ``assemblies``, ``scenes``, "
 "``interfaces``, ``mates``, ``providers``, ``software`` und ``packages``."
 
-#: ../../source/cli.rst:534
+#: ../../source/cli.rst:550
 msgid ""
 "Each takes the package to list as its argument, the current one by "
 "default. Name it as ``<package>...`` to list the packages below it too — "
@@ -1581,7 +1603,7 @@ msgstr ""
 "darunter aufzulisten — ``pc list parts //pub/examples...`` (siehe :ref"
 ":`recursive-names`)."
 
-#: ../../source/cli.rst:537
+#: ../../source/cli.rst:553
 msgid ""
 "``pc list packages <package>`` lists the **sub-packages** of the package,"
 " not the package itself: its folders and its dependencies, every one of "
@@ -1608,11 +1630,11 @@ msgstr ""
 "Paket darunter, leere eingeschlossen, nach Namen -- und impliziert "
 "``-r``."
 
-#: ../../source/cli.rst:546
+#: ../../source/cli.rst:562
 msgid "``pc add``"
 msgstr "``pc add``"
 
-#: ../../source/cli.rst:547
+#: ../../source/cli.rst:563
 msgid ""
 "Add an object to a package. Subcommands: ``sketch``, ``part``, "
 "``assembly``, ``scene``, and ``software``; and ``dep``, the old name of "
@@ -1622,7 +1644,7 @@ msgstr ""
 "``assembly``, ``scene`` und ``software``; und ``dep``, der alte Name von "
 "``pc ops deps add``."
 
-#: ../../source/cli.rst:550
+#: ../../source/cli.rst:566
 msgid ""
 "Each object subcommand takes a file the package already has, **or an "
 "http(s) URL**. Given a URL, the file is fetched once so that the "
@@ -1645,7 +1667,7 @@ msgstr ""
 " hinzu, denn eine ohne den Hash geschriebene Deklaration ist genau die "
 "nicht festgeschriebene, zu deren Vermeidung dies existiert."
 
-#: ../../source/cli.rst:559
+#: ../../source/cli.rst:575
 msgid ""
 "A name the package declares already is **refused**, whatever kind of "
 "object has it -- a name is one object of a package (see :ref:`object-"
@@ -1694,7 +1716,7 @@ msgstr ""
 " Sie die Begleitdatei um, in der ``.gltf`` und daneben, oder importieren "
 "Sie die Datei in ein anderes Paket."
 
-#: ../../source/cli.rst:573
+#: ../../source/cli.rst:589
 msgid ""
 "What the command says it added is the name it declared: the path in the "
 "package without the type's extension, so ``pc add part stl "
@@ -1704,7 +1726,7 @@ msgstr ""
 "hat: der Pfad im Paket ohne die Endung des Typs, sodass ``pc add part stl"
 " cad/Bracket_v2.STL`` ``Part 'cad/Bracket_v2' added`` sagt."
 
-#: ../../source/cli.rst:581
+#: ../../source/cli.rst:597
 msgid ""
 "``pc add part <type> <file>`` takes the part's type first: a script "
 "(``cadquery``, ``build123d``, ``sdf``, ``scad``, ``chili3d``), a file "
@@ -1753,11 +1775,11 @@ msgstr ""
 "ganzen Festkörper einlesen lässt --, wird hinzugefügt und schlägt fehl, "
 "wenn das Teil gebaut wird."
 
-#: ../../source/cli.rst:602
+#: ../../source/cli.rst:618
 msgid "``pc import``"
 msgstr "``pc import``"
 
-#: ../../source/cli.rst:603
+#: ../../source/cli.rst:619
 msgid ""
 "Import an existing object into a package. Subcommands: ``part`` (import "
 "an existing part and optionally convert its format), ``assembly`` (import"
@@ -1801,7 +1823,7 @@ msgstr ""
 " oder als Szene vom Typ dieses Lesers (siehe :ref:`assembly_step`, :ref"
 ":`assembly-gltf`, :ref:`assembly-ifc` und :ref:`scenes`)."
 
-#: ../../source/cli.rst:618
+#: ../../source/cli.rst:634
 msgid ""
 "``pc import part`` of an IFC file declares the part with the **ports** "
 "the file gives it (``ports:``), where the file puts them, and describes "
@@ -1818,7 +1840,7 @@ msgstr ""
 "nicht deklariert, neben denen, die es deklariert (siehe :ref:`IFC-Dateien"
 " <ifc-files>`)."
 
-#: ../../source/cli.rst:623
+#: ../../source/cli.rst:639
 msgid ""
 "Like ``pc add``, an import refuses a name the package declares already --"
 " the assembly or the scene, or any part it would write -- and a different"
@@ -1837,7 +1859,7 @@ msgstr ""
 "schreibt die Baugruppe ``Arm/arm`` (das Wurzelprodukt der Datei, ``arm``,"
 " in einem nach der Datei benannten Ordner) und sagt das."
 
-#: ../../source/cli.rst:629
+#: ../../source/cli.rst:645
 msgid ""
 "``pc import assembly --compound`` imports the assembly as **one part** "
 "instead: its compound, every item in one shape, in the colours and "
@@ -1856,7 +1878,7 @@ msgstr ""
 "hat, wird als der Roboter gelesen, der sie ist, und ihr Compound als "
 "``step``-Teil in das Paket geschrieben."
 
-#: ../../source/cli.rst:635
+#: ../../source/cli.rst:651
 msgid ""
 "``pc import part`` refuses a file that holds an **assembly** rather than "
 "a part, because reading it as one throws away what it is made of: a STEP "
@@ -1882,11 +1904,11 @@ msgstr ""
 "deklariert eine Datei dort, wo sie liegt, wie immer, was auch immer sie "
 "enthält."
 
-#: ../../source/cli.rst:645
+#: ../../source/cli.rst:661
 msgid "``pc req list``, ``pc req add``, ``pc req remove`` and ``pc req test``"
 msgstr "``pc req list``, ``pc req add``, ``pc req remove`` und ``pc req test``"
 
-#: ../../source/cli.rst:646
+#: ../../source/cli.rst:662
 msgid ""
 "What an object is required to be: its ``requirements:`` section (see "
 ":ref:`requirements`), listed, changed one requirement at a time, and "
@@ -1896,18 +1918,22 @@ msgstr ""
 ":ref:`requirements`), aufgelistet, Anforderung für Anforderung geändert "
 "und getestet."
 
-#: ../../source/cli.rst:649
+#: ../../source/cli.rst:665
+#, fuzzy
 msgid ""
 "``pc req list <object>`` prints the section as PartCAD reads it, as YAML "
 "-- or JSON with ``--json``; ``--yaml`` asks for the default by name. "
 "``--kind`` keeps only the requirements of a kind (``feature``, ``param``,"
 " ``port``, ``interface``, ``physics``, ``match``, ``price``, ``has``; "
 "repeat it for several), and ``--verify`` adds ``checks:``, each "
-"requirement with whether the model meets it -- of the instance ``-p "
-"<name>=<value>`` says, for an object with parameters; what is required is"
-" the declaration's, which every instance shares. An alias's requirements "
-"are its source's, which ``from:`` names. What it prints reads back: any "
-"part of it is what ``pc req add --stdin`` takes."
+"requirement with whether the model meets it, and ``features:``, how many "
+"features are ensured by a scenario, are not, are not known to be, and "
+"state no conditions -- of the instance ``-p <name>=<value>`` says, for an"
+" object with parameters; what is required is the declaration's, which "
+"every instance shares. An alias's requirements are its source's, which "
+"``from:`` names. ``--no-run`` beside ``--verify`` runs no scenario for "
+"it: a feature that would take one is listed with no verdict. What it "
+"prints reads back: any part of it is what ``pc req add --stdin`` takes."
 msgstr ""
 "``pc req list <object>`` gibt den Abschnitt aus, wie PartCAD ihn liest, "
 "als YAML -- oder als JSON mit ``--json``; ``--yaml`` verlangt den "
@@ -1921,7 +1947,7 @@ msgstr ""
 " die ``from:`` benennt. Was es ausgibt, lässt sich zurücklesen: Jeder "
 "Teil davon ist das, was ``pc req add --stdin`` annimmt."
 
-#: ../../source/cli.rst:657
+#: ../../source/cli.rst:675
 msgid ""
 "``pc req add <kind> <object> <name>`` writes one requirement into the "
 "object's package, a command per kind since each is written differently::"
@@ -1929,7 +1955,7 @@ msgstr ""
 "``pc req add <kind> <object> <name>`` schreibt eine Anforderung in das "
 "Paket des Objekts, ein Befehl pro Art, da jede anders geschrieben wird::"
 
-#: ../../source/cli.rst:678
+#: ../../source/cli.rst:698
 msgid ""
 "Everything can be said with options, and each value given on the command "
 "line is one word, read as the same text is read in ``partcad.yaml`` -- "
@@ -1951,7 +1977,7 @@ msgstr ""
 "enthält, mit dem Quoting von YAML (siehe :ref:`einen Vergleich quoten "
 "<requirements-quoting>`)::"
 
-#: ../../source/cli.rst:688
+#: ../../source/cli.rst:708
 msgid ""
 "A requirement that is there already is refused unless ``--replace``. An "
 "interface is looked up, and the object of a ``match`` found, before "
@@ -1968,7 +1994,21 @@ msgstr ""
 "an beliebiger Stelle nach der Art stehen: ``pc req add port --replace "
 "bracket top --direction 0 0 -1``."
 
-#: ../../source/cli.rst:693
+#: ../../source/cli.rst:713
+msgid ""
+"A feature given a ``--condition`` or an ``--expect`` is checked rather "
+"than read: one of the scenarios naming it has to be asked under those "
+"conditions, pass, and measure what is expected (see :ref:`requirements-"
+"ensured`). ``--condition <name>=<value>``, repeated, is one condition as "
+"a scenario of the kind ``kind`` names states it, what lands on one "
+"interface being ``load.<interface>=<value>``; ``--expect``, repeated, is "
+"a criterion as a ``validation:`` is written, and all of them have to "
+"hold. ``pc req test`` and ``--verify`` run the scenarios such a feature "
+"needs. With ``--replace``, a sentence alone leaves the conditions and the"
+" expectation there were, and ``--stdin`` is the whole feature."
+msgstr ""
+
+#: ../../source/cli.rst:721
 msgid ""
 "A parameter's ``--type``, ``--min``, ``--max`` and ``--default`` are each"
 " a value its declaration's field of that name has to be -- ``--min 30`` a"
@@ -1994,7 +2034,7 @@ msgstr ""
 "Was auch immer angegeben wird, ``pc qual test`` prüft außerdem, dass das "
 "Design den Parameter verwendet."
 
-#: ../../source/cli.rst:701
+#: ../../source/cli.rst:729
 #, python-format
 msgid ""
 "Any value may be a constraint: ``%...%`` expressions worked out over the "
@@ -2016,7 +2056,7 @@ msgstr ""
 "Preis unter dem ISO-4217-Code der Währung ab, der in Großbuchstaben "
 "geschrieben wird, was auch immer eingegeben wurde."
 
-#: ../../source/cli.rst:708
+#: ../../source/cli.rst:736
 msgid ""
 "``pc req remove <kind> <object> <name>`` (or ``pc req rm``) takes one "
 "out: ``--instance`` only that instance of an interface, ``--volume``, "
@@ -2034,7 +2074,7 @@ msgstr ""
 "(``feature:``), wird zurückgewiesen, außer mit ``--with-references``, was"
 " es auch aus diesen herausnimmt."
 
-#: ../../source/cli.rst:714
+#: ../../source/cli.rst:742
 msgid ""
 "``pc req test`` is ``pc qual test --basic --filter requirements``: the "
 "``requirements`` check alone, with every option of ``pc qual test`` that "
@@ -2044,7 +2084,7 @@ msgstr ""
 "Prüfung ``requirements`` allein, mit jeder Option von ``pc qual test``, "
 "die nicht die Tests auswählt."
 
-#: ../../source/cli.rst:717
+#: ../../source/cli.rst:745
 msgid ""
 "An alias or an enrich is refused: its requirements are read off what it "
 "points at, so they are changed there. So is an object its package's "
@@ -2065,11 +2105,12 @@ msgstr ""
 "war, und was geschrieben wird, wird überall in Anführungszeichen gesetzt,"
 " wo PartCAD es sonst als etwas anderes läse (ein Feature namens ``off``)."
 
-#: ../../source/cli.rst:724
+#: ../../source/cli.rst:752
 msgid "``pc qual test``"
 msgstr "``pc qual test``"
 
-#: ../../source/cli.rst:725
+#: ../../source/cli.rst:753
+#, fuzzy
 msgid ""
 "Run the qualification tests of a part, an assembly, a scene or a sketch "
 "-- or of every object of a package with ``-P <package>...`` (see :ref"
@@ -2078,12 +2119,13 @@ msgid ""
 "``--basic`` (findings in words), ``--topology`` (findings that are places"
 " on the object, left behind as geometry to look at: parts that overlap, "
 "faces and edges of a part to be made that nothing tolerances), "
-"``--simulation`` (the simulations the object declares under ``qual: "
-"sim:``) and ``--other`` (tests other tools supply through plugins). The "
-"flags combine; with none, every subtype is run. ``-f`` filters by name "
-"prefix, and the object is found by its name as for ``pc qual test``. The "
-"built-in tests are always applied; a plugin's test runs only on an object"
-" that declares it. The tests and what each takes are listed in "
+"``--simulation`` (the simulations the object declares under "
+"``multibody:``; ``--multibody`` is the same flag) and ``--other`` (tests "
+"other tools supply through plugins). The flags combine; with none, every "
+"subtype is run. ``-f`` filters by name prefix, and the object is found by"
+" its name as for ``pc qual test``. The built-in tests are always applied;"
+" a plugin's test runs only on an object that declares it. The tests and "
+"what each takes are listed in "
 ":doc:`/digital_thread/lifecycle/qualification_tests`."
 msgstr ""
 "Führt die Qualifikationstests eines Teils, einer Baugruppe, einer Szene "
@@ -2103,7 +2145,8 @@ msgstr ""
 " Objekt, das ihn deklariert. Die Tests und was jeder annimmt, sind in "
 ":doc:`/digital_thread/lifecycle/qualification_tests` aufgeführt."
 
-#: ../../source/cli.rst:736
+#: ../../source/cli.rst:764
+#, fuzzy
 msgid ""
 "Name the package as ``-P <package>...`` to test the packages below it "
 "too, or the object as ``...:<name>`` to test every object of that name "
@@ -2116,23 +2159,25 @@ msgid ""
 "assembly's connection instructions can be followed (``connect``; see "
 "\"Testing the instructions\" in :doc:`/assy`), whether the route a "
 "machine would cut it with can be produced (``cam``; see :ref:`pc design "
-"cam <cam>`), whether every scenario of the engineering analyses a part "
-"asks for comes back clean (``fea``, ``dynamic``, ``thermal``, ``cfd`` and"
-" ``warpage``; see :ref:`pc cae <cae>`, and :ref:`-I/--impl-param <cae-"
-"params>` for tuning their implementations for one run), whether a part or"
-" an assembly does what its simulations say it does (``qual: sim:``; "
-"``sim``; see ``pc qual test --simulation`` below), and whether the object"
-" has the parameters (declared, in range and used by the design), ports, "
-"interfaces and physical properties its ``requirements:`` say it has to "
-"(``requirements``; see :ref:`requirements`). Those last seven apply only "
-"to an object that declares the matching section, so a package that "
-"declares none pays nothing for them. Every check is listed, with when it "
-"applies and what to do when it fails, in "
+"cam <cam>`), whether every scenario of the engineering analyses it asks "
+"for comes back clean (``fea``, ``dynamic``, ``thermal``, ``cfd``, "
+"``warpage`` and ``multibody``, whether a part, an assembly or a scene "
+"does what its simulations say it does; see :ref:`pc cae <cae>`, and "
+":ref:`-I/--impl-param <cae-params>` for tuning their implementations for "
+"one run), and whether the object has the parameters (declared, in range "
+"and used by the design), ports, interfaces and physical properties its "
+"``requirements:`` say it has to (``requirements``; see "
+":ref:`requirements`). Those last seven apply only to an object that "
+"declares the matching section, so a package that declares none pays "
+"nothing for them. Every check is listed, with when it applies and what to"
+" do when it fails, in "
 ":doc:`/digital_thread/lifecycle/qualification_tests`. ``requirements`` "
 "fails a requirement on something it cannot find out -- a mass with no "
 "material to work it out from -- rather than passing it, and says, for "
-"each requirement not met, what it found instead. The features a section "
-"lists are prose, and are for the ``/pc:qual-test`` agent skill to judge."
+"each requirement not met, what it found instead. A feature that states "
+"its conditions is held to the scenarios that name it, which the check "
+"runs (see :ref:`requirements-ensured`); one that is a sentence is prose, "
+"and is for the ``/pc:qual-test`` agent skill to judge."
 msgstr ""
 "Benennen Sie das Paket als ``-P <package>...``, um auch die Pakete "
 "darunter zu testen, oder das Objekt als ``...:<name>``, um von hier "
@@ -2168,14 +2213,18 @@ msgstr ""
 "Abschnitt auflistet, sind Prosa und vom Agent-Skill ``/pc:qual-test`` zu "
 "beurteilen."
 
-#: ../../source/cli.rst:757
+#: ../../source/cli.rst:785
+#, fuzzy
 msgid ""
 "``manufacturability`` answered to the name ``cam`` until :ref:`pc design "
 "cam <cam>` existed, at which point one word was answering two questions "
 "-- \"can this be made at all\" and \"here is the program that makes it\"."
 " They are different checks now, and ``-f`` filters by name *prefix*: ``-f"
 " manufacturability`` selects that check and its seven method-specific "
-"siblings, and ``-f cam`` selects the route check alone."
+"siblings, and ``-f cam`` selects the route check alone. ``multibody`` was"
+" called ``sim``, and ``-f sim`` still selects it; ``-f dynamic``, the one"
+" check whose name another starts with, selects the frequencies of a part "
+"alone."
 msgstr ""
 "``manufacturability`` antwortete auf den Namen ``cam``, bis :ref:`pc "
 "design cam <cam>` existierte, woraufhin ein Wort zwei Fragen beantwortete"
@@ -2185,7 +2234,7 @@ msgstr ""
 "diese Prüfung und ihre sieben verfahrensspezifischen Geschwister aus, und"
 " ``-f cam`` wählt allein die Bahnprüfung."
 
-#: ../../source/cli.rst:762
+#: ../../source/cli.rst:792
 msgid ""
 "Three of them ask something else: not whether the object built, but "
 "whether what was built is what somebody meant. ``shell`` fails a part "
@@ -2222,7 +2271,7 @@ msgstr ""
 "direkt aus der Geometrie gelesen, die das Objekt bereits erzeugt hat, und"
 " wird daher bei jedem Teil gestellt."
 
-#: ../../source/cli.rst:773
+#: ../../source/cli.rst:803
 msgid ""
 "None of the three can be turned off on an object. A part that is a "
 "surface, or has collapsed in one direction, or is inside out, is a part "
@@ -2242,7 +2291,7 @@ msgstr ""
 "Skizze wird nicht daraufhin gemessen, ob sie in jeder Richtung Ausdehnung"
 " hat, und eine Baugruppe wird über ihre Teile geprüft."
 
-#: ../../source/cli.rst:779
+#: ../../source/cli.rst:809
 msgid ""
 "The manufacturability test asks for exactly what ``pc supply`` would "
 "order. An assembly that is sold assembled (see :ref:`procurement`) passes"
@@ -2259,7 +2308,7 @@ msgstr ""
 "woraus sie beschafft wird -- ihre Teile und die Unterbaugruppen, die "
 "montiert bestellt werden --, muss für sich allein beschaffbar sein."
 
-#: ../../source/cli.rst:785
+#: ../../source/cli.rst:815
 msgid ""
 "It also requires what is to be made to be *reproducible*: an object read "
 "from a file the package fetches rather than carries has to pin it with "
@@ -2281,7 +2330,8 @@ msgstr ""
 "Platine, die niemand flashen kann, ist keine Platine, die irgendjemand "
 "herstellen kann."
 
-#: ../../source/cli.rst:791
+#: ../../source/cli.rst:821
+#, fuzzy
 msgid ""
 "Every run leaves a **qualification receipt** in each package of the "
 "workspace it qualified anything of, ``partcad-qual.yaml`` unless the "
@@ -2290,14 +2340,14 @@ msgid ""
 "and the verdict of each test on it with the hash of that test -- its "
 "version or its plugin, and what it was asked -- rewriting only what the "
 "run ran (see :ref:`qualification-receipt`). ``--simulation`` on its own "
-"records each simulation it ran, and the IDE's Requirements, Qualification"
-" and Simulation tabs write it too, as they run. A run over a whole "
-"package also checks the package's own ``requirements:``. ``--pre-commit``"
-" is the run the git hook ``pc init`` installs makes: it exits as any run "
-"does, and prints where each receipt it left is, one per line on standard "
-"output and relative to the current directory, for the hook to ask git "
-"whether the commit carries it -- so pass it with ``--no-ansi``, which "
-"keeps the log off standard output."
+"records each simulation it ran, and the IDE's Requirements and "
+"Qualification tabs write it too, as they run. A run over a whole package "
+"also checks the package's own ``requirements:``. ``--pre-commit`` is the "
+"run the git hook ``pc init`` installs makes: it exits as any run does, "
+"and prints where each receipt it left is, one per line on standard output"
+" and relative to the current directory, for the hook to ask git whether "
+"the commit carries it -- so pass it with ``--no-ansi``, which keeps the "
+"log off standard output."
 msgstr ""
 "Jeder Lauf hinterlässt in jedem Paket des Arbeitsbereichs, aus dem er "
 "etwas qualifiziert hat, eine **Qualifizierungsquittung**, ``partcad-"
@@ -2318,23 +2368,24 @@ msgstr ""
 "-- übergeben Sie es also mit ``--no-ansi``, das das Protokoll von der "
 "Standardausgabe fernhält."
 
-#: ../../source/cli.rst:802
+#: ../../source/cli.rst:832
+#, fuzzy
 msgid ""
-"``--simulation`` on its own runs the simulations a part, an assembly or a"
-" scene declares under ``qual: sim:``, and checks the ``validation:`` "
-"condition each of them states. The object is found by its name whether it"
-" is a part, an assembly or a scene -- a stack of blocks is an arrangement"
-" rather than a product, so it is a scene (see :ref:`sim-bodies`) -- and "
-"``-a`` or ``-S`` says which instead of looking it up (see :ref:`object-"
-"names`). Use ``-P <package>...`` or ``...:<name>`` to run everything the "
-"packages below declare too (see :ref:`recursive-names`), ``-f`` to run "
-"only the simulation of a given name, and ``--json`` to print the whole of"
-" what each simulation plugin reported. A validation that does not hold "
-"exits non-zero. A run whose plugin drew the scene -- before and after, "
-"from the scene's ``render: png:`` viewpoint -- also says where the two "
-"pictures were written, and where the video of the whole run it recorded "
-"from the same viewpoint was (see :ref:`sim-video`); a plugin that draws "
-"none has not failed."
+"``--simulation``, or ``--multibody``, on its own runs the simulations a "
+"part, an assembly or a scene declares under ``multibody:``, and checks "
+"the ``validation:`` condition each of them states. The object is found by"
+" its name whether it is a part, an assembly or a scene -- a stack of "
+"blocks is an arrangement rather than a product, so it is a scene (see "
+":ref:`sim-bodies`) -- and ``-a`` or ``-S`` says which instead of looking "
+"it up (see :ref:`object-names`). Use ``-P <package>...`` or "
+"``...:<name>`` to run everything the packages below declare too (see :ref"
+":`recursive-names`), ``-f`` to run only the simulation of a given name, "
+"and ``--json`` to print the whole of what each simulation plugin "
+"reported. A validation that does not hold exits non-zero. A run whose "
+"plugin drew the scene -- before and after, from the scene's ``render: "
+"png:`` viewpoint -- also says where the two pictures were written, and "
+"where the video of the whole run it recorded from the same viewpoint was "
+"(see :ref:`sim-video`); a plugin that draws none has not failed."
 msgstr ""
 "``--simulation`` allein führt die Simulationen aus, die ein Teil, eine "
 "Baugruppe oder eine Szene unter ``qual: sim:`` deklariert, und prüft die "
@@ -2355,7 +2406,7 @@ msgstr ""
 "(siehe :ref:`sim-video`); ein Plugin, das keine zeichnet, ist nicht "
 "fehlgeschlagen."
 
-#: ../../source/cli.rst:813
+#: ../../source/cli.rst:843
 msgid ""
 "``--plugin <package>:<name>`` runs with another simulation plugin than "
 "the one each declaration names, such as "
@@ -2387,7 +2438,7 @@ msgstr ""
 " Dateien werden auf dem Rechner geschrieben, auf dem der Befehl läuft, "
 "auf welchem Rechner die Simulation auch ausgeführt wurde."
 
-#: ../../source/cli.rst:822
+#: ../../source/cli.rst:852
 msgid ""
 "It asks whether an object *works*: it places the object in the scene the "
 "declaration names, at the ``offset:`` the declaration states, runs the "
@@ -2404,20 +2455,22 @@ msgstr ""
 "installiert werden, um eine auszuführen -- das Plugin läuft in einer "
 "PartCAD-Sandbox, die installiert, was es braucht."
 
-#: ../../source/cli.rst:827
+#: ../../source/cli.rst:857
+#, fuzzy
 msgid ""
-"``pc qual test`` asks the same thing every time it runs, as its ``sim`` "
-"check: an object passes when every simulation it declares ran and every "
-"``validation:`` held, and fails naming the simulation and the reason "
-"otherwise. A simulator that could not run is a failure there, with the "
-"one excuse the ``fea`` and ``cfd`` checks have -- a plugin that names an "
-"image, on a machine with no container runtime -- and a plugin that cannot"
-" be found is never excused. A declaration with no ``validation:`` is not "
-"run by ``pc qual test``: it is skipped when a package is tested and fails"
-" when the object is tested by name. This command is for asking on "
-"purpose: one simulation by name, and everything the plugin reported, "
-"which is why it does run such a declaration and says it ran. See "
-"\"Running a simulation\" in :doc:`/digital_thread/lifecycle/simulation`."
+"``pc qual test`` asks the same thing every time it runs, as its "
+"``multibody`` check: an object passes when every simulation it declares "
+"ran and every ``validation:`` held, and fails naming the simulation and "
+"the reason otherwise. A simulator that could not run is a failure there, "
+"with the one excuse the ``fea`` and ``cfd`` checks have -- a plugin that "
+"names an image, on a machine with no container runtime -- and a plugin "
+"that cannot be found is never excused. A declaration with no "
+"``validation:`` is not run by ``pc qual test``: it is skipped when a "
+"package is tested and fails when the object is tested by name. ``pc cae "
+"multibody`` is for asking on purpose: one simulation by name, and "
+"everything the plugin reported, which is why it does run such a "
+"declaration and says it ran, as ``--simulation`` does. See \"Running a "
+"simulation\" in :doc:`/digital_thread/lifecycle/simulation`."
 msgstr ""
 "``pc qual test`` fragt bei jedem Lauf dasselbe, als seine "
 "``sim``-Prüfung: Ein Objekt besteht, wenn jede Simulation, die es "
@@ -2436,18 +2489,16 @@ msgstr ""
 "Siehe „Running a simulation“ in "
 ":doc:`/digital_thread/lifecycle/simulation`."
 
-#: ../../source/cli.rst:836
+#: ../../source/cli.rst:866
+#, fuzzy
 msgid ""
 "PartCAD implements no simulator: a package that provides one declares it "
-"in its ``simulation:`` section, and a simulation names it by ``path`` -- "
-"``path: //pub/feature/simulate/mujoco:mujoco`` under ``qual: sim: "
-"<name>:``, a package the object's package imports (`partcad-sim-mujoco "
-"<https://github.com/partcad/partcad-sim-mujoco>`_ is the MuJoCo one and "
-"`partcad-sim-gazebo <https://github.com/partcad/partcad-sim-gazebo>`_ the"
-" Gazebo one; each also declares the reader, the writer and the ``pc ide "
-"open`` entry for that engine's own scene format). The *scene* does have a"
-" built-in default -- an empty world holding the object -- so a simulation"
-" of a part standing on its own is a few lines. See "
+"in its ``simulation:`` section, and a simulation names it as its "
+"``implementation:`` -- ``//pub/feature/simulate/mujoco:mujoco``, which is"
+" also what runs one that names none (``caeMultibodyImplementation``); "
+":ref:`sim-engine-table` lists the others. The *scene* has a default too "
+"-- an empty world holding the object -- so a simulation of a part "
+"standing on its own is a few lines. See "
 ":doc:`/digital_thread/lifecycle/simulation` and "
 "``examples/feature_simulate``."
 msgstr ""
@@ -2466,15 +2517,17 @@ msgstr ""
 ":doc:`/digital_thread/lifecycle/simulation` und "
 "``examples/feature_simulate``."
 
-#: ../../source/cli.rst:847
+#: ../../source/cli.rst:874
 msgid "``pc qual sim export``"
 msgstr "``pc qual sim export``"
 
-#: ../../source/cli.rst:848
+#: ../../source/cli.rst:875
+#, fuzzy
 msgid ""
 "Write what a simulation's run kept, of one type, or the state it started "
 "from or ended at -- the export ``pc cae export`` is for an analysis (see "
-":ref:`pc cae export <cae-export>`). A run leaves a *record*: its run "
+":ref:`pc cae export <cae-export>`), and what ``pc cae export "
+"--multibody`` writes: the two are one. A run leaves a *record*: its run "
 "directory, holding what the plugin keeps -- the model exactly as it was "
 "simulated, the scene the simulator was started with -- cached whole with "
 "the run. ``-t <type>`` names a type the plugin keeps, written byte for "
@@ -2504,7 +2557,7 @@ msgstr ""
 "sie auf; ein unbekannter Name wird abgelehnt, bevor irgendetwas läuft), "
 "und führt aus, was von der Simulation nicht gecacht ist::"
 
-#: ../../source/cli.rst:863
+#: ../../source/cli.rst:891
 msgid ""
 "``-t csv`` is **the trajectory**, which no plugin writes: PartCAD writes "
 "it from the poses a plugin that hands them over (``feed: poses``) handed "
@@ -2538,7 +2591,7 @@ msgstr ""
 " (``trajectory.py``), und ein Plugin, das keine Posen liefert -- und auch"
 " keine eigene ``csv`` behält --, wird abgelehnt, bevor irgendetwas läuft."
 
-#: ../../source/cli.rst:873
+#: ../../source/cli.rst:901
 msgid ""
 "A kept file is written as ``<object>.<simulation>.<extension>``, several "
 "or a directory under ``<object>.<simulation>.<type>/``, and a state as "
@@ -2569,18 +2622,20 @@ msgstr ""
 "die nichts vom verlangten Typ behalten hat; jede wird einmal mit "
 "Begründung genannt."
 
-#: ../../source/cli.rst:884
+#: ../../source/cli.rst:912
 msgid "``pc qual sim render``"
 msgstr "``pc qual sim render``"
 
-#: ../../source/cli.rst:885
+#: ../../source/cli.rst:913
+#, fuzzy
 msgid ""
 "Draw a simulation's run from what it left -- the render ``pc cae render``"
-" is for an analysis (see :ref:`pc cae render <cae-render>`). The run is "
-"the one ``pc qual test --simulation`` makes, read back from the cache "
-"when nothing it depends on has changed, and it is never simulated again "
-"to be drawn: the pictures the plugin took before anything moved and when "
-"it was over, and the recording of the whole run, are what is drawn from::"
+" is for an analysis (see :ref:`pc cae render <cae-render>`), and what "
+"``pc cae render --multibody`` draws: the two are one. The run is the one "
+"``pc cae multibody`` makes, read back from the cache when nothing it "
+"depends on has changed, and it is never simulated again to be drawn: the "
+"pictures the plugin took before anything moved and when it was over, and "
+"the recording of the whole run, are what is drawn from::"
 msgstr ""
 "Zeichnet den Lauf einer Simulation aus dem, was er hinterlassen hat -- "
 "das Rendering, das ``pc cae render`` für eine Analyse ist (siehe :ref:`pc"
@@ -2591,7 +2646,7 @@ msgstr ""
 "aufgenommen hat, bevor sich etwas bewegte und als es vorbei war, und aus "
 "der Aufzeichnung des ganzen Laufs::"
 
-#: ../../source/cli.rst:896
+#: ../../source/cli.rst:925
 msgid ""
 "A ``png`` or a ``jpeg`` with no ``--at`` is **the sheet** of the run: the"
 " simulation's ``desc`` across the top, the picture before on the left and"
@@ -2635,7 +2690,7 @@ msgstr ""
 "zurückgibt, werden nicht gestempelt, was PartCAD von ihnen zeichnet, "
 "schon."
 
-#: ../../source/cli.rst:910
+#: ../../source/cli.rst:939
 msgid ""
 "**A recording is from one viewpoint, at one size**, fixed when the run "
 "was asked for (by the scene's own ``render: png:`` -- see "
@@ -2659,7 +2714,7 @@ msgstr ""
 "Aufgezeichnete. ``output.formats`` sagt dasselbe: Die Typen eines "
 "aufgezeichneten Laufs lesen keinen Blickpunkt."
 
-#: ../../source/cli.rst:917
+#: ../../source/cli.rst:946
 msgid ""
 "**A run whose plugin writes its poses** (``feed: poses`` on its "
 "``simulation:`` declaration, as ``partcad-sim-mujoco`` and ``partcad-sim-"
@@ -2677,7 +2732,17 @@ msgstr ""
 " glb`` -- der Lauf als animiertes glTF, seine Geometrie einmal und jeder "
 "Körper durch seine Posen bewegt, ohne Credit-Zeile und ohne Legende::"
 
-#: ../../source/cli.rst:926
+#: ../../source/cli.rst:956
+msgid ""
+"``-t glb --at before`` and ``--at after`` are **the scene with every body"
+" where that state puts it**, a node for each named as the state names it,"
+" and need no poses handed over: PartCAD holds the geometry of the scene "
+"it wrote, so any engine whose state says where its bodies are can be "
+"looked at so. ``--at <seconds>`` does need them, and none of the three "
+"goes with ``--from`` or ``--to``, nor with a run that handed over a mesh."
+msgstr ""
+
+#: ../../source/cli.rst:961
 msgid ""
 "A run whose plugin writes a mesh (``feed: mesh`` -- what deforms: a soft "
 "body, a free surface; see :ref:`sim-feeds`) is drawn the same way from "
@@ -2706,7 +2771,7 @@ msgstr ""
 "gemacht, übergibt (siehe :ref:`ein Typ, der Frames nimmt <output-"
 "frames>`)."
 
-#: ../../source/cli.rst:935
+#: ../../source/cli.rst:970
 msgid ""
 "The frames are kept in the cache under the run's key, so another look at "
 "the same run runs nothing, and the scene's own viewpoint aims the run's "
@@ -2822,23 +2887,26 @@ msgstr ""
 ":ref:`wie das Ergebnis eines Laufs gezeichnet wird <record-render-"
 "config>`."
 
-#: ../../source/cli.rst:969
+#: ../../source/cli.rst:1004
 msgid "``pc qual add``"
 msgstr "``pc qual add``"
 
-#: ../../source/cli.rst:970
+#: ../../source/cli.rst:1005
+#, fuzzy
 msgid ""
 "Declare a qualification test of an object, writing "
 "``<object>.qual.<subtype>.<name>`` into its package: ``pc qual add "
 "--other --path <package>:<plugin> --set lockfile=rover.yaml rover "
 "budgets`` declares a test a plugin supplies, resolved before anything is "
 "written; ``pc qual add --topology --set minArea=1.0 bracket tolerance-"
-"surfaces`` sets a built-in test's parameters; ``pc qual add --simulation "
-"--path <package>:<plugin> --set validation=... block stands`` declares a "
-"simulation. ``--set KEY=VALUE`` may be repeated, each value read as the "
-"same text is read in ``partcad.yaml`` (a value YAML would refuse or "
-"misread there, such as ``>5``, is the text itself). A test the object "
-"declares under that name already is refused unless ``--replace``."
+"surfaces`` sets a built-in test's parameters; ``pc qual add --multibody "
+"--set validation=... block stands`` declares a simulation, a scenario of "
+"the object's ``multibody:``, which ``--path <package>:<engine>`` names "
+"the engine of. (``--simulation``, its name before, writes the same.) "
+"``--set KEY=VALUE`` may be repeated, each value read as the same text is "
+"read in ``partcad.yaml`` (a value YAML would refuse or misread there, "
+"such as ``>5``, is the text itself). A test the object declares under "
+"that name already is refused unless ``--replace``."
 msgstr ""
 "Deklariert einen Qualifikationstest eines Objekts und schreibt "
 "``<object>.qual.<subtype>.<name>`` in sein Paket: ``pc qual add --other "
@@ -2854,15 +2922,16 @@ msgstr ""
 "Objekt unter diesem Namen bereits deklariert, wird zurückgewiesen, außer "
 "mit ``--replace``."
 
-#: ../../source/cli.rst:979
+#: ../../source/cli.rst:1016
 msgid "``pc sim info``"
 msgstr "``pc sim info``"
 
-#: ../../source/cli.rst:980
+#: ../../source/cli.rst:1017
+#, fuzzy
 msgid ""
-"Show everything about a simulation engine -- the plugin a ``qual: sim:`` "
-"simulation names in ``path:`` and ``pc qual test --simulation`` runs it "
-"in: its package and what the package says of itself, its script, the "
+"Show everything about a simulation engine -- the plugin a ``multibody:`` "
+"scenario names as its ``implementation:`` and ``pc cae multibody`` runs "
+"it in: its package and what the package says of itself, its script, the "
 "format a scene reaches it in (``format:``, ``formatOptions:``), what it "
 "runs in, and every parameter it declares. ``-e <package>:<name>`` names "
 "the engine; or an object -- a part, ``-a`` an assembly, ``-S`` a scene --"
@@ -2884,11 +2953,11 @@ msgstr ""
 "ihre Engine, ihre Validierung und ihre ``params:``. ``--json`` gibt die "
 "Antwort als JSON-Objekt aus::"
 
-#: ../../source/cli.rst:991
+#: ../../source/cli.rst:1028
 msgid "``pc sim params``"
 msgstr "``pc sim params``"
 
-#: ../../source/cli.rst:992
+#: ../../source/cli.rst:1029
 msgid ""
 "List the parameters a simulation engine declares -- what a simulation's "
 "``params:`` sets -- as ``pc cae params`` lists an analysis "
@@ -2903,11 +2972,11 @@ msgstr ""
 "deklariert sie so wie eine Analyse-Implementierung (siehe :ref:`cae-"
 "section`)::"
 
-#: ../../source/cli.rst:998
+#: ../../source/cli.rst:1035
 msgid "``pc comment add``"
 msgstr "``pc comment add``"
 
-#: ../../source/cli.rst:999
+#: ../../source/cli.rst:1036
 msgid ""
 "Write a comment on an object -- or, with no object named, on the package "
 "-- into its ``partcad.yaml`` (see :ref:`comments`). ``pc comment add "
@@ -2951,11 +3020,11 @@ msgstr ""
 "zurückgewiesen, ebenso eine Deklaration, die ein YAML-Anker mit einer "
 "anderen teilt: Schreiben Sie diese von Hand."
 
-#: ../../source/cli.rst:1012
+#: ../../source/cli.rst:1049
 msgid "``pc comment list``"
 msgstr "``pc comment list``"
 
-#: ../../source/cli.rst:1013
+#: ../../source/cli.rst:1050
 msgid ""
 "The threads of comments on an object -- or, with no object named, on the "
 "package -- each with the index ``pc comment add --reply`` answers it by, "
@@ -2968,11 +3037,11 @@ msgstr ""
 "darin, den ältesten zuerst. ``--json`` gibt sie so aus, wie der Daemon "
 "geantwortet hat."
 
-#: ../../source/cli.rst:1019
+#: ../../source/cli.rst:1056
 msgid "``pc info``"
 msgstr "``pc info``"
 
-#: ../../source/cli.rst:1020
+#: ../../source/cli.rst:1057
 msgid ""
 "Show detailed information about a part, assembly, scene, or software, "
 "including its parameters -- or about a colour, a material or a finish. "
@@ -2988,7 +3057,7 @@ msgstr ""
 "Objekt, um über jedes Paket eines Teilbaums zu berichten (siehe :ref"
 ":`recursive-names`)."
 
-#: ../../source/cli.rst:1025
+#: ../../source/cli.rst:1062
 msgid ""
 "A **colour, material or finish** (see :ref:`cmf`) is named the way an "
 "object is::"
@@ -2996,7 +3065,7 @@ msgstr ""
 "Eine **Farbe, ein Material oder eine Oberfläche** (siehe :ref:`cmf`) wird"
 " so benannt wie ein Objekt::"
 
-#: ../../source/cli.rst:1032
+#: ../../source/cli.rst:1069
 msgid ""
 "It prints the declaration's configuration -- an instance of a parametric "
 "one with the values it was named with, and its fields rendered with them "
@@ -3028,7 +3097,7 @@ msgstr ""
 " mit den Fakten dieser Deklaration, die die sind, die er hat; einer, der "
 "sich zu nichts auflöst, sagt, warum."
 
-#: ../../source/cli.rst:1041
+#: ../../source/cli.rst:1078
 msgid ""
 "A name is looked for among the package's **objects first**, as every "
 "command looks for one, so a name an object has is that object, as it "
@@ -3058,7 +3127,7 @@ msgstr ""
 "hat. Ein Name, der überhaupt nichts ist, wird in den Worten als fehlend "
 "gemeldet, in denen ein fehlendes Objekt gemeldet wird."
 
-#: ../../source/cli.rst:1050
+#: ../../source/cli.rst:1087
 msgid ""
 "Where the object says what it is made of, the material it names is "
 "resolved and reported as ``Material`` — the formal and full names, the "
@@ -3076,7 +3145,7 @@ msgstr ""
 "berichtet, wie sie geschrieben wurde, mit dem Fehler, weshalb keine Masse"
 " und keine Reibung daraus kam. Siehe :ref:`materials`."
 
-#: ../../source/cli.rst:1056
+#: ../../source/cli.rst:1093
 msgid ""
 "A part or an assembly with a solid in it also gets ``MassProperties``: "
 "its ``volume``, ``density``, ``mass``, ``centerOfMass`` and ``inertia``, "
@@ -3113,7 +3182,7 @@ msgstr ""
 "info`` als Gewicht eines Teils angibt, das ist, was es in einer "
 "Simulation wiegt. Siehe :ref:`properties`."
 
-#: ../../source/cli.rst:1067
+#: ../../source/cli.rst:1104
 msgid ""
 "For anything with geometry it also reports what PartCAD **measured** when"
 " it built it: ``BoundingBox`` as ``min``, ``max`` and ``size`` in "
@@ -3137,7 +3206,7 @@ msgstr ""
 "dass die Flächen nach innen ausgerichtet sind, und wird so berichtet, wie"
 " es ist."
 
-#: ../../source/cli.rst:1074
+#: ../../source/cli.rst:1111
 msgid ""
 "For an object read from a **file**, it also reports what the file itself "
 "states -- a STEP part or assembly (and a ``kicad`` part, which produces "
@@ -3160,7 +3229,7 @@ msgstr ""
 "Schlüssel kleingeschrieben und Werte so, wie die Datei sie angibt, sodass"
 " das, was sie liest, nicht wissen muss, welches Format geantwortet hat."
 
-#: ../../source/cli.rst:1081
+#: ../../source/cli.rst:1118
 msgid ""
 "Reporting every layer rather than only the ones a sketch reads is "
 "deliberate: a layer filter that matched nothing and a layer that is not "
@@ -3172,7 +3241,7 @@ msgstr ""
 "nicht in der Datei ist, erzeugen beide eine Skizze ohne Inhalt, und das "
 "hier ist es, was die beiden unterscheidet."
 
-#: ../../source/cli.rst:1085
+#: ../../source/cli.rst:1122
 msgid ""
 "An **IFC** part reports what the file says of itself (``IFC``: its "
 "schema, the application that wrote it, the project and its length unit) "
@@ -3191,7 +3260,7 @@ msgstr ""
 "Datei und was sie enthält (``IfcElements``: wie viele von jeder Klasse "
 "und wie viele Portverbindungen). Siehe :ref:`IFC-Dateien <ifc-files>`."
 
-#: ../../source/cli.rst:1091
+#: ../../source/cli.rst:1128
 msgid ""
 "Every object reports the ports it declares under ``Ports``, each with its"
 " ``location``. A part whose file defines ports of its own -- an IFC "
@@ -3220,11 +3289,11 @@ msgstr ""
 "keine Ports deklariert --, wo es verbunden werden kann und was in seine "
 "``ports:`` zu kopieren ist; ``pc import part`` deklariert sie alle."
 
-#: ../../source/cli.rst:1100
+#: ../../source/cli.rst:1137
 msgid "``pc params``"
 msgstr "``pc params``"
 
-#: ../../source/cli.rst:1101
+#: ../../source/cli.rst:1138
 msgid ""
 "List the parameters an object declares -- what ``-p <name>=<value>`` and "
 "``<object>;<name>=<value>`` set -- one line each: its name, type, "
@@ -3243,11 +3312,11 @@ msgstr ""
 " gibt die Liste als JSON-Objekt aus. ``pc info`` sagt alles Übrige über "
 "das Objekt::"
 
-#: ../../source/cli.rst:1112
+#: ../../source/cli.rst:1149
 msgid "``pc compare <reference> <current>``"
 msgstr "``pc compare <reference> <current>``"
 
-#: ../../source/cli.rst:1113
+#: ../../source/cli.rst:1150
 msgid ""
 "Read one part or assembly against another: the second, the *current* "
 "object, against the first, the *reference* it is held to -- a redesign "
@@ -3265,7 +3334,7 @@ msgstr ""
 " (``-P`` wählt das Paket eines bloßen aus), und ein Objekt mit Parametern"
 " wird mit seinen Werten benannt, ``'bolt;length=10'``::"
 
-#: ../../source/cli.rst:1124
+#: ../../source/cli.rst:1161
 msgid ""
 "It reports, for each of the two and then the difference (the current "
 "one's less the reference's, and as a percentage of the reference's):"
@@ -3274,7 +3343,7 @@ msgstr ""
 "aktuellen abzüglich der der Referenz, und als Prozentsatz der der "
 "Referenz):"
 
-#: ../../source/cli.rst:1127
+#: ../../source/cli.rst:1164
 msgid ""
 "the **volume**, in mm³ -- a part's measured solid, an assembly's parts "
 "added up, as ``pc info`` reports it;"
@@ -3282,7 +3351,7 @@ msgstr ""
 "das **Volumen**, in mm³ -- der gemessene Festkörper eines Teils, die "
 "addierten Teile einer Baugruppe, wie ``pc info`` es berichtet;"
 
-#: ../../source/cli.rst:1128
+#: ../../source/cli.rst:1165
 msgid ""
 "with ``--displacement``, the **displacement**, in mm³ -- what the object "
 "would push aside if it were submerged: its volume and every void sealed "
@@ -3308,7 +3377,7 @@ msgstr ""
 "nur, wenn danach gefragt wird; das JSON sagt, wie viele abgeschlossene "
 "Hohlräume jedes enthält (``cavities``);"
 
-#: ../../source/cli.rst:1135
+#: ../../source/cli.rst:1172
 msgid ""
 "the **mass**, in kg -- stated, or worked out from the volume and the "
 "material's density (see :ref:`properties`). A mass that cannot be known "
@@ -3324,7 +3393,7 @@ msgstr ""
 "Bekanntes wiegen, hat hier keine, weil die Summe der übrigen, gegen ein "
 "anderes Objekt gehalten, eine Differenz wäre, die es nicht gibt;"
 
-#: ../../source/cli.rst:1139
+#: ../../source/cli.rst:1176
 msgid ""
 "the **tolerance** each is to be made to (its ``tolerance:``, or what its "
 "STEP file states), and the two added up: the **allowance**, how far apart"
@@ -3340,7 +3409,7 @@ msgstr ""
 "Feature anders toleriert, gibt keine einzelne Zahl an, und dann gibt es "
 "keine Zugabe."
 
-#: ../../source/cli.rst:1144
+#: ../../source/cli.rst:1181
 msgid ""
 "``--surface-distance <mm>`` also measures how far the current object's "
 "**surface** is from the reference's. Points are chosen on the reference "
@@ -3383,7 +3452,7 @@ msgstr ""
 "auseinanderliegen als die Zugabe, und wo die am weitesten entfernten "
 "``--worst`` davon liegen (standardmäßig zehn)."
 
-#: ../../source/cli.rst:1157
+#: ../../source/cli.rst:1194
 msgid ""
 "Choosing the points is linear in the number of candidates (a spatial hash"
 " answers \"is anything closer than the spacing\" for each), and every "
@@ -3405,7 +3474,7 @@ msgstr ""
 "geformte, deren Ursprünge sich unterscheiden, sind also so weit "
 "auseinander wie ihre Ursprünge."
 
-#: ../../source/cli.rst:1164
+#: ../../source/cli.rst:1201
 msgid ""
 "It exits non-zero when something it was held to does not hold: the "
 "surface, whenever it was measured, against the allowance -- every point "
@@ -3433,11 +3502,11 @@ msgstr ""
 "<current> <reference> --mass 5 --volume 10`` schreibt eine (siehe :ref"
 ":`pc-req` und :ref:`requirements`)."
 
-#: ../../source/cli.rst:1173
+#: ../../source/cli.rst:1210
 msgid "``pc bom``"
 msgstr "``pc bom``"
 
-#: ../../source/cli.rst:1174
+#: ../../source/cli.rst:1211
 msgid ""
 "Print the bill of materials of a part, an assembly or a scene: what has "
 "to be procured to have it, with how many of each are needed and, where "
@@ -3448,7 +3517,7 @@ msgstr ""
 "Stückzahl und, wo das Objekt es angibt, dem Hersteller und der "
 "Artikelnummer, unter der zu bestellen ist."
 
-#: ../../source/cli.rst:1177
+#: ../../source/cli.rst:1214
 msgid ""
 "A part is what one of it is procured as: the part itself when it declares"
 " a ``vendor`` and an ``sku``, or says neither how it is bought nor how it"
@@ -3466,7 +3535,7 @@ msgstr ""
 "und überhaupt nichts, wenn es aus nichts hergestellt wird, was es benennt"
 " (gedruckt, umgeformt)."
 
-#: ../../source/cli.rst:1181
+#: ../../source/cli.rst:1218
 msgid ""
 "A sub-assembly that declares a ``vendor`` and an ``sku`` is one line "
 "item, ordered whole, and its own contents are left out. Any other sub-"
@@ -3477,7 +3546,7 @@ msgstr ""
 "bleibt außen vor. Jede andere Unterbaugruppe wird nach denselben Regeln "
 "in ihre eigene Stückliste aufgelöst."
 
-#: ../../source/cli.rst:1185
+#: ../../source/cli.rst:1222
 msgid ""
 "What is built and what is bought is also what was chosen in the IDE's "
 "**Build vs Buy** tab for this object, kept on this machine under "
@@ -3497,7 +3566,7 @@ msgstr ""
 "sie montiert verkauft wird. Wo nichts gewählt wurde, gelten die obigen "
 "Regeln, was bedeutet, alles zu kaufen, was gekauft werden kann."
 
-#: ../../source/cli.rst:1191
+#: ../../source/cli.rst:1228
 msgid ""
 "This is the rule ``pc supply`` fills its cart by, so the two agree on "
 "every count. Whether a supplier has something today is the supply quote's"
@@ -3519,7 +3588,7 @@ msgstr ""
 "Unterbaugruppe, die einen Hersteller und eine Artikelnummer deklariert, "
 "wird jetzt immer als Ganzes bestellt."
 
-#: ../../source/cli.rst:1198
+#: ../../source/cli.rst:1235
 msgid ""
 "The :ref:`software` the parts and the assembly ship with is listed under "
 "a heading of its own, counted apart from the hardware. Each software line"
@@ -3533,26 +3602,28 @@ msgstr ""
 "die Revision dieses Pakets, denn ein Firmware-Image ist -- anders als ein"
 " Winkel -- eine andere Datei, sobald sein Paket erneut veröffentlicht."
 
-#: ../../source/cli.rst:1205
+#: ../../source/cli.rst:1242
 msgid "``pc cae``"
 msgstr "``pc cae``"
 
-#: ../../source/cli.rst:1206
+#: ../../source/cli.rst:1243
+#, fuzzy
 msgid ""
-"Run the scenarios of an engineering analysis of a part and report what "
-"each one found. Subcommands, each its own question:"
+"Run the scenarios of an engineering analysis of a part -- or, for a flow,"
+" of an assembly -- and report what each one found. Subcommands, each its "
+"own question:"
 msgstr ""
 "Führt die Szenarien einer technischen Analyse eines Teils aus und "
 "berichtet, was jedes gefunden hat. Unterbefehle, jeder mit seiner eigenen"
 " Frage:"
 
-#: ../../source/cli.rst:1209
+#: ../../source/cli.rst:1246
 msgid ""
 "``fea`` — finite element analysis: does the part hold up under what it "
 "carries;"
 msgstr "``fea`` — Finite-Elemente-Analyse: hält das Teil unter dem, was es trägt;"
 
-#: ../../source/cli.rst:1210
+#: ../../source/cli.rst:1247
 msgid ""
 "``dynamic`` — dynamic (modal) finite element analysis: at which "
 "frequencies does it ring, held as it is;"
@@ -3560,7 +3631,7 @@ msgstr ""
 "``dynamic`` — dynamische (modale) Finite-Elemente-Analyse: bei welchen "
 "Frequenzen schwingt es, so gehalten, wie es gehalten wird;"
 
-#: ../../source/cli.rst:1211
+#: ../../source/cli.rst:1248
 msgid ""
 "``thermal`` — heat transfer: how hot does it get, heated and cooled as it"
 " is;"
@@ -3568,45 +3639,61 @@ msgstr ""
 "``thermal`` — Wärmeübertragung: wie heiß wird es, so geheizt und gekühlt,"
 " wie es geheizt und gekühlt wird;"
 
-#: ../../source/cli.rst:1212
-msgid "``cfd`` — computational fluid dynamics: how does a fluid flow through it;"
+#: ../../source/cli.rst:1249
+#, fuzzy
+msgid ""
+"``cfd`` — computational fluid dynamics: how does a fluid flow through it,"
+" or around it;"
 msgstr "``cfd`` — numerische Strömungsmechanik: wie strömt ein Fluid hindurch;"
 
-#: ../../source/cli.rst:1213
+#: ../../source/cli.rst:1250
+msgid ""
+"``multibody`` — what does it do once it is placed in a world and the "
+"world is switched on: does it stand, does it stay stacked, where does it "
+"end up (see :ref:`below <cae-multibody>`: it leaves a run rather than a "
+"model, and is asked of a part, an assembly or a scene);"
+msgstr ""
+
+#: ../../source/cli.rst:1253
+#, fuzzy
 msgid ""
 "``warpage`` — how far does a print come out from its design (see "
-":ref:`below <cae-warpage>`: it declares no scenarios, and most of what "
-"follows is about the other four)."
+":ref:`below <cae-warpage>`: it declares no scenarios)."
 msgstr ""
 "``warpage`` — wie weit weicht ein Druck von seinem Entwurf ab (siehe "
 ":ref:`unten <cae-warpage>`: Es deklariert keine Szenarien, und das "
 "meiste, was folgt, betrifft die anderen vier)."
 
-#: ../../source/cli.rst:1216
+#: ../../source/cli.rst:1256
+msgid "Most of what follows is about the first four."
+msgstr ""
+
+#: ../../source/cli.rst:1258
+#, fuzzy
 msgid ""
-"Each takes one part, and runs every scenario of the analysis the part "
+"Each takes one object, and runs every scenario of the analysis it "
 "declares, one after another -- or with ``-f <scenario>`` only the one of "
-"that name, as ``pc qual test --simulation -f`` runs one simulation::"
+"that name::"
 msgstr ""
 "Jeder nimmt ein Teil und führt jedes Szenario der Analyse aus, das das "
 "Teil deklariert, eines nach dem anderen -- oder mit ``-f <scenario>`` nur"
 " das dieses Namens, so wie ``pc qual test --simulation -f`` eine "
 "Simulation ausführt::"
 
-#: ../../source/cli.rst:1230
+#: ../../source/cli.rst:1272
+#, fuzzy
 msgid ""
 "The part declares its boundary conditions in a section named after the "
 "analysis, as a map of named **scenarios** -- every question of that kind "
-"it is asked, each under a name of its own, the way ``qual: sim:`` holds "
-"simulations. The name is what ``-f`` selects, what a report prints beside"
-" the findings, what names the model file, and what the IDE lists on the "
-"analysis's tab. Each analysis reads its own keys. Every key names "
-"interface types the part implements, in one of two shapes. A *set* — "
-"``fix:``, ``outlet:`` — is a list of interface types, or a map from an "
-"interface type to the instances of it meant. A *value* — ``load:``, "
-"``temperature:``, ``heat:``, ``convection:`` — is a map from an interface"
-" type to one value for all of its instances, or a nested map naming the "
-"instance::"
+"it is asked, each under a name of its own. The name is what ``-f`` "
+"selects, what a report prints beside the findings, what names the model "
+"file, and what the IDE lists on the analysis's tab. Each analysis reads "
+"its own keys. Every key names interface types the part implements, in one"
+" of two shapes. A *set* — ``fix:``, ``outlet:`` — is a list of interface "
+"types, or a map from an interface type to the instances of it meant. A "
+"*value* — ``load:``, ``temperature:``, ``heat:``, ``convection:`` — is a "
+"map from an interface type to one value for all of its instances, or a "
+"nested map naming the instance::"
 msgstr ""
 "Das Teil deklariert seine Randbedingungen in einem Abschnitt, der nach "
 "der Analyse benannt ist, als eine Abbildung benannter **Szenarien** -- "
@@ -3623,7 +3710,7 @@ msgstr ""
 "Wert für alle seine Instanzen oder eine verschachtelte Abbildung, die die"
 " Instanz benennt::"
 
-#: ../../source/cli.rst:1274
+#: ../../source/cli.rst:1315
 #, python-brace-format
 msgid ""
 "A condition is applied to the ports of the instances it names. A part "
@@ -3643,7 +3730,7 @@ msgstr ""
 "(``implements: {left: one, right: two}``) unterscheidet ihre Ports "
 "(``one-p``, ``two-p``)."
 
-#: ../../source/cli.rst:1280
+#: ../../source/cli.rst:1321
 #, python-brace-format
 msgid ""
 "Beside its conditions, every scenario takes ``desc:``; ``feature:``, the "
@@ -3680,51 +3767,51 @@ msgstr ""
 "namens ``default``, dessen Modell den Namen behält, den es immer hatte, "
 "und PartCAD warnt einmal, dass sie veraltet ist."
 
-#: ../../source/cli.rst:1294
+#: ../../source/cli.rst:1335
 msgid "section"
 msgstr "Abschnitt"
 
-#: ../../source/cli.rst:1295
+#: ../../source/cli.rst:1336
 msgid "keys"
 msgstr "Schlüssel"
 
-#: ../../source/cli.rst:1296
+#: ../../source/cli.rst:1337
 msgid "meaning"
 msgstr "Bedeutung"
 
-#: ../../source/cli.rst:1297
+#: ../../source/cli.rst:1338
 msgid "``fea:``"
 msgstr "``fea:``"
 
-#: ../../source/cli.rst:1298
+#: ../../source/cli.rst:1339
 msgid "``fix:``, ``load:``"
 msgstr "``fix:``, ``load:``"
 
-#: ../../source/cli.rst:1299
+#: ../../source/cli.rst:1340
 msgid "held still; pulled on"
 msgstr "festgehalten; daran gezogen"
 
-#: ../../source/cli.rst:1300
+#: ../../source/cli.rst:1341
 msgid "``dynamic:``"
 msgstr "``dynamic:``"
 
-#: ../../source/cli.rst:1301
+#: ../../source/cli.rst:1342
 msgid "``fix:``"
 msgstr "``fix:``"
 
-#: ../../source/cli.rst:1302
+#: ../../source/cli.rst:1343
 msgid "held still; the natural frequencies of the rest are found"
 msgstr "festgehalten; die Eigenfrequenzen des Rests werden ermittelt"
 
-#: ../../source/cli.rst:1303
+#: ../../source/cli.rst:1344
 msgid "``thermal:``"
 msgstr "``thermal:``"
 
-#: ../../source/cli.rst:1304
+#: ../../source/cli.rst:1345
 msgid "``temperature:``, ``heat:``, ``convection:``"
 msgstr "``temperature:``, ``heat:``, ``convection:``"
 
-#: ../../source/cli.rst:1305
+#: ../../source/cli.rst:1346
 msgid ""
 "held at a temperature; a power put in; cooled by a film coefficient "
 "against the ambient. Every other surface is insulated"
@@ -3733,15 +3820,15 @@ msgstr ""
 "Wärmeübergangskoeffizienten gegen die Umgebung gekühlt. Jede andere "
 "Oberfläche ist isoliert"
 
-#: ../../source/cli.rst:1307
+#: ../../source/cli.rst:1348
 msgid "``cfd:``"
 msgstr "``cfd:``"
 
-#: ../../source/cli.rst:1308
+#: ../../source/cli.rst:1349
 msgid "``load:``, ``outlet:``, ``fix:``"
 msgstr "``load:``, ``outlet:``, ``fix:``"
 
-#: ../../source/cli.rst:1309
+#: ../../source/cli.rst:1350
 msgid ""
 "where the flow is driven in; where it leaves, at the reference pressure; "
 "walls. The part is the fluid volume, and every surface that is neither an"
@@ -3751,7 +3838,112 @@ msgstr ""
 "Wände. Das Teil ist das Fluidvolumen, und jede Oberfläche, die weder ein "
 "Einlass noch ein Auslass ist, ist eine Wand"
 
-#: ../../source/cli.rst:1314
+#: ../../source/cli.rst:1353
+#, fuzzy
+msgid "``domain:``"
+msgstr "``fix:``"
+
+#: ../../source/cli.rst:1354
+msgid ""
+"where the fluid is: ``self``, the part itself, which is what a scenario "
+"means that does not say; ``inside``, the cavity the solids enclose; or "
+"``around``, the world around the object, which takes none of the three "
+"keys above. An assembly states ``inside`` or ``around``"
+msgstr ""
+
+#: ../../source/cli.rst:1358
+#, fuzzy
+msgid "``scene:``, ``medium:``"
+msgstr "``fix:``, ``load:``"
+
+#: ../../source/cli.rst:1359
+msgid ""
+"with ``domain: around``, the world the object is in: a :ref:`scene "
+"<scenes>`, with its gravity, its medium, its surface and its ground; and "
+"a medium of the scenario's own, over the scene's, written as a scene "
+"writes one. One of the two has to name a fluid: nothing flows in a "
+"vacuum. No implementation in the public index answers ``around`` yet (see"
+" :ref:`cfd-around`)"
+msgstr ""
+
+#: ../../source/cli.rst:1364
+msgid "``stream:``, ``ground:``, ``reference:``, ``offset:``, ``disk:``"
+msgstr ""
+
+#: ../../source/cli.rst:1365
+msgid ""
+"with ``domain: around``, how fast the fluid goes and which way; the floor"
+" under the object; what the coefficients are made with; where the object "
+"is in its scene; and a rotor's push on the fluid. Each is described in "
+":ref:`cfd-around`"
+msgstr ""
+
+#: ../../source/cli.rst:1369
+msgid ""
+"**A sweep.** ``speed``, ``yaw`` and ``pitch`` under ``stream:`` may each "
+"be a list. The scenario is then run at each combination of them, a "
+"**point**, its measurements are lists in the order of the points, and one"
+" ``validation:`` is held to all of them. ``pc cae cfd`` prints what each "
+"point measured on a line of its own, and writes a model for each, "
+"``<object>.cfd.<scenario>.<point>.<extension>`` "
+"(``chair.cfd.gale.yaw_45.glb``). ``pc cae export`` and ``pc cae render`` "
+"write a file for each, or, with ``--point yaw=45``, for that one alone."
+msgstr ""
+
+#: ../../source/cli.rst:1375
+msgid ""
+"**What each is asked of.** ``fea``, ``dynamic``, ``thermal`` and "
+"``warpage`` are a part's: a load on the whole of an assembly says nothing"
+" about which of its members bears it, so an assembly is analysed part by "
+"part. ``cfd`` is asked of a part or of an assembly, which a fluid meets "
+"as one body; ``-a`` says that the object is one, and is not needed, since"
+" a name is one object of its package. ``multibody`` is asked of a part, "
+"an assembly (``-a``) or a scene (``-S``). A section on an object it is "
+"not for is refused, by PartCAD and by ``pc lint`` alike."
+msgstr ""
+
+#: ../../source/cli.rst:1384
+msgid ""
+"``pc cae multibody`` **places the object in a world, switches the world "
+"on, and says what became of it.** Its scenarios are the object's "
+"``multibody:`` section: the scene the object is placed in and where, who "
+"runs it, and the ``validation:`` that has to hold over the state the run "
+"began in (``before``) and ended in (``after``), and over what PartCAD "
+"knows of the object (see :doc:`/digital_thread/lifecycle/simulation`)::"
+msgstr ""
+
+#: ../../source/cli.rst:1396
+msgid ""
+"It prints, for each criterion, whether it held, and what PartCAD measured"
+" for the ones that did not; it exits non-zero when one does not hold or a"
+" run could not be made. A scenario that states no ``validation:`` is run "
+"and said to have run. It writes no model, so it takes no ``-O`` and no "
+"``--remesh``, and no receipt, which is ``pc qual test``'s to write: ``pc "
+"qual test -f multibody`` holds the object to the same scenarios."
+msgstr ""
+
+#: ../../source/cli.rst:1401
+msgid ""
+"Which frequencies a part rings at is another analysis: ``pc cae "
+"dynamic``, Dynamic FEA."
+msgstr ""
+
+#: ../../source/cli.rst:1403
+msgid ""
+"What a run left is handed out by the same commands as any analysis's, "
+"``pc cae export --multibody`` and ``pc cae render --multibody``, asked "
+"for on its own rather than beside another analysis, and with no analysis "
+"named when it is all the object declares. They are ``pc qual sim export``"
+" and ``pc qual sim render`` under another name -- the same files, the "
+"same names -- and take what is a run's alone: ``--at "
+"before|after|<seconds>``, ``--from``, ``--to`` and ``--style`` (see "
+":ref:`pc qual sim export <qual-sim-export>` and :ref:`pc qual sim render "
+"<qual-sim-render>`). ``pc cae info multibody`` says who runs the "
+"scenarios and lists the state a criterion reads, and ``pc cae params "
+"multibody`` the engine's parameters."
+msgstr ""
+
+#: ../../source/cli.rst:1413
 msgid ""
 "``pc cae warpage`` **is asked of a part printed on a filament printer**, "
 "one whose ``manufacturing:`` has an ``fff:`` section, and it needs "
@@ -3775,7 +3967,7 @@ msgstr ""
 "ungleich null, wenn eine außerhalb liegt oder nicht beurteilt werden "
 "kann; ``--json`` gibt alle aus::"
 
-#: ../../source/cli.rst:1324
+#: ../../source/cli.rst:1423
 msgid ""
 "A figure nothing states is an error that names it and where it goes. A "
 "``warpage:`` section is what makes ``pc qual test`` check it, and may "
@@ -3790,7 +3982,7 @@ msgstr ""
 " noch ``-I`` sagt, womit das Teil gedruckt wird. Siehe "
 ":doc:`/digital_thread/lifecycle/analysis_warpage`."
 
-#: ../../source/cli.rst:1329
+#: ../../source/cli.rst:1428
 msgid ""
 "An analysis refuses a key it does not read: ``outlet:`` on a stress "
 "analysis, or ``fix:`` on a heat one, would read as a boundary condition "
@@ -3800,7 +3992,7 @@ msgstr ""
 "``outlet:`` an einer Festigkeitsanalyse oder ``fix:`` an einer "
 "Wärmeanalyse läse sich wie eine Randbedingung und wäre keine."
 
-#: ../../source/cli.rst:1332
+#: ../../source/cli.rst:1431
 msgid ""
 "A ``load`` value is a **force**. It may be written as a number and a unit"
 " — ``n``, ``nm``, ``mn``, ``kn`` or ``newton`` for force, ``mg``, ``g``, "
@@ -3819,7 +4011,7 @@ msgstr ""
 "trägt 5\" bedeutet. Eine Masse wird mit 9,8 N/kg in eine Kraft umgewogen,"
 " was gespeichert und dem Solver übergeben wird, sind also immer Newton."
 
-#: ../../source/cli.rst:1338
+#: ../../source/cli.rst:1437
 msgid ""
 "A force so written is a magnitude, and the implementation applies it the "
 "way it always has — CalculiX straight down, along -Z, which is where a "
@@ -3845,7 +4037,7 @@ msgstr ""
 "a`` ist. Ohne das wiegt die Implementierung das Teil unter ihrer eigenen "
 "Gravitation::"
 
-#: ../../source/cli.rst:1355
+#: ../../source/cli.rst:1454
 msgid ""
 "A name under an interface is one of its instances, or one of their "
 "**ports**: a gear draws each tooth as a port of one instance, so a tooth "
@@ -3863,7 +4055,7 @@ msgstr ""
 "des Arms hält -- das Szenario, das der Skill ``/pc:cae-fea-from-sim`` "
 "hinzufügt, benannt nach der Simulation, aus der es stammt."
 
-#: ../../source/cli.rst:1361
+#: ../../source/cli.rst:1460
 msgid ""
 "Both have to be *read* by the implementation, and one that does not would"
 " answer as if they had not been written. So an implementation says which "
@@ -3887,7 +4079,7 @@ msgstr ""
 "verstanden), über die gesamte Oberfläche des Ports eingebracht; eine "
 "``convection`` ist ein **Wärmeübergangskoeffizient** in W/(m²·K)."
 
-#: ../../source/cli.rst:1369
+#: ../../source/cli.rst:1468
 msgid ""
 "**Where a condition lands** is the surface its port stands for. A port is"
 " a coordinate frame; when its interface draws it with a sketch — "
@@ -3910,7 +4102,7 @@ msgstr ""
 "gezeichnet, ist genau die Bohrung. Ein Port ohne Skizze bedeckt die "
 "Fläche, auf der er liegt, wenn er auf einer liegt."
 
-#: ../../source/cli.rst:1376
+#: ../../source/cli.rst:1475
 #, python-format
 msgid ""
 "A sketch that lies on no surface — a gear tooth's cross-section at its "
@@ -3939,7 +4131,8 @@ msgstr ""
 "Fällen warnt die Analyse und nennt den Port und die Fläche, die sie "
 "belastet hat: der Frame des Ports ist trotzdem eine Korrektur wert."
 
-#: ../../source/cli.rst:1384
+#: ../../source/cli.rst:1483
+#, fuzzy
 msgid ""
 "The model each scenario produces is written to "
 "``<part>.<analysis>.<scenario>.<extension>`` (``bracket.fea.loaded.glb``,"
@@ -3952,7 +4145,10 @@ msgid ""
 "**findings** are the other half of the answer: a JSON array of what the "
 "analysis has to say about the part, printed as a table under the scenario"
 " it is of, or with ``--json`` as one array of every scenario's findings, "
-"each carrying the ``scenario`` it is of."
+"each carrying the ``scenario`` it is of. ``--json --whole`` prints the "
+"scenarios themselves, as ``pc cae multibody --json`` prints its runs: "
+"each with its ``measurements``, what its ``validation`` came to, its "
+"``findings`` and, of a sweep, its ``points``."
 msgstr ""
 "Das Modell, das jedes Szenario erzeugt, wird nach "
 "``<part>.<analysis>.<scenario>.<extension>`` geschrieben "
@@ -3969,13 +4165,14 @@ msgstr ""
 " dem es gehört, oder mit ``--json`` als ein Array der Befunde aller "
 "Szenarien, jeder mit dem ``scenario``, zu dem er gehört. "
 
-#: ../../source/cli.rst:1395
+#: ../../source/cli.rst:1496
+#, fuzzy
 msgid ""
 "**What the answer has to be** is the part's to say, beside the load it is"
 " for. The findings are the implementation's opinion, against thresholds "
 "of its own (CalculiX's ``safety_factor`` and ``max_displacement``); a "
 "scenario that states ``validation:`` holds the part to a limit of its own"
-" instead -- a Python expression, the kind ``qual: sim:`` writes, over the"
+" instead -- a Python expression, the kind ``multibody:`` writes, over the"
 " numbers the implementation **measured**, true when the part is what it "
 "has to be. So the limit lives with the part and the solver is neutral -- "
 "it measures, and the part judges. The names an expression reads are "
@@ -3996,172 +4193,173 @@ msgstr ""
 "Implementierung ``-i`` auch wählt. Es sind die Zahlen, die jede "
 "Implementierung im Index für die Analyse ausrechnen kann:"
 
-#: ../../source/cli.rst:1405
+#: ../../source/cli.rst:1506
 msgid "Analysis"
 msgstr "Analyse"
 
-#: ../../source/cli.rst:1405
+#: ../../source/cli.rst:1506
 msgid "Name"
 msgstr "Name"
 
-#: ../../source/cli.rst:1405
+#: ../../source/cli.rst:1506
 msgid "Unit"
 msgstr "Einheit"
 
-#: ../../source/cli.rst:1405
+#: ../../source/cli.rst:1506
 msgid "What it is"
 msgstr "Was es ist"
 
-#: ../../source/cli.rst:1407 ../../source/cli.rst:1408
-#: ../../source/cli.rst:1409
+#: ../../source/cli.rst:1508 ../../source/cli.rst:1509
+#: ../../source/cli.rst:1510
 msgid "``fea``"
 msgstr "``fea``"
 
-#: ../../source/cli.rst:1407
+#: ../../source/cli.rst:1508
 msgid "``peak_von_mises``"
 msgstr "``peak_von_mises``"
 
-#: ../../source/cli.rst:1407
+#: ../../source/cli.rst:1508
 msgid "MPa"
 msgstr "MPa"
 
-#: ../../source/cli.rst:1407
+#: ../../source/cli.rst:1508
 msgid "the highest von Mises stress anywhere in the part"
 msgstr "die höchste Von-Mises-Spannung irgendwo im Teil"
 
-#: ../../source/cli.rst:1408
+#: ../../source/cli.rst:1509
 msgid "``peak_displacement``"
 msgstr "``peak_displacement``"
 
-#: ../../source/cli.rst:1408
+#: ../../source/cli.rst:1509
 msgid "mm"
 msgstr "mm"
 
-#: ../../source/cli.rst:1408
+#: ../../source/cli.rst:1509
 msgid "the furthest any point of the part moves"
 msgstr "der weiteste Weg, den ein Punkt des Teils zurücklegt"
 
-#: ../../source/cli.rst:1409
+#: ../../source/cli.rst:1510
 msgid "``reaction``"
 msgstr "``reaction``"
 
-#: ../../source/cli.rst:1409
+#: ../../source/cli.rst:1510
 msgid "N"
 msgstr "N"
 
-#: ../../source/cli.rst:1409
+#: ../../source/cli.rst:1510
 msgid "the magnitude of the total force the fixtures hold the part with"
 msgstr "der Betrag der Gesamtkraft, mit der die Einspannungen das Teil halten"
 
-#: ../../source/cli.rst:1410 ../../source/cli.rst:1411
+#: ../../source/cli.rst:1511 ../../source/cli.rst:1512
 msgid "``dynamic``"
 msgstr "``dynamic``"
 
-#: ../../source/cli.rst:1410
+#: ../../source/cli.rst:1511
 msgid "``first_frequency``"
 msgstr "``first_frequency``"
 
-#: ../../source/cli.rst:1410 ../../source/cli.rst:1411
+#: ../../source/cli.rst:1511 ../../source/cli.rst:1512
 msgid "Hz"
 msgstr "Hz"
 
-#: ../../source/cli.rst:1410
+#: ../../source/cli.rst:1511
 msgid "the lowest natural frequency of the part, held as it is"
 msgstr "die niedrigste Eigenfrequenz des Teils, so gehalten, wie es ist"
 
-#: ../../source/cli.rst:1411
+#: ../../source/cli.rst:1512
 msgid "``frequencies``"
 msgstr "``frequencies``"
 
-#: ../../source/cli.rst:1411
+#: ../../source/cli.rst:1512
 msgid "the natural frequencies found, lowest first, as a list"
 msgstr "die gefundenen Eigenfrequenzen, die niedrigste zuerst, als Liste"
 
-#: ../../source/cli.rst:1412 ../../source/cli.rst:1413
+#: ../../source/cli.rst:1513 ../../source/cli.rst:1514
 msgid "``thermal``"
 msgstr "``thermal``"
 
-#: ../../source/cli.rst:1412
+#: ../../source/cli.rst:1513
 msgid "``peak_temperature``"
 msgstr "``peak_temperature``"
 
-#: ../../source/cli.rst:1412 ../../source/cli.rst:1413
+#: ../../source/cli.rst:1513 ../../source/cli.rst:1514
 msgid "°C"
 msgstr "°C"
 
-#: ../../source/cli.rst:1412
+#: ../../source/cli.rst:1513
 msgid "the highest temperature anywhere in the part"
 msgstr "die höchste Temperatur irgendwo im Teil"
 
-#: ../../source/cli.rst:1413
+#: ../../source/cli.rst:1514
 msgid "``min_temperature``"
 msgstr "``min_temperature``"
 
-#: ../../source/cli.rst:1413
+#: ../../source/cli.rst:1514
 msgid "the lowest temperature anywhere in the part"
 msgstr "die niedrigste Temperatur irgendwo im Teil"
 
-#: ../../source/cli.rst:1414 ../../source/cli.rst:1415
-#: ../../source/cli.rst:1416 ../../source/cli.rst:1417
-#: ../../source/cli.rst:1418
+#: ../../source/cli.rst:1515 ../../source/cli.rst:1516
+#: ../../source/cli.rst:1517 ../../source/cli.rst:1518
+#: ../../source/cli.rst:1519
 msgid "``cfd``"
 msgstr "``cfd``"
 
-#: ../../source/cli.rst:1414
+#: ../../source/cli.rst:1515
 msgid "``flow_rate``"
 msgstr "``flow_rate``"
 
-#: ../../source/cli.rst:1414
+#: ../../source/cli.rst:1515
 msgid "m³/s"
 msgstr "m³/s"
 
-#: ../../source/cli.rst:1414
+#: ../../source/cli.rst:1515
 msgid "the volume of fluid leaving through the outlets each second"
 msgstr "das Fluidvolumen, das jede Sekunde durch die Auslässe austritt"
 
-#: ../../source/cli.rst:1415
+#: ../../source/cli.rst:1516
 msgid "``peak_speed``"
 msgstr "``peak_speed``"
 
-#: ../../source/cli.rst:1415 ../../source/cli.rst:1416
+#: ../../source/cli.rst:1516 ../../source/cli.rst:1517
 msgid "m/s"
 msgstr "m/s"
 
-#: ../../source/cli.rst:1415
+#: ../../source/cli.rst:1516
 msgid "the highest speed of the fluid anywhere"
 msgstr "die höchste Geschwindigkeit des Fluids an irgendeiner Stelle"
 
-#: ../../source/cli.rst:1416
+#: ../../source/cli.rst:1517
 msgid "``mean_speed``"
 msgstr "``mean_speed``"
 
-#: ../../source/cli.rst:1416
+#: ../../source/cli.rst:1517
 msgid "the flow rate over the outlets' area"
 msgstr "der Volumenstrom bezogen auf die Fläche der Auslässe"
 
-#: ../../source/cli.rst:1417
+#: ../../source/cli.rst:1518
 msgid "``pressure_drop``"
 msgstr "``pressure_drop``"
 
-#: ../../source/cli.rst:1417
+#: ../../source/cli.rst:1518
 msgid "Pa"
 msgstr "Pa"
 
-#: ../../source/cli.rst:1417
+#: ../../source/cli.rst:1518
 msgid "the static pressure the flow is driven across, inlets to outlets"
 msgstr ""
 "der statische Druck, mit dem die Strömung getrieben wird, von den "
 "Einlässen zu den Auslässen"
 
-#: ../../source/cli.rst:1418
+#: ../../source/cli.rst:1519
 msgid "``reynolds``"
 msgstr "``reynolds``"
 
-#: ../../source/cli.rst:1418
+#: ../../source/cli.rst:1519
 msgid "the Reynolds number at the outlets: laminar below about 2300"
 msgstr "die Reynolds-Zahl an den Auslässen: laminar unterhalb von etwa 2300"
 
-#: ../../source/cli.rst:1421
+#: ../../source/cli.rst:1522
+#, fuzzy
 msgid ""
 "A structural analysis is in N, mm and MPa -- one consistent set, since a "
 "newton per square millimetre is a megapascal -- a temperature is in "
@@ -4180,7 +4378,10 @@ msgid ""
 "measurement it was judged on. A validation is not part of what the "
 "implementation is asked, so editing one judges the last solve again "
 "without solving again, and one that is not a Python expression is refused"
-" before anything is solved."
+" before anything is solved. It may be several criteria, a list or a map "
+"of names, each judged on its own; it may read what PartCAD knows of the "
+"part itself (``mass``, ``weight``, ``bounds``...); and a ``%...%`` in it "
+"is worked out over the part's parameters. See :ref:`criteria`."
 msgstr ""
 "Eine Strukturanalyse rechnet in N, mm und MPa -- ein konsistenter Satz, "
 "da ein Newton pro Quadratmillimeter ein Megapascal ist --, eine "
@@ -4203,7 +4404,7 @@ msgstr ""
 "Lösung erneut beurteilt, ohne neu zu lösen, und eine, die kein Python-"
 "Ausdruck ist, wird abgelehnt, bevor irgendetwas gelöst wird."
 
-#: ../../source/cli.rst:1434
+#: ../../source/cli.rst:1537
 msgid ""
 "A scenario that states a validation is judged by it **and** by every "
 "finding the validation does not replace. A finding made by one of the "
@@ -4229,7 +4430,7 @@ msgstr ""
 "hält nichts. Eine Implementierung, die keinen ihrer Befunde kennzeichnet,"
 " wird nach allen beurteilt."
 
-#: ../../source/cli.rst:1442
+#: ../../source/cli.rst:1545
 msgid ""
 "``pc cae`` exits non-zero when a scenario fails by that rule -- its "
 "validation does not hold, or it found something its validation does not "
@@ -4248,15 +4449,18 @@ msgstr ""
 "nicht zutreffende Validierung ist einer der Befunde, die ``--json`` "
 "ausgibt, mit ``where: validation``."
 
-#: ../../source/cli.rst:1448
+#: ../../source/cli.rst:1551
+#, fuzzy
 msgid ""
 "Who runs the analysis is ``<package>:<file type>``. It defaults to the "
 ":doc:`user configuration </maintenance/automation>` option named after "
 "the analysis — ``caeFeaImplementation`` "
 "(``//pub/feature/cae/calculix:fea``), ``caeDynamicImplementation`` "
 "(``//pub/feature/cae/elmer:dynamic``), ``caeThermalImplementation`` "
-"(``//pub/feature/cae/elmer:thermal``) ``caeCfdImplementation`` "
-"(``//pub/feature/cae/openfoam:cfd``) and ``caeWarpageImplementation`` "
+"(``//pub/feature/cae/elmer:thermal``), ``caeCfdImplementation`` "
+"(``//pub/feature/cae/openfoam:cfd``), ``caeMultibodyImplementation`` "
+"(``//pub/feature/simulate/mujoco:mujoco``, declared under "
+"``simulation:``) and ``caeWarpageImplementation`` "
 "(``//pub/feature/cae/dawn:warpage``) — a scenario's own "
 "``implementation:`` outranks that, and ``-i``/``--implementation`` "
 "outranks both for one run. PartCAD ships no solver: an implementation is "
@@ -4279,7 +4483,8 @@ msgstr ""
 " in ihrem eigenen deklariert wird (siehe :ref:`output-files`), und als "
 "Abhängigkeit installiert."
 
-#: ../../source/cli.rst:1460
+#: ../../source/cli.rst:1564
+#, fuzzy
 msgid ""
 "**What a run kept** is ``pc cae export``. Beside its model, a run leaves "
 "a *record*: what the solver wrote in its own formats that the "
@@ -4289,9 +4494,10 @@ msgid ""
 "the solver wrote them, byte for byte, for the next tool -- ParaView, the "
 "solver run again by hand, a report. It takes the options ``pc cae "
 "<analysis>`` takes, with the analysis as a flag (``--fea``, "
-"``--dynamic``, ``--thermal``, ``--cfd``, ``--warpage``; none is every "
-"analysis the part declares, which for how its print warps is a "
-"``warpage:`` section), and runs whatever of the analysis is not cached::"
+"``--dynamic``, ``--thermal``, ``--cfd``, ``--multibody``, ``--warpage``; "
+"none is every analysis the part declares but ``multibody``, which is "
+"asked for on its own, and which for how its print warps is a ``warpage:``"
+" section), and runs whatever of the analysis is not cached::"
 msgstr ""
 "**Was ein Lauf behalten hat**, liefert ``pc cae export``. Neben seinem "
 "Modell hinterlässt ein Lauf eine *Aufzeichnung*: was der Solver in seinen"
@@ -4307,7 +4513,7 @@ msgstr ""
 "deklariert, was beim Verzug seines Drucks ein ``warpage:``-Abschnitt "
 "ist), und führt aus, was von der Analyse nicht gecacht ist::"
 
-#: ../../source/cli.rst:1472
+#: ../../source/cli.rst:1577
 msgid ""
 "One file is written as ``<part>.<analysis>.<scenario>.<extension>``; "
 "several, or a directory, under ``<part>.<analysis>.<scenario>.<type>/`` "
@@ -4381,7 +4587,7 @@ msgstr ""
 "sie nennt, seiner ``time_s``, seiner ``mode`` und seiner "
 "``frequency_Hz``::"
 
-#: ../../source/cli.rst:1496
+#: ../../source/cli.rst:1601
 msgid ""
 "An export judges nothing, so a finding of the analysis does not make it "
 "exit non-zero; a scenario that could not be run does, once what the "
@@ -4407,7 +4613,7 @@ msgstr ""
 "abgelehnt, die beim Dateisystem erfragt wird, bevor irgendetwas gelesen "
 "wird, unter Nennung der Größe und der Einstellung."
 
-#: ../../source/cli.rst:1505
+#: ../../source/cli.rst:1610
 msgid ""
 "A run's result is at most ``resultMaxSize`` (``PC_RESULT_MAX_SIZE``, 1 GB"
 " unless set -- a run of a million points over ten steps). One larger is "
@@ -4548,7 +4754,7 @@ msgstr ""
 "Was verlangt wird, wird trotzdem erzeugt, und jedes Mal neu erzeugt, bis "
 "Platz ist."
 
-#: ../../source/cli.rst:1546
+#: ../../source/cli.rst:1651
 msgid ""
 "**A picture of a result** is ``pc cae render``. It is drawn from the "
 "run's record -- the *result* the solver handed over: its surface, and "
@@ -4584,7 +4790,7 @@ msgstr ""
 "(``--section``), ``--background``, ``--size``, ``--quality``, ``--no-"
 "credit`` und ``--no-legend`` -- sowie das, was eingefärbt wird:"
 
-#: ../../source/cli.rst:1557
+#: ../../source/cli.rst:1662
 msgid ""
 "``--field <name>`` -- which field (``von_mises``, ``displacement``, "
 "``temperature``); what the result says to show when not given. A vector "
@@ -4597,7 +4803,7 @@ msgstr ""
 "nach seiner Von-Mises-Vergleichsgröße. Ein Feld, das das Ergebnis nicht "
 "enthält, wird abgelehnt, wobei die enthaltenen genannt werden."
 
-#: ../../source/cli.rst:1560
+#: ../../source/cli.rst:1665
 msgid ""
 "``--range auto|allowable|<low>:<high>`` -- the values the colours span: "
 "the field's own (``auto``), from nought to the limit it was judged "
@@ -4612,7 +4818,7 @@ msgstr ""
 " Feldes. ``allowable`` bei einem Feld, das nach nichts beurteilt wird, "
 "wird über dessen eigenen Bereich gezeichnet, und das wird gesagt."
 
-#: ../../source/cli.rst:1564
+#: ../../source/cli.rst:1669
 msgid ""
 "``--deformation <factor>`` -- the surface moved by its displacement times"
 " the factor, which the legend says."
@@ -4620,7 +4826,7 @@ msgstr ""
 "``--deformation <factor>`` -- die Oberfläche um ihre Verschiebung mal den"
 " Faktor bewegt, was die Legende angibt."
 
-#: ../../source/cli.rst:1565
+#: ../../source/cli.rst:1670
 msgid ""
 "``--step <n>`` -- the step drawn, or a mode by its number; its frequency "
 "is in the legend. A video of a mode is that mode swinging. A result of "
@@ -4631,7 +4837,7 @@ msgstr ""
 "diese schwingende Mode. Ein Ergebnis mit einer statischen Antwort hat "
 "keine Schritte, nach denen man fragen könnte, und sagt das."
 
-#: ../../source/cli.rst:1567
+#: ../../source/cli.rst:1672
 msgid ""
 "``--fps``, ``--duration``, ``--preset``, ``--codec`` -- a video's frames "
 "a second (25 by default), its length in seconds (4 by default: a mode "
@@ -4649,7 +4855,7 @@ msgstr ""
 "einem WebM -- **Play** im Digital Thread verlangt VP8, das sein Player "
 "abspielt)."
 
-#: ../../source/cli.rst:1583
+#: ../../source/cli.rst:1688
 msgid ""
 "``png`` and ``jpeg`` are **the result with its legend** beside it (5.1 of"
 " the design record): what it is of -- the part, the scenario and its "
@@ -4749,7 +4955,7 @@ msgstr ""
 "schneidet das Ergebnis zuerst, durch sein Volumen, wo es eines behält, "
 "wie es die Schnittregler der Analysis-Tabs tun."
 
-#: ../../source/cli.rst:1613
+#: ../../source/cli.rst:1718
 msgid ""
 "**A video of a result** (``webm``, ``mp4``, ``mkv``, ``mov`` and the "
 "other containers ``pc design render`` writes) moves as the result does: a"
@@ -4777,7 +4983,7 @@ msgstr ""
 "Ergebnisses, dessen Solver keine Werte geliefert hat, wird abgelehnt, "
 "ebenso ``--section`` eines solchen."
 
-#: ../../source/cli.rst:1621
+#: ../../source/cli.rst:1726
 msgid ""
 "**A type a package supplies that says** ``frames: mesh`` (``-t "
 "<package>:<type>``) is handed the result made into mesh frames, as a run "
@@ -4797,7 +5003,7 @@ msgstr ""
 " auf dieselbe Weise gelesen wird (siehe :ref:`ein Typ, der Frames nimmt "
 "<output-frames>`)::"
 
-#: ../../source/cli.rst:1629
+#: ../../source/cli.rst:1734
 msgid ""
 "Each is written as ``<part>.<analysis>.<scenario>.<extension>`` under "
 "``-O`` or the current directory, the daemon sending the bytes and no path"
@@ -4815,7 +5021,7 @@ msgstr ""
 "sind. ``--at``, ``--from`` und ``--to`` gehören zu Simulationen und "
 "werden hier abgelehnt."
 
-#: ../../source/cli.rst:1636
+#: ../../source/cli.rst:1741
 msgid ""
 "**Everything about an analysis** is ``pc cae info <analysis>``: which "
 "implementation runs it and why that one -- ``-i``, a scenario's own "
@@ -4847,7 +5053,7 @@ msgstr ""
 "gelesen werden soll, und ``--json`` gibt die Antwort als JSON-Objekt "
 "aus::"
 
-#: ../../source/cli.rst:1649
+#: ../../source/cli.rst:1754
 msgid ""
 "**The implementation's parameters** -- how fine the mesh is, the solver's"
 " settings, what counts as a finding -- are the ones its package declares "
@@ -4870,7 +5076,7 @@ msgstr ""
 "deklariert. ``pc info -P <package>`` listet sie ebenfalls auf, für jede "
 "Analyse- und Simulations-Engine, die ein Paket implementiert::"
 
-#: ../../source/cli.rst:1661
+#: ../../source/cli.rst:1766
 msgid ""
 "The default listed is the implementation's own; a ``cae:`` section of the"
 " package being analysed may re-tune it (``pc cae info`` with the part "
@@ -4881,7 +5087,8 @@ msgstr ""
 "info`` mit dem Teil zeigt, was sich ergibt), und die ``params:`` eines "
 "Szenarios erneut."
 
-#: ../../source/cli.rst:1664
+#: ../../source/cli.rst:1769
+#, fuzzy
 msgid ""
 "``-I``/``--impl-param <name>=<value>`` sets one of them for one run, over"
 " all of those, and is repeated for several. It is checked against the "
@@ -4894,7 +5101,9 @@ msgid ""
 " says which analysis a value is for; ``pc cae`` refuses one for another "
 "analysis, and ``pc qual test``, which runs them all, gives each of its "
 "``fea``, ``dynamic``, ``thermal``, ``cfd`` and ``warpage`` checks only "
-"the values for it and the unscoped ones::"
+"the values for it and the unscoped ones, and its ``multibody`` check only"
+" the ones that say ``multibody.``. ``pc qual test --multibody`` on its "
+"own runs simulations and nothing else, and takes either::"
 msgstr ""
 "``-I``/``--impl-param <name>=<value>`` setzt einen davon für einen Lauf, "
 "über alles Genannte hinweg, und wird für mehrere wiederholt. Er wird "
@@ -4911,7 +5120,7 @@ msgstr ""
 "``thermal``, ``cfd`` und ``warpage`` nur die Werte für sie und die ohne "
 "Zuordnung::"
 
-#: ../../source/cli.rst:1676
+#: ../../source/cli.rst:1783
 msgid ""
 "An analysis that produces no answer is reported the same way by ``pc "
 "cae`` and by ``pc qual test``: which implementation was asked, what it "
@@ -4933,7 +5142,7 @@ msgstr ""
 " ausgeführt hat, darf nicht zwei verschiedene Dinge über denselben "
 "Rechner erfahren."
 
-#: ../../source/cli.rst:1682
+#: ../../source/cli.rst:1789
 msgid ""
 "``pc qual test`` runs the same analyses. Its ``fea``, ``dynamic``, "
 "``thermal``, ``cfd`` and ``warpage`` tests apply to a part that declares "
@@ -4987,7 +5196,7 @@ msgstr ""
 "Schlüssel gebildet wird, ein erinnertes Urteil würde also weiter ein Teil"
 " scheitern lassen, das sich jetzt einwandfrei analysieren lässt."
 
-#: ../../source/cli.rst:1697
+#: ../../source/cli.rst:1804
 msgid ""
 "**A machine with no container runtime is the one excuse.** An "
 "implementation naming a ``container:`` or a ``dockerImage`` (see "
@@ -5021,11 +5230,11 @@ msgstr ""
 "Windows-Container ausführt, ist keine dieser Laufzeitumgebungen: jedes "
 "Image, das PartCAD verwendet, ist ein Linux-Image."
 
-#: ../../source/cli.rst:1709
+#: ../../source/cli.rst:1816
 msgid "``pc design cam``"
 msgstr "``pc design cam``"
 
-#: ../../source/cli.rst:1710
+#: ../../source/cli.rst:1817
 msgid ""
 "Produce the route files of the objects that declare one: the program a "
 "machine cuts them with. It takes the object's own outline, offsets it by "
@@ -5039,7 +5248,7 @@ msgstr ""
 "einer Reihe von Tiefen -- eine 2,5D-Bahn, also das, was eine CNC-Fräse "
 "mit Plattenmaterial und eine Fräsmaschine mit einer Platte macht::"
 
-#: ../../source/cli.rst:1722
+#: ../../source/cli.rst:1829
 msgid ""
 "Unlike ``pc cae``, this is a **package-level** command. An analysis is "
 "asked of one part; a route is what a package's cut list is made of, so "
@@ -5069,7 +5278,7 @@ msgstr ""
 " wird zusammengesetzt statt geschnitten, und eine Szene ist eine "
 "Anordnung von Dingen, die jedes für sich geschnitten wurden."
 
-#: ../../source/cli.rst:1731
+#: ../../source/cli.rst:1838
 msgid ""
 "The object says what is cut out of it, and how, in the ``manufacturing:``"
 " section that already says how it is made -- beside the machine it "
@@ -5079,7 +5288,7 @@ msgstr ""
 "sagt, wie es hergestellt wird, was aus ihm geschnitten wird und wie -- "
 "neben der Maschine, zu der es gehört::"
 
-#: ../../source/cli.rst:1752
+#: ../../source/cli.rst:1859
 msgid ""
 "A key written directly under ``manufacturing:`` is shared by every "
 "machine the part names; one written inside a machine's own subsection is "
@@ -5101,7 +5310,7 @@ msgstr ""
 " bearbeitet wird, ist eine Kette von Teilen, von denen jedes das "
 "vorherige als seine ``source`` benennt."
 
-#: ../../source/cli.rst:1761
+#: ../../source/cli.rst:1868
 msgid ""
 "A *sketch* has one of these sections too, with no ``method:`` in it: a "
 "drawing is not made from anything, it is a path a machine follows."
@@ -5110,7 +5319,7 @@ msgstr ""
 "darin: eine Zeichnung wird aus nichts hergestellt, sie ist ein Pfad, dem "
 "eine Maschine folgt."
 
-#: ../../source/cli.rst:1764
+#: ../../source/cli.rst:1871
 msgid ""
 "``operation:`` says which side of the outline the tool runs on. "
 "``profile`` goes around the outside of the material and around the inside"
@@ -5136,7 +5345,7 @@ msgstr ""
 "dem Umriss selbst, ohne Versatz, und das ist es, was ein V-Fräser oder "
 "ein Schleppmesser braucht."
 
-#: ../../source/cli.rst:1772
+#: ../../source/cli.rst:1879
 msgid ""
 "A length may be written as a number and a unit -- ``mm``, ``cm``, ``m``, "
 "``um``, ``in``, ``inch``, ``\"``, ``ft``, ``mil`` or ``thou`` -- matched "
@@ -5161,7 +5370,7 @@ msgstr ""
 "Dateityps: ein 18 mm dickes Teil wird 18 mm tief geschnitten, egal ob im "
 "Programm ``G21`` oder ``G20`` steht."
 
-#: ../../source/cli.rst:1780
+#: ../../source/cli.rst:1887
 msgid ""
 "``safe_z:`` is a **clearance above the top of the object** rather than an"
 " absolute height, so it means the same thing wherever the object sits in "
@@ -5171,7 +5380,7 @@ msgstr ""
 "absolute Höhe, bedeutet also dasselbe, wo auch immer das Objekt in Z "
 "liegt."
 
-#: ../../source/cli.rst:1783
+#: ../../source/cli.rst:1890
 msgid ""
 "``depth:`` is the one key with a conditional default. An object that does"
 " not say is cut **through**, from the top of its bounding box to the "
@@ -5193,7 +5402,7 @@ msgstr ""
 "die gegen einen Durchmesser erzeugt wurde, den niemand gewählt hat, ist "
 "genau um den Betrag falsch, den niemand bemerkt hat."
 
-#: ../../source/cli.rst:1790
+#: ../../source/cli.rst:1897
 msgid ""
 "Every key of that section is also a parameter of the ``cam:`` file type "
 "that produces the route, which is what makes it three layers of one "
@@ -5214,7 +5423,7 @@ msgstr ""
 "statt -- ein vom Paket geschriebenes ``mm/min`` wird genauso sicher "
 "verstanden wie eines, das am Objekt steht."
 
-#: ../../source/cli.rst:1796
+#: ../../source/cli.rst:1903
 msgid ""
 "The route is written to ``<object>.<extension>`` -- ``panel.nc`` -- "
 "beside the package, or wherever ``-O`` says. ``--json`` prints what was "
@@ -5235,7 +5444,7 @@ msgstr ""
 "aufzuhören: eine Bahn ist eine Datei, und ein Objekt mit einem "
 "fehlerhaften Abschnitt darf die anderen neunzehn nicht ihre kosten."
 
-#: ../../source/cli.rst:1802
+#: ../../source/cli.rst:1909
 msgid ""
 "Who produces it is ``<package>:<file type>``. Unlike an analysis, PartCAD"
 " **ships one** -- a route is arithmetic on the object's own outline "
@@ -5263,7 +5472,7 @@ msgstr ""
 " Objekts oder durch ``-i`` für einen Lauf -- in dieser Rangfolge, das "
 "Engste zuletzt."
 
-#: ../../source/cli.rst:1811
+#: ../../source/cli.rst:1918
 msgid ""
 "What the built-in one writes is plain RS-274 with every curve linearized "
 "to within ``tolerance:`` of the true curve: an arc word is only an arc "
@@ -5282,7 +5491,7 @@ msgstr ""
 "Hostname oder eine Version, sodass dasselbe Objekt mit denselben "
 "Parametern auf jedem Rechner dieselben Bytes erzeugt."
 
-#: ../../source/cli.rst:1817
+#: ../../source/cli.rst:1924
 msgid ""
 "``pc qual test`` runs this as its ``cam`` check, and it is the same code:"
 " the check produces the route and passes the object only if one came "
@@ -5313,7 +5522,7 @@ msgstr ""
 "Dort wurde nie etwas gefragt, sie überspringt also, laut, und merkt sich "
 "das Überspringen nicht."
 
-#: ../../source/cli.rst:1826
+#: ../../source/cli.rst:1933
 msgid ""
 "**What the route makes.** ``--materialize`` writes, beside each route, "
 "what the machine makes by following it into the file of the part it makes"
@@ -5343,7 +5552,7 @@ msgstr ""
 "das Teil, und die Prüfung ``materialize`` von ``pc qual test`` sagt, ob "
 "sie noch das ist, was die Maschine herstellt::"
 
-#: ../../source/cli.rst:1837
+#: ../../source/cli.rst:1944
 msgid ""
 "A printer's route is written like a router's (see :ref:`additive`); ``-m "
 "fff`` routes a printed part that names no printer, with the usual "
@@ -5353,7 +5562,7 @@ msgstr ""
 ":ref:`additive`); ``-m fff`` bahnt ein gedrucktes Teil, das keinen "
 "Drucker benennt, mit den üblichen Einstellungen."
 
-#: ../../source/cli.rst:1840
+#: ../../source/cli.rst:1947
 msgid ""
 "Unlike the analyses, the check does **not** keep what it produced. An "
 "analysis writes its model beside the package because the model is the "
@@ -5372,7 +5581,7 @@ msgstr ""
 "weitergezogen ist. Die Prüfung fräst daher in ein temporäres Verzeichnis "
 "und löscht es."
 
-#: ../../source/cli.rst:1846
+#: ../../source/cli.rst:1953
 msgid ""
 "**The check that used to be called ``cam`` is ``manufacturability`` "
 "now.** It asks whether an object *can* be made or bought at all -- "
@@ -5391,7 +5600,7 @@ msgstr ""
 "computergestützte Fertigung, weshalb ein Wort für beides stand, bis es "
 "diesen Befehl gab."
 
-#: ../../source/cli.rst:1852
+#: ../../source/cli.rst:1959
 msgid ""
 "**The outline is a section taken at the bottom of the cut**, and that is "
 "the limit worth knowing. For a prismatic object -- a panel, a plate, a "
@@ -5417,11 +5626,11 @@ msgstr ""
 "Haltestege und keine Rampe -- das Werkzeug taucht am Anfang jeder Kontur "
 "ein, und das Teil ist am Ende des letzten Durchgangs frei."
 
-#: ../../source/cli.rst:1860
+#: ../../source/cli.rst:1967
 msgid "``pc convert``"
 msgstr "``pc convert``"
 
-#: ../../source/cli.rst:1861
+#: ../../source/cli.rst:1968
 msgid ""
 "Convert parts, sketches, assemblies or scenes to another format and "
 "update their type in the package. Subcommands: ``part``, ``sketch``, "
@@ -5457,11 +5666,11 @@ msgstr ""
 "PartCAD ein Anordnungsformat beibringt, auch in dieses und aus diesem "
 "konvertiert."
 
-#: ../../source/cli.rst:1872
+#: ../../source/cli.rst:1979
 msgid "``pc filter``"
 msgstr "``pc filter``"
 
-#: ../../source/cli.rst:1873
+#: ../../source/cli.rst:1980
 msgid ""
 "Declare a second assembly (or scene) made of some of the links of an "
 "existing one::"
@@ -5469,7 +5678,7 @@ msgstr ""
 "Deklariert eine zweite Baugruppe (oder Szene), die aus einigen der Links "
 "einer vorhandenen besteht::"
 
-#: ../../source/cli.rst:1877
+#: ../../source/cli.rst:1984
 msgid ""
 "``FILTER`` names the links to keep -- a JSON or YAML file, or the same "
 "written out on the command line -- and ``DST`` is the new object: the "
@@ -5490,7 +5699,7 @@ msgstr ""
 "nachzuschlagen. Ein bestehendes ``DST`` wird überschrieben, und ``--dry-"
 "run`` sagt, was geschrieben würde, ohne es zu schreiben."
 
-#: ../../source/cli.rst:1889
+#: ../../source/cli.rst:1996
 msgid ""
 "What a filter is, and what naming a link with and without children means,"
 " is the same everywhere it is accepted -- see :ref:`assy-filter`, which "
@@ -5507,7 +5716,7 @@ msgstr ""
 " verworfen, und ein Link, der mit Kindern darunter benannt wird, behält "
 "nur diese Kinder."
 
-#: ../../source/cli.rst:1894
+#: ../../source/cli.rst:2001
 msgid ""
 "The **file** is filtered rather than the built assembly, so every link "
 "kept keeps its ``connect:``, its ``how:``, its parameters and its "
@@ -5524,7 +5733,7 @@ msgstr ""
 " eigenen Links, und ``pc convert assembly -t assy`` ist das, was eine "
 "solche in eine Datei verwandelt, die welche hat."
 
-#: ../../source/cli.rst:1899
+#: ../../source/cli.rst:2006
 msgid ""
 "Dropping a link that another link was connected to is the one thing "
 "filtering can break, and it is checked: every ``connect:`` left pointing "
@@ -5536,15 +5745,15 @@ msgstr ""
 "``connect:``, das danach ins Leere zeigt, wird gemeldet, mit Angabe der "
 "Zeile, von diesem Befehl und anschließend von ``pc lint``."
 
-#: ../../source/cli.rst:1903
+#: ../../source/cli.rst:2010
 msgid "``pc copy``"
 msgstr "``pc copy``"
 
-#: ../../source/cli.rst:1904
+#: ../../source/cli.rst:2011
 msgid "Declare a second object as a copy of the first::"
 msgstr "Deklariert ein zweites Objekt als Kopie des ersten::"
 
-#: ../../source/cli.rst:1908
+#: ../../source/cli.rst:2015
 msgid ""
 "The declaration written is ``OBJECT_FROM`` **as PartCAD read it**, not "
 "the text of the ``partcad.yaml`` it came from: rendered (an object a "
@@ -5574,7 +5783,7 @@ msgstr ""
 "ein anderes Paket kopiert, wird ein relativer Verweis ausgeschrieben, und"
 " ``path`` benennt die Datei des Originals von dort aus, wo die Kopie ist."
 
-#: ../../source/cli.rst:1918
+#: ../../source/cli.rst:2025
 msgid ""
 "``OBJECT_FROM`` may be in any package, a revision of one included (see "
 ":ref:`package-revisions`), which is how an object is brought back from an"
@@ -5609,7 +5818,7 @@ msgstr ""
 "``//pkg:bolt`` die Schraube der Revision ist und in der Kopie die heutige"
 " wäre."
 
-#: ../../source/cli.rst:1934
+#: ../../source/cli.rst:2041
 msgid ""
 "The Digital Thread's Revisions tab writes both sides of a comparison the "
 "same way, which is why it shows what changed in what an object *means* "
@@ -5619,11 +5828,11 @@ msgstr ""
 "Vergleichs auf dieselbe Weise, weshalb er zeigt, was sich an dem geändert"
 " hat, was ein Objekt *bedeutet*, und nicht daran, wie es geschrieben war."
 
-#: ../../source/cli.rst:1937
+#: ../../source/cli.rst:2044
 msgid "``pc ops``"
 msgstr "``pc ops``"
 
-#: ../../source/cli.rst:1938
+#: ../../source/cli.rst:2045
 msgid ""
 "The Digital Thread's Operations tabs on the command line -- Revisions, "
 "Dependencies, Used By and Impact (see "
@@ -5666,11 +5875,11 @@ msgstr ""
 "by`` nehmen dennoch ``-p <name>=<value>``, sodass eine Befehlszeile, die "
 "eine Instanz benennt, nicht abgelehnt wird."
 
-#: ../../source/cli.rst:1967
+#: ../../source/cli.rst:2074
 msgid "``pc ops hash``"
 msgstr "``pc ops hash``"
 
-#: ../../source/cli.rst:1968
+#: ../../source/cli.rst:2075
 msgid ""
 "Print the hash of an object, and nothing else on standard output with "
 "``--no-ansi``::"
@@ -5678,7 +5887,7 @@ msgstr ""
 "Gibt den Hash eines Objekts aus, und mit ``--no-ansi`` sonst nichts auf "
 "der Standardausgabe::"
 
-#: ../../source/cli.rst:1972
+#: ../../source/cli.rst:2079
 msgid ""
 "An object has one hash, which changes when anything it is made of does "
 "and is the same on every machine: its declaration, less what only "
@@ -5708,7 +5917,7 @@ msgstr ""
 " ihre Ergebnisse festhält, sodass der Vergleich der beiden sagt, ob sie "
 "noch das Objekt betreffen, wie es ist:"
 
-#: ../../source/cli.rst:1985
+#: ../../source/cli.rst:2092
 msgid ""
 "``--json`` adds what kind of object it is, and ``dependencies``, the hash"
 " of each object it uses, less what it is only drawn as (``visual:``) or "
@@ -5730,11 +5939,11 @@ msgstr ""
 " sein eigener Leser auflisten kann (eine OpenUSD-Stage, die aus Layern "
 "besteht), wird einmal gelesen, um sie zu finden."
 
-#: ../../source/cli.rst:1991
+#: ../../source/cli.rst:2098
 msgid "``pc ops summary``"
 msgstr "``pc ops summary``"
 
-#: ../../source/cli.rst:1992
+#: ../../source/cli.rst:2099
 msgid ""
 "Say which Operations views ``OBJECT`` -- or a package -- has, the "
 "commands of each that apply to it, and one line from each: how many "
@@ -5746,11 +5955,11 @@ msgstr ""
 "viele Revisionen, was bereitgestellt ist und was nicht, wie viele "
 "Abhängigkeiten und Benutzer::"
 
-#: ../../source/cli.rst:1997
+#: ../../source/cli.rst:2104
 msgid "``pc ops rev list``"
 msgstr "``pc ops rev list``"
 
-#: ../../source/cli.rst:1998
+#: ../../source/cli.rst:2105
 msgid ""
 "List the revisions of the subject, newest first, ``*`` marking the one "
 "checked out -- what the Revisions tab lists::"
@@ -5758,7 +5967,7 @@ msgstr ""
 "Listet die Revisionen des Subjekts auf, die neueste zuerst, wobei ``*`` "
 "die ausgecheckte markiert -- das, was der Tab Revisions auflistet::"
 
-#: ../../source/cli.rst:2003
+#: ../../source/cli.rst:2110
 msgid ""
 "A package lists every commit that changed its directory, the one that "
 "deleted it included; a commit that changed only sub-packages of it says "
@@ -5780,11 +5989,11 @@ msgstr ""
 "keinem Git-Repository oder von dem nichts committet ist, ist *noch nicht "
 "veröffentlicht*."
 
-#: ../../source/cli.rst:2009
+#: ../../source/cli.rst:2116
 msgid "``pc ops rev diff``"
 msgstr "``pc ops rev diff``"
 
-#: ../../source/cli.rst:2010
+#: ../../source/cli.rst:2117
 msgid ""
 "Show what changed in the subject between two states, as a unified diff --"
 " what the Revisions tab draws side by side::"
@@ -5792,7 +6001,7 @@ msgstr ""
 "Zeigt, was sich am Subjekt zwischen zwei Zuständen geändert hat, als "
 "Unified Diff -- das, was der Tab Revisions nebeneinander zeichnet::"
 
-#: ../../source/cli.rst:2015
+#: ../../source/cli.rst:2122
 msgid ""
 "Everything not committed by default (``HEAD`` to ``WORKTREE``). Both "
 "sides are ``OBJECT`` written out as ``pc copy`` writes one -- rendered, "
@@ -5820,11 +6029,11 @@ msgstr ""
 "--exit-code`` es tut, und ``-U``/``--context`` legt fest, wie viele "
 "unveränderte Zeilen jede Änderung umgeben."
 
-#: ../../source/cli.rst:2031
+#: ../../source/cli.rst:2138
 msgid "``pc ops rev status``"
 msgstr "``pc ops rev status``"
 
-#: ../../source/cli.rst:2032
+#: ../../source/cli.rst:2139
 msgid ""
 "Say what of the subject is staged -- in a new revision -- and what is "
 "not, object by object, the files of the package no object is built from, "
@@ -5837,11 +6046,11 @@ msgstr ""
 "geändert ist. Wenn irgendetwas vom Subjekt nicht bereitgestellt ist, "
 "endet es mit einem Satz, den man einem Agenten übergeben kann::"
 
-#: ../../source/cli.rst:2038
+#: ../../source/cli.rst:2145
 msgid "``pc ops rev stage``"
 msgstr "``pc ops rev stage``"
 
-#: ../../source/cli.rst:2039
+#: ../../source/cli.rst:2146
 msgid ""
 "Stage every change of the subject that is not staged yet: a package's own"
 " files, untracked ones included, and none of its sub-packages'; an "
@@ -5854,15 +6063,15 @@ msgstr ""
 "Deklaration in ``partcad.yaml`` -- nur deren Zeilen, sodass die Änderung "
 "eines anderen Objekts in derselben Datei draußen bleibt::"
 
-#: ../../source/cli.rst:2045
+#: ../../source/cli.rst:2152
 msgid "``pc ops rev new``"
 msgstr "``pc ops rev new``"
 
-#: ../../source/cli.rst:2046
+#: ../../source/cli.rst:2153
 msgid "Commit what is staged as a new revision of the subject::"
 msgstr "Committet das Bereitgestellte als neue Revision des Subjekts::"
 
-#: ../../source/cli.rst:2050
+#: ../../source/cli.rst:2157
 msgid ""
 "Only what is staged is committed, as the user git on this machine names. "
 "Before it is, PartCAD checks that something of the subject is staged, "
@@ -5897,15 +6106,15 @@ msgstr ""
 "von ihm erstellt, sodass die Hooks und das Signieren des Repositorys "
 "gelten."
 
-#: ../../source/cli.rst:2060
+#: ../../source/cli.rst:2167
 msgid "``pc ops deps list``"
 msgstr "``pc ops deps list``"
 
-#: ../../source/cli.rst:2061
+#: ../../source/cli.rst:2168
 msgid "List what the subject depends on -- the Dependencies tab::"
 msgstr "Listet auf, wovon das Subjekt abhängt -- der Tab Dependencies::"
 
-#: ../../source/cli.rst:2065
+#: ../../source/cli.rst:2172
 msgid ""
 "A package: the dependencies it declares, each with what its declaration "
 "says and the commit it is at; the packages its objects use without "
@@ -5924,15 +6133,15 @@ msgstr ""
 "(``//pkg@v1.2``) wie am Arbeitsbaum; die Abfrage kann eine Abhängigkeit "
 "herunterladen."
 
-#: ../../source/cli.rst:2071
+#: ../../source/cli.rst:2178
 msgid "``pc ops deps add``"
 msgstr "``pc ops deps add``"
 
-#: ../../source/cli.rst:2072
+#: ../../source/cli.rst:2179
 msgid "Declare a dependency of a package::"
 msgstr "Deklariert eine Abhängigkeit eines Pakets::"
 
-#: ../../source/cli.rst:2076
+#: ../../source/cli.rst:2183
 msgid ""
 "``LOCATION`` is read as one of three things, and written as that "
 "``type:``:"
@@ -5940,7 +6149,7 @@ msgstr ""
 "``LOCATION`` wird als eines von drei Dingen gelesen und als dieser "
 "``type:`` geschrieben:"
 
-#: ../../source/cli.rst:2078
+#: ../../source/cli.rst:2185
 msgid ""
 "a URL -- ``https://``, ``http://``, ``file://`` -- whose path ends in "
 "``.tar.gz`` or ``.tgz`` is a ``tar`` dependency. Those are the archives "
@@ -5955,7 +6164,7 @@ msgstr ""
 "``.tar.xz``, ``.tar.bz2``, ``.zip``, ... --, wird abgelehnt, statt an git"
 " übergeben zu werden;"
 
-#: ../../source/cli.rst:2081
+#: ../../source/cli.rst:2188
 msgid ""
 "any other URL (``https://``, ``ssh://``, ``git://``, ``file://``) and the"
 " scp-like spelling ``git@host:org/repo.git`` are a ``git`` dependency;"
@@ -5964,7 +6173,7 @@ msgstr ""
 "die scp-artige Schreibweise ``git@host:org/repo.git`` sind eine "
 "``git``-Abhängigkeit;"
 
-#: ../../source/cli.rst:2083
+#: ../../source/cli.rst:2190
 msgid ""
 "anything else is a ``local`` path, relative to the package's directory "
 "unless it is absolute -- a Windows path with a drive letter "
@@ -5981,7 +6190,7 @@ msgstr ""
 "Paket ist, wird abgelehnt, da jeder spätere Befehl im Paket daran "
 "scheitern würde."
 
-#: ../../source/cli.rst:2088
+#: ../../source/cli.rst:2195
 msgid ""
 "``--rel-path`` is the ``relPath:`` of a ``git`` or ``tar`` dependency: "
 "the directory within the repository or archive that holds the package."
@@ -5990,7 +6199,7 @@ msgstr ""
 "``tar``-Abhängigkeit: das Verzeichnis innerhalb des Repositorys oder "
 "Archivs, das das Paket enthält."
 
-#: ../../source/cli.rst:2091
+#: ../../source/cli.rst:2198
 msgid ""
 "A ``git`` dependency is added pinned: tracking the branch the repository "
 "calls its default (``--track`` names another), at the commit that branch "
@@ -6003,7 +6212,7 @@ msgstr ""
 "Diesen Commit zu finden braucht das Repository, und eine Abhängigkeit, "
 "für die er nicht gefunden werden kann, wird nicht hinzugefügt."
 
-#: ../../source/cli.rst:2095
+#: ../../source/cli.rst:2202
 msgid ""
 "A dependency the package declares under ``NAME`` already is refused, "
 "saying where it is, unless ``--replace`` -- before the repository is "
@@ -6016,11 +6225,11 @@ msgstr ""
 "Deklaration <pc-add-replace>`). ``pc add dep`` ist sein alter Name und "
 "funktioniert weiterhin."
 
-#: ../../source/cli.rst:2099
+#: ../../source/cli.rst:2206
 msgid "``pc ops deps remove``"
 msgstr "``pc ops deps remove``"
 
-#: ../../source/cli.rst:2100
+#: ../../source/cli.rst:2207
 msgid ""
 "Take a dependency out of a package's declaration, naming the objects of "
 "it that still use it::"
@@ -6028,11 +6237,11 @@ msgstr ""
 "Nimmt eine Abhängigkeit aus der Deklaration eines Pakets heraus und nennt"
 " die Objekte, die sie noch verwenden::"
 
-#: ../../source/cli.rst:2104
+#: ../../source/cli.rst:2211
 msgid "``pc ops deps update``"
 msgstr "``pc ops deps update``"
 
-#: ../../source/cli.rst:2105
+#: ../../source/cli.rst:2212
 msgid ""
 "Move each ``git`` dependency that has ``track: <branch>`` to the newest "
 "commit of that branch, by rewriting its ``revision:`` in "
@@ -6042,7 +6251,7 @@ msgstr ""
 "neuesten Commit dieses Branches, indem es ihre ``revision:`` in "
 "``partcad.yaml`` umschreibt, und holt dann die Abhängigkeiten erneut::"
 
-#: ../../source/cli.rst:2110
+#: ../../source/cli.rst:2217
 msgid ""
 "Of the package ``-P`` selects -- only the dependencies named, when any "
 "are -- or, with ``--all``, of every package of the workspace. It is the "
@@ -6063,7 +6272,7 @@ msgstr ""
 " keine Revision, wird auf den neuesten Commit dieses Branches geholt, "
 "ohne dass etwas aufgeschrieben wird."
 
-#: ../../source/cli.rst:2116
+#: ../../source/cli.rst:2223
 msgid ""
 "What is fetched again is those dependencies -- the first level -- and "
 "nothing below them: what they import in turn stays as it was downloaded, "
@@ -6091,15 +6300,15 @@ msgstr ""
 "Um die PartCAD-Installation selbst zu aktualisieren, verwenden Sie ``pc "
 "upgrade``."
 
-#: ../../source/cli.rst:2124
+#: ../../source/cli.rst:2231
 msgid "``pc ops used-by``"
 msgstr "``pc ops used-by``"
 
-#: ../../source/cli.rst:2125
+#: ../../source/cli.rst:2232
 msgid "List what uses the subject -- the Used By tab::"
 msgstr "Listet auf, was das Subjekt verwendet -- der Tab Used By::"
 
-#: ../../source/cli.rst:2129
+#: ../../source/cli.rst:2236
 msgid ""
 "An object: the objects PartCAD has loaded that use it, each with how and "
 "how many times; an assembly that places a bolt four times uses it four "
@@ -6120,11 +6329,11 @@ msgstr ""
 "Arbeitsbereichs: die Pakete in diesem Checkout, Unterordner und lokale "
 "Abhängigkeiten, und keines, das es herunterlädt."
 
-#: ../../source/cli.rst:2135
+#: ../../source/cli.rst:2242
 msgid "``pc ops impact``"
 msgstr "``pc ops impact``"
 
-#: ../../source/cli.rst:2136
+#: ../../source/cli.rst:2243
 msgid ""
 "Say what a change reaches, and what each object it reaches now risks -- "
 "the Impact tab::"
@@ -6132,7 +6341,7 @@ msgstr ""
 "Sagt, was eine Änderung erreicht und was jedes Objekt, das sie erreicht, "
 "jetzt riskiert -- der Tab Impact::"
 
-#: ../../source/cli.rst:2140
+#: ../../source/cli.rst:2247
 msgid ""
 "The objects that changed between the two states -- everything not "
 "committed by default -- then everything that uses them, each reached as "
@@ -6164,11 +6373,11 @@ msgstr ""
 "führt die Qualifikationstests jedes erreichten Objekts aus, beides baut "
 "Formen. ``--exit-code`` endet mit 1, wenn irgendetwas breaking ist."
 
-#: ../../source/cli.rst:2152
+#: ../../source/cli.rst:2259
 msgid "``pc design export``"
 msgstr "``pc design export``"
 
-#: ../../source/cli.rst:2153
+#: ../../source/cli.rst:2260
 msgid ""
 "Export parts, assemblies, scenes or sketches as **data for the next "
 "tool**: a file another tool reads back in and goes on working with. The "
@@ -6206,7 +6415,7 @@ msgstr ""
 ":ref:`recursive-names`). ``urdf`` schreibt eine ``.urdf``-Datei plus ein "
 "Verzeichnis mit den Mesh-Dateien, die sie referenziert."
 
-#: ../../source/cli.rst:2164
+#: ../../source/cli.rst:2271
 msgid ""
 "``pc design export`` and ``pc design render`` are the Design phase of the"
 " Digital Thread on the command line, with ``pc design cam`` beside them, "
@@ -6228,7 +6437,7 @@ msgstr ""
 "bevor irgendetwas gebaut wird, bei einem benannten Objekt und bei "
 "PartCADs eigenen Typen::"
 
-#: ../../source/cli.rst:2174
+#: ../../source/cli.rst:2281
 msgid ""
 "Which verb a type is of is the section that owns it (see :ref:`output-"
 "files`): a built-in type is its package's wherever another package lists "
@@ -6239,7 +6448,7 @@ msgstr ""
 "immer ein anderes Paket ihn aufführt, und bei einem eigenen Typ eines "
 "Pakets ist es der Abschnitt, in dem es ihn deklariert."
 
-#: ../../source/cli.rst:2177
+#: ../../source/cli.rst:2284
 msgid ""
 "``--filter`` exports a *part* of one assembly or scene: the links it "
 "names, where the assembly put them, without writing anything into the "
@@ -6256,7 +6465,7 @@ msgstr ""
 "``filter:`` an einem ``export:``-Dateityp verlangt dasselbe dauerhaft, je"
 " Dateityp, und dies überschreibt es für einen Lauf."
 
-#: ../../source/cli.rst:2183
+#: ../../source/cli.rst:2290
 msgid ""
 "``--compound`` exports every assembly and scene as its **compound**: one "
 "part, every item it places in it, in the colours and materials each "
@@ -6282,7 +6491,7 @@ msgstr ""
 "files`) und bekommt dann den Compound einer Baugruppe, ob der Lauf danach"
 " fragt oder nicht."
 
-#: ../../source/cli.rst:2191
+#: ../../source/cli.rst:2298
 msgid ""
 "``-t`` also takes a full path, ``-t sim-gazebo:world``, which names the "
 "package the implementation lives in. That is how a format PartCAD ships "
@@ -6316,11 +6525,11 @@ msgstr ""
 "angewendet -- dieselbe Antwort für alle Dateitypen auf einmal, wo ``-t "
 "<package>:<type>`` die Antwort für einen ist."
 
-#: ../../source/cli.rst:2203
+#: ../../source/cli.rst:2310
 msgid "``pc design render``"
 msgstr "``pc design render``"
 
-#: ../../source/cli.rst:2204
+#: ../../source/cli.rst:2311
 msgid ""
 "Render parts, assemblies, scenes or sketches as **a view for a person**: "
 "a 2D projection (``svg``, ``dxf``), a picture (``png``, ``jpeg``), a "
@@ -6370,7 +6579,7 @@ msgstr ""
 "Wert eines seiner Parameter, dasselbe wie es "
 "``<name>;<parameter>=<value>`` zu nennen (siehe :ref:`parameter-values`)."
 
-#: ../../source/cli.rst:2220
+#: ../../source/cli.rst:2327
 msgid ""
 "Its options are grouped as ``--help`` lists them, and every command that "
 "draws something takes the groups that apply to it under the same names: "
@@ -6416,7 +6625,7 @@ msgstr ""
 "eigenes Skript ersetzt, sagt es erneut, oder es wird nichts darüber "
 "gesagt."
 
-#: ../../source/cli.rst:2234
+#: ../../source/cli.rst:2341
 msgid ""
 "Which of the two commands writes a file type is each object's to say, by "
 "the configuration it is written with: the object's own, then its "
@@ -6437,7 +6646,7 @@ msgstr ""
 "übergangen hat, und den Befehl, der deren schreibt; ein Lauf, von dem "
 "nichts ein Export ist, wird unter Nennung dieses Befehls abgelehnt."
 
-#: ../../source/cli.rst:2240
+#: ../../source/cli.rst:2347
 msgid ""
 "``--section AXIS=FROM:TO`` cuts the object to a box before it is drawn, "
 "in millimetres in the frame of its root -- ``--section z=0:10`` keeps "
@@ -6454,7 +6663,7 @@ msgstr ""
 "ist das, was die Schnittregler des Digital Thread verlangen, und es "
 "schneidet jede Datei, die der Lauf schreibt:"
 
-#: ../../source/cli.rst:2250
+#: ../../source/cli.rst:2357
 msgid ""
 "``--compound`` draws every assembly and scene as its compound, as it "
 "exports one (see ``pc design export``)."
@@ -6462,7 +6671,7 @@ msgstr ""
 "``--compound`` zeichnet jede Baugruppe und Szene als ihren Compound, so "
 "wie es eine als solchen exportiert (siehe ``pc design export``)."
 
-#: ../../source/cli.rst:2252
+#: ../../source/cli.rst:2359
 msgid ""
 "``--filter`` renders a *part* of one assembly or scene, exactly as it "
 "does for ``pc design export`` above:"
@@ -6470,7 +6679,7 @@ msgstr ""
 "``--filter`` rendert einen *Teil* einer Baugruppe oder Szene, genau wie "
 "bei ``pc design export`` oben:"
 
-#: ../../source/cli.rst:2259
+#: ../../source/cli.rst:2366
 msgid ""
 "The file it writes is the one an unfiltered render would have written, "
 "under the object's own name, so two filters of one object overwrite each "
@@ -6487,7 +6696,7 @@ msgstr ""
 " die Baugruppe eines anderen Pakets platziert, denn gefiltert wird die "
 "gebaute Baugruppe und nicht irgendeine Datei."
 
-#: ../../source/cli.rst:2264
+#: ../../source/cli.rst:2371
 msgid ""
 "A ``filter:`` on a ``render:`` file type says the same thing permanently "
 "and **per file type**, so one object can have a picture of one sub-"
@@ -6505,7 +6714,7 @@ msgstr ""
 "überschreibt es für einen Lauf, so wie ``--view`` einen konfigurierten "
 "Viewport überschreibt. Siehe :ref:`assy-filter`."
 
-#: ../../source/cli.rst:2270
+#: ../../source/cli.rst:2377
 msgid ""
 "``--port`` draws one named port rather than every one of them, and is "
 "repeated for several. A port is named the way the log names it -- its own"
@@ -6524,7 +6733,7 @@ msgstr ""
 "Ports gezeichnet werden, nicht dass überhaupt welche gezeichnet werden, "
 "und gehört daher mit einer der drei folgenden Optionen zusammen:"
 
-#: ../../source/cli.rst:2280
+#: ../../source/cli.rst:2387
 msgid ""
 "``--with-ports`` draws every port of the object on the projection: a "
 "coordinate frame at each, with the long arrow along ``+Z`` — the "
@@ -6547,7 +6756,7 @@ msgstr ""
 "gezeichnete Port wird außerdem im Log aufgeführt, mit dem genauen Namen, "
 "der in eine Assembly-YAML-Datei zu schreiben ist."
 
-#: ../../source/cli.rst:2287
+#: ../../source/cli.rst:2394
 msgid ""
 "The names are written around the object rather than on it: spread evenly "
 "around it, each on the side its port is on, and with its line made as "
@@ -6558,7 +6767,7 @@ msgstr ""
 " und mit einer Linie, die so lang gemacht wird, wie es nötig ist, damit "
 "kein Name auf dem Objekt oder auf einem anderen Namen landet."
 
-#: ../../source/cli.rst:2290
+#: ../../source/cli.rst:2397
 msgid ""
 "An assembly is taken at its word: what is drawn is what it says its ports"
 " are -- the ones its ``map:`` externalizes and the ones it declares (see "
@@ -6582,7 +6791,7 @@ msgstr ""
 "hätten treffen sollen und es nicht getan haben. Für sich allein fordert "
 "es nichts an; es sagt, wie tief die drei obigen Optionen reichen."
 
-#: ../../source/cli.rst:2298
+#: ../../source/cli.rst:2405
 msgid ""
 "``--with-component-names`` and ``--with-component-prices`` put a callout "
 "on every *component* -- every part, wherever the object places it -- "
@@ -6627,7 +6836,7 @@ msgstr ""
 " Währung. Preise zu verlangen heißt, jeden Lieferanten nach einem Angebot"
 " zu fragen, es dauert also so lange wie ``pc supply quote``."
 
-#: ../../source/cli.rst:2316
+#: ../../source/cli.rst:2423
 msgid ""
 "``--with-materials`` puts a callout on every *cluster* of a material, "
 "naming it: the faces of one material, of one part or of several, each of "
@@ -6654,7 +6863,7 @@ msgstr ""
 "Festkörpers, sonst ihr eigenes (eine Wand ist ein Blech ohne Festkörper) "
 "- und eine Fläche, die keines angibt, liegt in keinem Cluster."
 
-#: ../../source/cli.rst:2328
+#: ../../source/cli.rst:2435
 msgid ""
 "``--without-port-names`` and ``--without-interface-names`` draw the ports"
 " and the interfaces without their names, for a picture that has too many "
@@ -6667,7 +6876,7 @@ msgstr ""
 " Mit ``--filter`` ist jede Beschriftung an dem, was der Filter behält, "
 "und an nichts sonst."
 
-#: ../../source/cli.rst:2332
+#: ../../source/cli.rst:2439
 msgid ""
 "The options apply to whichever format is being written — the projection "
 "is the same one underneath ``svg``, ``png``, ``jpeg`` and ``dxf`` — and a"
@@ -6687,7 +6896,7 @@ msgstr ""
 " ``port_label_size`` legen fest, wie groß die Markierungen und die Namen "
 "sind, als Bruchteil der größten Abmessung der Projektion."
 
-#: ../../source/cli.rst:2340
+#: ../../source/cli.rst:2447
 msgid ""
 "A port is a coordinate frame rather than geometry, but it is projected "
 "like everything else: the axis it is offset along is the one a given "
@@ -6704,7 +6913,7 @@ msgstr ""
 "mehrdeutig herauskommt, ist dieselbe zweite und dritte ``--view`` unten "
 "wert wie ein mehrdeutiges Merkmal."
 
-#: ../../source/cli.rst:2345
+#: ../../source/cli.rst:2452
 msgid ""
 "``--view`` picks the direction the object is looked at from for this one "
 "run: ``front``, ``back``, ``left``, ``right``, ``top``, ``bottom`` or "
@@ -6727,7 +6936,7 @@ msgstr ""
 "wurde, ``--view top --viewport-up 0,1,0.5`` kippt also die Draufsicht, "
 "ohne den Rest davon auszuschreiben:"
 
-#: ../../source/cli.rst:2358
+#: ../../source/cli.rst:2465
 msgid ""
 "All three are the ``viewport_origin`` and ``viewport_up`` of a render "
 "file type in ``partcad.yaml`` (see :ref:`output-files`), passed for one "
@@ -6745,7 +6954,7 @@ msgstr ""
 " sie nie. PartCAD ist Z-nach-oben, wobei ``+Y`` von der Vorderansicht weg"
 " zeigt, was ``+X`` auf deren rechte Seite bringt."
 
-#: ../../source/cli.rst:2364
+#: ../../source/cli.rst:2471
 msgid ""
 "``--turn`` turns the object in front of that camera instead of moving the"
 " camera: by ``X,Y,Z`` degrees about the object's own axes, through its "
@@ -6759,7 +6968,7 @@ msgstr ""
 "dreht. Es geht mit jedem der drei obigen und ist das ``turn`` des "
 "Dateityps:"
 
-#: ../../source/cli.rst:2372
+#: ../../source/cli.rst:2479
 msgid ""
 "``--style shaded`` draws a ``png`` or a ``jpeg`` lit and in perspective, "
 "as the Digital Thread's 3D view draws it, instead of as the projection's "
@@ -6776,7 +6985,7 @@ msgstr ""
 "Einzelbild ist also ein eigenes Bild -- siehe :ref:`shaded-pictures` und "
 ":ref:`videos`."
 
-#: ../../source/cli.rst:2377
+#: ../../source/cli.rst:2484
 msgid ""
 "``--reproducible`` and ``--no-reproducible`` are the file type's "
 "``reproducible`` passed the same way: which hidden-line algorithm draws "
@@ -6802,7 +7011,7 @@ msgstr ""
 " die beiden gegeneinander gelesen werden (das ``measure.py compare`` des "
 "Skills ``des-sketch-gen`` tut das)."
 
-#: ../../source/cli.rst:2390
+#: ../../source/cli.rst:2497
 msgid ""
 "``--no-visuals`` draws every part as it is, never as the :ref:`visual "
 "<part-visual>` it declares: the picture of what an export, ``pc qual "
@@ -6820,7 +7029,7 @@ msgstr ""
 "eines Zeichnungspakets, jeder Export -- zeichnet es ohnehin, wie es ist. "
 "Ein von oben gezeichneter Grundriss zeigt damit die Dicke seiner Wände:"
 
-#: ../../source/cli.rst:2399
+#: ../../source/cli.rst:2506
 msgid ""
 "A rendered file is named after the object, so several views of one object"
 " go into directories of their own rather than over each other:"
@@ -6828,7 +7037,7 @@ msgstr ""
 "Eine gerenderte Datei wird nach dem Objekt benannt, sodass mehrere "
 "Ansichten eines Objekts in eigene Verzeichnisse statt übereinander gehen:"
 
-#: ../../source/cli.rst:2409
+#: ../../source/cli.rst:2516
 msgid ""
 "``-t readme`` generates a markdown document instead of a projection: the "
 "package document (``README.md``, listing what the package declares, each "
@@ -6849,7 +7058,7 @@ msgstr ""
 "Eine Baugruppe kann ihr eigenes Dokument auch in der Paketkonfiguration "
 "verlangen, indem sie ``readme`` in ihrem ``render``-Abschnitt deklariert."
 
-#: ../../source/cli.rst:2416
+#: ../../source/cli.rst:2523
 msgid ""
 "The package document lists an object only under a picture of it, rendered"
 " with the image file type its ``render:`` section declares (``svg``, "
@@ -6870,7 +7079,7 @@ msgstr ""
 "ist, und eines, das unter ``--fast-only`` ein ``timeout:`` deklariert, "
 "bleiben unaufgeführt, bis ein Bild von ihnen vorhanden ist."
 
-#: ../../source/cli.rst:2422
+#: ../../source/cli.rst:2529
 msgid ""
 "Only assemblies that a package declares are listed as sub-assemblies. An "
 "assembly embedded in an Assembly YAML file's nested ``links:`` section "
@@ -6883,7 +7092,7 @@ msgstr ""
 "Paket und wird daher nicht eigenständig aufgeführt: die Teile, die sie "
 "enthält, werden der Baugruppe zugerechnet, die sie einbettet."
 
-#: ../../source/cli.rst:2426
+#: ../../source/cli.rst:2533
 msgid ""
 "``-t pdf`` and ``-t html`` generate the assembly instruction book of the "
 "assembly named: a title page, the same bill of materials, then a page per"
@@ -6920,7 +7129,7 @@ msgstr ""
 "Teil, das es wird --, und ``pc instructions`` unten schreibt so viel "
 "davon, wie verlangt wird."
 
-#: ../../source/cli.rst:2437
+#: ../../source/cli.rst:2544
 msgid ""
 "A step is what a person does at once: one item put in place, and the "
 "fasteners that hold it. A link whose joint is made by going into the "
@@ -6938,7 +7147,7 @@ msgstr ""
 "wird in diesem Schritt eingetrieben und nicht in einem eigenen Schritt. "
 "Eine Schrittseite zeigt:"
 
-#: ../../source/cli.rst:2442
+#: ../../source/cli.rst:2549
 msgid ""
 "the parts to pick out, in a box with how many of each: every fastener, "
 "and the item itself when it is under a quarter of the size of the "
@@ -6951,7 +7160,7 @@ msgstr ""
 "ein Paneel ist das, wovon die Bilder sind; eine Schraube ist zu klein, um"
 " sie darin zu finden, und wird hier gezählt;"
 
-#: ../../source/cli.rst:2445
+#: ../../source/cli.rst:2552
 msgid ""
 "the item going on: everything placed before the step in grey — the "
 "assembly so far, which is what the reader has in front of them — and the "
@@ -6968,7 +7177,7 @@ msgstr ""
 "Schritt nicht ``exploded:`` in seinem ``connect:``- oder "
 "``connectPorts:``-Abschnitt setzt (siehe :doc:`/assy`);"
 
-#: ../../source/cli.rst:2449
+#: ../../source/cli.rst:2556
 msgid ""
 "when it is fastened, beside it, the fasteners going in: only the parts "
 "they join, in place, and the fasteners pulled out of their holes along "
@@ -6979,7 +7188,7 @@ msgstr ""
 "Verbindungselemente aus ihren Löchern herausgezogen, entlang der Linie, "
 "auf der sie hineingehen;"
 
-#: ../../source/cli.rst:2451
+#: ../../source/cli.rst:2558
 msgid ""
 "the words of the ASSY file — the node's ``description`` — and below them,"
 " smaller, the model's account of the joint: which ports of what meet, how"
@@ -6992,7 +7201,7 @@ msgstr ""
 "Fügestellen, die das Element herstellt (``alsoConnectPorts``), und wie "
 "viele Verbindungselemente in was hineingehen, durch was."
 
-#: ../../source/cli.rst:2455
+#: ../../source/cli.rst:2562
 msgid ""
 "Every step of an assembly is drawn from the one iso view that most of "
 "what moves in it comes out towards, so that one picture follows on from "
@@ -7017,7 +7226,7 @@ msgstr ""
 "Dokumente in der Paketkonfiguration verlangen, indem sie ``pdf`` oder "
 "``html`` in ihrem ``render``-Abschnitt deklariert."
 
-#: ../../source/cli.rst:2463
+#: ../../source/cli.rst:2570
 msgid ""
 "Declaring one with a ``path`` says the opposite: that this ``pdf`` is a "
 "file of the package's own — a drawing, a datasheet — written by that "
@@ -7030,7 +7239,7 @@ msgstr ""
 " dass darüber kein Anleitungsbuch erzeugt wird (siehe :ref:`output-"
 "files`)."
 
-#: ../../source/cli.rst:2467
+#: ../../source/cli.rst:2574
 msgid ""
 "Both formats are only defined for an assembly declared as ``type: assy``:"
 " the steps come from the Assembly YAML file, and an assembly that has "
@@ -7047,11 +7256,11 @@ msgstr ""
 " oder von ihrem Paket geerbt), wird ebenfalls abgelehnt; übergeben Sie "
 "``--ignore-manufacturability``, um das Dokument trotzdem zu erzeugen."
 
-#: ../../source/cli.rst:2472
+#: ../../source/cli.rst:2579
 msgid "``pc render``, ``pc export`` and ``pc cam``"
 msgstr "``pc render``, ``pc export`` und ``pc cam``"
 
-#: ../../source/cli.rst:2473
+#: ../../source/cli.rst:2580
 msgid ""
 "What ``pc design render``, ``pc design export`` and ``pc design cam`` "
 "were called before there was a ``pc design``. All three still run, as "
@@ -7110,11 +7319,11 @@ msgstr ""
 "findet ein früher geschriebenes ``pc render``, statt ein zweites „Render“"
 " hinzuzufügen."
 
-#: ../../source/cli.rst:2490
+#: ../../source/cli.rst:2597
 msgid "``pc instructions``"
 msgstr "``pc instructions``"
 
-#: ../../source/cli.rst:2491
+#: ../../source/cli.rst:2598
 msgid ""
 "Write the assembly instructions of the assembly named, as ``-t pdf`` (the"
 " default) or ``-t html``, into the current directory or the one ``-O`` "
@@ -7129,7 +7338,7 @@ msgstr ""
 "und speichert; der Unterschied ist, dass es fragt, wie viel davon "
 "geschrieben werden soll:"
 
-#: ../../source/cli.rst:2495
+#: ../../source/cli.rst:2602
 msgid ""
 "on its own, this assembly's own steps, in the order of its links, with a "
 "sub-assembly added as the finished thing it is;"
@@ -7138,7 +7347,7 @@ msgstr ""
 " ihrer Links, wobei eine Unterbaugruppe als das fertige Ding aufgenommen "
 "wird, das sie ist;"
 
-#: ../../source/cli.rst:2497
+#: ../../source/cli.rst:2604
 msgid ""
 "``-r``/``--recursive`` puts in the steps of every sub-assembly that is "
 "built, each just before the step that adds it;"
@@ -7146,7 +7355,7 @@ msgstr ""
 "``-r``/``--recursive`` nimmt die Schritte jeder Unterbaugruppe auf, die "
 "gebaut wird, jeweils unmittelbar vor dem Schritt, der sie hinzufügt;"
 
-#: ../../source/cli.rst:2499
+#: ../../source/cli.rst:2606
 msgid ""
 "``-b``/``--build-parts`` puts in how to make every part that is built, "
 "each just before the step that first needs it. Primitive for now: the "
@@ -7158,7 +7367,7 @@ msgstr ""
 "Vorerst einfach gehalten: die ausgeschriebenen Fertigungsanweisungen und "
 "die gezeichnete Bahn, wo ein Teil eine deklariert."
 
-#: ../../source/cli.rst:2503
+#: ../../source/cli.rst:2610
 msgid ""
 "What is built and what is bought is what was chosen in the IDE's **Build "
 "vs Buy** tab for this assembly, which keeps the choices on the machine "
@@ -7184,7 +7393,7 @@ msgstr ""
 "sie auflistet, sodass ein dort gewählter Schritt und eine Seite der Datei"
 " derselbe Schritt sind."
 
-#: ../../source/cli.rst:2511
+#: ../../source/cli.rst:2618
 msgid ""
 "The file is written by ``pc`` itself, on the machine it runs on, "
 "whichever machine the daemon is on."
@@ -7192,16 +7401,17 @@ msgstr ""
 "Die Datei wird von ``pc`` selbst geschrieben, auf dem Rechner, auf dem es"
 " läuft, ganz gleich, auf welchem Rechner der Daemon ist."
 
-#: ../../source/cli.rst:2520
+#: ../../source/cli.rst:2627
 msgid "Interacting with IDE"
 msgstr "Interaktion mit der IDE"
 
-#: ../../source/cli.rst:2522
+#: ../../source/cli.rst:2629
+#, fuzzy
 msgid ""
 "Putting an object in front of a person, in one of two windows -- the "
 "IDE's own **Digital Thread** (``pc ide view``), or **another "
 "application** on this machine (``pc ide open``, and ``pc adhoc ide open``"
-" for a file, which is what the editor extension's \"Open in...\" menu "
+" for a file, which is what the editor extension's \"Edit in...\" menu "
 "runs) -- and asking the IDE what it is showing (``pc ide state``). Two "
 "more set the IDE up: ``pc ide install`` puts the PartCAD extension into "
 "an editor, and ``pc ide workspace <directory>`` opens a package as an "
@@ -7226,11 +7436,11 @@ msgstr ""
 " Namen funktionieren weiterhin, sind in ``pc --help`` ausgelassen und "
 "geben auf stderr einen Hinweis aus, was stattdessen zu tippen ist."
 
-#: ../../source/cli.rst:2531
+#: ../../source/cli.rst:2638
 msgid "``pc ide view``"
 msgstr "``pc ide view``"
 
-#: ../../source/cli.rst:2532
+#: ../../source/cli.rst:2639
 msgid ""
 "View a part, assembly, or scene in the Digital Thread. Use ``-V`` for a "
 "verbal (text) description instead of a visual one, and ``-p "
@@ -7240,66 +7450,54 @@ msgstr ""
 "Verwenden Sie ``-V`` für eine verbale (textuelle) statt einer visuellen "
 "Beschreibung, und ``-p <name>=<value>``, um Parameter festzulegen."
 
-#: ../../source/cli.rst:2535
+#: ../../source/cli.rst:2642
 msgid ""
 "One flag per tab of the viewer opens it on that tab, named "
 "``--<group>-<tab>`` the way the viewer's two strips read: ``--design-"
 "3d``, ``--design-2d``, ``--design-draft``, ``--design-cmf``, ``--design-"
-"cam``; ``--analysis-fea``, ``--analysis-dynamic``, ``--analysis-"
-"thermal``, ``--analysis-cfd``, ``--analysis-warpage``; ``--manufacturing-"
-"bvb``, ``--manufacturing-build``, ``--manufacturing-buy``, "
-"``--manufacturing-bom``, ``--manufacturing-assembly``; ``--qualification-"
-"basic``, ``--qualification-topology``, ``--qualification-simulation``, "
+"cam``; ``--analysis-fea``, ``--analysis-cfd``, ``--analysis-multibody``, "
+"``--analysis-warpage``; ``--manufacturing-bvb``, ``--manufacturing-"
+"build``, ``--manufacturing-buy``, ``--manufacturing-bom``, "
+"``--manufacturing-assembly``; ``--qualification-basic``, "
+"``--qualification-topology``, ``--qualification-multibody``, "
 "``--qualification-other``; ``--operations-revisions``, ``--operations-"
 "dependencies``, ``--operations-used-by``, ``--operations-impact``. With "
-"none, the viewer stays on whichever tab it is on. ``--analysis-dynamic`` "
-"and ``--analysis-thermal`` open the FEA tab, on its Dynamic or Thermal "
-"group. The analysis tabs and the Simulation tab list what the object "
-"declares -- its scenarios of that analysis, its simulations -- and select"
-" the first; ``--scenario <name>`` selects the one of that name instead, "
-"and is refused with any other tab. The tab travels with the shape, so it "
-"is the window that draws the object that switches; a tab that does not "
-"apply to the object (FEA of an assembly) is not opened, and one that is "
-"not known yet (Build, until the viewer has worked out what is built; "
-"Simulation, until it has read what the object declares under ``qual: "
-"sim:``) is opened as soon as it is. Opening an analysis tab runs the "
-"scenario it selects, and opening Simulation runs the simulation it "
-"selects, as clicking them does. Warpage is the exception: it shows the "
-"last answer, and is run by **Analyse**."
+"none, the viewer stays on whichever tab it is on."
 msgstr ""
-"Je ein Flag pro Tab des Viewers öffnet ihn auf diesem Tab, benannt als "
-"``--<group>-<tab>``, so wie sich die zwei Leisten des Viewers lesen: "
-"``--design-3d``, ``--design-2d``, ``--design-draft``, ``--design-cmf``, "
-"``--design-cam``; ``--analysis-fea``, ``--analysis-dynamic``, "
-"``--analysis-thermal``, ``--analysis-cfd``, ``--analysis-warpage``; "
-"``--manufacturing-bvb``, ``--manufacturing-build``, ``--manufacturing-"
-"buy``, ``--manufacturing-bom``, ``--manufacturing-assembly``; "
-"``--qualification-basic``, ``--qualification-topology``, "
-"``--qualification-simulation``, ``--qualification-other``; "
-"``--operations-revisions``, ``--operations-dependencies``, "
-"``--operations-used-by``, ``--operations-impact``. Ohne eines bleibt der "
-"Viewer auf dem Tab, auf dem er ist. ``--analysis-dynamic`` und "
-"``--analysis-thermal`` öffnen den FEA-Tab in seiner Gruppe Dynamic oder "
-"Thermal. Die Analyse-Tabs und der Tab Simulation listen auf, was das "
-"Objekt deklariert -- seine Szenarien dieser Analyse, seine Simulationen "
-"-- und wählen das erste aus; ``--scenario <name>`` wählt stattdessen das "
-"dieses Namens und wird mit jedem anderen Tab zurückgewiesen. Der Tab "
-"reist mit der Form, es ist also das Fenster, das das Objekt zeichnet, das"
-" umschaltet; ein Tab, der auf das Objekt nicht zutrifft (FEA einer "
-"Baugruppe), wird nicht geöffnet, und einer, der noch nicht bekannt ist "
-"(Build, bis der Viewer ermittelt hat, was gebaut wird; Simulation, bis er"
-" gelesen hat, was das Objekt unter ``qual: sim:`` deklariert), wird "
-"geöffnet, sobald er es ist. Einen Analyse-Tab zu öffnen führt das "
-"Szenario aus, das er auswählt, und Simulation zu öffnen führt die "
-"Simulation aus, die er auswählt, so wie es ein Klick darauf tut. Warpage "
-"ist die Ausnahme: Er zeigt die letzte Antwort und wird mit **Analyse** "
-"ausgeführt."
 
-#: ../../source/cli.rst:2557
+#: ../../source/cli.rst:2650
+msgid ""
+"FEA and CFD each hold a strip of studies of their own, and a flag names "
+"one after the tab: ``--analysis-fea-static`` (``pc cae fea``), "
+"``--analysis-fea-dynamic`` (``pc cae dynamic``) and ``--analysis-fea-"
+"thermal`` (``pc cae thermal``); ``--analysis-cfd-internal`` for the flows"
+" through the object or in a cavity of it (``domain: self`` or ``inside``)"
+" and ``--analysis-cfd-external`` for those around it (``domain: "
+"around``). ``--analysis-fea`` and ``--analysis-cfd`` open the first study"
+" the object declares scenarios of."
+msgstr ""
+
+#: ../../source/cli.rst:2656
+msgid ""
+"The analysis tabs and Qualification's Multibody list the scenarios the "
+"object declares and select the first; ``--scenario <name>`` selects the "
+"one of that name instead, and is refused with any other tab; with "
+"``--analysis-fea`` or ``--analysis-cfd`` it opens the first study that "
+"lists one of that name. The tab travels with the shape, so it is the "
+"window that draws the object that switches; a tab that does not apply to "
+"the object (FEA of an assembly) is not opened, and one that is not known "
+"yet (Build, until the viewer has worked out what is built; Multibody, "
+"until it has read which scenarios the object declares) is opened as soon "
+"as it is. Opening an analysis tab, or Qualification's Multibody, runs the"
+" scenario it selects, as clicking it does. Warpage is the exception: it "
+"shows the last answer, and is run by **Analyse**."
+msgstr ""
+
+#: ../../source/cli.rst:2672
 msgid "``pc ide install``"
 msgstr "``pc ide install``"
 
-#: ../../source/cli.rst:2558
+#: ../../source/cli.rst:2673
 msgid ""
 "Install the PartCAD extension into an editor on this machine -- the "
 "PartCAD IDE, VSCodium or Visual Studio Code, whichever of ``partcad-"
@@ -7320,7 +7518,7 @@ msgstr ""
 "nach ``--`` kommt auf die Befehlszeile des Editors, und so wird ein "
 "eigenes Profil verwendet:"
 
-#: ../../source/cli.rst:2571
+#: ../../source/cli.rst:2686
 msgid ""
 "``PARTCAD_BASE_URL`` replaces the release's download directory, as it "
 "does for ``pc upgrade``. Like ``pc upgrade``, it changes this machine and"
@@ -7330,11 +7528,11 @@ msgstr ""
 "wie bei ``pc upgrade``. Wie ``pc upgrade`` ändert es diesen Rechner und "
 "fragt keinen Daemon etwas."
 
-#: ../../source/cli.rst:2574
+#: ../../source/cli.rst:2689
 msgid "``pc ide workspace``"
 msgstr "``pc ide workspace``"
 
-#: ../../source/cli.rst:2575
+#: ../../source/cli.rst:2690
 msgid ""
 "Open a directory -- by default the current one -- as the workspace of an "
 "editor on this machine, in the **PartCAD workbench**: the window comes up"
@@ -7349,7 +7547,7 @@ msgstr ""
 "einen findet, oder mit ``--with`` benannt, und alles nach ``--`` kommt "
 "auf seine Befehlszeile."
 
-#: ../../source/cli.rst:2586
+#: ../../source/cli.rst:2701
 msgid ""
 "An editor's command line can open a folder but not run a command in the "
 "window it opens, so ``pc ide workspace`` leaves a request under "
@@ -7375,11 +7573,11 @@ msgstr ""
 "Augen stellt und darauf wartet, dass es bearbeitet zurückkommt; dies "
 "kehrt zurück, sobald der Editor den Ordner hat."
 
-#: ../../source/cli.rst:2594
+#: ../../source/cli.rst:2709
 msgid "``pc ide state``"
 msgstr "``pc ide state``"
 
-#: ../../source/cli.rst:2595
+#: ../../source/cli.rst:2710
 msgid ""
 "Print what the PartCAD IDE on this machine is showing, as YAML (the "
 "default) or ``--json``::"
@@ -7387,11 +7585,11 @@ msgstr ""
 "Gibt aus, was die PartCAD-IDE auf diesem Rechner gerade zeigt, als YAML "
 "(Standard) oder mit ``--json``::"
 
-#: ../../source/cli.rst:2600
+#: ../../source/cli.rst:2715
 msgid "One document, one entry per view:"
 msgstr "Ein Dokument, ein Eintrag pro Ansicht:"
 
-#: ../../source/cli.rst:2602
+#: ../../source/cli.rst:2717
 msgid ""
 "``explorer`` -- what is selected in the PartCAD Explorer: each row's "
 "``kind`` (``part``, ``assembly``, ``package``, ...), its full ``path`` "
@@ -7403,7 +7601,7 @@ msgstr ""
 " ``path`` (``//pub/examples:cube`` oder der eigene Pfad eines Pakets), "
 "als was sie deklariert ist und die Datei, aus der sie gelesen wird."
 
-#: ../../source/cli.rst:2605
+#: ../../source/cli.rst:2720
 msgid ""
 "``inspector`` -- the object the PartCAD Inspector shows: its properties, "
 "every parameter it declares with what the field holds **now** "
@@ -7420,24 +7618,27 @@ msgstr ""
 "dass das Inspector-Panel nicht gefragt werden konnte -- es ist "
 "eingeklappt -- und die Werte die angewendeten sind."
 
-#: ../../source/cli.rst:2609
+#: ../../source/cli.rst:2724
+#, fuzzy
 msgid ""
 "``viewer`` -- the Digital Thread: the ``tab`` and ``subTab`` on screen "
-"(``design``/``2d``), what every tab strip offers and which tabs are "
-"disabled, and for **each sub-tab** its ``filters`` -- what it would send "
-"``pc design render --filter``, or ``null`` for the whole object -- and "
-"its ``selections``: the boxes ticked in its tree, the port overlays on "
-"the 2D tab, the value of every control in its pane (format, drawing "
-"package, switches), and what each video in it says of itself (``videos``:"
-" whether it has loaded and how long it says it is -- ``null`` while it "
-"says nothing, ``live`` while it is a run growing as it is watched -- how "
-"far of it can be sought in, what it is fed from, ``mse`` or ``blob``, and"
-" in what codec, why it failed, and which WebM codecs the editor's player "
-"takes). They differ by sub-tab, which is why each has its own entry. "
-"``screenshot`` is the path of a PNG of the sub-tab on screen, written by "
-"the IDE into its temporary directory (``/tmp/partcad-viewer-design-"
-"2d-<time>.png`` on Linux); when one cannot be taken -- the panel is "
-"closed, or hidden behind another editor -- ``screenshotError`` says why."
+"(``design``/``2d``) and, where the sub-tab holds a strip of its own, the "
+"``study`` (``analysis``/``analysis-fea``/``analysis-fea-static``), what "
+"every tab strip offers and which tabs are disabled, and for **each sub-"
+"tab** its ``filters`` -- what it would send ``pc design render "
+"--filter``, or ``null`` for the whole object -- and its ``selections``: "
+"the boxes ticked in its tree, the port overlays on the 2D tab, the value "
+"of every control in its pane (format, drawing package, switches), and "
+"what each video in it says of itself (``videos``: whether it has loaded "
+"and how long it says it is -- ``null`` while it says nothing, ``live`` "
+"while it is a run growing as it is watched -- how far of it can be sought"
+" in, what it is fed from, ``mse`` or ``blob``, and in what codec, why it "
+"failed, and which WebM codecs the editor's player takes). They differ by "
+"sub-tab, which is why each has its own entry. ``screenshot`` is the path "
+"of a PNG of the sub-tab on screen, written by the IDE into its temporary "
+"directory (``/tmp/partcad-viewer-design-2d-<time>.png`` on Linux); when "
+"one cannot be taken -- the panel is closed, or hidden behind another "
+"editor -- ``screenshotError`` says why."
 msgstr ""
 "``viewer`` -- der Digital Thread: der angezeigte ``tab`` und ``subTab`` "
 "(``design``/``2d``), was jede Reiterleiste anbietet und welche Reiter "
@@ -7459,7 +7660,7 @@ msgstr ""
 " ist geschlossen oder hinter einem anderen Editor verborgen --, sagt "
 "``screenshotError``, warum."
 
-#: ../../source/cli.rst:2621
+#: ../../source/cli.rst:2737
 msgid ""
 "The IDE is asked over the socket ``pc ide view`` shows things on, so this"
 " needs no daemon and no workspace, and runs where the IDE does. The 3D "
@@ -7476,11 +7677,11 @@ msgstr ""
 " der Kernel die Frage an eines von ihnen; ``window.workspaceFolders`` "
 "sagt, welches geantwortet hat."
 
-#: ../../source/cli.rst:2626
+#: ../../source/cli.rst:2742
 msgid "``pc ide open`` and ``pc adhoc ide open``"
 msgstr "``pc ide open`` und ``pc adhoc ide open``"
 
-#: ../../source/cli.rst:2627
+#: ../../source/cli.rst:2743
 msgid ""
 "Open an object of a package -- or, with ``pc adhoc ide open``, a file -- "
 "in a third-party application, on this machine::"
@@ -7488,7 +7689,7 @@ msgstr ""
 "Öffnet ein Objekt eines Pakets -- oder, mit ``pc adhoc ide open``, eine "
 "Datei -- in einer Drittanwendung, auf diesem Rechner::"
 
-#: ../../source/cli.rst:2643
+#: ../../source/cli.rst:2759
 msgid ""
 "``pc ide open`` names its object as every command does -- ``bolt``, ``-P "
 "<package> bolt``, ``//pub/std/metric/m:bolt`` -- with ``-p "
@@ -7505,7 +7706,7 @@ msgstr ""
 "ist, seinen Typ und die Datei, aus der es gelesen wird "
 "(``object.source``), und dann geschieht eines von zwei Dingen:"
 
-#: ../../source/cli.rst:2649
+#: ../../source/cli.rst:2765
 msgid ""
 "**Its own file** is opened -- exactly as ``pc adhoc ide open`` opens a "
 "file, edits brought back included -- when it is a file of this "
@@ -7520,7 +7721,7 @@ msgstr ""
 "es eine Datei ist, die PartCAD in eine konvertiert, die sie öffnet, und "
 "wieder zurück (ein STEP-Teil für Blender)."
 
-#: ../../source/cli.rst:2653
+#: ../../source/cli.rst:2769
 msgid ""
 "**A copy, written by the package**, is opened otherwise: a script, an "
 "alias, an assembly, a scene not already in the format its application "
@@ -7563,7 +7764,7 @@ msgstr ""
 "Datei wird ausgegeben, da das Objekt keine Datei hat, in die sie "
 "zurückgeschrieben werden könnte."
 
-#: ../../source/cli.rst:2666
+#: ../../source/cli.rst:2782
 msgid ""
 "A file that is there is still opened as a file by ``pc ide open``, for an"
 " editor older than ``pc adhoc ide open``, with a note on standard error "
@@ -7585,7 +7786,7 @@ msgstr ""
 "keines von beiden ist; außerhalb eines Arbeitsbereichs oder mit "
 "``--type`` oder ``--kind`` ist es eine fehlende Datei."
 
-#: ../../source/cli.rst:2673
+#: ../../source/cli.rst:2789
 #, python-brace-format
 msgid ""
 "``--list-supported`` lists the applications that can be named here, "
@@ -7602,7 +7803,7 @@ msgstr ""
 "sie ausführen würde. Mit ``--json`` ist es ein Objekt, "
 "``{\"applications\": [...]}``. Es öffnet nichts."
 
-#: ../../source/cli.rst:2678
+#: ../../source/cli.rst:2794
 msgid ""
 "``--with`` names the application: ``freecad`` (the default), ``blender`` "
 "and ``kicad`` for a board are the ones PartCAD itself ships. ``gazebo`` "
@@ -7632,7 +7833,7 @@ msgstr ""
 "``ign gazebo``, ``gazebo``), und der auf dem Rechner vorhandene wird "
 "verwendet."
 
-#: ../../source/cli.rst:2688
+#: ../../source/cli.rst:2804
 msgid ""
 "**Both wait for the application to close**, and then bring back what was "
 "done in it. Each application declares what it opens, best first "
@@ -7671,7 +7872,7 @@ msgstr ""
 "CadQuery-Skript, ein build123d-Skript oder ein SDF-Skript --, und die VS-"
 "Code-Erweiterung übergibt den deklarierten Typ des angeklickten Objekts."
 
-#: ../../source/cli.rst:2700
+#: ../../source/cli.rst:2816
 msgid ""
 "``--kind sketch`` says the file holds a sketch, which is converted "
 "between sketch formats rather than part formats: an application that "
@@ -7686,7 +7887,7 @@ msgstr ""
 "sie ist, und eine SVG-Skizze oder eine CadQuery- oder build123d-Skizze "
 "als das DXF, das PartCAD davon zeichnet::"
 
-#: ../../source/cli.rst:2707
+#: ../../source/cli.rst:2823
 msgid ""
 "The type alone does not say which: a ``cadquery`` file declared under "
 "``sketches:`` is a drawing, the same file under ``parts:`` a solid. The "
@@ -7699,7 +7900,7 @@ msgstr ""
 "des Objekts, das Sie angeklickt haben. ``pc ide open`` braucht keines von"
 " beiden: Das Paket sagt, was sein Objekt ist."
 
-#: ../../source/cli.rst:2711
+#: ../../source/cli.rst:2827
 msgid ""
 "FreeCAD is started with ``--disable-addon Start``: its Start page -- the "
 "welcome screen, with the first-run wizard in it -- is a module of its "
@@ -7724,7 +7925,7 @@ msgstr ""
 "Befehlszeile bis zur Anwendung ein Argument, auch in einem Container: "
 "Nichts auf dem Weg trennt ihn auf."
 
-#: ../../source/cli.rst:2719
+#: ../../source/cli.rst:2835
 msgid ""
 "``--origin page|drawing``, to ``pc adhoc ide open``, says where an SVG "
 "sketch's (0, 0) is, as its declaration's ``origin:`` does (see "
@@ -7747,7 +7948,7 @@ msgstr ""
 "deklariert, und ``pc ide open`` liest es aus der Deklaration selbst "
 "(``object.source`` sagt es)."
 
-#: ../../source/cli.rst:2726
+#: ../../source/cli.rst:2842
 msgid ""
 "When the application closes, the file it was given is compared with what "
 "it was before:"
@@ -7755,17 +7956,17 @@ msgstr ""
 "Wenn die Anwendung geschlossen wird, wird die Datei, die sie bekommen "
 "hat, mit ihrem vorherigen Stand verglichen:"
 
-#: ../../source/cli.rst:2728
+#: ../../source/cli.rst:2844
 msgid "**Unchanged** -- nothing happens, and ``No changes.`` says so."
 msgstr "**Unverändert** -- nichts geschieht, und ``No changes.`` sagt das."
 
-#: ../../source/cli.rst:2729
+#: ../../source/cli.rst:2845
 msgid "**Changed, and opened as it is** -- the edit is already in your file."
 msgstr ""
 "**Geändert und so geöffnet, wie sie war** -- die Änderung steht bereits "
 "in Ihrer Datei."
 
-#: ../../source/cli.rst:2730
+#: ../../source/cli.rst:2846
 msgid ""
 "**Changed, and converted first** -- the edited copy is converted back "
 "into the object's own format and written over its source, when that "
@@ -7784,7 +7985,7 @@ msgstr ""
 " Programm, das ein Teil erzeugt, mit seiner Ausgabe zu überschreiben "
 "würde das Programm zerstören."
 
-#: ../../source/cli.rst:2736
+#: ../../source/cli.rst:2852
 msgid ""
 "An application that saves beside what it opened -- KiCad -- has its whole"
 " directory compared rather than the one file. Interrupting either "
@@ -7797,7 +7998,7 @@ msgstr ""
 "lässt die Anwendung offen; was von da an in ihr gespeichert wird, wird "
 "nicht zurückgeholt."
 
-#: ../../source/cli.rst:2740
+#: ../../source/cli.rst:2856
 msgid ""
 "MuJoCo reads MJCF and no other model format, and a scene that is not "
 "already one is **not** converted here. That is not an omission: MJCF is "
@@ -7823,7 +8024,7 @@ msgstr ""
 "so geht eine Datei, die bereits eines ist, ganz ohne Konvertierung direkt"
 " hinüber."
 
-#: ../../source/cli.rst:2748
+#: ../../source/cli.rst:2864
 msgid ""
 "An object that only means something inside a package -- an ASSY file, a "
 "URDF -- has nothing to convert ad-hoc, and ``pc adhoc ide open`` refuses "
@@ -7840,7 +8041,7 @@ msgstr ""
 " eine Szene in das Format ihrer Engine (``pc design export -t sim-"
 "mujoco:mjcf``), und öffnen Sie das."
 
-#: ../../source/cli.rst:2753
+#: ../../source/cli.rst:2869
 msgid ""
 "KiCad is handed the board rather than the file named, when the two are "
 "not the same: a ``kicad`` part *is* the STEP file KiCad's command line "
@@ -7859,7 +8060,7 @@ msgstr ""
 "ist. Jede Anwendung außer Blender bekommt die Datei, auf die sie gezeigt "
 "wurde, was auch immer darin steht."
 
-#: ../../source/cli.rst:2759
+#: ../../source/cli.rst:2875
 msgid ""
 "With ``--use-docker``, a machine that has no local installation runs the "
 "application in a container instead, started the way PartCAD starts every "
@@ -7900,7 +8101,7 @@ msgstr ""
 "Anwendung noch Docker hat, darauf hingewiesen, statt mit einem Befehl "
 "zurückzubleiben, der stillschweigend nichts getan hat."
 
-#: ../../source/cli.rst:2772
+#: ../../source/cli.rst:2888
 msgid ""
 "The file reaches the container one of two ways, and ``useDockerRemote`` "
 "chooses:"
@@ -7908,7 +8109,7 @@ msgstr ""
 "Die Datei gelangt auf einem von zwei Wegen in den Container, und "
 "``useDockerRemote`` entscheidet:"
 
-#: ../../source/cli.rst:2774
+#: ../../source/cli.rst:2890
 msgid ""
 "**mount** (the default) -- the directory holding the file is mounted at "
 "the path it has on the host, so one path means the same thing on both "
@@ -7934,7 +8135,7 @@ msgstr ""
 "Arbeitsbereichs wird nur das eigene Verzeichnis der Datei eingebunden -- "
 "nicht das Verzeichnis, in dem der Befehl ausgeführt wurde."
 
-#: ../../source/cli.rst:2781
+#: ../../source/cli.rst:2897
 #, python-brace-format
 msgid ""
 "**upload** (``useDockerRemote: true``, or ``PC_USE_DOCKER_REMOTE=true``) "
@@ -7954,7 +8155,7 @@ msgstr ""
 "(``{path_repr}``), lässt sich so nicht senden und wird abgelehnt; "
 "``{path}``, der Pfad als eigenes Argument, schon."
 
-#: ../../source/cli.rst:2787
+#: ../../source/cli.rst:2903
 msgid ""
 "A containerised application draws on the host's X display. On Linux that "
 "display is usually a socket, which is shared with the container along "
@@ -7973,7 +8174,8 @@ msgstr ""
 "der Befehl, welches zu installieren und was auszuführen ist, statt einen "
 "Container zu starten, dessen Fenster nie erscheint."
 
-#: ../../source/cli.rst:2793
+#: ../../source/cli.rst:2909
+#, fuzzy
 msgid ""
 "The window always opens here, from the command, and never from the "
 "daemon: a daemon can be remote, where the window would open on somebody "
@@ -7982,7 +8184,7 @@ msgid ""
 "is, a conversion, a copy -- and none of it is an opening. ``pc adhoc ide "
 "open`` outside a workspace asks it nothing unless there is something to "
 "convert. ``--json`` prints what happened (or the reason it did not) as "
-"one object, which is what the VS Code extension's \"Open in...\" context "
+"one object, which is what the VS Code extension's \"Edit in...\" context "
 "menu reads; a copy's object is in it as ``object``."
 msgstr ""
 "Das Fenster öffnet sich immer hier, vom Befehl aus, und nie vom Daemon "
@@ -7997,7 +8199,7 @@ msgstr ""
 "in...“ der VS-Code-Erweiterung; das Objekt einer Kopie steht darin als "
 "``object``."
 
-#: ../../source/cli.rst:2800
+#: ../../source/cli.rst:2916
 #, python-brace-format
 msgid ""
 "Each thing it does on the way -- a conversion, which of the two routes it"
@@ -8031,7 +8233,7 @@ msgstr ""
 " der Unterschied zwischen „der Container wollte nicht starten“ und "
 "„FreeCAD wollte nicht starten“, den der Fehler allein nicht immer macht."
 
-#: ../../source/cli.rst:2810
+#: ../../source/cli.rst:2926
 msgid ""
 "The application's image is fetched before anything is started from it, as"
 " a step of its own: the first open of a containerised application "
@@ -8047,7 +8249,7 @@ msgstr ""
 "geschlossen ist --, und der Download ist seine ``Download``-Aktion, mit "
 "dem Fortschritt in seiner Zeile::"
 
-#: ../../source/cli.rst:2818
+#: ../../source/cli.rst:2934
 #, python-brace-format
 msgid ""
 "With ``--no-ansi`` that is a ``PROGRESS: Download: <image>: <percent>%`` "
@@ -8081,15 +8283,15 @@ msgstr ""
 "mit dem Befehl, der in einem Terminal auszuführen ist, um zu sehen, "
 "warum."
 
-#: ../../source/cli.rst:2830
+#: ../../source/cli.rst:2946
 msgid "Interacting with AI agents"
 msgstr "Interaktion mit KI-Agenten"
 
-#: ../../source/cli.rst:2832
+#: ../../source/cli.rst:2948
 msgid "``pc mcp``"
 msgstr "``pc mcp``"
 
-#: ../../source/cli.rst:2833
+#: ../../source/cli.rst:2949
 msgid ""
 "Serve the `Model Context Protocol <https://modelcontextprotocol.io>`_ on "
 "stdio, so that an AI agent can drive PartCAD: list a package's objects, "
@@ -8108,7 +8310,7 @@ msgstr ""
 "``pc``-Befehl und bedient das Paket, das ``-p`` nennt, oder das aktuelle "
 "Verzeichnis."
 
-#: ../../source/cli.rst:2844
+#: ../../source/cli.rst:2960
 msgid ""
 "The agent may name files only inside the workspace unless ``--allow-path "
 "DIR`` (repeatable) or ``--allow-any-path`` says otherwise. "
@@ -8119,7 +8321,7 @@ msgstr ""
 "etwas anderes sagt. :doc:`/ai_agents/mcp` listet die Werkzeuge auf und "
 "wie jeder MCP-Client eingerichtet wird."
 
-#: ../../source/cli.rst:2847
+#: ../../source/cli.rst:2963
 msgid ""
 "``--root PATH --from FILE`` is what ``pc init`` writes into an agent's "
 "configuration: the PartCAD root to serve, relative to the folder holding "
@@ -8138,27 +8340,30 @@ msgstr ""
 "und startet den Server in dem, in dem es gestartet wurde, daher wäre ein "
 "Pfad relativ zum aktuellen Verzeichnis in jedem ein anderer."
 
-#: ../../source/cli.rst:2855
+#: ../../source/cli.rst:2971
 msgid "Workflow commands"
 msgstr "Workflow-Befehle"
 
-#: ../../source/cli.rst:2857
+#: ../../source/cli.rst:2973
 msgid "``pc supply``"
 msgstr "``pc supply``"
 
-#: ../../source/cli.rst:2858
+#: ../../source/cli.rst:2974
 msgid "Manage the supply chain of the current project:"
 msgstr "Verwaltet die Lieferkette des aktuellen Projekts:"
 
-#: ../../source/cli.rst:2860
+#: ../../source/cli.rst:2976
 msgid "``pc supply caps`` — Show the capabilities of a provider."
 msgstr "``pc supply caps`` — Zeigt die Fähigkeiten eines Anbieters an."
 
-#: ../../source/cli.rst:2861
-msgid "``pc supply find`` — Find suppliers."
-msgstr "``pc supply find`` — Sucht nach Lieferanten."
+#: ../../source/cli.rst:2977
+msgid ""
+"``pc supply find`` — Find suppliers: ask each one whether it has the "
+"item, and name the ones that do. ``--list`` names the ones that would be "
+"asked instead, and asks none of them (see below)."
+msgstr ""
 
-#: ../../source/cli.rst:2862
+#: ../../source/cli.rst:2979
 msgid ""
 "``pc supply quote`` — Get a quote from suppliers. Each supplier is quoted"
 " the part the way it sells it -- its own SKU, or an alias's (see :ref"
@@ -8171,7 +8376,7 @@ msgstr ""
 "``--cheapest`` bepreist jede Art, wie jeder Lieferant jedes Teil hat, "
 "Packungen eingeschlossen, und ordnet nach dem günstigsten."
 
-#: ../../source/cli.rst:2865
+#: ../../source/cli.rst:2982
 msgid ""
 "``pc supply order`` — Order a quote, once you have seen what it comes to "
 "and agreed (see :ref:`supply-order`)."
@@ -8179,7 +8384,7 @@ msgstr ""
 "``pc supply order`` — Bestellt ein Angebot, sobald Sie gesehen haben, "
 "worauf es hinausläuft, und zugestimmt haben (siehe :ref:`supply-order`)."
 
-#: ../../source/cli.rst:2867
+#: ../../source/cli.rst:2984
 msgid ""
 "``find`` and ``quote`` take parts and assemblies alike. A requested "
 "assembly that is sold assembled (one with ``vendor`` and ``sku`` set, see"
@@ -8199,7 +8404,7 @@ msgstr ""
 "(``-r``), um trotzdem bis zu den Teilen hinunterzugehen und diese zu "
 "bestellen."
 
-#: ../../source/cli.rst:2873
+#: ../../source/cli.rst:2990
 msgid ""
 "Neither looks for or quotes what the user chose to build, in the IDE's "
 "**Build vs Buy** tab for the object asked about (kept on this machine and"
@@ -8220,7 +8425,28 @@ msgstr ""
 "ist ein Plugin, und ihn zu fragen führt seinen Code in einer Sandbox oder"
 " einem Container aus, die dem Daemon gehören."
 
-#: ../../source/cli.rst:2879
+#: ../../source/cli.rst:2996
+msgid ""
+"``pc supply find --list`` answers who there is to ask, before anybody is "
+"asked: every provider each item would be looked for at, in the order they"
+" would be asked, whether or not they have it. No provider's code is run, "
+"so it needs no account and no key of theirs; only the packages the "
+"providers are in are fetched when they are not here yet. Ask one of them "
+"alone with ``--provider``:"
+msgstr ""
+
+#: ../../source/cli.rst:3006
+#, python-brace-format
+msgid ""
+"A part that is made to order (see :ref:`procurement`) is listed as "
+"itself, with every manufacturer that would be asked: whether any of them "
+"makes it is what was not asked, so its stock is not listed in its place. "
+"An item with nobody to ask is listed with no supplier, which is not an "
+"error here. ``--json`` prints ``{item: [provider, ...]}``, the shape "
+"``find`` prints."
+msgstr ""
+
+#: ../../source/cli.rst:3011
 msgid ""
 "A scene is never ordered as one item -- nobody sells an arrangement -- "
 "and what nobody supplies in it, its walls and its floor among them, is "
@@ -8243,7 +8469,7 @@ msgstr ""
 "wird. Ein Artikel, den eine Szene und eine Baugruppe beide brauchen, ist "
 "an der Baugruppe zu scheitern."
 
-#: ../../source/cli.rst:2886
+#: ../../source/cli.rst:3018
 msgid ""
 "Every price is printed in the currency it is in. A provider that does not"
 " say which is taken to quote in its ``currency`` parameter, and one that "
@@ -8255,11 +8481,11 @@ msgstr ""
 "Parameter ``currency`` anbietet, und von einem, der auch den nicht "
 "deklariert, in US-Dollar, mit einer Warnung (siehe :ref:`providers`)."
 
-#: ../../source/cli.rst:2894
+#: ../../source/cli.rst:3026
 msgid "Ordering"
 msgstr "Bestellen"
 
-#: ../../source/cli.rst:2896
+#: ../../source/cli.rst:3028
 msgid ""
 "``pc supply order -p <provider> <cart id>`` orders a quote ``pc supply "
 "quote`` made, from the provider that made it:"
@@ -8267,7 +8493,7 @@ msgstr ""
 "``pc supply order -p <provider> <cart id>`` bestellt ein Angebot, das "
 "``pc supply quote`` erstellt hat, bei dem Anbieter, der es erstellt hat:"
 
-#: ../../source/cli.rst:2903
+#: ../../source/cli.rst:3035
 msgid ""
 "Nothing is paid for without you. The provider is asked first what "
 "ordering the quote comes to *now* -- delivered and taxed, all that would "
@@ -8286,7 +8512,7 @@ msgstr ""
 "Anbieter, dessen Summe inzwischen gestiegen ist, bestellt nichts (siehe "
 "die ``order``-API in :ref:`providers`)."
 
-#: ../../source/cli.rst:2909
+#: ../../source/cli.rst:3041
 msgid ""
 "What the provider answers is checked before it is reported as an order: "
 "it has to name the order (``orderId``), and say it was taken for no more "
@@ -8304,11 +8530,11 @@ msgstr ""
 "nicht, dass nichts bestellt wurde, was ``pc supply order`` nicht wissen "
 "kann."
 
-#: ../../source/cli.rst:2914
+#: ../../source/cli.rst:3046
 msgid "``--dry-run`` only prints the total."
 msgstr "``--dry-run`` gibt nur die Summe aus."
 
-#: ../../source/cli.rst:2915
+#: ../../source/cli.rst:3047
 msgid ""
 "``--yes`` (``-y``) orders without asking, for the total it prints. With "
 "no terminal to ask in -- a script, an agent -- nothing is ordered without"
@@ -8318,11 +8544,11 @@ msgstr ""
 "Ohne Terminal, in dem gefragt werden könnte -- ein Skript, ein Agent --, "
 "wird ohne es nichts bestellt."
 
-#: ../../source/cli.rst:2917
+#: ../../source/cli.rst:3049
 msgid "``--json`` prints the provider's answer."
 msgstr "``--json`` gibt die Antwort des Anbieters aus."
 
-#: ../../source/cli.rst:2919
+#: ../../source/cli.rst:3051
 msgid ""
 "It exits non-zero when something failed -- whether or not anything was "
 "ordered -- and zero when you said no. It runs in the process you started,"
@@ -8336,15 +8562,15 @@ msgstr ""
 "weder der Editor noch das ``execute`` eines Agenten das Geld von jemandem"
 " ausgeben kann."
 
-#: ../../source/cli.rst:2925
+#: ../../source/cli.rst:3057
 msgid "Other commands"
 msgstr "Weitere Befehle"
 
-#: ../../source/cli.rst:2927
+#: ../../source/cli.rst:3059
 msgid "``pc adhoc``"
 msgstr "``pc adhoc``"
 
-#: ../../source/cli.rst:2928
+#: ../../source/cli.rst:3060
 msgid ""
 "Ad-hoc operations that run on the fly, on a file that belongs to no "
 "package: PartCAD declares the file in a throwaway package of its own, "
@@ -8358,7 +8584,7 @@ msgstr ""
 "wird nichts erzeugt und nichts konfiguriert. Unterbefehle, die jeweils "
 "``part`` oder ``sketch`` nehmen:"
 
-#: ../../source/cli.rst:2932
+#: ../../source/cli.rst:3064
 msgid ""
 "``pc adhoc convert`` — write the file back out as another format (``pc "
 "adhoc convert part bracket.step bracket.stl``)."
@@ -8366,7 +8592,7 @@ msgstr ""
 "``pc adhoc convert`` — schreibt die Datei in einem anderen Format wieder "
 "heraus (``pc adhoc convert part bracket.step bracket.stl``)."
 
-#: ../../source/cli.rst:2934
+#: ../../source/cli.rst:3066
 msgid ""
 "``pc adhoc render`` — write a 2D projection of it: ``svg``, ``png``, "
 "``jpeg`` or ``dxf`` (``pc adhoc render part --view top bracket.step "
@@ -8377,7 +8603,7 @@ msgstr ""
 "bracket.step bracket.png``) oder einen Dateityp, den ein Paket "
 "implementiert."
 
-#: ../../source/cli.rst:2937
+#: ../../source/cli.rst:3069
 msgid ""
 "``pc adhoc ide open`` opens such a file in a third-party application on "
 "this machine, as ``pc ide open`` does an object; it is described with it,"
@@ -8387,7 +8613,7 @@ msgstr ""
 "auf diesem Rechner, so wie ``pc ide open`` ein Objekt; es wird dort, "
 "unter „Interacting with IDE“, mitbeschrieben."
 
-#: ../../source/cli.rst:2940
+#: ../../source/cli.rst:3072
 msgid ""
 "Both infer the types from the file names, and take "
 "``--input``/``--output`` to say them outright. A ``.py`` is read as "
@@ -8400,7 +8626,7 @@ msgstr ""
 "build123d- oder CadQuery-Skript nimmt ``--input build123d`` oder "
 "``--input cadquery``."
 
-#: ../../source/cli.rst:2944
+#: ../../source/cli.rst:3076
 msgid ""
 "``pc adhoc render`` takes what ``pc design render`` takes wherever that "
 "means something for a file in no package — and with no ``partcad.yaml`` "
@@ -8411,7 +8637,7 @@ msgstr ""
 "``partcad.yaml``, in der man etwas konfigurieren könnte, sind dies der "
 "einzige Weg, irgendetwas davon zu sagen:"
 
-#: ../../source/cli.rst:2947
+#: ../../source/cli.rst:3079
 msgid ""
 "``--view``, ``--viewport-origin``, ``--viewport-up`` and ``--turn`` aim "
 "the projection, and ``--reproducible`` / ``--no-reproducible`` pick the "
@@ -8422,7 +8648,7 @@ msgstr ""
 "reproducible`` wählen den Algorithmus, genau wie bei ``pc design "
 "render``;"
 
-#: ../../source/cli.rst:2949
+#: ../../source/cli.rst:3081
 msgid ""
 "``--no-credit`` leaves off the \"Rendered by PartCAD\" the picture "
 "carries, as for ``pc design render``: what a measurement of the picture "
@@ -8431,7 +8657,7 @@ msgstr ""
 "``--no-credit`` lässt das „Rendered by PartCAD“ weg, das das Bild trägt, "
 "wie bei ``pc design render``: was eine Messung am Bild verlangt;"
 
-#: ../../source/cli.rst:2951
+#: ../../source/cli.rst:3083
 msgid ""
 "``--style``, ``--size``, ``--background`` and ``--quality`` say how a "
 "``png`` or a ``jpeg`` is drawn, also as for ``pc design render``: "
@@ -8442,7 +8668,7 @@ msgstr ""
 "design render``: ``--style shaded`` ist das Bild der Datei, wie es die "
 "3D-Ansicht zeichnet;"
 
-#: ../../source/cli.rst:2953
+#: ../../source/cli.rst:3085
 msgid ""
 "``-t``/``--format`` is another spelling of ``--output``, and ``-O"
 "``/``--output-dir`` writes into a directory when no output file is named:"
@@ -8452,7 +8678,7 @@ msgstr ""
 "``-O``/``--output-dir`` schreibt in ein Verzeichnis, wenn keine "
 "Ausgabedatei genannt ist: Die Datei wird dann nach der Eingabe benannt;"
 
-#: ../../source/cli.rst:2955
+#: ../../source/cli.rst:3087
 msgid ""
 "``-p``/``--param <name>=<value>`` sets a parameter of a script (a "
 "build123d or CadQuery script's parameters are its top-level assignments)."
@@ -8469,7 +8695,7 @@ msgstr ""
 "Datei ein, wie ``pc render`` den einer Instanz schreibt "
 "(``bracket_depth_12.svg``);"
 
-#: ../../source/cli.rst:2959
+#: ../../source/cli.rst:3091
 msgid ""
 "``-e``/``--options-package`` reads the file type from a package: one in "
 "the public index (``//pub/...``), which the throwaway package then "
@@ -8490,7 +8716,7 @@ msgstr ""
 "Netzwerkfreigabe unter Windows mit Backslashes, "
 "``\\\\server\\share\\drawing``."
 
-#: ../../source/cli.rst:2972
+#: ../../source/cli.rst:3104
 msgid ""
 "The rest of ``pc design render``'s options have nothing to act on here: "
 "there is no package to walk (``-P``, ``-r``, ``--fast-only``, "
@@ -8511,7 +8737,7 @@ msgstr ""
 "Video (``--fps``, ``--duration``, ``--speed``, ``--append``, "
 "``--preset``, ``--codec``)."
 
-#: ../../source/cli.rst:2978
+#: ../../source/cli.rst:3110
 msgid ""
 "Which of the two to use is which kind of file is wanted, and it is the "
 "same distinction as between ``pc design export`` and ``pc design "
@@ -8528,7 +8754,7 @@ msgstr ""
 "ein Paket implementiert, ist Sache von ``pc adhoc render -e`` oder von "
 "``pc design export`` an einem Paket, das ihn importiert."
 
-#: ../../source/cli.rst:2983
+#: ../../source/cli.rst:3115
 msgid ""
 "The assembly formats ``assy`` and ``urdf`` are refused by both: an ASSY "
 "file is a set of references to the parts of a package and a URDF becomes "
@@ -8543,7 +8769,7 @@ msgstr ""
 "stattdessen ``pc convert assembly``, ``pc design export`` oder ``pc "
 "design render``."
 
-#: ../../source/cli.rst:2987
+#: ../../source/cli.rst:3119
 msgid ""
 "``pc adhoc convert part --compound`` reads the input as the **assembly** "
 "it holds -- a STEP or glTF assembly, or a URDF, which is accepted this "
@@ -8556,11 +8782,11 @@ msgstr ""
 " Compound, ein Teil (siehe :ref:`part-compound`): ``pc adhoc convert part"
 " --compound robot.urdf robot.step``."
 
-#: ../../source/cli.rst:2991
+#: ../../source/cli.rst:3123
 msgid "``pc healthcheck``"
 msgstr "``pc healthcheck``"
 
-#: ../../source/cli.rst:2992
+#: ../../source/cli.rst:3124
 msgid ""
 "Check the host system for known issues. Use ``--dry-run`` to list the "
 "available checks, ``--filters`` to run only checks with the given tags, "
@@ -8571,7 +8797,7 @@ msgstr ""
 "Prüfungen mit den angegebenen Tags auszuführen, und ``--fix``, um "
 "automatische Korrekturen zu versuchen."
 
-#: ../../source/cli.rst:2995
+#: ../../source/cli.rst:3127
 msgid ""
 "One of them is about this repository rather than the host: "
 "``AgentSkills`` compares the AI agent skills installed here against the "
@@ -8590,11 +8816,11 @@ msgstr ""
 "genauso aussieht wie ein aktueller. ``--fix`` installiert sie neu, und "
 "zwar für die Agenten, die sie hatten, und für keine anderen."
 
-#: ../../source/cli.rst:3001
+#: ../../source/cli.rst:3133
 msgid "``pc search``"
 msgstr "``pc search``"
 
-#: ../../source/cli.rst:3002
+#: ../../source/cli.rst:3134
 msgid ""
 "Search for objects by keyword. Subcommands: ``all``, ``parts``, "
 "``sketches``, ``assemblies``, ``scenes``, ``interfaces``, and "
@@ -8614,7 +8840,7 @@ msgstr ""
 "beschränkt sie auf das eine Paket; ``-r`` und ``-P <package>...`` sagen "
 "weiterhin, was sie immer sagten (siehe :ref:`recursive-names`)."
 
-#: ../../source/cli.rst:3009
+#: ../../source/cli.rst:3141
 msgid ""
 "``pc search parts`` and ``pc search assemblies`` also take "
 "``-i``/``--interface``, which searches by what an object *connects by* "
@@ -8638,7 +8864,7 @@ msgstr ""
 "Name ist das Interface, das dieses Paket deklariert, und "
 "``//package:name`` ist jedes andere."
 
-#: ../../source/cli.rst:3016
+#: ../../source/cli.rst:3148
 msgid ""
 "The answer comes from the declarations -- ``implements:``, and an "
 "assembly's ``map:`` -- so nothing is built and nothing is instantiated to"
@@ -8653,7 +8879,7 @@ msgstr ""
 "``--keyword`` und ``--interface`` dürfen zusammen angegeben werden, und "
 "dann müssen beide zutreffen."
 
-#: ../../source/cli.rst:3021
+#: ../../source/cli.rst:3153
 msgid ""
 "A package served by a repository plugin that searches its own catalog -- "
 "a model site's, which nobody can list -- is asked for the keyword instead"
@@ -8668,7 +8894,7 @@ msgstr ""
 "als zu instanziierende Namen ausgegeben, Parameter und alles, mit der "
 "Seite, von der jeder stammt, darunter::"
 
-#: ../../source/cli.rst:3031
+#: ../../source/cli.rst:3163
 msgid ""
 "``pc search parts`` takes ``-n``/``--limit``, the most to ask each such "
 "package for. A package matched locally reports every match, as before."
@@ -8677,7 +8903,7 @@ msgstr ""
 "solche Paket gefragt wird. Ein lokal abgeglichenes Paket meldet wie "
 "bisher jeden Treffer."
 
-#: ../../source/cli.rst:3034
+#: ../../source/cli.rst:3166
 msgid ""
 "A catalog that searches its whole tree in one request -- a distributor's,"
 " whose categories are packages below it -- says so (``searchScope: "
@@ -9321,3 +9547,101 @@ msgstr ""
 #~ "VS Code extension passes the sketch's"
 #~ " ``origin:`` when it declares one."
 #~ msgstr ""
+
+#~ msgid ""
+#~ "One flag per tab of the viewer "
+#~ "opens it on that tab, named "
+#~ "``--<group>-<tab>`` the way the viewer's "
+#~ "two strips read: ``--design-3d``, "
+#~ "``--design-2d``, ``--design-draft``, "
+#~ "``--design-cmf``, ``--design-cam``; "
+#~ "``--analysis-fea``, ``--analysis-dynamic``, "
+#~ "``--analysis-thermal``, ``--analysis-cfd``, "
+#~ "``--analysis-warpage``; ``--manufacturing-bvb``, "
+#~ "``--manufacturing-build``, ``--manufacturing-buy``, "
+#~ "``--manufacturing-bom``, ``--manufacturing-"
+#~ "assembly``; ``--qualification-basic``, "
+#~ "``--qualification-topology``, ``--qualification-"
+#~ "simulation``, ``--qualification-other``; "
+#~ "``--operations-revisions``, ``--operations-"
+#~ "dependencies``, ``--operations-used-by``, "
+#~ "``--operations-impact``. With none, the "
+#~ "viewer stays on whichever tab it "
+#~ "is on. ``--analysis-dynamic`` and "
+#~ "``--analysis-thermal`` open the FEA tab,"
+#~ " on its Dynamic or Thermal group. "
+#~ "The analysis tabs and the Simulation "
+#~ "tab list what the object declares "
+#~ "-- its scenarios of that analysis, "
+#~ "its simulations -- and select the "
+#~ "first; ``--scenario <name>`` selects the "
+#~ "one of that name instead, and is"
+#~ " refused with any other tab. The "
+#~ "tab travels with the shape, so it"
+#~ " is the window that draws the "
+#~ "object that switches; a tab that "
+#~ "does not apply to the object (FEA"
+#~ " of an assembly) is not opened, "
+#~ "and one that is not known yet "
+#~ "(Build, until the viewer has worked "
+#~ "out what is built; Simulation, until "
+#~ "it has read what the object "
+#~ "declares under ``qual: sim:``) is opened"
+#~ " as soon as it is. Opening an"
+#~ " analysis tab runs the scenario it"
+#~ " selects, and opening Simulation runs "
+#~ "the simulation it selects, as clicking"
+#~ " them does. Warpage is the exception:"
+#~ " it shows the last answer, and "
+#~ "is run by **Analyse**."
+#~ msgstr ""
+#~ "Je ein Flag pro Tab des Viewers"
+#~ " öffnet ihn auf diesem Tab, benannt"
+#~ " als ``--<group>-<tab>``, so wie sich "
+#~ "die zwei Leisten des Viewers lesen: "
+#~ "``--design-3d``, ``--design-2d``, "
+#~ "``--design-draft``, ``--design-cmf``, "
+#~ "``--design-cam``; ``--analysis-fea``, "
+#~ "``--analysis-dynamic``, ``--analysis-thermal``, "
+#~ "``--analysis-cfd``, ``--analysis-warpage``; "
+#~ "``--manufacturing-bvb``, ``--manufacturing-build``, "
+#~ "``--manufacturing-buy``, ``--manufacturing-bom``,"
+#~ " ``--manufacturing-assembly``; ``--qualification-"
+#~ "basic``, ``--qualification-topology``, "
+#~ "``--qualification-simulation``, ``--qualification-"
+#~ "other``; ``--operations-revisions``, "
+#~ "``--operations-dependencies``, ``--operations-used-"
+#~ "by``, ``--operations-impact``. Ohne eines "
+#~ "bleibt der Viewer auf dem Tab, auf"
+#~ " dem er ist. ``--analysis-dynamic`` "
+#~ "und ``--analysis-thermal`` öffnen den "
+#~ "FEA-Tab in seiner Gruppe Dynamic oder"
+#~ " Thermal. Die Analyse-Tabs und der"
+#~ " Tab Simulation listen auf, was das"
+#~ " Objekt deklariert -- seine Szenarien "
+#~ "dieser Analyse, seine Simulationen -- "
+#~ "und wählen das erste aus; ``--scenario"
+#~ " <name>`` wählt stattdessen das dieses "
+#~ "Namens und wird mit jedem anderen "
+#~ "Tab zurückgewiesen. Der Tab reist mit"
+#~ " der Form, es ist also das "
+#~ "Fenster, das das Objekt zeichnet, das"
+#~ " umschaltet; ein Tab, der auf das "
+#~ "Objekt nicht zutrifft (FEA einer "
+#~ "Baugruppe), wird nicht geöffnet, und "
+#~ "einer, der noch nicht bekannt ist "
+#~ "(Build, bis der Viewer ermittelt hat,"
+#~ " was gebaut wird; Simulation, bis er"
+#~ " gelesen hat, was das Objekt unter"
+#~ " ``qual: sim:`` deklariert), wird geöffnet,"
+#~ " sobald er es ist. Einen Analyse-"
+#~ "Tab zu öffnen führt das Szenario "
+#~ "aus, das er auswählt, und Simulation "
+#~ "zu öffnen führt die Simulation aus, "
+#~ "die er auswählt, so wie es ein "
+#~ "Klick darauf tut. Warpage ist die "
+#~ "Ausnahme: Er zeigt die letzte Antwort"
+#~ " und wird mit **Analyse** ausgeführt."
+
+#~ msgid "``pc supply find`` — Find suppliers."
+#~ msgstr "``pc supply find`` — Sucht nach Lieferanten."

@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-25 22:54+0000\n"
+"POT-Creation-Date: 2026-12-27 06:03+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: es\n"
@@ -17,7 +17,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.19.0\n"
+"Generated-By: Babel 2.18.0\n"
 
 #: ../../source/config_making.rst:3
 msgid "Making and buying"
@@ -3576,22 +3576,36 @@ msgid "Store"
 msgstr "Store"
 
 #: ../../source/config_making.rst:1827
+msgid ""
+"A store whose stock is your own -- an inventory system such as InvenTree,"
+" ERPNext, Odoo or Zoho Inventory -- is a ``store`` as well, and PartCAD "
+"has a toolkit for writing one: see :doc:`/plugins/inventory`."
+msgstr ""
+
+#: ../../source/config_making.rst:1830
 msgid "``store`` providers use the following input and output values:"
 msgstr "Los proveedores ``store`` usan los siguientes valores de entrada y salida:"
 
-#: ../../source/config_making.rst:1829 ../../source/config_making.rst:1914
+#: ../../source/config_making.rst:1832 ../../source/config_making.rst:1920
 msgid "`request[\"parameters\"]`: The configuration parameters of the provider."
 msgstr "`request[\"parameters\"]`: Los parámetros de configuración del proveedor."
 
-#: ../../source/config_making.rst:1830 ../../source/config_making.rst:1915
+#: ../../source/config_making.rst:1833
+msgid ""
+"`request[\"plugin\"]`: The provider's full name, as its user has it: what"
+" ``pc login`` takes. A script that tells the user to log in says this "
+"one, since what its package is called is up to whoever imports it."
+msgstr ""
+
+#: ../../source/config_making.rst:1835 ../../source/config_making.rst:1921
 msgid "`request[\"api\"]`: The API method called."
 msgstr "`request[\"api\"]`: El método de API llamado."
 
-#: ../../source/config_making.rst:1832 ../../source/config_making.rst:1917
+#: ../../source/config_making.rst:1837 ../../source/config_making.rst:1923
 msgid "`request[\"api\"] == \"caps\"`"
 msgstr "`request[\"api\"] == \"caps\"`"
 
-#: ../../source/config_making.rst:1834
+#: ../../source/config_making.rst:1839
 msgid ""
 "Get capabilities of this provider. Currently PartCAD does not use "
 "capabilities for ``store`` providers."
@@ -3599,35 +3613,35 @@ msgstr ""
 "Obtiene las capacidades de este proveedor. Actualmente PartCAD no usa "
 "capacidades para los proveedores ``store``."
 
-#: ../../source/config_making.rst:1837
+#: ../../source/config_making.rst:1842
 msgid "`output`: no output is expected"
 msgstr "`output`: no se espera ninguna salida"
 
-#: ../../source/config_making.rst:1839
+#: ../../source/config_making.rst:1844
 msgid "`request[\"api\"] == \"avail\"`"
 msgstr "`request[\"api\"] == \"avail\"`"
 
-#: ../../source/config_making.rst:1841
+#: ../../source/config_making.rst:1846
 msgid "Check availability of the specific part."
 msgstr "Verifica la disponibilidad de la pieza específica."
 
-#: ../../source/config_making.rst:1843
+#: ../../source/config_making.rst:1848
 msgid "`request[\"vendor\"]`: the vendor of the part"
 msgstr "`request[\"vendor\"]`: el proveedor de la pieza"
 
-#: ../../source/config_making.rst:1844
+#: ../../source/config_making.rst:1849
 msgid "`request[\"sku\"]`: the SKU of the part"
 msgstr "`request[\"sku\"]`: el SKU de la pieza"
 
-#: ../../source/config_making.rst:1845
+#: ../../source/config_making.rst:1850
 msgid "`request[\"count\"]`: the requested quantity of the parts"
 msgstr "`request[\"count\"]`: la cantidad solicitada de las piezas"
 
-#: ../../source/config_making.rst:1846
+#: ../../source/config_making.rst:1851
 msgid "`request[\"count_per_sku\"]`: the known number of parts per SKU"
 msgstr "`request[\"count_per_sku\"]`: el número conocido de piezas por SKU"
 
-#: ../../source/config_making.rst:1847
+#: ../../source/config_making.rst:1852
 msgid ""
 "`request[\"item_in_sku\"]`: which item of the SKU this is, where the SKU "
 "is a set of several kinds of items, or `None`"
@@ -3635,15 +3649,21 @@ msgstr ""
 "`request[\"item_in_sku\"]`: qué artículo del SKU es este, cuando el SKU "
 "es un conjunto de varios tipos de artículos, o `None`"
 
-#: ../../source/config_making.rst:1849
+#: ../../source/config_making.rst:1854
 msgid "`output[\"available\"]`: boolean, whether it is available in this store"
 msgstr "`output[\"available\"]`: booleano, si está disponible en esta tienda"
 
-#: ../../source/config_making.rst:1851 ../../source/config_making.rst:1967
+#: ../../source/config_making.rst:1855
+msgid ""
+"`output[\"reason\"]`: (optional) why it is not, in a line for the user: "
+"\"20 of them are free, not 500\""
+msgstr ""
+
+#: ../../source/config_making.rst:1857 ../../source/config_making.rst:1973
 msgid "`request[\"api\"] == \"quote\"`"
 msgstr "`request[\"api\"] == \"quote\"`"
 
-#: ../../source/config_making.rst:1853 ../../source/config_making.rst:1969
+#: ../../source/config_making.rst:1859 ../../source/config_making.rst:1975
 msgid ""
 "Get a quote for the specific cart of parts. Quote API is the core of the "
 "provider. It is expected to return the price of a cart."
@@ -3652,19 +3672,19 @@ msgstr ""
 "cotización es el núcleo del proveedor. Se espera que devuelva el precio "
 "de un carrito."
 
-#: ../../source/config_making.rst:1857 ../../source/config_making.rst:1973
+#: ../../source/config_making.rst:1863 ../../source/config_making.rst:1979
 msgid "`request[\"cart\"][\"parts\"]`: the dictionary of parts"
 msgstr "`request[\"cart\"][\"parts\"]`: el diccionario de piezas"
 
-#: ../../source/config_making.rst:1858
+#: ../../source/config_making.rst:1864
 msgid "`request[\"cart\"][\"parts\"][<id>][\"vendor\"]`: the vendor of the part"
 msgstr "`request[\"cart\"][\"parts\"][<id>][\"vendor\"]`: el proveedor de la pieza"
 
-#: ../../source/config_making.rst:1859
+#: ../../source/config_making.rst:1865
 msgid "`request[\"cart\"][\"parts\"][<id>][\"sku\"]`: the SKU of the part"
 msgstr "`request[\"cart\"][\"parts\"][<id>][\"sku\"]`: el SKU de la pieza"
 
-#: ../../source/config_making.rst:1860
+#: ../../source/config_making.rst:1866
 msgid ""
 "`request[\"cart\"][\"parts\"][<id>][\"count\"]`: the requested quantity "
 "of the parts"
@@ -3672,7 +3692,7 @@ msgstr ""
 "`request[\"cart\"][\"parts\"][<id>][\"count\"]`: la cantidad solicitada "
 "de las piezas"
 
-#: ../../source/config_making.rst:1861
+#: ../../source/config_making.rst:1867
 msgid ""
 "`request[\"cart\"][\"parts\"][<id>][\"count_per_sku\"]`: the known number"
 " of parts per SKU"
@@ -3680,7 +3700,7 @@ msgstr ""
 "`request[\"cart\"][\"parts\"][<id>][\"count_per_sku\"]`: el número "
 "conocido de piezas por SKU"
 
-#: ../../source/config_making.rst:1862
+#: ../../source/config_making.rst:1868
 msgid ""
 "`request[\"cart\"][\"parts\"][<id>][\"item_in_sku\"]`: which item of the "
 "SKU the part is, where the SKU is a set of several kinds of items (absent"
@@ -3690,7 +3710,7 @@ msgstr ""
 "SKU es la pieza, cuando el SKU es un conjunto de varios tipos de "
 "artículos (ausente en caso contrario)"
 
-#: ../../source/config_making.rst:1864
+#: ../../source/config_making.rst:1870
 msgid ""
 "`request[\"cart\"][\"skus\"]`: what to order, a list with one entry per "
 "SKU"
@@ -3698,11 +3718,11 @@ msgstr ""
 "`request[\"cart\"][\"skus\"]`: qué pedir, una lista con una entrada por "
 "SKU"
 
-#: ../../source/config_making.rst:1865
+#: ../../source/config_making.rst:1871
 msgid "`request[\"cart\"][\"skus\"][<n>][\"vendor\"]`, `[\"sku\"]`: the SKU"
 msgstr "`request[\"cart\"][\"skus\"][<n>][\"vendor\"]`, `[\"sku\"]`: el SKU"
 
-#: ../../source/config_making.rst:1866
+#: ../../source/config_making.rst:1872
 msgid ""
 "`request[\"cart\"][\"skus\"][<n>][\"count\"]`: how many of that SKU to "
 "order, which is already worked out from `count_per_sku` and "
@@ -3715,17 +3735,17 @@ msgstr ""
 "contrario, un SKU que es un conjunto de varias piezas se compraría una "
 "vez por cada una de ellas."
 
-#: ../../source/config_making.rst:1870
+#: ../../source/config_making.rst:1876
 msgid "`request[\"cart\"][\"skus\"][<n>][\"parts\"]`: the parts that SKU is for"
 msgstr ""
 "`request[\"cart\"][\"skus\"][<n>][\"parts\"]`: las piezas para las que es"
 " ese SKU"
 
-#: ../../source/config_making.rst:1871 ../../source/config_making.rst:1981
+#: ../../source/config_making.rst:1877 ../../source/config_making.rst:1987
 msgid "`output[\"price\"]`: the total price of the cart"
 msgstr "`output[\"price\"]`: el precio total del carrito"
 
-#: ../../source/config_making.rst:1872 ../../source/config_making.rst:1982
+#: ../../source/config_making.rst:1878 ../../source/config_making.rst:1988
 msgid ""
 "`output[\"currency\"]`: what the price is in, an ISO 4217 code (see "
 "\"What a quote is in\" above)"
@@ -3733,13 +3753,13 @@ msgstr ""
 "`output[\"currency\"]`: en qué está el precio, un código ISO 4217 (véase "
 "\"En qué está una cotización\" más arriba)"
 
-#: ../../source/config_making.rst:1873 ../../source/config_making.rst:1983
+#: ../../source/config_making.rst:1879 ../../source/config_making.rst:1989
 msgid "`output[\"cartId\"]`: the id of the cart (to be used for the order later)"
 msgstr ""
 "`output[\"cartId\"]`: el id del carrito (para usarse en el pedido "
 "posteriormente)"
 
-#: ../../source/config_making.rst:1874
+#: ../../source/config_making.rst:1880
 msgid ""
 "`output[\"message\"]`: (optional) what the price is of, printed beside it"
 " -- \"the parts alone: shipping and tax are added when it is ordered\", "
@@ -3749,11 +3769,11 @@ msgstr ""
 " -- \"the parts alone: shipping and tax are added when it is ordered\", "
 "por ejemplo"
 
-#: ../../source/config_making.rst:1877 ../../source/config_making.rst:1986
+#: ../../source/config_making.rst:1883 ../../source/config_making.rst:1992
 msgid "`request[\"api\"] == \"order\"`"
 msgstr "`request[\"api\"] == \"order\"`"
 
-#: ../../source/config_making.rst:1879
+#: ../../source/config_making.rst:1885
 msgid ""
 "Order a quote: what ``pc supply order`` asks (see :ref:`supply-order`). "
 "It is always asked twice, and the first time orders nothing:"
@@ -3762,11 +3782,11 @@ msgstr ""
 " :ref:`supply-order`). Siempre se pide dos veces, y la primera vez no "
 "pide nada:"
 
-#: ../../source/config_making.rst:1882
+#: ../../source/config_making.rst:1888
 msgid "`request[\"cartId\"]`: the id of the cart its `\"quote\"` answered"
 msgstr "`request[\"cartId\"]`: el id del carrito que respondió su `\"quote\"`"
 
-#: ../../source/config_making.rst:1883
+#: ../../source/config_making.rst:1889
 msgid ""
 "`request[\"dryRun\"]`: `true` the first time: work out what ordering the "
 "quote would come to *now* -- delivered and taxed, everything that would "
@@ -3778,7 +3798,7 @@ msgstr ""
 " que se cobraría --, no pide nada y responde `output[\"total\"]`. ``pc "
 "supply order`` lo imprime y pregunta a la persona si hacer el pedido."
 
-#: ../../source/config_making.rst:1886
+#: ../../source/config_making.rst:1892
 msgid ""
 "`request[\"maxTotal\"]`: set the second time, once they have agreed: the "
 "total they agreed to. Order the quote for no more than that; if it would "
@@ -3789,7 +3809,7 @@ msgstr ""
 "cotización por no más que eso; si ahora fuera a ascender a más, no pida "
 "nada y falle."
 
-#: ../../source/config_making.rst:1888
+#: ../../source/config_making.rst:1894
 msgid ""
 "`request[\"currency\"]`: set with `maxTotal`: the currency the total was "
 "agreed in, an ISO 4217 code. Order nothing and fail if the order would be"
@@ -3799,7 +3819,7 @@ msgstr ""
 "la que se acordó el total, un código ISO 4217. No pida nada y falle si el"
 " pedido se fuera a cobrar en otra."
 
-#: ../../source/config_making.rst:1890
+#: ../../source/config_making.rst:1896
 msgid ""
 "`output[\"total\"]`: what the order comes to (the dry run) or what it was"
 " ordered for. A number, finite and not below zero. Once ordered it is "
@@ -3811,7 +3831,7 @@ msgstr ""
 " el pedido es **obligatorio**: un pedido está sujeto al total acordado, y"
 " una respuesta que no dice por cuánto se hizo no puede estarlo."
 
-#: ../../source/config_making.rst:1893
+#: ../../source/config_making.rst:1899
 msgid ""
 "`output[\"currency\"]`: what the total is in, an ISO 4217 code. For a dry"
 " run, without it, the provider's ``currency`` parameter; a dry run in "
@@ -3826,7 +3846,7 @@ msgstr ""
 "apoyarse: la configuración dice en qué cotiza un proveedor, no en qué "
 "aceptó un pedido."
 
-#: ../../source/config_making.rst:1897
+#: ../../source/config_making.rst:1903
 msgid ""
 "`output[\"orderId\"]`: (once ordered, **required**) the provider's own id"
 " of the order. An answer without one is not reported as an order."
@@ -3835,7 +3855,7 @@ msgstr ""
 "propio del pedido en el proveedor. Una respuesta sin él no se informa "
 "como pedido."
 
-#: ../../source/config_making.rst:1899
+#: ../../source/config_making.rst:1905
 msgid ""
 "`output[\"url\"]`, `output[\"message\"]`: (optional) where to follow the "
 "order, and a line saying what it is -- to where, paid with what -- "
@@ -3845,7 +3865,7 @@ msgstr ""
 "pedido, y una línea que dice qué es -- a dónde, pagado con qué -- impresa"
 " junto al total"
 
-#: ../../source/config_making.rst:1902
+#: ../../source/config_making.rst:1908
 msgid ""
 "A provider must order nothing when it is handed neither `dryRun` nor "
 "`maxTotal`, and fail rather than answer something it cannot stand by. A "
@@ -3868,25 +3888,25 @@ msgstr ""
 "``examples/provider_store`` y el proveedor `SendCutSend "
 "<https://github.com/partcad/partcad-sendcutsend>`_ lo implementan."
 
-#: ../../source/config_making.rst:1910
+#: ../../source/config_making.rst:1916
 msgid "Manufacturer"
 msgstr "Manufacturer"
 
-#: ../../source/config_making.rst:1912
+#: ../../source/config_making.rst:1918
 msgid "``manufacturer`` providers use the following input and output values:"
 msgstr ""
 "Los proveedores ``manufacturer`` usan los siguientes valores de entrada y"
 " salida:"
 
-#: ../../source/config_making.rst:1919
+#: ../../source/config_making.rst:1925
 msgid "Get capabilities of this provider."
 msgstr "Obtiene las capacidades de este proveedor."
 
-#: ../../source/config_making.rst:1921
+#: ../../source/config_making.rst:1927
 msgid "`output[\"materials\"]`: the dictionary of supported materials"
 msgstr "`output[\"materials\"]`: el diccionario de materiales admitidos"
 
-#: ../../source/config_making.rst:1931
+#: ../../source/config_making.rst:1937
 msgid ""
 "`output[\"formats\"]`: the list of supported formats (e.g. `[\"step\"]`)."
 " A manufacturer is sent the part's CAD model in STEP, so one that does "
@@ -3898,7 +3918,7 @@ msgstr ""
 "STEP, así que a uno que no incluya `\"step\"` no se le envía nada. "
 "(`output[\"format\"]`, que esta página solía decir, también se lee.)"
 
-#: ../../source/config_making.rst:1935
+#: ../../source/config_making.rst:1941
 msgid ""
 "`output[\"methods\"]`: the manufacturing methods it makes parts by (e.g. "
 "`[\"additive\"]`, or `[\"subtractive\", \"sheet_metal\"]`; see :ref"
@@ -3911,7 +3931,7 @@ msgstr ""
 "hace por encargo (véase :ref:`made-to-order`) por un fabricante que lo "
 "incluya."
 
-#: ../../source/config_making.rst:1939
+#: ../../source/config_making.rst:1945
 msgid ""
 "`output[\"apis\"]`: (optional) the optional APIs it answers, of which "
 "there is one: `\"test\"`. A manufacturer that does not list it is never "
@@ -3921,11 +3941,11 @@ msgstr ""
 "que hay una: `\"test\"`. A un fabricante que no la incluye nunca se le "
 "pide."
 
-#: ../../source/config_making.rst:1942
+#: ../../source/config_making.rst:1948
 msgid "`request[\"api\"] == \"test\"`"
 msgstr "`request[\"api\"] == \"test\"`"
 
-#: ../../source/config_making.rst:1944
+#: ../../source/config_making.rst:1950
 msgid ""
 "Whether it would make the parts in the cart: what ``pc qual test -f "
 "manufacturability`` asks of every part bought from it (see :ref:`made-to-"
@@ -3939,7 +3959,7 @@ msgstr ""
 "capacidades la incluyen bajo `output[\"apis\"]`, y un proveedor que no lo"
 " haga no tiene nada en contra de ninguna pieza."
 
-#: ../../source/config_making.rst:1950
+#: ../../source/config_making.rst:1956
 msgid ""
 "`request`: exactly what `\"quote\"` is handed, below, the CAD model of "
 "the part included -- so that what it checks is what it would be sent to "
@@ -3949,7 +3969,7 @@ msgstr ""
 "modelo CAD de la pieza -- para que lo que comprueba sea lo que se le "
 "enviaría a fabricar"
 
-#: ../../source/config_making.rst:1952
+#: ../../source/config_making.rst:1958
 msgid ""
 "`output[\"passed\"]`: whether it would make them. When absent, whether it"
 " found no `\"error\"` below."
@@ -3957,7 +3977,7 @@ msgstr ""
 "`output[\"passed\"]`: si las haría. Cuando falta, si no encontró ningún "
 "`\"error\"` de los de más abajo."
 
-#: ../../source/config_making.rst:1954
+#: ../../source/config_making.rst:1960
 #, python-brace-format
 msgid ""
 "`output[\"findings\"]`: (optional) what it found, each `{\"severity\": "
@@ -3975,7 +3995,7 @@ msgstr ""
 "en una advertencia, y las notas solas se informan en el nivel `INFO` "
 "junto a un aprobado."
 
-#: ../../source/config_making.rst:1960
+#: ../../source/config_making.rst:1966
 msgid ""
 "`output[\"login\"]`: (optional) set instead, to what to do, when it needs"
 " a login before it can test anything. The test then fails, as it does "
@@ -3988,7 +4008,7 @@ msgstr ""
 "llegar al fabricante: una prueba de fabricabilidad no puede tener éxito "
 "sin la del fabricante."
 
-#: ../../source/config_making.rst:1965
+#: ../../source/config_making.rst:1971
 msgid ""
 "Its answers are kept for as long as the provider is loaded, one per "
 "request."
@@ -3996,7 +4016,7 @@ msgstr ""
 "Sus respuestas se conservan mientras el proveedor está cargado, una por "
 "petición."
 
-#: ../../source/config_making.rst:1974
+#: ../../source/config_making.rst:1980
 msgid ""
 "`request[\"cart\"][\"parts\"][<id>][\"format\"]`: the format of the "
 "binary (e.g. `\"step\"`)"
@@ -4004,11 +4024,11 @@ msgstr ""
 "`request[\"cart\"][\"parts\"][<id>][\"format\"]`: el formato del binario "
 "(por ejemplo, `\"step\"`)"
 
-#: ../../source/config_making.rst:1975
+#: ../../source/config_making.rst:1981
 msgid "`request[\"cart\"][\"parts\"][<id>][\"binary\"]`: the geometry data"
 msgstr "`request[\"cart\"][\"parts\"][<id>][\"binary\"]`: los datos de geometría"
 
-#: ../../source/config_making.rst:1976
+#: ../../source/config_making.rst:1982
 msgid ""
 "`request[\"cart\"][\"parts\"][<id>][\"material\"]`, `[\"color\"]`, "
 "`[\"finish\"]`: what it is made of, as the part declares them "
@@ -4020,7 +4040,7 @@ msgstr ""
 "(referencias, p. ej. "
 "`\"//pub/std/manufacturing/material/metal:al-6061-t6\"`)"
 
-#: ../../source/config_making.rst:1978
+#: ../../source/config_making.rst:1984
 #, python-brace-format
 msgid ""
 "`request[\"cart\"][\"parts\"][<id>][\"manufacturing\"]`: how it is made, "
@@ -4032,7 +4052,7 @@ msgstr ""
 "`{\"method\": \"sheet_metal\"}`, y para una pieza impresa también cómo se"
 " imprime"
 
-#: ../../source/config_making.rst:1980
+#: ../../source/config_making.rst:1986
 msgid ""
 "`request[\"user\"]`: the ``user`` section of the user's configuration, "
 "with the addresses to ship and bill to"
@@ -4040,11 +4060,11 @@ msgstr ""
 "`request[\"user\"]`: la sección ``user`` de la configuración del usuario,"
 " con las direcciones de envío y de facturación"
 
-#: ../../source/config_making.rst:1984
+#: ../../source/config_making.rst:1990
 msgid "`output[\"message\"]`: (optional) as a store's"
 msgstr "`output[\"message\"]`: (opcional) como en una tienda"
 
-#: ../../source/config_making.rst:1988
+#: ../../source/config_making.rst:1994
 msgid ""
 "Order a quote, as a store's `\"order\"` does (above): a dry run first, "
 "then for at most the total agreed to."

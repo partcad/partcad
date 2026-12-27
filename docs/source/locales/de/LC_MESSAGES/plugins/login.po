@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PartCAD \n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-19 06:19+0000\n"
+"POT-Creation-Date: 2026-12-27 06:03+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: de\n"
@@ -17,7 +17,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.19.0\n"
+"Generated-By: Babel 2.18.0\n"
 
 #: ../../source/plugins/login.rst:5
 msgid "Logging in"
@@ -120,21 +120,24 @@ msgid "``request``"
 msgstr "``request``"
 
 #: ../../source/plugins/login.rst:40
+#, fuzzy
 msgid ""
 "As for any api. ``request[\"parameters\"]`` holds the plugin's parameters"
 " with the user's overrides applied -- so the credentials an earlier ``pc "
-"login`` saved, or the user set by hand or with ``--extra-param``."
+"login`` saved, or the user set by hand or with ``--extra-param``. "
+"``request[\"plugin\"]`` is the plugin's full name, which is what ``pc "
+"login`` was given."
 msgstr ""
 "Wie bei jeder API. ``request[\"parameters\"]`` enthält die Parameter des "
 "Plugins mit den angewendeten Überschreibungen des Benutzers -- also die "
 "Zugangsdaten, die ein früheres ``pc login`` gespeichert hat oder die der "
 "Benutzer von Hand oder mit ``--extra-param`` gesetzt hat."
 
-#: ../../source/plugins/login.rst:43
+#: ../../source/plugins/login.rst:44
 msgid "``partcad_login``"
 msgstr "``partcad_login``"
 
-#: ../../source/plugins/login.rst:44
+#: ../../source/plugins/login.rst:45
 #, python-brace-format
 msgid ""
 "PartCAD's callback. ``partcad_login.open_browser(...)`` opens the user's "
@@ -145,7 +148,7 @@ msgstr ""
 " des Benutzers und gibt zurück, was er aufgenommen hat, ``{name: "
 "value}``. Drei Attribute sagen, was für ein Lauf das ist:"
 
-#: ../../source/plugins/login.rst:47
+#: ../../source/plugins/login.rst:48
 msgid ""
 "``partcad_login.check`` is true under ``pc login --check``, when "
 "``open_browser`` raises ``partcad_login.CheckOnly`` instead of opening "
@@ -155,7 +158,7 @@ msgstr ""
 "``open_browser`` ``partcad_login.CheckOnly`` auslöst, statt irgendetwas "
 "zu öffnen;"
 
-#: ../../source/plugins/login.rst:49
+#: ../../source/plugins/login.rst:50
 msgid ""
 "``partcad_login.non_interactive`` is true under ``pc login --agent`` "
 "(``--non-interactive``) and in the ``login`` tool of ``pc mcp``: nobody "
@@ -170,7 +173,7 @@ msgstr ""
 "``partcad_login.InstructionsNeeded`` aus -- siehe `Ohne jemanden am "
 "Bildschirm`_;"
 
-#: ../../source/plugins/login.rst:52
+#: ../../source/plugins/login.rst:53
 msgid ""
 "``partcad_login.values`` is what was handed over with ``pc login --set "
 "NAME=VALUE``, by capture name."
@@ -178,7 +181,7 @@ msgstr ""
 "``partcad_login.values`` ist das, was mit ``pc login --set NAME=VALUE`` "
 "übergeben wurde, nach Aufnahmename."
 
-#: ../../source/plugins/login.rst:54
+#: ../../source/plugins/login.rst:55
 #, python-brace-format
 msgid ""
 "and answers ``output = {\"result\": {\"parameters\": {...}, \"message\": "
@@ -192,7 +195,7 @@ msgstr ""
 "``login``-Zweig antwortet ``{}``, und ``pc login`` sagt, dass das Plugin "
 "keine Anmeldung hat."
 
-#: ../../source/plugins/login.rst:78
+#: ../../source/plugins/login.rst:79
 msgid ""
 "**The callback is replayed.** The plugin runs where every plugin runs, in"
 " a sandbox on the daemon, which may be another machine; the browser "
@@ -219,11 +222,11 @@ msgstr ""
 "einem nichts tun, was nicht zweimal geschehen darf -- was Zugangsdaten zu"
 " prüfen und eine URL zu bauen nicht sind."
 
-#: ../../source/plugins/login.rst:87
+#: ../../source/plugins/login.rst:88
 msgid "What the browser is asked"
 msgstr "Was dem Browser aufgetragen wird"
 
-#: ../../source/plugins/login.rst:89
+#: ../../source/plugins/login.rst:90
 msgid ""
 "``open_browser(url, capture, title=None, guide=None, require=\"all\", "
 "done_when=None, timeout=600, instructions=None)``:"
@@ -231,19 +234,19 @@ msgstr ""
 "``open_browser(url, capture, title=None, guide=None, require=\"all\", "
 "done_when=None, timeout=600, instructions=None)``:"
 
-#: ../../source/plugins/login.rst:92
+#: ../../source/plugins/login.rst:93
 msgid "``url``"
 msgstr "``url``"
 
-#: ../../source/plugins/login.rst:93
+#: ../../source/plugins/login.rst:94
 msgid "Where the browser goes, once the extension has been handed the rest."
 msgstr "Wohin der Browser geht, sobald der Erweiterung der Rest übergeben wurde."
 
-#: ../../source/plugins/login.rst:95
+#: ../../source/plugins/login.rst:96
 msgid "``capture``"
 msgstr "``capture``"
 
-#: ../../source/plugins/login.rst:96
+#: ../../source/plugins/login.rst:97
 #, python-brace-format
 msgid ""
 "What to bring back, a list of ``{\"name\": ..., <source>: {...}}`` with "
@@ -252,7 +255,7 @@ msgstr ""
 "Was zurückzubringen ist, eine Liste von ``{\"name\": ..., <source>: "
 "{...}}`` mit genau einer Quelle je Eintrag:"
 
-#: ../../source/plugins/login.rst:98
+#: ../../source/plugins/login.rst:99
 #, python-brace-format
 msgid ""
 "``cookie``: ``{\"url\", \"name\"}`` -- read with the browser's cookie "
@@ -261,12 +264,12 @@ msgstr ""
 "``cookie``: ``{\"url\", \"name\"}`` -- gelesen mit der Cookie-API des "
 "Browsers, HttpOnly-Cookies eingeschlossen;"
 
-#: ../../source/plugins/login.rst:99
+#: ../../source/plugins/login.rst:100
 #, python-brace-format
 msgid "``localStorage`` / ``sessionStorage``: ``{\"origin\", \"key\"}``;"
 msgstr "``localStorage`` / ``sessionStorage``: ``{\"origin\", \"key\"}``;"
 
-#: ../../source/plugins/login.rst:100
+#: ../../source/plugins/login.rst:101
 #, python-brace-format
 msgid ""
 "``dom``: ``{\"url\", \"selector\", \"property\"}`` -- off the first "
@@ -277,7 +280,7 @@ msgstr ""
 " das ``selector`` auf einer Seite unter ``url`` entspricht (standardmäßig"
 " ``textContent``, oder ``value``, oder ein ``attribute``);"
 
-#: ../../source/plugins/login.rst:102
+#: ../../source/plugins/login.rst:103
 #, python-brace-format
 msgid ""
 "``redirect``: ``{\"url\", \"param\"}`` -- from the query or the fragment "
@@ -288,7 +291,7 @@ msgstr ""
 " einer Adresse, die ``url`` entspricht, womit ein OAuth-Implicit-Grant "
 "sein Token übergibt; die Seite muss nicht laden;"
 
-#: ../../source/plugins/login.rst:104
+#: ../../source/plugins/login.rst:105
 #, python-brace-format
 msgid ""
 "``ask``: ``{\"label\", \"secret\"}`` -- an input in the extension's "
@@ -297,7 +300,7 @@ msgstr ""
 "``ask``: ``{\"label\", \"secret\"}`` -- ein Eingabefeld im Banner der "
 "Erweiterung, für etwas, das der Benutzer kopiert."
 
-#: ../../source/plugins/login.rst:106
+#: ../../source/plugins/login.rst:107
 msgid ""
 "Any source may add ``match``, a regular expression the value has to match"
 " to count, so that what a visitor has is never taken for what a signed-in"
@@ -314,19 +317,19 @@ msgstr ""
 "Flags wie ``(?i)``, kein ``(?P<name>...)``, kein ``\\A`` oder ``\\Z``, "
 "keine possessiven Quantifizierer."
 
-#: ../../source/plugins/login.rst:110
+#: ../../source/plugins/login.rst:111
 msgid "``require``"
 msgstr "``require``"
 
-#: ../../source/plugins/login.rst:111
+#: ../../source/plugins/login.rst:112
 msgid "``\"all\"`` or ``\"any\"`` of the captures."
 msgstr "``\"all\"`` oder ``\"any\"`` der Aufnahmen."
 
-#: ../../source/plugins/login.rst:112
+#: ../../source/plugins/login.rst:113
 msgid "``done_when``"
 msgstr "``done_when``"
 
-#: ../../source/plugins/login.rst:113
+#: ../../source/plugins/login.rst:114
 #, python-brace-format
 msgid ""
 "``{\"url\": ...}``, ``{\"selector\": ...}`` or ``{\"fetch\": {\"url\", "
@@ -340,11 +343,11 @@ msgstr ""
 " Sitzung des Benutzers. Ohne es ist die Schaltfläche **Done** im Banner "
 "das Signal."
 
-#: ../../source/plugins/login.rst:116
+#: ../../source/plugins/login.rst:117
 msgid "``guide``"
 msgstr "``guide``"
 
-#: ../../source/plugins/login.rst:117
+#: ../../source/plugins/login.rst:118
 #, python-brace-format
 msgid ""
 "Steps, each ``{\"url\", \"selector\", \"contains\", \"text\"}``. On a "
@@ -367,19 +370,19 @@ msgstr ""
 " durch. Der ``selector`` von ``done_when`` nimmt ebenfalls ein "
 "``contains``."
 
-#: ../../source/plugins/login.rst:122
+#: ../../source/plugins/login.rst:123
 msgid "``timeout``"
 msgstr "``timeout``"
 
-#: ../../source/plugins/login.rst:123
+#: ../../source/plugins/login.rst:124
 msgid "How many seconds ``pc login`` waits for the browser."
 msgstr "Wie viele Sekunden ``pc login`` auf den Browser wartet."
 
-#: ../../source/plugins/login.rst:124
+#: ../../source/plugins/login.rst:125
 msgid "``instructions``"
 msgstr "``instructions``"
 
-#: ../../source/plugins/login.rst:125
+#: ../../source/plugins/login.rst:126
 msgid ""
 "For whoever has no browser to use: a few plain sentences on any other way"
 " in -- an API key and the page that makes one, an application of one's "
@@ -392,15 +395,15 @@ msgstr ""
 "mit dem, was PartCAD aus dem Rest sagt (siehe unten). Wird nie an die "
 "Erweiterung gesendet."
 
-#: ../../source/plugins/login.rst:129
+#: ../../source/plugins/login.rst:130
 msgid "URL patterns are globs over the whole address, ``*`` matching anything."
 msgstr "URL-Muster sind Globs über die ganze Adresse, wobei ``*`` alles trifft."
 
-#: ../../source/plugins/login.rst:132
+#: ../../source/plugins/login.rst:133
 msgid "With nobody at the screen"
 msgstr "Ohne jemanden am Bildschirm"
 
-#: ../../source/plugins/login.rst:134
+#: ../../source/plugins/login.rst:135
 msgid ""
 "``pc login --agent`` -- or ``--non-interactive``, the same switch; "
 "``--interactive``, the default, turns it back -- is for an AI agent or a "
@@ -421,7 +424,7 @@ msgstr ""
 "die Beschriftung dessen, was zu kopieren ist --, was auch immer das "
 "Plugin in ``instructions`` gesagt hat, und den Befehl, der ihn übergibt:"
 
-#: ../../source/plugins/login.rst:148
+#: ../../source/plugins/login.rst:149
 msgid ""
 "and exits with status 3: not logged in, and not failed either. The agent "
 "asks its user for what is listed and runs that command; ``--set`` answers"
@@ -438,7 +441,7 @@ msgstr ""
 "mitgebracht hat, sodass ein falscher dort fehlschlägt und nichts "
 "gespeichert wird."
 
-#: ../../source/plugins/login.rst:153
+#: ../../source/plugins/login.rst:154
 msgid ""
 "``pc mcp`` logs in the same way and only that way, unless the agent says "
 "the user is at the screen: its ``login`` tool answers with the same "
@@ -450,7 +453,7 @@ msgstr ""
 "antwortet mit denselben Anweisungen und den zu übergebenden Namen und "
 "nimmt sie als ``values`` zurück (siehe :doc:`/ai_agents/mcp`)."
 
-#: ../../source/plugins/login.rst:157
+#: ../../source/plugins/login.rst:158
 #, python-brace-format
 msgid ""
 "A plugin that knows better than its browser request what to tell an agent"
@@ -462,11 +465,11 @@ msgstr ""
 "``{\"result\": {\"instructions\": \"...\"}}`` antworten, ohne "
 "``open_browser`` aufzurufen."
 
-#: ../../source/plugins/login.rst:162
+#: ../../source/plugins/login.rst:163
 msgid "The browser and the extension"
 msgstr "Der Browser und die Erweiterung"
 
-#: ../../source/plugins/login.rst:164
+#: ../../source/plugins/login.rst:165
 msgid ""
 "``pc login`` opens the user's default browser -- as Windows, macOS or "
 "Linux record it -- in a profile of PartCAD's own "
@@ -508,7 +511,7 @@ msgstr ""
 " login`` die Adresse einer Seite aus, auf der die Werte von Hand "
 "eingefügt werden."
 
-#: ../../source/plugins/login.rst:177
+#: ../../source/plugins/login.rst:178
 msgid ""
 "The browser starts on a page ``pc login``'s listener serves on "
 "``127.0.0.1``, which hands the extension what the plugin asked for. "
@@ -539,7 +542,7 @@ msgstr ""
 "zurück und schließt das Fenster. Der Listener antwortet nur auf seine "
 "eigene Adresse und nur für das zufällige Token, das jeder Schritt erhält."
 
-#: ../../source/plugins/login.rst:186
+#: ../../source/plugins/login.rst:187
 msgid ""
 "Some sites put a check that a person is there -- \"Verify you are human\""
 " -- in front of their sign-in. The extension's bar says so on such a "
@@ -554,7 +557,7 @@ msgstr ""
 "Zugangsdaten, die die Anmeldung hinterlassen hat, nie etwas, was die "
 "Prüfung dem Browser gewährt hat."
 
-#: ../../source/plugins/login.rst:191
+#: ../../source/plugins/login.rst:192
 msgid ""
 "The extension is built and published from the ``browsers/`` directory of "
 "the PartCAD repository (see its ``README.md``)."
