@@ -56,7 +56,7 @@ The motor implements it, 12 mm over its top, and turned over so that Z looks dow
       cfd:
         hover:
           desc: Standing still in still air, on what four rotors push down
-          implementation: screening:rotor
+          implementation: //pub/feature/cae/screening:rotor
           domain: around
           scene: :air
           stream: {speed: 0}

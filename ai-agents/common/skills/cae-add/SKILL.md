@@ -217,8 +217,7 @@ links:
 
 PartCAD takes the lower of the two materials' `mu`, the ground's and that of what stands on it.
 
-**Who answers a flow around.** `bluff` of PartCAD's screening package
-(`incubator/partcad-cae-screening` in PartCAD's repository) takes a flat plate's
+**Who answers a flow around.** `//pub/feature/cae/screening:bluff` takes a flat plate's
 coefficient over the object's shadow, in seconds: no lift, no shape, and no safe side
 - it is over for a cube, under for a chair, and three times too hopeful of a
 roof, which is lifted: have the flow solved for what lies along the wind. OpenFOAM's `cfd` solves the flow, in

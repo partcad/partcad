@@ -25,16 +25,16 @@ rotor, the barge and the buoy stand in air and water that are still, `stream: {s
 
 | | What it is | Takes |
 | --- | --- | --- |
-| [`screening:bluff`](../../incubator/partcad-cae-screening/README.md) | arithmetic: a force coefficient on each face | seconds |
+| [`screening:bluff`](https://github.com/partcad/partcad-cae-screening) | arithmetic: a force coefficient on each face | seconds |
 | [`openfoam:cfd`](https://github.com/partcad/partcad-cae-openfoam) | the averaged equations of the flow, solved over a mesh of the air | minutes |
 
-| [`screening:rotor`](../../incubator/partcad-cae-screening/README.md) | the momentum a rotor gives the air | seconds |
-| [`screening:hydrostatics`](../../incubator/partcad-cae-screening/README.md) | what is displaced, cut out of the shape | seconds |
-| [`aerosandbox:cfd`](../../incubator/partcad-cae-aerosandbox/README.md) | a lattice of vortices over what lifts | seconds |
-| [`capytaine:cfd`](../../incubator/partcad-cae-capytaine/README.md) | the waves an object makes and meets, over panels of its skin | minutes |
+| [`screening:rotor`](https://github.com/partcad/partcad-cae-screening) | the momentum a rotor gives the air | seconds |
+| [`screening:hydrostatics`](https://github.com/partcad/partcad-cae-screening) | what is displaced, cut out of the shape | seconds |
+| [`aerosandbox:cfd`](https://github.com/partcad/partcad-cae-aerosandbox) | a lattice of vortices over what lifts | seconds |
+| [`capytaine:cfd`](https://github.com/partcad/partcad-cae-capytaine) | the waves an object makes and meets, over panels of its skin | minutes |
 
-The cube and the plate name the first, so that they are answered wherever PartCAD runs. Ask the second about either with
-`-i //pub/feature/cae/openfoam:cfd`.
+All of them are in the public index, under `//pub/feature/cae/`. The cube and the plate name the first, so that they are
+answered wherever PartCAD runs. Ask the second about either with `-i //pub/feature/cae/openfoam:cfd`.
 
 > **OpenFOAM's `domain: around` is not released yet.** It is on the branch `claude/analysis-framework` of
 > `partcad/partcad-cae-openfoam`. Until the public index pins a revision that has it, the package it pins refuses these

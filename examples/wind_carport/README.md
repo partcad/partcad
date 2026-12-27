@@ -26,8 +26,8 @@ pc cae cfd :sign-mast
 pc cae dynamic :sign-mast
 ```
 
-The first look is a screening, `bluff`, that is still incubated in PartCAD's
-own repository, and has no lift in it.
+The first look is a screening, `//pub/feature/cae/screening:bluff`, which has
+no lift in it.
 
 > **OpenFOAM's `domain: around` is not released yet.** It is on the branch
 > `claude/analysis-framework` of `partcad/partcad-cae-openfoam`. Until the
@@ -43,10 +43,6 @@ own repository, and has no lift in it.
 > that it goes over in this storm, blocks and all. The tutorial works it
 > out.
 
-
-## Sub-Packages
-
-### [screening](./../../incubator/partcad-cae-screening/README.md)
 
 ## Assemblies
 

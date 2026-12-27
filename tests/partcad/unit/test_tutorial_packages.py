@@ -95,16 +95,21 @@ def test_every_tutorial_shows_the_package_there_is():
                     assert wanted in included, "%s: '%s' is not in %s" % (page, wanted, path)
 
 
-def test_what_names_an_unmerged_branch_or_an_incubated_package_is_listed():
+def test_what_the_index_does_not_pin_yet_is_listed_and_nothing_is_taken_from_the_incubator():
     """What is to be changed once those are released is in the record (section 13.1), all of it and nothing else."""
     with open(os.path.join(ROOT, "docs", "design", "analysis-framework.md"), encoding="utf-8") as f:
         record = f.read()
     section = record.split("### 13.1 Before this is released", 1)[1].split("\n## ", 1)[0]
     listed = {each for each in re.findall(r"`([\w./-]+\.(?:rst|yaml|md))`", section) if "/" in each}
+    # Three packages moved out of 'incubator/' into repositories of their own (D18), and are nowhere else any more.
+    moved = re.compile(r"incubator/partcad-cae-(?:screening|aerosandbox|capytaine)")
+    # On a branch of its own, or on the 'main' of a repository the index pins an older revision of.
     waiting = re.compile(
-        r"claude/analysis-framework|incubator/partcad-cae-(?:screening|aerosandbox|capytaine)|incubated in"
+        r"claude/analysis-framework|branch of its (?:package|repository)"
+        r"|`main`+ of (?:its package|`+partcad/partcad-sim-mujoco)"
     )
     naming = set()
+    gone = set()
     for top in ("docs/source/tutorials", "docs/source/digital_thread", "examples", "ai-agents/common/skills"):
         for folder, _folders, files in os.walk(os.path.join(ROOT, *top.split("/"))):
             for name in files:
@@ -116,7 +121,10 @@ def test_what_names_an_unmerged_branch_or_an_incubated_package_is_listed():
                     continue
                 with open(path, encoding="utf-8") as f:
                     text = " ".join(f.read().split())
+                if moved.search(text):
+                    gone.add(relative)
                 if waiting.search(text) and re.search(r"cae|mujoco|screening|bluff", text):
                     naming.add(relative)
+    assert gone == set()
     assert naming - listed == set()
     assert {each for each in listed if each not in naming and not each.startswith("tests/")} == set()

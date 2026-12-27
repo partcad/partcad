@@ -27,10 +27,6 @@ pc cae cfd -f cruise :quadcopter
 > `downwash`, naming what it does not read.
 
 
-## Sub-Packages
-
-### [screening](./../../incubator/partcad-cae-screening/README.md)
-
 ## Assemblies
 
 ### quadcopter

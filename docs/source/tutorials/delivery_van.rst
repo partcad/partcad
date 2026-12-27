@@ -102,8 +102,8 @@ difference, and PartCAD does not let it guess: asked this scenario, it is refuse
 
 .. code-block:: text
 
-  'cfd: motorway:' states 'ground: moving', and //screening:bluff does not read it (its 'reads:' lists 'domain.around',
-  'profile', 'sweep'): it would answer as if the floor stood still.
+  'cfd: motorway:' states 'ground: moving', and //pub/feature/cae/screening:bluff does not read it (its 'reads:' lists
+  'domain.around', 'profile', 'sweep'): it would answer as if the floor stood still.
 
 ``reference:`` is what the coefficients and moments are made with. Here it moves the point the moments are taken about to the road
 under the front axle, which step 5 makes use of.

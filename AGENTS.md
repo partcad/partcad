@@ -341,17 +341,17 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
 
   PartCAD *packages* - plugins, not code of the wheel - kept here until they have repositories of their own
   that the public index pins. Each directory is one future repository, named as it will be, and moves out
-  whole. Five are here today. `partcad-render-vdmc` is `vmesh`, a render type a package supplies, which
+  whole. Two are here today. `partcad-render-vdmc` is `vmesh`, a render type a package supplies, which
   takes a run's or an analysis's mesh frames (`frames: mesh`) and encodes them as MPEG V-DMC with the reference
   software its `Dockerfile` builds at a pinned commit (BSD, (c) ISO/IEC; the licences kept beside the binaries).
   `partcad-cae-dawn` is the `warpage` analysis by Dawn, which `caeWarpageImplementation` names by default; it runs
   with Dawn 2026.12, and no print has been measured against it yet (its README says what has been checked).
-  `partcad-cae-screening` answers analyses with closed forms over exact geometry: `bluff`, what a stream pushes an object
-  with by a force coefficient on each face it meets; `rotor`, how fast a rotor drives the fluid through itself and at what power; and
-  `hydrostatics`, where something floats and whether it comes back up. `partcad-cae-aerosandbox` answers for what flies, by AeroSandbox's
-  vortex lattice, and `partcad-cae-capytaine` for what floats in waves, by Capytaine's boundary elements; its `floating.py` is the screening's,
-  byte for byte, which a test holds. `examples/feature_cae_flow` and the tutorials' packages take all three from here by their paths, and
-  section 13.1 of `docs/design/analysis-framework.md` lists every place that does.
+  Three that answer a flow around an object have moved out: `partcad/partcad-cae-screening`, closed forms over exact geometry
+  (`bluff`, `rotor` and `hydrostatics`); `partcad/partcad-cae-aerosandbox`, what flies, by AeroSandbox's vortex lattice; and
+  `partcad/partcad-cae-capytaine`, what floats in waves, by Capytaine's boundary elements, whose `floating.py` is the screening's,
+  byte for byte: change it in both. They are written against `cae_support`, `flow_shape` and `record` in `src/partcad/wrappers`,
+  and each repository's tests run every night against `devel`, so a change to those is held to them there: run them too. With
+  the PartCAD beside them that is `PYTHONPATH=../partcad/src pytest -c /dev/null --rootdir . .`.
   `partdown`, the part type and the assembly type that read the designs (`.part`) and assemblies (`.asm`) of Claude's 3D
   Builds with UpPart, has moved out to `partcad/partcad-3d-builds`. DigiKey, Octopart, McMaster-Carr and
   Mouser -- each a store provider and

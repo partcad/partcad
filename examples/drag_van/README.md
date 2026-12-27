@@ -24,8 +24,7 @@ pc cae cfd -a -f motorway -p roof_drop=0 :van
 pc cae cfd -a -f crosswind :van
 ```
 
-The first look is a screening, `bluff`, that is still incubated in PartCAD's
-own repository.
+The first look is a screening, `//pub/feature/cae/screening:bluff`.
 
 > **OpenFOAM's `domain: around` is not released yet.** It is on the branch
 > `claude/analysis-framework` of `partcad/partcad-cae-openfoam`. Until the
@@ -33,10 +32,6 @@ own repository.
 > these scenarios, naming what it does not read. They say `timeout:`, so
 > whatever runs with `--fast-only` passes them over.
 
-
-## Sub-Packages
-
-### [screening](./../../incubator/partcad-cae-screening/README.md)
 
 ## Assemblies
 

@@ -33,9 +33,9 @@ You need:
 
 .. note::
 
-  The two packages that answer here are not in the public index yet. The first, a screening, is incubated in PartCAD's own
-  repository, and the package below takes it from there. The second, the part of ``partcad-cae-openfoam`` that solves a
-  flow *around* something, is on a branch of its repository (step 9 says how to take it).
+  What answers here is in the public index, except in steps 9 and 10: the part of the OpenFOAM package that solves a flow
+  *around* something is on a branch, and the part of MuJoCo's that reads a flow's answer is newer than what the index pins.
+  The steps say how to take them.
 
 =================================
 1. Create the package and open it
@@ -48,21 +48,13 @@ You need:
   pc init
   pc ide workspace .
 
-``pc init`` writes a ``partcad.yaml`` that depends on the public index (``pub``). Beside ``pub:``, under
-``dependencies:``, add the screening, and at the top say that nothing here is to be made: this is a study of the wind, and
-``pc qual test`` would otherwise ask how each board is bought or cut and what holds it to the next.
+``pc init`` writes a ``partcad.yaml`` that depends on the public index (``pub``), which has what answers the questions below.
+At the top, say that nothing here is to be made: this is a study of the wind, and ``pc qual test`` would otherwise ask how
+each board is bought or cut and what holds it to the next.
 
 .. code-block:: yaml
 
   manufacturable: false
-
-  dependencies:
-    # pub: is here already
-    screening:
-      type: git
-      url: https://github.com/partcad/partcad.git
-      relPath: incubator/partcad-cae-screening
-      track: devel
 
 =================
 2. Make the chair
@@ -220,7 +212,7 @@ Then the scene, in ``partcad.yaml``, and the scenario under ``chair:``:
         gale:
           desc: A gale from behind, from the side, from the front and between them
           feature: stays-put
-          implementation: screening:bluff
+          implementation: //pub/feature/cae/screening:bluff
           domain: around
           scene: :patio
           stream: {speed: 20.7 m/s, yaw: [0, 45, 90, 135, 180]}
@@ -569,8 +561,8 @@ pushes it another way. PartCAD can hand the one answer to the other: how the win
 out as before, and a simulation of a body that is free to move, which looks it up at every step.
 
 The engine is MuJoCo, which is a Python wheel: nothing to install. The part of its package that reads a flow's answer is
-on the branch ``claude/analysis-framework`` of ``partcad/partcad-sim-mujoco`` until it is released. Take it beside the
-screening, and name it ``mujoco:mujoco`` where the package below says ``//pub/feature/simulate/mujoco:mujoco``:
+on the ``main`` of ``partcad/partcad-sim-mujoco``, and newer than what the public index pins. Until that has moved, add it to the
+``dependencies:``, beside ``pub:``, and name it ``mujoco:mujoco`` where the package below says ``//pub/feature/simulate/mujoco:mujoco``:
 
 .. code-block:: yaml
 
@@ -578,7 +570,7 @@ screening, and name it ``mujoco:mujoco`` where the package below says ``//pub/fe
     mujoco:
       type: git
       url: https://github.com/partcad/partcad-sim-mujoco.git
-      track: claude/analysis-framework
+      track: main
 
 First the sides. Something that turns over meets the wind from over it and from under it too, so the sweep goes all the way
 round, and up and down as well. It is 40 sides, and takes the screening a minute. ``timeout:`` says that it is slow, so that whatever runs with ``--fast-only`` passes

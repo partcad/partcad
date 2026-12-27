@@ -77,7 +77,7 @@ Decisions of 2026-12-27, which close what was left of [section 15](#15-open-ques
 | D15 | **A prose feature does not fail** a manufacturable object (O2). Whether it ever should is for later, and `partcad.requirements` has a TODO that says so. |
 | D16 | **An engine is declared under `analysis:`** (O3), as a solver is: that is the section now. `cae:` is a silent alias of it, for packages that have it, and `simulation:` is retired. [Section 7.6](#76-one-section-for-solvers-and-engines). |
 | D17 | **The medium of `domain: around` must be named** (O4). |
-| D18 | **The screening, AeroSandbox and Capytaine packages get repositories of their own** (O5): `partcad/partcad-cae-screening`, `partcad/partcad-cae-aerosandbox`, `partcad/partcad-cae-capytaine`. |
+| D18 | **The screening, AeroSandbox and Capytaine packages have repositories of their own** (O5): `partcad/partcad-cae-screening`, `partcad/partcad-cae-aerosandbox`, `partcad/partcad-cae-capytaine`, where they moved from `incubator/` with their history. The index pins them under `//pub/feature/cae`. |
 | D19 | **A criterion reads its own scenario's measurements** and no other's (O6). |
 | D20 | **A solve stops with its client** (O8): one that is not there to wait is no reason to go on computing. |
 | D21 | **What a member bears that had not settled is warned of, and fails whoever reads it.** The supervisor's decision of 27 December, after CodeRabbit's finding on `partcad-cae-openfoam` #4, and the owner's to overrule. A solve goes on until every load it reports stands still. The whole object's force or moment that does not is a finding with no `limit`. A member's is settled to within `settled` of itself, or of a tenth of what the whole object bears, whichever is more; one that is not is a warning, and the scenario's verdict rests on what its criteria read (D19). It is marked where its number is, `bodies.<member>.unsettled`, and what reads that number is not let turn on it: sections [4.6](#46-one-scenarios-answer-feeding-another), [7.4](#74-what-a-world-does-to-a-body-wind-and-a-force-model) and [8.3](#83-what-around-measures). |
@@ -717,8 +717,8 @@ Built in stage 12, in PartCAD and in `partcad-sim-mujoco`. Where this was silent
   it besides, which was 3.5 % of a fall of 20 m. What MuJoCo's box resists the *turning* with is kept, worked out beside
   the table's: a flow around a body that stands still knows nothing of it. It is an order of size.
 - **Held to** a fall under a drag, a lift, a moment about a centre of mass, and a weathervane whose tail damps it, each with a closed
-  form, within 0.2 to 6 %. Those tests are `test_aero.py` of `partcad-sim-mujoco`, on its branch
-  `claude/analysis-framework`, and are run by hand and by that repository: **nothing in PartCAD's own CI runs them**. What PartCAD's CI has is the
+  form, within 0.2 to 6 %. Those tests are `test_aero.py` of `partcad-sim-mujoco`, on its
+  `main`, and are run by hand and by that repository: **nothing in PartCAD's own CI runs them**. What PartCAD's CI has is the
   table itself against values (`test_wrapper_aero_table.py`) and what an engine is handed (`test_simulation_aero.py`), by a stub that hands it back. No
   flight was measured.
 - **MuJoCo's wind is `<option wind>`**, the same everywhere; a `profile` is refused by name.
@@ -1174,12 +1174,12 @@ and a wing's panel method is wrong for a chair.
 
 | Tier | What it is | Takes | Where it lives |
 |---|---|---|---|
-| 0 | Closed forms and exact geometry: no mesh of the fluid | seconds | `incubator/partcad-cae-screening` (new) |
-| 1 | Low-order methods: lifting surfaces, panels on a hull | seconds to minutes | `incubator/partcad-cae-aerosandbox`, `incubator/partcad-cae-capytaine` (new) |
+| 0 | Closed forms and exact geometry: no mesh of the fluid | seconds | `partcad/partcad-cae-screening` (new) |
+| 1 | Low-order methods: lifting surfaces, panels on a hull | seconds to minutes | `partcad/partcad-cae-aerosandbox`, `partcad/partcad-cae-capytaine` (new) |
 | 2 | The Navier-Stokes equations, averaged: a mesh of the world | minutes to hours | `partcad/partcad-cae-openfoam` (existing) |
 
-Each is a package declaring `cae: cfd:` types, incubated in this repository until it has one of its own, as
-`partcad-cae-dawn` is. PartCAD still ships no solver.
+Each is a package declaring `cfd` types under `analysis:`, in a repository of its own that the index pins. The new three were
+written in `incubator/` and moved out (D18). PartCAD still ships no solver.
 
 ### 11.1 `partcad-cae-openfoam`: `around` and `inside`
 
@@ -1343,8 +1343,8 @@ trusted.
 - **The cube and the plate are held by `bluff` in CI**, which cannot be wrong by itself there: the plate's coefficient is
   the formula's own. The Ahmed body is an assembly, so that it can say `timeout:` and `--fast-only` passes it over: until
   the index pins an OpenFOAM that reads `domain.around`, the scenario is refused, naming what is not read.
-- **`examples/feature_cae_flow` takes the screening from `incubator/` by its path**, since the index cannot pin what has
-  no repository. That dependency goes when it has one.
+- **`examples/feature_cae_flow` took the screening from `incubator/` by its path** until it had a repository. It names
+  `//pub/feature/cae/screening` now.
 - **`dt-analysis-cfd-assembly`** is taken with T1's chair (stage 9), which is the first assembly with a sweep to show.
 
 ### 11.8 As built: rotors and wings
@@ -1522,15 +1522,15 @@ Additive throughout, in the order `docs/source/contributing.rst` gives for anyth
 
 ### 13.1 Before this is released
 
-The documentation and the examples say, where they have to, that a package is on an unmerged branch or still under `incubator/`.
+The documentation and the examples say, where they have to, that a package is on an unmerged branch, or newer than what the index pins.
 Each of these is right today and wrong the day that changes. `tests/partcad/unit/test_tutorial_packages.py` holds the
-list to the tree: a file that names either and is not here fails it, and so does one here that names neither any more.
+list to the tree: a file that names one and is not here fails it, and so does one here that names none any more.
 
 | Once | These change |
 |---|---|
-| `partcad-cae-openfoam`'s `claude/analysis-framework` is merged and pinned by the index | `docs/source/tutorials/garden_chair.rst`, `docs/source/tutorials/carport.rst`, `docs/source/tutorials/delivery_van.rst`, `docs/source/tutorials/boat.rst`, `examples/drag_van/partcad.yaml`, `examples/wind_carport/partcad.yaml`, `examples/quadcopter_frame/partcad.yaml`, `examples/boat_and_submersible/partcad.yaml`, `examples/feature_cae_flow/README.md`: they tell a reader to take the branch, or that the index's package refuses the scenario |
-| `partcad-sim-mujoco`'s `claude/analysis-framework` is merged and pinned | `docs/source/tutorials/garden_chair.rst`, `docs/source/tutorials/glider.rst`, `examples/wind_garden_chair/partcad.yaml`, `examples/glider/partcad.yaml`: the same, for `aero:`. Until then `let-go` and `glides`, as they are checked in, are refused wherever `--fast-only` is not said |
-| `partcad-cae-screening`, `-aerosandbox` and `-capytaine` have repositories, and the index pins them | The `dependencies:` of `examples/wind_garden_chair/partcad.yaml`, `examples/drag_van/partcad.yaml`, `examples/wind_carport/partcad.yaml`, `examples/quadcopter_frame/partcad.yaml`, `examples/glider/partcad.yaml`, `examples/boat_and_submersible/partcad.yaml` and `examples/feature_cae_flow/partcad.yaml`, which take them by their path, and `examples/feature_cae_flow/README.md`; the `relPath:` of `docs/source/tutorials/garden_chair.rst` and what `docs/source/tutorials/boat.rst` says of them; the links of `docs/source/digital_thread/lifecycle/analysis_cfd.rst`; `ai-agents/common/skills/cae-add/SKILL.md` |
+| `partcad-cae-openfoam`'s `claude/analysis-framework` is merged and pinned by the index | `docs/source/digital_thread/lifecycle/analysis_cfd.rst`, `docs/source/tutorials/quadcopter.rst`, `docs/source/tutorials/garden_chair.rst`, `docs/source/tutorials/carport.rst`, `docs/source/tutorials/delivery_van.rst`, `docs/source/tutorials/boat.rst`, `examples/drag_van/partcad.yaml`, `examples/wind_carport/partcad.yaml`, `examples/quadcopter_frame/partcad.yaml`, `examples/boat_and_submersible/partcad.yaml`, `examples/feature_cae_flow/README.md`: they tell a reader to take the branch, or that the index's package refuses the scenario |
+| The index pins `partcad-sim-mujoco`'s `main`, which has had `aero:` since its #24 | `docs/source/tutorials/garden_chair.rst`, `docs/source/tutorials/glider.rst`, `examples/wind_garden_chair/partcad.yaml`, `examples/glider/partcad.yaml`: the same, for `aero:`. Until then `let-go` and `glides`, as they are checked in, are refused wherever `--fast-only` is not said |
+| A release has `domain: around` | `partcad-cae-screening`, `-aerosandbox` and `-capytaine` each name that release in a `partcad:`, which they have none of yet, and the index pins them anew. Their CI drops what it does until then: it runs against PartCAD's `devel`, and against `claude/nice-edison-n34b62` for as long as `devel` has no `domain: around`. **So it fails if that branch is deleted before it is merged** |
 
 And once a release has `analysis:` (section 7.6), in the order the contributor's guide gives for a change like it:
 
@@ -1557,12 +1557,12 @@ come first; 7 to 12 are D1, D3 and D9.
 | 5 | **Requirements that state conditions** | Section 6: the long form, `cae.conditions_of`, "ensures", the check running what it depends on, `Report`, `pc req`, the Requirements tab, the receipt, `/pc:req-add` and `/pc:qual-test`. What came out differently is in [section 6.4](#64-as-built). | **built** |
 | 6 | **The world** | Section 9: `medium:` as a mapping, `surface:`, `ground:`, `scene_world`, both kinds' requests, `pc info`; the `world` package, on a branch of the index (9.1). | **built** |
 | 7 | **Flow around** | Sections 4.5, 8.2, 8.3: `stream`, `ground`, `reference`, `disk`, sweeps, the measurements' names, `cae_derived`, the result of an assembly in the CFD tab. What came out differently is in [section 8.5](#85-as-built). | **built** |
-| 8 | **Tier 0 and tier 2** | Sections 11.1, 11.2 (`bluff`), 11.6's first two cases: `incubator/partcad-cae-screening`; `around` in `partcad-cae-openfoam`, on a branch of its repository. What came out differently is in [section 11.7](#117-as-built-bluff-and-openfoams-around). | **built** |
+| 8 | **Tier 0 and tier 2** | Sections 11.1, 11.2 (`bluff`), 11.6's first two cases: `partcad-cae-screening`; `around` in `partcad-cae-openfoam`, on a branch of its repository. What came out differently is in [section 11.7](#117-as-built-bluff-and-openfoams-around). | **built** |
 | 8b | **Names, and `%%`** | D11 and D12: `multibody`, the disciplines and studies in `cae_kinds` and in the tabs, the flags and ids; the remainder. Sections 4.1, 5.2, 7, 10, 13. | **built** |
 | 9 | **Tutorials T1 to T3** | Section 12, with their examples and screenshots; `/pc:cae-add`, `/pc:cae-fea-from-sim`. What came out differently is in [section 12.1](#121-as-built). | **built** |
 | 10 | **Lifting surfaces and rotors** | Sections 11.2 (`rotor`), 11.3, `disk` in OpenFOAM; tutorials T4 and T5. What came out differently is in [section 11.8](#118-as-built-rotors-and-wings). | **built** |
 | 11 | **Water** | Sections 11.2 (`hydrostatics`), 11.4; tutorial T6. `interFoam` only if time allows, and behind a `timeout:`. What came out differently is in [section 11.9](#119-as-built-water). | **built** |
-| 12 | **One answer feeding another** | Sections 4.6 and 7.4: `from:`, wind in MuJoCo, the force model; the two `multibody` tests of section 12. `inside` for an assembly and `flow:` for `self` (section 8.4), and the wind's profile where stage 9 leaves any of it (D14). What came out differently is in sections [4.6](#46-one-scenarios-answer-feeding-another) and [7.4](#74-what-a-world-does-to-a-body-wind-and-a-force-model). | **built**, but that wind in MuJoCo is on `partcad-sim-mujoco`'s branch `claude/analysis-framework`, with no pull request until the owner says so |
+| 12 | **One answer feeding another** | Sections 4.6 and 7.4: `from:`, wind in MuJoCo, the force model; the two `multibody` tests of section 12. `inside` for an assembly and `flow:` for `self` (section 8.4), and the wind's profile where stage 9 leaves any of it (D14). What came out differently is in sections [4.6](#46-one-scenarios-answer-feeding-another) and [7.4](#74-what-a-world-does-to-a-body-wind-and-a-force-model). | **built**. Wind in MuJoCo is on `partcad-sim-mujoco`'s `main` (its #24), and the index has yet to pin it |
 
 ## 15. Open questions
 
@@ -1574,7 +1574,7 @@ For the owner, who has answered all of them: none is open.
 | O2 | *Closed by D15.* Should a prose feature that states no conditions eventually fail a manufacturable object's `requirements` check? | No. It is reported in a group of its own and not failed (section 6.3); a TODO keeps the question. |
 | O3 | *Closed by D16.* Should engines be allowed to declare under `cae: multibody:` as well as `simulation:`, and the latter be retired? | Yes, under `analysis:`, which is what `cae:` is called now; `simulation:` is retired (section 7.6). |
 | O4 | *Closed by D17.* Is a default medium acceptable for `domain: around` (air), or must one always be named? | It must be named (section 8.2). |
-| O5 | *Closed by D18.* Should the tier-0 and tier-1 packages get repositories of their own and be pinned by the index, and when? | Yes. Until they exist they are incubated here (section 13.1). |
+| O5 | *Closed by D18.* Should the tier-0 and tier-1 packages get repositories of their own and be pinned by the index, and when? | Yes, and they are (section 13.1 has what waits for a release). |
 | O6 | *Closed by D19.* Should a criterion read another scenario's measurement, as a condition does with `from:`? T2's mast is held to a frequency copied by hand from the flow's. It takes a place to write it (a name for the value, with `from:`, `of:`, `at:` and `take:`, beside the criteria), the producer being asked first as `cae_from` asks it, and the verdict not being remembered, as that of a scenario with `from:` is not. | It reads its own scenario's alone, and the example says where the number is from. |
 | O7 | *Closed (2026-12-25).* Should a condition read the object's parameters, `disk: {rotor: "%thrust%"}`? A requirement's conditions and a `validation:` did. | It does: section 5.2. |
 | O8 | *Closed by D20.* Should a long solve survive the client that asked for it, or be taken up again from what it wrote? Today it is stopped when its client goes - after Ctrl-C, which is meant to, and after its `timeout:`, which is not - and hours of work go with it. **Surviving** takes an answer that is finished and cached with nobody waiting (the cache is there): a Ctrl-C says that it cancels, and a client that gave up or died only closes its connection, so the two can be told apart; then a way to list and stop what goes on by itself (`pc daemon status`, `pc cae stop`), since nobody would know of it otherwise; and the second asker waiting on the first one's solve instead of starting its own. **Resuming** takes a place of the plugin's own that outlives a stopped run, keyed as the answer is and bounded as the cache is; a word in the implementation's declaration that it can (`resumes: true`); and the plugin's part: OpenFOAM's already stops and goes on from its files every fortieth of its iterations, so its part is small. The first alone would have saved T3's. | No. It is stopped and lost, and the documentation says so. |

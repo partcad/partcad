@@ -20,8 +20,8 @@ Before you start
 ================
 
 You need what :doc:`garden_chair` needs. A wing is worked out by `AeroSandbox <https://github.com/peterdsharpe/AeroSandbox>`_, whose
-package is still incubated in PartCAD's own repository, and the example takes it from there. Step 5 runs `CalculiX
-<http://www.calculix.de/>`_ (``ccx``), unless PartCAD runs it in a container, and step 6 MuJoCo with the branch of its package that :doc:`garden_chair` names. None of it needs OpenFOAM.
+package is in the public index. Step 5 runs `CalculiX
+<http://www.calculix.de/>`_ (``ccx``), unless PartCAD runs it in a container, and step 6 MuJoCo from the ``main`` of its package, as :doc:`garden_chair` takes it. None of it needs OpenFOAM.
 
 ============
 1. The parts
@@ -57,8 +57,8 @@ chord. Over nought, a nose that is lifted is pulled back down. Under it, it goes
   :dedent: 4
 
 The scenario sweeps ``pitch``, the angle the air comes from under the nose at. PartCAD works the static margin out from how the lift and the
-moment change over it, whoever answers, so it is there for any sweep of the pitch. ``implementation: aerosandbox:cfd`` is
-a **vortex lattice**: it covers the surfaces it is told of with small vortices, and takes seconds for what a solver of flows takes hours. It
+moment change over it, whoever answers, so it is there for any sweep of the pitch. ``implementation:
+//pub/feature/cae/aerosandbox:cfd`` is a **vortex lattice**: it covers the surfaces it is told of with small vortices, and takes seconds for what a solver of flows takes hours. It
 knows how a wing and a tail lift and what they drag for it. It knows nothing of a stall.
 
 Ask with the battery where it looks right:
@@ -144,7 +144,7 @@ it where the rod is held. The answer says where the load came from:
 .. code-block:: text
 
   'load: spar-grip' is [-0.0907220887 N, -0.218692508 N, 3.98461333 N], from cfd/pull-up of //:glider, by
-  //aerosandbox:cfd
+  //pub/feature/cae/aerosandbox:cfd
 
 The rod is modelled as far as the place where half a wing's lift acts, which is what makes one force at its end bend it as the wing does at its root. That
 sharing is yours to work out, and nobody checks it.

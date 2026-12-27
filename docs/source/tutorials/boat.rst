@@ -20,8 +20,7 @@ Before you start
 ================
 
 You need PartCAD and an internet connection the first time. Two packages answer here, a screening and `Capytaine
-<https://capytaine.org/>`_, a solver of waves; both are still incubated in PartCAD's own repository, and the example takes
-them from there.
+<https://capytaine.org/>`_, a solver of waves; both are in the public index.
 
 ========================
 1. The boat, and the sea

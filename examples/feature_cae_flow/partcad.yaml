@@ -28,20 +28,6 @@ docs:
     pc cae cfd :buoy
     ```
 
-dependencies:
-  # These three are still incubated in PartCAD's own repository, where this
-  # example is too. Once each has a repository of its own, it is
-  # `//pub/feature/cae/<name>`, and this goes.
-  screening:
-    type: local
-    path: ../../incubator/partcad-cae-screening
-  aerosandbox:
-    type: local
-    path: ../../incubator/partcad-cae-aerosandbox
-  capytaine:
-    type: local
-    path: ../../incubator/partcad-cae-capytaine
-
 scenes:
   road:
     type: assy
@@ -87,7 +73,7 @@ parts:
     cfd:
       on-the-ground:
         desc: Ten metres a second of air along the ground, square to a face and to an edge
-        implementation: screening:bluff
+        implementation: //pub/feature/cae/screening:bluff
         domain: around
         scene: :road
         stream: {speed: 10 m/s, yaw: [0, 45]}
@@ -97,7 +83,7 @@ parts:
           an-edge-to-it: abs(cd[1] - 0.80) <= 0.1
       square-on:
         desc: Ten metres a second of air with nothing else in it, square to a face
-        implementation: screening:bluff
+        implementation: //pub/feature/cae/screening:bluff
         domain: around
         medium: //pub/std/manufacturing/material/fluid:air
         stream: {speed: 10 m/s}
@@ -111,7 +97,7 @@ parts:
     cfd:
       square-on:
         desc: Ten metres a second of air, square to its broad side
-        implementation: screening:bluff
+        implementation: //pub/feature/cae/screening:bluff
         domain: around
         medium: //pub/std/manufacturing/material/fluid:air
         stream: {speed: 10 m/s}
@@ -133,7 +119,7 @@ parts:
     cfd:
       four-degrees:
         desc: Fifteen metres a second of air, level and from 4 degrees under its nose
-        implementation: aerosandbox:cfd
+        implementation: //pub/feature/cae/aerosandbox:cfd
         domain: around
         scene: //builtin/scene:air
         stream: {speed: 15 m/s, pitch: [0, 4]}
@@ -155,7 +141,7 @@ parts:
     cfd:
       hover:
         desc: Standing still in still air
-        implementation: screening:rotor
+        implementation: //pub/feature/cae/screening:rotor
         domain: around
         scene: //builtin/scene:air
         stream: {speed: 0}
@@ -174,7 +160,7 @@ parts:
     cfd:
       afloat:
         desc: In the sea, by its weight and what it displaces
-        implementation: screening:hydrostatics
+        implementation: //pub/feature/cae/screening:hydrostatics
         domain: around
         scene: //builtin/scene:sea
         stream: {speed: 0}
@@ -195,7 +181,7 @@ parts:
     cfd:
       heave:
         desc: In the sea, for how often it goes up and down by itself
-        implementation: capytaine:cfd
+        implementation: //pub/feature/cae/capytaine:cfd
         timeout: 1800
         domain: around
         scene: //builtin/scene:sea

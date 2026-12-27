@@ -23,22 +23,13 @@ docs:
     pc cae cfd -a -f crosswind :van
     ```
 
-    The first look is a screening, `bluff`, that is still incubated in PartCAD's
-    own repository.
+    The first look is a screening, `//pub/feature/cae/screening:bluff`.
 
     > **OpenFOAM's `domain: around` is not released yet.** It is on the branch
     > `claude/analysis-framework` of `partcad/partcad-cae-openfoam`. Until the
     > public index pins a revision that has it, the package it pins refuses
     > these scenarios, naming what it does not read. They say `timeout:`, so
     > whatever runs with `--fast-only` passes them over.
-
-dependencies:
-  # The screening is still incubated in PartCAD's own repository, where this
-  # example is too. Once it has a repository of its own, it is
-  # `//pub/feature/cae/screening`, and this goes.
-  screening:
-    type: local
-    path: ../../incubator/partcad-cae-screening
 
 materials:
   # The static coefficient of soft rubber on dry concrete that the University of
@@ -105,7 +96,7 @@ assemblies:
     cfd:
       first-look:
         desc: 110 km/h of air from ahead and from up to 30 degrees off the nose, by a force coefficient for each face
-        implementation: screening:bluff
+        implementation: //pub/feature/cae/screening:bluff
         domain: around
         scene: :road
         stream: {speed: 110 km/h, yaw: [0, 10, 20, 30]}

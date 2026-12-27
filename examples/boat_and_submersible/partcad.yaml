@@ -30,24 +30,11 @@ docs:
     pc cae cfd -f underway :submersible
     ```
 
-    Both packages that answer, `hydrostatics` and Capytaine, are still
-    incubated in PartCAD's own repository.
-
     > **OpenFOAM's `domain: around` is not released yet.** It is on the branch
     > `claude/analysis-framework` of `partcad/partcad-cae-openfoam`. Until the
     > public index pins a revision that has it, the package it pins refuses
     > `underway`, naming what it does not read. It says `timeout:`, so
     > whatever runs with `--fast-only` passes it over.
-
-dependencies:
-  # The screening is still incubated in PartCAD's own repository, where this example is too.
-  screening:
-    type: local
-    path: ../../incubator/partcad-cae-screening
-  # And so is the solver of what floats in waves.
-  capytaine:
-    type: local
-    path: ../../incubator/partcad-cae-capytaine
 
 materials:
   foam:
@@ -141,7 +128,7 @@ assemblies:
     cfd:
       afloat:
         desc: Afloat in the sea, by its weight and what it displaces
-        implementation: screening:hydrostatics
+        implementation: //pub/feature/cae/screening:hydrostatics
         domain: around
         scene: :sea
         stream: {speed: 0}
@@ -151,7 +138,7 @@ assemblies:
           dry: freeboard >= 80
       waves:
         desc: In waves from every side, for how far it moves with a metre of them
-        implementation: capytaine:cfd
+        implementation: //pub/feature/cae/capytaine:cfd
         timeout: 1800 # what '--fast-only' passes it over for
         domain: around
         scene: :sea
@@ -169,7 +156,7 @@ assemblies:
     cfd:
       hanging:
         desc: Wholly under, standing still
-        implementation: screening:hydrostatics
+        implementation: //pub/feature/cae/screening:hydrostatics
         domain: around
         scene: :deep
         stream: {speed: 0}

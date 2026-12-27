@@ -313,7 +313,8 @@ A solver says what it reads of this (``reads:``, see :ref:`cae-section`), and on
 does not is refused by name: a sweep, a moving ground, a disk, whatever else is in the
 scene.
 
-These answer it so far, and **none is in the public index yet**:
+These answer it so far, each a package of the public index's ``//pub/feature/cae``. Of the one of OpenFOAM, what the index
+pins does not answer it yet:
 
 .. list-table::
   :header-rows: 1
@@ -322,32 +323,31 @@ These answer it so far, and **none is in the public index yet**:
   * - Implementation
     - What it is
     - Takes
-  * - `bluff <https://github.com/partcad/partcad/tree/devel/incubator/partcad-cae-screening>`_
+  * - `bluff <https://github.com/partcad/partcad-cae-screening>`_
     - Arithmetic: each face the stream meets, pushed square to itself with a flat
       plate's coefficient, or the scenario's own over the object's shadow. No flow is solved,
-      and there is no lift in it. Incubated in PartCAD's own repository.
+      and there is no lift in it.
     - seconds
   * - `openfoam <https://github.com/partcad/partcad-cae-openfoam>`_
     - The averaged equations of the flow, over a mesh of the world around the object: the
       force on it and on each member, and the pressure on its surface. In a branch of its
       repository.
     - minutes to hours
-  * - `rotor <https://github.com/partcad/partcad/tree/devel/incubator/partcad-cae-screening>`_
+  * - `rotor <https://github.com/partcad/partcad-cae-screening>`_
     - What a ``disk:`` does to the fluid and what that takes, by its momentum. Nothing of the
       object, nor of one rotor in another's wake. In the same package as ``bluff``.
     - seconds
-  * - `hydrostatics <https://github.com/partcad/partcad/tree/devel/incubator/partcad-cae-screening>`_
+  * - `hydrostatics <https://github.com/partcad/partcad-cae-screening>`_
     - Where the object floats, or hangs, and whether it comes back when it is pushed over:
       its weight and what it displaces, with no flow. In the same package.
     - seconds
-  * - `aerosandbox <https://github.com/partcad/partcad/tree/devel/incubator/partcad-cae-aerosandbox>`_
+  * - `aerosandbox <https://github.com/partcad/partcad-cae-aerosandbox>`_
     - A vortex lattice over the wings it reads back out of the object's solids, and a model of
       their aerofoils: lift, its drag, the moment and the stall. No fuselage is in it.
-      Incubated likewise.
     - seconds
-  * - `capytaine <https://github.com/partcad/partcad/tree/devel/incubator/partcad-cae-capytaine>`_
+  * - `capytaine <https://github.com/partcad/partcad-cae-capytaine>`_
     - How what floats moves in waves, and the periods it rolls, pitches and heaves at by
-      itself, by boundary elements. The water has no viscosity in it. Incubated likewise.
+      itself, by boundary elements. The water has no viscosity in it.
     - minutes
 
 Ask the first whether a question is worth an answer from the second. It is no safe side

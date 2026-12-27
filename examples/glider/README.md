@@ -25,20 +25,15 @@ pc cae fea :spar
 pc cae multibody :glider
 ```
 
-The wing is worked out by AeroSandbox's vortex lattice, whose package is
-still incubated in PartCAD's own repository.
+The wing is worked out by AeroSandbox's vortex lattice.
 
-> **MuJoCo's `aero:` is not released yet.** It is on the branch
-> `claude/analysis-framework` of `partcad/partcad-sim-mujoco`. Until the
+> **The public index has no MuJoCo with `aero:` yet.** It is on the
+> `main` of `partcad/partcad-sim-mujoco`. Until the
 > public index pins a revision that has it, the package it pins refuses
 > `glides`, naming what it does not read, and with it `pc qual test -a
 > :glider` fails. Say `--fast-only`, which passes `glides` over, or
 > `-f requirements`.
 
-
-## Sub-Packages
-
-### [aerosandbox](./../../incubator/partcad-cae-aerosandbox/README.md)
 
 ## Assemblies
 

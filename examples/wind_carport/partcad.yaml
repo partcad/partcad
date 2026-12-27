@@ -25,8 +25,8 @@ docs:
     pc cae dynamic :sign-mast
     ```
 
-    The first look is a screening, `bluff`, that is still incubated in PartCAD's
-    own repository, and has no lift in it.
+    The first look is a screening, `//pub/feature/cae/screening:bluff`, which has
+    no lift in it.
 
     > **OpenFOAM's `domain: around` is not released yet.** It is on the branch
     > `claude/analysis-framework` of `partcad/partcad-cae-openfoam`. Until the
@@ -41,14 +41,6 @@ docs:
     > **Do not build it.** The wind code has a table for such a roof, and by
     > that it goes over in this storm, blocks and all. The tutorial works it
     > out.
-
-dependencies:
-  # The screening is still incubated in PartCAD's own repository, where this
-  # example is too. Once it has a repository of its own, it is
-  # `//pub/feature/cae/screening`, and this goes.
-  screening:
-    type: local
-    path: ../../incubator/partcad-cae-screening
 
 materials:
   steel:
@@ -155,7 +147,7 @@ parts:
     cfd:
       storm:
         desc: The same storm, square to the sign
-        implementation: screening:bluff
+        implementation: //pub/feature/cae/screening:bluff
         domain: around
         scene: :yard
         stream: {speed: 28.4 m/s}
@@ -196,7 +188,7 @@ assemblies:
     cfd:
       first-look:
         desc: A storm from five sides, by a force coefficient for each face and with no lift in it
-        implementation: screening:bluff
+        implementation: //pub/feature/cae/screening:bluff
         domain: around
         scene: :yard
         stream: &storm {speed: 28.4 m/s, yaw: [0, 45, 90, 135, 180]}
