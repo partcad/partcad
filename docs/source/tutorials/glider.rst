@@ -21,7 +21,7 @@ Before you start
 
 You need what :doc:`garden_chair` needs. A wing is worked out by `AeroSandbox <https://github.com/peterdsharpe/AeroSandbox>`_, whose
 package is in the public index. Step 5 runs `CalculiX
-<http://www.calculix.de/>`_ (``ccx``), unless PartCAD runs it in a container, and step 6 MuJoCo from the ``main`` of its package, as :doc:`garden_chair` takes it. None of it needs OpenFOAM.
+<http://www.calculix.de/>`_ (``ccx``), unless PartCAD runs it in a container, and step 6 MuJoCo, which PartCAD installs. None of it needs OpenFOAM.
 
 ============
 1. The parts

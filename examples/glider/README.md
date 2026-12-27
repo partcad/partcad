@@ -27,13 +27,6 @@ pc cae multibody :glider
 
 The wing is worked out by AeroSandbox's vortex lattice.
 
-> **The public index has no MuJoCo with `aero:` yet.** It is on the
-> `main` of `partcad/partcad-sim-mujoco`. Until the
-> public index pins a revision that has it, the package it pins refuses
-> `glides`, naming what it does not read, and with it `pc qual test -a
-> :glider` fails. Say `--fast-only`, which passes `glides` over, or
-> `-f requirements`.
-
 
 ## Assemblies
 

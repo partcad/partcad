@@ -1522,14 +1522,13 @@ Additive throughout, in the order `docs/source/contributing.rst` gives for anyth
 
 ### 13.1 Before this is released
 
-The documentation and the examples say, where they have to, that a package is on an unmerged branch, or newer than what the index pins.
+The documentation and the examples say, where they have to, that a package is on an unmerged branch.
 Each of these is right today and wrong the day that changes. `tests/partcad/unit/test_tutorial_packages.py` holds the
 list to the tree: a file that names one and is not here fails it, and so does one here that names none any more.
 
 | Once | These change |
 |---|---|
 | `partcad-cae-openfoam`'s `claude/analysis-framework` is merged and pinned by the index | `docs/source/digital_thread/lifecycle/analysis_cfd.rst`, `docs/source/tutorials/quadcopter.rst`, `docs/source/tutorials/garden_chair.rst`, `docs/source/tutorials/carport.rst`, `docs/source/tutorials/delivery_van.rst`, `docs/source/tutorials/boat.rst`, `examples/drag_van/partcad.yaml`, `examples/wind_carport/partcad.yaml`, `examples/quadcopter_frame/partcad.yaml`, `examples/boat_and_submersible/partcad.yaml`, `examples/feature_cae_flow/README.md`: they tell a reader to take the branch, or that the index's package refuses the scenario |
-| The index pins `partcad-sim-mujoco`'s `main`, which has had `aero:` since its #24 | `docs/source/tutorials/garden_chair.rst`, `docs/source/tutorials/glider.rst`, `examples/wind_garden_chair/partcad.yaml`, `examples/glider/partcad.yaml`: the same, for `aero:`. Until then `let-go` and `glides`, as they are checked in, are refused wherever `--fast-only` is not said |
 | A release has `domain: around` | `partcad-cae-screening`, `-aerosandbox` and `-capytaine` each name that release in a `partcad:`, which they have none of yet, and the index pins them anew. Their CI drops what it does until then: it runs against PartCAD's `devel`, and against `claude/nice-edison-n34b62` for as long as `devel` has no `domain: around`. **So it fails if that branch is deleted before it is merged** |
 
 And once a release has `analysis:` (section 7.6), in the order the contributor's guide gives for a change like it:
@@ -1562,7 +1561,7 @@ come first; 7 to 12 are D1, D3 and D9.
 | 9 | **Tutorials T1 to T3** | Section 12, with their examples and screenshots; `/pc:cae-add`, `/pc:cae-fea-from-sim`. What came out differently is in [section 12.1](#121-as-built). | **built** |
 | 10 | **Lifting surfaces and rotors** | Sections 11.2 (`rotor`), 11.3, `disk` in OpenFOAM; tutorials T4 and T5. What came out differently is in [section 11.8](#118-as-built-rotors-and-wings). | **built** |
 | 11 | **Water** | Sections 11.2 (`hydrostatics`), 11.4; tutorial T6. `interFoam` only if time allows, and behind a `timeout:`. What came out differently is in [section 11.9](#119-as-built-water). | **built** |
-| 12 | **One answer feeding another** | Sections 4.6 and 7.4: `from:`, wind in MuJoCo, the force model; the two `multibody` tests of section 12. `inside` for an assembly and `flow:` for `self` (section 8.4), and the wind's profile where stage 9 leaves any of it (D14). What came out differently is in sections [4.6](#46-one-scenarios-answer-feeding-another) and [7.4](#74-what-a-world-does-to-a-body-wind-and-a-force-model). | **built**. Wind in MuJoCo is on `partcad-sim-mujoco`'s `main` (its #24), and the index has yet to pin it |
+| 12 | **One answer feeding another** | Sections 4.6 and 7.4: `from:`, wind in MuJoCo, the force model; the two `multibody` tests of section 12. `inside` for an assembly and `flow:` for `self` (section 8.4), and the wind's profile where stage 9 leaves any of it (D14). What came out differently is in sections [4.6](#46-one-scenarios-answer-feeding-another) and [7.4](#74-what-a-world-does-to-a-body-wind-and-a-force-model). | **built**. Wind in MuJoCo is `partcad-sim-mujoco`'s #24, which the index pins |
 
 ## 15. Open questions
 

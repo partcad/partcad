@@ -33,9 +33,8 @@ You need:
 
 .. note::
 
-  What answers here is in the public index, except in steps 9 and 10: the part of the OpenFOAM package that solves a flow
-  *around* something is on a branch, and the part of MuJoCo's that reads a flow's answer is newer than what the index pins.
-  The steps say how to take them.
+  What answers here is in the public index, except in step 9: the part of the OpenFOAM package that solves a flow
+  *around* something is on a branch, and the step says how to take it.
 
 =================================
 1. Create the package and open it
@@ -560,17 +559,7 @@ A margin says that the chair goes over, and not what it does then. It turns, the
 pushes it another way. PartCAD can hand the one answer to the other: how the wind pushes the chair from every side, worked
 out as before, and a simulation of a body that is free to move, which looks it up at every step.
 
-The engine is MuJoCo, which is a Python wheel: nothing to install. The part of its package that reads a flow's answer is
-on the ``main`` of ``partcad/partcad-sim-mujoco``, and newer than what the public index pins. Until that has moved, add it to the
-``dependencies:``, beside ``pub:``, and name it ``mujoco:mujoco`` where the package below says ``//pub/feature/simulate/mujoco:mujoco``:
-
-.. code-block:: yaml
-
-  dependencies:
-    mujoco:
-      type: git
-      url: https://github.com/partcad/partcad-sim-mujoco.git
-      track: main
+The engine is MuJoCo, which is a Python wheel: nothing to install.
 
 First the sides. Something that turns over meets the wind from over it and from under it too, so the sweep goes all the way
 round, and up and down as well. It is 40 sides, and takes the screening a minute. ``timeout:`` says that it is slow, so that whatever runs with ``--fast-only`` passes
