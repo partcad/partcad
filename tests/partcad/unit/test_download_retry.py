@@ -12,6 +12,7 @@ that ends early is what the retry goes by, so nothing here stands in for them.
 
 import asyncio
 import contextlib
+import errno
 import http.server
 import io
 import socket
@@ -188,12 +189,35 @@ def test_one_that_goes_on_failing_is_given_up_on(download, tmp_path, warnings):
 @pytest.mark.parametrize("download", [_file, _tar])
 def test_a_server_never_reached_is_reported_at_once(download, tmp_path, warnings):
     """What a machine with no network looks like: each file would only be reported later."""
-    # Bound and never listened on, and held for as long as nothing is to answer there.
-    with _loopback_is_never_proxied(), socket.socket() as closed:
-        closed.bind(("127.0.0.1", 0))
-        with pytest.raises((aiohttp.ClientError, RuntimeError)):
-            download("http://127.0.0.1:%d/pkg.tar.gz" % closed.getsockname()[1], tmp_path)
+    # The near end of a connection: a port that is held and that nothing listens on. One that is only bound will not
+    # do, since macOS leaves a connection to it unanswered rather than refusing it.
+    with _loopback_is_never_proxied(), socket.create_server(("127.0.0.1", 0)) as listener:
+        with socket.create_connection(listener.getsockname()) as held:
+            with pytest.raises((aiohttp.ClientError, RuntimeError)):
+                download("http://127.0.0.1:%d/pkg.tar.gz" % held.getsockname()[1], tmp_path)
     assert not warnings
+
+
+def _windows_gave_up():
+    error = OSError(errno.EINVAL, "The semaphore timeout period has expired")
+    error.winerror = 121
+    return error
+
+
+@pytest.mark.parametrize(
+    "reason, retries",
+    [
+        (OSError(errno.ETIMEDOUT, "Operation timed out"), net_retry.UNANSWERED_RETRIES),
+        (_windows_gave_up(), net_retry.UNANSWERED_RETRIES),
+        (OSError(errno.ECONNREFUSED, "Connection refused"), 0),
+        (socket.gaierror(socket.EAI_NONAME, "Name or service not known"), 0),
+    ],
+    ids=["the system gave up", "windows gave up", "refused", "unknown host"],
+)
+def test_a_connection_the_system_gave_up_on_is_told_from_a_refused_one(reason, retries):
+    """'aiohttp' raises one error for all of them where the system's own limit is the shorter one."""
+    error = aiohttp.ClientConnectorError(None, reason)  # pyright: ignore[reportArgumentType]
+    assert file_factory_url._retries(error) == retries  # pylint: disable=protected-access
 
 
 @pytest.mark.parametrize("download", [_file, _tar])

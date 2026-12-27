@@ -36,8 +36,11 @@ def _retries(error: aiohttp.ClientError) -> int:
     if isinstance(error, aiohttp.ConnectionTimeoutError):
         return net_retry.UNANSWERED_RETRIES
     if isinstance(error, aiohttp.ClientConnectorError):
-        # Nothing was reached.
-        return 0
+        # Nothing was reached: refused, or given up on by the system before 'sock_connect' was over, as Windows does
+        # (WinError 121, which Python makes no 'TimeoutError' of, is how its event loop may say so).
+        reason = error.os_error
+        unanswered = isinstance(reason, TimeoutError) or getattr(reason, "winerror", None) == 121
+        return net_retry.UNANSWERED_RETRIES if unanswered else 0
     if isinstance(error, (aiohttp.ClientOSError, aiohttp.ServerConnectionError, aiohttp.ClientPayloadError)):
         return net_retry.RETRIES
     return 0
