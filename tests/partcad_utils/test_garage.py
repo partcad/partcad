@@ -71,9 +71,11 @@ def test_changes_made_at_once_are_all_kept(state):
         thread.join()
 
     assert garage.load_bvb("//pkg:top") == dict.fromkeys(names, "build")
-    # The lock is no object's choices, and no temporary file is left behind.
+    # The lock is no object's choices, and no temporary file is left behind. The
+    # lock's own file may be: filelock takes it away as it is let go of on
+    # Windows, and leaves it elsewhere.
     assert list(garage.load_all_bvb()) == ["//pkg:top"]
-    assert set(os.listdir(garage.bvb_dir())) == {".lock", os.path.basename(garage.bvb_path("//pkg:top"))}
+    assert set(os.listdir(garage.bvb_dir())) - {".lock"} == {os.path.basename(garage.bvb_path("//pkg:top"))}
 
 
 def test_nothing_saved_and_something_unreadable_are_both_no_choices(state):
