@@ -10407,6 +10407,103 @@ def _suppliers_to_ask(pc, ctx, params):
     return suppliers
 
 
+def supply_inventory(session, params):
+    """One step of ``pc supply open``: where a supplier's inventory is, or an item in it, for the client to open.
+
+    **Nothing is opened here, and no method opens anything**: a daemon can be
+    remote, and the page belongs on the screen of whoever asked. The supplier
+    is a plugin, which runs where every plugin does, and what it answers is an
+    address (see 'Provider.open_inventory_async'). The client opens it, in the
+    browser ``pc login`` signs in with ('partcad_client.browser.open_page').
+
+    ``provider`` is the supplier. The item is optional, and is either ``vendor``
+    and ``sku``, or ``object``, a part or an assembly, which is asked about by
+    the vendor and the SKU it is ordered from that supplier by: its own, or an
+    alias's that the supplier sells (see 'Context.offer_at').
+
+    Answers ``{"provider": name, "vendor": ..., "sku": ..., "status": ...}``:
+
+        "done"          'url' is what to open, or None for an inventory that is
+                        no page, and 'message' what the supplier says of it
+        "login"         'message' is what it needs the user to log in for
+        "unsupported"   it has no 'open', which is optional: 'message' says so
+        "failed"        'message' says what; what the plugin said is in the log
+    """
+    from partcad.plugin_provider import InventoryUnsupported
+
+    ctx = _ctx(session, params)
+    if ctx is None:
+        return None
+    pc = session.partcad
+    name = params.get("provider")
+    if not name or not isinstance(name, str):
+        raise JsonRpcError(USAGE_ERROR, "Name the supplier whose inventory to open")
+    vendor, sku, spec = params.get("vendor"), params.get("sku"), params.get("object")
+    if spec and (vendor or sku):
+        raise JsonRpcError(USAGE_ERROR, "Name the item as an object, or by its vendor and SKU, not both")
+    if bool(vendor) != bool(sku):
+        raise JsonRpcError(USAGE_ERROR, "An item is named by its vendor and its SKU: name both")
+
+    # The window of 'supply.find', for its reason: a supplier's first request
+    # can be minutes of silence, starting the sandbox it runs in.
+    with pc.logging.Process("SupplyOpen", "this"), _supply_window(pc, "asking the supplier"):
+        provider = ctx.get_provider(name)
+        if not provider:
+            raise JsonRpcError(USAGE_ERROR, "Provider %s not found" % name)
+
+        async def ask():
+            item = (vendor, sku)
+            if spec:
+                item = await _ordered_from_async(ctx, provider, str(spec))
+            return item, await provider.open_inventory_async(*item)
+
+        answer = {"provider": provider.name, "vendor": vendor, "sku": sku}
+        try:
+            (vendor, sku), found = asyncio.run(ask())
+        except InventoryUnsupported as e:
+            return {**answer, "status": "unsupported", "message": str(e)}
+        except RuntimeError as e:
+            return {**answer, "status": "failed", "message": str(e)}
+    answer.update(vendor=vendor, sku=sku)
+    if "login" in found:
+        return {**answer, "status": "login", "message": found["login"]}
+    return {**answer, "status": "done", "url": found["url"], "message": found["message"]}
+
+
+async def _ordered_from_async(ctx, provider, spec):
+    """The (vendor, SKU) the object 'spec' is ordered from 'provider' by.
+
+    Its own record where there is no other way to order it. Where there is - an
+    alias the supplier's package publishes, a store's own SKU of a standard
+    part - it is the one the supplier has, and the first where it has none:
+    the user asked to look, and what is out of stock is there to be looked at.
+    """
+    from partcad import procurement
+    from partcad.plugin_provider_data_cart import ProviderCartItem, resolve_cart_object
+
+    shape = resolve_cart_object(ctx, spec)
+    if shape is None:
+        raise JsonRpcError(USAGE_ERROR, "Part or assembly '%s' not found" % spec)
+    # The aliases its package publishes count once it is loaded.
+    procurement.load_suppliers(ctx, {provider.name: {}})
+    item = ProviderCartItem()
+    item.set_shape(shape, ctx=ctx)
+    offers = item.candidates()
+    if offers:
+        chosen = None
+        if len(offers) > 1:
+            found = await ctx.offer_at(provider, item)
+            chosen = found[0] if found is not None else None
+        item.use_offer(chosen or offers[0][0])
+    if not item.vendor or not item.sku:
+        raise JsonRpcError(
+            USAGE_ERROR,
+            "'%s' has no vendor and SKU to look it up by, nor has an alias of it: leave it out to open the inventory "
+            "itself" % item.name,
+        )
+    return str(item.vendor), str(item.sku)
+
+
 def _scrubbed_quote(value):
     """A quote as plain data: every 'ProviderRequestQuote' composed, and no 'binary'.
 

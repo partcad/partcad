@@ -86,10 +86,12 @@ asked. What PartCAD is answered is worked out by PartCAD's own toolkit, which ev
       def place(self, placed): ...                 # send it to the vendor
       def ordered(self, marker): ...               # what an order with this marker made already
 
+      def home(self): ...                          # the page of the system: its 'url', unless this says another
+
       def asks(self): ...                          # what a login asks for: {name: (label, secret)}
       def account(self): ...                       # who the credentials are, for 'Logged in as ...'
 
-  if __name__ in ("login", "caps", "avail", "quote", "order"):
+  if __name__ in ("login", "caps", "avail", "quote", "order", "open"):
       output = partcad_inventory.serve(Shelves)
 
 The toolkit does the rest, the same for every system: it matches companies by name (``mcmaster`` is McMaster-Carr) and
@@ -97,6 +99,11 @@ part numbers exactly; shares one shelf among the lines of a cart; works out pack
 refuses a quote in two currencies; holds an order to the total and the currency agreed to, asking the system what it
 made the order come to before it is placed; sends what changes something once, never retrying it; and says, when an
 order was sent and not answered, what to look for before ordering again.
+
+``"open"`` in that last list is what ``pc supply open`` and the editor's **Find in...** ask (see
+:ref:`provider-open`). An ``Item`` that ``find_items`` gives a ``url`` is opened on that page, and any other on
+``home``, with a line saying what the system calls the item, or that it has none. PartCAD 0.10.151 and older
+never ask ``"open"``, so having it in the list does them no harm.
 
 ``self.read(path, what)`` and ``self.write(method, path, what, data)`` are requests to the system, with its errors told as
 the user should read them.

@@ -11,6 +11,7 @@
 from . import telemetry
 from .plugin_factory_python import PluginFactoryPython
 from .plugin_provider import Provider
+from .plugin_request_provider_open import ProviderRequestOpen
 
 
 @telemetry.instrument()
@@ -43,8 +44,13 @@ class PluginFactoryProvider(PluginFactoryPython):
         if hasattr(self, "path"):
             self.plugin.path = self.path
         self.attach_login(self.plugin)
+        # An api any provider may answer, a store and a manufacturer alike.
+        self.plugin.query_open = self.query_open
 
         # Registered once the factory is built, not here (see 'factory._RegisteredOnceBuilt').
         self.register_when_built("provider", self.plugin)
         self.ctx.stats_plugins += 1
         self.ctx.stats_providers += 1
+
+    async def query_open(self, request: ProviderRequestOpen):
+        return await self.query_script(self.plugin, "open", request.compose())

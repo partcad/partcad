@@ -177,11 +177,12 @@ class PluginFactoryPython(PluginFactoryFile):
 
     async def _query_script_once(self, plugin: Plugin, script_name: str, request):
         extra = ""
-        if script_name == "avail":
+        if script_name in ("avail", "open"):
             vendor = request.get("vendor", None)
             sku = request.get("sku", None)
             if not vendor and not sku:
-                extra = request["name"]
+                # An 'open' of no item is of the inventory itself.
+                extra = request.get("name") or ""
             else:
                 if not vendor:
                     vendor = "None"

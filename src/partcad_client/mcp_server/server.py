@@ -1875,6 +1875,13 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
         def open_browser(url, spec):
             if chosen is None:
                 return None
+            if pc_browser.in_use(chosen):
+                # Said at once rather than waited for, as 'pc login' does: nobody
+                # reads what this call says before it is over.
+                raise RuntimeError(
+                    "ask the user to %s. Then call this again: signing in opens it with PartCAD's extension in it"
+                    % pc_browser.how_to_free(chosen)
+                )
             try:
                 return pc_browser.open_browser(url, chosen)
             except OSError as e:

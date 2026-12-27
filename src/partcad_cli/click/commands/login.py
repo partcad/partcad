@@ -127,6 +127,15 @@ def cli(
     def open_browser(url, spec):
         if chosen is None:
             return None
+        if pc_browser.in_use(chosen):
+            # One that 'pc supply open' left open, on the profile a login needs to itself.
+            asked = pc_browser.how_to_free(chosen)
+            click.echo(
+                "To log in, %s. Signing in opens it again, with PartCAD's extension in it. Waiting for it to close..."
+                % asked
+            )
+            if not pc_browser.wait_until_free(chosen):
+                raise RuntimeError("%s, and run 'pc login %s' again: it is still open" % (asked, plugin))
         try:
             opened = pc_browser.open_browser(url, chosen)
         except OSError as e:

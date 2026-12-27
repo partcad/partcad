@@ -8,14 +8,18 @@
 # Licensed under Apache License, Version 2.0.
 #
 
+import asyncio
 import re
 import typing
+
+from partcad_utils import web_address
 
 from . import logging as pc_logging
 from . import telemetry
 from .plugin import Plugin
 from .plugin_provider_data_cart import *
 from .plugin_request_provider_caps import ProviderRequestCaps
+from .plugin_request_provider_open import ProviderRequestOpen
 from .plugin_request_provider_order import ProviderRequestOrder
 from .plugin_request_provider_quote import ProviderRequestQuote
 from .plugin_request_provider_test import ProviderRequestTest
@@ -27,6 +31,10 @@ class ProviderTestError(Exception):
     Not a verdict about the part, and not one to pass it on: a manufacturability
     test that could not be asked has not succeeded (see 'ManufacturabilityTest').
     """
+
+
+class InventoryUnsupported(Exception):
+    """The provider has no inventory to open: its script has no 'open', which is optional, or predates it."""
 
 
 @telemetry.instrument()
@@ -65,6 +73,47 @@ class Provider(Plugin):
         answers it (see 'PluginFactoryProviderManufacturer.query_test').
         """
         raise NotImplementedError()
+
+    async def query_open(self, request: ProviderRequestOpen) -> typing.Optional[dict]:
+        """The script's answer to 'open', as it is: see 'open_inventory_async()', which reads it."""
+        raise NotImplementedError()
+
+    def open_inventory(self, vendor: typing.Optional[str] = None, sku: typing.Optional[str] = None) -> dict:
+        """'open_inventory_async()', for a caller with no loop running."""
+        return asyncio.run(self.open_inventory_async(vendor, sku))
+
+    async def open_inventory_async(self, vendor: typing.Optional[str] = None, sku: typing.Optional[str] = None) -> dict:
+        """Where a person looks at this provider's inventory: the whole of it, or the item of 'vendor' called 'sku'.
+
+        Optional for a provider, whichever kind it is: its script answers the
+        'open' api. Nothing is opened here, and nothing can be - the script runs
+        in a sandbox, on whichever machine the daemon is on. This answers what
+        there is to open, and the client opens it in front of whoever asked
+        ('pc supply open'). It is one of:
+
+            {"url": "https://...", "message": "..."}   the page to open, and what to say of it, or ""
+            {"url": None, "message": "..."}            no page: where it is, in words
+            {"login": "..."}                           the provider cannot say before the user has
+                                                       logged in ('pc login'): what it wants
+
+        Raises InventoryUnsupported for a provider with no 'open', ValueError
+        for half of an item, and RuntimeError for a script that failed (what it
+        said is in the log already, as everything it says is).
+        """
+        answer = await self.query_open(ProviderRequestOpen(vendor, sku))
+        if answer is None:
+            raise RuntimeError("%s could not say where its inventory is" % self.name)
+        if answer.get("login"):
+            return {"login": str(answer["login"])}
+        url, message = answer.get("url"), answer.get("message")
+        if not url and not message:
+            raise InventoryUnsupported("%s has no inventory to open" % self.name)
+        if url:
+            try:
+                url = web_address.checked(url)
+            except ValueError as e:
+                raise RuntimeError("%s: 'open' answered what cannot be opened: %s" % (self.name, e)) from None
+        return {"url": url or None, "message": str(message or "")}
 
 
 def declared_currency(config) -> typing.Optional[str]:

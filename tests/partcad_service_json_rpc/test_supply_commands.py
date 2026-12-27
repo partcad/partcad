@@ -12,7 +12,7 @@ only the suppliers are stood in for where asking a real one would run a plugin.
 import pytest
 
 import partcad as pc
-from partcad.plugin_provider import Provider
+from partcad.plugin_provider import InventoryUnsupported, Provider
 from partcad_service_json_rpc.core import operations
 from partcad_service_json_rpc.core.events import EventEmitter
 from partcad_service_json_rpc.core.session import Session
@@ -59,6 +59,9 @@ def test_they_are_methods_of_the_daemon():
     # A daemon from before it answers that it has no such method, and asks nobody.
     assert registry["supply.find.list"].__wrapped__ is operations.supply_find_list
     assert registry["supply.quote.cart"].__wrapped__ is operations.supply_quote_cart
+    assert registry["supply.inventory"].__wrapped__ is operations.supply_inventory
+    # The address is what is answered: whose screen it is opened on is the client's to know.
+    assert not [name for name in registry if name.startswith("supply.") and "open" in name]
 
 
 def test_find_asks_the_suppliers_about_the_qos(monkeypatch):
@@ -469,6 +472,92 @@ def test_quote_asks_the_provider_it_is_given_and_lists_what_came_back(monkeypatc
     assert "//:closed: No quote received" in text
     assert "No provider found:" in text
     assert "Left out, as nobody supplies them:" in text
+
+
+def _opening(monkeypatch, answer):
+    """Answer 'open' for every provider with 'answer', and remember what each was asked for."""
+    asked = []
+
+    async def open_inventory_async(self, vendor=None, sku=None):
+        asked.append((self.name, vendor, sku))
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    monkeypatch.setattr(Provider, "open_inventory_async", open_inventory_async)
+    return asked
+
+
+PAGE = {"url": "https://shop.example.com/", "message": "20 left"}
+
+
+def test_an_inventory_is_opened_on_the_item_the_supplier_has():
+    """An object is asked about by what it is ordered from that supplier by, which is an alias's where it sells one."""
+    asked = []
+
+    class Store:
+        """One that has its own SKUs, and says where each of them is."""
+
+        def __init__(self, vendor):
+            self.vendor, self.name = vendor, "//%s:store" % vendor
+
+        async def is_part_available(self, item):
+            return item.vendor == self.vendor
+
+        async def open_inventory_async(self, vendor=None, sku=None):
+            asked.append((vendor, sku))
+            return PAGE
+
+    stores = {"//east:store": Store("east"), "//west:store": Store("west")}
+    session = _session(TWO_STORES)
+    session.partcad_ctx.get_provider = stores.get
+
+    def ask(store, **item):
+        name = "//%s:store" % store
+        answer = operations.supply_inventory(session, {"provider": name, **item})
+        assert answer == {"provider": name, "vendor": asked[-1][0], "sku": asked[-1][1], "status": "done", **PAGE}
+        return asked[-1]
+
+    assert ask("east") == (None, None)
+    assert ask("east", vendor="acme", sku="7") == ("acme", "7")
+    # Its own record; that of the alias another store sells it as; and an alias of what says nothing of it itself.
+    assert ask("east", object="//:screw") == ("east", "E-SCREW")
+    assert ask("west", object="//:screw") == ("west", "W-SCREW")
+    assert ask("east", object="//:board") == ("east", "E-B")
+    assert ask("west", object="//:board") == ("west", "W-B")
+    # One that neither store has is looked at as what it is, out of stock or not.
+    assert ask("east", object="//:bolt") == ("acme", "BOLT-1")
+
+
+def test_what_a_supplier_wants_lacks_or_fails_at_is_an_answer(monkeypatch):
+    session = _session(STORE)
+    for said, status, message in (
+        ({"login": "no key"}, "login", "no key"),
+        (InventoryUnsupported("it has none"), "unsupported", "it has none"),
+        (RuntimeError("it failed"), "failed", "it failed"),
+        ({"url": None, "message": "drawer 5"}, "done", "drawer 5"),
+    ):
+        _opening(monkeypatch, said)
+        answer = operations.supply_inventory(session, {"provider": PROVIDER, "vendor": "a", "sku": "b"})
+        assert (answer["provider"], answer["status"], answer["message"]) == (PROVIDER, status, message)
+        assert not answer.get("url")
+
+
+def test_the_inventory_of_nobody_or_on_nothing_is_a_usage_error(monkeypatch):
+    asked = _opening(monkeypatch, PAGE)
+    session = _session(STORE)
+    for params, why in (
+        ({}, "Name the supplier"),
+        ({"provider": "//nowhere:store"}, "not found"),
+        ({"provider": PROVIDER, "vendor": "a"}, "name both"),
+        ({"provider": PROVIDER, "vendor": "a", "sku": "b", "object": "nut"}, "not both"),
+        ({"provider": PROVIDER, "object": "nothing-like-it"}, "not found"),
+    ):
+        with pytest.raises(JsonRpcError, match=why):
+            operations.supply_inventory(session, params)
+    with pytest.raises(JsonRpcError, match="no vendor and SKU"):
+        operations.supply_inventory(_session(TO_ORDER), {"provider": "//:printer", "object": "knob"})
+    assert asked == []
 
 
 def test_find_and_quote_need_a_context():

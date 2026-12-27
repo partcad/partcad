@@ -182,3 +182,21 @@ def test_a_browser_that_will_not_start_is_signed_in_by_hand_instead(monkeypatch,
     assert yaml.safe_load((tmp_path / ".partcad" / "config.yaml").read_text())["parameters"]["//p:repo"] == {
         "token": "abc"
     }
+
+
+def test_pc_login_waits_for_the_window_that_is_on_its_profile(monkeypatch, tmp_path):
+    """One 'pc supply open' left there: a browser started beside it would hand the page over, extension and all."""
+    _setup(monkeypatch, tmp_path, _Daemon())
+    opened, frees = [], [True]
+    monkeypatch.setattr(pc_browser, "open_browser", _browser_that_reports({"t": "abc"}, opened))
+    monkeypatch.setattr(pc_browser, "in_use", lambda browser: True)
+    monkeypatch.setattr(pc_browser, "wait_until_free", lambda browser: frees.pop())
+
+    result = CliRunner().invoke(cli, ["--no-ansi", "login", "//p:repo"])
+    assert result.exit_code == 0, result.output
+    assert "To log in, close the Google Chrome window PartCAD opened before" in result.output and len(opened) == 1
+
+    frees.append(False)
+    result = CliRunner().invoke(cli, ["--no-ansi", "login", "//p:repo"])
+    assert result.exit_code != 0 and "it is still open" in " ".join(result.output.split())
+    assert len(opened) == 1

@@ -951,6 +951,19 @@ def test_login_with_a_browser_that_will_not_start_says_so_rather_than_wait(tmp_p
     assert result.is_error and "could not start Google Chrome" in body(result)["error"]
 
 
+def test_login_with_its_profile_open_already_asks_for_that_window_to_be_closed(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    from partcad_client import browser as pc_browser
+
+    monkeypatch.setattr(pc_browser, "choose", lambda name=None: pc_browser.Browser("chrome", ["/x/chrome"]))
+    monkeypatch.setattr(pc_browser, "in_use", lambda browser: True)
+    monkeypatch.setattr(pc_browser, "open_browser", lambda url, chosen: pytest.fail("nothing is to be started"))
+    answer = {"plugin": "//p:repo", "status": "browser", "spec": LOGIN_SPEC}
+    _, server = serve(tmp_path, {"plugin.login": lambda params, emit: answer})
+    result = call(server, "login", {"plugin": "//p:repo", "interactive": True})
+    assert result.is_error and "close the Google Chrome window PartCAD opened before" in body(result)["error"]
+
+
 def test_qual_test_asks_for_the_subtypes_and_the_tests_named(tmp_path):
     daemon, server = serve(tmp_path, {"qual.run": lambda params, emit: None})
     call(server, "qual_test", {"object": "box", "subtypes": ["topology"], "filter": "tolerance"})

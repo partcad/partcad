@@ -294,6 +294,7 @@ at all).
 Method names mirror `partcad-cli` subcommands: `inspect.part|sketch|interface|assembly|scene|file`,
 `export.part|assembly|scene`, `ai.regenerate|change`, `add.part|assembly|scene`, `package.load|path|refresh`, `init`,
 `list.all`, `bom`, `assembly.guide`, `supply.find`, `supply.find.list` (`pc supply find --list`), `supply.quote.cart` (`pc supply quote`), `supply.quote`,
+`supply.inventory` (`pc supply open`),
 `cae.analyze|defaults|list`, `cam.route`, `filter.object`,
 `copy.object`, `test`, `info`, `activate`, and `rpc.discover`. These mirror no subcommand:
 
@@ -572,6 +573,12 @@ parameter and ask every supplier; a method it does not have it refuses. `Context
 answers with. Nothing on that path may run a provider's code, and filling the cart is where one is easily run without
 noticing -- whether a made part is bought made to order is each manufacturer's `caps` -- so it is filled inside
 `procurement.asking_nobody()`. Nobody to ask is an empty list and never a logged error, which the editor would show.
+
+`supply.inventory` is the daemon's half of `pc supply open`: it asks one provider's optional `open` where its inventory
+is, on an item or not, and answers `{"provider", "vendor", "sku", "status", "url", "message"}` with a `status` of `done`,
+`login`, `unsupported` or `failed`. **It opens nothing, and no method may**: the client opens the address, on its own
+screen. An `object` is asked about by what it is ordered from that provider by, which can be an alias's SKU
+(`Context.offer_at`), so a provider that sells it more than one way is asked `avail` first.
 
 `supply.prices` is that same quote shared out over the object's components -- what each one costs as its share of
 what the object costs to buy, by the rule in `partcad/component_prices.py` -- which is what the 3D view's "Component
