@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-25 16:45+0000\n"
+"POT-Creation-Date: 2026-12-27 06:29+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: es\n"
@@ -24,11 +24,12 @@ msgid "Analyses and toolpaths"
 msgstr "Análisis y trayectorias de herramienta"
 
 #: ../../source/plugins/analyses.rst:5
+#, fuzzy
 msgid ""
-"``cae:`` and ``cam:`` are two more sections of the same shape as :doc:`an"
-" output type </plugins/output>` -- a ``path`` to a script, the sandbox it"
-" needs, and the parameters it is handed -- and they are where **an "
-"engineering analysis** and **a machine route** are implemented."
+"``analysis:`` and ``cam:`` are two more sections of the same shape as "
+":doc:`an output type </plugins/output>` -- a ``path`` to a script, the "
+"sandbox it needs, and the parameters it is handed -- and they are where "
+"**an engineering analysis** and **a machine route** are implemented."
 msgstr ""
 "``cae:`` y ``cam:`` son dos secciones más con la misma forma que :doc:`un"
 " tipo de salida </plugins/output>` -- un ``path`` a un script, el sandbox"
@@ -62,7 +63,8 @@ msgid "What they are for"
 msgstr "Para qué sirven"
 
 #: ../../source/plugins/analyses.rst:22
-msgid "``cae:`` -- analyses"
+#, fuzzy
+msgid "``analysis:`` -- analyses"
 msgstr "``cae:`` -- análisis"
 
 #: ../../source/plugins/analyses.rst:23
@@ -80,10 +82,18 @@ msgstr ""
 "**hallazgos**: lo que tiene que decir sobre la pieza."
 
 #: ../../source/plugins/analyses.rst:28
+msgid ""
+"An engine that runs multibody simulations is declared here as well, with "
+"``kind: multibody``, and has a page of its own: "
+":doc:`/plugins/simulations`. The section was called ``cae:``, which still"
+" means the same (:ref:`the two older names <analysis-section-names>`)."
+msgstr ""
+
+#: ../../source/plugins/analyses.rst:32
 msgid "``cam:`` -- toolpaths"
 msgstr "``cam:`` -- trayectorias de herramienta"
 
-#: ../../source/plugins/analyses.rst:29
+#: ../../source/plugins/analyses.rst:33
 msgid ""
 "The program a machine cuts the part with. A plugin wraps a post-processor"
 " for a controller that wants a dialect of its own."
@@ -91,7 +101,7 @@ msgstr ""
 "El programa con el que una máquina corta la pieza. Un plugin envuelve un "
 "posprocesador para un controlador que quiere un dialecto propio."
 
-#: ../../source/plugins/analyses.rst:32
+#: ../../source/plugins/analyses.rst:36
 msgid ""
 "The reason both are plugins is the same: a solver is somebody's program "
 "with a release cycle, a licence and an install procedure of its own, and "
@@ -106,11 +116,11 @@ msgstr ""
 "los escenarios, la caché, las comprobaciones -- y un paquete aporta el "
 "programa."
 
-#: ../../source/plugins/analyses.rst:39
+#: ../../source/plugins/analyses.rst:43
 msgid "Using one"
 msgstr "Usar uno"
 
-#: ../../source/plugins/analyses.rst:41
+#: ../../source/plugins/analyses.rst:45
 #, fuzzy
 msgid ""
 "**For an analysis**, PartCAD ships no implementation, so one has to be "
@@ -128,7 +138,7 @@ msgstr ""
 " ``caeThermalImplementation``, ``caeCfdImplementation``, "
 "``caeWarpageImplementation``:"
 
-#: ../../source/plugins/analyses.rst:53
+#: ../../source/plugins/analyses.rst:57
 msgid ""
 "A scenario may also name its own with ``implementation:``, which is how a"
 " package ships an analysis that works for whoever opens it. The order is:"
@@ -140,7 +150,7 @@ msgstr ""
 "El orden es: ``-i`` en la línea de comandos, después el escenario, "
 "después la configuración de usuario."
 
-#: ../../source/plugins/analyses.rst:59
+#: ../../source/plugins/analyses.rst:63
 msgid ""
 "A parameter of an implementation can also be **yours**, for every run of "
 "it on your machine, in the ``parameters:`` of ``~/.partcad/config.yaml``,"
@@ -153,7 +163,7 @@ msgstr ""
 "implementación. Prevalece sobre lo que dicen los paquetes, y el "
 "``params:`` de un escenario y ``-I`` prevalecen sobre él:"
 
-#: ../../source/plugins/analyses.rst:70
+#: ../../source/plugins/analyses.rst:74
 msgid ""
 "It is the only place for a **credential**, a parameter whose name ends in"
 " ``key``, ``token``, ``password`` or the like: one written in a "
@@ -176,7 +186,7 @@ msgstr ""
 "keeps <cae-keeps>`) -- así que un script que escribe su log o su deck con"
 " la clave dentro pierde ese archivo, no la clave."
 
-#: ../../source/plugins/analyses.rst:79
+#: ../../source/plugins/analyses.rst:83
 msgid ""
 "**For a route**, PartCAD *does* ship one -- ``//builtin/cam`` writes "
 "G-code, and ``camImplementation`` names it by default:"
@@ -185,7 +195,7 @@ msgstr ""
 "escribe G-code, y ``camImplementation`` la nombra de forma "
 "predeterminada:"
 
-#: ../../source/plugins/analyses.rst:88
+#: ../../source/plugins/analyses.rst:92
 msgid ""
 ":doc:`/digital_thread/lifecycle/analysis` and :ref:`machine routes <cam-"
 "routes>` are the chapters on using these; the list of solver packages "
@@ -195,11 +205,11 @@ msgstr ""
 " <cam-routes>` son los capítulos sobre su uso; la lista de paquetes de "
 "solver que hay allí es la lista de plugins que existen."
 
-#: ../../source/plugins/analyses.rst:93
+#: ../../source/plugins/analyses.rst:97
 msgid "Writing one"
 msgstr "Escribir uno"
 
-#: ../../source/plugins/analyses.rst:105
+#: ../../source/plugins/analyses.rst:109
 msgid ""
 "Three things differ from an output type, and all three follow from an "
 "analysis not being a file type of the object:"
@@ -207,7 +217,7 @@ msgstr ""
 "Tres cosas difieren de un tipo de salida, y las tres se derivan de que un"
 " análisis no es un tipo de archivo del objeto:"
 
-#: ../../source/plugins/analyses.rst:108
+#: ../../source/plugins/analyses.rst:112
 msgid ""
 "**There is no built-in package to fall back on.** An export "
 "implementation cannot stand in for an analysis, and an ``fea`` declared "
@@ -218,7 +228,7 @@ msgstr ""
 "``export:`` es un formato de exportación que por casualidad se llama "
 "``fea``."
 
-#: ../../source/plugins/analyses.rst:112
+#: ../../source/plugins/analyses.rst:116
 msgid ""
 "**``extension`` is required.** Which model format an analysis writes -- a"
 " 3D field, a 2D plot -- is the implementation's decision, and guessing on"
@@ -229,7 +239,7 @@ msgstr ""
 "implementación, y adivinarlo en su nombre pondría un nombre a un archivo "
 "cuyo contenido es otra cosa."
 
-#: ../../source/plugins/analyses.rst:116
+#: ../../source/plugins/analyses.rst:120
 msgid ""
 "**The implementation reports findings.** Beside ``success`` it returns "
 "``findings``, a JSON array of what it has to say about the part. An empty"
@@ -250,7 +260,7 @@ msgstr ""
 "``WARNING``, así que un resumen ahí se lee como algo que corregir en cada"
 " ejecución que se aprobó."
 
-#: ../../source/plugins/analyses.rst:125
+#: ../../source/plugins/analyses.rst:129
 #, fuzzy, python-brace-format
 msgid ""
 "**The numbers themselves are data.** Return them as ``measurements``, a "
@@ -287,7 +297,7 @@ msgstr ""
 "nombre a la unidad (``{\"heat_input\": \"W\"}``). Los nombres de PartCAD "
 "conservan las unidades de PartCAD diga lo que diga ``units``."
 
-#: ../../source/plugins/analyses.rst:142
+#: ../../source/plugins/analyses.rst:146
 msgid ""
 "**It says what it reads and what it measures.** ``reads:`` lists the "
 "optional things a scenario may state that it takes into account: "
@@ -302,7 +312,7 @@ msgid ""
 "are optional, and one that says neither is asked as before:"
 msgstr ""
 
-#: ../../source/plugins/analyses.rst:164
+#: ../../source/plugins/analyses.rst:168
 msgid ""
 "An ``around`` or ``inside`` request carries ``domain``, and what "
 "``wrapped`` is goes with it. For ``around`` it is the object itself, an "
@@ -316,7 +326,7 @@ msgid ""
 "the implementation is started."
 msgstr ""
 
-#: ../../source/plugins/analyses.rst:172
+#: ../../source/plugins/analyses.rst:176
 msgid ""
 "An implementation that says what each member bears, ``bodies``, gives "
 "each one's ``force`` and its ``moment`` **about the same point as the "
@@ -325,7 +335,7 @@ msgid ""
 "or a simulation that takes them (``aero:``) takes the whole instead."
 msgstr ""
 
-#: ../../source/plugins/analyses.rst:177
+#: ../../source/plugins/analyses.rst:181
 msgid ""
 "**It may say how good its answer is**, as ``quality`` beside "
 "``measurements``: a map from a name to a number or a word -- ``method``, "
@@ -336,7 +346,7 @@ msgid ""
 "``limit``, which fails the scenario."
 msgstr ""
 
-#: ../../source/plugins/analyses.rst:184
+#: ../../source/plugins/analyses.rst:188
 msgid ""
 "A solver that meshes has to look for that: a mesh too coarse gives a "
 "number like any other. Such an implementation takes the parameter "
@@ -345,7 +355,7 @@ msgid ""
 "``mesh_sensitivity``."
 msgstr ""
 
-#: ../../source/plugins/analyses.rst:189
+#: ../../source/plugins/analyses.rst:193
 msgid ""
 "**It declares its parameters**, on its file type, as a default each "
 "(``mesh_size: 0.05``) or in the long form under ``parameters:``, with a "
@@ -359,7 +369,7 @@ msgstr ""
 "descripción. ``pc cae params`` y ``pc cae info`` los enumeran, y ``-I"
 "``/``--impl-param`` se comprueba contra ellos; véase :ref:`cae-section`."
 
-#: ../../source/plugins/analyses.rst:195
+#: ../../source/plugins/analyses.rst:199
 msgid ""
 "**It hands over its result as values, and PartCAD colours it.** What the "
 "solver worked out goes into the run's record through ``Record.result``: "
@@ -382,7 +392,7 @@ msgstr ""
 "y el campo que muestra una imagen salvo que se pida otro (véase :ref:`the"
 " result, as values <cae-result>`):"
 
-#: ../../source/plugins/analyses.rst:218
+#: ../../source/plugins/analyses.rst:222
 msgid ""
 "The script then writes no model of its own: PartCAD writes the one the "
 "analysis hands back -- what ``pc cae fea``, the Analysis tabs and a "
@@ -412,7 +422,8 @@ msgstr ""
 "un ``held=`` que discrepe de ellos se rechaza, y también un pico por "
 "debajo del valor más alto del campo en el que está."
 
-#: ../../source/plugins/analyses.rst:230
+#: ../../source/plugins/analyses.rst:234
+#, fuzzy
 msgid ""
 "The file type says it hands over its result this way -- ``result: "
 "values`` beside ``path:`` -- and for such a type ``scale_to_allowable`` "
@@ -423,9 +434,10 @@ msgid ""
 "``result:``, goes on working as it did: it is handed "
 "``scale_to_allowable`` as it always was, and its model is drawn as it is,"
 " with a colour bar with no numbers. How the package's results are drawn "
-"is a ``render:`` under its implementation, or a ``cae: render:`` of the "
-"package (see :ref:`how a run's result is drawn <record-render-config>`); "
-"neither is handed to the script, and neither is in the key of a run."
+"is a ``render:`` under its implementation, or an ``analysis: render:`` of"
+" the package (see :ref:`how a run's result is drawn <record-render-"
+"config>`); neither is handed to the script, and neither is in the key of "
+"a run."
 msgstr ""
 "El tipo de archivo dice que entrega su resultado de este modo -- "
 "``result: values`` junto a ``path:`` -- y para un tipo así "
@@ -441,7 +453,7 @@ msgstr ""
 "run's result is drawn <record-render-config>`); ninguno se le entrega al "
 "script, y ninguno está en la clave de una ejecución."
 
-#: ../../source/plugins/analyses.rst:242
+#: ../../source/plugins/analyses.rst:246
 msgid ""
 "**It keeps what the solver wrote**, for ``pc cae export`` to hand out "
 "byte for byte. PartCAD makes a directory for each run -- its *record* -- "
@@ -457,7 +469,7 @@ msgstr ""
 "archivo, de modo que se sepa qué puede pedir una exportación sin ejecutar"
 " nada (véase :ref:`what a run keeps <cae-keeps>`):"
 
-#: ../../source/plugins/analyses.rst:266
+#: ../../source/plugins/analyses.rst:270
 msgid ""
 "Keep them before the solver's working directory is deleted: what is not "
 "in the record is gone. The record is cached whole with the model, so a "
@@ -483,7 +495,7 @@ msgstr ""
 "importa ninguno de los dos, funciona con cualquier versión, y su registro"
 " es un solo archivo, su modelo."
 
-#: ../../source/plugins/analyses.rst:276
+#: ../../source/plugins/analyses.rst:280
 msgid ""
 "A record holds regular files and directories and nothing else: a link is "
 "not kept - ``keep`` refuses one, and a directory is copied without the "
@@ -503,7 +515,7 @@ msgstr ""
 "sin seguir enlaces, así que un enlace se entregaría como nada de todos "
 "modos."
 
-#: ../../source/plugins/analyses.rst:284
+#: ../../source/plugins/analyses.rst:288
 msgid ""
 "**It judges its limits one way.** ``cae_support`` has the verdicts the "
 "solver packages report, each the finding a package has always written -- "
@@ -553,7 +565,7 @@ msgstr ""
 " escribir. ``verdict`` crea un hallazgo para un límite propio del "
 "paquete."
 
-#: ../../source/plugins/analyses.rst:305
+#: ../../source/plugins/analyses.rst:309
 msgid ""
 "A plugin that needs a solver ``pip`` cannot install names a "
 "``dockerImage`` carrying it, which is the one case where a check that "
@@ -570,65 +582,65 @@ msgstr ""
 "política por completo, porque decide lo que un paquete compartido cuesta "
 "a todo el que lo abra."
 
-#: ../../source/plugins/analyses.rst:312
+#: ../../source/plugins/analyses.rst:316
 msgid "An example"
 msgstr "Un ejemplo"
 
-#: ../../source/plugins/analyses.rst:314
+#: ../../source/plugins/analyses.rst:318
 msgid "Six solver packages exist, each wrapping one program:"
 msgstr "Existen seis paquetes de solver, cada uno envolviendo un programa:"
 
-#: ../../source/plugins/analyses.rst:319
+#: ../../source/plugins/analyses.rst:323
 msgid "package"
 msgstr "paquete"
 
-#: ../../source/plugins/analyses.rst:320
+#: ../../source/plugins/analyses.rst:324
 msgid "solver"
 msgstr "solver"
 
-#: ../../source/plugins/analyses.rst:321
+#: ../../source/plugins/analyses.rst:325
 msgid "analyses"
 msgstr "análisis"
 
-#: ../../source/plugins/analyses.rst:322
+#: ../../source/plugins/analyses.rst:326
 msgid "`partcad-cae-calculix <https://github.com/partcad/partcad-cae-calculix>`_"
 msgstr "`partcad-cae-calculix <https://github.com/partcad/partcad-cae-calculix>`_"
 
-#: ../../source/plugins/analyses.rst:323
+#: ../../source/plugins/analyses.rst:327
 msgid "`CalculiX <https://www.calculix.de/>`_"
 msgstr "`CalculiX <https://www.calculix.de/>`_"
 
-#: ../../source/plugins/analyses.rst:324
+#: ../../source/plugins/analyses.rst:328
 msgid "``fea`` (the default)"
 msgstr "``fea`` (el predeterminado)"
 
-#: ../../source/plugins/analyses.rst:325
+#: ../../source/plugins/analyses.rst:329
 msgid "`partcad-cae-elmer <https://github.com/partcad/partcad-cae-elmer>`_"
 msgstr "`partcad-cae-elmer <https://github.com/partcad/partcad-cae-elmer>`_"
 
-#: ../../source/plugins/analyses.rst:326
+#: ../../source/plugins/analyses.rst:330
 msgid "`Elmer <https://www.elmerfem.org/>`_"
 msgstr "`Elmer <https://www.elmerfem.org/>`_"
 
-#: ../../source/plugins/analyses.rst:327
+#: ../../source/plugins/analyses.rst:331
 msgid "``fea``, ``dynamic`` (the default), ``thermal`` (the default), ``cfd``"
 msgstr ""
 "``fea``, ``dynamic`` (el predeterminado), ``thermal`` (el "
 "predeterminado), ``cfd``"
 
-#: ../../source/plugins/analyses.rst:328
+#: ../../source/plugins/analyses.rst:332
 msgid "`partcad-cae-openfoam <https://github.com/partcad/partcad-cae-openfoam>`_"
 msgstr "`partcad-cae-openfoam <https://github.com/partcad/partcad-cae-openfoam>`_"
 
-#: ../../source/plugins/analyses.rst:329
+#: ../../source/plugins/analyses.rst:333
 msgid "`OpenFOAM <https://www.openfoam.com/>`_"
 msgstr "`OpenFOAM <https://www.openfoam.com/>`_"
 
-#: ../../source/plugins/analyses.rst:330
+#: ../../source/plugins/analyses.rst:334
 msgid "``cfd`` (the default)"
 msgstr "``cfd`` (el predeterminado)"
 
-#: ../../source/plugins/analyses.rst:331
+#: ../../source/plugins/analyses.rst:335
 msgid ""
 "`partcad-cae-code-aster <https://github.com/partcad/partcad-cae-code-"
 "aster>`_"
@@ -636,27 +648,27 @@ msgstr ""
 "`partcad-cae-code-aster <https://github.com/partcad/partcad-cae-code-"
 "aster>`_"
 
-#: ../../source/plugins/analyses.rst:332
+#: ../../source/plugins/analyses.rst:336
 msgid "`Code_Aster <https://www.code-aster.org/>`_"
 msgstr "`Code_Aster <https://www.code-aster.org/>`_"
 
-#: ../../source/plugins/analyses.rst:333
+#: ../../source/plugins/analyses.rst:337
 msgid "``fea``, ``dynamic``, ``thermal``"
 msgstr "``fea``, ``dynamic``, ``thermal``"
 
-#: ../../source/plugins/analyses.rst:334
+#: ../../source/plugins/analyses.rst:338
 msgid "`partcad-cae-moose <https://github.com/partcad/partcad-cae-moose>`_"
 msgstr "`partcad-cae-moose <https://github.com/partcad/partcad-cae-moose>`_"
 
-#: ../../source/plugins/analyses.rst:335
+#: ../../source/plugins/analyses.rst:339
 msgid "`MOOSE <https://mooseframework.inl.gov/>`_"
 msgstr "`MOOSE <https://mooseframework.inl.gov/>`_"
 
-#: ../../source/plugins/analyses.rst:336
+#: ../../source/plugins/analyses.rst:340
 msgid "``fea``, ``dynamic``, ``thermal``, ``cfd``"
 msgstr "``fea``, ``dynamic``, ``thermal``, ``cfd``"
 
-#: ../../source/plugins/analyses.rst:337
+#: ../../source/plugins/analyses.rst:341
 msgid ""
 "`partcad-cae-code-saturne <https://github.com/partcad/partcad-cae-code-"
 "saturne>`_"
@@ -664,15 +676,15 @@ msgstr ""
 "`partcad-cae-code-saturne <https://github.com/partcad/partcad-cae-code-"
 "saturne>`_"
 
-#: ../../source/plugins/analyses.rst:338
+#: ../../source/plugins/analyses.rst:342
 msgid "`code_saturne <https://www.code-saturne.org/>`_"
 msgstr "`code_saturne <https://www.code-saturne.org/>`_"
 
-#: ../../source/plugins/analyses.rst:339
+#: ../../source/plugins/analyses.rst:343
 msgid "``cfd``"
 msgstr "``cfd``"
 
-#: ../../source/plugins/analyses.rst:341
+#: ../../source/plugins/analyses.rst:345
 msgid ""
 "Each names a ``dockerImage`` carrying its solver and mesher, so a "
 "container runtime is all it asks of a host that has neither installed -- "
@@ -687,7 +699,7 @@ msgstr ""
 " desactivado. El README de cada paquete dice qué significa cada "
 "parámetro."
 
-#: ../../source/plugins/analyses.rst:346
+#: ../../source/plugins/analyses.rst:350
 msgid ""
 "``examples/feature_cae`` is the set of cases to check an implementation "
 "against -- a cantilever analysed for stress, for its natural frequencies "

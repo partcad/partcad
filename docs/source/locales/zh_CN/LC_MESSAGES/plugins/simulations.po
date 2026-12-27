@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-25 16:45+0000\n"
+"POT-Creation-Date: 2026-12-27 06:29+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: zh_CN\n"
@@ -164,7 +164,7 @@ msgstr ""
 "仿真插件是包可以声明的第三类实现，另外两类是 :ref:`output-files` "
 "中的导出实现和渲染实现；它的声明形式与那两类完全相同——指向脚本的 ``path``、该脚本所需的沙箱，以及交给它的参数："
 
-#: ../../source/plugins/simulations.rst:109
+#: ../../source/plugins/simulations.rst:110
 msgid ""
 "The contract is narrow on purpose: **a scene with the subject in it goes "
 "in, as a file in the format** ``format:`` **names, and JSON carrying** "
@@ -177,16 +177,17 @@ msgstr ""
 "``before`` **和** ``after`` **的 JSON。** 场景以文件形式送达，是因为仿真器读的是它自己的模型格式，而 "
 "PartCAD 已经知道如何写出好几种——这也正是插件得以不依赖任何 CAD 的原因。"
 
-#: ../../source/plugins/simulations.rst:115
+#: ../../source/plugins/simulations.rst:116
+#, fuzzy
 msgid ""
 "The exporter for ``format:`` is looked up in the plugin's own package as "
 "well as in the scene's, beneath it, which is how a plugin implements the "
 "format it reads: an engine's scene format belongs to that engine's "
 "plugin, so each plugin declares the ``export:`` that writes it beside the"
-" ``simulation:`` that runs it, and a package that re-tunes that export "
-"for its own scenes still wins. ``formatOptions:`` is how the plugin asks "
-"for the export -- a physics run wants every body free to move, the "
-"opposite of what a scene means on its own."
+" engine that runs it, and a package that re-tunes that export for its own"
+" scenes still wins. ``formatOptions:`` is how the plugin asks for the "
+"export -- a physics run wants every body free to move, the opposite of "
+"what a scene means on its own."
 msgstr ""
 "``format:`` "
 "所对应的导出器既会在该插件自己的包里查找，也会在场景所在包及其下方查找，而插件正是靠这一点来实现它所读取的那种格式：一个引擎的场景格式属于那个引擎的插件，所以每个插件都把写出该格式的"
@@ -194,7 +195,7 @@ msgstr ""
 "声明在一起；而一个为自己的场景重新调整了那个导出的包，仍然会胜出。``formatOptions:`` 则是插件向导出提出要求的方式 -- "
 "一次物理运行希望每个刚体都能自由运动，这与场景本身所表达的恰好相反。"
 
-#: ../../source/plugins/simulations.rst:123
+#: ../../source/plugins/simulations.rst:124
 #, python-brace-format
 msgid ""
 "An engine that reads URDF needs no exporter of its own: ``format: urdf`` "
@@ -212,7 +213,7 @@ msgstr ""
 "``initial`` ）和每个体的起点（ ``pose`` ）。MJCF 和 SDFormat 插件的导出器写同样的文件；PartCAD 的 "
 "``naming`` 和 ``kinematics`` 读取它。"
 
-#: ../../source/plugins/simulations.rst:131
+#: ../../source/plugins/simulations.rst:132
 msgid ""
 "An engine that needs an NVIDIA GPU says ``gpu: true``. It runs where it "
 "can reach one: in a container of the image it names, handed the GPU "
@@ -236,7 +237,8 @@ msgstr ""
 "``pythonIndexUrls`` 找到（Isaac Sim 用 ``https://pypi.nvidia.com`` ），在 PyPI "
 "之外搜索而不是替代它。"
 
-#: ../../source/plugins/simulations.rst:144
+#: ../../source/plugins/simulations.rst:145
+#, fuzzy
 msgid ""
 "The script runs in a PartCAD sandbox with two globals. ``request`` holds "
 "the plugin's declared parameters, overridden by the ``params:`` of the "
@@ -261,9 +263,9 @@ msgid ""
 "``video`` -- read from the run directory, not through ``keeps:`` -- so a "
 "plugin that records them is drawn as it is: the sheet of the run, a frame"
 " of it, a trimmed recording, with no change to the plugin. How its runs "
-"are drawn is a ``render:`` under its declaration, or a ``simulation: "
-"render:`` of its package (see :ref:`how a run's result is drawn <record-"
-"render-config>`):"
+"are drawn is a ``render:`` under its declaration, or a ``analysis: "
+"multibody: render:`` of its package (see :ref:`how a run's result is "
+"drawn <record-render-config>`):"
 msgstr ""
 "脚本在 PartCAD 沙箱中运行，有两个全局变量。``request`` 保存插件声明的参数（被所运行声明的 ``params:`` "
 "覆盖），然后是 ``scene_file`` "
@@ -279,7 +281,7 @@ msgstr ""
 " -- 因此录制它们的插件原样绘制：运行总览页、某一帧、裁剪录像，插件无需改动。其运行如何绘制是声明下的 ``render:`` 或其包的 "
 "``simulation: render:`` （参见 :ref:`运行结果如何绘制 <record-render-config>` ）："
 
-#: ../../source/plugins/simulations.rst:185
+#: ../../source/plugins/simulations.rst:187
 msgid ""
 "A file already in the run directory stays where it is; one elsewhere is "
 "copied in, and a directory is kept whole. A plugin that declares no "
@@ -292,7 +294,7 @@ msgstr ""
 "的插件什么都不保留并照常工作；之前和之后的状态无论保留什么都以 YAML 或 JSON 导出。脚本设置 ``output`` ，或定义返回它的 "
 "``process(path, request)`` ："
 
-#: ../../source/plugins/simulations.rst:196
+#: ../../source/plugins/simulations.rst:198
 #, fuzzy
 msgid ""
 "A success without ``before`` and ``after``, each an object, is refused. "
@@ -311,11 +313,11 @@ msgstr ""
 "``validation:`` 表达式，一点都不去读 -- 除了 ``warnings`` 和 ``notes`` ，即以 ``WARNING``"
 " 和 ``INFO`` 记录的句子列表：运行摘要是 note。"
 
-#: ../../source/plugins/simulations.rst:208
+#: ../../source/plugins/simulations.rst:210
 msgid "What a flow does to a body"
 msgstr ""
 
-#: ../../source/plugins/simulations.rst:210
+#: ../../source/plugins/simulations.rst:212
 msgid ""
 "An engine that lists ``aero`` in its ``reads:`` may be handed "
 "``request[\"aero\"]``, where a scenario :ref:`states one <sim-aero>`: "
@@ -323,11 +325,11 @@ msgid ""
 " plain data."
 msgstr ""
 
-#: ../../source/plugins/simulations.rst:214
+#: ../../source/plugins/simulations.rst:216
 msgid "``directions``, ``force``, ``moment``"
 msgstr ""
 
-#: ../../source/plugins/simulations.rst:215
+#: ../../source/plugins/simulations.rst:217
 msgid ""
 "a list each, a row per side: which way the stream goes, of length one; "
 "the force in m², and the moment in m³, which times the pressure of the "
@@ -335,19 +337,19 @@ msgid ""
 "metres. All in the object's own frame."
 msgstr ""
 
-#: ../../source/plugins/simulations.rst:219
+#: ../../source/plugins/simulations.rst:221
 msgid "``point``"
 msgstr ""
 
-#: ../../source/plugins/simulations.rst:220
+#: ../../source/plugins/simulations.rst:222
 msgid "in mm and the object's frame, what the moments are about."
 msgstr ""
 
-#: ../../source/plugins/simulations.rst:222
+#: ../../source/plugins/simulations.rst:224
 msgid "``members``"
 msgstr ""
 
-#: ../../source/plugins/simulations.rst:223
+#: ../../source/plugins/simulations.rst:225
 msgid ""
 "where the flow says what each member of an assembly bears, one entry "
 "each: its ``name``, its own ``force`` and ``moment``, a row per side as "
@@ -355,56 +357,56 @@ msgid ""
 "acts. They add up to the whole."
 msgstr ""
 
-#: ../../source/plugins/simulations.rst:227
+#: ../../source/plugins/simulations.rst:229
 msgid "``placement``"
 msgstr ""
 
-#: ../../source/plugins/simulations.rst:228
+#: ../../source/plugins/simulations.rst:230
 msgid ""
 "where the object is in the scene as the run starts: an engine whose "
 "bodies have frames of their own finds the object's in the body's from it."
 msgstr ""
 
-#: ../../source/plugins/simulations.rst:231
+#: ../../source/plugins/simulations.rst:233
 msgid "``body``"
 msgstr ""
 
-#: ../../source/plugins/simulations.rst:232
+#: ../../source/plugins/simulations.rst:234
 msgid ""
 "the body it is of, by PartCAD's name; ``None`` for the only one that is "
 "free to move."
 msgstr ""
 
-#: ../../source/plugins/simulations.rst:234
+#: ../../source/plugins/simulations.rst:236
 msgid "``between``"
 msgstr ""
 
-#: ../../source/plugins/simulations.rst:235
+#: ../../source/plugins/simulations.rst:237
 msgid ""
 "which of the sides are next to each other, by their rows: two for a sweep"
 " of one angle, and four, in turn round it, for each step of one of two. "
 "Nothing is known but between them."
 msgstr ""
 
-#: ../../source/plugins/simulations.rst:238
+#: ../../source/plugins/simulations.rst:240
 msgid "``from``, ``speed``, ``medium``"
 msgstr ""
 
-#: ../../source/plugins/simulations.rst:239
+#: ../../source/plugins/simulations.rst:241
 msgid ""
 "whose answer it is, the speed in m/s it was worked out at, and in what: "
 "the ``material``, its ``density`` and its ``viscosity``. PartCAD refuses "
 "a flow of another medium than the run's."
 msgstr ""
 
-#: ../../source/plugins/simulations.rst:242
+#: ../../source/plugins/simulations.rst:244
 msgid ""
 "``aero_table``, importable in the sandbox as ``naming`` and "
 "``kinematics`` are, reads it, so that every engine means the same between"
 " two sides:"
 msgstr ""
 
-#: ../../source/plugins/simulations.rst:253
+#: ../../source/plugins/simulations.rst:255
 msgid ""
 "``off`` is how many degrees the stream is outside of what was swept, and "
 "nought between its sides: past an end of a polar, on the half of it "
@@ -419,11 +421,11 @@ msgid ""
 " of it."
 msgstr ""
 
-#: ../../source/plugins/simulations.rst:265
+#: ../../source/plugins/simulations.rst:267
 msgid "The state: ``before`` and ``after``"
 msgstr ""
 
-#: ../../source/plugins/simulations.rst:267
+#: ../../source/plugins/simulations.rst:269
 #, python-brace-format
 msgid ""
 "What an engine reports of the world at an instant is **PartCAD's contract"
@@ -436,75 +438,75 @@ msgid ""
 " is how a plugin gets them back):"
 msgstr ""
 
-#: ../../source/plugins/simulations.rst:279
+#: ../../source/plugins/simulations.rst:281
 msgid "Key"
 msgstr ""
 
-#: ../../source/plugins/simulations.rst:280
+#: ../../source/plugins/simulations.rst:282
 msgid "What it is"
 msgstr ""
 
-#: ../../source/plugins/simulations.rst:281
+#: ../../source/plugins/simulations.rst:283
 msgid "``time``"
 msgstr ""
 
-#: ../../source/plugins/simulations.rst:282
+#: ../../source/plugins/simulations.rst:284
 msgid "simulated seconds at the reading"
 msgstr ""
 
-#: ../../source/plugins/simulations.rst:283
+#: ../../source/plugins/simulations.rst:285
 msgid "``bodies.<name>.pos``, ``bodies.<name>.quat``"
 msgstr ""
 
-#: ../../source/plugins/simulations.rst:284
+#: ../../source/plugins/simulations.rst:286
 msgid ""
 "where the body is in the world, ``[x, y, z]`` in mm, and how it is "
 "turned, ``[w, x, y, z]``"
 msgstr ""
 
-#: ../../source/plugins/simulations.rst:286
+#: ../../source/plugins/simulations.rst:288
 msgid "``bodies.<name>.mass``, ``bodies.<name>.com``"
 msgstr ""
 
-#: ../../source/plugins/simulations.rst:287
+#: ../../source/plugins/simulations.rst:289
 msgid "its mass, in kg, and its centre of mass in the world, in mm"
 msgstr ""
 
-#: ../../source/plugins/simulations.rst:288
+#: ../../source/plugins/simulations.rst:290
 msgid "``bodies.<name>.loads``"
 msgstr ""
 
-#: ../../source/plugins/simulations.rst:289
+#: ../../source/plugins/simulations.rst:291
 msgid ""
 "what acts on it: its weight, its contacts, what each of its joints passes"
 " it (:ref:`sim-loads`)"
 msgstr ""
 
-#: ../../source/plugins/simulations.rst:291
+#: ../../source/plugins/simulations.rst:293
 msgid "``joints.<name>.type``"
 msgstr ""
 
-#: ../../source/plugins/simulations.rst:292
+#: ../../source/plugins/simulations.rst:294
 msgid "``revolute``, ``continuous``, ``prismatic``, ``ball`` ..."
 msgstr ""
 
-#: ../../source/plugins/simulations.rst:293
+#: ../../source/plugins/simulations.rst:295
 msgid "``joints.<name>.pos``, ``joints.<name>.vel``"
 msgstr ""
 
-#: ../../source/plugins/simulations.rst:294
+#: ../../source/plugins/simulations.rst:296
 msgid "degrees of a turn or mm of a move, and how fast that changes"
 msgstr ""
 
-#: ../../source/plugins/simulations.rst:295
+#: ../../source/plugins/simulations.rst:297
 msgid "``joints.<name>.effort``"
 msgstr ""
 
-#: ../../source/plugins/simulations.rst:296
+#: ../../source/plugins/simulations.rst:298
 msgid "what drives it, in N·m or N"
 msgstr ""
 
-#: ../../source/plugins/simulations.rst:298
+#: ../../source/plugins/simulations.rst:300
 msgid ""
 "A plugin may report more, and an engine may know less. **PartCAD checks a"
 " reading when the run comes back** and says in a warning what of "
@@ -514,7 +516,7 @@ msgid ""
 "``pc cae info multibody`` prints the table."
 msgstr ""
 
-#: ../../source/plugins/simulations.rst:304
+#: ../../source/plugins/simulations.rst:306
 msgid ""
 "**What it can do.** Before a run that is not answered from the cache, "
 "PartCAD asks the plugin what it can do, the way it asks a provider for "
@@ -527,7 +529,7 @@ msgstr ""
 "``\"api\": \"caps\"`` 的 ``request`` 运行 -- 没有场景和对象 -- 并在 ``caps`` "
 "下回答能做什么，而不是 ``before`` 和 ``after`` ："
 
-#: ../../source/plugins/simulations.rst:317
+#: ../../source/plugins/simulations.rst:319
 msgid ""
 "The answer is remembered for as long as the context lives, so it is asked"
 " once per plugin release. One capability is read so far: ``friction``, "
@@ -542,7 +544,7 @@ msgstr ""
 "是引擎一次对一个碰撞元素施加摩擦、导出器按摩擦写碰撞元素的插件。``direction`` "
 "是其引擎还能在第一系数作用方向的横向施加第二系数的插件。"
 
-#: ../../source/plugins/simulations.rst:325
+#: ../../source/plugins/simulations.rst:327
 msgid ""
 "The exporter reads a part's friction per face as its ``faceFriction`` "
 "property: one ``[along, across, direction]`` per face, in "
@@ -566,7 +568,7 @@ msgstr ""
 "时，每个面两个方向都得到较小值。其他任何插件（包括把请求当运行并失败的）每零件一个摩擦，运行对因此失去各面数值的零件发出警告（参见 :ref"
 ":`sim-engines` ）。"
 
-#: ../../source/plugins/simulations.rst:339
+#: ../../source/plugins/simulations.rst:341
 #, fuzzy
 msgid ""
 "A parameter is declared as a default (``duration: 10.0``) or, to say what"
@@ -580,17 +582,17 @@ msgstr ""
 "长格式（参见 :ref:`cae-section` ）；脚本两种方式都拿到每个默认值。``pc sim params`` 列出它们，``pc "
 "sim info`` 完整描述引擎::"
 
-#: ../../source/plugins/simulations.rst:349
+#: ../../source/plugins/simulations.rst:351
 msgid ""
 "What :ref:`sim-validation` describes is the state every plugin of the "
 "index reports, so a validation reads the same whichever of them ran."
 msgstr ""
 
-#: ../../source/plugins/simulations.rst:355
+#: ../../source/plugins/simulations.rst:357
 msgid "Handing over frames: a feed"
 msgstr "交出帧：feed"
 
-#: ../../source/plugins/simulations.rst:357
+#: ../../source/plugins/simulations.rst:359
 msgid ""
 "A plugin that says ``feed:`` on its declaration hands over the run frame "
 "by frame, as it has each one, and PartCAD draws the run itself -- from "
@@ -609,7 +611,7 @@ msgstr ""
 "进入请求指名的 "
 "spool，每帧按编号完整写入，在插件仍运行时取走，共享本机文件的沙箱和需要发送文件的沙箱都一样。它们以运行键缓存，绝不放进包或记录。"
 
-#: ../../source/plugins/simulations.rst:367
+#: ../../source/plugins/simulations.rst:369
 msgid ""
 "``feed: poses`` is the case of a run of rigid bodies, which ``partcad-"
 "sim-mujoco`` and ``partcad-sim-gazebo`` hand over: a time, and where each"
@@ -618,7 +620,7 @@ msgstr ""
 "``feed: poses`` 是刚体运行的情形，``partcad-sim-mujoco`` 和 ``partcad-sim-gazebo`` "
 "就交出它：时间，以及 PartCAD 命名的每个体在哪里："
 
-#: ../../source/plugins/simulations.rst:382
+#: ../../source/plugins/simulations.rst:384
 msgid ""
 "A frame's time, in seconds, is a number no further from nought than a "
 "billion (``feed.MAX_TIME``), each later than the one before; a frame at "
@@ -626,7 +628,7 @@ msgid ""
 "last one taken."
 msgstr "帧时间（秒）是离零不超过十亿的数（ ``feed.MAX_TIME`` ），每帧晚于前一帧；其他时间的帧会被拒绝并说明，之后的帧以最后接收的为准。"
 
-#: ../../source/plugins/simulations.rst:386
+#: ../../source/plugins/simulations.rst:388
 msgid ""
 "``feed: mesh`` is the case of what deforms -- a soft body, a free "
 "surface, a part bending: a time and the points of a mesh, in millimetres,"
@@ -636,7 +638,7 @@ msgstr ""
 "``feed: mesh`` 是会变形之物的情形 -- "
 "柔体、自由液面、弯曲的零件：时间和网格的点（毫米），可选每点数值或颜色，三角形随第一帧以及连接关系改变的任何帧给出："
 
-#: ../../source/plugins/simulations.rst:415
+#: ../../source/plugins/simulations.rst:418
 msgid ""
 "``colours=`` hands a colour per point instead, as RGB or RGBA bytes. A "
 "frame is one file, a fixed header that says its counts and the arrays "
@@ -711,7 +713,7 @@ msgstr ""
 " ``encode`` ）继承同一限制而非自有限制。平台没有此限制时（macOS 接受但不强制；Windows "
 "没有）绘制会说明一次，包提供的类型此时只受帧头界限约束。"
 
-#: ../../source/plugins/simulations.rst:462
+#: ../../source/plugins/simulations.rst:465
 #, fuzzy
 msgid ""
 "PartCAD draws a mesh run as it draws one of poses, with the built-in "
@@ -746,7 +748,8 @@ msgstr ""
 "能缩短任何一种。轨迹（ ``-t csv`` ）是体的表，网格没有体，会被拒绝并说明。包提供的类型可以拿到帧本身（ ``frames: "
 "mesh`` ，参见 :ref:`接收帧的类型 <output-frames>` ）。"
 
-#: ../../source/plugins/simulations.rst:482
+#: ../../source/plugins/simulations.rst:485
+#, fuzzy
 msgid ""
 "A run whose frames carry a value per point is drawn as an analysis's "
 "result is: on white unless ``--background`` says another colour, with its"
@@ -754,10 +757,10 @@ msgid ""
 "``--at`` on its own lowest and highest value, the sheet on those of its "
 "first and last frames, a video and a glTF on those of the stretch they "
 "show. So two pictures of one run at two times are on two scales unless "
-"``--range <low>:<high>`` (the ``range`` of a ``simulation: render:`` "
-"type, two numbers) puts both on one; the legend then says the range was "
-"asked. A run that hands over no values -- a mesh with colours or none, a "
-"run of poses, a recording -- refuses ``--range``, saying why."
+"``--range <low>:<high>`` (the ``range`` of a ``analysis: multibody: "
+"render:`` type, two numbers) puts both on one; the legend then says the "
+"range was asked. A run that hands over no values -- a mesh with colours "
+"or none, a run of poses, a recording -- refuses ``--range``, saying why."
 msgstr ""
 "帧带每点数值的运行按分析结果的方式绘制：除非 ``--background`` 指定其他颜色否则白底，带图例，按所绘内容的数值着色 -- "
 "``--at`` 处一帧按自身最低最高值，总览页按首末帧，视频和 glTF 按所示时间段。因此同一运行两个时刻的两张图色标不同，除非 "
@@ -765,7 +768,7 @@ msgstr ""
 "，两个数）使两者一致；图例此时说明范围是要求的。不交出数值的运行 -- 有颜色或无颜色的网格、位姿运行、录像 -- 拒绝 ``--range`` "
 "并说明原因。"
 
-#: ../../source/plugins/simulations.rst:497
+#: ../../source/plugins/simulations.rst:500
 msgid ""
 "Neither plugin PartCAD maintains hands over a mesh today: MuJoCo and "
 "Gazebo move rigid bodies. The nearest is MuJoCo's deformable bodies "
@@ -779,11 +782,11 @@ msgstr ""
 "``flexcomp`` ），MuJoCo 每步算出其点（ ``mjData.flexvert_xpos`` "
 "），其插件可为带有它的模型交出；SOFA 这样的柔体引擎将是单独的插件。feed 用桩插件测试：一块五十帧弯曲的板。"
 
-#: ../../source/plugins/simulations.rst:507
+#: ../../source/plugins/simulations.rst:510
 msgid "The engines there are"
 msgstr ""
 
-#: ../../source/plugins/simulations.rst:509
+#: ../../source/plugins/simulations.rst:512
 #, fuzzy
 msgid ""
 "**PartCAD ships none of these.** A simulator is somebody's program with a"
@@ -797,130 +800,130 @@ msgstr ""
 "这个小节、插件所运行的那个沙箱，以及场景借以到达它的那个导出 -- 而由某个包来提供物理。:ref:`sim-engines` "
 "列出了现有的那两个。"
 
-#: ../../source/plugins/simulations.rst:519
-msgid "``implementation:``"
-msgstr ""
-
-#: ../../source/plugins/simulations.rst:520
-#, fuzzy
-msgid "Engine"
-msgstr "引擎"
-
-#: ../../source/plugins/simulations.rst:521
-msgid "What it is handed"
-msgstr ""
-
 #: ../../source/plugins/simulations.rst:522
-msgid "Where it runs, and what to know"
+msgid "``implementation:``"
 msgstr ""
 
 #: ../../source/plugins/simulations.rst:523
 #, fuzzy
-msgid "``//pub/feature/simulate/mujoco:mujoco``"
-msgstr "``sim-mujoco:mujoco``"
+msgid "Engine"
+msgstr "引擎"
 
 #: ../../source/plugins/simulations.rst:524
-msgid "`MuJoCo <https://mujoco.org/>`_"
-msgstr "`MuJoCo <https://mujoco.org/>`_"
+msgid "What it is handed"
+msgstr ""
 
 #: ../../source/plugins/simulations.rst:525
-msgid "MJCF"
+msgid "Where it runs, and what to know"
 msgstr ""
 
 #: ../../source/plugins/simulations.rst:526
+#, fuzzy
+msgid "``//pub/feature/simulate/mujoco:mujoco``"
+msgstr "``sim-mujoco:mujoco``"
+
+#: ../../source/plugins/simulations.rst:527
+msgid "`MuJoCo <https://mujoco.org/>`_"
+msgstr "`MuJoCo <https://mujoco.org/>`_"
+
+#: ../../source/plugins/simulations.rst:528
+msgid "MJCF"
+msgstr ""
+
+#: ../../source/plugins/simulations.rst:529
 msgid ""
 "**The default.** A wheel, installed into the sandbox. Every joint type, "
 "every load, a fluid's drag and lift."
 msgstr ""
 
-#: ../../source/plugins/simulations.rst:528
+#: ../../source/plugins/simulations.rst:531
 #, fuzzy
 msgid "``//pub/feature/simulate/gazebo:gazebo``"
 msgstr "``sim-gazebo:gazebo``"
 
-#: ../../source/plugins/simulations.rst:529
+#: ../../source/plugins/simulations.rst:532
 msgid "`Gazebo <https://gazebosim.org/>`_"
 msgstr "`Gazebo <https://gazebosim.org/>`_"
 
-#: ../../source/plugins/simulations.rst:530
+#: ../../source/plugins/simulations.rst:533
 msgid "SDFormat"
 msgstr ""
 
-#: ../../source/plugins/simulations.rst:531
+#: ../../source/plugins/simulations.rst:534
 msgid ""
 "A ``gz`` on this machine, or the image it names. Friction per face and "
 "per direction; no medium."
 msgstr ""
 
-#: ../../source/plugins/simulations.rst:533
+#: ../../source/plugins/simulations.rst:536
 msgid "``//pub/feature/simulate/pybullet:pybullet``"
 msgstr ""
 
-#: ../../source/plugins/simulations.rst:534
+#: ../../source/plugins/simulations.rst:537
 #, fuzzy
 msgid "`Bullet <https://pybullet.org/>`_"
 msgstr "`MuJoCo <https://mujoco.org/>`_"
 
-#: ../../source/plugins/simulations.rst:535
-#: ../../source/plugins/simulations.rst:540
-#: ../../source/plugins/simulations.rst:545
+#: ../../source/plugins/simulations.rst:538
+#: ../../source/plugins/simulations.rst:543
+#: ../../source/plugins/simulations.rst:548
 msgid "URDF"
 msgstr ""
 
-#: ../../source/plugins/simulations.rst:536
+#: ../../source/plugins/simulations.rst:539
 msgid "A package installed into the sandbox. A fluid's lift, and not its drag."
 msgstr ""
 
-#: ../../source/plugins/simulations.rst:537
+#: ../../source/plugins/simulations.rst:540
 msgid "``//pub/feature/simulate/physx:physx``"
 msgstr ""
 
-#: ../../source/plugins/simulations.rst:538
+#: ../../source/plugins/simulations.rst:541
 msgid ""
 "`PhysX 5 <https://github.com/NVIDIA-Omniverse/PhysX>`_, through `SAPIEN "
 "<https://sapien.ucsd.edu/>`_"
 msgstr ""
 
-#: ../../source/plugins/simulations.rst:541
+#: ../../source/plugins/simulations.rst:544
 msgid ""
 "A wheel, installed into the sandbox. A fluid's lift, and not its drag; a "
 "joint's friction is reported and not modelled."
 msgstr ""
 
-#: ../../source/plugins/simulations.rst:543
+#: ../../source/plugins/simulations.rst:546
 msgid "``//pub/feature/simulate/isaac:isaac``"
 msgstr ""
 
-#: ../../source/plugins/simulations.rst:544
+#: ../../source/plugins/simulations.rst:547
 msgid "`NVIDIA Isaac Sim <https://developer.nvidia.com/isaac/sim>`_"
 msgstr ""
 
-#: ../../source/plugins/simulations.rst:546
+#: ../../source/plugins/simulations.rst:549
 msgid ""
 "An NVIDIA GPU, and NVIDIA's licence accepted (``accept_nvidia_eula``). As"
 " PhysX otherwise."
 msgstr ""
 
-#: ../../source/plugins/simulations.rst:548
+#: ../../source/plugins/simulations.rst:551
 msgid "``//pub/feature/simulate/webots:webots``"
 msgstr ""
 
-#: ../../source/plugins/simulations.rst:549
+#: ../../source/plugins/simulations.rst:552
 #, fuzzy
 msgid "`Webots <https://cyberbotics.com/>`_"
 msgstr "`Gazebo <https://gazebosim.org/>`_"
 
-#: ../../source/plugins/simulations.rst:550
+#: ../../source/plugins/simulations.rst:553
 msgid "a Webots world"
 msgstr ""
 
-#: ../../source/plugins/simulations.rst:551
+#: ../../source/plugins/simulations.rst:554
 msgid ""
 "A Webots on this machine, or the image it names. ``loads`` are a body's "
 "weight and a fluid's lift alone."
 msgstr ""
 
-#: ../../source/plugins/simulations.rst:554
+#: ../../source/plugins/simulations.rst:557
 msgid ""
 "What each models is its own README's to say; the packages are ``partcad-"
 "sim-<engine>`` at `github.com/partcad <https://github.com/partcad>`_. "
@@ -931,11 +934,11 @@ msgid ""
 "that take URDF use PartCAD's own."
 msgstr ""
 
-#: ../../source/plugins/simulations.rst:563
+#: ../../source/plugins/simulations.rst:566
 msgid "An example"
 msgstr "一个例子"
 
-#: ../../source/plugins/simulations.rst:565
+#: ../../source/plugins/simulations.rst:568
 #, fuzzy
 msgid ""
 "``examples/feature_simulate`` is the worked example. Its scenes are "
@@ -950,13 +953,13 @@ msgstr ""
 "``unstable``、``slippery`` 和 ``tilted`` 应该立不住，至于 ``tank`` "
 "则注满了水，这样浮力和阻力也一并得到检验。"
 
-#: ../../source/plugins/simulations.rst:578
+#: ../../source/plugins/simulations.rst:581
 msgid ""
 ":ref:`sim-engines` says what MuJoCo and Gazebo each model and what they "
 "do not, and :ref:`sim-validation` what a criterion reads."
 msgstr ""
 
-#: ../../source/plugins/simulations.rst:581
+#: ../../source/plugins/simulations.rst:584
 msgid ""
 "See :doc:`/digital_thread/lifecycle/simulation` for the whole chapter on "
 "simulating, and :ref:`sim-declaring` for every key of the declaration."

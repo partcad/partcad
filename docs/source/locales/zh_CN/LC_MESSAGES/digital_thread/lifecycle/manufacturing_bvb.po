@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-19 06:19+0000\n"
+"POT-Creation-Date: 2026-12-27 06:29+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: zh_CN\n"
@@ -17,7 +17,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.19.0\n"
+"Generated-By: Babel 2.18.0\n"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_bvb.rst:5
 msgid "Build vs Buy"
@@ -181,16 +181,34 @@ msgstr "在命令行中"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_bvb.rst:77
 msgid ""
-"There is no ``pc`` command that makes these choices, and that is "
-"deliberate: they are the one input to this phase that is nobody else's to"
-" guess. What reads them is:"
+"``pc bvb`` lists the same lines and makes the same choices, in the same "
+"file:"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/manufacturing_bvb.rst:85
+msgid ""
+"A choice that would not be followed is refused, with what stands in its "
+"way: to build a line that can only be bought, say, or one used only in "
+"what is bought whole. Two things are listed that the tab leaves out: what"
+" is in a sub-assembly that is **Incomplete**, and what is in the object "
+"itself while it is bought. ``pc bom`` lists both, so there is something "
+"to choose. The tab keeps what was chosen for them. It reads the choices "
+"as it is shown, and a switch moved in it saves the ones it holds: after "
+"``pc bvb``, show the tab again before choosing in it."
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/manufacturing_bvb.rst:93
+#, fuzzy
+msgid ""
+"Nothing is chosen for you: these are the one input to this phase that is "
+"nobody else's to guess. What reads the choices is:"
 msgstr "没有任何 ``pc`` 命令会做出这些选择，而这是有意的：它们是这个阶段唯一一项不该由别人去猜的输入。读取它们的是："
 
-#: ../../source/digital_thread/lifecycle/manufacturing_bvb.rst:90
+#: ../../source/digital_thread/lifecycle/manufacturing_bvb.rst:105
 msgid "Agent skills"
 msgstr "智能体技能"
 
-#: ../../source/digital_thread/lifecycle/manufacturing_bvb.rst:92
+#: ../../source/digital_thread/lifecycle/manufacturing_bvb.rst:107
 msgid ""
 "No skill chooses for you. ``/pc:mfg-bvb`` works out what of the object "
 "can be bought and what can be made, recommends one or the other for each "

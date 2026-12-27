@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-27 06:03+0000\n"
+"POT-Creation-Date: 2026-12-27 06:29+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: ru\n"
@@ -141,7 +141,8 @@ msgid ":doc:`/plugins/output`"
 msgstr ":doc:`/plugins/output`"
 
 #: ../../source/plugins/index.rst:61
-msgid "``cae:`` / ``cam:``"
+#, fuzzy
+msgid "``analysis:`` / ``cam:``"
 msgstr "``cae:`` / ``cam:``"
 
 #: ../../source/plugins/index.rst:62
@@ -153,8 +154,8 @@ msgid ":doc:`/plugins/analyses`"
 msgstr ":doc:`/plugins/analyses`"
 
 #: ../../source/plugins/index.rst:64
-msgid "``simulation:``"
-msgstr "``simulation:``"
+msgid "``analysis:``, ``kind: multibody``"
+msgstr ""
 
 #: ../../source/plugins/index.rst:65
 msgid "which simulator runs a scene"
@@ -197,9 +198,10 @@ msgid ""
 msgstr ""
 
 #: ../../source/plugins/index.rst:78
+#, fuzzy
 msgid ""
-"They are not eight unrelated mechanisms. Five of them -- ``render:``, "
-"``export:``, ``cae:``, ``cam:`` and ``simulation:`` -- are **the same "
+"They are not eight unrelated mechanisms. Four of the sections -- "
+"``render:``, ``export:``, ``analysis:`` and ``cam:`` -- are **the same "
 "declaration with a different name**: a ``path`` to a script, the sandbox "
 "that script needs, and the parameters it is handed. ``partTypes:``, "
 "``sketchTypes:`` and ``import:`` are that declaration again, pointed at "
@@ -265,6 +267,7 @@ msgstr ""
 " объект в нём находится на пакеты глубже."
 
 #: ../../source/plugins/index.rst:112
+#, fuzzy
 msgid ""
 "**A plugin brings its own environment.** ``pythonVersion`` and "
 "``pythonRequirements`` on the declaration describe the sandbox its script"
@@ -278,7 +281,7 @@ msgid ""
 "ignores, installing ``pythonRequirements`` instead; ``container:`` runs "
 "the script in that image *as it is*, with nothing installed, and fails "
 "where there is no container runtime. An output implementation "
-"(``export:``, ``render:``, ``cae:``, ``cam:``) and a part type "
+"(``export:``, ``render:``, ``analysis:``, ``cam:``) and a part type "
 "(``partTypes:``) can each declare either, and where both are declared "
 "``container:`` wins."
 msgstr ""
@@ -337,3 +340,6 @@ msgstr ""
 #~ "которого меняется, говорит об этом через"
 #~ " ``CACHE_VERSION`` на уровне модуля, "
 #~ "читаемый без выполнения скрипта."
+
+#~ msgid "``simulation:``"
+#~ msgstr "``simulation:``"
