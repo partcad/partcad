@@ -2894,7 +2894,8 @@ Workflow commands
     ``--list`` names the ones that would be asked instead, and asks none of them (see below).
   - ``pc supply quote`` — Get a quote from suppliers. Each supplier is quoted the part the way it sells it --
     its own SKU, or an alias's (see :ref:`bought-through-alias`). ``--cheapest`` prices every way each
-    supplier has each part, packs included, and orders the cheapest.
+    supplier has each part, packs included, and orders the cheapest. A line that a supplier has only some of can be
+    split between it and the next (see :ref:`supply-split`).
   - ``pc supply order`` — Order a quote, once you have seen what it comes to and agreed (see :ref:`supply-order`).
 
   ``find`` and ``quote`` take parts and assemblies alike. A requested assembly that is sold assembled (one with
@@ -2934,6 +2935,49 @@ Workflow commands
   Every price is printed in the currency it is in. A provider that does not say which is taken to quote in its
   ``currency`` parameter, and one that does not declare that either in US dollars, with a warning (see
   :ref:`providers`).
+
+.. _supply-split:
+
+**********************************
+A line from more than one supplier
+**********************************
+
+Suppliers are asked in the order the package names them, and the first that has all of a line supplies it. One that has
+some of it can say how many: then those are taken from it, and only the rest is asked of the suppliers after it. Ten
+screws are needed, and four are on the shelf:
+
+.. code-block:: text
+
+  $ pc supply find :screw#10
+  The requested parts are available through the following suppliers:
+  //robot:screw#10:
+      //robot:shelf (4 of 10)
+      //vendor/store:shop
+
+  $ pc supply quote :screw#10
+  The following quotes are received:
+      //vendor/store:shop: 8841203: $2.00
+          //robot:screw#6 (of 10)
+      //robot:shelf: shelf-stock.eNqrVk...: $0.00
+          //robot:screw#4 (of 10)
+
+What to buy is worked out from the rest: the six screws are two bags of five, where five would have been one. A supplier
+that has not all ten, and does not say how many it has, is asked again for the six.
+
+- It is the supplier's to offer. One that does not say how many it has supplies a line whole, or what is left of one. The
+  :doc:`inventory systems </plugins/inventory>` say it; how a provider of your own does is in :ref:`providers`.
+- Two lines supplied from the same stock share it: what one takes is gone for the next.
+- With ``--cheapest``, a line is split only where that costs less than all of it from one supplier.
+- With ``--provider``, that one is quoted for what it has, and the rest is reported as supplied by nobody.
+- Where even together they do not have all of it, the quote says how many are missing, and fails, unless
+  ``--ignore-missing`` is given.
+- Each supplier's quote has a cart id of its own, and is ordered on its own.
+
+``pc supply find --json`` names the suppliers that have all of a line, or, where none has, the ones that have it together.
+The IDE's **Buy** tab lists a split as one offer, at what the suppliers ask together, among the others. That price is also
+what a ``price:`` requirement and the prices on a render's components are of, where it is the lowest.
+
+See `examples/feature_inventory <https://github.com/partcad/partcad/tree/main/examples/feature_inventory>`_.
 
 .. _supply-order:
 

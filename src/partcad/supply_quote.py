@@ -20,11 +20,16 @@ one bracket costs.
 Each option is quoted from a cart holding that one line item, rather than from
 one cart per supplier: a cart of the whole assembly comes back as a single
 price for all of it, which cannot say what any one part costs.
+
+A line that a supplier has some of, and says how many, can be bought from it and
+the ones after it (see 'supply_split'): that is one more option, whose price is
+what they ask together and whose 'split' is what each supplies.
 """
 
 import math
 
 from . import logging as pc_logging
+from . import supply_split
 
 
 class QuoteError(ValueError):
@@ -55,6 +60,7 @@ async def quote_async(ctx, path: str, qos=None, recursive: bool = False, cheapes
             option = await supplier_option(ctx, cart_item, supplier_name, qos)
             if option is not None:
                 options.append(option)
+        options.extend(await split_options(ctx, cart_item, cart, qos))
         # Cheapest first: what this is read for is which of them to order from.
         # A supplier that answered with no price at all sorts last rather than
         # winning by comparing as zero.
@@ -164,6 +170,46 @@ async def supplier_option(ctx, cart_item, provider_name: str, qos=None):
         }
     )
     return option
+
+
+async def split_options(ctx, cart_item, cart, qos=None) -> list:
+    """The option of buying a line item from more than one supplier: a list of one, or of none where it is not split.
+
+    Where even together they do not have all of it, there is nothing to order:
+    then an option for each that has some, which says so as its 'error'.
+    """
+    if not getattr(cart_item, "stock_by_provider", None):
+        return []
+    shares = supply_split.share_out(cart_item)
+    if len(shares) == 1:
+        # One supplier has all of it, and is an option already; or nobody has any.
+        return []
+    if not all(name for name, _count in shares):
+        return [
+            {"name": name, "count": count, "error": "it has %d of the %d" % (count, cart_item.count)}
+            for name, count in shares
+            if name
+        ]
+
+    split = []
+    for name, count in shares:
+        one = await supply_split.share(ctx, cart, cart_item, name, count)
+        option = await supplier_option(ctx, one, name, qos)
+        if option is None:
+            return []
+        split.append({**option, "count": count})
+    option = {"name": " + ".join(one["name"] for one in split), "count": cart_item.count, "split": split}
+    in_currencies = sorted({one.get("currency") or "" for one in split})
+    unquoted = ["%s: %s" % (one["name"], one["error"]) for one in split if "error" in one]
+    if unquoted:
+        option["error"] = "; ".join(unquoted)
+    elif len(in_currencies) > 1:
+        option["error"] = "they quote in %s, which cannot be added up" % " and ".join(in_currencies)
+    else:
+        prices = [one.get("price") for one in split]
+        option["currency"] = in_currencies[0] or None
+        option["price"] = None if None in prices else sum(prices)
+    return [option]
 
 
 def as_price(value):
@@ -318,7 +364,7 @@ def total_in(items, currency: str):
             return None
         best = min(offers, key=lambda option: option["price"])
         total += best["price"]
-        suppliers.add(best.get("name"))
+        suppliers.update(one.get("name") for one in best.get("split") or [best])
     for members in _sets(items):
         offers = [offer for offer in set_offers(members) if offer[1] == currency]
         if not offers:

@@ -85,6 +85,7 @@ These examples showcase particular PartCAD features:
 - [Import parts or assemblies (with optional format conversion)](./feature_import)
 - [Interfaces and mating](./feature_interface)
 - [Build vs Buy: a sub-assembly that is sold assembled, and can be put together too](./feature_bvb)
+- [Inventory: what is on your shelf first, and the rest of it from a store](./feature_inventory)
 - [Engineering analysis (FEA, dynamic FEA, heat transfer and CFD), against cases whose answer is known](./feature_cae)
 - [Route files: the program a machine cuts an object with](./feature_cam)
 - [Simulate a part or an assembly, validate what happened, and let the material decide it](./feature_simulate)

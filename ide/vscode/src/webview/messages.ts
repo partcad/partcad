@@ -1606,6 +1606,10 @@ export interface SupplyOption {
     qos?: string | null;
     /** Why this supplier gave no quote, when it gave none. */
     error?: string;
+    /** How many of the item this is for, where that is not all of it, or 'split' says who supplies the rest. */
+    count?: number;
+    /** What each supplier supplies of the item, where no one supplier is to supply all of it. */
+    split?: SupplyOption[];
 }
 
 /** One thing to order: a part, or a sub-assembly that is sold assembled. */

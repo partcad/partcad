@@ -158,6 +158,10 @@ class ProviderCartItem:
     # priced to choose ('--cheapest').
     offer_by_provider: dict
     price_by_provider: dict
+    # What each supplier that has any of it has ('supply_split.Stock'), by
+    # provider name, in the order to take it in: all of it, or so many, for a
+    # line that is split between suppliers (see 'supply_split.split_lines').
+    stock_by_provider: dict
     # Set once a supplier's offer is chosen ('use_offer'): a count that changes
     # afterwards does not choose again.
     pinned: bool = False
@@ -171,6 +175,7 @@ class ProviderCartItem:
         self.offers = []
         self.offer_by_provider = {}
         self.price_by_provider = {}
+        self.stock_by_provider = {}
 
     def _set_store_data(self, object, ctx=None):
         store_data = object.get_store_data()

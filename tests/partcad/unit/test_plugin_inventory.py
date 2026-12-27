@@ -259,13 +259,44 @@ def test_numbers(toolkit):
 def test_the_shelf_has_a_part_when_all_of_it_is_there(shop):
     assert shop.ask("avail", STOCK, vendor="mcmaster", sku="91290A113", count=70)["available"]
     said = shop.ask("avail", STOCK, vendor="mcmaster", sku="91290A113", count=71)
-    assert said == {"available": False, "reason": "The Shelves has 70 of SCREW free, not 71"}
+    assert said == {
+        "available": False,
+        "pieces": 70,
+        "part": "SCREW",
+        "reason": "The Shelves has 70 of SCREW free, not 71",
+    }
     said = shop.ask("avail", STOCK, vendor="mouser", sku="91290A113", count=1)
     assert said["reason"] == "The Shelves knows no part 91290A113 of 'mouser'"
     for own in ("shelves", "The Shelves", "mine"):
         assert shop.ask("avail", STOCK, vendor=own, sku="screw", count=1)["available"]
     said = shop.ask("avail", STOCK, vendor="mine", sku="SCALE", count=1)
     assert said["reason"] == "The Shelves will not say which SCALE to take: it has serial numbers"
+
+
+def test_the_shelf_says_how_many_it_has(shop):
+    """In parts, whatever they are bought in: what PartCAD takes from the shelf before it asks the next supplier."""
+    ask = lambda **request: shop.ask("avail", STOCK, **request)  # noqa: E731
+    # Enough or not, and none at all.
+    assert ask(vendor="mcmaster", sku="91290A113", count=10, count_per_sku=100)["pieces"] == 70
+    assert ask(vendor="mcmaster", sku="91290A113", count=500, count_per_sku=100)["pieces"] == 70
+    assert ask(vendor="mouser", sku="91290A113", count=1)["pieces"] == 0
+    assert ask(vendor="mine", sku="SCALE", count=1)["pieces"] == 0
+    # A set lies on the shelf as a set: twelve of them have 48 of a part there are four of in each.
+    said = ask(vendor="mine", sku="CHIP", count=60, count_per_sku=4, item_in_sku="nut")
+    assert (said["available"], said["pieces"]) == (False, 48)
+
+
+def test_a_vendor_sells_as_many_as_are_wanted(shop):
+    said = shop.ask("avail", BUY, vendor="mcmaster", sku="91290A113", count=500, count_per_sku=100)
+    assert said["available"] and "pieces" not in said
+
+
+def test_what_is_there_of_a_line_can_be_quoted_and_ordered(shop):
+    """Seventy of the hundred: a quote of the seventy, and an order that takes them."""
+    said = shop.ask("avail", STOCK, vendor="mcmaster", sku="91290A113", count=100, count_per_sku=100)
+    of = cart(("mcmaster", "91290A113", said["pieces"], 100))
+    shop.order(STOCK, shop.ask("quote", STOCK, cart=of))
+    assert [lot[0] for lot in shop.world["items"]["SCREW"]["lots"].values()] == [0, 0]
 
 
 def test_what_is_there_is_free_unless_its_cost_is_asked_for(shop):

@@ -173,7 +173,12 @@ export class SupplyView {
     }
 }
 
-/** One supplier's offer, as the card the "zoomed in" view lists. */
+/**
+ * One supplier's offer, as the card the "zoomed in" view lists.
+ *
+ * An item can come from two of them - four off the shelf, and six from a shop -
+ * which is one offer, at what they ask together, with a card for each inside.
+ */
 function renderOption(option: SupplyOption, item: SupplyItem): HTMLElement {
     const card = el('div', 'option');
 
@@ -196,8 +201,15 @@ function renderOption(option: SupplyOption, item: SupplyItem): HTMLElement {
         return card;
     }
 
+    if (option.split !== undefined) {
+        for (const share of option.split) {
+            card.appendChild(renderOption(share, item));
+        }
+        return card;
+    }
+
     const properties = el('dl', 'properties');
-    addProperty(properties, 'For', `${item.count} × ${item.name}`);
+    addProperty(properties, 'For', `${option.count ?? item.count} × ${item.name}`);
     const eta = formatEta(option.etaMin, option.etaMax);
     if (eta) {
         addProperty(properties, 'Delivery', eta);

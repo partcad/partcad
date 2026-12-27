@@ -21,10 +21,11 @@ by the first plugin that asks it for something:
 An inventory system is two suppliers to PartCAD, and one script serves both.
 The provider's ``role`` parameter says which it is:
 
-* **stock** - what is on the shelf already. It has a part only when enough of
-  it is there and free (not reserved for something else), so that what is not
-  is bought from the next supplier. It costs nothing, or, with ``useCost``,
-  what the system says was paid for it. An order takes it off the shelf.
+* **stock** - what is on the shelf already, and free: not reserved for something
+  else. Where that is not enough it says how many there are, so that PartCAD
+  takes those and buys the rest from the next supplier. It costs nothing, or,
+  with ``useCost``, what the system says was paid for it. An order takes it off
+  the shelf.
 
 * **purchasing** - the vendors the system knows, at the prices it has for them.
   It has a part when one of those vendors sells it. An order is a purchase order
@@ -307,17 +308,22 @@ class Line:
         """How many to take from a shelf, where parts lie singly rather than in the vendor's packs."""
         return self.count if self.is_set else self.pieces
 
+    def pieces_in(self, free):
+        """How many parts so many of what lies on the shelf are: each itself, or as many as a set holds of them."""
+        return int(free) * (self.per_sku if self.is_set else 1)
+
     def __str__(self):
         return "%s %s" % (self.vendor, self.sku)
 
 
 class Pick:
-    """What a line takes from the shelf: [(Lot, how many)] of one Item."""
+    """What a line takes from the shelf: [(Lot, how many)] of one Item, of the 'free' there were."""
 
-    def __init__(self, line, item, taken):
+    def __init__(self, line, item, taken, free=None):
         self.line = line
         self.item = item
         self.taken = taken
+        self.free = self.quantity if free is None else free
 
     @property
     def quantity(self):
@@ -457,7 +463,12 @@ def _lock(descriptor):
 
 
 class NotEnough(SiteError):
-    """The system has the part, and not as many of it free as are wanted."""
+    """The system has the part, and not as many of it free as are wanted: 'free' of 'item', a Decimal."""
+
+    def __init__(self, message, item=None, free=Decimal(0)):
+        super().__init__(message)
+        self.item = item
+        self.free = free
 
 
 class Unanswered(SiteError):
@@ -750,12 +761,13 @@ class Inventory(pm.Site):
         for line, items in zip(lines, found):
             if not items:
                 raise NotFound(self.missing(line))
-            needed, most, pick = Decimal(line.needed), Decimal(0), None
+            needed, most, fullest, pick = Decimal(line.needed), Decimal(0), items[0], None
             for item in items:
                 if item.id not in left:
                     left[item.id] = [[lot, lot.quantity] for lot in self.lots(item)]
                 free = sum((quantity for _, quantity in left[item.id]), Decimal(0))
-                most = max(most, free)
+                if free > most:
+                    most, fullest = free, item
                 if free < needed:
                     continue
                 taken = []
@@ -765,7 +777,7 @@ class Inventory(pm.Site):
                         taken.append((entry[0], quantity))
                         entry[1] -= quantity
                         needed -= quantity
-                pick = Pick(line, item, taken)
+                pick = Pick(line, item, taken, free)
                 break
             if pick is None and not most and items[0].why_not:
                 raise NotEnough(
@@ -777,10 +789,12 @@ class Inventory(pm.Site):
                     % (
                         self.TITLE,
                         plain(most),
-                        items[0].number,
+                        fullest.number,
                         " in '%s'" % self.location if self.location else "",
                         line.needed,
-                    )
+                    ),
+                    fullest,
+                    most,
                 )
             picks.append(pick)
         return picks
@@ -840,7 +854,7 @@ class Inventory(pm.Site):
     # -- what PartCAD asks --
 
     def avail(self, request):
-        """Whether this supplier has a part: enough of it on the shelf, or a vendor that sells it."""
+        """Whether this supplier has a part, and how many of it are on the shelf; or a vendor that sells it."""
         if not request.get("vendor") or not request.get("sku"):
             return {"available": False, "reason": "no vendor and SKU to look it up by"}
         line = line_of(request)
@@ -852,9 +866,20 @@ class Inventory(pm.Site):
                 buy = self.buys([line])[0]
                 return {"available": True, "supplier": buy.offer.vendor, "part": buy.offer.item.number}
             pick = self.picks([line])[0]
-        except (NotFound, NotEnough) as e:
-            return {"available": False, "reason": str(e)}
-        return {"available": True, "part": pick.item.number, "count": number(pick.quantity)}
+        except NotFound as e:
+            return {"available": False, "pieces": 0, "reason": str(e)}
+        except NotEnough as e:
+            # What there is of it can still be had, and the rest bought.
+            answer = {"available": False, "pieces": line.pieces_in(e.free), "reason": str(e)}
+            if answer["pieces"] and e.item:
+                answer["part"] = e.item.number
+            return answer
+        return {
+            "available": True,
+            "part": pick.item.number,
+            "count": number(pick.quantity),
+            "pieces": line.pieces_in(pick.free),
+        }
 
     def quote(self, request):
         cart = request.get("cart") or {}

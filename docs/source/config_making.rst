@@ -1852,6 +1852,12 @@ A store whose stock is your own -- an inventory system such as InvenTree, ERPNex
     - `request["item_in_sku"]`: which item of the SKU this is, where the SKU is
       a set of several kinds of items, or `None`
     - `output["available"]`: boolean, whether it is available in this store
+    - `output["pieces"]`: (optional) how many parts there are, whether or not that is enough, and `0` for none. In
+      parts, not in SKUs: two bags of five are ten. A store that has some of them and says so is given those, and the
+      next supplier is asked for the rest (see :ref:`supply-split`); without it, PartCAD goes by
+      `output["available"]` alone. Say it only where fewer than were asked for can be ordered
+    - `output["part"]`: (optional) what they are counted as, where that is not the `vendor` and `sku` asked about: the
+      name of the box on the shelf. Two lines of a cart with the same are supplied out of one count
     - `output["reason"]`: (optional) why it is not, in a line for the user: "20 of them are free, not 500"
 
   - `request["api"] == "quote"`

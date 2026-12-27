@@ -1,0 +1,111 @@
+desc: What is on your shelf first, and the rest of it from a store
+# 'examples/partcad.yaml' says 'false' for everything below it, and nothing can be
+# chosen for an object that is not meant to be made.
+manufacturable: true
+
+docs:
+  intro: |
+    A `frame` needs ten screws, and four of them are on the shelf. `pc supply`
+    takes the four from there and asks the store for the other six: a line of a
+    quote can be split between suppliers.
+
+    The `frame` is the one of [feature_bvb](../feature_bvb/): a beam with a
+    bracket on each end, which can be bought assembled or put together. What
+    differs is who supplies it. This package names two suppliers, and they are
+    asked in this order:
+
+    - `shelf` is an inventory system. Here it is a file, [shelf.csv](./shelf.csv),
+      which says how many there are of each part and how many of those are
+      reserved for something else. [shelf.py](./shelf.py) is the plugin that
+      reads it, on the toolkit PartCAD has for inventory systems.
+    - `myGarage` is the store of [provider_store](../provider_store/).
+
+    | `pc supply quote :frame` | Needed | From the shelf | From the store | To pay |
+    | --- | --- | --- | --- | --- |
+    | Bracket bought (the default) | 2 `BRACKET-KIT` | 1 | 1 | $12.50 |
+    | Bracket built | 10 `SCREW-M3X12-5` | 4 | 6, which is 2 bags | $2.00 |
+
+    - Everything else each of them needs is on the shelf.
+    - What to buy is worked out from what is missing. There are five screws on
+      the shelf and one is reserved, so six are missing, which is two bags of
+      five. With none reserved it would be one bag.
+    - A supplier says how many it has in the `pieces` of its answer to `avail`
+      (see [csvFile.py](../provider_store/csvFile.py)); the toolkit does so for
+      every inventory system. One that does not say is only ever given a whole
+      line, or what is left of one.
+    - An order goes to one supplier: each quote has a cart id of its own.
+
+    InvenTree, ERPNext, Odoo and Zoho Inventory have such plugins in the public
+    PartCAD index. To use one, name it in place of `shelf` and log in:
+
+    ```yaml
+    suppliers:
+      //pub/svc/inventory/inventree:stock:
+      ../provider_store:myGarage:
+    ```
+
+  usage: |
+    Who has what, and how much of it:
+    ```shell
+    pc supply find :frame
+    ```
+
+    What comes from the shelf, and what has to be bought:
+    ```shell
+    pc supply quote :frame
+    ```
+
+    The same with the brackets put together rather than bought:
+    ```shell
+    pc bvb --build bracket :frame
+    pc supply quote :frame
+    pc bvb --reset bracket :frame
+    ```
+
+    Any number of one part:
+    ```shell
+    pc supply quote :screw#10
+    ```
+
+    Only from the store, whatever is on the shelf:
+    ```shell
+    pc supply quote --provider ../provider_store:myGarage :screw#10
+    ```
+
+    Take from the shelf what was quoted, by the cart id printed beside its price
+    (this example changes no file):
+    ```shell
+    pc supply order --provider shelf <cart id>
+    ```
+
+# Asked in this order: the first has what it has of each part, the next the rest.
+suppliers:
+  shelf:
+  ../provider_store:myGarage:
+
+providers:
+  shelf:
+    type: store
+    desc: What is on the shelf, and not reserved
+    parameters:
+      # What a plugin of a real system has a second provider for: 'purchasing',
+      # the vendors that system buys from.
+      role: { type: string, enum: [stock], default: stock }
+      file: { type: string, default: shelf.csv }
+
+parts:
+  screw:
+    type: alias
+    source: ../feature_bvb:screw
+
+assemblies:
+  frame:
+    type: alias
+    source: ../feature_bvb:frame
+
+render:
+  svg:
+    # This drawing is checked in, so it has to be the same file every time it
+    # is rendered. See the note at the top of 'examples/partcad.yaml'.
+    reproducible: true
+  readme:
