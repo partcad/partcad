@@ -102,8 +102,8 @@ order was sent and not answered, what to look for before ordering again.
 
 ``"open"`` in that last list is what ``pc supply open`` and the editor's **Find in...** ask (see
 :ref:`provider-open`). An ``Item`` that ``find_items`` gives a ``url`` is opened on that page, and any other on
-``home``, with a line saying what the system calls the item, or that it has none. PartCAD 0.10.152 and older
-never ask ``"open"``, so having it in the list does them no harm.
+``home``, with a line saying what the system calls the item, or that it has none. A PartCAD
+from before ``pc supply open`` never asks ``"open"``, so having it in the list does it no harm.
 
 ``self.read(path, what)`` and ``self.write(method, path, what, data)`` are requests to the system, with its errors told as
 the user should read them.
