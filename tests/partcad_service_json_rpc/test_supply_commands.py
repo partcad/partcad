@@ -477,3 +477,14 @@ def test_find_and_quote_need_a_context():
     session.partcad_ctx = None
     assert operations.supply_find(session, {"objects": ["//:spacer"]}) is None
     assert operations.supply_quote_cart(session, {"objects": ["//:spacer"]}) is None
+
+
+def test_the_tree_names_an_instance_the_one_way_its_choices_are_kept_under(tmp_path):
+    """What a client saves the choices as: two orders of one instance's parameters would be two files."""
+    (tmp_path / "partcad.yaml").write_text(
+        "name: //made\nparts:\n  bar:\n    type: cadquery\n    parameters: {length: 1.0, width: 1.0}\n"
+    )
+    (tmp_path / "bar.py").write_text("")
+    session = _session(str(tmp_path))
+    for asked in ("bar;width=3.0,length=5.0", "bar;length=5.0,width=3.0"):
+        assert operations.manufacturing_tree(session, {"object": asked})["object"] == "//made:bar;length=5.0,width=3.0"

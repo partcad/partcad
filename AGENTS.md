@@ -125,11 +125,17 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
   `garage` is the one piece here that only *clients* touch: the user's Build vs Buy choices, one file per
   object under `<internal state dir>/garage/default/bvb/` (the client's state directory, so that a workload
   given one of its own keeps its choices there too), written by the IDE and read by `pc instructions`, `pc bom` and
-  `pc supply find|quote` (and by the IDE for its Bill of Materials and Buy tabs), and sent to
+  `pc supply find|quote` (and by the IDE for its Bill of Materials and Buy tabs), written by `pc bvb` as well, and sent to
   the daemon with the request that needs them rather than read by it — a daemon can be remote, and these are
   the decisions of whoever sits at the client. The editor extension has a TypeScript copy of its path and
   escaping (`ide/vscode/src/common/garage.ts`), which is why the escaping is the one both languages have
   built in.
+
+  `bvb` is what such a choice comes to on a line -- followed, or not because the line can only be bought or built --
+  which the daemon procures by and `pc bvb` refuses by; `ide/vscode/src/webview/bvb.ts` has the same rules, for a
+  table that lists less (see `lines`). `pc bvb` reads, changes and saves the choices within `garage.changing_bvb`,
+  and so does any other Python client that changes them. The IDE takes no lock: a click there writes what its tab
+  holds, over whatever was saved since the tab was shown, so show the tab again before choosing in it.
 
   `object_names` is the rule that a name is one object of its package whatever its kind, and the order a bare
   name is looked for in (parts, interfaces, assemblies, sketches, scenes, software). It is here because both
