@@ -28,7 +28,7 @@ permissions:
   contents: read
 
 env:
-  VERSION: 0.10.152
+  VERSION: 0.10.154
   CONTAINER_REGISTRY: ghcr.io
   IMAGE_NAME: ${{ github.repository }}-devcontainer
   TOTAL_TIMEOUT: 900
@@ -163,7 +163,9 @@ jobs:
     needs: [scope, preflight]
     if: ${{ needs.scope.outputs.devcontainer == 'true' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    # Building and pushing take four to seven minutes; the rest is for a push
+    # that hangs, which "push-image.sh" gives five minutes before the next.
+    timeout-minutes: 25
     permissions:
       # https://docs.github.com/en/actions/security-for-github-actions/security-guides/automatic-token-authentication#permissions-for-the-github_token
       contents: read
@@ -202,8 +204,9 @@ jobs:
       # which case this is and said so in its summary.
       #
       # Nothing is lost by not pushing. The jobs below run in the image
-      # ".devcontainer/devcontainer.json" pins -- the release's -- and name
-      # this tag only as "cacheFrom", which a missing tag turns into a
+      # ".devcontainer/devcontainer.json" pins -- the release's -- and want
+      # this tag only when that one is missing, where "prepare-devcontainer.sh"
+      # builds what it cannot pull; "cacheFrom" turns a missing tag into a
       # warning. So the build is the whole of what this job tests on a pull
       # request, and a fork's still runs it.
       #
@@ -226,7 +229,9 @@ jobs:
       contents: read
       packages: read
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    # 10 -> 25: enough for "Prepare Dev Container" to give up on a registry that
+    # hangs (seven minutes) and build the dev container itself.
+    timeout-minutes: 25
     steps:
       - name: Checkout (GitHub)
         uses: actions/checkout@v7
@@ -258,6 +263,14 @@ jobs:
           key: devcontainer-poetry-v2-${{ hashFiles('poetry.lock') }}
           restore-keys: |
             devcontainer-poetry-v2-
+
+      # What the step below starts, from wherever it is to be had: neither a
+      # release whose image was never published nor a feature's download that
+      # failed once may fail this job.
+      - name: Prepare Dev Container
+        env:
+          IMAGE: ${{ env.CONTAINER_REGISTRY }}/${{ env.IMAGE_NAME }}:${{ steps.setup.outputs.IMAGE_TAG }}
+        run: dev-tools/ci/prepare-devcontainer.sh "${IMAGE}"
 
       - name: "Run: poetry install"
         uses: devcontainers/ci@v0.3
@@ -376,6 +389,14 @@ jobs:
           key: devcontainer-poetry-v2-${{ hashFiles('poetry.lock') }}
           restore-keys: |
             devcontainer-poetry-v2-
+
+      # What the step below starts, from wherever it is to be had: neither a
+      # release whose image was never published nor a feature's download that
+      # failed once may fail this job.
+      - name: Prepare Dev Container
+        env:
+          IMAGE: ${{ env.CONTAINER_REGISTRY }}/${{ env.IMAGE_NAME }}:${{ steps.setup.outputs.IMAGE_TAG }}
+        run: dev-tools/ci/prepare-devcontainer.sh "${IMAGE}"
 
       - name: Run PyTest
         uses: devcontainers/ci@v0.3
@@ -552,6 +573,14 @@ jobs:
         uses: webfactory/ssh-agent@v0.10.0
         with:
           ssh-private-key: ${{ secrets.SSH_PRIVATE_KEY_RO }}
+
+      # What the step below starts, from wherever it is to be had: neither a
+      # release whose image was never published nor a feature's download that
+      # failed once may fail this job.
+      - name: Prepare Dev Container
+        env:
+          IMAGE: ${{ env.CONTAINER_REGISTRY }}/${{ env.IMAGE_NAME }}:${{ steps.setup.outputs.IMAGE_TAG }}
+        run: dev-tools/ci/prepare-devcontainer.sh "${IMAGE}"
 
       - name: Run Behave
         uses: devcontainers/ci@v0.3
@@ -827,6 +856,14 @@ jobs:
         env:
           PC_CONTAINER_IMAGE_TAG: ${{ needs.scope.outputs.image-override }}
           PC_CONTAINER_IMAGE_OWNER: ${{ needs.scope.outputs.image-owner }}
+
+      # What the step below starts, from wherever it is to be had: neither a
+      # release whose image was never published nor a feature's download that
+      # failed once may fail this job.
+      - name: Prepare Dev Container
+        env:
+          IMAGE: ${{ env.CONTAINER_REGISTRY }}/${{ env.IMAGE_NAME }}:${{ steps.setup.outputs.IMAGE_TAG }}
+        run: dev-tools/ci/prepare-devcontainer.sh "${IMAGE}"
 
       - name: Run Acceptance Tests
         uses: devcontainers/ci@v0.3

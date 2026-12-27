@@ -31,6 +31,13 @@
 # having a bad moment is not a list worth keeping. A push that can never work
 # (no permission, no such image) costs the delays below and still fails.
 #
+# A push that hangs is one that failed, too. On 2026-12-27 every layer of the
+# dev container for 0.10.151 had arrived, and "docker push" then said nothing
+# for seven minutes, until the job was cancelled, so that release had no dev
+# container image. A push takes one to three minutes.
+#
+#   PC_PUSH_TIMEOUT  optional. The seconds one attempt may take. Not applied
+#                    where there is no "timeout" command, as on macOS.
 #   PC_PUSH_DELAYS   optional. The seconds to wait before each further attempt,
 #                    space separated, so also how many there are.
 #
@@ -45,7 +52,15 @@ image="$1"
 attempt=1
 status=0
 
-docker push "${image}" || status=$?
+push() {
+  if command -v timeout >/dev/null 2>&1; then
+    timeout --kill-after=10 "${PC_PUSH_TIMEOUT:-300}" docker push "${image}"
+  else
+    docker push "${image}"
+  fi
+}
+
+push || status=$?
 
 for delay in ${PC_PUSH_DELAYS-5 5 10 10 20 20 30 30}; do
   if [ "${status}" -eq 0 ]; then
@@ -55,7 +70,7 @@ for delay in ${PC_PUSH_DELAYS-5 5 10 10 20 20 30 30}; do
   sleep "${delay}"
   attempt=$((attempt + 1))
   status=0
-  docker push "${image}" || status=$?
+  push || status=$?
 done
 
 if [ "${status}" -ne 0 ]; then
