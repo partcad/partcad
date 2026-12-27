@@ -188,12 +188,15 @@ logging.getLogger("partcad").addFilter(_Withholding())
 # what a process said once is kept by its text as well ('_said_texts'), and a
 # forwarded line that is one of them is not said again
 # ('forwarded_said_already'); the other way round, a warning forwarded first is
-# kept, and this process does not say it again once it comes to it. Bounded:
-# past 'SAID_TEXTS_MOST' nothing more is kept, and a repeat is said.
+# kept ('_heard_texts'), and this process does not say it again once it comes to
+# it. Kept apart, because a line the daemon itself says twice is two lines: one
+# part listed under each of two suppliers. Bounded: past 'SAID_TEXTS_MOST'
+# nothing more is kept, and a repeat is said.
 _once_lock = threading.Lock()
 _said_once: set = set()
 _held: dict = {}
 _said_texts: set = set()
+_heard_texts: set = set()
 SAID_TEXTS_MOST = 4096
 
 
@@ -220,7 +223,7 @@ def _say_once(key, message: str, level: int) -> None:
     with _once_lock:
         if key in _said_once or key in _held:
             return
-        if message in _said_texts:
+        if message in _said_texts or message in _heard_texts:
             # Heard already, forwarded from a daemon that said it first.
             _said_once.add(key)
             return
@@ -232,10 +235,11 @@ def _say_once(key, message: str, level: int) -> None:
     log(level, message)
 
 
-def _keep_text(message: str) -> None:
-    """Keep 'message' as said, while there is room (under '_once_lock')."""
-    if len(_said_texts) < SAID_TEXTS_MOST:
-        _said_texts.add(message)
+def _keep_text(message: str, heard: bool = False) -> None:
+    """Keep 'message' as said here, or as heard from a daemon, while there is room (under '_once_lock')."""
+    texts = _heard_texts if heard else _said_texts
+    if len(texts) < SAID_TEXTS_MOST:
+        texts.add(message)
 
 
 def forwarded_said_already(message: str, level: int) -> bool:
@@ -253,7 +257,7 @@ def forwarded_said_already(message: str, level: int) -> bool:
             del _held[key]
             _said_once.add(key)
         if level in (logging.WARNING, logging.INFO):
-            _keep_text(message)
+            _keep_text(message, heard=True)
         return False
 
 
@@ -268,7 +272,7 @@ def release_held_warnings(say: bool = True) -> None:
     warnings: a held note is dropped there, which is what a note is for.
     """
     with _once_lock:
-        held = [(key, said) for key, said in _held.items() if said[1] not in _said_texts]
+        held = [(key, said) for key, said in _held.items() if said[1] not in _said_texts | _heard_texts]
         _said_once.update(_held)
         _held.clear()
         if say:
