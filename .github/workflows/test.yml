@@ -230,7 +230,7 @@ env:
   # 'behave', so behavex not installing on 3.15 (see requirements-dev.in) is
   # not in their way.
   PYTHONS_SLIM: '["3.10", "3.15"]'
-  VERSION: 0.10.152
+  VERSION: 0.10.153
   CONTAINER_REGISTRY: ghcr.io
   PC_TELEMETRY_ENV: test
   PC_TELEMETRY_PERFORMANCE: false
@@ -1172,7 +1172,12 @@ jobs:
     # environment takes minutes ("test_convert_cad_file[stl-step]" 222 s, against
     # 59 s on Linux), and so does each interpreter "test_runtime_python"
     # provisions (355 s for the three, against 95 s).
-    timeout-minutes: 75
+    #
+    # 75 -> 105 for Python 3.10 on the x86 Ubuntu images, and only there: over
+    # the bumps 0.10.138 to 0.10.151 those two cells took 33 to 57 minutes, 69
+    # once, and were cancelled at 75 three times (0.10.143, 0.10.149, 0.10.150),
+    # the last two still passing with some 93% of the tests done.
+    timeout-minutes: ${{ matrix.python-version == '3.10' && startsWith(matrix.os, 'ubuntu') && !endsWith(matrix.os, '-arm') && 105 || 75 }}
 
     # The tag PartCAD addresses its own container images by, empty on a run
     # that built none of its own -- and an empty value is the release, which is

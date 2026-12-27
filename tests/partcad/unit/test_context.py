@@ -313,3 +313,25 @@ def test_a_command_is_not_a_daemon_until_something_says_so(monkeypatch):
     # Idempotent, and there is no way back other than this test's monkeypatch.
     pc.context.process_role.mark_daemon()
     assert pc.context.probe_timeout() == pc.context.DAEMON_PROBE_TIMEOUT
+
+
+@pytest.mark.parametrize(
+    "online_before, answers, asked, online",
+    [
+        (True, [OSError, None], 2, True),
+        (True, [OSError] * 3, 3, False),
+        (False, [OSError, None], 1, False),
+    ],
+)
+def test_a_machine_that_was_online_is_asked_again_before_it_is_called_offline(
+    monkeypatch, online_before, answers, asked, online
+):
+    """One lost answer in a long run is not a machine with no network; the first answer of all is taken at once."""
+    monkeypatch.setattr(pc.context, "PROBE_PATIENCE", 0)
+    ctx = pc.Context(user_config=pc.user_config)
+    ctx.connection_status = {"last_checked": 0, "is_connected": True} if online_before else None
+    with patch("partcad.context.socket.create_connection") as connect:
+        connect.side_effect = [answer or connect.return_value for answer in answers]
+        with patch.object(pc.user_config, "offline", False):
+            assert ctx.is_connected() is online
+    assert connect.call_count == asked
