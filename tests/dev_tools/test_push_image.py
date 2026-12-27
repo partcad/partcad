@@ -13,6 +13,7 @@ release's images, so one such answer used to cost the release its image.
 
 import os
 import pathlib
+import shutil
 import subprocess
 import sys
 
@@ -72,6 +73,25 @@ def test_a_push_that_never_works_fails_with_dockers_own_status(tmp_path):
     assert result.returncode == 7
     assert len(calls) == 4
     assert "::error::" in result.stderr
+
+
+@posix_only
+@pytest.mark.skipif(not shutil.which("timeout"), reason="no 'timeout' command, as on macOS")
+def test_a_push_that_hangs_is_tried_again(tmp_path, monkeypatch):
+    """0.10.151 has no dev container image because one push said nothing until its job was cancelled."""
+    monkeypatch.setenv("PC_PUSH_TIMEOUT", "2")
+    calls = tmp_path / "calls"
+    docker = tmp_path / "docker"
+    docker.write_text(
+        '#!/bin/sh\necho "$*" >> "%s"\n[ "$(wc -l < "%s")" -gt 1 ] && exit 0\nexec sleep 50\n' % (calls, calls)
+    )
+    docker.chmod(0o755)
+    monkeypatch.setenv("PATH", "%s%s%s" % (tmp_path, os.pathsep, os.environ["PATH"]))
+    monkeypatch.setenv("PC_PUSH_DELAYS", "0")
+    result = subprocess.run([str(SCRIPT), IMAGE], capture_output=True, text=True, timeout=40)
+    assert result.returncode == 0, result.stderr
+    assert calls.read_text().splitlines() == ["push " + IMAGE] * 2
+    assert result.stdout.count("::warning::") == 1
 
 
 @posix_only

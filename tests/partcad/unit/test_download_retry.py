@@ -12,13 +12,17 @@ that ends early is what the retry goes by, so nothing here stands in for them.
 
 import asyncio
 import contextlib
+import errno
 import http.server
 import io
+import socket
 import tarfile
 import threading
 
 import aiohttp
 import pytest
+import requests
+import urllib3.exceptions
 from http_server import _loopback_is_never_proxied
 
 from partcad import file_factory_url, project_factory_tar
@@ -185,7 +189,69 @@ def test_one_that_goes_on_failing_is_given_up_on(download, tmp_path, warnings):
 @pytest.mark.parametrize("download", [_file, _tar])
 def test_a_server_never_reached_is_reported_at_once(download, tmp_path, warnings):
     """What a machine with no network looks like: each file would only be reported later."""
-    with _loopback_is_never_proxied():
-        with pytest.raises((aiohttp.ClientError, RuntimeError)):
-            download("http://127.0.0.1:1/pkg.tar.gz", tmp_path)
+    # The near end of a connection: a port that is held and that nothing listens on. One that is only bound will not
+    # do, since macOS leaves a connection to it unanswered rather than refusing it.
+    with _loopback_is_never_proxied(), socket.create_server(("127.0.0.1", 0)) as listener:
+        with socket.create_connection(listener.getsockname()) as held:
+            with pytest.raises((aiohttp.ClientError, RuntimeError)):
+                download("http://127.0.0.1:%d/pkg.tar.gz" % held.getsockname()[1], tmp_path)
     assert not warnings
+
+
+def _windows_gave_up():
+    error = OSError(errno.EINVAL, "The semaphore timeout period has expired")
+    error.winerror = 121
+    return error
+
+
+@pytest.mark.parametrize(
+    "reason, retries",
+    [
+        (OSError(errno.ETIMEDOUT, "Operation timed out"), net_retry.UNANSWERED_RETRIES),
+        (_windows_gave_up(), net_retry.UNANSWERED_RETRIES),
+        (OSError(errno.ECONNREFUSED, "Connection refused"), 0),
+        (socket.gaierror(socket.EAI_NONAME, "Name or service not known"), 0),
+    ],
+    ids=["the system gave up", "windows gave up", "refused", "unknown host"],
+)
+def test_a_connection_the_system_gave_up_on_is_told_from_a_refused_one(reason, retries):
+    """'aiohttp' raises one error for all of them where the system's own limit is the shorter one."""
+    error = aiohttp.ClientConnectorError(None, reason)  # pyright: ignore[reportArgumentType]
+    assert file_factory_url._retries(error) == retries  # pylint: disable=protected-access
+
+
+@pytest.mark.parametrize("download", [_file, _tar])
+def test_a_connection_nobody_answered_in_time_is_tried_once_more(download, tmp_path, warnings, monkeypatch):
+    """Raised here rather than met: which address leaves a connection unanswered is up to the machine."""
+    asked = []
+
+    async def unanswered(url):
+        asked.append(url)
+        raise aiohttp.ConnectionTimeoutError("Connection timeout to host %s" % url)
+
+    def unanswered_tar(_self, url, _staging):
+        asked.append(url)
+        raise requests.ConnectTimeout("Connection to %s timed out. (connect timeout=60)" % url)
+
+    monkeypatch.setattr(file_factory_url, "_fetch", unanswered)
+    monkeypatch.setattr(ProjectFactoryTar, "_fetch", unanswered_tar)
+    with pytest.raises((aiohttp.ClientError, RuntimeError)):
+        download("https://example.com/pkg.tar.gz" + QUERY, tmp_path)
+    assert len(asked) == 1 + net_retry.UNANSWERED_RETRIES
+    assert len(warnings) == net_retry.UNANSWERED_RETRIES and "hunter2" not in warnings[0], warnings
+
+
+@pytest.mark.parametrize(
+    "reason, retries",
+    [
+        (urllib3.exceptions.ConnectTimeoutError("timed out"), net_retry.UNANSWERED_RETRIES),
+        (urllib3.exceptions.NewConnectionError(None, "Connection refused"), 0),
+    ],
+    ids=["unanswered", "refused"],
+)
+def test_a_proxy_that_did_not_answer_is_told_from_one_that_refused(reason, retries):
+    """'requests' raises a 'ProxyError' for both: what it was raised from is what tells them apart."""
+    error = requests.exceptions.ProxyError("Unable to connect to proxy")
+    error.__context__ = urllib3.exceptions.ProxyError("Unable to connect to proxy", reason)
+    error.__context__.__cause__ = reason
+    assert project_factory_tar._retries(error) == retries  # pylint: disable=protected-access

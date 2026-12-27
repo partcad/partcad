@@ -1,6 +1,6 @@
 FROM mcr.microsoft.com/devcontainers/base:bookworm
 
-ARG IMAGE_VERSION=0.10.152
+ARG IMAGE_VERSION=0.10.154
 
 # https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry#labelling-container-images
 # https://github.com/opencontainers/image-spec/blob/main/annotations.md
@@ -90,16 +90,24 @@ RUN apt-get update -y \
 # TODO: @alexanderilyin: error libmamba Could not open lockfile '/home/vscode/miniforge3/pkgs/cache/cache.lock' \
 # TODO: @alexanderilyin: Run `mamba init`
 
-# hadolint ignore=DL3004,DL4006,SC1091
-RUN curl -L -O "https://github.com/conda-forge/miniforge/releases/download/26.3.2-3/Miniforge3-$(uname)-$(uname -m).sh" \
-  && sudo -u vscode bash "Miniforge3-$(uname)-$(uname -m).sh" -b -p /home/vscode/miniforge3 \
+# Every download is asked for again when it fails, and "--fail" is what makes an
+# error page a failure: without it, 0.10.142 ran one as the Miniforge installer
+# and had no dev container image. An installer is written to a file rather than
+# piped into a shell, which would have run half of it before a retry.
+# hadolint ignore=DL3004,SC1091
+RUN fetch() { curl --fail --silent --show-error --location --retry 5 --retry-delay 5 --retry-all-errors --output "$2" "$1"; } \
+  && again() { "$@" || { sleep 10; "$@"; } || { sleep 30; "$@"; }; } \
+  && fetch "https://github.com/conda-forge/miniforge/releases/download/26.3.2-3/Miniforge3-$(uname)-$(uname -m).sh" /tmp/miniforge.sh \
+  && sudo -u vscode bash /tmp/miniforge.sh -b -p /home/vscode/miniforge3 \
   && sudo -u vscode /home/vscode/miniforge3/condabin/conda init \
-  && sudo -u vscode /home/vscode/miniforge3/condabin/conda install -y python=3.10.20 \
+  && again sudo -u vscode /home/vscode/miniforge3/condabin/conda install -y python=3.10.20 \
   # && sudo -u vscode /home/vscode/miniforge3/condabin/conda config --set auto_activate_base true \
-  && sudo -u vscode /home/vscode/miniforge3/condabin/conda run python -m pip install poetry pre-commit actionlint-py \
+  && again sudo -u vscode /home/vscode/miniforge3/condabin/conda run python -m pip install poetry pre-commit actionlint-py \
   \
-  && (curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.39.3/install.sh | sudo -u vscode bash) \
-  && sudo -u vscode bash -c "(export NVM_DIR=/home/vscode/.nvm && source /home/vscode/.nvm/nvm.sh && nvm install 22 && nvm use 22 && nvm alias default 22)"
+  && fetch https://raw.githubusercontent.com/nvm-sh/nvm/v0.39.3/install.sh /tmp/nvm-install.sh \
+  && again sudo -u vscode bash /tmp/nvm-install.sh \
+  && again sudo -u vscode bash -c "(export NVM_DIR=/home/vscode/.nvm && source /home/vscode/.nvm/nvm.sh && nvm install 22 && nvm use 22 && nvm alias default 22)" \
+  && rm -f /tmp/miniforge.sh /tmp/nvm-install.sh
 
 # TODO(clairbee): install Node in the following way?
 # RUN \
@@ -116,7 +124,7 @@ RUN curl -L -O "https://github.com/conda-forge/miniforge/releases/download/26.3.
 ARG DOCKER_CLI_VERSION=5:29.7.2-1~debian.12~bookworm
 ARG DOCKER_BUILDX_VERSION=0.36.1-1~debian.12~bookworm
 RUN install -m 0755 -d /etc/apt/keyrings \
-  && curl -fsSL https://download.docker.com/linux/debian/gpg -o /etc/apt/keyrings/docker.asc \
+  && curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors https://download.docker.com/linux/debian/gpg -o /etc/apt/keyrings/docker.asc \
   && chmod a+r /etc/apt/keyrings/docker.asc \
   && echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/debian bookworm stable" \
   >/etc/apt/sources.list.d/docker.list \

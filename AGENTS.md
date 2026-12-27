@@ -115,9 +115,10 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
   writes from a thread of its own, and nothing caught its failures: its thread died with a traceback, every
   later line was lost, and the command exited 0.
 
-  `net_retry` is when a download that failed is asked for again (twice, five seconds apart): one that was
+  `net_retry` is when a download that failed is asked for again (three times, after 5, 15 and 45 seconds): one that was
   reached and then failed -- "try later" (429, 5xx), a transfer that stopped part of the way -- never an answer
-  about the thing itself, nor a server never reached, which is what no network looks like. File URLs, tarball
+  about the thing itself, nor a server never reached, which is what no network looks like (a file or a tarball whose
+  connection nobody answered in time is asked for once more). File URLs, tarball
   imports, image pulls (`containers.pull_image`) and `pip` ask it; git imports have rules and options of their
   own (`git.clone.retry.*`). A new download asks it too, and logs no error for an attempt that is to be repeated:
   a logged error fails the command.
@@ -674,7 +675,7 @@ disagree: a job testing an image built differently from the one the run publishe
 are the same. A change to that script is a container change, like a change to a Dockerfile. The KiCad image and
 the dev container are built by `devcontainers/ci` instead, always with `push: never`, and pushed by
 `dev-tools/ci/push-image.sh`, which tries again: `docker push` gives up on the first 404 ghcr.io answers about a
-layer it has just accepted (`unknown blob`), and a release whose one push failed has no image. And **the branch
+layer it has just accepted (`unknown blob`), or hangs once every layer has arrived, and a release whose one push failed has no image. And **the branch
 tags are cleaned up**: `CI` deletes the Python ones once its test jobs have passed (it is their only consumer; a red run
 keeps them, because "Re-run failed jobs" builds no images and would find none),
 and `prune-container-images.yml` sweeps nightly for the rest — the KiCad tag, which `CI` must not delete
@@ -710,6 +711,17 @@ merge had just replaced. Neither carries a `paths:` filter on its push trigger a
 decides and a filter in front of it could only ever hide it — a bump touches `pyproject.toml` and
 `ide/vscode/package.json` today, and the day `dev-tools/bumpversion.toml` stops naming such a file nothing would ever
 be built on `devel` again, with nothing to say so.
+
+**A burst of merges gets one version bump, not one each.** `dev-tools/ci/bump-version.sh` waits until `devel` has been
+quiet for ten minutes (half an hour at most), moves the largest part any commit since the last bump asked for, and does
+nothing when there is no such commit. A bump is some 200 jobs, and several at once only slow each other down.
+
+**A release's dev container image is published by one job of one run, so nothing may depend on it being there.** The
+`CI-Dev` run of the bump is what pushes `partcad-devcontainer:<release>`; when that job failed (0.10.142, 0.10.151),
+every job that starts the dev container failed on every branch at that version. So each of them runs
+`dev-tools/ci/prepare-devcontainer.sh` first, which puts the image this run built, or one it builds there and then, under
+the pinned name when the pinned one is missing. It also builds the features, retrying:
+they download, and `devcontainers/ci` tries once. A new job that uses `.devcontainer/devcontainer.json` needs that step.
 
 **Neither gate trusts pytest's exit code.** On Windows it disagrees with the run in both directions — exit `0`
 with a test having failed (which is what #444 was written for), and exit `127` after a session where every test
