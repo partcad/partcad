@@ -669,7 +669,7 @@ disagree: a job testing an image built differently from the one the run publishe
 are the same. A change to that script is a container change, like a change to a Dockerfile. The KiCad image and
 the dev container are built by `devcontainers/ci` instead, always with `push: never`, and pushed by
 `dev-tools/ci/push-image.sh`, which tries again: `docker push` gives up on the first 404 ghcr.io answers about a
-layer it has just accepted (`unknown blob`), and a release whose one push failed has no image. And **the branch
+layer it has just accepted (`unknown blob`), or hangs once every layer has arrived, and a release whose one push failed has no image. And **the branch
 tags are cleaned up**: `CI` deletes the Python ones once its test jobs have passed (it is their only consumer; a red run
 keeps them, because "Re-run failed jobs" builds no images and would find none),
 and `prune-container-images.yml` sweeps nightly for the rest — the KiCad tag, which `CI` must not delete
