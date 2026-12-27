@@ -529,6 +529,36 @@ def test_an_inventory_is_opened_on_the_item_the_supplier_has():
     assert ask("east", object="//:bolt") == ("acme", "BOLT-1")
 
 
+def test_the_object_to_open_is_the_one_every_method_reads(monkeypatch):
+    """Of the package the request selects, with the parameter values it assigns."""
+    looked_up = []
+
+    async def ordered_from(ctx, provider, spec):
+        looked_up.append(spec)
+        return "acme", "7"
+
+    monkeypatch.setattr(operations, "_ordered_from_async", ordered_from)
+    _opening(monkeypatch, PAGE)
+    session = _session(STORE)
+    here = PART.split(":")[0]
+    for item in (
+        {"object": "nut"},
+        {"object": "nut;length=5", "params": {"length": 10}},
+        {"object": "nut", "package": "//"},
+        {"object": "//elsewhere:nut", "package": "//"},
+    ):
+        operations.supply_inventory(session, {"provider": PROVIDER, **item})
+    root = session.partcad_ctx.root.name
+    assert looked_up == ["%s:nut" % here, "%s:nut;length=10" % here, "%s:nut" % root, "//elsewhere:nut"]
+
+
+def test_what_an_object_was_looked_up_by_is_said_whatever_came_of_it(monkeypatch):
+    for said in (InventoryUnsupported("it has none"), RuntimeError("it failed"), {"login": "no key"}):
+        _opening(monkeypatch, said)
+        answer = operations.supply_inventory(_session(STORE), {"provider": PROVIDER, "object": PART.split("#")[0]})
+        assert answer["vendor"] and answer["sku"], answer
+
+
 def test_what_a_supplier_wants_lacks_or_fails_at_is_an_answer(monkeypatch):
     session = _session(STORE)
     for said, status, message in (

@@ -77,4 +77,18 @@ suite('Logging in, as a task', () => {
         assert.strictEqual(await runAsTask('Log in to //p:good', shell, [flag, 'exit 0'], options), true);
         assert.strictEqual(await runAsTask('Log in to //p:bad', shell, [flag, 'exit 3'], options), false);
     });
+
+    test('two at once each say how their own went', async function () {
+        this.timeout(60000);
+        const wait = process.platform === 'win32' ? 'ping -n 4 127.0.0.1 > nul &' : 'sleep 3;';
+        const options = { cwd: __dirname };
+        const both = async (one: string, other: string) =>
+            Promise.all([
+                runAsTask(one, shell, [flag, `${wait} exit 0`], options),
+                runAsTask(other, shell, [flag, 'exit 3'], options),
+            ]);
+        // To two suppliers, and to one of the same name in two packages.
+        assert.deepStrictEqual(await both('Log in to //p:slow', 'Log in to //p:quick'), [true, false]);
+        assert.deepStrictEqual(await both('Log in to //p:same', 'Log in to //p:same'), [true, false]);
+    });
 });

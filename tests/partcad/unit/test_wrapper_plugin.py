@@ -94,6 +94,7 @@ def test_an_answer_or_a_plain_nothing_carries_no_error(tmp_path, key):
     [
         'raise Exception("Unknown API: {}".format(__name__))',
         "raise RuntimeError(\"shelves: unknown api '%s'\" % __name__)",
+        'raise Exception("Unknown API")',
         "raise NotImplementedError()",
         'if __name__ == "avail":\n    output = {"available": True}\n',
     ],
@@ -110,7 +111,13 @@ def test_open_that_needs_credentials_asks_for_a_login(tmp_path):
     assert _run(tmp_path, script, {"api": "open"})[0] == {"login": "no key: pc login"}
 
 
-def test_open_that_failed_is_a_failure(tmp_path):
-    answer, stderr = _run(tmp_path, "raise RuntimeError('the server is down')\n", {"api": "open"})
-    assert "the server is down" in stderr + json.dumps(answer)
+def test_a_login_is_asked_for_whatever_words_it_is_asked_in(tmp_path):
+    script = "import plugin_models as rm\nraise rm.NeedsCredentials('unknown api: open one first')\n"
+    assert _run(tmp_path, script, {"api": "open"})[0] == {"login": "unknown api: open one first"}
+
+
+@pytest.mark.parametrize("why", ["the server is down", "Unknown API key"])
+def test_open_that_failed_is_a_failure(tmp_path, why):
+    answer, stderr = _run(tmp_path, "raise RuntimeError(%r)\n" % why, {"api": "open"})
+    assert why in stderr and "exception" in answer
     assert "login" not in answer and "url" not in answer

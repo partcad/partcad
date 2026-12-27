@@ -26,7 +26,10 @@ export async function runAsTask(
     options: vscode.ProcessExecutionOptions,
 ): Promise<boolean> {
     const task = new vscode.Task(
-        { type: 'process' },
+        // What it runs is in the definition because the definition is all that
+        // the editor tells two tasks apart by: with the type alone, two logins
+        // at once were one task to it, and each was told how the other went.
+        { type: 'process', command, args },
         vscode.TaskScope.Workspace,
         name,
         SOURCE,
@@ -38,25 +41,33 @@ export async function runAsTask(
         panel: vscode.TaskPanelKind.Dedicated,
         clear: true,
     };
-    const isIt = (execution: vscode.TaskExecution) => execution.task.name === name && execution.task.source === SOURCE;
+    const ended = new Map<vscode.TaskExecution, boolean>();
+    let started: vscode.TaskExecution | undefined;
     const listeners: vscode.Disposable[] = [];
     try {
         return await new Promise<boolean>((resolve, reject) => {
-            // Listened for before it is started: it can be over at once.
+            const end = (execution: vscode.TaskExecution, succeeded: boolean) => {
+                if (!ended.has(execution)) {
+                    ended.set(execution, succeeded);
+                }
+                settle();
+            };
+            const settle = () => {
+                const succeeded = started && ended.get(started);
+                if (succeeded !== undefined) {
+                    resolve(succeeded);
+                }
+            };
+            // Listened for before it is started: it can be over before this knows which it is.
             listeners.push(
-                vscode.tasks.onDidEndTaskProcess((e) => {
-                    if (isIt(e.execution)) {
-                        resolve(e.exitCode === 0);
-                    }
-                }),
+                vscode.tasks.onDidEndTaskProcess((e) => end(e.execution, e.exitCode === 0)),
                 // Follows the one above, and is alone where no process was ever started.
-                vscode.tasks.onDidEndTask((e) => {
-                    if (isIt(e.execution)) {
-                        resolve(false);
-                    }
-                }),
+                vscode.tasks.onDidEndTask((e) => end(e.execution, false)),
             );
-            vscode.tasks.executeTask(task).then(undefined, reject);
+            vscode.tasks.executeTask(task).then((execution) => {
+                started = execution;
+                settle();
+            }, reject);
         });
     } finally {
         listeners.forEach((listener) => listener.dispose());

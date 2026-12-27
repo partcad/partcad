@@ -10419,9 +10419,10 @@ def supply_inventory(session, params):
     browser ``pc login`` signs in with ('partcad_client.browser.open_page').
 
     ``provider`` is the supplier. The item is optional, and is either ``vendor``
-    and ``sku``, or ``object``, a part or an assembly, which is asked about by
-    the vendor and the SKU it is ordered from that supplier by: its own, or an
-    alias's that the supplier sells (see 'Context.offer_at').
+    and ``sku``, or ``object``, a part or an assembly - with the ``package`` it
+    is in and the ``params`` it is made with, as anywhere - which is asked about
+    by the vendor and the SKU it is ordered from that supplier by: its own, or
+    an alias's that the supplier sells (see 'Context.offer_at').
 
     Answers ``{"provider": name, "vendor": ..., "sku": ..., "status": ...}``:
 
@@ -10445,6 +10446,11 @@ def supply_inventory(session, params):
         raise JsonRpcError(USAGE_ERROR, "Name the item as an object, or by its vendor and SKU, not both")
     if bool(vendor) != bool(sku):
         raise JsonRpcError(USAGE_ERROR, "An item is named by its vendor and its SKU: name both")
+    if spec:
+        resolved = _resolve_object(ctx, pc, params)
+        if resolved is None:
+            return None
+        spec = "%s:%s" % resolved
 
     # The window of 'supply.find', for its reason: a supplier's first request
     # can be minutes of silence, starting the sandbox it runs in.
@@ -10453,20 +10459,20 @@ def supply_inventory(session, params):
         if not provider:
             raise JsonRpcError(USAGE_ERROR, "Provider %s not found" % name)
 
-        async def ask():
-            item = (vendor, sku)
-            if spec:
-                item = await _ordered_from_async(ctx, provider, str(spec))
-            return item, await provider.open_inventory_async(*item)
-
         answer = {"provider": provider.name, "vendor": vendor, "sku": sku}
+
+        async def ask():
+            if spec:
+                # Known from here on, whatever the supplier makes of it.
+                answer["vendor"], answer["sku"] = await _ordered_from_async(ctx, provider, spec)
+            return await provider.open_inventory_async(answer["vendor"], answer["sku"])
+
         try:
-            (vendor, sku), found = asyncio.run(ask())
+            found = asyncio.run(ask())
         except InventoryUnsupported as e:
             return {**answer, "status": "unsupported", "message": str(e)}
         except RuntimeError as e:
             return {**answer, "status": "failed", "message": str(e)}
-    answer.update(vendor=vendor, sku=sku)
     if "login" in found:
         return {**answer, "status": "login", "message": found["login"]}
     return {**answer, "status": "done", "url": found["url"], "message": found["message"]}

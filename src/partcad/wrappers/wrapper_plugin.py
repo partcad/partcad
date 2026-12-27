@@ -28,17 +28,18 @@ CACHE_VERSION = 2
 def not_opened(e):
     """What an exception 'open' raised comes to, where it is an answer rather than a failure; None where it is one.
 
-    '{}' for a script that has no 'open', which most predate: the examples end
-    in 'raise Exception("Unknown API: ...")', and what was written after them
-    does too. And '{"login": ...}' for one whose toolkit says that it needs
-    credentials, which every other api of it raises as well: here it is what
-    the client is to do before it asks again.
+    '{"login": ...}' for a script whose toolkit says that it needs credentials,
+    which every other api of it raises as well: here it is what the client is
+    to do before it asks again. And '{}' for one that has no 'open', which most
+    predate: the examples end in 'raise Exception("Unknown API: ...")', with
+    the name of what was asked, and what was written after them does too. Not
+    for one that says "Unknown API key": that is a failure, to be told.
     """
-    if isinstance(e, NotImplementedError) or re.search(r"\bunknown api\b", str(e), re.IGNORECASE):
-        return {}
     needs_credentials = getattr(sys.modules.get("plugin_models"), "NeedsCredentials", None)
     if needs_credentials is not None and isinstance(e, needs_credentials):
         return {"login": str(e)}
+    if isinstance(e, NotImplementedError) or re.search(r"\bunknown api(?:\W*$|\W+open\b)", str(e), re.IGNORECASE):
+        return {}
     return None
 
 
