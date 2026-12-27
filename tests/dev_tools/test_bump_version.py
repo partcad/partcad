@@ -22,7 +22,7 @@ REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
 SCRIPT = REPO_ROOT / "dev-tools" / "ci" / "bump-version.sh"
 WORKFLOW = REPO_ROOT / ".github" / "workflows" / "version-bump.yml"
 
-pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="a bash script, run on Linux runners only")
+pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="a bash script, run on Linux runners only")
 
 BUMP = """#!/bin/bash
 set -e
@@ -157,7 +157,10 @@ def test_the_largest_part_asked_for_is_what_moves(repository, subjects, version)
 
 def test_what_lands_while_it_waits_is_in_the_same_bump(repository):
     sha = repository.land("A fix (#1)")
-    process = repository.start(sha, quiet=8)
+    process = repository.start(sha, quiet=3)
+    # Until the script has seen the tip it starts from; what lands before that
+    # is simply part of it.
+    assert any(line.startswith("Waiting for 'devel'") for line in process.stdout)
     repository.land("Another (#2)")
     output, _ = process.communicate(timeout=120)
     assert process.returncode == 0, output
@@ -173,15 +176,41 @@ def test_it_does_not_wait_for_ever(repository):
     assert repository.subjects()[0] == "Version updated from 1.2.3 to 1.2.4"
 
 
-def test_a_merge_that_vanished_stops_it(repository):
+def test_a_fetch_that_fails_is_no_evidence_of_quiet(repository):
+    """Every fetch of the wait fails here, so it lasts as long as it may rather than ending quiet."""
+    sha = repository.land("A fix (#1)")
+    real = shutil.which("git")
+    git = repository.bin / "git"
+    git.write_text('#!/bin/sh\n[ "$1 $2" = "fetch --quiet" ] && exit 1\nexec "%s" "$@"\n' % real)
+    git.chmod(0o755)
+    status, output = repository.bump(sha, quiet=1, max_wait=4)
+    assert status == 0, output
+    assert "has not been quiet" in output
+
+
+def test_a_history_that_cannot_be_read_is_not_nothing_to_do(repository):
+    sha = repository.land("A fix (#1)")
+    real = shutil.which("git")
+    git = repository.bin / "git"
+    git.write_text('#!/bin/sh\n[ "$1" = log ] && exit 128\nexec "%s" "$@"\n' % real)
+    git.chmod(0o755)
+    status, output = repository.bump(sha)
+    assert status != 0, output
+    assert "Nothing to do" not in output
+
+
+@pytest.mark.parametrize("after", [[], ["Something else (#2)"]])
+def test_a_merge_that_vanished_stops_it(repository, after):
     sha = repository.land("A fix (#1)")
     repository.git(repository.author, "reset", "-q", "--hard", "HEAD~1")
     repository.git(repository.author, "push", "-q", "--force", "origin", "HEAD:devel")
-    repository.land("Something else (#2)")
+    for subject in after:
+        repository.land(subject)
+    before = repository.subjects()
     status, output = repository.bump(sha)
     assert status == 1, output
     assert "no longer in 'devel'" in output
-    assert repository.subjects()[0] == "Something else (#2)"
+    assert repository.subjects() == before
 
 
 def test_the_workflow_runs_it_and_outlasts_the_wait():

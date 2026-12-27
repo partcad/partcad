@@ -35,6 +35,8 @@
 #   PC_PULL_DELAYS   optional. The seconds to wait before each further attempt
 #                    at a pull, space separated, so also how many there are.
 #   PC_PULL_TIMEOUT  optional. The seconds one attempt may take.
+#   PC_PULL_BUDGET   optional. The seconds all the pulls may take together, so
+#                    that a registry that hangs leaves the job time to build.
 #
 set -eu
 
@@ -54,11 +56,20 @@ fi
 output="$(mktemp)"
 trap 'rm -f "${output}"' EXIT
 
-# Pull "$1". An image the registry says it does not have is not asked for again;
+deadline=$(($(date +%s) + ${PC_PULL_BUDGET:-420}))
+
+# Pull "$1", until the deadline. An image the registry says it does not have is not asked for again;
 # any other failure is.
 pull() {
   for delay in ${PC_PULL_DELAYS-5 15 30} last; do
-    if timeout --kill-after=10 "${PC_PULL_TIMEOUT:-240}" docker pull "$1" >"${output}" 2>&1; then
+    limit=$((deadline - $(date +%s)))
+    if [ "${limit}" -le 0 ]; then
+      echo "Out of time to pull $1."
+      return 1
+    elif [ "${limit}" -gt "${PC_PULL_TIMEOUT:-240}" ]; then
+      limit="${PC_PULL_TIMEOUT:-240}"
+    fi
+    if timeout --kill-after=10 "${limit}" docker pull "$1" >"${output}" 2>&1; then
       return 0
     fi
     cat "${output}"

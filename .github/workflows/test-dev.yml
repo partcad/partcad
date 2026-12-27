@@ -227,9 +227,9 @@ jobs:
       contents: read
       packages: read
     runs-on: ubuntu-24.04
-    # 10 -> 20: enough to build the dev container too, which "Prepare Dev Container"
-    # does when there is no image to pull.
-    timeout-minutes: 20
+    # 10 -> 25: enough for "Prepare Dev Container" to give up on a registry that
+    # hangs (seven minutes) and build the dev container itself.
+    timeout-minutes: 25
     steps:
       - name: Checkout (GitHub)
         uses: actions/checkout@v7

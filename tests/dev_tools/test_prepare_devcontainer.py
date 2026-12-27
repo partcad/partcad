@@ -26,7 +26,7 @@ DEVCONTAINER_JSON = REPO_ROOT / ".devcontainer" / "devcontainer.json"
 PINNED = re.search(r'"image": "([^"]+)"', DEVCONTAINER_JSON.read_text(encoding="utf-8")).group(1)
 OWN = PINNED + "-my_branch"
 
-posix_only = pytest.mark.skipif(sys.platform == "win32", reason="a POSIX script, run on Linux runners only")
+linux_only = pytest.mark.skipif(sys.platform != "linux", reason="a script, run on Linux runners only")
 
 # Answers each "docker pull" with the next line of the file named after the
 # image's tag, and the last of them from then on.
@@ -37,6 +37,7 @@ answers="%(answers)s/${2##*:}"
 answer="$(head -n 1 "$answers")"
 [ "$(wc -l < "$answers")" -gt 1 ] && sed -i 1d "$answers"
 [ "$answer" = ok ] && exit 0
+[ "$answer" = hang ] && exec sleep 50
 echo "Error response from daemon: $answer" >&2
 exit 1
 """
@@ -64,7 +65,7 @@ def _prepare(tmp_path, pinned, own, image=OWN, failures=0):
     return result, calls.read_text().splitlines()
 
 
-@posix_only
+@linux_only
 def test_the_pinned_image_is_used_when_it_is_there(tmp_path):
     result, calls = _prepare(tmp_path, ["ok"], ["ok"])
     assert result.returncode == 0, result.stderr
@@ -72,14 +73,14 @@ def test_the_pinned_image_is_used_when_it_is_there(tmp_path):
     assert "::" not in result.stdout
 
 
-@posix_only
+@linux_only
 def test_a_pull_that_fails_for_a_moment_is_tried_again(tmp_path):
     result, calls = _prepare(tmp_path, ["503 Service Unavailable", "ok"], ["ok"])
     assert result.returncode == 0, result.stderr
     assert calls == ["pull " + PINNED] * 2 + [FEATURES]
 
 
-@posix_only
+@linux_only
 @pytest.mark.parametrize("missing", ["manifest unknown", "ghcr.io/partcad/partcad-devcontainer:1: not found"])
 def test_the_image_this_run_built_stands_in_for_a_missing_one(tmp_path, missing):
     result, calls = _prepare(tmp_path, [missing], ["ok"])
@@ -87,7 +88,7 @@ def test_the_image_this_run_built_stands_in_for_a_missing_one(tmp_path, missing)
     assert calls == ["pull " + PINNED, "pull " + OWN, "tag %s %s" % (OWN, PINNED), FEATURES]
 
 
-@posix_only
+@linux_only
 @pytest.mark.parametrize("image", [OWN, PINNED])
 def test_it_is_built_here_when_there_is_neither(tmp_path, image):
     """A pull request from a fork cannot publish what it built, so there is nothing to stand in."""
@@ -98,7 +99,7 @@ def test_it_is_built_here_when_there_is_neither(tmp_path, image):
     assert len(calls) == (4 if image == OWN else 3)
 
 
-@posix_only
+@linux_only
 def test_a_registry_that_stays_down_is_given_up_on(tmp_path):
     result, calls = _prepare(tmp_path, ["503"], ["503"])
     assert result.returncode == 0, result.stderr
@@ -106,7 +107,15 @@ def test_a_registry_that_stays_down_is_given_up_on(tmp_path):
     assert calls[6].startswith("build ")
 
 
-@posix_only
+@linux_only
+def test_a_registry_that_hangs_leaves_time_to_build(tmp_path, monkeypatch):
+    monkeypatch.setenv("PC_PULL_BUDGET", "2")
+    result, calls = _prepare(tmp_path, ["hang"], ["hang"])
+    assert result.returncode == 0, result.stderr
+    assert calls == ["pull " + PINNED, "build --tag %s %s" % (PINNED, REPO_ROOT / ".devcontainer"), FEATURES]
+
+
+@linux_only
 @pytest.mark.parametrize("failures, status, attempts", [(2, 0, 3), (3, 1, 3)])
 def test_features_that_fail_to_install_are_tried_again(tmp_path, failures, status, attempts):
     result, calls = _prepare(tmp_path, ["ok"], ["ok"], failures=failures)

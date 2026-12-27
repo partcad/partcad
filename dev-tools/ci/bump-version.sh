@@ -33,7 +33,8 @@ set -euo pipefail
 # line. A commit marked [SKIP] does not ask for one.
 unreleased() {
   local subject history
-  history="$(git log --first-parent --format=%s FETCH_HEAD)"
+  # Said outright: "set -e" does not reach into the "$(...)" this is called in.
+  history="$(git log --first-parent --format=%s FETCH_HEAD)" || return 1
   while IFS= read -r subject; do
     case "${subject}" in
       'Version updated'*) break ;;
@@ -48,27 +49,45 @@ wait_until_quiet() {
   local quiet="${PC_BUMP_QUIET:-600}" max_wait="${PC_BUMP_MAX_WAIT:-1800}" poll="${PC_BUMP_POLL:-30}"
   local started=${SECONDS} moved=${SECONDS} tip now
   tip="$(git rev-parse FETCH_HEAD)"
-  while [ $((SECONDS - moved)) -lt "${quiet}" ]; do
-    if [ $((SECONDS - started)) -ge "${max_wait}" ]; then
-      echo "'devel' has not been quiet for ${quiet}s in ${max_wait}s; bumping what is there."
-      return 0
-    fi
+  echo "Waiting for 'devel' to be quiet for ${quiet}s, from ${tip}."
+  while [ $((SECONDS - started)) -lt "${max_wait}" ]; do
     sleep "${poll}"
-    # Not worth failing over: the attempts below fetch again.
+    # Not worth failing over: the attempts below fetch again. It is no evidence
+    # of quiet either, so only a fetch that worked ends the wait.
     git fetch --quiet origin devel || continue
     now="$(git rev-parse FETCH_HEAD)"
     if [ "${now}" != "${tip}" ]; then
       echo "'devel' moved to ${now}; waiting for it to be quiet again."
       tip="${now}"
       moved=${SECONDS}
+    elif [ $((SECONDS - moved)) -ge "${quiet}" ]; then
+      return 0
     fi
   done
+  echo "'devel' has not been quiet for ${quiet}s in ${max_wait}s; bumping what is there."
+}
+
+# Fail unless the commit this run was started for is in 'devel'.
+#
+# A bump computed on a history that has already lost the commit that asked for
+# it is not worth pushing. This cannot trip on its own -- something else has to
+# have force-pushed 'devel' -- which is exactly the condition that went unnoticed
+# four times, so it fails loudly instead of building on top of it. A legitimate
+# force-push is not blocked: it triggers its own run, whose triggering commit
+# *is* present.
+require_trigger() {
+  if ! git merge-base --is-ancestor "${TRIGGERING_SHA}" FETCH_HEAD; then
+    echo "::error::${TRIGGERING_SHA} triggered this run but is no longer in 'devel'."
+    echo "::error::Something force-pushed the branch and dropped it. Refusing to bump."
+    return 1
+  fi
 }
 
 main() {
   local attempt subjects part new_version=""
 
   git fetch origin devel
+  require_trigger
   # Assigned rather than tested in place: a failure in here must stop the run, not
   # read as "nothing has landed".
   subjects="$(unreleased)"
@@ -80,18 +99,7 @@ main() {
 
   for attempt in 1 2 3 4 5; do
     git fetch origin devel
-
-    # A bump computed on a history that has already lost the commit that asked
-    # for it is not worth pushing. This cannot trip on its own -- something else
-    # has to have force-pushed 'devel' -- which is exactly the condition that
-    # went unnoticed four times, so it fails loudly instead of building on top
-    # of it. A legitimate force-push is not blocked: it triggers its own run,
-    # whose triggering commit *is* present.
-    if ! git merge-base --is-ancestor "${TRIGGERING_SHA}" FETCH_HEAD; then
-      echo "::error::${TRIGGERING_SHA} triggered this run but is no longer in 'devel'."
-      echo "::error::Something force-pushed the branch and dropped it. Refusing to bump."
-      return 1
-    fi
+    require_trigger
 
     # Which part moves is the most that anything in this bump asks for. It used
     # to be what the triggering commit asked for, so a "[FEATURE]" that was
