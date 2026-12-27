@@ -9,11 +9,13 @@ import io
 import logging
 import os
 import pathlib
+import select
 import shutil
 import socket
 import tempfile
 import threading
 import time
+import types
 
 import pytest
 
@@ -1181,6 +1183,72 @@ def test_a_signal_that_interrupts_no_read_is_taken_all_the_same(socket_dir, name
         assert b"KeyboardInterrupt" in err
     else:
         assert child.returncode == -getattr(signal, name)
+
+
+def test_a_bounded_wait_for_a_silent_service_ends_when_its_bound_does():
+    """It is waited for a slice at a time, and all of the slices together are no longer than the bound, nor shorter."""
+    bound = client_module._WAIT_SLICE_SECONDS * 1.5
+    reading, writing = os.pipe()
+    with os.fdopen(reading, "rb") as stream, os.fdopen(writing, "wb", buffering=0) as service:
+        wakeful = client_module._Wakeful(stream, stream.raw, lambda: bound)
+        began = time.monotonic()
+        with pytest.raises(TimeoutError, match="timed out"):
+            wakeful.readinto(bytearray(16))
+        # Not at the end of the first slice. As for how late: the machine is shared with other tests.
+        assert bound <= time.monotonic() - began < bound + 20
+        # Nothing was lost by it: what the service says next is read.
+        service.write(b"at last")
+        buffer = bytearray(16)
+        assert bytes(buffer[: wakeful.readinto(buffer)]) == b"at last"
+
+
+def test_a_wait_is_the_same_where_there_is_no_poll(monkeypatch):
+    """Python has 'select.poll' where the system does: without it the wait is 'select()', for as long as was asked."""
+    # This module's own name for it, and not the module, which other threads of this process may be waiting with.
+    monkeypatch.setattr(client_module, "select", types.SimpleNamespace(select=select.select))
+    reading, writing = os.pipe()
+    try:
+        began = time.monotonic()
+        assert client_module._readable_within(reading, 0.3) is False
+        assert 0.29 <= time.monotonic() - began < 20
+        os.write(writing, b"x")
+        began = time.monotonic()
+        assert client_module._readable_within(reading, 60) is True
+        assert time.monotonic() - began < 30
+        # The end of it is something to read as well, or a service that has gone would be waited for.
+        os.read(reading, 1)
+        os.close(writing)
+        writing = None
+        assert client_module._readable_within(reading, 60) is True
+    finally:
+        os.close(reading)
+        if writing is not None:
+            os.close(writing)
+
+
+class _OverNoDescriptor(io.BytesIO):
+    """A stream with something under it, as a buffered one has, which is no file of the system's."""
+
+    def __init__(self, content, raw):
+        super().__init__(content)
+        self.raw = raw
+
+
+@pytest.mark.parametrize(
+    "raw",
+    # One that has no 'fileno()' at all, one whose 'fileno()' says so (io.UnsupportedOperation), and one that is closed.
+    [object(), io.BytesIO(), io.FileIO(os.devnull)],
+    ids=["none", "unsupported", "closed"],
+)
+def test_a_stream_over_no_descriptor_is_read_as_it_is(raw):
+    if isinstance(raw, io.FileIO):
+        raw.close()
+    answer = io.BytesIO()
+    write_message(answer, {"jsonrpc": "2.0", "id": 1, "result": {"read": True}})
+    stream = _OverNoDescriptor(answer.getvalue(), raw)
+    client = DaemonClient(stream, io.BytesIO())
+    assert client._read is stream
+    assert client.call("anything", {}) == {"read": True}
 
 
 _CLOSING_ON_CTRL_C = _CHILD_CHECK + r"""
