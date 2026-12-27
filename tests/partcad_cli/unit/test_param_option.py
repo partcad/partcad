@@ -65,6 +65,7 @@ COMMANDS = [
     ("commands.instructions", "assembly.guide", ["instructions"]),
     ("commands.info", "info.object", ["info"]),
     ("commands.bom", "bom", ["bom"]),
+    ("commands.bvb", "manufacturing.tree", ["bvb"]),
     ("commands.ide.view", "inspect.object", ["ide", "view"]),
     ("analysis", "cae.analyze", ["cae", "fea"]),
     ("analysis", "cae.analyze", ["cae", "cfd"]),

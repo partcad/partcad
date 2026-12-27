@@ -4032,7 +4032,7 @@ def activate(session, params):
     """Load PartCAD, verify version, run health checks, and signal readiness."""
     try:
         session.load_partcad()
-        if session.partcad.__version__ not in SpecifierSet(">=0.10.151"):
+        if session.partcad.__version__ not in SpecifierSet(">=0.10.152"):
             session.emitter.error("Failed to activate PartCAD: PartCAD Python module is not up-to-date.")
             session.emitter.signal(events.ACTIVATE_FAILED)
             return None
@@ -5067,6 +5067,8 @@ def manufacturing_tree(session, params):
     part is made from, each saying whether it can be bought (a vendor and an
     SKU), built (manufacturing instructions, or links to put together), or both.
     Nothing is built to answer it, so it costs what a bill of materials costs.
+    ``object`` is the name a client keeps the choices under, so it is the one
+    spelling of the instance, whatever order its parameters were given in.
     """
     import asyncio
 
@@ -5083,7 +5085,7 @@ def manufacturing_tree(session, params):
 
     with pc.logging.Process("BvB", *path.split(":", 1)):
         tree, _index = asyncio.run(build_plan.tree_async(ctx, obj))
-    return {"object": path, "kind": kind, "tree": tree}
+    return {"object": canonical_instance_name(path), "kind": kind, "tree": tree}
 
 
 def manufacturing_details(session, params):

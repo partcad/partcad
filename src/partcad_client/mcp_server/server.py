@@ -101,6 +101,24 @@ _CONTEXT_FREE = {
 _PATH_PARAMS = ("path", "output_dir", "source", "input_filename", "output_filename", "url", "attachments")
 
 
+# The daemon methods that take the user's Build vs Buy choices, which `execute`
+# sends with them as `pc` and the tools here do: they are kept on this machine,
+# where the daemon does not look, and without them it answers for the defaults.
+_TAKES_CHOICES = {
+    "assembly.guide",
+    "bom",
+    "manufacturing.plan",
+    "qual.run",
+    "supply.find",
+    "supply.quote",
+    "supply.quote.cart",
+}
+
+# Those that are about one object, and take its choices alone as 'choices' too.
+# The others do not read that key.
+_READS_ONE_OBJECTS_CHOICES = {"assembly.guide", "bom", "manufacturing.plan", "supply.quote"}
+
+
 def _names_not_a_file(method: str, request: dict) -> bool:
     """Whether the request's 'path' is a name rather than a file: a sketch 'add.object' declares by name."""
     return (
@@ -1765,9 +1783,11 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
     ) -> CallToolResult:
         """What has to be bought or made to build a part, an assembly or a scene.
 
-        `pc bom --json`.
+        `pc bom --json`. It follows the user's Build vs Buy choices, which `pc bvb` lists and changes.
         """
         request = {"package": package, "object": object, "params": _assignments(params), "json": True}
+        # As 'pc bom' sends them: what the user builds is listed as what it is made of.
+        request["bvb"] = garage.load_all_bvb()
         return await run(ctx, "bom", request)
 
     @server.tool(title="Search objects", annotations=_READS)
@@ -2425,6 +2445,9 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
             # Signed here, with the user's git name, as `pc comment add` signs:
             # the daemon may be on another machine, and refuses an unsigned one.
             request["name"] = comments.author(bridge.root)
+        given = "bvb" in request or (method in _READS_ONE_OBJECTS_CHOICES and "choices" in request)
+        if method in _TAKES_CHOICES and not given:
+            request["bvb"] = garage.load_all_bvb()
         try:
             for key in _PATH_PARAMS:
                 if key == "path" and _names_not_a_file(method, request):

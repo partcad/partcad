@@ -35,10 +35,8 @@ and ask.
   refused unless `--ignore-manufacturability` is given. Say that the book is
   then for a model.
 - Which parts and sub-assemblies the user builds decides what goes in the book
-  beyond its own steps. That is the Build vs Buy choice (`/pc:mfg-bvb`). Read it:
-  `python -c 'from partcad_utils import garage; print(garage.load_bvb("<full name>"))'`,
-  using the Python that runs `pc`. The full name is in the `assembly` field of
-  `pc --no-ansi bom --json <assembly> 2>&1`.
+  beyond its own steps. That is the Build vs Buy choice (`/pc:mfg-bvb`). Read it
+  with `pc --no-ansi bvb <assembly> 2>&1`.
 
 ## 2. Make sure PartCAD is available
 
@@ -80,13 +78,13 @@ pictures as drawn. In the HTML, every picture is an inline
 `data:image/svg+xml;base64,...` image. To look at one, decode it to a `.svg`
 file and open that, or read the PDF of the same book. Check:
 
-- **The opening page and the Bill of Materials**: every part, with the count
-  `pc --no-ansi bom <assembly> 2>&1` gives. The book lists what goes in,
-  including printed parts; `pc bom` lists what is bought, which a print is not.
-  Neither follows the Build vs Buy choices: a part the user chose to build gets
-  its Make page, but the stock it is made from is in neither list, and
-  `pc bom` still lists the part as bought. Report that; it is not fixed in the
-  YAML.
+- **The opening page and the Bill of Materials**: the book lists every part that
+  goes in, printed ones and those inside a bought sub-assembly included, and the
+  stock the built parts are made from. `pc --no-ansi bom <assembly> 2>&1` lists
+  what is bought: no printed parts, a bought sub-assembly as one line, and what
+  the user chose to build as what it is made of. So the two lists differ, and
+  the count of a part in both can differ too: `pc bom` leaves out those that come
+  inside a bought sub-assembly.
 - **Every step**: one per link, in the ASSY file's order, adding the part it
   says and joining it to what it says.
 - **The step's text.** A link's `description:` is the instruction for that
