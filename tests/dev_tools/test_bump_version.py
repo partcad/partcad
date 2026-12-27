@@ -157,7 +157,7 @@ def test_the_largest_part_asked_for_is_what_moves(repository, subjects, version)
 
 def test_what_lands_while_it_waits_is_in_the_same_bump(repository):
     sha = repository.land("A fix (#1)")
-    process = repository.start(sha, quiet=3)
+    process = repository.start(sha, quiet=10)
     # Until the script has seen the tip it starts from; what lands before that
     # is simply part of it.
     assert any(line.startswith("Waiting for 'devel'") for line in process.stdout)
