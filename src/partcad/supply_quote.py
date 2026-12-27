@@ -28,7 +28,9 @@ what a supplier has, as they do in the cart that is ordered: what the best offer
 for one takes is gone for those after it, in the order the cart holds them.
 """
 
+import itertools
 import math
+import typing
 
 from . import logging as pc_logging
 from . import supply_split
@@ -341,9 +343,7 @@ def _set_orders(members) -> list:
 
     The set is looked for at one supplier, and at the suppliers one of its items
     is split between: there another item can be had from any of them, whole or
-    split. Which of its options each item takes is settled one item at a time,
-    from the cheapest of each: one that is dearer on its own can cost nothing
-    more, being in a set that is bought for another item anyway.
+    split (see '_cheapest_together').
     """
     ways = [
         [
@@ -360,18 +360,37 @@ def _set_orders(members) -> list:
         ]
         if not all(there):
             continue
-        chosen = [min(options, key=lambda orders: _cost([orders])) for options in there]
-        cost, before = _cost(chosen), math.inf
-        while cost < before:
-            before = cost
-            for index, options in enumerate(there):
-                chosen[index] = min(
-                    [chosen[index]] + options,
-                    key=lambda orders, index=index: _cost(chosen[:index] + [orders] + chosen[index + 1 :]),
-                )
-            cost = _cost(chosen)
-        found[(cost, currency, tuple(dict.fromkeys(name for orders in chosen for name, *_what in orders)))] = None
+        chosen = _cheapest_together(there)
+        names = tuple(dict.fromkeys(name for orders in chosen for name, *_what in orders))
+        found[(_cost(chosen), currency, names)] = None
     return list(found)
+
+
+# The most combinations of what the items of a set can be bought as that are all tried.
+_ALL_TRIED = 4096
+
+
+def _cheapest_together(there: list) -> list:
+    """One of the options of each item, such that together they cost the least.
+
+    An option that is dearer on its own can cost nothing more, being in a set
+    that is bought for another item anyway, so every combination is tried. Where
+    those are too many, it is settled one item at a time from the cheapest of
+    each, which can come to more than the least there is.
+    """
+    if math.prod(map(len, there)) <= _ALL_TRIED:
+        return list(min(itertools.product(*there), key=_cost))
+    chosen = [min(options, key=lambda orders: _cost([orders])) for options in there]
+    cost, before = _cost(chosen), math.inf
+    while cost < before:
+        before = cost
+        for index, options in enumerate(there):
+            chosen[index] = min(
+                [chosen[index]] + options,
+                key=lambda orders, index=index: _cost(chosen[:index] + [orders] + chosen[index + 1 :]),
+            )
+        cost = _cost(chosen)
+    return chosen
 
 
 def _orders(item, option) -> dict:
@@ -386,7 +405,7 @@ def _suppliers(orders: dict) -> frozenset:
     return frozenset(name for name, _vendor, _sku in orders)
 
 
-def _cost(chosen: list) -> float:
+def _cost(chosen: typing.Iterable[dict]) -> float:
     """What the orders of the items of a set come to: each once, for the item that needs the most of it."""
     most: dict = {}
     for orders in chosen:

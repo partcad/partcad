@@ -648,6 +648,19 @@ def test_a_set_is_had_from_the_suppliers_one_of_its_items_is_split_between(nut, 
     assert supply_quote.unpriced(items) == []
 
 
+def test_a_set_costs_the_least_its_items_come_to_together():
+    """The screws cost as much at either, and nothing more at the shop, which the nuts it has are bought from."""
+    nut = _of_a_set("nut", 0.0, 2.0, {"shelf": 3.0})
+    screw = _of_a_set("screw", None, None, {"shelf": 2.0, "shop": 2.0})
+    assert supply_quote.total_in([nut, screw], "USD") == (2.0, ["shelf", "shop"])
+
+
+def test_a_set_of_many_items_is_priced_without_trying_every_combination():
+    """Two to the thirtieth of them: each half on the shelf, or all of it from the shop that sells the set for ten."""
+    items = [_of_a_set("item%d" % index, 0.0, 6.0, {"shop": 10.0}) for index in range(30)]
+    assert supply_quote.total_in(items, "USD") == (6.0, ["shelf", "shop"])
+
+
 def test_a_set_that_costs_the_same_is_ordered_from_one():
     items = [_of_a_set(name, 0.0, 10.0, {"zed": 10.0}) for name in ("nut", "screw")]
     assert supply_quote.total_in(items, "USD") == (10.0, ["zed"])
