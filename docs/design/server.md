@@ -14,17 +14,18 @@ again before relying on one.
 
 Where it stands: **stages 1 to 11b of the roadmap ([section 20](#20-roadmap)) are built**, and with them everything in
 sections 4 to 17 that is not marked otherwise; so are **stages 13 to 21**: a daemon that serves a request for each
-context at the same time and is the server itself, one process on each machine ([section 5](#5-the-server-one-process)),
-settings of a workspace's own, which is where `pc remote use` writes
-([section 10.7](#107-a-workspaces-own-settings)), and a cache in the bucket of any of the three clouds, which every
-module makes or takes and a workspace that uses the remote reads
-([section 13.2](#132-a-shared-cache)), and a fleet: several identical machines behind a load balancer that
-keeps a user on theirs, with a module for each cloud, and more than one replica of the chart and of the modules that
-install it ([section 13.1](#131-a-fleet)), and a tutorial for the whole of it on AWS. What is written here and not agreed is
-marked **proposed** where it is described, and listed as stage 12:
-`mirror` workspaces, `gcp-cloud-run`, `azure-container-apps`, an Application Gateway and a certificate that closes
-port 80 on Azure, a Docker sidecar in the chart, an ALB's browser login, the job that installs the chart on a kind
-cluster, and signatures. [Section 21](#21-open-questions) is what is open, for the owner, with what was assumed.
+context at the same time and is the server itself, one process on each machine
+([section 5](#5-the-server-one-process)), settings of a workspace's own, which is where `pc remote use` writes
+([section 10.7](#107-a-workspaces-own-settings)), and a cache in the bucket of any of the three clouds, which every module makes
+or takes and a workspace that uses the remote reads ([section 13.2](#132-a-shared-cache)), and a fleet: several
+identical machines behind a load balancer that keeps a user on theirs, with a module for each cloud, and more than one
+replica of the chart and of the modules that install it ([section 13.1](#131-a-fleet)), and a tutorial for the whole
+of it on AWS. **Decided and not built**, as stage 22, from the owner's review of that: `pc remote use` with one form,
+`daemon.restart`, and a warm context for each core. What is written here and not agreed is marked **proposed** where
+it is described, and listed as stage 12: `mirror` workspaces, `gcp-cloud-run`, `azure-container-apps`, an Application
+Gateway and a certificate that closes port 80 on Azure, a Docker sidecar in the chart, an ALB's browser login, the job
+that installs the chart on a kind cluster, and signatures. [Section 21](#21-open-questions) is what is open, for the
+owner, with what was assumed.
 
 **What nobody has run**, all of it checked by tests in its place:
 
@@ -415,12 +416,16 @@ configuration.
   one that is another workspace's is `Unknown context`, as one that does not exist is.
 - **The listeners have a thread of their own**, and no request is served on it: `/healthz` and `/readyz` are
   answered, and a new connection is authenticated, while every other thread is building.
-- **`limits.contexts` stay warm**, 16 by default. The one used longest ago is dropped first, once nothing is being asked
-  of it, and is made again when somebody asks. This is what became of `workers.max` and `workers.idleTimeout`, which are
-  gone from the configuration with the processes they were about.
+- **`limits.contexts` stay warm**: built with 16 by default, and **decided** by PartCAD's owner, as stage 22, to be
+  one for each core of the machine and never fewer than 16 -- a core as PartCAD counts them (`user_config.cpu_cores`:
+  a hardware thread, where a processor has two to a core). The one used longest ago is dropped first, once nothing is
+  being asked of it, and is made again when somebody asks. This is what became of `workers.max` and
+  `workers.idleTimeout`, which are gone from the configuration with the processes they were about.
 - **Nobody stops it from afar.** `daemon.stop` and `daemon.settings` are an administrator's methods and were a worker's to
   answer; of the one process of a machine they would stop everybody, so a connection from elsewhere is told that a
   server is stopped where it runs.
+- **An administrator restarts it from afar** (`daemon.restart`, [section 5.5](#55-stopping)): it ends as it does for
+  `SIGTERM`, tells everybody connected why, and is started again by whatever keeps it running. **Decided**, stage 22.
 - **Nothing of a client's is imported**: `partcad_service_json_rpc` does not import `partcad_client`.
 
 A daemon on a user's own machine is still one for each workspace, found where it always was. One daemon for all of a
@@ -524,6 +529,36 @@ as it is sent. A client that stops reading is dropped by the connection's writer
 default, and what a deployment's stop timeout is set from) to finish their requests, and are then closed. What is still
 running is cancelled and given 15 s more to end, its sandboxes stopped with it; and then the process goes, whatever some
 thread of it is waiting for.
+
+**`daemon.restart`.** **Decided** by PartCAD's owner, as stage 22, and not built. A server is one process for everybody,
+so stopping it from afar stays refused; what an administrator can ask from afar is that it end *well* and come back.
+`daemon.restart` is a method of the server's administrator -- the role on the server, not on a workspace -- and is
+answered at once, in nobody's turn. Then, in this order:
+
+1. The caller is answered with the machine it reached (`node`) and how long the others are given, and the audit log
+   has the line.
+2. `/readyz` is `503`, so a balancer sends nobody new, and a request that arrives from now on is answered with the
+   error `RESTARTING` (`-32006`, `partcad_utils.server_protocol`).
+3. **Every connection is told, whoever's it is**: the event `server.restarting`, with the machine, the seconds that
+   are left and `retry: true`.
+4. What is running has `shutdown.grace` to finish and is answered as usual. What is still running then, and what was
+   waiting for its turn, is answered `RESTARTING`.
+5. Every tunnel is closed with the WebSocket code `1012`, "service restart", and the process ends.
+6. Whatever keeps the server running starts it again: the unit `pc server install` writes, a module's unit, a
+   container's restart policy, a cluster. A server somebody started in a terminal is not started again, which the
+   documentation says where it describes the command.
+
+A client that is told so **asks another server**. Its link forgets the cookies of that remote, which would lead it
+back to the machine that is leaving; connects again, which a balancer answers with another machine and a single
+server answers once it is back, for as long as the grace it was told and a minute; and asks again what was not
+answered -- once, and only what writes nothing (a viewer's request, as `server_policy` has it for its parameters). A
+request that writes is not repeated: its command ends with a sentence saying that the server was restarted and to run
+it again. The user sees one line, naming the machine. The forwarder does the same under an editor, which sees a
+request that took longer.
+
+On a fleet it restarts the machine it reached, which `pc remote status` names; replacing every machine is the
+module's rolling replacement, not this. A daemon of a user's own machine takes `daemon.restart` too, from its own
+user, and ends the same way; `pc daemon restart` asks for it and, for a daemon of this machine, starts it again.
 
 ### 5.6 Side by side
 
@@ -1258,9 +1293,13 @@ else can write it. One that is not is passed over with a warning that names it, 
 | --- | --- | --- |
 | `pc remote use farm` | `remote: farm`, and the remote's cache ([section 13.2](#132-a-shared-cache)) | the server serves this workspace, and what runs on this machine for it reads the server's cache |
 | `... --workspace robot` | `remoteWorkspace: robot` besides | one remote is a whole server, and each checkout says which of its workspaces it is. Without it, the remote's own `workspace`. It is of the remote named beside it: `--remote lab` in that checkout goes to `lab`'s own |
-| `... --cache-only` | the cache, and no `remote` | this machine's daemon serves the workspace, edits and all, and downloads what the server has built |
-| `... --no-cache` | `remote` alone | |
 | `pc remote use --local` | takes out everything the rows above write | the user's own settings apply again |
+
+**One form.** Built with two more, `--cache-only` (the cache and no `remote`) and `--no-cache` (`remote` alone), and
+**decided** by PartCAD's owner, as stage 22, to have none: `pc remote use <name>` is run once in a checkout, its
+settings are updated, and that workspace uses that remote from then on, until `--local`. A checkout that this machine
+goes on serving and that should read a bucket all the same says so in its own settings, as any bucket is said
+(`cacheBucket`), and decides for itself whether it writes there.
 
 It names the file, and says what it wrote. A token in `PC_REMOTE_TOKEN` is not sent to a remote a file names
 ([section 10.4](#104-credentials)). `--remote` and `PC_REMOTE` outrank the file, as the environment outranks
@@ -1701,7 +1740,10 @@ and Gradle say the same of their caches and draw the same line -- machines that 
 reads ([section 3.5](#35-more-than-one-server-and-a-cache-they-share)) -- and it is drawn here the same way:
 
 - **A server writes; a client reads.** `pc remote use` sets `cacheBucketWrite: false`, and the module gives readers a
-  role that cannot write, so the setting is not what holds it.
+  role that cannot write, so the setting is not what holds it. That is the one case in which a bucket is read-only
+  without anybody having said so: a bucket that **came from a remote**. The remote's own daemon writes it, and a
+  bucket configured any other way -- in a user's file, a workspace's, the environment -- is read and written unless
+  it says `cacheBucketWrite: false` itself. Confirmed by the owner, and how it is built.
 - **A script in a sandbox's container does not write.** On a machine, a cache needs the server to be somebody to the
   cloud, and a script must not be. So where there is a cache the server's container is on the machine's own network
   (`--network host`), where the metadata service answers it, and the sandboxes' containers stay on Docker's bridge,
@@ -1765,7 +1807,7 @@ alone, whose requests are signed, and over TLS -- the other two would be sent th
 ([section 10.7](#107-a-workspaces-own-settings)) and nowhere else:
 
 ```yaml
-remote: farm                          # unless --cache-only
+remote: farm
 cacheBucket: s3://acme-cad-cache/partcad/
 cacheBucketRegion: eu-central-1
 cacheBucketWrite: false
@@ -1776,9 +1818,9 @@ cacheBucketProfile: cad-cache         # with --cache-profile: who this machine r
   window on a remote and its bucket, one on this machine with the user's own. What the user's file says of a bucket of
   their own -- its region, its address, who to be there -- is not read as said of the remote's.
 - **A server that cannot be asked** -- nobody is logged in yet -- is used all the same, with no cache, and the command
-  says to run it again. With `--cache-only`, which is about nothing else, that is an error.
-- **What reads the bucket on this machine** is whatever PartCAD does here for that workspace: its daemon, with
-  `--cache-only` or under `--remote local`, and the commands that run in the client. With `remote:` set the server
+  says to run it again.
+- **What reads the bucket on this machine** is whatever PartCAD does here for that workspace: its daemon under
+  `--remote local`, and the commands that run in the client. With `remote:` set the server
   does the building and reads and writes the bucket itself.
 - **Reading needs the user's own login to that cloud** with the reader role: `aws sso login`,
   `gcloud auth application-default login`, `az login`. `cacheBucketProfile` names the AWS profile to read as, since
@@ -2171,7 +2213,8 @@ Each is something a test asserts. The stage that builds it is in brackets.
     and its metrics at none or on loopback. Without a cache it is bridged and published as it was. [17]
 63. `server.info` names the cache to a caller who has authenticated, and `/v1/info` does not. [17]
 64. `pc remote use` writes the remote's cache into the workspace's file, read-only, and leaves the user's file as it
-    was; `--cache-only` writes no `remote`; `--no-cache` writes no cache; `--local` takes out both. [17]
+    was; `--local` takes out both. [17] (Built with `--cache-only` and `--no-cache` besides, which specification 74
+    takes away.)
 
 **A fleet.**
 
@@ -2208,6 +2251,25 @@ Each is something a test asserts. The stage that builds it is in brackets.
     store that speaks S3; its Terraform is `server/terraform/examples/aws-fleet`, included from that file, which
     validates and plans as every example does; and every variable and output it names is one of the module's. [21]
 
+**From the owner's review.**
+
+74. `pc remote use <name>` has one form, with `--workspace` and `--cache-profile` to say which and as whom:
+    `--cache-only` and `--no-cache` are no options of it. After it every command in that checkout, and what an
+    editor asks there, goes to that remote until `pc remote use --local`. [22]
+75. A bucket a remote named is written into a workspace's settings with `cacheBucketWrite: false`. A bucket
+    configured any other way is read and written unless it says otherwise, and a server writes its own. [17, 22]
+76. `daemon.restart` from afar is answered to the server's administrator and refused to everybody else with
+    `-32005`; `daemon.stop` and `daemon.settings` from afar are refused as before. [22]
+77. After `daemon.restart`: `/readyz` is `503`; every open connection, of whichever caller, has the event
+    `server.restarting`; a request that ends within `shutdown.grace` is answered as usual; what does not, what was
+    waiting and what arrives are answered `-32006`; every tunnel is closed with `1012`; and the process ends. [22]
+78. A client told so forgets that remote's cookies, connects again and asks once more what writes nothing: with two
+    servers behind a stand-in for a balancer, a command that was running on the one restarted ends with its result,
+    from the other, and one line that says so. A request that writes is not repeated, and its command says to run it
+    again. [22]
+79. With nothing said, as many contexts stay warm as the machine has cores, as `cpu_cores` counts them, and never
+    fewer than 16. [22]
+
 ## 20. Roadmap
 
 Each stage is one reviewable change that leaves the tree working, with its tests and its documentation in it. Stages 1 to
@@ -2236,12 +2298,13 @@ Each stage is one reviewable change that leaves the tree working, with its tests
 | 19 | **The fleet modules**: `aws-fleet`, `gcp-fleet`, `azure-fleet` | 70, 71 |
 | 20 | **More than one replica** in the chart and `aws-ecs`, one for each node | 72 |
 | 21 | **The tutorial held to what was built**: `docs/source/server/tutorial_aws_cluster.rst` against the commands and the module, with its Terraform an example of the tree | 73 |
+| 22 | **From the owner's review**, decided and not built: `pc remote use` with one form; `daemon.restart`, and a client that asks another server ([section 5.5](#55-stopping)); a warm context for each core, sixteen at least | 74 to 79 |
 | 12 | *Proposed, and not built:* `mirror` workspaces; `gcp-cloud-run`; `azure-container-apps`; an Application Gateway, and a certificate from Key Vault or proven by DNS, on Azure; a Docker sidecar in the chart; a preset for an ALB's browser login; the kind job; signatures and an SBOM | -- |
 
-**Every stage but 12 is built**, in the order of the table; what of them nobody has run is at the top of this file. Stages 1
-to 3 are the product: after them a team can run a server on a machine it has and point `pc` and the editor at it. Stages 4
-to 6 make it something an organisation would run, 7 to 10 are the deployment tooling the request asked for, and 13 to 21
-make several machines one server, with a cache they share.
+**Every stage but 12 and 22 is built**, in the order of the table; what of them nobody has run is at the top of this
+file. Stages 1 to 3 are the product: after them a team can run a server on a machine it has and point `pc` and the
+editor at it. Stages 4 to 6 make it something an organisation would run, 7 to 10 are the deployment tooling the
+request asked for, and 13 to 21 make several machines one server, with a cache they share.
 
 ## 21. Open questions
 
