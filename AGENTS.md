@@ -675,7 +675,9 @@ disagree: a job testing an image built differently from the one the run publishe
 are the same. A change to that script is a container change, like a change to a Dockerfile. The KiCad image and
 the dev container are built by `devcontainers/ci` instead, always with `push: never`, and pushed by
 `dev-tools/ci/push-image.sh`, which tries again: `docker push` gives up on the first 404 ghcr.io answers about a
-layer it has just accepted (`unknown blob`), or hangs once every layer has arrived, and a release whose one push failed has no image. And **the branch
+layer it has just accepted (`unknown blob`), or hangs once every layer has arrived, and a release whose one push
+failed has no image. A release points the Python images' moving tags at what the bump on `devel` published
+(`dev-tools/ci/release-image-tag.sh`), and waits up to an hour for an image that run is still building. And **the branch
 tags are cleaned up**: `CI` deletes the Python ones once its test jobs have passed (it is their only consumer; a red run
 keeps them, because "Re-run failed jobs" builds no images and would find none),
 and `prune-container-images.yml` sweeps nightly for the rest — the KiCad tag, which `CI` must not delete
@@ -856,6 +858,9 @@ configuration here on its own (there is no `.coveragerc` and no `[tool.coverage]
 `branch = False` — so `addopts` in `pyproject.toml` names `--cov-config=dev-tools/coverage.rc`. That is the
 whole reason it is there, and the first run of the `Coverage` job with real data from every suite died on its
 absence.
+
+On macOS that same action uploads the system's crash reports of Python processes (`crash-reports-*`): a process killed by a
+signal says nothing in the job's log, and its report is where it was. Look there first.
 
 A job joins the merged report by passing `coverage-data:` to `.github/actions/upload-test-results`
 and nothing else; that prefix is the whole contract. Two details there are load-bearing rather than

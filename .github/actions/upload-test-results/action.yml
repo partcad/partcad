@@ -46,6 +46,36 @@ runs:
         path: ${{ inputs.path }}
         retention-days: ${{ inputs.retention-days }}
 
+    # A process a native library brings down says nothing: its test, or PartCAD,
+    # reports a signal and no more. macOS writes down where each thread of it was,
+    # and that goes with the machine. On 2026-12-27 two jobs lost a process to
+    # SIGSEGV there, one of them a "pc" on its way out, and neither log could say
+    # what crashed. The report is written after the process has gone, by another
+    # one, so a job that failed waits for it. Nothing here fails the job.
+    - name: Collect macOS crash reports
+      id: crashes
+      if: ${{ runner.os == 'macOS' }}
+      shell: bash
+      env:
+        JOB_STATUS: ${{ job.status }}
+      run: |
+        if [ "${JOB_STATUS}" != "success" ]; then sleep 20; fi
+        directory="${RUNNER_TEMP}/crash-reports"
+        mkdir -p "${directory}"
+        find "${HOME}/Library/Logs/DiagnosticReports" /Library/Logs/DiagnosticReports \
+          -name "*.ips" -iname "*python*" -mtime -1 -exec cp {} "${directory}" \; 2>/dev/null || true
+        count="$(find "${directory}" -type f | wc -l | tr -d ' ')"
+        echo "count=${count}" >> "$GITHUB_OUTPUT"
+        echo "Crash reports of a Python process: ${count}"
+
+    - name: Upload macOS crash reports
+      if: ${{ runner.os == 'macOS' && steps.crashes.outputs.count != '0' }}
+      uses: actions/upload-artifact@v7
+      with:
+        name: crash-reports-${{ inputs.name }}
+        path: ${{ runner.temp }}/crash-reports
+        retention-days: ${{ inputs.retention-days }}
+
     # Not every cell of every matrix writes one. The behave job traces on the
     # lowest interpreter of each image only (see the note beside PC_BEHAVE_COVERAGE
     # in "test.yml"), and a job that failed before its first test ran has nothing

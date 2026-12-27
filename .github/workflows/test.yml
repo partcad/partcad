@@ -505,9 +505,11 @@ jobs:
       # between the bump and the release. "imagetools create" copies the
       # manifest, so the two tags name the same bytes.
       #
-      # It fails loudly if the version tag is not there. That means the bump on
-      # "devel" did not publish, and a release with no image behind it is worth
-      # a red job rather than a moving tag left pointing at the version before.
+      # A version tag that is not there yet is waited for, since "main" can be
+      # moved while the bump's run on "devel" is still building the images. It
+      # fails loudly if the tag never comes. That means the bump on "devel" did
+      # not publish, and a release with no image behind it is worth a red job
+      # rather than a moving tag left pointing at the version before.
       - name: Release the Python sandbox images
         if: >-
           ${{ github.event_name == 'push'
@@ -527,8 +529,8 @@ jobs:
           for PY in $(echo "${PYTHONS}" | jq -r '.[]'); do
             for ARCH in amd64 arm64; do
               echo "::group::python ${PY} (${ARCH}): ${PC_VERSION} -> latest"
-              docker buildx imagetools create \
-                --tag "${IMAGE}:py${PY}-${ARCH}" \
+              dev-tools/ci/release-image-tag.sh \
+                "${IMAGE}:py${PY}-${ARCH}" \
                 "${IMAGE}:${PC_VERSION}-py${PY}-${ARCH}"
               echo "::endgroup::"
             done
@@ -537,8 +539,8 @@ jobs:
           # build of it takes its cache from. Only one interpreter has one.
           for ARCH in amd64 arm64; do
             echo "::group::python ${GSTREAMER_PYTHON} (${ARCH}), GStreamer: ${PC_VERSION} -> latest"
-            docker buildx imagetools create \
-              --tag "${IMAGE}:py${GSTREAMER_PYTHON}-gstreamer-${ARCH}" \
+            dev-tools/ci/release-image-tag.sh \
+              "${IMAGE}:py${GSTREAMER_PYTHON}-gstreamer-${ARCH}" \
               "${IMAGE}:${PC_VERSION}-py${GSTREAMER_PYTHON}-gstreamer-${ARCH}"
             echo "::endgroup::"
           done

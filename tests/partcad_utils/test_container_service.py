@@ -1044,16 +1044,22 @@ def test_collect_hands_over_no_more_than_its_bound_at_once(declared, tmp_path, m
 # Writes what it reads into its output as it reads it: the first frame it was
 # sent, then each one delivered while it runs, then a last byte once the end is
 # there - and says what its input directory held, so that a delivery leaves no
-# half-written file behind.
+# half-written file behind. A file that is there and cannot be opened yet is
+# asked for again, as 'feed.open_frame' has its readers do: on Windows a file
+# being renamed onto its name shows under it a moment before it opens.
 GROWER = """
 import os, sys, time
 inp, out = sys.argv[1], sys.argv[2]
 def wait(name):
     deadline = time.monotonic() + 60
-    while not os.path.exists(os.path.join(inp, name)) and time.monotonic() < deadline:
+    while True:
+        try:
+            with open(os.path.join(inp, name), "rb") as f:
+                return f.read()
+        except (FileNotFoundError, PermissionError):
+            if time.monotonic() >= deadline:
+                raise
         time.sleep(0.02)
-    with open(os.path.join(inp, name), "rb") as f:
-        return f.read()
 with open(out, "wb") as f:
     for name in ("frame-0.json", "frame-1.json", "frame-2.json"):
         f.write(wait(name))
@@ -1064,11 +1070,17 @@ print(" ".join(sorted(os.listdir(inp))))
 """
 
 
-def _until(url, payload, done, deadline=60):
-    """Asked until ``done`` holds of the answer; refused meanwhile only as "nobody runs it yet"."""
+def _until(url, payload, done, deadline=60, finished=None):
+    """Asked until ``done`` holds of the answer; refused meanwhile only as "nobody runs it yet".
+
+    ``finished`` is where the command's own answer lands: a command that is over
+    is refused in the same words as one not started, and is no use waiting for.
+    """
     stop = time.monotonic() + deadline
     while time.monotonic() < stop:
         body = _call(url, payload).json()
+        if finished and "error" in body:
+            raise AssertionError("the command is over: %s" % finished)
         if "error" in body:
             assert body["error"]["code"] == -32602, body
         elif done(body["result"]):
@@ -1126,7 +1138,7 @@ def test_a_running_command_is_sent_files_and_read_from_as_it_grows(http, tmp_pat
             "params": {"file": caller_out, "offset": offset, "live": IDENT},
         }
 
-    first = _until(url, tail(0), lambda result: unb64(result["data"]) == b"zero")
+    first = _until(url, tail(0), lambda result: unb64(result["data"]) == b"zero", finished=finished)
     assert first["size"] == 4
     # Read and left where it is: asked again from the start, it is all still there.
     assert unb64(_call(url, tail(0)).json()["result"]["data"]) == b"zero"
@@ -1142,7 +1154,7 @@ def test_a_running_command_is_sent_files_and_read_from_as_it_grows(http, tmp_pat
         },
     ).json()
     assert delivered["result"] == {"written": ["frame-1.json", "frame-2.json"]}
-    grown = _until(url, tail(4), lambda result: result["size"] >= 10)
+    grown = _until(url, tail(4), lambda result: result["size"] >= 10, finished=finished)
     assert unb64(grown["data"]) == b"onetwo"
     # Past what it holds: nothing, and how large it is - and still the file it was as it grew (review E1).
     assert _call(url, tail(100)).json()["result"] == {"data": "", "size": 10, "file": first["file"]}
