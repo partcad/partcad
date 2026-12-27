@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PartCAD \n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-25 16:45+0000\n"
+"POT-Creation-Date: 2026-12-27 19:26+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: zh_CN\n"
@@ -54,36 +54,35 @@ msgstr ""
 msgid ""
 "You need PartCAD and an internet connection the first time. Two packages "
 "answer here, a screening and `Capytaine <https://capytaine.org/>`_, a "
-"solver of waves; both are still incubated in PartCAD's own repository, "
-"and the example takes them from there."
+"solver of waves; both are in the public index."
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:28
+#: ../../source/tutorials/boat.rst:27
 msgid "1. The boat, and the sea"
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:30
+#: ../../source/tutorials/boat.rst:29
 msgid ""
 "A hull of foam 1.2 m long, open but for a deck over its bow and one along"
 " each side; a battery on its floor, a mast, and 5 kg of lead on a fin:"
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:36
+#: ../../source/tutorials/boat.rst:35
 msgid "The boat in the Digital Thread's 3D view"
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:40
+#: ../../source/tutorials/boat.rst:39
 msgid ""
 "What it weighs and where that is centred is worked out from what its "
 "parts are made of, so each of them says. The sea is a scene with a "
 "**surface** in it: water below, air over it."
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:50
+#: ../../source/tutorials/boat.rst:49
 msgid "2. Does it come back up"
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:58
+#: ../../source/tutorials/boat.rst:57
 #, python-brace-format
 msgid ""
 "``stream: {speed: 0}`` is still water. The three criteria are three "
@@ -94,13 +93,13 @@ msgid ""
 "ask you those things, and write it."
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:62
+#: ../../source/tutorials/boat.rst:61
 msgid ""
 "Ask it first of a boat that is open all the way to its sides, whose "
 "planking is 12 mm thick:"
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:72
+#: ../../source/tutorials/boat.rst:71
 msgid ""
 "It stands well, with a metacentric height of 189 mm, and its righting arm"
 " grows all the way: 62 mm at 20 degrees of heel, 115 at 40, 140 at 50. "
@@ -108,73 +107,73 @@ msgid ""
 "the numbers end:"
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:80
+#: ../../source/tutorials/boat.rst:79
 msgid ""
 "An open boat is as good as one with a lid on for as long as it is dry "
 "inside, and that is how PartCAD takes it. Once water comes in it is "
 "another boat, and a much worse one. ``downflooding_angle`` is where."
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:85
+#: ../../source/tutorials/boat.rst:84
 msgid "3. The fix that is not a fix"
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:87
+#: ../../source/tutorials/boat.rst:86
 msgid ""
 "The first thing to reach for is more ballast, or ballast further down. "
 "Try what it does, from under the keel to 250 mm below:"
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:93
+#: ../../source/tutorials/boat.rst:92
 msgid "``ballast``"
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:94
+#: ../../source/tutorials/boat.rst:93
 msgid "-20"
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:95
+#: ../../source/tutorials/boat.rst:94
 msgid "-250"
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:96 ../../source/tutorials/boat.rst:120
-#: ../../source/tutorials/boat.rst:227
+#: ../../source/tutorials/boat.rst:95 ../../source/tutorials/boat.rst:119
+#: ../../source/tutorials/boat.rst:226
 msgid "``metacentric_height``, mm"
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:97 ../../source/tutorials/boat.rst:183
+#: ../../source/tutorials/boat.rst:96 ../../source/tutorials/boat.rst:182
 msgid "76"
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:98 ../../source/tutorials/boat.rst:121
+#: ../../source/tutorials/boat.rst:97 ../../source/tutorials/boat.rst:120
 msgid "189"
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:99
+#: ../../source/tutorials/boat.rst:98
 msgid "righting arm at 30°, mm"
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:100
+#: ../../source/tutorials/boat.rst:99
 msgid "32"
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:101
+#: ../../source/tutorials/boat.rst:100
 msgid "89"
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:102 ../../source/tutorials/boat.rst:123
+#: ../../source/tutorials/boat.rst:101 ../../source/tutorials/boat.rst:122
 msgid "``downflooding_angle``, degrees"
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:103
+#: ../../source/tutorials/boat.rst:102
 msgid "57.6"
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:104
+#: ../../source/tutorials/boat.rst:103
 msgid "57.0"
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:106
+#: ../../source/tutorials/boat.rst:105
 msgid ""
 "Nearly three times as hard to push over, and it fills at the same angle. "
 "How far a boat can lean before its rim is under is a matter of its shape."
@@ -182,57 +181,57 @@ msgid ""
 "water has to cross nearer to the middle."
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:117
+#: ../../source/tutorials/boat.rst:116
 msgid "``side``"
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:118 ../../source/tutorials/boat.rst:185
+#: ../../source/tutorials/boat.rst:117 ../../source/tutorials/boat.rst:184
 msgid "12"
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:119
+#: ../../source/tutorials/boat.rst:118
 msgid "60"
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:122
+#: ../../source/tutorials/boat.rst:121
 msgid "177"
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:124
+#: ../../source/tutorials/boat.rst:123
 msgid "57"
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:125
+#: ../../source/tutorials/boat.rst:124
 msgid "77"
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:126
+#: ../../source/tutorials/boat.rst:125
 msgid "``freeboard``, mm"
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:127
+#: ../../source/tutorials/boat.rst:126
 msgid "126"
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:128
+#: ../../source/tutorials/boat.rst:127
 msgid "124"
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:130
+#: ../../source/tutorials/boat.rst:129
 msgid ""
 "The decks weigh half a kilogram and cost a little of the first number, "
 "and the boat comes back from 77 degrees. All three hold."
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:132
+#: ../../source/tutorials/boat.rst:131
 msgid "The CFD tab: the boat afloat, all three criteria green"
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:138
+#: ../../source/tutorials/boat.rst:137
 msgid "4. What waves do"
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:150
+#: ../../source/tutorials/boat.rst:149
 msgid ""
 "Capytaine takes the skin that is under the water for some 1500 panels, "
 "and works out what the boat and the waves do to each other. That is "
@@ -241,82 +240,82 @@ msgid ""
 " swings:"
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:159
+#: ../../source/tutorials/boat.rst:158
 msgid "up and down"
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:160
+#: ../../source/tutorials/boat.rst:159
 msgid "rolling"
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:161
+#: ../../source/tutorials/boat.rst:160
 msgid "pitching"
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:162
+#: ../../source/tutorials/boat.rst:161
 msgid "by itself, s"
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:163
+#: ../../source/tutorials/boat.rst:162
 msgid "0.63"
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:164
+#: ../../source/tutorials/boat.rst:163
 msgid "1.35"
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:165
+#: ../../source/tutorials/boat.rst:164
 msgid "0.55"
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:167
+#: ../../source/tutorials/boat.rst:166
 msgid ""
 "Then how far it goes with each wave. The sweep picks periods around "
 "those, and this is the roll, the most of any side the waves come from, in"
 " degrees for each metre the wave rises over still water:"
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:174
+#: ../../source/tutorials/boat.rst:173
 msgid "Waves every, s"
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:175
+#: ../../source/tutorials/boat.rst:174
 msgid "0.66"
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:176
+#: ../../source/tutorials/boat.rst:175
 msgid "1.31"
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:177
+#: ../../source/tutorials/boat.rst:176
 msgid "2.1"
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:178
+#: ../../source/tutorials/boat.rst:177
 msgid "2.6"
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:179
+#: ../../source/tutorials/boat.rst:178
 msgid "4.6"
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:180
+#: ../../source/tutorials/boat.rst:179
 msgid "``rao_roll``"
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:181
+#: ../../source/tutorials/boat.rst:180
 msgid "113"
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:182
+#: ../../source/tutorials/boat.rst:181
 msgid "731"
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:184
+#: ../../source/tutorials/boat.rst:183
 msgid "42"
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:187
+#: ../../source/tutorials/boat.rst:186
 msgid ""
 "In waves that come every 4.6 s it only leans as the water does, whose own"
 " slope is 11 degrees for each metre there. Near its own period it takes "
@@ -326,7 +325,7 @@ msgid ""
 "counts. So trust *where* the peak is, and not how high."
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:191
+#: ../../source/tutorials/boat.rst:190
 msgid ""
 "And where it is matters: the criterion holds the roll's period out of the"
 " 2 to 4 seconds the waves come at where this boat is sailed. That range "
@@ -336,11 +335,11 @@ msgid ""
 "because there is less weight far down to swing."
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:197
+#: ../../source/tutorials/boat.rst:196
 msgid "5. A submersible with no engine"
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:199
+#: ../../source/tutorials/boat.rst:198
 msgid ""
 "Under water there is no surface to float on, and no waterplane to stand "
 "by. What displaces its own weight hangs, and anything else goes up or "
@@ -349,57 +348,57 @@ msgid ""
 " and a bar of lead, in a scene with no ``surface:``:"
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:209
+#: ../../source/tutorials/boat.rst:208
 msgid ""
 "Its tube displaces 26.8 kg of seawater. ``lead`` is how long the bar is, "
 "and ``battery`` where the battery sits:"
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:216
+#: ../../source/tutorials/boat.rst:215
 msgid "``lead=300``"
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:217
+#: ../../source/tutorials/boat.rst:216
 msgid "``battery=-120``"
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:218
+#: ../../source/tutorials/boat.rst:217
 msgid "as it is"
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:219
+#: ../../source/tutorials/boat.rst:218
 msgid "``net_buoyancy``, N"
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:220
+#: ../../source/tutorials/boat.rst:219
 msgid "+73"
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:221 ../../source/tutorials/boat.rst:222
+#: ../../source/tutorials/boat.rst:220 ../../source/tutorials/boat.rst:221
 msgid "-0.3"
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:223
+#: ../../source/tutorials/boat.rst:222
 msgid "``trim_moment``, N·m"
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:224 ../../source/tutorials/boat.rst:226
+#: ../../source/tutorials/boat.rst:223 ../../source/tutorials/boat.rst:225
 msgid "0"
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:225
+#: ../../source/tutorials/boat.rst:224
 msgid "2.8"
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:228
+#: ../../source/tutorials/boat.rst:227
 msgid "23"
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:229 ../../source/tutorials/boat.rst:230
+#: ../../source/tutorials/boat.rst:228 ../../source/tutorials/boat.rst:229
 msgid "33"
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:232
+#: ../../source/tutorials/boat.rst:231
 msgid ""
 "With a bar of 300 mm it is a buoy: 73 N lift it, which is 7.5 kg of lead "
 "that is missing. At 575 mm it weighs what it displaces, to a third of a "
@@ -410,22 +409,22 @@ msgid ""
 "has that is wholly under."
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:237
+#: ../../source/tutorials/boat.rst:236
 msgid "The CFD tab: the submersible hanging, all three criteria green"
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:241
+#: ../../source/tutorials/boat.rst:240
 msgid ""
 "Fresh water is lighter by a fortieth. The same submersible in a lake is 7"
 " N heavy, which is more than the criterion allows; change the scene's "
 "``medium:`` and ask again."
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:246
+#: ../../source/tutorials/boat.rst:245
 msgid "6. What holds it back"
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:248
+#: ../../source/tutorials/boat.rst:247
 msgid ""
 "It hangs; now it has to go somewhere. What pushes against it at a walking"
 " pace is a flow, which neither of the two packages so far solves, so this"
@@ -434,7 +433,7 @@ msgid ""
 "branch ``claude/analysis-framework`` of ``partcad/partcad-cae-openfoam``."
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:258
+#: ../../source/tutorials/boat.rst:257
 msgid ""
 "The scene is the one it hangs in, and the stream comes at its nose. The "
 "criterion is about the battery: a force times a speed is the power it "
@@ -442,13 +441,13 @@ msgid ""
 "propeller and its motor."
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:265
+#: ../../source/tutorials/boat.rst:264
 msgid ""
 "Fifty minutes and 507 277 cells later it says 6.0 N, which is 9.0 W, and "
 "the criterion would hold. The scenario fails all the same::"
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:272
+#: ../../source/tutorials/boat.rst:271
 msgid ""
 "Believe the findings. There is a third sign, which nobody had to be told "
 "to look for: the answer has a ``side`` of -2.1 N and a ``lift`` of -2.2 "
@@ -456,7 +455,7 @@ msgid ""
 "nor down. That is a third of its drag, and it is all error."
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:276
+#: ../../source/tutorials/boat.rst:275
 msgid ""
 "What can be said for certain is less, and takes a pencil. Water rubs on "
 "whatever moves through it, and the 1957 line of the International Towing "
@@ -470,7 +469,7 @@ msgid ""
 "settle it."
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:283
+#: ../../source/tutorials/boat.rst:282
 msgid ""
 "A mesh that would is not a little finer. If the error goes with the "
 "square of the cells, as it does at best, it takes cells of about 3 mm to "
@@ -480,16 +479,26 @@ msgid ""
 "would not be met, and that is right for as long as nobody knows."
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:290
+#: ../../source/tutorials/boat.rst:289
 msgid "Where to go next"
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:292
+#: ../../source/tutorials/boat.rst:291
 msgid ":ref:`cfd-around` -- everything a scenario of what floats measures."
 msgstr ""
 
-#: ../../source/tutorials/boat.rst:293
+#: ../../source/tutorials/boat.rst:292
 msgid ""
 ":doc:`delivery_van` -- the same trouble with a drag, and what can be done"
 " about it when it is two shapes that are compared."
 msgstr ""
+
+#~ msgid ""
+#~ "You need PartCAD and an internet "
+#~ "connection the first time. Two packages"
+#~ " answer here, a screening and "
+#~ "`Capytaine <https://capytaine.org/>`_, a solver "
+#~ "of waves; both are still incubated "
+#~ "in PartCAD's own repository, and the "
+#~ "example takes them from there."
+#~ msgstr ""
