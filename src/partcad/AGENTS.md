@@ -555,8 +555,8 @@ at all).
   `{line: supplier}` that `prepare_supplier_carts()` takes, where a supplier is a name or a list of `(name, count)`.
   Read one with `supply_split.shares_of()`, never as a string. `find_suppliers()` goes on naming only those that have
   **all** of a line, which is what "can this be bought at all" is asked by; `supply_quote` offers the split beside
-  them. Both ask `allot_async()` who supplies a line out of what the lines before it `left`, and `take()` what is
-  settled on from that, so a supplier's stock is counted once however it is quoted. A test's provider that has
+  them. Both ask `allot_async()` who supplies a line besides what the lines before it have `taken`, and `take()` adds
+  what is settled on to that, so a supplier's stock is counted once however it is quoted. A test's provider that has
   `is_part_available` and no `stock_of_async` is asked the former.
 
 - **Two objects read against each other is one module** (`compare.py`, with `wrappers/wrapper_compare.py` for the

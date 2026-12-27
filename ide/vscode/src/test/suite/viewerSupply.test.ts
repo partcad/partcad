@@ -9,7 +9,7 @@
 
 import * as assert from 'assert';
 import { SupplyData, SupplyOption } from '../../webview/messages';
-import { SupplyView } from '../../webview/supply';
+import { formatPrice, SupplyView } from '../../webview/supply';
 
 /** Just enough of an element for 'dom.ts' and the tab drawn with it. */
 class FakeElement {
@@ -150,7 +150,8 @@ suite('Viewer Buy tab', () => {
         const shares = root.all(isCard).filter((card) => card.all(isCard).length === 0);
         assert.deepStrictEqual(
             shares.map((card) => card.all((element) => element.className === 'price').map((one) => one.textContent)),
-            [['€1.00'], ['$2.00']],
+            // Dollars are written one way, and anything else the way of the machine this runs on.
+            [[formatPrice(1, 'EUR')], ['$2.00']],
         );
     });
 

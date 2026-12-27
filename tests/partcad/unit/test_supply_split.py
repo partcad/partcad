@@ -207,6 +207,44 @@ def test_what_one_line_takes_is_gone_for_the_next(caplog):
     assert "No supplier found for 5 of the 5 d: the rest of the cart takes them" in caplog.text
 
 
+def test_what_is_left_is_of_what_the_supplier_said_last():
+    """Ten when it was asked about the first line, three when it was asked about the second: two of them are taken."""
+    cart = _lines(
+        ("a", 2, {"shelf": Stock(True, 10, "BOLT"), "shop": Stock(True)}),
+        ("b", 6, {"shelf": Stock(False, 3, "BOLT"), "shop": Stock(True)}),
+    )
+    split = supply_split.split_lines(None, cart, {"a#2": "shelf", "b#6": "shop"})
+    assert split == {"a#2": "shelf", "b#6": [("shelf", 1), ("shop", 5)]}
+
+
+def test_two_parts_of_a_supplier_that_only_says_yes_are_not_one_stock():
+    """A manufacturer that makes six of anything makes six of each."""
+
+    class _Makes:
+        name = "maker"
+
+        async def is_part_available(self, item):
+            return item.count <= 6
+
+    class _Asks:
+        def get_provider(self, name):
+            return _Makes()
+
+        async def offer_at(self, provider, item, cart=None):
+            item.stock_by_provider[provider.name] = await supply_split.stock_of_async(provider, item)
+
+    cart = _lines(
+        ("a", 10, {"shelf": Stock(False, 4, "A"), "maker": Stock(False)}),
+        ("b", 10, {"shelf": Stock(False, 4, "B"), "maker": Stock(False)}),
+    )
+    for item in cart.parts.values():
+        asyncio.run(supply_split.ask_for_the_rest_async(_Asks(), item))
+    assert supply_split.split_lines(_Asks(), cart, {"a#10": "", "b#10": ""}) == {
+        "a#10": [("shelf", 4), ("maker", 6)],
+        "b#10": [("shelf", 4), ("maker", 6)],
+    }
+
+
 def test_who_was_not_asked_for_a_part_of_a_line_is_asked_for_what_the_lines_before_took(context):
     """Seven on the shelf are enough for either line and not for both: the shop has not five, and has three."""
     shelf, shop = _Store(EAST, {"BOLT-1": 7}), _Store(WEST, {"BOLT-1": 3}, tells=False)
@@ -492,11 +530,16 @@ def test_an_offer_that_is_not_the_cheapest_takes_nothing(context, monkeypatch):
     assert quote["totals"] == [{"currency": "USD", "price": 20.0}]
 
 
-def _of_a_set(name, shelf, shop, **alias):
-    """One item of a set, split between the shelf and the shop, which can sell it as something else."""
-    split = [{"name": "shelf", "price": shelf}, {"name": "shop", "price": shop, **alias}]
-    option = {"name": "shelf + shop", "currency": "USD", "price": shelf + shop, "split": split}
-    return {"name": name, "count": 10, "item_in_sku": name, "vendor": "v", "sku": "kit", "suppliers": [option]}
+def _of_a_set(name, shelf, shop, whole=None, **alias):
+    """One item of a set, split between the shelf and the shop, which can sell it as something else.
+
+    'whole' is what each supplier that has all of it asks, and all there is where nothing is split.
+    """
+    offers = [{"name": one, "currency": "USD", "price": price} for one, price in (whole or {}).items()]
+    if shelf is not None:
+        split = [{"name": "shelf", "price": shelf}, {"name": "shop", "price": shop, **alias}]
+        offers.append({"name": "shelf + shop", "currency": "USD", "price": shelf + shop, "split": split})
+    return {"name": name, "count": 10, "item_in_sku": name, "vendor": "v", "sku": "kit", "suppliers": offers}
 
 
 @pytest.mark.parametrize(
@@ -513,6 +556,34 @@ def test_a_set_that_is_split_is_ordered_from_each_supplier(shaft, clip, price):
     assert supply_quote.set_offers(items) == [(price, "USD", "shelf + shop")]
     assert supply_quote.totals(items) == [{"currency": "USD", "price": price}]
     assert supply_quote.total_in(items, "USD") == (price, ["shelf", "shop"])
+
+
+@pytest.mark.parametrize(
+    "nut, screw, price",
+    [
+        # All the nuts on the shelf, and some of the screws: a kit less from the shop.
+        (
+            _of_a_set("nut", None, None, {"shelf": 0.0, "shop": 20.0}),
+            _of_a_set("screw", 0.0, 10.0, {"shop": 20.0}),
+            10.0,
+        ),
+        # Nobody has the whole set, and the two have it together.
+        (_of_a_set("nut", None, None, {"shelf": 0.0}), _of_a_set("screw", 0.0, 10.0), 10.0),
+        # The nuts are dearer at the shop, and come with the screws that are bought there anyway.
+        (_of_a_set("nut", None, None, {"shelf": 5.0, "shop": 6.0}), _of_a_set("screw", 0.0, 6.0), 6.0),
+    ],
+)
+def test_a_set_is_had_from_the_suppliers_one_of_its_items_is_split_between(nut, screw, price):
+    items = [nut, screw]
+    assert supply_quote.totals(items) == [{"currency": "USD", "price": price}]
+    assert supply_quote.total_in(items, "USD") == (price, ["shelf", "shop"])
+    assert supply_quote.unpriced(items) == []
+
+
+def test_a_set_nobody_has_whole_is_not_made_up_of_two():
+    """Where nothing is split, it is one order or none: two suppliers are two sets."""
+    items = [_of_a_set("nut", None, None, {"shelf": 1.0}), _of_a_set("screw", None, None, {"shop": 1.0})]
+    assert supply_quote.set_offers(items) == [] and supply_quote.unpriced(items) == ["nut", "screw"]
 
 
 # --- the example, for real ---
