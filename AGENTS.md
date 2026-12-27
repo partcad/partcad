@@ -150,6 +150,10 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
   listed there; the native formats are its `//builtin/import` `partTypes`, which a client reads from
   `partcad_client.object_types`, and a test holds the two halves together.
 
+  `web_address` is what counts as a page PartCAD opens for a user, an `http` or `https` address and nothing else a
+  system would hand to a program. Both ends hold what a provider's `open` answers to it: the daemon as it reads the
+  plugin's answer, and the client, which opens it, since a daemon can be somebody else's.
+
   `comments` is what a comment is -- the `comments:` threads a package and every declaration in it may carry,
   each comment's `ref`, `name`, `date` and `text` -- because both ends make one: the daemon writes it
   (`comment.add`, `Project.add_comment`) and lists it (`comment.list`), and the client composes it, signing it

@@ -62,7 +62,7 @@ SCRIPT = textwrap.dedent("""
         def find_items(self, line):
             rows = self.world["items"]
             return [
-                i.Item(n, n, row=row)
+                i.Item(n, n, url=row.get("page"), row=row)
                 for n, row in sorted(rows.items())
                 if (i.same_number(n, line.sku) if self.is_own(line.vendor)
                     else any(i.same_maker(line.vendor, o["vendor"]) and i.same_number(o["sku"], line.sku)
@@ -124,7 +124,7 @@ SCRIPT = textwrap.dedent("""
             return "somebody at %s" % self.base
 
 
-    if __name__ in ("login", "avail", "quote", "caps", "order"):
+    if __name__ in ("login", "avail", "quote", "caps", "order", "open"):
         output = i.serve(Shelves)
     """)
 
@@ -715,6 +715,35 @@ def test_a_login_handed_something_else_is_a_new_one(shop):
         shop.ask("login", STOCK, login=_Login({"api_key": "bad"}))
     login = _Login({"url": "shelves.example.com/app", "api_key": "good"})
     assert "Already logged in" in shop.ask("login", STOCK, login=login)["result"]["message"]
+
+
+# --- opening it ---
+
+
+def test_the_inventory_is_opened_on_the_item_or_as_it_is(shop):
+    items = json.loads(json.dumps(WORLD["items"]))
+    items["SCREW"]["page"] = "https://shelves.example.com/part/1"
+    shop.set(items=items)
+    # Either role is of the one system.
+    for who in (STOCK, BUY):
+        assert shop.ask("open", who) == {"url": "https://shelves.example.com"}
+        assert shop.ask("open", who, vendor="mcmaster", sku="91290A113") == {
+            "url": "https://shelves.example.com/part/1",
+            "message": "mcmaster 91290A113 is SCREW in The Shelves",
+        }
+    # An item with no page of its own, and one that is not there: the system is opened, and it is said.
+    chip = shop.ask("open", STOCK, vendor="mine", sku="CHIP")
+    assert chip == {"url": "https://shelves.example.com", "message": "mine CHIP is CHIP in The Shelves"}
+    nothing = shop.ask("open", STOCK, vendor="acme", sku="X1")
+    assert nothing["url"] == "https://shelves.example.com" and "X1" in nothing["message"]
+
+
+def test_an_inventory_nobody_logged_in_to_is_not_opened(shop):
+    """Where it is comes from 'pc login', and so does the key an item is looked up with."""
+    assert "pc login" in shop.ask("open", {"role": "stock"})["login"]
+    assert "'api_key'" in shop.ask("open", dict(STOCK, api_key=""), vendor="mine", sku="CHIP")["login"]
+    # Its own page takes none: the browser is signed in to it, not PartCAD.
+    assert shop.ask("open", dict(STOCK, api_key="")) == {"url": "https://shelves.example.com"}
 
 
 # --- through PartCAD ---

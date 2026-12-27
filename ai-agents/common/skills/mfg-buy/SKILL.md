@@ -77,6 +77,7 @@ pc --no-ansi supply find --list <object>#<count> 2>&1       # who would be asked
 pc --no-ansi supply find <object>#<count> 2>&1
 pc --no-ansi supply find --json --ignore-missing <object>#<count> 2>&1
 pc --no-ansi supply caps -p '<package>:<provider>' 2>&1    # a manufacturer's capabilities
+pc --no-ansi supply open --no-browser --json -p '<package>:<provider>' <object> 2>&1   # the item's page there
 ```
 
 A spec is `<object>#<count>`; give several, separated by spaces. The count
@@ -94,6 +95,11 @@ parsed: write `#`.
   `--json`, such a line is `{}` where a supplied one is a list.
 - `--qos <text>` is handed to providers as it is. PartCAD gives it no meaning,
   so use it only where a provider documents one.
+- `supply open` opens the supplier's inventory in the user's browser, on the
+  object if one is named. With `--no-browser` it only prints the address, which
+  is what to give a user who is not at this machine. Not every supplier has one:
+  `--json` then answers `"unsupported": true`, and `"login": true` for one the
+  user has to `pc login` to first.
 - `supply caps` works for a `manufacturer`. On a `store` it fails with a
   traceback.
 

@@ -175,6 +175,10 @@ that can be given neither -- Safari, or a Google Chrome on Windows, where the pi
 passed over for an installed one that can, and with none, ``pc login`` prints the address of a page where the
 values are pasted by hand.
 
+``pc supply open`` opens a supplier's inventory in the same browser and profile (see :ref:`provider-open`), without
+the extension, and leaves the window open. A browser that is running already takes no extension, so ``pc login`` asks
+for that window to be closed and waits for it, and the ``login`` tool of ``pc mcp`` fails, saying the same.
+
 The browser starts on a page ``pc login``'s listener serves on ``127.0.0.1``, which hands the extension what the
 plugin asked for. Before anything is captured, the extension asks on a page of its own -- **Sign in to ... for
 PartCAD?** -- naming the site, every value the plugin asked for and where it comes from, and where it would be sent;

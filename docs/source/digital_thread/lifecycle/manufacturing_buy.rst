@@ -33,6 +33,7 @@ On the command line
   pc ide view --manufacturing-buy :robot    # the tab itself
   pc supply find --list :bolt               # who there is to ask, without asking
   pc supply find :bolt                      # who carries it
+  pc supply open -p //vendor/store:myGarage :bolt   # see it there, in your browser
   pc supply quote :bolt                     # what they want for it
   pc supply order :bolt                     # order it
   pc supply caps //vendor/store:myGarage    # what a provider can do

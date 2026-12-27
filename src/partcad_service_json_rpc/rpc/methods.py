@@ -70,6 +70,9 @@ _OPERATIONS = {
     # daemon without it would ignore, asking them all.
     "supply.find.list": operations.supply_find_list,
     "supply.quote.cart": operations.supply_quote_cart,
+    # 'pc supply open': where a supplier's inventory is. It is the client that
+    # opens it, on its own screen; no method here opens anything.
+    "supply.inventory": operations.supply_inventory,
     "supply.prices": operations.supply_prices,
     # Not a CLI command: what the IDE's CMF tab is drawn from -- an object's
     # colour, material and finish as 'pc info' says them, item by item, and

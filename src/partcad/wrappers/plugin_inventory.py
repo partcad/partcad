@@ -881,6 +881,33 @@ class Inventory(pm.Site):
             "pieces": line.pieces_in(pick.free),
         }
 
+    def open(self, request):
+        """The page of the system the user opens: an item's own, or the system itself where none is named.
+
+        An item it does not have is not a failure: the person who asked is
+        better off in the system, told so, than with nothing opened.
+        """
+        if not request.get("vendor") or not request.get("sku"):
+            if not self.home() and "url" in self.CREDENTIALS:
+                raise self.needs_credentials("where it is")
+            return {"url": self.home()}
+        line = line_of(request)
+        self.require("the page of %s" % line)
+        try:
+            items = self.find_items(line)
+        except NotFound:
+            items = []
+        page = next((item for item in items if item.url), None)
+        if page is not None:
+            return {"url": page.url, "message": "%s is %s in %s" % (line, page.number, self.TITLE)}
+        if items:
+            return {"url": self.home(), "message": "%s is %s in %s" % (line, items[0].number, self.TITLE)}
+        return {"url": self.home(), "message": self.missing(line)}
+
+    def home(self):
+        """The page of the system there is no item to open: where it is, unless its script says another."""
+        return self.base
+
     def quote(self, request):
         cart = request.get("cart") or {}
         lines = lines_of(cart)
@@ -1239,6 +1266,14 @@ def answer(inventory_class, api, request, partcad_login=None):
         return {"result": pm.login(inventory, partcad_login)}
     if api == "caps":
         return {}
+    if api == "open":
+        # Whatever the role, and before it is held to be one: looking is neither taking nor buying.
+        try:
+            return inventory.open(request)
+        except NeedsCredentials as e:
+            return {"login": str(e)}
+        except SiteError as e:
+            raise RuntimeError(str(e)) from None
     if api not in ("avail", "quote", "order"):
         raise RuntimeError("%s: unknown api '%s'" % (inventory.NAME, api))
     if inventory.role not in (STOCK, PURCHASING):

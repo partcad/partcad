@@ -202,6 +202,9 @@ def test_a_command_writes_plain(fake_commands, click_runner: CliRunner, monkeypa
         (["ide", "open", "x.step", "--", "--json"], False),
         # A '--' before the subcommand is the root's: open's options still follow it.
         (["--threads-max", "1", "--", "ide", "open", "--json", "x.step"], True),
+        (["supply", "open", "-p", "shop", "--json"], True),
+        (["supply", "open", "-p", "shop", "-j", ":bolt"], True),
+        (["supply", "open", "-p", "shop", ":bolt"], False),
         (["bvb", "--json", ":frame"], True),
         (["-p", "pkg", "bvb", "--build", "bracket", ":frame", "-j"], True),
         (["bvb", ":frame"], False),
