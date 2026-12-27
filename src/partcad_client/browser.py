@@ -3,7 +3,7 @@
 #
 # Licensed under Apache License, Version 2.0.
 #
-"""The user's web browser, opened by 'pc login' with PartCAD's extension in it.
+"""The user's web browser, opened by 'pc login' with PartCAD's extension in it, and by 'pc supply open' on a page.
 
 A plugin's 'login' may ask for the browser (see 'partcad.wrappers.plugin_login'):
 the user signs in to the site there, and PartCAD's extension picks up what that
@@ -37,6 +37,15 @@ allows unsigned; failing that, the extension is put in the profile, where a
 Firefox that accepts unsigned extensions loads it. Where none of that is
 possible, the window opens anyway, and the page it opens on says what to do.
 
+**Opening a page** ('open_page') is the other thing done with that browser: a
+supplier's inventory, which 'pc supply open' shows the user. It is the same
+browser on the same profile, so that a site signed in to by 'pc login' is still
+signed in to there. That window is the user's to keep: it outlives the command,
+nothing drives it, and it is not closed for them. A profile is one browser's at
+a time, though, so a login has to wait until that window is closed ('in_use'):
+started beside it, a browser hands its page over to the one already running,
+which was given no extension.
+
 Kept out of 'partcad' and cheap to import, like the rest of 'partcad_client':
 it is a client's business - a window on the screen of whoever ran the command -
 and a daemon must never be asked to do it (see "Command boundary" in
@@ -50,6 +59,7 @@ import re
 import select
 import shlex
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -59,6 +69,8 @@ import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, List, Optional, cast
+
+from partcad_utils import web_address
 
 # The browsers PartCAD knows, by what each system calls them: Linux .desktop
 # ids, macOS bundle ids, Windows ProgIds and executable names. Each is
@@ -397,7 +409,7 @@ def _prepare(browser: Browser):
 
 @dataclass
 class Opened:
-    """A browser 'pc login' started, and whether the extension is in it."""
+    """A browser that was started, and whether the extension is in it."""
 
     browser: Browser
     process: "subprocess.Popen | _SpawnedProcess | None" = None
@@ -655,6 +667,146 @@ def _open_chromium_over_pipe(url, browser, arguments, extension) -> Optional[Ope
     return Opened(browser, process, True, "", close)
 
 
+# --- a page, in a window of the user's -----------------------------------------------------
+
+# How long a browser is watched for refusing to start: one with no display to
+# draw on, or no profile it can write, is gone well within it. One that handed
+# the page to a window already open is gone as soon, and says so by exiting 0.
+_REFUSES_WITHIN_SECONDS = 1.5
+
+
+def open_page(url: str, browser: Optional[Browser] = None) -> Opened:
+    """Open 'url' in 'browser', on the profile 'pc login' signs in with, and leave it open.
+
+    In the window that is open on that profile already, where there is one, as a
+    tab. Without a browser PartCAD knows how to start ('choose' found none: a
+    Mac with nothing but Safari), it is the one this system opens an address in,
+    which is where a login by hand was signed in. Raises OSError when it did not
+    open, and ValueError for an address that is not a web page's.
+    """
+    url = web_address.checked(url)
+    if browser is None:
+        return _open_with_the_system(url)
+    arguments = []
+    if browser.family in ("chromium", "firefox"):
+        profile = profile_root(browser) / "profile"
+        profile.mkdir(parents=True, exist_ok=True)
+        running = in_use(browser)
+        if browser.family == "chromium":
+            if not running:
+                _forget_last_session(profile)
+            arguments = ["--user-data-dir=%s" % profile] + _CHROMIUM_ARGUMENTS
+        else:
+            if not running:
+                _write_firefox_preferences(profile)
+            # Neither '-no-remote' nor '-new-instance', which a login starts it
+            # with: they keep a page from the window this profile is open in.
+            # Named by its profile, it is never the user's everyday Firefox.
+            arguments = ["-profile", str(profile)]
+    return _started(browser, browser.command + arguments + _extra_arguments() + [url])
+
+
+def _started(browser: Browser, command: List[str]) -> Opened:
+    """'command' started and left to itself, or an OSError for one that was over at once, and not well."""
+    process = subprocess.Popen(command, **_detached())
+    deadline = time.monotonic() + _REFUSES_WITHIN_SECONDS
+    while process.poll() is None and time.monotonic() < deadline:
+        time.sleep(0.05)
+    if process.poll():
+        raise OSError("%s would not start here: it exited with status %d" % (browser.name, process.returncode))
+    return Opened(browser, process)
+
+
+def _open_with_the_system(url: str) -> Opened:
+    """'url' in whatever this system opens an address in."""
+    browser = Browser("the default browser", [])
+    if sys.platform == "win32":
+        os.startfile(url)  # pyright: ignore[reportAttributeAccessIssue]
+        return Opened(browser)
+    opener = "open" if sys.platform == "darwin" else "xdg-open"
+    if sys.platform != "darwin" and not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
+        # 'xdg-open' would look for a browser that draws in this terminal.
+        raise OSError("there is no display here to open a browser on")
+    if shutil.which(opener) is None:
+        raise OSError("no browser was found here")
+    return _started(browser, [opener, url])
+
+
+def in_use(browser: Browser) -> bool:
+    """Whether a window is open on PartCAD's profile of 'browser', as that browser itself tells."""
+    profile = profile_root(browser) / "profile"
+    if browser.family == "chromium":
+        if sys.platform == "win32":
+            return _held(profile / "lockfile")
+        return _answers(profile / "SingletonSocket")
+    if browser.family == "firefox":
+        if sys.platform == "win32":
+            return _held(profile / "parent.lock")
+        return _locked(profile / ".parentlock")
+    return False
+
+
+def how_to_free(browser: Browser) -> str:
+    """What a user is asked to do about a window that is in the way of a login ('in_use')."""
+    asked = "close the %s window PartCAD opened before" % browser.name
+    if sys.platform == "darwin":
+        # An application there outlives its last window.
+        asked += ", and quit it: Cmd+Q in that window"
+    return asked
+
+
+def wait_until_free(browser: Browser, timeout: float = 300) -> bool:
+    """Wait for the window on PartCAD's profile of 'browser' to be closed; whether it was, within 'timeout' seconds."""
+    deadline = time.monotonic() + timeout
+    while in_use(browser):
+        if time.monotonic() > deadline:
+            return False
+        time.sleep(0.5)
+    return True
+
+
+def _answers(path: Path) -> bool:
+    """Whether somebody is behind the socket at 'path': what a Chromium asks before it starts a second time."""
+    with socket.socket(socket.AF_UNIX) as asking:
+        asking.settimeout(2)
+        try:
+            # A link into a directory of its own: the path of the socket itself is the short one.
+            asking.connect(os.path.realpath(path))
+        except OSError:
+            return False
+    return True
+
+
+def _held(path: Path) -> bool:
+    """Whether a program has the file at 'path' open for itself alone, as Windows lets it."""
+    try:
+        with open(path, "rb"):
+            return False
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+
+
+def _locked(path: Path) -> bool:
+    """Whether a process holds the lock on the file at 'path', which a Firefox leaves there when it ends."""
+    if sys.platform == "win32":
+        return False
+    import fcntl
+
+    try:
+        descriptor = os.open(path, os.O_RDWR)
+    except OSError:
+        return False
+    try:
+        fcntl.lockf(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        return True
+    finally:
+        os.close(descriptor)
+    return False
+
+
 # --- Firefox ---------------------------------------------------------------------------
 
 FIREFOX_EXTENSION_ID = "login@partcad.org"
@@ -675,10 +827,15 @@ _FIREFOX_PREFERENCES = {
 }
 
 
-def _write_firefox_profile(profile: Path, extension: Optional[Path]):
-    """Preferences, and the extension as an XPI in the profile. Returns (the XPI, whether it is signed)."""
+def _write_firefox_preferences(profile: Path) -> None:
+    """What PartCAD's Firefox profile starts with, over what was set in it."""
     lines = ["user_pref(%s, %s);" % (json.dumps(k), json.dumps(v)) for k, v in _FIREFOX_PREFERENCES.items()]
     (profile / "user.js").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def _write_firefox_profile(profile: Path, extension: Optional[Path]):
+    """Preferences, and the extension as an XPI in the profile. Returns (the XPI, whether it is signed)."""
+    _write_firefox_preferences(profile)
     if extension is None:
         return None, False
     xpi = profile.parent / ("%s.xpi" % FIREFOX_EXTENSION_ID)

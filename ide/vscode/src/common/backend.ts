@@ -40,8 +40,10 @@ import {
 } from './externalOpen';
 import { AttachmentMessageReader, AttachmentMessageWriter } from './framing';
 import { traceError, traceInfo } from './log/logging';
+import { runAsTask } from './loginTask';
 import { identity, INSTANTIATE_METHOD, pendingSubassemblies, requestParams } from './staging';
 import { cliBeside, ensureServiceExecutable, locateCommand, resolveServicePath, ServiceResolution } from './provision';
+import { InventoryAnswer, readInventoryAnswer } from './supplyOpen';
 import { writeTerminal } from '../terminal';
 import { refreshToolsPath } from './terminalPath';
 import { utf8Env } from './utf8Env';
@@ -993,6 +995,45 @@ class JsonRpcBackend implements PartcadBackend {
         }
     }
 
+    /**
+     * Open a supplier's inventory on an object with `pc supply open`: see `readInventoryAnswer` for what comes back.
+     *
+     * `root` is the package this window has loaded, which the names are of.
+     */
+    private async openInventory(arg: { provider: string; object: string; root?: string }): Promise<InventoryAnswer> {
+        if (!this.cliPath) {
+            // A service with no `pc` beside it: nothing here can open a page.
+            return { outcome: 'unsupported' };
+        }
+        const run = await runCliCapturing(
+            this.cliPath,
+            [
+                ...this.globalArgs,
+                ...(arg.root ? ['-p', arg.root] : []),
+                ...['supply', 'open', '--json', '--provider', arg.provider, arg.object],
+            ],
+            this.cwd,
+            this.outputChannel,
+            undefined,
+            // The reason for a failure is in the JSON, as for `pc ide open`.
+            { allowFailure: true },
+        );
+        return readInventoryAnswer(run);
+    }
+
+    /** `pc login` for a plugin, in a terminal the user can read; whether it logged in. */
+    private async login(arg: { plugin: string; root?: string }): Promise<boolean> {
+        if (!this.cliPath) {
+            throw new Error('there is no `pc` beside the PartCAD service to log in with');
+        }
+        return runAsTask(
+            `Log in to ${arg.plugin}`,
+            this.cliPath,
+            [...this.globalArgs, ...(arg.root ? ['-p', arg.root] : []), 'login', arg.plugin],
+            { cwd: this.cwd },
+        );
+    }
+
     /** Take this backend's registration of 'name' away, for a stand-in to be registered under it; whether it had one. */
     yieldCommand(name: string): boolean {
         const command = this.commands.get(name);
@@ -1360,6 +1401,13 @@ class JsonRpcBackend implements PartcadBackend {
                 a.cancellation,
             ),
         );
+        // And opening it there: 'pc supply open' and 'pc login', run here rather
+        // than sent over this connection. The page opens in a browser on this
+        // machine, which the daemon's need not be, and what 'pc login' saves is
+        // read by a 'pc' that starts after it, not by the context this
+        // connection has had since it was made.
+        reg('partcad.supplyOpen', (a) => this.openInventory(a));
+        reg('partcad.login', (a) => this.login(a));
         // The Analysis tabs - FEA, which lists the static, dynamic and thermal
         // scenarios, CFD and Warpage. What a part declares for each analysis is
         // configuration, read on every show to decide which apply: the

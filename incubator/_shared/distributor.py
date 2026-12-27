@@ -35,7 +35,9 @@ A distributor is two things to PartCAD, and one script serves both:
   quoted here. A quote is priced at the quantity actually ordered: raised to
   the minimum order quantity and to the order multiple, at the price break it
   then falls in. Stock is said, never refused - a quote is for what is asked,
-  and says per line how many the distributor has.
+  and says per line how many the distributor has. Asked to ``open`` (by a
+  PartCAD that has ``pc supply open``), it says where on the distributor's
+  website a number is seen.
 
 The repository protocol and the name grammar are PartCAD's, and so are the
 HTTP client, its cache and the errors: they come from ``plugin_models``, the
@@ -285,6 +287,8 @@ class Distributor(pm.Site):
     # What the distributor's 3D models are called on a part's page, when they
     # are somebody else's: "SnapEDA", "the manufacturer".
     CAD_SOURCE = None
+    # The website's own search, up to where what is looked for goes; None where it has none to link to.
+    SEARCH = None
 
     def __init__(self, request=None):
         if not self.HOMEPAGE:
@@ -916,6 +920,31 @@ class Distributor(pm.Site):
             answer["currency"] = currencies.pop()
         return answer
 
+    # -- what PartCAD is answered: where a person sees it --
+
+    def open(self, request):
+        """The page of the website a person is shown: that of a number, or the website's own where none is named.
+
+        The website finds the number, and not the API: looking at a shop takes
+        no keys, and what an API counts is left for quotes.
+        """
+        vendor, sku = request.get("vendor"), str(request.get("sku") or "").strip()
+        if not vendor or not sku:
+            return {"url": self.URL}
+        return self.page_of(vendor, sku)
+
+    def page_of(self, vendor, sku):
+        """{"url", "message"} of where one number is seen: by default, the website's search for it.
+
+        Whoever's number it is: a distributor's search takes its own and the manufacturers' alike.
+        """
+        if not self.SEARCH:
+            return {"url": self.URL, "message": "Look for %s there" % sku}
+        return {
+            "url": self.SEARCH + urllib.parse.quote(sku, safe=""),
+            "message": "%s's search for %s" % (self.TITLE, sku),
+        }
+
     # -- logging in --
 
     def login_command(self):
@@ -1026,7 +1055,7 @@ def order_lines(cart):
 
 
 def run(distributor_class, api, request, partcad_login=None):
-    """The answer to one api: 'get' and 'login' for the catalogue, 'avail' and 'quote' for the store.
+    """The answer to one api: 'get' and 'login' for the catalogue, 'avail', 'quote' and 'open' for the store.
 
     A repository's 'get' says what went wrong on stderr and answers None, as
     PartCAD expects of a key it cannot have; a store's api raises, so that a
@@ -1045,6 +1074,8 @@ def run(distributor_class, api, request, partcad_login=None):
             return distributor.avail(request)
         if api == "quote":
             return distributor.quote(request)
+        if api == "open":
+            return distributor.open(request)
     except SiteError as e:
         raise RuntimeError(str(e)) from None
     if api == "caps":

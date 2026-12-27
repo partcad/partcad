@@ -56,7 +56,7 @@ the job, the model on the bed, finding and running the slicer, and reading the p
 
 PartCAD knows a distributor two ways, and few of the ones in the index are both:
 
-* a **store** - a `store` provider, asked `avail` and `quote` for a `vendor` and a `sku`;
+* a **store** - a `store` provider, asked `avail`, `quote` and `open` for a `vendor` and a `sku`;
 * a **catalogue** - a repository plugin serving the distributor's products as parts, with
   their geometry, each saying the `vendor` and `sku` to buy it by and listing the store as its
   supplier.
