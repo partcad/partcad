@@ -10483,10 +10483,12 @@ async def _ordered_from_async(ctx, provider, spec):
 
     Its own record where there is no other way to order it. Where there is - an
     alias the supplier's package publishes, a store's own SKU of a standard
-    part - it is the one the supplier has, and the first where it has none:
-    the user asked to look, and what is out of stock is there to be looked at.
+    part - it is the one the supplier has. Where it has none, it is still its
+    own, which is what its package publishes: the user asked to look, and what
+    is out of stock is there to be looked at. The first where there is neither.
     """
     from partcad import procurement
+    from partcad.context import _is_within
     from partcad.plugin_provider_data_cart import ProviderCartItem, resolve_cart_object
 
     shape = resolve_cart_object(ctx, spec)
@@ -10501,7 +10503,12 @@ async def _ordered_from_async(ctx, provider, spec):
         chosen = None
         if len(offers) > 1:
             found = await ctx.offer_at(provider, item)
-            chosen = found[0] if found is not None else None
+            if found is not None:
+                chosen = found[0]
+            else:
+                sold_by = split_resource_path(provider.name)[0]
+                names = [name for name, _record in offers]
+                chosen = next((name for name in names if _is_within(split_resource_path(name)[0], sold_by)), None)
         item.use_offer(chosen or offers[0][0])
     if not item.vendor or not item.sku:
         raise JsonRpcError(

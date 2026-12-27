@@ -529,6 +529,36 @@ def test_an_inventory_is_opened_on_the_item_the_supplier_has():
     assert ask("east", object="//:bolt") == ("acme", "BOLT-1")
 
 
+def test_what_a_store_is_out_of_is_opened_by_its_own_sku():
+    """What it publishes says what is its own, where no answer about its stock does."""
+    asked = []
+
+    class Empty:
+        def __init__(self, name):
+            self.name = name
+
+        async def is_part_available(self, item):
+            return False
+
+        async def open_inventory_async(self, vendor=None, sku=None):
+            asked.append((vendor, sku))
+            return PAGE
+
+    session = _session(TWO_STORES)
+    session.partcad_ctx.get_provider = Empty
+    for store, part, expected in (
+        ("//east:store", "screw", ("east", "E-SCREW")),
+        ("//west:store", "screw", ("west", "W-SCREW")),
+        ("//west:store", "board", ("west", "W-B")),
+        # One whose name only starts like the other's publishes none of it: the part's own record.
+        ("//wes:store", "screw", ("east", "E-SCREW")),
+        # Nor is there anything of its own where the part has one record alone.
+        ("//west:store", "bolt", ("acme", "BOLT-1")),
+    ):
+        answer = operations.supply_inventory(session, {"provider": store, "object": "//:" + part})
+        assert (answer["status"], asked[-1]) == ("done", expected), (store, part)
+
+
 def test_the_object_to_open_is_the_one_every_method_reads(monkeypatch):
     """Of the package the request selects, with the parameter values it assigns."""
     looked_up = []
