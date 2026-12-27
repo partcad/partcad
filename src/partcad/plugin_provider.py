@@ -15,7 +15,7 @@ import typing
 from partcad_utils import web_address
 
 from . import logging as pc_logging
-from . import telemetry
+from . import supply_split, telemetry
 from .plugin import Plugin
 from .plugin_provider_data_cart import *
 from .plugin_request_provider_caps import ProviderRequestCaps
@@ -53,6 +53,10 @@ class Provider(Plugin):
 
     async def is_part_available(self, cart_item: ProviderCartItem):
         raise NotImplementedError()
+
+    async def stock_of_async(self, cart_item: ProviderCartItem) -> supply_split.Stock:
+        """What the provider has of 'cart_item'. Only a store can have some of it (see 'supply_split')."""
+        return supply_split.Stock(bool(await self.is_part_available(cart_item)))
 
     async def load(self, cart_item: ProviderCartItem):
         raise NotImplementedError()

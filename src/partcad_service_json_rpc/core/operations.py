@@ -10301,12 +10301,14 @@ def supply_find(session, params):
     a manufacturer is handed the part's model, which a CAD wrapper exports.
     See ``_supply_cart_async`` for what the cart is filled with. ``provider``
     asks that one provider alone, as ``--provider`` does. Returns
-    ``{cart item: [provider, ...]}``, and logs the same as the readable
-    listing unless ``json`` is set; None when the provider named is not
-    found or cannot supply a line that has to be had, after saying so.
+    ``{cart item: [provider, ...]}``, the ones that have all of it - or, where
+    no one has, the ones that have it together - and logs the same as the
+    readable listing unless ``json`` is set. The listing also has the ones that
+    have some of it, with how many. None when the provider named is not found or
+    cannot supply a line that has to be had, after saying so.
     Who there is to ask, before anybody is, is ``supply_find_list``.
     """
-    from partcad import procurement
+    from partcad import procurement, supply_split
 
     ctx = _ctx(session, params)
     if ctx is None:
@@ -10337,19 +10339,31 @@ def supply_find(session, params):
                     if part_spec.optional:
                         pc.logging.info(f"Provider {provider.name} cannot provide {part_spec.name}: left out.")
                         continue
-                    pc.logging.error(f"Provider {provider.name} cannot provide {part_spec.name}.")
+                    some = "".join(f": it has {n} of the {part_spec.count}" for _, n in supply_split.some_of(part_spec))
+                    pc.logging.error(f"Provider {provider.name} cannot provide {part_spec.name}{some}.")
                     return None
                 suppliers[str(part_spec)].append(provider.name)
         else:
             suppliers = asyncio.run(ctx.find_suppliers(cart))
             pc.logging.debug(f"Suppliers: {suppliers}")
+            # What no one has all of and some have together is had from them.
+            for part_spec in cart.parts.values():
+                shares = supply_split.share_out(part_spec)
+                if not suppliers.get(str(part_spec)) and all(name for name, _count in shares):
+                    suppliers[str(part_spec)] = [name for name, _count in shares]
 
         if not params.get("json"):
             pc.logging.info("The requested parts are available through the following suppliers:")
+            items = {str(item): item for item in cart.parts.values()}
             for spec_str, supplier_list in suppliers.items():
+                # In the order they were asked, which is the order a line is
+                # taken in: what the first has of it, and the rest from the next.
+                some = dict(supply_split.some_of(items[spec_str]))
+                asked = [name for name in items[spec_str].stock_by_provider if name in some or name in supplier_list]
                 suppliers_str = ""
-                for supplier in supplier_list:
-                    suppliers_str += "\n\t\t" + str(supplier)
+                for supplier in asked + [name for name in supplier_list if name not in asked]:
+                    of = f" ({some[supplier]} of {items[spec_str].count})" if supplier in some else ""
+                    suppliers_str += "\n\t\t" + str(supplier) + of
                 pc.logging.info(f"{spec_str}:{suppliers_str}")
     return suppliers
 
@@ -10550,7 +10564,11 @@ def supply_quote_cart(session, params):
     the quotes as ``pc supply quote --json`` prints them, and what nobody
     supplies that the cart may go without. The readable listing is logged
     unless ``json`` is set. None when the provider named is not found.
+
+    A line the first supplier has some of is in more than one of the quotes,
+    each for what that supplier is to supply of it (see 'supply_split').
     """
+    from partcad import supply_split
     from partcad.render_overlay import price_label
     from partcad.supply_quote import as_price
 
@@ -10577,8 +10595,13 @@ def supply_quote_cart(session, params):
             preferred_suppliers = ctx.select_preferred_suppliers(suppliers)
             pc.logging.debug("Preferred suppliers: %s" % str(preferred_suppliers))
 
+        # What one supplier has some of is taken from it, and the rest from the next.
+        preferred_suppliers = supply_split.split_lines(ctx, cart, preferred_suppliers)
+        pc.logging.debug("Split between suppliers: %s" % str(preferred_suppliers))
+
         # What a scene holds, and with 'ignore_missing' anything, is quoted
         # without what nobody supplies: said here, and not a failure.
+        missing = supply_split.missing(cart, preferred_suppliers)
         preferred_suppliers, left_out = ctx.drop_unsupplied_optional(cart, preferred_suppliers)
         supplier_carts = asyncio.run(ctx.prepare_supplier_carts(preferred_suppliers, cart))
         quotes = asyncio.run(ctx.supplier_carts_to_quotes(supplier_carts))
@@ -10613,15 +10636,18 @@ def supply_quote_cart(session, params):
                     # the pack or the store the supplier sells it as.
                     via = getattr(part, "via", None)
                     sold_as = f" (as {via}: {part.vendor} {part.sku})" if via else ""
-                    pc.logging.info(f"\t\t\t{part.name}#{part.count}{sold_as}")
+                    # And of how many, where the rest is another supplier's.
+                    needed = cart.parts[part.name].count if part.name in cart.parts else part.count
+                    of = f" (of {needed})" if needed != part.count else ""
+                    pc.logging.info(f"\t\t\t{part.name}#{part.count}{of}{sold_as}")
             if left_out:
                 pc.logging.info("Left out, as nobody supplies them:")
                 for name in left_out:
-                    pc.logging.info(f"\t\t\t{name}#{cart.parts[name].count}")
+                    pc.logging.info(f"\t\t\t{name}#{missing.get(name, cart.parts[name].count)}")
 
     return {
         "quotes": _scrubbed_quote(quotes),
-        "leftOut": [{"name": name, "count": cart.parts[name].count} for name in left_out],
+        "leftOut": [{"name": name, "count": missing.get(name, cart.parts[name].count)} for name in left_out],
     }
 
 

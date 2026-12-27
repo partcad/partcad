@@ -47,8 +47,9 @@ They are packages like any other. Import the one you need, list both of its prov
   pc supply quote :my-robot#1
 
 ``stock``
-  What is on the shelf, and free: what is reserved for something else is not there. It supplies a part only when
-  there is enough for the whole line. It is free of charge, a price of 0.00, so it comes before anything bought.
+  What is on the shelf, and free: what is reserved for something else is not there. Where that is not enough for a
+  line, it supplies what there is and the next supplier the rest: with four of ten screws free, six are bought (see
+  :ref:`supply-split`). It is free of charge, a price of 0.00, so it comes before anything bought.
   With ``useCost`` it is at the cost the system has for it instead, and what the system has no cost for has no
   price then: unknown is not free, and ranks after every supplier that says one.
 
@@ -94,11 +95,12 @@ asked. What PartCAD is answered is worked out by PartCAD's own toolkit, which ev
   if __name__ in ("login", "caps", "avail", "quote", "order", "open"):
       output = partcad_inventory.serve(Shelves)
 
-The toolkit does the rest, the same for every system: it matches companies by name (``mcmaster`` is McMaster-Carr) and
-part numbers exactly; shares one shelf among the lines of a cart; works out packs, price breaks and least quantities;
-refuses a quote in two currencies; holds an order to the total and the currency agreed to, asking the system what it
-made the order come to before it is placed; sends what changes something once, never retrying it; and says, when an
-order was sent and not answered, what to look for before ordering again.
+The toolkit does the rest, the same for every system: it matches companies by name (``mcmaster`` is McMaster-Carr)
+and part numbers exactly; shares one shelf among the lines of a cart; says how many there are when they are too few;
+works out packs, price breaks and least quantities; refuses a quote in two currencies; holds an order to the total
+and the currency agreed to, asking the system what it made the order come to before it is placed; sends what changes
+something once, never retrying it; and says, when an order was sent and not answered, what to look for before
+ordering again.
 
 ``"open"`` in that last list is what ``pc supply open`` and the editor's **Find in...** ask (see
 :ref:`provider-open`). An ``Item`` that ``find_items`` gives a ``url`` is opened on that page, and any other on
@@ -133,5 +135,7 @@ The package declares two providers with one script, told apart by a parameter ca
 
 ``shared: true`` is what makes one login serve both (see :ref:`shared-parameters`). A package that uses the toolkit says
 ``partcad: ">=0.10.149"``, the first release that has it. The four above are written this way, and are the examples to
-start from; the module's docstrings, in `plugin_inventory.py
+start from, after `examples/feature_inventory
+<https://github.com/partcad/partcad/tree/main/examples/feature_inventory>`_, whose inventory system is a CSV file; the
+module's docstrings, in `plugin_inventory.py
 <https://github.com/partcad/partcad/blob/devel/src/partcad/wrappers/plugin_inventory.py>`_, are its reference.

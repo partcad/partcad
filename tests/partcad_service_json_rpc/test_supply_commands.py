@@ -13,6 +13,7 @@ import pytest
 
 import partcad as pc
 from partcad.plugin_provider import InventoryUnsupported, Provider
+from partcad.supply_split import Stock
 from partcad_service_json_rpc.core import operations
 from partcad_service_json_rpc.core.events import EventEmitter
 from partcad_service_json_rpc.core.session import Session
@@ -472,6 +473,96 @@ def test_quote_asks_the_provider_it_is_given_and_lists_what_came_back(monkeypatc
     assert "//:closed: No quote received" in text
     assert "No provider found:" in text
     assert "Left out, as nobody supplies them:" in text
+
+
+#
+# A line two suppliers share: 'examples/feature_inventory', where the shelf has
+# four of the ten screws (see 'tests/partcad/unit/test_supply_split.py')
+#
+
+SHARED = "examples/feature_inventory"
+SHELF = "//pub/examples/partcad/feature_inventory:shelf"
+SCREWS = "//pub/examples/partcad/feature_inventory:screw"
+
+
+def test_find_says_who_has_some_of_a_line_and_how_many(caplog):
+    session = _session(SHARED)
+    with caplog.at_level("INFO"):
+        answer = operations.supply_find(session, {"objects": [SCREWS + "#10"]})
+    # The answer names those that have all of it, as it always did; the listing, in the order they are taken in.
+    assert answer == {SCREWS + "#10": [PROVIDER]}
+    assert "%s#10:\n\t\t%s (4 of 10)\n\t\t%s" % (SCREWS, SHELF, PROVIDER) in caplog.text
+
+
+def test_find_names_those_that_have_a_line_together(monkeypatch, caplog):
+    """Nobody has all ten, and it is not a line nobody has."""
+    session = _session(SHARED)
+    garage = session.partcad_ctx.get_provider(PROVIDER)
+
+    async def stock_of_async(item):
+        return Stock(False, 6)
+
+    monkeypatch.setattr(garage, "stock_of_async", stock_of_async)
+    with caplog.at_level("INFO"):
+        answer = operations.supply_find(session, {"objects": [SCREWS + "#10"]})
+    assert answer == {SCREWS + "#10": [SHELF, PROVIDER]}
+    assert "%s (4 of 10)\n\t\t%s (6 of 10)" % (SHELF, PROVIDER) in caplog.text and "ERROR" not in caplog.text
+
+
+def test_quote_lists_a_line_under_everybody_who_supplies_some_of_it(caplog):
+    session = _session(SHARED)
+    with caplog.at_level("INFO"):
+        answer = operations.supply_quote_cart(session, {"objects": [SCREWS + "#10"]})
+    assert {name: quote["result"]["price"] for name, quote in answer["quotes"].items()} == {SHELF: 0.0, PROVIDER: 2.0}
+    assert answer["leftOut"] == []
+    assert SCREWS + "#4 (of 10)" in caplog.text and SCREWS + "#6 (of 10)" in caplog.text
+    assert "ERROR" not in caplog.text
+
+
+def test_quote_of_a_provider_that_has_some_of_a_line_is_of_what_it_has(caplog):
+    session = _session(SHARED)
+    asked = {"objects": [SCREWS + "#10"], "provider": SHELF}
+    with caplog.at_level("INFO"):
+        answer = operations.supply_quote_cart(session, asked)
+    # The rest is under no provider, and a failure: 'pc' exits with an error.
+    assert {name: list(quote["cart"]["parts"].values())[0]["count"] for name, quote in answer["quotes"].items()} == {
+        SHELF: 4,
+        "": 6,
+    }
+    assert "%s has only 4 of the 10 %s" % (SHELF, SCREWS) in caplog.text
+
+    caplog.clear()
+    with caplog.at_level("INFO"):
+        answer = operations.supply_quote_cart(session, {**asked, "ignore_missing": True})
+    assert list(answer["quotes"]) == [SHELF] and answer["leftOut"] == [{"name": SCREWS, "count": 6}]
+    assert "ERROR" not in caplog.text and "%s#6" % SCREWS in caplog.text
+
+
+@pytest.mark.parametrize(
+    "choice, line, prices, total",
+    [
+        # Two brackets at $12.50, and one of them on the shelf.
+        ("buy", "bracket", {SHELF + " + " + PROVIDER: 12.5, PROVIDER: 25.0}, 12.5),
+        # Built, ten screws are two bags, and so are the six that are not on the
+        # shelf: at one price, one order comes before two.
+        ("build", "screw", {PROVIDER: 2.0, SHELF + " + " + PROVIDER: 2.0}, 2.0),
+    ],
+)
+def test_the_buy_tab_offers_a_shared_line_at_what_it_costs(choice, line, prices, total):
+    session = _session(SHARED)
+    asked = {
+        "package": SHELF.partition(":")[0],
+        "object": "frame",
+        "choices": {"//pub/examples/partcad/feature_bvb:bracket": choice},
+    }
+    said = operations.supply_quote(session, asked)
+    items = {item["name"].rpartition(":")[2]: item for item in said["items"]}
+    assert [(one["name"], one["price"]) for one in items[line]["suppliers"]] == list(prices.items())
+    (split,) = [one for one in items[line]["suppliers"] if "split" in one]
+    assert [one["name"] for one in split["split"]] == [SHELF, PROVIDER]
+    assert sum(one["count"] for one in split["split"]) == items[line]["count"]
+    assert not any("split" in one for one in items["beam"]["suppliers"])
+    assert said["totals"] == [{"currency": "USD", "price": total}]
 
 
 def _opening(monkeypatch, answer):

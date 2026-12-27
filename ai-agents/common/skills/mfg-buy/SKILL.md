@@ -89,6 +89,8 @@ parsed: write `#`.
 - `--provider <provider>` asks one provider only.
 - `--list` names the providers that would be asked, whether or not they have the
   item, without running any. Use it to see who there is, not who sells it.
+- `(4 of 10)` after a supplier is what it has of the line: the quote takes those
+  from it and the rest from the suppliers after it. `--json` leaves it out.
 - `--ignore-missing` names what nobody supplies instead of failing. In
   `--json`, such a line is `{}` where a supplied one is a list.
 - `--qos <text>` is handed to providers as it is. PartCAD gives it no meaning,
@@ -120,6 +122,9 @@ supplier:
                            "cartId": "123456", "etaMin": ..., "etaMax": ...}}}
 ```
 
+- A line can be in the cart of more than one supplier, each with its own share in
+  `count`: `:screw#6 (of 10)` in the listing. Say who supplies how many, and add
+  the shares up before saying that a line is covered.
 - `expire`, `etaMin` and `etaMax` are Unix times; say them as dates.
 - `price` is the whole cart, in `currency`.
 - `cart.skus` says how many of each SKU to order, packs rounded up.

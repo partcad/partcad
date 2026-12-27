@@ -41,6 +41,7 @@ def noted(monkeypatch):
     monkeypatch.setattr(pc_logging, "_said_once", set())
     monkeypatch.setattr(pc_logging, "_held", {})
     monkeypatch.setattr(pc_logging, "_said_texts", set())
+    monkeypatch.setattr(pc_logging, "_heard_texts", set())
     said = []
 
     class Collect(logging.Handler):
@@ -217,6 +218,7 @@ def test_a_warning_nobody_can_hear_yet_is_held_until_somebody_can(monkeypatch):
     monkeypatch.setattr(pc_logging, "_said_once", set())
     monkeypatch.setattr(pc_logging, "_held", {})
     monkeypatch.setattr(pc_logging, "_said_texts", set())
+    monkeypatch.setattr(pc_logging, "_heard_texts", set())
     logger = logging.getLogger("partcad")
     monkeypatch.setattr(logger, "handlers", [])
 
@@ -242,6 +244,7 @@ def test_a_note_nobody_can_hear_yet_is_held_and_said_at_its_own_level(monkeypatc
     monkeypatch.setattr(pc_logging, "_said_once", set())
     monkeypatch.setattr(pc_logging, "_held", {})
     monkeypatch.setattr(pc_logging, "_said_texts", set())
+    monkeypatch.setattr(pc_logging, "_heard_texts", set())
     logger = logging.getLogger("partcad")
     monkeypatch.setattr(logger, "handlers", [])
 
@@ -264,6 +267,32 @@ def test_a_note_nobody_can_hear_yet_is_held_and_said_at_its_own_level(monkeypatc
         logger.setLevel(level)
 
     assert said == [("INFO", "worth knowing"), ("WARNING", "worth a warning")]
+
+
+def test_what_a_daemon_says_twice_is_said_twice(monkeypatch):
+    """One part under each of two suppliers is two lines of a listing. What this
+    process said itself is not said again, and nor does it repeat the daemon."""
+    for kept in ("_said_once", "_said_texts", "_heard_texts"):
+        monkeypatch.setattr(pc_logging, kept, set())
+    monkeypatch.setattr(pc_logging, "_held", {})
+    logger = logging.getLogger("partcad")
+    messages = []
+
+    class Collect(logging.Handler):
+        def emit(self, record):
+            messages.append(record.getMessage())
+
+    monkeypatch.setattr(logger, "handlers", [Collect(level=logging.WARNING)])
+
+    assert not pc_logging.forwarded_said_already("a part", logging.INFO)
+    assert not pc_logging.forwarded_said_already("a part", logging.INFO)
+
+    pc_logging.warning_once("here", "a setting")
+    assert pc_logging.forwarded_said_already("a setting", logging.WARNING)
+
+    assert not pc_logging.forwarded_said_already("another setting", logging.WARNING)
+    pc_logging.warning_once("there", "another setting")
+    assert messages == ["a setting"]
 
 
 # ---- nothing set: the machine decides ----------------------------------------------

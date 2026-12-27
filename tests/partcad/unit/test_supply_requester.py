@@ -27,6 +27,7 @@ import pytest
 import partcad as pc
 from partcad.plugin_factory_provider_store import PluginFactoryProviderStore
 from partcad.plugin_provider_data_cart import ProviderCart
+from partcad.supply_split import Stock
 
 PACKAGE = "tests/partcad/unit/data/supply_requester/partcad.yaml"
 SHOP = "//store:shop"
@@ -38,13 +39,13 @@ def asked(monkeypatch):
     """Every store has everything; returns the (provider, item) pairs asked."""
     asked = []
 
-    async def is_part_available(self, cart_item):
+    async def stock_of_async(self, cart_item):
         asked.append((self.name, cart_item.name))
-        return True
+        return Stock(True)
 
     # The store's factory hands its own method to the provider it makes, so it
     # is replaced there rather than on 'Provider'.
-    monkeypatch.setattr(PluginFactoryProviderStore, "is_part_available", is_part_available)
+    monkeypatch.setattr(PluginFactoryProviderStore, "stock_of_async", stock_of_async)
     return asked
 
 

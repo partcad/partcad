@@ -25,7 +25,7 @@ Ask for too much (26 parts while the store has only 25 in stock) and find nothin
 ```shell
 $ pc supply find --provider myGarage //pub/robotics/parts/gobilda:hardware/nut_m4_0_7mm#26
 ...
-ERROR: Provider //pub/examples/partcad/provider_store:myGarage cannot provide //pub/robotics/parts/gobilda:hardware/nut_m4_0_7mm.
+ERROR: Provider //pub/examples/partcad/provider_store:myGarage cannot provide //pub/robotics/parts/gobilda:hardware/nut_m4_0_7mm: it has 25 of the 26.
 ...
 ```
 

@@ -60,12 +60,16 @@ elif __name__ == "avail":
     if (vendor, sku) in stock:
         output = {
             "available": stock[(vendor, sku)][0] * count_per_sku >= count,
+            # How many parts there are, enough or not: when they are too few,
+            # PartCAD can take these and buy the rest from the next supplier.
+            "pieces": stock[(vendor, sku)][0] * count_per_sku,
             "count": stock[(vendor, sku)][0],
             "price": stock[(vendor, sku)][1],
         }
     else:
         output = {
             "available": False,
+            "pieces": 0,
         }
 
 elif __name__ == "quote":

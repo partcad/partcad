@@ -549,6 +549,16 @@ at all).
   text in `partcad.yaml` is read, except that what YAML would refuse or misread there (`>0`, `!0`, `>5`) is the text
   itself.
 
+- **Who supplies how many of a line is one module** (`supply_split.py`), since a line can have more than one supplier.
+  A store that answers `avail` with `pieces` (parts, not SKUs) is recorded with that count in
+  `ProviderCartItem.stock_by_provider`, in the order the suppliers were asked; `split_lines_async()` turns it into the
+  `{line: supplier}` that `prepare_supplier_carts()` takes, where a supplier is a name or a list of `(name, count)`.
+  Read one with `supply_split.shares_of()`, never as a string. `find_suppliers()` goes on naming only those that have
+  **all** of a line, which is what "can this be bought at all" is asked by; `supply_quote` offers the split beside
+  them. Both ask `allot_async()` who supplies a line besides what the lines before it have `taken`, and `take()` adds
+  what is settled on to that, so a supplier's stock is counted once however it is quoted. A test's provider that has
+  `is_part_available` and no `stock_of_async` is asked the former.
+
 - **Two objects read against each other is one module** (`compare.py`, with `wrappers/wrapper_compare.py` for the
   surface): what `pc compare <reference> <current>` reports -- the volumes and masses (`physics.amounts_async()`,
   the numbers `pc info` reports, in full), the tolerances (`get_tolerance()`) and their sum, the *allowance*,

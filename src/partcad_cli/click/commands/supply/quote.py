@@ -61,7 +61,8 @@ from ...service import run
 @click.option(
     "--cheapest",
     help="Price every way each part can be ordered at each supplier - its own SKU, and every pack or store an "
-    "alias of it names - and order the cheapest, rather than the first way a supplier has it",
+    "alias of it names - and order the cheapest, rather than the first way a supplier has it, and split a part "
+    "between suppliers only where that costs less",
     is_flag=True,
     show_envvar=True,
 )
