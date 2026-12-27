@@ -104,6 +104,17 @@ class Cookies:
         with contextlib.suppress(OSError):
             self._write()
 
+    @property
+    def leads_somewhere(self) -> bool:
+        """Whether there is any: whoever has one is kept on a machine."""
+        return bool(self._kept)
+
+    def forget(self) -> None:
+        """Be a stranger to the load balancer: the machine these lead to is not one to go back to."""
+        self._kept = {}
+        with contextlib.suppress(OSError):
+            os.unlink(self._path)
+
     def _take(self, name: str, morsel, now: float) -> None:
         domain = morsel["domain"].lstrip(".").lower()
         if domain and domain != self._host and not self._host.endswith("." + domain):

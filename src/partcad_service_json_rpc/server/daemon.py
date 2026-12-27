@@ -26,9 +26,14 @@ from ..core.session import Session
 from ..rpc import turns
 from ..rpc.dispatcher import Dispatcher, Handler
 from ..transport.connection import Connection
-from ..transport.dispatch import Dispatch, Hold
+from ..transport.dispatch import Dispatch, Hold, default_contexts
 from .config import ServerConfig
 from .workspaces import Workspace
+
+
+class Leaving(Exception):
+    """The turn of a workspace is not to be had any more: the server is about to end."""
+
 
 # Asked by nobody but this: a method of the server's is answered by the gateway,
 # and never handed on ('app.Gateway._own_method').
@@ -55,7 +60,7 @@ class Daemon:
             self.session,
             name="partcad-server",
             requests=config.max_requests,
-            contexts=config.max_contexts,
+            contexts=config.max_contexts or default_contexts(),
         )
         # By the root each connection was opened on, which is what is served.
         self._connections: "Counter[str]" = Counter()
@@ -65,7 +70,7 @@ class Daemon:
         """Serve by ``config`` from now on, the connections that are open included."""
         narrowed = config.client_allow != self._config.client_allow
         self._config = config
-        self.dispatch.limit(config.max_requests, config.max_contexts)
+        self.dispatch.limit(config.max_requests, config.max_contexts or default_contexts())
         if not narrowed:
             return
         for client in self._clients.values():
@@ -110,7 +115,11 @@ class Daemon:
             with contextlib.suppress(RuntimeError):
                 loop.call_soon_threadsafe(lambda: had.done() or had.set_result(None))
 
-        hold = Hold(turns.workspace_turn(workspace.root), entered)
+        def dropped() -> None:
+            with contextlib.suppress(RuntimeError):
+                loop.call_soon_threadsafe(lambda: had.done() or had.set_exception(Leaving("the server is ending")))
+
+        hold = Hold(turns.workspace_turn(workspace.root), entered, dropped)
         self.dispatch.hold(hold)
         try:
             await had
@@ -165,6 +174,10 @@ class Daemon:
         return {"contexts": len(self.session.contexts), "requests": self.dispatch.counts()}
 
     # ---- stopping
+
+    def serve_no_more(self, why: str, code: int) -> None:
+        """Answer what waits for its turn with ``why``, and start nothing: what is running goes on."""
+        self.dispatch.stop(why, code)
 
     def stop(self) -> None:
         """Serve nothing more, and stop what of the rest can be stopped."""

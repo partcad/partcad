@@ -22,7 +22,7 @@ from partcad_client.client import RemoteError
 from partcad_client.remote import credentials, edit
 from partcad_client.remote.config import load_remotes, named, parse, selected
 from partcad_client.remote.tunnel import ssh_argv
-from partcad_utils import config_report
+from partcad_utils import config_report, workspace_config
 from partcad_utils.user_config import UserConfig
 
 SECRET = "s3cr3t-do-not-print"
@@ -387,6 +387,53 @@ def test_a_workspace_is_given_to_a_remote_in_settings_of_its_own(home):
         assert f.read() == before
 
 
+def test_a_bucket_is_written_unless_a_remote_named_it(home, monkeypatch):
+    """Specification 75, the three cases of it: a remote's, one configured any other way, and a server's own."""
+    from partcad_client.remote import cache
+    from partcad_service_json_rpc.server.app import Gateway
+    from partcad_utils import cache_place, user_config
+
+    root, state_dir = str(home / "robot"), str(home / "state")
+    edit.add("farm", {"url": "https://farm.example.com"})
+
+    def writes(here=root):
+        config = UserConfig()
+        config.apply("internal_state_dir", state_dir)
+        config.follow_workspace(here)
+        place = cache_place.place(config)
+        return None if place is None else (place.url, place.write)
+
+    # A server's own, by whichever way it was configured, and what it says of it.
+    monkeypatch.setenv("PC_CACHE_BUCKET", "s3://acme-cad/partcad/")
+    server = UserConfig()
+    assert cache_place.place(server).write is True
+    monkeypatch.setattr(user_config, "user_config", server)
+    said = Gateway._cache()["cache"]
+    monkeypatch.delenv("PC_CACHE_BUCKET")
+
+    # From a remote: read alone, though nobody said so.
+    assert writes() is None
+    path, _ = edit.use("farm", root, state_dir, None, cache.settings(cache_place.told_by_a_server(said)))
+    assert writes() == ("s3://acme-cad/partcad/", False)
+    # And of that workspace alone.
+    assert writes(str(home / "arm")) is None
+
+    # Configured any other way - the workspace's settings, the environment, the user's file - it is written,
+    edit.use(None, root, state_dir)
+    workspace_config.change(root, state_dir, {"cacheBucket": "s3://acme-cad/other/"})
+    assert writes() == ("s3://acme-cad/other/", True)
+    # unless it says otherwise there.
+    workspace_config.change(root, state_dir, {"cacheBucketWrite": False})
+    assert writes() == ("s3://acme-cad/other/", False)
+    workspace_config.change(root, state_dir, {"cacheBucket": None, "cacheBucketWrite": None})
+    monkeypatch.setenv("PC_CACHE_BUCKET", "s3://acme-cad/mine/")
+    assert writes() == ("s3://acme-cad/mine/", True)
+    monkeypatch.delenv("PC_CACHE_BUCKET")
+    with open(UserConfig.get_config_path(), "a", encoding="utf-8") as f:
+        f.write("cacheBucket: s3://acme-cad/mine/\n")
+    assert writes() == ("s3://acme-cad/mine/", True)
+
+
 def test_a_workspace_reads_the_cache_it_is_told_of(home):
     """Specification 64, of the files; asking the server for it is 'test_remote_e2e.py''s."""
     from partcad_client.remote import cache
@@ -411,10 +458,14 @@ def test_a_workspace_reads_the_cache_it_is_told_of(home):
         "cacheBucketProfile": "cad-cache",
     }
     assert set(written) == set(says())
-    # The cache alone; another server's, with nothing left of the first; and no cache.
+    # Another server's, with nothing left of the first; and no cache.
     azure = told_by_a_server({"url": "az://acmecad/cache/partcad/"})
-    edit.use(None, root, state_dir, None, cache.settings(azure))
-    assert says() == {"cacheBucket": "az://acmecad/cache/partcad/", "cacheBucketWrite": False}
+    edit.use("farm", root, state_dir, None, cache.settings(azure))
+    assert says() == {
+        "remote": "farm",
+        "cacheBucket": "az://acmecad/cache/partcad/",
+        "cacheBucketWrite": False,
+    }
     edit.use("farm", root, state_dir)
     assert says() == {"remote": "farm"}
     with pytest.raises(RemoteError, match="what AWS calls somebody"):

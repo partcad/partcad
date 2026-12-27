@@ -28,6 +28,7 @@ import aiohttp
 from partcad_client.client import RemoteError
 from partcad_utils.server_protocol import (
     CLOSE_CREDENTIAL_EXPIRED,
+    CLOSE_RESTARTING,
     PROTOCOL,
     PROTOCOL_HEADER,
     PROTOCOL_MAXIMUM,
@@ -45,6 +46,10 @@ from .credentials import Credential, credential_for
 CONNECT_SECONDS = 120.0
 # What a network is given to be there at all.
 REACH_SECONDS = 15.0
+
+
+class Unavailable(RemoteError):
+    """Nobody serves there right now, which may pass: a server that is starting, or one a load balancer has none for."""
 
 
 class NotLoggedIn(RemoteError):
@@ -124,9 +129,9 @@ def refused(remote: Remote, status: int, answered) -> RemoteError:
             "%s was sent too many wrong credentials from here, and answers nobody of this address%s"
             % (who.capitalize(), " for %s s" % wait if wait else " for a while")
         )
-    if status in (502, 503):
+    if status in (502, 503, 504):
         wait = answered.get("Retry-After")
-        return RemoteError(
+        return Unavailable(
             "%s cannot serve the workspace '%s' now (%d)%s; its log says why"
             % (who.capitalize(), remote.workspace, status, ", try again in %s s" % wait if wait else "")
         )
@@ -154,9 +159,18 @@ class WebSocketTunnel:
 
     @classmethod
     async def open(
-        cls, remote: Remote, state_dir: str, workspace: Optional[str], credential: Optional[Credential] = None
+        cls,
+        remote: Remote,
+        state_dir: str,
+        workspace: Optional[str],
+        credential: Optional[Credential] = None,
+        stranger: bool = False,
     ) -> "WebSocketTunnel":
-        """``credential`` is one to try; left out, it is the one this remote has."""
+        """``credential`` is one to try; left out, it is the one this remote has.
+
+        ``stranger`` for a connection that is to reach whichever machine the load balancer
+        would choose for somebody new.
+        """
         if credential is None:
             # Off the loop: it can run a command.
             loop = asyncio.get_running_loop()
@@ -165,6 +179,8 @@ class WebSocketTunnel:
         sent = headers(credential)
         # Nowhere to keep one is a credential being tried, which is nobody's connection yet.
         cookies = Cookies(remote, state_dir) if state_dir else None
+        if stranger and cookies is not None:
+            cookies.forget()
         cookie = cookies.header(path) if cookies is not None else None
         if cookie is not None:
             # Whichever machine it was that served this user last has their workspace loaded.
@@ -206,6 +222,11 @@ class WebSocketTunnel:
         """Whether the credential this was opened with is about to end, and with it what the server still answers here."""
         return self._credential is not None and not self._credential.fresh()
 
+    @property
+    def restarting(self) -> bool:
+        """Whether the server closed this to start again."""
+        return self._ws.close_code == CLOSE_RESTARTING
+
     async def send(self, data: bytes) -> None:
         await self._ws.send_bytes(data)
 
@@ -226,6 +247,8 @@ class WebSocketTunnel:
         code = self._ws.close_code
         if code == CLOSE_CREDENTIAL_EXPIRED:
             return "the credential it was opened with is no longer good: 'pc remote login %s'" % self._remote.name
+        if code == CLOSE_RESTARTING:
+            return "the server is restarting"
         if code == 1001:
             return "the server is stopping"
         if code == 1006 or code is None:
@@ -273,7 +296,7 @@ def unreachable(remote: Remote, error: BaseException) -> RemoteError:
             % (_said(remote), error)
         )
     reason = "it did not answer in time" if isinstance(error, (asyncio.TimeoutError, TimeoutError)) else str(error)
-    return RemoteError(
+    return Unavailable(
         "%s cannot be reached: %s. Nothing was run: this workspace is served there, and '--remote local' runs a "
         "command on this machine instead" % (_said(remote).capitalize(), reason)
     )
@@ -349,8 +372,8 @@ def ssh_argv(remote: Remote, batch: bool = False) -> list:
     return [*argv, "--", address.destination, command]
 
 
-async def open_tunnel(remote: Remote, state_dir: str, batch: bool = False):
-    """The tunnel to the workspace ``remote`` names."""
+async def open_tunnel(remote: Remote, state_dir: str, batch: bool = False, stranger: bool = False):
+    """The tunnel to the workspace ``remote`` names; ``stranger``: :meth:`WebSocketTunnel.open`."""
     if remote.address.scheme == "ssh":
         return await SshTunnel.open(remote, batch)
     if remote.workspace is None:
@@ -359,4 +382,11 @@ async def open_tunnel(remote: Remote, state_dir: str, batch: bool = False):
             "'pc remote add --replace %s %s --workspace <name>' says it"
             % (remote.name, remote.name, remote.name, remote.url)
         )
-    return await WebSocketTunnel.open(remote, state_dir, remote.workspace)
+    try:
+        return await WebSocketTunnel.open(remote, state_dir, remote.workspace, stranger=stranger)
+    except Unavailable:
+        if stranger or not Cookies(remote, state_dir).leads_somewhere:
+            raise
+    # The machine this user was kept on takes nobody: it restarts, or leaves. A load balancer
+    # goes on leading them back until it has noticed, which takes one minutes, and there are others.
+    return await WebSocketTunnel.open(remote, state_dir, remote.workspace, stranger=True)

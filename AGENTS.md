@@ -242,7 +242,10 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
   the *forwarder*, this machine's end of the server, and prints that. Two rules hold everywhere: a server that cannot be
   used is a `RemoteError` and never the daemon here instead, which would answer from other files; and nothing in
   `partcad_client` imports `partcad_client.remote`, or an HTTP client, until a workspace is found to be a remote's. Of
-  the user's configuration only what a server takes from a client is sent to one.
+  the user's configuration only what a server takes from a client is sent to one. Both ends of it that a client has are a
+  `line.Line`, which outlives its tunnel: another takes its place where a token runs out or the server restarts
+  (`daemon.restart`), is told again what the connection was, and is asked once more what was not answered -- only what
+  writes nothing, by the table the server itself decides with (`server_policy.required_role`).
 
   All of it acts on **this machine**, from the process running out of it. A daemon can be remote, where
   "update PartCAD" would mean updating somebody else's installation and "stop the local daemons" somebody

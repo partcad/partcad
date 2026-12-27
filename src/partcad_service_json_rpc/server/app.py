@@ -33,13 +33,16 @@ from aiohttp import WSCloseCode, WSMsgType, web
 
 from partcad_utils.frame_stream import FrameError
 from partcad_utils.framing import AttachmentError, frame_size, json_body, piece_chunks, streamed
-from partcad_utils.server_policy import ADMINISTRATOR, EDITOR, includes, is_server_method
+from partcad_utils.server_policy import ADMINISTRATOR, EDITOR, answered_by_the_server, includes
 from partcad_utils.server_protocol import (
+    CLOSE_RESTARTING,
     FORBIDDEN,
     PROTOCOL,
     PROTOCOL_HEADER,
     PROTOCOL_MAXIMUM,
     PROTOCOL_MINIMUM,
+    RESTART_METHOD,
+    RESTARTING,
     SERVER_VERSION_HEADER,
     WORKSPACE_ROOT_HEADER,
     host_name,
@@ -47,7 +50,7 @@ from partcad_utils.server_protocol import (
 )
 
 from .. import __version__
-from ..transport.dispatch import default_requests
+from ..transport.dispatch import default_contexts, default_requests
 from . import audit
 from .auth import Authenticator, Principal, Refused
 from .auth.mtls import MtlsAuthenticator
@@ -56,7 +59,7 @@ from .auth.peer import PeerAuthenticator
 from .auth.proxy import ProxyHeadersAuthenticator, ProxyJwtAuthenticator
 from .auth.token import TokenAuthenticator, TokenFile
 from .config import MTLS, OIDC, PEER, PROXY_HEADERS, PROXY_JWT, TOKEN, ConfigError, Listener, ServerConfig
-from .daemon import Daemon
+from .daemon import Daemon, Leaving
 from .repository import Changed, RepositoryError, Status
 from .roles import default_roles, role_in, role_on
 from .tunnel import (
@@ -66,9 +69,11 @@ from .tunnel import (
     INVALID_PARAMS,
     INVALID_REQUEST,
     METHOD_NOT_FOUND,
+    NO_TIME,
     PARSE_ERROR,
     USAGE_ERROR,
     ServerError,
+    Then,
     Tunnel,
     carry,
     decode,
@@ -165,6 +170,11 @@ class Gateway:
         self.listening: List[Listening] = []
         self.connections = 0
         self.draining = False
+        # Set once an administrator has asked for a restart; until when what is being served has
+        # time, once it has begun; and set once that is over.
+        self.restart_asked = asyncio.Event()
+        self._restarting_until: Optional[float] = None
+        self._time_is_up = asyncio.Event()
         # What is still being made ready before this server is ('warm_up').
         self.warming = bool(config.warmup)
         self.counts: "Counter[str]" = Counter()
@@ -572,6 +582,9 @@ class Gateway:
             self.record(audit.CONNECT, **who)
             began = time.monotonic()
             self.tunnels.add(tunnel)
+            if self._restarting_until is not None:
+                # Let in before it was known, and told like everybody else.
+                tunnel.restarting(self.node, max(self._restarting_until - began, 0.0))
             pinging = asyncio.ensure_future(_ping(socket))
             try:
                 await carry(tunnel, _read(socket, tunnel))
@@ -589,7 +602,7 @@ class Gateway:
 
     async def _rpc(self, request: web.Request, principal: Principal, source: str) -> web.StreamResponse:
         """One JSON-RPC request, one JSON answer: its events are passed over, and its files are base64."""
-        if self.draining:
+        if self.draining and self._restarting_until is None:
             return self._no_room("The server is stopping\n")
         if self.connections >= self.config.max_connections:
             return self._no_room("This server has as many connections as it takes\n")
@@ -608,6 +621,8 @@ class Gateway:
         if not isinstance(message, dict) or not isinstance(message.get("method"), str) or "id" not in message:
             return _rpc_error(None, INVALID_REQUEST, "Invalid Request: one request with an 'id' is answered here", 400)
         method, params, request_id = message["method"], message.get("params"), message["id"]
+        if self._restarting_until is not None:
+            return _rpc_error(request_id, RESTARTING, NO_TIME, 503)
         name = request.match_info["workspace"]
         who = {"principal": principal.id, "name": principal.name, "auth": principal.auth, "source": source}
         said = {**who, "workspace": name, "method": method, "id": request_id}
@@ -620,7 +635,7 @@ class Gateway:
         if workspace is None:
             self.record(audit.DENY, **said)
             return web.Response(status=404, text="There is no such workspace here for you\n")
-        if is_server_method(method):
+        if answered_by_the_server(method):
             return await self._rpc_here(message, principal, request.app[LISTENING].listener, said)
         refused = refusal(method, params, role, workspace.read_only)
         if refused is not None:
@@ -647,8 +662,16 @@ class Gateway:
         outcome = audit.CANCELLED
         try:
             connection.take(message)
-            pieces, error = await answers.get()
+            had_answer = await self._before_time_is_up(answers.get())
+            if had_answer is None:
+                outcome, code = audit.ERROR, RESTARTING
+                return _rpc_error(request_id, RESTARTING, NO_TIME, 503)
+            pieces, error = had_answer
             code = error.get("code", INTERNAL_ERROR) if isinstance(error, dict) else None
+            if code == RESTARTING:
+                # As one that arrives now, for whoever goes by the status.
+                outcome = audit.ERROR
+                return _rpc_error(request_id, RESTARTING, NO_TIME, 503)
             response = await _sent(request, pieces)
             outcome = audit.OK if code is None else audit.ERROR
             return response
@@ -659,6 +682,17 @@ class Gateway:
         finally:
             self.record(audit.CALL, outcome=outcome, code=code, ms=ms(), **said)
             self.daemon.disconnect(connection)
+
+    async def _before_time_is_up(self, answer: Awaitable[list]) -> Optional[list]:
+        """What ``answer`` comes to, or None where the server restarts first."""
+        answered = asyncio.ensure_future(answer)
+        over = asyncio.ensure_future(self._time_is_up.wait())
+        try:
+            await asyncio.wait((answered, over), return_when=asyncio.FIRST_COMPLETED)
+            return answered.result() if answered.done() else None
+        finally:
+            answered.cancel()
+            over.cancel()
 
     async def _rpc_here(self, message: dict, principal: Principal, listener: Listener, said: dict) -> web.Response:
         """A 'server.' method asked this way: the server's own to answer, and in no registry."""
@@ -671,13 +705,19 @@ class Gateway:
             else:
                 self.record(audit.CALL, outcome=audit.ERROR, code=e.code, **said)
             return _rpc_error(message["id"], e.code, str(e), 403 if e.code == FORBIDDEN else 200)
+        except Leaving:
+            self.record(audit.CALL, outcome=audit.ERROR, code=RESTARTING, **said)
+            return _rpc_error(message["id"], RESTARTING, NO_TIME, 503)
         self.record(audit.CALL, outcome=audit.OK, **said)
+        if isinstance(result, Then):
+            asyncio.get_running_loop().call_soon(result.then)
+            result = result.result
         return web.json_response({"jsonrpc": "2.0", "id": message["id"], "result": result})
 
     # ---- the server's own methods
 
     async def _own_method(self, method: str, params: Any, principal: Principal, listener: Listener) -> Any:
-        """Answer a 'server.' method (section 6.4), or :class:`ServerError`."""
+        """Answer a method of the server's own (section 6.4), or :class:`ServerError`."""
         if method == "server.info":
             visible = self.workspaces.visible_to(principal, self.roles)
             return {
@@ -716,6 +756,11 @@ class Gateway:
                     "other servers with the same list, and none of them would know",
                 )
             return await (self._add if method.endswith(".add") else self._remove)(params)
+        if method == RESTART_METHOD:
+            if not includes(role_in(principal, self.roles), ADMINISTRATOR):
+                raise ServerError(FORBIDDEN, "'%s' needs the role '%s' on this server" % (method, ADMINISTRATOR))
+            _logger.info("'%s' asked for a restart", principal.id)
+            return Then({"restarting": True, "node": self.node, "seconds": self.config.grace}, self.restart_asked.set)
         if method == "server.status":
             if not includes(role_in(principal, self.roles), ADMINISTRATOR):
                 raise ServerError(FORBIDDEN, "'server.status' needs the role '%s'" % ADMINISTRATOR)
@@ -728,7 +773,7 @@ class Gateway:
                 **self.daemon.status(),
                 "limits": {
                     "requests": self.config.max_requests or default_requests(),
-                    "contexts": self.config.max_contexts,
+                    "contexts": self.config.max_contexts or default_contexts(),
                     "connections": self.config.max_connections,
                 },
             }
@@ -920,16 +965,33 @@ class Gateway:
 
     # ---- stopping
 
-    async def drain(self, grace: float) -> None:
-        """Take nothing new, let what is being served finish within ``grace`` seconds, and close every tunnel."""
+    async def drain(self, grace: float, restarting: bool = False) -> None:
+        """Take nothing new, let what is being served finish within ``grace`` seconds, and close every tunnel.
+
+        ``restarting`` for one that comes back, or that others stand in for: everybody is
+        told so, and whatever is not finished is answered so (section 5.5 of the design).
+        What waits for its turn is answered at once, since it would not have it before the
+        others end: there is another server to ask, and no reason to wait for this one.
+        """
         self.draining = True
-        for tunnel in list(self.tunnels):
-            tunnel.leave(CLOSE_GOING_AWAY)
         deadline = time.monotonic() + grace
+        code, why = CLOSE_GOING_AWAY, "the server is stopping"
+        if restarting:
+            code, why = CLOSE_RESTARTING, "the server is restarting"
+            self._restarting_until = deadline
+            for tunnel in list(self.tunnels):
+                tunnel.restarting(self.node, grace)
+            self.daemon.serve_no_more(NO_TIME, RESTARTING)
+        else:
+            for tunnel in list(self.tunnels):
+                tunnel.leave(code)
         while self.connections and time.monotonic() < deadline:
             await asyncio.sleep(0.05)
-        for tunnel in list(self.tunnels):
-            await tunnel.close(CLOSE_GOING_AWAY, "the server is stopping")
+        if restarting:
+            self._time_is_up.set()
+            for tunnel in list(self.tunnels):
+                tunnel.give_back(NO_TIME)
+        await asyncio.gather(*(tunnel.close(code, why) for tunnel in list(self.tunnels)))
 
 
 def _hop_address(hop: str):

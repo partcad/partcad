@@ -6,8 +6,8 @@
 """A load balancer that keeps a client on the server that answered it last, by a cookie: a cloud's, as far as the tests go.
 
 What the three clouds' have in common (section 13.1 of `docs/design/server.md`): the cookie is set with every answer,
-it is read as a connection is opened and not after, and a server that is gone is passed over for another, whose cookie
-then takes the first one's place.
+it is read as a connection is opened and not after, and a server that is gone, or that says it is not ready, is passed
+over for another, whose cookie then takes the first one's place.
 """
 
 import asyncio
@@ -26,6 +26,8 @@ class Balancer:
         # Which member each connection went to, and whether it came with a cookie.
         self.sent = []
         self.url = None
+        # Whether it has noticed who is not ready, which takes one of a cloud a minute or two.
+        self.notices = True
 
     @contextlib.asynccontextmanager
     async def serving(self):
@@ -44,6 +46,9 @@ class Balancer:
     async def _pass(self, request):
         asked = request.cookies.get(COOKIE)
         order = [name for name in (asked, *self.members) if name in self.members]
+        if not self.notices and asked is None:
+            # In turns: whoever comes again comes to another.
+            self.members[order[0]] = self.members.pop(order[0])
         headers = {
             name: value
             for name, value in request.headers.items()
@@ -51,8 +56,13 @@ class Balancer:
         }
         async with aiohttp.ClientSession(cookie_jar=aiohttp.DummyCookieJar(), trust_env=False) as session:
             for name in order:
+                there_is = self.members[name]
                 try:
-                    url = self.members[name] + request.path_qs
+                    # In this process, one that is closing can take a connection and never look at it.
+                    async with session.get(there_is + "/readyz", timeout=aiohttp.ClientTimeout(total=2)) as ready:
+                        if self.notices and ready.status != 200:
+                            continue
+                    url = there_is + request.path_qs
                     if request.headers.get("Upgrade", "").lower() == "websocket":
                         async with session.ws_connect(url, headers=headers, max_msg_size=0) as there:
                             self.sent.append((name, asked))
@@ -67,8 +77,11 @@ class Balancer:
                     answer.set_cookie(COOKIE, name)
                     return answer
                 except aiohttp.ClientConnectorError:
-                    # It is gone, which a health check would have said.
-                    self.members.pop(name)
+                    # It is gone, which a health check would have said; unless it is back meanwhile.
+                    if self.members.get(name) == there_is:
+                        self.members.pop(name)
+                except (aiohttp.ServerDisconnectedError, aiohttp.ClientOSError, asyncio.TimeoutError):
+                    continue
         return web.Response(status=503)
 
     @staticmethod

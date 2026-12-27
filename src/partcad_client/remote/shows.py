@@ -90,14 +90,26 @@ class Incoming:
     """What a server sends over one tunnel, on its way to the client: shows are delivered, and the rest is passed on.
 
     On the loop's own thread. ``write`` is given whole pieces in the order they are
-    to be read; ``rewrite`` is what becomes of a frame's body
-    (:func:`.paths.answer_rewriter`).
+    to be read, and ``over`` is told each time it is between two of them; ``rewrite`` is
+    what becomes of a frame's body (:func:`.paths.answer_rewriter`). ``seen`` looks at
+    each body first, with the id of the request it answers or None, and says whether it is
+    to go no further.
     """
 
-    def __init__(self, rewrite: Callable[[bytes], bytes], write: Callable[[bytes], None], take=deliver):
+    def __init__(
+        self,
+        rewrite: Callable[[bytes], bytes],
+        write: Callable[[bytes], None],
+        take=deliver,
+        seen: Callable[[Optional[str], bytes], bool] = lambda request_id, body: False,
+        over: Callable[[], None] = lambda: None,
+    ):
         self._rewrite = rewrite
         self._write = write
         self._take = take
+        self._seen = seen
+        self._over = over
+        self._drop = False
         self._buffer = bytearray()
         # Of the frame that is arriving: what is left of its attachments, and where they go.
         self._left = 0
@@ -147,11 +159,14 @@ class Incoming:
 
     def _begin(self, body: bytes) -> None:
         self._id = answered(body)
+        self._drop = self._seen(self._id, body)
         self._show = self._id is None and _SHOW.match(body) is not None
         # A show is read here, and an answer whose show is being drawn waits for it.
         self._kept = [] if self._show or self._id in self._drawing else None
 
     def _pass(self, piece: bytes) -> None:
+        if self._drop:
+            return
         if self._kept is None:
             self._write(piece)
         else:
@@ -160,7 +175,9 @@ class Incoming:
     def _end(self) -> None:
         """A frame is whole, and another may be written."""
         kept, self._kept = self._kept, None
-        if kept is not None:
+        if self._drop:
+            self._drop = False
+        elif kept is not None:
             frame = b"".join(kept)
             if self._show:
                 self._draw(frame)
@@ -215,6 +232,7 @@ class Incoming:
             self._write(self._lines.pop(0))
         for whose in [whose for whose in self._held if whose not in self._drawing]:
             self._write(self._held.pop(whose))
+        self._over()
 
     async def finish(self) -> None:
         """The server has nothing more to say: what it showed is drawn all the same, and answers that waited go."""

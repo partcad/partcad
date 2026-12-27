@@ -152,9 +152,7 @@ One remote is the whole cluster: which of its workspaces a checkout is, the chec
   role_arn       = arn:aws:iam::111122223333:role/cad-cache-reader
   source_profile = corp
 
-``role_arn`` is the output ``cache_reader_role``. Then, **in each checkout**, one of two commands. The second can follow the first, and the other way round.
-
-To have the cluster serve this checkout -- for reviewing, for a small laptop, for an agent:
+``role_arn`` is the output ``cache_reader_role``. Then, once, **in each checkout** the cluster should serve -- for reviewing, for a small laptop, for an agent:
 
 .. code-block:: bash
 
@@ -164,20 +162,21 @@ To have the cluster serve this checkout -- for reviewing, for a small laptop, fo
 Every ``pc`` command there, the editor's PartCAD views, and ``pc mcp`` now go to the cluster, and show ``robot`` as it
 is on ``main``.
 
-To keep building on this machine, with the cluster's cache -- for designing:
-
-.. code-block:: bash
-
-  cd ~/src/robot
-  pc remote use cad --cache-only --cache-profile cad-cache
-
-This machine's own daemon serves the checkout, edits and all, and takes whatever it can from the bucket instead of
-building it. It never writes there: what a laptop built stays on the laptop.
-
-Either command changes the settings **of that checkout alone**, in a file PartCAD keeps for it outside the repository,
-which the command names. Nothing is written into the checkout and nothing changes for any other one, so two editor
+It changes the settings **of that checkout alone**, in a file PartCAD keeps for it outside the repository, which the
+command names. Nothing is written into the checkout and nothing changes for any other one, so two editor
 windows can be open side by side, one served by the cluster and one by this machine. ``pc remote use --local`` takes it
 back, and ``pc config`` in a checkout says which settings come from that file.
+
+A checkout you design in, which this machine goes on serving, edits and all, can read the bucket by saying ``cacheBucket``
+in that file of its own. ``cacheBucketWrite: false`` is for somebody who holds the reader's role: what a laptop built stays
+on the laptop.
+
+.. code-block:: yaml
+
+  cacheBucket: <the output cache_url>
+  cacheBucketRegion: eu-central-1
+  cacheBucketWrite: false
+  cacheBucketProfile: cad-cache
 
 Step 5: let CI fill the cache
 =============================

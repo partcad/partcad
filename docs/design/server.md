@@ -13,15 +13,15 @@ the vendor's documentation on 2026-12-25 and is linked in [section 22](#22-sourc
 again before relying on one.
 
 Where it stands: **stages 1 to 11b of the roadmap ([section 20](#20-roadmap)) are built**, and with them everything in
-sections 4 to 17 that is not marked otherwise; so are **stages 13 to 21**: a daemon that serves a request for each
+sections 4 to 17 that is not marked otherwise; so are **stages 13 to 22**: a daemon that serves a request for each
 context at the same time and is the server itself, one process on each machine
 ([section 5](#5-the-server-one-process)), settings of a workspace's own, which is where `pc remote use` writes
 ([section 10.7](#107-a-workspaces-own-settings)), and a cache in the bucket of any of the three clouds, which every module makes
 or takes and a workspace that uses the remote reads ([section 13.2](#132-a-shared-cache)), and a fleet: several
 identical machines behind a load balancer that keeps a user on theirs, with a module for each cloud, and more than one
 replica of the chart and of the modules that install it ([section 13.1](#131-a-fleet)), and a tutorial for the whole
-of it on AWS. **Decided and not built**, as stage 22, from the owner's review of that: `pc remote use` with one form,
-`daemon.restart`, and a warm context for each core. What is written here and not agreed is marked **proposed** where
+of it on AWS; and, from the owner's review of that, `pc remote use` with one form, `daemon.restart` and a warm context for
+each core. What is written here and not agreed is marked **proposed** where
 it is described, and listed as stage 12: `mirror` workspaces, `gcp-cloud-run`, `azure-container-apps`, an Application
 Gateway and a certificate that closes port 80 on Azure, a Docker sidecar in the chart, an ALB's browser login, the job
 that installs the chart on a kind cluster, and signatures. [Section 21](#21-open-questions) is what is open, for the
@@ -416,16 +416,16 @@ configuration.
   one that is another workspace's is `Unknown context`, as one that does not exist is.
 - **The listeners have a thread of their own**, and no request is served on it: `/healthz` and `/readyz` are
   answered, and a new connection is authenticated, while every other thread is building.
-- **`limits.contexts` stay warm**: built with 16 by default, and **decided** by PartCAD's owner, as stage 22, to be
-  one for each core of the machine and never fewer than 16 -- a core as PartCAD counts them (`user_config.cpu_cores`:
-  a hardware thread, where a processor has two to a core). The one used longest ago is dropped first, once nothing is
+- **`limits.contexts` stay warm**: with nothing said, one for each core of the machine and never fewer than 16, by
+  PartCAD's owner's decision -- a core as PartCAD counts them (`user_config.cpu_cores`: a hardware thread, where a
+  processor has two to a core). The one used longest ago is dropped first, once nothing is
   being asked of it, and is made again when somebody asks. This is what became of `workers.max` and
   `workers.idleTimeout`, which are gone from the configuration with the processes they were about.
 - **Nobody stops it from afar.** `daemon.stop` and `daemon.settings` are an administrator's methods and were a worker's to
   answer; of the one process of a machine they would stop everybody, so a connection from elsewhere is told that a
   server is stopped where it runs.
 - **An administrator restarts it from afar** (`daemon.restart`, [section 5.5](#55-stopping)): it ends as it does for
-  `SIGTERM`, tells everybody connected why, and is started again by whatever keeps it running. **Decided**, stage 22.
+  `SIGTERM`, tells everybody connected why, and is started again by whatever keeps it running.
 - **Nothing of a client's is imported**: `partcad_service_json_rpc` does not import `partcad_client`.
 
 A daemon on a user's own machine is still one for each workspace, found where it always was. One daemon for all of a
@@ -530,35 +530,52 @@ default, and what a deployment's stop timeout is set from) to finish their reque
 running is cancelled and given 15 s more to end, its sandboxes stopped with it; and then the process goes, whatever some
 thread of it is waiting for.
 
-**`daemon.restart`.** **Decided** by PartCAD's owner, as stage 22, and not built. A server is one process for everybody,
-so stopping it from afar stays refused; what an administrator can ask from afar is that it end *well* and come back.
+**`daemon.restart`.** Decided by PartCAD's owner, and built as stage 22. A server is one process for everybody, so stopping
+it from afar stays refused; what an administrator can ask from afar is that it end *well* and come back.
 `daemon.restart` is a method of the server's administrator -- the role on the server, not on a workspace -- and is
-answered at once, in nobody's turn. Then, in this order:
+answered at once, in nobody's turn, on a connection to any workspace or to none. Then, in this order:
 
-1. The caller is answered with the machine it reached (`node`) and how long the others are given, and the audit log
-   has the line.
+1. The caller is answered with the machine it reached (`node`) and how long the others are given (`seconds`), and the
+   audit log has the line.
 2. `/readyz` is `503`, so a balancer sends nobody new, and a request that arrives from now on is answered with the
    error `RESTARTING` (`-32006`, `partcad_utils.server_protocol`).
 3. **Every connection is told, whoever's it is**: the event `server.restarting`, with the machine, the seconds that
    are left and `retry: true`.
-4. What is running has `shutdown.grace` to finish and is answered as usual. What is still running then, and what was
-   waiting for its turn, is answered `RESTARTING`.
-5. Every tunnel is closed with the WebSocket code `1012`, "service restart", and the process ends.
-6. Whatever keeps the server running starts it again: the unit `pc server install` writes, a module's unit, a
-   container's restart policy, a cluster. A server somebody started in a terminal is not started again, which the
-   documentation says where it describes the command.
+4. What waits for its turn is answered `RESTARTING` **at once**: its turn comes only when what runs has ended, there is
+   another server to ask, and a fleet gives what runs up to an hour. What is running has `shutdown.grace` to finish and
+   is answered as usual, and `RESTARTING` where it has not.
+5. Each tunnel is closed with the WebSocket code `1012`, "service restart", once nothing is owed on it -- one nobody is
+   waiting on, at once -- and all of them when the time is up; and the process ends, **with the status 75**
+   (`command.RESTART_EXIT_STATUS`).
+6. Whatever keeps the server running starts it again. The status is not nought because the units `pc server install`
+   writes, and launchd's, restart on a failure alone and would leave down a server that ended well; systemd's say the
+   status besides (`RestartForceExitStatus`). The Terraform machines' unit, Compose, the chart and ECS start it again
+   whatever it ends with. A test goes through all of them. A server somebody started in a terminal is not started
+   again, which the documentation says where it describes the command.
 
-A client that is told so **asks another server**. Its link forgets the cookies of that remote, which would lead it
-back to the machine that is leaving; connects again, which a balancer answers with another machine and a single
-server answers once it is back, for as long as the grace it was told and a minute; and asks again what was not
-answered -- once, and only what writes nothing (a viewer's request, as `server_policy` has it for its parameters). A
-request that writes is not repeated: its command ends with a sentence saying that the server was restarted and to run
-it again. The user sees one line, naming the machine. The forwarder does the same under an editor, which sees a
-request that took longer.
+A client that is told so **asks another server** (`partcad_client.remote.line`). Nothing more is asked of the one that is
+leaving, and what it finishes in its time is read; the first request it does not take has the client connect again. It
+forgets the cookies of that remote, which would lead it back, connects as somebody new -- a balancer answers with another
+machine, or for a minute or two with the same one, which refuses and is asked again; a single server answers once it is
+back -- for as long as the grace it was told and a minute, and asks again what was not answered: once, and only what
+writes nothing (a viewer's request, as `server_policy` has it for its parameters). Before that it says again what the
+connection was: how it logs, and which packages it loaded, whose contexts the other server may call by other names. A
+request that writes is not repeated: its command ends with a sentence saying that the server was restarted, that it may
+have been done in part, and to run it again. The user sees one line, naming the machine, and only where something had to
+be asked again. The forwarder does the same under an editor, which sees a request that took longer.
 
-On a fleet it restarts the machine it reached, which `pc remote status` names; replacing every machine is the
-module's rolling replacement, not this. A daemon of a user's own machine takes `daemon.restart` too, from its own
-user, and ends the same way; `pc daemon restart` asks for it and, for a daemon of this machine, starts it again.
+A client that comes meanwhile, with a cookie that leads to the machine that is leaving, is a stranger to the balancer after
+the first refusal, rather than told that the server cannot serve it.
+
+On a fleet it restarts the machine it reached, which the command names; replacing every machine is the module's rolling
+replacement, not this. **A group replaces a machine that is not ready for long**: two minutes of `/readyz` saying no on AWS
+and Google Cloud, one on Azure. So where a request runs on, or `warmup` takes its time, the machine is told to go while it
+restarts, finishes the same way, and another takes its place.
+
+A daemon of a user's own machine takes `daemon.restart` too, from its own user. There it is what a changed configuration
+already does (`config_restart`): it listens no more, lets whoever it is serving finish, however long that takes, and goes.
+There is no other machine to ask and nobody to be cut short for, so none of the above is needed. `pc daemon restart` asks for
+it and starts another beside it; a daemon of a release that does not know the method is stopped instead.
 
 ### 5.6 Side by side
 
@@ -1295,8 +1312,8 @@ else can write it. One that is not is passed over with a warning that names it, 
 | `... --workspace robot` | `remoteWorkspace: robot` besides | one remote is a whole server, and each checkout says which of its workspaces it is. Without it, the remote's own `workspace`. It is of the remote named beside it: `--remote lab` in that checkout goes to `lab`'s own |
 | `pc remote use --local` | takes out everything the rows above write | the user's own settings apply again |
 
-**One form.** Built with two more, `--cache-only` (the cache and no `remote`) and `--no-cache` (`remote` alone), and
-**decided** by PartCAD's owner, as stage 22, to have none: `pc remote use <name>` is run once in a checkout, its
+**One form.** It was built with two more, `--cache-only` (the cache and no `remote`) and `--no-cache` (`remote` alone), and
+PartCAD's owner decided that it has none: `pc remote use <name>` is run once in a checkout, its
 settings are updated, and that workspace uses that remote from then on, until `--local`. A checkout that this machine
 goes on serving and that should read a bucket all the same says so in its own settings, as any bucket is said
 (`cacheBucket`), and decides for itself whether it writes there.
@@ -2261,8 +2278,9 @@ Each is something a test asserts. The stage that builds it is in brackets.
 76. `daemon.restart` from afar is answered to the server's administrator and refused to everybody else with
     `-32005`; `daemon.stop` and `daemon.settings` from afar are refused as before. [22]
 77. After `daemon.restart`: `/readyz` is `503`; every open connection, of whichever caller, has the event
-    `server.restarting`; a request that ends within `shutdown.grace` is answered as usual; what does not, what was
-    waiting and what arrives are answered `-32006`; every tunnel is closed with `1012`; and the process ends. [22]
+    `server.restarting`; a request that ends within `shutdown.grace` is answered as usual; what was waiting for its turn
+    is answered `-32006` at once, and so is what arrives and what does not end in time; every tunnel is closed with
+    `1012`; and the process ends with a status that each unit, Compose file and module of `server/` starts it again on. [22]
 78. A client told so forgets that remote's cookies, connects again and asks once more what writes nothing: with two
     servers behind a stand-in for a balancer, a command that was running on the one restarted ends with its result,
     from the other, and one line that says so. A request that writes is not repeated, and its command says to run it
@@ -2298,13 +2316,13 @@ Each stage is one reviewable change that leaves the tree working, with its tests
 | 19 | **The fleet modules**: `aws-fleet`, `gcp-fleet`, `azure-fleet` | 70, 71 |
 | 20 | **More than one replica** in the chart and `aws-ecs`, one for each node | 72 |
 | 21 | **The tutorial held to what was built**: `docs/source/server/tutorial_aws_cluster.rst` against the commands and the module, with its Terraform an example of the tree | 73 |
-| 22 | **From the owner's review**, decided and not built: `pc remote use` with one form; `daemon.restart`, and a client that asks another server ([section 5.5](#55-stopping)); a warm context for each core, sixteen at least | 74 to 79 |
+| 22 | **From the owner's review**: `pc remote use` with one form; `daemon.restart`, and a client that asks another server ([section 5.5](#55-stopping)); a warm context for each core, sixteen at least | 74 to 79 |
 | 12 | *Proposed, and not built:* `mirror` workspaces; `gcp-cloud-run`; `azure-container-apps`; an Application Gateway, and a certificate from Key Vault or proven by DNS, on Azure; a Docker sidecar in the chart; a preset for an ALB's browser login; the kind job; signatures and an SBOM | -- |
 
-**Every stage but 12 and 22 is built**, in the order of the table; what of them nobody has run is at the top of this
+**Every stage but 12 is built**, in the order of the table; what of them nobody has run is at the top of this
 file. Stages 1 to 3 are the product: after them a team can run a server on a machine it has and point `pc` and the
 editor at it. Stages 4 to 6 make it something an organisation would run, 7 to 10 are the deployment tooling the
-request asked for, and 13 to 21 make several machines one server, with a cache they share.
+request asked for, and 13 to 22 make several machines one server, with a cache they share.
 
 ## 21. Open questions
 

@@ -38,7 +38,7 @@ from partcad_utils import logging as pc_logging
 from partcad_utils.user_config import cpu_cores
 
 from ..core import serving
-from ..core.cancellation import CancelToken, cancelled_response
+from ..core.cancellation import REQUEST_CANCELLED, CancelToken, cancelled_response
 from ..core.lanes import SUPERSEDED, lane_of
 from ..rpc import turns
 from ..rpc.dispatcher import INTERNAL_ERROR
@@ -53,6 +53,10 @@ STOPPING = "Request cancelled: the PartCAD service is stopping"
 # than this either ('user_config.THREADS_MAX_MINIMUM').
 MIN_REQUESTS = 4
 
+# Never fewer contexts kept loaded than this, however few the cores: they are what a
+# server is quick with, and what each costs is memory.
+MIN_CONTEXTS = 16
+
 # How many requests about no context are served at once. Beside everything else,
 # and there are few of them: a bound on what one client can have started, not a
 # budget.
@@ -65,6 +69,11 @@ _IDLE_SECONDS = 30.0
 def default_requests() -> int:
     """How many contexts are served at once when nothing says: one for each core."""
     return max(MIN_REQUESTS, cpu_cores())
+
+
+def default_contexts() -> int:
+    """How many contexts a server keeps loaded when nothing says: one for each core, and sixteen at least."""
+    return max(MIN_CONTEXTS, cpu_cores())
 
 
 def request_id_of(request):
@@ -197,8 +206,8 @@ class Job:
             self._finished = True
         self._on_finish(self)
 
-    def drop(self, why: Optional[str] = None, now: bool = False) -> bool:
-        """Cancel it; if it had not started, answer it with ``why`` (unless None) and finish it.
+    def drop(self, why: Optional[str] = None, now: bool = False, code: int = REQUEST_CANCELLED) -> bool:
+        """Cancel it; if it had not started, answer it with ``why`` (unless None) and ``code``, and finish it.
 
         True when it had not started. A running request is flagged, and what of
         it can be stopped is (see ``core.cancellation``); it is finished, and
@@ -208,7 +217,7 @@ class Job:
             return False
         owed, request_id = request_id_of(self.request)
         if owed and why is not None:
-            self.respond(cancelled_response(request_id, why))
+            self.respond(cancelled_response(request_id, why, code))
         self.finish()
         if self.on_dropped is not None:
             self.on_dropped()
@@ -306,13 +315,14 @@ class Hold(Job):
 
     What moves the files of a workspace takes one ('server.workspaces'), so that no
     request finds them changing under it. Waited for and held like a request, by a
-    thread of its own; ``entered`` is told once it is had.
+    thread of its own; ``entered`` is told once it is had, and ``dropped`` once it is
+    known that it never will be.
     """
 
     __slots__ = ("_entered", "_over")
 
-    def __init__(self, turn: str, entered: Callable[[], None]):
-        super().__init__(None, None, lambda response: None, lambda job: None)
+    def __init__(self, turn: str, entered: Callable[[], None], dropped: Callable[[], None] = lambda: None):
+        super().__init__(None, None, lambda response: None, lambda job: dropped())
         self.turn = turn
         self._entered = entered
         self._over = threading.Event()
@@ -420,6 +430,8 @@ class Dispatch:
         self._threads = 0
         self._started = 0
         self._stopped = False
+        # What is still queued is answered with, once it is.
+        self._left_with = (STOPPING, REQUEST_CANCELLED)
 
     def submit(self, job: Job, connection) -> None:
         """Queue ``job`` behind the other requests of ``connection``: a :class:`Requests`, or any hashable key.
@@ -465,12 +477,14 @@ class Dispatch:
                 queue.add(job)
                 self._hand_out()
                 return
-        job.drop(STOPPING)
+            why, code = self._left_with
+        job.drop(why, code=code)
 
-    def stop(self) -> None:
-        """Serve nothing more; answer what is still queued. What is running is left to finish."""
+    def stop(self, why: str = STOPPING, code: int = REQUEST_CANCELLED) -> None:
+        """Serve nothing more; answer what is still queued with ``why``. What is running is left to finish."""
         with self._cond:
             self._stopped = True
+            self._left_with = (why, code)
             left = list(self._handed)
             self._handed.clear()
             for queue in self._queues.values():
@@ -480,7 +494,7 @@ class Dispatch:
         for job in left:
             # Not one being served alone, which has started and is only asked to stop.
             if job.token.queued:
-                job.drop(STOPPING)
+                job.drop(why, code=code)
 
     def _next(self) -> Optional[Job]:
         """What is to be served next, or None: nothing that waits may start now. Under the lock."""

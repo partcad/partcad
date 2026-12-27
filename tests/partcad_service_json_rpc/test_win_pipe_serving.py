@@ -211,7 +211,7 @@ def test_the_pipe_carries_attachments_to_a_client_that_reads_them():
 
 
 @contextlib.asynccontextmanager
-async def _served(registry):
+async def _served(registry, restart=lambda: None):
     """A connection served as 'serve_pipe' serves each one; yields the client's (reader, writer)."""
     loop = asyncio.get_running_loop()
     session = types.SimpleNamespace(emitter=events.EventEmitter())
@@ -224,7 +224,7 @@ async def _served(registry):
         session=session,
         connections=config_restart.Connections(),
         stop=lambda: stopped.append(True),
-        restart=lambda: None,
+        restart=restart,
         stopping=lambda: bool(stopped),
     )
     done = loop.create_future()
@@ -246,6 +246,18 @@ async def _served(registry):
         # closed -- before the loop goes.
         await asyncio.wait_for(done, TIMEOUT)
         dispatch.stop()
+
+
+def test_a_daemon_on_a_pipe_is_asked_to_restart_as_one_on_a_socket_is():
+    asked = []
+
+    async def run():
+        async with _served(REGISTRY, restart=lambda: asked.append(True)) as (reader, writer):
+            writer.write(b"".join(framing.encode_message({"jsonrpc": "2.0", "id": 1, "method": "daemon.restart"})))
+            await writer.drain()
+            return await asyncio.wait_for(rendezvous.read_frame(reader), TIMEOUT)
+
+    assert asyncio.run(run())["result"] == {"restarting": True} and asked == [True]
 
 
 def test_a_request_s_events_arrive_in_order_before_its_answer_over_a_socket_too():

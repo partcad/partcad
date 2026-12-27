@@ -22,6 +22,11 @@ from .config import ENV_PREFIX, ConfigError, ServerConfig, load
 # command line it does not take, and what a service manager is told not to restart on.
 CONFIG_EXIT_STATUS = 2
 
+# What a server ends with that is to be started again ('daemon.restart'): sysexits' "temporary
+# failure". Not nought, which a service manager told to restart on a failure takes for a
+# server that was done. Every unit PartCAD writes restarts on it, which a test holds.
+RESTART_EXIT_STATUS = 75
+
 
 def configuration(
     config_file: Optional[str],
@@ -92,12 +97,20 @@ def serve(
     except ConfigError as e:
         print("partcad-json-rpc: %s" % e, file=sys.stderr, flush=True)
         return CONFIG_EXIT_STATUS
-    if not ended:
-        _leave()
-    return 0
+    status = 0
+    if ended.restarting:
+        status = RESTART_EXIT_STATUS
+        print(
+            "partcad-json-rpc: ended, with status %d for whatever keeps this server running to start it again" % status,
+            file=sys.stderr,
+            flush=True,
+        )
+    if not ended.idle:
+        _leave(status)
+    return status
 
 
-def _leave() -> None:
+def _leave(status: int) -> None:
     """End now, though something is still running: the interpreter would wait for its threads, for as long as it takes."""
     from ..core import operations
 
@@ -105,4 +118,4 @@ def _leave() -> None:
     logging.shutdown()
     sys.stdout.flush()
     sys.stderr.flush()
-    os._exit(0)
+    os._exit(status)

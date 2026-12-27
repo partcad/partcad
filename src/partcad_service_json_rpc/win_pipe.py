@@ -39,6 +39,7 @@ import threading
 from typing import Callable, Optional
 
 from partcad_utils.framing import Peer, encode_message
+from partcad_utils.server_protocol import RESTART_METHOD
 from partcad_utils.win_pipe import STOP_METHOD, pipe_name, read_frame
 from partcad_utils.workspace import LIVENESS_METHOD, workspace_dir
 
@@ -375,6 +376,12 @@ def _connection_handler(
                         await out.sent(_FLUSH_SECONDS)
                     stop()
                     break
+                if isinstance(request, dict) and request.get("method") == RESTART_METHOD:
+                    # As the socket server answers it.
+                    restart()
+                    if "id" in request:
+                        out.put(encoded({"jsonrpc": "2.0", "id": request["id"], "result": {"restarting": True}}))
+                    continue
                 if isinstance(request, dict) and request.get("method") == config_restart.SETTINGS_METHOD:
                     differ = config_restart.settings_differ(request.get("params"), settings)
                     if differ:

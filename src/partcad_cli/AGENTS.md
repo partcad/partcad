@@ -11,7 +11,9 @@ not a distribution of its own; run all commands below from the repo root unless 
 `--offline`, `--force-update`, `--python-sandbox` when one was actually chosen, verbosity — which otherwise stop
 at the client's own `user_config`), while `stop` calls `partcad_client.daemon.stop_daemon()`. `start` asks for a
 daemon started *with those settings*: one already running with others restarts (`daemon.settings`, see
-`partcad_service_json_rpc/config_restart.py`) rather than being reused with the flags dropped. Every other
+`partcad_service_json_rpc/config_restart.py`) rather than being reused with the flags dropped. `pc daemon restart` asks
+for `daemon.restart`: a daemon of this machine makes way and another is started beside it, and in a workspace a remote
+serves it is the server that is asked, on a connection to no workspace, by its administrator's role. Every other
 command takes whatever daemon is running, since it sends its own configuration with each request.
 
 These two are also the VS Code extension's way in. It does not derive socket paths or probe liveness itself: it

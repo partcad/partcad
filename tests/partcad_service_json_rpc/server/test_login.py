@@ -265,7 +265,8 @@ def test_a_connection_outlives_the_token_it_was_opened_with(company, state_dir):
             opened = []
             open_tunnel = forwarder._open
 
-            async def opening():
+            async def opening(stranger=False):
+                assert not stranger
                 made = await open_tunnel()
                 opened.append(made)
                 sending = made.send

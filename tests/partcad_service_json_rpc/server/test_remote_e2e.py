@@ -265,7 +265,7 @@ def test_a_workspace_follows_the_cache_of_its_remote(server_process, state_dir, 
     # Not logged in: it is given to the remote as it always was, and told what is missing.
     said = user.pc("remote", "use", "farm")
     assert "is served by the remote 'farm'" in said and "could not be asked for its cache" in said
-    assert "pc remote login farm" in user.pc("remote", "use", "farm", "--cache-only", fails=True)
+    assert "pc remote login farm" in user.pc("remote", "use", "farm", "--cache-profile", "cad", fails=True)
     user.pc("remote", "login", "farm", stdin=TOKEN + "\n")
     said = user.pc("remote", "status")
     assert "cache:      az://acmecad/cache/partcad/\n" in said and "not read by this workspace" in said
@@ -274,20 +274,18 @@ def test_a_workspace_follows_the_cache_of_its_remote(server_process, state_dir, 
     assert "az://acmecad/cache/partcad/ first" in said and "'az login'" in said and "cacheBucketWrite" in said
     assert "partcad/ <- read by this workspace" in user.pc("remote", "status")
     assert "az://acmecad/cache/partcad/  (this workspace's)" in user.pc("config")
-    # Its cache alone: this machine's daemon.
-    assert "is served by this machine" in user.pc("remote", "use", "farm", "--cache-only")
-    said = user.pc("config")
-    assert "az://acmecad/cache/partcad/  (this workspace's)" in said
-    assert "served by this machine" in user.pc("remote", "status")
+    # Specification 74: it has one form, and its options say which and as whom.
     for asked, why in (
         (("farm", "--cache-profile", "cad"), "what AWS calls somebody"),
-        (("farm", "--no-cache", "--cache-only"), "not asked for"),
-        (("farm", "--cache-only", "--workspace", "robot"), "this machine serves"),
-        (("--local", "--cache-only"), "not asked for"),
+        (("farm", "--cache-only"), "No such option"),
+        (("farm", "--no-cache"), "No such option"),
+        (("--local", "--cache-profile", "cad"), "about a server's"),
+        (("--local", "--workspace", "robot"), "about a server's"),
     ):
         assert why in user.pc("remote", "use", *asked, fails=True)
-    user.pc("remote", "use", "farm", "--no-cache")
-    assert "acmecad" not in user.pc("config")
+    assert "az://acmecad/cache/partcad/  (this workspace's)" in user.pc("config")
+    user.pc("remote", "use", "--local")
+    assert "acmecad" not in user.pc("config") and "served by this machine" in user.pc("remote", "status")
     # A server that has moved its cache since.
     user.pc("remote", "use", "farm")
     server.process.terminate()

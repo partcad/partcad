@@ -79,6 +79,8 @@ ExecReload=/bin/kill -HUP $MAINPID
 RestartSec=5
 # A configuration it does not start with is not one to try again.
 RestartPreventExitStatus=2
+# And this is a server that was asked to restart ('pc daemon restart').
+RestartForceExitStatus=75
 # The server finishes what it is serving; the sandboxes that are left then go with it.
 KillMode=mixed
 TimeoutStopSec=%(stop)d
@@ -106,6 +108,8 @@ ExecReload=/bin/kill -HUP $MAINPID
 RestartSec=5
 # A configuration it does not start with is not one to try again.
 RestartPreventExitStatus=2
+# And this is a server that was asked to restart ('pc daemon restart').
+RestartForceExitStatus=75
 # The server finishes what it is serving; the sandboxes that are left then go with it.
 KillMode=mixed
 TimeoutStopSec=%(stop)d

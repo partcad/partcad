@@ -162,6 +162,6 @@ def check() -> None:
         raise RequestCancelled()
 
 
-def cancelled_response(request_id, why: str = "Request cancelled") -> dict:
-    """The answer to a request that was cancelled before it finished."""
-    return {"jsonrpc": "2.0", "id": request_id, "error": {"code": REQUEST_CANCELLED, "message": why}}
+def cancelled_response(request_id, why: str = "Request cancelled", code: int = REQUEST_CANCELLED) -> dict:
+    """The answer to a request that was cancelled before it finished: ``code`` where it was not its client who did."""
+    return {"jsonrpc": "2.0", "id": request_id, "error": {"code": code, "message": why}}

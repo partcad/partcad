@@ -10,6 +10,7 @@ import os
 import pytest
 
 from partcad_service_json_rpc import __main__ as m
+from partcad_service_json_rpc.server.server import Ended
 
 
 def test_parse_args_defaults_to_stdio_and_info_verbosity():
@@ -49,7 +50,7 @@ def test_http_is_a_server_which_asks_everybody_who_they_are(tmp_path, monkeypatc
     monkeypatch.chdir(tmp_path)
     served = []
     monkeypatch.setattr(
-        "partcad_service_json_rpc.server.server.run", lambda config, **how: served.append(config) or True
+        "partcad_service_json_rpc.server.server.run", lambda config, **how: served.append(config) or Ended(True, False)
     )
     assert m.main([*argv, "--internal-state-dir", str(tmp_path / "state")]) == 0
     (config,) = served

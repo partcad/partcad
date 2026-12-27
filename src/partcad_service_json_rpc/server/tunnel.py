@@ -23,17 +23,24 @@ import logging
 import re
 import time
 from contextlib import suppress
-from typing import Any, Awaitable, Callable, Dict, Optional, Protocol, Set
+from typing import Any, Awaitable, Callable, Dict, Optional, Protocol
 
 from partcad_utils import server_policy
 from partcad_utils.frame_stream import FrameError, FrameTooLarge
 from partcad_utils.framing import encode_message, observe
-from partcad_utils.server_protocol import CLOSE_CREDENTIAL_EXPIRED, FORBIDDEN
+from partcad_utils.server_protocol import (
+    CLOSE_CREDENTIAL_EXPIRED,
+    CLOSE_RESTARTING,
+    FORBIDDEN,
+    RESTARTING,
+    RESTARTING_EVENT,
+)
 
 from ..transport.async_writer import AsyncWriter
 from ..transport.connection import Connection
 from . import audit
 from .auth import Principal
+from .daemon import Leaving
 from .frames import RequestFrame, RequestFrames
 
 _logger = logging.getLogger("partcad_service_json_rpc.server")
@@ -115,7 +122,15 @@ class ServerError(Exception):
         self.data = data
 
 
-# Answers a 'server.' method: its result, or :class:`ServerError`.
+class Then:
+    """A result that something follows from: ``then`` is called once its caller has been sent it."""
+
+    def __init__(self, result: Any, then: Callable[[], None]):
+        self.result = result
+        self.then = then
+
+
+# Answers a method of the server's own: its result, a :class:`Then` of it, or :class:`ServerError`.
 Methods = Callable[[str, Any], Awaitable[Any]]
 
 
@@ -208,9 +223,11 @@ class Tunnel:
         # the method and when it came.
         self._pending: Dict[str, tuple] = {}
         self._own = 0
-        # The answers being made here: one can take as long as a clone does, and the
-        # tunnel goes on meanwhile.
-        self._answering: Set["asyncio.Task[None]"] = set()
+        # The answers being made here, and the ids of the ones that are owed: one can take
+        # as long as a clone does, and the tunnel goes on meanwhile.
+        self._answering: Dict["asyncio.Task[None]", list] = {}
+        # What there was no time for has been answered: what comes of it is nobody's.
+        self._gave_back = False
         self._idle = asyncio.Event()
         self._idle.set()
         self._leaving: Optional[int] = None
@@ -239,6 +256,8 @@ class Tunnel:
         code = error.get("code", INTERNAL_ERROR) if isinstance(error, dict) else None
 
         def answer() -> None:
+            if self._gave_back:
+                return
             self._out.put(frame)
             self._answered(message.get("id"), code)
 
@@ -273,6 +292,26 @@ class Tunnel:
             self._leaving = code
         self._settle()
 
+    def restarting(self, node: str, seconds: float) -> None:
+        """The server is about to restart: tell the client, who can ask another, and :meth:`leave`."""
+        told = {"node": node, "seconds": round(seconds, 1), "retry": True}
+        self._write({"jsonrpc": "2.0", "method": RESTARTING_EVENT, "params": told})
+        self._leaving = CLOSE_RESTARTING
+        self._settle()
+
+    def give_back(self, why: str) -> None:
+        """Answer what there was no time for, so that whoever asked can ask it elsewhere; it is stopped after this."""
+        self._gave_back = True
+        for method, request_id, began in self._pending.values():
+            self._record(audit.CALL, method=method, id=request_id, outcome=audit.ERROR, code=RESTARTING, ms=_ms(began))
+            self._write(_error(request_id, RESTARTING, why))
+        self._pending.clear()
+        for answering, owed in self._answering.items():
+            for request_id in owed:
+                self._write(_error(request_id, RESTARTING, why))
+            answering.cancel()
+        self._settle()
+
     async def left(self) -> int:
         """Wait until a tunnel told to :meth:`leave` owes nothing; the code it is to be closed with."""
         await self._left.wait()
@@ -301,21 +340,18 @@ class Tunnel:
             if self._leaving is None and not self._still_good():
                 self.leave(CLOSE_CREDENTIAL_EXPIRED)
             if self._leaving is not None:
-                expired = self._leaving == CLOSE_CREDENTIAL_EXPIRED
                 self._record(audit.DENY, **said)
-                why = "The credential this connection was opened with is no longer good: connect again"
                 if owed:
-                    code = FORBIDDEN if expired else INTERNAL_ERROR
-                    await self._refuse(request_id, code, why if expired else "The server is stopping: connect again")
+                    await self._refuse(request_id, *_NO_MORE.get(self._leaving, _STOPPING))
                 return
 
-        if server_policy.is_server_method(method):
+        if server_policy.answered_by_the_server(method):
             # Counted before the next request is read, as any other is.
             self._own += 1
             self._settle()
             answering = asyncio.ensure_future(self._answer_here(method, params, owed, request_id))
-            self._answering.add(answering)
-            answering.add_done_callback(self._answering.discard)
+            self._answering[answering] = [request_id] if owed else []
+            answering.add_done_callback(lambda done: self._answering.pop(done, None))
             return
         if self.connection is None:
             if owed:
@@ -350,11 +386,14 @@ class Tunnel:
 
     async def _answer_here(self, method: str, params: Any, owed: bool, request_id: Any) -> None:
         began = time.monotonic()
-        code = None
+        code = then = None
         fields = {"method": method, "id": request_id, **subject(method, params)}
         try:
             try:
-                message = {"jsonrpc": "2.0", "id": request_id, "result": await self._methods(method, params)}
+                result = await self._methods(method, params)
+                if isinstance(result, Then):
+                    result, then = result.result, result.then
+                message = {"jsonrpc": "2.0", "id": request_id, "result": result}
             except ServerError as e:
                 code = e.code
                 error = {"code": e.code, "message": str(e), **({} if e.data is None else {"data": e.data})}
@@ -362,6 +401,10 @@ class Tunnel:
             except asyncio.CancelledError:
                 self._record(audit.CALL, outcome=audit.CANCELLED, ms=_ms(began), **fields)
                 raise
+            except Leaving:
+                # It waited for a turn there will not be.
+                code = RESTARTING
+                message = _error(request_id, code, NO_TIME)
             except Exception:  # pylint: disable=broad-except
                 _logger.exception("'%s' failed", method)
                 code = INTERNAL_ERROR
@@ -376,12 +419,15 @@ class Tunnel:
                 self._record(audit.CALL, outcome=audit.OK, **fields)
             if owed:
                 self._write(message)
+            if then is not None:
+                # Behind the answer, which the loop writes first.
+                self._loop.call_soon(then)
         finally:
             self._own -= 1
             self._settle()
 
     async def _refuse(self, request_id: Any, code: int, message: str) -> None:
-        self._write({"jsonrpc": "2.0", "id": request_id, "error": {"code": code, "message": message}})
+        self._write(_error(request_id, code, message))
 
     # ---- what the daemon answered
 
@@ -416,6 +462,22 @@ class Tunnel:
         await self._out.close(FLUSH_SECONDS)
         with suppress(Exception):
             await asyncio.wait_for(self._channel.close(code=code, message=message.encode("utf-8")[:120]), 10)
+
+
+# What is asked of a tunnel that takes nothing more is answered with, by the code it is to be closed with.
+NO_TIME = "The server is restarting, and did not finish this: ask again, and another server or this one answers"
+_STOPPING = (INTERNAL_ERROR, "The server is stopping: connect again")
+_NO_MORE = {
+    CLOSE_CREDENTIAL_EXPIRED: (
+        FORBIDDEN,
+        "The credential this connection was opened with is no longer good: connect again",
+    ),
+    CLOSE_RESTARTING: (RESTARTING, NO_TIME),
+}
+
+
+def _error(request_id: Any, code: int, message: str) -> dict:
+    return {"jsonrpc": "2.0", "id": request_id, "error": {"code": code, "message": message}}
 
 
 def _ms(began: float) -> int:

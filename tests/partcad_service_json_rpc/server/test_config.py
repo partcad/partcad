@@ -8,6 +8,7 @@
 The specifications named here are those of section 19 of `docs/design/server.md`.
 """
 
+import asyncio
 import json
 import os
 import types
@@ -18,7 +19,9 @@ import pytest
 from partcad_service_json_rpc import __main__ as m
 from partcad_service_json_rpc.server import command
 from partcad_service_json_rpc.server import config as pc_config
+from partcad_service_json_rpc.server.auth import Principal
 from partcad_service_json_rpc.server.config import ConfigError, from_data, load
+from partcad_service_json_rpc.server.server import Ended
 
 # What starts a server, once its configuration was found good.
 SERVED = "partcad_service_json_rpc.server.server.run"
@@ -259,7 +262,9 @@ def test_no_sandbox_inherits_what_configured_the_server(tmp_path, monkeypatch, c
     monkeypatch.setenv("PC_SERVER_AUTH__TOKEN__VALUE", "y" * 40)
     monkeypatch.setenv("PC_SERVER_LIMITS__REQUESTS", "2")
     seen = []
-    monkeypatch.setattr(SERVED, lambda config, **how: seen.append((config.token_value, dict(os.environ))) or True)
+    monkeypatch.setattr(
+        SERVED, lambda config, **how: seen.append((config.token_value, dict(os.environ))) or Ended(True, False)
+    )
     assert m.main(["--http", "--internal-state-dir", str(tmp_path)]) == 0
     ((value, environ),) = seen
     assert value == "y" * 40
@@ -284,3 +289,25 @@ def test_the_documentation_has_every_key_as_the_schema_says_it():
     reference = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(reference)
     assert reference.WRITTEN.read_text(encoding="utf-8") == reference.rendered()
+
+
+@pytest.mark.parametrize("cores, said, kept", [(4, {}, 16), (16, {}, 16), (64, {}, 64), (64, {"contexts": 3}, 3)])
+def test_a_context_stays_warm_for_each_core(tmp_path, monkeypatch, cores, said, kept):
+    """Specification 79; the cores as everything here counts them."""
+    from partcad_service_json_rpc.server.app import Gateway
+    from partcad_service_json_rpc.server.daemon import Daemon
+    from partcad_service_json_rpc.transport import dispatch
+
+    monkeypatch.setattr(dispatch, "cpu_cores", lambda: cores)
+    config = from_data({"limits": said, "roles": {"administrator": ["*"]}}, str(tmp_path))
+    serving = Daemon(config, registry={})
+    assert serving.dispatch._contexts == kept
+    # And as it is once its configuration was read again, and as it says to an administrator.
+    serving.reconfigure(config)
+    assert serving.dispatch._contexts == kept
+
+    async def status():
+        gateway = Gateway(config, serving)
+        return await gateway._own_method("server.status", {}, Principal("token:a", "a", "token"), None)
+
+    assert asyncio.run(status())["limits"]["contexts"] == kept

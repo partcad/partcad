@@ -404,6 +404,9 @@ Host commands
     ``--all`` stops every PartCAD daemon on this machine and waits for each to exit, which is what
     the IDE's uninstaller and ``install.sh --uninstall`` run before removing the files a daemon runs
     from; it exits non-zero if one did not stop.
+  - ``pc daemon restart`` — Have the daemon serving this workspace finish what it is doing and make way for a new one,
+    which is started at once. Where a PartCAD server serves the workspace, it is the server that restarts, for everybody
+    on it, and only its administrators may ask: see :doc:`server/machine`.
   - ``pc daemon status`` — Display the state of the internal data the daemon holds.
   - ``pc daemon status config`` — Dump the configuration the daemon itself resolved, the daemon-side
     counterpart of ``pc system status config``. The two differ on purpose: a daemon is warm and shared per
@@ -520,8 +523,7 @@ Host commands
   - ``pc remote use <name>`` — Have that remote serve this workspace from now on, and no other: it is written into
     the workspace's own settings (see :doc:`maintenance/automation`), so another workspace of yours can be served by
     this machine at the same time. ``--workspace <workspace>`` says which of the server's workspaces this one is, where
-    the remote does not. A server with a cache in a bucket has the workspace read that too, and never write it:
-    ``--cache-only`` sets that alone, and leaves the building to this machine, and ``--no-cache`` leaves it out.
+    the remote does not. A server with a cache in a bucket has the workspace read that too, and never write it;
     ``--cache-profile <profile>`` is the AWS profile to read it as. ``pc remote use --local`` gives the workspace back to
     this machine's daemon, with the cache it had.
   - ``pc remote status [<name>]`` — Ask the server who you are to it, what release it runs, and which workspaces it has

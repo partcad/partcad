@@ -31,7 +31,7 @@ import math
 import os
 from typing import Any, Callable, Mapping, Optional
 
-from partcad_utils.server_protocol import SERVER_NAMESPACE
+from partcad_utils.server_protocol import RESTART_METHOD, SERVER_NAMESPACE
 from partcad_utils.workspace import determine_root_path
 
 # The roles, least first: each may do what the ones before it may.
@@ -42,7 +42,7 @@ ROLES = (VIEWER, EDITOR, ADMINISTRATOR)
 
 # The methods the daemon's reader answers beside its registry (see
 # 'partcad_service_json_rpc.transport'), which a client sends all the same.
-READER_METHODS = ("log.mode", "$/cancelRequest", "daemon.stop", "daemon.settings")
+READER_METHODS = ("log.mode", "$/cancelRequest", "daemon.stop", "daemon.settings", RESTART_METHOD)
 
 # Every method of the daemon, and the least role that may call it *whatever its
 # parameters*: the stricter answer where they decide ('_BY_PARAMETERS').
@@ -176,6 +176,8 @@ METHOD_ACCESS = {
     # --- an administrator's
     "daemon.stop": ADMINISTRATOR,
     "daemon.settings": ADMINISTRATOR,
+    # The server's administrator, which a workspace's is not: 'answered_by_the_server'.
+    RESTART_METHOD: ADMINISTRATOR,
     "daemon.reset": ADMINISTRATOR,
     "daemon.status": ADMINISTRATOR,
     "daemon.status.config": ADMINISTRATOR,
@@ -545,6 +547,11 @@ def _parameters_over(own, theirs) -> dict:
 def _package_of(name) -> str:
     """The package an override is of: '//pkg' for '//pkg', '//pkg:plugin' and '//pkg@v1.2:plugin' alike."""
     return str(name).partition(":")[0].partition("@")[0].rstrip("/") or "//"
+
+
+def answered_by_the_server(method: Any) -> bool:
+    """Whether a server answers this itself, on a connection to any workspace or to none, by the role held on *it*."""
+    return is_server_method(method) or method == RESTART_METHOD
 
 
 def is_server_method(method: Any) -> bool:

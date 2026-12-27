@@ -45,7 +45,9 @@ class FakeDaemon:
     the point.
     """
 
-    def __init__(self, wdir, obstinate=False):
+    def __init__(self, wdir, obstinate=False, older=False):
+        # One of a release that knows no 'daemon.restart'.
+        self.older, self.asked_to_restart = older, False
         self.wdir = str(wdir)
         os.makedirs(self.wdir, exist_ok=True)
         self.path = os.path.join(self.wdir, "socket")
@@ -69,6 +71,16 @@ class FakeDaemon:
                     continue
                 if request.get("method") == "daemon.stop" and not self.obstinate:
                     write_message(stream, {"jsonrpc": "2.0", "id": request.get("id"), "result": {"stopped": True}})
+                    self.stop()
+                    return
+                if request.get("method") == "daemon.restart":
+                    self.asked_to_restart = True
+                    if self.older:
+                        error = {"code": -32601, "message": "Method not found"}
+                        write_message(stream, {"jsonrpc": "2.0", "id": request.get("id"), "error": error})
+                        continue
+                    os.unlink(self.path)
+                    write_message(stream, {"jsonrpc": "2.0", "id": request.get("id"), "result": {"restarting": True}})
                     self.stop()
                     return
                 write_message(stream, {"jsonrpc": "2.0", "id": request.get("id"), "result": {"methods": []}})
@@ -408,3 +420,18 @@ def test_daemon_state_dirs_reads_the_real_process_table(tmp_path):
     finally:
         process.kill()
         process.wait()
+
+
+@pytest.mark.parametrize("older", [False, True])
+def test_a_daemon_makes_way_for_another(home, older):
+    """`pc daemon restart`: it listens no more once this answers, one that cannot be asked being stopped instead."""
+    root = str(home / "robot")
+    os.makedirs(root)
+    assert daemon.restart_daemon(root) is False
+    running = FakeDaemon(os.path.dirname(daemon.socket_path(root, _state_dir())), older=older)
+    try:
+        assert daemon.restart_daemon(root) is True
+        assert running.asked_to_restart and running._stopped.is_set()
+        assert daemon.restart_daemon(root) is False
+    finally:
+        running.stop()

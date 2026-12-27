@@ -40,6 +40,7 @@ import threading
 from typing import Callable, Mapping, Optional
 
 from partcad_utils.framing import read_message, write_message
+from partcad_utils.server_protocol import RESTART_METHOD
 from partcad_utils.workspace import LIVENESS_METHOD
 
 from ..config_restart import GRACE_SECONDS, SETTINGS_METHOD, Connections, settings_differ
@@ -222,6 +223,15 @@ class SocketServer:
                         wfile.wait_sent(_FLUSH_SECONDS)
                     self.stop()
                     break
+
+                if isinstance(request, dict) and request.get("method") == RESTART_METHOD:
+                    # What a changed configuration does ('config_restart'), asked for: whoever
+                    # is being served is let finish. Before answering, for the same reason
+                    # as below.
+                    self.restart()
+                    if "id" in request:
+                        write({"jsonrpc": "2.0", "id": request["id"], "result": {"restarting": True}})
+                    continue
 
                 if isinstance(request, dict) and request.get("method") == SETTINGS_METHOD:
                     differ = settings_differ(request.get("params"), self._launch_settings)

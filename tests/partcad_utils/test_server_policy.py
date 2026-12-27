@@ -27,8 +27,15 @@ def test_every_method_of_the_daemon_is_classified_and_nothing_else_is():
     from partcad_service_json_rpc.rpc.methods import build_registry
     from partcad_service_json_rpc.transport.connection import LOG_MODE_METHOD
     from partcad_service_json_rpc.transport.socket_server import STOP_METHOD
+    from partcad_utils.server_protocol import RESTART_METHOD
 
-    assert set(server_policy.READER_METHODS) == {LOG_MODE_METHOD, CANCEL_METHOD, STOP_METHOD, SETTINGS_METHOD}
+    assert set(server_policy.READER_METHODS) == {
+        LOG_MODE_METHOD,
+        CANCEL_METHOD,
+        STOP_METHOD,
+        SETTINGS_METHOD,
+        RESTART_METHOD,
+    }
     assert set(server_policy.METHOD_ACCESS) == set(build_registry()) | set(server_policy.READER_METHODS)
     assert set(server_policy.METHOD_ACCESS.values()) == set(server_policy.ROLES)
 

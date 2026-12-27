@@ -25,7 +25,7 @@ import os
 import subprocess
 import sys
 import time
-from typing import Optional, Set
+from typing import Optional
 
 from partcad_client.client import RemoteError
 from partcad_client.daemon import FORWARDER_PREFIX, STOP_METHOD, forwarder_endpoint
@@ -42,8 +42,7 @@ from partcad_utils.workspace import (
 )
 
 from .config import Remote, named, on_workspace
-from .paths import MappedFrames, PathMap, answer_rewriter, request_rewriter
-from .shows import Incoming, answered, asking
+from .line import Line
 from .tunnel import open_tunnel
 
 _logger = logging.getLogger("partcad")
@@ -56,9 +55,6 @@ IDLE_SECONDS = 3600.0
 START_SECONDS = 150.0
 # What it says on its standard output once it does.
 READY = "ready"
-
-INTERNAL_ERROR = -32603
-LOG_MODE = "log.mode"
 
 
 def _problem(path: str, state_dir: str) -> Optional[str]:
@@ -198,10 +194,10 @@ class Forwarder:
         # that the command it was started for was told of it.
         return on_workspace(config, named(config, self._name))._replace(named=self._was_named)
 
-    async def _open(self):
+    async def _open(self, stranger: bool = False):
         remote = await asyncio.get_running_loop().run_in_executor(None, self._remote)
         # Nobody watches this process: 'ssh' is not to ask it anything.
-        return await open_tunnel(remote, self._state_dir, batch=True)
+        return await open_tunnel(remote, self._state_dir, batch=True, stranger=stranger)
 
     async def serve(self, ready) -> None:
         """Listen, say so with ``ready()``, and serve until stopped or idle for long enough."""
@@ -269,83 +265,32 @@ class Forwarder:
             writer.close()
 
     async def _carry(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
-        tunnel = answers = None
-        outgoing = incoming = None
-        # What is asked and not answered yet, and how the client said it wants to be
-        # logged to: what a tunnel that takes this one's place has to know.
-        pending: Set[str] = set()
-        mode: Optional[bytes] = None
+        def over(why: str) -> None:
+            """The client sees its connection go, which is what a daemon that went away looks like.
 
-        async def leave() -> None:
-            if incoming is not None:
-                incoming.close()
-            if answers is not None:
-                answers.cancel()
-                await asyncio.gather(answers, return_exceptions=True)
-            if tunnel is not None:
-                await tunnel.close()
+            It does what it does then: ask where the service is, and connect again.
+            """
+            _logger.info("A connection to the server is over: %s", why)
+            writer.close()
 
+        # Its tunnel is opened with the first message that is for the server.
+        line = Line(self._name, self._root, self._open, writer.write, writer.drain, over)
         try:
-            while True:
+            while not line.ended:
                 frame = await _frame(reader)
                 if frame is None:
                     break
                 message = json.loads(frame[1])
-                method = message.get("method") if isinstance(message, dict) else None
-                if method == STOP_METHOD:
+                if isinstance(message, dict) and message.get("method") == STOP_METHOD:
                     if "id" in message:
                         await _write(writer, {"jsonrpc": "2.0", "id": message["id"], "result": {"stopped": True}})
                     self._stopping.set()
                     return
-                if method == LOG_MODE:
-                    mode = _unanswered(message)
-                if tunnel is not None and not pending and not (incoming and incoming.busy) and tunnel.runs_out:
-                    # Between two requests, and unseen: a client that is connected all day
-                    # is not to lose its connection with every hour's token.
-                    await leave()
-                    tunnel = answers = None
-                if tunnel is None:
-                    try:
-                        tunnel = await self._open()
-                    except RemoteError as e:
-                        _logger.error("%s", e)
-                        if isinstance(message, dict) and "id" in message:
-                            error = {"code": INTERNAL_ERROR, "message": str(e)}
-                            await _write(writer, {"jsonrpc": "2.0", "id": message["id"], "error": error})
-                        return
-                    paths = PathMap([self._root], tunnel.root)
-                    outgoing = MappedFrames(request_rewriter(paths, asking))
-                    mapped = _answered(answer_rewriter(paths), pending)
-                    incoming = Incoming(mapped, writer.write)
-                    answers = asyncio.ensure_future(_answers_of(tunnel, writer, incoming))
-                    if mode is not None and method != LOG_MODE:
-                        await tunnel.send(mode)
-                assert outgoing is not None and answers is not None
-                if isinstance(message, dict) and "id" in message:
-                    pending.add(json.dumps(message["id"]))
-                for piece in outgoing.feed(frame[0]):
-                    await tunnel.send(piece)
-                if answers.done():
-                    break
+                await line.send(frame[0], message)
         finally:
             # With its client: what it had asked for is cancelled there, as the
             # daemon cancels what a client that went away had asked of it.
-            await leave()
-
-
-def _unanswered(message: dict) -> bytes:
-    """A request as a notification: said again to another tunnel, for no answer the client did not ask for."""
-    return b"".join(encode_message({key: value for key, value in message.items() if key != "id"}))
-
-
-def _answered(rewrite, pending: Set[str]):
-    """``rewrite``, noticing which requests the bodies it is given are the answers of."""
-
-    def rewriter(body: bytes) -> bytes:
-        pending.discard(answered(body) or "")
-        return rewrite(body)
-
-    return rewriter
+            await line.close()
 
 
 async def _frame(reader: asyncio.StreamReader):
@@ -364,31 +309,6 @@ async def _frame(reader: asyncio.StreamReader):
 async def _write(writer: asyncio.StreamWriter, message: dict) -> None:
     writer.write(b"".join(encode_message(message)))
     await writer.drain()
-
-
-async def _answers_of(tunnel, writer: asyncio.StreamWriter, incoming: Incoming) -> None:
-    """Pass on what the server says until it closes the tunnel, and then close the client's end too.
-
-    It sees its connection go, which is what a daemon that went away looks like, and
-    does what it does then: ask where the service is, and connect again. Not when this
-    is cancelled: another tunnel takes this one's place then, and the client stays.
-    """
-    try:
-        while True:
-            data = await tunnel.receive()
-            if data is None:
-                _logger.info("The server closed a connection: %s", tunnel.why_closed)
-                break
-            incoming.feed(data)
-            await writer.drain()
-        await incoming.finish()
-        await writer.drain()
-    except asyncio.CancelledError:
-        raise
-    except Exception:
-        writer.close()
-        raise
-    writer.close()
 
 
 def run(remote_name: str, root: str, state_dir: str) -> int:

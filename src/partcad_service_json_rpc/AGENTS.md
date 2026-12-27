@@ -186,7 +186,7 @@ asks for more gets what the daemon has.
   way; one that only closed its sending half (stdin of `--stdio` at the end of a pipe) is still answered.
 
   A few requests are answered by the reader instead, beside whatever is being served: `daemon.stop`,
-  `daemon.settings`, `log.mode`, `$/cancelRequest`, and the liveness probe `rpc.discover`
+  `daemon.restart`, `daemon.settings`, `log.mode`, `$/cancelRequest`, and the liveness probe `rpc.discover`
   (`partcad_utils.workspace.LIVENESS_METHOD`). The probe has to be: queued behind a long request -- or behind one
   that never ended, which is what a sandbox process that died used to leave (see "A sandbox process is waited for
   until it is dead" in `src/partcad/AGENTS.md`) -- it timed out, and `pc daemon stop`, which asks it first,

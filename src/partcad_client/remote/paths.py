@@ -28,7 +28,7 @@ sent. The telemetry summary is for a daemon of this machine to compare with its 
 
 import json
 import re
-from typing import Any, Iterator, List, Optional, Sequence
+from typing import Any, Iterator, List, Optional, Sequence, Tuple
 from urllib.parse import quote, unquote
 
 from partcad_utils.frame_stream import END, MAX_HEADER, FrameError, parse_header
@@ -199,6 +199,29 @@ class MappedFrames:
             del self._buffer[:whole]
             self._left = header.segments
             yield with_body(head, body, self._rewrite(body))
+
+
+class WholeFrames:
+    """Cuts what a client writes into its messages: each with its attachments, and its body besides."""
+
+    def __init__(self):
+        self._buffer = bytearray()
+
+    def feed(self, data: bytes) -> Iterator[Tuple[bytes, bytes]]:
+        self._buffer += data
+        while True:
+            end = self._buffer.find(END, 0, MAX_HEADER + len(END))
+            if end < 0:
+                if len(self._buffer) > MAX_HEADER:
+                    raise FrameError("a message's header does not end")
+                return
+            header = parse_header(bytes(self._buffer[:end]))
+            begins = end + len(END)
+            if len(self._buffer) < begins + header.total:
+                return
+            frame = bytes(self._buffer[: begins + header.total])
+            del self._buffer[: len(frame)]
+            yield frame, frame[begins : begins + header.body]
 
 
 def with_body(head: bytes, before: bytes, body: bytes) -> bytes:

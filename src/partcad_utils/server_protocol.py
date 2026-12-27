@@ -41,6 +41,19 @@ SERVER_NAMESPACE = "server."
 # client that reads it goes and builds sub-assemblies.
 FORBIDDEN = -32005
 
+# An administrator's word to a server, or a user's to their own daemon: end well, and be
+# started again by whatever keeps it running (section 5.5 of the design).
+RESTART_METHOD = "daemon.restart"
+# What every client of a server that does so is told, whoever they are: which machine it
+# is ('node'), how many 'seconds' it has left, and that what is asked of it now is to be
+# asked of another server ('retry').
+RESTARTING_EVENT = "server.restarting"
+# "This server is restarting, and did not finish that": the answer to what it had no time
+# for, and to whatever arrives. Nothing is wrong with the request.
+RESTARTING = -32006
+# What its tunnels are closed with: WebSocket's own "service restart".
+CLOSE_RESTARTING = 1012
+
 # What a tunnel is closed with once the credential it was opened with has
 # expired: the client opens another with a fresh one.
 CLOSE_CREDENTIAL_EXPIRED = 4401

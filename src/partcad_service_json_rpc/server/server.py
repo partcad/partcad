@@ -18,7 +18,7 @@ import signal
 import socket
 import stat
 import sys
-from typing import Callable, List, Optional
+from typing import Callable, List, NamedTuple, Optional
 
 from aiohttp import web
 
@@ -31,6 +31,13 @@ _logger = logging.getLogger("partcad_service_json_rpc.server")
 
 # How long what is stopped, once its grace is over, is given to end.
 STOP_SECONDS = 15.0
+
+
+class Ended(NamedTuple):
+    """How a server ended: whether nothing was running any more, and whether it is to be started again."""
+
+    idle: bool
+    restarting: bool
 
 
 class AlreadyRunning(ConfigError):
@@ -174,13 +181,20 @@ class Server:
         host = "[%s]" % address[0] if ":" in address[0] else address[0]
         return "%s://%s:%d" % ("https" if context is not None else "http", host, address[1])
 
-    async def stop(self) -> None:
-        """Drain, close, and stop what is still running. Asked twice, the second does nothing."""
+    async def stop(self, restarting: bool = False) -> None:
+        """Drain, close, and stop what is still running. Asked twice, the second does nothing.
+
+        ``restarting`` where this process ends to be started again: ``Gateway.drain``.
+        """
         if self._stopped:
             return
         self._stopped = True
         config = self.gateway.config
-        await self.gateway.drain(config.grace)
+        if restarting:
+            # No clone is moved, and nothing warmed up, on a server that is about to go.
+            for minding in self._minding:
+                minding.cancel()
+        await self.gateway.drain(config.grace, restarting)
         for minding in self._minding:
             minding.cancel()
         await asyncio.gather(*self._minding, return_exceptions=True)
@@ -203,7 +217,7 @@ class Server:
 
 async def _serve(
     config: ServerConfig, again: Optional[Callable[[], ServerConfig]] = None, daemon: Optional[Daemon] = None
-) -> bool:
+) -> Ended:
     gateway = Gateway(config, daemon)
     server = Server(gateway)
     stopping, reloading = asyncio.Event(), asyncio.Event()
@@ -220,16 +234,25 @@ async def _serve(
         _say("metrics on %s/metrics" % server.diagnostics)
     minding = asyncio.ensure_future(_reload(gateway, reloading, again)) if again is not None else None
     watching = _mind_user_config()
+    restarting = False
+    told = [asyncio.ensure_future(each.wait()) for each in (stopping, gateway.restart_asked)]
     try:
-        await stopping.wait()
+        await asyncio.wait(told, return_when=asyncio.FIRST_COMPLETED)
+        # Told both, it stops: whoever keeps it running has the last word.
+        restarting = not stopping.is_set()
         if minding is not None:
             minding.cancel()
-        _say("stopping: finishing what is being served, for %gs at most" % config.grace)
+        _say(
+            "%s: finishing what is being served, for %gs at most"
+            % ("restarting, as an administrator asked" if restarting else "stopping", gateway.config.grace)
+        )
     finally:
+        for each in told:
+            each.cancel()
         if watching is not None:
             watching.stop()
-        await server.stop()
-    return server.idle
+        await server.stop(restarting)
+    return Ended(server.idle, restarting)
 
 
 def _mind_user_config():
@@ -262,8 +285,8 @@ def run(
     config: ServerConfig,
     again: Optional[Callable[[], ServerConfig]] = None,
     daemon: Optional[Callable[[], Daemon]] = None,
-) -> bool:
-    """Serve until told to stop; whether everything had ended by then. Raises :class:`ConfigError` where it cannot start.
+) -> Ended:
+    """Serve until told to stop or to restart, and say how it ended. Raises :class:`ConfigError` where it cannot start.
 
     ``again`` reads the configuration as it is now, for SIGHUP. ``daemon`` makes what
     serves, once this process is the one server of its state directory.

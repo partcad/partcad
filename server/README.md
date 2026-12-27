@@ -118,5 +118,4 @@ network without asking who is calling.
 pc remote add farm https://partcad.example.com --workspace robot
 pc remote login farm
 pc remote use farm                    # in your copy of the workspace: every command there goes to the server
-pc remote use farm --cache-only       # or: this machine builds, and downloads what the server has built
 ```

@@ -84,9 +84,8 @@ def use(
 
     In the workspace's own settings and nowhere else (``partcad_utils.workspace_config``):
     the user's other workspaces are as they were. ``workspace`` is which of the server's
-    this one is, and ``cache`` what it says of a server's cache (``.cache.settings``):
-    with it and no ``name``, this machine builds, and looks there first. Answers the
-    file, and the options written there.
+    this one is, and ``cache`` what it says of a server's cache (``.cache.settings``).
+    Answers the file, and the options written there.
     """
     values: Dict[str, Any] = dict.fromkeys(OPTIONS)
     if name is not None:

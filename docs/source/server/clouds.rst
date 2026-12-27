@@ -138,6 +138,9 @@ the same variables.
   that leaves has to finish: an hour at most, and a quarter of one on Azure. On Azure ``key_vault`` says where the secrets
   and the certificate are.
 
+``pc daemon restart`` restarts the one machine it reaches, which it names. One that is not ready again within a minute or two,
+because of a long request or a long ``warmup``, is replaced by the group. To replace them all, change something and apply.
+
 **In a cluster, and on ECS**, the same is ``replicas``, in the modules ``gcp-gke``, ``aws-eks``, ``azure-aks`` and ``aws-ecs``.
 The workspaces are then read-only and their list the module's, and ``cache`` is needed. In a cluster each server is on a node
 of its own, and ``resources`` says how much of it is the server's: see :ref:`server-kubernetes-several`. On GKE a change of

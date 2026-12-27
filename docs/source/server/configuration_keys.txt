@@ -235,7 +235,7 @@
   How many workspaces a request is served in at the same time; in each, they are served one after another. Default: one for each core, and four at least.
 
 ``limits.contexts`` (integer)
-  How many workspaces stay loaded. Past it, the one used longest ago is let go, and loaded again when somebody asks. Default: 16.
+  How many workspaces stay loaded. Past it, the one used longest ago is let go, and loaded again when somebody asks. Default: one for each core, and sixteen at least.
 
 ``limits.maxConnections`` (integer)
   Default: 256.

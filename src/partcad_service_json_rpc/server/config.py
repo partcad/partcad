@@ -153,8 +153,8 @@ class ServerConfig:
     client_allow: Optional[Tuple[str, ...]] = None
     # How many contexts are served at once; None for one for each core.
     max_requests: Optional[int] = None
-    # How many stay warm.
-    max_contexts: int = 16
+    # How many stay warm; None for one for each core, and sixteen at least.
+    max_contexts: Optional[int] = None
     max_connections: int = 256
     max_request_size: int = 16 * 1024 * 1024
     max_connection_age: float = 86400.0

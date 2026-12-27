@@ -53,10 +53,16 @@ The server's cache, on your machine
 A server that keeps what it builds in a bucket says so once you are logged in, and ``pc remote use farm`` has this copy of
 the workspace read that bucket as well: whatever your machine builds for it is looked for there first, and never written there.
 
-.. code-block:: bash
+A checkout that this machine goes on serving can use the bucket as well. Say so in the settings of that workspace, the file
+``pc config`` names, and then this machine builds, your edits and all, and downloads what is there already:
 
-  pc remote use farm --cache-only    # this machine builds, your edits and all, and downloads what the server has built
-  pc remote use farm --no-cache      # the server does the work, and the bucket is left alone
+.. code-block:: yaml
+
+  cacheBucket: s3://acme-cad-cache/partcad/
+  cacheBucketRegion: eu-central-1
+  cacheBucketWrite: false        # for somebody who may only read it
+
+Without the last line what this machine builds is written there too, as into any bucket you configure yourself.
 
 Reading it takes a login of your own to that cloud, with the right to read the bucket: ``aws sso login``, ``gcloud auth
 application-default login`` or ``az login``. On AWS that right is usually a role (the output ``cache_reader_role``), which a

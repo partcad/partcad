@@ -230,7 +230,7 @@ def test_what_it_says_to_run_does_what_it_says(server_process, state_dir, monkey
         ]
         with open(os.path.join(ana.home, ".aws", "credentials"), "w", encoding="utf-8") as f:
             f.write("[%s]\naws_access_key_id = id\naws_secret_access_key = secret\n" % profile)
-        remote, served, cached = _commands("Step 4: what each engineer does")
+        remote, served = _commands("Step 4: what each engineer does")
         engineer.pc("remote", "remove", "cad")
         engineer.type(remote)
         # An edit of hers, which the cluster knows nothing of.
@@ -238,7 +238,15 @@ def test_what_it_says_to_run_does_what_it_says(server_process, state_dir, monkey
             f.write(PART % ("mine", 10))
         engineer.type(served)
         assert "mine" not in engineer.pc("list", "parts")
-        engineer.type(cached)
+        # Given back to her machine, and told of the bucket in its own settings, which are where 'pc config' says.
+        engineer.pc("remote", "use", "--local")
+        [settings] = _blocks(section, "yaml")
+        settings = settings.replace("<the output cache_url>", "s3://cad-cache/partcad/")
+        [path] = set(re.findall(r"(/\S+/config\.yaml)", engineer.pc("config"))) - {
+            os.path.join(ana.home, ".partcad", "config.yaml")
+        }
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(settings + "\n")
         assert "mine" in engineer.pc("list", "parts")
         before = len(objects.requests)
         engineer.pc("design", "export", "-t", "step", ":robot")
@@ -271,5 +279,5 @@ def test_there_is_no_step_nobody_runs():
     """A step more is one more to run above."""
     text = TUTORIAL.read_text(encoding="utf-8")
     assert re.findall(r"^Step (\d):", text, re.MULTILINE) == list("12345")
-    assert [len(_commands(title)) for title in re.findall(r"^(Step \d: .*)$", text, re.MULTILINE)] == [0, 2, 1, 3, 2]
+    assert [len(_commands(title)) for title in re.findall(r"^(Step \d: .*)$", text, re.MULTILINE)] == [0, 2, 1, 2, 2]
     assert "Not in a release" not in text

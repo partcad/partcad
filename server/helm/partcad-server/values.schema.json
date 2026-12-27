@@ -353,7 +353,7 @@
               "minimum": 1
             },
             "contexts": {
-              "description": "How many workspaces stay loaded. Past it, the one used longest ago is let go, and loaded again when somebody asks. Default: 16.",
+              "description": "How many workspaces stay loaded. Past it, the one used longest ago is let go, and loaded again when somebody asks. Default: one for each core, and sixteen at least.",
               "type": "integer",
               "minimum": 1
             },

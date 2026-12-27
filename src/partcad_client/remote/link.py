@@ -11,16 +11,16 @@ a server's pings while the client is busy between two calls.
 """
 
 import asyncio
+import json
 import threading
 from typing import Optional
 
 from partcad_client import client as pc_client
 from partcad_client.client import RemoteError
-from partcad_utils.frame_stream import FrameError
 
 from .config import Remote
-from .paths import MappedFrames, PathMap, answer_rewriter, request_rewriter
-from .shows import Incoming, asking
+from .line import Line
+from .paths import WholeFrames
 from .tunnel import open_tunnel
 
 # How much of an answer is held for a client that is not reading it: past that, the
@@ -37,19 +37,24 @@ class LinkStream:
         self._condition = threading.Condition()
         self._received = bytearray()
         self._ended = False
-        self._error: Optional[str] = None
         self._to_send = bytearray()
+        self._frames = WholeFrames()
         self._room: Optional[asyncio.Event] = None
         self._loop = asyncio.new_event_loop()
         self._thread = threading.Thread(target=self._loop.run_forever, name="partcad-remote", daemon=True)
         self._thread.start()
         self._closed = False
+        self._why = ""
+        self._line = Line(
+            remote.name,
+            root,
+            lambda stranger: open_tunnel(remote, state_dir, stranger=stranger),
+            self._arrived,
+            self._ready,
+            self._over,
+        )
         try:
-            self._tunnel = self._run(open_tunnel(remote, state_dir))
-            paths = PathMap([root], self._tunnel.root)
-            self._outgoing = MappedFrames(request_rewriter(paths, asking))
-            self._incoming = Incoming(answer_rewriter(paths), self._arrived)
-            self._reading = asyncio.run_coroutine_threadsafe(self._receive(), self._loop)
+            self._run(self._line.open())
         except BaseException:
             self._stop_loop()
             raise
@@ -68,24 +73,19 @@ class LinkStream:
             self._received += piece
             self._condition.notify_all()
 
-    async def _receive(self) -> None:
-        self._room = asyncio.Event()
-        try:
-            while True:
-                data = await self._tunnel.receive()
-                if data is None:
-                    break
-                self._incoming.feed(data)
-                with self._condition:
-                    self._room.clear() if len(self._received) > _HELD else self._room.set()
-                await self._room.wait()
-            await self._incoming.finish()
-        except (OSError, FrameError, ValueError) as e:
-            self._error = str(e)
-        finally:
-            with self._condition:
-                self._ended = True
-                self._condition.notify_all()
+    async def _ready(self) -> None:
+        """Wait until the client has read enough of what is here for more to be taken."""
+        if self._room is None:
+            self._room = asyncio.Event()
+        with self._condition:
+            self._room.clear() if len(self._received) > _HELD else self._room.set()
+        await self._room.wait()
+
+    def _over(self, why: str) -> None:
+        with self._condition:
+            self._why = why
+            self._ended = True
+            self._condition.notify_all()
 
     # ---- as a binary file: what 'framing' reads and writes
 
@@ -125,22 +125,21 @@ class LinkStream:
         data, self._to_send = bytes(self._to_send), bytearray()
         if not data:
             return
-        mapped = b"".join(self._outgoing.feed(data))
         if self._ended:
             raise OSError("the connection to the remote '%s' is closed: %s" % (self._remote.name, self.why_closed))
-        self._run(self._tunnel.send(mapped), self._timeout)
+        for frame, body in self._frames.feed(data):
+            self._run(self._line.send(frame, json.loads(body)), self._timeout)
 
     @property
     def why_closed(self) -> str:
-        return self._error or self._tunnel.why_closed
+        return self._why
 
     def close(self) -> None:
         if self._closed:
             return
         self._closed = True
         try:
-            self._reading.cancel()
-            self._run(self._tunnel.close(), 15)
+            self._run(self._line.close(), 15)
         except Exception:  # pylint: disable=broad-except
             pass
         finally:
