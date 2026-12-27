@@ -19,7 +19,7 @@ from ..service import run
         "Write the assembly instructions of an assembly, as PDF or HTML. "
         "The steps follow the assembly's links in order; -r adds the steps of every sub-assembly that is built "
         "and -b the making of every part that is built, each where it is first needed, as the IDE's Build tab "
-        "lists them. What is built and what is bought is what was chosen in the IDE's Build vs Buy tab, saved "
+        "lists them. What is built and what is bought is what was chosen with 'pc bvb' or in the IDE's Build vs Buy tab, saved "
         "on this machine"
     ),
 )

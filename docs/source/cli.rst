@@ -1207,6 +1207,36 @@ Object commands
   checks -- ``pc req add match <current> <reference> --mass 5 --volume 10`` writes one (see :ref:`pc-req` and
   :ref:`requirements`).
 
+.. _pc-bvb:
+
+``pc bvb``
+  Show what of a part or an assembly is built and what is bought, and choose. Every line is an object it is made
+  of -- a part, a stock or a sub-assembly -- with how many are needed, whether it is built or bought, and, where
+  only one of the two is possible, why.
+
+  .. code-block:: shell
+
+    pc bvb :frame                              # show the lines
+    pc bvb --build bracket :frame              # build the brackets rather than buy them
+    pc bvb --buy bracket --build panel :frame  # several at once
+    pc bvb --reset bracket :frame              # forget what was chosen; '--reset-all' forgets everything
+
+  These are the choices of the IDE's **Build vs Buy** tab (see :ref:`dt-manufacturing-bvb`): kept on this machine,
+  for this object and no other, and followed by ``pc bom``, ``pc supply find|quote``, ``pc instructions`` and ``pc
+  qual test``. A line that can be either is bought until it is chosen to be built. A line is named in full, or by
+  its name alone -- looked for in the object's own package first, and in the others if only one has it.
+
+  A choice that would not be followed is refused and nothing is saved: the other one of a line that can only be one of
+  the two, either of one that can be neither, and any for one used only in what is bought whole. Choices made for the
+  contents of a sub-assembly are forgotten when it goes back to being bought, and named as they are; every other
+  choice stays, one that cannot be followed today included. A sub-assembly that can be neither bought nor built is
+  listed as *incomplete*, and its contents after it, since ``pc bom`` lists those in its place.
+
+  An assembly that is sold itself is a line of its own table. Until ``--build`` is given for it, ``pc supply`` buys
+  it whole, whatever is chosen for what it is made of, and the table says so; ``pc bom`` and ``pc instructions``
+  are always about what it is made of. Use ``-P`` to name the package, ``-p <name>=<value>`` to set parameters, and
+  ``-j``/``--json`` for JSON on standard output.
+
 ``pc bom``
   Print the bill of materials of a part, an assembly or a scene: what has to be procured to have it, with how
   many of each are needed and, where the object says so, the vendor and the SKU to order it by.
@@ -1219,13 +1249,15 @@ Object commands
     contents are left out. Any other sub-assembly is expanded into its own bill of materials, by these same
     rules.
 
-  What is built and what is bought is also what was chosen in the IDE's **Build vs Buy** tab for this object,
-  kept on this machine under ``~/.partcad/garage/default/bvb/`` and sent with the request, as ``pc
+  What is built and what is bought is also what was chosen with ``pc bvb``, or in the IDE's **Build vs Buy** tab,
+  for this object, kept on this machine under ``~/.partcad/garage/default/bvb/`` and sent with the request, as ``pc
   instructions`` sends it: a part chosen to be built is listed as its stock although it declares an ``sku``,
   and a sub-assembly chosen to be built as what it is made of although it is sold assembled. Where nothing was
   chosen, the rules above apply, which is what buying everything that can be bought means.
 
-  This is the rule ``pc supply`` fills its cart by, so the two agree on every count. Whether a supplier has
+  This is the rule ``pc supply`` fills its cart by, so the two agree on every count -- except of an assembly that is
+  itself sold and was not chosen to be built, which ``pc supply`` buys as one item and ``pc bom`` still looks into.
+  Whether a supplier has
   something today is the supply quote's question; the bill of materials goes by what the model declares, and
   answers offline. Use ``-P`` to name the package the object comes from, ``-p <name>=<value>`` to set
   parameters, and ``-j``/``--json`` to produce JSON on standard output instead of a table.
@@ -2607,8 +2639,8 @@ Object commands
     needs it. Primitive for now: the manufacturing instructions written out, and the route drawn where a part
     declares one.
 
-  What is built and what is bought is what was chosen in the IDE's **Build vs Buy** tab for this assembly,
-  which keeps the choices on the machine they were made on, in
+  What is built and what is bought is what was chosen for this assembly with ``pc bvb``, or in the IDE's **Build vs
+  Buy** tab. The choices are kept on the machine they were made on, in
   ``~/.partcad/garage/default/bvb/<assembly, escaped>.json``. Where nothing was chosen, a line item that can be
   either is bought, as ``pc bom`` assumes too. The book's own bill of materials follows the same choices: its
   stock is what the parts it says how to make are made from, and nothing inside a sub-assembly that is bought
@@ -2987,8 +3019,8 @@ Workflow commands
   sub-assembly is ordered as one item instead of being taken apart. Pass ``--recursive`` (``-r``) to walk all
   the way down to the parts regardless, and order those.
 
-  Neither looks for or quotes what the user chose to build, in the IDE's **Build vs Buy** tab for the object asked
-  about (kept on this machine and sent with the request, as ``pc bom`` and ``pc instructions`` send it): a part
+  Neither looks for or quotes what the user chose to build for the object asked about, with ``pc bvb`` or in the
+  IDE's **Build vs Buy** tab (kept on this machine and sent with the request, as ``pc bom`` and ``pc instructions`` send it): a part
   chosen to be built is procured as the stock it is made from, and an assembly chosen to be built as what it is
   made of, even when it is sold assembled. Both run on the daemon, like ``pc bom``: a provider is a plugin, and
   asking one runs its code in a sandbox or a container the daemon owns.

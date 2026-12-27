@@ -260,7 +260,8 @@ writes `partcad.yaml` and `Render` alone, is left for the FreeCAD addon), `confi
 runs on, by definition: its internal state directory, its user configuration — and `upgrade`, which replaces
 that machine's installation. Still unmigrated: `supply order` and `supply caps`. (`supply find` and `supply quote`
 are daemon commands: a provider is a plugin, whose code runs in a sandbox or a container the daemon owns. They send
-the Build vs Buy choices with the request, as `bom` and `instructions` do.)
+the Build vs Buy choices with the request, as `bom` and `instructions` do. `pc bvb` makes those choices: it asks the
+daemon for the lines, `manufacturing.tree`, and writes this machine's garage itself.)
 
 `pc daemon ...` is the other side of that pair, command for command: `daemon start|stop` manage the process,
 while **`daemon status`** (with its `config` and `env` subcommands), **`daemon reset`** and **`daemon set

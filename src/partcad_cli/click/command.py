@@ -172,6 +172,9 @@ command_groups = [
             # skill's `measure.py compare`, which reads two drawings.
             "compare",
             "bom",
+            # Beside `bom`: what is built and what is bought, which decides what
+            # `bom` lists.
+            "bvb",
             "convert",
             # Beside `convert`: both leave the package holding something it did
             # not hold before, made out of an object it did. `convert` rewrites
