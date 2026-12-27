@@ -1216,7 +1216,7 @@ def test_the_way_the_refusal_names_to_record_from_another_viewpoint_is_one_that_
     # Both ways (review E2): the simulation's own 'render:' first, then that scene's.
     assert "a run is recorded from where the simulation's own 'render:' says, and else from where its scene" in said
     assert "'//sim:world' is rendered from" in said, said
-    assert "'qual: sim: stays: render: png:', or its package's 'simulation: render: png:'" in said, said
+    assert "'qual: sim: stays: render: png:', or its package's 'analysis: multibody: render: png:'" in said, said
     assert _runs(runs) == 2
 
 
