@@ -445,6 +445,38 @@ def test_a_quote_counts_items_by_what_the_part_declares_a_sku_is(fake):
     assert (line["count"], line["items"], line["packs"], line["quantity"]) == (6000, 6000, 2, 10000)
 
 
+# --- where a person sees it --------------------------------------------------------
+
+
+class Searched(Fake):
+    SEARCH = "https://example.com/search?q="
+
+    def fetch_product(self, sku):
+        raise AssertionError("the API was asked")
+
+    find_products = find_mpn = fetch_categories = fetch_product
+
+
+def test_open_is_the_websites_search_and_asks_no_api():
+    def opened(**item):
+        return d.run(Searched, "open", dict(item, parameters={}))
+
+    # Whoever's number it is, and with no keys to ask the API with.
+    assert opened(vendor="Analog Devices", sku="LT1013CN8#PBF") == {
+        "url": "https://example.com/search?q=LT1013CN8%23PBF",
+        "message": "Fake's search for LT1013CN8#PBF",
+    }
+    assert opened(vendor="fake", sku="A/B &C")["url"] == "https://example.com/search?q=A%2FB%20%26C"
+    # No item, or half of one: the website itself.
+    for item in ({}, {"vendor": None, "sku": None}, {"vendor": "fake"}, {"sku": "R-CT"}):
+        assert opened(**item) == {"url": "https://example.com"}
+
+
+def test_open_with_no_search_to_link_to_is_the_website():
+    said = d.run(Fake, "open", {"vendor": "fake", "sku": "R-CT", "parameters": {}})
+    assert said == {"url": "https://example.com", "message": "Look for R-CT there"}
+
+
 # --- a product's part, and its SKUs ----------------------------------------------
 
 

@@ -1242,7 +1242,7 @@ def answer(inventory_class, api, request, partcad_login=None):
     if api == "caps":
         return {}
     if api == "open":
-        # Whichever role: both are of the one system, which has the one page.
+        # Whatever the role, and before it is held to be one: looking is neither taking nor buying.
         try:
             return inventory.open(request)
         except NeedsCredentials as e:
