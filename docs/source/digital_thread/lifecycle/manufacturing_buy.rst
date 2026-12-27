@@ -31,6 +31,7 @@ On the command line
 .. code-block:: shell
 
   pc ide view --manufacturing-buy :robot    # the tab itself
+  pc supply find --list :bolt               # who there is to ask, without asking
   pc supply find :bolt                      # who carries it
   pc supply quote :bolt                     # what they want for it
   pc supply order :bolt                     # order it

@@ -217,7 +217,7 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
   update the extension instead, since the extension owns that bundle.
 
   `external` is the same rule applied to a window instead of an installation. `pc adhoc ide open <file>` (and
-  the VS Code extension's per-part "Open in..." menu, by running it) and `pc ide open <object>` start FreeCAD on
+  the VS Code extension's per-part "Edit in..." menu, by running it) and `pc ide open <object>` start FreeCAD on
   the screen of whoever ran the command — on this machine, and never over the wire; there is no RPC method for
   opening a file and none may be added. FreeCAD is started with `--disable-addon Start`, which keeps its Start
   page from coming up over the file, and again without it when it exits at once refusing it (FreeCAD 1.0) — the

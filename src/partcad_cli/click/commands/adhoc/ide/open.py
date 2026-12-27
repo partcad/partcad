@@ -23,7 +23,7 @@ context either -- the file is already on disk -- so there is no RPC method for
 opening a file, and none should be added. Same reasoning as `pc lint --file` and
 `pc upgrade`; see "Command boundary" in src/partcad_cli/AGENTS.md.
 
-The VS Code extension's "Open in..." context menu runs this, with the source
+The VS Code extension's "Edit in..." context menu runs this, with the source
 file of the object the user clicked -- and no more than that: which file KiCad
 is actually pointed at, given the STEP a `kicad` part is, is a fact about KiCad
 and lives in the tool table.
