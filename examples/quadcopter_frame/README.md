@@ -21,11 +21,6 @@ pc cae cfd -f forward :quadcopter
 pc cae cfd -f cruise :quadcopter
 ```
 
-> **OpenFOAM's `domain: around` is not released yet.** It is on the branch
-> `claude/analysis-framework` of `partcad/partcad-cae-openfoam`. Until the
-> public index pins a revision that has it, the package it pins refuses
-> `downwash`, naming what it does not read.
-
 
 ## Assemblies
 

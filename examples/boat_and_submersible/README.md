@@ -31,12 +31,6 @@ pc cae cfd -f hanging :submersible
 pc cae cfd -f underway :submersible
 ```
 
-> **OpenFOAM's `domain: around` is not released yet.** It is on the branch
-> `claude/analysis-framework` of `partcad/partcad-cae-openfoam`. Until the
-> public index pins a revision that has it, the package it pins refuses
-> `underway`, naming what it does not read. It says `timeout:`, so
-> whatever runs with `--fast-only` passes it over.
-
 
 ## Assemblies
 

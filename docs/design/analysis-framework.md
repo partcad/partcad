@@ -1289,7 +1289,7 @@ container image was. Where the record was silent, or was not followed to the let
   plates of up to 9 to 1. A screening number twice too high is not on the safe side of a resonance either, and the
   documentation says so.
 
-**`partcad-cae-openfoam`**, on the branch `claude/analysis-framework` of its repository, neither merged nor pinned
+**`partcad-cae-openfoam`**, its #4, which the index pins
 
 - **Debian's OpenFOAM 1912 runs no function object**: it stops on any with `error in IOstream "sha1"`. So there is no
   `forces` in it, and the forces are added up from the fields, pressure and friction, face by face. What is drawn adds up
@@ -1341,8 +1341,7 @@ trusted.
   two published numbers is where it was as the meshes ran out: one of two million cells was not run, for want of time. The
   example allows it the mesh's share it has, and its README says what that is worth.
 - **The cube and the plate are held by `bluff` in CI**, which cannot be wrong by itself there: the plate's coefficient is
-  the formula's own. The Ahmed body is an assembly, so that it can say `timeout:` and `--fast-only` passes it over: until
-  the index pins an OpenFOAM that reads `domain.around`, the scenario is refused, naming what is not read.
+  the formula's own. The Ahmed body is an assembly, so that it can say `timeout:` and `--fast-only` passes it over.
 - **`examples/feature_cae_flow` took the screening from `incubator/` by its path** until it had a repository. It names
   `//pub/feature/cae/screening` now.
 - **`dt-analysis-cfd-assembly`** is taken with T1's chair (stage 9), which is the first assembly with a sweep to show.
@@ -1522,13 +1521,11 @@ Additive throughout, in the order `docs/source/contributing.rst` gives for anyth
 
 ### 13.1 Before this is released
 
-The documentation and the examples say, where they have to, that a package is on an unmerged branch.
-Each of these is right today and wrong the day that changes. `tests/partcad/unit/test_tutorial_packages.py` holds the
-list to the tree: a file that names one and is not here fails it, and so does one here that names none any more.
+Everything the documentation and the examples name is in the index's `devel`, and `tests/partcad/unit/test_tutorial_packages.py`
+fails for a page or an example that names an unmerged branch. What is left waits for a release:
 
 | Once | These change |
 |---|---|
-| `partcad-cae-openfoam`'s `claude/analysis-framework` is merged and pinned by the index | `docs/source/digital_thread/lifecycle/analysis_cfd.rst`, `docs/source/tutorials/quadcopter.rst`, `docs/source/tutorials/garden_chair.rst`, `docs/source/tutorials/carport.rst`, `docs/source/tutorials/delivery_van.rst`, `docs/source/tutorials/boat.rst`, `examples/drag_van/partcad.yaml`, `examples/wind_carport/partcad.yaml`, `examples/quadcopter_frame/partcad.yaml`, `examples/boat_and_submersible/partcad.yaml`, `examples/feature_cae_flow/README.md`: they tell a reader to take the branch, or that the index's package refuses the scenario |
 | A release has `domain: around` | `partcad-cae-screening`, `-aerosandbox` and `-capytaine` each name that release in a `partcad:`, which they have none of yet, and the index pins them anew. Their CI drops what it does until then: it runs against PartCAD's `devel`, and against `claude/nice-edison-n34b62` for as long as `devel` has no `domain: around`. **So it fails if that branch is deleted before it is merged** |
 
 And once a release has `analysis:` (section 7.6), in the order the contributor's guide gives for a change like it:
@@ -1540,6 +1537,21 @@ And once a release has `analysis:` (section 7.6), in the order the contributor's
 3. A later release stops reading `simulation:`.
 
 The `README.md` of each example but `feature_cae_flow` is generated from its `partcad.yaml`, and follows it.
+
+### 13.2 Examples that are meant to fail
+
+`pc qual test` of these says that they failed, each for what its solver finds wrong with its own answer and none for a
+criterion. All of them say `timeout:`, so `--fast-only` passes them over and CI meets none. Every other scenario of the
+packages of T1 to T6 passes as it is checked in.
+
+| Scenario | What it is failed for | Where that is said |
+|---|---|---|
+| `storm` of `wind_carport:carport` | The mesh is too coarse for the plates at the posts' ends, from all five sides | T2, step 3; the package |
+| `motorway` of `drag_van:van` | A mesh twice as coarse gives a force 27 % from its own, with 10 % allowed | T3, step 4; the package |
+| `crosswind` of `drag_van:van` | The same at 10 degrees, by 12 % | T3, step 6; the package |
+| `underway` of `boat_and_submersible:submersible` | The force had not settled, and moves by 91 % with the mesh | T6, step 6; the package |
+
+A requirement that named one of them would not be met, which is right.
 
 ## 14. Roadmap
 

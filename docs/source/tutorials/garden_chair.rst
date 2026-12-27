@@ -31,11 +31,6 @@ You need:
   install openfoam``. It takes hours where everything before it takes seconds, and nothing else needs it: read the
   step without running it, if you like.
 
-.. note::
-
-  What answers here is in the public index, except in step 9: the part of the OpenFOAM package that solves a flow
-  *around* something is on a branch, and the step says how to take it.
-
 =================================
 1. Create the package and open it
 =================================
@@ -459,21 +454,11 @@ the scenario that ensures it:
 
 A screening has told you that the chair stays, and ``bluff`` says itself what it left out: the lift, and what one part of
 the chair shelters another from. How much is that worth? Ask the same scenario of somebody who solves the flow. OpenFOAM
-meshes the air around the chair and works out where it goes. Until its package is released with that in it, take the branch it is on:
-
-.. code-block:: yaml
-
-  dependencies:
-    openfoam:
-      type: git
-      url: https://github.com/partcad/partcad-cae-openfoam.git
-      track: claude/analysis-framework
-
-and name it for this one run, with ``-i``. ``mesh_size`` is how big a cell may be at the chair, as a part of its length:
+meshes the air around the chair and works out where it goes. Name it for this one run, with ``-i``. ``mesh_size`` is how big a cell may be at the chair, as a part of its length:
 
 .. code-block:: shell
 
-  pc --no-ansi cae cfd -a -i openfoam:cfd -I mesh_size=0.025 -f gale :chair
+  pc --no-ansi cae cfd -a -i //pub/feature/cae/openfoam:cfd -I mesh_size=0.025 -f gale :chair
 
 This is no longer seconds. Each of the five sides took about an hour of one processor core here, over some 400,000 cells. The two answers,
 for the chair on its base:

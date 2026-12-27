@@ -313,8 +313,7 @@ A solver says what it reads of this (``reads:``, see :ref:`cae-section`), and on
 does not is refused by name: a sweep, a moving ground, a disk, whatever else is in the
 scene.
 
-These answer it so far, each a package of the public index's ``//pub/feature/cae``. Of the one of OpenFOAM, what the index
-pins does not answer it yet:
+These answer it so far, each a package of the public index's ``//pub/feature/cae``:
 
 .. list-table::
   :header-rows: 1
@@ -330,8 +329,7 @@ pins does not answer it yet:
     - seconds
   * - `openfoam <https://github.com/partcad/partcad-cae-openfoam>`_
     - The averaged equations of the flow, over a mesh of the world around the object: the
-      force on it and on each member, and the pressure on its surface. In a branch of its
-      repository.
+      force on it and on each member, and the pressure on its surface.
     - minutes to hours
   * - `rotor <https://github.com/partcad/partcad-cae-screening>`_
     - What a ``disk:`` does to the fluid and what that takes, by its momentum. Nothing of the

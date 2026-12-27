@@ -36,11 +36,6 @@ rotor, the barge and the buoy stand in air and water that are still, `stream: {s
 All of them are in the public index, under `//pub/feature/cae/`. The cube and the plate name the first, so that they are
 answered wherever PartCAD runs. Ask the second about either with `-i //pub/feature/cae/openfoam:cfd`.
 
-> **OpenFOAM's `domain: around` is not released yet.** It is on the branch `claude/analysis-framework` of
-> `partcad/partcad-cae-openfoam`. Until the public index pins a revision that has it, the package it pins refuses these
-> scenarios, naming what it does not read, and `:ahmed` cannot be answered. It says `timeout:`, so whatever runs with
-> `--fast-only`, as PartCAD's own CI does, passes it over.
-
 ## What each answered
 
 | | Published | `screening:bluff` | `openfoam:cfd` | on how many cells |

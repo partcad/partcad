@@ -17,8 +17,7 @@ conditions. The package is ``examples/quadcopter_frame`` in PartCAD's repository
 Before you start
 ================
 
-You need what :doc:`garden_chair` needs. Everything but step 4 is arithmetic and takes seconds; step 4 needs OpenFOAM, and the
-branch of its package that :doc:`carport` names.
+You need what :doc:`garden_chair` needs. Everything but step 4 is arithmetic and takes seconds; step 4 needs OpenFOAM.
 
 ========================
 1. The frame, all of it

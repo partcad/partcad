@@ -26,11 +26,9 @@ pc cae cfd -a -f crosswind :van
 
 The first look is a screening, `//pub/feature/cae/screening:bluff`.
 
-> **OpenFOAM's `domain: around` is not released yet.** It is on the branch
-> `claude/analysis-framework` of `partcad/partcad-cae-openfoam`. Until the
-> public index pins a revision that has it, the package it pins refuses
-> these scenarios, naming what it does not read. They say `timeout:`, so
-> whatever runs with `--fast-only` passes them over.
+> **`motorway` and `crosswind` fail, and are meant to**: OpenFOAM says that
+> its answers still depend on the mesh, by more than the tenth that is
+> allowed. The tutorial says what they are good for all the same.
 
 
 ## Assemblies

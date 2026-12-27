@@ -245,8 +245,7 @@ the scene's ``medium:`` and ask again.
 =====================
 
 It hangs; now it has to go somewhere. What pushes against it at a walking pace is a flow, which neither of the two packages so far
-solves, so this one is OpenFOAM's. Until the public index has the version that solves a flow around something, take it as
-:doc:`delivery_van` says, from the branch ``claude/analysis-framework`` of ``partcad/partcad-cae-openfoam``.
+solves, so this one is OpenFOAM's.
 
 .. literalinclude:: ../../../examples/boat_and_submersible/partcad.yaml
   :language: yaml

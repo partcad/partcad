@@ -21,20 +21,6 @@ Before you start
 You need what :doc:`garden_chair` needs, **OpenFOAM included**, and time: a solve on this page took this machine an hour or
 more. Step 2 takes seconds and needs none of it.
 
-.. note::
-
-  The OpenFOAM package in the public index does not solve a flow around something yet. The part that does is on the
-  branch ``claude/analysis-framework`` of ``partcad/partcad-cae-openfoam``. Until it is released, take it as a dependency
-  of your own, and name it where this page names ``//pub/feature/cae/openfoam:cfd``:
-
-  .. code-block:: yaml
-
-    dependencies:
-      openfoam:
-        type: git
-        url: https://github.com/partcad/partcad-cae-openfoam.git
-        track: claude/analysis-framework
-
 ==========
 1. The van
 ==========
