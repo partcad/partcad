@@ -8,6 +8,7 @@
 #
 
 import asyncio
+import copy
 import json
 import threading
 import typing
@@ -16,6 +17,7 @@ import urllib.parse
 from partcad_utils.config_report import is_credential_parameter
 from partcad_utils.utils import parse_parameterized_name
 
+from . import analysis_section
 from . import logging as pc_logging
 from . import tags as pc_tags
 from .cache_hash import CacheHash
@@ -959,6 +961,9 @@ class ProjectExternalRepository(ProjectPlugin):
         # package was loaded. Child packages come from the 'deps' key, not from
         # any 'dependencies' the metadata might carry.
         protected = {"name", "type", "isRoot", "importUrl", "dependencies"}
+        # As a package read from a file is: who runs its analyses, however it spells that.
+        meta = copy.copy(meta)
+        analysis_section.normalize_package(meta, self.name, False)
         for key, value in meta.items():
             if key not in protected:
                 self.config_obj[key] = value
@@ -1022,6 +1027,9 @@ class ProjectExternalRepository(ProjectPlugin):
         if isinstance(config, dict) and "path" in config and "fileFrom" not in config:
             config = dict(config)
             config["fileFrom"] = "plugin"
+        if isinstance(config, dict) and analysis_section.SECTION in config:
+            config = dict(config)
+            analysis_section.normalize(config, self.name)
         return config
 
     def _enumerate_object_configs(self, kind):

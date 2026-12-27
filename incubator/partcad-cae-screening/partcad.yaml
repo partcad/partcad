@@ -25,7 +25,7 @@ desc: |
 pythonRequirements:
   - numpy
 
-cae:
+analysis:
   bluff:
     desc: What a stream pushes a bluff body with, by a force coefficient on each face. No lift, and no flow solved.
     nickname: Bluff-body screening

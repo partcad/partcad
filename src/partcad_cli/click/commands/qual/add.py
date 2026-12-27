@@ -57,7 +57,7 @@ def _value(text: str):
     type=str,
     default=None,
     metavar="PACKAGE:NAME",
-    help="The plugin that runs it: a 'qual:' entry of that package, or a 'simulation:' one for '--multibody', "
+    help="The plugin that runs it: a 'qual:' entry of that package, or an engine of its 'analysis:' for '--multibody', "
     "which runs in the configured engine without it",
 )
 @click.option(

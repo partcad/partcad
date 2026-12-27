@@ -25,7 +25,7 @@
 #
 # There is deliberately no `//builtin/simulate`. A simulator is somebody's
 # program with a release cycle of its own, so PartCAD ships the concept -- the
-# `simulation:` section, the sandbox wrapper, the runner -- and a package
+# `analysis:` section, the sandbox wrapper, the runner -- and a package
 # supplies the physics: `partcad/partcad-sim-mujoco` for MuJoCo,
 # `partcad/partcad-sim-gazebo` for Gazebo. Each of those also declares the
 # reader, the writer and the `open:` entry for its own scene format, which is

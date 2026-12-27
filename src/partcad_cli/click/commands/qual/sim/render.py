@@ -75,7 +75,7 @@ from .export import IMPL_PARAM_HELP
     "format_name",
     required=True,
     help="What to draw: 'png' or 'jpeg' (the sheet, or a frame with --at), a video type ('webm', 'mp4', ...), "
-    "or a type a package declares under 'simulation: render:'",
+    "or a type a package declares under 'analysis: multibody: render:'",
     type=str,
     show_envvar=True,
 )
@@ -89,7 +89,7 @@ from .export import IMPL_PARAM_HELP
 @click.option(
     "-e",
     "--options-package",
-    help="Package whose 'simulation: render:' section the file type is also read from",
+    help="Package whose 'analysis: multibody: render:' section the file type is also read from",
     type=str,
     show_envvar=True,
 )

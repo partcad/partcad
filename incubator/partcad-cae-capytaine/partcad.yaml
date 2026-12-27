@@ -19,7 +19,7 @@ pythonRequirements:
   - capytaine==3.1.0
   - numpy
 
-cae:
+analysis:
   cfd:
     desc: How an object afloat moves in waves, and the periods it moves at by itself, by boundary elements. No viscosity.
     nickname: Hull in waves

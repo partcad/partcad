@@ -55,7 +55,7 @@ _SIM_OPTIONS = (
         "-e",
         "--engine",
         "engine_name",
-        help="The engine, as '<package>:<name>' of its package's 'simulation:' section",
+        help="The engine, as '<package>:<name>' of its package's 'analysis:' section",
         type=str,
         show_envvar=True,
     ),

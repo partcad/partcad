@@ -316,6 +316,10 @@ _NON_GEOMETRIC_CONFIG_KEYS = frozenset(
         "qual",
         # The old spelling of 'qual: sim:', for the same reason.
         "simulate",
+        # How what its simulations leave is drawn, as 'cae' above is of its
+        # analyses: 'analysis: multibody: render:' as it is read (see
+        # 'partcad.analysis_section').
+        "simulation",
         "sku",
         # Which package wrote the software references beside it: whom a private
         # software is refused to, and no part of what the object ships with.
@@ -4773,7 +4777,7 @@ class Shape(ShapeConfiguration):
             and output.builtin_project(ctx, output.CAE, format_name) is None
         ):
             raise Exception(
-                "'%s' declares no '%s' under 'cae:': there is no such implementation"
+                "'%s' declares no '%s' under 'analysis:': there is no such implementation"
                 % (options_project.name, format_name)
             )
         impl = output.Implementation(output.CAE, format_name, opts, project=options_project)

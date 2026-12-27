@@ -5,7 +5,7 @@ Feature: `pc cae` command
   says what holds it and what it carries, in a section named after the analysis,
   because that is a property of the part rather than of whoever analyses it --
   as a map of named scenarios, one per question of that kind it is asked.
-  PartCAD ships no solver: the implementation is a package, declared in a `cae:`
+  PartCAD ships no solver: the implementation is a package, declared in an `analysis:`
   section exactly as an export or a render implementation is declared in its own.
 
   That last fact is what this feature is built around. Nothing here installs
@@ -53,7 +53,7 @@ Feature: `pc cae` command
           fea:
             # Two scenarios of one analysis, each under a name of its own.
             loaded:
-              # ':fea' is this package's own `cae: fea:` below. A scenario
+              # ':fea' is this package's own `analysis: fea:` below. A scenario
               # naming its own implementation is the documented way to say
               # which solver it was written against, and here it is what
               # removes the network.
@@ -72,7 +72,7 @@ Feature: `pc cae` command
               # measured: the load it was handed arrived, and the peak stress
               # stays under 30 MPa.
               validation: reaction >= 95 and peak_von_mises <= 30
-      cae:
+      analysis:
         fea:
           path: solve.py
           extension: txt
@@ -434,7 +434,7 @@ Feature: `pc cae` command
               implementation: ":fea"
               fix:
                 - anchor
-      cae:
+      analysis:
         fea:
           path: solve.py
           extension: txt

@@ -669,13 +669,13 @@ render:
 # is the type's own, or the one the kind of object has.
 # The file types of what a run leaves (docs/design/export-and-render.md, 8):
 # nested under the domain's own section, and layered as a design's are - this
-# package, the package whose solver or plugin ran (its 'cae: render:', then its
+# package, the package whose solver or plugin ran (its 'analysis: render:', then its
 # implementation's own 'render:'), a '<package>:<type>', the options package,
 # the object's package and the object (each lending the view its own 'render:'
-# entry of the type says, then its 'cae: render:'), the scenario's or the
+# entry of the type says, then its 'analysis: render:'), the scenario's or the
 # simulation's 'render:', and the command line (see 'partcad.record_render').
 # Drawn from the record, never by running the solver or the simulator again.
-cae:
+analysis:
   render:
     # A picture of the result, its colours the solver's and unlit - a pixel
     # inside a face is the colour of the value there, whatever the viewpoint -
@@ -937,227 +937,227 @@ cae:
       legend: true
       credit: true
 
-simulation:
-  render:
-    # The run on one sheet (5.2), or with '--at' one frame of it: the plugin's
-    # picture before or after, or the frame of its recording at a time
-    # ('render_run.py'). A frame of a recording is picked, not drawn: it is from
-    # one viewpoint at one size, and the camera is refused for it. A run whose
-    # plugin writes its poses ('feed: poses') is drawn by PartCAD instead, from
-    # wherever the camera says and in the background asked for (4.2). One
-    # whose plugin writes a mesh with a value per point ('feed: mesh') is
-    # drawn as an analysis's result is, on white with its legend, coloured on
-    # the values of what is drawn - a frame's own at '--at', the stretch's in a
-    # video or a glTF - or on the 'range' asked; a run that hands over no
-    # values refuses a 'range' (review V8 of stage 9).
-    png:
-      desc: The run on one sheet - its description, before and after, and whether its validation held - or one frame of it.
-      nickname: PNG
-      reads: [camera, background, size, credit, legend, at, range]
-      path: render_run.py
-      extension: png
-      pythonRequirements:
-        - pillow==12.2.0
-        - imageio-ffmpeg==0.6.0
-      output_format: png
-      legend: true
-      credit: true
-    jpeg:
-      desc: The run's sheet or one frame of it, as 'png' draws it, JPEG-compressed.
-      nickname: JPEG
-      reads: [camera, background, size, quality, credit, legend, at, range]
-      path: render_run.py
-      extension: jpg
-      pythonRequirements:
-        - pillow==12.2.0
-        - imageio-ffmpeg==0.6.0
-      output_format: jpeg
-      quality: 90
-      legend: true
-      credit: true
-    # The run as an animated glTF (4.5): each body a node, its geometry once,
-    # its poses an animation - what the 3D view plays. Of a run whose plugin
-    # writes its poses; or of one that writes a mesh, the mesh once and a morph
-    # target a frame (4.4, stage 9); a recording is no 3D video, and is refused.
-    glb:
-      desc: The run as an animated glTF - each body a node and its poses an animation, or a mesh and a morph target a frame - which the 3D view plays; or, at one moment, the scene as it was then.
-      nickname: glTF (animated)
-      reads: [from, to, at, range]
-      path: render_run.py
-      extension: glb
-      pythonRequirements:
-        - pillow==12.2.0
-      output_format: glb
-      credit: false
-    # The recording the plugin made, trimmed to '--from' and '--to' and encoded
-    # again: by GStreamer where there is one, and by the FFmpeg of the
-    # 'imageio-ffmpeg' wheel where there is not ('video_encode.backend'). A run
-    # whose plugin writes its poses is drawn instead (4.2). Either is at the
-    # run's own rate, or at fewer frames a second where '--fps' asks fewer -
-    # the frame of the run nearest each, so that it lasts as long as the run:
-    # what the Multibody tab asks a watch at, no faster than it is drawn
-    # (review H5 of the G re-check).
-    mp4:
-      desc: The run's recording, trimmed and encoded again, as a MP4 video.
-      nickname: MP4 video
-      reads: [camera, background, size, quality, preset, credit, from, to, fps, codec, range]
-      path: render_run.py
-      extension: mp4
-      pythonRequirements:
-        - pillow==12.2.0
-        - imageio-ffmpeg==0.6.0
-      dockerImage: "ghcr.io/partcad/partcad-container-python:{version}-py{python}-gstreamer"
-      output_format: video
-      container_format: mp4
-      preset: medium
-      quality: 65
-      credit: true
-    m4v:
-      desc: The run's recording, trimmed and encoded again, as a M4V video.
-      nickname: M4V video
-      reads: [camera, background, size, quality, preset, credit, from, to, fps, codec, range]
-      path: render_run.py
-      extension: m4v
-      pythonRequirements:
-        - pillow==12.2.0
-        - imageio-ffmpeg==0.6.0
-      dockerImage: "ghcr.io/partcad/partcad-container-python:{version}-py{python}-gstreamer"
-      output_format: video
-      container_format: mp4
-      preset: medium
-      quality: 65
-      credit: true
-    mov:
-      desc: The run's recording, trimmed and encoded again, as a QuickTime video.
-      nickname: QuickTime video
-      reads: [camera, background, size, quality, preset, credit, from, to, fps, codec, range]
-      path: render_run.py
-      extension: mov
-      pythonRequirements:
-        - pillow==12.2.0
-        - imageio-ffmpeg==0.6.0
-      dockerImage: "ghcr.io/partcad/partcad-container-python:{version}-py{python}-gstreamer"
-      output_format: video
-      container_format: mov
-      preset: medium
-      quality: 65
-      credit: true
-    qt:
-      desc: The run's recording, trimmed and encoded again, as a QuickTime video, .qt.
-      nickname: QuickTime video, .qt
-      reads: [camera, background, size, quality, preset, credit, from, to, fps, codec, range]
-      path: render_run.py
-      extension: qt
-      pythonRequirements:
-        - pillow==12.2.0
-        - imageio-ffmpeg==0.6.0
-      dockerImage: "ghcr.io/partcad/partcad-container-python:{version}-py{python}-gstreamer"
-      output_format: video
-      container_format: mov
-      preset: medium
-      quality: 65
-      credit: true
-    mkv:
-      desc: The run's recording, trimmed and encoded again, as a Matroska video.
-      nickname: Matroska video
-      reads: [camera, background, size, quality, preset, credit, from, to, fps, codec, range]
-      path: render_run.py
-      extension: mkv
-      pythonRequirements:
-        - pillow==12.2.0
-        - imageio-ffmpeg==0.6.0
-      dockerImage: "ghcr.io/partcad/partcad-container-python:{version}-py{python}-gstreamer"
-      output_format: video
-      container_format: mkv
-      preset: medium
-      quality: 65
-      credit: true
-    webm:
-      desc: The run's recording, trimmed and encoded again, as a WebM video.
-      nickname: WebM video
-      reads: [camera, background, size, quality, preset, credit, from, to, fps, codec, range]
-      path: render_run.py
-      extension: webm
-      pythonRequirements:
-        - pillow==12.2.0
-        - imageio-ffmpeg==0.6.0
-      dockerImage: "ghcr.io/partcad/partcad-container-python:{version}-py{python}-gstreamer"
-      output_format: video
-      container_format: webm
-      preset: medium
-      quality: 65
-      credit: true
-    avi:
-      desc: The run's recording, trimmed and encoded again, as a AVI video.
-      nickname: AVI video
-      reads: [camera, background, size, quality, preset, credit, from, to, fps, codec, range]
-      path: render_run.py
-      extension: avi
-      pythonRequirements:
-        - pillow==12.2.0
-        - imageio-ffmpeg==0.6.0
-      dockerImage: "ghcr.io/partcad/partcad-container-python:{version}-py{python}-gstreamer"
-      output_format: video
-      container_format: avi
-      preset: medium
-      quality: 65
-      credit: true
-    wmv:
-      desc: The run's recording, trimmed and encoded again, as a Windows Media video.
-      nickname: Windows Media video
-      reads: [camera, background, size, quality, preset, credit, from, to, fps, codec, range]
-      path: render_run.py
-      extension: wmv
-      pythonRequirements:
-        - pillow==12.2.0
-        - imageio-ffmpeg==0.6.0
-      dockerImage: "ghcr.io/partcad/partcad-container-python:{version}-py{python}-gstreamer"
-      output_format: video
-      container_format: asf
-      preset: medium
-      quality: 65
-      credit: true
-    asf:
-      desc: The run's recording, trimmed and encoded again, as a ASF video.
-      nickname: ASF video
-      reads: [camera, background, size, quality, preset, credit, from, to, fps, codec, range]
-      path: render_run.py
-      extension: asf
-      pythonRequirements:
-        - pillow==12.2.0
-        - imageio-ffmpeg==0.6.0
-      dockerImage: "ghcr.io/partcad/partcad-container-python:{version}-py{python}-gstreamer"
-      output_format: video
-      container_format: asf
-      preset: medium
-      quality: 65
-      credit: true
-    ogv:
-      desc: The run's recording, trimmed and encoded again, as a Ogg video.
-      nickname: Ogg video
-      reads: [camera, background, size, quality, preset, credit, from, to, fps, codec, range]
-      path: render_run.py
-      extension: ogv
-      pythonRequirements:
-        - pillow==12.2.0
-        - imageio-ffmpeg==0.6.0
-      dockerImage: "ghcr.io/partcad/partcad-container-python:{version}-py{python}-gstreamer"
-      output_format: video
-      container_format: ogg
-      preset: medium
-      quality: 65
-      credit: true
-  export:
-    # What PartCAD writes of a run from the poses its plugin handed over
-    # ('feed: poses'): the run is made, or read back from the cache with its
-    # frames, and written out - never by the plugin ('trajectory.py').
-    csv:
-      desc: The trajectory of the run - where each body is at each frame, in millimetres, and how it is turned - one row per body per frame.
-      nickname: Trajectory (CSV)
-      reads: []
-      path: trajectory.py
-      extension: csv
-      output_format: trajectory
+  multibody:
+    render:
+      # The run on one sheet (5.2), or with '--at' one frame of it: the plugin's
+      # picture before or after, or the frame of its recording at a time
+      # ('render_run.py'). A frame of a recording is picked, not drawn: it is from
+      # one viewpoint at one size, and the camera is refused for it. A run whose
+      # plugin writes its poses ('feed: poses') is drawn by PartCAD instead, from
+      # wherever the camera says and in the background asked for (4.2). One
+      # whose plugin writes a mesh with a value per point ('feed: mesh') is
+      # drawn as an analysis's result is, on white with its legend, coloured on
+      # the values of what is drawn - a frame's own at '--at', the stretch's in a
+      # video or a glTF - or on the 'range' asked; a run that hands over no
+      # values refuses a 'range' (review V8 of stage 9).
+      png:
+        desc: The run on one sheet - its description, before and after, and whether its validation held - or one frame of it.
+        nickname: PNG
+        reads: [camera, background, size, credit, legend, at, range]
+        path: render_run.py
+        extension: png
+        pythonRequirements:
+          - pillow==12.2.0
+          - imageio-ffmpeg==0.6.0
+        output_format: png
+        legend: true
+        credit: true
+      jpeg:
+        desc: The run's sheet or one frame of it, as 'png' draws it, JPEG-compressed.
+        nickname: JPEG
+        reads: [camera, background, size, quality, credit, legend, at, range]
+        path: render_run.py
+        extension: jpg
+        pythonRequirements:
+          - pillow==12.2.0
+          - imageio-ffmpeg==0.6.0
+        output_format: jpeg
+        quality: 90
+        legend: true
+        credit: true
+      # The run as an animated glTF (4.5): each body a node, its geometry once,
+      # its poses an animation - what the 3D view plays. Of a run whose plugin
+      # writes its poses; or of one that writes a mesh, the mesh once and a morph
+      # target a frame (4.4, stage 9); a recording is no 3D video, and is refused.
+      glb:
+        desc: The run as an animated glTF - each body a node and its poses an animation, or a mesh and a morph target a frame - which the 3D view plays; or, at one moment, the scene as it was then.
+        nickname: glTF (animated)
+        reads: [from, to, at, range]
+        path: render_run.py
+        extension: glb
+        pythonRequirements:
+          - pillow==12.2.0
+        output_format: glb
+        credit: false
+      # The recording the plugin made, trimmed to '--from' and '--to' and encoded
+      # again: by GStreamer where there is one, and by the FFmpeg of the
+      # 'imageio-ffmpeg' wheel where there is not ('video_encode.backend'). A run
+      # whose plugin writes its poses is drawn instead (4.2). Either is at the
+      # run's own rate, or at fewer frames a second where '--fps' asks fewer -
+      # the frame of the run nearest each, so that it lasts as long as the run:
+      # what the Multibody tab asks a watch at, no faster than it is drawn
+      # (review H5 of the G re-check).
+      mp4:
+        desc: The run's recording, trimmed and encoded again, as a MP4 video.
+        nickname: MP4 video
+        reads: [camera, background, size, quality, preset, credit, from, to, fps, codec, range]
+        path: render_run.py
+        extension: mp4
+        pythonRequirements:
+          - pillow==12.2.0
+          - imageio-ffmpeg==0.6.0
+        dockerImage: "ghcr.io/partcad/partcad-container-python:{version}-py{python}-gstreamer"
+        output_format: video
+        container_format: mp4
+        preset: medium
+        quality: 65
+        credit: true
+      m4v:
+        desc: The run's recording, trimmed and encoded again, as a M4V video.
+        nickname: M4V video
+        reads: [camera, background, size, quality, preset, credit, from, to, fps, codec, range]
+        path: render_run.py
+        extension: m4v
+        pythonRequirements:
+          - pillow==12.2.0
+          - imageio-ffmpeg==0.6.0
+        dockerImage: "ghcr.io/partcad/partcad-container-python:{version}-py{python}-gstreamer"
+        output_format: video
+        container_format: mp4
+        preset: medium
+        quality: 65
+        credit: true
+      mov:
+        desc: The run's recording, trimmed and encoded again, as a QuickTime video.
+        nickname: QuickTime video
+        reads: [camera, background, size, quality, preset, credit, from, to, fps, codec, range]
+        path: render_run.py
+        extension: mov
+        pythonRequirements:
+          - pillow==12.2.0
+          - imageio-ffmpeg==0.6.0
+        dockerImage: "ghcr.io/partcad/partcad-container-python:{version}-py{python}-gstreamer"
+        output_format: video
+        container_format: mov
+        preset: medium
+        quality: 65
+        credit: true
+      qt:
+        desc: The run's recording, trimmed and encoded again, as a QuickTime video, .qt.
+        nickname: QuickTime video, .qt
+        reads: [camera, background, size, quality, preset, credit, from, to, fps, codec, range]
+        path: render_run.py
+        extension: qt
+        pythonRequirements:
+          - pillow==12.2.0
+          - imageio-ffmpeg==0.6.0
+        dockerImage: "ghcr.io/partcad/partcad-container-python:{version}-py{python}-gstreamer"
+        output_format: video
+        container_format: mov
+        preset: medium
+        quality: 65
+        credit: true
+      mkv:
+        desc: The run's recording, trimmed and encoded again, as a Matroska video.
+        nickname: Matroska video
+        reads: [camera, background, size, quality, preset, credit, from, to, fps, codec, range]
+        path: render_run.py
+        extension: mkv
+        pythonRequirements:
+          - pillow==12.2.0
+          - imageio-ffmpeg==0.6.0
+        dockerImage: "ghcr.io/partcad/partcad-container-python:{version}-py{python}-gstreamer"
+        output_format: video
+        container_format: mkv
+        preset: medium
+        quality: 65
+        credit: true
+      webm:
+        desc: The run's recording, trimmed and encoded again, as a WebM video.
+        nickname: WebM video
+        reads: [camera, background, size, quality, preset, credit, from, to, fps, codec, range]
+        path: render_run.py
+        extension: webm
+        pythonRequirements:
+          - pillow==12.2.0
+          - imageio-ffmpeg==0.6.0
+        dockerImage: "ghcr.io/partcad/partcad-container-python:{version}-py{python}-gstreamer"
+        output_format: video
+        container_format: webm
+        preset: medium
+        quality: 65
+        credit: true
+      avi:
+        desc: The run's recording, trimmed and encoded again, as a AVI video.
+        nickname: AVI video
+        reads: [camera, background, size, quality, preset, credit, from, to, fps, codec, range]
+        path: render_run.py
+        extension: avi
+        pythonRequirements:
+          - pillow==12.2.0
+          - imageio-ffmpeg==0.6.0
+        dockerImage: "ghcr.io/partcad/partcad-container-python:{version}-py{python}-gstreamer"
+        output_format: video
+        container_format: avi
+        preset: medium
+        quality: 65
+        credit: true
+      wmv:
+        desc: The run's recording, trimmed and encoded again, as a Windows Media video.
+        nickname: Windows Media video
+        reads: [camera, background, size, quality, preset, credit, from, to, fps, codec, range]
+        path: render_run.py
+        extension: wmv
+        pythonRequirements:
+          - pillow==12.2.0
+          - imageio-ffmpeg==0.6.0
+        dockerImage: "ghcr.io/partcad/partcad-container-python:{version}-py{python}-gstreamer"
+        output_format: video
+        container_format: asf
+        preset: medium
+        quality: 65
+        credit: true
+      asf:
+        desc: The run's recording, trimmed and encoded again, as a ASF video.
+        nickname: ASF video
+        reads: [camera, background, size, quality, preset, credit, from, to, fps, codec, range]
+        path: render_run.py
+        extension: asf
+        pythonRequirements:
+          - pillow==12.2.0
+          - imageio-ffmpeg==0.6.0
+        dockerImage: "ghcr.io/partcad/partcad-container-python:{version}-py{python}-gstreamer"
+        output_format: video
+        container_format: asf
+        preset: medium
+        quality: 65
+        credit: true
+      ogv:
+        desc: The run's recording, trimmed and encoded again, as a Ogg video.
+        nickname: Ogg video
+        reads: [camera, background, size, quality, preset, credit, from, to, fps, codec, range]
+        path: render_run.py
+        extension: ogv
+        pythonRequirements:
+          - pillow==12.2.0
+          - imageio-ffmpeg==0.6.0
+        dockerImage: "ghcr.io/partcad/partcad-container-python:{version}-py{python}-gstreamer"
+        output_format: video
+        container_format: ogg
+        preset: medium
+        quality: 65
+        credit: true
+    export:
+      # What PartCAD writes of a run from the poses its plugin handed over
+      # ('feed: poses'): the run is made, or read back from the cache with its
+      # frames, and written out - never by the plugin ('trajectory.py').
+      csv:
+        desc: The trajectory of the run - where each body is at each frame, in millimetres, and how it is turned - one row per body per frame.
+        nickname: Trajectory (CSV)
+        reads: []
+        path: trajectory.py
+        extension: csv
+        output_format: trajectory
 
 export:
   svg:

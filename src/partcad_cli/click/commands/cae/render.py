@@ -77,7 +77,7 @@ from ...viewport import camera_options, camera_params
     "format_name",
     required=True,
     help="What to draw: 'png' or 'jpeg' (the result and its legend), 'glb' (the coloured model), a video "
-    "('webm', 'mp4', 'mkv', ...), or a type a package declares under 'cae: render:', as '<package>:<type>' or "
+    "('webm', 'mp4', 'mkv', ...), or a type a package declares under 'analysis: render:', as '<package>:<type>' or "
     "with '-e'",
     type=str,
     show_envvar=True,
@@ -92,7 +92,7 @@ from ...viewport import camera_options, camera_params
 @click.option(
     "-e",
     "--options-package",
-    help="Package whose 'cae: render:' section the file type is also read from",
+    help="Package whose 'analysis: render:' section the file type is also read from",
     type=str,
     show_envvar=True,
 )

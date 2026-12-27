@@ -43,7 +43,7 @@ them, and writes down that it did.
 ### The simulator is somebody else's package
 
 PartCAD implements no simulator. It ships the *concept* -- the `multibody:`
-section, the `simulation:` section a plugin is declared in, the sandbox the
+section, the `analysis:` section a plugin is declared in, the sandbox the
 plugin runs in, and the MJCF export a scene reaches it through -- and a
 package supplies the physics. This one names
 [partcad-sim-mujoco](https://github.com/partcad/partcad-sim-mujoco), which

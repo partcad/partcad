@@ -188,7 +188,7 @@ parts:
     # What the gear is made of: goBILDA's 2314 series is brass. Free-cutting
     # brass (C36000), as cut: 97 GPa, 0.31, 124 MPa at yield, 8500 kg/m^3. Every
     # other parameter is the implementation's own.
-    cae:
+    analysis:
       fea:
         youngs_modulus: 9.7e+10
         poissons_ratio: 0.31

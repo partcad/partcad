@@ -234,7 +234,7 @@ of those keys or after a condition (`fix`, `load`, `gravity`).
   is handed under `Material` (`Youngs modulus`, `Yield strength`, ...), and
   `pc info -m <material>` the material's own values, before any part names it.
   Otherwise an alias
-  may carry its own `cae: fea:` -- `youngs_modulus`, `poissons_ratio`,
+  may carry its own `analysis: fea:` -- `youngs_modulus`, `poissons_ratio`,
   `yield_strength` (Pa), `density` (kg/m³) -- for what the part is made of, when
   the implementation's defaults (steel) are not it. That is the implementation's
   configuration for every scenario of the part, not part of yours: add it only

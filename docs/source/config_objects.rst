@@ -74,7 +74,7 @@ Where to read about it
 Every object may say where to read about it with ``url:`` -- a vendor's product page, a datasheet, the
 standard an interface is part of -- and so may every declaration a package makes besides its objects: a part
 type, a provider, a repository, a reader of a file format (``import:``), a file type (``render:``,
-``export:``, ``cae:``, ``cam:``), a simulator (``simulation:``), a qualification test (``qual:``), an
+``export:``, ``analysis:``, ``cam:``), a simulator (``analysis:`` too), a qualification test (``qual:``), an
 application (``open:``), and a colour, a material or a finish (see :ref:`cmf`).
 
 .. code-block:: yaml

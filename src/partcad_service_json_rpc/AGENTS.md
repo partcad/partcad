@@ -358,7 +358,7 @@ Method names mirror `partcad-cli` subcommands: `inspect.part|sketch|interface|as
   `ERROR` and records no receipt. A state (`-t yaml|json`, `at: before|after`) is serialized by
   `partcad_utils.simulation_state`, which the CLI's `--before`/`--after` write with too.
 * `cae.render` and `qual.sim.render`, which are `pc cae render` and `pc qual sim render`: a picture or a video
-  of what a run left, drawn by a file type of `cae: render:` or `simulation: render:` (`partcad.record_render`,
+  of what a run left, drawn by a file type of `analysis: render:` or `analysis: multibody: render:` (`partcad.record_render`,
   layered as a design's file types are, and run through the same `Shape._run_implementation_async` and wrapper),
   from the run's record - the model read through the descriptor the run opened, the pictures and the recording
   copied out of the run directory the same way - and never by running the producer again. The run is made as

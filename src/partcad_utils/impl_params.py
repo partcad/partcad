@@ -8,7 +8,7 @@
 '-p'/'--param' sets a parameter of the *object* (see 'partcad_utils.parameters').
 This is the other kind: a parameter the package implementing an analysis declares
 on its file type -- 'mesh_size' of '//pub/feature/cae/calculix:fea' -- which a
-package re-tunes in a 'cae:' section of its own and a scenario re-tunes in its
+package re-tunes in an 'analysis:' section of its own and a scenario re-tunes in its
 'params:'. A value given here outranks both, for this run only.
 
 A value is written '<name>=<value>', as '-p' takes one, or

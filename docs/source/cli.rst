@@ -863,7 +863,7 @@ Object commands
   purpose: one simulation by name, and everything the plugin reported, which is why it does run such a
   declaration and says it ran, as ``--simulation`` does. See "Running a simulation" in :doc:`/digital_thread/lifecycle/simulation`.
 
-  PartCAD implements no simulator: a package that provides one declares it in its ``simulation:`` section,
+  PartCAD implements no simulator: a package that provides one declares it in its ``analysis:`` section,
   and a simulation names it as its ``implementation:`` -- ``//pub/feature/simulate/mujoco:mujoco``, which is
   also what runs one that names none (``caeMultibodyImplementation``); :ref:`sim-engine-table` lists the others.
   The *scene* has a default too -- an empty world holding the object -- so a simulation of a part standing on its
@@ -895,13 +895,13 @@ Object commands
   no row of that frame, and a body is one PartCAD named in the scene it wrote for the run: any other name a frame
   gives -- ``=1+1``, which a spreadsheet reads as a formula -- is refused, named, once, and has no row. A run its
   ``simulation.maxFrames`` cut says where, wherever its frames are handed out. It is declared under
-  ``simulation: export:`` of ``//builtin/render`` (``trajectory.py``),
+  ``analysis: multibody: export:`` of ``//builtin/render`` (``trajectory.py``),
   and a plugin that hands over no poses -- nor keeps a ``csv`` of its own -- is refused before anything runs.
 
   A kept file is written as ``<object>.<simulation>.<extension>``, several or a directory under
   ``<object>.<simulation>.<type>/``, and a state as ``<object>.<simulation>.<at>.<yaml|json>``, under ``-O`` or
   the current directory -- the daemon sends their bytes, and no path of its own. A type the plugin does not
-  keep is refused naming the ones it does, as ``keeps:`` on its ``simulation:`` declaration says (see
+  keep is refused naming the ones it does, as ``keeps:`` on its ``analysis:`` declaration says (see
   :doc:`/plugins/simulations`), and ``--at`` with a type that is not a state is refused. An export judges
   nothing: a ``validation:`` that does not hold does not make it exit non-zero, and it writes no receipt. A
   simulation that could not be run does, once what the others kept is written, and so does one that kept none
@@ -943,7 +943,7 @@ Object commands
   runs, saying which viewpoint it is from; ``--size`` scales what was recorded. ``output.formats`` says the same: a
   recorded run's types read no viewpoint.
 
-  **A run whose plugin writes its poses** (``feed: poses`` on its ``simulation:`` declaration, as
+  **A run whose plugin writes its poses** (``feed: poses`` on its ``analysis:`` declaration, as
   ``partcad-sim-mujoco`` and ``partcad-sim-gazebo`` do) is drawn by PartCAD itself, from where every body was frame by
   frame, so none of that is refused: any viewpoint, any size, any moment, any stretch, and ``-t glb`` -- the run as an
   animated glTF, its geometry once and each body moved by its poses, with no credit line and no legend::
@@ -993,8 +993,8 @@ Object commands
   the renderer is gone, as ``pc design render`` of a video does too. A
   ``partcad-service-remote-docker`` older than this release draws it once the run is over. A run read back from
   the cache is drawn straight away. It takes the object, ``-a``, ``-S``, ``-f``,
-  ``--plugin``, ``-p`` and ``-I`` as ``pc qual sim export`` does, and ``-e`` for a package whose ``simulation:
-  render:`` the file type is also read from. Each is written as ``<object>.<simulation>.<extension>`` -- with
+  ``--plugin``, ``-p`` and ``-I`` as ``pc qual sim export`` does, and ``-e`` for a package whose ``analysis:
+  multibody: render:`` the file type is also read from. Each is written as ``<object>.<simulation>.<extension>`` -- with
   ``--at``, ``<object>.<simulation>.<at>.<extension>`` -- under ``-O`` or the current directory: the daemon sends
   the bytes, and no path of its own. A render judges nothing: a validation that did not hold is what the
   sheet says, and no failure of the command. A simulation that could not be run, or drawn, is said once and
@@ -1552,10 +1552,10 @@ Object commands
   </maintenance/automation>` option named after the analysis — ``caeFeaImplementation`` (``//pub/feature/cae/calculix:fea``),
   ``caeDynamicImplementation`` (``//pub/feature/cae/elmer:dynamic``), ``caeThermalImplementation``
   (``//pub/feature/cae/elmer:thermal``), ``caeCfdImplementation`` (``//pub/feature/cae/openfoam:cfd``),
-  ``caeMultibodyImplementation`` (``//pub/feature/simulate/mujoco:mujoco``, declared under ``simulation:``)
+  ``caeMultibodyImplementation`` (``//pub/feature/simulate/mujoco:mujoco``)
   and ``caeWarpageImplementation`` (``//pub/feature/cae/dawn:warpage``) — a
   scenario's own ``implementation:`` outranks that, and ``-i``/``--implementation`` outranks both for one run. PartCAD
-  ships no solver: an implementation is a package like any other, declared in a ``cae:`` section exactly as an
+  ships no solver: an implementation is a package like any other, declared in an ``analysis:`` section exactly as an
   export or a render implementation is declared in its own (see :ref:`output-files`), and installed as a
   dependency.
 
@@ -1651,7 +1651,7 @@ Object commands
   **A picture of a result** is ``pc cae render``. It is drawn from the run's record -- the *result* the solver
   handed over: its surface, and what it worked out as values, each field with its name, unit and kind (a scalar,
   a vector such as the displacement, a tensor such as the stress), per point or per face, at each step or mode,
-  and the limits it was judged against with the peak each reached -- by a file type of ``cae: render:`` (see
+  and the limits it was judged against with the peak each reached -- by a file type of ``analysis: render:`` (see
   :ref:`how a run's result is drawn <record-render-config>`), and the run is the one ``pc cae <analysis>`` makes, read back from the cache
   when nothing it depends on has changed: drawing it from elsewhere, at another size, cut by a section, with
   another background, of another field or over another range solves nothing again. It takes the options
@@ -1763,7 +1763,7 @@ Object commands
       pc cae params fea -f loaded :bracket    # the solver that scenario names
       pc info -P //pub/feature/cae/calculix
 
-  The default listed is the implementation's own; a ``cae:`` section of the package being analysed may re-tune
+  The default listed is the implementation's own; an ``analysis:`` section of the package being analysed may re-tune
   it (``pc cae info`` with the part shows what it ends up as), and a scenario's ``params:`` again.
 
   ``-I``/``--impl-param <name>=<value>`` sets one of them for one run, over all of those, and is repeated for

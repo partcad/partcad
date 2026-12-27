@@ -386,7 +386,7 @@ faces each port covers, and a force or a power is spread over exactly their area
 A port with no sketch covers the face it lies on.
 
 PartCAD ships no solver. The analysis is run by an implementation package,
-declared in a ``cae:`` section exactly as an export or a render implementation is
+declared in an ``analysis:`` section exactly as an export or a render implementation is
 declared in its own (see :ref:`cae-section`), and named by the user
 configuration option named after the analysis: ``caeFeaImplementation``,
 ``caeDynamicImplementation``, ``caeThermalImplementation`` and

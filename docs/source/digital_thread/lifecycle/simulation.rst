@@ -1033,7 +1033,7 @@ it once, for both:
 
 Unless the simulation's own ``render:`` says otherwise: its ``multibody:``
 entry's ``render:``, then the object's and then its package's
-``simulation: render:`` -- the ``viewport_origin`` and ``viewport_up`` of its
+``analysis: multibody: render:`` -- the ``viewport_origin`` and ``viewport_up`` of its
 ``png`` or, where that says none, of its ``webm`` -- comes before the scene's,
 for the pictures, for the recording, and for the picture or video of a run
 drawn from its poses when no viewpoint is asked for:
@@ -1170,7 +1170,7 @@ public index by its full name. The index has six
 (:ref:`the table <sim-engine-table>`); MuJoCo's is what runs a scenario that names none.
 Each of the two this page goes into declares four things about its engine's own format, because
 they are one piece of knowledge: a reader for it (``import:``), a writer
-(``export:``), the simulation (``simulation:``) and the application that opens
+(``export:``), the simulation (``analysis:``) and the application that opens
 it (``open:``). Importing the package is what makes all four work at once.
 
 .. list-table::

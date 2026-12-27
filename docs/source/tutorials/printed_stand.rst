@@ -396,14 +396,14 @@ for the stand. Under ``stand:``, above its ``fea:``, add:
       # ...
       # How far the stand may move under load, in millimetres: a setting of the
       # implementation behind every 'fea:' scenario below. null checks strength alone.
-      cae:
+      analysis:
         fea:
           max_displacement: null
       fea:
         stands:
           # ...
 
-``fea:`` holds the stand's scenarios: what it is asked. ``cae: fea:`` holds the settings of the implementation that
+``fea:`` holds the stand's scenarios: what it is asked. ``analysis: fea:`` holds the settings of the implementation that
 answers every one of them -- the ``fea`` file type of the CalculiX package -- for the stand alone. ``null`` turns the
 check off.
 
@@ -516,7 +516,7 @@ the top to 2 mm, a hundredth of its length, by setting the ``max_displacement`` 
 
 .. code-block:: yaml
 
-      cae:
+      analysis:
         fea:
           max_displacement: 2
 

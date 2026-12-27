@@ -70,6 +70,17 @@ Decisions of 2026-12-24, on what stages 1 to 8 had built:
 | D13 | The work is reviewed as **draft pull requests**, one for each repository, which nobody merges before the owner says so; what depends on a release waits for it on a branch of its own. |
 | D14 | **A missing feature is built, not described as missing**: the wind's profile over height as part of what a scene states, wind in MuJoCo, `inside` for an assembly and `flow:` for `self` are work of the stages, not notes of them. |
 
+Decisions of 2026-12-27, which close what was left of [section 15](#15-open-questions):
+
+| # | Decision |
+|---|---|
+| D15 | **A prose feature does not fail** a manufacturable object (O2). Whether it ever should is for later, and `partcad.requirements` has a TODO that says so. |
+| D16 | **An engine is declared under `analysis:`** (O3), as a solver is: that is the section now. `cae:` is a silent alias of it, for packages that have it, and `simulation:` is retired. [Section 7.6](#76-one-section-for-solvers-and-engines). |
+| D17 | **The medium of `domain: around` must be named** (O4). |
+| D18 | **The screening, AeroSandbox and Capytaine packages get repositories of their own** (O5): `partcad/partcad-cae-screening`, `partcad/partcad-cae-aerosandbox`, `partcad/partcad-cae-capytaine`. |
+| D19 | **A criterion reads its own scenario's measurements** and no other's (O6). |
+| D20 | **A solve stops with its client** (O8): one that is not there to wait is no reason to go on computing. |
+
 ## 3. What PartCAD does today
 
 Read at `cab63ee`. The file and line of every claim is in the code; the ones that matter most are named here.
@@ -167,7 +178,7 @@ not a failure, and a scenario's verdict does not reach the requirement. No requi
 | `warpage` | Warpage | part | `partcad.warpage` | `//pub/feature/cae/dawn:warpage` | Warpage |
 
 Each row also says: the section it is declared in, the legacy sections read for it, whether its scenarios are placed
-in a scene, the plugin section its implementations are declared in (`cae:` or `simulation:`), and the name of its
+in a scene, the section its implementations are read from once a package is loaded (`cae:` or `simulation:`, section 7.6), and the name of its
 qualification check. `cae.ANALYSES`, `LABELS`, `DEFAULT_CAE_IMPLEMENTATIONS`, `impl_params.ANALYSES`, the daemon's
 loops, the CLI's flags, `protocol.SCENARIO_TABS` and the MCP server's `Analysis` literal are derived from it or held to
 it by a test, as `tests/partcad_ide_client/unit/test_protocol.py` holds the tab tables today. The extension's copy
@@ -234,7 +245,7 @@ The contract may change (D2), and three additions make a plugin something PartCA
   `domain.around`, `sweep`, `ground.moving`, `disk`, `surface`, `wind`, `aero`. `cae.unread_by` already refuses a
   scenario that states what its implementation does not read rather than have it answered wrongly; that rule is now
   how a laminar pipe solver declines a car. A simulation plugin's `caps` answer and this are one mechanism: a
-  `simulation:` type may say `reads:` too, and `caps` is asked only where the answer depends on the installed engine.
+  engine may say `reads:` too, and `caps` is asked only where the answer depends on the installed engine.
 - **`measures:`** - the names it measures, each with a unit, a description, and whether it is one of PartCAD's names.
   A validation, or a requirement's `expect:`, that reads a name its implementation does not measure is refused
   *before* the solve (today it fails after one, as `missing`). `pc cae info` lists them; an implementation that
@@ -335,7 +346,7 @@ derived from it. Where the record was silent or wrong:
 - **`domain: around` takes no other condition yet**, and refuses `load:`, `outlet:` and `fix:`. An assembly is handed
   to its implementation whole (`wrapped`) and as its tree (`shape_tree`): both worked with no change to the core,
   tried with an implementation written for it (2026-12-24).
-- **An assembly takes a `cae:` section too**, since that is where a package re-tunes an implementation for an object.
+- **An assembly takes an `analysis:` section too** (`cae:`, when it was built), since that is where a package re-tunes an implementation for an object.
 - **`reads:` lists all of section 4.4's names now**, so that a package can say what a later stage will ask; nothing
   states them until it does. A simulation plugin's `reads:` comes with the stage that has something for it to read.
 - **`measures:` is a list, or a map to `unit:` and `desc:`.** What a criterion reads as `measurements["..."]` is not
@@ -523,8 +534,8 @@ the checks of the object share; and `-f requirements` alone gives every requirem
 
 **A prose feature is not failed** for having no scenario: every package in the index has some, and a sentence about
 looks or noise has no conditions to state. It is reported as it is today (judged by `/pc:qual-test`), and the report
-counts features in three groups - ensured, not ensured, and stating no conditions. Whether that last group should one
-day fail a manufacturable object is [open question O2](#15-open-questions).
+counts features in three groups - ensured, not ensured, and stating no conditions. That last group does not fail a
+manufacturable object either (D15), and `partcad.requirements` has a TODO to come back to it.
 
 Also built with this: `feature:` on a `qual: basic|topology|other` entry is read (the schema allows it and nothing
 reads it); `pc req add feature` takes `--condition` and `--expect`; `/pc:req-add` asks for the conditions of a feature
@@ -623,9 +634,8 @@ deprecation said once per package, by the machinery that reads `simulate:` today
 error. `implementation:` may be left out, and is then `caeMultibodyImplementation` (`PC_CAE_MULTIBODY_IMPLEMENTATION`),
 MuJoCo by default - a kind with no default is the one thing a simulation was that no analysis is.
 
-An engine package goes on declaring its type under `simulation:`; `cae: multibody:` is not introduced, because six
-released packages declare the former and nothing is gained by a second spelling. `record_render.DOMAINS` and the
-`simulation: render:` layers keep their names for the same reason.
+An engine package declares its type under `analysis:`, with `kind: multibody` (D16, section 7.6). It was to go on
+declaring it under `simulation:`, which six released packages do.
 
 ### 7.2 The core
 
@@ -750,6 +760,33 @@ Sections 7.1 to 7.3. Where the record was silent, or was not followed to the let
 - **Not verified: the eleven Gazebo scenarios** of `examples/feature_simulate_joints`. They were moved to `multibody:`
   with the MuJoCo ones and read back as the same scenarios, and have not been run: that engine needs a container, and
   there was no container runtime where this was built.
+
+### 7.6 One section for solvers and engines
+
+Built on 2026-12-27, as D16 has it:
+
+```yaml
+analysis:
+  fea: {path: solve_fea.py, extension: glb}
+  mujoco: {kind: multibody, path: simulate_mujoco.py, format: mjcf}
+  render: {png: {legend: false}}                  # the results of solvers
+  multibody: {render: {webm: {quality: 80}}}      # the runs of engines
+```
+
+- **An engine says so.** The two are run by different wrappers and handed different things, a part's faces or a scene's
+  file, so an entry has to say which it is before it is asked: `kind: multibody`, or the name `multibody`. It is the one
+  `kind:` there is; a solver goes on answering whichever analysis names it. It is no parameter of the engine's.
+- **The file types of a run are `multibody: render:` and `export:`**, beside those of a result, `render:` and `export:`,
+  as `fea: render:` is how the FEA of a package's parts is drawn. `render:` alone did not come to mean both: the two are
+  drawn by different scripts from different options.
+- **`cae:` is the same section** under its former name, and nothing is said of it. **`simulation:` is retired**: read as
+  it was, with a warning to the package the user stands in and to no other, since whoever uses a package cannot move it.
+  Both spellings of one entry are one entry where they are alike, which is how a package works with a PartCAD from before;
+  where they are not, it is an error and `analysis:` is kept.
+- **It is put under `cae:` and `simulation:` as a configuration is loaded** (`partcad.analysis_section`), a package's and
+  each object's. Nothing that reads one knows of the spellings, no cached answer moves, and no client sees another
+  protocol: `cae.info` goes on saying `section: cae` or `simulation`.
+- **The section can stop being read** once the index's engines have moved: section 13.1 has the order.
 
 ## 8. CFD: three domains, parts and assemblies
 
@@ -1199,7 +1236,7 @@ wave periods and headings).
 
 - **`partcad-sim-mujoco`** (existing): reads `wind` (`<option wind>`) and, in the last stage, `aero` (a force and a
   moment on the body each step, `xfrc_applied`, from the table). Its `before` and `after` already are the state.
-- The other five engines need nothing to stay as they are: a `simulation:` type is a `multibody` implementation, and
+- The other five engines need nothing to stay as they are: one declared under `simulation:` is a `multibody` implementation still, and
   `reads:` is optional. Each is checked against the state contract, and what one does not report is listed in the
   docs' table of engines - which gains the four engines the index pins and the docs do not name.
 
@@ -1404,8 +1441,8 @@ called `timeout`. An assembly's own would have kept the quick scenarios of the s
 It is for each point of a sweep, and it is a cliff: the client that waited that long gives up, the daemon stops the solve as it
 does after Ctrl-C, and nothing of it is kept but the points answered before it. T3's finer mesh was lost so, 887 iterations of
 1000 into it, and was finished by hand from its files, which the page says. The documentation says so where `timeout:` is
-described, the tutorials' own are at least half as long again as the longest solve measured here, and whether it should be so is
-O8.
+described, the tutorials' own are at least half as long again as the longest solve measured here. It
+stays so: a solve nobody waits for is not worth computing (D20).
 
 **Skills.** `/pc:cae-add` gains the three domains and asks for a stream, a medium and a ground as it asks for a load
 (it still never guesses a condition, and for a design wind speed it asks rather than quoting a code);
@@ -1457,8 +1494,9 @@ Where the record was silent, or was not followed to the letter:
 Additive throughout, in the order `docs/source/contributing.rst` gives for anything the index's packages can feel:
 
 - `qual: sim:`, `simulate:`, `path:` and every `pc qual sim`, `pc sim` and `pc qual test --simulation` spelling keep
-  working, and so does every JSON-RPC method a released client calls. The deprecation is said once per package, and
-  nothing is retired by this record.
+  working, and so does every JSON-RPC method a released client calls. The deprecation is said once per package.
+- A package's `simulation:` section is retired (D16): read for now, and the one thing here that is to stop being. Its
+  `cae:` is not: it is an alias of `analysis:` for good.
 - A `cfd:` with no `domain:` is `self`. A `validation:` that is one string is judged as it was, conjunct by conjunct.
 - A request with no `kind` means a part.
 - **What an owner's decision retired** (D11): `pc ide view`'s `--analysis-dynamic`, `--analysis-thermal` and
@@ -1486,6 +1524,14 @@ list to the tree: a file that names either and is not here fails it, and so does
 | `partcad-sim-mujoco`'s `claude/analysis-framework` is merged and pinned | `docs/source/tutorials/garden_chair.rst`, `docs/source/tutorials/glider.rst`, `examples/wind_garden_chair/partcad.yaml`, `examples/glider/partcad.yaml`: the same, for `aero:`. Until then `let-go` and `glides`, as they are checked in, are refused wherever `--fast-only` is not said |
 | `partcad-cae-screening`, `-aerosandbox` and `-capytaine` have repositories, and the index pins them | The `dependencies:` of `examples/wind_garden_chair/partcad.yaml`, `examples/drag_van/partcad.yaml`, `examples/wind_carport/partcad.yaml`, `examples/quadcopter_frame/partcad.yaml`, `examples/glider/partcad.yaml`, `examples/boat_and_submersible/partcad.yaml` and `examples/feature_cae_flow/partcad.yaml`, which take them by their path, and `examples/feature_cae_flow/README.md`; the `relPath:` of `docs/source/tutorials/garden_chair.rst` and what `docs/source/tutorials/boat.rst` says of them; the links of `docs/source/digital_thread/lifecycle/analysis_cfd.rst`; `ai-agents/common/skills/cae-add/SKILL.md` |
 
+And once a release has `analysis:` (section 7.6), in this order, which is the one `docs/source/contributing.rst` gives:
+
+1. `partcad-cae-dawn` and `partcad-render-vdmc` in `incubator/`, which name an older PartCAD in their `partcad:` and so keep
+   `cae:` and `simulation:` until they can name that release.
+2. The index's six engines move their `simulation:` to `analysis:`, each naming that release in its `partcad:`, or stating both.
+   Its solvers may move their `cae:` and need not.
+3. A later release stops reading `simulation:`.
+
 The `README.md` of each example but `feature_cae_flow` is generated from its `partcad.yaml`, and follows it.
 
 ## 14. Roadmap
@@ -1512,15 +1558,15 @@ come first; 7 to 12 are D1, D3 and D9.
 
 ## 15. Open questions
 
-For the owner. None blocks a stage as written; each says what the stages do meanwhile.
+For the owner, who has answered all of them: none is open.
 
-| # | Question | Meanwhile |
+| # | Question | Answer |
 |---|---|---|
 | O1 | *Closed by D11.* Should the modal analysis be renamed `modal:`? | No: `dynamic` stays, and what was one letter away from it is `multibody`. |
-| O2 | Should a prose feature that states no conditions eventually fail a manufacturable object's `requirements` check? | It is reported in a group of its own and not failed (section 6.3). |
-| O3 | Should engines be allowed to declare under `cae: multibody:` as well as `simulation:`, and the latter be retired? | `simulation:` only (section 7.1). |
-| O4 | Is a default medium acceptable for `domain: around` (air), or must one always be named? | It must be named (section 8.2). |
-| O5 | Should the tier-0 and tier-1 packages get repositories of their own and be pinned by the index, and when? | They are incubated here, run by hand, and named with `-i` in the tutorials. |
-| O6 | Should a criterion read another scenario's measurement, as a condition does with `from:`? T2's mast is held to a frequency copied by hand from the flow's. It takes a place to write it (a name for the value, with `from:`, `of:`, `at:` and `take:`, beside the criteria), the producer being asked first as `cae_from` asks it, and the verdict not being remembered, as that of a scenario with `from:` is not. | It reads its own scenario's alone, and the example says where the number is from. |
+| O2 | *Closed by D15.* Should a prose feature that states no conditions eventually fail a manufacturable object's `requirements` check? | No. It is reported in a group of its own and not failed (section 6.3); a TODO keeps the question. |
+| O3 | *Closed by D16.* Should engines be allowed to declare under `cae: multibody:` as well as `simulation:`, and the latter be retired? | Yes, under `analysis:`, which is what `cae:` is called now; `simulation:` is retired (section 7.6). |
+| O4 | *Closed by D17.* Is a default medium acceptable for `domain: around` (air), or must one always be named? | It must be named (section 8.2). |
+| O5 | *Closed by D18.* Should the tier-0 and tier-1 packages get repositories of their own and be pinned by the index, and when? | Yes. Until they exist they are incubated here (section 13.1). |
+| O6 | *Closed by D19.* Should a criterion read another scenario's measurement, as a condition does with `from:`? T2's mast is held to a frequency copied by hand from the flow's. It takes a place to write it (a name for the value, with `from:`, `of:`, `at:` and `take:`, beside the criteria), the producer being asked first as `cae_from` asks it, and the verdict not being remembered, as that of a scenario with `from:` is not. | It reads its own scenario's alone, and the example says where the number is from. |
 | O7 | *Closed (2026-12-25).* Should a condition read the object's parameters, `disk: {rotor: "%thrust%"}`? A requirement's conditions and a `validation:` did. | It does: section 5.2. |
-| O8 | Should a long solve survive the client that asked for it, or be taken up again from what it wrote? Today it is stopped when its client goes - after Ctrl-C, which is meant to, and after its `timeout:`, which is not - and hours of work go with it. **Surviving** takes an answer that is finished and cached with nobody waiting (the cache is there): a Ctrl-C says that it cancels, and a client that gave up or died only closes its connection, so the two can be told apart; then a way to list and stop what goes on by itself (`pc daemon status`, `pc cae stop`), since nobody would know of it otherwise; and the second asker waiting on the first one's solve instead of starting its own. **Resuming** takes a place of the plugin's own that outlives a stopped run, keyed as the answer is and bounded as the cache is; a word in the implementation's declaration that it can (`resumes: true`); and the plugin's part: OpenFOAM's already stops and goes on from its files every fortieth of its iterations, so its part is small. The first alone would have saved T3's. | It is stopped and lost, and the documentation says so. |
+| O8 | *Closed by D20.* Should a long solve survive the client that asked for it, or be taken up again from what it wrote? Today it is stopped when its client goes - after Ctrl-C, which is meant to, and after its `timeout:`, which is not - and hours of work go with it. **Surviving** takes an answer that is finished and cached with nobody waiting (the cache is there): a Ctrl-C says that it cancels, and a client that gave up or died only closes its connection, so the two can be told apart; then a way to list and stop what goes on by itself (`pc daemon status`, `pc cae stop`), since nobody would know of it otherwise; and the second asker waiting on the first one's solve instead of starting its own. **Resuming** takes a place of the plugin's own that outlives a stopped run, keyed as the answer is and bounded as the cache is; a word in the implementation's declaration that it can (`resumes: true`); and the plugin's part: OpenFOAM's already stops and goes on from its files every fortieth of its iterations, so its part is small. The first alone would have saved T3's. | No. It is stopped and lost, and the documentation says so. |

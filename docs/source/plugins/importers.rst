@@ -82,7 +82,7 @@ One entry per format, in an ``import:`` section:
 
 An object then names it the way it names any object type. A reader in the same
 package is named directly; one in another package is named by full path, exactly
-as a :ref:`partType <part-types>` or a ``simulation:`` plugin is.
+as a :ref:`partType <part-types>` or an engine of ``analysis:`` is.
 
 The reader itself is handed the file and its parameters, and returns a tree of
 placed shapes as plain data -- each node naming the *file* its geometry is read

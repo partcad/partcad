@@ -801,13 +801,19 @@ at all).
     field means is the implementation's to say.
 
 - **Engineering analysis** (`./src/partcad/cae.py`, `Shape.analyze_async()`, `./src/partcad/qual/basic/cae.py`):
-  `pc cae fea`/`dynamic`/`thermal`/`cfd` are a third output section, `cae:`, resolved by the very code that resolves
+  `pc cae fea`/`dynamic`/`thermal`/`cfd` are a third output section, `analysis:`, resolved by the very code that resolves
   `export:` and `render:` -- same `path`/`package`, same sandbox, same meta-wrapper (`wrapper_export.py`), and
   `Shape._run_implementation_async()` is the body all three share. It is deliberately **not** in
   `output.SECTIONS`: that tuple answers "which sections does a file type of `pc export`/`pc render` live in",
   and a `fea` left in there would be offered to `pc render -t` and would fall back to a render implementation.
   It also has no built-in package -- PartCAD ships no solver -- so `output.builtin_project()` answers `None`
   for it and everything downstream has to cope with a missing bottom layer.
+  **The section** is written `analysis:`, and holds the engines of simulations too (`kind: multibody`, or an entry
+  called `multibody`, whose `render:`/`export:` are the file types of runs). `cae:` is a silent alias of it and
+  `simulation:` is retired: read, with a warning to the root package alone, since nobody else can move it.
+  `partcad.analysis_section.normalize_package` puts all of it under `cae:` and `simulation:` as a configuration is
+  loaded, for a package and for each object in it, so nothing else knows of the spellings, and moving to the new one
+  changes no cache key. Code reads `cae:`; what a user is told says `analysis:`.
 
   `Shape.render_async(as_export=True)` (and `Project`'s and `Context`'s, which pass it on) is what `pc export` and
   the daemon's `export.part|assembly|scene` ask: each type in `output.data_verb`'s verb -- the export of `svg` and
@@ -924,7 +930,7 @@ at all).
   A package's run hands the flag down as `Qualification.FAST_ONLY`.
 
   An implementation's `measures:` (`Implementation.measures`) is checked before the solve
-  (`cae.unmeasured_by`), and `quality` in its answer is shown and decides nothing. The analysis sections and `cae:` are
+  (`cae.unmeasured_by`), and `quality` in its answer is shown and decides nothing. The analysis sections and `analysis:` are
   in `shape._NON_GEOMETRIC_CONFIG_KEYS`: hashed into the shape's key, as they once were, an edited
   `validation:` moved the key its cached answer was under and every edit solved again. `requirements:` is in it for the same
   reason, since an expectation is edited like a claim, and the check that reads it has it in `RequirementsTest.READS`: a
@@ -1160,7 +1166,7 @@ at all).
 
 - **Routes** (`./src/partcad/cam.py`, `Shape.route_async()`, `./src/partcad/builtin/cam/`):
   `pc cam` is a fourth output section, `cam:`, resolved by the very code that resolves the other three, and
-  out of `output.SECTIONS` for the reason `cae:` is. It differs from `cae:` in one thing that matters: it
+  out of `output.SECTIONS` for the reason `analysis:` is. It differs from `analysis:` in one thing that matters: it
   **has a built-in package**. A route is arithmetic on the object's own outline rather than somebody else's
   program with a release cycle of its own, which is the test `export:`/`render:` pass and a solver does not,
   so `//builtin/cam` ships and `camImplementation` names it by default.
@@ -1185,7 +1191,7 @@ at all).
   not raise on a neighbour's broken section. Sketches and parts only; an assembly is put together rather than
   cut.
 
-  Coming back, the implementation reports **stats** beside the file it wrote, the way a `cae:` one reports
+  Coming back, the implementation reports **stats** beside the file it wrote, the way an `analysis:` one reports
   findings, and `wrapper_export.py` passes them through without interpreting them: what is worth counting
   differs between a router and a wire EDM.
 
@@ -1850,12 +1856,12 @@ at all).
   they are one-sided (`appearance.split_by_sides`, `render_svg.by_color_and_side`), and `Painter.draw` drops a
   one-sided triangle that faces away from the eye in that frame, by the winding it already works out.
 
-  **There is deliberately no `//builtin/simulate`.** `simulation:` is a third section resolved exactly like
-  the other two — a plugin is an `output.Implementation` like any other — and PartCAD implements none of it.
+  **There is deliberately no `//builtin/simulate`.** An engine is an entry of `analysis:` with `kind: multibody`,
+  resolved exactly like the other two (as `simulation:`, the retired section it is put under: "The section" above) — a plugin is an `output.Implementation` like any other — and PartCAD implements none of it.
   A simulator is somebody's program with a release cycle of its own, so PartCAD ships the concept (the
   section, `wrappers/wrapper_simulate.py`, the runner in `simulation.py`) and a package supplies the physics:
   `partcad/partcad-sim-mujoco` is the MuJoCo one and `partcad/partcad-sim-gazebo` the Gazebo one. Each
-  declares four things about one format — `import:` to read it, `export:` to write it, `simulation:` to run
+  declares four things about one format — `import:` to read it, `export:` to write it, `analysis:` to run
   it and `open:` to look at it — because they are one piece of knowledge and a reader and a writer maintained
   apart disagree. A plugin's `format:` therefore resolves in **its own** package as well as the scene's
   (`simulation._export_scene_async` passes the plugin as the options package), which is what lets it name the

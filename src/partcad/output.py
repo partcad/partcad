@@ -73,6 +73,10 @@ SECTIONS = (EXPORT, RENDER)
 # sections does a file type of 'pc export'/'pc render' live in": a 'fea' left in
 # there would be offered to 'pc render -t' and would fall back to a 'render:'
 # implementation, and neither is a thing a solver can do.
+#
+# A package writes this section as 'analysis:', and 'cae:' is the name it had:
+# both are under 'cae:' by the time anything here reads a configuration, and an
+# engine of either under 'simulation:' (see 'partcad.analysis_section').
 CAE = "cae"
 ANALYSIS_SECTIONS = (CAE,)
 
@@ -115,6 +119,9 @@ ALL_SECTIONS = SECTIONS + ANALYSIS_SECTIONS + MANUFACTURING_SECTIONS
 # 'wrappers/wrapper_simulate.py', the runner in 'partcad.simulation', and the
 # MJCF export a plugin is handed a scene through -- and a package supplies the
 # simulator. The MuJoCo one is 'partcad/partcad-sim-mujoco'.
+#
+# As a section a package writes, it is retired: an engine is an entry of
+# 'analysis:' that says 'kind: multibody', and is put here as it is read.
 SIMULATE = "simulation"
 
 # The fourth, and the mirror image of 'export:': 'import:' declares who turns a
@@ -2473,7 +2480,7 @@ async def materialize_script(ctx, impl) -> str:
             # '--implementation' overrides one run.
             if impl.section == CAE:
                 raise Exception(
-                    "No implementation of '%s' is declared. Name one in a 'cae:' section, "
+                    "No implementation of '%s' is declared. Name one in an 'analysis:' section, "
                     "override it for one run with 'pc cae %s --implementation <package>:<type>', "
                     "or set the default in the 'cae%sImplementation' user configuration option"
                     % (impl.format_name, impl.format_name, impl.format_name.capitalize())

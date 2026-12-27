@@ -26,7 +26,7 @@ One condition:
 There is no load. A modal analysis asks what the part does when nothing drives
 it, so ``load:`` is refused here rather than ignored -- it would read as a
 boundary condition and not be one. How many modes are reported is the
-implementation's parameter (``modes``), stated in the package's ``cae:``
+implementation's parameter (``modes``), stated in the package's ``analysis:``
 section or per scenario in ``params:``.
 
 .. code-block:: yaml

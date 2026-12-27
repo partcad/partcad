@@ -234,7 +234,7 @@ allowed values and description where the package gives them; ``pc info -P
 describes the solver whole, with the value each parameter ends up with for the
 bracket.
 
-Each is set in three places, each over the one before: a ``cae: fea:`` section
+Each is set in three places, each over the one before: an ``analysis: fea:`` section
 of the package (for every part of it), a scenario's ``params:`` (for that
 question), and ``-I``/``--impl-param <name>=<value>`` on ``pc cae fea`` or
 ``pc qual test`` (for one run). ``-p`` sets the *part's* parameters instead. A

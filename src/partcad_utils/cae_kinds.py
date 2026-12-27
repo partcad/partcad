@@ -8,7 +8,7 @@
 A kind is a question asked of a design - does it hold, how does it ring, how hot
 does it get, what does a fluid do to it - and it is several things at once: a
 section an object states its scenarios in, a file type of an implementing
-package's 'cae:' section, a 'pc cae' subcommand, a check 'pc qual test' runs, a
+package's 'analysis:' section, a 'pc cae' subcommand, a check 'pc qual test' runs, a
 user configuration option that says who runs it by default, and a tab. Each of
 those used to list the kinds for itself, and a list per reader is a list that
 is missing one somewhere: this is where they are listed, and the others are

@@ -119,7 +119,7 @@ promise a part it cannot deliver.
 beside others -- ``PNG``, ``Drawing, PDF``, ``CalculiX deck`` -- shown with the
 package it comes from, ``<nickname> (<package>)``; a file type without one goes
 by its name. Nothing lists the file types that way yet. The same key names a
-``cae:`` implementation and a ``simulation:`` plugin. It is never handed to the
+solver and an engine of ``analysis:``. It is never handed to the
 script, and declaring or changing it writes nothing again: it is in no cache key.
 
 ``reads`` says which options of one run the script reads, so that a run asking
@@ -720,11 +720,11 @@ instead of from its own:
 
 ``dockerImage`` is read wherever ``pythonVersion`` is -- on the package, on a
 part or sketch that runs a script, on a provider, and on a file type in
-``export:``, ``render:``, ``cam:`` or ``cae:``:
+``export:``, ``render:``, ``cam:`` or ``analysis:``:
 
 .. code-block:: yaml
 
-  cae:
+  analysis:
     fea:
       path: solve_fea.py
       extension: glb
@@ -874,7 +874,7 @@ everything else, and a package that sets ``path`` replaces it.
 
 Two of the other sections ship one the same way: ``//builtin/cam`` declares the
 ``gcode`` file type ``pc design cam`` writes (see :ref:`pc design cam <cam>`), and
-``//builtin/open`` declares the applications ``pc ide open`` starts. ``cae:`` is the
+``//builtin/open`` declares the applications ``pc ide open`` starts. ``analysis:`` is the
 one that ships nothing, because PartCAD implements no solver.
 
 ``//builtin/export`` implements ``step``, ``brep``, ``stl``, ``3mf``, ``obj``,
@@ -993,7 +993,7 @@ lives in:
       path: warehouse.world
 
 That is the spelling every other section resolved this way already takes --
-``import:``, ``simulation:``, ``pc cae --implementation`` -- and it is here for
+``import:``, ``analysis:``, ``pc cae --implementation`` -- and it is here for
 the same reason: a format PartCAD ships no implementation of has no other way to
 be reached. Nothing in ``//builtin/export`` is going to write MJCF or SDFormat,
 so ``pc design export -t mjcf`` on a package that never mentioned MJCF has nothing to
@@ -1130,7 +1130,7 @@ dropped them. :ref:`cmf-exports` says what each one writes.
 Analyses
 --------
 
-``cae:`` is a third section of the same shape, and it is where an engineering
+``analysis:`` is a third section of the same shape, and it is where an engineering
 analysis is implemented. Its file types are what :ref:`pc cae <cae>` runs, and
 every field means what it means above -- ``path`` and ``package`` name the
 script, ``pythonRequirements`` and ``pythonVersion`` describe its sandbox,
@@ -1139,13 +1139,32 @@ parameter handed to the script:
 
 .. code-block:: yaml
 
-  cae:
+  analysis:
     fea:
       path: solve_fea.py
       pythonRequirements:
         - ccx2paraview==3.2.0
       extension: glb          # required: PartCAD has no default to guess at
       mesh_size: 2.0          # a parameter of this implementation
+
+**An engine** that runs :doc:`simulations </plugins/simulations>` is declared in the same section, and says
+that it is one with ``kind: multibody`` -- or is called ``multibody``. It is handed a scene rather than a
+part, so it takes a few fields of its own, which that page lists:
+
+.. code-block:: yaml
+
+  analysis:
+    mujoco:
+      kind: multibody
+      path: simulate_mujoco.py
+      format: mjcf
+
+.. _analysis-section-names:
+
+This section was called ``cae:``, and an engine had one of its own, ``simulation:``. ``cae:`` means exactly what
+``analysis:`` does and goes on being read. ``simulation:`` is **retired**: it is still read, a package that has it
+is told once to move it, and a later release will not read it. A package that is to work with a PartCAD from before
+``analysis:`` as well may state both, alike.
 
 Each such field declares a parameter, with its value as the default and its
 type read off that value. To say more about one -- what it is, its bounds, the
@@ -1156,7 +1175,7 @@ reads ``mesh_size`` either way:
 
 .. code-block:: yaml
 
-  cae:
+  analysis:
     fea:
       path: solve_fea.py
       extension: glb
@@ -1172,17 +1191,17 @@ reads ``mesh_size`` either way:
           enum: [tet4, tet10]
 
 Both forms are read from the implementing package alone: what a package using
-it writes in its own ``cae:`` section is a value for a parameter, not a
+it writes in its own ``analysis:`` section is a value for a parameter, not a
 declaration of one. ``pc cae params`` lists the declarations, ``pc cae info``
 describes the implementation whole, and ``-I``/``--impl-param`` is checked
-against them (see :ref:`pc cae <cae-params>`). A simulation engine's
-``simulation:`` file type declares its parameters the same two ways, which
+against them (see :ref:`pc cae <cae-params>`). A simulation engine
+declares its parameters the same two ways, which
 ``pc sim params`` and ``pc sim info`` list, and ``pc cae params multibody`` and ``pc cae info multibody``.
 
 Three things are different from ``export:`` and ``render:``, and all three
 follow from an analysis not being a file type of the object:
 
-* **There is no built-in package.** PartCAD ships no solver, so ``cae:`` has no
+* **There is no built-in package.** PartCAD ships no solver, so ``analysis:`` has no
   bottom layer to fall back on and no fallback section either: an export
   implementation cannot stand in for one, and a ``fea`` declared under
   ``export:`` is an export format that happens to be called ``fea``. Which
@@ -1242,7 +1261,7 @@ it, saying which implementation and what to do about it:
 
 .. code-block:: yaml
 
-  cae:
+  analysis:
     fea:
       path: solve_fea.py
       extension: glb
@@ -1418,7 +1437,7 @@ drew itself, as every implementation written before results did:
 
 .. code-block:: yaml
 
-  cae:
+  analysis:
     fea:
       path: solve_fea.py
       extension: glb
@@ -1450,7 +1469,7 @@ known without running anything -- as a list, or as a map that says more of each:
 
 .. code-block:: yaml
 
-  cae:
+  analysis:
     fea:
       path: solve_fea.py
       extension: glb
@@ -1475,8 +1494,7 @@ nothing, and its record is its model alone, which is what an implementation
 written before records leaves: it goes on working unchanged. The script keeps
 its files through the record writer, ``Record`` in ``cae_support``, which copies
 each into the record and writes the manifest that says which file is of which
-type; see :doc:`/plugins/analyses`. A simulation plugin's ``simulation:`` file
-type declares ``keeps:`` the same way, for ``pc qual sim export``.
+type; see :doc:`/plugins/analyses`. A simulation engine declares ``keeps:`` the same way, for ``pc qual sim export``.
 
 A run handed a **credential** (a ``license_key`` in the user's ``parameters:``,
 or ``-I``) keeps nothing that holds it. Before the record is cached or handed
@@ -1497,13 +1515,13 @@ recording -- by file types of their own, nested under the domain's section rathe
 than beside a design's (decided in the design record, 8). ``//builtin/render``
 declares them: ``png``, ``jpeg``, ``glb`` and the ten video types of a result,
 and ``png``, ``jpeg`` and the ten video types of a run -- and, under
-``simulation: export:``, ``csv``, the trajectory PartCAD writes of a run from its
+``analysis: multibody: export:``, ``csv``, the trajectory PartCAD writes of a run from its
 poses (:ref:`pc qual sim export <qual-sim-export>`). A package re-tunes one, or adds one of its own
 with a ``path``, the way it does a design's:
 
 .. code-block:: yaml
 
-  cae:
+  analysis:
     fea:                       # a solver, as above
       path: solve_fea.py
       extension: glb
@@ -1511,10 +1529,9 @@ with a ``path``, the way it does a design's:
         png: {background: "#F4F4F4"}
     render:                    # every result this package draws
       png: {size: 1920x1080, legend: true}
-
-  simulation:
-    render:
-      webm: {quality: 80}
+    multibody:
+      render:                  # every simulation's run it draws
+        webm: {quality: 80}
 
   parts:
     bracket:
@@ -1535,13 +1552,13 @@ with a ``path``, the way it does a design's:
             render: {mp4: {from: 2, to: 8}}
 
 They are layered lowest first: ``//builtin/render``; the package whose solver or
-plugin ran, its ``cae: render:`` (or ``simulation: render:``) and then the
+plugin ran, its ``analysis: render:`` (or ``analysis: multibody: render:``) and then the
 implementation's own ``render:``; the package a ``<package>:<type>`` names; the
 options package (``-e``); the object's package, then the object -- each first
 lending what its own ``render:`` entry of the same type says of **how it is looked
 at** (the camera, ``size``, ``background``, ``antialias``, ``perspective``,
-``margin``, ``zoom``: one viewpoint, said once) and then its ``cae: render:``,
-and the package, for an analysis, its ``cae: <analysis>: render:`` (``cae: fea:
+``margin``, ``zoom``: one viewpoint, said once) and then its ``analysis: render:``,
+and the package, for an analysis, its ``analysis: <analysis>: render:`` (``analysis: fea:
 render:``: how the FEA of the parts it holds is drawn, whoever solves it); the
 scenario's or the simulation's ``render:``; and the command line. ``render``
 and ``export`` are reserved there: neither is ever the name of a solver or a
@@ -1583,9 +1600,9 @@ program a machine cuts an object with -- is implemented. Its file types are what
       depth_per_pass: 3       # ... and of every object it routes
 
 Two things are different from ``export:`` and ``render:``, and one thing is
-different from ``cae:``:
+different from ``analysis:``:
 
-* **There is a built-in package**, unlike ``cae:``. A route is arithmetic on the
+* **There is a built-in package**, unlike ``analysis:``. A route is arithmetic on the
   object's own outline rather than somebody else's program with a release cycle
   of its own, which is the test ``export:`` and ``render:`` already pass and a
   solver does not -- so PartCAD ships ``//builtin/cam``, whose ``gcode`` file

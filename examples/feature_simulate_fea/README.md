@@ -167,7 +167,7 @@ scenario's comments say so.
 `knee-gear` is the goBILDA gear by reference (`type: alias`): the gear's
 geometry, interfaces and ports are goBILDA's, and the loads are this arm's, so
 they belong to the package that has the arm. The reference states its own
-`fea:` -- the one scenario `dropped` -- and its own `cae: fea:` for the material -- goBILDA's 2314 series is
+`fea:` -- the one scenario `dropped` -- and its own `analysis: fea:` for the material -- goBILDA's 2314 series is
 brass (its `desc:` says so), taken as free-cutting brass, C36000: 97 GPa, 0.31, 124 MPa at yield, 8500
 kg/m³.
 

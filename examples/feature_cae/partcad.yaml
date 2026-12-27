@@ -183,7 +183,7 @@ parts:
 # re-tuning someone else's parameters says neither.
 #
 # Every one of these is pinned because the closed forms in README.md assume it.
-cae:
+analysis:
   fea:
     youngs_modulus: 2.0e+11   # 200 GPa
     poissons_ratio: 0.30

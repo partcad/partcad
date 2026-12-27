@@ -31,8 +31,9 @@ Feature: A simulation PartCAD draws itself, from the poses its plugin hands over
                 desc: The block falls
                 path: :feeding
                 validation: after["bodies"]["subject"]["pos"][2] < 0
-      simulation:
+      analysis:
         feeding:
+          kind: multibody
           path: feeding_sim.py
           format: stubfmt
           nickname: Feeding simulator
@@ -124,8 +125,9 @@ Feature: A simulation PartCAD draws itself, from the poses its plugin hands over
                 desc: The plate bends
                 path: :bending
                 validation: after["deflection"] > 1
-      simulation:
+      analysis:
         bending:
+          kind: multibody
           path: bending_sim.py
           format: stubfmt
           nickname: Bending simulator

@@ -18,7 +18,7 @@ pythonRequirements:
   - aerosandbox==4.3.0
   - numpy
 
-cae:
+analysis:
   cfd:
     desc: Lift, drag and moment of lifting surfaces, by a vortex lattice and a model of their aerofoils. No fuselage, no stall.
     nickname: Vortex lattice

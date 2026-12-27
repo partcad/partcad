@@ -46,7 +46,7 @@ Feature: An analysis's result, handed over as values and coloured by PartCAD
                 - anchor
               load:
                 anchor: 5 kg
-      cae:
+      analysis:
         fea:
           path: solve.py
           extension: glb

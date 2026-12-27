@@ -2,7 +2,7 @@
 Analyses and toolpaths
 #######################
 
-``cae:`` and ``cam:`` are two more sections of the same shape as
+``analysis:`` and ``cam:`` are two more sections of the same shape as
 :doc:`an output type </plugins/output>` -- a ``path`` to a script, the sandbox it
 needs, and the parameters it is handed -- and they are where **an engineering
 analysis** and **a machine route** are implemented.
@@ -19,11 +19,15 @@ solver and never the conditions.
 What they are for
 =================
 
-``cae:`` -- analyses
+``analysis:`` -- analyses
   Structural analysis (``fea``), the frequencies a part rings at (``dynamic``),
   heat transfer (``thermal``), fluid flow (``cfd``) and how far a print comes out
   from its design (``warpage``). A plugin wraps a solver
   and a mesher and reports **findings**: what it has to say about the part.
+
+  An engine that runs multibody simulations is declared here as well, with ``kind: multibody``, and has a page of its
+  own: :doc:`/plugins/simulations`. The section was called ``cae:``, which still means the same
+  (:ref:`the two older names <analysis-section-names>`).
 
 ``cam:`` -- toolpaths
   The program a machine cuts the part with. A plugin wraps a post-processor for
@@ -94,7 +98,7 @@ Writing one
 
 .. code-block:: yaml
 
-  cae:
+  analysis:
     fea:
       path: solve_fea.py
       pythonRequirements:
@@ -152,7 +156,7 @@ are measured. Both are optional, and one that says neither is asked as before:
 
 .. code-block:: yaml
 
-  cae:
+  analysis:
     cfd:
       path: solve_cfd.py
       extension: glb
@@ -235,7 +239,7 @@ which writes a coloured binary glTF (``COLOR_0`` per point, from
 ``cae_support.write_glb``) and says no ``result:``, goes on working as it did: it
 is handed ``scale_to_allowable`` as it always was, and its model is drawn as it
 is, with a colour bar with no numbers. How the package's results are drawn is a
-``render:`` under its implementation, or a ``cae: render:`` of the package (see
+``render:`` under its implementation, or an ``analysis: render:`` of the package (see
 :ref:`how a run's result is drawn <record-render-config>`); neither is handed to
 the script, and neither is in the key of a run.
 
@@ -247,7 +251,7 @@ without running anything (see :ref:`what a run keeps <cae-keeps>`):
 
 .. code-block:: yaml
 
-  cae:
+  analysis:
     fea:
       path: solve_fea.py
       extension: glb

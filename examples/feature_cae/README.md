@@ -190,7 +190,7 @@ model has and a beam formula leaves out; both matter more the shorter the
 wavelength, which is why the second pair is 4.5 % under. Torsion is 0.5 % over
 the closed form, whose `J` is itself an approximation for a square.
 
-With `min_frequency` set in a package's `cae: dynamic:` section, a first
+With `min_frequency` set in a package's `analysis: dynamic:` section, a first
 frequency under it is a finding: the part would ring with whatever drives it
 there.
 
@@ -210,7 +210,7 @@ One-dimensional conduction: the temperature rises linearly from the root, by
 
 Exact, as it should be: quadratic elements represent a linear temperature field
 without error, and the heat input is spread over exactly the tip face's area.
-With `max_temperature` set in a package's `cae: thermal:` section, a part hotter
+With `max_temperature` set in a package's `analysis: thermal:` section, a part hotter
 than that anywhere is a finding.
 
 ## 4. Pipe flow — `pipe`, `cfd: poiseuille`

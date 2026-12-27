@@ -7781,9 +7781,9 @@ def test_info_of_a_package_that_implements_an_analysis_lists_its_parameters():
 
     operations.info_object(session, {"package": "//solver"})
 
-    tables = [m for m in session.partcad.logging.messages("info") if m.startswith("INFO: cae: ")]
+    tables = [m for m in session.partcad.logging.messages("info") if m.startswith("INFO: analysis: ")]
     assert len(tables) == 1
-    assert tables[0].startswith("INFO: cae: //solver:fea: 3 parameter(s):")
+    assert tables[0].startswith("INFO: analysis: //solver:fea: 3 parameter(s):")
     assert "\tmesh_size\tfloat\t0.05" in tables[0].splitlines()
 
 
@@ -8001,7 +8001,7 @@ def test_info_of_a_package_names_the_whole_command_that_says_the_rest():
 
     operations.info_object(session, {"package": "//solver"})
 
-    tables = [m for m in session.partcad.logging.messages("info") if m.startswith("INFO: cae: ")]
+    tables = [m for m in session.partcad.logging.messages("info") if m.startswith("INFO: analysis: ")]
     assert "('pc cae info fea -i //solver:fea' says the rest)" in tables[0]
     # A file type named after no analysis runs whichever is asked of it.
     assert "('pc cae info <analysis> -i //solver:plot' says the rest)" in tables[1]

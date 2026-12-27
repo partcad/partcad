@@ -440,7 +440,7 @@ CaeImplementation = Annotated[
 
 SimEngine = Annotated[
     Optional[str],
-    Field(description="The engine, as '<package>:<name>' of its package's 'simulation:' section."),
+    Field(description="The engine, as '<package>:<name>' of its package's 'analysis:' section."),
 ]
 SimEngineObject = Annotated[
     Optional[str],
@@ -1263,7 +1263,7 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
             str,
             Field(
                 description="What to draw: png or jpeg (the result and its legend), glb (the coloured model), a "
-                "video (webm, mp4, ...), or a type a package declares under 'cae: render:'."
+                "video (webm, mp4, ...), or a type a package declares under 'analysis: render:'."
             ),
         ] = "png",
         path: OutPath = None,
@@ -1392,7 +1392,7 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
             str,
             Field(
                 description="What to draw: png or jpeg (a moment of the run), a video (webm, mp4, ...), glb, or a "
-                "type a package declares under 'simulation: render:'."
+                "type a package declares under 'analysis: multibody: render:'."
             ),
         ] = "png",
         path: OutPath = None,
@@ -1722,7 +1722,7 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
             Optional[str],
             Field(
                 description="The plugin that runs it, as '<package>:<name>': a package's 'qual:' entry, or its "
-                "'simulation:' entry for a simulation. Left out for a built-in test."
+                "an engine of its 'analysis:' for a simulation. Left out for a built-in test."
             ),
         ] = None,
         entry: Annotated[

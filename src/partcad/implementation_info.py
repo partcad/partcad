@@ -6,7 +6,7 @@
 """What an implementation is, said in one place for every command that says it.
 
 'pc cae info' and 'pc sim info' describe the engine a question is put to: an
-analysis's solver (a file type of a package's 'cae:' section) or a simulation
+analysis's solver (a file type of a package's 'analysis:' section) or a simulation
 engine (one of its 'simulation:' section). Both are implementations declared in
 the same form, so one description serves both -- which package supplies it and
 what that package says of itself, what the file type says of itself, the

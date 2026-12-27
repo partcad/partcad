@@ -52,16 +52,21 @@
       },
       "additionalProperties": false
     },
-    "cae-section": {
+    "analysis-section": {
       "type": ["object", "null"],
-      "description": "The analyses this package implements: an output section whose types may say what a run keeps ('keeps:'), which an export of 'export:', 'render:' or 'cam:' does not. 'render:' nested in it is the file types of an analysis's result ('pc cae render'), and 'export:' is reserved for its exports: neither is the name of an implementation",
+      "description": "Who runs analyses: the solvers and the simulation engines this package implements, and what it re-tunes of others'. An engine says 'kind: multibody', or is called 'multibody'. 'render:' nested in it is the file types of the results of solvers ('pc cae render'), and 'multibody: render:' those of a simulation's run; 'export:' likewise. Neither is the name of an implementation. 'cae:' is the same section under the name it had",
       "properties": {
         "output_dir": { "type": "string", "minLength": 1 },
         "render": { "$ref": "#/definitions/record-output-section" },
-        "export": { "$ref": "#/definitions/record-output-section" }
+        "export": { "$ref": "#/definitions/record-output-section" },
+        "multibody": { "$ref": "#/definitions/simulation-type" }
       },
       "patternProperties": {
-        "^(?!render$|export$)[a-zA-Z0-9_.-]+$": { "$ref": "#/definitions/record-producer-type" }
+        "^(?!render$|export$|output_dir$|multibody$)[a-zA-Z0-9_.-]+$": {
+          "if": { "type": "object", "properties": { "kind": { "const": "multibody" } }, "required": ["kind"] },
+          "then": { "$ref": "#/definitions/simulation-type" },
+          "else": { "$ref": "#/definitions/record-producer-type" }
+        }
       },
       "additionalProperties": false
     },
@@ -87,7 +92,7 @@
     },
     "record-output-section": {
       "type": ["object", "null"],
-      "description": "The file types of what a run leaves - an analysis's result, a simulation's run - nested under 'cae:' or 'simulation:', under a scenario or a 'qual: sim:' entry, or under an implementation: 'png: {legend: false}', 'webm: {from: 2, to: 8}'. Layered as a design's file types are, and in no key of the run: drawing a result from elsewhere runs nothing again",
+      "description": "The file types of what a run leaves - an analysis's result, a simulation's run - nested under 'analysis:' (and its 'multibody:'), under a scenario or a 'qual: sim:' entry, or under an implementation: 'png: {legend: false}', 'webm: {from: 2, to: 8}'. Layered as a design's file types are, and in no key of the run: drawing a result from elsewhere runs nothing again",
       "patternProperties": {
         "^[a-zA-Z0-9_.-]+$": { "$ref": "#/definitions/record-output-type" }
       },
@@ -142,7 +147,7 @@
       ]
     },
     "keeps-nothing": {
-      "description": "What an 'export:', 'render:' or 'cam:' type is not: a run that keeps files of its own. Only an analysis's implementation ('cae:') and a simulation keep any, for 'pc cae export' and 'pc qual sim export'",
+      "description": "What an 'export:', 'render:' or 'cam:' type is not: a run that keeps files of its own. Only an analysis's implementation ('analysis:') and a simulation keep any, for 'pc cae export' and 'pc qual sim export'",
       "properties": {
         "keeps": false
       }
@@ -384,7 +389,7 @@
     },
     "cae-scenario-params": {
       "type": "object",
-      "description": "Parameter values handed to the implementation for this scenario, overriding what its 'cae:' configuration says (e.g. 'mesh_size'); a run's own parameters override these in turn"
+      "description": "Parameter values handed to the implementation for this scenario, overriding what its 'analysis:' configuration says (e.g. 'mesh_size'); a run's own parameters override these in turn"
     },
     "cae-scenario-remesh": {
       "description": "What the object is remade as before it is meshed: a remesh plugin, which is a part type that reads a file, by its full name '<package>:<part type>' with its parameters after it as an object's name carries them ('//pub/feature/remesh/quadwild-bimdf:quadmesh;quadSize=2'), or as 'plugin:' and 'with:'. The boundary conditions still land on this object's own ports. 'pc cae <analysis> --remesh' and '--no-remesh' override it for one run",
@@ -1012,7 +1017,8 @@
     },
     "simulation-section": {
       "type": ["object", "null"],
-      "description": "The simulation plugins this package implements. One is declared exactly as an export or a render implementation is - a script, the sandbox it needs and its parameters - and is named by full path from a 'qual: sim:'. 'render:' nested in it is the file types of a simulation's run ('pc qual sim render'), and 'export:' is reserved for its exports: neither is the name of a plugin",
+      "deprecated": true,
+      "description": "Retired: declare an engine under 'analysis:', with 'kind: multibody'. The simulation plugins this package implements. One is declared exactly as an export or a render implementation is - a script, the sandbox it needs and its parameters - and is named by full path from a 'qual: sim:'. 'render:' nested in it is the file types of a simulation's run ('pc qual sim render'), and 'export:' is reserved for its exports: neither is the name of a plugin",
       "properties": {
         "render": { "$ref": "#/definitions/record-output-section" },
         "export": { "$ref": "#/definitions/record-output-section" }
@@ -1025,6 +1031,7 @@
     "simulation-type": {
       "type": ["object", "null"],
       "properties": {
+        "kind": { "description": "What tells an engine from a solver under 'analysis:'" },
         "desc": { "type": "string", "maxLength": 1000 },
         "nickname": { "$ref": "#/definitions/nickname" },
         "keeps": { "$ref": "#/definitions/simulation-keeps" },
@@ -1173,7 +1180,7 @@
         "simulation": {
           "type": "string",
           "minLength": 1,
-          "description": "The simulation plugin that runs it, by full path, declared in that package's 'simulation:' section. Left out, it is the user configuration's 'caeMultibodyImplementation'"
+          "description": "The simulation plugin that runs it, by full path, declared in that package's 'analysis:' section. Left out, it is the user configuration's 'caeMultibodyImplementation'"
         },
         "validation": { "$ref": "#/definitions/simulation-validation" },
         "params": {
@@ -1316,7 +1323,7 @@
         "implementation": {
           "type": "string",
           "minLength": 1,
-          "description": "Who runs it, as '<package>:<name>': an engine, declared in that package's 'simulation:' section. Left out, it is the user configuration's 'caeMultibodyImplementation'; '-i' on the command line overrides both"
+          "description": "Who runs it, as '<package>:<name>': an engine, declared in that package's 'analysis:' section. Left out, it is the user configuration's 'caeMultibodyImplementation'; '-i' on the command line overrides both"
         },
         "params": {
           "type": "object",
@@ -1353,7 +1360,7 @@
         "path": {
           "type": "string",
           "minLength": 1,
-          "description": "The simulation plugin that runs it, by full path, declared in that package's 'simulation:' section. Left out, it is the user configuration's 'caeMultibodyImplementation'"
+          "description": "The simulation plugin that runs it, by full path, declared in that package's 'analysis:' section. Left out, it is the user configuration's 'caeMultibodyImplementation'"
         },
         "scene": {
           "type": "string",
@@ -2018,7 +2025,7 @@
             },
             "extension": { "type": "string", "minLength": 1 },
             "reads": {
-              "description": "What the implementation reads. For an analysis ('cae:'): what it reads of a part's analysis section beyond where each condition lands and how big it is - 'force': a load's direction, handed in each port's record beside its magnitude; 'gravity': the section's 'gravity:'; 'domain.inside', 'domain.around': a flow whose fluid is not the object itself ('cfd: <scenario>: domain:'); 'sweep', 'ground.moving', 'disk', 'surroundings', 'aero': what a flow around an object may state, and what else its scene holds; 'flow': how much comes in at an inlet, or how fast; 'still': a fluid that stands still, asked what floats in it; 'mass': to be handed the object's mass and where it is centred; 'surface', 'wind', 'profile', 'ground': a scene's 'surface:', a 'medium:' that moves, one that is slower near the ground, and its 'ground:', which a simulation's engine ('simulation:') says as well - and PartCAD refuses to ask an implementation that does not say it reads what the section states, rather than have it answer as if it had not been said. For an 'export:' or a 'render:' type: which options of one run it reads, as groups of them or one by one - 'camera' (viewport_origin, viewport_up, turn), 'look' (style, background, visuals), 'canvas' (size, quality, reproducible, credit), 'overlays' (the ports, interfaces and callouts drawn on it), 'video' (fps, duration, speed, append, preset, from, to, codec), and for a record's render types 'data' (legend; of a result field, range and deformation) and 'moment' (at; of a result step) - and a run that asks it for one it does not read says so. The implementing package's word; unset reads whatever it is handed",
+              "description": "What the implementation reads. For an analysis ('analysis:'): what it reads of a part's analysis section beyond where each condition lands and how big it is - 'force': a load's direction, handed in each port's record beside its magnitude; 'gravity': the section's 'gravity:'; 'domain.inside', 'domain.around': a flow whose fluid is not the object itself ('cfd: <scenario>: domain:'); 'sweep', 'ground.moving', 'disk', 'surroundings', 'aero': what a flow around an object may state, and what else its scene holds; 'flow': how much comes in at an inlet, or how fast; 'still': a fluid that stands still, asked what floats in it; 'mass': to be handed the object's mass and where it is centred; 'surface', 'wind', 'profile', 'ground': a scene's 'surface:', a 'medium:' that moves, one that is slower near the ground, and its 'ground:', which a simulation's engine ('simulation:') says as well - and PartCAD refuses to ask an implementation that does not say it reads what the section states, rather than have it answer as if it had not been said. For an 'export:' or a 'render:' type: which options of one run it reads, as groups of them or one by one - 'camera' (viewport_origin, viewport_up, turn), 'look' (style, background, visuals), 'canvas' (size, quality, reproducible, credit), 'overlays' (the ports, interfaces and callouts drawn on it), 'video' (fps, duration, speed, append, preset, from, to, codec), and for a record's render types 'data' (legend; of a result field, range and deformation) and 'moment' (at; of a result step) - and a run that asks it for one it does not read says so. The implementing package's word; unset reads whatever it is handed",
               "type": "array",
               "items": {
                 "type": "string",
@@ -2037,7 +2044,7 @@
               "uniqueItems": true
             },
             "measures": {
-              "description": "What an analysis implementation ('cae:') measures: the names a scenario's 'validation:' may read of it, as a list, or as a map from each to its 'unit:' and 'desc:' for the ones PartCAD does not name. A criterion that reads another name is then refused before the solve rather than after it. Unsaid, what it measures is known once it has run",
+              "description": "What an analysis implementation ('analysis:') measures: the names a scenario's 'validation:' may read of it, as a list, or as a map from each to its 'unit:' and 'desc:' for the ones PartCAD does not name. A criterion that reads another name is then refused before the solve rather than after it. Unsaid, what it measures is known once it has run",
               "oneOf": [
                 { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true },
                 {
@@ -3217,7 +3224,8 @@
     },
     "render": { "$ref": "#/definitions/render" },
     "export": { "$ref": "#/definitions/output-section" },
-    "cae": { "$ref": "#/definitions/cae-section" },
+    "analysis": { "$ref": "#/definitions/analysis-section" },
+    "cae": { "$ref": "#/definitions/analysis-section" },
     "cam": { "$ref": "#/definitions/output-section" },
     "simulation": { "$ref": "#/definitions/simulation-section" },
     "qual": { "$ref": "#/definitions/qual-section" },
@@ -3410,7 +3418,8 @@
                 "parameters": { "$ref": "#/definitions/shape-parameter"},
                 "render": { "$ref": "#/definitions/render" },
                 "export": { "$ref": "#/definitions/output-section" },
-                "cae": { "$ref": "#/definitions/cae-section" },
+                "analysis": { "$ref": "#/definitions/analysis-section" },
+                "cae": { "$ref": "#/definitions/analysis-section" },
                 "fea": { "$ref": "#/definitions/cae-fea" },
                 "dynamic": { "$ref": "#/definitions/cae-dynamic" },
                 "thermal": { "$ref": "#/definitions/cae-thermal" },
@@ -3748,7 +3757,8 @@
                 "render": { "$ref": "#/definitions/render" },
                 "export": { "$ref": "#/definitions/output-section" },
                 "simulate": { "$ref": "#/definitions/simulate" },
-                "cae": { "$ref": "#/definitions/cae-section" },
+                "analysis": { "$ref": "#/definitions/analysis-section" },
+                "cae": { "$ref": "#/definitions/analysis-section" },
                 "cfd": { "$ref": "#/definitions/cae-cfd" },
                 "fea": { "$ref": "#/definitions/part-analysis-only" },
                 "dynamic": { "$ref": "#/definitions/part-analysis-only" },
@@ -3810,7 +3820,8 @@
                 "render": { "$ref": "#/definitions/render" },
                 "export": { "$ref": "#/definitions/output-section" },
                 "simulate": { "$ref": "#/definitions/simulate" },
-                "cae": { "$ref": "#/definitions/cae-section" },
+                "analysis": { "$ref": "#/definitions/analysis-section" },
+                "cae": { "$ref": "#/definitions/analysis-section" },
                 "cfd": { "$ref": "#/definitions/cae-cfd" },
                 "fea": { "$ref": "#/definitions/part-analysis-only" },
                 "dynamic": { "$ref": "#/definitions/part-analysis-only" },

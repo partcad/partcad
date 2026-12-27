@@ -202,7 +202,7 @@ solve without one fails with an error that names this setting.
   <dependency>:warpage`` or as ``caeWarpageImplementation``. Its README says what
   is known, what is not, and what the solver leaves out.
 
-Another solver is a package with a ``warpage`` under ``cae:`` (see
+Another solver is a package with a ``warpage`` under ``analysis:`` (see
 :ref:`cae-section`): it is handed the program, what it is printed at and what the
 material does, and answers with where the print's points end up. What the design
 is, and what it is held to, stay PartCAD's.

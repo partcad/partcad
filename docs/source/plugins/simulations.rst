@@ -91,8 +91,9 @@ and the parameters it is handed:
 
 .. code-block:: yaml
 
-  simulation:
+  analysis:
     <name>:
+      kind: multibody
       desc: <(optional) textual description>
       url: <(optional) where to read about it: a product page, a datasheet, a standard>
       path: <the script that runs the simulation>
@@ -115,7 +116,7 @@ also what keeps a plugin free of any CAD dependency.
 The exporter for ``format:`` is looked up in the plugin's own package as well as
 in the scene's, beneath it, which is how a plugin implements the format it
 reads: an engine's scene format belongs to that engine's plugin, so each plugin
-declares the ``export:`` that writes it beside the ``simulation:`` that runs it,
+declares the ``export:`` that writes it beside the engine that runs it,
 and a package that re-tunes that export for its own scenes still wins.
 ``formatOptions:`` is how the plugin asks for the export -- a physics run wants
 every body free to move, the opposite of what a scene means on its own.
@@ -163,13 +164,14 @@ run reports under ``snapshots`` and ``video`` -- read from the run directory, no
 through ``keeps:`` -- so a plugin that records them is drawn as it is: the sheet
 of the run, a frame of it, a trimmed recording, with no change to the plugin.
 How its runs are drawn is a ``render:`` under its declaration, or a
-``simulation: render:`` of its package (see :ref:`how a run's result is drawn
+``analysis: multibody: render:`` of its package (see :ref:`how a run's result is drawn
 <record-render-config>`):
 
 .. code-block:: yaml
 
-  simulation:
+  analysis:
     mujoco:
+      kind: multibody
       path: simulate.py
       format: mjcf
       keeps: [mjcf]          # or a map: '{world: {directory: true, desc: ...}}'
@@ -390,8 +392,9 @@ with any frame whose connectivity changes:
 
 .. code-block:: yaml
 
-  simulation:
+  analysis:
     plate:
+      kind: multibody
       path: simulate.py
       format: stubfmt
       feed: mesh
@@ -485,7 +488,7 @@ coloured on the values of what is drawn -- a frame at ``--at`` on its own lowest
 and highest value, the sheet on those of its first and last frames, a video and
 a glTF on those of the stretch they show. So two pictures of one run at two
 times are on two scales unless ``--range <low>:<high>`` (the ``range`` of a
-``simulation: render:`` type, two numbers) puts both on one; the legend then
+``analysis: multibody: render:`` type, two numbers) puts both on one; the legend then
 says the range was asked. A run that hands over no values -- a mesh with
 colours or none, a run of poses, a recording -- refuses ``--range``, saying why.
 

@@ -80,7 +80,7 @@ Unlike a solver, PartCAD **ships an implementation**: ``//builtin/cam`` writes
 G-code, and ``camImplementation`` names it by default. A route is arithmetic on
 the object's own outline rather than somebody else's program with a release
 cycle of its own, which is the test ``export:`` and ``render:`` already pass and
-``cae:`` does not -- so it ships here for the same reason DXF does. A controller
+``analysis:`` does not -- so it ships here for the same reason DXF does. A controller
 that wants a dialect of its own is a package declaring a file type in its own
 ``cam:`` section (see :ref:`cam-section`), named by that option, by the object's
 own ``implementation:``, or by ``-i`` for one run.

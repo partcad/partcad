@@ -1605,7 +1605,7 @@ def _report_implementations(pc, project):
                 said = command % (format_name if format_name in pc.cae.ANALYSES else "<analysis>")
             pc.logging.info(
                 "INFO: %s: %s\n('%s %s' says the rest)"
-                % (section_name, implementation_parameters.table(name, rows), said, name)
+                % ("analysis", implementation_parameters.table(name, rows), said, name)
             )
 
 
@@ -5338,7 +5338,7 @@ def _cae_target(session, params):
     from partcad_utils import cae_kinds
 
     option = cae_kinds.BY_NAME[analysis].option
-    # Where an implementation of it is declared: 'cae:', or 'simulation:' for an engine.
+    # Where an implementation of it is read from: 'cae:', or 'simulation:' for an engine ('partcad.analysis_section').
     section = cae_kinds.BY_NAME[analysis].plugins
 
     implementation = params.get("implementation") or None
@@ -5397,8 +5397,8 @@ def _cae_target(session, params):
     if not implementation_parameters.declared_in(project, format_name, section):
         raise JsonRpcError(
             USAGE_ERROR,
-            "%s declares no '%s' %s in its '%s:' section"
-            % (project.name, format_name, "engine" if section == "simulation" else "analysis", section),
+            "%s declares no '%s' %s in its 'analysis:' section"
+            % (project.name, format_name, "engine ('kind: multibody')" if section == "simulation" else "analysis"),
         )
     return ctx, analysis, project, format_name, source, shape, scenarios
 
@@ -13115,7 +13115,7 @@ def _recorded_from_where(declaration) -> str:
     again = "and run the simulation again ('pc qual test --simulation')"
     own = (
         "say this viewpoint in the simulation's own 'render:' - 'viewport_origin' and 'viewport_up' under its "
-        "'qual: sim: %s: render: png:', or its package's 'simulation: render: png:' -" % declaration.name
+        "'qual: sim: %s: render: png:', or its package's 'analysis: multibody: render: png:' -" % declaration.name
     )
     if declaration.scene == pc_simulation.DEFAULT_SCENE:
         return (

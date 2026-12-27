@@ -836,7 +836,7 @@ def test_a_missing_implementation_is_refused_as_pc_cae_says_it(solver, monkeypat
 
     assert (
         str(refused.value)
-        == "//:bracket: FEA 'loaded': '//' declares no 'nosuch' under 'cae:': there is no such implementation"
+        == "//:bracket: FEA 'loaded': '//' declares no 'nosuch' under 'analysis:': there is no such implementation"
     )
     assert fake.runs == []
 

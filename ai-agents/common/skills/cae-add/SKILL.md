@@ -305,11 +305,11 @@ with `-i`, or fall back to its parameters (below), and say so in the report.
 Without a `validation:`, a scenario passes when the implementation reports no
 **finding**, and what counts as a finding is set by the implementation's
 parameters. Three places, each overriding the one before: the package's
-`cae: <analysis>:`, the part's `cae: <analysis>:`, and the scenario's `params:`.
+`analysis: <analysis>:`, the part's `analysis: <analysis>:`, and the scenario's `params:`.
 `null` switches a check off.
 
 ```yaml
-    cae:
+    analysis:
       fea:
         max_displacement: 2       # every fea scenario of this part
     fea:
@@ -331,7 +331,7 @@ parameters. Three places, each overriding the one before: the package's
 A `dynamic` or `thermal` scenario with no limit set finds nothing whatever it
 measures: set one. No command lists an implementation's parameters; after a
 first run they are commented in its own `partcad.yaml`, fetched under
-`~/.partcad/git/` (`grep -ln '^cae:' ~/.partcad/git/*/partcad.yaml`).
+`~/.partcad/git/` (`grep -lE '^(analysis|cae):' ~/.partcad/git/*/partcad.yaml`).
 
 Two of CalculiX's are parts of the **largest dimension** of what is analysed, so a long
 thin part needs both: `mesh_size` (0.05), whose cells have to be smaller than the

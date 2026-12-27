@@ -1923,6 +1923,9 @@ class Report:
             "ensured": sum(verdict == ENSURED for verdict in found),
             "not_ensured": sum(verdict == NOT_ENSURED for verdict in found),
             "not_known": sum(verdict in (NOT_KNOWN, NOT_RUN) for verdict in found),
+            # TODO: whether one of these should ever fail a manufacturable object. Not now: nothing can be run for a
+            # sentence about looks or noise, and every package in the index has some (D15 of
+            # docs/design/analysis-framework.md).
             "no_conditions": (len(declared.features) if declared is not None else 0) - len(stating),
         }
 
