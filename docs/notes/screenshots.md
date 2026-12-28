@@ -4,7 +4,7 @@ How the screenshots under `docs/source/images/` are made, so that the next perso
 to work it out again. Most of them are taken by a script, `dev-tools/screenshots/shoot.mjs`; one is taken by hand.
 
 The pictures PartCAD *renders* - every image and drawing under `examples/` - are not screenshots and are not
-covered here: they are what `cd examples && pc render -r` writes, and the root `AGENTS.md` says how they are kept
+covered here: they are what `cd examples && pc render -r` writes, and [testing.md](./testing.md) says how they are kept
 up to date.
 
 ## What is a screenshot, and of what
@@ -179,7 +179,7 @@ healthcheck said on start: run `pc healthcheck --filters lock --fix` first, or a
 PartCAD shows "Stale git lock file" lines that are about it rather than about the tutorial.
 
 Look at every picture before committing it. They are PNGs, so they go through Git LFS: commit from a machine that
-has `git lfs install`ed (see the root `AGENTS.md`).
+has `git lfs install`ed (see [environment.md](./environment.md)).
 
 ### What the script does, and why
 

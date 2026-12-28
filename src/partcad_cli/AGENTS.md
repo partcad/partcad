@@ -482,7 +482,7 @@ isort --check --filter-files src/partcad_cli tests/partcad_cli
 ```
 
 All three gate — each is a `pre-commit` hook and a `Lint (...)` job in `test.yml`, and the tree satisfies
-all three, so a finding from any of them is yours. See the root [AGENTS.md](../../AGENTS.md) for the two flags that
+all three, so a finding from any of them is yours. See [docs/notes/linting.md](../../docs/notes/linting.md) for the two flags that
 are load-bearing (`--filter-files`, and the `Flake8-pyproject` plugin without which flake8 reads no config
 at all).
 

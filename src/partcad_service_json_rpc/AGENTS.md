@@ -17,6 +17,11 @@ why. `--stdio` serves one foreground connection over
 stdin/stdout, and `--http [ADDR]` serves JSON-RPC at `POST /rpc` with notifications over Server-Sent Events at
 `GET /events` (no auth yet). The `ide/vscode` extension and the `pc` CLI are both clients of the daemon.
 
+**A remote daemon is never told to upgrade itself.** There is no upgrade or self-update method in the
+JSON-RPC surface and none may be added; that is a protocol rule, and it is the reason this package does not
+import `partcad_client`. Updating a *local* installation is `pc upgrade`, run by the client on its own
+machine.
+
 The daemon owns two things its clients do not, and both decide what belongs on which side of the wire:
 
 1. **A warm PartCAD context** — the loaded package graph, so a client does not pay `import partcad` (~1.6s) and
@@ -297,7 +302,7 @@ poetry run isort --check --filter-files src/partcad_service_json_rpc tests/partc
 ```
 
 All three gate — each is a `pre-commit` hook and a `Lint (...)` job in `test.yml`, and the tree satisfies
-all three, so a finding from any of them is yours. See the root [AGENTS.md](../../AGENTS.md) for the two flags that
+all three, so a finding from any of them is yours. See [docs/notes/linting.md](../../docs/notes/linting.md) for the two flags that
 are load-bearing (`--filter-files`, and the `Flake8-pyproject` plugin without which flake8 reads no config
 at all).
 
@@ -579,7 +584,7 @@ It and `supply.find` are daemon methods because a provider is a plugin -- asking
 a container the daemon owns, and a manufacturer is handed a model a CAD wrapper exports. All three take the
 client's Build vs Buy choices (`bvb`, or the Buy tab's `choices`) and fill the cart with them, so that what the user
 builds is not quoted (see `partcad_utils.garage`). The two CLI ones do their work inside a waiting window of
-`SUPPLY_WINDOW_SECONDS` with a `reason` (see `timeouts` in the root `AGENTS.md`): a supplier's first request can be
+`SUPPLY_WINDOW_SECONDS` with a `reason` (see `timeouts` in `src/partcad_utils/AGENTS.md`): a supplier's first request can be
 minutes of silence starting its sandbox, and the client's default five minutes gave up on exactly that on Windows.
 
 `supply.find.list` (`pc supply find --list`, and the editor's "Find in...") answers in `supply.find`'s shape **without

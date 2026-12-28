@@ -38,7 +38,7 @@ isort --check --filter-files src/partcad tests/partcad
 ```
 
 All three gate — each is a `pre-commit` hook and a `Lint (...)` job in `test.yml`, and the tree satisfies
-all three, so a finding from any of them is yours. See the root [AGENTS.md](../../AGENTS.md) for the two flags that
+all three, so a finding from any of them is yours. See [docs/notes/linting.md](../../docs/notes/linting.md) for the two flags that
 are load-bearing (`--filter-files`, and the `Flake8-pyproject` plugin without which flake8 reads no config
 at all).
 
@@ -733,7 +733,7 @@ at all).
   format, changing its defaults or changing which dependencies it needs is an edit to `builtin/*/partcad.yaml`, not
   to `shape.py`. The scripts run in a sandbox through `wrappers/wrapper_export.py`; they are data files, so
   anything new under `builtin/` has to be listed in `pyproject.toml`'s `package-data` and in the PyInstaller
-  spec (see "Packaging" in the root [AGENTS.md](../../AGENTS.md)). The requirement strings there are the versions
+  spec (see [docs/notes/packaging.md](../../docs/notes/packaging.md)). The requirement strings there are the versions
   `sandbox_versions.py` pins, which `tests/partcad/unit/test_output.py` enforces — as does a check that every
   built-in package validates against PartCAD's own configuration schema, since nothing else reads them.
 

@@ -2017,7 +2017,7 @@ Decided: in scope, and moved with the stage that changes what it describes ([sec
 | The commands, their options, the shims | `docs/source/cli.rst`; `src/partcad_cli/AGENTS.md`; `README.md` |
 | The sections, `nickname`, `credit`, `legend`, `keeps`, `feed`, a type that is both | `docs/source/config_output.rst`; `docs/source/plugins/output.rst`, `analyses.rst`, `simulations.rst` |
 | Each tab, and "Save to ..." | `docs/source/digital_thread/lifecycle/design*.rst`, `analysis*.rst`, `simulation.rst`, `qualification.rst`; `docs/source/tools_vscode.rst`; `ide/vscode/README.md`, `AGENTS.md`, `docs/partcad-viewer.md` |
-| The methods, the live feed, `collect` | `src/partcad_service_json_rpc/AGENTS.md`; the root `AGENTS.md` (`partcad_utils.feed`; "Every container PartCAD starts ...") |
+| The methods, the live feed, `collect` | `src/partcad_service_json_rpc/AGENTS.md`; `src/partcad_utils/AGENTS.md` (`feed`); `docs/notes/containers.md` |
 | The agents' skills and the MCP tools | `ai-agents/`; `src/partcad/ai_agents`; `server.json` if a tool is named there |
 | This record's neighbours | `docs/design/simulation.md` (its contract, cache and roadmap sections) |
 | The screenshots | `docs/source/images`, retaken with `dev-tools/screenshots/shoot.mjs` (`docs/notes/screenshots.md`) |
