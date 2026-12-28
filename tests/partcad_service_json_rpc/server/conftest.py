@@ -19,7 +19,7 @@ import tempfile
 
 import aiohttp
 import pytest
-from gateway_harness import Caller, Process, Running, User, a_daemon
+from gateway_harness import Caller, Process, Running, User, a_daemon, end_what_runs_in
 
 if not hasattr(socket, "AF_UNIX"):
     # A server refuses to run there, which 'test_config.py' says; what runs one is
@@ -38,8 +38,11 @@ if not hasattr(socket, "AF_UNIX"):
 
 @pytest.fixture
 def state_dir():
-    directory = tempfile.mkdtemp(prefix="pcs-")
-    yield os.path.realpath(directory)
+    directory = os.path.realpath(tempfile.mkdtemp(prefix="pcs-"))
+    yield directory
+    # Whoever ran `pc` in it, and whether the test passed: a daemon outlives the command that
+    # started it, and one whose directory is gone is one nothing finds again.
+    end_what_runs_in(directory)
     shutil.rmtree(directory, ignore_errors=True)
 
 
@@ -124,9 +127,4 @@ def server_process(state_dir):
 
 @pytest.fixture
 def user(state_dir):
-    person = User(state_dir)
-    yield person
-    from partcad_client import daemon
-
-    # Whatever a failed test left running, on both sides of the connection.
-    daemon.stop_all_daemons(state_dir=person.state_dir)
+    return User(state_dir)

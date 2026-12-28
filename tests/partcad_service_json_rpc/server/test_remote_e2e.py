@@ -18,7 +18,7 @@ import sys
 import time
 
 import pytest
-from gateway_harness import EXAMPLES, User, data_for
+from gateway_harness import EXAMPLES, User, data_for, end_what_runs_in
 from ide_harness import FakeIde
 from issuer_harness import certificate
 
@@ -433,6 +433,16 @@ def test_a_repository_carries_its_server_and_whoever_clones_it_is_told(server_pr
     # Taken out of the repository again.
     said = user.pc("remote", "use", "--local", "--save")
     assert "is served by this machine" in said and "Commit" in said
+
+
+def test_no_daemon_outlives_a_test(state_dir):
+    """What `state_dir` does as it ends, whoever a test makes a user of: what runs in it ends, and nothing else does."""
+    here, there = (User(os.path.join(state_dir, name)) for name in ("a", "b"))
+    for user in (here, there):
+        user.pc("list", "parts")
+        assert len(user.daemons()) == 1
+    end_what_runs_in(os.path.join(state_dir, "a"))
+    assert here.daemons() == [] and len(there.daemons()) == 1
 
 
 def test_a_server_is_told_of_its_workspaces_from_the_command_line(server_process, state_dir, user):

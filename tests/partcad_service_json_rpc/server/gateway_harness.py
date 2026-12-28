@@ -11,6 +11,7 @@ transport, as in the real one; what each method does is what the test says.
 """
 
 import asyncio
+import contextlib
 import io
 import json
 import os
@@ -24,6 +25,25 @@ import aiohttp
 
 import partcad_utils
 from partcad_utils.framing import encode_message, read_message
+
+
+def end_what_runs_in(directory):
+    """End every process whose command line names something in ``directory``, a test's own: daemons, and forwarders.
+
+    By the process table rather than by the sockets in there: one that is starting, or is too busy to answer, is one
+    that would be left.
+    """
+    import psutil
+
+    found = []
+    for process in psutil.process_iter(["cmdline"]):
+        if process.pid != os.getpid() and any(directory + os.sep in word for word in process.info["cmdline"] or []):
+            found.append(process)
+    for end in (psutil.Process.terminate, psutil.Process.kill):
+        for process in found:
+            with contextlib.suppress(psutil.Error):
+                end(process)
+        _, found = psutil.wait_procs(found, timeout=30)
 
 
 def a_daemon(config, registry=None):
