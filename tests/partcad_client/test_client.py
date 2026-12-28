@@ -742,12 +742,22 @@ def test_a_client_waits_for_the_command_ahead_of_it_as_long_as_that_ones_own_wou
     """Behind one that is silent in a window it opened, and behind one that opens none and goes on talking."""
     # A sign of life arrives well within the wait, whatever a busy runner adds to it.
     monkeypatch.setattr(dispatching, "PULSE_EVERY", 0.05)
-    running = threading.Event()
+    running, queued = threading.Event(), threading.Event()
+    joined = dispatching.Queue.joined
+
+    def tells(queue, job):
+        joined(queue, job)
+        if job.request["method"] == "quick":
+            queued.set()
+
+    monkeypatch.setattr(dispatching.Queue, "joined", tells)
 
     def slow(session, params):
         if declares:
             _window(session, timeouts.START, LONG_WINDOW)
         running.set()
+        # It goes on for QUIET from when the other one is behind it, however late a busy runner gets that one there.
+        assert queued.wait(TIMEOUT_AHEAD)
         for _ in range(12):
             time.sleep(QUIET / 12)
             if not declares:
@@ -795,6 +805,15 @@ def test_a_client_gives_up_on_a_service_that_is_stuck_with_another_command(socke
     finally:
         release.set()
         server.stop()
+
+
+def test_waiting_behind_another_command_lengthens_no_wait_of_its_own():
+    """However short a wait was asked for: only what the command ahead declares lengthens it."""
+    client = DaemonClient(io.BytesIO(), io.BytesIO(), timeout=0.5)
+    client._observe("log", timeouts.event(timeouts.START, dispatching.BEHIND, None, None, timeouts.AHEAD))
+    assert client._timeout == 0.5 and client._behind()
+    client._observe("log", timeouts.event(timeouts.START, 900.0, None, None, timeouts.AHEAD))
+    assert client._timeout == 900.0
 
 
 def test_overlapping_windows_wait_for_the_longest_open_one():

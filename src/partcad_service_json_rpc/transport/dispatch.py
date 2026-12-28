@@ -59,9 +59,10 @@ WAITING = "Waiting for another command: the PartCAD service of this workspace ru
 WAITING_AFTER = 3.0
 
 # The window every client that waits has open for as long as it does, in seconds:
-# too short to lengthen any wait, and what tells it that it is behind another
-# command ('timeouts.AHEAD'), whether or not that one declares anything.
-BEHIND = 2.0
+# shorter than any wait a client is given, so that it lengthens none, and what
+# tells it that it is behind another command ('timeouts.AHEAD'), whether or not
+# that one declares anything.
+BEHIND = 0.001
 
 # How often, in seconds, a sign of life of the running request is passed on to
 # those that wait. Of thousands of events a second it is one, and a client that
@@ -377,10 +378,11 @@ class Queue:
             self._windows = []
             self._pulsed = 0.0
 
-    def noticed(self, job: "Job") -> None:
-        """'job' has waited for long enough to be told so in words, if it still does."""
+    def noticed(self, waits: Callable[[], Optional["Job"]]) -> None:
+        """A connection has waited for long enough to be told so in words: 'waits' gives its request that still does."""
         with self._lock:
-            if job in self._waiting():
+            job = waits()
+            if job is not None:
                 line = {"kind": "log", "levelno": logging.INFO, "message": WAITING, "created": time.time()}
                 self._send(job, line)
 
@@ -432,9 +434,9 @@ class Dispatch:
                 if queue is None:
                     queue = self._queues[connection] = collections.deque()
                     self._turns.append(connection)
-                    if self._serving is not None and self._serving != connection:
-                        self._notice(connection, job)
                 queue.append(job)
+                if self._serving is not None and self._serving != connection and connection not in self._notices:
+                    self._notice(connection)
                 if self._thread is None:
                     self._thread = threading.Thread(target=self._run, name=self._name, daemon=True)
                     self._thread.start()
@@ -445,11 +447,25 @@ class Dispatch:
         else:
             self._queue.joined(job)
 
-    def _notice(self, connection, job: Job) -> None:
-        """Have 'connection' told that it waits, if 'job' is still its next after WAITING_AFTER. Called under the lock."""
-        if job.sink is None:
-            return
-        notice = threading.Timer(WAITING_AFTER, self._queue.noticed, (job,))
+    def _notice(self, connection) -> None:
+        """Have 'connection' told that it waits, if it still does after WAITING_AFTER. Called under the lock.
+
+        Told through whichever of its requests is its next by then: the one it began to wait with may have been
+        cancelled, or made stale by a newer one, which waits as much. With none left, the next one it queues begins
+        to wait anew.
+        """
+
+        def waits() -> Optional[Job]:
+            with self._cond:
+                if self._notices.get(connection) is not notice:
+                    # Its turn came as this went off.
+                    return None
+                job = self._waits(connection)
+                if job is None:
+                    del self._notices[connection]
+                return job
+
+        notice = threading.Timer(WAITING_AFTER, self._queue.noticed, (waits,))
         notice.daemon = True
         self._notices[connection] = notice
         notice.start()
@@ -457,12 +473,16 @@ class Dispatch:
     def _waiting(self) -> list:
         """The next request of each connection that waits for another's: the ones to tell what that one does."""
         with self._cond:
-            nexts = [
-                next((job for job in queue if not job.token.cancelled), None)
-                for connection, queue in self._queues.items()
-                if self._serving is not None and connection != self._serving
-            ]
-        return [job for job in nexts if job is not None and job.sink is not None]
+            nexts = [self._waits(connection) for connection in self._queues]
+        return [job for job in nexts if job is not None]
+
+    def _waits(self, connection) -> Optional[Job]:
+        """The next request of 'connection', if it waits for another's and can be told of it."""
+        with self._cond:
+            if self._serving is None or connection == self._serving:
+                return None
+            job = next((job for job in self._queues.get(connection, ()) if not job.token.cancelled), None)
+        return job if job is not None and job.sink is not None else None
 
     def stop(self) -> None:
         """Serve nothing more; answer what is still queued. The running request is left to finish."""
@@ -497,10 +517,10 @@ class Dispatch:
                 self._turns.append(connection)
             else:
                 del self._queues[connection]
-            for other, waits in self._queues.items():
+            for other in self._queues:
                 # One that was behind another request already keeps the notice it has, given or not.
                 if other != connection and other not in self._notices:
-                    self._notice(other, waits[0])
+                    self._notice(other)
             return job
 
     def _run(self) -> None:
