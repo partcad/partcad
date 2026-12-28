@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PartCAD \n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-06 20:55+0000\n"
+"POT-Creation-Date: 2026-12-27 06:29+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: zh_CN\n"
@@ -54,9 +54,9 @@ msgstr ""
 
 #: ../../source/howto/manufacturing.rst:32
 #: ../../source/howto/manufacturing.rst:63
-#: ../../source/howto/manufacturing.rst:88
-#: ../../source/howto/manufacturing.rst:120
-#: ../../source/howto/manufacturing.rst:141
+#: ../../source/howto/manufacturing.rst:89
+#: ../../source/howto/manufacturing.rst:121
+#: ../../source/howto/manufacturing.rst:142
 msgid "In the IDE"
 msgstr "在 IDE 中"
 
@@ -78,9 +78,9 @@ msgstr ""
 
 #: ../../source/howto/manufacturing.rst:38
 #: ../../source/howto/manufacturing.rst:68
-#: ../../source/howto/manufacturing.rst:93
-#: ../../source/howto/manufacturing.rst:123
-#: ../../source/howto/manufacturing.rst:145
+#: ../../source/howto/manufacturing.rst:94
+#: ../../source/howto/manufacturing.rst:124
+#: ../../source/howto/manufacturing.rst:146
 msgid "On the command line"
 msgstr "在命令行中"
 
@@ -89,10 +89,10 @@ msgid "See :ref:`cam` for the machines and their settings."
 msgstr "机床及其设置，参见 :ref:`cam` 。"
 
 #: ../../source/howto/manufacturing.rst:49
-#: ../../source/howto/manufacturing.rst:78
-#: ../../source/howto/manufacturing.rst:106
-#: ../../source/howto/manufacturing.rst:130
-#: ../../source/howto/manufacturing.rst:155
+#: ../../source/howto/manufacturing.rst:79
+#: ../../source/howto/manufacturing.rst:107
+#: ../../source/howto/manufacturing.rst:131
+#: ../../source/howto/manufacturing.rst:156
 msgid "With an agent"
 msgstr "借助智能体"
 
@@ -131,16 +131,13 @@ msgstr ""
 "**Build** / **Buy** 开关。只能二选一之一的行，其开关是固定的，并说明原因；两者都不行的行会被标记为 "
 "**Incomplete**，无人能获得的零件就是这样暴露出来的。"
 
-#: ../../source/howto/manufacturing.rst:75
+#: ../../source/howto/manufacturing.rst:77
 msgid ""
-"No command sets the choices: they are made in the IDE, or written by the "
-"skill below on your word. ``pc instructions`` reads them, to write the "
-"steps for what you build."
+"``pc bvb`` and the IDE make the same choices. ``pc bom``, ``pc supply`` "
+"and ``pc instructions`` follow them."
 msgstr ""
-"没有任何命令可以设置这些选择：它们在 IDE 中做出，或者由下面的技能依你的话写入。``pc instructions`` "
-"会读取它们，为你要自己制造的东西写出各个步骤。"
 
-#: ../../source/howto/manufacturing.rst:79
+#: ../../source/howto/manufacturing.rst:80
 msgid ""
 "``/pc:mfg-bvb`` works out what can be bought and what can be made, weighs"
 " the two for each line, and records the choices where the IDE and ``pc "
@@ -149,11 +146,11 @@ msgstr ""
 "``/pc:mfg-bvb`` 算出哪些可以购买、哪些可以制造，为每一行权衡两者，并把选择记录在 IDE 和 ``pc "
 "instructions`` 会读取的地方。"
 
-#: ../../source/howto/manufacturing.rst:86
+#: ../../source/howto/manufacturing.rst:87
 msgid "List what to procure and get quotes"
 msgstr "列出要采购的东西并获取报价"
 
-#: ../../source/howto/manufacturing.rst:89
+#: ../../source/howto/manufacturing.rst:90
 msgid ""
 "**Manufacturing** > **Bill of Materials** is what has to be procured to "
 "have the object, as ``pc bom`` lists it, with the colour, material and "
@@ -165,23 +162,23 @@ msgstr ""
 "所列出的一致，并附有每一行的颜色、材料和表面处理：自制的零件就是制造它所用的坯料。**Buy** "
 "列出要购买的东西、每一行可以向谁购买，以及每个供应商的报价。"
 
-#: ../../source/howto/manufacturing.rst:103
+#: ../../source/howto/manufacturing.rst:104
 msgid ""
 "A store that needs an account of yours is signed into once with ``pc "
 "login <plugin>`` (see :doc:`/config_bom`)."
 msgstr "需要你账户的商店，需要先用 ``pc login <plugin>`` 登录一次（参见 :doc:`/config_bom` ）。"
 
-#: ../../source/howto/manufacturing.rst:107
+#: ../../source/howto/manufacturing.rst:108
 msgid ""
 "``/pc:mfg-buy`` lists what has to be procured, asks every supplier that "
 "can provide it, and lays the quotes side by side. It never orders."
 msgstr "``/pc:mfg-buy`` 列出必须采购的东西，询问每一个能够提供它的供应商，并把报价并排摆出来。它从不下单。"
 
-#: ../../source/howto/manufacturing.rst:114
+#: ../../source/howto/manufacturing.rst:115
 msgid "Order what was quoted"
 msgstr "为已报价的东西下单"
 
-#: ../../source/howto/manufacturing.rst:116
+#: ../../source/howto/manufacturing.rst:117
 msgid ""
 "Ordering spends money, so it is never done for you: it is done on your "
 "word, for the exact items, quantities, supplier and price you agreed to. "
@@ -192,17 +189,17 @@ msgstr ""
 "下单会花钱，所以从不替你代办：只依你的话，按你认可的确切项目、数量、供应商和价格来做。PartCAD "
 "目前还不能下单——订单要你自己根据报价所给出的清单向每个供应商下——并且它不保存已下单内容的库存记录。"
 
-#: ../../source/howto/manufacturing.rst:121
+#: ../../source/howto/manufacturing.rst:122
 msgid ""
 "There is no ordering in the IDE: the **Buy** tab is where the quotes are "
 "compared."
 msgstr "IDE 中没有下单功能：**Buy** 标签页是用来比较报价的地方。"
 
-#: ../../source/howto/manufacturing.rst:128
+#: ../../source/howto/manufacturing.rst:129
 msgid "``pc supply order`` is reserved for ordering and does nothing yet."
 msgstr "``pc supply order`` 是为下单保留的，目前什么也不做。"
 
-#: ../../source/howto/manufacturing.rst:131
+#: ../../source/howto/manufacturing.rst:132
 msgid ""
 "``/pc:mfg-buy-order`` quotes again, leaves out what you chose to build, "
 "and lays out exactly what to order from each supplier and at what price. "
@@ -212,17 +209,17 @@ msgstr ""
 "``/pc:mfg-buy-order`` "
 "重新报价，排除你选择自制的东西，并列出应向每个供应商订购什么、价格是多少。在你对该清单明确回答“是”之后，它把清单交给你去下单，而且从不填写结账页面或付款信息。"
 
-#: ../../source/howto/manufacturing.rst:139
+#: ../../source/howto/manufacturing.rst:140
 msgid "Write the assembly instructions"
 msgstr "编写装配说明"
 
-#: ../../source/howto/manufacturing.rst:142
+#: ../../source/howto/manufacturing.rst:143
 msgid ""
 "**Manufacturing** > **Assembly** shows the assembly instructions of an "
 "assembly, as PDF or HTML, to read and save."
 msgstr "**Manufacturing** > **Assembly** 以 PDF 或 HTML 的形式显示装配体的装配说明，供阅读和保存。"
 
-#: ../../source/howto/manufacturing.rst:152
+#: ../../source/howto/manufacturing.rst:153
 msgid ""
 "The steps follow the assembly's links in order, and what is built is what"
 " was chosen in Build vs Buy (see "
@@ -231,7 +228,7 @@ msgstr ""
 "各个步骤按装配体的链接顺序排列，而要制造的东西就是在 Build vs Buy 中所选的那些（参见 "
 ":doc:`/digital_thread/lifecycle/manufacturing_assembly` ）。"
 
-#: ../../source/howto/manufacturing.rst:156
+#: ../../source/howto/manufacturing.rst:157
 msgid ""
 "``/pc:mfg-assy-instructions`` writes the instructions, reads them against"
 " the bill of materials and the Build vs Buy choices, looks at every "
@@ -239,3 +236,14 @@ msgid ""
 msgstr ""
 "``/pc:mfg-assy-instructions`` 写出说明，对照物料清单和 Build vs Buy "
 "的选择来阅读它们，查看每一步的图片，并在某一步无法照着做时修正装配体。"
+
+#~ msgid ""
+#~ "No command sets the choices: they "
+#~ "are made in the IDE, or written"
+#~ " by the skill below on your "
+#~ "word. ``pc instructions`` reads them, to"
+#~ " write the steps for what you "
+#~ "build."
+#~ msgstr ""
+#~ "没有任何命令可以设置这些选择：它们在 IDE 中做出，或者由下面的技能依你的话写入。``pc "
+#~ "instructions`` 会读取它们，为你要自己制造的东西写出各个步骤。"

@@ -8,7 +8,7 @@
 Every qualification run leaves a receipt in each package of the workspace it
 qualified something of -- `pc qual test` (the daemon's 'qual.run'), the IDE's
 Qualification tabs ('qual.report' with 'verify'), `pc qual test --simulation`
-and the Simulation tab ('qual.simulate'), and the Requirements tab
+and the Multibody tab ('qual.simulate'), and the Requirements tab
 ('requirements.check' with 'verify') -- named 'partcad-qual.yaml' unless the
 package says otherwise:
 
@@ -35,6 +35,8 @@ of what it asked:
           tolerance-edges: {verdict: not-applicable, version: 1, hash: e913...}
         simulations:
           stands-up: {verdict: passed, plugin: 90ab..., hash: 6c2f...}
+        features:
+          stays-up: {verdict: ensured, by: 'multibody: stands-up'}
 
 **What a verdict is about** is two hashes, and it stands for as long as neither
 has moved: the object's, and the test's.
@@ -73,12 +75,20 @@ on, as 'partcad.object_dependencies' counts them too.
 the run asked of the object, read the way the IDE's Qualification tabs read
 them. An object that could not be made at all is 'not-made', with no checks.
 
-'simulations' is each simulation of the object's 'qual: sim:' that
+'simulations' is each scenario of the object's 'multibody:' that
 'qual.simulate' ran, by name: 'passed' or 'failed' by its 'validation:' (a run
 that did not deliver is 'failed'), and 'skipped' for one that states no
-'validation:' to judge it by. The 'sim' check, which runs them all, is a check
-like any other, under 'tests'. A run with another plugin than the declaration
+'validation:' to judge it by. The 'multibody' check, which runs them all, is a check
+like any other, under 'tests', where it is 'sim': what it was called when
+receipts were first written, and what every release reads and writes it as
+('config.recorded_name'). A run with another plugin than the declaration
 names ('--plugin') is not recorded: it is not what the object claims.
+
+'features' is each feature of the object's 'requirements:' that states the
+conditions it has to hold under, and whether a scenario ensures it: 'ensured'
+or 'not-ensured', and 'by' which. They are what the 'requirements' check found,
+and stand for as long as its verdict does. One that is not known - nothing where
+the run was made can run its scenario - is not there, and the check is 'skipped'.
 
 A package's own 'requirements:' -- the yes-or-no ones said of every part it
 declares -- are the package's 'requirements' check, under its own 'tests',
@@ -162,7 +172,10 @@ _VERDICT_SECTIONS = ("tests", "simulations")
 
 # PartCAD's keys of a receipt and of each of its objects, in the order written.
 _TOP_KEYS = ("package", "hash", "verdict", "problems", "tests", "objects")
-_OBJECT_KEYS = ("kind", "hash", "dependencies", "verdict", "tests", "simulations")
+_OBJECT_KEYS = ("kind", "hash", "dependencies", "verdict", "tests", "simulations", "features")
+
+# The check whose verdict the 'features' of an object are part of.
+_REQUIREMENTS = "requirements"
 
 HEADER = (
     "# The qualification receipt of a PartCAD package, written by every qualification run, of\n"
@@ -260,7 +273,8 @@ class Recorder:
         self.given = dict(given or {})
         self._lock = threading.Lock()
         # package -> name -> {"shape", "kind", "tests": {check: verdict},
-        # "simulations": {name: verdict}, "made": bool}
+        # "simulations": {name: verdict}, "features": {name: found} or None where
+        # the 'requirements' check was not asked, "made": bool}
         self._objects: dict = {}
         # package -> {check: verdict}, for the checks of a package as a whole.
         self._package_tests: dict = {}
@@ -273,17 +287,23 @@ class Recorder:
 
     def _entry(self, package: str, name: str, kind: str) -> dict:
         objects = self._objects.setdefault(package, {})
-        return objects.setdefault(name, {"shape": None, "kind": kind, "tests": {}, "simulations": {}, "made": True})
+        return objects.setdefault(
+            name, {"shape": None, "kind": kind, "tests": {}, "simulations": {}, "features": None, "made": True}
+        )
 
-    def record(self, shape, check: str, verdict: str) -> None:
-        """'check' gave 'verdict' on 'shape', a shape or an interface."""
-        self._note(shape, "tests", check, verdict)
+    def record(self, shape, check: str, verdict: str, features: typing.Optional[dict] = None) -> None:
+        """'check' gave 'verdict' on 'shape', a shape or an interface.
+
+        'features' is what the 'requirements' check found of the object's
+        ('requirements.Report.ensured').
+        """
+        self._note(shape, "tests", check, verdict, features)
 
     def record_simulation(self, shape, simulation: str, verdict: str) -> None:
         """The simulation 'simulation' of 'shape''s 'qual: sim:' ran, and came to 'verdict'."""
         self._note(shape, "simulations", simulation, verdict)
 
-    def _note(self, shape, section: str, name: str, verdict: str) -> None:
+    def _note(self, shape, section: str, name: str, verdict: str, features: typing.Optional[dict] = None) -> None:
         package = getattr(shape, "project_name", None) or getattr(getattr(shape, "project", None), "name", None)
         if not package:
             return
@@ -292,6 +312,8 @@ class Recorder:
             entry = self._entry(package, shape.name, kind)
             entry["shape"] = shape
             entry[section][name] = verdict
+            if section == "tests" and name == _REQUIREMENTS:
+                entry["features"] = dict(features or {})
             project = getattr(shape, "project", None)
             if project is not None:
                 self._projects.setdefault(package, project)
@@ -369,7 +391,8 @@ async def recorded_async(recorder: typing.Optional[Recorder], test, shape, verdi
                 status = NOT_APPLICABLE
         except Exception:  # pylint: disable=broad-except
             pass
-    recorder.record(shape, test.name, status)
+    features = [said for level, said in notes if level == "features"]
+    recorder.record(shape, test.recorded_name, status, features=features[-1] if features else None)
     return verdict
 
 
@@ -400,7 +423,12 @@ def record_results(recorder: Recorder, obj, results: typing.Iterable) -> None:
         status = getattr(result, "status", None)
         if status is None or (interface and result.name != INTERFACE_CHECK):
             continue
-        recorder.record(obj, result.name, status)
+        recorder.record(
+            obj,
+            qual_config.recorded_name(result.name, getattr(result, "subtype", None)),
+            status,
+            features=getattr(result, "features", None),
+        )
 
 
 def _canonical(value) -> str:
@@ -557,6 +585,11 @@ def merge(existing: typing.Optional[dict], package: str, package_digest: str, en
         entry["dependencies"] = dict(sorted(found["dependencies"].items()))
         entry["tests"] = dict(sorted(tests.items()))
         entry["simulations"] = dict(sorted(simulations.items()))
+        if found.get("features") is not None:
+            entry["features"] = dict(sorted(found["features"].items()))
+        elif _REQUIREMENTS not in tests:
+            # What a check found goes with its verdict.
+            entry.pop("features", None)
         entry["verdict"] = PASSED if found.get("made", True) else NOT_MADE
         entry["verdict"] = object_verdict(entry)
         objects[name] = entry
@@ -572,7 +605,7 @@ def merge(existing: typing.Optional[dict], package: str, package_digest: str, en
         ordered = {key: entry[key] for key in _OBJECT_KEYS if key in entry}
         if not ordered.get("dependencies"):
             ordered.pop("dependencies", None)
-        for key in ("tests", "simulations"):
+        for key in ("tests", "simulations", "features"):
             if not ordered.get(key):
                 ordered.pop(key, None)
         ordered.update({key: value for key, value in entry.items() if key not in _OBJECT_KEYS})
@@ -627,7 +660,7 @@ def _on_one_line(entry) -> None:
 
     if not isinstance(entry, dict):
         return
-    for section in _VERDICT_SECTIONS:
+    for section in (*_VERDICT_SECTIONS, "features"):
         verdicts = entry.get(section)
         if not isinstance(verdicts, dict):
             continue
@@ -732,9 +765,27 @@ class _Tests:
         if getattr(shape, "kind", None) is None:
             return registry.interface_identity() if name == registry.INTERFACE_CHECK else {}
         for test in registry.for_shape(registry.builtin(Qualification.MAX_CONCURRENT_TESTS), shape):
-            if test.name == name:
+            if test.recorded_name == name:
                 return await test.identity_async(self.ctx, shape, self.given)
         return {}
+
+
+def _features(found: dict) -> dict:
+    """What the 'requirements' check found of an object's features ('requirements.Report.ensured'), as the file holds it.
+
+    One that is not known is left out, as is one that was not run: the check's
+    own verdict is then 'skipped', and what a machine could not say of a feature
+    is nothing to record of the object.
+    """
+    from .. import requirements
+
+    said = {}
+    for name, each in found.items():
+        by = each.get("by")
+        if each["verdict"] in (requirements.NOT_KNOWN, requirements.NOT_RUN):
+            continue
+        said[name] = {"verdict": each["verdict"], **({"by": "%s: %s" % (by["analysis"], by["name"])} if by else {})}
+    return said
 
 
 async def _entries(ctx, project, recorded_objects: dict, tests: _Tests) -> dict:
@@ -756,6 +807,7 @@ async def _entries(ctx, project, recorded_objects: dict, tests: _Tests) -> dict:
             "dependencies": dependencies,
             "made": found["made"],
             "current": {section: {} for section in _VERDICT_SECTIONS},
+            "features": None if found.get("features") is None else _features(found["features"]),
         }
         for section in _VERDICT_SECTIONS:
             entries[name][section] = {

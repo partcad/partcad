@@ -8,11 +8,12 @@ import functools
 
 import rich_click as click
 
-from ...analysis import SCENARIO_OPTIONS, analysis_command, analysis_options
+from ...analysis import SCENARIO_OPTIONS, analysis_command, analysis_options, subject_options
 
 
 @click.command(help="Find how far a printed part warps, and hold each face and edge to its design's tolerance")
 @functools.partial(analysis_options, without=SCENARIO_OPTIONS)
+@functools.partial(subject_options, analysis="warpage")
 @click.argument("object", type=str, required=True)  # The part to analyse
 @click.pass_obj
 def cli(
@@ -21,6 +22,7 @@ def cli(
     implementation,
     output_dir,
     as_json,
+    whole,
     params,
     impl_params,
     object,
@@ -42,4 +44,5 @@ def cli(
         params,
         object,
         impl_params,
+        whole=whole,
     )

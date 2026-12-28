@@ -62,7 +62,7 @@ suite('The files a tab is filled with', () => {
     });
 
     test("a run's pictures and its video are bytes", () => {
-        const data = filesAsBytes('simulation', {
+        const data = filesAsBytes('qualification-multibody', {
             simulations: [
                 {
                     images: { before: { extension: 'png', content: PNG_BASE64 } },

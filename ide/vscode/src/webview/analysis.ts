@@ -3,27 +3,29 @@
 //
 // Licensed under Apache License, Version 2.0.
 //
-// The Analysis tabs - FEA and CFD - as what a part declares for each: its
-// scenarios, the one selected, and what each of them came back with. The third,
-// Warpage, has no scenarios and is 'warpage.ts'; the strip all three are on, and
-// what the shell asks of each ('AnalysisPane'), are here.
+// The Analysis tabs - the studies of FEA and CFD - as what an object declares for
+// each: its scenarios, the one selected, and what each of them came back with.
+// Warpage, which has no scenarios, is 'warpage.ts', and Multibody
+// 'simulation.ts'; the strips they are all on, and what the shell asks of each
+// ('AnalysisPane'), are here.
 //
 // A part's 'fea:' section, like its 'dynamic:', 'thermal:' and 'cfd:', is a map
 // of named scenarios, the way 'qual: sim:' is a map of named simulations: one
 // set of boundary conditions each - fixed here, loaded there - and the
 // requirement feature it demonstrates. So each tab is laid out and behaves like
-// the Simulation tab ('simulation.ts'), with the same list ('scenarioList.ts'):
+// the Multibody tab ('simulation.ts'), with the same list ('scenarioList.ts'):
 // one row per scenario on the left, in the order the section declares them, and
 // the first selected when the tab opens.
 //
-// The FEA tab lists three sections - the static ('fea:'), the dynamic
-// ('dynamic:') and the thermal ('thermal:') - because all three are finite
+// The FEA tab holds a strip of three studies - Static ('fea:'), Dynamic
+// ('dynamic:') and Thermal ('thermal:') - because all three are finite
 // element analyses of the part's solid: one mesh of it, the boundary conditions
-// on its ports, one kind of field drawn over it. Each is a group of the list,
-// Static, Dynamic and Thermal, which folds away; a scenario is run by its own
+// on its ports, one kind of field drawn over it. The CFD tab holds two, Internal
+// and External, of one section: a flow through the object or in a cavity of it,
+// and a flow around it ('domain:'), which are asked, judged and drawn
+// differently. Each study is one list; a scenario is run by its own
 // analysis ('pc cae dynamic -f <name>'), with the solvers that analysis has,
-// and two sections may each have one called 'loaded'. CFD is a tab of its own:
-// what it meshes is the fluid, not the part. The sections stay three in
+// and two sections may each have one called 'loaded'. The sections stay three in
 // 'partcad.yaml', and 'pc cae' three commands: an analysis is what a solver
 // implements, and a part declares the ones it is held to. Selecting one runs it - 'pc cae
 // <analysis> -f <name>' - the first time it is looked at for this object, and
@@ -34,7 +36,7 @@
 // something, a red ! when it could not run, … while it runs, and an empty slot
 // before it has.
 //
-// Over the model is the Simulation tab's toolbar, doing for a scenario what that
+// Over the model is the Multibody tab's toolbar, doing for a scenario what that
 // one does for a simulation: "Analysed by" names the solver, "Analyse" runs it
 // afresh, and "Save" after it opens "Save to ..." for the scenario on screen
 // ('saveTo.ts'). It is the field both name a package in ('packagePicker.ts'): filled in with the solver the scenario runs
@@ -50,13 +52,20 @@
 // remesh or else the first registered at '//pub/feature/remesh'. Ticking it,
 // unticking it or choosing another runs the scenario that way ('pc cae
 // <analysis> --remesh', '--no-remesh'). Under the toolbar is what the scenario
-// says it is ('desc:'), as under the Simulation tab's.
+// says it is ('desc:'), as under the Multibody tab's.
 //
 // A run is minutes of daemon time the first time - the solver is installed into
 // a sandbox - so each answer is kept for as long as the object is on screen, per
-// scenario, per implementation and per remesh, as the Simulation tab keeps its answers per
+// scenario, per implementation and per remesh, as the Multibody tab keeps its answers per
 // simulation and plugin: going back to one already run shows it rather than
 // starting a solver again.
+//
+// A flow around the object may be asked at several points ('stream: {yaw: [0, 45]}'):
+// one scenario, one verdict over all of them, and each a run of its own with a
+// model of its own. Once it has answered, its points are rows under the scenario,
+// and rows of the table the results are drawn as; selecting one in either puts
+// its model on screen, which PartCAD has already - the scenario itself shows the
+// first's.
 //
 // A result can be cut, with the section sliders of the view panel beside it: the
 // section is the tab's, kept from scenario to scenario of the object on screen,
@@ -79,8 +88,9 @@ import { reportMessage } from './banners';
 import { CaeDrawAsk } from './caeControls';
 import { el, Waiting, working } from './dom';
 import {
-    ANALYSES_ON,
-    ANALYSIS_LABELS,
+    ANALYSIS_LEAVES,
+    ANALYSIS_ON,
+    ANALYSIS_SUBJECTS,
     ANALYSIS_TABS,
     ANALYSIS_TAB_LABELS,
     AnalysisId,
@@ -89,14 +99,21 @@ import {
     CaeData,
     CaeDrawData,
     CaeListData,
+    CaePoint,
     CaeRunData,
     CaeScenario,
+    DisciplineTabId,
     REMESH_PLUGINS,
-    analysisName,
+    STUDY_DOMAINS,
+    STUDY_TABS,
+    STUDY_TITLES,
+    SolvedTabId,
+    analysisTabOf,
+    isDisciplineTab,
 } from './messages';
 import { PackageChoice, PackagePicker, quickChoices, unaskedChoice } from './packagePicker';
 import { RunsPane } from './runsPane';
-import { ScenarioGroup, ScenarioRow, Verdict, firstSelected } from './scenarioList';
+import { ScenarioRow, Verdict, firstSelected } from './scenarioList';
 import { Bounds, Section, clipBox, describeSection, sameSection, sectionRequest } from './section';
 import { TypeReads } from './reads';
 import { TabSpec } from './tabs';
@@ -127,6 +144,8 @@ export interface CaeResultView {
      * or hollow (false).
      */
     clip?(box: Bounds | null, solid?: boolean): boolean;
+    /** A point of a sweep picked in the table of its results; set by the analysis view. */
+    onPoint?: ((point: string) => void) | undefined;
     /** Asked for whenever its controls are changed: the run drawn otherwise ('cae.render'); set by the analysis view. */
     onDraw?: ((ask: CaeDrawAsk) => void) | undefined;
     /** "Stop" pressed while what was asked is still being drawn: take it back (review D8); set by the analysis view. */
@@ -164,6 +183,7 @@ export interface AnalysisCallbacks {
         implementation: string | undefined,
         remesh: RemeshAsk,
         ask: CaeDrawAsk,
+        point?: string,
     ) => void;
     /** Take back what is being drawn of the run of this scenario ('onDraw'): "Stop" pressed before it came. */
     onStopDraw?: (
@@ -171,16 +191,24 @@ export interface AnalysisCallbacks {
         scenario: string,
         implementation: string | undefined,
         remesh: RemeshAsk,
+        point?: string,
     ) => void;
     /** Ask what the result's file types read ('output.formats'); answered through 'setReads'. */
     onReads?: (analysis: AnalysisId, scenario: string, implementation: string | undefined) => void;
     /**
      * Run this scenario of this analysis, with this implementation or --
      * undefined -- the one the scenario names, and failing that the configured
-     * default, remeshed as 'remesh' asks; the answer comes back through
-     * 'showRun' or 'showRunError', quoting all four back.
+     * default, remeshed as 'remesh' asks, with the model of 'point' of a sweep
+     * or - undefined - of its first; the answer comes back through 'showRun' or
+     * 'showRunError', quoting all five back.
      */
-    onRun: (analysis: AnalysisId, scenario: string, implementation: string | undefined, remesh?: RemeshAsk) => void;
+    onRun: (
+        analysis: AnalysisId,
+        scenario: string,
+        implementation: string | undefined,
+        remesh?: RemeshAsk,
+        point?: string,
+    ) => void;
     /**
      * "Save to ..." for the scenario on screen: its run's files, as a file type
      * and to a place the user chooses (docs/design/export-and-render.md, 10.1).
@@ -193,10 +221,11 @@ export interface AnalysisCallbacks {
         section: Section | null,
         ran: boolean,
         remesh?: RemeshAsk,
+        point?: string,
     ) => void;
     /**
      * Cut this scenario's result to 'section': the same run asked again with the
-     * section, answered through 'showCut' or 'showCutError', quoting all five back.
+     * section, answered through 'showCut' or 'showCutError', quoting all six back.
      */
     onCut?: (
         analysis: AnalysisId,
@@ -204,6 +233,7 @@ export interface AnalysisCallbacks {
         implementation: string | undefined,
         section: Section,
         remesh?: RemeshAsk,
+        point?: string,
     ) => void;
     /** What is said under the section sliders: a cut under way ('working'), why a cut failed, or nothing. */
     onSectionNote?: (note: Waiting | undefined, error: boolean) => void;
@@ -226,7 +256,8 @@ export interface ScenarioRef {
 
 /** What an Analysis tab shows, for 'pc ide state' (see 'AnalysisView.state'). */
 export interface AnalysisState {
-    selected: ScenarioRef | null;
+    /** With the point of its sweep whose model is on screen, where one was selected. */
+    selected: (ScenarioRef & { point?: string }) | null;
     scenarios: {
         analysis: AnalysisId;
         name: string;
@@ -241,7 +272,9 @@ export interface AnalysisState {
 /** What the shell ('viewer.ts') asks of an Analysis tab: 'AnalysisView', or the Warpage tab's own. */
 export interface AnalysisPane {
     state(): AnalysisState;
-    request(analysis: AnalysisId | undefined, scenario?: string): void;
+    request(scenario?: string): void;
+    /** Select a scenario the list holds, as clicking it does; false where it holds none of that name. */
+    openScenario(scenario: string): boolean;
     setBusy(text: Waiting): void;
     showError(message: string): void;
     setScenarios(data: CaeListData): void;
@@ -254,6 +287,7 @@ export interface AnalysisPane {
         implementation?: string,
         remesh?: RemeshAsk,
         stored?: boolean,
+        point?: string,
     ): void;
     showRunError(
         analysis: AnalysisId,
@@ -262,6 +296,7 @@ export interface AnalysisPane {
         implementation?: string,
         remesh?: RemeshAsk,
         stored?: boolean,
+        point?: string,
     ): void;
     showCut(
         analysis: AnalysisId,
@@ -270,6 +305,7 @@ export interface AnalysisPane {
         section: Section,
         data: CaeRunData | CaeData | undefined,
         remesh?: RemeshAsk,
+        point?: string,
     ): void;
     showCutError(
         analysis: AnalysisId,
@@ -278,6 +314,7 @@ export interface AnalysisPane {
         section: Section,
         error: string,
         remesh?: RemeshAsk,
+        point?: string,
     ): void;
     setSection(section: Section | null): void;
     preview(box: Bounds | null): boolean;
@@ -295,6 +332,7 @@ export interface AnalysisPane {
         implementation?: string,
         remesh?: RemeshAsk,
         stored?: boolean,
+        point?: string,
     ): void;
     /** What the result's types read, once known: what its controls are enabled by. A tab with none has no such method. */
     setReads?(
@@ -313,97 +351,179 @@ export interface AnalysisPane {
         answer: CaeDrawData | undefined,
         error?: string,
         stopped?: boolean,
+        point?: string,
     ): void;
 }
 
+/** The section a tab's scenarios are in, as a sentence about it says it - with where the fluid is, for a study of CFD. */
+function sectionOf(tab: AnalysisTabId): string {
+    const domains = STUDY_DOMAINS[tab];
+    return domains === undefined
+        ? `'${ANALYSIS_ON[tab]}:'`
+        : `'${ANALYSIS_ON[tab]}:' with 'domain: ${domains.join("' or '")}'`;
+}
+
+/** The kinds of object an Analysis tab is for: what the analysis it lists is asked of ('ANALYSIS_SUBJECTS'). */
+export function subjectsOf(tab: AnalysisTabId): string[] {
+    return ANALYSIS_SUBJECTS[ANALYSIS_ON[tab]];
+}
+
 /**
- * What each group of the FEA tab is, when its heading is pointed at: the
- * question it asks and the command that asks it.
+ * Whether the object a show is about is one that is analysed, on 'tab' or on
+ * any: of a kind the analysis is asked of, in a package the daemon can be asked
+ * about.
  */
-const GROUP_DESCS: Record<AnalysisId, string> = {
-    fea: "linear static stress and deflection under load, the part's 'fea:' scenarios: 'pc cae fea'",
-    dynamic: "natural frequencies and mode shapes, the part's 'dynamic:' scenarios: 'pc cae dynamic'",
-    thermal: "steady heat transfer, the part's 'thermal:' scenarios: 'pc cae thermal'",
-    cfd: "flow through or around the part, its 'cfd:' scenarios: 'pc cae cfd'",
-    warpage: "how far printing the part leaves it from its design: 'pc cae warpage'",
+export function isAnalysed(
+    message: { package?: string | null; kind?: string | null } | undefined,
+    tab?: AnalysisTabId,
+): boolean {
+    const kind = message?.kind ?? '';
+    return (
+        Boolean(message?.package) &&
+        (tab === undefined ? ANALYSIS_LEAVES : [tab]).some((each) => subjectsOf(each).includes(kind))
+    );
+}
+
+/** What a sentence says an object is analysed by, or for: 'cae_kinds' says the same. */
+const ANALYSED_HOW: Record<AnalysisId, string> = {
+    fea: 'by FEA',
+    dynamic: 'by Dynamic FEA',
+    thermal: 'by Thermal FEA',
+    cfd: 'by CFD',
+    multibody: 'as a multibody system',
+    warpage: 'for warpage',
 };
 
-/** The sections a tab lists, as they would be written in 'partcad.yaml': "'fea:', 'dynamic:' or 'thermal:'". */
-function sections(tab: AnalysisTabId): string {
-    const written = ANALYSES_ON[tab].map((analysis) => `'${analysis}:'`);
-    return written.length === 1 ? written[0] : `${written.slice(0, -1).join(', ')} or ${written[written.length - 1]}`;
+/** Why a tab is not for an object of another kind: "Only a part is analysed by FEA". */
+export function notAskedHint(tab: AnalysisTabId): string {
+    const nouns = subjectsOf(tab).map((kind) => (/^[aeiou]/.test(kind) ? `an ${kind}` : `a ${kind}`));
+    const subjects = nouns.length > 1 ? `${nouns.slice(0, -1).join(', ')} or ${nouns[nouns.length - 1]}` : nouns[0];
+    return `Only ${subjects} is analysed ${ANALYSED_HOW[ANALYSIS_ON[tab]]}`;
 }
 
-/** Whether the object a show is about is one that is analysed: a part, of a package the daemon can be asked about. */
-export function isAnalysed(message: { package?: string | null; kind?: string | null } | undefined): boolean {
-    return Boolean(message?.package) && message?.kind === 'part';
+/** The scenarios of the list a tab shows: its analysis's, and of a flow those whose fluid is where the study's is. */
+export function scenariosOn(tab: AnalysisTabId, data: Pick<CaeListData, 'analyses'>): CaeScenario[] {
+    const analysis = ANALYSIS_ON[tab];
+    return (data.analyses?.[analysis] ?? []).filter((each) => analysisTabOf(analysis, each.domain) === tab);
 }
 
 /**
- * The Analysis strip for an object: FEA, CFD and Warpage, all always shown, in
- * the order and under the names 'ANALYSIS_TABS' and 'ANALYSIS_TAB_LABELS' give
- * them, each enabled while the part declares at least one scenario of an analysis
- * it lists - FEA, of any of 'fea:', 'dynamic:' and 'thermal:'. Warpage is enabled
- * for a part printed on a filament printer, which declares nothing more for it;
- * for any other it says why it is not, which is the daemon's to know ('locked').
+ * The tab of one study, or of a discipline that is one question, for an object:
+ * enabled while the object declares at least one scenario it lists. Warpage is
+ * enabled for a part printed on a filament printer, which declares nothing more
+ * for it; for any other it says why it is not, which is the daemon's to know
+ * ('locked').
  *
  * What a part declares is asked of the daemon on every show ('cae.list', a
  * read of its configuration, nothing run), so until it has answered every tab
  * is disabled and says it is asking, and if it could not answer every tab says
  * that. A section that is there and cannot be read is the exception the other
- * way: its tab is enabled, whatever else it lists, because the sentence saying
- * what is wrong with it is what the tab is then for.
+ * way: its tab is enabled, because the sentence saying what is wrong with it is
+ * what the tab is then for.
  *
- * Only a part is analysed. An assembly is a set of parts that each have
- * boundary conditions of their own, and a load on the whole of one says nothing
- * about which member carries it - so 'pc cae' takes a part, and so does this.
+ * What each tab is for is the kinds of object its analysis is asked of
+ * ('ANALYSIS_SUBJECTS'): a structural analysis is a part's, since a load on the
+ * whole of an assembly says nothing about which member carries it, and a flow
+ * is asked of an assembly as well, and what happens in a world of a scene too. A
+ * tab that is not for the object says so.
  */
-export function analysisTabSpecs(
+function leafSpec(
+    id: AnalysisTabId,
+    message: { package?: string | null; kind?: string | null } | undefined,
+    list: CaeListState,
+    pane: HTMLElement,
+): TabSpec {
+    const state = message === undefined ? undefined : list;
+    const known = state !== undefined && state !== 'failed' ? state : undefined;
+    const analysis = ANALYSIS_ON[id];
+    const analysed = isAnalysed(message, id);
+    const declared = known === undefined ? 0 : scenariosOn(id, known).length;
+    // An analysis that is not for this part is not opened by a section for it,
+    // however wrong: the section is not what stands in the way.
+    const unreadable = Boolean(known?.errors?.[analysis]) && !known?.locked?.[analysis];
+    let hint: string;
+    if (!message?.package) {
+        hint = 'PartCAD did not say which package this belongs to';
+    } else if (!analysed) {
+        hint = notAskedHint(id);
+    } else if (state === undefined) {
+        hint = askingHint(id);
+    } else if (state === 'failed') {
+        hint = 'PartCAD could not say what this analyses';
+    } else if (id === 'analysis-warpage') {
+        hint = lockedHint(state);
+    } else if (id === 'analysis-multibody' && !(state.asked ?? []).includes('multibody')) {
+        // Said by a PartCAD that says which analyses an object is asked: an older one has no such analysis.
+        hint = 'This PartCAD does not analyse multibody: see Multibody under Qualification, or update PartCAD';
+    } else {
+        hint = `This ${message.kind} declares no ${STUDY_TITLES[id]} scenarios: it has no ${sectionOf(id)}`;
+    }
+    return {
+        id,
+        label: ANALYSIS_TAB_LABELS[id],
+        pane,
+        disabled: !analysed || known === undefined || (declared === 0 && !unreadable),
+        hint,
+    };
+}
+
+/**
+ * The strip of studies inside the FEA tab or the CFD one, for an object: every one
+ * of them always shown, in order, each enabled as 'leafSpec' says.
+ */
+export function studyTabSpecs(
+    tab: DisciplineTabId,
     message: { package?: string | null; kind?: string | null } | undefined,
     list: CaeListState,
     panes: Record<AnalysisTabId, HTMLElement>,
 ): TabSpec[] {
-    const analysed = isAnalysed(message);
-    const state = message === undefined ? undefined : list;
-    const known = state !== undefined && state !== 'failed' ? state : undefined;
+    return STUDY_TABS[tab].map((id) => leafSpec(id, message, list, panes[id]));
+}
+
+/**
+ * The Analysis strip for an object: FEA, CFD, Multibody and Warpage, all always
+ * shown, in the order and under the names 'ANALYSIS_TABS' and
+ * 'ANALYSIS_TAB_LABELS' give them. One that holds a strip of studies is enabled
+ * while any of them is, and says why not once for all of them where they all
+ * say one thing.
+ */
+export function analysisTabSpecs(
+    message: { package?: string | null; kind?: string | null } | undefined,
+    list: CaeListState,
+    panes: Record<DisciplineTabId | AnalysisTabId, HTMLElement>,
+): TabSpec[] {
     return ANALYSIS_TABS.map((id) => {
-        const label = ANALYSIS_TAB_LABELS[id];
-        const analyses = ANALYSES_ON[id];
-        const declared = analyses.reduce((sum, analysis) => sum + (known?.analyses?.[analysis]?.length ?? 0), 0);
-        // An analysis that is not for this part is not opened by a section for it,
-        // however wrong: the section is not what stands in the way.
-        const unreadable = analyses.some(
-            (analysis) => Boolean(known?.errors?.[analysis]) && !known?.locked?.[analysis],
-        );
-        let hint: string;
-        if (!message?.package) {
-            hint = 'PartCAD did not say which package this belongs to';
-        } else if (!analysed) {
-            hint = 'Only a part is analysed';
-        } else if (state === undefined) {
-            hint = askingHint(id);
-        } else if (state === 'failed') {
-            hint = 'PartCAD could not say what this analyses';
-        } else if (id === 'warpage') {
-            hint = lockedHint(state);
-        } else {
-            hint = `This part declares no ${label} scenarios: it has no ${sections(id)} section`;
+        if (!isDisciplineTab(id)) {
+            return leafSpec(id, message, list, panes[id]);
         }
-        return {
-            id,
-            label,
-            pane: panes[id],
-            disabled: !analysed || known === undefined || (declared === 0 && !unreadable),
-            hint,
-        };
+        const studies = studyTabSpecs(id, message, list, panes);
+        const label = ANALYSIS_TAB_LABELS[id];
+        const analyses = [...new Set(STUDY_TABS[id].map((study) => ANALYSIS_ON[study]))];
+        const sections = analyses.map((analysis) => `'${analysis}:'`);
+        const named =
+            sections.length === 1
+                ? sections[0]
+                : `${sections.slice(0, -1).join(', ')} or ${sections[sections.length - 1]}`;
+        let hint: string | undefined;
+        if (!isAnalysed(message, STUDY_TABS[id][0])) {
+            // Its studies are of one kind of object, and say it alike.
+            hint = message?.package ? notAskedHint(STUDY_TABS[id][0]) : studies[0].hint;
+        } else if (list === undefined) {
+            hint = `Asking PartCAD what this declares under ${analyses.map((analysis) => `${analysis}:`).join(', ')}…`;
+        } else if (list === 'failed') {
+            hint = studies[0].hint;
+        } else {
+            hint = `This ${message?.kind} declares no ${label} scenarios: it has no ${named} section`;
+        }
+        return { id, label, pane: panes[id], disabled: studies.every((study) => study.disabled), hint };
     });
 }
 
 /** What an Analysis tab says while PartCAD is asked whether it applies. */
 export function askingHint(tab: AnalysisTabId): string {
-    return tab === 'warpage'
+    return tab === 'analysis-warpage'
         ? 'Asking PartCAD how this is printed…'
-        : `Asking PartCAD what this declares under ${ANALYSES_ON[tab].map((analysis) => `${analysis}:`).join(', ')}…`;
+        : `Asking PartCAD what this declares under ${ANALYSIS_ON[tab]}:…`;
 }
 
 /** Why the Warpage tab is not for the part on screen; what an older PartCAD, which has no such analysis, comes to. */
@@ -421,7 +541,7 @@ export function analysisGroupHint(
     list: CaeListState,
 ): string {
     if (isAnalysed(message) && list === undefined) {
-        return 'Asking PartCAD what this part analyses…';
+        return `Asking PartCAD what this ${message?.kind} analyses…`;
     }
     if (isAnalysed(message) && list === 'failed') {
         return 'PartCAD could not say what this analyses';
@@ -480,10 +600,9 @@ export function remeshChoices(own: string | null | undefined): PackageChoice[] {
 }
 
 /**
- * One analysis tab: the list of the part's scenarios for the analyses it shows
- * down the left - under a group each, Static, Dynamic and Thermal, on the FEA
- * tab - and on the right the selected one under the Simulation tab's toolbar,
- * in the bands its answer is drawn in.
+ * One study's tab: the list of the object's scenarios for it down the left, and
+ * on the right the selected one under the Multibody tab's toolbar, in the bands
+ * its answer is drawn in.
  *
  * It owns its pane for the life of the panel, as every analysis did before it
  * had scenarios: the bands hold a 3D view, and a GPU context is not something
@@ -491,8 +610,8 @@ export function remeshChoices(own: string | null | undefined): PackageChoice[] {
  * same as for every other tab.
  */
 export class AnalysisView extends RunsPane<RunState> implements AnalysisPane {
-    /** The analyses this tab lists, in the order it lists them: one group each, when there is more than one. */
-    private readonly analyses: AnalysisId[];
+    /** The analysis whose scenarios this tab lists. */
+    private readonly analysis: AnalysisId;
     /** "Remeshed with": whether the scenario is remeshed before it is meshed, and the field naming with which. */
     private readonly remeshBox = el('input', 'cae-remesh-on');
     private readonly remeshPicker: PackagePicker;
@@ -501,16 +620,18 @@ export class AnalysisView extends RunsPane<RunState> implements AnalysisPane {
     private readonly result: CaeResultView;
     /** What each run's result's types read, by the run's key, once asked ('onReads'): undefined while asked. */
     private readonly reads = new Map<string, TypeReads | undefined>();
-    /** What the part declares for these analyses, analysis by analysis, each in the order it declares them. */
+    /** What the object declares for this study, in the order it declares them. */
     private scenarios: (ScenarioRef & { declared: CaeScenario })[] = [];
-    /** Why a section the part has cannot be read, by analysis: a row of its own, under its group. */
-    private unreadable: Partial<Record<AnalysisId, string>> = {};
-    /** What each analysis runs under when neither the user nor the scenario says. */
-    private configured: Partial<Record<AnalysisId, string>> = {};
+    /** What the analysis runs under when neither the user nor the scenario says. */
+    private configured: string | undefined;
     /** What a show asked to select instead of the first once the list is known; see 'request'. */
-    private requested: { analysis: AnalysisId; scenario: string | undefined } | undefined;
+    private requested: string | undefined;
     /** Whether each scenario is to be remeshed, by row, as ticked; absent, as it says itself ('remesh:'). */
     private readonly remeshOn = new Map<string, boolean>();
+    /** What each run that is a sweep came to at each point, by the run's key with no point. */
+    private readonly sweeps = new Map<string, CaePoint[]>();
+    /** The point of each scenario's sweep that is selected; absent, the scenario itself. */
+    private readonly pointChosen = new Map<string, string>();
     /** The remesh plugin each scenario is to be remeshed with, by row, as chosen or typed; absent, its own or the first. */
     private readonly remeshChosen = new Map<string, string>();
     /** What the tab's result is cut to, as its view panel says; null for the whole of it. */
@@ -537,24 +658,26 @@ export class AnalysisView extends RunsPane<RunState> implements AnalysisPane {
 
     constructor(
         root: HTMLElement,
-        private readonly tab: AnalysisTabId,
+        private readonly tab: SolvedTabId,
         private readonly callbacks: AnalysisCallbacks,
         result: (host: HTMLElement) => CaeResultView,
     ) {
-        // The label where a person reads it, the id where they would type it:
-        // 'pc cae thermal' is the command, "Thermal" is what the group says.
+        // The title where a person reads it, the id where they would type it:
+        // 'pc cae thermal' is the command, "Thermal FEA" what the study is called.
         super({
             kind: 'cae',
             toolbarClass: 'cae-toolbar',
             label: 'Analysed by',
-            pickerTitle: pickerTitleOf(ANALYSES_ON[tab][0]),
+            pickerTitle:
+                `The implementation that runs this ${STUDY_TITLES[tab]} scenario: ` +
+                `'pc cae ${ANALYSIS_ON[tab]} --implementation'`,
             pickerClass: 'cae-implementation',
             runText: 'Analyse',
             runTitle: 'Run this scenario afresh, with the implementation named, remeshed as the toolbar says',
             runClass: 'cae-run',
             saveClass: 'cae-save',
         });
-        this.analyses = ANALYSES_ON[tab];
+        this.analysis = ANALYSIS_ON[tab];
         root.classList.add('cae');
 
         // The box and its words are one label, so that a click on either ticks it.
@@ -587,6 +710,11 @@ export class AnalysisView extends RunsPane<RunState> implements AnalysisPane {
         // knows: the scenario, the implementation and the remesh selected.
         this.result.onDraw = (ask) => this.draw(ask);
         this.result.onStopDraw = () => this.stopDraw();
+        this.result.onPoint = (point) => {
+            if (this.selected !== undefined) {
+                this.select(pointKey(this.selected, point));
+            }
+        };
 
         this.setBusy(working('Waiting for PartCAD…'));
     }
@@ -605,8 +733,9 @@ export class AnalysisView extends RunsPane<RunState> implements AnalysisPane {
      * found something), 'error' (could not run), or null for one not run yet.
      */
     public state(): AnalysisState {
+        const point = this.selected === undefined ? undefined : this.pointOf(this.selected);
         return {
-            selected: this.current ?? null,
+            selected: this.current === undefined ? null : { ...this.current, ...(point && { point }) },
             scenarios: this.scenarios.map((entry) => {
                 const row = rowKey(entry);
                 const verdict = verdictOf(this.runState(row)).state;
@@ -627,15 +756,9 @@ export class AnalysisView extends RunsPane<RunState> implements AnalysisPane {
         return this.runs.has(this.key(row, this.override(row), this.remeshOverride(row)));
     }
 
-    /** What the toolbar's field says it is, for a scenario of 'analysis'. */
     /** The scenario a row is, or undefined for one that is not a scenario - or no row. */
     private row(key: string | undefined): (ScenarioRef & { declared: CaeScenario }) | undefined {
         return key === undefined ? undefined : this.scenarios.find((entry) => rowKey(entry) === key);
-    }
-
-    /** The analysis whose section cannot be read, when 'key' is the row saying so. */
-    private unreadableRow(key: string | undefined): AnalysisId | undefined {
-        return this.analyses.find((analysis) => this.unreadable[analysis] && key === unreadableKey(analysis));
     }
 
     protected isRun(key: string | undefined): key is string {
@@ -644,9 +767,7 @@ export class AnalysisView extends RunsPane<RunState> implements AnalysisPane {
 
     /** The quick choices of a scenario's "Analysed by". */
     protected choices(key: string): PackageChoice[] {
-        const row = this.row(key);
-        const analysis = row?.analysis ?? this.analyses[0];
-        return implementationChoices(analysis, row?.declared.implementation, this.configured[analysis]);
+        return implementationChoices(this.analysis, this.row(key)?.declared.implementation, this.configured);
     }
 
     /** "Analyse" takes the remesh plugin typed into "Remeshed with" as well, where it is ticked. */
@@ -705,30 +826,34 @@ export class AnalysisView extends RunsPane<RunState> implements AnalysisPane {
     }
 
     /**
-     * Select this scenario of 'analysis' rather than the first when the list
-     * next arrives - or the first of 'analysis', when 'scenario' is undefined or
-     * names none of them; or, with no analysis, the first of the tab, as opening
-     * it by hand does.
+     * Select this scenario rather than the first when the list next arrives, where
+     * it holds one of that name; or, undefined, the first, as opening the tab by
+     * hand does.
      *
-     * What a show asks for ('pc ide view --analysis-dynamic --scenario <name>'),
+     * What a show asks for ('pc ide view --analysis-fea-dynamic --scenario <name>'),
      * said before the list is asked for and kept until it arrives: every show
      * says, so a request this object could not honour does not linger for the
      * next one.
      */
-    public request(analysis: AnalysisId | undefined, scenario?: string): void {
-        this.requested =
-            analysis !== undefined && this.analyses.includes(analysis) ? { analysis, scenario } : undefined;
+    public request(scenario?: string): void {
+        this.requested = scenario;
+    }
+
+    /** Select a scenario of the tab, as clicking it does; false where the list holds none of that name. */
+    public openScenario(scenario: string): boolean {
+        return this.open(rowKey({ analysis: this.analysis, scenario }));
     }
 
     /** Nothing to list: a different object, or one still being asked about. */
     public setBusy(text: Waiting): void {
         this.scenarios = [];
-        this.unreadable = {};
         this.selected = undefined;
         this.runs.clear();
         this.reads.clear();
         this.chosen.clear();
         this.remeshOn.clear();
+        this.sweeps.clear();
+        this.pointChosen.clear();
         this.remeshChosen.clear();
         this.cuts.clear();
         this.toldCuts.clear();
@@ -809,9 +934,11 @@ export class AnalysisView extends RunsPane<RunState> implements AnalysisPane {
         section: Section,
         data: CaeRunData | CaeData | undefined,
         remesh?: RemeshAsk,
+        point?: string,
     ): void {
         const entry = entryOf(scenario, data);
-        this.cutAnswered(rowKey({ analysis, scenario }), implementation, section, { state: 'done', entry }, remesh);
+        const row = rowKey({ analysis, scenario });
+        this.cutAnswered(row, implementation, section, { state: 'done', entry }, remesh, point);
     }
 
     /** A cut PartCAD could not even start. */
@@ -822,8 +949,10 @@ export class AnalysisView extends RunsPane<RunState> implements AnalysisPane {
         section: Section,
         error: string,
         remesh?: RemeshAsk,
+        point?: string,
     ): void {
-        this.cutAnswered(rowKey({ analysis, scenario }), implementation, section, { state: 'failed', error }, remesh);
+        const row = rowKey({ analysis, scenario });
+        this.cutAnswered(row, implementation, section, { state: 'failed', error }, remesh, point);
     }
 
     /** What the part declares could not be had: the tab says why, in the model's place. */
@@ -834,62 +963,48 @@ export class AnalysisView extends RunsPane<RunState> implements AnalysisPane {
     }
 
     /**
-     * What the part declares, for every analysis: this tab lists its own. The
+     * What the object declares, for every analysis: this tab lists its own. The
      * first scenario is selected, as a list opened for the first time always is
      * - or the one a show asked for (see 'request'); the runs of the last object
      * are forgotten.
      *
-     * A section that cannot be read is listed too, on a tab that groups its
-     * analyses: a row under its group saying so, which shows why when it is
-     * selected. On a tab of one analysis there is nothing else to list, and the
-     * tab says why straight away.
+     * Where the section cannot be read there is nothing to list, and the tab
+     * says why straight away.
      */
     public setScenarios(data: CaeListData): void {
-        this.scenarios = [];
-        this.unreadable = {};
-        this.configured = {};
-        for (const analysis of this.analyses) {
-            this.configured[analysis] = data.defaults?.[analysis] || undefined;
-            const error = data.errors?.[analysis];
-            if (error) {
-                this.unreadable[analysis] = error;
-                continue;
-            }
-            for (const declared of data.analyses?.[analysis] ?? []) {
-                this.scenarios.push({ analysis, scenario: declared.name, declared });
-            }
-        }
+        this.configured = data.defaults?.[this.analysis] || undefined;
+        const error = data.errors?.[this.analysis] || undefined;
+        this.scenarios =
+            error === undefined
+                ? scenariosOn(this.tab, data).map((declared) => ({
+                      analysis: this.analysis,
+                      scenario: declared.name,
+                      declared,
+                  }))
+                : [];
         this.runs.clear();
         this.reads.clear();
         this.chosen.clear();
         this.remeshOn.clear();
+        this.sweeps.clear();
+        this.pointChosen.clear();
         this.remeshChosen.clear();
         const keys = this.rows().map((row) => row.name);
         const requested = this.requested;
         this.requested = undefined;
-        if (requested !== undefined) {
-            const within = this.rows()
-                .filter((row) => row.group === requested.analysis)
-                .map((row) => row.name);
-            const named = requested.scenario === undefined ? undefined : rowKey(requested as ScenarioRef);
-            this.selected = firstSelected(within, named) ?? keys[0];
-        } else {
-            this.selected = keys[0];
-        }
+        this.selected = firstSelected(
+            keys,
+            requested === undefined ? undefined : rowKey({ analysis: this.analysis, scenario: requested }),
+        );
         this.list.element.hidden = keys.length === 0;
         this.drawList();
         if (this.selected === undefined) {
             this.hideToolbar();
-            const error = this.analyses.map((analysis) => this.unreadable[analysis]).find(Boolean);
-            if (error) {
-                // A tab of one analysis whose section cannot be read: there is
-                // nothing to list, and why is what the tab shows.
+            if (error !== undefined) {
                 this.failure(error);
                 return;
             }
-            this.busy(
-                `This part declares no ${ANALYSIS_TAB_LABELS[this.tab]} scenarios: it has no ${sections(this.tab)} section.`,
-            );
+            this.busy(`This declares no ${STUDY_TITLES[this.tab]} scenarios: it has no ${sectionOf(this.tab)}.`);
             return;
         }
         this.showSelected();
@@ -907,22 +1022,27 @@ export class AnalysisView extends RunsPane<RunState> implements AnalysisPane {
         data: CaeRunData | CaeData | undefined,
         implementation?: string,
         remesh?: RemeshAsk,
+        _stored?: boolean,
+        point?: string,
     ): void {
-        this.answered(
-            rowKey({ analysis, scenario }),
-            implementation,
-            {
-                state: 'done',
-                entry: entryOf(scenario, data),
-            },
-            remesh,
-        );
+        const row = rowKey({ analysis, scenario });
+        const entry = entryOf(scenario, data);
+        // Every answer has every point, whichever's model came with it.
+        this.sweeps.set(this.key(row, implementation, remesh), entry?.points ?? []);
+        this.answered(row, implementation, { state: 'done', entry }, remesh, point);
     }
 
     /** A run taken back before it was answered (review D2): not said to be running, and run again by "Analyse". */
-    public stopped(analysis: AnalysisId, scenario: string, implementation?: string, remesh?: RemeshAsk): void {
+    public stopped(
+        analysis: AnalysisId,
+        scenario: string,
+        implementation?: string,
+        remesh?: RemeshAsk,
+        _stored?: boolean,
+        point?: string,
+    ): void {
         const row = rowKey({ analysis, scenario });
-        this.forgetRun(row, this.key(row, implementation, remesh));
+        this.forgetRun(row, this.key(row, implementation, remesh, point));
     }
 
     /** A run PartCAD could not even start: the request failed rather than the scenario. */
@@ -932,34 +1052,93 @@ export class AnalysisView extends RunsPane<RunState> implements AnalysisPane {
         error: string,
         implementation?: string,
         remesh?: RemeshAsk,
+        _stored?: boolean,
+        point?: string,
     ): void {
-        this.answered(rowKey({ analysis, scenario }), implementation, { state: 'failed', error }, remesh);
+        this.answered(rowKey({ analysis, scenario }), implementation, { state: 'failed', error }, remesh, point);
     }
 
     public resize(): void {
         this.result.resize();
     }
 
-    /** Which run: the scenario, the implementation and the remesh it is asked with. No plugin is called '\u0001'. */
-    private key(row: string, implementation: string | undefined, remesh?: RemeshAsk): string {
+    /**
+     * Which run: the scenario, the implementation and the remesh it is asked
+     * with, and the point of a sweep whose model it is asked for. No plugin is
+     * called '\u0001'.
+     */
+    private key(row: string, implementation: string | undefined, remesh?: RemeshAsk, point?: string): string {
         const remeshed = remesh === undefined ? '' : remesh === false ? '\u0001' : remesh;
-        return `${row}\u0000${implementation ?? ''}\u0000${remeshed}`;
+        return `${row}\u0000${implementation ?? ''}\u0000${remeshed}\u0000${point ?? ''}`;
+    }
+
+    /** The points of the sweep 'row' is, as it is set to be run; none until it has answered, nor for one that is none. */
+    private sweepOf(row: string): CaePoint[] {
+        return this.sweeps.get(this.key(row, this.override(row), this.remeshOverride(row))) ?? [];
+    }
+
+    /** The point of 'row''s sweep selected, while it has one of that name; undefined for the scenario itself. */
+    private pointOf(row: string): string | undefined {
+        const chosen = this.pointChosen.get(row);
+        return this.sweepOf(row).some((each) => each.point === chosen) ? chosen : undefined;
+    }
+
+    /** The point whose model is on screen: the one selected, or the first; undefined for no sweep. */
+    private modelledPoint(row: string): string | undefined {
+        return this.pointOf(row) ?? this.sweepOf(row)[0]?.point;
     }
 
     /** Which cut of which run: the run's key and the section, as the request carries it. */
-    private cutKey(row: string, implementation: string | undefined, section: Section, remesh?: RemeshAsk): string {
-        return `${this.key(row, implementation, remesh)}\u0000${JSON.stringify(sectionRequest(section))}`;
+    private cutKey(
+        row: string,
+        implementation: string | undefined,
+        section: Section,
+        remesh?: RemeshAsk,
+        point?: string,
+    ): string {
+        return `${this.key(row, implementation, remesh, point)}\u0000${JSON.stringify(sectionRequest(section))}`;
     }
 
-    /** Which run a scenario is set to: with the implementation and the remesh it is set to. */
+    /** Which run a scenario is set to: with the implementation and the remesh it is set to, and the point selected. */
     protected runKey(row: string): string {
-        return this.key(row, this.override(row), this.remeshOverride(row));
+        return this.key(row, this.override(row), this.remeshOverride(row), this.pointOf(row));
+    }
+
+    /** A row of the list: a scenario, or a point under one, which selects that scenario at that point. */
+    protected select(row: string): void {
+        const at = row.indexOf('\u0000');
+        const scenario = at < 0 ? row : row.slice(0, at);
+        if (at < 0) {
+            this.pointChosen.delete(scenario);
+        } else {
+            this.pointChosen.set(scenario, row.slice(at + 1));
+        }
+        super.select(scenario);
+    }
+
+    protected listed(): string | undefined {
+        const point = this.selected === undefined ? undefined : this.pointOf(this.selected);
+        return point === undefined ? this.selected : pointKey(this.selected!, point);
+    }
+
+    /** "Analyse" asks for all of a sweep again: what the other points' models came with is of the run before. */
+    protected afresh(): void {
+        const row = this.selected;
+        if (row !== undefined) {
+            const others = this.key(row, this.override(row), this.remeshOverride(row));
+            for (const key of [...this.runs.keys()]) {
+                if (key.startsWith(others) && this.runs.get(key)?.state !== 'running') {
+                    this.runs.delete(key);
+                }
+            }
+        }
+        super.afresh();
     }
 
     /** A run afresh is a result afresh, and what was cut of the last one is not of it - nor its failure, if it failed. */
     protected beforeRun(row: string): void {
         if (this.section !== null) {
-            const cut = this.cutKey(row, this.override(row), this.section, this.remeshOverride(row));
+            const cut = this.cutKey(row, this.override(row), this.section, this.remeshOverride(row), this.pointOf(row));
             this.cuts.delete(cut);
             this.toldCuts.delete(cut);
         }
@@ -968,12 +1147,24 @@ export class AnalysisView extends RunsPane<RunState> implements AnalysisPane {
     protected ask(row: string): void {
         const scenario = this.row(row);
         if (scenario !== undefined) {
-            this.callbacks.onRun(scenario.analysis, scenario.scenario, this.override(row), this.remeshOverride(row));
+            this.callbacks.onRun(
+                scenario.analysis,
+                scenario.scenario,
+                this.override(row),
+                this.remeshOverride(row),
+                this.pointOf(row),
+            );
         }
     }
 
-    private answered(row: string, implementation: string | undefined, state: RunState, remesh?: RemeshAsk): void {
-        this.answer(row, this.key(row, implementation, remesh), state);
+    private answered(
+        row: string,
+        implementation: string | undefined,
+        state: RunState,
+        remesh?: RemeshAsk,
+        point?: string,
+    ): void {
+        this.answer(row, this.key(row, implementation, remesh, point), state);
     }
 
     private cutAnswered(
@@ -982,9 +1173,10 @@ export class AnalysisView extends RunsPane<RunState> implements AnalysisPane {
         section: Section,
         state: RunState,
         remesh?: RemeshAsk,
+        point?: string,
     ): void {
-        const key = this.cutKey(row, implementation, section, remesh);
-        const run = this.key(row, implementation, remesh);
+        const key = this.cutKey(row, implementation, section, remesh, point);
+        const run = this.key(row, implementation, remesh, point);
         if (this.cutting.get(run) === key) {
             this.cutting.delete(run);
         }
@@ -1009,6 +1201,7 @@ export class AnalysisView extends RunsPane<RunState> implements AnalysisPane {
                 scenario.scenario,
                 this.override(row),
                 this.remeshOverride(row),
+                this.modelledPoint(row),
             );
         }
     }
@@ -1026,6 +1219,7 @@ export class AnalysisView extends RunsPane<RunState> implements AnalysisPane {
             this.override(row),
             this.remeshOverride(row),
             ask,
+            this.modelledPoint(row),
         );
     }
 
@@ -1039,6 +1233,7 @@ export class AnalysisView extends RunsPane<RunState> implements AnalysisPane {
         answer: CaeDrawData | undefined,
         error?: string,
         stopped = false,
+        point?: string,
     ): void {
         const row = this.selected;
         const selected = row === undefined ? undefined : this.row(row);
@@ -1046,7 +1241,8 @@ export class AnalysisView extends RunsPane<RunState> implements AnalysisPane {
             row === undefined ||
             selected?.analysis !== analysis ||
             selected.scenario !== scenario ||
-            this.key(row, this.override(row), this.remeshOverride(row)) !== this.key(row, implementation, remesh)
+            this.key(row, this.override(row), this.remeshOverride(row), this.modelledPoint(row)) !==
+                this.key(row, implementation, remesh, point)
         ) {
             return;
         }
@@ -1085,52 +1281,35 @@ export class AnalysisView extends RunsPane<RunState> implements AnalysisPane {
             this.section,
             this.runState(row)?.state === 'done',
             this.remeshOverride(row),
+            this.modelledPoint(row),
         );
     }
 
-    /**
-     * What the list draws: a row per scenario, analysis by analysis, and a row
-     * for each section that cannot be read - grouped by analysis on a tab that
-     * lists more than one.
-     */
+    /** What the list draws: a row per scenario, and under one that is a sweep a row per point. */
     protected rows(): ScenarioRow[] {
         const rows: ScenarioRow[] = [];
-        for (const analysis of this.analyses) {
-            const error = this.unreadable[analysis];
-            if (error) {
-                if (this.analyses.length > 1) {
-                    rows.push({
-                        name: unreadableKey(analysis),
-                        label: `'${analysis}:' cannot be read`,
-                        desc: error,
-                        verdict: { state: 'error', mark: '!', label: 'Cannot be read' },
-                        group: analysis,
-                    });
-                }
-                continue;
-            }
-            for (const entry of this.scenarios.filter((candidate) => candidate.analysis === analysis)) {
-                const key = rowKey(entry);
-                rows.push({
-                    name: key,
-                    label: entry.scenario,
-                    desc: entry.declared.desc,
-                    verdict: verdictOf(this.runState(key)),
-                    group: analysis,
-                });
-            }
+        for (const entry of this.scenarios) {
+            const key = rowKey(entry);
+            rows.push({
+                name: key,
+                label: entry.scenario,
+                desc: entry.declared.desc,
+                // Over every point, so what it answered with while another's model is asked for.
+                verdict: verdictOf(
+                    this.runs.get(this.key(key, this.override(key), this.remeshOverride(key))) ?? this.runState(key),
+                ),
+            });
+            rows.push(
+                ...this.sweepOf(key).map((each) => ({
+                    name: pointKey(key, each.point),
+                    label: each.point,
+                    desc: `${entry.scenario}, at this point of its sweep`,
+                    verdict: pointVerdict(each),
+                    under: key,
+                })),
+            );
         }
         return rows;
-    }
-
-    /** The groups the list is drawn under: an analysis each with something to list, on a tab that lists several. */
-    protected groups(rows: ScenarioRow[]): ScenarioGroup[] | undefined {
-        if (this.analyses.length < 2) {
-            return undefined;
-        }
-        return this.analyses
-            .filter((analysis) => rows.some((row) => row.group === analysis))
-            .map((analysis) => ({ id: analysis, label: ANALYSIS_LABELS[analysis], desc: GROUP_DESCS[analysis] }));
     }
 
     private hideToolbar(): void {
@@ -1139,12 +1318,11 @@ export class AnalysisView extends RunsPane<RunState> implements AnalysisPane {
     }
 
     /**
-     * The Simulation tab's toolbar, for a scenario: which solver runs it, and
+     * The Multibody tab's toolbar, for a scenario: which solver runs it, and
      * the button that runs it afresh -- and under it what the scenario says it
      * is, as under a simulation's.
      */
     private drawToolbar(row: string, scenario: ScenarioRef & { declared: CaeScenario }): void {
-        this.picker.retitle(pickerTitleOf(scenario.analysis));
         this.drawActions(row, {
             save: "Save to ...: this scenario's run, as a file type and to a place of your choosing",
             nothingYet: 'Nothing to save yet: analyse this scenario first',
@@ -1162,14 +1340,6 @@ export class AnalysisView extends RunsPane<RunState> implements AnalysisPane {
 
     protected showSelected(): void {
         const row = this.selected;
-        const unreadable = this.unreadableRow(row);
-        if (unreadable !== undefined) {
-            // Selected all the same, so that this can be read: the section is
-            // there, and what is wrong with it is the answer.
-            this.hideToolbar();
-            this.failure(this.unreadable[unreadable]!);
-            return;
-        }
         const scenario = this.row(row);
         if (scenario === undefined) {
             return;
@@ -1181,7 +1351,8 @@ export class AnalysisView extends RunsPane<RunState> implements AnalysisPane {
         } else if (state === undefined) {
             this.busy('Select this tab to run the analysis.');
         } else if (state.state === 'running') {
-            this.busy(working('Running the analysis…'));
+            const point = this.pointOf(row!);
+            this.busy(working(point === undefined ? 'Running the analysis…' : `Fetching the model at ${point}…`));
         } else if (state.state === 'failed') {
             this.failure(state.error);
         } else if (state.entry === undefined) {
@@ -1259,8 +1430,9 @@ export class AnalysisView extends RunsPane<RunState> implements AnalysisPane {
         }
         const implementation = this.override(row);
         const remesh = this.remeshOverride(row);
-        const run = this.key(row, implementation, remesh);
-        const key = this.cutKey(row, implementation, section, remesh);
+        const run = this.key(row, implementation, remesh, this.pointOf(row));
+        const point = this.pointOf(row);
+        const key = this.cutKey(row, implementation, section, remesh, point);
         let cut = this.cuts.get(key);
         if (cut === undefined) {
             cut = { state: 'running' };
@@ -1270,7 +1442,7 @@ export class AnalysisView extends RunsPane<RunState> implements AnalysisPane {
             // Asked once its run has no other cut out: one that is out is waited
             // for, and this one asked when it is back ('cutAnswered').
             this.cutting.set(run, key);
-            this.callbacks.onCut?.(scenario.analysis, scenario.scenario, implementation, section, remesh);
+            this.callbacks.onCut?.(scenario.analysis, scenario.scenario, implementation, section, remesh, point);
         }
         const answer = cut.state === 'done' ? cut.entry : undefined;
         if (answer?.content && answer.section && !answer.error) {
@@ -1364,18 +1536,23 @@ export class AnalysisView extends RunsPane<RunState> implements AnalysisPane {
  * sections of one part may share ('loaded' under 'fea:' and under 'thermal:').
  * An analysis is a word with no ':' in it, so the two cannot run together.
  */
-/** What "Analysed by" says it is for, of a scenario of 'analysis'. */
-function pickerTitleOf(analysis: AnalysisId): string {
-    return `The implementation that runs this ${analysisName(analysis)} scenario: 'pc cae ${analysis} --implementation'`;
-}
-
 function rowKey(ref: ScenarioRef): string {
     return `${ref.analysis}:${ref.scenario}`;
 }
 
-/** The row saying a section cannot be read: its analysis and no name, which no scenario has. */
-function unreadableKey(analysis: AnalysisId): string {
-    return `${analysis}:`;
+/** The row a point of a scenario's sweep is listed as, under its scenario's. No analysis is named with a '\u0000'. */
+function pointKey(row: string, point: string): string {
+    return `${row}\u0000${point}`;
+}
+
+/** How a point is marked: it is measured and not judged, what a scenario comes to being over all of them. */
+function pointVerdict(point: CaePoint): Verdict {
+    const found = point.findings?.length ?? 0;
+    return {
+        state: 'ran',
+        mark: '•',
+        label: found > 0 ? `Found ${found === 1 ? 'one thing' : `${found} things`} here` : 'Measured',
+    };
 }
 
 /**

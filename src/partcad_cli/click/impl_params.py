@@ -8,7 +8,7 @@
 '-p' sets a parameter of the object; this sets one of the implementation an
 analysis runs under -- 'pc cae fea -I mesh_size=0.02 :bracket' -- for this run
 only, over what the implementing package declares, what a package re-tunes in
-its 'cae:' section and what the scenario's 'params:' say. What it means is the
+its 'analysis:' section and what the scenario's 'params:' say. What it means is the
 daemon's to check against the implementation's declaration (an unknown name is
 refused); what is checked here is only that each is '[<analysis>.]<name>=<value>'
 (see 'partcad_utils.impl_params'), and 'pc cae params' lists the names.
@@ -21,7 +21,7 @@ from partcad_utils import impl_params
 HELP = (
     "Set a parameter of the analysis implementation for this run, as <name>=<value> (or "
     "<analysis>.<name>=<value> to say which analysis it is for), and repeat it for several. Over the "
-    "implementation's declaration, the package's 'cae:' section and the scenario's 'params:'. "
+    "implementation's declaration, the package's 'analysis:' section and the scenario's 'params:'. "
     "'pc cae params <analysis>' lists them; an unknown name is an error"
 )
 

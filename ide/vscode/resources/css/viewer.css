@@ -83,7 +83,8 @@ body {
 }
 
 /* Design, Analysis and Manufacturing are each a strip of their own over
-   panes of their own, laid out the way the panel lays out the outer ones. Their
+   panes of their own, laid out the way the panel lays out the outer ones, and so
+   are FEA and CFD inside Analysis, over a pane per study. Their
    tabs are a step quieter than the panel's, so that the two strips read as one
    inside the other rather than as two rows of equals. */
 .pane-group {
@@ -1617,6 +1618,22 @@ table.grid .numeric {
     width: 18%;
 }
 
+/* When a feature has to hold, and what to expect then, under its sentence. */
+.requirement-condition,
+.requirement-why {
+    margin-top: 0.2em;
+    font-size: 0.9em;
+}
+
+.requirement-criterion {
+    display: block;
+}
+
+.requirement-condition-name,
+.requirement-why {
+    color: var(--vscode-descriptionForeground);
+}
+
 .requirement-checks th:nth-child(3) {
     width: 32%;
 }
@@ -1679,6 +1696,34 @@ table.grid .numeric {
     color: var(--vscode-button-foreground, var(--vscode-badge-foreground));
 }
 
+/* One that opens its scenario's tab. */
+.requirements button.banner {
+    border: 0;
+    font-family: inherit;
+    cursor: pointer;
+}
+
+.requirements button.banner:hover {
+    text-decoration: underline;
+}
+
+.requirements button.banner:focus-visible {
+    outline: 1px solid var(--vscode-focusBorder);
+    outline-offset: 1px;
+}
+
+/* Whether a feature that says when it has to hold is ensured: the row's verdict. */
+.requirements .banner.ensured {
+    background: var(--vscode-testing-iconPassed, #2ea043);
+    color: var(--vscode-editor-background);
+}
+
+.requirements .banner.not-ensured {
+    background: var(--vscode-testing-iconFailed, #e5534b);
+    color: var(--vscode-editor-background);
+}
+
+.requirements .banner.pending,
 .requirements .banner.llm {
     background: transparent;
     border: 1px solid var(--vscode-badge-background, currentColor);
@@ -2346,9 +2391,9 @@ a {
 /*
  * The analysis panes: FEA, CFD and Warpage.
  *
- * The Simulation tab's layout: the part's scenarios down the left, in the Build
- * tab's list (see below, where the Simulation tab's is too), and the selected
- * one beside it under the Simulation tab's toolbar - the Draft tab's
+ * The Multibody tab's layout: the part's scenarios down the left, in the Build
+ * tab's list (see below, where the Multibody tab's is too), and the selected
+ * one beside it under the Multibody tab's toolbar - the Draft tab's
  * '.render-header', with nothing of its own - and what the scenario says it is.
  * Under those, what the run worked out ('Key: value unit', 'caeResults.ts') in
  * a band of its own height, the model in what is left, and the findings in the
@@ -2641,7 +2686,7 @@ a {
        frequencies, an implementation's own numbers - scrolls rather than
        leaving the model no room. */
     max-height: 30%;
-    overflow-y: auto;
+    overflow: auto;
     padding: 0.5rem 1rem;
     border-bottom: 1px solid var(--vscode-panel-border, transparent);
 }
@@ -2673,6 +2718,98 @@ a {
     font-weight: 600;
     font-variant-numeric: tabular-nums;
     overflow-wrap: anywhere;
+}
+
+/* A number the scenario's criteria read: whether they hold. */
+.cae-result-holds .cae-result-value {
+    color: var(--vscode-testing-iconPassed, #2ea043);
+}
+
+.cae-result-fails .cae-result-value {
+    color: var(--vscode-testing-iconFailed, #e5534b);
+}
+
+/* A sweep: a row per point, and a column per thing measured. Wider than the
+   band, it scrolls under its first column, which says which point a row is. */
+.cae-points {
+    border-collapse: collapse;
+    font-variant-numeric: tabular-nums;
+}
+
+.cae-points th,
+.cae-points td {
+    padding: 0.15rem 0.75rem;
+    text-align: right;
+    white-space: nowrap;
+}
+
+.cae-points th {
+    color: var(--vscode-descriptionForeground);
+    font-weight: normal;
+}
+
+.cae-points th:first-child {
+    position: sticky;
+    left: -1rem;
+    text-align: left;
+    background: var(--vscode-editor-background);
+}
+
+.cae-points th.cae-result-holds {
+    color: var(--vscode-testing-iconPassed, #2ea043);
+}
+
+.cae-points th.cae-result-fails {
+    color: var(--vscode-testing-iconFailed, #e5534b);
+}
+
+/* What each member of an assembly bears: a row per member, on a line of its own
+   under its label. */
+.cae-result-members {
+    flex: 1 0 100%;
+    flex-direction: column;
+    gap: 0;
+}
+
+.cae-members {
+    border-collapse: collapse;
+}
+
+.cae-members th,
+.cae-members td {
+    padding: 0.1rem 1.25rem 0.1rem 0;
+    text-align: left;
+    vertical-align: baseline;
+}
+
+.cae-members th {
+    white-space: nowrap;
+    color: var(--vscode-descriptionForeground);
+    font-weight: normal;
+}
+
+.cae-point {
+    cursor: pointer;
+}
+
+.cae-point:hover {
+    background: var(--vscode-list-hoverBackground);
+}
+
+.cae-point.selected,
+.cae-point.selected th {
+    background: var(--vscode-list-inactiveSelectionBackground);
+}
+
+/* What says whether the numbers can be trusted, quieter than they are. */
+.cae-quality {
+    margin-top: 0.3rem;
+    font-size: 0.9em;
+}
+
+.cae-quality .cae-result-value {
+    color: var(--vscode-descriptionForeground);
+    font-weight: normal;
 }
 
 /* The two model viewers both fill the band and never scroll: the picture is
@@ -2940,7 +3077,7 @@ input.switch:focus-visible {
 
 /*
  * Build: the list of steps on the left, the selected one on the right. The
- * Simulation tab and the Analysis tabs are the same pane over different lists --
+ * Multibody tab and the Analysis tabs are the same pane over different lists --
  * the simulations an object declares, the scenarios a part declares for an
  * analysis -- so they share these rules rather than having a look of their own.
  */
@@ -3186,8 +3323,16 @@ input.switch:focus-visible {
     border: 1px solid var(--vscode-panel-border, transparent);
 }
 
+/* As large as the stage, whatever it has in pixels: a canvas with no size of its
+   own is shown a pixel of it to a pixel of the page, twice the stage's size on a
+   screen of two to one, with the middle of the run in the stage's corner. Out of
+   the flow, so that it is the stage that sizes it and not the other way round. */
 .simulation-3d-stage canvas {
+    position: absolute;
+    inset: 0;
     display: block;
+    width: 100%;
+    height: 100%;
 }
 
 .simulation-3d-play {
@@ -3231,48 +3376,133 @@ input.switch:focus-visible {
     margin: 0 0 0.5rem;
 }
 
-/* What a run's page shows - its video, or its pictures - as a row of two
-   buttons over it, the one shown pressed. */
-.simulation-shows {
-    display: flex;
+/* Qualification's Multibody tab judges a run and sets nothing about it: who runs
+   it is the Analysis tab's. */
+.simulation-qualification .simulation-toolbar .render-label,
+.simulation-qualification .simulation-toolbar [hidden] {
+    display: none;
+}
+
+/* Its two sub-tabs, and what they hold: the criteria, and what they decided by. */
+.simulation-qualification .simulation-body {
+    overflow: auto;
+}
+
+.simulation-judged-tabs {
     flex: 0 0 auto;
-    align-self: center;
-    gap: 0;
     margin-bottom: 0.5rem;
 }
 
-.simulation-show {
-    padding: 0.15rem 0.8rem;
-    /* The button colour, not the secondary one: a theme may give that one the
-       panel's own colour, and then nothing says which of the two is pressed. */
-    border: 1px solid var(--vscode-button-background);
+.simulation-after {
+    /* Beside the state it is of, not over all of the pane. */
+    flex: 0 0 auto;
+    height: clamp(8rem, 34vh, 24rem);
+}
+
+.criteria {
+    display: flex;
+    flex: 0 0 auto;
+    flex-direction: column;
+    gap: 1px;
+    margin: 0.5rem 0;
+}
+
+.criterion {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.15rem 0.6rem;
+    padding: 0.2rem 0.5rem;
+    border: 1px solid transparent;
+    border-radius: 2px;
+    background: transparent;
+    color: var(--vscode-foreground);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.criterion:hover {
+    background: var(--vscode-list-hoverBackground);
+}
+
+.criterion.current {
+    border-color: var(--vscode-focusBorder);
+    background: var(--vscode-list-inactiveSelectionBackground);
+}
+
+.criterion:focus-visible {
+    outline: 1px solid var(--vscode-focusBorder);
+    outline-offset: -1px;
+}
+
+.criterion-mark {
+    font-weight: bold;
+}
+
+.criterion-holds .criterion-mark,
+.state-holds > .state-text {
+    color: var(--vscode-testing-iconPassed, #2ea043);
+}
+
+.criterion-fails .criterion-mark,
+.state-fails > .state-text {
+    color: var(--vscode-testing-iconFailed, #e5534b);
+}
+
+.criterion-name {
+    font-weight: bold;
+}
+
+.criterion-text {
+    min-width: 0;
+    /* A long one with no name still starts beside its mark. */
+    max-width: calc(100% - 1.6rem);
+    overflow-wrap: anywhere;
+}
+
+.criterion-written {
+    color: var(--vscode-descriptionForeground);
+}
+
+.criterion-problem {
+    flex-basis: 100%;
+    color: var(--vscode-errorForeground);
+}
+
+/* The state a run ended in, a line of its JSON a row. */
+.state-rows {
+    flex: 0 0 auto;
+    padding: 0.5rem 0.25rem;
+    border-top: 1px solid var(--vscode-panel-border);
+    font-family: var(--vscode-editor-font-family, monospace);
+    font-size: var(--vscode-editor-font-size, 12px);
+}
+
+.state-row {
+    position: relative;
+    padding-left: calc(1.4rem + var(--depth, 0) * 1.25rem);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.state-faded {
+    opacity: 0.35;
+}
+
+.state-fold {
+    position: absolute;
+    left: calc(0.1rem + var(--depth, 0) * 1.25rem);
+    padding: 0 0.2rem;
+    border: none;
     background: transparent;
     color: var(--vscode-foreground);
     font: inherit;
     cursor: pointer;
 }
 
-.simulation-show + .simulation-show {
-    border-left: none;
-}
-
-.simulation-show:first-child {
-    border-radius: 2px 0 0 2px;
-}
-
-.simulation-show:last-child {
-    border-radius: 0 2px 2px 0;
-}
-
-.simulation-show.current {
-    background: var(--vscode-button-background);
-    color: var(--vscode-button-foreground);
-    cursor: default;
-}
-
-.simulation-show:focus-visible {
+.state-fold:focus-visible {
     outline: 1px solid var(--vscode-focusBorder);
-    outline-offset: 1px;
 }
 
 .simulation-figure figcaption {
@@ -4217,7 +4447,7 @@ body.busy * {
  * Revisions: the revisions down the left - and above them WORKTREE and STAGED
  * when they apply - the selected row compared with another state on the right,
  * and what it depended on, what used it and what changing it reached folded
- * away under that: the Simulation tab's page, over a list of commits (see
+ * away under that: the Multibody tab's page, over a list of commits (see
  * 'revisions.ts').
  */
 
@@ -4487,46 +4717,9 @@ body.busy * {
     color: inherit;
 }
 
-/* A group of a list of scenarios - the FEA tab's Static, Dynamic and Thermal -
-   as a tree's heading: the arrow saying whether it is open, its name, and how
-   many scenarios are under it. The rows under it are indented by the arrow's
-   width, so that their marks line up under its name. */
-.scenario-group {
-    display: flex;
-    align-items: center;
-    gap: 0.3rem;
-    padding: 0.25rem 0.4rem 0.15rem;
-    color: var(--vscode-descriptionForeground);
-    font-size: 0.85em;
-    font-weight: 600;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-    cursor: pointer;
-    user-select: none;
-    white-space: nowrap;
-}
-
-.scenario-group:hover {
-    background: var(--vscode-list-hoverBackground);
-}
-
-.scenario-group:focus-visible {
-    outline: 1px solid var(--vscode-focusBorder);
-    outline-offset: -1px;
-}
-
-.scenario-twisty {
-    flex: 0 0 1em;
-    text-align: center;
-}
-
-.scenario-count {
-    margin-left: auto;
-    font-weight: normal;
-}
-
-.build-item.scenario-grouped {
-    padding-left: calc(0.4rem + 1em + 0.3rem);
+/* A point of a sweep, under its scenario. */
+.build-item.scenario-under {
+    padding-left: calc(0.4rem + 1.4em);
 }
 
 .ops-section {

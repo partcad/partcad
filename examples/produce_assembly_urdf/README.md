@@ -40,7 +40,7 @@ Its joints are the assembly's, so it is a mechanism as it is read: the
 shoulder turns on the base within its limits, the wrist spins on the
 forearm, and the forearm, which the URDF fixes to the shoulder, turns with
 the shoulder. `pc info -a robot` lists them, with their axes, ranges and
-dynamics:
+multibody:
 
 ```shell
 pc info -a robot

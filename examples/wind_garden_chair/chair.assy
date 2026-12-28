@@ -1,0 +1,31 @@
+# The chair faces +X and stands on z = 0. With 'base', a slab of concrete is
+# bolted under it, on four feet of rubber.
+{%- set up = 80 if param_base else 0 %}
+links:
+  - part: seat
+    name: seat
+    location: [[0, 0, {{ up + 420 }}], [0, 0, 1], 0]
+  - part: back
+    name: back
+    location: [[-200, 0, {{ up + 655 }}], [0, 0, 1], 0]
+{%- for side, y in (("right", -190), ("left", 190)) %}
+  - part: leg
+    name: leg-front-{{ side }}
+    location: [[190, {{ y }}, {{ up + 205 }}], [0, 0, 1], 0]
+  - part: leg
+    name: leg-back-{{ side }}
+    location: [[-190, {{ y }}, {{ up + 205 }}], [0, 0, 1], 0]
+{%- endfor %}
+{%- if param_base %}
+  - part: base
+    name: base
+    location: [[0, 0, 55], [0, 0, 1], 0]
+{%- for side, y in (("right", -230), ("left", 230)) %}
+  - part: foot
+    name: foot-front-{{ side }}
+    location: [[230, {{ y }}, 15], [0, 0, 1], 0]
+  - part: foot
+    name: foot-back-{{ side }}
+    location: [[-230, {{ y }}, 15], [0, 0, 1], 0]
+{%- endfor %}
+{%- endif %}

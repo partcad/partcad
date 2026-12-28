@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-19 06:19+0000\n"
+"POT-Creation-Date: 2026-12-27 06:03+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: ru\n"
@@ -18,7 +18,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.19.0\n"
+"Generated-By: Babel 2.18.0\n"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:5
 msgid "Buy"
@@ -70,7 +70,7 @@ msgstr "Вкладка Buy группы Manufacturing: что покупаетс
 msgid "On the command line"
 msgstr "В командной строке"
 
-#: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:39
+#: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:40
 msgid ""
 "``find`` and ``quote`` take parts and assemblies alike. An assembly that "
 "is sold assembled is ordered as one item, unless you chose to build it, "
@@ -90,11 +90,11 @@ msgstr ""
 "когда таблица Build vs Buy для ``bracket`` говорит, что она "
 "изготавливается."
 
-#: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:50
+#: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:51
 msgid "Providers and suppliers"
 msgstr "Поставщики и продавцы"
 
-#: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:52
+#: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:53
 msgid ""
 "PartCAD currently supports two types of providers -- entities that can "
 "provide parts and assemblies -- ``store`` and ``manufacturer``. ``store``"
@@ -109,7 +109,14 @@ msgstr ""
 "детали по их 3D-модели, изготавливая их -- например, печатая на "
 "3D-принтере."
 
-#: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:76
+#: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:59
+msgid ""
+"What you have in stock already, and the vendors you buy from, can be "
+"suppliers too, when an inventory system such as InvenTree, ERPNext, Odoo "
+"or Zoho Inventory keeps them: see :doc:`/plugins/inventory`."
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:81
 msgid ""
 "Assemblies that are sold in an assembled state are declared the same way,"
 " using ``vendor`` and ``sku`` on the assembly itself."
@@ -117,7 +124,7 @@ msgstr ""
 "Сборки, которые продаются в собранном виде, объявляются так же — с "
 "помощью ``vendor`` и ``sku`` у самой сборки."
 
-#: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:79
+#: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:84
 msgid ""
 "See :ref:`procurement` for more information about declaring purchasable "
 "objects, and :ref:`providers` for more information about the providers "
@@ -127,7 +134,7 @@ msgstr ""
 "объявлении приобретаемых объектов и :ref:`providers` — для информации о "
 "поставщиках и о том, как PartCAD их выбирает."
 
-#: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:83
+#: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:88
 msgid ""
 "In the future, PartCAD will support ``assembler``, which is supposed to "
 "produce an assembly given assembly instructions and using parts ordered "
@@ -137,7 +144,7 @@ msgstr ""
 "предполагается, будет производить сборку по инструкциям сборки, используя"
 " детали, заказанные у ``store``-ов и ``manufacturer``-ов."
 
-#: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:87
+#: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:92
 msgid ""
 "Currently, the provider has to be explicitly specified in the quote or "
 "order request, or explicitly specified as one of the suppliers in the "
@@ -148,7 +155,7 @@ msgstr ""
 "явно указан как один из продавцов в том пакете, где объявлены детали, "
 "либо в пакете той сборки, для которой они закупаются:"
 
-#: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:98
+#: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:103
 msgid ""
 "A supplier is written from the point of view of the package that lists "
 "it, and is resolved against that package the way every other reference it"
@@ -162,7 +169,7 @@ msgstr ""
 " квалифицированное позволяет ему покупать у поставщика, определённого в "
 "другом месте, вместо объявления собственного."
 
-#: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:103
+#: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:108
 msgid ""
 "A package served by a repository plugin has no ``partcad.yaml`` to write "
 "this in, so its plugin states the same section in the package's ``meta``,"
@@ -172,7 +179,7 @@ msgstr ""
 "котором это можно записать, поэтому его плагин указывает тот же раздел в "
 "``meta`` пакета, и он читается так же (см. :ref:`repositories`):"
 
-#: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:111
+#: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:116
 msgid ""
 "A package the plugin serves below the top of its own package -- a "
 "catalogue's ``<package>/products/<category>/<subcategory>`` -- names a "
@@ -188,7 +195,7 @@ msgstr ""
 " где бы ни был импортирован пакет, а не только на своём месте в публичном"
 " индексе (см. :ref:`relative-references`)."
 
-#: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:117
+#: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:122
 msgid ""
 "A package that builds assemblies out of somebody else's parts can say "
 "where to buy them, too. When ``pc supply`` breaks an assembly (or a "
@@ -206,7 +213,7 @@ msgstr ""
 "деталей, которая ничего не знает о конкретном магазине, всё равно можно "
 "оценить в этом магазине:"
 
-#: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:134
+#: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:139
 msgid ""
 "A part asked for on its own, rather than as part of an assembly, is "
 "looked for at its own package's suppliers only, and so is every part ``pc"
@@ -216,7 +223,7 @@ msgstr ""
 "поставщиков собственного пакета, как и каждая деталь, которую проверяет "
 "``pc qual test``."
 
-#: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:137
+#: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:142
 msgid ""
 "In the future PartCAD will be able to select providers based on the "
 "location and preferences of the requester, while leaving the possibility "
@@ -228,11 +235,11 @@ msgstr ""
 "использовать конкретного поставщика для соответствующих деталей "
 "(например, для деталей, использующих запатентованную конструкцию)."
 
-#: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:143
+#: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:148
 msgid "Examples"
 msgstr "Примеры"
 
-#: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:145
+#: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:150
 msgid ""
 "`examples/provider_store "
 "<https://github.com/partcad/partcad/tree/main/examples/provider_store>`_ "
@@ -249,15 +256,15 @@ msgstr ""
 " объявляет ``manufacturer`` и детали, которые он изготавливает по их "
 "моделям."
 
-#: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:151
+#: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:156
 msgid "Agent skills"
 msgstr "Навыки агентов"
 
-#: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:153
+#: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:158
 msgid "``/pc:mfg-buy``"
 msgstr "``/pc:mfg-buy``"
 
-#: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:154
+#: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:159
 msgid ""
 "Gets every line that is bought quoted, by every supplier that can provide"
 " it."
@@ -265,11 +272,11 @@ msgstr ""
 "Получает котировки на каждую покупаемую строку у каждого поставщика, "
 "который может её предоставить."
 
-#: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:156
+#: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:161
 msgid "``/pc:mfg-buy-order``"
 msgstr "``/pc:mfg-buy-order``"
 
-#: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:157
+#: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:162
 msgid ""
 "Lays out exactly what to order from each supplier and at what price, and "
 "hands it over for you to place on your word: PartCAD cannot place an "
@@ -279,11 +286,11 @@ msgstr ""
 "передаёт вам, чтобы вы разместили заказ на свою ответственность: PartCAD "
 "пока не может разместить заказ сам."
 
-#: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:161
+#: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:166
 msgid "``/pc:qual-test``"
 msgstr "``/pc:qual-test``"
 
-#: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:162
+#: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:167
 msgid ""
 "Reads the bill of materials, which is what is procured, as part of giving"
 " a requirement its verdict."

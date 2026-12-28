@@ -13,7 +13,7 @@ from packaging.specifiers import SpecifierSet
 
 from partcad_utils.source_version import compatibility_version
 
-from . import consts
+from . import analysis_section, consts
 from . import exception as pc_exception
 from . import logging as pc_logging
 from . import sandbox_versions, telemetry
@@ -257,6 +257,9 @@ class Configuration:
                 del import_section[entry_name]
             if not import_section:
                 del self.config_obj["import"]
+
+        # Who runs its analyses, however it spells that, where everything reads it.
+        analysis_section.normalize_package(self.config_obj, name, is_root)
 
         # A file the package names in a way Windows cannot is an error in the
         # package, like any other 'partcad.yaml' PartCAD cannot read: said, and

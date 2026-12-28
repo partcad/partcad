@@ -461,9 +461,10 @@ export async function resetView(page) {
  *
  * The strip is `button.tab[data-tab=<id>]` (`Tabs.setTabs` in
  * `ide/vscode/src/webview/tabs.ts`), and there are two levels of it: the panel's
- * own strip of five groups, and the strip a group opens underneath itself. So a
- * group and then a tab of that group are two arguments -- `tab(page, 'analysis',
- * 'fea')`.
+ * own strip of five groups, and the strip a group opens underneath itself - and a
+ * third inside FEA and CFD, whose strip is of studies. So a group, a tab of that
+ * group and a study are an argument each -- `tab(page, 'analysis',
+ * 'analysis-fea', 'analysis-fea-static')`.
  *
  * A strip holding one tab is hidden, since one tab is not a choice, so a group
  * with a single applicable tab is opened by naming the group alone. A disabled
@@ -645,9 +646,30 @@ export async function slide(frame, selector, value) {
     await sleep(1000);
 }
 
-/** Dismiss every notification, and move the pointer where it hovers nothing. */
+/** Wait until the Digital Thread says of nothing that it is being worked on: its "Processing" is over the middle of it. */
+async function idle(page, timeout = 180000) {
+    const deadline = Date.now() + timeout;
+    const working = () => document.querySelector('#activity-banners .activity-banner:is(.process, .action)') !== null;
+    while (Date.now() < deadline) {
+        const said = await Promise.all(page.frames().map((frame) => frame.evaluate(working).catch(() => false)));
+        if (!said.includes(true)) {
+            return;
+        }
+        await sleep(500);
+    }
+    throw new Error('the Digital Thread went on working');
+}
+
+/** Dismiss every notification and every banner of the Digital Thread's, and move the pointer where it hovers nothing. */
 export async function tidy(page) {
+    await idle(page);
     await command(page, 'Notifications: Clear All Notifications');
+    for (const frame of page.frames()) {
+        // What a warning or an error of PartCAD's is said as while the panel is on screen ('banners.ts').
+        await frame
+            .evaluate(() => document.querySelectorAll('#activity-banners button').forEach((button) => button.click()))
+            .catch(() => undefined);
+    }
     const panel = await part(page, 'panel');
     if (panel) {
         await page.mouse.move(panel.x + panel.width * 0.8, panel.y + panel.height * 0.6);

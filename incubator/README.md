@@ -31,6 +31,20 @@ documentation does not say how the program is handed a license key, which its au
 cd incubator/partcad-cae-dawn && pytest -c /dev/null --rootdir . .
 ```
 
+## What flows around an object
+
+Three packages were incubated here and have moved out, with their history. Each answers a `cfd:`
+scenario with `domain: around`, and the index pins them under `//pub/feature/cae`:
+
+| Repository | Answers | By |
+| --- | --- | --- |
+| [partcad/partcad-cae-screening](https://github.com/partcad/partcad-cae-screening) | what a wind pushes a bluff body with (`bluff`), what a rotor takes (`rotor`), where something floats and whether it comes back (`hydrostatics`) | closed forms over exact geometry, in seconds and with no solver |
+| [partcad/partcad-cae-aerosandbox](https://github.com/partcad/partcad-cae-aerosandbox) | how a wing flies | AeroSandbox's vortex lattice, over the wings cut back out of the object's solids |
+| [partcad/partcad-cae-capytaine](https://github.com/partcad/partcad-cae-capytaine) | how something afloat moves in waves | Capytaine's boundary elements |
+
+What each was held to, and what it was not, is in its README. `floating.py` is one file in the first
+and the last, and the last one's tests hold it to the first's where the two are side by side.
+
 ## Slicers as a printed part's route
 
 Three `cam:` implementations were incubated here and have moved out, with their history: each

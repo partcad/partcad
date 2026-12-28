@@ -28,6 +28,7 @@ how its findings are presented (see 'partcad.qual'):
                 tool's vocabulary ('report()')
 """
 
+import asyncio
 import contextvars
 import copy
 import hashlib
@@ -100,6 +101,11 @@ WARNED = "warned"
 SKIPPED = "skipped"
 NOT_APPLICABLE = "not-applicable"
 
+# What a check says on the way that is something it leaves for whoever listens,
+# and no word on its verdict: an object to look at, a tool's report, and what
+# the 'requirements' check found of each feature ('partcad.qual.receipt').
+LEFT_BEHIND = ("artifact", "report", "features")
+
 
 def status_of_levels(verdict: bool, levels) -> str:
     """The verdict of a check from its boolean one and the levels of what it said on the way."""
@@ -118,7 +124,7 @@ def status_of_levels(verdict: bool, levels) -> str:
 
 def status_of(verdict: bool, notes: list) -> str:
     """The verdict of a check that gave 'verdict' and said 'notes' on the way, as (level, said) of '_report'."""
-    return status_of_levels(verdict, {level for level, _said in notes if level not in ("artifact", "report")})
+    return status_of_levels(verdict, {level for level, _said in notes if level not in LEFT_BEHIND})
 
 
 # Whether what a check says is kept from the log: set while a check works out
@@ -140,6 +146,38 @@ class NoTestHash(Exception):
     not resolve, a plugin that is not there. The check has no hash then, and its
     verdict is not remembered (see 'Qualification.identity_async').
     """
+
+
+class Runs:
+    """What an object's checks have asked its solvers and engines, and were answered: each question asked once.
+
+    Two of them may need one run of one scenario: its kind's own check, and
+    'requirements' for each feature the scenario is to ensure. The second to ask
+    waits for the first and is given its answer, or what it raised -- also where
+    the answer has no key to be kept under in any cache. One for each object a
+    run asks its checks of, handed to them all on 'test_ctx'
+    ('Qualification.RUNS'), and gone with them.
+    """
+
+    def __init__(self):
+        self._asked: dict = {}
+
+    async def once(self, key, ask: typing.Callable[[], typing.Awaitable]):
+        """What 'ask' answers, or raises, asked the first time and remembered for the rest."""
+        entry = self._asked.setdefault(key, {"lock": asyncio.Lock()})
+        async with entry["lock"]:
+            if "answer" not in entry and "raised" not in entry:
+                try:
+                    entry["answer"] = await ask()
+                except Exception as e:  # pylint: disable=broad-except
+                    entry["raised"] = e
+        if "raised" in entry:
+            raise entry["raised"]
+        return entry["answer"]
+
+    def answer(self, key):
+        """What 'key' was answered with; None where it was not asked, or raised."""
+        return self._asked.get(key, {}).get("answer")
 
 
 class DependencyCycle(RuntimeError):
@@ -210,11 +248,20 @@ class Qualification(ABC):
     # not carry it.
     NAMED = "named"
 
+    # A key the caller sets on 'test_ctx' to carry '--fast-only': a scenario that
+    # says its run is slow ('timeout:') is passed over, as an assembly that says so
+    # of itself is by whoever walks the package ('partcad.fast_only').
+    FAST_ONLY = "fast_only"
+
     # A key the caller sets on 'test_ctx' to carry '--impl-param': the
     # parameters of the analysis implementations for this run, by name as
     # written ('[<analysis>.]<name>' -> value). Read by the analysis checks
     # ('partcad.qual.basic.cae'), which fold it into their cache key.
     IMPL_PARAMS = "impl_params"
+
+    # The key 'test_ctx' carries the run's answers under, for the checks of one
+    # object to share ('Runs', 'of_one_object').
+    RUNS = "runs"
 
     # A key 'ManufacturabilityTest' sets on 'test_ctx' as it tests what another
     # object is made of - an assembly's parts and the sub-assemblies it orders
@@ -259,6 +306,16 @@ class Qualification(ABC):
 
     def __init__(self, name: str) -> None:
         self.name = name
+
+    @classmethod
+    def of_one_object(cls, test_ctx: typing.Optional[dict] = None) -> dict:
+        """'test_ctx' as it is handed to every check of one object: with a 'Runs' of their own for them to share."""
+        return {**(test_ctx or {}), cls.RUNS: Runs()}
+
+    @property
+    def recorded_name(self) -> str:
+        """What the check is in its own hash and in a receipt ('partcad.qual.config.recorded_name')."""
+        return qual_config.recorded_name(self.name, self.SUBTYPE)
 
     def params(self, shape) -> dict:
         """The parameters this check is given for 'shape': '<object>.qual.<subtype>.<name>'.
@@ -328,7 +385,7 @@ class Qualification(ABC):
             config = config if isinstance(config, dict) else {}
             manufacturable = bool(getattr(shape, "is_manufacturable", True))
             described = {
-                "test": self.name,
+                "test": self.recorded_name,
                 "implementation": said,
                 "wrappers": code_version.wrappers_key(self.WRAPPERS),
                 "params": self.params(shape),
@@ -398,12 +455,8 @@ class Qualification(ABC):
         """
         return ""
 
-    @semaphore_wrapper
-    async def test_cached(self, tests_to_run: list["Qualification"], ctx, shape, test_ctx: dict = {}) -> bool:
-        # Copied, because 'test()' may set 'NOT_CACHEABLE' on it below and the
-        # default argument is a single dict shared by every call that omits one.
-        test_ctx = dict(test_ctx)
-
+    async def _cache_key_async(self, ctx, shape, test_ctx: dict) -> typing.Optional[str]:
+        """What the verdict on 'shape' is kept under, beside the shape's own hash; None for one that is not kept."""
         is_cacheable = shape.get_cacheable()
         if is_cacheable:
             # Prepared before the key below is read, because what the shape is
@@ -436,13 +489,29 @@ class Qualification(ABC):
             # two a receipt records it with (see 'identity_async').
             identity = await self.identity_async(ctx, shape, test_ctx)
             is_cacheable = identity["hash"] is not None
-        if is_cacheable:
-            loaded = self.cache_key_loaded(ctx, shape)
-            cache_key = f"test.{self.name}.record={RECORD_VERSION}.hash={identity['hash']}{loaded}"
-            cached_results = await ctx.cache_tests.read_data_async(shape.hash, [cache_key])
-            cached_bytes = cached_results.get(cache_key, [])
-            if cached_bytes and len(cached_bytes) != 0:
-                return await self._replay_async(ctx, shape, bytes(cached_bytes))
+        if not is_cacheable:
+            return None
+        loaded = self.cache_key_loaded(ctx, shape)
+        return f"test.{self.recorded_name}.record={RECORD_VERSION}.hash={identity['hash']}{loaded}"
+
+    @staticmethod
+    async def _kept_async(ctx, shape, cache_key: typing.Optional[str]) -> typing.Optional[bytes]:
+        """The verdict kept under 'cache_key', as '_record' wrote it; None where there is none."""
+        if cache_key is None:
+            return None
+        found = (await ctx.cache_tests.read_data_async(shape.hash, [cache_key])).get(cache_key)
+        return bytes(found) if found else None
+
+    @semaphore_wrapper
+    async def test_cached(self, tests_to_run: list["Qualification"], ctx, shape, test_ctx: dict = {}) -> bool:
+        # Copied, because 'test()' may set 'NOT_CACHEABLE' on it below and the
+        # default argument is a single dict shared by every call that omits one.
+        test_ctx = dict(test_ctx)
+
+        cache_key = await self._cache_key_async(ctx, shape, test_ctx)
+        kept = await self._kept_async(ctx, shape, cache_key)
+        if kept is not None:
+            return await self._replay_async(ctx, shape, kept)
 
         token = _reasons.set((self, shape, []))
         try:
@@ -464,7 +533,7 @@ class Qualification(ABC):
         finally:
             _reasons.reset(token)
 
-        if is_cacheable and not test_ctx.get(self.NOT_CACHEABLE):
+        if cache_key is not None and not test_ctx.get(self.NOT_CACHEABLE):
             await ctx.cache_tests.write_data_async(shape.hash, {cache_key: self._record(result, reasons)})
         if test_ctx.get(self.NOT_CACHEABLE):
             # Said to whoever asked, through the copies (see 'NOT_KEPT').
@@ -491,9 +560,10 @@ class Qualification(ABC):
             # A pass is one byte, unless it left something behind to be read --
             # a report of an 'other' check, which is what such a check is for
             # whatever its verdict, the pieces a finding points at, the finding
-            # itself where it is said as a warning ('warned'), or that there was
-            # nothing to ask ('not_applicable'). What a failure said in words is
-            # a failure's alone.
+            # itself where it is said as a warning ('warned'), that there was
+            # nothing to ask ('not_applicable'), or what each scenario of an
+            # analysis came to ('ImplementationTest'). What a failure said in
+            # words is a failure's alone.
             kept = [reason for reason in reasons if isinstance(reason, dict)]
             if not kept:
                 return bytes([result])
@@ -509,17 +579,22 @@ class Qualification(ABC):
             payload = json.dumps(artifacts + said).encode("utf-8")
         return bytes([result]) + payload
 
+    @staticmethod
+    def _entries(cached: bytes) -> list:
+        """What '_record' kept with a verdict: sentences, and what it left behind as mappings."""
+        if len(cached) <= 1:
+            return []
+        try:
+            return list(json.loads(cached[1:].decode("utf-8")))
+        except Exception:  # pylint: disable=broad-except
+            # Not ours to interpret: the verdict still stands, and whoever
+            # reads it says less than it could rather than nothing.
+            return []
+
     async def _replay_async(self, ctx, shape, cached: bytes) -> bool:
         """A stored verdict, read back and said again, with what it left behind."""
         result = bool(cached[0])
-        entries = []
-        if len(cached) > 1:
-            try:
-                entries = list(json.loads(cached[1:].decode("utf-8")))
-            except Exception:  # pylint: disable=broad-except
-                # Not ours to interpret: the verdict still stands, and the
-                # sentence below says less than it could rather than nothing.
-                entries = []
+        entries = self._entries(cached)
         if result == self.TEST_PASSED and len(cached) > 1 and not entries:
             return self.failed(shape, "Invalid cached data")
         reasons = [str(entry) for entry in entries if not isinstance(entry, dict)]
@@ -775,6 +850,12 @@ class Qualification(ABC):
         """
         return None
 
+    def _leave(self, shape, entry: dict) -> None:
+        """Have 'entry' kept with the verdict being worked out, when this check is working one out for 'shape'."""
+        collecting = _reasons.get()
+        if collecting is not None and collecting[0] is self and collecting[1] is shape:
+            collecting[2].append(entry)
+
     def artifact(self, shape, artifact: dict) -> None:
         """Leave something behind for whoever reads the verdict to look at.
 
@@ -842,7 +923,7 @@ class SimQualification(Qualification):
     """A check that runs the simulations an object declares under 'qual: sim:'.
 
     Its findings are runs: the state before and after, the pictures and the
-    video, which the IDE's Simulation tab plays (see 'partcad.simulation').
+    video, which the IDE's Multibody tab plays (see 'partcad.simulation').
     """
 
     SUBTYPE = SIM

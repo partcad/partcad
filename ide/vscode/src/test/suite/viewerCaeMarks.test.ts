@@ -141,6 +141,8 @@ suite('Digital Thread Analysis marks', () => {
             },
             { interface_label: 'hook', location: at, temperature: null, heat: 2, convection: 12.5 },
             { interface_label: 'duct', location: at, fix: false, load: 0, outlet: true },
+            { interface_label: 'inlet', location: at, fix: false, load: 0, flow: 0.0025 },
+            { interface_label: 'fan', location: at, fix: false, load: 0, speed: 3 },
         ]);
         assert.deepStrictEqual(
             marks.map((mark) => [mark.kind, mark.label]),
@@ -149,6 +151,8 @@ suite('Digital Thread Analysis marks', () => {
                 ['heat', 'hook: 2 W in'],
                 ['convection', 'hook: cooled at 12.5 W/(m²·K)'],
                 ['outlet', 'duct: outlet'],
+                ['flow', 'inlet: 0.0025 m³/s in'],
+                ['flow', 'fan: 3 m/s in'],
             ],
         );
         // Standing on the port's axis.

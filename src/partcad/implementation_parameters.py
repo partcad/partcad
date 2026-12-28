@@ -5,12 +5,12 @@
 #
 """The parameters an implementation declares: what they are, and the values one run gives them.
 
-An implementation -- an engineering analysis in a 'cae:' section, a simulation
+An implementation -- an engineering analysis in an 'analysis:' section, a simulation
 engine in a 'simulation:' one -- is a file type of the package that supplies it,
 and its fields are its parameters (see 'partcad.output'), so the package
 declares one by writing it, with its default:
 
-    cae:
+    analysis:
       fea:
         path: fea_calculix.py
         extension: glb
@@ -22,7 +22,7 @@ the values allowed -- and is written under 'parameters:' on the file type, which
 PartCAD keeps for itself rather than handing on, and reads each declaration's
 'default' out of:
 
-    cae:
+    analysis:
       fea:
         parameters:
           mesh_size:

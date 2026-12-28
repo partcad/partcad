@@ -4,7 +4,7 @@
 // Licensed under Apache License, Version 2.0.
 //
 // The field every tab that runs somebody else's package names that package in:
-// the Simulation tab's "Simulated by", and each Analysis tab's "Analysed by" (and
+// the Multibody tab's "Simulated by", and each Analysis tab's "Analysed by" (and
 // their "Remeshed with"). The Draft tab's "Drawn by" was one too, until the file
 // a drawing package writes was chosen where it is saved ("Save to ...", 10.1).
 //

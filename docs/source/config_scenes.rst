@@ -59,6 +59,16 @@ Declare scenes
       manufacturable: <(optional) false by default; a scene is not a product to be made>
       gravity: <(optional) [x, y, z] in m/s^2; the engine's own, Earth's along -Z, by default>
       medium: <(optional) the material the scene is filled with; a vacuum by default>
+      # or:
+      medium:
+        material: <the material>
+        velocity: <(optional) [x, y, z] in m/s; at rest by default>
+      surface: # (optional) where the medium ends; everywhere by default
+        height: <in mm, along the world's up>
+        above: <(optional) the material above it; a vacuum by default>
+      ground: # (optional) the floor; none by default
+        height: <in mm, along the world's up>
+        material: <(optional) what it is made of>
       background: <(optional) the colour it is seen against; the editor's '#1F1F1F' by default>
       lighting:  # (optional) what lights it; PartCAD's own lights by default (see "Background and lighting")
         studio: <(optional) how strongly PartCAD's own lights light it: 1 by default, 0 (or false) for none>
@@ -115,9 +125,9 @@ the rule.
 
 Gravity, and the fluid a scene is filled with
 =============================================
-A scene is a world as well as an arrangement, and may say two things about that
-world which an assembly cannot: the gravity in it, and the fluid it is filled
-with.
+A scene is a world as well as an arrangement, and may say things about that
+world which an assembly cannot: the gravity in it, the fluid it is filled
+with, and where that fluid ends and the floor is.
 
 .. code-block:: yaml
 
@@ -145,6 +155,91 @@ buoys what moves through the scene with.
 assumes. A medium naming a material nothing answers to is an error rather than a
 vacuum, and one whose material states neither a density nor a viscosity is
 reported.
+
+A medium that moves -- a wind, a current -- is a mapping, of the ``material`` and
+its ``velocity``, a vector in **m/s** in the scene's own frame. A scene may also
+say where the medium ends and where the floor is:
+
+.. code-block:: yaml
+
+  scenes:
+    harbour:
+      type: assy
+      gravity: [0, 0, -9.81]
+      medium:
+        material: //pub/std/manufacturing/material/fluid:seawater
+        velocity: [0.5, 0, 0]       # m/s: a current
+      surface:
+        height: 0                   # mm: seawater below, air above
+        above: //pub/std/manufacturing/material/fluid:air
+      ground:
+        height: -4000               # mm
+        material: :seabed           # whose 'mu' is what friction is taken against
+
+``surface:`` is a free surface: the medium is below its ``height``, and what is
+``above`` it is another fluid, or a vacuum where it says nothing. ``ground:`` is a
+floor, level and without an end, at a ``height`` and of a ``material``. Both
+heights are in millimetres along the world's **up**, which is the opposite of its
+gravity: Z where the scene states none, and in most that do.
+
+.. _scene-wind-profile:
+
+A wind is slower near the ground, which matters to whatever is not as tall as the
+place its speed was measured at. ``profile:`` says by how much:
+
+.. code-block:: yaml
+
+  scenes:
+    field:
+      type: assy
+      gravity: [0, 0, -9.81]
+      medium:
+        material: //pub/std/manufacturing/material/fluid:air
+        velocity: [20, 0, 0]
+        profile:
+          height: 10000             # mm: the 20 m/s are at 10 m, as a weather report's are
+          roughness: 50             # mm: grass, with scattered obstacles
+      ground: {height: 0}
+
+``height:`` is how far over the ground it goes at the speed that is stated, and
+beside it is one of two:
+
+- ``roughness:``, the roughness length of the ground, for the logarithmic law
+  ``V(z) = V ln((z + z0) / z0) / ln((height + z0) / z0)`` [#richards]_. The lengths of
+  EN 1991-1-4:2005, table 4.1, are 3 mm for the sea, 10 for flat ground with nothing on it,
+  50 for grass and scattered obstacles, 300 for a village or a forest and 1000 for a town.
+- ``exponent:``, for the power law ``V(z) = V (z / height)^exponent``: 0.154 (1/6.5) over open
+  ground and 0.25 over a built-up one, for an hour's mean wind [#asce]_.
+
+Under a ``minimum:`` height, in mm, the wind is no slower than it is there. Near the ground the
+mean wind is little and its gusts are not, so a code holds whatever is low to the wind at that
+height. With a ``roughness:`` it is what EN 1991-1-4's table 4.1 has for that ground unless
+you say otherwise: 1 m up to 10 mm, 2 m up to 50, 5 m up to 300, and 10 m over rougher
+ground. With an ``exponent:``, which names no ground, it has to be stated: ASCE 7 has 4572 mm (15 ft).
+``minimum: 0`` is either law all the way down, and too little wind for a chair.
+
+The code's own logarithm is ``ln(z / z0)``, with nothing under its minimum height; ``ln((z + z0) / z0)``
+goes on down to the ground. Over ``roughness: 50`` the two are both 1 at 10 m, and at 1 m,
+which is held to 2 m, 0.700 here and 0.696 there.
+
+It needs a ``ground:`` to be over. It is the wind of a level country: what a house or a hedge
+upwind does to it is not in it, and stands in the scene if it matters. Which wind and which
+ground a design is held to is a code's to say, or its author's.
+
+Not every engine and not every solver reads all of that. One says what it does
+under ``reads:`` in its package -- ``wind``, ``profile``, ``surface``, ``ground`` -- and a run is
+**refused** by one that does not list what the scene states, before anything is
+started: it would answer as if the wind had dropped, or the sea were everywhere,
+and nothing in the answer would say so. A scene that states none of it is run as
+it always was. A scene exported to a file, by contrast, says in the file what the
+format can hold.
+
+Plain worlds to put anything in come with PartCAD, in ``//builtin/scene``, each filled with a
+fluid at 15 °C and with whatever is asked about standing in it: ``air``, ``ground-air`` (air over
+a level floor at ``z = 0``), ``road`` (the same, for what is driven along it), ``water`` (deep and
+fresh) and ``sea`` (seawater up to ``z = 0``). A flow names one as its ``scene:``, and so may a
+simulation. None of their floors says what it is made of, so whether something slides is asked in
+a scene of your own, whose ``ground:`` names a ``material:``.
 
 ``pc info`` reports the world a scene resolved to. What each engine makes of
 either key, and what it does not model, is in :ref:`sim-scenes` and
@@ -416,7 +511,7 @@ Simulating a scene
 ==================
 A scene can be the thing a claim is about, not only the world another object is
 tested in: a stack of blocks that stands, a pile that does not slide. It
-declares ``qual: sim:`` exactly as a part or an assembly does, and ``pc qual test --simulation`` and
+declares ``multibody:`` exactly as a part or an assembly does, and ``pc cae multibody`` and
 ``pc qual test`` hold it to it. See
 :ref:`Simulating a scene <qualifying-a-scene>` in the Qualification phase.
 
@@ -433,3 +528,12 @@ Agent skills
   places them with the floor and the furnishing. A building whose outside is
   modelled too gets solid walls instead, extruded from elevation sketches with
   the doors and windows cut out of them. See :doc:`/ai_agents/skills`.
+
+.. rubric:: Sources
+
+.. [#richards] P. J. Richards and R. P. Hoxey, "Appropriate boundary conditions for computational wind engineering
+   models using the k-ε turbulence model", *Computational Wind Engineering 1*, 1993, pp. 145-153,
+   `doi:10.1016/B978-0-444-81688-7.50018-8 <https://doi.org/10.1016/B978-0-444-81688-7.50018-8>`_. The lengths are from
+   `EN 1991-1-4:2005 <https://structuraldynamics.ulb.be/DOS/en.1991.1.4.2005.pdf>`_, table 4.1.
+.. [#asce] The exponents of ASCE 7 for a mean hourly wind, as
+   `Zhou and Kareem <https://nathaz.nd.edu/journals/(2003)ClosuretoDefinitionofWindProfilesinASCE7.pdf>`_ set them out.

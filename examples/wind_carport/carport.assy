@@ -1,0 +1,20 @@
+# Four posts and a roof that falls 5 degrees towards +X, all of it on z = 0.
+# With 'footings', each post stands on a block of concrete.
+{%- set up = 400 if param_footings else 0 %}
+links:
+{%- for end, x in (("low", 2200), ("high", -2200)) %}
+{%- for side, y in (("right", -1250), ("left", 1250)) %}
+  - part: post
+    name: post-{{ end }}-{{ side }}
+    params: {length: {{ 2100 if end == "low" else 2485 }}}
+    location: [[{{ x }}, {{ y }}, {{ up }}], [0, 0, 1], 0]
+{%- if param_footings %}
+  - part: footing
+    name: footing-{{ end }}-{{ side }}
+    location: [[{{ x }}, {{ y }}, {{ up / 2 }}], [0, 0, 1], 0]
+{%- endif %}
+{%- endfor %}
+{%- endfor %}
+  - part: roof
+    name: roof
+    location: [[0, 0, {{ up + 2356 }}], [0, 1, 0], 5]

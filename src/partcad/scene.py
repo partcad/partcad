@@ -28,10 +28,11 @@ stops a scene from being reused inside another scene.
 
 A scene is also a *world*, which an assembly is not: it may state the gravity
 in it and the fluid it is filled with (``gravity:``, ``medium:``), and a
-simulation of it is a simulation under that gravity, through that fluid. Both
-are optional and both defaults are what a scene has always meant -- Earth's
-gravity as the engine states it, and vacuum. See 'partcad.scene_world' for the
-units and why they are those.
+simulation of it is a simulation under that gravity, through that fluid; and
+where that fluid ends and where the floor is (``surface:``, ``ground:``). Each
+is optional and each default is what a scene has always meant -- Earth's
+gravity as the engine states it, vacuum, and nothing there that is not in the
+scene. See 'partcad.scene_world' for the units and why they are those.
 
 And a scene is something *seen*, which an assembly is not either: it may say
 what it stands against and what lights it (``background:``, ``lighting:``), and
@@ -39,6 +40,7 @@ the 3D view and every picture of it are drawn so. See 'partcad.scene_look' for
 the keys and the defaults a scene that says nothing is seen with.
 """
 
+import math
 import typing
 
 from . import scene_look, scene_world, telemetry
@@ -94,6 +96,17 @@ class Scene(Assembly):
         """The material this scene says it is filled with, as written, or None (vacuum)."""
         return scene_world.medium_reference_of(self.config, self._where())
 
+    def world_references(self) -> dict:
+        """The materials this scene's world names, as written, by what each is: 'medium', 'surface', 'ground'."""
+        where = self._where()
+        surface, ground = scene_world.surface_of(self.config, where), scene_world.ground_of(self.config, where)
+        named = {
+            "medium": self.medium_reference(),
+            "surface": surface and surface[scene_world.ABOVE],
+            "ground": ground and ground[scene_world.MATERIAL],
+        }
+        return {what: reference for what, reference in named.items() if reference is not None}
+
     def get_medium(self, ctx):
         """The material this scene is filled with, or None for vacuum.
 
@@ -147,8 +160,27 @@ class Scene(Assembly):
         inherited = source.look_facts(ctx, leave=replaced) if source is not None else None
         return scene_look.layered(inherited, own)
 
+    def _levels_info(self, ctx) -> dict:
+        """What 'pc info' says of this scene's free surface and its ground, each only where it states one."""
+        info = {}
+        surface = scene_world.surface_of(self.config, self._where())
+        ground = scene_world.ground_of(self.config, self._where())
+        for label, stated, key, made_of, bare in (
+            ("Surface", surface, scene_world.ABOVE, "Above", "a vacuum"),
+            ("Ground", ground, scene_world.MATERIAL, "Material", None),
+        ):
+            if stated is None:
+                continue
+            info[label] = {"Height": "%g mm" % stated[scene_world.HEIGHT]}
+            if stated[key] is not None:
+                found = scene_world.resolve_medium(ctx, self.project_name, stated[key], self._where(), "it names")
+                info[label][made_of] = found.material_info()
+            elif bare is not None:
+                info[label][made_of] = bare
+        return info
+
     def shape_info(self, ctx):
-        """'pc info' of an assembly, plus the world - what it is filled with, its gravity - and how it is seen.
+        """'pc info' of an assembly, plus the world - its gravity, medium, surface and ground - and how it is seen.
 
         Reported as the facts the simulation will use rather than as the
         declaration, which is printed beside this already: the question somebody
@@ -168,6 +200,28 @@ class Scene(Assembly):
                 medium = self.get_medium(ctx)
                 assert medium is not None
                 info["Medium"] = medium.material_info()
+                stated = scene_world.medium_of(self.config, self._where()) or {}
+                velocity, profile = stated.get(scene_world.VELOCITY), stated.get(scene_world.PROFILE)
+                if velocity is not None and any(velocity):
+                    info["Medium"]["Velocity"] = "%s m/s (%g m/s)" % (
+                        ", ".join("%g" % component for component in velocity),
+                        math.sqrt(sum(component * component for component in velocity)),
+                    )
+                if profile is not None:
+                    info["Medium"]["Profile"] = "as stated %g m over the ground, %s%s" % (
+                        profile[scene_world.HEIGHT] * 1e-3,
+                        (
+                            "a roughness length of %g mm" % profile[scene_world.ROUGHNESS]
+                            if scene_world.ROUGHNESS in profile
+                            else "a power law of %g" % profile[scene_world.EXPONENT]
+                        ),
+                        (
+                            ", and no slower under %g m" % (profile[scene_world.MINIMUM] * 1e-3)
+                            if profile[scene_world.MINIMUM]
+                            else ""
+                        ),
+                    )
+            info.update(self._levels_info(ctx))
         except scene_world.WorldError as e:
             # Reported in the answer rather than raised out of it: 'pc info' is
             # how somebody finds out what is wrong with the declaration.

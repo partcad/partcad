@@ -1,0 +1,18 @@
+# An X of four arms under a plate, with the battery on it. Its nose looks along -X.
+links:
+  - part: plate
+    name: plate
+    location: [[0, 0, 6.5], [0, 0, 1], 0]
+  - part: battery
+    name: battery
+    location: [[0, 0, 28], [0, 0, 1], 0]
+{%- for name, turn in (("rear-left", 45), ("front-left", 135), ("front-right", 225), ("rear-right", 315)) %}
+  - location: [[0, 0, 0], [0, 0, 1], {{ turn }}]
+    links:
+      - part: arm
+        name: arm-{{ name }}
+        location: [[130, 0, 2.5], [0, 0, 1], 0]
+      - part: motor
+        name: motor-{{ name }}
+        location: [[210, 0, 17], [0, 0, 1], 0]
+{%- endfor %}

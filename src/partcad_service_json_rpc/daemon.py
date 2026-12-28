@@ -38,6 +38,7 @@ from partcad_utils.workspace import (
 )
 
 from . import config_restart
+from .leftovers import stop_what_was_started
 from .rpc.methods import build_registry
 from .transport.socket_server import SocketServer
 
@@ -345,6 +346,9 @@ def _serve_detached(
         if watcher is not None:
             watcher.stop()
         _cleanup(directory)
+        # Nobody is left to answer: what is still being worked on ends here
+        # rather than going on, on every core, for nobody.
+        stop_what_was_started()
         # Exit through the interpreter rather than os._exit(): the daemon has
         # done its own cleanup above, and everything else that wants to run at
         # shutdown -- buffered writers, atexit handlers registered by whatever

@@ -89,6 +89,9 @@ class Result:
         self.status = status
         self.findings = findings if findings is not None else []
         self.artifacts = artifacts if artifacts is not None else []
+        # What the 'requirements' check found of each feature a scenario is to
+        # ensure, for the receipt alone; None from every other check.
+        self.features: typing.Optional[dict] = None
 
     @classmethod
     def of(cls, test: Qualification, verdict: bool, notes: list) -> "Result":
@@ -103,6 +106,9 @@ class Result:
             if level == "report":
                 if said not in result.reports:
                     result.reports.append(said)
+                continue
+            if level == "features":
+                result.features = said
                 continue
             levels.add(level)
             if said:
@@ -213,7 +219,7 @@ async def run_async(ctx, shape, tests: typing.Optional[list] = None, verify: boo
             running.append(index)
 
     if running:
-        test_ctx = {Qualification.NAMED: True}
+        test_ctx = Qualification.of_one_object({Qualification.NAMED: True})
         # Each check is handed the built-in list as what "the suite" is: a check
         # that runs the others over what the object is made of (manufacturability)
         # runs those, and not the checks this object declares for itself.

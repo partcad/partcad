@@ -27,7 +27,7 @@ pc cae cfd :pipe             # how does oil flow through it     section 4
 ```
 
 Each analysis section of a part is a map of named **scenarios**, the way
-`qual: sim:` is a map of simulations: every question of that kind the part is
+`multibody:` is a map of simulations: every question of that kind the part is
 asked, each under a name of its own. These parts declare one scenario each --
 `fea: tip-load`, `dynamic: clamped`, `thermal: tip-heated`, `cfd: poiseuille`
 -- because each is the one textbook case below; a part asked more than one
@@ -190,7 +190,7 @@ model has and a beam formula leaves out; both matter more the shorter the
 wavelength, which is why the second pair is 4.5 % under. Torsion is 0.5 % over
 the closed form, whose `J` is itself an approximation for a square.
 
-With `min_frequency` set in a package's `cae: dynamic:` section, a first
+With `min_frequency` set in a package's `analysis: dynamic:` section, a first
 frequency under it is a finding: the part would ring with whatever drives it
 there.
 
@@ -210,7 +210,7 @@ One-dimensional conduction: the temperature rises linearly from the root, by
 
 Exact, as it should be: quadratic elements represent a linear temperature field
 without error, and the heat input is spread over exactly the tip face's area.
-With `max_temperature` set in a package's `cae: thermal:` section, a part hotter
+With `max_temperature` set in a package's `analysis: thermal:` section, a part hotter
 than that anywhere is a finding.
 
 ## 4. Pipe flow — `pipe`, `cfd: poiseuille`
@@ -304,9 +304,9 @@ The model itself is written beside the package, one per scenario, as
 `cantilever.fea.tip-load.glb`, `cantilever.dynamic.clamped.glb`,
 `cantilever.thermal.tip-heated.glb` and `pipe.cfd.poiseuille.glb`, and the
 Digital Thread's FEA tab lists the `fea:`, `dynamic:` and `thermal:` scenarios
-under a Static, a Dynamic and a Thermal group, and its CFD tab the `cfd:` ones;
-each shows the same thing for the one selected, with the findings under it
-(`pc ide view --analysis-fea --scenario tip-load :cantilever`).
+on its Static, Dynamic and Thermal sub-tabs, and its CFD tab the `cfd:` ones, on
+Internal; each shows the same thing for the one selected, with the findings under
+it (`pc ide view --analysis-fea-static --scenario tip-load :cantilever`).
 
 ### Two things that will waste your time
 
