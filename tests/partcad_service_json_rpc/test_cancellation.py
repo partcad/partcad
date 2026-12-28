@@ -850,6 +850,39 @@ def test_a_newer_cut_drops_the_queued_one_and_stops_the_running_one(gate):
         dispatch.stop()
 
 
+def test_a_client_is_told_that_it_waits_whichever_of_its_requests_does(gate, monkeypatch):
+    """The one it began to wait with may be cancelled: the next is told, whether it was queued by then or comes later."""
+    entered, release, wait = gate
+    monkeypatch.setattr(dispatching, "WAITING_AFTER", 1000.0)
+    dispatch = Dispatch(Dispatcher({"wait": wait, "quick": lambda s, p: "quick"}), Session())
+    served, editor, first, second, third = Served(), Requests(), Told(), Told(), Told()
+    notices = dispatch._notices  # pylint: disable=protected-access
+
+    def time_passes():
+        """What the timer does when it goes off."""
+        notice = notices[editor]
+        notice.function(*notice.args)
+
+    try:
+        dispatch.submit(served.job(request(1, "wait"), sink=Told()), "runs")
+        assert entered.wait(TIMEOUT)
+        dispatch.submit(served.job(request(2, "quick"), editor, sink=first), editor)
+        editor.cancel({"id": 2})
+        time_passes()
+        assert first.words == [] and editor not in notices
+        dispatch.submit(served.job(request(3, "quick"), editor, sink=second), editor)
+        dispatch.submit(served.job(request(4, "quick"), editor, sink=third), editor)
+        editor.cancel({"id": 3})
+        time_passes()
+        assert first.words == second.words == [] and third.words == [dispatching.WAITING]
+        # Once for a wait, however many more it asks for.
+        dispatch.submit(served.job(request(5, "quick"), editor, sink=second), editor)
+        assert second.words == [] and len(notices) == 1
+    finally:
+        release.set()
+        dispatch.stop()
+
+
 def test_another_clients_cut_of_the_same_object_is_not_stale(gate):
     entered, release, wait = gate
     dispatch = Dispatch(Dispatcher({"inspect.object": lambda s, p: p["section"], "wait": wait}), Session())
