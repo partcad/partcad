@@ -61,6 +61,32 @@ learn there rather than here.
 And when something goes wrong: [docs/notes/environment.md](./docs/notes/environment.md) for the environment,
 [docs/notes/committing.md](./docs/notes/committing.md) for a commit that fails.
 
+## Looking code up
+
+Where `graphify-out/graph.json` exists, ask it before the first `grep` and before opening a long file. It is a graph of
+`src/`, and each of these answers in a few lines of `file:line`:
+
+```bash
+graphify outline src/partcad/project.py     # what a file defines, and on which line: 14 KB, where the file is 350 KB
+graphify def Project.get_part               # where a name is defined; also `callees`, `importers <file or module>`
+graphify callers Project.get_part | grep -vE '^  (tests|examples)/'    # who calls it, then the text matches it has no edge for
+```
+
+Read only the lines it points at. Keep that `grep` on `callers`: without it, this one name is 838 lines. After changing
+code, or switching branches, run `graphify update .` (10 seconds).
+
+* **An empty answer is not an answer.** Python's types are mostly unknown to it, so it has under a third of the calls
+  made as `object.method()`, and says "no call path", "no affected nodes" or nothing at all about the rest. Before
+  concluding that something is unused, or that a change is safe, `grep` for it.
+* **`graphify tests` always says "no tests found" here**: the graph leaves `tests/` out. `grep` for the name under `tests/`.
+* **It knows nothing about CAD packages.** What uses a part, or what a change to a `partcad.yaml` reaches, is
+  `pc ops used-by` and `pc ops impact`.
+* **Never run `graphify install`, `graphify claude install` or `graphify hook install` here**: they write to this file, to
+  `.claude/` and to `.gitattributes`.
+
+`./dev-tools/setup-graphify.sh` installs it and builds the graph; without a graph, `grep` as usual. What else it misses,
+and how to write code it can follow, is in [docs/notes/graphify.md](./docs/notes/graphify.md).
+
 ## Development process
 
 Full narrative guide (Docker/dev-container setup, PR merge criteria): `docs/source/contributing.rst`.

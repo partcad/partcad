@@ -3,7 +3,8 @@
   "image": "ghcr.io/partcad/partcad-devcontainer:0.10.160",
   "remoteEnv": {
     // TODO: @alexanderilyin do not patch PATH here but make `mamba` discoverable.
-    "PATH": "${containerEnv:PATH}:/home/vscode/miniforge3/bin",
+    // ~/.local/bin is where "Graphify" below puts its command.
+    "PATH": "${containerEnv:PATH}:/home/vscode/miniforge3/bin:/home/vscode/.local/bin",
     // TODO: Enable prepare-commit-msg once rebase problem is fixed.
     // TODO: poetry-* hooks are source of unnecessary conflicts in PRs and should be handled by dependabot.
     "SKIP": "behave,prepare-commit-msg,poetry-install,poetry-lock,poetry-export"
@@ -43,7 +44,14 @@
     // The two volumes under "mounts" below: a volume Docker creates for a
     // directory the image does not have is root's, and /tmp must stay
     // writable by everyone with the sticky bit, as it was in the image.
-    "Volume ownership": "sudo chown vscode:vscode /home/vscode/.partcad && sudo chmod 1777 /tmp"
+    "Volume ownership": "sudo chown vscode:vscode /home/vscode/.partcad && sudo chmod 1777 /tmp",
+    // What a coding agent looks code up in (docs/notes/graphify.md). Here and
+    // not in the image, because half of it is a graph of this checkout, which
+    // no image has. Never in CI, where nothing reads it and every job would
+    // wait for it: "CI" is the runner's own variable. And never a failure,
+    // which would keep "postStartCommand" from running -- the commit hooks.
+    // "/tmp" again, because these three run at the same time.
+    "Graphify": "[ -n '${localEnv:CI}' ] || { sudo chmod 1777 /tmp && ./dev-tools/setup-graphify.sh; } || echo 'No Graphify. Nothing but a coding agent looks for it: see docs/notes/graphify.md'"
   },
   "postStartCommand": {
     "pre-commit": "pre-commit install --config dev-tools/pre-commit-config.yaml",

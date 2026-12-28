@@ -59,6 +59,7 @@ RUN apt-get update -y \
   graphviz \
   libsm6 \
   libxext6 \
+  ripgrep \
   shellcheck \
   time \
   moreutils \

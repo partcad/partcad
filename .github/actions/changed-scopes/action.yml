@@ -267,7 +267,7 @@ runs:
               # materialization script, the README. Markdown and JSON that ships
               # as the plugin and nothing else.
               add ai ;;
-            .claude/*|.cursor/*|openspec/*)
+            .claude/*|.cursor/*|openspec/*|.graphifyignore)
               # Agent scaffolding for people working in this repository. Nothing
               # packages it and no test reads it.
               add docs ;;

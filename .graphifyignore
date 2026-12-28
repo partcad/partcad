@@ -1,0 +1,22 @@
+# What Graphify leaves out of its graph of this checkout, on top of what
+# ".gitignore" already does (see "docs/notes/graphify.md"). In that file's syntax.
+#
+# The graph is of "src/". "/tests/" is what must stay out: Graphify follows
+# 'project.get_part()' to PartCAD's 'Project' only while one class in the whole
+# graph is called that, whatever its case and its underscores, and the tests
+# have dozens of stand-ins called '_Project', '_Context' and '_Shape'. With them
+# in, a call on a typed parameter is found nowhere, and nothing says so.
+#
+# The rest is searched as text, and only adds other things of the same names.
+/browsers/
+/cad/
+/dev-tools/
+/docs/
+/examples/
+/features/
+/ide/
+/incubator/
+/openspec/
+/tests/
+/tools/
+/web/

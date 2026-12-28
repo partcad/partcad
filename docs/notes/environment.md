@@ -11,7 +11,7 @@ runner. There the container is not a thing to insist on; it is a thing that cann
 to install into the checkout and run everything directly:
 
 ```bash
-./dev-tools/setup-native.sh          # git-lfs, poetry install, OpenSCAD, and what installing outside the container gets wrong
+./dev-tools/setup-native.sh          # git-lfs, poetry install, OpenSCAD, Graphify, and what installing outside the container gets wrong
 ```
 
 Then drop the `devcontainer exec` prefix from every command and keep the `poetry run` one.
