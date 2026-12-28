@@ -1475,7 +1475,9 @@ npm drops a trusted publisher that has not published within two days of being ad
 release. The workflow's file name and the environment are what npm compares: renaming either stops the publishing.
 
 A release that failed half way is finished by running the failed job again, which leaves alone what is on npm
-already. A version is final: npm does not take the same one twice, even after it was removed.
+already. A version is final: npm does not take the same one twice, even after it was removed. Nor does it take one older
+than what it has as the latest, so the job skips such a version with a warning: running an old release's job again after
+a newer version was published adds nothing to npm.
 
 .. _devel-index-from-sources:
 
