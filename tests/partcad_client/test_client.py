@@ -979,11 +979,9 @@ def test_pc_ended_by_a_signal_tells_the_service_first_and_ends_by_it(socket_dir,
 
     threading.Thread(target=serve, daemon=True).start()
     script = _CHILD_CHECK + (
-        "import socket, sys\n"
-        "from partcad_client.client import DaemonClient\n"
-        "s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM); s.connect(sys.argv[1])\n"
-        "f = s.makefile('rwb')\n"
-        "DaemonClient(f, f, timeout=0).call('slow', {})\n"
+        # The connection a command makes: what notices a signal at any instant is its stream.
+        "from partcad_client import client\n"
+        "client._open_endpoint(sys.argv[1]).call('slow', {})\n"
     )
     environment, source = _under_test()
     child = subprocess.Popen([sys.executable, "-c", script, path, source], env=environment)
@@ -1107,11 +1105,9 @@ def test_a_signal_in_the_middle_of_writing_a_request_has_it_sent_once_and_then_c
 
 
 _CLOSING_ON_CTRL_C = _CHILD_CHECK + r"""
-import socket, sys
-from partcad_client.client import DaemonClient
+import sys
+from partcad_client import client
 
-s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-s.connect(sys.argv[1])
 said = None if sys.argv[2] == "-" else sys.argv[2]
 
 
@@ -1121,9 +1117,7 @@ def on_event(method, params):
 
 
 try:
-    DaemonClient(s.makefile("rb"), s.makefile("wb"), timeout=0).call(
-        "slow", {}, on_event=on_event, closing=lambda: said
-    )
+    client._open_endpoint(sys.argv[1]).call("slow", {}, on_event=on_event, closing=lambda: said)
 except KeyboardInterrupt:
     sys.stdout.write("left\n")
     sys.stdout.flush()

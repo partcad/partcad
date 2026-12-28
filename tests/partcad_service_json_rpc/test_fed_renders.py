@@ -1220,7 +1220,7 @@ ABORTED = 1
 # client of the test's own passed 'closing' itself, so a 'pc' that did not wait on
 # the first Ctrl-C passed it).
 _CTRL_C_CLIENT = r"""
-import os, socket, sys
+import os, sys
 
 path, out, marker, source = sys.argv[1:5]
 import partcad_client
@@ -1229,17 +1229,9 @@ if os.path.dirname(os.path.dirname(os.path.abspath(partcad_client.__file__))) !=
     sys.exit(3)
 from partcad_cli.click import exported
 from partcad_client import client as _client
-from partcad_client.client import DaemonClient
 from partcad_utils import feed
 
-
-def connect(*args, **kwargs):
-    connection = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-    connection.connect(path)
-    return DaemonClient(connection.makefile("rb"), connection.makefile("wb"), timeout=0)
-
-
-_client.connect = connect
+_client.connect = lambda *args, **kwargs: _client._open_endpoint(path)
 grow = exported.Growing.event
 
 

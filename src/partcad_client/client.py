@@ -35,6 +35,7 @@ import threading
 import time
 from typing import Callable, Optional
 
+from partcad_client import wakeup
 from partcad_client.daemon import state_dir_flag
 from partcad_utils import staging, timeouts
 from partcad_utils.framing import read_message, write_message
@@ -109,6 +110,9 @@ class _Signalled(BaseException):
 
 class _Signals:
     """'_CANCELLING_SIGNALS' turned into '_Signalled' while a request waits - and every signal held while a message is written.
+
+    That a signal is noticed while the client waits, whenever it comes, is the
+    stream's: see 'partcad_client.wakeup'.
 
     A message is written once, whatever a signal does. A handler that raises
     can run just after the socket's send returned and before the buffered
@@ -973,7 +977,10 @@ def _open_socket(path: str) -> DaemonClient:
     except BaseException:
         sock.close()
         raise
-    stream = sock.makefile("rwb")
+    # What 'sock.makefile("rwb")' is, but for the reading: a signal ends its wait at any
+    # instant, and not only once the read has begun ('wakeup').
+    raw = sock.makefile("rwb", buffering=0)
+    stream = io.BufferedRWPair(wakeup.Reader(raw, sock.gettimeout), raw)
 
     def closer():
         try:
@@ -1004,7 +1011,7 @@ def _open_pipe(name: str) -> DaemonClient:
     rather than killing anything -- the daemon serves other clients.
     """
     raw = _pipe_file(name)
-    stream = io.BufferedRWPair(raw, raw)
+    stream = io.BufferedRWPair(wakeup.PipeReader(raw, lambda: _cancel_pipe_read(raw)), raw)
     return DaemonClient(
         stream,
         stream,
@@ -1055,6 +1062,14 @@ def _cancel_pipe_read(raw) -> None:  # pragma: no cover - Windows only
         raise ctypes.WinError(ctypes.get_last_error())  # pyright: ignore[reportAttributeAccessIssue]
 
 
+def _pipe_reader(stream):
+    """What a service of this process's own says, read so that a signal ends the wait for it ('wakeup')."""
+    raw = stream.raw
+    if os.name == "nt":  # pragma: no cover - Windows only
+        return io.BufferedReader(wakeup.PipeReader(raw, lambda: _cancel_pipe_read(raw)))
+    return io.BufferedReader(wakeup.Reader(raw))
+
+
 def _connect_stdio(cwd: Optional[str], extra_args) -> DaemonClient:
     proc = subprocess.Popen(
         launcher_argv() + ["--stdio", *extra_args],
@@ -1087,7 +1102,7 @@ def _connect_stdio(cwd: Optional[str], extra_args) -> DaemonClient:
         proc.kill()
 
     return DaemonClient(
-        proc.stdout,
+        _pipe_reader(proc.stdout),
         proc.stdin,
         closer=closer,
         timeout=idle_timeout(),

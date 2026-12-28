@@ -136,8 +136,8 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
   request inside a `Scope` and interrupts it on `$/cancelRequest` or when a newer request of the same client
   supersedes it (`core.lanes`), and PartCAD registers what can be stopped -- the sandbox cutting a section, killed
   (`partcad.section_cuts`), and the sandbox writing a file, an exact projection running for minutes among them
-  (`interruption.interruptible`, in `Shape._run_together_locked`). `pc` sends `$/cancelRequest` on Ctrl-C
-  (`partcad_client.client`): the daemon otherwise finds out a client has gone only at its next write, which a silent
+  (`interruption.interruptible`, in `Shape._run_together_locked`). `pc` sends `$/cancelRequest` on Ctrl-C, SIGTERM and
+  SIGHUP (`partcad_client.client`, which notices one whenever it comes: `partcad_client.wakeup`): the daemon otherwise finds out a client has gone only at its next write, which a silent
   sandbox does not make. What closes what was stopped -- the video of what ran -- is given time, and `pc qual sim
   render` waits for it; a second Ctrl-C (`"now": true`) or a client gone *abandons* the request (`Scope.abandon`),
   which stops that too. It is here because the daemon reloads `partcad` in place, modules and all: a context
@@ -252,6 +252,13 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
   `line.Line`, which outlives its tunnel: another takes its place where a token runs out or the server ends
   (`SIGTERM` and `daemon.restart` say the same to its clients), is told again what the connection was, and is asked once more what was not answered -- only what
   writes nothing, by the table the server itself decides with (`server_policy.required_role`).
+
+  `wakeup` is how a client waits: for its service and for a signal at once, the signal writing to a descriptor
+  (`signal.set_wakeup_fd`) that the wait is for as well. One that lands as a blocking call is about to be made interrupts
+  nothing, and its handler runs when that call returns, which on a service at work is minutes later. So **the main thread
+  of a client blocks in no read, no condition and no `asyncio.run`** of its own: a new way to wait is over `wakeup.Reader`
+  (`PipeReader` for a Windows pipe, which nothing can wait for beside something else), `wakeup.Bell` or `wakeup.run`, and
+  `signal_harness.py` makes a signal interrupt nothing on purpose, for its test.
 
   All of it acts on **this machine**, from the process running out of it. A daemon can be remote, where
   "update PartCAD" would mean updating somebody else's installation and "stop the local daemons" somebody

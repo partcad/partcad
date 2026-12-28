@@ -11,10 +11,10 @@ written: whoever can write a bucket is trusted by everybody who reads it, and th
 server (``docs/design/server.md``, section 13.2).
 """
 
-import asyncio
 import importlib.util
 from typing import Any, List, Optional
 
+from partcad_client import wakeup
 from partcad_client.client import RemoteError
 from partcad_utils import cache_place
 from partcad_utils.cache_place import AZ, GS, S3, Place
@@ -33,7 +33,7 @@ def of(remote: Remote, state_dir: str) -> Optional[Place]:
     """The bucket the server of ``remote`` has its cache in, None where it has none; asked of the server."""
     if remote.address.scheme == "ssh":
         return None
-    _, (info,) = asyncio.run(_with(remote, state_dir, [("server.info", {})]))
+    _, (info,) = wakeup.run(_with(remote, state_dir, [("server.info", {})]))
     return told(remote, info)
 
 

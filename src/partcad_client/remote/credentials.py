@@ -185,9 +185,9 @@ def credential_for(remote: Remote, state_dir: str, environ: Optional[Mapping[str
 
 def _login(remote: Remote, state_dir: str) -> Credential:
     """What ``pc remote login`` was given by the identity provider, renewed where it is about to run out."""
-    import asyncio
-
     from filelock import FileLock
+
+    from partcad_client import wakeup
 
     again = "'pc remote login %s' logs in again" % remote.name
     kept = load(state_dir, remote)
@@ -206,7 +206,7 @@ def _login(remote: Remote, state_dir: str) -> Credential:
         from .oidc import renew
 
         try:
-            renewed = asyncio.run(renew(kept))
+            renewed = wakeup.run(renew(kept))
         except RemoteError:
             if kept.expires is not None and time.time() < kept.expires:
                 # The provider is out of reach, and what there is is still good.

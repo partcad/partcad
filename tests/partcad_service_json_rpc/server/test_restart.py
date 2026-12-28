@@ -17,6 +17,7 @@ import json
 import os
 import plistlib
 import re
+import signal
 import subprocess
 import sys
 import threading
@@ -677,6 +678,58 @@ def test_whoever_gives_up_waits_for_no_server(servers, slow):
             assert answer["error"]["code"] == -32800 and told.is_set()
 
     asyncio.run(run())
+
+
+# `pc`, in a process of its own; and what it was told is said, for the test to know what it waits for.
+ASKING = """
+from partcad_client.remote import connect
+from partcad_client.remote.config import parse
+
+home, local, url = sys.argv[1:]
+connect(parse("farm", {"url": url, "workspace": "robot"}), local, home).call(
+    "list.all", {}, lambda method, params: print(params.get("kind"), flush=True)
+)
+"""
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX signals")
+@pytest.mark.parametrize("stopped", [False, True], ids=["an answer", "another server"])
+@pytest.mark.parametrize("name", ["SIGINT", "SIGTERM"])
+def test_a_signal_nothing_was_interrupted_by_ends_the_wait_for(servers, name, stopped):
+    """Whatever the link waits for, and as long as that takes; `test_lost_signals.py` has the other ways a client waits."""
+    from signal_harness import child
+
+    from partcad_utils import interruption
+
+    asked, told, finish = threading.Event(), threading.Event(), threading.Event()
+
+    def waits(session, params):
+        interruption.current().register(told.set)
+        asked.set()
+        assert finish.wait(60)
+
+    async def run():
+        async with servers(one={"list.all": waits}) as farm:
+            remote = farm.remote()
+            with child(ASKING, farm.home, farm.local, remote.url) as pc:
+                assert await asyncio.to_thread(asked.wait, 30)
+                if stopped:
+                    await farm.restart("one")
+                    line = b""
+                    while line != b"timeout_start\n":
+                        line = await asyncio.wait_for(asyncio.to_thread(pc.process.stdout.readline), 30)
+                        assert line, "it ended"
+                    told.clear()
+                await asyncio.to_thread(pc.signal, name)
+                code, _, err = await asyncio.to_thread(pc.ended)
+                assert code == -getattr(signal, name), err
+                # Nobody is there to be told where it waits for another.
+                assert stopped or await asyncio.to_thread(told.wait, 30)
+
+    try:
+        asyncio.run(run())
+    finally:
+        finish.set()
 
 
 def test_an_editor_sees_a_request_that_took_longer(servers, slow):

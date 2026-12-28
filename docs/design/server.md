@@ -39,6 +39,8 @@ owner, with what was assumed.
 - No editor against a server: the 3D view was shown through one to a stand-in for the editor's port, and the extension's
   own suite was not run against a forwarder. Nor was a window watched as it began a session with what `pc` answered: the
   extension's suite reads that answer and follows its files, and the daemon was spoken to by a stand-in for the window.
+- No Windows: the forwarder's named pipe was not served there, and a Ctrl-C, which has to cancel the read of a pipe to be
+  seen there, was tried over a stand-in for one.
 - No release: the CI job "Server (deployment tooling)" and the chart's publication have not run on GitHub.
 
 ## Contents
@@ -1156,6 +1158,11 @@ directory is quoted for the host's shell.
 daemon, no forwarder, nothing left running, which is what a CI job wants. A remote that cannot be reached is an
 error naming it. It is **never** a fall-back to the local daemon: a command that quietly ran here instead of there
 answered from other files.
+
+A signal ends whatever the link waits for, at any instant: an answer, a connection, and the other server it looks for
+when one stops, which can take minutes. The tunnel is a thread's of its own, and what the client waits for besides it is a
+descriptor the signal itself writes to (`partcad_client.wakeup`, which a client of a daemon here waits with too). What the
+signal then does is what it does there: `$/cancelRequest`, and the end of the process by it.
 
 **The forwarder.** The editor extension and the FreeCAD addon do not call `connect()`; they connect to the endpoint
 `pc daemon start` prints. In a workspace served by a remote, `pc daemon start` starts a **forwarder** -- a small

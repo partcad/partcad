@@ -82,9 +82,9 @@ def _token(remote, token_file) -> str:
 
 
 def _with_the_provider(remote, device_code: bool):
-    import asyncio
     import webbrowser
 
+    from partcad_client import wakeup
     from partcad_client.remote import oidc
     from partcad_client.remote.tunnel import info
 
@@ -97,4 +97,4 @@ def _with_the_provider(remote, device_code: bool):
             return await oidc.with_a_code(whom, say)
         return await oidc.in_a_browser(whom, webbrowser.open, say)
 
-    return asyncio.run(login())
+    return wakeup.run(login())

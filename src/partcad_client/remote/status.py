@@ -9,6 +9,7 @@ import asyncio
 import io
 from typing import Any, List, NamedTuple, Optional, Tuple
 
+from partcad_client import wakeup
 from partcad_client.client import RemoteError
 from partcad_utils.cache_place import Place
 from partcad_utils.framing import encode_message, read_message
@@ -76,7 +77,7 @@ async def _with(
 def whoami(remote: Remote, credential: Credential) -> dict:
     """The principal ``credential`` is to the server of ``remote``; :class:`RemoteError` where it is none."""
     try:
-        _, (info,) = asyncio.run(_with(remote, "", [("server.info", {})], credential))
+        _, (info,) = wakeup.run(_with(remote, "", [("server.info", {})], credential))
     except NotLoggedIn as e:
         raise RemoteError(
             "The server of the remote '%s' (%s) does not take this credential, and it was not kept"
@@ -87,7 +88,7 @@ def whoami(remote: Remote, credential: Credential) -> dict:
 
 def ask(remote: Remote, state_dir: str, method: str, params: dict) -> Any:
     """What the server of ``remote`` answers one of its own methods, however long it takes: a sync is a transfer."""
-    _, (result,) = asyncio.run(_with(remote, state_dir, [(method, params)], seconds=None))
+    _, (result,) = wakeup.run(_with(remote, state_dir, [(method, params)], seconds=None))
     return result
 
 
@@ -146,11 +147,11 @@ def report(remote: Remote, state_dir: str, use: Optional[Use] = None):
     warnings: List[str] = []
     lines = ["remote:     %s" % remote.name, "url:        %s" % remote.url]
     if remote.address.scheme == "ssh":
-        _, (answer,) = asyncio.run(_with(remote, state_dir, [("version", {})]))
+        _, (answer,) = wakeup.run(_with(remote, state_dir, [("version", {})]))
         version = answer.get("partcad") if isinstance(answer, dict) else None
         lines += ["workspace:  %s" % remote.address.path, "serves:     by 'ssh', with no server there"]
     else:
-        version, (info, listed) = asyncio.run(
+        version, (info, listed) = wakeup.run(
             _with(remote, state_dir, [("server.info", {}), ("server.workspace.list", {})])
         )
         lines += ["logged in:  as %s (%s)" % (info["principal"]["id"], info["principal"]["auth"])]
