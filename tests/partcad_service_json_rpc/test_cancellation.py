@@ -14,6 +14,7 @@ beside them (``test_socket_server.py``, ``test_stdio.py``,
 """
 
 import asyncio
+import queue
 import threading
 import time
 
@@ -22,8 +23,9 @@ import pytest
 from partcad_service_json_rpc.core import cancellation, lanes
 from partcad_service_json_rpc.core.events import EventEmitter
 from partcad_service_json_rpc.rpc.dispatcher import INTERNAL_ERROR, REQUEST_CANCELLED, Dispatcher
+from partcad_service_json_rpc.transport import dispatch as dispatching
 from partcad_service_json_rpc.transport.dispatch import STOPPING, Dispatch, Job, Requests
-from partcad_utils import interruption
+from partcad_utils import interruption, timeouts
 
 # Long enough not to matter on a loaded machine; every wait below ends as soon
 # as what it waits for happens.
@@ -220,6 +222,222 @@ def eventually(condition, timeout=TIMEOUT):
             return False
         time.sleep(0.01)
     return True
+
+
+# ---- what a client that waits for its turn is told ---------------------------------
+
+
+class Told:
+    """The events of one connection, as its client would read them."""
+
+    def __init__(self):
+        self.events = []
+
+    def __call__(self, event, payload):
+        self.events.append((event, payload))
+
+    @property
+    def windows(self):
+        """The windows it was told of the running request: not the one that says that it waits, nor the signs of life."""
+        return [each for each in self._markers() if each[1] not in (dispatching.PULSE_EVERY, dispatching.BEHIND)]
+
+    @property
+    def waiting(self):
+        """Whether it was told that it waits, and that it does no more: each START and END of that."""
+        return [kind for kind, seconds in self._markers() if seconds == dispatching.BEHIND]
+
+    @property
+    def pulses(self):
+        return [kind for kind, seconds in self._markers() if seconds == dispatching.PULSE_EVERY]
+
+    @property
+    def words(self):
+        return [each["message"] for _event, each in self.events if isinstance(each, dict) and each.get("kind") == "log"]
+
+    def _markers(self):
+        found = [each for _event, each in self.events if isinstance(each, dict) and each.get("kind") in timeouts.KINDS]
+        return [(each["kind"], each["seconds"]) for each in found]
+
+
+class Stepped:
+    """A handler that does what the test tells it to while it runs: 'do(what)' returns once it was done."""
+
+    def __init__(self):
+        self.entered = threading.Event()
+        self._asked, self._done = queue.Queue(), queue.Queue()
+
+    def __call__(self, session, params):
+        self.entered.set()
+        while True:
+            step = self._asked.get(timeout=TIMEOUT)
+            if step is None:
+                return "stepped"
+            step(session.emitter.emit)
+            self._done.put(None)
+
+    def do(self, step):
+        self._asked.put(step)
+        self._done.get(timeout=TIMEOUT)
+
+    def window(self, kind, seconds):
+        self.do(lambda emit: emit("log", timeouts.event(kind, seconds, "//pkg", "tower")))
+
+    def say(self, message="working"):
+        self.do(lambda emit: emit("log", {"kind": "log", "levelno": 20, "message": message}))
+
+    def end(self):
+        self._asked.put(None)
+
+
+@pytest.fixture
+def ahead(monkeypatch):
+    """A request that runs, stepped by the test, for connection 'first'; and what the others are told of it."""
+    # Words are a test of their own, and a sign of life is only given in the ones that let time pass for it.
+    monkeypatch.setattr(dispatching, "WAITING_AFTER", 1000.0)
+    runs = Stepped()
+    dispatch = Dispatch(Dispatcher({"run": runs, "quick": lambda s, p: "quick"}), Session())
+    served, own = Served(), Told()
+    dispatch.submit(served.job(request("first", "run"), sink=own), "first")
+    assert runs.entered.wait(TIMEOUT)
+
+    def behind(name, method="quick", connection=None):
+        told = Told()
+        dispatch.submit(served.job(request(name, method), sink=told), connection or name)
+        return told
+
+    yield runs, behind, served, own, dispatch
+    runs.end()
+    dispatch.stop()
+
+
+def test_a_window_of_the_running_request_is_every_waiting_clients_too(ahead):
+    """Whether it opens while they wait or was open as they came; and it is closed to them when it closes."""
+    runs, behind, _served, own, _dispatch = ahead
+    early = behind("early")
+    runs.window(timeouts.START, 900.0)
+    late = behind("late")
+    assert early.windows == late.windows == own.windows == [(timeouts.START, 900.0)]
+    runs.window(timeouts.END, 900.0)
+    assert early.windows == late.windows == own.windows == [(timeouts.START, 900.0), (timeouts.END, 900.0)]
+    # Said to be the other command's, and not of anything they asked for.
+    assert {(timeouts.reason(marker), marker["package"]) for _event, marker in early.events} == {(timeouts.AHEAD, None)}
+    # One that comes after it closed has nothing to wait for by it.
+    assert behind("later").windows == []
+
+
+def test_a_window_left_open_ends_with_the_request_and_before_the_next_one(ahead):
+    """Of three, the third waits for the second by the second's own windows, and not by what the first left open."""
+    runs, behind, served, _own, _dispatch = ahead
+    second, third = behind("second", "run"), behind("third")
+    assert second.waiting == third.waiting == [timeouts.START]
+    runs.window(timeouts.START, 900.0)
+    runs.entered.clear()
+    runs.end()
+    assert runs.entered.wait(TIMEOUT)
+    assert third.windows == second.windows == [(timeouts.START, 900.0), (timeouts.END, 900.0)]
+    # The one whose turn it is waits no more, and the other one waits again.
+    assert second.waiting == [timeouts.START, timeouts.END]
+    assert third.waiting == [timeouts.START, timeouts.END, timeouts.START]
+    runs.window(timeouts.START, 60.0)
+    assert third.windows[2:] == [(timeouts.START, 60.0)]
+    runs.end()
+    assert eventually(lambda: "third" in served.answers)
+    assert third.windows[2:] == [(timeouts.START, 60.0), (timeouts.END, 60.0)]
+
+
+def test_a_request_that_says_anything_is_a_sign_of_life_to_who_waits_and_a_silent_one_is_none(ahead, monkeypatch):
+    runs, behind, _served, own, _dispatch = ahead
+    waits = behind("waits")
+    # Nothing was said, so it is told no more than that it waits: a request that is stuck is given up on by everybody.
+    assert waits.waiting == [timeouts.START] and len(waits.events) == 1
+    runs.say("one")
+    assert waits.pulses == [timeouts.START, timeouts.END]
+    # What it said is its own client's, who is told no more than that.
+    assert waits.words == [] and own.words == ["one"] and own.pulses == []
+    # Not one for each of thousands of events.
+    monkeypatch.setattr(dispatching, "PULSE_EVERY", 1000.0)
+    for _ in range(50):
+        runs.say()
+    assert len(waits.events) == 3 and len(own.words) == 51
+    monkeypatch.setattr(dispatching, "PULSE_EVERY", 0.0)
+    runs.say()
+    assert len(waits.events) == 5
+
+
+def test_the_running_connections_own_requests_and_a_cancelled_one_are_told_nothing(ahead):
+    """Its client hears the running one as it is; and one that was answered waits for nothing."""
+    runs, behind, served, _own, dispatch = ahead
+    same = behind("same", connection="first")
+    requests, gone = Requests(), Told()
+    dispatch.submit(served.job(request("gone", "quick"), requests, sink=gone), requests)
+    requests.cancel({"id": "gone"})
+    runs.window(timeouts.START, 900.0)
+    runs.say()
+    assert same.events == []
+    # Told that it waits while it did, and nothing after it was answered.
+    assert gone.waiting == [timeouts.START] and len(gone.events) == 1
+
+
+def test_a_window_that_opens_as_a_client_queues_is_told_to_it_once():
+    """Between being queued and being told what is open: told by both, it would be closed to the client by one."""
+    told = Told()
+    job = Served().job(request("new", "quick"), sink=told)
+    behind = dispatching.Queue(Session(), lambda: [job])
+    running = behind.relayed(lambda event, payload: None)
+    behind.began()
+    running("log", timeouts.event(timeouts.START, 900.0, "//pkg", "tower"))
+    assert told.events == []
+    behind.joined(job)
+    assert told.waiting == [timeouts.START] and told.windows == [(timeouts.START, 900.0)]
+    behind.ended()
+    assert told.waiting == [timeouts.START, timeouts.END]
+    assert told.windows == [(timeouts.START, 900.0), (timeouts.END, 900.0)]
+
+
+def test_a_client_that_cannot_be_told_harms_neither_the_request_nor_the_others(ahead):
+    runs, behind, served, own, dispatch = ahead
+
+    def broken(event, payload):
+        raise ValueError("no such connection")
+
+    dispatch.submit(served.job(request("broken", "quick"), sink=broken), "broken")
+    other = behind("other")
+    runs.window(timeouts.START, 900.0)
+    assert other.windows == own.windows == [(timeouts.START, 900.0)]
+    runs.end()
+    assert eventually(lambda: "first" in served.answers and "other" in served.answers)
+    assert served.answers["first"]["result"] == "stepped"
+
+
+def test_a_client_that_waits_for_long_is_told_so_once_and_one_that_does_not_is_not(gate, monkeypatch):
+    entered, release, wait = gate
+    monkeypatch.setattr(dispatching, "WAITING_AFTER", 0.05)
+    dispatch = Dispatch(Dispatcher({"wait": wait, "quick": lambda s, p: "quick"}), Session())
+    served, running, waits, quiet = Served(), Told(), Told(), Told()
+    try:
+        dispatch.submit(served.job(request(1, "wait"), sink=running), "runs")
+        assert entered.wait(TIMEOUT)
+        dispatch.submit(served.job(request(2, "quick"), sink=waits), "waits")
+        # One that shows errors only is not told: it is no error.
+        over = threading.Event()
+        silent = Job(request(3, "quick"), quiet, lambda response: None, lambda job: over.set(), level=40)
+        dispatch.submit(silent, "quiet")
+        assert eventually(lambda: waits.words)
+        time.sleep(0.2)
+        assert waits.words == [dispatching.WAITING] and running.words == [] and quiet.words == []
+        release.set()
+        assert eventually(lambda: 2 in served.answers)
+        # Nothing runs any more, so this one is served and not told to wait. It is made sure of: the other one is
+        # served after the answer above, and the thread takes a moment to see that there is no next one.
+        assert over.wait(TIMEOUT)
+        assert eventually(lambda: dispatch._serving is None)  # pylint: disable=protected-access
+        prompt = Told()
+        dispatch.submit(served.job(request(4, "quick"), sink=prompt), "prompt")
+        assert eventually(lambda: 4 in served.answers)
+        time.sleep(0.2)
+        assert prompt.events == []
+    finally:
+        dispatch.stop()
 
 
 def test_a_queued_request_cancelled_is_answered_at_once_and_never_runs(gate):

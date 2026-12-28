@@ -24,6 +24,7 @@ from partcad_client.client import DaemonClient, DaemonError, DaemonStalled
 from partcad_service_json_rpc.core import events
 from partcad_service_json_rpc.core.session import Session
 from partcad_service_json_rpc.rpc.dispatcher import JsonRpcError
+from partcad_service_json_rpc.transport import dispatch as dispatching
 from partcad_service_json_rpc.transport.socket_server import SocketServer
 from partcad_utils import staging, timeouts
 from partcad_utils.framing import read_message, write_message
@@ -726,6 +727,70 @@ def test_a_window_does_not_outlive_its_request(socket_dir):
         with pytest.raises(DaemonStalled):
             client.call("wedged")
         assert time.monotonic() - started < 10
+        client.close()
+    finally:
+        release.set()
+        server.stop()
+
+
+# Longer than anything 'ahead' does here.
+TIMEOUT_AHEAD = 30
+
+
+@pytest.mark.parametrize("declares", [True, False])
+def test_a_client_waits_for_the_command_ahead_of_it_as_long_as_that_ones_own_would(socket_dir, monkeypatch, declares):
+    """Behind one that is silent in a window it opened, and behind one that opens none and goes on talking."""
+    # A sign of life arrives well within the wait, whatever a busy runner adds to it.
+    monkeypatch.setattr(dispatching, "PULSE_EVERY", 0.05)
+    running = threading.Event()
+
+    def slow(session, params):
+        if declares:
+            _window(session, timeouts.START, LONG_WINDOW)
+        running.set()
+        for _ in range(12):
+            time.sleep(QUIET / 12)
+            if not declares:
+                session.emitter.emit("log", {"kind": "log", "levelno": logging.INFO, "message": "still at it"})
+        return "built"
+
+    def quick(session, params):
+        return "quick"
+
+    server, path = _serve(socket_dir, {"slow": slow, "quick": quick})
+    try:
+        client = _windowed_client(path, DEFAULT_WAIT)
+        first = threading.Thread(target=lambda: _client(path).call("slow"), daemon=True)
+        first.start()
+        assert running.wait(TIMEOUT_AHEAD)
+        started = time.monotonic()
+        assert client.call("quick") == "quick"
+        # It did wait, and for longer than it would have on its own.
+        assert time.monotonic() - started > DEFAULT_WAIT
+        client.close()
+        first.join(TIMEOUT_AHEAD)
+    finally:
+        server.stop()
+
+
+def test_a_client_gives_up_on_a_service_that_is_stuck_with_another_command(socket_dir):
+    """One that says nothing and declared nothing: its own client would have given up as well."""
+    running, release = threading.Event(), threading.Event()
+
+    def stuck(session, params):
+        running.set()
+        release.wait(TIMEOUT_AHEAD)
+
+    server, path = _serve(socket_dir, {"stuck": stuck, "quick": lambda s, p: "quick"})
+    try:
+        client = _windowed_client(path, DEFAULT_WAIT)
+        threading.Thread(target=lambda: _client(path).call("stuck"), daemon=True).start()
+        assert running.wait(TIMEOUT_AHEAD)
+        with pytest.raises(DaemonStalled) as caught:
+            client.call("quick")
+        # And it says what stopping the service would do, which is to somebody else.
+        assert "It was running another command" in str(caught.value)
+        assert "ends the command that is running as well" in client._where_to_look()
         client.close()
     finally:
         release.set()
