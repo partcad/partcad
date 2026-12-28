@@ -26,6 +26,8 @@ is not checked. However much is said, `pc qual test` also checks that the design
 uses the parameter.
 """
 
+import typing
+
 import rich_click as click
 
 from .... import object_kind
@@ -39,6 +41,9 @@ from ....requirement_args import (
     stdin_options,
     value,
 )
+
+if typing.TYPE_CHECKING:
+    from ....cli_context import CliContext
 
 
 @click.command(
@@ -100,7 +105,7 @@ from ....requirement_args import (
 @click.argument("name", type=str)
 @click.pass_obj
 def cli(
-    cli_ctx,
+    cli_ctx: "CliContext",
     package,
     assembly,
     scene,

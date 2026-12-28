@@ -26,6 +26,9 @@ from .cache_hash import file_fingerprint, fingerprint_changed
 from .project import Project
 from .project_external_repository import ProjectExternalRepository
 
+if typing.TYPE_CHECKING:
+    from .context import Context
+
 # The module-level name a repository plugin states its cache version with.
 CACHE_VERSION_NAME = code_version.NAME
 
@@ -51,7 +54,7 @@ _declared_versions: "weakref.WeakKeyDictionary[object, dict[str, tuple]]" = weak
 _declared_versions_lock = threading.Lock()
 
 
-def _repository(ctx, parent: Project, plugin_ref: str):
+def _repository(ctx: "Context", parent: Project, plugin_ref: str):
     """(the package that declares a repository, its declaration), or (None, None)."""
     package_name, repository_name = resolve_resource_path(parent.name, plugin_ref)
     # The plugin almost always lives in the package that declares the dependency
@@ -80,7 +83,7 @@ def _enriched_reference(source: Project, name: str, config: dict) -> str:
     return target if ":" in target else ":" + target
 
 
-def _enrich_chain(ctx, parent: Project, plugin_ref: str):
+def _enrich_chain(ctx: "Context", parent: Project, plugin_ref: str):
     """Every repository a reference reaches, enrich by enrich, to the plugin with code.
 
     '(hops, end)': 'hops' the enriches on the way, each '(its package, its name,
@@ -109,7 +112,7 @@ def _enrich_chain(ctx, parent: Project, plugin_ref: str):
         parent, plugin_ref = source, reference
 
 
-def _locate_plugin_script(ctx, parent: Project, plugin_ref: str):
+def _locate_plugin_script(ctx: "Context", parent: Project, plugin_ref: str):
     """The file the repository plugin is written in, or None.
 
     For an 'enrich' repository, which has no code of its own, the file of the
@@ -130,7 +133,7 @@ def _locate_plugin_script(ctx, parent: Project, plugin_ref: str):
     return os.path.join(source.config_dir, config.get("path") or name + ".py")
 
 
-def _enrich_declaration(ctx, parent: Project, plugin_ref: str):
+def _enrich_declaration(ctx: "Context", parent: Project, plugin_ref: str):
     """What an 'enrich' repository declares of the plugin it runs, as text, and whether that is all of it.
 
     The parameters it gives ('with'), and what it enriches, for every enrich
@@ -158,7 +161,7 @@ def _enrich_declaration(ctx, parent: Project, plugin_ref: str):
 _plugin_paths: "weakref.WeakKeyDictionary[object, dict[str, str]]" = weakref.WeakKeyDictionary()
 
 
-def plugin_object_path(ctx, parent: Project, plugin_ref: str) -> str:
+def plugin_object_path(ctx: "Context", parent: Project, plugin_ref: str) -> str:
     """The plugin's full object path: where the package that declares it is, and its name there.
 
     What a plugin-backed package's answers are kept under. The reference alone
@@ -229,7 +232,7 @@ def repository_hash(plugin_path: str, cache_version: int = 0, declaration: str =
 _declarations: "weakref.WeakKeyDictionary[object, dict[str, str]]" = weakref.WeakKeyDictionary()
 
 
-def declared_enrich(ctx, parent: Project, plugin_ref: str) -> str:
+def declared_enrich(ctx: "Context", parent: Project, plugin_ref: str) -> str:
     """What an 'enrich' repository declares of the plugin it runs, as text; '' for a repository that is no enrich.
 
     Only a declaration followed all the way to the plugin with code is
@@ -252,7 +255,7 @@ def declared_enrich(ctx, parent: Project, plugin_ref: str) -> str:
         return known.get(plugin_ref, found or "")
 
 
-def declared_cache_version(ctx, parent: Project, plugin_ref: str) -> int:
+def declared_cache_version(ctx: "Context", parent: Project, plugin_ref: str) -> int:
     """The version the plugin states, read once per reference per context.
 
     Read again when the script has changed, so that a daemon holding a context
@@ -321,7 +324,7 @@ class ExternalImportConfiguration:
 
 @telemetry.instrument()
 class ProjectFactoryExternal(pf.ProjectFactory, ExternalImportConfiguration):
-    def __init__(self, ctx, parent: Project, config):
+    def __init__(self, ctx: "Context", parent: Project, config):
         pf.ProjectFactory.__init__(self, ctx, parent, config)
         ExternalImportConfiguration.__init__(self)
 

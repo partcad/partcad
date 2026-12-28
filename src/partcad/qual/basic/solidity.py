@@ -4,10 +4,15 @@
 # Licensed under Apache License, Version 2.0.
 #
 
+import typing
+
 from ... import surface as pc_surface
 from ...assembly import Assembly
 from ...sketch import Sketch
 from ..qualification import BasicQualification, Qualification
+
+if typing.TYPE_CHECKING:
+    from ...context import Context
 
 
 class SolidityTest(BasicQualification):
@@ -56,7 +61,7 @@ class SolidityTest(BasicQualification):
         # is passed over on what it is, the way a sketch is: see 'partcad.surface'.
         return pc_surface.not_a_body(shape)
 
-    async def test(self, tests_to_run: list[Qualification], ctx, shape, test_ctx: dict = {}) -> bool:
+    async def test(self, tests_to_run: list[Qualification], ctx: "Context", shape, test_ctx: dict = {}) -> bool:
         # A sketch has no solid to be the wrong way out, and asking costs a
         # sandbox each time. Answered here rather than by measuring.
         if isinstance(shape, Sketch):

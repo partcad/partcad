@@ -27,6 +27,7 @@ A value is given one of two ways, and both mean what the same text means in
 
 import json
 import sys
+import typing
 
 import rich_click as click
 import yaml
@@ -34,6 +35,9 @@ import yaml
 from partcad_utils import config_yaml, stdio_encoding
 
 from . import object_kind
+
+if typing.TYPE_CHECKING:
+    from .cli_context import CliContext
 
 # What the help of a command that reads a value from standard input says about it.
 STDIN_HELP = (
@@ -175,7 +179,7 @@ def refuse_both(from_stdin: bool, given: dict) -> None:
         raise click.UsageError("'--stdin' says what the requirement is, and so would %s: use one" % ", ".join(named))
 
 
-def add(cli_ctx, request: dict, requirement: str, name: str, value, replace: bool = False, instances=()):
+def add(cli_ctx: "CliContext", request: dict, requirement: str, name: str, value, replace: bool = False, instances=()):
     """Write the requirement: daemon work ('requirements.add'), since the warm context has to read it again."""
     from .service import run
 
@@ -185,7 +189,7 @@ def add(cli_ctx, request: dict, requirement: str, name: str, value, replace: boo
     run(cli_ctx, "requirements.add", params, needs_context=True)
 
 
-def remove(cli_ctx, request: dict, requirement: str, name: str, **extra):
+def remove(cli_ctx: "CliContext", request: dict, requirement: str, name: str, **extra):
     """Take the requirement out: daemon work ('requirements.remove')."""
     from .service import run
 

@@ -62,6 +62,10 @@ from .part_config import PartConfiguration
 from .process_crash import describe_exit_code
 from .scene_factory import SceneFactoryMixin
 
+if typing.TYPE_CHECKING:
+    from .context import Context
+    from .project import Project
+
 # What a node of the reader's tree may say about the shape it becomes. A reader
 # speaks its own format's vocabulary and keeps these side by side; a PartCAD
 # configuration groups them under 'properties:', which is where every consumer
@@ -129,7 +133,7 @@ class ImportedKindError(ImportedTypeError):
     """
 
 
-async def run_reader_async(ctx, impl, request: dict, noun: typing.Optional[str] = None) -> dict:
+async def run_reader_async(ctx: "Context", impl, request: dict, noun: typing.Optional[str] = None) -> dict:
     """Run the 'import:' reader 'impl' in its sandbox on 'request', and return what it answered.
 
     'request' is what the reader is handed (see 'wrappers/wrapper_import.py'):
@@ -215,7 +219,7 @@ class AssemblyFactoryImported(AssemblyFactoryFile):
     BINARY_VARIANT: typing.ClassVar[type["AssemblyFactoryImported"]]
 
     @classmethod
-    def create(cls, ctx, source_project, target_project, config):
+    def create(cls, ctx: "Context", source_project: "Project", target_project: "Project", config):
         """Build an object of this 'import:' type, with the class its declaration calls for.
 
         This class for a format whose files are text, and so templates; its
@@ -233,7 +237,7 @@ class AssemblyFactoryImported(AssemblyFactoryFile):
             factory_class = cls.BINARY_VARIANT
         return factory_class(ctx, source_project, target_project, config, impl=impl)
 
-    def __init__(self, ctx, source_project, target_project, config, impl=None):
+    def __init__(self, ctx: "Context", source_project: "Project", target_project: "Project", config, impl=None):
         impl = impl if impl is not None else output.import_declaration(ctx, target_project, config.get("type"))
         if impl is None:
             raise ImportedTypeError(

@@ -13,6 +13,10 @@ from . import factory, telemetry
 from .shape_factory import ShapeFactory
 from .sketch import Sketch
 
+if typing.TYPE_CHECKING:
+    from .context import Context
+    from .project import Project
+
 
 @telemetry.instrument()
 class SketchFactory(ShapeFactory):
@@ -44,9 +48,9 @@ class SketchFactory(ShapeFactory):
 
     def __init__(
         self,
-        ctx,
-        source_project,
-        target_project,
+        ctx: "Context",
+        source_project: "Project",
+        target_project: "Project",
         config: dict,
     ):
         super().__init__(ctx, source_project, config)

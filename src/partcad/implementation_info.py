@@ -17,11 +17,15 @@ an agent's question with it and log a person's.
 
 from __future__ import annotations
 
+import typing
 from typing import Optional
 
 from . import implementation_parameters
 from . import logging as pc_logging
 from . import output, records
+
+if typing.TYPE_CHECKING:
+    from .project import Project
 
 
 def _desc(value) -> Optional[str]:
@@ -30,7 +34,7 @@ def _desc(value) -> Optional[str]:
 
 
 def describe(
-    project, format_name: str, section: str, config: Optional[dict] = None, given: Optional[dict] = None
+    project: Project, format_name: str, section: str, config: Optional[dict] = None, given: Optional[dict] = None
 ) -> dict:
     """The implementation 'format_name' of 'project', as plain data.
 

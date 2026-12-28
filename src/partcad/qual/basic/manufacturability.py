@@ -57,6 +57,9 @@ from ...shape_config import final_config as _final_config
 from ..qualification import BasicQualification, Qualification
 from .manufacturability_reference import resolve_reference
 
+if typing.TYPE_CHECKING:
+    from ...context import Context
+
 # What manufacturers are being asked about parts right now, by (event loop,
 # provider, part): one task for each, whoever is waiting on it. A package's
 # 'pc qual test' tests a part and every assembly holding it at once, and the
@@ -94,7 +97,7 @@ def _suppliers_key(suppliers: dict) -> str:
     return json.dumps(sorted([str(name), extra] for name, extra in suppliers.items()), sort_keys=True, default=str)
 
 
-async def _sold_async(ctx, shape, seen=()) -> list:
+async def _sold_async(ctx: "Context", shape, seen=()) -> list:
     """How 'shape' is sold, and everything it is made of: its stock, and what is placed in an assembly put together.
 
     None of it is in the hash of any of them, because it is not what a thing
@@ -135,7 +138,7 @@ class ManufacturabilityTest(BasicQualification):
             return "it says it is not manufacturable ('manufacturable: false')"
         return None
 
-    async def test(self, tests_to_run: list[Qualification], ctx, shape, test_ctx: dict = {}) -> bool:
+    async def test(self, tests_to_run: list[Qualification], ctx: "Context", shape, test_ctx: dict = {}) -> bool:
         if not shape.is_manufacturable and "force_manufacturing" not in test_ctx:
             return self.not_applicable(shape, self.inapplicable(shape))
 
@@ -215,7 +218,7 @@ class ManufacturabilityTest(BasicQualification):
             return None
         return "It is not reproducible: %s" % failure
 
-    async def cache_key_suffix(self, ctx, shape) -> str:
+    async def cache_key_suffix(self, ctx: "Context", shape) -> str:
         """What this test reads beyond the shape itself, folded into the test's hash.
 
         A shape's hash covers what the shape is, and the software it ships with
@@ -272,7 +275,7 @@ class ManufacturabilityTest(BasicQualification):
             return ""
         return ".declared=" + hashlib.sha256(";".join(declared).encode()).hexdigest()[:16]
 
-    def cache_key_loaded(self, ctx, shape) -> str:
+    def cache_key_loaded(self, ctx: "Context", shape) -> str:
         """What a kept verdict turns on that no hash covers: what is loaded, and what the user chose."""
         declared = []
         if isinstance(shape, Part) and unreproducible_reason(_final_config(shape)) is not None:
@@ -313,7 +316,7 @@ class ManufacturabilityTest(BasicQualification):
             return ""
         return ".loaded=" + hashlib.sha256(";".join(declared).encode()).hexdigest()[:16]
 
-    async def software_failure(self, ctx, shape) -> str | None:
+    async def software_failure(self, ctx: "Context", shape) -> str | None:
         """Why the software this object ships with is unusable, or None.
 
         A board nobody can flash is not a board anybody can make, so the
@@ -381,7 +384,7 @@ class ManufacturabilityTest(BasicQualification):
 
         return f"No suppliers provide the {shape.kind}"
 
-    async def made_to_order_from(self, ctx, part: Part, test_ctx: dict, suppliers=None) -> list:
+    async def made_to_order_from(self, ctx: "Context", part: Part, test_ctx: dict, suppliers=None) -> list:
         """The manufacturers 'part' is bought made to order from, in the order a cart asks them; [] if it is not.
 
         It is when it is made and has nothing to order it by, a manufacturer
@@ -433,7 +436,7 @@ class ManufacturabilityTest(BasicQualification):
     MADE_TO_ORDER = "made to order"
     BUILT = "built"
 
-    async def procured_as(self, ctx, part: Part, test_ctx: dict) -> tuple:
+    async def procured_as(self, ctx: "Context", part: Part, test_ctx: dict) -> tuple:
         """How 'part' is had, as this test's part path has it: '(how, detail)'.
 
         * '(BOUGHT, None)' - by its SKU, from a supplier that carries it;
@@ -468,7 +471,7 @@ class ManufacturabilityTest(BasicQualification):
             why += " (%s, and only a manufacturer that says 'private: true' is sent it)" % private
         return self.BUILT, why
 
-    async def private_design(self, ctx, part: Part):
+    async def private_design(self, ctx: "Context", part: Part):
         """What keeps 'part' from a manufacturer that is not private, said as a reason; None if nothing does.
 
         A part that says 'private: true' is its package's own (see
@@ -485,7 +488,7 @@ class ManufacturabilityTest(BasicQualification):
             return "it is printed after '%s:%s', which is private" % (sent.project_name, sent.name)
         return None
 
-    async def test_made_to_order(self, ctx, part: Part, manufacturers: list) -> bool:
+    async def test_made_to_order(self, ctx: "Context", part: Part, manufacturers: list) -> bool:
         """The verdict on a part bought made to order from 'manufacturers', in the order a cart asks them.
 
         It is made, so it has to say how precisely (see 'tolerance_failure').
@@ -546,7 +549,7 @@ class ManufacturabilityTest(BasicQualification):
             part, "None of the manufacturers it is bought from would make it. %s" % " | ".join(rejections)
         )
 
-    async def made_to_order_answer(self, ctx, part: Part, provider) -> dict:
+    async def made_to_order_answer(self, ctx: "Context", part: Part, provider) -> dict:
         """What 'provider' answers when asked whether it would make one of 'part': its 'test'.
 
         Handed what its 'quote' is handed, one of the part in a cart of its own,
@@ -562,7 +565,7 @@ class ManufacturabilityTest(BasicQualification):
         # Shielded, so that one waiter given up on does not cancel the others'.
         return copy.deepcopy(await asyncio.shield(task))
 
-    async def _ask_made_to_order(self, ctx, part: Part, provider) -> dict:
+    async def _ask_made_to_order(self, ctx: "Context", part: Part, provider) -> dict:
         from ...plugin_factory_provider_manufacturer import TEST_API, caps_apis
 
         # Nothing is written for a manufacturer that has no 'test' to send it
@@ -641,7 +644,7 @@ class ManufacturabilityTest(BasicQualification):
             key += ".suppliers=" + hashlib.sha256(_suppliers_key(suppliers).encode()).hexdigest()[:16]
         return key + self.impl_params_key(test_ctx)
 
-    async def load_suppliers(self, ctx, shape, test_ctx) -> dict:
+    async def load_suppliers(self, ctx: "Context", shape, test_ctx) -> dict:
         """The suppliers this object is asked of, with their packages loaded.
 
         Those of the package the object belongs to, and of whatever it is being
@@ -657,7 +660,9 @@ class ManufacturabilityTest(BasicQualification):
         pc_procurement.load_suppliers(ctx, suppliers)
         return suppliers
 
-    async def test_part(self, tests_to_run: list[Qualification], ctx, part: Part, test_ctx: dict = {}) -> bool:
+    async def test_part(
+        self, tests_to_run: list[Qualification], ctx: "Context", part: Part, test_ctx: dict = {}
+    ) -> bool:
         """Whether this part can be had: bought, or made from what can be had.
 
         A part with a vendor and an SKU is bought, and a supplier has to
@@ -745,7 +750,9 @@ class ManufacturabilityTest(BasicQualification):
 
         return self.passed(part)
 
-    async def stock_failure(self, tests_to_run: list[Qualification], ctx, part: Part, test_ctx: dict) -> str | None:
+    async def stock_failure(
+        self, tests_to_run: list[Qualification], ctx: "Context", part: Part, test_ctx: dict
+    ) -> str | None:
         """Why the stock this part is made from cannot be had, or None if it can.
 
         The stock is tested with every test this run asked for, the way an
@@ -791,7 +798,7 @@ class ManufacturabilityTest(BasicQualification):
         return None
 
     async def test_assembly(
-        self, tests_to_run: list[Qualification], ctx, assembly: Assembly, test_ctx: dict = {}
+        self, tests_to_run: list[Qualification], ctx: "Context", assembly: Assembly, test_ctx: dict = {}
     ) -> bool:
         self.debug(assembly, "Testing for manufacturability")
 

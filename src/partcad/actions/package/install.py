@@ -23,8 +23,13 @@ instantiating it: no CAD script runs, no wrapper is invoked.
 """
 
 import asyncio
+import typing
 
 from ... import logging as pc_logging
+
+if typing.TYPE_CHECKING:
+    from ...context import Context
+    from ...project import Project
 
 # How many objects are prepared at once when the user configuration does not say.
 _DEFAULT_CONCURRENCY = 8
@@ -46,7 +51,7 @@ _KINDS = {
 }
 
 
-async def _install_object(project, kind: str, name: str, stats: dict) -> None:
+async def _install_object(project: "Project", kind: str, name: str, stats: dict) -> None:
     try:
         get, prepare = _KINDS[kind]
         obj = get(project, name)
@@ -61,7 +66,7 @@ async def _install_object(project, kind: str, name: str, stats: dict) -> None:
         stats["failed"] += 1
 
 
-async def install_async(ctx, packages: list[str]) -> dict:
+async def install_async(ctx: "Context", packages: list[str]) -> dict:
     """Prepare every sketch, part, assembly and piece of software of every named package.
 
     Returns the per-kind counts of what was prepared, plus ``failed`` (objects
@@ -76,7 +81,7 @@ async def install_async(ctx, packages: list[str]) -> dict:
     # PartCAD's parallelism.
     semaphore = asyncio.Semaphore(ctx.user_config.threads_max or _DEFAULT_CONCURRENCY)
 
-    async def prepare_one(project, kind, name):
+    async def prepare_one(project: "Project", kind, name):
         async with semaphore:
             await _install_object(project, kind, name, stats)
 
@@ -102,5 +107,5 @@ async def install_async(ctx, packages: list[str]) -> dict:
     return stats
 
 
-def install(ctx, packages: list[str]) -> dict:
+def install(ctx: "Context", packages: list[str]) -> dict:
     return asyncio.run(install_async(ctx, packages))

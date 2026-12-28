@@ -14,9 +14,14 @@ that changed. Looks where `pc ops used-by` looks: what is loaded, the workspace
 with `--load`. `--measure` and `--test` build shapes, and take their time.
 """
 
+import typing
+
 import rich_click as click
 
 from ...operations_args import echo_json, print_impact, run_subject, state_options, state_params, target_options
+
+if typing.TYPE_CHECKING:
+    from ...cli_context import CliContext
 
 
 @click.command(
@@ -36,7 +41,7 @@ from ...operations_args import echo_json, print_impact, run_subject, state_optio
 @click.argument("object", type=str, required=False)
 @click.pass_obj
 def cli(
-    cli_ctx,
+    cli_ctx: "CliContext",
     package,
     interface,
     assembly,

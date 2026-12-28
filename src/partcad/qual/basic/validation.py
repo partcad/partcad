@@ -28,10 +28,14 @@ thousand: such a value is reported when it disagrees, and fails nothing.
 
 import json
 import math
+import typing
 
 from ...assembly import Assembly
 from ...sketch import Sketch
 from ..qualification import BasicQualification, Qualification
+
+if typing.TYPE_CHECKING:
+    from ...context import Context
 
 # The CAx-IF thresholds (section 4.13.1): reported beyond the first, failed beyond the second.
 VOLUME_THRESHOLDS = (0.01, 0.10)
@@ -61,7 +65,7 @@ class ValidationTest(BasicQualification):
     def __init__(self) -> None:
         super().__init__("validation")
 
-    async def cache_key_suffix(self, ctx, shape) -> str:
+    async def cache_key_suffix(self, ctx: "Context", shape) -> str:
         """What the part states it measures: 'validation:' is no part of the shape's key, and is all of this question."""
         return json.dumps(stated(shape), sort_keys=True, default=str)
 
@@ -72,7 +76,7 @@ class ValidationTest(BasicQualification):
             return "the part states no 'validation:'"
         return None
 
-    async def test(self, tests_to_run: list[Qualification], ctx, shape, test_ctx: dict = {}) -> bool:
+    async def test(self, tests_to_run: list[Qualification], ctx: "Context", shape, test_ctx: dict = {}) -> bool:
         reason = self.inapplicable(shape)
         if reason is not None:
             return self.not_applicable(shape, reason)

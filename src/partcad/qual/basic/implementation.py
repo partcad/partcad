@@ -46,6 +46,9 @@ from ..qualification import (
     status_of,
 )
 
+if typing.TYPE_CHECKING:
+    from ...context import Context
+
 # How long the daemon and a client wait for one run where nothing says longer
 # ('partcad_utils.timeouts'), and an engine's own budget ('simulation'): what a
 # declared 'timeout' has to be over for a run to count as slow.
@@ -112,7 +115,7 @@ class ImplementationTest(BasicQualification):
         """What this run hands its implementation, for whoever has to say what a scenario is asked under in it."""
         return self._impl_params(test_ctx)
 
-    async def _scenario(self, ctx, shape, scenario, test_ctx: dict) -> bool:
+    async def _scenario(self, ctx: "Context", shape, scenario, test_ctx: dict) -> bool:
         """The verdict on one scenario, said."""
         raise NotImplementedError
 
@@ -124,13 +127,13 @@ class ImplementationTest(BasicQualification):
         """A run as whoever asked for its result reads it ('Answer.result')."""
         return result
 
-    def _keep(self, ctx, shape, scenario, verdict: bool, test_ctx: dict) -> None:
+    def _keep(self, ctx: "Context", shape, scenario, verdict: bool, test_ctx: dict) -> None:
         """Have what 'scenario' came to kept with the verdict being worked out, where it ran."""
         result = self._runs(test_ctx).answer(self._run_key(shape, scenario, test_ctx))
         if result is not None:
             self._leave(shape, {self.SCENARIO: scenario.name, "holds": bool(verdict), **self._measured(result)})
 
-    async def _kept_scenarios_async(self, ctx, shape, test_ctx: dict) -> dict:
+    async def _kept_scenarios_async(self, ctx: "Context", shape, test_ctx: dict) -> dict:
         """What this check's kept verdict on 'shape' says of each scenario, by name; {} where none is kept."""
 
         async def read():
@@ -142,7 +145,7 @@ class ImplementationTest(BasicQualification):
         return await self._runs(test_ctx).once(("kept", self.name, id(shape), given), read)
 
     async def ask_async(
-        self, ctx, shape, scenario, test_ctx: dict, measured: bool = False, run: bool = True
+        self, ctx: "Context", shape, scenario, test_ctx: dict, measured: bool = False, run: bool = True
     ) -> typing.Optional[Answer]:
         """What 'scenario' comes to by this check, for one that depends on it: said quietly, and run only where it has to be.
 
@@ -196,11 +199,11 @@ class ImplementationTest(BasicQualification):
         """Whether 'result' is that of a run that came back."""
         return result is not None
 
-    def _implementation_of(self, ctx, shape, scenario):
+    def _implementation_of(self, ctx: "Context", shape, scenario):
         """Who runs 'scenario' ('output.Implementation'); raises where that cannot be told."""
         raise NotImplementedError
 
-    def slow(self, ctx, shape, scenario) -> bool:
+    def slow(self, ctx: "Context", shape, scenario) -> bool:
         """Whether 'scenario' is said to take long: by a 'timeout' its implementation or its own 'params:' declare."""
         try:
             declared = (scenario.config.get("params") or {}).get(timeouts.KEY)
@@ -211,7 +214,7 @@ class ImplementationTest(BasicQualification):
             return False
         return (timeouts.seconds(declared) or 0.0) > ORDINARY_SECONDS
 
-    def _a_container_was_available(self, ctx) -> bool:
+    def _a_container_was_available(self, ctx: "Context") -> bool:
         """Whether a container was available to run this implementation in.
 
         Two ways for that to be true, and only one of them is on this machine.
@@ -253,7 +256,7 @@ class ImplementationTest(BasicQualification):
         except Exception:
             return False
 
-    def _not_answered(self, ctx, shape, failed) -> bool:
+    def _not_answered(self, ctx: "Context", shape, failed) -> bool:
         """What a scenario costs whose conditions are another's answer, where that one did not answer ('cae_from.ProducerFailed').
 
         The other's implementation is the one that was asked, so its excuses are the ones that count.
@@ -262,7 +265,7 @@ class ImplementationTest(BasicQualification):
             return self.failed(shape, "%s", failed)
         return self._verdict(ctx, shape, failed.implementation, str(failed))
 
-    def _verdict(self, ctx, shape, impl, report: str) -> bool:
+    def _verdict(self, ctx: "Context", shape, impl, report: str) -> bool:
         """What an implementation that produced no answer costs: a failure, or a skip.
 
         A failure by default, and that default is the whole contract of these

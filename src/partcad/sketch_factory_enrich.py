@@ -20,6 +20,10 @@ from .enrich import (
     warn_about_ignored_properties,
 )
 
+if typing.TYPE_CHECKING:
+    from .context import Context
+    from .project import Project
+
 
 @telemetry.instrument()
 class SketchFactoryEnrich(sfa.SketchFactoryAlias):
@@ -32,7 +36,7 @@ class SketchFactoryEnrich(sfa.SketchFactoryAlias):
     source_sketch_name: str
     source_project_name: typing.Optional[str]
 
-    def __init__(self, ctx, source_project, target_project, config):
+    def __init__(self, ctx: "Context", source_project: "Project", target_project: "Project", config):
         with pc_logging.Action("InitEnrich", target_project.name, config["name"]):
             source = enriched_source_name(source_project, target_project, config)
             warn_about_ignored_properties(target_project, config, source)

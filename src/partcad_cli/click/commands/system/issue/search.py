@@ -4,9 +4,14 @@
 # Licensed under Apache License, Version 2.0.
 #
 
+import typing
+
 import rich_click as click
 
 from . import emit, read, workspace
+
+if typing.TYPE_CHECKING:
+    from ....cli_context import CliContext
 
 
 @click.command(help="Find PartCAD's issues for a defect, as JSON; only maintainers' comments are shown")
@@ -14,7 +19,7 @@ from . import emit, read, workspace
 @click.option("--error", "error", help="The error message")
 @click.option("--traceback", "traceback_path", type=click.Path(allow_dash=True), help="A file holding the traceback")
 @click.pass_obj
-def cli(cli_ctx, signature, error, traceback_path) -> None:
+def cli(cli_ctx: "CliContext", signature, error, traceback_path) -> None:
     from partcad_client import issues
 
     traceback = read(traceback_path)

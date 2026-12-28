@@ -6,6 +6,7 @@
 
 import json
 import sys
+import typing
 
 import rich_click as click
 
@@ -13,6 +14,9 @@ from partcad_utils import garage
 
 from ..parameters import param_option, param_params
 from ..service import run
+
+if typing.TYPE_CHECKING:
+    from ..cli_context import CliContext
 
 
 @click.command(
@@ -51,7 +55,9 @@ from ..service import run
 @param_option
 @click.argument("object", type=str, required=True)  # help="Assembly to print the bill of materials of"
 @click.pass_obj
-def cli(cli_ctx, package: str, api: bool, stop_at_purchasable: bool, params: tuple[str, ...], object: str) -> None:
+def cli(
+    cli_ctx: "CliContext", package: str, api: bool, stop_at_purchasable: bool, params: tuple[str, ...], object: str
+) -> None:
     result = run(
         cli_ctx,
         "bom",

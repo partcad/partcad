@@ -27,14 +27,18 @@ not the one asked for, rather than quietly rendering on the wrong one.
 import os
 import shutil
 import sys
+import typing
 
 from . import logging as pc_logging
 from . import runtime_python, sandbox_versions, telemetry
 
+if typing.TYPE_CHECKING:
+    from .context import Context
+
 
 @telemetry.instrument()
 class VenvPythonRuntime(runtime_python.PythonRuntime):
-    def __init__(self, ctx, version=None):
+    def __init__(self, ctx: "Context", version=None):
         super().__init__(ctx, "venv", version)
 
         # What each interpreter answered when asked its 'major.minor' (None for

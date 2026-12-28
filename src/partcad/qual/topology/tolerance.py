@@ -53,6 +53,7 @@ on the object:
 """
 
 import json
+import typing
 from typing import Optional
 
 from ... import procurement, sandbox_versions, shape_envelope
@@ -63,6 +64,9 @@ from ...process_crash import describe_exit_code
 from ...shape_config import is_a_length
 from .. import highlight
 from ..qualification import Qualification, TopologyQualification
+
+if typing.TYPE_CHECKING:
+    from ...context import Context
 
 FORCE_MANUFACTURING = "force_manufacturing"
 
@@ -115,7 +119,7 @@ class _ToleranceTest(TopologyQualification):
             min_size = 0.0
         return {"minSize": float(min_size), "general": params.get("general", True) is not False}
 
-    async def cache_key_suffix(self, ctx, shape) -> str:
+    async def cache_key_suffix(self, ctx: "Context", shape) -> str:
         """The parameters, and what decides whether the check applies, neither of which the shape's hash covers."""
         if not isinstance(shape, Part):
             return ""
@@ -125,7 +129,7 @@ class _ToleranceTest(TopologyQualification):
             [self._parameters(shape), made, bought, general_tolerance(shape)], sort_keys=True, default=str
         )
 
-    async def test_cached(self, tests_to_run: list[Qualification], ctx, shape, test_ctx: dict = {}) -> bool:
+    async def test_cached(self, tests_to_run: list[Qualification], ctx: "Context", shape, test_ctx: dict = {}) -> bool:
         """The cached verdict -- except for a part reached through what it is made into.
 
         An assembly's manufacturability walks what it is made of with every
@@ -138,7 +142,9 @@ class _ToleranceTest(TopologyQualification):
             return self.TEST_PASSED
         return await super().test_cached(tests_to_run, ctx, shape, test_ctx)
 
-    async def test(self, tests_to_run: list[Qualification], ctx, shape, test_ctx: Optional[dict] = None) -> bool:
+    async def test(
+        self, tests_to_run: list[Qualification], ctx: "Context", shape, test_ctx: Optional[dict] = None
+    ) -> bool:
         if test_ctx is None:
             test_ctx = {}
         reason = self.inapplicable(shape)
@@ -277,10 +283,10 @@ class _ToleranceTest(TopologyQualification):
                 self.artifact(shape, artifact)
         return verdict
 
-    async def restore_artifact_async(self, ctx, shape, artifact: dict) -> bool:
+    async def restore_artifact_async(self, ctx: "Context", shape, artifact: dict) -> bool:
         return await highlight.restore_async(ctx, artifact)
 
-    async def _measure(self, ctx, envelope, min_size: float, step) -> dict:
+    async def _measure(self, ctx: "Context", envelope, min_size: float, step) -> dict:
         runtime = ctx.get_python_runtime(version=sandbox_versions.DEFAULT_PYTHON_VERSION)
         await runtime.ensure_async(sandbox_versions.OCP)
         request = {"shape": envelope, "kind": self.KIND, "minSize": min_size}

@@ -18,6 +18,7 @@ legend says and no failure of this command.
 """
 
 import os
+import typing
 
 import rich_click as click
 
@@ -33,6 +34,9 @@ from ...parameters import param_option, param_params
 from ...service import run
 from ...video import result_video_options, result_video_params
 from ...viewport import camera_options, camera_params
+
+if typing.TYPE_CHECKING:
+    from ...cli_context import CliContext
 
 
 @click.command(
@@ -112,7 +116,7 @@ from ...viewport import camera_options, camera_params
 @impl_param_option
 @click.argument("object", type=str, required=True)  # The object whose analysis to render
 @click.pass_obj
-def cli(cli_ctx, package, filter_name, point, implementation, format_name, output_dir,
+def cli(cli_ctx: "CliContext", package, filter_name, point, implementation, format_name, output_dir,
         options_package, params, impl_params, object, assembly=False,
         scene=False, **kwargs):  # fmt: skip
     """Ask the daemon for the picture of each scenario's result, and write it here.

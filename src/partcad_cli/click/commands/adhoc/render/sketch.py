@@ -5,6 +5,7 @@
 #
 
 import os
+import typing
 
 import rich_click as click
 
@@ -12,6 +13,9 @@ from .... import render_options
 from ....service import run
 from ....video import picture_options, picture_params
 from ....viewport import viewport_options, viewport_params
+
+if typing.TYPE_CHECKING:
+    from ....cli_context import CliContext
 
 # PartCAD sketch types (partcad.shape.SKETCH_EXTENSION_MAPPING keys), inlined so
 # the thin CLI does not import the heavy partcad package.
@@ -39,7 +43,7 @@ RENDER_TYPES = ["svg", "png", "jpeg", "dxf"]
 @click.argument("output_filename", type=click.Path(), required=False)
 @click.pass_obj
 def cli(
-    cli_ctx,
+    cli_ctx: "CliContext",
     input_type,
     output_type,
     output_dir,

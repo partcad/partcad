@@ -38,11 +38,17 @@ that implements an interface costs the interfaces named in those declarations
 rather than an instantiation of everything in the package.
 """
 
+import typing
+
 from partcad_utils.utils import format_parameterized_name, parse_parameterized_name
 
 from . import logging as pc_logging
 from . import shape_envelope
 from .geom import Location
+
+if typing.TYPE_CHECKING:
+    from .context import Context
+    from .project import Project
 
 # 'interface' is imported where it is used rather than here: it reaches
 # 'sketch', which reaches 'shape', which is one of this module's own callers.
@@ -242,7 +248,7 @@ def connection_metadata(shape) -> dict:
     return metadata
 
 
-async def prepare_async(shape, ctx) -> None:
+async def prepare_async(shape, ctx: "Context") -> None:
     """Resolve what this object's ports depend on but its declaration does not hold.
 
     Which is one thing: a 'map:', whose answers are where an assembly put its
@@ -380,7 +386,7 @@ def child_placement(placement: Location | None, child, offset=None) -> Location 
     return location if placement is None else placement * location
 
 
-async def _collect(shape, ctx, owner: str, placement: Location | None, deep: bool, out: list) -> None:
+async def _collect(shape, ctx: "Context", owner: str, placement: Location | None, deep: bool, out: list) -> None:
     """'shape' and, when the walk is a deep one and it is an assembly, what is inside it."""
     from .assembly import Assembly
 
@@ -410,7 +416,7 @@ async def _collect(shape, ctx, owner: str, placement: Location | None, deep: boo
         )
 
 
-async def ports_async(shape, ctx, deep: bool = False) -> list:
+async def ports_async(shape, ctx: "Context", deep: bool = False) -> list:
     """Every port of 'shape', in the coordinate system 'shape' is drawn in.
 
     'deep' decides whether an assembly is walked or taken at its word. By
@@ -429,7 +435,7 @@ async def ports_async(shape, ctx, deep: bool = False) -> list:
 # The other direction: not "where are this object's ports" but "who has one".
 
 
-def qualified_interface_name(project, name: str) -> str:
+def qualified_interface_name(project: "Project", name: str) -> str:
     """'name' as the package and interface it resolves to from within 'project'.
 
     The same canonicalization an inherited interface goes through
@@ -488,7 +494,7 @@ def declared_interfaces(shape) -> list:
     return qualified
 
 
-def interface_closure(ctx, name: str, cache: dict | None = None) -> set:
+def interface_closure(ctx: "Context", name: str, cache: dict | None = None) -> set:
     """'name' and every interface it inherits from, however far up.
 
     What "this object implements X" means to a search: a part that implements
@@ -537,7 +543,7 @@ def _index_names(closure: set) -> set:
     return names
 
 
-def interface_index(ctx, project, kind: str | None) -> dict:
+def interface_index(ctx: "Context", project: "Project", kind: str | None) -> dict:
     """{interface name -> [objects of 'kind' in 'project' that implement it]}.
 
     Built once per package and kind, on the first search that asks for it, and
@@ -567,7 +573,7 @@ def interface_index(ctx, project, kind: str | None) -> dict:
     return index
 
 
-def implementers(ctx, project, kind: str | None, interface: str) -> list:
+def implementers(ctx: "Context", project: "Project", kind: str | None, interface: str) -> list:
     """The objects of 'kind' in 'project' that implement 'interface'.
 
     'interface' is taken as written: a bare name is resolved against this

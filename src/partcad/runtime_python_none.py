@@ -8,15 +8,19 @@
 
 import os
 import shutil
+import typing
 
 from . import runtime_python, telemetry
+
+if typing.TYPE_CHECKING:
+    from .context import Context
 
 
 @telemetry.instrument()
 class NonePythonRuntime(runtime_python.PythonRuntime):
     exec_name: str
 
-    def __init__(self, ctx, version=None):
+    def __init__(self, ctx: "Context", version=None):
         super().__init__(ctx, "none", version)
 
         which = shutil.which("python")

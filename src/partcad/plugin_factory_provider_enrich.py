@@ -7,13 +7,19 @@
 # Licensed under Apache License, Version 2.0.
 #
 
+import typing
+
 from . import telemetry
 from .plugin_factory_enrich import PluginFactoryEnrich
+
+if typing.TYPE_CHECKING:
+    from .context import Context
+    from .project import Project
 
 
 @telemetry.instrument()
 class PluginFactoryProviderEnrich(PluginFactoryEnrich):
-    def __init__(self, ctx, source_project, target_project, config):
+    def __init__(self, ctx: "Context", source_project: "Project", target_project: "Project", config):
         super().__init__(ctx, source_project, target_project, config)
 
     def init_source_by_config(self, augmented_config):
@@ -25,7 +31,7 @@ class PluginFactoryProviderEnrich(PluginFactoryEnrich):
             self.plugin_package,
         )
 
-    def get_source_config(self, source_plugin_name: str, source_project=None):
+    def get_source_config(self, source_plugin_name: str, source_project: typing.Optional["Project"] = None):
         if source_project is None:
             source_project = self.project
         return source_project.get_provider_config(source_plugin_name)

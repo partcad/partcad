@@ -17,6 +17,9 @@ from partcad_utils.utils import canonical_instance_name, resolve_resource_path
 from . import logging as pc_logging
 from . import telemetry
 
+if typing.TYPE_CHECKING:
+    from .context import Context
+
 
 def resolve_cart_item(item_spec: str):
     if "#" in item_spec:
@@ -67,7 +70,7 @@ def _print_data(object) -> dict | None:
         return None
 
 
-def resolve_cart_object(ctx, name: str):
+def resolve_cart_object(ctx: "Context", name: str):
     """Resolve the name of a cart item to the object it refers to.
 
     A cart item is a part most of the time, but it is an assembly whenever one
@@ -186,7 +189,7 @@ class ProviderCartItem:
         self.refresh_offers(ctx, object)
         self.settle()
 
-    def refresh_offers(self, ctx, object=None):
+    def refresh_offers(self, ctx: typing.Optional["Context"], object=None):
         """Ask again what the item can be ordered as: a store's package loaded since adds its aliases.
 
         Only a part can have aliases that sell it, and only a context knows
@@ -261,7 +264,7 @@ class ProviderCartItem:
         if chosen:
             self.use_offer(chosen)
 
-    def set_shape(self, shape, count: int = 1, ctx=None):
+    def set_shape(self, shape, count: int = 1, ctx: typing.Optional["Context"] = None):
         """Populate the item from a shape object the caller already holds.
 
         'set_spec()' resolves a part by name through the context; this is for the
@@ -273,7 +276,7 @@ class ProviderCartItem:
         self.count = count
         self._set_store_data(shape, ctx)
 
-    async def set_spec(self, ctx, spec: str, warn: bool = True):
+    async def set_spec(self, ctx: "Context", spec: str, warn: bool = True):
         self.name, self.count = resolve_cart_item(spec)
 
         object = resolve_cart_object(ctx, self.name)
@@ -353,7 +356,9 @@ class ProviderCart:
         self.ignore_missing = bool(ignore_missing)
         self.cheapest = bool(cheapest)
 
-    async def add_objects(self, ctx, objects: list[str], recursive: bool = False, bvb: typing.Optional[dict] = None):
+    async def add_objects(
+        self, ctx: "Context", objects: list[str], recursive: bool = False, bvb: typing.Optional[dict] = None
+    ):
         """Add parts or assemblies (see 'add_object' for 'bvb')"""
         for object in objects:
             await self.add_object(ctx, object, recursive=recursive, bvb=bvb)
@@ -493,7 +498,7 @@ class ProviderCart:
                 raise Exception(f"Part, assembly or scene '{object_name}' not found in project '{project_name}'")
 
     async def add_item_from_spec(
-        self, ctx, part_spec: str, count=1, suppliers: typing.Optional[dict] = None, optional=False
+        self, ctx: "Context", part_spec: str, count=1, suppliers: typing.Optional[dict] = None, optional=False
     ):
         part_item = ProviderCartItem()
         await part_item.set_spec(ctx, part_spec)
@@ -501,12 +506,12 @@ class ProviderCart:
         part_item.optional = bool(optional)
         self.add_item(part_item, count)
 
-    async def add_part_specs(self, ctx, part_specs: list[str]):
+    async def add_part_specs(self, ctx: "Context", part_specs: list[str]):
         """Add parts"""
         for part_spec in part_specs:
             await self.add_part_spec(ctx, part_spec)
 
-    async def add_part_spec(self, ctx, part_spec: str):
+    async def add_part_spec(self, ctx: "Context", part_spec: str):
         """Add a part"""
         item = ProviderCartItem()
         await item.set_spec(ctx, part_spec)
@@ -589,7 +594,7 @@ class ProviderCart:
         return str(self.compose())
 
 
-async def _procured(ctx, bom: dict, build=frozenset()) -> dict:
+async def _procured(ctx: "Context", bom: dict, build=frozenset()) -> dict:
     """A bill of materials of parts, as what each of them is procured as.
 
     A module function rather than a method: '@telemetry.instrument()' wraps

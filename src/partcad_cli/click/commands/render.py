@@ -24,6 +24,8 @@ it can be told not to - so the shim takes what `pc design render` takes for it.
 Absent, it sends what it always sent.
 """
 
+import typing
+
 import rich_click as click
 
 from .. import object_kind
@@ -38,6 +40,9 @@ from ..video import video_options, video_params
 from ..viewport import camera_options, camera_params
 from ..what import what_options, what_params
 from ..where_to import where_to_options, where_to_params
+
+if typing.TYPE_CHECKING:
+    from ..cli_context import CliContext
 
 
 @click.command(
@@ -59,7 +64,7 @@ from ..where_to import where_to_options, where_to_params
 @video_options
 @filter_option
 @click.pass_obj
-def cli(cli_ctx, **kwargs):
+def cli(cli_ctx: "CliContext", **kwargs):
     run(
         cli_ctx,
         "render.objects",

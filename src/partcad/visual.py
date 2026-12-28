@@ -94,6 +94,9 @@ from . import logging as pc_logging
 from . import shape_envelope
 from .shape_config import transform_of
 
+if typing.TYPE_CHECKING:
+    from .context import Context
+
 # The key, on a part's declaration.
 VISUAL_KEY = "visual"
 
@@ -184,7 +187,7 @@ def _declares_or_refers(config) -> bool:
     )
 
 
-def _passed_parameters(ctx, part, declared_parameters) -> dict:
+def _passed_parameters(ctx: "Context", part, declared_parameters) -> dict:
     """The part's own parameter values for each parameter the visual declares too, CMF spelled in full."""
     if not isinstance(declared_parameters, dict) or not declared_parameters:
         return {}
@@ -193,7 +196,7 @@ def _passed_parameters(ctx, part, declared_parameters) -> dict:
     return cmf.canonical_parameters(ctx, passed, part.project_name)
 
 
-async def visual_of_async(ctx, part) -> typing.Optional[Drawn]:
+async def visual_of_async(ctx: "Context", part) -> typing.Optional[Drawn]:
     """The part drawn in the place of 'part', or None where it is drawn as itself.
 
     A visual that is declared and cannot be had is reported here, once per
@@ -240,7 +243,7 @@ async def visual_of_async(ctx, part) -> typing.Optional[Drawn]:
     return Drawn(visual)
 
 
-async def _inherited_async(ctx, part, config, where) -> typing.Optional[Drawn]:
+async def _inherited_async(ctx: "Context", part, config, where) -> typing.Optional[Drawn]:
     """The visual of the part an alias or an enrich stands for, moved by the reference's own 'offset'.
 
     Known by what it resolved to, 'source_resolved', rather than by its type:
@@ -321,7 +324,7 @@ class Substitution:
         return all(key is not None for _name, key in self.keys)
 
 
-async def outside_of_async(ctx, part) -> typing.Optional[Drawn]:
+async def outside_of_async(ctx: "Context", part) -> typing.Optional[Drawn]:
     """The design a print collides as in a simulation, or None for a part that collides as itself.
 
     Only a part that is what its printer makes (see
@@ -341,7 +344,7 @@ async def outside_of_async(ctx, part) -> typing.Optional[Drawn]:
     return Drawn(found) if found is not None else None
 
 
-async def substitute_async(ctx, shape, tree, outsides: bool = False) -> Substitution:
+async def substitute_async(ctx: "Context", shape, tree, outsides: bool = False) -> Substitution:
     """'tree', the tree of 'shape', with every part in it that has a visual drawn as that visual.
 
     With 'outsides', not a picture but a simulation's scene: every print is its
@@ -422,7 +425,7 @@ async def substitute_async(ctx, shape, tree, outsides: bool = False) -> Substitu
     return Substitution(result, sorted([name, key] for name, key in used.items()))
 
 
-async def _part_named_async(ctx, name: str):
+async def _part_named_async(ctx: "Context", name: str):
     """The part a node names, if its package declares it in a way that could have a visual; otherwise None."""
     package, _, rest = name.partition(":")
     if not package or not rest:

@@ -5,6 +5,7 @@
 #
 
 import os
+import typing
 
 import rich_click as click
 
@@ -12,6 +13,9 @@ from ... import object_kind
 from ...exclude import exclude_option, exclude_params
 from ...parameters import param_option, param_params
 from ...service import run
+
+if typing.TYPE_CHECKING:
+    from ...cli_context import CliContext
 
 
 @click.command(
@@ -90,7 +94,7 @@ from ...service import run
 @click.argument("object", type=str, required=False)  # The object to route; all of them by default
 @click.pass_obj
 def cli(
-    cli_ctx,
+    cli_ctx: "CliContext",
     package,
     implementation,
     output_dir,

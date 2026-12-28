@@ -19,6 +19,10 @@ from .part import Part
 from .shape_config import NO_DEFAULT, is_a_length
 from .shape_factory import ShapeFactory
 
+if typing.TYPE_CHECKING:
+    from .context import Context
+    from .project import Project
+
 # The key 'Project.materialize_part_by_config' marks a configuration with to have
 # the part held to being a solid ('Shape.key_on_required_solid'). Not something a
 # package can declare: 'PartFactory' takes it off again before it makes the part.
@@ -121,9 +125,9 @@ class PartFactory(ShapeFactory):
 
     def __init__(
         self,
-        ctx,
-        source_project,
-        target_project,
+        ctx: "Context",
+        source_project: "Project",
+        target_project: "Project",
         config: dict,
     ):
         super().__init__(ctx, source_project, config)
@@ -380,7 +384,7 @@ class PartFactory(ShapeFactory):
             config[shape_envelope.KEY_PROPERTIES] = properties
         properties["color"] = cmf.css_color.to_hex(rgba)
 
-    def _material_color_claim(self, ctx, parameters: dict, package: str) -> tuple:
+    def _material_color_claim(self, ctx: typing.Optional["Context"], parameters: dict, package: str) -> tuple:
         """'(colour, package)': the colour the part's material claims, and the package it is written in; (None, None).
 
         The claim is written in the material's own package (':natural' of

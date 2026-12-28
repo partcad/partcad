@@ -92,6 +92,10 @@ from . import logging as pc_logging
 from . import output, print_limits, records, sandbox_versions, shape_envelope, wrapper
 from .part_config_manufacturing import MACHINE_FFF, METHOD_ADDITIVE, PRINT_TEMPERATURE_KEYS
 
+if typing.TYPE_CHECKING:
+    from .context import Context
+    from .project import Project
+
 # What the comparison writes, whatever the implementation's field is.
 MODEL_EXTENSION = "glb"
 
@@ -210,7 +214,7 @@ class Inputs:
         self.missing: list = []
 
 
-def inputs(ctx, shape) -> Inputs:
+def inputs(ctx: Context, shape) -> Inputs:
     """What the part's printer and its material say about its print, and what they do not."""
     result = Inputs()
     printer = print_limits.printer_inputs(shape, GEOMETRY + PRINT_TEMPERATURE_KEYS)
@@ -258,7 +262,7 @@ _ROWS = (
 )
 
 
-def process_rows(ctx, shape) -> list:
+def process_rows(ctx: Context, shape) -> list:
     """How the part is printed, as a client shows it: a label and a value each, None for what is not stated.
 
     'name' is the key it is stated under, and 'material' the first.
@@ -389,7 +393,7 @@ def check_program(text: str, process: dict, router: str) -> None:
         )
 
 
-async def _program_async(shape, ctx, scratch: str) -> tuple:
+async def _program_async(shape, ctx: Context, scratch: str) -> tuple:
     """The part's program and who wrote it: what `pc cam -m fff` writes, into a directory thrown away after."""
     try:
         route = await shape.route_async(
@@ -406,7 +410,7 @@ async def _program_async(shape, ctx, scratch: str) -> tuple:
 # --------------------------------------------------------------------------- #
 
 
-async def design_async(ctx, shape):
+async def design_async(ctx: Context, shape):
     """What the part is a print of: the part its `manufacturing: source:` names, or itself where it names none."""
     from .part_config import PartConfiguration
     from .qual.basic.manufacturability_reference import resolve_reference
@@ -567,7 +571,9 @@ def _reported(feature: dict) -> str:
 _DRAWN = ("scale", "choices", "bar")
 
 
-async def compare_async(ctx, shape, design, field: bytes, process: dict, axis, tolerance, directory: str) -> dict:
+async def compare_async(
+    ctx: Context, shape, design, field: bytes, process: dict, axis, tolerance, directory: str
+) -> dict:
     """How far each face and edge of the design is out, with the model that shows it and its record in 'directory'.
 
     In the sandbox ('wrappers/wrapper_warpage.py'), and remembered: it is
@@ -635,7 +641,7 @@ async def compare_async(ctx, shape, design, field: bytes, process: dict, axis, t
     return answer
 
 
-async def _drawn_async(ctx, shape, directory: str) -> dict:
+async def _drawn_async(ctx: Context, shape, directory: str) -> dict:
     """What the record in 'directory' is coloured by and what else there is to draw of it: '_DRAWN', each or None.
 
     Said by what draws it, as of any other analysis's result
@@ -667,7 +673,16 @@ async def _drawn_async(ctx, shape, directory: str) -> dict:
 
 
 async def run_async(
-    shape, ctx, scenario, project, options_project, format_name: str, filepath, output_dir, kwargs: dict, stored: bool
+    shape,
+    ctx: Context,
+    scenario,
+    project: typing.Optional[Project],
+    options_project,
+    format_name: str,
+    filepath,
+    output_dir,
+    kwargs: dict,
+    stored: bool,
 ) -> dict:
     """'Shape.analyze_async''s run of this analysis, once it knows who runs it.
 
@@ -777,7 +792,7 @@ async def run_async(
     }
 
 
-async def _field_async(shape, ctx, design, impl, name, program, asked, axis, kwargs, scratch, stored) -> tuple:
+async def _field_async(shape, ctx: Context, design, impl, name, program, asked, axis, kwargs, scratch, stored) -> tuple:
     """(the field, what the implementation said beside it): solved, or read back where the question was asked before."""
     script = await shape._materialize_output_script(ctx, impl)
     obj = await design.get_wrapped(ctx)

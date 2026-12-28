@@ -4,11 +4,16 @@
 # Licensed under Apache License, Version 2.0.
 #
 
+import typing
+
 from ... import brep_inspect
 from ... import surface as pc_surface
 from ...assembly import Assembly
 from ...sketch import Sketch
 from ..qualification import BasicQualification, Qualification
+
+if typing.TYPE_CHECKING:
+    from ...context import Context
 
 
 class ShellTest(BasicQualification):
@@ -74,7 +79,7 @@ class ShellTest(BasicQualification):
         # is passed over on what it is, the way a sketch is: see 'partcad.surface'.
         return pc_surface.not_a_body(shape)
 
-    async def test(self, tests_to_run: list[Qualification], ctx, shape, test_ctx: dict = {}) -> bool:
+    async def test(self, tests_to_run: list[Qualification], ctx: "Context", shape, test_ctx: dict = {}) -> bool:
         # A sketch is made of edges, wires and faces, and a shell is not one of
         # the things it can be: the sketch factories keep the faces out of a
         # shell rather than the shell (see wrapper_common.combine). Failing one

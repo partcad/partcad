@@ -45,6 +45,7 @@ Parameters, on the object:
               minLength: 0.01    # mm; shorter edges, and narrower faces, are slivers
 """
 
+import typing
 from typing import Optional
 
 from ... import sandbox_versions, shape_envelope
@@ -55,6 +56,9 @@ from ...process_crash import describe_exit_code
 from ...sketch import Sketch
 from .. import highlight
 from ..qualification import Qualification, TopologyQualification
+
+if typing.TYPE_CHECKING:
+    from ...context import Context
 
 # The 'degenerate' check's threshold for a whole part, in millimetres, which is
 # what a piece is held to unless the object says otherwise.
@@ -93,10 +97,12 @@ class DefectsTest(TopologyQualification):
             return DEFAULT_MIN_LENGTH
         return float(value)
 
-    async def restore_artifact_async(self, ctx, shape, artifact: dict) -> bool:
+    async def restore_artifact_async(self, ctx: "Context", shape, artifact: dict) -> bool:
         return await highlight.restore_async(ctx, artifact)
 
-    async def test(self, tests_to_run: list[Qualification], ctx, shape, test_ctx: Optional[dict] = None) -> bool:
+    async def test(
+        self, tests_to_run: list[Qualification], ctx: "Context", shape, test_ctx: Optional[dict] = None
+    ) -> bool:
         if test_ctx is None:
             test_ctx = {}
         reason = self.inapplicable(shape)
@@ -226,7 +232,7 @@ class DefectsTest(TopologyQualification):
             sentence += "; and OCCT finds fault with its shells as a whole (%s)" % ", ".join(whole)
         return sentence
 
-    async def _find(self, ctx, envelope, min_length: float) -> dict:
+    async def _find(self, ctx: "Context", envelope, min_length: float) -> dict:
         runtime = ctx.get_python_runtime(version=sandbox_versions.DEFAULT_PYTHON_VERSION)
         await runtime.ensure_async(sandbox_versions.OCP)
         request = {"shape": envelope, "minLength": min_length}

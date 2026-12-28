@@ -4,8 +4,13 @@
 # Licensed under Apache License, Version 2.0.
 #
 
+import typing
+
 from ...assembly import Assembly
 from ..qualification import BasicQualification, Qualification
+
+if typing.TYPE_CHECKING:
+    from ...context import Context
 
 
 class ConnectivityTest(BasicQualification):
@@ -56,7 +61,7 @@ class ConnectivityTest(BasicQualification):
     def __init__(self) -> None:
         super().__init__("connectivity")
 
-    async def cache_key_suffix(self, ctx, shape) -> str:
+    async def cache_key_suffix(self, ctx: "Context", shape) -> str:
         return "boughtWhole=%s" % await self._bought_whole_key(shape)
 
     async def _bought_whole_key(self, shape) -> str:
@@ -89,7 +94,7 @@ class ConnectivityTest(BasicQualification):
             return "only an assembly or a scene places items to be connected"
         return None
 
-    async def test(self, tests_to_run: list[Qualification], ctx, shape, test_ctx: dict = {}) -> bool:
+    async def test(self, tests_to_run: list[Qualification], ctx: "Context", shape, test_ctx: dict = {}) -> bool:
         reason = self.inapplicable(shape)
         if reason is not None:
             return self.not_applicable(shape, reason)
@@ -147,7 +152,7 @@ class ConnectivityTest(BasicQualification):
                 continue
             seen[key] = child.name
 
-    async def _crowded_ports(self, ctx, children):
+    async def _crowded_ports(self, ctx: "Context", children):
         """Two items connected to one port, unless the interface allows it.
 
         Returns '(problems, consulted)': a list rather than a generator because
@@ -293,7 +298,7 @@ def _packed(location):
         return repr(location)
 
 
-async def _allows_many(ctx, interface_spec):
+async def _allows_many(ctx: typing.Optional["Context"], interface_spec):
     """Whether this interface says one instance of it may take several items."""
     if ctx is None or not interface_spec:
         return False

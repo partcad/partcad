@@ -11,6 +11,7 @@
 import hashlib
 import json
 import os
+import typing
 from collections import OrderedDict
 
 from . import logging as pc_logging
@@ -25,6 +26,10 @@ from .plugin_request_provider_quote import ProviderRequestQuote
 from .plugin_request_provider_test import ProviderRequestTest
 from .privacy import is_private
 from .procurement import accepts_cad, caps_formats, caps_methods, makes_by, manufacturing_method
+
+if typing.TYPE_CHECKING:
+    from .context import Context
+    from .project import Project
 
 # The api a manufacturer answers to say whether it would make a part (see
 # 'query_test'), and the key of its capabilities that says it has one.
@@ -94,7 +99,7 @@ def request_key(composed: dict) -> str:
     return hashlib.sha256(json.dumps(plain(composed), sort_keys=True, default=str).encode()).hexdigest()
 
 
-async def _sent_geometry(ctx, object):
+async def _sent_geometry(ctx: "Context", object):
     """What a manufacturer is sent the geometry of: a printed part's design, else the object itself.
 
     A printed part's own geometry is the print -- or, until PartCAD works the
@@ -151,7 +156,7 @@ def private_refusal(name: str, object, sent, supplier: str):
 
 @telemetry.instrument()
 class PluginFactoryProviderManufacturer(PluginFactoryProvider):
-    def __init__(self, ctx, source_project, target_project, config):
+    def __init__(self, ctx: "Context", source_project: "Project", target_project: "Project", config):
         with pc_logging.Action("InitManuf", target_project.name, config["name"]):
             super().__init__(
                 ctx,

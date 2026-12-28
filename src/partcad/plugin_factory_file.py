@@ -16,6 +16,10 @@ from . import telemetry
 from .file_factory import FileFactory
 from .plugin_factory import PluginFactory
 
+if typing.TYPE_CHECKING:
+    from .context import Context
+    from .project import Project
+
 
 @telemetry.instrument()
 class PluginFactoryFile(PluginFactory):
@@ -25,9 +29,9 @@ class PluginFactoryFile(PluginFactory):
 
     def __init__(
         self,
-        ctx,
-        source_project,
-        target_project,
+        ctx: "Context",
+        source_project: "Project",
+        target_project: "Project",
         config,
         extension="",
         can_create=False,

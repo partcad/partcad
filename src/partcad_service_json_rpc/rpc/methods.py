@@ -13,12 +13,16 @@ summary taken from the operation's docstring.
 """
 
 import functools
+import typing
 from typing import Any, Callable
 
 from partcad_utils import staging
 
 from .. import debugger
 from ..core import operations, ops
+
+if typing.TYPE_CHECKING:
+    from ..core.session import Session
 
 # CLI-shaped method name -> operation callable.
 _OPERATIONS = {
@@ -248,7 +252,7 @@ def _begins_a_command(fn):
     """
 
     @functools.wraps(fn)
-    def begin(session, params):
+    def begin(session: "Session", params):
         partcad = getattr(session, "partcad", None)
         if partcad is not None:
             partcad.plugin.begin_command()
@@ -261,7 +265,7 @@ def build_registry() -> dict:
     """Return the full method registry, including the meta method ``rpc.discover``."""
     registry: dict[str, Callable[..., Any]] = {name: _begins_a_command(fn) for name, fn in _OPERATIONS.items()}
 
-    def discover(session, params):  # pylint: disable=unused-argument
+    def discover(session: "Session", params):  # pylint: disable=unused-argument
         return {"methods": [{"name": name, "summary": _summary(fn)} for name, fn in sorted(registry.items())]}
 
     discover.__doc__ = "List the available JSON-RPC methods and their summaries."

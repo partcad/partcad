@@ -16,6 +16,10 @@ from . import logging as pc_logging
 from . import reference, telemetry
 from .sketch_factory import SketchFactory
 
+if typing.TYPE_CHECKING:
+    from .context import Context
+    from .project import Project
+
 
 @telemetry.instrument()
 class SketchFactoryAlias(SketchFactory):
@@ -25,7 +29,7 @@ class SketchFactoryAlias(SketchFactory):
     source_project_name: typing.Optional[str]
     source: str
 
-    def __init__(self, ctx, source_project, target_project, config):
+    def __init__(self, ctx: "Context", source_project: "Project", target_project: "Project", config):
         with pc_logging.Action("InitAlias", target_project.name, config["name"]):
             super().__init__(ctx, source_project, target_project, config)
             # Complement the config object here if necessary

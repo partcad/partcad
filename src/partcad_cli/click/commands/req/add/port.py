@@ -15,6 +15,8 @@ nothing else: every part of a location left out is no requirement on it.
 that OBJECT is a sketch.
 """
 
+import typing
+
 import rich_click as click
 
 from .... import object_kind
@@ -31,6 +33,9 @@ from ....requirement_args import (
     value,
 )
 
+if typing.TYPE_CHECKING:
+    from ....cli_context import CliContext
+
 
 @click.command(help="Require a port of OBJECT: NAME, and as much of where it is as matters. " + object_kind.LOOKED_UP)
 @object_options
@@ -44,7 +49,7 @@ from ....requirement_args import (
 @click.argument("name", type=str)
 @click.pass_obj
 def cli(
-    cli_ctx,
+    cli_ctx: "CliContext",
     package,
     assembly,
     scene,

@@ -23,6 +23,9 @@ from partcad_utils.utils import parse_parameterized_name, split_resource_path
 
 from . import logging as pc_logging
 
+if typing.TYPE_CHECKING:
+    from .context import Context
+
 # 'how' defaults. See 'docs/source/assy.rst' for the units and the semantics.
 # The units are SI, except for lengths, which are in millimetres like everywhere
 # else in PartCAD. A push is a linear force (N); a turn is a torque (N*m).
@@ -708,7 +711,7 @@ class ConnectHow:
                 return number, True
         return default, False
 
-    async def resolve_push_distance(self, ctx):
+    async def resolve_push_distance(self, ctx: typing.Optional["Context"]):
         """Fill in 'push_distance' from the object's geometry, if it was not given.
 
         The default is 'PUSH_DISTANCE_FACTOR' times the object's own length
@@ -821,7 +824,7 @@ def _cacheable(item) -> bool:
     return bool(cacheable()) if callable(cacheable) else True
 
 
-async def _measure_extent_z(ctx, item, shape, frame):
+async def _measure_extent_z(ctx: "Context", item, shape, frame):
     """The object's length along the Z axis of 'frame', measured at most once."""
     from . import measure
 

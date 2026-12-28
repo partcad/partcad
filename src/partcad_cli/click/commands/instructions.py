@@ -5,6 +5,7 @@
 #
 
 import os
+import typing
 
 import rich_click as click
 
@@ -12,6 +13,9 @@ from partcad_utils import framing, garage
 
 from ..parameters import param_option, param_params
 from ..service import run
+
+if typing.TYPE_CHECKING:
+    from ..cli_context import CliContext
 
 
 @click.command(
@@ -72,7 +76,9 @@ from ..service import run
 @param_option
 @click.argument("object", type=str, required=True)
 @click.pass_obj
-def cli(cli_ctx, fmt, recursive, build_parts, output_dir, package, ignore_manufacturability, params, object):
+def cli(
+    cli_ctx: "CliContext", fmt, recursive, build_parts, output_dir, package, ignore_manufacturability, params, object
+):
     result = run(
         cli_ctx,
         "assembly.guide",

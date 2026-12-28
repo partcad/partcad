@@ -91,6 +91,9 @@ from .interface import InterfacePort, port_location
 from .interface_inherit import InterfaceInherits
 from .shape_config import transform_of
 
+if typing.TYPE_CHECKING:
+    from .context import Context
+
 # The section this module is about.
 MAP = "map"
 
@@ -291,7 +294,7 @@ def _item_placement(item, placement: Location) -> Location:
     return placement if root is None else placement * root
 
 
-def _instance_location(ctx, item, interface_name: str, instance_name: str) -> Location:
+def _instance_location(ctx: "Context", item, interface_name: str, instance_name: str) -> Location:
     """Where 'item' carries that instance of that interface, in 'item''s own frame.
 
     Read from the declaration where the item declares it directly, which is
@@ -417,7 +420,7 @@ def _resolve_port(
 
 
 def _resolve_instance(
-    ctx,
+    ctx: "Context",
     shape,
     mapped: MappedPorts,
     name: str,
@@ -506,7 +509,7 @@ def is_reference(shape) -> bool:
     return _declaration(shape).get("type") in ("alias", "enrich")
 
 
-async def _source_of(ctx, shape):
+async def _source_of(ctx: "Context", shape):
     """The object an enrich or an alias points at, prepared, or None."""
     from .assembly import Assembly
 
@@ -530,7 +533,7 @@ async def _source_of(ctx, shape):
     return source
 
 
-async def _own(ctx, shape):
+async def _own(ctx: "Context", shape):
     """See '_Own'. None, after saying why, if an enrich's source cannot be found."""
     from .port import WithPorts
 
@@ -601,7 +604,7 @@ def _adopt_all(shape, mapped: MappedPorts, source) -> None:
         )
 
 
-async def _resolve_entry(ctx, shape, mapped: MappedPorts, nodes, own, name: str, spec, where: str) -> None:
+async def _resolve_entry(ctx: "Context", shape, mapped: MappedPorts, nodes, own, name: str, spec, where: str) -> None:
     """One entry of a 'map:' section: what it names, if it names anything usable.
 
     Everything a declaration can get wrong is reported here and costs the user
@@ -663,7 +666,7 @@ async def _resolve_entry(ctx, shape, mapped: MappedPorts, nodes, own, name: str,
         )
 
 
-async def resolve_async(shape, ctx) -> None:
+async def resolve_async(shape, ctx: "Context") -> None:
     """Work out what this object's 'map:' names, and hand it its ports.
 
     Idempotent and safe to call on anything: an object with no 'map:' is left

@@ -12,9 +12,14 @@ and none of its sub-packages'; an object's files and its own declaration in
 file stays out.
 """
 
+import typing
+
 import rich_click as click
 
 from ....operations_args import echo_json, print_status, run_subject, target_options
+
+if typing.TYPE_CHECKING:
+    from ....cli_context import CliContext
 
 
 @click.command(
@@ -27,7 +32,7 @@ from ....operations_args import echo_json, print_status, run_subject, target_opt
 @click.option("--json", "as_json", is_flag=True, help="Print JSON")
 @click.argument("object", type=str, required=False)
 @click.pass_obj
-def cli(cli_ctx, package, interface, assembly, scene, sketch, as_json, object):
+def cli(cli_ctx: "CliContext", package, interface, assembly, scene, sketch, as_json, object):
     result = run_subject(cli_ctx, "ops.rev.stage", (package, interface, assembly, scene, sketch, object))
     if as_json:
         echo_json(result)

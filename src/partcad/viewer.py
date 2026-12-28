@@ -26,8 +26,12 @@ preview to a warning rather than fail the command that asked for it.
 """
 
 import importlib
+import typing
 
 from . import logging as pc_logging
+
+if typing.TYPE_CHECKING:
+    from .context import Context
 
 # The name of the shape shown last, so that re-showing the same one after an
 # edit keeps the camera where the user put it instead of jumping.
@@ -46,7 +50,7 @@ def _client():
         return None
 
 
-def context(ctx, name=None):
+def context(ctx: typing.Optional["Context"], name=None):
     """The context to build what is being shown in: the one given, or the global one.
 
     The fallback is for a caller that cannot pass one - a script, a notebook, the
@@ -70,7 +74,7 @@ def context(ctx, name=None):
     return _partcad_context
 
 
-def _configured_look(ctx):
+def _configured_look(ctx: "Context"):
     """What 'ctx''s configuration says things are seen as, for a show ('protocol.KEY_CONFIGURED_LOOK'), or None.
 
     Never raises, as a show does not: a configuration that cannot be read
@@ -86,7 +90,7 @@ def _configured_look(ctx):
 
 
 async def show(
-    ctx,
+    ctx: "Context",
     tree,
     name=None,
     kind=None,

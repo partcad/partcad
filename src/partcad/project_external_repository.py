@@ -25,6 +25,10 @@ from .config import parameter_overrides
 from .project_plugin import ProjectPlugin
 from .sync_threads import threadpool_manager
 
+if typing.TYPE_CHECKING:
+    from .context import Context
+    from .project import Project
+
 # Distinguishes "no cached value" from a cached value of None.
 _MISSING = object()
 
@@ -153,7 +157,7 @@ class SearchHit:
     # tested against stand-ins for 'partcad' - tells a hit from an object.
     is_search_hit = True
 
-    def __init__(self, project, kind: str, name: str, config):
+    def __init__(self, project: "Project", kind: str, name: str, config):
         self.project = project
         self.project_name = project.name
         self.kind = kind
@@ -200,7 +204,7 @@ class ProjectExternalRepository(ProjectPlugin):
 
     def __init__(
         self,
-        ctx,
+        ctx: "Context",
         name,
         path,
         plugin_ref: typing.Optional[str] = None,

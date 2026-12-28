@@ -25,9 +25,13 @@ its root element so that whoever shows it gets the size it was drawn for.
 
 import os
 import re
+import typing
 
 from . import logging as pc_logging
 from . import output, records
+
+if typing.TYPE_CHECKING:
+    from .context import Context
 
 # Bumped whenever what is stored under a thumbnail key changes: a stale entry is
 # then never looked up again rather than read back as if it were current.
@@ -86,7 +90,7 @@ def sized(svg: str, width: int, height: int) -> str:
     return svg[: match.start()] + root + svg[match.end() :]
 
 
-async def svg_thumbnail_async(ctx, shape, width: int, height: int):
+async def svg_thumbnail_async(ctx: "Context", shape, width: int, height: int):
     """The shape's thumbnail, as SVG bytes, or None when it cannot be drawn."""
     width, height = max(1, int(width)), max(1, int(height))
     # Built first: the cache key of a shape means nothing until the files it is

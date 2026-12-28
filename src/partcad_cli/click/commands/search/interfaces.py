@@ -1,7 +1,12 @@
+import typing
+
 import rich_click as click
 
 from ...search_scope import recursive_option
 from ...service import run
+
+if typing.TYPE_CHECKING:
+    from ...cli_context import CliContext
 
 
 @click.command(help="Search interfaces by keyword")
@@ -25,7 +30,7 @@ from ...service import run
     required=True,
 )
 @click.pass_obj
-def cli(cli_ctx, recursive: bool, package: str, keyword: str) -> None:
+def cli(cli_ctx: "CliContext", recursive: bool, package: str, keyword: str) -> None:
     run(
         cli_ctx,
         "search.objects",

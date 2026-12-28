@@ -40,6 +40,7 @@ more concrete thing: run the post-processor, and see if a program comes out.
 
 import hashlib
 import json
+import typing
 from typing import Optional
 
 from ... import cam as pc_cam
@@ -48,6 +49,9 @@ from ... import runtime as pc_runtime
 from ...part import Part
 from ...sketch import Sketch
 from ..qualification import BasicQualification, Qualification, implementation_key
+
+if typing.TYPE_CHECKING:
+    from ...context import Context
 
 
 class CamTest(BasicQualification):
@@ -102,7 +106,7 @@ class CamTest(BasicQualification):
         choices = [kind for kind in choices if kind in ROUTED_MACHINES]
         return choices if len(choices) > 1 else [None]
 
-    async def cache_key_suffix(self, ctx, shape) -> str:
+    async def cache_key_suffix(self, ctx: "Context", shape) -> str:
         """What this test reads beyond the shape, folded into the test's hash.
 
         Five things. The first four are what `CaeTest` folds in, for the same
@@ -158,7 +162,9 @@ class CamTest(BasicQualification):
             parts.append("unresolved:%s" % e)
         return ".cam=" + hashlib.md5("\n".join(parts).encode()).hexdigest()
 
-    async def test(self, tests_to_run: list[Qualification], ctx, shape, test_ctx: Optional[dict] = None) -> bool:
+    async def test(
+        self, tests_to_run: list[Qualification], ctx: "Context", shape, test_ctx: Optional[dict] = None
+    ) -> bool:
         """Produce the route, and pass the object only if one came back.
 
         **There is one way to pass: a route was written.** Everything else is a

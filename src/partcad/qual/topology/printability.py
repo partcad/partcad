@@ -48,6 +48,7 @@ overhang it is rather than as the teardrop a designer might mean.
 import hashlib
 import json
 import math
+import typing
 from typing import Optional
 
 from ... import cam as pc_cam
@@ -61,6 +62,9 @@ from .. import config as qual_config
 from .. import highlight
 from ..basic.manufacturability_reference import resolve_reference
 from ..qualification import Qualification, TopologyQualification
+
+if typing.TYPE_CHECKING:
+    from ...context import Context
 
 # Where the check's verdicts and findings live: 'qual: topology: printability:'.
 NAME = "printability"
@@ -101,7 +105,7 @@ def stated(shape) -> dict:
     }
 
 
-def inputs(ctx, shape) -> print_limits.Inputs:
+def inputs(ctx: "Context", shape) -> print_limits.Inputs:
     """What the print of 'shape' is held to: its printer's, its material's and its own figures.
 
     Raises:
@@ -133,7 +137,7 @@ def is_printed(shape) -> bool:
         return False
 
 
-async def declaration_key(ctx, shape) -> str:
+async def declaration_key(ctx: "Context", shape) -> str:
     """What a print's answer depends on beyond the part's own hash, as a digest.
 
     The printer as declared -- its axis and its settings, what it states and what
@@ -187,7 +191,7 @@ async def declaration_key(ctx, shape) -> str:
     return hashlib.sha256("\n".join(declared).encode()).hexdigest()[:16]
 
 
-async def subject_problem(ctx, shape, test_ctx=None):
+async def subject_problem(ctx: "Context", shape, test_ctx=None):
     """Why the print of 'shape' cannot be asked about, in 'manufacturability-additive''s words, or None.
 
     The design that is not found, does not build or is not a closed solid is
@@ -283,16 +287,18 @@ class PrintabilityTest(TopologyQualification):
         # 'test' asks with the run's 'test_ctx'.
         return print_limits.not_made(shape)
 
-    async def cache_key_suffix(self, ctx, shape) -> str:
+    async def cache_key_suffix(self, ctx: "Context", shape) -> str:
         """The design, the printer, the limits and where each came from, and the code (see 'declaration_key')."""
         if not is_printed(shape):
             return ""
         return ".printability=%s" % await declaration_key(ctx, shape)
 
-    async def restore_artifact_async(self, ctx, shape, artifact: dict) -> bool:
+    async def restore_artifact_async(self, ctx: "Context", shape, artifact: dict) -> bool:
         return await highlight.restore_async(ctx, artifact)
 
-    async def test(self, tests_to_run: list[Qualification], ctx, shape, test_ctx: Optional[dict] = None) -> bool:
+    async def test(
+        self, tests_to_run: list[Qualification], ctx: "Context", shape, test_ctx: Optional[dict] = None
+    ) -> bool:
         if test_ctx is None:
             test_ctx = {}
         if not isinstance(shape, Part) or not is_printed(shape):
@@ -488,7 +494,9 @@ class PrintabilityTest(TopologyQualification):
                 ],
             )
 
-    async def _draw(self, ctx, shape, found: dict, kind: str, check: str, title: str, desc: str, labels) -> None:
+    async def _draw(
+        self, ctx: "Context", shape, found: dict, kind: str, check: str, title: str, desc: str, labels
+    ) -> None:
         payload = (found.get("highlights") or {}).get(kind)
         if not isinstance(payload, dict) or not payload.get(shape_envelope.KEY_BREP):
             return

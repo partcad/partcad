@@ -62,6 +62,9 @@ from partcad_utils.utils import resolve_resource_path
 from . import cae as pc_cae
 from . import cae_around, cae_flow, cae_from, scene_world
 
+if typing.TYPE_CHECKING:
+    from .context import Context
+
 # The key of 'conditions:' that names the kind of scenario; every other key is one of the kind's.
 KIND = "kind"
 
@@ -191,7 +194,7 @@ def full_name(shape, reference: str) -> str:
 
 
 async def conditions_of(
-    ctx, shape, scenario, impl_params: typing.Optional[dict] = None, run: bool = False
+    ctx: Context, shape, scenario, impl_params: typing.Optional[dict] = None, run: bool = False
 ) -> typing.List[Stated]:
     """What 'scenario' of 'shape' is asked under, in the order 'KEYS' has.
 
@@ -268,7 +271,7 @@ def _medium(world: typing.Optional[dict]) -> typing.List[Stated]:
     ]
 
 
-async def _of_a_simulation(ctx, shape, scenario, impl_params: dict) -> typing.List[Stated]:
+async def _of_a_simulation(ctx: Context, shape, scenario, impl_params: dict) -> typing.List[Stated]:
     """The conditions of a simulation: the run's, the declaration's, the scene's, and then what its engine declares.
 
     An engine that declares no default for one says nothing of it to PartCAD,

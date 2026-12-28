@@ -8,6 +8,7 @@
 #
 
 import copy
+import typing
 
 from . import basic_shapes
 from . import config as pc_config
@@ -15,6 +16,10 @@ from . import expr
 from . import logging as pc_logging
 from . import telemetry
 from .sketch_factory import SketchFactory
+
+if typing.TYPE_CHECKING:
+    from .context import Context
+    from .project import Project
 
 
 # TODO(clairbee): distinguish between inner and outer wires?
@@ -32,7 +37,7 @@ class SketchFactoryBasic(SketchFactory):
     PYTHON_SANDBOX_VERSION = None
     CODE_VERSIONS = ((basic_shapes.CODE_NAME, basic_shapes.CACHE_VERSION),)
 
-    def __init__(self, ctx, source_project, target_project, config):
+    def __init__(self, ctx: "Context", source_project: "Project", target_project: "Project", config):
         super().__init__(
             ctx,
             source_project,

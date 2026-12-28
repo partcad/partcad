@@ -22,6 +22,7 @@ read its own answers delays nobody else.
 import os
 import sys
 import threading
+import typing
 from typing import BinaryIO, Mapping, Optional
 
 from partcad_utils.framing import AttachmentError, Peer, encode_message, piece_chunks, read_message, write_message
@@ -39,6 +40,9 @@ from ..core.events import (
 from ..rpc.dispatcher import INVALID_PARAMS, Dispatcher, Handler
 from .dispatch import Dispatch, Job, Requests
 
+if typing.TYPE_CHECKING:
+    from ..core.session import Session
+
 # The same opt-in the socket daemon answers; see the note on `LOG_MODE_METHOD`
 # in `socket_server.py`. Kept working here so that `partcad.serviceChannel:
 # stdio` is a transport choice and not also a change in what the terminal looks
@@ -46,7 +50,7 @@ from .dispatch import Dispatch, Job, Requests
 LOG_MODE_METHOD = "log.mode"
 
 
-def serve(read_stream: BinaryIO, write_stream: BinaryIO, session, registry: Mapping[str, Handler]) -> None:
+def serve(read_stream: BinaryIO, write_stream: BinaryIO, session: "Session", registry: Mapping[str, Handler]) -> None:
     """Serve JSON-RPC over the given binary streams until end of input."""
     lock = threading.Lock()
     renderer: list[Optional[AnsiEventRenderer]] = [None]
@@ -179,7 +183,7 @@ def serve(read_stream: BinaryIO, write_stream: BinaryIO, session, registry: Mapp
             renderer[0] = None
 
 
-def serve_stdio(session, registry: Mapping[str, Handler]) -> None:
+def serve_stdio(session: "Session", registry: Mapping[str, Handler]) -> None:
     """Serve over the process's real stdin/stdout (binary buffers)."""
     serve(_private_input(), sys.stdout.buffer, session, registry)
 

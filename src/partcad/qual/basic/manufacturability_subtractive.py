@@ -38,12 +38,17 @@ verdict, which this one asks for then; the part is still held to being a solid,
 and there is no stock to fit it in.
 """
 
+import typing
+
 from ...part import Part
 from ...part_config import PartConfiguration
 from ...part_config_manufacturing import METHOD_SUBTRACTIVE
 from ..qualification import BasicQualification, Qualification
 from .manufacturability_bought import stock_left_out
 from .manufacturability_reference import resolve_reference
+
+if typing.TYPE_CHECKING:
+    from ...context import Context
 
 # How much of the part may lie outside its stock and still count as inside it,
 # as a fraction of the part's own volume.
@@ -80,7 +85,7 @@ class ManufacturabilitySubtractiveTest(BasicQualification):
             return "it is not made by the 'subtractive' method ('manufacturing: method')"
         return None
 
-    async def test(self, tests_to_run: list[Qualification], ctx, shape, test_ctx: dict = {}) -> bool:
+    async def test(self, tests_to_run: list[Qualification], ctx: "Context", shape, test_ctx: dict = {}) -> bool:
         """The three questions, in the order that makes the report readable.
 
         What the declaration said that cannot be read, then what it failed to
@@ -140,7 +145,7 @@ class ManufacturabilitySubtractiveTest(BasicQualification):
         assert manufacturing_data.source is not None  # it is not among the fields missing
         return await self.fits_the_stock(ctx, shape, envelope, manufacturing_data.source)
 
-    async def fits_the_stock(self, ctx, shape, envelope, reference: str) -> bool:
+    async def fits_the_stock(self, ctx: "Context", shape, envelope, reference: str) -> bool:
         """Whether the part is what is left of the stock it names.
 
         Both halves of "strictly bigger" are asked, because each catches a

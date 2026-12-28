@@ -35,6 +35,9 @@ from . import logging as pc_logging
 from . import sandbox_versions, shape_envelope, wrapper
 from .process_crash import describe_exit_code
 
+if typing.TYPE_CHECKING:
+    from .context import Context
+
 # The tessellation a preview gets, as a budget in *pixels* rather than a distance
 # in millimetres. A preview is looked at, so what decides whether it is fine
 # enough is how far a facet lands from the surface on the screen - and that is the
@@ -294,7 +297,14 @@ def bucketed(tolerance: float) -> float:
 
 
 async def in_form_async(
-    ctx, tree, form, cacheable: bool = True, section=None, detail=None, hidden_stripped: bool = False, owner=None
+    ctx: "Context",
+    tree,
+    form,
+    cacheable: bool = True,
+    section=None,
+    detail=None,
+    hidden_stripped: bool = False,
+    owner=None,
 ):
     """'tree' with its geometry in 'form', whatever form it arrived in.
 
@@ -335,7 +345,7 @@ async def in_form_async(
 
 
 async def convert_async(
-    ctx,
+    ctx: typing.Optional["Context"],
     tree,
     tolerance=None,
     angular_tolerance=None,
@@ -615,7 +625,7 @@ class _Shapes:
         return value
 
 
-async def _tessellate_async(ctx, tree, payloads, tolerance, angular_tolerance):
+async def _tessellate_async(ctx: "Context", tree, payloads, tolerance, angular_tolerance):
     """Tessellate 'payloads' (by digest) in one sandbox: '(glTF, empty, failed)', each by digest.
 
     Raises if the sandbox could not be run or answered a failure. One shape that

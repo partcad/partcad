@@ -59,6 +59,9 @@ from .part_config_manufacturing import (
     expand_shorthand,
 )
 
+if typing.TYPE_CHECKING:
+    from .context import Context
+
 # The methods whose part is what a machine makes by following a route, and so
 # have a CAM tab.
 MADE_METHODS = MATERIALIZED_METHODS
@@ -243,7 +246,7 @@ def _plain(value):
     return str(value)
 
 
-def settings(ctx, part) -> dict:
+def settings(ctx: "Context", part) -> dict:
     """What the CAM tab shows of a part: what it is made by and after, and every setting of its machine.
 
     '{object, method, machine, machines, declared, design, instructions,
@@ -302,7 +305,7 @@ def settings(ctx, part) -> dict:
     return answer
 
 
-def _materialized(ctx, part) -> typing.Optional[dict]:
+def _materialized(ctx: "Context", part) -> typing.Optional[dict]:
     """Where a part whose geometry is what its machine makes keeps it: '{path, exists}', or None for a part that has a file of its own."""
     if not (part.config or {}).get(IMPLIED_TYPE_KEY):
         return None
@@ -398,7 +401,7 @@ def forget_products() -> None:
         _PRODUCTS.clear()
 
 
-async def product_async(ctx, part, machine=None, values=None) -> dict:
+async def product_async(ctx: "Context", part, machine=None, values=None) -> dict:
     """What a part's machine makes with 'values' tried in place of what it states: 'Shape.materialize_async' answered.
 
     'values' are settings of 'machine' (the part's own, where None) by key, as a
@@ -452,7 +455,7 @@ async def product_async(ctx, part, machine=None, values=None) -> dict:
     return made
 
 
-def product_tree(ctx, part, made: dict) -> dict:
+def product_tree(ctx: "Context", part, made: dict) -> dict:
     """The product 'product_async' made, as the tree of the part that is drawn: its name, and what it is drawn in."""
     from . import cmf as pc_cmf
 
@@ -516,7 +519,7 @@ def save_settings(ctx, part, machine=None, values=None) -> str:
     return project.config_path
 
 
-async def rematerialize_async(ctx, part, machine=None) -> typing.Optional[dict]:
+async def rematerialize_async(ctx: "Context", part, machine=None) -> typing.Optional[dict]:
     """Make a part's product again and write it over its materialized file, where it has one; None where it has none.
 
     For after its settings were saved ('save_settings'), with 'part' as its

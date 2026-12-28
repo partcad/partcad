@@ -654,7 +654,7 @@ class Project(project_config.Configuration):
         own and a colour may well share its name with a material.
         """
 
-        def __init__(self, prj, material_name: str, kind: str = "material"):
+        def __init__(self, prj: Project, material_name: str, kind: str = "material"):
             prj.material_locks_lock.acquire()
             key = (kind, material_name)
             if key not in prj.material_locks:
@@ -669,7 +669,7 @@ class Project(project_config.Configuration):
             self.lock.release()
 
     class InterfaceLock(object):
-        def __init__(self, prj, interface_name: str):
+        def __init__(self, prj: Project, interface_name: str):
             prj.interface_locks_lock.acquire()
             if interface_name not in prj.interface_locks:
                 prj.interface_locks[interface_name] = threading.Lock()
@@ -683,7 +683,7 @@ class Project(project_config.Configuration):
             self.lock.release()
 
     class SketchLock(object):
-        def __init__(self, prj, sketch_name: str):
+        def __init__(self, prj: Project, sketch_name: str):
             prj.sketch_locks_lock.acquire()
             if sketch_name not in prj.sketch_locks:
                 prj.sketch_locks[sketch_name] = threading.Lock()
@@ -697,7 +697,7 @@ class Project(project_config.Configuration):
             self.lock.release()
 
     class PartLock(object):
-        def __init__(self, prj, part_name: str):
+        def __init__(self, prj: Project, part_name: str):
             prj.part_locks_lock.acquire()
             if part_name not in prj.part_locks:
                 prj.part_locks[part_name] = threading.Lock()
@@ -711,7 +711,7 @@ class Project(project_config.Configuration):
             self.lock.release()
 
     class AssemblyLock(object):
-        def __init__(self, prj, assembly_name: str):
+        def __init__(self, prj: Project, assembly_name: str):
             prj.assembly_locks_lock.acquire()
             if assembly_name not in prj.assembly_locks:
                 prj.assembly_locks[assembly_name] = threading.Lock()
@@ -725,7 +725,7 @@ class Project(project_config.Configuration):
             self.lock.release()
 
     class SceneLock(object):
-        def __init__(self, prj, scene_name: str):
+        def __init__(self, prj: Project, scene_name: str):
             prj.scene_locks_lock.acquire()
             if scene_name not in prj.scene_locks:
                 prj.scene_locks[scene_name] = threading.Lock()
@@ -744,7 +744,7 @@ class Project(project_config.Configuration):
     OBJECT_KIND_LOCKS: typing.ClassVar[dict] = {}
 
     class ProviderLock(object):
-        def __init__(self, prj, provider_name: str):
+        def __init__(self, prj: Project, provider_name: str):
             prj.provider_locks_lock.acquire()
             if provider_name not in prj.provider_locks:
                 prj.provider_locks[provider_name] = threading.Lock()
@@ -758,7 +758,7 @@ class Project(project_config.Configuration):
             self.lock.release()
 
     class RepositoryLock(object):
-        def __init__(self, prj, repository_name: str):
+        def __init__(self, prj: Project, repository_name: str):
             prj.repository_locks_lock.acquire()
             if repository_name not in prj.repository_locks:
                 prj.repository_locks[repository_name] = threading.Lock()
@@ -772,7 +772,7 @@ class Project(project_config.Configuration):
             self.lock.release()
 
     class SoftwareLock(object):
-        def __init__(self, prj, software_name: str):
+        def __init__(self, prj: Project, software_name: str):
             prj.software_locks_lock.acquire()
             if software_name not in prj.software_locks:
                 prj.software_locks[software_name] = threading.Lock()
@@ -2089,7 +2089,9 @@ class Project(project_config.Configuration):
         self.register_object(kind, declaration.name, declaration)
         return declaration
 
-    def init_material_by_config(self, config, material_name=None, source_project=None, parameter_values=None):
+    def init_material_by_config(
+        self, config, material_name=None, source_project: Optional[Project] = None, parameter_values=None
+    ):
         """Build one material and put it in this package.
 
         Built here rather than through 'init_object_by_config' because that
@@ -2377,7 +2379,7 @@ class Project(project_config.Configuration):
             self.bind_shared_parameters(interface_name, config)
             return copy.deepcopy(config) if deep_copy else config
 
-    def init_interface_by_config(self, config, source_project=None):
+    def init_interface_by_config(self, config, source_project: Optional[Project] = None):
         if source_project is None:
             source_project = self
 
@@ -2895,21 +2897,21 @@ class Project(project_config.Configuration):
             return False
         return package not in self.ctx.projects
 
-    def init_sketch_by_config(self, config, source_project=None):
+    def init_sketch_by_config(self, config, source_project: Optional[Project] = None):
         self.init_object_by_config(
             "sketch", sketch_config.SketchConfiguration, sfa.SketchFactoryAlias, config, source_project
         )
 
-    def init_part_by_config(self, config, source_project=None):
+    def init_part_by_config(self, config, source_project: Optional[Project] = None):
         self.init_object_by_config("part", part_config.PartConfiguration, pfa.PartFactoryAlias, config, source_project)
 
-    def init_provider_by_config(self, config, source_project=None):
+    def init_provider_by_config(self, config, source_project: Optional[Project] = None):
         self.init_object_by_config("provider", plugin_config.PluginConfiguration, None, config, source_project)
 
-    def init_repository_by_config(self, config, source_project=None):
+    def init_repository_by_config(self, config, source_project: Optional[Project] = None):
         self.init_object_by_config("repository", plugin_config.PluginConfiguration, None, config, source_project)
 
-    def init_software_by_config(self, config, source_project=None):
+    def init_software_by_config(self, config, source_project: Optional[Project] = None):
         self.init_object_by_config("software", software_config.SoftwareConfiguration, None, config, source_project)
 
     def materialize_part_by_config(self, config, solid_required: bool = False) -> Optional[Part]:
@@ -2962,7 +2964,9 @@ class Project(project_config.Configuration):
             pass
         return parts.get(name)
 
-    def init_object_by_config(self, factory_name: str, config_class, alias_class, config, source_project=None):
+    def init_object_by_config(
+        self, factory_name: str, config_class, alias_class, config, source_project: Optional[Project] = None
+    ):
         if source_project is None:
             source_project = self
         # An alias is the object it names under another name, and nothing more:
@@ -5040,7 +5044,7 @@ class Project(project_config.Configuration):
 
     async def _run_test_async(
         self,
-        ctx,
+        ctx: Context,
         tests: typing.Optional[list],
         use_wrapper: bool = False,
         fast_only: bool = False,
@@ -5177,7 +5181,7 @@ class Project(project_config.Configuration):
 
         return all(await asyncio.gather(*tasks)) and not problems
 
-    async def _test_requirements_async(self, ctx, recorder=None) -> bool:
+    async def _test_requirements_async(self, ctx: Context, recorder=None) -> bool:
         """The package's own 'requirements:' (see 'qual.basic.requirements.package_report_async'): whether it meets them."""
         from .qual.basic import requirements as requirements_check
 
@@ -5204,16 +5208,23 @@ class Project(project_config.Configuration):
                 found.setdefault((kind, name), reason)
         return sorted(found.items(), key=lambda item: (item[0][1], item[0][0]))
 
-    async def test_async(self, ctx, tests=None, fast_only: bool = False, subtypes=None, prefix=None) -> bool:
+    async def test_async(self, ctx: Context, tests=None, fast_only: bool = False, subtypes=None, prefix=None) -> bool:
         return await self._run_test_async(
             ctx, tests, use_wrapper=False, fast_only=fast_only, subtypes=subtypes, prefix=prefix
         )
 
-    def test(self, ctx, tests=None, fast_only: bool = False, subtypes=None, prefix=None) -> bool:
+    def test(self, ctx: Context, tests=None, fast_only: bool = False, subtypes=None, prefix=None) -> bool:
         return asyncio.run(self.test_async(ctx, tests, fast_only=fast_only, subtypes=subtypes, prefix=prefix))
 
     async def test_log_wrapper_async(
-        self, ctx, tests=None, fast_only: bool = False, subtypes=None, prefix=None, test_ctx=None, recorder=None
+        self,
+        ctx: Context,
+        tests=None,
+        fast_only: bool = False,
+        subtypes=None,
+        prefix=None,
+        test_ctx=None,
+        recorder=None,
     ) -> bool:
         return await self._run_test_async(
             ctx,
@@ -5226,7 +5237,7 @@ class Project(project_config.Configuration):
             recorder=recorder,
         )
 
-    def test_log_wrapper(self, ctx, tests=None, fast_only: bool = False, subtypes=None, prefix=None) -> bool:
+    def test_log_wrapper(self, ctx: Context, tests=None, fast_only: bool = False, subtypes=None, prefix=None) -> bool:
         return asyncio.run(
             self.test_log_wrapper_async(ctx, tests, fast_only=fast_only, subtypes=subtypes, prefix=prefix)
         )

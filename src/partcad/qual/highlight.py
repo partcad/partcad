@@ -57,6 +57,10 @@ from ..assembly import Assembly, AssemblyChild
 from ..geom import Location
 from ..part_config import PartConfiguration
 
+if typing.TYPE_CHECKING:
+    from ..context import Context
+    from ..project import Project
+
 # The key of an artifact naming the link of it that is the finding, as a path
 # of link names from the artifact's root: what the viewer leaves unfaded.
 FOCUS_KEY = "focus"
@@ -105,7 +109,7 @@ def callouts(items) -> typing.List[dict]:
     return result
 
 
-def write_brep(ctx, data: bytes, folder: str = FOLDER) -> str:
+def write_brep(ctx: "Context", data: bytes, folder: str = FOLDER) -> str:
     """Write one piece of geometry where its digest says, once, and return the path."""
     directory = os.path.join(ctx.user_config.internal_state_dir, folder)
     path = os.path.join(directory, "%s.brep" % hashlib.sha256(data).hexdigest()[:32])
@@ -126,7 +130,7 @@ def write_brep(ctx, data: bytes, folder: str = FOLDER) -> str:
     return path
 
 
-def brep_part(project, name: str, path: str, desc: str, kind: str = "face"):
+def brep_part(project: "Project", name: str, path: str, desc: str, kind: str = "face"):
     """A 'brep' part of 'path', registered in 'project' under 'name' as an artifact; None if it cannot be."""
     config = {
         "type": "brep",
@@ -170,7 +174,7 @@ def name_of(subject_name: str, check: str) -> str:
 
 
 async def make_async(
-    ctx,
+    ctx: "Context",
     shape,
     check: str,
     title: str,

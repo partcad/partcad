@@ -43,6 +43,9 @@ import typing
 from . import cmf as pc_cmf
 from . import logging as pc_logging
 
+if typing.TYPE_CHECKING:
+    from .context import Context
+
 RAW = "raw:"
 SOURCE = "source:"
 SECTION = "cmfConventions"
@@ -176,7 +179,7 @@ def needs_converting(summary) -> bool:
     return any(isinstance(entry, dict) and is_raw(entry.get("origin")) for entry in summary.get("sets") or [])
 
 
-def _declared(ctx, package: str, name: str) -> typing.Optional[Convention]:
+def _declared(ctx: typing.Optional["Context"], package: str, name: str) -> typing.Optional[Convention]:
     project = ctx.get_project(package) if ctx is not None else None
     section = getattr(project, "config_obj", {}).get(SECTION) if project is not None else None
     if not isinstance(section, dict) or not isinstance(section.get(name), dict):
@@ -195,7 +198,7 @@ def _declared(ctx, package: str, name: str) -> typing.Optional[Convention]:
     )
 
 
-def resolve(ctx, name: typing.Optional[str], package: str, default: str) -> Convention:
+def resolve(ctx: "Context", name: typing.Optional[str], package: str, default: str) -> Convention:
     """The convention 'name' names as 'package' sees it; 'default' for None.
 
     'default' is what the source's reader stated: a builtin by name, or - for a
@@ -233,7 +236,7 @@ def resolve(ctx, name: typing.Optional[str], package: str, default: str) -> Conv
 class _Index:
     """What every declaration in scope is called under one 'ids' key, by kind."""
 
-    def __init__(self, ctx, convention: Convention, package: str):
+    def __init__(self, ctx: typing.Optional["Context"], convention: Convention, package: str):
         self.found = {}
         for scope in (package, convention.package, *convention.catalogs):
             if not scope:
@@ -265,7 +268,7 @@ class _Index:
         return self.found.get((kind, convention.key(value)))
 
 
-def convert(ctx, shape, section, convention_name: typing.Optional[str], drops=()):
+def convert(ctx: "Context", shape, section, convention_name: typing.Optional[str], drops=()):
     """'section' with every set still in its source's terms converted into PartCAD's.
 
     'convention_name' is the part's 'cmfConvention', None for the one each set's
@@ -450,7 +453,7 @@ def _stated_as(cmf_set) -> str:
     return "a set of its faces"
 
 
-def inherited_disagreements(ctx, section, declared, package: str) -> list:
+def inherited_disagreements(ctx: "Context", section, declared, package: str) -> list:
     """What 'say_disagreements' takes, for the sets of 'section' that name no finish and take the one they are in.
 
     A face set that states a roughness, a metalness or a specular strength and
@@ -522,7 +525,7 @@ def _ids_key(conventions) -> str:
     return keys[0] if len(keys) == 1 else "<tool>"
 
 
-def reference_for(ctx, package: str, kind: str, designation: str, rgba=None, convention: str = "step"):
+def reference_for(ctx: "Context", package: str, kind: str, designation: str, rgba=None, convention: str = "step"):
     """The reference 'designation' - a source's name for a colour, material or finish - converts to in 'package'.
 
     One fact at a time, for a reader that writes CMF rather than carrying it in

@@ -5,12 +5,16 @@
 #
 
 import json
+import typing
 
 import rich_click as click
 
 from .. import object_kind
 from ..parameters import param_option, param_params
 from ..service import run
+
+if typing.TYPE_CHECKING:
+    from ..cli_context import CliContext
 
 
 @click.command(
@@ -29,7 +33,7 @@ from ..service import run
 @param_option
 @click.argument("object", type=str)
 @click.pass_obj
-def cli(cli_ctx, package, interface, assembly, sketch, scene, as_json, params, object):
+def cli(cli_ctx: "CliContext", package, interface, assembly, sketch, scene, as_json, params, object):
     """`params.object`: the daemon reads the declaration, and prints it unless `--json` is asked."""
     result = run(
         cli_ctx,

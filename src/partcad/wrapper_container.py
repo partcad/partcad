@@ -41,10 +41,14 @@ Files reach the container two ways (``useDockerRemote``):
 """
 
 import os
+import typing
 from typing import Optional
 
 from . import sandbox_versions, shape_envelope
 from .runtime_python_remote import input_dirs_for
+
+if typing.TYPE_CHECKING:
+    from .context import Context
 
 # What the script is run with when the declaration says nothing: whatever the
 # image's allowlist maps the name to, or its PATH finds (see
@@ -109,7 +113,7 @@ def upload_mode(runtime) -> bool:
     return getattr(spec, "mode", None) == containers.UPLOAD
 
 
-async def run_async(ctx, container: dict, command: list, request: dict, written=()):
+async def run_async(ctx: "Context", container: dict, command: list, request: dict, written=()):
     """Run the wrapper ``command`` in ``container``, handed ``request``: ``(exit code, stdout, stderr)``.
 
     ``command`` is what a sandbox would be handed -- the wrapper's path first,

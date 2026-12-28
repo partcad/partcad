@@ -55,6 +55,10 @@ from .part_factory_homogen import PartFactoryHomogen
 from .part_factory_sdf import PartFactorySdf
 from .part_factory_step import PartFactoryStep
 
+if typing.TYPE_CHECKING:
+    from .context import Context
+    from .project import Project
+
 # What a part that is what its machine makes is lent by what it is made from,
 # where it says nothing itself: what it is made of, what it looks like, and how
 # precisely it has to be made. A print is made of its filament, which is what its
@@ -84,7 +88,7 @@ def materialized_path(project, config) -> str:
     return os.path.join(project.config_dir, relative)
 
 
-def create(ctx, source_project, target_project, config):
+def create(ctx: "Context", source_project: "Project", target_project: "Project", config):
     """The factory of a manufactured part: its file's own type where it has been materialized, made otherwise."""
     # Lent whichever way it is read: a materialized print is as much its
     # design's material as one made on demand.
@@ -123,7 +127,7 @@ def design_of(config):
     return data.design
 
 
-def _lend_ports(ctx, part, project, config) -> None:
+def _lend_ports(ctx: "Context", part, project: "Project", config) -> None:
     """Give the part its design's ports, as an alias has its source's, unless it says where it connects itself.
 
     A print is its design on the outside -- a hole in the design is a hole in
@@ -181,7 +185,7 @@ def _references(config) -> list:
     return [name for name in names if isinstance(name, str) and name.strip()]
 
 
-def _lend_cmf(ctx, project, config) -> None:
+def _lend_cmf(ctx: typing.Optional["Context"], project: "Project", config) -> None:
     """Fill the CMF parameters the part leaves unset from what it is made from.
 
     Written into the declaration's parameters, spelled in full against the
@@ -227,7 +231,7 @@ def _hash_declaration(part, fmt) -> None:
     part.hash.add_string("manufactured:%s" % fmt)
 
 
-async def _references_cacheable(ctx, part, config) -> bool:
+async def _references_cacheable(ctx: "Context", part, config) -> bool:
     """Whether everything the part is made from is there and may be cached, and so the part may be too.
 
     A part with a geometry of its own is cached whatever its stock is. This one
@@ -263,7 +267,7 @@ class PartFactoryMaterializedStep(PartFactoryHomogen, PartFactoryStep):
 _MATERIALIZED = {"brep": PartFactoryMaterializedBrep, "step": PartFactoryMaterializedStep, "sdf": PartFactorySdf}
 
 
-def maker_parts(ctx, config) -> list:
+def maker_parts(ctx: "Context", config) -> list:
     """The code that makes the part, as the strings a cache key is made of.
 
     The part is what that code makes, so a change to it is another part: a print
@@ -280,7 +284,7 @@ def maker_parts(ctx, config) -> list:
     return _maker_parts_of(ctx, data.machine.get("implementation") if data.machine is not None else None)
 
 
-def _maker_parts_of(ctx, declared) -> list:
+def _maker_parts_of(ctx: "Context", declared) -> list:
     """'maker_parts' for a machine declaring 'declared' as its implementation (None: it declares none)."""
     from . import source_key
 
@@ -293,7 +297,7 @@ def _maker_parts_of(ctx, declared) -> list:
     return parts
 
 
-async def _key_on_making_async(ctx, part, config) -> None:
+async def _key_on_making_async(ctx: "Context", part, config) -> None:
     """Fold in the code that makes the part ('maker_parts'), and cache it where what it is made from may be.
 
     The code is in its hash either way, as a route's cached answer is keyed on
@@ -308,7 +312,7 @@ async def _key_on_making_async(ctx, part, config) -> None:
         part.cacheable = False
 
 
-async def _referenced_key(ctx, part, reference, kind, kept) -> typing.Optional[str]:
+async def _referenced_key(ctx: "Context", part, reference, kind, kept) -> typing.Optional[str]:
     """What a reference the product is made from contributes to its key; None where that object has none.
 
     That object's hash, and not its name. One that resolves to nothing keys as
@@ -334,7 +338,7 @@ async def _referenced_key(ctx, part, reference, kind, kept) -> typing.Optional[s
     return "%s@%s" % (kind, key)
 
 
-async def product_key_async(ctx, part, kept: bool = True) -> typing.Optional[str]:
+async def product_key_async(ctx: "Context", part, kept: bool = True) -> typing.Optional[str]:
     """What a part's product is made from and how, as one key, with the code and the options that make it.
 
     The hashes of what it is made from -- its 'source:', and its 'instructions:',
@@ -378,7 +382,7 @@ async def product_key_async(ctx, part, kept: bool = True) -> typing.Optional[str
     return hashlib.sha256(";".join(declared).encode()).hexdigest()[:16]
 
 
-def _layered_options(ctx, part, declared) -> str:
+def _layered_options(ctx: "Context", part, declared) -> str:
     """The options of the 'pc design cam' implementation a machine declaring 'declared' routes with, every layer of them.
 
     What the part does not state is filled from the package's 'cam:' section
@@ -415,7 +419,7 @@ def _layered_options(ctx, part, declared) -> str:
 class PartFactoryManufactured(PartFactoryHomogen, pf.PartFactory):
     """A part made on demand by following its manufacturing, until it is materialized into its file."""
 
-    def __init__(self, ctx, source_project, target_project, config):
+    def __init__(self, ctx: "Context", source_project: "Project", target_project: "Project", config):
         with pc_logging.Action("InitManufactured", target_project.name, config["name"]):
             super().__init__(ctx, source_project, target_project, config)
             self._create(config)
@@ -454,7 +458,7 @@ class PartFactoryManufacturedSdf(PartFactorySdf):
     is. So the mesh and every verdict reached on it are remembered.
     """
 
-    def __init__(self, ctx, source_project, target_project, config):
+    def __init__(self, ctx: "Context", source_project: "Project", target_project: "Project", config):
         config = config if isinstance(config, dict) else {}
         _declare_sdf_step(config)
         from . import output

@@ -38,6 +38,8 @@ has that the other has not may be nowhere deeper than the tolerance (see
 piece found deeper is.
 """
 
+import typing
+
 from ... import shape_envelope
 from ...part import Part
 from ...part_config import PartConfiguration
@@ -50,6 +52,9 @@ from ...part_config_manufacturing import (
     says_how_it_is_cut,
 )
 from ..qualification import BasicQualification, NoTestHash, Qualification
+
+if typing.TYPE_CHECKING:
+    from ...context import Context
 
 # What the part is compared at when it states no tolerance, in mm.
 DEFAULT_TOLERANCE = 0.1
@@ -143,7 +148,7 @@ def _mismatch(own, made, tolerance):
     return None
 
 
-async def _shape_mismatch(ctx, own, made, tolerance):
+async def _shape_mismatch(ctx: "Context", own, made, tolerance):
     """Where the part is not the shape its machine makes, as a sentence; None where it is.
 
     Asked only of a part already the product's size and volume, which is what
@@ -196,7 +201,7 @@ class MaterializeTest(BasicQualification):
         _machines, reason = _compared(shape)
         return reason
 
-    async def cache_key_suffix(self, ctx, shape) -> str:
+    async def cache_key_suffix(self, ctx: "Context", shape) -> str:
         """What makes the product and with which options, which the part's own hash leaves out."""
         if self.inapplicable(shape) is not None:
             return ""
@@ -207,7 +212,7 @@ class MaterializeTest(BasicQualification):
             raise NoTestHash("what it is made from has no hash")
         return product
 
-    async def test(self, tests_to_run: list[Qualification], ctx, shape, test_ctx: dict = {}) -> bool:
+    async def test(self, tests_to_run: list[Qualification], ctx: "Context", shape, test_ctx: dict = {}) -> bool:
         reason = self.inapplicable(shape)
         if reason is not None:
             return self.not_applicable(shape, reason)

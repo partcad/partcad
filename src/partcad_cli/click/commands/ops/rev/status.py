@@ -12,9 +12,14 @@ built from, and what else in the repository is staged or changed. When anything
 of the subject is not staged, it ends with one sentence to hand an agent.
 """
 
+import typing
+
 import rich_click as click
 
 from ....operations_args import echo_json, print_status, run_subject, target_options
+
+if typing.TYPE_CHECKING:
+    from ....cli_context import CliContext
 
 
 @click.command(
@@ -27,7 +32,7 @@ from ....operations_args import echo_json, print_status, run_subject, target_opt
 @click.option("--json", "as_json", is_flag=True, help="Print JSON")
 @click.argument("object", type=str, required=False)
 @click.pass_obj
-def cli(cli_ctx, package, interface, assembly, scene, sketch, as_json, object):
+def cli(cli_ctx: "CliContext", package, interface, assembly, scene, sketch, as_json, object):
     result = run_subject(cli_ctx, "ops.rev.status", (package, interface, assembly, scene, sketch, object))
     if as_json:
         echo_json(result)

@@ -4,10 +4,16 @@
 # Licensed under Apache License, Version 2.0.
 #
 
+import typing
+
 from . import assembly_compound
 from . import logging as pc_logging
 from . import part_factory as pf
 from . import reference, sandbox_versions, telemetry
+
+if typing.TYPE_CHECKING:
+    from .context import Context
+    from .project import Project
 
 
 @telemetry.instrument()
@@ -34,7 +40,7 @@ class PartFactoryCompound(pf.PartFactory):
     source_project_name: str
     source: str
 
-    def __init__(self, ctx, source_project, target_project, config):
+    def __init__(self, ctx: "Context", source_project: "Project", target_project: "Project", config):
         with pc_logging.Action("InitCompound", target_project.name, config["name"]):
             super().__init__(ctx, source_project, target_project, config)
             self._create(config)

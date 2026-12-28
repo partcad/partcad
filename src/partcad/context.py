@@ -353,7 +353,7 @@ class Context:
     tags: set[str]
 
     class PackageLock(object):
-        def __init__(self, ctx, package_name: str):
+        def __init__(self, ctx: "Context", package_name: str):
             ctx.project_locks_lock.acquire()
             if package_name not in ctx.project_locks:
                 ctx.project_locks[package_name] = threading.Lock()
@@ -1093,7 +1093,7 @@ class Context:
         self.project_aliases.pop(name, None)
         return None
 
-    def is_downloaded(self, project) -> bool:
+    def is_downloaded(self, project: Optional[Project]) -> bool:
         """Whether a package was read out of a copy PartCAD downloaded into '~/.partcad/git'."""
         git_dir = os.path.realpath(os.path.join(self.user_config.internal_state_dir, "git"))
         config_dir = os.path.realpath(getattr(project, "config_dir", "") or "")
@@ -1283,7 +1283,7 @@ class Context:
         project.revision_of = base
         return project
 
-    def get_project_from(self, project, rel_project_path: str) -> Optional[Project]:
+    def get_project_from(self, project: Optional[Project], rel_project_path: str) -> Optional[Project]:
         """A package by path, resolved from another package that is in hand.
 
         'get_project()' always starts at the root, which it looks up by name in
@@ -1324,7 +1324,7 @@ class Context:
                 return None
             return self._get_project_recursive(project, project_path[len(prefix) :].split("/"))
 
-    def _get_project_recursive(self, project, import_list: list[str]):
+    def _get_project_recursive(self, project: Project, import_list: list[str]):
         """Load the dependencies recursively"""
         if len(import_list) == 0:
             # Found what we are looking for
@@ -1456,7 +1456,7 @@ class Context:
 
         return asyncio.run(walk())
 
-    async def _import_all_wrapper(self, project, exclude=(), within=None):
+    async def _import_all_wrapper(self, project: Project, exclude=(), within=None):
         start = asyncio.create_task(self._import_all_recursive(project, exclude, within=within))
         await self._traverse([start], [], exclude, within=within)
 
@@ -1497,7 +1497,7 @@ class Context:
                 )
         return imported
 
-    async def _import_all_recursive(self, project, exclude=(), descend: bool = True, within=None):
+    async def _import_all_recursive(self, project: Project, exclude=(), descend: bool = True, within=None):
         tasks = []
 
         if is_excluded(project.name, exclude):

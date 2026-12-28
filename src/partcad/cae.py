@@ -233,6 +233,7 @@ import os
 import platform
 import re
 import sys
+import typing
 import weakref
 from typing import Any, Callable, Optional, Union, cast
 
@@ -240,6 +241,9 @@ from partcad_utils import cae_kinds, timeouts
 
 from . import cae_derived, cae_flow, cae_remesh, process_crash
 from . import validation as pc_validation
+
+if typing.TYPE_CHECKING:
+    from .context import Context
 
 # The analyses. Each is a file type of the `cae:` section (so an implementation
 # is declared exactly as an `export:` or `render:` one is), a section a part
@@ -1365,7 +1369,7 @@ class AnalysisConfig:
         one.settings = {**self.settings, cae_flow.STREAM: cae_flow.at(self.stream or {}, point)}
         return one
 
-    def world(self, ctx, project_name: str, scene=None) -> Optional[dict]:
+    def world(self, ctx: Context, project_name: str, scene=None) -> Optional[dict]:
         """The world a flow around an object is asked in, as 'scene_world.facts' says one; None where there is none to say.
 
         'scene' is the one this names, which its caller finds, and the
@@ -2838,7 +2842,7 @@ CUT_WINDOW_MIN_SECONDS = 60.0
 PROGRESS_SUFFIX = ".progress"
 
 
-def draw_limits(ctx) -> dict:
+def draw_limits(ctx: Context) -> dict:
     """What a process drawing a result may hold, make and write, as whoever asked set them ('draw_bound')."""
     from partcad_utils import user_config as pc_user_config
 
@@ -2852,7 +2856,7 @@ def draw_limits(ctx) -> dict:
     }
 
 
-def result_max_size(ctx) -> int:
+def result_max_size(ctx: Context) -> int:
     """The largest a result may be, in bytes: 'resultMaxSize' (PC_RESULT_MAX_SIZE)."""
     from partcad_utils import user_config as pc_user_config
 
@@ -3037,7 +3041,7 @@ def with_direction(record: dict, analysis, inward=None) -> dict:
     return dict(record, direction=direction) if direction is not None else dict(record)
 
 
-def drawing_key(ctx) -> Optional[str]:
+def drawing_key(ctx: Context) -> Optional[str]:
     """What draws a model PartCAD colours from a result, and what it says beside it: '//builtin/render's sources.
 
     As a key ('source_key.package_key'), or None where it cannot be worked out
@@ -3054,7 +3058,7 @@ def drawing_key(ctx) -> Optional[str]:
         return None
 
 
-async def prepare_result_async(ctx, shape, operation: str, result_path: str, path: str, **asked) -> dict:
+async def prepare_result_async(ctx: Context, shape, operation: str, result_path: str, path: str, **asked) -> dict:
     """Have a drawing process read the result at 'result_path' and do 'operation' with it: what it answered.
 
     'operation' is one of 'result_prepare.OPERATIONS' - 'model', 'default',
@@ -3177,7 +3181,7 @@ async def _cut_watched(run, progress: str, shape):
 
 
 async def client_model_async(
-    ctx,
+    ctx: Context,
     shape,
     model_path: str,
     extension: Optional[str],

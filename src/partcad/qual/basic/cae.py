@@ -49,6 +49,7 @@ collection rather than running anything.
 import hashlib
 import json
 import tempfile
+import typing
 from typing import Optional
 
 from partcad_utils import cae_kinds
@@ -60,6 +61,9 @@ from ... import runtime as pc_runtime
 from ... import subject_facts
 from ..qualification import Qualification, implementation_key
 from .implementation import ImplementationTest
+
+if typing.TYPE_CHECKING:
+    from ...context import Context
 
 
 class CaeTest(ImplementationTest):
@@ -100,7 +104,7 @@ class CaeTest(ImplementationTest):
         """
         return pc_cae.of_shape(shape, self.analysis)
 
-    async def cache_key_suffix(self, ctx, shape) -> str:
+    async def cache_key_suffix(self, ctx: "Context", shape) -> str:
         """What this test reads beyond the shape, folded into the test's hash.
 
         What the shape is made of, which is what a solver works its answer out
@@ -218,7 +222,9 @@ class CaeTest(ImplementationTest):
         text = json.dumps(values, sort_keys=True, default=str)
         return ".impl_params=" + hashlib.md5(text.encode()).hexdigest()
 
-    async def test(self, tests_to_run: list[Qualification], ctx, shape, test_ctx: Optional[dict] = None) -> bool:
+    async def test(
+        self, tests_to_run: list[Qualification], ctx: "Context", shape, test_ctx: Optional[dict] = None
+    ) -> bool:
         """Run every scenario of the analysis, and pass the shape only if each was what it had to be.
 
         **There is one way to pass: every scenario ran, and its `validation:`
@@ -314,7 +320,7 @@ class CaeTest(ImplementationTest):
 
     _as_answered = _measured
 
-    def _implementation_of(self, ctx, shape, scenario):
+    def _implementation_of(self, ctx: "Context", shape, scenario):
         options_project, format_name = shape._analysis_implementation(
             ctx, self.analysis, declared=scenario.conditions().implementation
         )
@@ -322,7 +328,7 @@ class CaeTest(ImplementationTest):
             ctx, self.analysis, format_name, ctx.get_project(shape.project_name), None, options_project, None, scenario
         )[0]
 
-    async def _result_async(self, ctx, shape, scenario, test_ctx: dict) -> dict:
+    async def _result_async(self, ctx: "Context", shape, scenario, test_ctx: dict) -> dict:
         """One run of 'scenario', which every check of the object that needs it is answered with."""
         given = self._impl_params(test_ctx)
         asked = {"impl_params": given} if given else {}
@@ -340,7 +346,7 @@ class CaeTest(ImplementationTest):
 
         return await self._runs(test_ctx).once(self._run_key(shape, scenario, test_ctx), run)
 
-    async def _scenario(self, ctx, shape, scenario, test_ctx: dict) -> bool:
+    async def _scenario(self, ctx: "Context", shape, scenario, test_ctx: dict) -> bool:
         """One scenario's verdict, said once, naming the scenario where there is a name to say."""
         name = "%s:%s" % (shape.project_name, shape.name)
         # The name in the reports, which the unnamed form a section had before

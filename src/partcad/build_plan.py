@@ -53,6 +53,7 @@ are 'partcad_utils.garage', and what a choice comes to on a line is
 """
 
 import contextvars
+import typing
 from dataclasses import dataclass, field
 from typing import Optional, cast
 
@@ -61,6 +62,9 @@ from partcad_utils.garage import BUILD, CHOICES
 
 from . import cmf, procurement
 from .assembly import Assembly
+
+if typing.TYPE_CHECKING:
+    from .context import Context
 
 # How deep a chain of stock is followed: the cycle guard 'procurement' uses.
 MAX_STOCK_DEPTH = procurement.MAX_STOCK_DEPTH
@@ -119,13 +123,13 @@ def _step_source(assembly):
     return _step_source(assembly)
 
 
-def _resolve_alias(ctx, assembly):
+def _resolve_alias(ctx: "Context", assembly):
     from .assembly_guide import resolve_alias
 
     return resolve_alias(ctx, assembly)
 
 
-async def tree_async(ctx, obj, force_manufacturing: bool = False) -> tuple:
+async def tree_async(ctx: "Context", obj, force_manufacturing: bool = False) -> tuple:
     """The tree of an object's line items, and the objects behind it.
 
     Returns '(tree, index)'. See the module docstring for what the tree is, and
@@ -228,14 +232,16 @@ def _assembly_problems(assembly, content, bought: bool) -> list:
     return problems
 
 
-async def _node_async(ctx, obj, node_id, link, parent_name, index, depth, forced=False) -> dict:
+async def _node_async(ctx: "Context", obj, node_id, link, parent_name, index, depth, forced=False) -> dict:
     index.objects[node_id] = obj
     if isinstance(obj, Assembly):
         return await _assembly_node_async(ctx, obj, node_id, link, parent_name, index, depth, forced)
     return await _part_node_async(ctx, obj, node_id, link, index, depth, forced)
 
 
-async def _assembly_node_async(ctx, assembly, node_id, link, parent_name, index, depth, forced=False) -> dict:
+async def _assembly_node_async(
+    ctx: "Context", assembly, node_id, link, parent_name, index, depth, forced=False
+) -> dict:
     embedded = bool(assembly.config.get("child", False))
     target = _resolve_alias(ctx, assembly)
     await target.do_instantiate()
@@ -294,7 +300,7 @@ async def _assembly_node_async(ctx, assembly, node_id, link, parent_name, index,
     return node
 
 
-async def _part_node_async(ctx, part, node_id, link, index, depth, forced=False) -> dict:
+async def _part_node_async(ctx: "Context", part, node_id, link, index, depth, forced=False) -> dict:
     index.objects[node_id] = part
     if procurement.is_made(part):
         # The packages of its suppliers, loaded before anything is read of how
@@ -446,7 +452,7 @@ def chosen_builds(tree: dict, choices: Optional[dict] = None) -> frozenset:
     return frozenset(found)
 
 
-async def chosen_builds_async(ctx, obj, choices: Optional[dict] = None) -> frozenset:
+async def chosen_builds_async(ctx: "Context", obj, choices: Optional[dict] = None) -> frozenset:
     """'chosen_builds' of the tree of 'obj', a part or an assembly.
 
     The tree is only worked out when there is a choice to build at all: with

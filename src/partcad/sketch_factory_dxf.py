@@ -8,12 +8,17 @@
 #
 
 import os
+import typing
 
 from . import logging as pc_logging
 from . import request_paths, sandbox_versions, shape_envelope, telemetry, wrapper
 from .process_crash import command_failure
 from .shape_config import as_list, object_type_parameter
 from .sketch_factory_python import SketchFactoryPython
+
+if typing.TYPE_CHECKING:
+    from .context import Context
+    from .project import Project
 
 
 @telemetry.instrument()
@@ -44,7 +49,7 @@ class SketchFactoryDxf(SketchFactoryPython):
         "exclude": [],
     }
 
-    def __init__(self, ctx, source_project, target_project, config, can_create=False):
+    def __init__(self, ctx: "Context", source_project: "Project", target_project: "Project", config, can_create=False):
         with pc_logging.Action("InitDXF", target_project.name, config["name"]):
             python_version = source_project.python_version
             if python_version is None:

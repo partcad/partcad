@@ -40,6 +40,7 @@ import asyncio
 import collections
 import contextlib
 import sys
+import typing
 from typing import Optional
 
 from aiohttp import web
@@ -48,6 +49,9 @@ from partcad_utils.framing import AttachmentError, frame_size, json_body, piece_
 
 from ..rpc.dispatcher import PARSE_ERROR, Dispatcher
 from .writer import MAX_BACKLOG, WRITE_TIMEOUT
+
+if typing.TYPE_CHECKING:
+    from ..core.session import Session
 
 
 class _Subscriber:
@@ -82,7 +86,7 @@ class _Subscriber:
             print("PartCAD service: dropped an event stream: %s" % why, file=sys.stderr, flush=True)
 
 
-def build_app(session, registry) -> web.Application:
+def build_app(session: "Session", registry) -> web.Application:
     """Build the aiohttp application serving the JSON-RPC service."""
     app = web.Application()
     # No traceback in HTTP error responses: this transport has no authentication
@@ -188,7 +192,7 @@ def build_app(session, registry) -> web.Application:
     return app
 
 
-def serve_http(session, registry, host: str, port: int) -> None:
+def serve_http(session: "Session", registry, host: str, port: int) -> None:
     """Serve the JSON-RPC service over HTTP until interrupted.
 
     The session already has remote-log forwarding started by ``_build_session``;

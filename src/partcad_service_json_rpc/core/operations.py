@@ -25,6 +25,7 @@ import re
 import shutil
 import threading
 import traceback
+import typing
 import weakref
 from pathlib import Path
 from typing import Any, Optional, Sequence, cast
@@ -52,6 +53,12 @@ from partcad_utils.utils import (
 from ..rpc.dispatcher import INVALID_PARAMS, JsonRpcError
 from . import cancellation, events
 
+if typing.TYPE_CHECKING:
+    from partcad.context import Context
+    from partcad.project import Project
+
+    from .session import Session
+
 # PartCAD-specific JSON-RPC error code: a partcad.yaml could not be parsed. The
 # CLI turns this into its "Invalid configuration file" message + exit code.
 INVALID_CONFIG = -32001
@@ -75,7 +82,7 @@ ANALYSIS_FAILED = -32003
 RETRY_LATER = staging.RETRY_LATER
 
 
-def _ctx(session, params):
+def _ctx(session: "Session", params):
     """Return the context this request operates on.
 
     Context-aware operations carry a ``context`` id (from ``context.create``);
@@ -124,7 +131,7 @@ def _ctx(session, params):
     return ctx
 
 
-def _config_check_targets(ctx, params):
+def _config_check_targets(ctx: "Context", params):
     """The packages a request is about, and whether it reaches below them.
 
     What 'reload_changed_packages' checks, together with what those packages
@@ -254,7 +261,7 @@ def _assigned_name(params, object_name):
     return parameters.assign(object_name, values)
 
 
-def _excluded(ctx, params) -> list:
+def _excluded(ctx: "Context", params) -> list:
     """The packages a walk over a subtree is to leave out ('-x'/'--exclude').
 
     Each is resolved the way '--package' is, so a relative name is relative to
@@ -313,7 +320,7 @@ def _info_kind(params):
     return None
 
 
-def _cmf_kinds(prj, name, said=None):
+def _cmf_kinds(prj: Optional["Project"], name, said=None):
     """The kinds of CMF declaration of package ``prj`` that ``name`` names, in the order CMF lists them.
 
     What 'info.object' falls back on for a name no object of the package has.
@@ -341,7 +348,7 @@ def _said_kind(params):
     return kind if isinstance(kind, str) and kind else None
 
 
-def _kind_of(ctx, package, name, said=None, kinds=None):
+def _kind_of(ctx: "Context", package, name, said=None, kinds=None):
     """What ``name`` in ``package`` is: as the request said, or as looked up. None if it is nothing.
 
     ``said`` is taken at its word and nothing is looked up, which is all a kind
@@ -365,7 +372,7 @@ def _kind_of(ctx, package, name, said=None, kinds=None):
     return prj.object_kind(name, kinds)
 
 
-async def _kind_of_async(ctx, package, name, said=None, kinds=None):
+async def _kind_of_async(ctx: "Context", package, name, said=None, kinds=None):
     """``_kind_of`` for a caller already running on a loop.
 
     A plugin-backed package answers the slow half of the lookup with a fetch,
@@ -380,7 +387,7 @@ async def _kind_of_async(ctx, package, name, said=None, kinds=None):
     return await prj.object_kind_async(name, kinds)
 
 
-def _resolve_kind(ctx, params, package, name, allowed, refusal):
+def _resolve_kind(ctx: "Context", params, package, name, allowed, refusal):
     """The kind of the one object a method that takes ``kind`` is about.
 
     As the request said it, or looked up when it said nothing; either way a
@@ -402,7 +409,7 @@ def _refuse_said_kind(params, allowed, refusal):
         raise JsonRpcError(USAGE_ERROR, refusal % said)
 
 
-def _getter(ctx, kind):
+def _getter(ctx: "Context", kind):
     """The context accessor for one kind of object; a part's for a kind nothing names."""
     return {
         "sketch": ctx.get_sketch,
@@ -430,7 +437,7 @@ def _link_filter(params, what: str):
         raise JsonRpcError(USAGE_ERROR, "%s: %s" % (what, e)) from e
 
 
-def _overlay(session, params):
+def _overlay(session: "Session", params):
     """The overlay a request asks for, or ``None`` for none.
 
     The four flags say *whether* the ports and the interfaces are drawn, and
@@ -454,7 +461,7 @@ def _overlay(session, params):
     if isinstance(select, str):
         select = [select]
 
-    async def prices(ctx, shape):
+    async def prices(ctx: "Context", shape):
         return await _component_prices_async(session.partcad, ctx, shape)
 
     return Overlay.of(
@@ -472,7 +479,7 @@ def _overlay(session, params):
     )
 
 
-def _targets(ctx, pc, packages, object_name, said=None, kinds=None, cmf=False):
+def _targets(ctx: "Context", pc, packages, object_name, said=None, kinds=None, cmf=False):
     """The ``(package, object, kind)`` triples that a named object resolves to, where it exists.
 
     What a recursive run over a named object is: each package of the subtree is
@@ -559,7 +566,7 @@ def _refuse_recursion(params) -> None:
         )
 
 
-def _resolve_object(ctx, pc, params):
+def _resolve_object(ctx: "Context", pc, params):
     """The ``(package, name)`` of the object a request names.
 
     ``package`` is the package that *owns* the object, which is not always the
@@ -585,7 +592,7 @@ def _resolve_object(ctx, pc, params):
     return pc.utils.resolve_resource_path(package_obj.name, _assigned_name(params, object_name))
 
 
-def _root_loaded(ctx) -> bool:
+def _root_loaded(ctx: "Context") -> bool:
     """Whether the context read a root package, as opposed to failing to.
 
     A ``Context`` has neither ``config_path`` nor ``broken``: both belong to the
@@ -615,7 +622,7 @@ def _root_config_path(ctx) -> str:
 # ---- two-phase assembly builds ---------------------------------------------
 
 
-def _stage_subassemblies(session, ctx, assembly) -> None:
+def _stage_subassemblies(session: "Session", ctx: "Context", assembly) -> None:
     """Phase one: refuse to build this assembly while its parts are not ready.
 
     Reads what the assembly places and asks which of those assemblies are not
@@ -654,7 +661,7 @@ def _stage_subassemblies(session, ctx, assembly) -> None:
     raise JsonRpcError(RETRY_LATER, staging.error_message(items), staging.error_data(items))
 
 
-def _stage_named_object(session, ctx, pc, params, package, object_name, recursive) -> None:
+def _stage_named_object(session: "Session", ctx: "Context", pc, params, package, object_name, recursive) -> None:
     """Stage the object a single-object output request names.
 
     What is staged here is the *shape being instantiated*, which happens before
@@ -697,7 +704,7 @@ def _stage_named_object(session, ctx, pc, params, package, object_name, recursiv
     _stage_subassemblies(session, ctx, shape)
 
 
-def instantiate_assembly(session, params):
+def instantiate_assembly(session: "Session", params):
     """Build an assembly on the daemon, leaving the result in its cache.
 
     What a client calls to get a sub-assembly out of the way before asking for
@@ -744,7 +751,7 @@ def instantiate_assembly(session, params):
 # ---- inspection ------------------------------------------------------------
 
 
-def inspect_part(session, params):
+def inspect_part(session: "Session", params):
     """Instantiate and show a part in the connected CAD viewer.
 
     The context goes to 'show()' rather than being left to the module-level one
@@ -771,7 +778,7 @@ def inspect_part(session, params):
     return None
 
 
-def inspect_sketch(session, params):
+def inspect_sketch(session: "Session", params):
     """Instantiate and show a sketch."""
     ctx = _ctx(session, params)
     if ctx is None:
@@ -785,7 +792,7 @@ def inspect_sketch(session, params):
     return None
 
 
-def inspect_interface(session, params):
+def inspect_interface(session: "Session", params):
     """Instantiate and show an interface."""
     ctx = _ctx(session, params)
     if ctx is None:
@@ -799,7 +806,7 @@ def inspect_interface(session, params):
     return None
 
 
-def inspect_assembly(session, params):
+def inspect_assembly(session: "Session", params):
     """Instantiate and show an assembly."""
     ctx = _ctx(session, params)
     if ctx is None:
@@ -814,7 +821,7 @@ def inspect_assembly(session, params):
     return None
 
 
-def inspect_scene(session, params):
+def inspect_scene(session: "Session", params):
     """Instantiate and show a scene."""
     ctx = _ctx(session, params)
     if ctx is None:
@@ -831,7 +838,7 @@ def inspect_scene(session, params):
     return None
 
 
-def inspect_file(session, params):
+def inspect_file(session: "Session", params):
     """Find the object defined by a file path and ask the client to inspect it."""
     ctx = _ctx(session, params)
     if ctx is None:
@@ -859,7 +866,7 @@ def _instances_of(objects, name):
     return [n for n in objects if n == name or n.startswith(name + ";")]
 
 
-def _inspect_by_path(session, ctx, path):
+def _inspect_by_path(session: "Session", ctx: "Context", path):
     # The context comes from the caller: a request carrying a `context` id
     # must be served by that context, not by whichever one happens to be the
     # session default.
@@ -919,7 +926,7 @@ def _inspect_by_path(session, ctx, path):
 # ---- export ----------------------------------------------------------------
 
 
-def export_part(session, params):
+def export_part(session: "Session", params):
     """Render a part to a file."""
     ctx = _ctx(session, params)
     if ctx is None:
@@ -936,7 +943,7 @@ def export_part(session, params):
     return None
 
 
-def export_assembly(session, params):
+def export_assembly(session: "Session", params):
     """Render an assembly to a file."""
     ctx = _ctx(session, params)
     if ctx is None:
@@ -954,7 +961,7 @@ def export_assembly(session, params):
     return None
 
 
-def export_scene(session, params):
+def export_scene(session: "Session", params):
     """Render a scene to a file."""
     ctx = _ctx(session, params)
     if ctx is None:
@@ -996,7 +1003,7 @@ def _already_declared(error, prefix: str = "", **subject) -> JsonRpcError:
     return JsonRpcError(USAGE_ERROR, prefix + str(error), data=data)
 
 
-def _refuse_replacing(project, kind: str, name, params) -> None:
+def _refuse_replacing(project: "Project", kind: str, name, params) -> None:
     """Refuse adding the 'kind' called 'name' to 'project' where it declares that name already, unless 'replace'."""
     from partcad.project import already_declared
 
@@ -1007,7 +1014,7 @@ def _refuse_replacing(project, kind: str, name, params) -> None:
         raise _already_declared(refused, "ERROR: ", kind=kind, name=name, package=project.name)
 
 
-def _add_declared(session, params, kind: str, section: str, process: str, add):
+def _add_declared(session: "Session", params, kind: str, section: str, process: str, add):
     """The editor's 'add.<kind>': declare the file 'path' of 'package' as a '<kind>', refused where it would replace.
 
     'add' is the 'Project' method, called as 'add(kind, path, config,
@@ -1037,22 +1044,22 @@ def _add_declared(session, params, kind: str, section: str, process: str, add):
     return {"name": name}
 
 
-def add_part(session, params):
+def add_part(session: "Session", params):
     """Add a part to a package from an existing file."""
     return _add_declared(session, params, "part", "parts", "AddPart", lambda project: project.add_part)
 
 
-def add_assembly(session, params):
+def add_assembly(session: "Session", params):
     """Add an assembly to a package from an existing file."""
     return _add_declared(session, params, "assembly", "assemblies", "AddAssy", lambda project: project.add_assembly)
 
 
-def add_scene(session, params):
+def add_scene(session: "Session", params):
     """Add a scene to a package from an existing file."""
     return _add_declared(session, params, "scene", "scenes", "AddScene", lambda project: project.add_scene)
 
 
-def _invalidate_context(session, params):
+def _invalidate_context(session: "Session", params):
     """Drop the cached context after a mutation so the next command re-reads it.
 
     PartCAD writes configuration changes straight to ``partcad.yaml`` without
@@ -1084,7 +1091,7 @@ _ADD_SECTIONS = {
 }
 
 
-def add_object(session, params):
+def add_object(session: "Session", params):
     """Add a part, assembly, scene, sketch or piece of software to a package.
 
     A name the package declares already, of any kind, is refused -- as a usage
@@ -1208,7 +1215,7 @@ def add_object(session, params):
     return {"name": name} if added else None
 
 
-def import_object(session, params):
+def import_object(session: "Session", params):
     """Import a part, assembly or scene into a package, copying (and maybe converting) it.
 
     Served by the daemon rather than the client because the work runs through
@@ -1331,7 +1338,7 @@ def import_object(session, params):
 # ---- package helpers -------------------------------------------------------
 
 
-def package_path(session, params):
+def package_path(session: "Session", params):
     """Resolve a package's directory and hand it back to a client callback."""
     ctx = _ctx(session, params)
     if ctx is None:
@@ -1358,7 +1365,7 @@ def package_path(session, params):
     return None
 
 
-def test(session, params):
+def test(session: "Session", params):
     """Run PartCAD tests for a package or a single object."""
     ctx = _ctx(session, params)
     if ctx is None:
@@ -1404,7 +1411,7 @@ def test(session, params):
     return None
 
 
-def info(session, params):
+def info(session: "Session", params):
     """Report package statistics (the getStats operation)."""
     ctx = _ctx(session, params)
     if ctx is None:
@@ -1455,7 +1462,7 @@ def info(session, params):
     return None
 
 
-def info_object(session, params):
+def info_object(session: "Session", params):
     """Show detailed information about a part, assembly, scene, interface, sketch, or software -- or a colour, a
     material or a finish.
 
@@ -1576,7 +1583,7 @@ def info_object(session, params):
     return None
 
 
-def _report_implementations(pc, project):
+def _report_implementations(pc, project: "Project"):
     """The analyses and simulation engines a package implements, each with the parameters it declares.
 
     What 'pc info -P //pub/feature/cae/calculix' is asked for: the package is
@@ -1609,7 +1616,7 @@ def _report_implementations(pc, project):
             )
 
 
-def _report_declaration(ctx, pc, package, name, kind, heading):
+def _report_declaration(ctx: "Context", pc, package, name, kind, heading):
     """Report one colour, material or finish as 'info.object' reports an object.
 
     Its configuration -- with the values a parametric one was named with in it,
@@ -1640,7 +1647,7 @@ def _report_declaration(ctx, pc, package, name, kind, heading):
         pc.logging.info("INFO: %s: %s" % (k, pformat(v)))
 
 
-def _compared_object(ctx, pc, params, key, what):
+def _compared_object(ctx: "Context", pc, params, key, what):
     """The ``(path, kind, shape)`` of one of the two objects ``compare.objects`` reads.
 
     Resolved the way ``_resolve_object`` resolves the one object of any other
@@ -1693,7 +1700,7 @@ def _positive_number(params, key, what):
     return value
 
 
-def compare_objects(session, params):
+def compare_objects(session: "Session", params):
     """Read one part or assembly against another: volume, mass, tolerance and, optionally, displacement and surface.
 
     ``object`` is the reference and ``current`` the object held to it, the order
@@ -1770,7 +1777,7 @@ def compare_objects(session, params):
     return report
 
 
-def open_tools(session, params):
+def open_tools(session: "Session", params):
     """The applications this workspace's packages declare, for `pc ide open`.
 
     The one thing `pc ide open` needs the package graph for, and the reason it is
@@ -1823,7 +1830,7 @@ def open_tools(session, params):
 _OPENABLE = ("part", "assembly", "scene", "sketch")
 
 
-def object_source(session, params):
+def object_source(session: "Session", params):
     """Which object a name is, and the file it is read from: for `pc ide open <object>`.
 
     The package-graph half of opening an object in a third-party application,
@@ -1886,7 +1893,7 @@ def object_source(session, params):
     }
 
 
-def adhoc_convert(session, params):
+def adhoc_convert(session: "Session", params):
     """Convert a CAD or sketch file between formats, ad-hoc (no package/context).
 
     A pure file operation: input/output paths are already absolute (resolved by
@@ -1979,7 +1986,7 @@ def adhoc_convert(session, params):
     return None
 
 
-def adhoc_render(session, params):
+def adhoc_render(session: "Session", params):
     """Render a CAD or sketch file to a 2D projection, ad-hoc (no package/context).
 
     The sibling of ``adhoc_convert`` for the other thing an output file can be,
@@ -2119,7 +2126,7 @@ async def _test_package_async(pc, package, coroutine):
 
 
 async def _test_async(
-    ctx,
+    ctx: "Context",
     pc,
     packages,
     filter_prefix,
@@ -2296,7 +2303,7 @@ def _subtypes(params):
         raise JsonRpcError(USAGE_ERROR, str(e))
 
 
-def qual_run(session, params):
+def qual_run(session: "Session", params):
     """Qualify a part/assembly/sketch/interface or a whole package: `pc qual test` and `pc qual test`.
 
     ``subtypes`` limits the run to the checks of those subtypes of qualification
@@ -2431,7 +2438,7 @@ async def _lint_async(ctx, pc, packages, filter_prefix):
     await asyncio.gather(*tasks)
 
 
-def lint_run(session, params):
+def lint_run(session: "Session", params):
     """Run linting checks on files within a package (recursively when asked)."""
     import asyncio
 
@@ -2497,7 +2504,7 @@ def _simulation_selected(name, filter_name, exact=False) -> bool:
 
 
 async def _simulate_async(
-    ctx,
+    ctx: "Context",
     pc,
     packages,
     object_name,
@@ -2627,7 +2634,7 @@ _MULTIBODY = "multibody"
 _SIMULATED = ("part", "assembly", "scene")
 
 
-def qual_simulate(session, params):
+def qual_simulate(session: "Session", params):
     """Run the simulations a part, an assembly or a scene declares, and validate them.
 
     ``view``, ``viewport_origin`` and ``viewport_up`` take the pictures of every
@@ -2674,7 +2681,7 @@ def _nothing_held():
     return contextlib.nullcontext()
 
 
-def _qual_simulate(session, params):
+def _qual_simulate(session: "Session", params):
     """The body of 'qual_simulate', with the records it opens held."""
     import asyncio
 
@@ -2804,7 +2811,7 @@ def _qual_simulate(session, params):
     }
 
 
-def _inline_run(pc, ctx, result, entry, budget, pictures=True) -> None:
+def _inline_run(pc, ctx: "Context", result, entry, budget, pictures=True) -> None:
     """Put a run's pictures and video into its entry, as bytes as well as paths, and where they were taken from.
 
     Which is what the IDE's Multibody tabs need -- a webview has no file system in
@@ -2852,7 +2859,7 @@ def _answering_said(method):
     from partcad_utils import logging as utils_logging
 
     @functools.wraps(method)
-    def answering(session, params):
+    def answering(session: "Session", params):
         with utils_logging.collecting_said() as said:
             answer = method(session, params)
         if not said:
@@ -2868,7 +2875,7 @@ def _answering_said(method):
 
 
 @_answering_said
-def qual_sim_export(session, params):
+def qual_sim_export(session: "Session", params):
     """Hand out what a simulation's run kept, of one type: ``pc qual sim export``.
 
     The subject is one simulation of a part, an assembly or a scene - every
@@ -3135,7 +3142,9 @@ def qual_sim_export(session, params):
         return {"object": _qualified(package, object_name), "format": fmt, "exports": exports, "failed": failed}
 
 
-def _export_fed_run(pc, ctx, shape, kind, declaration, impl, stem, plugin, impl_params, budget, exports, failed):
+def _export_fed_run(
+    pc, ctx: "Context", shape, kind, declaration, impl, stem, plugin, impl_params, budget, exports, failed
+):
     """One run's export that PartCAD writes from the poses its plugin handed over - the trajectory - added to 'exports'.
 
     The run is made, or read back from the cache with its frames, as a picture
@@ -3191,7 +3200,7 @@ def _fed(pc, result) -> bool:
     return result.error is None and run_render.fed(result)
 
 
-def _drawn_pictures(pc, ctx, result, budget):
+def _drawn_pictures(pc, ctx: "Context", result, budget):
     """'(images, recording)': what the tab opens on for a run that fed, drawn by PartCAD, as '_inline_file' answers each."""
 
     from partcad import run_render
@@ -3312,7 +3321,7 @@ def _inline_file(pc, record, path: str, what: str, budget=None):
     }
 
 
-def qual_simulations(session, params):
+def qual_simulations(session: "Session", params):
     """The simulations one part, assembly or scene declares, without running any.
 
     What the IDE's Multibody tab (Qualification) is enabled by and lists: a ``multibody:``
@@ -3364,7 +3373,7 @@ def qual_simulations(session, params):
     }
 
 
-def _engine_unasked(pc_simulation, ctx, declaration):
+def _engine_unasked(pc_simulation, ctx: "Context", declaration):
     """The engine a scenario is run by when nobody says otherwise, or None: one that names none, with none configured."""
     try:
         return pc_simulation.engine_of(ctx, declaration)[0]
@@ -3384,7 +3393,7 @@ def _simulation_line(result) -> str:
     return "%s: %s: %s" % (result.object_name, result.name, verdict)
 
 
-def daemon_reset(session, params):
+def daemon_reset(session: "Session", params):
     """Reset the daemon's internal state (cached repos, sandboxes, filesystem cache).
 
     This is the daemon-side counterpart of `pc system reset`, which only ever
@@ -3454,7 +3463,7 @@ def daemon_reset(session, params):
     return None
 
 
-def daemon_status(session, params):
+def daemon_status(session: "Session", params):
     """Report the daemon's version and internal storage usage.
 
     The daemon-side counterpart of `pc system status`, which reports the same
@@ -3482,7 +3491,7 @@ def daemon_status(session, params):
     return None
 
 
-def daemon_status_config(session, params):
+def daemon_status_config(session: "Session", params):
     """Report the daemon's own effective configuration.
 
     The daemon-side counterpart of `pc system status config`. The two differ on
@@ -3507,7 +3516,7 @@ def daemon_status_config(session, params):
     return None
 
 
-def daemon_status_env(session, params):
+def daemon_status_env(session: "Session", params):
     """Report the `PC_*` environment variables the daemon runs with.
 
     The daemon-side counterpart of `pc system status env`, and the report that
@@ -3529,7 +3538,7 @@ def daemon_status_env(session, params):
     return None
 
 
-def daemon_set_telemetry(session, params):
+def daemon_set_telemetry(session: "Session", params):
     """Set a telemetry setting in the daemon's own configuration.
 
     The daemon-side counterpart of `pc system set telemetry ...`. It writes the
@@ -3560,7 +3569,7 @@ def daemon_set_telemetry(session, params):
     return None
 
 
-def inspect_object(session, params):
+def inspect_object(session: "Session", params):
     """Inspect an object: show it in the CAD viewer, or return a verbal summary.
 
     ``section`` shows it cut by a box (see `partcad.shape_section`): what the
@@ -3745,7 +3754,7 @@ def _viewer_scenario(params, tab):
     return str(scenario)
 
 
-def version(session, params):
+def version(session: "Session", params):
     """Return the PartCAD Python module version - and, asked with ``exporter``, which exporter this daemon is.
 
     ``exporter`` is what a client stamps a copy the daemon converted for it
@@ -3763,7 +3772,7 @@ def version(session, params):
     return answer
 
 
-def healthcheck(session, params):
+def healthcheck(session: "Session", params):
     """Run host health checks, streaming their output as log events."""
     pc = session.ensure_partcad()
     pc.healthcheck.tests.run_healthchecks(
@@ -3884,7 +3893,7 @@ def _check_telemetry(pc, params) -> None:
     )
 
 
-def context_create(session, params):
+def context_create(session: "Session", params):
     """Create (or reuse) a PartCAD context for a repository URL; return its id.
 
     The daemon persists contexts indefinitely, keyed by a deterministic id of
@@ -3958,7 +3967,7 @@ def context_create(session, params):
     return {"context": context_id}
 
 
-def ensure_loaded(session, params):
+def ensure_loaded(session: "Session", params):
     """Load the workspace context once (idempotent), warming the daemon.
 
     The legacy single-context entry point (still used by the VS Code extension).
@@ -3970,7 +3979,7 @@ def ensure_loaded(session, params):
     return {"loaded": session.partcad_ctx is not None}
 
 
-def install(session, params):
+def install(session: "Session", params):
     """Prepare the package the way 'npm install' prepares a Node.js one.
 
     Two halves. First the imported packages are downloaded, exactly as before.
@@ -4025,7 +4034,7 @@ def install(session, params):
     return stats
 
 
-def update(session, params):
+def update(session: "Session", params):
     """Move every tracked dependency's 'revision:' to its branch, then fetch every import again.
 
     See 'partcad.actions.package.update'. The refresh it makes is scoped to this
@@ -4063,7 +4072,7 @@ def update(session, params):
 # ---- lifecycle -------------------------------------------------------------
 
 
-def activate(session, params):
+def activate(session: "Session", params):
     """Load PartCAD, verify version, run health checks, and signal readiness."""
     try:
         session.load_partcad()
@@ -4091,7 +4100,7 @@ def activate(session, params):
     return None
 
 
-def init(session, params):
+def init(session: "Session", params):
     """Create a new package and load it."""
     if session.partcad is None:
         session.emitter.signal(events.PACKAGE_LOAD_FAILED)
@@ -4123,7 +4132,7 @@ def init(session, params):
     return None
 
 
-def package_load(session, params):
+def package_load(session: "Session", params):
     """Load an existing package."""
     if session.partcad is None:
         session.emitter.signal(events.PACKAGE_LOAD_FAILED)
@@ -4148,7 +4157,7 @@ def package_load(session, params):
     return None
 
 
-def package_refresh(session, params):
+def package_refresh(session: "Session", params):
     """Load every package not loaded yet, and report the contents again."""
     if session.partcad is None:
         session.emitter.error("Refreshing packages while PartCAD is not loaded")
@@ -4170,7 +4179,7 @@ def package_refresh(session, params):
     return None
 
 
-def list_all(session, params):
+def list_all(session: "Session", params):
     """Load and report the contents (packages/sketches/interfaces/parts/assemblies/scenes/software)."""
     if session.partcad is None:
         session.emitter.error("Loading the package content while PartCAD is not loaded")
@@ -4262,7 +4271,7 @@ _LIST_CMF = ("colors", "materials", "finishes")
 _CMF_SECTIONS = tuple((section, _LIST_KINDS[section]) for section in _LIST_CMF)
 
 
-def list_objects(session, params):
+def list_objects(session: "Session", params):
     """List a package's parts, sketches, assemblies, interfaces, materials or software."""
     ctx = _ctx(session, params)
     if ctx is None:
@@ -4347,12 +4356,12 @@ def list_objects(session, params):
     return None
 
 
-def _not_left_out(fast_only, project, kind: str, name: str) -> bool:
+def _not_left_out(fast_only, project: "Project", kind: str, name: str) -> bool:
     """Whether a '--fast-only' run would reach the object 'name' of 'kind': it declares no 'timeout:'."""
     return not fast_only.leaves_out_declared(project, kind, name, quiet=True)
 
 
-def _cmf_rows(ctx, project, kind: str) -> dict:
+def _cmf_rows(ctx: "Context", project: "Project", kind: str) -> dict:
     """{name: description} of a package's CMF declarations, the description led by what they look like.
 
     'display' and 'manufacturable' first, the way every view shows a CMF
@@ -4407,7 +4416,7 @@ def _cmf_rows(ctx, project, kind: str) -> dict:
     return rows
 
 
-def cmf_info(session, params):
+def cmf_info(session: "Session", params):
     """The colour, material and finish of an object, or what a colour, a material or a finish is.
 
     What the IDE's CMF tab is drawn from (docs/design/cmf.md, section 9). For
@@ -4473,7 +4482,7 @@ def cmf_info(session, params):
     return {"object": path, "kind": kind, **report}
 
 
-def _cmf_items(session, project, kind: str) -> list:
+def _cmf_items(session: "Session", project: "Project", kind: str) -> list:
     """A package's colours, materials or finishes, as the explorer lists them.
 
     What the declaration says of itself and nothing it would have to look up
@@ -4517,7 +4526,7 @@ def _cmf_items(session, project, kind: str) -> list:
     return described
 
 
-def _enriches_elsewhere(project, kind: str, config) -> bool:
+def _enriches_elsewhere(project: "Project", kind: str, config) -> bool:
     """Whether making an enrich declaration reaches a package other than its own.
 
     Its source may be another of the package's own enriches or aliases, made
@@ -4558,7 +4567,7 @@ def _enriches_elsewhere(project, kind: str, config) -> bool:
     return False
 
 
-def list_packages(session, params):
+def list_packages(session: "Session", params):
     """List the packages below a package: its sub-packages, or with recursion all with something in them.
 
     Without recursion it is the package's own sub-packages - the folders and
@@ -4624,7 +4633,7 @@ def list_packages(session, params):
     return None
 
 
-def _sub_packages(ctx, package_obj, exclude=()) -> list:
+def _sub_packages(ctx: "Context", package_obj, exclude=()) -> list:
     """The names of the packages directly below a package - its folders and its dependencies - loaded.
 
     Only what is directly below is loaded, so listing the top of a large tree
@@ -4643,7 +4652,7 @@ def _sub_packages(ctx, package_obj, exclude=()) -> list:
     return names
 
 
-def list_providers(session, params):
+def list_providers(session: "Session", params):
     """List available providers."""
     ctx = _ctx(session, params)
     if ctx is None:
@@ -4698,7 +4707,7 @@ def list_providers(session, params):
     return None
 
 
-def list_mates(session, params):
+def list_mates(session: "Session", params):
     """List available mating interfaces."""
     ctx = _ctx(session, params)
     if ctx is None:
@@ -4771,7 +4780,7 @@ def list_mates(session, params):
     return None
 
 
-def bom(session, params):
+def bom(session: "Session", params):
     """Print the bill of materials of a part, an assembly or a scene.
 
     Returns the line items so the CLI can render them as JSON; the human-readable
@@ -4960,7 +4969,7 @@ def _canonical_bvb(bvb) -> dict:
     return {canonical_instance_name(name): choices for name, choices in bvb.items() if isinstance(name, str)}
 
 
-def _chosen_builds(ctx, obj, params, path) -> frozenset:
+def _chosen_builds(ctx: "Context", obj, params, path) -> frozenset:
     """What the user's Build vs Buy choices for 'path' make built that would be bought.
 
     The set ``partcad.build_plan.chosen_builds`` answers, from the same tree
@@ -4985,7 +4994,7 @@ def _flag(params, name, default):
     return default if value is None else bool(value)
 
 
-def assembly_guide(session, params):
+def assembly_guide(session: "Session", params):
     """Return the assembly instruction book of an assembly as plain data.
 
     The very document ``pc render -t html|pdf`` writes to a file (see
@@ -5074,7 +5083,7 @@ def assembly_guide(session, params):
     return {"assembly": path, **guide}
 
 
-def _manufactured_object(ctx, pc, params):
+def _manufactured_object(ctx: "Context", pc, params):
     """The part or assembly a manufacturing request is about, and its full name.
 
     Which of the two is read from ``kind``, as the IDE knows it from what it is
@@ -5094,7 +5103,7 @@ def _manufactured_object(ctx, pc, params):
     return kind, path, obj
 
 
-def manufacturing_tree(session, params):
+def manufacturing_tree(session: "Session", params):
     """The line items of a part or an assembly, and whether each is built or bought.
 
     What the IDE's Build vs Buy table is drawn from (see ``partcad.build_plan``):
@@ -5123,7 +5132,7 @@ def manufacturing_tree(session, params):
     return {"object": canonical_instance_name(path), "kind": kind, "tree": tree}
 
 
-def manufacturing_details(session, params):
+def manufacturing_details(session: "Session", params):
     """A picture and the measurements of each of several objects.
 
     The rest of a row of the IDE's Build vs Buy table: ``objects`` are
@@ -5206,7 +5215,7 @@ def manufacturing_details(session, params):
     return {"items": items}
 
 
-def manufacturing_plan(session, params):
+def manufacturing_plan(session: "Session", params):
     """What has to be done to build a part or an assembly, in order.
 
     The IDE's Build tab: ``plan`` is what it lists on the left (see
@@ -5269,7 +5278,7 @@ def manufacturing_plan(session, params):
     return result
 
 
-def cae_defaults(session, params):
+def cae_defaults(session: "Session", params):
     """Which implementation each CAE analysis runs under when nobody says otherwise.
 
     Needed by a client that offers to change it -- the IDE's analysis tabs have
@@ -5285,7 +5294,7 @@ def cae_defaults(session, params):
     return {analysis: config.cae_implementation(analysis) for analysis in pc.cae.ANALYSES}
 
 
-def _cae_subject(ctx, path, params, analysis=None):
+def _cae_subject(ctx: "Context", path, params, analysis=None):
     """The object an analysis request is about: a part, or an object of another kind the analysis is asked of.
 
     Which kind is what the request says (``kind``) and is looked up by the
@@ -5310,7 +5319,7 @@ def _cae_subject(ctx, path, params, analysis=None):
     return shape
 
 
-def _cae_target(session, params):
+def _cae_target(session: "Session", params):
     """Which analysis implementation a ``cae.info``/``cae.params`` request is about, and why that one.
 
     The one ``pc cae`` would run: ``implementation`` (``-i``) if it is given,
@@ -5412,7 +5421,7 @@ def _plugins_of(analysis: str) -> str:
     return cae_kinds.BY_NAME[analysis].plugins
 
 
-def cae_params(session, params):
+def cae_params(session: "Session", params):
     """The parameters an analysis implementation declares: ``pc cae params``.
 
     The implementation is the one ``pc cae`` would run (see ``_cae_target``).
@@ -5437,7 +5446,7 @@ def cae_params(session, params):
     return {"analysis": analysis, "implementation": name, "parameters": rows}
 
 
-def cae_info(session, params):
+def cae_info(session: "Session", params):
     """Everything about one analysis: ``pc cae info``.
 
     Which implementation runs it and why that one (``source``), and what that
@@ -5659,7 +5668,7 @@ def _sim_target(session, params):
     return ctx, impl, source, shape, simulations
 
 
-def _shape_of_kind(ctx, kind, path):
+def _shape_of_kind(ctx: "Context", kind, path):
     """The object of one kind at ``path``, by the context's getter for it."""
     getter = {
         "assembly": ctx.get_assembly,
@@ -5670,7 +5679,7 @@ def _shape_of_kind(ctx, kind, path):
     return getter(path)
 
 
-def sim_params(session, params):
+def sim_params(session: "Session", params):
     """The parameters a simulation engine declares: ``pc sim params``.
 
     The engine is the one ``-e`` names, or the one an object's simulation does
@@ -5691,7 +5700,7 @@ def sim_params(session, params):
     return {"engine": name, "parameters": rows}
 
 
-def sim_info(session, params):
+def sim_info(session: "Session", params):
     """Everything about a simulation engine: ``pc sim info``.
 
     ``cae.info``'s answer for the engine -- which one and why, and what it is --
@@ -5747,7 +5756,7 @@ def sim_info(session, params):
     return result
 
 
-def params_object(session, params):
+def params_object(session: "Session", params):
     """The parameters an object declares: ``pc params``.
 
     The object is found as ``pc info`` finds it -- by its name whatever its
@@ -5818,7 +5827,7 @@ def _features_asked(params) -> tuple:
     return run, only
 
 
-def requirements_check(session, params):
+def requirements_check(session: "Session", params):
     """What an object is required to be and, with ``verify``, whether the model is it.
 
     What the IDE's Requirements tab is drawn from: the features, each with the
@@ -5935,7 +5944,7 @@ def requirements_check(session, params):
 _REQUIRED_KINDS = ("part", "assembly", "scene", "sketch")
 
 
-def _requirements_sections(ctx, package, kind, name, obj) -> dict:
+def _requirements_sections(ctx: "Context", package, kind, name, obj) -> dict:
     """What the object's requirements are as written, and whether 'requirements.add' can change them here.
 
     ``declared`` is the section the object is read with ('final_config', so an
@@ -5985,7 +5994,7 @@ def _requirements_sections(ctx, package, kind, name, obj) -> dict:
 _PACKAGE_REQUIREMENTS = ("feature", "has")
 
 
-def _package_requirements_sections(project) -> dict:
+def _package_requirements_sections(project: "Project") -> dict:
     """'_requirements_sections' of a package: its own section, which is the one it is read with."""
     from partcad import requirements_edit
 
@@ -6003,7 +6012,7 @@ def _package_requirements_sections(project) -> dict:
     }
 
 
-def _package_not_editable(project):
+def _package_not_editable(project: "Project"):
     """Why a package's own requirements cannot be written into its 'partcad.yaml', or None when they can."""
     written = project.not_written_to()
     if written is not None:
@@ -6021,7 +6030,7 @@ def _package_not_editable(project):
     return None
 
 
-def _edit_package_requirements(session, params, edit, what):
+def _edit_package_requirements(session: "Session", params, edit, what):
     """'requirements.add' or 'requirements.remove' of a package's own section: (package, what was changed)."""
     from partcad import requirements_edit
 
@@ -6055,7 +6064,7 @@ def _edit_package_requirements(session, params, edit, what):
     return project, said
 
 
-def _requirements_not_editable(ctx, package, kind, name, obj):
+def _requirements_not_editable(ctx: "Context", package, kind, name, obj):
     """Why the requirements of an object cannot be written where it is declared, or None when they can."""
     from partcad import reference
 
@@ -6092,7 +6101,7 @@ def _requirements_not_editable(ctx, package, kind, name, obj):
     return None
 
 
-def _requirement_object(session, params):
+def _requirement_object(session: "Session", params):
     """(ctx, package, kind, name, object) for 'requirements.add' and 'requirements.remove'; None when not loaded."""
     ctx = _ctx(session, params)
     if ctx is None:
@@ -6166,7 +6175,7 @@ def _typed_requirement(requirement, value):
     return _typed(value)
 
 
-def requirements_add(session, params):
+def requirements_add(session: "Session", params):
     """Write one requirement into an object's declaration: ``pc req add``.
 
     ``requirement`` is its kind -- feature, param, port, interface, physics,
@@ -6254,7 +6263,7 @@ def requirements_add(session, params):
     return {"object": _qualified(package, name), "kind": kind, "changed": said}
 
 
-def requirements_remove(session, params):
+def requirements_remove(session: "Session", params):
     """Take one requirement out of an object's declaration: ``pc req remove``.
 
     Addressed as 'requirements.add' addresses it. ``instances`` takes only those
@@ -6312,7 +6321,7 @@ def requirements_remove(session, params):
     return {"object": _qualified(package, name), "kind": kind, "changed": said}
 
 
-def _package_of_request(ctx, pc, params):
+def _package_of_request(ctx: "Context", pc, params):
     """The package a package-level request names: '--package', or the package of the object it names."""
     package = params.get("package") or "."
     if params.get("object"):
@@ -6328,7 +6337,7 @@ def _package_of_request(ctx, pc, params):
     return project
 
 
-def qual_report(session, params):
+def qual_report(session: "Session", params):
     """Every check ``pc qual test <object>`` runs on one object and, with ``verify``, its verdict.
 
     What the IDE's Qualification tabs are drawn from -- Basic, Topology and Other,
@@ -6398,7 +6407,7 @@ def qual_report(session, params):
     return report.to_dict(path, kind, results, verify, subtypes)
 
 
-def qual_add(session, params):
+def qual_add(session: "Session", params):
     """Declare a qualification of one object: ``pc qual add``.
 
     Writes ``<object>.qual.<subtype>.<name>`` into the object's package: a check
@@ -6503,7 +6512,7 @@ def qual_add(session, params):
     return {"object": _qualified(package, object_name), "kind": kind, "subtype": subtype, "name": name, "entry": entry}
 
 
-def cae_analyze(session, params):
+def cae_analyze(session: "Session", params):
     """Run the scenarios of one CAE analysis a part declares, and return each one's model and findings.
 
     Backs ``pc cae fea``, ``pc cae dynamic``, ``pc cae thermal``, ``pc cae
@@ -6816,7 +6825,7 @@ def cae_analyze(session, params):
     return result
 
 
-def _cae_multibody(session, ctx, pc, params):
+def _cae_multibody(session: "Session", ctx: "Context", pc, params):
     """'cae.analyze' of 'multibody': each scenario of an object placed in its world and run.
 
     Answered as every analysis is - an entry per scenario under ``analyses``,
@@ -6926,7 +6935,7 @@ def _cae_multibody(session, ctx, pc, params):
 CAE_RESULTS_KEPT = 4
 
 
-def _analysis_legend(pc, ctx, shape, path, analysis, scenario, entry) -> list:
+def _analysis_legend(pc, ctx: "Context", shape, path, analysis, scenario, entry) -> list:
     """The rows of the legend of 5.1 of one scenario's answer, composed as 'cae.render' composes a picture's.
 
     Its scale is the one the model in the answer is coloured by ('scale'), where
@@ -6956,7 +6965,7 @@ def _modelled(scenario, entry):
     return next((one for one in scenario.at_points() if one.point == shown), scenario) if shown else scenario
 
 
-def _cae_run_key(ctx, path, analysis, scenario, params):
+def _cae_run_key(ctx: "Context", path, analysis, scenario, params):
     """Which run of a scenario a result is the answer to: whatever 'cae.analyze' runs it with, but its section.
 
     '--impl-param' among it: a section of a result solved on another mesh is
@@ -7021,7 +7030,7 @@ def sweep_held_models(pc, parent) -> tuple:
     return removed, in_use
 
 
-def adopt_daemon_directory(session, wdir) -> None:
+def adopt_daemon_directory(session: "Session", wdir) -> None:
     """Say that 'session' is the daemon whose directory is 'wdir', and remove the model copies a daemon before it left.
 
     Asked as the daemon starts, before anything is served: a daemon is one
@@ -7045,7 +7054,7 @@ def adopt_daemon_directory(session, wdir) -> None:
             pc.logging.debug("Removed %d partial cache entry(ies), %d bytes, processes that ended left" % (count, size))
 
 
-def _models_directory(pc, session, ctx) -> Optional[str]:
+def _models_directory(pc, session: "Session", ctx: "Context") -> Optional[str]:
     """This process's own directory of model copies, held in use while it lives - made, the first time, after removing
     what processes that ended left beside it (review R5 of the N re-check).
 
@@ -7107,7 +7116,7 @@ def _release_models_directory(pc) -> None:
         pass
 
 
-def _hold_cae_model(pc, filepath, extension, session=None, ctx=None):
+def _hold_cae_model(pc, filepath, extension, session: Optional["Session"] = None, ctx: Optional["Context"] = None):
     """A copy of the model at 'filepath' in a directory PartCAD holds: its path ('records.HeldFile'), the bytes copied
     from file to file and never held here (review N1).
 
@@ -7142,7 +7151,7 @@ class _HeldModel(str):
         return self
 
 
-def _client_model(pc, ctx, shape, model, extension, section) -> dict:
+def _client_model(pc, ctx: "Context", shape, model, extension, section) -> dict:
     """What 'cae.analyze' answers of a model: 'content', a file handed out from where a drawing process wrote it - read
     by nobody here - and whether it can be cut, as 'cae.client_model_async' says.
 
@@ -7212,7 +7221,7 @@ def _release_kept(results, lock) -> None:
         _release_cae_model(pc, model)
 
 
-def _keep_cae_result(session, run, entry, content) -> None:
+def _keep_cae_result(session: "Session", run, entry, content) -> None:
     """Remember the whole model a run sent back, and its entry as the run answered it, as the last of 'run'.
 
     A section is a view of the result on screen, so it is cut from that one, as
@@ -7243,7 +7252,7 @@ def _keep_cae_result(session, run, entry, content) -> None:
         _release_cae_model(pc, model)
 
 
-def _forget_cae_result(session, run) -> None:
+def _forget_cae_result(session: "Session", run) -> None:
     import partcad as pc
 
     with session.cae_results_lock:
@@ -7252,7 +7261,7 @@ def _forget_cae_result(session, run) -> None:
         _release_cae_model(pc, kept[1])
 
 
-def _kept_cae_result(session, run):
+def _kept_cae_result(session: "Session", run):
     """The entry and the whole model the last of 'run' sent back, or None when it is not kept."""
     with session.cae_results_lock:
         kept = session.cae_results.get(run)
@@ -7291,7 +7300,7 @@ _OF_EVERY_POINT = ("findings", "measurements", "results", "notes", "unreported",
 
 
 async def _cae_scenario_async(
-    ctx,
+    ctx: "Context",
     pc,
     shape,
     path,
@@ -7457,7 +7466,7 @@ class _ExportBudget:
         )
 
 
-def _export_budget(ctx) -> _ExportBudget:
+def _export_budget(ctx: "Context") -> _ExportBudget:
     """How much one export may read into memory: this daemon's own 'exportMaxSize', or less where the request asks.
 
     The memory is the daemon's, so the limit is too - read from the
@@ -7712,7 +7721,7 @@ def _requested_analyses(pc, shape, path, params, doing="export") -> list:
 
 
 @_answering_said
-def cae_export(session, params):
+def cae_export(session: "Session", params):
     """Hand out the files an analysis's run kept, of one type, byte for byte: ``pc cae export``.
 
     The subject is one scenario of one analysis of a part - every one the part
@@ -7814,7 +7823,7 @@ def cae_export(session, params):
     return {"object": path, "format": fmt, "exports": exports, "failed": failed}
 
 
-def _cae_runs(ctx, pc, params, doing="export", unloaded=None):
+def _cae_runs(ctx: "Context", pc, params, doing="export", unloaded=None):
     """The runs a 'cae.export' or a 'cae.render' is about, each resolved before anything runs; None without a context.
 
     '(package, object name, path, shape, analyses named, runs)', a run being
@@ -7936,7 +7945,7 @@ _FAILED = object()
 WRITTEN_FROM_RESULT = ("vtu",)
 
 
-def _written_from_result(ctx, pc, shape, record, manifest, fmt, stem, model, where, budget):
+def _written_from_result(ctx: "Context", pc, shape, record, manifest, fmt, stem, model, where, budget):
     """'fmt' written from the result 'record' holds, as an export's entry; None where it holds none, '_FAILED' on a refusal said.
 
     Written by a drawing process, not here (review K1): the result is copied
@@ -7984,7 +7993,9 @@ def _written_from_result(ctx, pc, shape, record, manifest, fmt, stem, model, whe
     return answer
 
 
-def _cae_export_run(ctx, pc, shape, path, analysis, scenario, params, impl_params, named, object_name, fmt, budget):
+def _cae_export_run(
+    ctx: "Context", pc, shape, path, analysis, scenario, params, impl_params, named, object_name, fmt, budget
+):
     """One scenario of a 'cae.export': its answer, or '_FAILED' where it could not run or handed out nothing of 'fmt'."""
     import asyncio
 
@@ -8216,7 +8227,9 @@ def _as_either(drawn, export):
         raise JsonRpcError(USAGE_ERROR, "%s; nor is it a file kept: %s" % (drawn.message, kept.message)) from kept
 
 
-def _record_impl(pc, ctx, domain, fmt, shape, declaration, params, impl_project=None, impl_name=None, analysis=None):
+def _record_impl(
+    pc, ctx: "Context", domain, fmt, shape, declaration, params, impl_project=None, impl_name=None, analysis=None
+):
     """The render type 'fmt' of a record, layered; refused as a USAGE_ERROR that lists the types there are."""
     from partcad import record_render
 
@@ -8442,7 +8455,7 @@ def legend_fails(entry) -> bool:
     return not entry.get("ok", not entry.get("findings"))
 
 
-def result_legend(pc, ctx, shape, path, analysis, scenario, entry, implementation, scale=None) -> list:
+def result_legend(pc, ctx: "Context", shape, path, analysis, scenario, entry, implementation, scale=None) -> list:
     """The rows of the legend of a picture of one scenario's result (5.1), as PartCAD says them.
 
     What it is of; the verdict 'pc cae <analysis>' gives (see 'legend_fails') -
@@ -8603,7 +8616,7 @@ def result_legend(pc, ctx, shape, path, analysis, scenario, entry, implementatio
 _OF_RUN = "run"
 
 
-def _limit_row(pc, ctx, shape, scale, limit, deciding, matched, validated=False) -> dict:
+def _limit_row(pc, ctx: "Context", shape, scale, limit, deciding, matched, validated=False) -> dict:
     """The row a result's limit is said in: the material, where the limit is a stress, held or not, with its numbers.
 
     'Material held: <material> - von Mises stress peaks at 120 MPa, under its
@@ -8677,7 +8690,7 @@ def _limit_row(pc, ctx, shape, scale, limit, deciding, matched, validated=False)
     return {"text": text, "role": role}
 
 
-def _implementation_label(pc, project, format_name, section) -> str:
+def _implementation_label(pc, project: "Project", format_name, section) -> str:
     """'<nickname> (<package>:<type>)', or the path alone where the declaration has no nickname."""
     declared = pc.records.declaration(project, format_name, section) or {}
     nickname = declared.get(pc.output.NICKNAME_KEY) if isinstance(declared, dict) else None
@@ -8686,7 +8699,7 @@ def _implementation_label(pc, project, format_name, section) -> str:
 
 
 @_answering_said
-def cae_render(session, params):
+def cae_render(session: "Session", params):
     """Draw an analysis's result from its record: ``pc cae render``.
 
     The subject is the scenarios 'cae.export' names (see '_cae_runs'), each run
@@ -8977,7 +8990,7 @@ def _result_asked(pc, used, impl, entry) -> dict:
     return asked
 
 
-def _result_drawn(ctx, pc, shape, record, used, impl, directory, where, section=None):
+def _result_drawn(ctx: "Context", pc, shape, record, used, impl, directory, where, section=None):
     """What a result the record holds as values is drawn from: '(model, extension, scale, result, besides)'.
 
     None where the record holds no result - a solver that wrote a coloured
@@ -9199,7 +9212,7 @@ def _still_scene(impl, options) -> bool:
 
 def _draw_fed_run(
     pc,
-    ctx,
+    ctx: "Context",
     shape,
     kind,
     declaration,
@@ -9314,7 +9327,7 @@ _RUN_VIEWPOINT = ("--view", "--viewport-origin", "--viewport-up", "--turn")
 
 
 @_answering_said
-def qual_sim_render(session, params):
+def qual_sim_render(session: "Session", params):
     """Draw a simulation's run from what it left: ``pc qual sim render``.
 
     The subject is the simulations 'qual.sim.export' names, each run or read back
@@ -9676,7 +9689,7 @@ def qual_sim_render(session, params):
     }
 
 
-def cae_list(session, params):
+def cae_list(session: "Session", params):
     """The scenarios one part or assembly declares for each analysis, without running any.
 
     What the IDE's Analysis tabs are enabled by and list: an analysis section is
@@ -9730,7 +9743,7 @@ def cae_list(session, params):
     }
 
 
-def cam_route(session, params):
+def cam_route(session: "Session", params):
     """Produce the route files of the objects that declare one, and say where they went.
 
     Backs ``pc cam``. An object declares what is to be cut in its own
@@ -9903,7 +9916,7 @@ def _routed_kind(params):
 
 async def _route_packages_async(
     pc,
-    ctx,
+    ctx: "Context",
     packages,
     object_name,
     kind,
@@ -10056,7 +10069,7 @@ async def _route_packages_async(
     return results, failures
 
 
-async def _materializable_shapes_async(prj):
+async def _materializable_shapes_async(prj: "Project"):
     """The parts of a package whose geometry is what their manufacturing makes, in a stable order."""
     from partcad.part_config_manufacturing import IMPLIED_TYPE_KEY, implied_type
 
@@ -10072,7 +10085,7 @@ async def _materializable_shapes_async(prj):
     return shapes
 
 
-def _cam_part(ctx, pc, params):
+def _cam_part(ctx: "Context", pc, params):
     """The part a CAM tab request names, and its full name; refused when it names no part."""
     resolved = _resolve_object(ctx, pc, params)
     if resolved is None:
@@ -10085,7 +10098,7 @@ def _cam_part(ctx, pc, params):
     return part, path
 
 
-def cam_settings(session, params):
+def cam_settings(session: "Session", params):
     """What the Digital Thread's CAM tab shows of a part: how it is made, and every setting of its machine.
 
     Not a CLI command. ``package`` and ``object`` name the part. Read off its
@@ -10115,7 +10128,7 @@ def cam_settings(session, params):
     return cam_view.settings(ctx, part)
 
 
-def _restore_cam_config(project, config_path: str, before: bytes, saved: bytes) -> None:
+def _restore_cam_config(project: "Project", config_path: str, before: bytes, saved: bytes) -> None:
     """Restore an unchanged saved declaration as complete bytes, under its edit lock."""
     import contextlib
     import shutil
@@ -10145,7 +10158,7 @@ def _restore_cam_config(project, config_path: str, before: bytes, saved: bytes) 
                     os.remove(temporary)
 
 
-def cam_save(session, params):
+def cam_save(session: "Session", params):
     """Write the CAM tab's settings into a part's declaration, and its product again where it was materialized.
 
     Not a CLI command: the CAM tab's Save. ``package`` and ``object`` name the
@@ -10259,7 +10272,7 @@ def cam_save(session, params):
     return answer
 
 
-def _commented(ctx, pc, params, name=None):
+def _commented(ctx: "Context", pc, params, name=None):
     """``(project, kind, declared name, full name, instance)`` of what a comment request is about.
 
     ``object`` (or ``name``, for one of a list) names a declaration, of the
@@ -10303,7 +10316,7 @@ def _commented(ctx, pc, params, name=None):
     return project, kind, declared, _qualified(package, declared), _qualified(package, object_name)
 
 
-def _comment_file(project) -> dict:
+def _comment_file(project: "Project") -> dict:
     """Where a package's comments are written, and whether they can be: ``{config, directory, template}``."""
     path = getattr(project, "config_path", None)
     template = False
@@ -10319,7 +10332,7 @@ def _comment_file(project) -> dict:
     return {"config": path, "directory": getattr(project, "config_dir", None), "template": template}
 
 
-def _comments_of(project, kind, declared, qualified, file) -> dict:
+def _comments_of(project: "Project", kind, declared, qualified, file) -> dict:
     """What one declaration (or the package, with kind None) says in its ``comments:``, as ``comment.list`` answers it."""
     from partcad.project import OBJECT_KIND_SECTIONS
     from partcad_utils import comments as pc_comments
@@ -10350,7 +10363,7 @@ def _comments_of(project, kind, declared, qualified, file) -> dict:
     }
 
 
-def _attachment(project, item):
+def _attachment(project: "Project", item):
     """One attachment as a comment keeps it: relative to the package, '/'-separated.
 
     A client sends a file it was given on its command line as an absolute path,
@@ -10391,7 +10404,7 @@ def _attachment(project, item):
     return inside
 
 
-async def _anchor_threads_async(ctx, shape, threads) -> None:
+async def _anchor_threads_async(ctx: "Context", shape, threads) -> None:
     """Pin each thread of a part's or a sketch's that names a face or an edge: its ``at``, in the shape's own frame."""
     from partcad import measure
     from partcad_utils import comments as pc_comments
@@ -10414,7 +10427,7 @@ async def _anchor_threads_async(ctx, shape, threads) -> None:
             thread["at"] = at
 
 
-def comment_list(session, params):
+def comment_list(session: "Session", params):
     """The comments of objects, or of a package: ``pc comment list``.
 
     ``object`` names one declaration (of ``kind`` where the request says, as
@@ -10481,7 +10494,7 @@ def comment_list(session, params):
     return {"objects": answer}
 
 
-def comment_add(session, params):
+def comment_add(session: "Session", params):
     """Write a comment on an object, or on a package: ``pc comment add``.
 
     ``object`` (and ``kind``) name the declaration, as for ``comment.list``, and
@@ -10552,7 +10565,7 @@ def comment_add(session, params):
     return {"object": qualified, "kind": kind, "config": project.config_path, "thread": index, "comment": written}
 
 
-def comment_locate(session, params):
+def comment_locate(session: "Session", params):
     """Which face or edge of a part or a sketch a point is on, as a comment names it.
 
     Not a CLI command: what the IDE's 3D view asks when somebody clicks a part
@@ -10658,7 +10671,7 @@ def _selection_style(shape):
     return _BY_NUMBER
 
 
-def supply_quote(session, params):
+def supply_quote(session: "Session", params):
     """Where to buy what an object is made of, and for how much.
 
     One line item per thing to order -- a part, or a sub-assembly that is sold
@@ -10703,7 +10716,7 @@ def supply_quote(session, params):
     return result
 
 
-async def _supply_quote_async(pc, ctx, path, qos, recursive, cheapest=False, choices=None):
+async def _supply_quote_async(pc, ctx: "Context", path, qos, recursive, cheapest=False, choices=None):
     """The body of 'supply_quote', once the request has been made sense of: 'partcad.supply_quote.quote_async'."""
     from partcad import supply_quote
 
@@ -10715,7 +10728,7 @@ async def _supply_quote_async(pc, ctx, path, qos, recursive, cheapest=False, cho
         raise JsonRpcError(USAGE_ERROR, str(e)) from e
 
 
-async def _item_suppliers(pc, ctx, cart_item, cart):
+async def _item_suppliers(pc, ctx: "Context", cart_item, cart):
     """The suppliers of one line item, without complaining when there are none: see 'supply_quote.item_suppliers'."""
     from partcad import supply_quote
 
@@ -10738,7 +10751,7 @@ def _supply_window(pc, reason):
     return pc.logging.Timeout(SUPPLY_WINDOW_SECONDS, "this", None, reason=reason)
 
 
-async def _supply_cart_async(pc, ctx, params, cheapest=False):
+async def _supply_cart_async(pc, ctx: "Context", params, cheapest=False):
     """The cart 'pc supply find' and 'pc supply quote' fill, from what the request names.
 
     ``objects`` are the command's ``object[[,material],count]`` arguments, each
@@ -10775,7 +10788,7 @@ async def _supply_cart_async(pc, ctx, params, cheapest=False):
     return cart
 
 
-def supply_find(session, params):
+def supply_find(session: "Session", params):
     """``pc supply find``: who supplies each thing the objects are procured as.
 
     On the daemon rather than in the client because a provider is a plugin:
@@ -10850,7 +10863,7 @@ def supply_find(session, params):
     return suppliers
 
 
-def supply_find_list(session, params):
+def supply_find_list(session: "Session", params):
     """``pc supply find --list``: who would be asked about each line of the cart, and nobody asked.
 
     Takes what ``supply_find`` takes and answers in the same shape: the
@@ -10905,7 +10918,7 @@ def _suppliers_to_ask(pc, ctx, params):
     return suppliers
 
 
-def supply_inventory(session, params):
+def supply_inventory(session: "Session", params):
     """One step of ``pc supply open``: where a supplier's inventory is, or an item in it, for the client to open.
 
     **Nothing is opened here, and no method opens anything**: a daemon can be
@@ -10974,7 +10987,7 @@ def supply_inventory(session, params):
     return {**answer, "status": "done", "url": found["url"], "message": found["message"]}
 
 
-async def _ordered_from_async(ctx, provider, spec):
+async def _ordered_from_async(ctx: "Context", provider, spec):
     """The (vendor, SKU) the object 'spec' is ordered from 'provider' by.
 
     Its own record where there is no other way to order it. Where there is - an
@@ -11032,7 +11045,7 @@ def _scrubbed_quote(value):
     return value
 
 
-def supply_quote_cart(session, params):
+def supply_quote_cart(session: "Session", params):
     """``pc supply quote``: one quote per supplier, for the cart the objects fill.
 
     Not ``supply.quote``, which is the IDE's Buy tab and quotes each line item
@@ -11137,7 +11150,7 @@ def supply_quote_cart(session, params):
 _PRICED = ("part", "assembly", "scene")
 
 
-def supply_prices(session, params):
+def supply_prices(session: "Session", params):
     """What each component of an object costs: its share of the object's quote.
 
     What the IDE's 3D view writes on every component when "Component prices" is
@@ -11178,7 +11191,7 @@ def supply_prices(session, params):
 _MADE_OF = ("part", "assembly", "scene")
 
 
-def assembly_explode(session, params):
+def assembly_explode(session: "Session", params):
     """How far each item of an assembly moves when the assembly is pulled apart.
 
     Not a CLI command: what the explode slider of the Digital Thread's 3D view
@@ -11228,7 +11241,7 @@ def assembly_explode(session, params):
             raise JsonRpcError(USAGE_ERROR, str(e)) from e
 
 
-def cmf_clusters(session, params):
+def cmf_clusters(session: "Session", params):
     """Where each material of an object is: its clusters, one callout each.
 
     What the IDE's 3D view writes when "Materials" is ticked, and what ``pc render
@@ -11307,7 +11320,7 @@ def cmf_clusters(session, params):
     return {"object": path, "distance": float(distance), "section": section, "clusters": clusters}
 
 
-async def _material_clusters_async(ctx, shape, distance, section=None):
+async def _material_clusters_async(ctx: "Context", shape, distance, section=None):
     """The clusters of each material of 'shape', cut to 'section' first if there is one: see 'cmf_clusters'."""
     from partcad import measure, shape_section
 
@@ -11320,7 +11333,7 @@ async def _material_clusters_async(ctx, shape, distance, section=None):
     return await measure.material_clusters(ctx, tree, distance, cacheable=cacheable)
 
 
-async def _component_prices_async(pc, ctx, shape, qos=None):
+async def _component_prices_async(pc, ctx: "Context", shape, qos=None):
     """What each component of 'shape' costs, by full name: see 'supply_prices'.
 
     The price source a render's overlay carries, too, so that a picture and the
@@ -11338,7 +11351,7 @@ async def _component_prices_async(pc, ctx, shape, qos=None):
     return await component_prices.prices_async(ctx, names, quote["items"])
 
 
-def plugin_login(session, params):
+def plugin_login(session: "Session", params):
     """One step of 'pc login <package>:<plugin>': ask the plugin, and say what it answered.
 
     The plugin runs here, in the daemon's sandbox, because that is where every
@@ -11436,7 +11449,7 @@ def _supply_totals(items):
     return supply_quote.totals(items)
 
 
-def search_objects(session, params):
+def search_objects(session: "Session", params):
     """Search parts/sketches/assemblies/interfaces/packages by keyword or interface."""
     ctx = _ctx(session, params)
     if ctx is None:
@@ -11551,7 +11564,7 @@ def _verb(pc, params):
     return verb
 
 
-def _hold_to_verb(pc, ctx, fmt, bare, verb, packages, impl_project=None):
+def _hold_to_verb(pc, ctx: "Context", fmt, bare, verb, packages, impl_project=None):
     """Refuse, before anything is built, a file type the other verb writes whatever the object.
 
     'pc design export -t png' is a request for data the next tool reads, and a
@@ -11570,7 +11583,7 @@ def _hold_to_verb(pc, ctx, fmt, bare, verb, packages, impl_project=None):
     raise JsonRpcError(USAGE_ERROR, _other_verb(bare, fmt, section, verb))
 
 
-def _hold_named_object_to_verb(pc, ctx, params, package, object_name, recursive, fmt, verb, options_package):
+def _hold_named_object_to_verb(pc, ctx: "Context", params, package, object_name, recursive, fmt, verb, options_package):
     """Refuse, before anything is built, a file type the one object a request names writes as the other verb.
 
     Which verb a package's own type is, is the object's to say, by its
@@ -11635,7 +11648,7 @@ def _other_verb(bare, fmt, section, verb, options_package=None) -> str:
     )
 
 
-def _validate_options_format(pc, ctx, fmt, packages, verb, options_package):
+def _validate_options_format(pc, ctx: "Context", fmt, packages, verb, options_package):
     """'_validate_output_format', with what '-e' says under 'pc design export|render'.
 
     With a verb - 'pc design export|render', and 'cae'/'sim' where '-e' is
@@ -11685,7 +11698,7 @@ def _article(word: str) -> str:
     return "an" if word[:1] in "aeiou" else "a"
 
 
-def _validate_output_format(pc, ctx, fmt, packages, verb=None):
+def _validate_output_format(pc, ctx: "Context", fmt, packages, verb=None):
     """Reject a file type nothing implements, instead of quietly writing nothing.
 
     The set is not fixed: on top of what `//builtin/export` and `//builtin/render`
@@ -11923,7 +11936,7 @@ def _say_tally(pc, params, fmt, verb, tally, render_opts):
         )
 
 
-def design_export(session, params):
+def design_export(session: "Session", params):
     """``pc design export``: ``render.objects`` with the verb said, or with ``inline`` ``render.inline``.
 
     The method the command is named after (docs/design/export-and-render.md,
@@ -11934,12 +11947,12 @@ def design_export(session, params):
     return _design(session, params, "export")
 
 
-def design_render(session, params):
+def design_render(session: "Session", params):
     """``pc design render``: ``render.objects`` with the verb said, or with ``inline`` ``render.inline``."""
     return _design(session, params, "render")
 
 
-def _design(session, params, verb):
+def _design(session: "Session", params, verb):
     # A dict or a list where one name is asked was a -32603 "unhashable type:
     # 'dict'" (the review of T, U7): refused in a sentence, as a record's
     # render refuses it ('_check_record_render_params').
@@ -11958,7 +11971,7 @@ def _design(session, params, verb):
 
 
 @_answering_said
-def render_objects(session, params):
+def render_objects(session: "Session", params):
     """Render/export parts, assemblies, scenes, sketches, or interfaces to files.
 
     Backs both `pc export` (3D formats) and `pc render` (2D projections); the CLI
@@ -12101,7 +12114,7 @@ def render_objects(session, params):
     return None
 
 
-def render_formats(session, params):
+def render_formats(session: "Session", params):
     """List the file types a package declares under ``render:``.
 
     What the IDE's Draft tab offers in its format list: a package such as
@@ -12137,7 +12150,7 @@ FORMATS_SUBJECTS = ("design", "cae", "simulation", "cam")
 _FORMATS_VERBS = {"design": ("export", "render"), "cae": ("export", "render"), "simulation": ("export", "render")}
 
 
-def output_formats(session, params):
+def output_formats(session: "Session", params):
     """Every file type the context can write for a subject, from declarations, building and fetching nothing (section 9).
 
     What "Save to ..." lists, and what an agent asks before it names a type:
@@ -12320,12 +12333,12 @@ def _type_kind(pc, entry) -> str:
     return "picture"
 
 
-def _loaded_projects(ctx):
+def _loaded_projects(ctx: "Context"):
     """The packages this context has loaded, by name: what it declares, without loading any more."""
     return [project for _, project in sorted(ctx.projects.items()) if project is not None]
 
 
-def _formats_package(ctx, pc, path, not_loaded):
+def _formats_package(ctx: "Context", pc, path, not_loaded):
     """The package a listing is about, had without fetching it: None where it would have to be (it is then named).
 
     One that cannot be loaded - a 'partcad.yaml' that does not parse, a
@@ -12351,7 +12364,7 @@ def _formats_package(ctx, pc, path, not_loaded):
     return project
 
 
-def _declared_dependencies(ctx, pc, project) -> None:
+def _declared_dependencies(ctx: "Context", pc, project: "Project") -> None:
     """Have what 'project' and every package above it declare as dependencies, where nothing has to be fetched for it.
 
     A dependency that is a folder on this machine is loaded, so that the types
@@ -12393,7 +12406,7 @@ def _load_problem(error) -> str:
     return str(error) or type(error).__name__
 
 
-def _formats_object(ctx, pc, params, not_loaded, kinds=None):
+def _formats_object(ctx: "Context", pc, params, not_loaded, kinds=None):
     """The object a listing is about, from its declaration: '(package project, name, kind, declaration)', or None.
 
     None where its package would have to be fetched (named in 'not_loaded').
@@ -12430,7 +12443,7 @@ _DOCUMENTS = {
 }
 
 
-def _design_layers(ctx, pc, name, verb, layers):
+def _design_layers(ctx: "Context", pc, name, verb, layers):
     """Every layer of '-t <name>' of 'verb' that declares it, the built-in package's first: '[(project, entry)]'."""
     builtin = pc.output.builtin_project(ctx, verb, name)
     found = []
@@ -12444,7 +12457,7 @@ def _design_layers(ctx, pc, name, verb, layers):
     return found
 
 
-def _design_type(ctx, pc, listed, name, verb, layers, kind, typed=None):
+def _design_type(ctx: "Context", pc, listed, name, verb, layers, kind, typed=None):
     """List '-t <typed>' of 'verb' as the layering resolves it for the subject, if anything implements it.
 
     The package is the one whose script runs ('Shape._output_layers': the top
@@ -12481,7 +12494,7 @@ def _design_type(ctx, pc, listed, name, verb, layers, kind, typed=None):
     return implementing[0]
 
 
-def _design_formats(ctx, pc, params, subject, listed, not_loaded):
+def _design_formats(ctx: "Context", pc, params, subject, listed, not_loaded):
     """The types of a design ('cam': its routes): the subject's own, by name as the layering resolves each, then the
     drawing's and every loaded package's that implements one (gives it a script), by '<package>:<type>'."""
     kind = None
@@ -12565,7 +12578,7 @@ def _design_formats(ctx, pc, params, subject, listed, not_loaded):
                 _design_type(ctx, pc, listed, name, verb, stack, kind, typed="%s:%s" % (other.name, name))
 
 
-def _implements(ctx, pc, project, declaration) -> bool:
+def _implements(ctx: "Context", pc, project: "Project", declaration) -> bool:
     """Whether 'project' implements a type by 'declaration': gives it a script of its own.
 
     Not a tuning of a type somebody else implements, and not a configuration
@@ -12580,7 +12593,7 @@ def _implements(ctx, pc, project, declaration) -> bool:
 
 
 def _record_formats(
-    ctx, pc, domain, shape, declaration, impl_project, impl_name, analysis, listed, writable, narrow=None
+    ctx: "Context", pc, domain, shape, declaration, impl_project, impl_name, analysis, listed, writable, narrow=None
 ):
     """The types a record of 'domain' is written as, each as its layers resolve it and only where 'writable' says
     the declarations let it be; then every loaded package's that implements one, by '<package>:<type>'. 'narrow'
@@ -12637,7 +12650,7 @@ def _record_formats(
                 )
 
 
-def _cae_formats(ctx, pc, params, listed, not_loaded):
+def _cae_formats(ctx: "Context", pc, params, listed, not_loaded):
     """'output.formats' of an analysis: what each scenario's implementation keeps, what PartCAD writes from a result,
     and the record's render and export types - each where the implementation's declaration says it can be."""
     if params.get("object"):
@@ -12700,7 +12713,7 @@ def _cae_formats(ctx, pc, params, listed, not_loaded):
 _RECORDING_UNREAD = ("camera", "viewport_origin", "viewport_up", "turn")
 
 
-def _simulation_formats(ctx, pc, params, listed, not_loaded):
+def _simulation_formats(ctx: "Context", pc, params, listed, not_loaded):
     """'output.formats' of a simulation: the states every run has, what each plugin keeps, and the record's types -
     a feed's only where the plugin says it hands one over ('feed: poses')."""
     from partcad import simulation as pc_simulation
@@ -12796,7 +12809,7 @@ def _simulation_formats(ctx, pc, params, listed, not_loaded):
         )
 
 
-def render_readme(session, params):
+def render_readme(session: "Session", params):
     """Return the package document ``pc design render`` leaves, rather than write it.
 
     What the IDE's Contents tab of a package shows: the README the package is
@@ -12880,7 +12893,7 @@ def render_readme(session, params):
 _RENDERABLE = ("part", "assembly", "scene", "sketch")
 
 
-def render_inline(session, params):
+def render_inline(session: "Session", params):
     """Render one object to one file type and return the file itself.
 
     What the IDE's 2D and Draft tabs show and save: ``format`` is the file type
@@ -13155,7 +13168,7 @@ def render_inline(session, params):
     return answer
 
 
-def _inline_document(pc, ctx, fmt, package, name, kind, options_package) -> bool:
+def _inline_document(pc, ctx: "Context", fmt, package, name, kind, options_package) -> bool:
     """Whether 'fmt' is a document PartCAD writes itself that comes back inline: True for an assembly's book.
 
     False for any type a script writes - a package may take 'pdf' over for a
@@ -13189,7 +13202,7 @@ def _inline_document(pc, ctx, fmt, package, name, kind, options_package) -> bool
     return True
 
 
-def _inline_main_file(pc, ctx, shape, fmt, options_package, directory, verb, written):
+def _inline_main_file(pc, ctx: "Context", shape, fmt, options_package, directory, verb, written):
     """Which of the files 'written' into 'directory' is the file type's own: where PartCAD puts it, else the newest."""
     try:
         options_project = ctx.get_project(options_package) if options_package else None
@@ -13367,9 +13380,9 @@ def _viewport(params):
 
 
 def _render_objects(
-    session,
+    session: "Session",
     pc,
-    ctx,
+    ctx: "Context",
     params,
     package,
     fmt,
@@ -13447,7 +13460,7 @@ def _render_objects(
 
 async def _render_packages_async(
     pc,
-    ctx,
+    ctx: "Context",
     params,
     packages,
     fmt,
@@ -13576,7 +13589,7 @@ async def _render_packages_async(
             raise result
 
 
-def filter_object(session, params):
+def filter_object(session: "Session", params):
     """Write a filtered copy of an assembly or a scene as another object."""
     ctx = _ctx(session, params)
     if ctx is None:
@@ -13632,7 +13645,7 @@ def filter_object(session, params):
 _COPIED_KINDS = ("part", "assembly", "scene", "sketch", "interface", "software", "material", "color", "finish")
 
 
-def copy_object(session, params):
+def copy_object(session: "Session", params):
     """Declare a second object as a copy of the first, written from the context rather than from the file.
 
     ``pc copy <object-from> <object-to>``: the new object's declaration is the
@@ -13706,7 +13719,7 @@ def copy_object(session, params):
     return result
 
 
-def convert_object(session, params):
+def convert_object(session: "Session", params):
     """Convert a part, sketch, assembly or scene to another format and update its type."""
     ctx = _ctx(session, params)
     if ctx is None:
@@ -13790,7 +13803,7 @@ def convert_object(session, params):
     return None
 
 
-def _load_package_contents(session, name="//"):
+def _load_package_contents(session: "Session", name="//"):
     ctx = session.partcad_ctx
     with session.partcad.logging.Process("Load", name):
         project = ctx.get_project(name)

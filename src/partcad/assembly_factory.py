@@ -17,6 +17,10 @@ from .assembly import Assembly
 from .shape_config import NO_DEFAULT
 from .shape_factory import ShapeFactory
 
+if typing.TYPE_CHECKING:
+    from .context import Context
+    from .project import Project
+
 # What an object that makes parts of its own file may add to each of them (see
 # 'AssemblyFactory.with_components'), and what of a part it may not change.
 COMPONENTS_KEY = "components"
@@ -65,7 +69,7 @@ class AssemblyFactory(ShapeFactory):
     POLICED_OBJECT_TYPE_PARAMETERS: typing.FrozenSet[str] = frozenset({"exploded", *cmf.TYPE_PARAMETERS})
     ACCEPTED_OBJECT_TYPE_PARAMETERS: typing.Dict[str, typing.Any] = {name: NO_DEFAULT for name in cmf.TYPE_PARAMETERS}
 
-    def __init__(self, ctx, source_project, target_project, config, extension=""):
+    def __init__(self, ctx: "Context", source_project: "Project", target_project: "Project", config, extension=""):
         super().__init__(ctx, source_project, config)
         self.target_project = target_project
         self.name = config["name"]

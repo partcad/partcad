@@ -17,6 +17,7 @@ not hold is no failure of this command, and no receipt is written.
 
 import functools
 import os
+import typing
 
 import rich_click as click
 
@@ -27,6 +28,9 @@ from ....exported import kind_option_check, write_files
 from ....impl_params import impl_param_option, impl_param_params
 from ....parameters import param_option, param_params
 from ....service import run
+
+if typing.TYPE_CHECKING:
+    from ....cli_context import CliContext
 
 # '-I' as a simulation reads it: a parameter of the plugin, not of an analysis's implementation.
 IMPL_PARAM_HELP = (
@@ -90,7 +94,7 @@ IMPL_PARAM_HELP = (
 @click.argument("object", type=str, required=True)  # The part, assembly or scene whose simulation to export from
 @click.pass_obj
 def cli(
-    cli_ctx,
+    cli_ctx: "CliContext",
     package,
     assembly,
     scene,

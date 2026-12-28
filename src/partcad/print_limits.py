@@ -45,6 +45,9 @@ import typing
 
 from .part_config_manufacturing import MACHINE_FFF, PRINT_MOTION_KEYS
 
+if typing.TYPE_CHECKING:
+    from .context import Context
+
 # What the printability check reads from the printer, and what the print-time
 # check reads: the line and the layer decide what is printed at all, and the
 # rest how long it takes.
@@ -172,7 +175,7 @@ def printer_inputs(shape, keys, inputs: typing.Optional[Inputs] = None) -> Input
     return inputs
 
 
-def material_inputs(ctx, shape, stated: dict, inputs: typing.Optional[Inputs] = None) -> Inputs:
+def material_inputs(ctx: "Context", shape, stated: dict, inputs: typing.Optional[Inputs] = None) -> Inputs:
     """What the part states of 'MATERIAL', or its material does, and a sentence for what neither does.
 
     'stated' is the part's own 'qual: topology: printability:', as written:
@@ -216,7 +219,7 @@ def material_inputs(ctx, shape, stated: dict, inputs: typing.Optional[Inputs] = 
     return inputs
 
 
-def printability_inputs(ctx, shape, stated: dict) -> Inputs:
+def printability_inputs(ctx: "Context", shape, stated: dict) -> Inputs:
     """Everything 'printability' holds a print to, from its printer, its material and its own 'stated' figures.
 
     'minWall' is the part's own where it states one, and otherwise the line its
@@ -241,7 +244,7 @@ def printability_inputs(ctx, shape, stated: dict) -> Inputs:
     return inputs
 
 
-def router_inputs(ctx, shape, inputs: Inputs) -> None:
+def router_inputs(ctx: "Context", shape, inputs: Inputs) -> None:
     """How much overhang the part's router supports, into 'inputs': what that router states.
 
     Read from the package whose script writes the part's route, in its own

@@ -82,6 +82,7 @@ the scene, as it is prepared.
 import asyncio
 import math
 import threading
+import typing
 
 from . import cmf
 from . import config as pc_config
@@ -91,6 +92,10 @@ from . import part_factory_wall, sandbox_versions, shape_envelope, sync_threads,
 from .assembly_factory import AssemblyFactory
 from .process_crash import describe_exit_code
 from .scene_factory import SceneFactoryAssy
+
+if typing.TYPE_CHECKING:
+    from .context import Context
+    from .project import Project
 
 # The part a wall of the scene is, unless the scene names another: a room's walls,
 # drawn one-sided, and the walls standing in it - a closed space's and the
@@ -221,7 +226,7 @@ class SceneFactoryWalls(SceneFactoryAssy):
 
     PYTHON_SANDBOX_VERSION = sandbox_versions.DEFAULT_PYTHON_VERSION
 
-    def __init__(self, ctx, source_project, target_project, config):
+    def __init__(self, ctx: "Context", source_project: "Project", target_project: "Project", config):
         with pc_logging.Action("InitWalls", source_project.name, config["name"]):
             # The ASSY factory's own constructor, short of the file it would go
             # looking for: there is none, the links are worked out instead.

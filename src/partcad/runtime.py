@@ -29,6 +29,9 @@ from .process_output import answer as stdout_of
 from .process_output import decode as decode_output
 from .process_output import loggable
 
+if typing.TYPE_CHECKING:
+    from .context import Context
+
 # How long after its bound a run is killed from a thread of its own, in seconds,
 # when the event loop has not done it by then (see `communicate`).
 BACKSTOP = 5.0
@@ -848,7 +851,7 @@ class Runtime:
             "sandbox",
         )
 
-    def __init__(self, ctx, name):
+    def __init__(self, ctx: "Context", name):
         self.ctx = ctx
         self.name = name
         self.sandbox_dir = "pc-" + name  # Leave "pc-" for UX (e.g. in VS Code)

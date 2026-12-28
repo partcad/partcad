@@ -5,10 +5,14 @@
 #
 
 import functools
+import typing
 
 import rich_click as click
 
 from ...analysis import analysis_command, analysis_options, subject_options
+
+if typing.TYPE_CHECKING:
+    from ...cli_context import CliContext
 
 
 @click.command(help="Run the finite element analysis scenarios of a part and report their findings")
@@ -17,7 +21,7 @@ from ...analysis import analysis_command, analysis_options, subject_options
 @click.argument("object", type=str, required=True)  # The part to analyse
 @click.pass_obj
 def cli(
-    cli_ctx,
+    cli_ctx: "CliContext",
     package,
     filter_name,
     implementation,

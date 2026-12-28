@@ -28,6 +28,7 @@ from .sync_threads import threadpool_manager
 if typing.TYPE_CHECKING:
     from .assembly_factory_imported import AssemblyFactoryImported
     from .assembly_factory_step import AssemblyFactoryStep
+    from .context import Context
 
 # This module needs no CAD library at all: an assembly is built as a nested
 # BREP-envelope object with child placements carried as plain data, and the
@@ -147,7 +148,7 @@ class AssemblyChild:
 
 
 @telemetry.instrument()
-async def _recorded_box(ctx, item):
+async def _recorded_box(ctx: "Context", item):
     """An item's box: the one it recorded when it was built, or else what it says when asked."""
     get_measurements = getattr(item, "get_measurements_async", None)
     if get_measurements is not None and not isinstance(item, Assembly):
@@ -275,7 +276,7 @@ class Assembly(Shape):
             return {}
         return await self._implicit_parts()
 
-    async def get_uncached_subassemblies_async(self, ctx) -> list["Assembly"]:
+    async def get_uncached_subassemblies_async(self, ctx: "Context") -> list["Assembly"]:
         """The distinct assemblies this one places that would have to be built.
 
         The first phase of building an assembly in two: what is already cached
@@ -377,7 +378,7 @@ class Assembly(Shape):
 
         return await assembly_filter.filtered_async(self, mask)
 
-    async def get_shape(self, ctx):
+    async def get_shape(self, ctx: "Context"):
         await self.do_instantiate()
         if "child" not in self.config:
             # This is the top level assembly
@@ -386,7 +387,7 @@ class Assembly(Shape):
         else:
             return await self._get_shape_real(ctx)
 
-    async def _get_shape_real(self, ctx):
+    async def _get_shape_real(self, ctx: "Context"):
         """Build this assembly as a nested BREP-envelope object.
 
         Rather than decoding children and compounding them into a flat TopoDS in
@@ -468,7 +469,7 @@ class Assembly(Shape):
             pc_logging.error("%s:%s: %s" % (self.project_name, self.name, e))
             return False
 
-    async def exploded_offsets_async(self, ctx) -> typing.Optional[list]:
+    async def exploded_offsets_async(self, ctx: "Context") -> typing.Optional[list]:
         """How far this assembly's exploded view moves each child, in order, or None.
 
         None for an assembly that is not exploded. Otherwise one (x, y, z) per
@@ -486,12 +487,12 @@ class Assembly(Shape):
             return None
         return await self.explosion_async(ctx)
 
-    def _drawn_exploded(self, ctx) -> bool:
+    def _drawn_exploded(self, ctx: "Context") -> bool:
         from . import assembly_explode
 
         return assembly_explode.drawn_exploded(ctx, self)
 
-    async def explosion_async(self, ctx) -> list:
+    async def explosion_async(self, ctx: "Context") -> list:
         """How far an exploded view of this assembly moves each child, in order, whether or not it is drawn as one.
 
         What 'exploded_offsets_async' answers of an exploded assembly, asked of
@@ -506,7 +507,7 @@ class Assembly(Shape):
             self._explode_offsets = (children, await assembly_explode.offsets_async(ctx, self))
         return self._explode_offsets[1]
 
-    async def _exploded(self, ctx, children: list) -> list:
+    async def _exploded(self, ctx: "Context", children: list) -> list:
         """The placed 'children' of this assembly, each moved by its exploded view."""
         offsets = await self.exploded_offsets_async(ctx)
         assert offsets is not None
@@ -668,7 +669,7 @@ class Assembly(Shape):
             problems.extend([(child.name, problem) for problem in child.joint_problems])
         return problems
 
-    async def get_bounding_box_async(self, ctx):
+    async def get_bounding_box_async(self, ctx: "Context"):
         """The box around everything in this assembly, built from its children's boxes.
 
         An assembly - one a package declares, or a 'links:' list inside an ASSY
@@ -719,7 +720,7 @@ class Assembly(Shape):
         return self._bounding_box
 
     async def get_interference_async(
-        self, ctx, min_volume=0.05, min_fraction=0.0, expected=(), opaque=(), keep_common=False
+        self, ctx: "Context", min_volume=0.05, min_fraction=0.0, expected=(), opaque=(), keep_common=False
     ):
         """The pairs of parts in this assembly whose solids share space.
 
@@ -879,7 +880,7 @@ class Assembly(Shape):
         walk(self)
         return problems
 
-    async def resolve_connect_metadata(self, ctx):
+    async def resolve_connect_metadata(self, ctx: "Context"):
         """Fill in the parts of the connection metadata that need the geometry.
 
         Only 'how.pushDistance' does, and only when the ASSY file left it to be
@@ -892,7 +893,7 @@ class Assembly(Shape):
             *[child.how.resolve_push_distance(ctx) for child in self.connected_children() if child.how is not None]
         )
 
-    def shape_info(self, ctx):
+    def shape_info(self, ctx: "Context"):
         info = super().shape_info(ctx)
         # The connection metadata lives on the children, and a cached shape is
         # returned without ever populating them.
@@ -963,7 +964,7 @@ class Assembly(Shape):
             return False
         return self.get_store_data().is_purchasable
 
-    async def get_supply_bom(self, ctx=None, build=frozenset()):
+    async def get_supply_bom(self, ctx: typing.Optional["Context"] = None, build=frozenset()):
         """The bill of materials to procure this assembly from.
 
         Same shape of result as 'get_bom()', but the walk stops at every
@@ -997,7 +998,7 @@ class Assembly(Shape):
                 with pc_logging.Action("SupplyBoM", self.project_name, self.name):
                     return await self._get_supply_bom_real(ctx, build)
 
-    async def _get_supply_bom_real(self, ctx=None, build=frozenset()):
+    async def _get_supply_bom_real(self, ctx: typing.Optional["Context"] = None, build=frozenset()):
         from . import procurement
 
         bom = {}
@@ -1023,7 +1024,7 @@ class Assembly(Shape):
 
         return bom
 
-    async def get_bom_grouped_async(self, ctx=None, build=None):
+    async def get_bom_grouped_async(self, ctx: typing.Optional["Context"] = None, build=None):
         """The recursive contents of this assembly, grouped by package.
 
         Unlike 'get_bom()', which flattens the whole tree into a map of part
@@ -1059,7 +1060,7 @@ class Assembly(Shape):
         with pc_logging.Action("BoMGrouped", self.project_name, self.name):
             return await self._get_bom_grouped_locked(ctx, build)
 
-    def get_bom_grouped(self, ctx=None, build=None):
+    def get_bom_grouped(self, ctx: typing.Optional["Context"] = None, build=None):
         return asyncio.run(self.get_bom_grouped_async(ctx, build))
 
     async def _get_bom_grouped_locked(self, ctx=None, build=None, bought=False):
@@ -1143,7 +1144,9 @@ class Assembly(Shape):
         with pc_logging.Action("BoMDetailed", self.project_name, self.name):
             return await self._get_bom_detailed_locked(ctx, build)
 
-    def get_bom_detailed(self, ctx=None, stop_at_purchasable: bool = False, build=frozenset()):
+    def get_bom_detailed(
+        self, ctx: typing.Optional["Context"] = None, stop_at_purchasable: bool = False, build=frozenset()
+    ):
         return asyncio.run(self.get_bom_detailed_async(ctx, stop_at_purchasable, build))
 
     async def _get_bom_detailed_locked(self, ctx, build=frozenset()):
@@ -1152,7 +1155,7 @@ class Assembly(Shape):
                 await self.do_instantiate()
                 return await self._get_bom_detailed_real(ctx, build)
 
-    async def _get_bom_detailed_real(self, ctx, build=frozenset()):
+    async def _get_bom_detailed_real(self, ctx: typing.Optional["Context"], build=frozenset()):
         bom = {}
         _bom_detailed_add_software(bom, ctx, self)
         for child in self.children:
@@ -1194,7 +1197,7 @@ def _bom_grouped_add(section: dict, item):
     entry["count"] += 1
 
 
-async def _bom_grouped_add_manufactured(grouped: dict, ctx, item, build=frozenset()):
+async def _bom_grouped_add_manufactured(grouped: dict, ctx: typing.Optional["Context"], item, build=frozenset()):
     """Account for a part that is made rather than bought, and for its stock.
 
     Two sections. 'manufactured' lists the parts to be made, each with the
@@ -1232,7 +1235,7 @@ async def _bom_grouped_add_manufactured(grouped: dict, ctx, item, build=frozense
             stock_entry["for"].append(made)
 
 
-def _software_of(ctx, item):
+def _software_of(ctx: typing.Optional["Context"], item):
     """The (reference, package, software) triples an object ships with.
 
     A reference that resolves to nothing is dropped here, after 'lookup' has
@@ -1251,7 +1254,7 @@ def _software_of(ctx, item):
     return found
 
 
-def _bom_grouped_add_software(section: dict, ctx, item):
+def _bom_grouped_add_software(section: dict, ctx: typing.Optional["Context"], item):
     """Account for the software 'item' ships with in a grouped BoM section."""
     for _ref, project, software in _software_of(ctx, item):
         entries = section.setdefault(software.project_name, {})
@@ -1317,7 +1320,7 @@ def _bom_detailed_add(bom: dict, item, kind: str, ctx=None):
     entry["count"] += 1
 
 
-async def _bom_detailed_add_part(bom: dict, ctx, part, build=frozenset()):
+async def _bom_detailed_add_part(bom: dict, ctx: typing.Optional["Context"], part, build=frozenset()):
     """Account for one more instance of a part: what it is procured as.
 
     Itself when it is bought, or says neither how it is bought nor how it is
@@ -1339,7 +1342,7 @@ async def _bom_detailed_add_part(bom: dict, ctx, part, build=frozenset()):
             await _bom_detailed_add_stock_piece(bom, ctx, name)
 
 
-async def _bom_detailed_add_stock_piece(bom: dict, ctx, name: str):
+async def _bom_detailed_add_stock_piece(bom: dict, ctx: "Context", name: str):
     """Account for one more piece of stock, by its fully qualified name.
 
     A name that resolves to nothing is still a line item -- the cart and the
@@ -1365,7 +1368,7 @@ async def _bom_detailed_add_stock_piece(bom: dict, ctx, name: str):
     entry["count"] += 1
 
 
-async def part_bom_detailed_async(ctx, part, build=frozenset()) -> dict:
+async def part_bom_detailed_async(ctx: "Context", part, build=frozenset()) -> dict:
     """The detailed BoM of one part: what one of it is procured as.
 
     The same rule an assembly's BoM applies to each of its parts, and the same
@@ -1391,7 +1394,7 @@ async def part_bom_detailed_async(ctx, part, build=frozenset()) -> dict:
     return bom
 
 
-def _bom_detailed_add_software(bom: dict, ctx, item):
+def _bom_detailed_add_software(bom: dict, ctx: typing.Optional["Context"], item):
     """Account for the software 'item' ships with in a detailed BoM."""
     for ref, project, software in _software_of(ctx, item):
         entry = bom.get(ref)

@@ -54,6 +54,9 @@ import typing
 
 from . import logging as pc_logging
 
+if typing.TYPE_CHECKING:
+    from .context import Context
+
 # The keys of a declaration that are not the design: what it says about itself,
 # what it is required to be, and what is said about it. An expression in one of
 # them does not make the object use a parameter.
@@ -268,7 +271,7 @@ def source_reader(kind: str, object_type):
     return None, None
 
 
-def source_of(ctx, kind: str, shape):
+def source_of(ctx: Context, kind: str, shape):
     """What 'shape' is made by: itself, or what the aliases and enriches it is follow to. (shape, None) or (None, why)."""
     from .reference import REFERENCE_TYPES
 
@@ -327,7 +330,7 @@ def _use(name, config, made_by, shape, made_config, why, reader, noun, text, unr
     return Use(False, "its %s, %s, never reads it" % (noun, where))
 
 
-def uses(ctx, shape, names) -> dict:
+def uses(ctx: Context, shape, names) -> dict:
     """{name: 'Use'} for each parameter name asked about, of the design 'shape' is.
 
     Nothing is built. A source file is read once, however many names are asked

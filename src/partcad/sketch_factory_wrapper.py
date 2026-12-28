@@ -21,10 +21,16 @@ it, and what a consumer needs (an extrusion wants faces) is the consumer's to
 say.
 """
 
+import typing
+
 from . import logging as pc_logging
 from . import output, telemetry
 from .sketch_factory import SketchFactory
 from .type_wrapper import TYPE_WRAPPER, TypeWrapperFactory
+
+if typing.TYPE_CHECKING:
+    from .context import Context
+    from .project import Project
 
 
 @telemetry.instrument()
@@ -33,16 +39,16 @@ class SketchFactoryWrapper(TypeWrapperFactory, SketchFactory):
     TYPE_KIND = "sketchType"
     OBJECT_KIND = "sketch"
 
-    def __init__(self, ctx, source_project, target_project, config):
+    def __init__(self, ctx: "Context", source_project: "Project", target_project: "Project", config):
         with pc_logging.Action("InitWrapper", target_project.name, config["name"]):
             super().__init__(ctx, source_project, target_project, config)
             self.init_type(ctx, source_project, target_project, config)
             self._create(config)
 
-    def _type_config(self, project, name):
+    def _type_config(self, project: "Project", name):
         return project.get_sketch_type_config(name)
 
-    def _builtin_type_package(self, ctx, name):
+    def _builtin_type_package(self, ctx: "Context", name):
         return output.builtin_sketch_type(ctx, name)
 
     def shape_object(self):

@@ -59,6 +59,7 @@ from .runtime import SandboxUnavailable
 from .runtime_python import PythonRuntime, environment_requirements
 
 if typing.TYPE_CHECKING:
+    from .context import Context
     from .file_factory import FileFactory
     from .project import Project
 
@@ -101,11 +102,11 @@ class TypeWrapperFactory:
     # What a subclass says                                               #
     # ------------------------------------------------------------------ #
 
-    def _type_config(self, project, name):
+    def _type_config(self, project: "Project", name):
         """The declaration of the type 'name' in 'project', or None."""
         raise NotImplementedError
 
-    def _builtin_type_package(self, ctx, name):
+    def _builtin_type_package(self, ctx: "Context", name):
         """The package declaring a type PartCAD ships called 'name', or None."""
         return None
 
@@ -117,7 +118,7 @@ class TypeWrapperFactory:
     # Construction                                                       #
     # ------------------------------------------------------------------ #
 
-    def init_type(self, ctx, source_project, target_project, config) -> None:
+    def init_type(self, ctx: "Context", source_project: "Project", target_project: "Project", config) -> None:
         """Resolve the type the object names, and what is decided by it before anything is built."""
         # 'type' is '<package>:<name>' by the time we get here, or the bare
         # name of a type PartCAD ships (see 'factory.instantiate').

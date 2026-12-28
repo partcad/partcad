@@ -9,6 +9,10 @@ import typing
 from . import factory, telemetry
 from .software import Software
 
+if typing.TYPE_CHECKING:
+    from .context import Context
+    from .project import Project
+
 
 @telemetry.instrument()
 class SoftwareFactory(factory.Factory):
@@ -26,7 +30,7 @@ class SoftwareFactory(factory.Factory):
     path: typing.Optional[str] = None
     software: Software
 
-    def __init__(self, ctx, source_project, target_project, config) -> None:
+    def __init__(self, ctx: "Context", source_project: "Project", target_project: "Project", config) -> None:
         super().__init__()
 
         self.ctx = ctx

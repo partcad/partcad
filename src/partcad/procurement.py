@@ -59,6 +59,7 @@ never short.
 import contextlib
 import contextvars
 import threading
+import typing
 
 from partcad_utils.utils import resolve_resource_path
 
@@ -66,6 +67,10 @@ from . import logging as pc_logging
 from .part_config import PartConfiguration
 from .part_config_manufacturing import METHOD_ADDITIVE, METHOD_FORMING, SKIPPED_MARK, method_name
 from .shape_config_store import STORE_PROPERTIES, ShapeConfigStore
+
+if typing.TYPE_CHECKING:
+    from .context import Context
+    from .project import Project
 
 # How many stock references are followed before giving up on a cycle -- a part
 # whose stock is, eventually, itself.
@@ -75,7 +80,7 @@ MAX_STOCK_DEPTH = 16
 MAX_ALIAS_DEPTH = 16
 
 
-def is_bought(part, ctx=None) -> bool:
+def is_bought(part, ctx: typing.Optional["Context"] = None) -> bool:
     """Whether the part says what to order it by, or an alias of it does (see 'offers').
 
     Without a context only the part's own record is asked: the aliases are
@@ -84,7 +89,7 @@ def is_bought(part, ctx=None) -> bool:
     return bool(offers(part, ctx))
 
 
-def offers(part, ctx=None, _depth=0) -> list:
+def offers(part, ctx: typing.Optional["Context"] = None, _depth=0) -> list:
     """The ways to order one 'part', as '(name, ShapeConfigStore)' pairs, fewest items per SKU first.
 
     The part's own record when it has one, and nothing else: what a part says
@@ -109,7 +114,7 @@ def offers(part, ctx=None, _depth=0) -> list:
     return found
 
 
-def named_by_alias(part, ctx):
+def named_by_alias(part, ctx: typing.Optional["Context"]):
     """The part a plain alias names, or None for any other part.
 
     An alias is the object it names under another name, so what orders that
@@ -142,7 +147,7 @@ def named_by_alias(part, ctx):
         return None
 
 
-def alternatives(part, ctx=None, _depth=0) -> list:
+def alternatives(part, ctx: typing.Optional["Context"] = None, _depth=0) -> list:
     """Every way to order 'part' a supplier may take: its own record, if it has one, then each loaded alias of it.
 
     What 'offers' answers is what the part is bought as when nobody has been
@@ -191,7 +196,7 @@ def by_count(offers_: list, count=1) -> list:
     return sorted(offers_, key=cost)
 
 
-def load_suppliers(ctx, suppliers) -> None:
+def load_suppliers(ctx: "Context", suppliers) -> None:
     """Load the packages of 'suppliers', '{provider: extra}' as 'Project.get_suppliers' gives them.
 
     A store's package is where the aliases are that say what it sells, and an
@@ -223,13 +228,13 @@ def choose(offers_: list, count=1):
     return by_count(offers_, count)[0]
 
 
-def store_record(part, ctx=None, count=1) -> ShapeConfigStore:
+def store_record(part, ctx: typing.Optional["Context"] = None, count=1) -> ShapeConfigStore:
     """What 'count' of 'part' are ordered by: the record of the offer 'choose' picks, or the part's own."""
     chosen = choose(offers(part, ctx), count)
     return chosen[1] if chosen is not None else part.get_store_data()
 
 
-def alias_offers(ctx, target: str) -> list:
+def alias_offers(ctx: "Context", target: str) -> list:
     """The aliases of 'target' loaded so far that name a vendor and an SKU, as 'offers' lists them.
 
     "Loaded": declared in a package the context has loaded, or served by a
@@ -295,7 +300,7 @@ def _alias_index(ctx) -> dict:
     return index
 
 
-def _alias_source(ctx, project, name: str, config: dict):
+def _alias_source(ctx: "Context", project: "Project", name: str, config: dict):
     """The '<package>:<part>' an alias declaration points at, as its factory resolves it; or None."""
     resolved = config.get("source_resolved")
     if resolved:
@@ -339,7 +344,7 @@ def stock_name(part) -> str | None:
     return "%s:%s" % (project_name, object_name)
 
 
-async def get_part_async(ctx, name: str):
+async def get_part_async(ctx: "Context", name: str):
     """The part a fully qualified name refers to, or None, quietly."""
     project_name, _, object_name = name.partition(":")
     project = ctx.get_project(project_name)
@@ -348,7 +353,7 @@ async def get_part_async(ctx, name: str):
     return await project.get_part_async(object_name, quiet=True)
 
 
-async def procured_as(ctx, part, build=frozenset()) -> list:
+async def procured_as(ctx: "Context", part, build=frozenset()) -> list:
     """The fully qualified names one instance of 'part' is procured as.
 
     'build' is the names the user chose to build although they can be bought
@@ -466,7 +471,7 @@ def makes_by(caps, method) -> bool:
     return str(method).lower() in caps_methods(caps)
 
 
-def loaded_manufacturer_names(ctx) -> list:
+def loaded_manufacturer_names(ctx: "Context") -> list:
     """Every provider a loaded package declares that may be a manufacturer, by its full name.
 
     A 'manufacturer', and an 'enrich', which is one when what it enriches is
@@ -489,7 +494,7 @@ def loaded_manufacturer_names(ctx) -> list:
     return sorted(names)
 
 
-def declared_abstract(ctx, name: str) -> bool:
+def declared_abstract(ctx: "Context", name: str) -> bool:
     """Whether the provider declaration 'name' names says 'abstract: true': one others enrich, never asked itself.
 
     Read off the declaration the name names, and not off the provider it makes:
@@ -510,7 +515,7 @@ def declared_abstract(ctx, name: str) -> bool:
     return False
 
 
-async def manufacturer_candidates(ctx, part, suppliers=None) -> dict:
+async def manufacturer_candidates(ctx: "Context", part, suppliers=None) -> dict:
     """Who 'part' may be routed to as its CAD model, '{provider: extra}', in the order they are asked.
 
     'suppliers' first - those of what the part is procured for, as a cart hands
@@ -531,7 +536,7 @@ async def manufacturer_candidates(ctx, part, suppliers=None) -> dict:
     return candidates
 
 
-def can_be_made_to_order(part, ctx=None) -> bool:
+def can_be_made_to_order(part, ctx: typing.Optional["Context"] = None) -> bool:
     """Whether 'part' is one a manufacturer could be sent the CAD model of: made, and not bought by an SKU."""
     from .part import Part
 
@@ -561,7 +566,7 @@ def asking_nobody():
         _ASKING_NOBODY.reset(token)
 
 
-async def manufacturers_async(ctx, part, suppliers=None) -> list:
+async def manufacturers_async(ctx: "Context", part, suppliers=None) -> list:
     """The manufacturers 'part' is routed to as its CAD model, as providers, in the order a cart asks them.
 
     [] for a part that is not made, or that is bought by an SKU, and for one
@@ -612,7 +617,7 @@ async def manufacturers_async(ctx, part, suppliers=None) -> list:
     return available
 
 
-async def is_made_to_order_async(ctx, part, suppliers=None) -> bool:
+async def is_made_to_order_async(ctx: typing.Optional["Context"], part, suppliers=None) -> bool:
     """Whether 'part' can be bought made to order: whether a manufacturer is routed to it."""
     if ctx is None or not can_be_made_to_order(part, ctx):
         return False

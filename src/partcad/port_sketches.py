@@ -29,8 +29,13 @@ representation is being built in, and are converted along with everything else
 wherever it sits rather than only where a node's own is).
 """
 
+import typing
+
 from . import logging as pc_logging
 from . import shape_envelope
+
+if typing.TYPE_CHECKING:
+    from .context import Context
 
 
 def references(tree) -> list:
@@ -55,7 +60,7 @@ def references(tree) -> list:
     return list(found)
 
 
-async def attach_async(ctx, tree):
+async def attach_async(ctx: "Context", tree):
     """'tree' with the sketches its ports are drawn with, on its root node.
 
     Returns a shallow copy of the root: the tree handed in may be the very object

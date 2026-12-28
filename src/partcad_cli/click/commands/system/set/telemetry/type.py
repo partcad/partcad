@@ -4,10 +4,15 @@
 # Licensed under Apache License, Version 2.0.
 #
 
+import typing
+
 import rich_click as click
 
 import partcad as pc
 import partcad.actions.config as pc_actions_config
+
+if typing.TYPE_CHECKING:
+    from .....cli_context import CliContext
 
 
 @click.command(help="Set telemetry collection method")
@@ -18,7 +23,7 @@ import partcad.actions.config as pc_actions_config
     metavar="TYPE",
 )
 @click.pass_obj
-def cli(cli_ctx, type: str) -> None:
+def cli(cli_ctx: "CliContext", type: str) -> None:
     with pc.telemetry.set_context(cli_ctx.otel_context):
         with pc.logging.Process("SysSetTelType", "global"):
             yaml, config = pc_actions_config.system_config_get()

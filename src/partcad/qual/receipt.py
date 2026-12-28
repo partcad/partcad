@@ -137,6 +137,10 @@ from .. import object_hash
 from . import config as qual_config
 from .qualification import FAILED, NOT_APPLICABLE, PASSED, SKIPPED, Qualification, _report, status_of
 
+if typing.TYPE_CHECKING:
+    from ..context import Context
+    from ..project import Project
+
 # The file a package's receipt is written to unless its 'qual: receipt:' names another.
 DEFAULT_FILE = "partcad-qual.yaml"
 
@@ -192,7 +196,7 @@ class ReceiptError(Exception):
     """A receipt that is there and is not one PartCAD can read: left as it is rather than replaced."""
 
 
-def file_of(project) -> typing.Optional[str]:
+def file_of(project: "Project") -> typing.Optional[str]:
     """Where the receipt of 'project' is written, as a path inside it with '/' separators; None for none.
 
     'qual: receipt:' in its 'partcad.yaml': a file inside the package, 'false'
@@ -229,7 +233,7 @@ def _within(path: str, directory: str) -> bool:
     return path == directory or path.startswith(directory.rstrip(os.sep) + os.sep)
 
 
-def in_workspace(ctx, project) -> bool:
+def in_workspace(ctx: "Context", project: "Project") -> bool:
     """Whether 'project' is the user's own, to write a receipt into: inside the workspace, and not a copy.
 
     Inside the directory of the context's root package; not one of PartCAD's
@@ -318,20 +322,20 @@ class Recorder:
             if project is not None:
                 self._projects.setdefault(package, project)
 
-    def record_package(self, project, check: str, verdict: str) -> None:
+    def record_package(self, project: "Project", check: str, verdict: str) -> None:
         """'check' gave 'verdict' on the package 'project' as a whole (its own 'requirements:')."""
         with self._lock:
             self._package_tests.setdefault(project.name, {})[check] = verdict
             self._projects.setdefault(project.name, project)
 
-    def unmade(self, project, kind: str, name: str) -> None:
+    def unmade(self, project: "Project", kind: str, name: str) -> None:
         """'project' declares '<kind> <name>', and it could not be made: nothing could be asked of it."""
         with self._lock:
             entry = self._entry(project.name, name, kind)
             entry["made"] = False
             self._projects.setdefault(project.name, project)
 
-    def walked(self, project, problems: typing.Iterable[str] = ()) -> None:
+    def walked(self, project: "Project", problems: typing.Iterable[str] = ()) -> None:
         """'project' was qualified as a whole -- every object it declares -- and was wrong as a whole in 'problems'."""
         with self._lock:
             self._walked[project.name] = project
@@ -444,7 +448,7 @@ def _base(name: str) -> str:
     return name.partition(";")[0]
 
 
-def package_hash(project) -> str:
+def package_hash(project: "Project") -> str:
     """The hash of a package's own declaration: what it says about itself, outside what it declares."""
     from .. import changes
 
@@ -452,7 +456,7 @@ def package_hash(project) -> str:
     return _digest({key: value for key, value in declared.items() if key not in UNREAD_KEYS})
 
 
-def package_identity(project) -> dict:
+def package_identity(project: "Project") -> dict:
     """What the package's own 'requirements' check is, as 'Qualification.identity_async' says it of an object's.
 
     It is asked of everything the package declares: what its own hash covers is
@@ -473,7 +477,7 @@ def package_identity(project) -> dict:
     return {"version": RequirementsTest.VERSION, "hash": _digest(described)[:32]}
 
 
-def declared(project) -> set:
+def declared(project: "Project") -> set:
     """The names of everything 'project' declares that a receipt can record.
 
     As its 'partcad.yaml' writes them, whatever 'unless' leaves out on this
@@ -733,7 +737,7 @@ def _recorded(verdict: str, identity: dict) -> dict:
 class _Tests:
     """What every test of one run is as it is asked of each object, worked out once."""
 
-    def __init__(self, ctx, given: dict):
+    def __init__(self, ctx: "Context", given: dict):
         self.ctx = ctx
         self.given = given
         # (package, name, section, test) -> what 'identity_async' said
@@ -788,7 +792,7 @@ def _features(found: dict) -> dict:
     return said
 
 
-async def _entries(ctx, project, recorded_objects: dict, tests: _Tests) -> dict:
+async def _entries(ctx: "Context", project: "Project", recorded_objects: dict, tests: _Tests) -> dict:
     """What this run found of each object of 'project', as 'merge' takes it."""
     entries = {}
     for name in sorted(recorded_objects):
@@ -887,7 +891,7 @@ async def _merge_async(path: str, package: str, digest: str, entries: dict, shap
             entries[name]["current"][section][test] = identity.get("hash")
 
 
-async def write_async(ctx, recorder: Recorder) -> list:
+async def write_async(ctx: "Context", recorder: Recorder) -> list:
     """Write the receipt of every package of the workspace 'recorder' has anything of, and say what was written.
 
     One answer per package that has a receipt -- {'package', 'file' (inside the

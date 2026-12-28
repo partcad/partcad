@@ -5,11 +5,15 @@
 #
 
 import os
+import typing
 
 import rich_click as click
 
 import partcad as pc
 from partcad import docker_prune, runtime
+
+if typing.TYPE_CHECKING:
+    from ...cli_context import CliContext
 
 
 @click.option(
@@ -28,7 +32,7 @@ from partcad import docker_prune, runtime
     )
 )
 @click.pass_obj
-def cli(cli_ctx, stale: bool) -> None:
+def cli(cli_ctx: "CliContext", stale: bool) -> None:
     """Clean up after the ``docker`` sandbox, and the records runs left.
 
     A record - what an analysis or a simulation kept of its run, for an

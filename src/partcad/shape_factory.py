@@ -7,11 +7,17 @@
 # Licensed under Apache License, Version 2.0.
 #
 
+import typing
+
 from . import code_version, factory, object_hash, sandbox_versions
 from . import software as pc_software
 from . import telemetry
 from .file_factory import FileFactory
 from .port import WithPorts
+
+if typing.TYPE_CHECKING:
+    from .context import Context
+    from .project import Project
 
 
 @telemetry.instrument()
@@ -37,7 +43,7 @@ class ShapeFactory(factory.Factory):
     # Only 'basic' sketches and parts are built that way (see 'basic_shapes').
     CODE_VERSIONS: tuple[tuple[str, int], ...] = ()
 
-    def __init__(self, ctx, project, config) -> None:
+    def __init__(self, ctx: "Context", project: "Project", config) -> None:
         super().__init__()
 
         self.ctx = ctx

@@ -42,6 +42,10 @@ from partcad_utils import parameters as pc_parameters
 from . import logging as pc_logging
 from .cache_hash import CacheHash
 
+if typing.TYPE_CHECKING:
+    from .context import Context
+    from .project import Project
+
 SHAPE_KINDS = ("sketch", "part", "assembly", "scene")
 
 # What tells the 'manufacturing:' section apart in a hash from anything a shape
@@ -96,7 +100,7 @@ def described_manufacturing(config) -> typing.Tuple[typing.Optional[dict], dict]
     return described, references
 
 
-async def key_on_manufacturing_async(ctx, shape, config=None) -> None:
+async def key_on_manufacturing_async(ctx: "Context", shape, config=None) -> None:
     """Take how 'shape' is manufactured into its hash: its 'manufacturing:', with what it names by that object's hash.
 
     'config' is the declaration to read it from where that is not the shape's
@@ -125,7 +129,7 @@ async def key_on_manufacturing_async(ctx, shape, config=None) -> None:
     shape.hash.add_dict({_MANUFACTURING_TAG: described, "from": made_from})
 
 
-async def _resolve_async(ctx, shape, reference: str, kinds):
+async def _resolve_async(ctx: "Context", shape, reference: str, kinds):
     """The object 'reference' names, one of 'kinds'; None, quietly, for one that is not there or could not be had."""
     from .qual.basic.manufacturability_reference import resolve_reference
 
@@ -157,7 +161,7 @@ async def _made_of_async(shape, found, reference: str) -> typing.Optional[str]:
     return value
 
 
-def described_material(ctx, shape) -> typing.Optional[list]:
+def described_material(ctx: "Context", shape) -> typing.Optional[list]:
     """What 'shape' is made of, and what that is declared as; None for one that says nothing.
 
     Not what the shape is -- the same geometry in another material is the same
@@ -182,7 +186,7 @@ def described_material(ctx, shape) -> typing.Optional[list]:
     return [reference, _without_prose(found.config) if found is not None else None]
 
 
-async def described_matter_async(ctx, shape) -> typing.Optional[list]:
+async def described_matter_async(ctx: "Context", shape) -> typing.Optional[list]:
     """What decides how 'shape' behaves and is in no hash of it; None where nothing it holds says anything of it.
 
     What it states of its physics, and what it is made of, and the same of
@@ -193,7 +197,7 @@ async def described_matter_async(ctx, shape) -> typing.Optional[list]:
     return await _matter_async(ctx, shape, {}, ())
 
 
-async def _matter_async(ctx, shape, known: dict, within: tuple) -> typing.Optional[list]:
+async def _matter_async(ctx: "Context", shape, known: dict, within: tuple) -> typing.Optional[list]:
     if any(shape is one for one in within):
         return None
     if id(shape) in known:
@@ -235,7 +239,7 @@ def _hash_config(cache_hash: CacheHash, config) -> None:
         cache_hash.add_dict(hashed)
 
 
-async def of_interface_async(ctx, interface) -> typing.Optional[str]:
+async def of_interface_async(ctx: "Context", interface) -> typing.Optional[str]:
     """The hash of an interface: its declaration, and the hashes of the interfaces it inherits and the sketches it draws.
 
     What it mates with is in it by name alone: that is what this interface says,
@@ -245,7 +249,7 @@ async def of_interface_async(ctx, interface) -> typing.Optional[str]:
     return await _of_interface_async(ctx, interface, set())
 
 
-async def _of_interface_async(ctx, interface, seen: set) -> typing.Optional[str]:
+async def _of_interface_async(ctx: "Context", interface, seen: set) -> typing.Optional[str]:
     from . import usage
 
     key = (interface.project.name, interface.name)
@@ -275,7 +279,7 @@ async def _of_interface_async(ctx, interface, seen: set) -> typing.Optional[str]
     return result.get()
 
 
-def of_declaration(project, kind: str, name: str) -> typing.Optional[str]:
+def of_declaration(project: "Project", kind: str, name: str) -> typing.Optional[str]:
     """The hash of an object there is only a declaration of: software, or one that could not be made.
 
     The declaration as its package holds it and the content of the files it
@@ -303,7 +307,7 @@ def of_declaration(project, kind: str, name: str) -> typing.Optional[str]:
     return result.get()
 
 
-async def of_async(ctx, project, kind: str, name: str, held=None) -> typing.Optional[str]:
+async def of_async(ctx: "Context", project: "Project", kind: str, name: str, held=None) -> typing.Optional[str]:
     """The hash of '<project>:<name>', a '<kind>', instance parameters and all; None where there is none to tell.
 
     'held' is the object itself when the caller has it. Otherwise it is made,
@@ -327,7 +331,7 @@ async def of_async(ctx, project, kind: str, name: str, held=None) -> typing.Opti
         return of_declaration(project, kind, name)
 
 
-async def _object_async(project, kind: str, name: str):
+async def _object_async(project: "Project", kind: str, name: str):
     broken = (getattr(project, "broken_objects", None) or {}).get(kind)
     if isinstance(broken, dict) and name.partition(";")[0] in broken:
         # Asked for once already, and said why it could not be made.
@@ -347,7 +351,7 @@ async def _object_async(project, kind: str, name: str):
         return None
 
 
-async def uses_async(ctx, project, kind: str, name: str, held=None) -> dict:
+async def uses_async(ctx: "Context", project: "Project", kind: str, name: str, held=None) -> dict:
     """What '<kind> <name>' of 'project' uses: {(package, name): (kind, the object where it is held)}.
 
     What it was found to be made of as it was prepared ('Shape.made_from': an
@@ -408,7 +412,7 @@ async def uses_async(ctx, project, kind: str, name: str, held=None) -> dict:
     return {key: value for key, value in found.items() if not object_dependencies.is_builtin(key[0])}
 
 
-async def dependencies_async(ctx, project, kind: str, name: str, held=None) -> dict:
+async def dependencies_async(ctx: "Context", project, kind: str, name: str, held=None) -> dict:
     """The hash of each object '<kind> <name>' of 'project' uses ('uses_async'), by full name, in the order of the names."""
     hashes = {}
     uses = await uses_async(ctx, project, kind, name, held)
@@ -419,7 +423,9 @@ async def dependencies_async(ctx, project, kind: str, name: str, held=None) -> d
     return hashes
 
 
-async def described_async(ctx, project, kind: str, name: str, held=None) -> typing.Tuple[typing.Optional[str], dict]:
+async def described_async(
+    ctx: "Context", project: "Project", kind: str, name: str, held=None
+) -> typing.Tuple[typing.Optional[str], dict]:
     """The hash of '<project>:<name>', and of everything it uses: '(hash, {full name: hash})'."""
     subject = held
     if subject is None and kind != "software":

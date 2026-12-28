@@ -35,13 +35,16 @@ import typing
 from . import logging as pc_logging
 from . import supply_split
 
+if typing.TYPE_CHECKING:
+    from .context import Context
+
 
 class QuoteError(ValueError):
     """An object nothing can be supplied for: said to whoever asked, nothing quoted."""
 
 
 async def quote_async(
-    ctx, path: str, qos=None, recursive: bool = False, cheapest: bool = False, choices=None, currency=None
+    ctx: "Context", path: str, qos=None, recursive: bool = False, cheapest: bool = False, choices=None, currency=None
 ) -> dict:
     """``{"items": [...], "totals": [...]}``: each line item of 'path' with every supplier's option, and what they add up to.
 
@@ -143,7 +146,7 @@ async def item_suppliers(ctx, cart_item, cart) -> list:
     return await ctx.find_part_suppliers(cart_item, cart)
 
 
-async def supplier_option(ctx, cart_item, provider_name: str, qos=None):
+async def supplier_option(ctx: "Context", cart_item, provider_name: str, qos=None):
     """What one supplier asks for one line item: a dict with its 'price' and 'currency', or its 'error'."""
     from .plugin_provider_data_cart import ProviderCart
     from .plugin_request_provider_quote import ProviderRequestQuote
@@ -199,7 +202,7 @@ async def supplier_option(ctx, cart_item, provider_name: str, qos=None):
     return option
 
 
-async def split_options(ctx, cart_item, shares, ones, qos=None) -> list:
+async def split_options(ctx: "Context", cart_item, shares, ones, qos=None) -> list:
     """The option of buying a line item from more than one supplier: a list of one, or of none where it is not split.
 
     'shares' and 'ones' are 'supply_split.allot_async()' of it. Where even

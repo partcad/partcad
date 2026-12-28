@@ -23,6 +23,7 @@ ran, and the command fails.
 
 import functools
 import os
+import typing
 
 import rich_click as click
 
@@ -39,6 +40,9 @@ from ....service import run
 from ....video import CODEC, PRESETS, RUN_FPS
 from ....viewport import camera_options, camera_params
 from .export import IMPL_PARAM_HELP
+
+if typing.TYPE_CHECKING:
+    from ....cli_context import CliContext
 
 
 @click.command(
@@ -114,7 +118,7 @@ from .export import IMPL_PARAM_HELP
 @functools.partial(impl_param_option, help=IMPL_PARAM_HELP)
 @click.argument("object", type=str, required=True)  # The part, assembly or scene whose simulation to render
 @click.pass_obj
-def cli(cli_ctx, package, assembly, scene, filter_name, plugin, format_name, output_dir, options_package, params,
+def cli(cli_ctx: "CliContext", package, assembly, scene, filter_name, plugin, format_name, output_dir, options_package, params,
         impl_params, object, **kwargs):  # fmt: skip
     """Ask the daemon for each run's picture or video, and write it here.
 

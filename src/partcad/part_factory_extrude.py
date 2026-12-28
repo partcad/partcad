@@ -7,11 +7,17 @@
 # Licensed under Apache License, Version 2.0.
 #
 
+import typing
+
 from . import logging as pc_logging
 from . import sandbox_versions, shape_envelope, telemetry, wrapper
 from .part_factory_homogen import PartFactoryHomogen
 from .process_crash import describe_exit_code
 from .sketch import Sketch
+
+if typing.TYPE_CHECKING:
+    from .context import Context
+    from .project import Project
 
 
 # Homogeneous: an extrusion is one sketch swept into one solid, so a single
@@ -32,7 +38,7 @@ class PartFactoryExtrude(PartFactoryHomogen):
     source_sketch_spec: str
     sketch: Sketch
 
-    def __init__(self, ctx, source_project, target_project, config):
+    def __init__(self, ctx: "Context", source_project: "Project", target_project: "Project", config):
         with pc_logging.Action("IniExtrude", target_project.name, config["name"]):
             super().__init__(
                 ctx,
@@ -92,7 +98,10 @@ class PartFactoryExtrude(PartFactoryHomogen):
     async def instantiate(self, part):
         with pc_logging.Action("Extrude", part.project_name, part.name):
             try:
-                self.sketch = self.ctx.get_sketch(self.source_sketch_spec, referrer=self.project.name)
+                # 'cast': one that is not found fails on the next line, and is reported below.
+                self.sketch = typing.cast(
+                    Sketch, self.ctx.get_sketch(self.source_sketch_spec, referrer=self.project.name)
+                )
                 sketch_env = await self.sketch.get_wrapped(self.ctx)
                 if sketch_env is None:
                     part.error("%s: %s: the source sketch produced no shape" % (part.project_name, part.name))

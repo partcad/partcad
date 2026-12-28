@@ -18,6 +18,7 @@ run of a scenario alone. Daemon work (`requirements.check`).
 """
 
 import json
+import typing
 
 import rich_click as click
 import yaml
@@ -28,6 +29,9 @@ from ... import object_kind
 from ...parameters import param_option, param_params
 from ...requirement_args import object_options, object_params
 from ...service import run
+
+if typing.TYPE_CHECKING:
+    from ...cli_context import CliContext
 
 # The kinds of requirement, as '--kind' names them, and the key of the section each is under.
 KINDS = {
@@ -131,7 +135,7 @@ def listing(result: dict, kinds=(), verify: bool = False) -> dict:
 @param_option
 @click.argument("object", type=str)
 @click.pass_obj
-def cli(cli_ctx, package, assembly, scene, sketch, kinds, output, verify, no_run, params, object):
+def cli(cli_ctx: "CliContext", package, assembly, scene, sketch, kinds, output, verify, no_run, params, object):
     if no_run and not verify:
         raise click.UsageError("'--no-run' says how to '--verify', and nothing is run without it")
     # '-p' says which instance is checked with '--verify'; what is required is

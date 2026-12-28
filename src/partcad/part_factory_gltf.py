@@ -19,6 +19,7 @@ there is.
 
 import json
 import os
+import typing
 from pathlib import Path
 from urllib.parse import unquote
 
@@ -27,6 +28,10 @@ from . import records, sandbox_versions, shape_envelope, telemetry, wrapper
 from .part_factory_file import PartFactoryFile, companion_inside
 from .part_factory_homogen import PartFactoryHomogen
 from .process_crash import command_failure
+
+if typing.TYPE_CHECKING:
+    from .context import Context
+    from .project import Project
 
 # The first four bytes of every binary glTF ('.glb') file, by the specification:
 # 'glTF' in ASCII. A '.gltf' is JSON and starts with '{' (or whitespace).
@@ -116,7 +121,7 @@ class PartFactoryGltf(PartFactoryHomogen, PartFactoryFile):
 
     PYTHON_SANDBOX_VERSION = sandbox_versions.DEFAULT_PYTHON_VERSION
 
-    def __init__(self, ctx, source_project, target_project, config):
+    def __init__(self, ctx: "Context", source_project: "Project", target_project: "Project", config):
         with pc_logging.Action("InitGLTF", target_project.name, config["name"]):
             super().__init__(ctx, source_project, target_project, config, extension=EXTENSIONS)
             self._create(config)

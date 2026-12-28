@@ -5,6 +5,7 @@
 #
 
 import json
+import typing
 
 import rich_click as click
 
@@ -13,6 +14,9 @@ from partcad_utils.utils import canonical_instance_name
 
 from ..parameters import param_option, param_params
 from ..service import run
+
+if typing.TYPE_CHECKING:
+    from ..cli_context import CliContext
 
 _CHOSEN = {garage.BUILD: "built", garage.BUY: "bought"}
 
@@ -158,7 +162,7 @@ def _table(lines: list) -> str:
 @param_option
 @click.argument("object", type=str)
 @click.pass_obj
-def cli(cli_ctx, package, build, buy, reset, reset_all, as_json, params, object):
+def cli(cli_ctx: "CliContext", package, build, buy, reset, reset_all, as_json, params, object):
     """`manufacturing.tree` says what the lines are; the choices are this machine's, and the daemon keeps none."""
     result = run(
         cli_ctx,

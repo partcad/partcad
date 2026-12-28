@@ -60,6 +60,9 @@ from . import highlight
 from .qualification import Qualification
 from .receipt import KEY as RECEIPT_KEY
 
+if typing.TYPE_CHECKING:
+    from ..context import Context
+
 # How long a run may take, in seconds, when the plugin's declaration does not say.
 DEFAULT_TIMEOUT = 600.0
 
@@ -68,7 +71,7 @@ class QualPluginError(Exception):
     """What an object declares cannot be found or does not fit: wrong wherever the package is opened."""
 
 
-def resolve_plugin(ctx, package_name: str, spec: typing.Optional[str]) -> output.Implementation:
+def resolve_plugin(ctx: "Context", package_name: str, spec: typing.Optional[str]) -> output.Implementation:
     """The 'output.Implementation' of the qualification plugin 'spec' names, from 'package_name'."""
     if not spec or not isinstance(spec, str):
         raise QualPluginError("names no plugin: 'path:' is the plugin, as '<package>:<name>'")
@@ -110,7 +113,7 @@ def _kind_of(shape) -> str:
     return "part"
 
 
-def run_directory(ctx, shape, name: str) -> str:
+def run_directory(ctx: "Context", shape, name: str) -> str:
     """Where one run of a plugin's check on 'shape' may write: emptied before every run.
 
     A run made while another still has it is given one beside it ('records.own').
@@ -149,7 +152,7 @@ class PluginQualification(Qualification):
             ],
         }
 
-    def _plugin(self, ctx, shape) -> output.Implementation:
+    def _plugin(self, ctx: "Context", shape) -> output.Implementation:
         impl = resolve_plugin(ctx, shape.project_name, self.declaration.path)
         subtype = impl.config.get("subtype") or qual_config.OTHER
         if subtype != self.SUBTYPE:
@@ -168,7 +171,7 @@ class PluginQualification(Qualification):
             return "it is declared by '%s', and asked of nothing else" % self.owner.name
         return None
 
-    async def implementation_async(self, ctx, shape) -> dict:
+    async def implementation_async(self, ctx: "Context", shape) -> dict:
         """The plugin that answers, by its hash: how it is declared, its code and what it runs on.
 
         In the place of the version of a built-in check. A plugin that does not
@@ -184,7 +187,7 @@ class PluginQualification(Qualification):
         plugin = "%s:%s" % (impl.identity_key(), content)
         return {"plugin": hashlib.sha256(plugin.encode()).hexdigest()[:32]}
 
-    async def cache_key_suffix(self, ctx, shape) -> str:
+    async def cache_key_suffix(self, ctx: "Context", shape) -> str:
         """The check as the object declares it: its 'path:', and what is handed to the plugin.
 
         Among what it is handed is the object itself, as a file in the plugin's
@@ -207,7 +210,7 @@ class PluginQualification(Qualification):
         )
         return "%s|%s" % (declared, json.dumps(export_impl.keyed_config, sort_keys=True, default=str))
 
-    async def test(self, tests_to_run: list, ctx, shape, test_ctx: typing.Optional[dict] = None) -> bool:
+    async def test(self, tests_to_run: list, ctx: "Context", shape, test_ctx: typing.Optional[dict] = None) -> bool:
         if test_ctx is None:
             test_ctx = {}
         if self.owner is None:
@@ -243,7 +246,7 @@ class PluginQualification(Qualification):
         with records.holding(told=True):
             return await self._judge_async(ctx, shape, impl, kind, test_ctx)
 
-    async def _judge_async(self, ctx, shape, impl, kind: str, test_ctx: dict) -> bool:
+    async def _judge_async(self, ctx: "Context", shape, impl, kind: str, test_ctx: dict) -> bool:
         """Run the check on 'shape', and report what the plugin answered as this check's verdict."""
         try:
             answer = await self._run_async(ctx, shape, impl, kind)
@@ -276,10 +279,10 @@ class PluginQualification(Qualification):
             verdict = self.failed(shape, "%s", text)
         return verdict
 
-    async def restore_artifact_async(self, ctx, shape, artifact: dict) -> bool:
+    async def restore_artifact_async(self, ctx: "Context", shape, artifact: dict) -> bool:
         return await highlight.restore_async(ctx, artifact)
 
-    async def _highlight_async(self, ctx, shape, answer: dict) -> None:
+    async def _highlight_async(self, ctx: "Context", shape, answer: dict) -> None:
         geometry = []
         for item in answer.get("highlights") or []:
             try:
@@ -303,7 +306,7 @@ class PluginQualification(Qualification):
         if artifact is not None:
             self.artifact(shape, artifact)
 
-    async def _export_async(self, ctx, shape, impl, directory: str) -> typing.Optional[str]:
+    async def _export_async(self, ctx: "Context", shape, impl, directory: str) -> typing.Optional[str]:
         """The object as a file in the plugin's 'format:', or None when it declares none.
 
         Written into a directory of PartCAD's own and copied into the run
@@ -330,7 +333,7 @@ class PluginQualification(Qualification):
             raise Exception("the object was not written as '%s'" % format_name)
         return os.path.join(str(directory), name)
 
-    async def _export_into_async(self, ctx, shape, impl, format_name, directory: str) -> str:
+    async def _export_into_async(self, ctx: "Context", shape, impl, format_name, directory: str) -> str:
         """Write the object into 'directory' as 'subject.<extension>' of the plugin's 'format:'; its name."""
         project = ctx.get_project(shape.project_name)
         # The object's data, for a test to judge: an SVG or a DXF is the
@@ -356,7 +359,7 @@ class PluginQualification(Qualification):
             raise Exception("the object was not written as '%s'" % format_name)
         return os.path.basename(path)
 
-    async def _run_async(self, ctx, shape, impl, kind: str) -> dict:
+    async def _run_async(self, ctx: "Context", shape, impl, kind: str) -> dict:
         # This run's alone: the one run after another has, or one beside it while
         # another run has that - its plugin still writing into it, or what it
         # wrote still being read.
@@ -368,7 +371,7 @@ class PluginQualification(Qualification):
             with records.opened(place) as directory:
                 return await self._run_in_async(ctx, shape, impl, kind, directory)
 
-    async def _run_in_async(self, ctx, shape, impl, kind: str, directory) -> dict:
+    async def _run_in_async(self, ctx: "Context", shape, impl, kind: str, directory) -> dict:
         """The body of '_run_async', in the run directory as it is held open."""
         # Emptied through no link: a plugin's container has the state directory
         # mounted, and 'rmtree' then 'makedirs' made a directory where a link

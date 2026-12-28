@@ -50,6 +50,7 @@ import asyncio
 import hashlib
 import os
 import threading
+import typing
 
 from . import assembly_compound, assembly_step_reader
 from . import joint as pc_joint
@@ -61,6 +62,10 @@ from .cache_hash import file_digest
 from .exception import ObjectNameTakenError
 from .geom import Location
 from .part_config import PartConfiguration
+
+if typing.TYPE_CHECKING:
+    from .context import Context
+    from .project import Project
 
 
 def _from_product(product: dict) -> dict:
@@ -192,7 +197,7 @@ class AssemblyFactoryStep(AssemblyFactoryFile):
     # 'MECHANISM_STATE_REPRESENTATION's. Unset, it is the one the file draws.
     ACCEPTED_OBJECT_TYPE_PARAMETERS = {**AssemblyFactoryFile.ACCEPTED_OBJECT_TYPE_PARAMETERS, POSE_PARAMETER: None}
 
-    def __init__(self, ctx, source_project, target_project, config):
+    def __init__(self, ctx: "Context", source_project: "Project", target_project: "Project", config):
         with pc_logging.Action("InitSTEP", source_project.name, config["name"]):
             super().__init__(ctx, source_project, target_project, config, extension=".step")
             self._create(config)

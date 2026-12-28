@@ -22,6 +22,7 @@ revision runs, which build shapes and so are the daemon's to run.
 """
 
 import asyncio
+import typing
 
 from partcad_utils import object_names, ops_views
 
@@ -37,8 +38,14 @@ from .operations import (
     _said_kind,
 )
 
+if typing.TYPE_CHECKING:
+    from partcad.context import Context
+    from partcad.project import Project
 
-def _subject(ctx, pc, params, method: str):
+    from .session import Session
+
+
+def _subject(ctx: "Context", pc, params, method: str):
     """(the package, the kind, the object's name or None) a request is about; refused where 'method' does not apply.
 
     An object when the request names one ('object'), its kind as said or as
@@ -71,7 +78,7 @@ def _subject(ctx, pc, params, method: str):
     return project, kind, name
 
 
-def _kind_elsewhen(ctx, project, name: str, params):
+def _kind_elsewhen(ctx: "Context", project: "Project", name: str, params):
     """What 'name' is at the states the request names, or at HEAD: an object removed since is still what it was."""
     from partcad import changes, package_versions
 
@@ -105,7 +112,7 @@ def _state(params, key: str, default):
     return value
 
 
-def _named(ctx, project, state: str) -> str:
+def _named(ctx: "Context", project: "Project", state: str) -> str:
     """'state', refused unless the package's repository has such a revision (a state is always there).
 
     The parent of a first commit ('<sha>~1') is taken: it is nothing, an empty side.
@@ -144,11 +151,11 @@ def _int(params, key: str, default: int) -> int:
     return number
 
 
-def _subject_answer(project, kind, name) -> dict:
+def _subject_answer(project: "Project", kind, name) -> dict:
     return {"package": project.name, "object": _qualified(project.name, name) if name else None, "kind": kind}
 
 
-def views(session, params):
+def views(session: "Session", params):
     """The Operations views the subject has, each with the commands that apply to it.
 
     What the IDE draws the Operations group from, and 'pc ops summary' prints
@@ -167,7 +174,7 @@ def views(session, params):
     return answer
 
 
-def _summary(ctx, project, kind, name) -> dict:
+def _summary(ctx: "Context", project: "Project", kind, name) -> dict:
     from partcad import package_versions, revisions, usage, working_copy
 
     found = {}
@@ -209,7 +216,7 @@ def _summary(ctx, project, kind, name) -> dict:
 # ---- Revisions -------------------------------------------------------------
 
 
-def rev_list(session, params):
+def rev_list(session: "Session", params):
     """The revisions of the subject, newest first, a page at a time: every one of a package's, an object's own.
 
     A package lists every commit that changed its directory; an object, only
@@ -239,7 +246,7 @@ def rev_list(session, params):
     return answer
 
 
-def rev_diff(session, params):
+def rev_diff(session: "Session", params):
     """The subject at one state and at another, side by side and as a unified diff.
 
     'from' (HEAD by default) and 'to' (WORKTREE by default) are each a
@@ -273,13 +280,13 @@ def rev_diff(session, params):
     return answer
 
 
-def _writable(project):
+def _writable(project: "Project"):
     why = project.not_written_to()
     if why is not None:
         raise JsonRpcError(USAGE_ERROR, "%s: %s" % (project.name, why))
 
 
-def rev_status(session, params):
+def rev_status(session: "Session", params):
     """What of the subject is staged and what is not, object by object, and what else in the repository is.
 
     See 'partcad.working_copy.status'; 'index' is what 'ops.rev.new' is told
@@ -298,7 +305,7 @@ def rev_status(session, params):
         raise JsonRpcError(USAGE_ERROR, str(e)) from e
 
 
-def rev_stage(session, params):
+def rev_stage(session: "Session", params):
     """Stage every change of the subject that is not staged: a package's own files, an object's files and declaration.
 
     See 'partcad.working_copy.stage'. Answers what was staged, and the status
@@ -327,7 +334,7 @@ def rev_stage(session, params):
     return staged
 
 
-def _lint_failures(ctx, project) -> list:
+def _lint_failures(ctx, project: "Project") -> list:
     """What lint says is wrong with 'project': the messages of the checks that failed."""
     from partcad.lint.all import get_linting_checks
     from partcad.lint.lint import Severity
@@ -354,7 +361,7 @@ def _lint_failures(ctx, project) -> list:
 _GETTERS = ("part", "assembly", "scene", "sketch")
 
 
-def _checks(ctx, pc, project, status: dict) -> list:
+def _checks(ctx: "Context", pc, project: "Project", status: dict) -> list:
     """Lint the staged package, and run the qualification tests of every staged object that changed: what a new revision needs to pass."""
     from partcad import package_versions
     from partcad.qual import report
@@ -404,7 +411,7 @@ def _checks(ctx, pc, project, status: dict) -> list:
     return ran
 
 
-def rev_new(session, params):
+def rev_new(session: "Session", params):
     """Commit what is staged as a new revision of the subject.
 
     Refused -- with 'data.code' saying why and 'data.status' what is staged --
@@ -460,7 +467,7 @@ def rev_new(session, params):
 # ---- Dependencies ----------------------------------------------------------
 
 
-def deps_list(session, params):
+def deps_list(session: "Session", params):
     """What the subject depends on: a package's declared and undeclared dependencies and sub-packages, an object's references.
 
     At a revision ('//pkg@v1.2') as at the working tree. See
@@ -494,7 +501,7 @@ def _dependency_name(params) -> str:
     return name
 
 
-def _refuse_dependency(project, name: str, replace: bool) -> None:
+def _refuse_dependency(project: "Project", name: str, replace: bool) -> None:
     """Refuse declaring the dependency 'name' where one is declared, unless 'replace' gets past it.
 
     The usage error carries 'exists' only where 'replace' would help: a
@@ -510,7 +517,7 @@ def _refuse_dependency(project, name: str, replace: bool) -> None:
         raise JsonRpcError(USAGE_ERROR, conflict, data=data)
 
 
-def deps_add(session, params):
+def deps_add(session: "Session", params):
     """Declare a dependency of a package: 'name', 'location', for git 'track', and for git or a tarball 'relPath'.
 
     What 'pc add dep' did (see 'Project.add_import'): 'location' is a path to a
@@ -549,7 +556,7 @@ def deps_add(session, params):
     return {"package": project.name, "name": name, "added": True}
 
 
-def deps_remove(session, params):
+def deps_remove(session: "Session", params):
     """Take a dependency out of a package's declaration, naming the objects of it that still use it."""
     ctx = _ctx(session, params)
     if ctx is None:
@@ -580,7 +587,7 @@ def deps_remove(session, params):
     return {"package": project.name, "name": name, "removed": True, "users": users}
 
 
-def deps_update(session, params):
+def deps_update(session: "Session", params):
     """Move tracked dependencies' pins to the tip of their branches, then fetch the dependencies again.
 
     Of the package the request names, and of only the dependencies 'names'
@@ -631,7 +638,7 @@ def deps_update(session, params):
 # ---- Used By and Impact ----------------------------------------------------
 
 
-def _load(pc, ctx, params):
+def _load(pc, ctx: "Context", params):
     if params.get("load"):
         from partcad import usage
 
@@ -639,7 +646,7 @@ def _load(pc, ctx, params):
             usage.load_workspace(ctx)
 
 
-def used_by(session, params):
+def used_by(session: "Session", params):
     """What uses the subject, among what the context has loaded.
 
     An object: the objects that refer to it, each with how and how many times.
@@ -674,7 +681,7 @@ def used_by(session, params):
     return answer
 
 
-def _at(ctx, getter, row, state: str):
+def _at(ctx: "Context", getter, row, state: str):
     """The object of a reached row at 'state' -- as loaded for 'WORKTREE'."""
     from partcad import package_versions
 
@@ -684,7 +691,7 @@ def _at(ctx, getter, row, state: str):
     return getter(_qualified(package, row["name"]))
 
 
-def _measure(ctx, before: str, after: str):
+def _measure(ctx: "Context", before: str, after: str):
     """How much a changed part or assembly moved: 'pc compare' of it at 'before' against it at 'after'.
 
     Each row says the states its own package is compared at: a package of
@@ -708,7 +715,7 @@ def _measure(ctx, before: str, after: str):
     return measure
 
 
-def _test(ctx, after: str):
+def _test(ctx: "Context", after: str):
     """The qualification tests of a reached object, run at the state its row says -- 'after' in the subject's repository.
 
     An object of another repository is tested as it is loaded: the subject's
@@ -731,7 +738,7 @@ def _test(ctx, after: str):
     return test
 
 
-def object_hash(session, params):
+def object_hash(session: "Session", params):
     """The one hash of an object, and that of each object it uses: what 'pc ops hash' prints.
 
     The hash its cache entries are kept under and its package's qualification
@@ -766,7 +773,7 @@ def object_hash(session, params):
     return {**_subject_answer(project, kind, name), "hash": digest, "dependencies": dependencies}
 
 
-def impact(session, params):
+def impact(session: "Session", params):
     """What a change reaches: of the subject's repository from 'from' to 'to', for a package or one object.
 
     'from' (HEAD) and 'to' (WORKTREE) are each a commit-ish, 'STAGED' or

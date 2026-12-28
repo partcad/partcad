@@ -17,6 +17,7 @@ says the user is, never whoever the daemon runs as.
 
 import os
 import sys
+import typing
 from typing import Optional
 
 import rich_click as click
@@ -25,6 +26,9 @@ from partcad_utils import git_identity
 
 from ....operations_args import echo_json, print_status, target_options, target_params
 from ....service import Refusal, run
+
+if typing.TYPE_CHECKING:
+    from ....cli_context import CliContext
 
 # What the daemon asks to be agreed to, by its code, and the flag that agrees.
 _ASKS: dict[Optional[str], str] = {"others-staged": "include_others", "warnings": "yes"}
@@ -53,7 +57,18 @@ def _interactive() -> bool:
 @click.argument("object", type=str, required=False)
 @click.pass_obj
 def cli(
-    cli_ctx, package, interface, assembly, scene, sketch, message, include_others, accept, skip_checks, as_json, object
+    cli_ctx: "CliContext",
+    package,
+    interface,
+    assembly,
+    scene,
+    sketch,
+    message,
+    include_others,
+    accept,
+    skip_checks,
+    as_json,
+    object,
 ):
     request = target_params(package, interface, assembly, scene, sketch, object)
     request.update(

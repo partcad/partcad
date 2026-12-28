@@ -12,6 +12,7 @@ dependency is added tracking a branch, with `revision:` pinned to the commit
 that branch is at now.
 """
 
+import typing
 from typing import Any
 
 import rich_click as click
@@ -19,8 +20,13 @@ import rich_click as click
 from ....replacing import replace_option
 from ....service import run
 
+if typing.TYPE_CHECKING:
+    from ....cli_context import CliContext
 
-def add(cli_ctx, package: str, name: str, location: str, track, rel_path=None, replace: bool = False) -> dict:
+
+def add(
+    cli_ctx: "CliContext", package: str, name: str, location: str, track, rel_path=None, replace: bool = False
+) -> dict:
     request: dict[str, Any] = {"package": package or ".", "name": name, "location": location}
     if replace:
         request["replace"] = True
@@ -61,5 +67,5 @@ def add(cli_ctx, package: str, name: str, location: str, track, rel_path=None, r
 @click.argument("name", type=str)
 @click.argument("location", type=str)
 @click.pass_obj
-def cli(cli_ctx, package, track, rel_path, replace, name, location):
+def cli(cli_ctx: "CliContext", package, track, rel_path, replace, name, location):
     add(cli_ctx, package, name, location, track, rel_path, replace=replace)

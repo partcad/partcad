@@ -4,11 +4,16 @@
 # Licensed under Apache License, Version 2.0.
 #
 
+import typing
+
 from partcad_utils import assy_filter
 
 from ...assembly import Assembly
 from ..qualification import Qualification, TopologyQualification
 from . import interference_artifact
+
+if typing.TYPE_CHECKING:
+    from ...context import Context
 
 # The floor that separates a boolean's arithmetic noise from a real overlap.
 # Two touching surfaces should answer zero and answer a sliver instead; this is
@@ -98,10 +103,10 @@ class InterferenceTest(TopologyQualification):
             return "only an assembly or a scene has parts to overlap"
         return None
 
-    async def restore_artifact_async(self, ctx, shape, artifact: dict) -> bool:
+    async def restore_artifact_async(self, ctx: "Context", shape, artifact: dict) -> bool:
         return await interference_artifact.restore_async(ctx, artifact)
 
-    async def test(self, tests_to_run: list[Qualification], ctx, shape, test_ctx: dict = {}) -> bool:
+    async def test(self, tests_to_run: list[Qualification], ctx: "Context", shape, test_ctx: dict = {}) -> bool:
         reason = self.inapplicable(shape)
         if reason is not None:
             return self.not_applicable(shape, reason)
@@ -376,7 +381,7 @@ async def _port_owner(item, path, port):
     return await _port_owner(node_item, _join(path, node_path), best[2])
 
 
-async def _joint_overlaps(ctx, child, connection):
+async def _joint_overlaps(ctx: "Context", child, connection):
     """Whether the joint itself says its two items share space where they meet.
 
     'how' is the connection's resolved one: what its own 'how' says, and what
@@ -396,7 +401,7 @@ async def _joint_overlaps(ctx, child, connection):
     return False
 
 
-async def _plan(ctx, shape):
+async def _plan(ctx: "Context", shape):
     """What 'shape''s joints expect to overlap, and which sub-assemblies answer for themselves.
 
     Read at every level the assembly's own ASSY file writes - the file's links
@@ -425,7 +430,7 @@ async def _plan(ctx, shape):
     return plan
 
 
-async def _plan_level(ctx, level, prefix, plan, root):
+async def _plan_level(ctx: "Context", level, prefix, plan, root):
     children = _children(level)
     paths = {}
     for index, child in enumerate(children):
@@ -506,7 +511,7 @@ def _pressed_into(connection) -> float:
     return sum((c - p) * d for c, p, d in zip(contact, point, direction))
 
 
-async def _cuts_its_own_thread(ctx, interface_spec):
+async def _cuts_its_own_thread(ctx: "Context", interface_spec):
     if not interface_spec:
         return False
     try:

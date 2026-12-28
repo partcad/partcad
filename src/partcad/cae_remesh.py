@@ -54,6 +54,7 @@ import hashlib
 import json
 import os
 import re
+import typing
 from typing import Optional
 
 import yaml
@@ -64,6 +65,9 @@ from partcad_utils.utils import (
     resolve_resource_path,
     split_resource_path,
 )
+
+if typing.TYPE_CHECKING:
+    from .context import Context
 
 # The scenario key. Beside 'implementation:', which names who runs the
 # analysis, this names what it is run on.
@@ -287,7 +291,7 @@ def lenient(value) -> Optional[Remesh]:
         return None
 
 
-def _type_extension(ctx, plugin: str) -> str:
+def _type_extension(ctx: Context, plugin: str) -> str:
     """The file format the plugin's part type reads, as its `extension:` declares it.
 
     Raises:

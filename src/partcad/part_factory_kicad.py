@@ -13,6 +13,7 @@ import platform
 import shutil
 import sys
 import threading
+import typing
 
 from partcad_utils import container_image
 
@@ -20,6 +21,10 @@ from . import container_mounts
 from . import logging as pc_logging
 from . import runtime
 from .part_factory_step import PartFactoryStep
+
+if typing.TYPE_CHECKING:
+    from .context import Context
+    from .project import Project
 
 # The image 'pc ide open --with kicad' runs as well (see '//builtin/open'): one KiCad
 # container image in the product, not two.
@@ -32,7 +37,7 @@ kicad_runtime_lock = threading.Lock()
 _CONTEXT_ATTRIBUTE = "_partcad_kicad_runtime"
 
 
-async def get_runtime(ctx):
+async def get_runtime(ctx: "Context"):
     """The runtime ``kicad-cli`` runs in for ``ctx``, and whether it is a container: made once per context."""
     with kicad_runtime_lock:
         cached = getattr(ctx, _CONTEXT_ATTRIBUTE, None)
@@ -111,7 +116,7 @@ async def get_runtime(ctx):
 
 
 class PartFactoryKicad(PartFactoryStep):
-    def __init__(self, ctx, source_project, target_project, config):
+    def __init__(self, ctx: "Context", source_project: "Project", target_project: "Project", config):
         with pc_logging.Action("InitKicad", target_project.name, config["name"]):
             super().__init__(
                 ctx,

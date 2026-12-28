@@ -12,6 +12,8 @@ object: what it names and places, with how and how many times. At a revision
 (`//pkg@v1.2`) as at the working tree.
 """
 
+import typing
+
 import rich_click as click
 
 from ....operations_args import (
@@ -22,6 +24,9 @@ from ....operations_args import (
     target_options,
 )
 from ....parameters import param_option, param_params
+
+if typing.TYPE_CHECKING:
+    from ....cli_context import CliContext
 
 
 @click.command(
@@ -35,7 +40,7 @@ from ....parameters import param_option, param_params
 @param_option
 @click.argument("object", type=str, required=False)
 @click.pass_obj
-def cli(cli_ctx, package, interface, assembly, scene, sketch, as_json, params, object):
+def cli(cli_ctx: "CliContext", package, interface, assembly, scene, sketch, as_json, params, object):
     result = run_subject(
         cli_ctx, "ops.deps.list", (package, interface, assembly, scene, sketch, object), param_params(params)
     )

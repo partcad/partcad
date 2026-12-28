@@ -24,11 +24,16 @@ anything would mean a package that has declared `method: subtractive` for a year
 suddenly failing a check about a laser it does not own.
 """
 
+import typing
+
 from ...part import Part
 from ...part_config import PartConfiguration
 from ...part_config_manufacturing import METHOD_SUBTRACTIVE
 from ..qualification import BasicQualification, Qualification
 from .manufacturability_reference import resolve_reference
+
+if typing.TYPE_CHECKING:
+    from ...context import Context
 
 
 class ManufacturabilityMachineTest(BasicQualification):
@@ -85,7 +90,7 @@ class ManufacturabilityMachineTest(BasicQualification):
             )
         return None
 
-    async def test(self, tests_to_run: list[Qualification], ctx, shape, test_ctx: dict = {}) -> bool:
+    async def test(self, tests_to_run: list[Qualification], ctx: "Context", shape, test_ctx: dict = {}) -> bool:
         """Measure how the faces lie against the axis, and let 'judge()' decide.
 
         What is measured depends on 'judges_removed': the part itself, or the

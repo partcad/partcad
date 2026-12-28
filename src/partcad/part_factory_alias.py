@@ -19,6 +19,10 @@ from . import part_factory as pf
 from . import reference, telemetry
 from .shape_config_store import resolve_store_properties
 
+if typing.TYPE_CHECKING:
+    from .context import Context
+    from .project import Project
+
 # What a reference may say about the object it points at, each section replacing
 # the source's whole: how it is made, and the scenarios each analysis of it is
 # run in -- all of them, so that a reference declaring one scenario is not asked
@@ -35,7 +39,7 @@ class PartFactoryAlias(pf.PartFactory):
     source_project_name: typing.Optional[str]
     source: str
 
-    def __init__(self, ctx, source_project, target_project, config):
+    def __init__(self, ctx: "Context", source_project: "Project", target_project: "Project", config):
         with pc_logging.Action("InitAlias", target_project.name, config["name"]):
             super().__init__(ctx, source_project, target_project, config)
             # Complement the config object here if necessary

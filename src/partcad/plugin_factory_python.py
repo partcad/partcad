@@ -21,6 +21,10 @@ from .plugin import Plugin
 from .plugin_factory_file import PluginFactoryFile
 from .runtime_python import PythonRuntime, shape_docker_image
 
+if typing.TYPE_CHECKING:
+    from .context import Context
+    from .project import Project
+
 # How many times one call of a plugin may ask which of its places is nearest
 # the user before PartCAD stops answering: a plugin chooses a shop, not a route.
 MAX_PLACE_QUESTIONS = 8
@@ -78,9 +82,9 @@ class PluginFactoryPython(PluginFactoryFile):
 
     def __init__(
         self,
-        ctx,
-        source_project,
-        target_project,
+        ctx: "Context",
+        source_project: "Project",
+        target_project: "Project",
         config,
         can_create=False,
         python_version=None,

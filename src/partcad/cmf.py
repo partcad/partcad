@@ -64,6 +64,9 @@ if _WRAPPERS not in sys.path:
     sys.path.append(_WRAPPERS)
 import css_color  # noqa: E402  # pyright: ignore[reportMissingImports]
 
+if typing.TYPE_CHECKING:
+    from .context import Context
+
 # The three kinds, in the order CMF names them and every view lists them.
 KINDS = ("color", "material", "finish")
 SECTIONS = {"color": "colors", "material": "materials", "finish": "finishes"}
@@ -514,7 +517,14 @@ def _split(ref: str, relative_to: str) -> tuple:
     return package, name
 
 
-def lookup(ctx, kind: str, ref: typing.Optional[str], relative_to: str = "", quiet: bool = False, follow: bool = True):
+def lookup(
+    ctx: typing.Optional["Context"],
+    kind: str,
+    ref: typing.Optional[str],
+    relative_to: str = "",
+    quiet: bool = False,
+    follow: bool = True,
+):
     """The declaration of 'kind' that 'ref' names, written in package 'relative_to', or None.
 
     Aliases are followed unless 'follow' is False, so what comes back is the
@@ -554,7 +564,9 @@ def lookup(ctx, kind: str, ref: typing.Optional[str], relative_to: str = "", qui
 NOUNS = {"color": "colour", "material": "material", "finish": "finish"}
 
 
-def why_unresolved(ctx, kind: str, ref: typing.Optional[str], relative_to: str = "") -> typing.Optional[str]:
+def why_unresolved(
+    ctx: typing.Optional["Context"], kind: str, ref: typing.Optional[str], relative_to: str = ""
+) -> typing.Optional[str]:
     """Why 'ref' names no declaration of 'kind', as a clause a message can end with, or None if it names one.
 
     'lookup' answers None however a reference comes to nothing - a package that
@@ -606,7 +618,9 @@ def why_unresolved(ctx, kind: str, ref: typing.Optional[str], relative_to: str =
     return "it is an alias of %s, and %s" % (", an alias of ".join("'%s'" % alias for alias in aliases), reason)
 
 
-def canonical(ctx, kind: str, value, relative_to: str = "", quiet: bool = True) -> typing.Optional[str]:
+def canonical(
+    ctx: typing.Optional["Context"], kind: str, value, relative_to: str = "", quiet: bool = True
+) -> typing.Optional[str]:
     """The canonical reference a CMF parameter's value stands for, or None for no value.
 
     A reference to a declaration becomes the reference of the declaration it
@@ -683,7 +697,7 @@ def rgba_of_reference(reference: typing.Optional[str]):
     return css_color.parse("#" + values.get("color", ""))
 
 
-def display(ctx, declaration, depth: int = 0):
+def display(ctx: typing.Optional["Context"], declaration, depth: int = 0):
     """'(red, green, blue, alpha)' a declaration is drawn in, or None if it states none.
 
     A colour's display may name another colour, whose display it takes; a
@@ -713,7 +727,7 @@ def display(ctx, declaration, depth: int = 0):
     return None
 
 
-def texture_of(ctx, declaration, depth: int = 0):
+def texture_of(ctx: typing.Optional["Context"], declaration, depth: int = 0):
     """The 'cmf_section.Texture' a declaration's surfaces are drawn with, or None if it is drawn in a colour.
 
     The twin of 'display', and found the way it is: a colour whose display is an
@@ -738,7 +752,7 @@ def texture_of(ctx, declaration, depth: int = 0):
     return None
 
 
-def look_of(ctx, declaration, depth: int = 0, said_none: bool = False) -> dict:
+def look_of(ctx: typing.Optional["Context"], declaration, depth: int = 0, said_none: bool = False) -> dict:
     """How a surface drawn in 'declaration' is lit beyond its colour: '{emission, transmission, ior}', each where said.
 
     The twin of 'display' and 'texture_of' for the rest of a look. A colour says
@@ -808,7 +822,7 @@ def look_words(look: dict) -> typing.List[str]:
     return words
 
 
-def canonical_parameters(ctx, parameters: dict, relative_to: str) -> dict:
+def canonical_parameters(ctx: typing.Optional["Context"], parameters: dict, relative_to: str) -> dict:
     """'parameters' with every CMF parameter that names a declaration canonicalised.
 
     For whoever writes a reference into a name: an ASSY link's 'params:', an
@@ -985,7 +999,7 @@ def key_of(ctx, shape) -> dict:
 SCOPE_SECTIONS = ("colors", "materials", "finishes", "cmfConventions")
 
 
-def conversion_scope(ctx, shape) -> dict:
+def conversion_scope(ctx: typing.Optional["Context"], shape) -> dict:
     """{package: digest} of the CMF declarations what 'shape's source states may be converted by; {} for none.
 
     A source's colours and materials are converted as the part is read, by the
@@ -1023,7 +1037,7 @@ def conversion_scope(ctx, shape) -> dict:
     return scope
 
 
-def _project_section(ctx, name: str, section: str):
+def _project_section(ctx: "Context", name: str, section: str):
     try:
         project = ctx.get_project(name)
     except Exception:
@@ -1235,7 +1249,7 @@ def apply_declared(ctx, shape, envelope, recorded: typing.Optional[dict]):
     return envelope, recorded
 
 
-def export_facts(ctx, envelope, relative_to: str = "") -> dict:
+def export_facts(ctx: "Context", envelope, relative_to: str = "") -> dict:
     """What the CMF declarations an envelope's shapes name say, for an export that writes it (see 'output.CMF_KEY').
 
     '{kind: {reference: facts}}' over every reference the CMF summaries in
@@ -1290,7 +1304,7 @@ def export_facts(ctx, envelope, relative_to: str = "") -> dict:
     return facts
 
 
-def info_of(ctx, summary: dict, relative_to: str) -> dict:
+def info_of(ctx: typing.Optional["Context"], summary: dict, relative_to: str) -> dict:
     """A CMF summary as 'pc info' says it: each set's colour, material and finish, in that order.
 
     Each set says which of its components are display-only ('displayOnly'):
@@ -1345,7 +1359,7 @@ def summary_of(shape):
     return metadata.get(shape_envelope.METADATA_CMF) if isinstance(metadata, dict) else None
 
 
-def assembly_cmf_setters(assembly, ctx=None) -> list:
+def assembly_cmf_setters(assembly, ctx: typing.Optional["Context"] = None) -> list:
     """How an assembly sets CMF itself, in words: [] when it does not.
 
     Its own CMF parameters, a link's CMF 'params:', and a 'properties: color:'
@@ -1400,7 +1414,7 @@ def own_info(ctx, shape) -> typing.Optional[dict]:
     return result
 
 
-def declaration_data(ctx, declaration) -> dict:
+def declaration_data(ctx: "Context", declaration) -> dict:
     """A colour, a material or a finish as the IDE's CMF tab shows it.
 
     What it is called and where ('reference', canonical: an alias is the
@@ -1480,7 +1494,7 @@ def declaration_data(ctx, declaration) -> dict:
     return data
 
 
-def declaration_info(ctx, declaration) -> dict:
+def declaration_info(ctx: "Context", declaration) -> dict:
     """What 'pc info' says of a colour, a material or a finish asked about by name.
 
     The declaration's own 'info()' -- a material's density, stiffness and
@@ -1523,7 +1537,7 @@ def declaration_info(ctx, declaration) -> dict:
     return info
 
 
-async def report_async(ctx, shape) -> dict:
+async def report_async(ctx: "Context", shape) -> dict:
     """What the IDE's CMF tab shows of a part, an assembly or a scene (docs/design/cmf.md, section 9).
 
     'items' is a row per item: the part itself; or, for an assembly, every
@@ -1558,7 +1572,7 @@ async def report_async(ctx, shape) -> dict:
     }
 
 
-async def _collect_async(ctx, assembly, counted: dict) -> None:
+async def _collect_async(ctx: "Context", assembly, counted: dict) -> None:
     """Count into 'counted' ('{name: [item, count]}') every item 'assembly' holds that the 'cmf' check judges.
 
     A part is one; so is a sub-assembly bought whole, which the check judges by
@@ -1580,7 +1594,7 @@ async def _collect_async(ctx, assembly, counted: dict) -> None:
         entry[1] += 1
 
 
-async def _item_async(ctx, shape, count: int) -> dict:
+async def _item_async(ctx: "Context", shape, count: int) -> dict:
     """One row of 'report_async': an item, how many of it, its CMF, and what the 'cmf' check finds of it."""
     from .assembly import Assembly
     from .qual.basic import cmf as cmf_check

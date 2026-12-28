@@ -53,6 +53,9 @@ import typing
 from . import logging as pc_logging
 from .material import analysis_of
 
+if typing.TYPE_CHECKING:
+    from .context import Context
+
 # The parameters a print's density scales: what a homogenized lattice of the
 # same substance is, per unit of the design's volume. Poisson's ratio is a
 # ratio of strains and is left as it is. A conductivity scales like a
@@ -90,7 +93,7 @@ def _volume(envelope) -> typing.Optional[float]:
     return float(value) if isinstance(value, (int, float)) and value > 0 else None
 
 
-async def subject_async(ctx, shape) -> Subject:
+async def subject_async(ctx: "Context", shape) -> Subject:
     """What 'shape' is meshed as: itself, or -- for a print -- its design, with the fraction it deposits."""
     from .part_config_manufacturing import IMPLIED_TYPE_KEY, METHOD_ADDITIVE, PartConfigManufacturing
     from .qual.basic.manufacturability_reference import resolve_reference

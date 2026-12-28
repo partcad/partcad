@@ -10,6 +10,7 @@
 import asyncio
 import fnmatch
 import os
+import typing
 from typing import Optional, cast
 
 import yaml
@@ -27,6 +28,10 @@ from .assembly_factory_file import AssemblyFactoryFile
 from .geom import Location
 from .interface import port_location
 from .shape_ports import prepare_async as prepare_ports_async
+
+if typing.TYPE_CHECKING:
+    from .context import Context
+    from .project import Project
 
 
 @telemetry.instrument()
@@ -67,7 +72,7 @@ class AssemblyFactoryAssy(AssemblyFactoryFile):
     # not mention it keeps the cache key it had (see 'object_type_parameter').
     ACCEPTED_OBJECT_TYPE_PARAMETERS = {**AssemblyFactoryFile.ACCEPTED_OBJECT_TYPE_PARAMETERS, "exploded": False}
 
-    def __init__(self, ctx, source_project, target_project, config):
+    def __init__(self, ctx: "Context", source_project: "Project", target_project: "Project", config):
         with pc_logging.Action("InitASSY", source_project.name, config["name"]):
             super().__init__(ctx, source_project, target_project, config, extension=".assy")
             # Complement the config object here if necessary

@@ -38,6 +38,10 @@ from . import changes as pc_changes
 from . import logging as pc_logging
 from . import package_versions, privacy, usage
 
+if typing.TYPE_CHECKING:
+    from .context import Context
+    from .project import Project
+
 BREAKING = "breaking"
 CHANGED = "changed"
 VERIFY = "verify"
@@ -65,7 +69,7 @@ def _key(package: str, name: str) -> str:
     return pc_changes.qualified(package, name)
 
 
-def repository_packages(ctx, project) -> list:
+def repository_packages(ctx: "Context", project: "Project") -> list:
     """The loaded packages whose files are in the repository the package 'project' is in -- 'project' first."""
     repository = package_versions.repository_of(project.config_dir)
     if repository is None:
@@ -82,7 +86,7 @@ def repository_packages(ctx, project) -> list:
     return found
 
 
-def changed_objects(ctx, project, before: str, after: typing.Optional[str]) -> dict:
+def changed_objects(ctx: "Context", project: "Project", before: str, after: typing.Optional[str]) -> dict:
     """Every object of the repository's loaded packages that changed from 'before' to 'after', by its full name."""
     found = {}
     for package in repository_packages(ctx, project):
@@ -96,7 +100,7 @@ def changed_objects(ctx, project, before: str, after: typing.Optional[str]) -> d
     return found
 
 
-def _config(project, kind: str, name: str) -> dict:
+def _config(project: typing.Optional["Project"], kind: str, name: str) -> dict:
     if project is None:
         return {}
     try:
@@ -120,7 +124,7 @@ def _parameter_type(value) -> typing.Optional[str]:
     return type(value).__name__ if value is not None else None
 
 
-def _passes(ctx, user: dict, parameter: str) -> bool:
+def _passes(ctx: "Context", user: dict, parameter: str) -> bool:
     """Whether the declaration of a user of an object writes a value for 'parameter' into a name it gives it.
 
     The declaration it was found a user by: at the compared state for a user
@@ -142,7 +146,7 @@ def _finding(severity: str, analyzer: str, summary: str, **detail) -> dict:
     return {"severity": severity, "analyzer": analyzer, "summary": summary, **detail}
 
 
-def _references(ctx, row: dict, before, after, users: list) -> list:
+def _references(ctx: "Context", row: dict, before, after, users: list) -> list:
     """Breaking: an object gone while used, a parameter gone or retyped while passed, a reference that no longer resolves.
 
     A reference resolves to an object of the kind it needs: an interface for
@@ -248,7 +252,7 @@ def _interfaces(row: dict, before, after, users: list) -> list:
     return found
 
 
-def _outputs(project, name: str, own: list) -> list:
+def _outputs(project: typing.Optional["Project"], name: str, own: list) -> list:
     """Files written next to an object from it -- rendered pictures, drawings, exports -- that are now out of date."""
     if project is None:
         return []
@@ -264,7 +268,7 @@ def _outputs(project, name: str, own: list) -> list:
     return found
 
 
-def _analyze(ctx, row: dict, before, after, users: list, direct: bool, measure, test) -> list:
+def _analyze(ctx: "Context", row: dict, before, after, users: list, direct: bool, measure, test) -> list:
     findings = []
     if direct:
         findings.extend(_references(ctx, row, before, after, users))
@@ -311,7 +315,7 @@ class _Graph:
     is as it is loaded, at both: it has no such states.
     """
 
-    def __init__(self, ctx, project, before: str, after: str):
+    def __init__(self, ctx: "Context", project: "Project", before: str, after: str):
         self.ctx = ctx
         self.before = before
         self.after = after
@@ -509,7 +513,7 @@ def _affects(graph: _Graph, starts: list, changed: dict, measure, test) -> list:
     return list(rows.values())
 
 
-def _affected_by(graph: _Graph, project, kind: str, name: str, changed: dict) -> list:
+def _affected_by(graph: _Graph, project: "Project", kind: str, name: str, changed: dict) -> list:
     """What '<kind> <name>' uses, transitively, that changed: each with the path it is used through.
 
     Read at the state the change is made of, so that what it uses there is
@@ -546,7 +550,7 @@ def _affected_by(graph: _Graph, project, kind: str, name: str, changed: dict) ->
     return found
 
 
-def _pins_a_commit(project, row: dict) -> typing.Optional[str]:
+def _pins_a_commit(project: "Project", row: dict) -> typing.Optional[str]:
     """The commit of the package a dependent's declaration holds it at -- a revision by id, not a branch or a tag -- or None."""
     revision = row.get("pinned")
     if row.get("type") != "git" or not isinstance(revision, str) or not revision:
@@ -561,7 +565,7 @@ def _pins_a_commit(project, row: dict) -> typing.Optional[str]:
     return sha if package_versions.names_a_commit(repository, revision, sha) else None
 
 
-def _commit_of(project, state: str) -> typing.Optional[str]:
+def _commit_of(project: "Project", state: str) -> typing.Optional[str]:
     """The commit 'state' is, where it is one rather than STAGED or WORKTREE."""
     repository = package_versions.repository_of(project.config_dir)
     if repository is None or package_versions.is_state(state):
@@ -572,7 +576,7 @@ def _commit_of(project, state: str) -> typing.Optional[str]:
         return None
 
 
-def moved_pins(ctx, project, before: str, after: typing.Optional[str]) -> list:
+def moved_pins(ctx: "Context", project: "Project", before: str, after: typing.Optional[str]) -> list:
     """The dependencies of the package whose declaration changed between the two states: a pin moved, a branch, a location."""
     left = pc_changes.package_at(ctx, project.name, before)
     right = pc_changes.package_at(ctx, project.name, after)
@@ -602,8 +606,8 @@ def moved_pins(ctx, project, before: str, after: typing.Optional[str]) -> list:
 
 
 def impact(
-    ctx,
-    project,
+    ctx: "Context",
+    project: "Project",
     kind: typing.Optional[str] = None,
     name: typing.Optional[str] = None,
     before: str = "HEAD",

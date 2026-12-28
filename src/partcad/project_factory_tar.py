@@ -14,6 +14,7 @@ import os
 import shutil
 import tarfile
 import time
+import typing
 import uuid
 
 import requests
@@ -26,6 +27,9 @@ from . import project_factory as pf
 from . import telemetry
 from .project_local import ProjectLocal
 from .runtime import with_urls_redacted
+
+if typing.TYPE_CHECKING:
+    from .context import Context
 
 # What bounds a remote -- or a proxy in front of one -- that accepts the
 # connection and then stops answering. 'requests' has no timeout of its own, so
@@ -140,7 +144,7 @@ class TarImportConfiguration:
 
 @telemetry.instrument()
 class ProjectFactoryTar(pf.ProjectFactory, TarImportConfiguration):
-    def __init__(self, ctx, parent, config):
+    def __init__(self, ctx: "Context", parent, config):
         pf.ProjectFactory.__init__(self, ctx, parent, config)
         TarImportConfiguration.__init__(self)
 

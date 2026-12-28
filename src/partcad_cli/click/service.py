@@ -17,6 +17,7 @@ renderer, and returns the result.
 
 import logging
 import os
+import typing
 from pathlib import Path
 from typing import Optional
 
@@ -26,6 +27,9 @@ import partcad_utils.logging_remote_client as _remote_client
 import partcad_utils.telemetry as _telemetry
 from partcad_client import client as _client
 from partcad_utils.user_config import user_config as _user_config
+
+if typing.TYPE_CHECKING:
+    from .cli_context import CliContext
 
 # Deliberate emitter.info()/warn()/error() notifications carry a bare string;
 # render them as log lines through the same client-side renderer as the streamed
@@ -64,7 +68,7 @@ class Refusal(click.UsageError):
 
 
 def run(
-    cli_ctx,
+    cli_ctx: "CliContext",
     method: str,
     params: Optional[dict] = None,
     span_name: Optional[str] = None,

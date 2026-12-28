@@ -8,6 +8,7 @@
 #
 
 import os
+import typing
 
 from . import logging as pc_logging
 from . import shape_envelope, telemetry, wrapper
@@ -16,6 +17,10 @@ from .part_factory_file import PartFactoryFile
 from .part_factory_homogen import PartFactoryHomogen
 from .process_crash import command_failure
 
+if typing.TYPE_CHECKING:
+    from .context import Context
+    from .project import Project
+
 
 @telemetry.instrument()
 class PartFactoryStl(BinarySourceFile, PartFactoryHomogen, PartFactoryFile):  # STL is binary as often as not
@@ -23,7 +28,7 @@ class PartFactoryStl(BinarySourceFile, PartFactoryHomogen, PartFactoryFile):  # 
 
     PYTHON_SANDBOX_VERSION = "3.11"
 
-    def __init__(self, ctx, source_project, target_project, config):
+    def __init__(self, ctx: "Context", source_project: "Project", target_project: "Project", config):
         with pc_logging.Action("InitSTL", target_project.name, config["name"]):
             super().__init__(ctx, source_project, target_project, config, extension=".stl")
             self._create(config)

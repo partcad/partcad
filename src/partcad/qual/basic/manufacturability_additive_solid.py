@@ -32,11 +32,16 @@ and this is where the declaration is held to what it says:
   is its own, and is asked what this check always asked of it.
 """
 
+import typing
+
 from ...part import Part
 from ...part_config import PartConfiguration
 from ...part_config_manufacturing import METHOD_ADDITIVE
 from ..qualification import BasicQualification, Qualification
 from .manufacturability_reference import resolve_reference
+
+if typing.TYPE_CHECKING:
+    from ...context import Context
 
 
 class ManufacturabilityAdditiveSolidTest(BasicQualification):
@@ -52,7 +57,7 @@ class ManufacturabilityAdditiveSolidTest(BasicQualification):
             return "it is not made by the 'additive' method ('manufacturing: method')"
         return None
 
-    async def test(self, tests_to_run: list[Qualification], ctx, shape, test_ctx: dict = {}) -> bool:
+    async def test(self, tests_to_run: list[Qualification], ctx: "Context", shape, test_ctx: dict = {}) -> bool:
         """What the declaration cannot say, then what it says, then the design's geometry.
 
         In that order, so that nothing is built for a declaration that was never

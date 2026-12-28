@@ -24,6 +24,7 @@ command. The same reason `viewport.py` holds the three options `pc render` and
 """
 
 import os
+import typing
 
 import rich_click as click
 
@@ -32,6 +33,9 @@ from partcad_utils import cae_kinds
 from .impl_params import impl_param_option, impl_param_params
 from .parameters import param_option, param_params
 from .service import run
+
+if typing.TYPE_CHECKING:
+    from .cli_context import CliContext
 
 # By the parameter each becomes, in the order '--help' lists them.
 _OPTIONS = {
@@ -215,7 +219,7 @@ def _remesh_param(remesh, no_remesh) -> dict:
 
 
 def analysis_command(
-    cli_ctx,
+    cli_ctx: "CliContext",
     analysis,
     package,
     filter_name,

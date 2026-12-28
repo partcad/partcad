@@ -5,6 +5,7 @@
 #
 
 import os
+import typing
 
 import rich_click as click
 
@@ -14,10 +15,13 @@ from partcad_utils.config_report import resolved_options
 from partcad_utils.user_config import UserConfig
 from partcad_utils.user_config import user_config as pc_user_config
 
+if typing.TYPE_CHECKING:
+    from ....cli_context import CliContext
+
 
 @click.command(help="Dump the effective configuration of this installation")
 @click.pass_obj
-def cli(cli_ctx) -> None:
+def cli(cli_ctx: "CliContext") -> None:
     """What this machine's configuration resolved to, all layers applied.
 
     The same object `pc config` prints, reported here so that it sits beside

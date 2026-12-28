@@ -46,6 +46,9 @@ from . import cache_artifacts
 from . import logging as pc_logging
 from .cache_hash import file_digest
 
+if typing.TYPE_CHECKING:
+    from .project import Project
+
 # Raised with any change to what an entry holds or how the key is made, so that
 # nothing written before is read as what it never was.
 VERSION = 1
@@ -62,7 +65,7 @@ OWNER_KEY = "implicitOf"
 _UNLISTED_KEYS = ("path", "orig_name")
 
 
-def owners(project) -> list:
+def owners(project: "Project") -> list:
     """'[(kind, name)]' of the objects 'project' declares that make parts of their own, from the declarations alone."""
     from .project import produces_own_parts  # Project imports this module.
 
@@ -107,7 +110,7 @@ def _declaration(owner) -> dict:
     }
 
 
-async def _hash_async(project, owner, kind: str, name: str):
+async def _hash_async(project: "Project", owner, kind: str, name: str):
     """The key the parts 'owner' makes are cached under, or None when they are not to be cached."""
     if (owner.config or {}).get("cache") is False:
         return None
@@ -139,7 +142,7 @@ def _valid(entry) -> typing.Optional[dict]:
     return parts
 
 
-async def of_owner_async(project, kind: str, name: str) -> dict:
+async def of_owner_async(project: "Project", kind: str, name: str) -> dict:
     """'{part name: config}' of the parts the object 'name' of 'kind' makes, from the cache where it can be.
 
     Raises what reading the object's file raises: the caller decides whether a
@@ -163,7 +166,7 @@ async def of_owner_async(project, kind: str, name: str) -> dict:
     return parts
 
 
-async def of_project_async(project, include=None) -> dict:
+async def of_project_async(project: "Project", include=None) -> dict:
     """'{part name: config}' of every part 'project' has that it does not declare.
 
     'include', when given, is asked '(kind, name)' of each object that makes
@@ -195,7 +198,7 @@ async def of_project_async(project, include=None) -> dict:
     return found
 
 
-def of_project(project, include=None) -> dict:
+def of_project(project: "Project", include=None) -> dict:
     """'of_project_async' for a caller with no event loop of its own.
 
     A coroutine awaits 'of_project_async' instead, for the reason
@@ -211,7 +214,7 @@ def of_project(project, include=None) -> dict:
     )
 
 
-async def of_name_async(project, part_name: str) -> typing.Optional[dict]:
+async def of_name_async(project: "Project", part_name: str) -> typing.Optional[dict]:
     """The listed config of the undeclared part 'part_name', or None when no object of 'project' makes it.
 
     Only the one object whose name prefixes it is asked, so that asking about

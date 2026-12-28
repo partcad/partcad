@@ -63,6 +63,7 @@ from __future__ import annotations
 
 import decimal
 import math
+import typing
 from typing import Optional
 
 from partcad_utils import parameters as pc_parameters
@@ -72,6 +73,10 @@ from partcad_utils.config_report import SCRUBBED, is_credential_parameter
 from . import cae as pc_cae
 from . import logging as pc_logging
 from . import output
+
+if typing.TYPE_CHECKING:
+    from .context import Context
+    from .project import Project
 
 # The sections whose file types are implementations with parameters to list.
 SECTIONS = (output.CAE, output.SIMULATE)
@@ -103,7 +108,7 @@ INFERRED = "inferred"
 PARTCAD = "partcad"
 
 
-def _own_declaration(project, format_name: str, section: str) -> dict:
+def _own_declaration(project: Project, format_name: str, section: str) -> dict:
     """The file type as the implementing package itself writes it."""
     declared = {}
     config_obj = getattr(project, "config_obj", None) or {}
@@ -124,7 +129,7 @@ def _long_form(value) -> Optional[dict]:
     return dict(expanded) if isinstance(expanded, dict) else None
 
 
-def declared_in(project, format_name: str, section: str = output.CAE) -> bool:
+def declared_in(project: Project, format_name: str, section: str = output.CAE) -> bool:
     """Whether the package declares the file type in the section at all."""
     config_obj = getattr(project, "config_obj", None) or {}
     return any(
@@ -283,7 +288,11 @@ def check(
 
 
 def user_values(
-    ctx, project, format_name: str, section: str = output.CAE, error: type[Exception] = pc_cae.CaeConfigError
+    ctx: Context,
+    project: Project,
+    format_name: str,
+    section: str = output.CAE,
+    error: type[Exception] = pc_cae.CaeConfigError,
 ) -> dict:
     """What this user's configuration gives the implementation, checked as a run's values are.
 

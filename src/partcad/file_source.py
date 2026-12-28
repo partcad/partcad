@@ -70,7 +70,11 @@ class SourceFile:
     path: str
 
     def locate_source(
-        self, source_project, config, extension: typing.Union[str, typing.Sequence[str]] = "", can_create=False
+        self,
+        source_project: "Project",
+        config,
+        extension: typing.Union[str, typing.Sequence[str]] = "",
+        can_create=False,
     ) -> None:
         """Set 'self.path' to the object's file, and refuse one that cannot be it.
 
@@ -109,7 +113,7 @@ class SourceFile:
         if os.path.exists(self.path) and not os.path.isfile(self.path):
             raise Exception("ERROR: The %s path (%s) must be a file" % (noun, self.path))
 
-    def _default_extension(self, source_project, config, extensions) -> str:
+    def _default_extension(self, source_project: "Project", config, extensions) -> str:
         """Which of 'extensions' the object's file has when 'path' does not say (see 'locate_source')."""
         if not extensions:
             return ""

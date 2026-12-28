@@ -53,8 +53,13 @@ it reaches a render as a source of prices the overlay carries ('Overlay.prices')
 asked once per object rendered and only when a picture is to show them.
 """
 
+import typing
+
 from . import logging as pc_logging
 from . import output, shape_ports
+
+if typing.TYPE_CHECKING:
+    from .context import Context
 
 # What the callout switches are called in the request a renderer is handed (see
 # 'Shape._output_request'): whether every component gets a callout with its
@@ -258,7 +263,7 @@ def _short(name: str) -> str:
     return shape_ports.short_interface_name(name)
 
 
-async def collect_async(shape, ctx, overlay: Overlay) -> list:
+async def collect_async(shape, ctx: "Context", overlay: Overlay) -> list:
     """Every port to be drawn, as the renderer is handed it.
 
     Each record names the port and the interface it belongs to as a user would
@@ -337,7 +342,7 @@ def report(shape, records: list, overlay: Overlay) -> None:
     )
 
 
-def material_distance(ctx) -> float:
+def material_distance(ctx: "Context") -> float:
     """How close two surfaces of one material are to be one cluster, in millimetres: the user's to say.
 
     'materialClusterDistance' in the user configuration ('PC_MATERIAL_CLUSTER_DISTANCE'),
@@ -377,7 +382,7 @@ def price_label(price, currency=None) -> str:
     return price_text(price, currency)
 
 
-async def component_prices_async(shape, ctx, overlay: Overlay) -> dict:
+async def component_prices_async(shape, ctx: "Context", overlay: Overlay) -> dict:
     """The price of every component of 'shape' there is one for, as callout text ('price_label').
 
     Keyed by the full name of each object ('<package>:<name>'), which is what

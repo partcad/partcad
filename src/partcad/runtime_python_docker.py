@@ -48,6 +48,7 @@ import socket  # noqa: F401 - the tests patch its 'gethostname' through this mod
 import subprocess
 import tempfile
 import threading
+import typing
 import uuid
 from typing import Optional
 
@@ -323,6 +324,9 @@ from partcad_utils.daemon_mounts import (  # noqa: E402,F401 - re-exported
     unbacked,
 )
 
+if typing.TYPE_CHECKING:
+    from .context import Context
+
 
 def mount_sources(client, image: str):
     """See `partcad_utils.daemon_mounts.mount_sources`; asked with the sandbox image's interpreter."""
@@ -458,7 +462,7 @@ class DockerPythonRuntime(runtime_python.PythonRuntime):
     # 'runtime_python_remote.RemotePythonRuntime').
     EXTRA_BASE_REQUIREMENTS = runtime_python_remote.RemotePythonRuntime.EXTRA_BASE_REQUIREMENTS
 
-    def __init__(self, ctx, version=None, image=None, gpus=False):
+    def __init__(self, ctx: "Context", version=None, image=None, gpus=False):
         own_image = image is None
         if own_image:
             image = image_for(version or runtime_python.sandbox_versions.DEFAULT_PYTHON_VERSION)
@@ -1020,7 +1024,7 @@ class DockerUploadPythonRuntime(runtime_python_remote.RemotePythonRuntime):
 
     SANDBOX_PREFIX = "docker-upload-"
 
-    def __init__(self, ctx, version=None, image=None):
+    def __init__(self, ctx: "Context", version=None, image=None):
         super().__init__(ctx, version, image=image, endpoint="in-process")
 
     def _client(self):

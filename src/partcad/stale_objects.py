@@ -41,12 +41,15 @@ import typing
 
 from .cache_hash import file_fingerprint, fingerprint_sample
 
+if typing.TYPE_CHECKING:
+    from .project import Project
+
 # The kinds of object a package creates that are shapes, and so can be made out
 # of files and of each other (see 'project.LAZY_OBJECT_KINDS').
 _SHAPE_KINDS = ("sketch", "part", "assembly", "scene")
 
 
-def created(project) -> list:
+def created(project: "Project") -> list:
     """Every shape 'project' has created so far, instances included; nothing is created by asking."""
     shapes = []
     for kind in _SHAPE_KINDS:
@@ -68,7 +71,7 @@ def made_of(shape) -> list:
     return made
 
 
-def supersede(project) -> None:
+def supersede(project: typing.Optional["Project"]) -> None:
     """Mark every shape 'project' created as no longer what its package declares: the package is being reloaded."""
     if project is None:
         return

@@ -4,8 +4,13 @@
 # Licensed under Apache License, Version 2.0.
 #
 
+import typing
+
 from ...assembly import Assembly
 from ..qualification import BasicQualification, Qualification
+
+if typing.TYPE_CHECKING:
+    from ...context import Context
 
 
 class ConnectTest(BasicQualification):
@@ -29,7 +34,7 @@ class ConnectTest(BasicQualification):
             return "only an assembly or a scene has connection instructions to follow"
         return None
 
-    async def test(self, tests_to_run: list[Qualification], ctx, shape, test_ctx: dict = {}) -> bool:
+    async def test(self, tests_to_run: list[Qualification], ctx: "Context", shape, test_ctx: dict = {}) -> bool:
         reason = self.inapplicable(shape)
         if reason is not None:
             return self.not_applicable(shape, reason)

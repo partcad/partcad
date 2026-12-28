@@ -58,6 +58,9 @@ from ...geom import Location
 from ...part_config import PartConfiguration
 from .. import highlight
 
+if typing.TYPE_CHECKING:
+    from ...context import Context
+
 # The sub-assembly of the volumes the two parts share, and the folder under
 # PartCAD's state directory their files are written to.
 SUBASSEMBLY = "interference"
@@ -73,7 +76,7 @@ def name_of(assembly_name: str, a: str, b: str) -> str:
     return "%s/%s/%s+%s" % (assembly_name, SUBASSEMBLY, a, b)
 
 
-def _directory(ctx) -> str:
+def _directory(ctx: "Context") -> str:
     return os.path.join(ctx.user_config.internal_state_dir, SUBASSEMBLY)
 
 
@@ -108,7 +111,7 @@ def _label(path: str, other: str) -> str:
     return path.replace("/", ".")
 
 
-async def make_async(ctx, assembly, overlap: dict) -> typing.Optional[dict]:
+async def make_async(ctx: "Context", assembly, overlap: dict) -> typing.Optional[dict]:
     """The artifact for one reported overlap, registered and ready to be shown; None when there is nothing to show.
 
     'overlap' is an entry of what the assembly's interference measurement

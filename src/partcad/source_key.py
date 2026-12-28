@@ -62,6 +62,9 @@ from partcad_utils import pcignore
 from . import logging as pc_logging
 from .cache_hash import RACY_NS
 
+if typing.TYPE_CHECKING:
+    from .project import Project
+
 # Directories that hold no source a script imports: version control, caches,
 # environments. Hidden directories are skipped as a whole, which covers '.git',
 # '.venv' and the rest.
@@ -159,7 +162,7 @@ def directory_key(directory: str) -> str:
     return key
 
 
-def _git_revision(project) -> typing.Optional[str]:
+def _git_revision(project: "Project") -> typing.Optional[str]:
     """The commit a package PartCAD fetched from git is at, or None.
 
     Only for a package imported as ``type: git``. A local package that happens

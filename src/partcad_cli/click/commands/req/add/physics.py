@@ -20,6 +20,8 @@ with before it is compared (`'<=%width * 0.002%'` with a width of 20 is
 `'<=0.04'`).
 """
 
+import typing
+
 import rich_click as click
 
 from .... import object_kind
@@ -34,6 +36,9 @@ from ....requirement_args import (
     value,
 )
 from ....requirement_args import vector as typed_vector
+
+if typing.TYPE_CHECKING:
+    from ....cli_context import CliContext
 
 
 @click.command(
@@ -57,7 +62,20 @@ from ....requirement_args import vector as typed_vector
 @click.argument("object", type=str)
 @click.argument("field", type=str)
 @click.pass_obj
-def cli(cli_ctx, package, assembly, scene, sketch, replace, from_stdin, as_json, required, vector, object, field):
+def cli(
+    cli_ctx: "CliContext",
+    package,
+    assembly,
+    scene,
+    sketch,
+    replace,
+    from_stdin,
+    as_json,
+    required,
+    vector,
+    object,
+    field,
+):
     refuse_both(from_stdin, {"--value": required, "--vector": vector})
     if required is not None and vector:
         raise click.UsageError("'--value' and '--vector' both say what it is: use one")

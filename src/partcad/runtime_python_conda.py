@@ -14,11 +14,15 @@ import os
 import shutil
 import subprocess
 import sys
+import typing
 
 from partcad_utils import conda as pc_conda
 
 from . import logging as pc_logging
 from . import runtime, runtime_python, sandbox_lock, sandbox_versions, sandbox_zygote, telemetry
+
+if typing.TYPE_CHECKING:
+    from .context import Context
 
 # Conda/mamba failures that are the machine, not the request, and that a retry
 # has been observed to clear. Matched against the stderr of "conda create".
@@ -86,7 +90,7 @@ class CondaPythonRuntime(runtime_python.PythonRuntime):
     # attribute so that it is readable however the instance was made.
     conda_last_error = None
 
-    def __init__(self, ctx, version=None, variant=None):
+    def __init__(self, ctx: "Context", version=None, variant=None):
         if variant is None:
             sandbox_type_name = "conda"
             self.variant_packages = []
