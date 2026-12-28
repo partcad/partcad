@@ -494,6 +494,27 @@ export async function tab(page, ...ids) {
 }
 
 /**
+ * Switch one line of the Build vs Buy tab to Build (or back to Buy), as a person
+ * would, by its switch. 'name' is the line's object, as the switch's label
+ * gives it ('//pkg:part'). The tab has to be open.
+ *
+ * Says whether it moved the switch: one already where it was asked to be is
+ * left alone. The choice is saved, as any choice made in the tab is, in the
+ * garage of whoever takes the picture (see 'partcad_utils.garage').
+ */
+export async function bvbChoose(page, name, build = true) {
+    const frame = await viewer(page);
+    const input = frame.locator(`.bvb input.switch[aria-label^="${name}: "]`);
+    await input.waitFor({ state: 'visible', timeout: 120000 });
+    if ((await input.isChecked()) === build) {
+        return false;
+    }
+    await input.setChecked(build);
+    await sleep(2000);
+    return true;
+}
+
+/**
  * Bring the view panel out, or fold it away.
  *
  * It is the panel down the right of every tab that shows the object - the

@@ -22,6 +22,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import {
+    bvbChoose,
     canvas,
     command,
     expand,
@@ -160,6 +161,62 @@ async function inVSCode(folder, steps) {
 }
 
 const out = (name) => path.join(OUT, `${name}.png`);
+
+/**
+ * The Build vs Buy choices saved on this machine, file by file: a shot that
+ * makes a choice puts them back with 'garageRestore' when it is done, so that
+ * taking a picture changes nothing about what its taker builds.
+ *
+ * Where they are is PartCAD's to say - its internal state directory, which a
+ * configuration can move - so 'pc config' is asked; under it the layout is
+ * fixed: 'garage/default/bvb', a file per object (see 'partcad_utils.garage').
+ */
+function garageSnapshot() {
+    const config = spawnSync(PC, ['--no-ansi', 'config'], { encoding: 'utf8' });
+    const found = /internal_state_dir: (.+)$/m.exec(`${config.stdout ?? ''}${config.stderr ?? ''}`);
+    if (!found) {
+        throw new Error("'pc config' did not say where PartCAD keeps its state (internal_state_dir)");
+    }
+    const state = found[1].trim();
+    const directory = path.join(state, 'garage', 'default', 'bvb');
+    // The folders a choice would create, deepest first, for 'garageRestore'
+    // to take away again.
+    const absent = [directory, path.dirname(directory), path.dirname(path.dirname(directory))].filter(
+        (folder) => !fs.existsSync(folder),
+    );
+    const files = new Map();
+    for (const name of fs.existsSync(directory) ? fs.readdirSync(directory) : []) {
+        if (name.endsWith('.json')) {
+            files.set(name, fs.readFileSync(path.join(directory, name)));
+        }
+    }
+    return { directory, absent, files };
+}
+
+/**
+ * Put the choices 'garageSnapshot' found back: what a shot added goes, what it
+ * changed is as it was, and a folder it created goes once it is empty again.
+ */
+function garageRestore({ directory, absent, files }) {
+    for (const name of fs.existsSync(directory) ? fs.readdirSync(directory) : []) {
+        if (name.endsWith('.json') && !files.has(name)) {
+            fs.rmSync(path.join(directory, name));
+        }
+    }
+    for (const [name, bytes] of files) {
+        const file = path.join(directory, name);
+        if (!fs.existsSync(file) || !fs.readFileSync(file).equals(bytes)) {
+            fs.writeFileSync(file, bytes);
+        }
+    }
+    for (const folder of absent) {
+        // Its lock file is the one thing a choice leaves besides itself.
+        fs.rmSync(path.join(folder, '.lock'), { force: true });
+        if (fs.existsSync(folder) && fs.readdirSync(folder).length === 0) {
+            fs.rmdirSync(folder);
+        }
+    }
+}
 
 /**
  * The Digital Thread panel alone, as a rectangle to cut a screenshot to.
@@ -888,29 +945,40 @@ const SHOTS = {
         });
     },
 
-    // Build: the order to make something in. Nothing here clicks a switch in
-    // Build vs Buy first, so the object has to be one whose lines can only be
-    // built - and a part made *from stock* is not one: its stock is bought, so
-    // its Build tab is disabled until somebody chooses to build it.
-    // 'provider_manufacturer' is made by its provider, so both of its lines say
-    // Build already, which is what 'dt-manufacturing' shows.
+    // Build: the order to make something in, each built part after the step
+    // that makes it. 'provider_manufacturer's cylinder is printed by the
+    // package's own supplier, a manufacturer, so it is bought made to order
+    // unless somebody chooses to build it - which is what 'dt-manufacturing'
+    // shows. So this one chooses to, by its switch in Build vs Buy, as a person
+    // would, and the Build tab then has the step that makes it. The choice is
+    // saved in the garage of whoever takes the picture, so the garage is put
+    // back as it was afterwards (see 'garageSnapshot').
     async 'dt-manufacturing-build'() {
-        await inVSCode(EXAMPLES, async (page) => {
-            await partcadView(page, ['Explorer']);
-            await expand(page, ['provider_manufacturer']);
-            await openViewer(page);
-            await layout(page, { sidebar: 300, editor: 820 });
-            await showStill(page, 'assembly', 2);
-            await tab(page, 'manufacturing', 'build');
-            await filled(page, '.build-tree .build-node');
-            await tidy(page);
-            await shot(page, out('dt-manufacturing-build'), await panel(page));
-        });
+        const garage = garageSnapshot();
+        try {
+            await inVSCode(EXAMPLES, async (page) => {
+                await partcadView(page, ['Explorer']);
+                await expand(page, ['provider_manufacturer']);
+                await openViewer(page);
+                await layout(page, { sidebar: 300, editor: 820 });
+                await showStill(page, 'assembly', 2);
+                await tab(page, 'manufacturing', 'bvb');
+                await filled(page, '.bvb .thumbnail');
+                await bvbChoose(page, '//pub/examples/partcad/provider_manufacturer:cylinder', true);
+                await tab(page, 'manufacturing', 'build');
+                await filled(page, '.build-tree .build-node');
+                await tidy(page);
+                await shot(page, out('dt-manufacturing-build'), await panel(page));
+            });
+        } finally {
+            garageRestore(garage);
+        }
     },
 
     // Buy: what is bought, from whom, and for how much. It has to be an object
-    // that is *bought*: 'provider_manufacturer's parts are made by their
-    // provider, so both of its lines are built and its Buy tab is disabled.
+    // that is bought by its SKU, so that the quote is a store's:
+    // 'provider_manufacturer's cylinder is bought too, but made to order, by
+    // the example's own G-code writer.
     // 'provider_store:nut' is a gobilda part with a vendor and an SKU, in a
     // package that lists a supplier carrying it, so there is a quote to show.
     async 'dt-manufacturing-buy'() {

@@ -31,8 +31,8 @@ up to date.
 | `dt-analysis-dynamic.png` | Its **Analysis > FEA** tab with the same part's `clamped` scenario selected, in the **Dynamic** group. Retake after **Remeshed with** and **Save** were added: the toolbar over the model has neither (not retaken on a machine without Elmer, which these scenarios name). Retake after the results band was added: the picture has no *Key: value unit* band over the model. Retake after the legend and the conditions were drawn beside the model (stage 8 part B2): the picture has neither. Retake after the **Warpage** tab was added: the picture has two tabs in its strip | `docs/source/digital_thread/lifecycle/analysis_dynamic.rst` | `shoot.mjs dt-analysis-dynamic` |
 | `dt-analysis-thermal.png` | Its **Analysis > FEA** tab with the same part's `tip-heated` scenario selected, in the **Thermal** group. Retake after **Remeshed with** and **Save** were added: the toolbar over the model has neither (not retaken on a machine without Elmer, which these scenarios name). Retake after the results band was added: the picture has no *Key: value unit* band over the model. Retake after the legend and the conditions were drawn beside the model (stage 8 part B2): the picture has neither. Retake after the **Warpage** tab was added: the picture has two tabs in its strip | `docs/source/digital_thread/lifecycle/analysis_thermal.rst` | `shoot.mjs dt-analysis-thermal` |
 | `dt-analysis-cfd.png` | Its **Analysis > CFD** tab for `feature_cae:pipe`, whose part is the fluid volume: what it worked out over the model, the inlet's drive drawn into the pipe and the outlet at its top, and the legend and the conditions beside it. Retake after the **Warpage** tab was added: the picture has two tabs in its strip | `docs/source/digital_thread/lifecycle/analysis_cfd.rst` | `shoot.mjs dt-analysis-cfd` |
-| `dt-manufacturing.png` | Its **Manufacturing > Build vs Buy** tab for `provider_manufacturer:assembly` | `docs/source/digital_thread/lifecycle/manufacturing.rst`, `manufacturing_bvb.rst` | `shoot.mjs dt-manufacturing` |
-| `dt-manufacturing-build.png` | Its **Manufacturing > Build** tab for `provider_manufacturer:assembly`, whose lines are made by its provider | `docs/source/digital_thread/lifecycle/manufacturing_build.rst` | `shoot.mjs dt-manufacturing-build` |
+| `dt-manufacturing.png` | Its **Manufacturing > Build vs Buy** tab for `provider_manufacturer:assembly`: the assembly built here, its cylinder bought made to order from the package's printer | `docs/source/digital_thread/lifecycle/manufacturing.rst`, `manufacturing_bvb.rst` | `shoot.mjs dt-manufacturing` |
+| `dt-manufacturing-build.png` | Its **Manufacturing > Build** tab for `provider_manufacturer:assembly`, with its cylinder switched to **Build**: the step that makes it, then the one that adds it | `docs/source/digital_thread/lifecycle/manufacturing_build.rst` | `shoot.mjs dt-manufacturing-build` |
 | `dt-manufacturing-buy.png` | Its **Manufacturing > Buy** tab for `provider_store:nut`, a part with a vendor and an SKU in a package that lists a supplier carrying it | `docs/source/digital_thread/lifecycle/manufacturing_buy.rst` | `shoot.mjs dt-manufacturing-buy` |
 | `dt-manufacturing-bom.png` | Its **Manufacturing > Bill of Materials** tab for `feature_interface:connect-mates`: a bracket, a motor and six screws of two sizes | `docs/source/digital_thread/lifecycle/manufacturing_bom.rst` | `shoot.mjs dt-manufacturing-bom` |
 | `dt-manufacturing-assembly.png` | Its **Manufacturing > Assembly** tab for `feature_interface:connect-mates`: the instruction book | `docs/source/digital_thread/lifecycle/manufacturing_assembly.rst` | `shoot.mjs dt-manufacturing-assembly` |
@@ -307,12 +307,16 @@ writes a two-file package (a bracket and the requirements it was asked to meet) 
 opens VS Code on *that*, the way `assy-autocompletion` writes its scratch ASSY file. Nothing in the repository
 changes, and the chapter's picture is still of a real object with real verdicts in it.
 
-**Build and Buy each need an object whose lines are already one of the two**, because no shot here clicks a
-switch in Build vs Buy first, and a tab with nothing in it is disabled - `tab()` then throws rather than
-photographing whatever stayed open. `provider_manufacturer:assembly` is made by its provider, so both of its
-lines say Build and the Build and Assembly tabs are filled (its Buy tab is the disabled one).
-`provider_store:nut` is a gobilda part with a vendor and an SKU, in a package that lists a supplier carrying
-it, so it is bought.
+**Build and Buy each need an object with something in them**, because a tab with nothing in it is disabled -
+`tab()` then throws rather than photographing whatever stayed open. `provider_manufacturer:assembly`'s cylinder
+is printed by the package's own supplier, a manufacturer, so since 0.10.61 it is bought, made to order, unless
+somebody chooses to build it: `dt-manufacturing` shows the assembly on Build and the cylinder on Buy.
+`dt-manufacturing-build` is the one shot that clicks a switch first. It moves the cylinder to Build, as a person
+would (`bvbChoose`), so that the Build tab has the step that makes it before the step that adds it. That choice
+is saved in the garage of whoever takes the picture, so the shot copies the garage's choices first -- where they
+are is `pc config`'s `internal_state_dir` -- and puts them back as they were afterwards, and takes away any
+folder it created (`garageSnapshot`, `garageRestore`). `provider_store:nut` is a gobilda part with a vendor and
+an SKU, in a package that lists a supplier carrying it, so it is bought by its SKU.
 
 A part made *from stock* is not the example to reach for here, which cost a run to find:
 `feature_cam:panel` declares a `manufacturing:` section and a `source:`, and its Build tab is **disabled** all
