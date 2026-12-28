@@ -132,9 +132,11 @@ processes, already follows every request.
   of seven minutes failed after five with "the PartCAD service stopped responding", and advised `pc daemon stop`.
   Every other connection with something queued is sent the windows (`partcad_utils.timeouts`) the running request
   has open, and once a second at most, when it emits anything at all, a window opened and closed as a sign of
-  life. They are the markers a client reads already, so an older client waits too. So whoever waits gives up when
-  the client ahead of it would, and a request that is stuck still fails them all. After `WAITING_AFTER` seconds it is
-  told in words as well.
+  life. They are the markers a client reads already, so an older client waits too. A request that is stuck still
+  fails them all, and so does one that is silent for five minutes and declared nothing, whatever its own client was
+  told to wait for: the daemon does not know that. After `WAITING_AFTER` seconds whoever waits is told in words as well,
+  and for as long as it does it has a window open (`BEHIND`) too short to lengthen anything, by whose reason
+  (`timeouts.AHEAD`) its client knows that `pc daemon stop` would end somebody else's command, and says so.
 
   **Reading, serving and writing are apart.** Each connection has a reader that only reads, so a request is
   queued rather than read only once the last one is done, and a writer of its own (`transport/writer.py`; the

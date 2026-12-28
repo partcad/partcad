@@ -58,9 +58,10 @@ STOPPING = "Request cancelled: the PartCAD service is stopping"
 WAITING = "Waiting for another command: the PartCAD service of this workspace runs one at a time"
 WAITING_AFTER = 3.0
 
-# What a window is for, to a client that is waiting for its turn: what its report
-# ends with where even that window runs out ('DaemonClient._stall_report').
-AHEAD = "the command that is running ahead of this one"
+# The window every client that waits has open for as long as it does, in seconds:
+# too short to lengthen any wait, and what tells it that it is behind another
+# command ('timeouts.AHEAD'), whether or not that one declares anything.
+BEHIND = 2.0
 
 # How often, in seconds, a sign of life of the running request is passed on to
 # those that wait. Of thousands of events a second it is one, and a client that
@@ -147,7 +148,7 @@ class Job:
     it -- after the answer, or once it is known there will be none.
     """
 
-    __slots__ = ("request", "token", "sink", "lane", "level", "_respond", "_on_finish", "_finished", "_lock")
+    __slots__ = ("request", "token", "sink", "lane", "level", "behind", "_respond", "_on_finish", "_finished", "_lock")
 
     def __init__(self, request, sink, respond: Callable[[dict], None], on_finish: Callable[["Job"], None], level=None):
         self.request = request
@@ -158,6 +159,8 @@ class Job:
         # Which of its client's requests a newer one makes stale (see 'core.lanes').
         self.lane = lane_of(request)
         self.sink = sink
+        # Whether it has been told what is open ahead of it, and so is told what changes ('Queue.joined').
+        self.behind = False
         self._respond = respond
         self._on_finish = on_finish
         self._finished = False
@@ -291,9 +294,11 @@ class Queue:
       the request emits anything at all: a long command that declares nothing is
       not silent to its own client either.
 
-    So a client waits for as long as the one ahead of it would, and no longer: a
-    request that is really stuck says nothing, and everybody gives up on it. And
-    a person is told in words, once, when the wait is long enough to notice.
+    So a client waits while the request ahead of it says what it does, or has a
+    window open, and no longer: one that is really stuck says nothing, and
+    everybody gives up on it. That it is waiting at all it is told by a window
+    of its own (``BEHIND``), and a person is told in words, once, when the wait
+    is long enough to notice.
 
     Nothing of this is for the running request's own connection, whose client
     hears it all as it is. ``waiting`` gives the jobs to tell, one for each other
@@ -307,13 +312,26 @@ class Queue:
         self._session = session
         self._waiting = waiting
         self._lock = threading.Lock()
-        # The seconds of each window the running request has open.
+        # The seconds of each window that is open to those that wait: the running
+        # request's, and the one that says that they do.
         self._windows: list = []
         self._pulsed = 0.0
 
-    def joined(self, job: "Job") -> None:
-        """'job' waits from now on: tell it the windows that are open already."""
+    def began(self) -> None:
+        """A request runs from now on: whoever waits, waits for it."""
         with self._lock:
+            self._windows = [BEHIND]
+            for job in self._behind():
+                self._tell(job, timeouts.START, BEHIND)
+
+    def joined(self, job: "Job") -> None:
+        """'job' waits from now on: tell it the windows that are open already.
+
+        It was queued a moment before, and one that opened in between is told to it here and not by whoever opened it:
+        told twice, it would be closed once, and its client left to wait by it for its own request.
+        """
+        with self._lock:
+            job.behind = True
             if job in self._waiting():
                 for seconds in self._windows:
                     self._tell(job, timeouts.START, seconds)
@@ -336,7 +354,7 @@ class Queue:
                 return
             with self._lock:
                 self._pulsed = time.monotonic()
-                for job in self._waiting():
+                for job in self._behind():
                     self._tell(job, timeouts.START, PULSE_EVERY)
                     self._tell(job, timeouts.END, PULSE_EVERY)
             return
@@ -347,13 +365,13 @@ class Queue:
                 self._windows.remove(seconds)
             else:
                 return
-            for job in self._waiting():
+            for job in self._behind():
                 self._tell(job, kind, seconds)
 
     def ended(self) -> None:
-        """The running request is over: close what it left open, for whoever waits is next, or waits for another."""
+        """The running request is over: close what is open, for whoever waits is next, or waits for another."""
         with self._lock:
-            for job in self._waiting() if self._windows else ():
+            for job in self._behind():
                 for seconds in self._windows:
                     self._tell(job, timeouts.END, seconds)
             self._windows = []
@@ -366,8 +384,11 @@ class Queue:
                 line = {"kind": "log", "levelno": logging.INFO, "message": WAITING, "created": time.time()}
                 self._send(job, line)
 
+    def _behind(self) -> list:
+        return [job for job in self._waiting() if job.behind]
+
     def _tell(self, job: "Job", kind: str, seconds: float) -> None:
-        self._send(job, timeouts.event(kind, seconds, None, None, AHEAD))
+        self._send(job, timeouts.event(kind, seconds, None, None, timeouts.AHEAD))
 
     def _send(self, job: "Job", payload: dict) -> None:
         try:
@@ -500,6 +521,7 @@ class Dispatch:
             # or the daemon's own (review H1 of the G re-check).
             sink = at_level(job.sink, connection_level(session, job.level))
             session.emitter.set_sink(self._queue.relayed(sink))
+        self._queue.began()
         response = None
         try:
             response = self._dispatcher.dispatch(job.request, session, job.token)

@@ -908,8 +908,14 @@ class DaemonClient:
                 summary += " That is how long the service allows for %s." % reason
             else:
                 summary += " That is the 'timeout: %g' %s declares." % (self._timeout, declared_by)
+        elif self._behind():
+            summary += " It was running another command, which this one was waiting for."
         _logger.error("%s\n%s", summary, self._where_to_look())
         return summary
+
+    def _behind(self) -> bool:
+        """Whether this request is waiting for another client's, by what the service said last."""
+        return any(reason == timeouts.AHEAD for _, _, reason in self._windows)
 
     def _where_to_look(self, stalled: bool = True) -> str:
         """Where the stalled service is, and what it left behind.
@@ -936,7 +942,11 @@ class DaemonClient:
                 if pid:
                     lines.append("  process:   %s (its stacks say where it stopped)" % pid)
         if stalled:
-            lines.append("  'pc daemon stop' clears it; PC_DAEMON_IDLE_TIMEOUT=<seconds> waits longer, 0 forever.")
+            # The command ahead may be well, and somebody else's: only said to end it for whoever knows it is there.
+            ends = ", and ends the command that is running as well" if self._behind() else ""
+            lines.append(
+                "  'pc daemon stop' clears it%s; PC_DAEMON_IDLE_TIMEOUT=<seconds> waits longer, 0 forever." % ends
+            )
         return "\n".join(lines)
 
     def close(self) -> None:

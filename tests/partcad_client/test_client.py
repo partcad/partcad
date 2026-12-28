@@ -786,8 +786,11 @@ def test_a_client_gives_up_on_a_service_that_is_stuck_with_another_command(socke
         client = _windowed_client(path, DEFAULT_WAIT)
         threading.Thread(target=lambda: _client(path).call("stuck"), daemon=True).start()
         assert running.wait(TIMEOUT_AHEAD)
-        with pytest.raises(DaemonStalled):
+        with pytest.raises(DaemonStalled) as caught:
             client.call("quick")
+        # And it says what stopping the service would do, which is to somebody else.
+        assert "It was running another command" in str(caught.value)
+        assert "ends the command that is running as well" in client._where_to_look()
         client.close()
     finally:
         release.set()

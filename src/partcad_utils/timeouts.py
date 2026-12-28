@@ -76,6 +76,12 @@ SECONDS = "seconds"
 # from an object's declared timeout, which is described from the declaration.
 REASON = "reason"
 
+# The reason of a window that is another command's: the one the daemon runs while
+# this client waits for its turn ('partcad_service_json_rpc.transport.dispatch').
+# A client that gives up in one says so, since what it would otherwise advise -
+# stopping the daemon - ends that command as well.
+AHEAD = "the command that is running ahead of this one"
+
 # The kinds of object that can declare one. A scene is an assembly -- the same
 # files, the same tree, built the same way -- so it can be just as slow.
 KINDS_DECLARING = ("assembly", "scene")
