@@ -188,8 +188,10 @@ The point is that a retake differs from the last take only in what changed in Pa
 * **Isolation.** Every screenshot gets a VS Code of its own, on a fresh profile created from a fixed set of
   settings, with the extension installed from the `.vsix`. Nothing your own VS Code has - its theme, its other
   extensions, a panel you resized - gets into a picture, and nothing one screenshot leaves open gets into the
-  next one. It is a VS Code downloaded for testing, started with `--no-sandbox` because such a download has no
-  setuid sandbox helper (the extension's own test runner does the same).
+  next one. Nor does a Build vs Buy choice you saved: a shot of a Manufacturing tab is taken with none saved for
+  the object it shows, and your garage is put back afterwards (`withoutChoices`). It is a VS Code downloaded for
+  testing, started with `--no-sandbox` because such a download has no setuid sandbox helper (the extension's own
+  test runner does the same).
 * **Its own Digital Thread port.** PartCAD sends what it shows to TCP port 9137 on the loopback interface, and
   only one window on a machine can have it - with your own VS Code open, it is usually yours, and what the
   script shows would appear there. So the script sets `PARTCAD_IDE_PORT=9238` for its VS Code, and stops the
@@ -337,11 +339,18 @@ changes, and the chapter's picture is still of a real object with real verdicts 
 is printed by the package's own supplier, a manufacturer, so since 0.10.61 it is bought, made to order, unless
 somebody chooses to build it: `dt-manufacturing` shows the assembly on Build and the cylinder on Buy.
 `dt-manufacturing-build` is the one shot that clicks a switch first. It moves the cylinder to Build, as a person
-would (`bvbChoose`), so that the Build tab has the step that makes it before the step that adds it. That choice
-is saved in the garage of whoever takes the picture, so the shot copies the garage's choices first -- where they
-are is `pc config`'s `internal_state_dir` -- and puts them back as they were afterwards, and takes away any
-folder it created (`garageSnapshot`, `garageRestore`). `provider_store:nut` is a gobilda part with a vendor and
-an SKU, in a package that lists a supplier carrying it, so it is bought by its SKU.
+would (`bvbChoose`), so that the Build tab has the step that makes it before the step that adds it.
+`provider_store:nut` is a gobilda part with a vendor and an SKU, in a package that lists a supplier carrying it,
+so it is bought by its SKU.
+
+**What a person chose is not in these pictures.** Every Manufacturing shot is of what PartCAD does with nothing
+chosen, so each starts with no choice saved for the object it shows, and ends with the garage as it found it,
+the choice `dt-manufacturing-build` makes taken away too (`withoutChoices`). Without that, a cylinder its taker
+once switched to Build would be on Build in `dt-manufacturing`. The shot copies the garage's choices first --
+where they are is `pc config`'s `internal_state_dir` -- sets aside the files of the objects it shows (found by
+the object each file says it is for, not by its escaped name), and puts every file back as it was afterwards,
+taking away any folder it created (`garageSnapshot`, `garageRestore`). A shot killed outright does not get to
+put them back: the choices it set aside were only ever for these examples.
 
 A part made *from stock* is not the example to reach for here, which cost a run to find:
 `feature_cam:panel` declares a `manufacturing:` section and a `source:`, and its Build tab is **disabled** all
