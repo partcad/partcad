@@ -252,6 +252,10 @@ of wheels, so while the daemon creates a sandbox or installs into one, ``pc`` wa
 five. On a network that is slow or down, the command ends with ``pip``'s own error -- a host it could not
 resolve, a package it could not fetch -- rather than with "the PartCAD service stopped responding".
 
+The daemon of a workspace runs one command at a time. A command that is typed while another one runs says that it is
+waiting, and then waits for as long as the one ahead of it would be waited for: through its declared timeout, or for as
+long as it goes on saying what it does.
+
 Declaring a timeout is also saying the assembly is slow, and ``--fast-only`` (``-f``) leaves out every assembly
 and scene that says so::
 
