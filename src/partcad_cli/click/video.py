@@ -156,7 +156,7 @@ _RESULT_VIDEO = (
 
 # A video of a run ('pc qual sim render -t webm'): at the run's own rate - the
 # feed's, or its recording's - or at fewer frames a second, the frame of the run
-# nearest each, so that it lasts as long as the run: what the Simulation tab
+# nearest each, so that it lasts as long as the run: what the Multibody tab
 # asks a watch at, no faster than it is drawn at its pane's size (review H5 of
 # the G re-check). More than the run hands over is the run's own.
 RUN_FPS = click.option(

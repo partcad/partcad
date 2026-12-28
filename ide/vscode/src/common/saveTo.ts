@@ -66,6 +66,8 @@ export interface SaveTarget {
      * tab says otherwise than the scenario - which is part of which run it is.
      */
     remesh?: string | false;
+    /** For an analysis: the point of a sweep whose model the tab shows, a run of its own. */
+    point?: string;
     /** For a simulation: the plugin, when the tab names another than the object's. */
     plugin?: string;
     /** The values an instance of a design is named by ('-p'), as the Explorer's row has them. */
@@ -291,7 +293,8 @@ export function preferredTypes(tab: string | undefined, shown?: Record<string, u
             return shown?.style === 'shaded' ? ['png', 'svg'] : ['svg', 'png'];
         case 'draft':
             return ['//builtin/draft:svg', '//builtin/draft:pdf', '//builtin/draft:png', '//builtin/draft:dxf'];
-        case 'simulation':
+        case 'analysis-multibody':
+        case 'qualification-multibody':
             // The sheet, then the recording.
             return ['png', 'mp4', 'webm'];
         case 'fea':
@@ -371,6 +374,7 @@ export function saveRequest(
                 implementation: target.implementation,
                 // The run the tab shows, which its remesh is part of.
                 ...(target.remesh !== undefined ? { remesh: target.remesh } : {}),
+                ...(target.point !== undefined ? { point: target.point } : {}),
                 format: choice.type,
                 ...(either ? { either: true } : {}),
                 ...shown,

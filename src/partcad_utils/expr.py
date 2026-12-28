@@ -66,6 +66,21 @@ from .utils import RESERVED_IN_NAMES
 # not an expression. There is no reason a product cannot be one.
 PATTERN = re.compile(r"%([^%]+)%")
 
+# In a criterion ('validation:', a requirement's 'expect:'), which is a Python
+# expression, '%%' is the remainder of a division: it is read before the
+# '%...%' are looked for, with this in its place, as long as it is, so that what
+# is found is found where it is written. 'partcad.validation' has the same two.
+REMAINDER = "%%"
+_HELD_REMAINDER = "\x00\x00"
+
+
+def in_criterion(text: str) -> "list[tuple[str, str]]":
+    """Each ``%...%`` of a criterion: as it is written, and the expression between the two."""
+    return [
+        (match.group(0).replace(_HELD_REMAINDER, REMAINDER), match.group(1).replace(_HELD_REMAINDER, "%"))
+        for match in PATTERN.finditer(text.replace(REMAINDER, _HELD_REMAINDER))
+    ]
+
 
 def _is_number(value: Any) -> bool:
     # A flag is an int to Python and not a quantity to anybody writing one.

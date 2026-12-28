@@ -4467,8 +4467,10 @@ class Project(project_config.Configuration):
         """Write one entry of an object's 'qual:' section into this package's 'partcad.yaml'.
 
         '<object>.qual.<subtype>.<name>' becomes 'entry': a plugin's check (with
-        'path:'), a simulation, or the parameters of a built-in check, which is
-        what 'pc qual add' writes (see 'partcad.qual.config'). An entry of that
+        'path:') or the parameters of a built-in check, which is
+        what 'pc qual add' writes (see 'partcad.qual.config'). A 'subtype' of
+        'multibody', or of 'sim', is the object's section of that name, beside
+        'qual:' rather than in it: '<object>.multibody.<name>'. An entry of that
         name is replaced only when 'replace' says so: a test quietly redefined is
         a different qualification. Refused, with the reason logged and False
         returned, for an entry that is there already, for an object the file
@@ -4477,7 +4479,10 @@ class Project(project_config.Configuration):
         """
         from .qual import config as qual_config
 
-        if subtype not in qual_config.SUBTYPES:
+        multibody = subtype in (qual_config.MULTIBODY, qual_config.SIM)
+        if multibody:
+            subtype = qual_config.MULTIBODY
+        if subtype not in qual_config.SUBTYPES and not multibody:
             pc_logging.error("'%s' is not a subtype of qualification (%s)" % (subtype, ", ".join(qual_config.SUBTYPES)))
             return False
         if OBJECT_KIND_SECTIONS.get(kind) is None:
@@ -4495,17 +4500,34 @@ class Project(project_config.Configuration):
             else:
                 yield value
 
-        from .requirements_edit import EditError, refuse_template_text
+        from .requirements_edit import EditError, quoted, refuse_template_text
 
         try:
             for text in strings({name: entry}):
                 refuse_template_text(text)
+            entry = quoted(entry)
         except EditError as e:
             pc_logging.error(str(e))
             return False
 
         def add(declaration):
-            qual = declaration.get(qual_config.SECTION)
+            if multibody:
+                qual = declaration
+                # One stated in an older spelling is moved, not stated twice.
+                section = declaration.get(qual_config.SECTION)
+                for holder, key in ((section, qual_config.SIM), (declaration, qual_config.SIMULATE)):
+                    older = holder.get(key) if isinstance(holder, dict) else None
+                    if not isinstance(older, dict) or name not in older:
+                        continue
+                    if not replace:
+                        raise ValueError("'%s' is declared already: say '--replace' to replace it" % name)
+                    del older[name]
+                    if not older:
+                        del holder[key]
+                if isinstance(section, dict) and not section:
+                    del declaration[qual_config.SECTION]
+            else:
+                qual = declaration.get(qual_config.SECTION)
             if not isinstance(qual, dict):
                 qual = ruamel.yaml.comments.CommentedMap()
                 declaration[qual_config.SECTION] = qual
@@ -4515,8 +4537,8 @@ class Project(project_config.Configuration):
                 qual[subtype] = entries
             if name in entries and not replace:
                 raise ValueError(
-                    "'%s: %s: %s' is declared already: say '--replace' to replace it"
-                    % (qual_config.SECTION, subtype, name)
+                    "'%s%s: %s' is declared already: say '--replace' to replace it"
+                    % ("" if multibody else "%s: " % qual_config.SECTION, subtype, name)
                 )
             # Replaced in place, so that what is said the same way keeps its comments.
             from . import yaml_edit
@@ -4524,7 +4546,12 @@ class Project(project_config.Configuration):
             yaml_edit.replace_entry(entries, name, entry)
 
         try:
-            self.edit_object_declaration(kind, object_name, add, "its qualification", keys=(qual_config.SECTION,))
+            keys = (
+                (qual_config.SECTION, qual_config.MULTIBODY, qual_config.SIMULATE)
+                if multibody
+                else (qual_config.SECTION,)
+            )
+            self.edit_object_declaration(kind, object_name, add, "its qualification", keys=keys)
         except ValueError as e:
             pc_logging.error(str(e))
             return False
@@ -5049,6 +5076,7 @@ class Project(project_config.Configuration):
         from .qual import receipt as qual_receipt
         from .qual import registry as qual_registry
         from .qual.basic import requirements as requirements_check
+        from .qual.qualification import Qualification
 
         if tests is None:
             tests = qual_registry.select(ctx.get_all_tests(), subtypes, prefix)
@@ -5106,11 +5134,10 @@ class Project(project_config.Configuration):
             # and is asked of the object beside the checks it declares itself.
             tasks.extend(
                 asyncio.create_task(
-                    qual_receipt.recorded_async(
-                        recorder, t, obj, getattr(t, test_method)(tests, ctx, obj, *([test_ctx] if test_ctx else []))
-                    )
+                    qual_receipt.recorded_async(recorder, t, obj, getattr(t, test_method)(tests, ctx, obj, shared))
                 )
                 for obj in get_objects(kind, config_dict, getter)
+                for shared in [Qualification.of_one_object({**(test_ctx or {}), Qualification.FAST_ONLY: fast_only})]
                 for t in qual_registry.for_shape(tests, obj, subtypes, prefix)
             )
 

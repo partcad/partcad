@@ -10,6 +10,7 @@ the two moved can be told (see 'partcad.qual.receipt').
 """
 
 import asyncio
+import os
 
 import pytest
 import yaml
@@ -141,6 +142,68 @@ def test_a_check_that_cannot_tell_what_it_reads_has_no_hash_and_keeps_its_versio
     ctx, part = _part(tmp_path, "scan")
     said = asyncio.run(MaterializeTest().identity_async(ctx, part))
     assert said == {"version": MaterializeTest.VERSION, "hash": None}
+
+
+def _asked(desc="Holds", speed=20, expect="min(tipping_margin) >= 1"):
+    """A feature of an object and the scenario that ensures it, of a flow nobody solves here."""
+    return {
+        "requirements": {
+            "features": {
+                "stands": {
+                    "desc": desc,
+                    "conditions": {"kind": "cfd", "stream": {"speed": ">=%s m/s" % speed}},
+                    "expect": expect,
+                }
+            }
+        },
+        "cfd": {"gale": {"feature": "stands", "domain": "around", "medium": ":steel", "stream": {"speed": "20 m/s"}}},
+    }
+
+
+@pytest.mark.parametrize(
+    "change", [{"desc": "Holds, whatever comes"}, {"speed": 25}, {"expect": "min(tipping_margin) >= 2.79"}]
+)
+def test_what_an_object_has_to_be_is_not_what_it_is(tmp_path, change):
+    """An expectation is edited over and over: the object is not rebuilt for it, nor is what was solved of it asked again."""
+    ctx, part = _part(tmp_path, **_asked())
+    edited_ctx, edited = _part(tmp_path, **_asked(**change))
+    assert asyncio.run(edited.get_hash_async()) == asyncio.run(part.get_hash_async())
+    assert asyncio.run(edited.get_artifact_key_async()) == asyncio.run(part.get_artifact_key_async()) is not None
+    # Nor the assembly it is in, nor the verdicts of what does not read it, an analysis's among them.
+    frames = [asyncio.run(each.get_assembly("//:frame").get_hash_async()) for each in (ctx, edited_ctx)]
+    assert frames[0] == frames[1]
+    for check in (CadTest(), registry.check_of("cfd")):
+        assert verdict_key(check, edited_ctx, edited) == verdict_key(check, ctx, part), check.name
+    # The check of the requirements is another one: what a receipt says of them was said of the old text.
+    before, after = (verdict_key(RequirementsTest(), *each) for each in ((ctx, part), (edited_ctx, edited)))
+    assert after[0] == before[0] and after[1] != before[1]
+
+
+def test_which_scenario_ensures_a_feature_follows_its_conditions_at_once(tmp_path):
+    """In one context and over one cache, where the object's own hash no longer tells the two apart."""
+    from partcad import cae, requirements, scenario_conditions
+
+    ctx, part = _part(tmp_path, **_asked())
+    path = os.path.join(ctx.get_project("//").config_dir, "partcad.yaml")
+
+    def unmet():
+        part = ctx.get_part("//:bracket")
+        (feature,) = requirements.of_shape(part).ensured
+        (gale,) = cae.of_shape(part, "cfd")
+        stated = asyncio.run(scenario_conditions.conditions_of(ctx, part, gale))
+        return scenario_conditions.unmet(part, feature.conditions, stated, dict), feature.expect
+
+    asked, expected = unmet()
+    assert asked == []
+    with open(path, encoding="utf-8") as f:
+        package = yaml.safe_load(f)
+    package["parts"]["bracket"].update(_asked(speed=25, expect="min(tipping_margin) >= 2.79"))
+    with open(path, "w", encoding="utf-8") as f:
+        yaml.safe_dump(package, f)
+    os.utime(path, (os.path.getmtime(path) + 5,) * 2)
+    ctx.reload_changed_packages(["//"])
+    asked_now, expected_now = unmet()
+    assert len(asked_now) == 1 and expected_now != expected
 
 
 def test_requirements_held_to_an_object_nobody_can_tell_have_no_hash(tmp_path, monkeypatch):

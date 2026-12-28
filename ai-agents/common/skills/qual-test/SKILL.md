@@ -15,11 +15,19 @@ An object's `requirements:` has two halves, and they are validated two ways:
   and `match:` (the volume, the displacement and the mass within a percentage of
   another object's). These are checked by `pc qual test` (its `requirements` check), and its
   verdict is the verdict. You report it; you do not second-guess it.
-- **`features:`** — a name and a sentence each: "takes an M3 screw from either
+- **`features:` that state `conditions:` or `expect:`** — behaviour, with when it
+  has to hold and what is measured then. PartCAD checks these too, in the same
+  `requirements` check: one of the scenarios that name the feature has to ensure it.
+  Its verdict is the verdict. "Not known" (the scenario runs in a container or on a
+  GPU, and there is none here; the check is skipped) is "cannot tell"; "did not
+  run" for any other reason is a failure to fix.
+- **`features:` that are sentences** — a name and a sentence each: "takes an M3 screw from either
   side", "does not tip over on a 10° slope". Some are demonstrated by a
-  simulation that names them (`feature:` on a `qual: sim:` entry), or by an
+  simulation that names them (`feature:` on a `multibody:` scenario), or by an
   engineering analysis scenario that does (`feature:` on a scenario of a part's
-  `fea:`, `dynamic:`, `thermal:` or `cfd:`, or on its `warpage:`). Every one of them is for *you* to
+  `fea:`, `dynamic:`, `thermal:` or `cfd:`, or on its `warpage:`), or by a
+  plugin's check that does (`feature:` on an entry of `qual: basic:`,
+  `topology:` or `other:`). Every one of them is for *you* to
   judge, from evidence you gathered and can point at.
 
 The verdict on a feature is never a guess. If nothing you gathered shows it,
@@ -51,9 +59,9 @@ add a requirement so that there is something to validate.
 ## 1. Read what is required
 
 Find the object in `partcad.yaml` and read its `requirements:`, its
-`qual:` section (its simulations are under `qual: sim:`, or in an older
-`qual: sim:` section) and, for a part, its analysis sections (`fea:`, `dynamic:`,
-`thermal:`, `cfd:`, `warpage:`). `pc --no-ansi info <object>` (whatever kind of object it
+`qual:` section and its analysis sections: `multibody:` (its simulations, which an
+older package has under `qual: sim:`), `cfd:`, and, for a part, `fea:`, `dynamic:`,
+`thermal:` and `warpage:`. `pc --no-ansi info <object>` (whatever kind of object it
 is) prints the declaration too, through whatever an alias or an enrich points
 at.
 
@@ -61,6 +69,10 @@ at.
 requirements:
   features:
     <name>: <what it has to have or do>
+    <name>:                                      # behaviour: PartCAD's to judge
+      desc: <what it has to do>
+      conditions: {kind: fea, load: {<interface>: ">=20 N"}}   # when
+      expect: peak_displacement <= 1             # and what is measured then
   parameters:
     <parameter>:                                 # declared, and used by the design
       min: "<=30"                                # and as much of its declaration as matters
@@ -73,12 +85,11 @@ requirements:
   match:
     <other object>:
       mass: 5%                                   # within 5% of what that object weighs
-qual:
-  sim:
-    <simulation>:
-      path: <package>:<plugin>                   # the simulation plugin that runs it
-      feature: <name>                            # this simulation demonstrates that feature
-      ...
+multibody:
+  <simulation>:
+    implementation: <package>:<plugin>           # the engine that runs it
+    feature: <name>                              # this simulation demonstrates that feature
+    ...
 fea:                                             # and dynamic:, thermal:, cfd:
   <scenario>:
     feature: <name>                              # this analysis scenario demonstrates that feature
@@ -153,18 +164,21 @@ PartCAD's estimate, not a slicer's.
 
 ## 3. Run the simulations
 
-Run `pc qual test --simulation` as well as `pc qual test`, every time, even though `pc qual test`
-already ran the same simulations as its `sim` check: that check gives a verdict, and this
+Where the object declares any (`multibody:`; without one the command is refused), run
+`pc cae multibody` as well as `pc qual test`, every time, even though `pc qual test`
+already ran the same simulations as its `multibody` check: that check gives a verdict, and this
 gives what happened.
 
 ```sh
-pc --no-ansi qual test --simulation <object> --json 2>&1               # a part, an assembly or a scene
+pc --no-ansi cae multibody <object> --json 2>&1               # a part, an assembly or a scene
 ```
 
-Simulations (`qual: sim:`, or an older `qual: sim:`) are declared by a part, an
-assembly or a scene, and `pc qual test --simulation` takes all three. A sketch has nothing to simulate.
+Simulations (`multibody:`, or an older `qual: sim:`) are declared by a part, an
+assembly or a scene, and `pc cae multibody` takes all three. A sketch has nothing to simulate.
 
-Every simulation runs and its `validation:` is evaluated. A simulation
+Every simulation runs and its `validation:` is evaluated, criterion by
+criterion: `validation.criteria` in the `--json` says of each whether it holds and
+what it read (`reads`), so report which claim failed. A simulation
 that names a feature is evidence for that feature, and `--json` gives what
 happened (`before`, `after`) as well as the verdict — read it, because a
 validation can pass for the wrong reason. A run that could not be made (no
@@ -173,15 +187,16 @@ simulator imported, no container runtime) is not evidence either way: say so.
 A simulation naming a feature the requirements do not declare is a
 mistake `pc qual test` already reported; mention it.
 
-For a part, run the scenarios of every analysis it declares the same way, for
-the same reason -- `pc qual test`'s `fea`, `dynamic`, `thermal` and `cfd` checks give
+Run the scenarios of every other analysis it declares the same way - an assembly may
+declare a flow, `cfd:`, and a part any of them - for the same reason -- `pc qual test`'s `fea`, `dynamic`, `thermal` and `cfd` checks give
 the verdict, and this gives what each scenario found:
 
 ```sh
-pc --no-ansi cae <analysis> <part> --json 2>&1      # every scenario; -f <scenario> for one
+pc --no-ansi cae <analysis> <object> 2>&1                 # every scenario; -f <scenario> for one
+pc --no-ansi cae <analysis> <object> --json --whole       # the same with every number; --json alone is the findings
 ```
 
-once for each of `fea`, `dynamic`, `thermal` and `cfd` that the part declares
+once for each of `fea`, `dynamic`, `thermal` and `cfd` that the object declares
 (read in §1), and not for one it does not.
 
 A printed part with a `warpage:` section is held to its design's tolerance by the
@@ -256,8 +271,10 @@ One line per requirement:
 | feature `m3-either-side` | met | top and bottom views show both counterbores |
 | feature `survives-drop` | cannot tell | no simulation names it; needs an impact analysis |
 
-- The measured requirements take `pc qual test`'s verdict, unchanged.
-- A feature is **met** only when something you gathered shows it — a
+- The measured requirements take `pc qual test`'s verdict, unchanged, and so does
+  a feature that states conditions: name the scenario that ensures it, or say
+  what the check says of why none does.
+- A feature that is a sentence is **met** only when something you gathered shows it — a
   simulation that validated, a view in which it is visible, a line of the bill of
   materials, a step of the instructions — and the evidence column names which.
 - **Not met** says what is wrong and where it shows.

@@ -285,8 +285,8 @@ The plugin folder is named `claude`, but the command namespace comes from
   the viewing direction sits perfectly in the one view that hides the offset. New
   capability — PartCAD had no AI assembly path. Where the description makes a
   physical claim (it stands, it floats, it holds a load) it also declares that
-  claim as a `qual: sim:`, in a scene with the right gravity and medium, and
-  checks it with `pc qual test --simulation`. Beside an IDE it shows its progress the way
+  claim as a `multibody:`, in a scene with the right gravity and medium, and
+  checks it with `pc cae multibody`. Beside an IDE it shows its progress the way
   `/pc:des-part-gen` does: each part as it takes shape, then each version of the
   assembly that builds and renders.
 - **`/pc:des-scene-gen <description>`** — generates a scene: an arrangement of
@@ -398,7 +398,7 @@ The plugin folder is named `claude`, but the command namespace comes from
   properties are `pc qual test`'s verdict (its `requirements` check), reported as
   they are; the features are prose, and the agent judges each from evidence it
   gathers and names: every simulation and every engineering analysis scenario
-  (a `qual: sim:` entry or a scenario of `fea:`, `dynamic:`, `thermal:` or
+  (a `multibody:` scenario or a scenario of `fea:`, `dynamic:`, `thermal:` or
   `cfd:` says which feature it demonstrates with `feature:`), renders from every angle a feature needs with
   the ports and interfaces drawn, and for an assembly the bill of materials and
   the assembly instructions. A feature nothing shows is "cannot tell", never
@@ -406,8 +406,9 @@ The plugin folder is named `claude`, but the command namespace comes from
   points here. `/pc:des-part-gen` and `/pc:des-assy-gen` write the requirements down
   before they model anything.
 - **`/pc:cae-fea-from-sim <assembly> <simulation> <part>`** — analyses one part
-  of an assembly under what a simulation of the assembly measured. The agent
-  runs the `qual: sim:` entry, reads the loads on the body the part is welded
+  of an assembly under what a simulation of the assembly, or a flow around it,
+  measured. The agent
+  runs the `multibody:` scenario, reads the loads on the body the part is welded
   into at the end of the run, in the part's own frame (`part_loads.py`, beside
   the skill, does that arithmetic), works out by statics which of them pass
   through the part and where they enter and leave it, and adds the part a new
@@ -415,7 +416,7 @@ The plugin folder is named `claude`, but the command namespace comes from
   simulation and the reading, beside any scenario the part already has -- on a
   reference to it when the part comes from another package. Then it runs that
   scenario (`pc cae fea -f <scenario>`), and in an IDE opens the result on the
-  Digital Thread's FEA tab (`pc ide view --analysis-fea --scenario
+  Digital Thread's FEA tab (`pc ide view --analysis-fea-static --scenario
   <scenario>`). `examples/feature_simulate_fea` is one, end to end.
 - **`/pc:sys-issue-report`** — when PartCAD itself fails: finds the defect's issue
   on GitHub (`pc system issue`, or `pc mcp`'s `known_issues`), upvotes or files
@@ -453,9 +454,9 @@ The plugin folder is named `claude`, but the command namespace comes from
   states — what holds it, what loads it, the material and the limit — as a named
   entry beside any already there, runs it with `pc cae`, reads the result
   against the limit, and opens it on the Digital Thread's Analysis tab.
-- **`/pc:qual-sim-add <object>`** — turns an expected behaviour ("it does not tip
-  over", "the arm reaches the shelf") into a simulation check: a `qual: sim:`
-  entry added with `pc qual add --simulation`, tied to the requirement it
+- **`/pc:cae-multibody-add <object>`** — turns an expected behaviour ("it does not tip
+  over", "the arm reaches the shelf") into a simulation check: a `multibody:`
+  scenario added with `pc qual add --multibody`, tied to the requirement it
   demonstrates, whose `validation:` is written from what a first run reports,
   then run with `pc qual test` until it says what it is meant to.
 - **`/pc:mfg-add <part>`** — declares how a part or sketch is made: its

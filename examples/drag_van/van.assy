@@ -1,0 +1,13 @@
+# The van where it stands: its nose at X = 0, its wheels on Z = 0. The axles are 3.3 m apart.
+{%- set track = 830 %}
+links:
+  - part: body
+    name: body
+    params: {roof_drop: {{ param_roof_drop }}}
+{%- for axle, x in (("front", 950), ("rear", 4250)) %}
+{%- for side, y in (("right", track), ("left", -track)) %}
+  - part: wheel
+    name: wheel-{{ axle }}-{{ side }}
+    location: [[{{ x }}, {{ y }}, 0], [0, 0, 1], 0]
+{%- endfor %}
+{%- endfor %}

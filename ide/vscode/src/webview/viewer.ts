@@ -11,14 +11,15 @@
 // panel is a strip of tabs over one object rather than a canvas:
 //
 //     (Requirements)  |  Design                 |  Analysis             |  Manufacturing                                                    |  Qualification                                                 |  Operations
-//                           3D | 2D | Draft | CMF     FEA | CFD | Warpage     Build vs Buy | Build | Buy | Bill of Materials | Assembly    Basic | Topology | Simulation | Other | Process Emulation    Revisions | Dependencies | Used By | Impact
+//                           3D | 2D | Draft | CMF     FEA | CFD | Multibody | Warpage     Build vs Buy | Build | Buy | Bill of Materials | Assembly    Basic | Topology | Multibody | Other | Process Emulation    Revisions | Dependencies | Used By | Impact
 //
 // Four groups, each a strip of its own. Design is the object itself: turned in
 // 3D, rendered to a picture, drawn as a dimensioned drawing, and what each of
 // its items is in - its colour, material and finish (CMF). Analysis is what
-// engineering analysis says about it - a tab per analysis, each listing the
-// scenarios the part declares for it, run (see 'analysis.ts'), or, for a printed
-// part's warpage, its faces and edges against their tolerance ('warpage.ts') - and
+// engineering analysis says about it - a tab per discipline, FEA and CFD with a
+// strip of studies each, listing the scenarios the object declares for it, run
+// (see 'analysis.ts' and 'simulation.ts'), or, for a printed part's warpage, its
+// faces and edges against their tolerance ('warpage.ts') - and
 // Manufacturing what making it takes -
 // which of its parts are made and which are ordered, how to make them, what it
 // is made of, where to buy it, how it goes together. Qualification is whether it
@@ -26,7 +27,7 @@
 // qualification test: Basic, first, and Topology are every test of theirs 'pc
 // qual test' runs on it, with how each came out and what each is - a topology
 // finding with the place on the object it is about, shown singled out in 3D -
-// (see 'test.ts'); Simulation is the simulations it declares under 'qual: sim:',
+// (see 'test.ts'); Multibody is the scenarios it declares under 'multibody:',
 // run, with a picture of the scene before and after; Other is the tests plugins
 // supply that it declares, with what each tool reported; and Process Emulation
 // holds nothing yet and is always disabled. Qualification is always enabled,
@@ -112,6 +113,8 @@ import {
     analysisTabSpecs,
     askingHint,
     isAnalysed,
+    scenariosOn,
+    studyTabSpecs,
     uncutReason,
 } from './analysis';
 import { AssemblyView } from './assembly';
@@ -174,10 +177,9 @@ import {
     writeOps,
 } from './host';
 import {
-    ANALYSIS_TABS,
+    SOLVED_TABS,
     BomData,
     AnalysisId,
-    AnalysisTabId,
     BvbData,
     CMF_KINDS,
     CaeListData,
@@ -206,6 +208,7 @@ import {
     RenderData,
     RequirementEdit,
     RequirementEditedMessage,
+    RequirementFeature,
     RequirementsData,
     OpsQuery,
     OpsReadMethod,
@@ -225,20 +228,26 @@ import {
     TestResult,
     isQualTestTab,
     ViewportData,
+    DISCIPLINE_TABS,
+    DisciplineTabId,
     FetchedId,
-    ShowTabId,
+    STUDY_TABS,
     analysisTabOf,
-    groupOf,
     isAnalysis,
-    isAnalysisTab,
-    tabOf,
+    isDisciplineTab,
+    pathTo,
     isDeclaration,
     isRenderTab,
+    RUN_TABS,
+    RunTabId,
+    SolvedTabId,
+    isRunTab,
+    isSolvedTab,
 } from './messages';
 import { PictureControls, pictureFormat, pictureReadings } from './picture';
 import { FormatsAnswer, TypeReads } from './reads';
 import { RenderView } from './render';
-import { RequirementsView } from './requirements';
+import { RequirementsView, nextToRun, withFeatures } from './requirements';
 import { DependenciesView } from './dependencies';
 import { ImpactView } from './impact';
 import { OpsAnswer, OpsCallbacks, OpsSubject, OpsWritten } from './operations';
@@ -258,8 +267,8 @@ import {
     uncutNote,
 } from './section';
 import { onToggle } from './sidePanel';
-import { Moment, SimulationView, watchRate, watchSize } from './simulation';
-import { playRun3d } from './simulation3d';
+import { Moment, RunsPlace, SimulationView, watchRate, watchSize } from './simulation';
+import { playRun3d, stageBodies3d } from './simulation3d';
 import { createVideoPlayer } from './videoPlayer';
 import { spaceMouse } from './spacemouse';
 import { controlValues, snapshot, videoStates } from './state';
@@ -292,12 +301,28 @@ const panes: Record<TabId, HTMLElement> = {
     bom: byId('pane-bom'),
     supply: byId('pane-supply'),
     assembly: byId('pane-assembly'),
-    fea: byId('pane-fea'),
-    cfd: byId('pane-cfd'),
-    warpage: byId('pane-warpage'),
+    // eslint-disable-next-line @typescript-eslint/naming-convention
+    'analysis-fea': byId('pane-analysis-fea'),
+    // eslint-disable-next-line @typescript-eslint/naming-convention
+    'analysis-fea-static': byId('pane-analysis-fea-static'),
+    // eslint-disable-next-line @typescript-eslint/naming-convention
+    'analysis-fea-dynamic': byId('pane-analysis-fea-dynamic'),
+    // eslint-disable-next-line @typescript-eslint/naming-convention
+    'analysis-fea-thermal': byId('pane-analysis-fea-thermal'),
+    // eslint-disable-next-line @typescript-eslint/naming-convention
+    'analysis-cfd': byId('pane-analysis-cfd'),
+    // eslint-disable-next-line @typescript-eslint/naming-convention
+    'analysis-cfd-internal': byId('pane-analysis-cfd-internal'),
+    // eslint-disable-next-line @typescript-eslint/naming-convention
+    'analysis-cfd-external': byId('pane-analysis-cfd-external'),
+    // eslint-disable-next-line @typescript-eslint/naming-convention
+    'analysis-multibody': byId('pane-analysis-multibody'),
+    // eslint-disable-next-line @typescript-eslint/naming-convention
+    'analysis-warpage': byId('pane-analysis-warpage'),
     basic: byId('pane-basic'),
     topology: byId('pane-topology'),
-    simulation: byId('pane-simulation'),
+    // eslint-disable-next-line @typescript-eslint/naming-convention
+    'qualification-multibody': byId('pane-qualification-multibody'),
     other: byId('pane-other'),
     emulation: byId('pane-emulation'),
     revisions: byId('pane-revisions'),
@@ -400,11 +425,10 @@ const assemblyView = new AssemblyView(panes.assembly, {
 // Each Analysis tab owns its pane for the life of the panel: the implementation
 // field is the user's, and rebuilding the pane on every show would take back
 // what they typed into it. Like the simulation pane, each keeps what every run
-// of every scenario answered for as long as the object is on screen - the FEA
-// tab, of the static, dynamic and thermal ones alike.
+// of every scenario answered for as long as the object is on screen.
 const caeViews: Partial<Record<TabId, AnalysisPane>> = {};
 /** What each analysis tab draws its scenario's result with: what its view panel turns. */
-const caeResults: Partial<Record<AnalysisTabId, CaeResult>> = {};
+const caeResults: Partial<Record<SolvedTabId, CaeResult>> = {};
 /**
  * The view panel of every tab that shows the object (see where the panels are
  * made, below). Declared before the analysis views because an analysis view
@@ -413,17 +437,17 @@ const caeResults: Partial<Record<AnalysisTabId, CaeResult>> = {};
  * load, is the whole webview not running.
  */
 const viewPanels: Partial<Record<TabId, ViewPanel>> = {};
-for (const tab of ANALYSIS_TABS) {
-    if (tab === 'warpage') {
+for (const tab of SOLVED_TABS) {
+    if (tab === 'analysis-warpage') {
         // Not scenarios but the faces and edges of the one print there is, and
         // run only when it is told to (see 'warpage.ts').
         caeViews[tab] = new WarpageView(
             panes[tab],
             {
                 onRun: (scenario, implementation, stored) =>
-                    runAnalysis('warpage', scenario, implementation, undefined, undefined, stored),
+                    runAnalysis(tab, 'warpage', scenario, implementation, undefined, undefined, stored),
                 onDraw: (scenario, implementation, ask) =>
-                    drawAnalysis('warpage', scenario, implementation, undefined, ask),
+                    drawAnalysis(tab, 'warpage', scenario, implementation, undefined, ask),
                 onStopDraw: (scenario, implementation) =>
                     cancelTab({ type: 'cancelTab', tab: 'warpage', run: { scenario, implementation } }),
                 onReads: (scenario, implementation) => askAnalysisReads(tab, 'warpage', scenario, implementation),
@@ -442,35 +466,41 @@ for (const tab of ANALYSIS_TABS) {
         panes[tab],
         tab,
         {
-            onRun: (analysis, scenario, implementation, remesh) =>
-                runAnalysis(analysis, scenario, implementation, undefined, remesh),
-            onCut: (analysis, scenario, implementation, section, remesh) =>
-                runAnalysis(analysis, scenario, implementation, section, remesh),
+            onRun: (analysis, scenario, implementation, remesh, point) =>
+                runAnalysis(tab, analysis, scenario, implementation, undefined, remesh, false, point),
+            onCut: (analysis, scenario, implementation, section, remesh, point) =>
+                runAnalysis(tab, analysis, scenario, implementation, section, remesh, false, point),
             onSectionNote: (note, error) => viewPanels[tab]?.setSectionNote(note, error),
             onFailure: (message) => reportError(message),
             // The result's controls: the run drawn otherwise, and what its
             // types read, which those controls are enabled by (7.2).
-            onDraw: (analysis, scenario, implementation, remesh, ask) =>
-                drawAnalysis(analysis, scenario, implementation, remesh, ask),
+            onDraw: (analysis, scenario, implementation, remesh, ask, point) =>
+                drawAnalysis(tab, analysis, scenario, implementation, remesh, ask, point),
             // "Stop" before the video came: what is being drawn of that run, taken back (review D8).
-            onStopDraw: (analysis, scenario, implementation, remesh) =>
+            onStopDraw: (analysis, scenario, implementation, remesh, point) =>
                 cancelTab({
                     type: 'cancelTab',
                     tab: analysis,
-                    run: { scenario, implementation, ...(remesh === undefined ? {} : { remesh }) },
+                    run: {
+                        scenario,
+                        implementation,
+                        ...(remesh === undefined ? {} : { remesh }),
+                        ...(point === undefined ? {} : { point }),
+                    },
                 }),
             onReads: (analysis, scenario, implementation) => askAnalysisReads(tab, analysis, scenario, implementation),
             // "Save to ...": the run's record, to a file type and a place - a
             // picture of it as the tab shows it, cut and looked at as it is.
-            onSave: (analysis, scenario, implementation, section, ran, remesh) => {
+            onSave: (analysis, scenario, implementation, section, ran, remesh, point) => {
                 const result = caeResults[tab];
                 const viewpoint = result?.drawing === 'mesh' ? result.viewpoint() : undefined;
                 saveTo({
-                    tab,
+                    // By the analysis, as its runs are asked for: the host knows no study.
+                    tab: analysis,
                     scenario,
                     implementation,
                     ...(remesh === undefined ? {} : { remesh }),
-                    analysis,
+                    ...(point === undefined ? {} : { point }),
                     shown: {
                         section: section === undefined ? undefined : (sectionRequest(section) ?? undefined),
                         viewportOrigin: viewpoint?.origin,
@@ -487,6 +517,8 @@ for (const tab of ANALYSIS_TABS) {
 }
 const requirementsView = new RequirementsView(panes.requirements, {
     onEdit: (edit) => sendRequirementEdit(edit),
+    onOpen: (analysis, scenario) => openScenario(analysis, scenario),
+    onRun: (feature) => runRequirement(feature),
 });
 /**
  * A package's Contents tab: its README, parsed here into a document of the
@@ -675,44 +707,224 @@ function eachTestView(say: (view: TestView) => void): void {
         }
     }
 }
-// The simulation pane keeps what each run answered for as long as the object is
-// on screen: a run is a simulator started in a sandbox, and switching back to a
-// simulation already run must not start it again.
-const simulationView = new SimulationView(panes.simulation, {
-    onRun: (scenario, plugin, verdictOnly) => runSimulation(scenario, plugin, verdictOnly),
-    // A picture of a run from another viewpoint, drawn by PartCAD from what the
-    // run left: 'qual.sim.render', never a run (10.2).
-    onDraw: (scenario, plugin, viewpoint, at) => drawSimulation(scenario, plugin, viewpoint, at),
-    // The run played in 3D: its animated glTF, drawn by PartCAD from its poses.
-    onModel: (scenario, plugin) => modelSimulation(scenario, plugin),
-    // Its video, drawn in a codec this editor plays (review E1).
-    onVideo: (scenario, plugin) => videoSimulation(scenario, plugin),
-    // A run watched as it happens: its video drawn live, then its verdict.
-    onWatch: (scenario, plugin) => watchSimulation(scenario, plugin),
-    player3d: (glb) => playRun3d(glb),
-    // What its types read, which the view panel's viewpoint is enabled by.
-    onReads: (scenario, plugin) =>
+/** What names a run of a Multibody tab: the scenario, and the engine it was asked for with. */
+interface RunOf {
+    scenario: string;
+    plugin: string | undefined;
+}
+
+/** What a drawing that could not be made says, where the daemon says only that it was not. */
+const NOT_DRAWN = 'PartCAD could not draw it: the log says why.';
+
+/**
+ * One of the two Multibody tabs - Analysis's, which plays a run, and
+ * Qualification's, which judges it - and what it has in flight.
+ *
+ * The pane keeps what each run answered for as long as the object is on screen: a
+ * run is an engine started in a sandbox, and switching back to a scenario
+ * already run must not start it again. Going from one of the two tabs to the
+ * other does not either: both ask the daemon the same, and it answers a run it
+ * has made from its cache.
+ *
+ * A token per question rather than the tab's one token, because several can be
+ * in flight for one object - a reader who selects one scenario and then the
+ * next has asked for both, and each answer belongs to the run it is of. The
+ * daemon runs them one after another either way.
+ */
+class RunsTab {
+    public readonly view: SimulationView;
+    private readonly runs = new Map<number, RunOf>();
+    /** The picture each drawing of a run in flight is of: the run, the viewpoint, the moment. */
+    private readonly draws = new Map<number, RunOf & { viewpoint: Viewpoint | undefined; at: Moment }>();
+    private readonly watches = new Map<number, RunOf>();
+    private readonly videos = new Map<number, RunOf>();
+    private readonly models = new Map<number, RunOf>();
+    private readonly stages = new Map<number, RunOf>();
+    /**
+     * The size and the rate each run's video was watched at, by run: what its
+     * video is played at again, so that a watch that skipped nothing is read back
+     * rather than drawn again (reviews G3 of the D re-check and H5 of the G
+     * re-check). Not what "Save to ..." writes, which is the type's own file (the
+     * review of H6).
+     */
+    private readonly watched = new Map<string, { size: string; fps: number }>();
+
+    constructor(
+        public readonly tab: RunTabId,
+        place: RunsPlace,
+    ) {
+        const judging = place === 'qualification';
+        this.view = new SimulationView(
+            panes[tab],
+            {
+                onRun: (scenario, plugin, verdictOnly) => this.run(scenario, plugin, verdictOnly),
+                // A picture of a run from another viewpoint, drawn by PartCAD from what the
+                // run left: 'qual.sim.render', never a run (10.2).
+                onDraw: (scenario, plugin, viewpoint, at) => this.draw(scenario, plugin, viewpoint, at),
+                // What its types read, which the view panel's viewpoint is enabled by.
+                onReads: (scenario, plugin) => this.askReads(scenario, plugin),
+                // Where the pictures on screen are from, for the view panel beside them,
+                // and whether its viewpoint does anything for this scenario.
+                onShown: (viewpoint) => {
+                    viewPanels[tab]?.setViewpoint(
+                        viewpoint,
+                        viewpoint === undefined
+                            ? 'From where the scene is rendered from: said once the simulation has run'
+                            : undefined,
+                    );
+                    viewPanels[tab]?.setCapabilities(capabilitiesOf(tab));
+                },
+                ...(judging
+                    ? {
+                          // The scene as the run left it, its bodies in the colours of the criteria.
+                          onStage: (scenario, plugin) => this.stage(scenario, plugin),
+                          stage: (glb, bodies) => stageBodies3d(glb, bodies),
+                      }
+                    : {
+                          // The run played in 3D: its animated glTF, drawn by PartCAD from its poses.
+                          onModel: (scenario, plugin) => this.model(scenario, plugin),
+                          // Its video, drawn in a codec this editor plays (review E1).
+                          onVideo: (scenario, plugin) => this.video(scenario, plugin),
+                          // A run watched as it happens: its video drawn live, then its verdict.
+                          onWatch: (scenario, plugin) => this.watch(scenario, plugin),
+                          player3d: (glb) => playRun3d(glb),
+                          onSave: (scenario, plugin, viewpoint, ran, at) =>
+                              this.save(scenario, plugin, viewpoint, ran, at),
+                          // The video of a run, in Video.js; full screen, where the webview cannot go
+                          // full screen itself, is the host's to do.
+                          player: (recording, still) =>
+                              createVideoPlayer(recording, still, { onFullscreen: (on) => videoFullscreen(on) }),
+                      }),
+            },
+            place,
+        );
+    }
+
+    /** Take back what the tab showed for the previous object. */
+    public reset(text: Waiting): void {
+        for (const kept of [this.runs, this.draws, this.watches, this.videos, this.models, this.stages]) {
+            kept.clear();
+        }
+        this.watched.clear();
+        this.view.setBusy(text);
+    }
+
+    /** Ask the host about a run, under a token of its own that 'kept' remembers the run by. */
+    private ask<Run extends RunOf>(kept: Map<number, Run>, run: Run, extra: Partial<FetchTabMessage> = {}): void {
+        if (shown === undefined) {
+            return;
+        }
+        lastToken += 1;
+        kept.set(lastToken, run);
+        const { scenario, plugin } = run;
+        fetchTab({ type: 'fetchTab', tab: this.tab, token: lastToken, scenario, plugin, ...extra });
+    }
+
+    /**
+     * Run one scenario of the object on screen: 'pc cae multibody -f <name>'.
+     * 'plugin' is the field the Draft tab names its drawing package in, and means
+     * the same here: who does the work instead of the default. After a watch the
+     * verdict is asked for alone: the pictures are drawn when they are shown, and
+     * the video is the one watched (review D4).
+     */
+    private run(scenario: string, plugin: string | undefined, verdictOnly = false): void {
+        this.ask(this.runs, { scenario, plugin }, verdictOnly ? { pictures: false } : {});
+    }
+
+    /**
+     * Draw a run's picture at 'at' - before, after, or a time in seconds - from
+     * 'viewpoint', or from where the run took its pictures - 'pc cae render
+     * --multibody -t png --at <at>' - from what the run left, never running it again.
+     */
+    private draw(scenario: string, plugin: string | undefined, viewpoint: Viewpoint | undefined, at: Moment): void {
+        this.ask(
+            this.draws,
+            { scenario, plugin, viewpoint, at },
+            {
+                viewportOrigin: viewpoint?.origin,
+                viewportUp: viewpoint?.up,
+                draw: { format: 'png', at: String(at) },
+            },
+        );
+    }
+
+    /**
+     * Watch a run as it happens: 'pc cae render --multibody -t webm' with 'live',
+     * which runs it or reads it back and draws its video as each frame lands,
+     * telling of each on the request's notification stream ('FeedMessage').
+     */
+    private watch(scenario: string, plugin: string | undefined): void {
+        // The pane the video is shown in, as wide as it is laid out now.
+        const pane = panes[this.tab].querySelector('.simulation-content') as HTMLElement | null;
+        const size = watchSize(pane?.clientWidth ?? 0);
+        const [width, height] = size.split('x').map(Number);
+        const fps = watchRate(width, height);
+        this.watched.set(runKeyOf(scenario, plugin), { size, fps });
+        // Stopped at once if the tab takes it back: nobody is left to play the
+        // video of what ran (review D2). Shown as it happens: where drawing
+        // falls behind the run it goes to the newest frame (review G3) - drawn
+        // at the pane's size, no faster than it is drawn there (review H5).
+        this.ask(
+            this.watches,
+            { scenario, plugin },
+            { draw: { format: 'webm', live: true, closeOnCancel: false, keepUp: true, size, fps } },
+        );
+    }
+
+    /**
+     * Ask for a run's video in a codec this editor plays - 'pc cae render
+     * --multibody -t webm', which the host asks in VP8 ('playedCodec') - from what
+     * the run left, never running it again (review E1 of the N re-check). At the
+     * size and the rate it was watched at, where it was: the same video.
+     */
+    private video(scenario: string, plugin: string | undefined): void {
+        const watched = this.watched.get(runKeyOf(scenario, plugin));
+        this.ask(this.videos, { scenario, plugin }, { draw: { format: 'webm', ...(watched ?? {}) } });
+    }
+
+    /** Ask for a run's animated glTF - 'pc cae render --multibody -t glb' - from what the run left. */
+    private model(scenario: string, plugin: string | undefined): void {
+        this.ask(this.models, { scenario, plugin }, { draw: { format: 'glb' } });
+    }
+
+    /** Ask for the scene as the run left it - 'pc cae render --multibody -t glb --at after' - a node per body. */
+    private stage(scenario: string, plugin: string | undefined): void {
+        this.ask(this.stages, { scenario, plugin }, { draw: { format: 'glb', at: 'after' } });
+    }
+
+    /** What a scenario's types read ('output.formats', its renders). */
+    private askReads(scenario: string, plugin: string | undefined): void {
         askFormats(
-            'simulation',
+            this.tab,
             { subject: 'simulation', verb: 'render', filter: scenario, exact: true, plugin },
             (answer, error) => {
                 // A daemon from before 'output.formats', or one that could not
                 // say: nothing is known, and the viewpoint is not disabled on a
                 // guess.
-                simulationView.setReads(scenario, plugin, new TypeReads(error === undefined ? answer : undefined));
+                this.view.setReads(scenario, plugin, new TypeReads(error === undefined ? answer : undefined));
                 updateViewPanels();
             },
-            () => simulationView.forgetReads(scenario, plugin),
-        ),
-    // "Save to ...": the run's record, to a file type and a place - a picture or
-    // a video of it from where the tab's pictures are taken.
-    onSave: (scenario, plugin, viewpoint, ran, at) =>
+            () => this.view.forgetReads(scenario, plugin),
+        );
+    }
+
+    /**
+     * "Save to ...": the run's record, to a file type and a place - a picture or
+     * a video of it from where the tab's pictures are taken.
+     */
+    private save(
+        scenario: string,
+        plugin: string | undefined,
+        viewpoint: Viewpoint | undefined,
+        ran: boolean,
+        at: number | undefined,
+    ): void {
         saveTo({
-            tab: 'simulation',
+            tab: this.tab,
             scenario,
             plugin,
             // And the moment its time slider shows, where it was moved: the
-            // frame at it, as 'pc qual sim render --at' draws one. A video is
+            // frame at it, as 'pc cae render --multibody --at' draws one. A video is
             // the type's own file, not the preview the tab plays at its pane's
             // size and rate (the review of H6).
             shown: {
@@ -721,22 +933,110 @@ const simulationView = new SimulationView(panes.simulation, {
                 at,
             },
             nothingYet: ran ? undefined : `Nothing to save yet: simulate '${scenario}' first.`,
-        }),
-    // Where the pictures on screen are from, for the view panel beside them,
-    // and whether its viewpoint does anything for this simulation.
-    onShown: (viewpoint) => {
-        viewPanels.simulation?.setViewpoint(
-            viewpoint,
-            viewpoint === undefined
-                ? 'From where the scene is rendered from: said once the simulation has run'
-                : undefined,
-        );
-        viewPanels.simulation?.setCapabilities(capabilitiesOf('simulation'));
-    },
-    // The video of a run, in Video.js; full screen, where the webview cannot go
-    // full screen itself, is the host's to do.
-    player: (recording, still) => createVideoPlayer(recording, still, { onFullscreen: (on) => videoFullscreen(on) }),
-});
+        });
+    }
+
+    /** A question taken back before it was answered (review D2): whether it was one of this tab's. */
+    public cancelled(token: number): boolean {
+        const run = take(this.runs, token) ?? take(this.watches, token);
+        if (run !== undefined) {
+            this.view.stopped(run.scenario, run.plugin);
+            return true;
+        }
+        const modelled = take(this.models, token);
+        if (modelled !== undefined) {
+            this.view.forgetModel(modelled.scenario, modelled.plugin);
+            return true;
+        }
+        const staged = take(this.stages, token);
+        if (staged !== undefined) {
+            this.view.forgetStage(staged.scenario, staged.plugin);
+            return true;
+        }
+        const videoed = take(this.videos, token);
+        if (videoed !== undefined) {
+            this.view.forgetVideo(videoed.scenario, videoed.plugin);
+            return true;
+        }
+        const drawing = take(this.draws, token);
+        if (drawing !== undefined) {
+            this.view.forgetDrawn(drawing.scenario, drawing.plugin, drawing.viewpoint, drawing.at);
+            return true;
+        }
+        return false;
+    }
+
+    /** An answer to a question of its own: whether it was one of this tab's. */
+    public answered(token: number, data: unknown, error: string | undefined): boolean {
+        const asked = take(this.runs, token);
+        if (asked !== undefined) {
+            if (error !== undefined) {
+                this.view.showRunError(asked.scenario, error, asked.plugin);
+            } else {
+                this.view.showRun(asked.scenario, data as SimulationRunData | undefined, asked.plugin);
+            }
+            return true;
+        }
+        const drawn = data as SimulationDrawData | undefined;
+        const image = error === undefined ? drawnImage(drawn) : undefined;
+        const failed = (said: string) => error ?? (drawn?.failed?.length ? said : undefined);
+        const watched = take(this.watches, token);
+        if (watched !== undefined) {
+            const why = failed('PartCAD could not run it: the log says why.');
+            this.view.watched(watched.scenario, watched.plugin, why, image?.content);
+            return true;
+        }
+        const videoed = take(this.videos, token);
+        if (videoed !== undefined) {
+            this.view.showVideo(videoed.scenario, videoed.plugin, image, failed(NOT_DRAWN));
+            return true;
+        }
+        const modelled = take(this.models, token);
+        if (modelled !== undefined) {
+            this.view.showModel(modelled.scenario, modelled.plugin, image?.content, failed(NOT_DRAWN));
+            return true;
+        }
+        const staged = take(this.stages, token);
+        if (staged !== undefined) {
+            this.view.showStage(staged.scenario, staged.plugin, image?.content, failed(NOT_DRAWN));
+            return true;
+        }
+        const drawing = take(this.draws, token);
+        if (drawing !== undefined) {
+            const { scenario, plugin, viewpoint, at } = drawing;
+            this.view.showDrawn(scenario, plugin, viewpoint, at, image, failed(NOT_DRAWN));
+            return true;
+        }
+        return false;
+    }
+}
+
+/** What 'kept' holds under 'token', which is answered once. */
+function take<Value>(kept: Map<number, Value>, token: number): Value | undefined {
+    const value = kept.get(token);
+    kept.delete(token);
+    return value;
+}
+
+/** Which run a video was watched of: the scenario and the engine. */
+function runKeyOf(scenario: string, plugin: string | undefined): string {
+    return `${scenario}\u0000${plugin ?? ''}`;
+}
+
+/** The two Multibody tabs, by their ids. */
+const runTabs: Record<RunTabId, RunsTab> = {
+    // eslint-disable-next-line @typescript-eslint/naming-convention
+    'analysis-multibody': new RunsTab('analysis-multibody', 'analysis'),
+    // eslint-disable-next-line @typescript-eslint/naming-convention
+    'qualification-multibody': new RunsTab('qualification-multibody', 'qualification'),
+};
+
+/** Say one thing to both of the Multibody tabs. */
+function eachRunTab(say: (view: SimulationView, tab: RunTabId) => void): void {
+    for (const tab of RUN_TABS) {
+        say(runTabs[tab].view, tab);
+    }
+}
 const tabs = new Tabs(byId('tabs'), onTabSelected);
 const designTabs = new Tabs(byId('design-tabs'), (tab) => onInnerSelected('design', tab));
 const analysisTabs = new Tabs(byId('analysis-tabs'), (tab) => onInnerSelected('analysis', tab));
@@ -744,10 +1044,23 @@ const manufacturingTabs = new Tabs(byId('manufacturing-tabs'), (tab) => onInnerS
 const qualificationTabs = new Tabs(byId('qualification-tabs'), (tab) => onInnerSelected('qualification', tab));
 const operationsTabs = new Tabs(byId('operations-tabs'), (tab) => onInnerSelected('operations', tab));
 
-/** Each group of the panel's strip, and the strip of its own it holds. */
+/** The strip of studies inside each of the two Analysis tabs that hold one. */
+const studyTabs = Object.fromEntries(
+    DISCIPLINE_TABS.map((tab) => [
+        tab,
+        new Tabs(byId(`${tab}-tabs`), (study) => {
+            if (analysisTabs.current === tab) {
+                onInnerSelected('analysis', study);
+            }
+        }),
+    ]),
+) as Record<DisciplineTabId, Tabs>;
+
+/** Each tab that holds a strip of its own - the panel's groups, and FEA and CFD - and that strip. */
 const groups: Partial<Record<TabId, Tabs>> = {
     design: designTabs,
     analysis: analysisTabs,
+    ...studyTabs,
     manufacturing: manufacturingTabs,
     qualification: qualificationTabs,
     operations: operationsTabs,
@@ -1853,7 +2166,7 @@ viewPanels.draft = new ViewPanel(
     { target: false, projection: 'orthographic' },
 );
 
-for (const tab of ANALYSIS_TABS) {
+for (const tab of SOLVED_TABS) {
     const result = caeResults[tab];
     viewPanels[tab] = new ViewPanel(
         {
@@ -1872,21 +2185,23 @@ for (const tab of ANALYSIS_TABS) {
     }
 }
 
-viewPanels.simulation = new ViewPanel(
-    {
-        // The pictures drawn again from there, once it is settled: from what the
-        // run left, never running it again (10.2).
-        onViewpoint: (viewpoint, final) => {
-            if (final) {
-                simulationView.setViewpoint(viewpoint);
-            }
+for (const tab of RUN_TABS) {
+    viewPanels[tab] = new ViewPanel(
+        {
+            // The pictures drawn again from there, once it is settled: from what the
+            // run left, never running it again (10.2).
+            onViewpoint: (viewpoint, final) => {
+                if (final) {
+                    runTabs[tab].view.setViewpoint(viewpoint);
+                }
+            },
+            onResetView: () => runTabs[tab].view.setViewpoint(undefined),
+            onSection: () => {},
         },
-        onResetView: () => simulationView.setViewpoint(undefined),
-        onSection: () => {},
-    },
-    // The plugin's camera, which is an eye's.
-    { target: false, projection: 'perspective' },
-);
+        // The plugin's camera, which is an eye's.
+        { target: false, projection: 'perspective' },
+    );
+}
 
 for (const [tab, panel] of Object.entries(viewPanels) as [TabId, ViewPanel][]) {
     panes[tab].appendChild(panel.element);
@@ -1898,7 +2213,7 @@ onToggle((side, expanded) => {
     if (side === 'right' && expanded) {
         view3d.setViewpoint(scene?.viewpoint());
         viewCam.setViewpoint(scene?.viewpoint());
-        ANALYSIS_TABS.forEach((tab) => updateAnalysisPanel(tab));
+        SOLVED_TABS.forEach((tab) => updateAnalysisPanel(tab));
     }
 });
 
@@ -1975,7 +2290,7 @@ function holdStill(): void {
 }
 
 /** How big each analysis tab's result is, as its section sliders were last told; undefined while there is none. */
-const analysisBounds: Partial<Record<AnalysisTabId, Bounds>> = {};
+const analysisBounds: Partial<Record<SolvedTabId, Bounds>> = {};
 
 function sameBounds(a: Bounds | undefined, b: Bounds | undefined): boolean {
     if (a === undefined || b === undefined) {
@@ -1989,7 +2304,7 @@ function sameBounds(a: Bounds | undefined, b: Bounds | undefined): boolean {
  * what the sliders say, while PartCAD is not asked - that waits for it to be let
  * go - or the preview ended (null), when the pane puts back what it holds.
  */
-function previewAnalysisSection(tab: AnalysisTabId, ranges: Partial<Record<SectionAxis, Range>> | null): void {
+function previewAnalysisSection(tab: SolvedTabId, ranges: Partial<Record<SectionAxis, Range>> | null): void {
     // The tab's view knows what it holds for the section - a cut, one on its
     // way, or none - and whether its result is cut with its inside or hollow.
     if (caeViews[tab]?.preview(ranges === null ? null : clipBox(ranges)) === false) {
@@ -1999,7 +2314,7 @@ function previewAnalysisSection(tab: AnalysisTabId, ranges: Partial<Record<Secti
 
 /** Forget what every analysis tab's result was cut to: another object, or none. */
 function resetAnalysisSections(): void {
-    for (const tab of ANALYSIS_TABS) {
+    for (const tab of SOLVED_TABS) {
         caeViews[tab]?.setSection(null);
         viewPanels[tab]?.setSection(null);
         viewPanels[tab]?.setSectionNote(undefined);
@@ -2007,7 +2322,7 @@ function resetAnalysisSections(): void {
 }
 
 /** An analysis's result changed, or its camera moved: what its view panel can do, and where it is looking from. */
-function updateAnalysisPanel(tab: AnalysisTabId): void {
+function updateAnalysisPanel(tab: SolvedTabId): void {
     const panel = viewPanels[tab];
     const result = caeResults[tab];
     if (panel === undefined || result === undefined) {
@@ -2126,7 +2441,7 @@ function capabilitiesOf(tab: TabId): ViewCapabilities {
             opacity: STILL_PICTURE,
         };
     }
-    if (isAnalysisTab(tab)) {
+    if (isSolvedTab(tab)) {
         const drawing = caeResults[tab]?.drawing ?? 'nothing';
         const viewing =
             drawing === 'mesh'
@@ -2153,10 +2468,13 @@ function capabilitiesOf(tab: TabId): ViewCapabilities {
             opacity: 'An analysis result is drawn in the colours the solver gave it, which are the answer',
         };
     }
-    // Simulation: the viewpoint where the run's pictures read one ('output.formats').
+    // The two Multibody tabs: the viewpoint where the run's pictures read one ('output.formats').
     const pictures = 'The pictures are of the whole scene, as the run moved it';
     return {
-        viewpoint: simulated(shown) ? simulationView.viewpointReading() : 'This declares no simulations',
+        viewpoint:
+            simulated(shown) && isRunTab(tab)
+                ? runTabs[tab].view.viewpointReading()
+                : 'This declares no multibody scenarios',
         projection: 'The pictures are drawn in perspective, as a camera sees the scene',
         section: pictures,
         animate: pictures,
@@ -2172,7 +2490,7 @@ function sentence(text: string): string {
 /** Every view panel, told what it can do now: the object, or what is known about it, changed. */
 function updateViewPanels(): void {
     for (const [tab, panel] of Object.entries(viewPanels) as [TabId, ViewPanel][]) {
-        if (isAnalysisTab(tab)) {
+        if (isSolvedTab(tab)) {
             updateAnalysisPanel(tab);
         } else {
             panel.setCapabilities(capabilitiesOf(tab));
@@ -2609,20 +2927,11 @@ let manufacturing: { data: BvbData; result: BvbResult } | 'failed' | undefined;
 
 /**
  * What the object on screen declares under 'qual: sim:', once the daemon has
- * said: what the Simulation tab is enabled by. 'failed' when it could not say
+ * said: what the Multibody tab is enabled by. 'failed' when it could not say
  * - a daemon too old to have been asked - which leaves the group disabled, with
- * the reason on the Simulation tab.
+ * the reason on the Multibody tab.
  */
 let simulations: SimulationListData | 'failed' | undefined;
-
-/** The simulation each run in flight is of, and the plugin it was asked for with, by its token. */
-const simulationRuns = new Map<number, { scenario: string; plugin: string | undefined }>();
-
-/** The picture each drawing of a run in flight is of - the run, the viewpoint, the moment - by its token. */
-const simulationDraws = new Map<
-    number,
-    { scenario: string; plugin: string | undefined; viewpoint: Viewpoint | undefined; at: Moment }
->();
 
 /**
  * What the part on screen declares for each analysis, once the daemon has said
@@ -2639,6 +2948,8 @@ let analyses: CaeListState;
 const analysisRuns = new Map<
     number,
     {
+        /** The study it was asked from, which is told what came of it. */
+        tab: SolvedTabId;
         analysis: AnalysisId;
         scenario: string;
         implementation: string | undefined;
@@ -2646,6 +2957,7 @@ const analysisRuns = new Map<
         remesh?: RemeshAsk;
         /** Asked for what was last answered, and not to be run. */
         stored: boolean;
+        point?: string;
     }
 >();
 
@@ -2653,11 +2965,14 @@ const analysisRuns = new Map<
 const analysisDraws = new Map<
     number,
     {
+        /** The study it was asked from, which is told what came of it. */
+        tab: SolvedTabId;
         analysis: AnalysisId;
         scenario: string;
         implementation: string | undefined;
         remesh: RemeshAsk;
         ask: CaeDrawAsk;
+        point?: string;
     }
 >();
 
@@ -2871,11 +3186,12 @@ function operationsTabsFor(message: ShowMessage | undefined): TabSpec[] {
 }
 
 /**
- * Analysis: FEA - the static, dynamic and thermal scenarios, a group each -
- * CFD and Warpage, all always shown, in the order and under the names
- * 'ANALYSIS_TABS' and 'ANALYSIS_TAB_LABELS' give them, and each enabled once the
- * daemon has said the part declares a scenario it lists - or, for Warpage, is
- * printed on a filament printer (see 'analysisTabSpecs').
+ * Analysis: a tab per discipline - FEA, CFD, Multibody and Warpage - all always
+ * shown, in the order and under the names 'ANALYSIS_TABS' and
+ * 'ANALYSIS_TAB_LABELS' give them, and each enabled once the daemon has said the
+ * object declares a scenario it lists - or, for Warpage, is printed on a filament
+ * printer (see 'analysisTabSpecs'). FEA and CFD hold a strip of studies each
+ * ('setStudyTabs').
  *
  * Everything but the 3D view is a question put to the daemon about
  * '<package>:<name>', so an object whose package the sender did not tell us
@@ -2885,11 +3201,24 @@ function operationsTabsFor(message: ShowMessage | undefined): TabSpec[] {
  * They used to be enabled for every part, declared or not, on the grounds that
  * "this part says nothing about heat transfer" was worth a tab of its own. Now
  * that what a part declares is asked on every show, the strip says it - in the
- * tooltip of the tab that does not apply - as the Simulation tab does, and the
+ * tooltip of the tab that does not apply - as the Multibody tab does, and the
  * reader is not walked into a solver run that can only refuse.
  */
 function analysisTabsFor(message: ShowMessage | undefined): TabSpec[] {
-    return analysisTabSpecs(message, analyses, panes as Record<AnalysisTabId, HTMLElement>);
+    return analysisTabSpecs(message, analyses, panes);
+}
+
+/**
+ * Rebuild the strips of studies, and then the Analysis strip they are inside, so
+ * that a tab opened finds the study under it already chosen. What was last
+ * clicked is kept per kind of object: an assembly has no static analysis to go
+ * back to, and a part looked at after it has.
+ */
+function setAnalysisTabs(message: ShowMessage | undefined): void {
+    for (const tab of DISCIPLINE_TABS) {
+        studyTabs[tab].setTabs(studyTabSpecs(tab, message, analyses, panes), { of: message?.kind ?? undefined });
+    }
+    analysisTabs.setTabs(analysisTabsFor(message));
 }
 
 /**
@@ -2991,16 +3320,16 @@ function qualificationTabsFor(message: ShowMessage | undefined): TabSpec[] {
         { id: 'basic', label: 'Basic', pane: panes.basic },
         { id: 'topology', label: 'Topology', pane: panes.topology },
         {
-            id: 'simulation',
-            label: 'Simulation',
-            pane: panes.simulation,
+            id: 'qualification-multibody',
+            label: 'Multibody',
+            pane: panes['qualification-multibody'],
             disabled: !simulated(message) || declared === 0,
             hint:
                 simulated(message) && state === undefined
-                    ? 'Asking PartCAD what this declares under qual: sim:…'
+                    ? 'Asking PartCAD what this declares under multibody:…'
                     : state === 'failed'
                       ? 'PartCAD could not say what this simulates'
-                      : "This declares no simulations: it has no 'qual: sim:' section",
+                      : "This declares no Multibody scenarios: it has no 'multibody:' section",
         },
         { id: 'other', label: 'Other', pane: panes.other },
         {
@@ -3027,7 +3356,7 @@ function setAllTabs(message: ShowMessage | undefined): void {
     designTabs.setTabs(designTabsFor(message), {
         transient: isDeclaration(message?.kind) || message?.kind === 'interface',
     });
-    analysisTabs.setTabs(analysisTabsFor(message));
+    setAnalysisTabs(message);
     manufacturingTabs.setTabs(manufacturingTabsFor(message));
     qualificationTabs.setTabs(qualificationTabsFor(message));
     operationsTabs.setTabs(operationsTabsFor(message));
@@ -3156,9 +3485,7 @@ async function show(message: ShowMessage): Promise<void> {
     // its tabs are disabled and nobody reads this, except whatever reads the
     // pane to tell whether an analysis is still to come ('tests/ide').
     resetAnalyses(
-        isAnalysed(message)
-            ? (tab) => working(askingHint(tab))
-            : () => 'Waiting for a part to analyse: only a part is analysed.',
+        isAnalysed(message) ? (tab) => working(askingHint(tab)) : () => 'Waiting for a part or an assembly to analyse.',
     );
     resetRenderTabs('Select this tab to render it.');
     cmfView.setBusy('Select this tab to see what this is in.');
@@ -3231,6 +3558,7 @@ async function show(message: ShowMessage): Promise<void> {
     }
     contentsView.setBusy('Select this tab to see what this package contains.');
     if (message.package && REQUIRED_KINDS.includes(message.kind ?? '')) {
+        requirementsRun = { asked: new Set(), answers: new Map() };
         request('requirements', { verify: false });
     } else {
         requirements = undefined;
@@ -3238,8 +3566,8 @@ async function show(message: ShowMessage): Promise<void> {
     // And whether there is anything to validate, which is the same kind of
     // question: the object's configuration, read, with nothing run.
     if (simulated(message)) {
-        requested.add('simulation');
-        request('simulation');
+        requested.add('qualification-multibody');
+        request('qualification-multibody');
     }
     // And what a part declares for each analysis, which is the same again, and
     // asked once for all four: the group's own id is what names that question.
@@ -3365,38 +3693,85 @@ async function show(message: ShowMessage): Promise<void> {
 }
 
 /**
+ * The scenario a show asked for on a tab that holds a strip of studies, by name:
+ * which of them has it is known once the daemon has said what each lists
+ * ('openRequestedStudy').
+ */
+let requestedStudy: { tab: DisciplineTabId; scenario: string } | undefined;
+
+/**
  * Have every pane that lists scenarios select the one a show asked for, on the
  * tab it asked for it on, once its list arrives - and forget an earlier request
- * everywhere else. Every show says, as for the tab itself. An analysis is asked
- * for by its own name ('dynamic'), which is a group of the FEA tab: that tab
- * opens on the group, on the scenario named or its first.
+ * everywhere else. Every show says, as for the tab itself. Asked for on FEA or
+ * on CFD, it is asked of each of their studies.
  */
 function requestScenario(message: ShowMessage): void {
     const scenario = message.scenario ?? undefined;
-    const analysis = isAnalysis(message.tab) ? message.tab : undefined;
-    for (const tab of ANALYSIS_TABS) {
-        caeViews[tab]?.request(
-            analysis !== undefined && analysisTabOf(analysis) === tab ? analysis : undefined,
-            scenario,
-        );
+    const asked = message.tab ?? undefined;
+    const discipline = isDisciplineTab(asked as TabId) ? (asked as DisciplineTabId) : undefined;
+    requestedStudy = discipline !== undefined && scenario !== undefined ? { tab: discipline, scenario } : undefined;
+    const studies: readonly string[] = discipline === undefined ? [] : STUDY_TABS[discipline];
+    for (const tab of SOLVED_TABS) {
+        caeViews[tab]?.request(asked === tab || studies.includes(tab) ? scenario : undefined);
     }
-    simulationView.request(message.tab === 'simulation' ? scenario : undefined);
+    eachRunTab((view, tab) => view.request(asked === tab ? scenario : undefined));
+}
+
+/** Open, on the strip a show asked for a scenario on, the first study that lists one of that name. */
+function openRequestedStudy(data: CaeListData): void {
+    const wanted = requestedStudy;
+    requestedStudy = undefined;
+    const study =
+        wanted === undefined
+            ? undefined
+            : STUDY_TABS[wanted.tab].find((tab) =>
+                  scenariosOn(tab, data).some((scenario) => scenario.name === wanted.scenario),
+              );
+    if (study !== undefined) {
+        studyTabs[wanted!.tab].request(study);
+    }
 }
 
 /**
- * Have every strip open on 'tab' when it next can, or forget any earlier
- * request - on the tab an alias stands for, when it is one ('dynamic' opens FEA).
+ * Go to the tab a scenario is judged on, on that scenario: a multibody one's is
+ * Qualification's Multibody, and any other's the study that lists it.
  */
-function requestTab(tab: ShowTabId | null | undefined): void {
-    const group = groupOf(tab);
-    if (tab && group === undefined) {
-        // From a 'partcad' newer than this extension, most likely.
+function openScenario(analysis: string, scenario: string): void {
+    let tab: TabId;
+    if (analysis === 'multibody') {
+        tab = 'qualification-multibody';
+        if (!runTabs[tab].view.open(scenario)) {
+            runTabs[tab].view.request(scenario);
+        }
+    } else if (isAnalysis(analysis)) {
+        const listed = analyses !== undefined && analyses !== 'failed' ? analyses.analyses?.[analysis] : undefined;
+        tab = analysisTabOf(analysis, listed?.find((each) => each.name === scenario)?.domain);
+        const view = isSolvedTab(tab) ? caeViews[tab] : undefined;
+        if (view !== undefined && !view.openScenario(scenario)) {
+            view.request(scenario);
+        }
+    } else {
+        return;
+    }
+    let strip: Tabs | undefined = tabs;
+    for (const step of pathTo(tab) ?? []) {
+        strip?.click(step);
+        strip = groups[step];
+    }
+}
+
+/** Have every strip open on the way to 'tab' when it next can, or forget any earlier request. */
+function requestTab(tab: TabId | null | undefined): void {
+    const path = pathTo(tab);
+    if (tab && path === undefined) {
+        // From a 'partcad' newer than this extension, or older, most likely.
         console.warn(`[Digital Thread] there is no '${tab}' tab to open`);
     }
     for (const [id, strip] of Object.entries(groups)) {
-        strip?.request(id === group ? tabOf(tab) : undefined);
+        const at = path?.indexOf(id as TabId) ?? -1;
+        strip?.request(at < 0 ? undefined : path![at + 1]);
     }
-    tabs.request(group);
+    tabs.request(path?.[0]);
 }
 
 /**
@@ -3423,7 +3798,7 @@ function showView(message: ShowMessage): void {
         viewpoint2d = undefined;
         viewpointDraft = undefined;
         picture2d.forgetTurn();
-        simulationView.setViewpoint(undefined);
+        eachRunTab((view) => view.setViewpoint(undefined));
         view3d.setSectionNote(undefined);
         viewCam.setSectionNote(undefined);
     }
@@ -3508,7 +3883,7 @@ function clear(): void {
     contentsView.setBusy('Nothing to show.');
     resetOperations(() => 'Nothing to show.');
     resetSimulations('Nothing to simulate.');
-    simulationView.setViewpoint(undefined);
+    eachRunTab((view) => view.setViewpoint(undefined));
     for (const panel of designPanels()) {
         panel.setBounds(undefined);
         panel.setSection(null);
@@ -3520,11 +3895,11 @@ function clear(): void {
 }
 
 /** Take back what the Analysis tabs showed for the previous object, saying 'text' of each in its place. */
-function resetAnalyses(text: (tab: AnalysisTabId) => Waiting): void {
+function resetAnalyses(text: (tab: SolvedTabId) => Waiting): void {
     analyses = undefined;
     analysisRuns.clear();
     analysisDraws.clear();
-    for (const tab of ANALYSIS_TABS) {
+    for (const tab of SOLVED_TABS) {
         caeViews[tab]?.setBusy(text(tab));
     }
 }
@@ -3544,21 +3919,23 @@ function resetAnalyses(text: (tab: AnalysisTabId) => Waiting): void {
  * 'warpage' does (see 'warpage.ts').
  */
 function runAnalysis(
+    tab: SolvedTabId,
     analysis: AnalysisId,
     scenario: string,
     implementation: string | undefined,
     section?: Section,
     remesh?: RemeshAsk,
     stored = false,
+    point?: string,
 ): void {
     if (shown === undefined) {
         return;
     }
     lastToken += 1;
-    analysisRuns.set(lastToken, { analysis, scenario, implementation, section, remesh, stored });
+    analysisRuns.set(lastToken, { tab, analysis, scenario, implementation, section, remesh, stored, point });
     // A cut is the same run asked again with the section: PartCAD reads the
     // result rather than solving it again, and cuts it (see 'cae.analyze').
-    // Asked by the analysis rather than by the tab: the FEA tab runs three.
+    // Asked by the analysis rather than by the tab: a study is how it is listed.
     const cut = section === undefined ? undefined : (sectionRequest(section) ?? undefined);
     fetchTab({
         type: 'fetchTab',
@@ -3569,6 +3946,7 @@ function runAnalysis(
         section: cut,
         // Only when it says otherwise than the scenario: left out, its own 'remesh:' decides.
         ...(remesh === undefined ? {} : { remesh }),
+        ...(point === undefined ? {} : { point }),
         ...(stored ? { stored } : {}),
     });
 }
@@ -3581,17 +3959,19 @@ function runAnalysis(
  * which is what makes it that run. Under a token of its own, as a run is.
  */
 function drawAnalysis(
+    tab: SolvedTabId,
     analysis: AnalysisId,
     scenario: string,
     implementation: string | undefined,
     remesh: RemeshAsk,
     ask: CaeDrawAsk,
+    point?: string,
 ): void {
     if (shown === undefined) {
         return;
     }
     lastToken += 1;
-    analysisDraws.set(lastToken, { analysis, scenario, implementation, remesh, ask });
+    analysisDraws.set(lastToken, { tab, analysis, scenario, implementation, remesh, ask, point });
     fetchTab({
         type: 'fetchTab',
         tab: analysis,
@@ -3599,6 +3979,7 @@ function drawAnalysis(
         scenario,
         implementation,
         ...(remesh === undefined ? {} : { remesh }),
+        ...(point === undefined ? {} : { point }),
         draw: {
             format: ask.format,
             field: ask.field,
@@ -3611,7 +3992,7 @@ function drawAnalysis(
 
 /** Ask what a run's result's types read, for the controls beside it on 'tab': answered through its 'setReads'. */
 function askAnalysisReads(
-    tab: AnalysisTabId,
+    tab: SolvedTabId,
     analysis: AnalysisId,
     scenario: string,
     implementation: string | undefined,
@@ -3640,176 +4021,30 @@ function askAnalysisReads(
 function onAnalyses(data: CaeListData | undefined, error: string | undefined): void {
     if (error !== undefined || data === undefined || data === null) {
         analyses = 'failed';
-        for (const tab of ANALYSIS_TABS) {
+        for (const tab of SOLVED_TABS) {
             caeViews[tab]?.showError(error ?? 'PartCAD had nothing to say about what this part analyses.');
         }
     } else {
         data.analyses = data.analyses ?? {};
         analyses = data;
-        for (const tab of ANALYSIS_TABS) {
+        for (const tab of SOLVED_TABS) {
             caeViews[tab]?.setScenarios(data);
         }
+        openRequestedStudy(data);
     }
     if (shown === undefined) {
         return;
     }
-    analysisTabs.setTabs(analysisTabsFor(shown));
+    setAnalysisTabs(shown);
     tabs.setTabs(tabsFor(shown));
 }
 
-/** Take back what the Simulation tab showed for the previous object. */
+/** Take back what the Multibody tabs showed for the previous object. */
 function resetSimulations(text: Waiting): void {
     simulations = undefined;
-    simulationRuns.clear();
-    simulationDraws.clear();
-    simulationModels.clear();
-    simulationVideos.clear();
-    simulationWatches.clear();
-    simulationWatched.clear();
-    simulationView.setBusy(text);
-}
-
-/**
- * Run one simulation of the object on screen: 'pc qual test --simulation -f <name>'.
- *
- * A token per run rather than the tab's one token, because several runs can be
- * in flight for one object - a reader who selects one simulation and then the
- * next has asked for both, and each answer belongs to the simulation it is of.
- * The daemon runs them one after another either way.
- */
-function runSimulation(scenario: string, plugin: string | undefined, verdictOnly = false): void {
-    if (shown === undefined) {
-        return;
+    for (const tab of RUN_TABS) {
+        runTabs[tab].reset(text);
     }
-    lastToken += 1;
-    simulationRuns.set(lastToken, { scenario, plugin });
-    // 'plugin' is the field the Draft tab names its drawing package in, and
-    // means the same here: who does the work instead of the default. After a
-    // watch the verdict is asked for alone: the pictures are drawn when they
-    // are shown, and the video is the one watched (review D4).
-    fetchTab({
-        type: 'fetchTab',
-        tab: 'simulation',
-        token: lastToken,
-        scenario,
-        plugin,
-        ...(verdictOnly ? { pictures: false } : {}),
-    });
-}
-
-/**
- * Draw a run's picture at 'at' - before, after, or a time in seconds - from
- * 'viewpoint', or from where the run took its pictures - 'pc qual sim render -t
- * png --at <at>' - from what the run left, never running it again.
- */
-function drawSimulation(
-    scenario: string,
-    plugin: string | undefined,
-    viewpoint: Viewpoint | undefined,
-    at: Moment,
-): void {
-    if (shown === undefined) {
-        return;
-    }
-    lastToken += 1;
-    simulationDraws.set(lastToken, { scenario, plugin, viewpoint, at });
-    fetchTab({
-        type: 'fetchTab',
-        tab: 'simulation',
-        token: lastToken,
-        scenario,
-        plugin,
-        viewportOrigin: viewpoint?.origin,
-        viewportUp: viewpoint?.up,
-        draw: { format: 'png', at: String(at) },
-    });
-}
-
-/** The run each watch in flight is of, by its token: see 'watchSimulation'. */
-const simulationWatches = new Map<number, { scenario: string; plugin: string | undefined }>();
-
-/**
- * The size and the rate each run's video was watched at, by run - its
- * simulation and plugin: what its video is played at again, so that a watch
- * that skipped nothing is read back rather than drawn again (reviews G3 of the
- * D re-check and H5 of the G re-check). Not what "Save to ..." writes, which is
- * the type's own file (the review of H6).
- */
-const simulationWatched = new Map<string, { size: string; fps: number }>();
-
-/** 'simulationWatched''s key for a run. */
-function watchedKey(scenario: string, plugin: string | undefined): string {
-    return `${scenario}\u0000${plugin ?? ''}`;
-}
-
-/**
- * Watch a run as it happens: 'pc qual sim render -t webm' with 'live', which
- * runs it or reads it back and draws its video as each frame lands, telling of
- * each on the request's notification stream ('FeedMessage').
- */
-function watchSimulation(scenario: string, plugin: string | undefined): void {
-    if (shown === undefined) {
-        return;
-    }
-    lastToken += 1;
-    simulationWatches.set(lastToken, { scenario, plugin });
-    // The pane the video is shown in, as wide as it is laid out now.
-    const pane = document.querySelector('.simulation-content') as HTMLElement | null;
-    const size = watchSize(pane?.clientWidth ?? 0);
-    const [width, height] = size.split('x').map(Number);
-    const fps = watchRate(width, height);
-    simulationWatched.set(watchedKey(scenario, plugin), { size, fps });
-    fetchTab({
-        type: 'fetchTab',
-        tab: 'simulation',
-        token: lastToken,
-        scenario,
-        plugin,
-        // Stopped at once if the tab takes it back: nobody is left to play the
-        // video of what ran (review D2). Shown as it happens: where drawing
-        // falls behind the run it goes to the newest frame (review G3) - drawn
-        // at the pane's size, no faster than it is drawn there (review H5).
-        draw: { format: 'webm', live: true, closeOnCancel: false, keepUp: true, size, fps },
-    });
-}
-
-/** The run each video in flight is of, by its token: see 'videoSimulation'. */
-const simulationVideos = new Map<number, { scenario: string; plugin: string | undefined }>();
-
-/**
- * Ask for a run's video in a codec this editor plays - 'pc qual sim render -t
- * webm', which the host asks in VP8 ('playedCodec') - from what the run left,
- * never running it again (review E1 of the N re-check).
- */
-function videoSimulation(scenario: string, plugin: string | undefined): void {
-    if (shown === undefined) {
-        return;
-    }
-    lastToken += 1;
-    simulationVideos.set(lastToken, { scenario, plugin });
-    // At the size and the rate it was watched at, where it was: the same video.
-    const watched = simulationWatched.get(watchedKey(scenario, plugin));
-    fetchTab({
-        type: 'fetchTab',
-        tab: 'simulation',
-        token: lastToken,
-        scenario,
-        plugin,
-        draw: { format: 'webm', ...(watched ?? {}) },
-    });
-}
-
-/** The run each animated glTF in flight is of, by its token: see 'modelSimulation'. */
-const simulationModels = new Map<number, { scenario: string; plugin: string | undefined }>();
-
-/** Ask for a run's animated glTF - 'pc qual sim render -t glb' - from what the run left, never running it again. */
-function modelSimulation(scenario: string, plugin: string | undefined): void {
-    if (shown === undefined) {
-        return;
-    }
-    lastToken += 1;
-    simulationModels.set(lastToken, { scenario, plugin });
-    fetchTab({ type: 'fetchTab', tab: 'simulation', token: lastToken, scenario, plugin, draw: { format: 'glb' } });
 }
 
 /** The one picture a drawing of a run answered ('qual.sim.render'), as the tab shows a picture; undefined for none. */
@@ -3830,11 +4065,12 @@ export function drawnImage(data: SimulationDrawData | undefined): SimulationImag
 function onSimulations(data: SimulationListData | undefined, error: string | undefined): void {
     if (error !== undefined || data === undefined || data === null) {
         simulations = 'failed';
-        simulationView.showError(error ?? 'PartCAD had nothing to say about what this simulates.');
+        const why = error ?? 'PartCAD had nothing to say about what this simulates.';
+        eachRunTab((view) => view.showError(why));
     } else {
         data.simulations = data.simulations ?? [];
         simulations = data;
-        simulationView.setScenarios(data);
+        eachRunTab((view) => view.setScenarios(data));
     }
     if (shown === undefined) {
         return;
@@ -4058,7 +4294,7 @@ function onTabSelected(tab: TabId): void {
     }
     const inner = groups[tab]?.current;
     if (inner !== undefined) {
-        onLeafSelected(inner);
+        onInnerSelected(tab, inner);
     }
 }
 
@@ -4069,8 +4305,14 @@ function onTabSelected(tab: TabId): void {
  * nothing is fetched for a tab nobody can see.
  */
 function onInnerSelected(group: TabId, tab: TabId): void {
-    if (tabs.current === group) {
-        onLeafSelected(tab);
+    if (tabs.current !== group) {
+        return;
+    }
+    // A tab that holds a strip of studies has nothing of its own to fill in: the
+    // study it is on has.
+    const leaf = isDisciplineTab(tab) ? studyTabs[tab].current : tab;
+    if (leaf !== undefined) {
+        onLeafSelected(leaf);
     }
 }
 
@@ -4081,9 +4323,7 @@ function onInnerSelected(group: TabId, tab: TabId): void {
  */
 function stopAnalysisDraws(shownTab: TabId): void {
     const left = new Set(
-        [...analysisDraws.values()]
-            .map((drawing) => drawing.analysis)
-            .filter((analysis) => analysisTabOf(analysis) !== shownTab),
+        [...analysisDraws.values()].filter((drawing) => drawing.tab !== shownTab).map((drawing) => drawing.analysis),
     );
     for (const analysis of left) {
         cancelTab({ type: 'cancelTab', tab: analysis, draws: true });
@@ -4112,7 +4352,7 @@ function onLeafSelected(tab: TabId): void {
         askComments();
         return;
     }
-    if (isAnalysisTab(tab)) {
+    if (isSolvedTab(tab)) {
         // Same reason as the 3D view: a result mesh is drawn on a canvas that
         // had no size while its tab was hidden.
         caeViews[tab]?.resize();
@@ -4126,10 +4366,10 @@ function onLeafSelected(tab: TabId): void {
         // The table's pictures waited for it to be looked at (see 'pumpDetails').
         pumpDetails();
     }
-    if (tab === 'simulation') {
+    if (isRunTab(tab)) {
         // The list was asked for with the show; what selecting the tab asks for
-        // is a run of the simulation selected in it, the first time.
-        simulationView.start();
+        // is a run of the scenario selected in it, the first time.
+        runTabs[tab].view.start();
         return;
     }
     if (requested.has(tab)) {
@@ -4215,36 +4455,14 @@ function onTabCancelled(tab: FetchedId, token: number): void {
         formatted();
         return;
     }
-    const run = simulationRuns.get(token) ?? simulationWatches.get(token);
-    if (tab === 'simulation' && run !== undefined) {
-        simulationRuns.delete(token);
-        simulationWatches.delete(token);
-        simulationView.stopped(run.scenario, run.plugin);
-        return;
-    }
-    const modelled = tab === 'simulation' ? simulationModels.get(token) : undefined;
-    if (modelled !== undefined) {
-        simulationModels.delete(token);
-        simulationView.forgetModel(modelled.scenario, modelled.plugin);
-        return;
-    }
-    const videoed = tab === 'simulation' ? simulationVideos.get(token) : undefined;
-    if (videoed !== undefined) {
-        simulationVideos.delete(token);
-        simulationView.forgetVideo(videoed.scenario, videoed.plugin);
-        return;
-    }
-    const drawing = tab === 'simulation' ? simulationDraws.get(token) : undefined;
-    if (drawing !== undefined) {
-        simulationDraws.delete(token);
-        simulationView.forgetDrawn(drawing.scenario, drawing.plugin, drawing.viewpoint, drawing.at);
+    if (isRunTab(tab) && runTabs[tab].cancelled(token)) {
         return;
     }
     const redrawn = isAnalysis(tab) ? analysisDraws.get(token) : undefined;
     if (redrawn !== undefined) {
         analysisDraws.delete(token);
         const { analysis, scenario, implementation, remesh, ask } = redrawn;
-        caeViews[analysisTabOf(analysis)]?.showDrawn?.(
+        caeViews[redrawn.tab]?.showDrawn?.(
             analysis,
             scenario,
             implementation,
@@ -4253,6 +4471,7 @@ function onTabCancelled(tab: FetchedId, token: number): void {
             undefined,
             undefined,
             true,
+            redrawn.point,
         );
         return;
     }
@@ -4260,12 +4479,13 @@ function onTabCancelled(tab: FetchedId, token: number): void {
     if (analysed !== undefined) {
         analysisRuns.delete(token);
         if (analysed.section === undefined) {
-            caeViews[analysisTabOf(analysed.analysis)]?.stopped(
+            caeViews[analysed.tab]?.stopped(
                 analysed.analysis,
                 analysed.scenario,
                 analysed.implementation,
                 analysed.remesh,
                 analysed.stored,
+                analysed.point,
             );
         }
         return;
@@ -4289,71 +4509,8 @@ function onTabData(tab: FetchedId, token: number, data: unknown, error: string |
         formatted(data as FormatsAnswer | undefined, error);
         return;
     }
-    const asked = tab === 'simulation' ? simulationRuns.get(token) : undefined;
-    if (asked !== undefined) {
-        // A run, which is answered under a token of its own: see 'runSimulation'.
-        simulationRuns.delete(token);
-        if (error !== undefined) {
-            simulationView.showRunError(asked.scenario, error, asked.plugin);
-        } else {
-            simulationView.showRun(asked.scenario, data as SimulationRunData | undefined, asked.plugin);
-        }
-        return;
-    }
-    const watched = tab === 'simulation' ? simulationWatches.get(token) : undefined;
-    if (watched !== undefined) {
-        // A watched run's video, whole, under a token of its own: see 'watchSimulation'.
-        simulationWatches.delete(token);
-        const answer = data as SimulationDrawData | undefined;
-        simulationView.watched(
-            watched.scenario,
-            watched.plugin,
-            error ?? (answer?.failed?.length ? 'PartCAD could not run it: the log says why.' : undefined),
-            error === undefined ? drawnImage(answer)?.content : undefined,
-        );
-        return;
-    }
-    const videoed = tab === 'simulation' ? simulationVideos.get(token) : undefined;
-    if (videoed !== undefined) {
-        // A run's video for this editor, under a token of its own: see 'videoSimulation'.
-        simulationVideos.delete(token);
-        const answer = data as SimulationDrawData | undefined;
-        simulationView.showVideo(
-            videoed.scenario,
-            videoed.plugin,
-            error === undefined ? drawnImage(answer) : undefined,
-            error ?? (answer?.failed?.length ? 'PartCAD could not draw it: the log says why.' : undefined),
-        );
-        return;
-    }
-    const modelled = tab === 'simulation' ? simulationModels.get(token) : undefined;
-    if (modelled !== undefined) {
-        // A run's animated glTF, under a token of its own: see 'modelSimulation'.
-        simulationModels.delete(token);
-        const answer = data as SimulationDrawData | undefined;
-        const glb = error === undefined ? drawnImage(answer)?.content : undefined;
-        simulationView.showModel(
-            modelled.scenario,
-            modelled.plugin,
-            glb,
-            error ?? (answer?.failed?.length ? 'PartCAD could not draw it: the log says why.' : undefined),
-        );
-        return;
-    }
-    const drawing = tab === 'simulation' ? simulationDraws.get(token) : undefined;
-    if (drawing !== undefined) {
-        // A picture of a run, drawn under a token of its own: see 'drawSimulation'.
-        simulationDraws.delete(token);
-        const { scenario, plugin, viewpoint, at } = drawing;
-        const answer = data as SimulationDrawData | undefined;
-        simulationView.showDrawn(
-            scenario,
-            plugin,
-            viewpoint,
-            at,
-            error === undefined ? drawnImage(answer) : undefined,
-            error ?? (answer?.failed?.length ? 'PartCAD could not draw it: the log says why.' : undefined),
-        );
+    if (isRunTab(tab) && runTabs[tab].answered(token, data, error)) {
+        // About a run, under a token of its own: see 'RunsTab'.
         return;
     }
     const redrawn = isAnalysis(tab) ? analysisDraws.get(token) : undefined;
@@ -4362,7 +4519,7 @@ function onTabData(tab: FetchedId, token: number, data: unknown, error: string |
         analysisDraws.delete(token);
         const { analysis, scenario, implementation, remesh, ask } = redrawn;
         const answer = data as CaeDrawData | undefined;
-        caeViews[analysisTabOf(analysis)]?.showDrawn?.(
+        caeViews[redrawn.tab]?.showDrawn?.(
             analysis,
             scenario,
             implementation,
@@ -4370,6 +4527,8 @@ function onTabData(tab: FetchedId, token: number, data: unknown, error: string |
             ask,
             error === undefined ? answer : undefined,
             error ?? (answer?.failed?.length ? 'PartCAD could not draw it: the log says why.' : undefined),
+            false,
+            redrawn.point,
         );
         return;
     }
@@ -4384,18 +4543,20 @@ function onTabData(tab: FetchedId, token: number, data: unknown, error: string |
             return;
         }
         analysisRuns.delete(token);
-        const view = caeViews[analysisTabOf(analysed.analysis)];
-        const { analysis, scenario, implementation, section, remesh, stored } = analysed;
+        const view = caeViews[analysed.tab];
+        const { analysis, scenario, implementation, section, remesh, stored, point } = analysed;
         if (section !== undefined) {
             if (error !== undefined) {
-                view?.showCutError(analysis, scenario, implementation, section, error, remesh);
+                view?.showCutError(analysis, scenario, implementation, section, error, remesh, point);
             } else {
-                view?.showCut(analysis, scenario, implementation, section, data as CaeRunData | undefined, remesh);
+                const cut = data as CaeRunData | undefined;
+                view?.showCut(analysis, scenario, implementation, section, cut, remesh, point);
             }
         } else if (error !== undefined) {
-            view?.showRunError(analysis, scenario, error, implementation, remesh, stored);
+            view?.showRunError(analysis, scenario, error, implementation, remesh, stored, point);
         } else {
-            view?.showRun(analysis, scenario, data as CaeRunData | undefined, implementation, remesh, stored);
+            const run = data as CaeRunData | undefined;
+            view?.showRun(analysis, scenario, run, implementation, remesh, stored, point);
         }
         return;
     }
@@ -4471,7 +4632,7 @@ function onTabData(tab: FetchedId, token: number, data: unknown, error: string |
         onTests(tab, data as TestData | undefined, error);
         return;
     }
-    if (tab === 'simulation') {
+    if (tab === 'qualification-multibody') {
         onSimulations(data as SimulationListData | undefined, error);
         return;
     }
@@ -4581,7 +4742,78 @@ function verifyRequirements(): void {
     } else {
         requirementsView.setBusy(working('Checking the requirements…'));
     }
-    request('requirements', { verify: true });
+    requirementsRun = { asked: new Set(), answers: new Map() };
+    request('requirements', { verify: true, mayRun: false });
+}
+
+/**
+ * How far the Requirements tab has got with the features a scenario is to
+ * ensure: everything that takes no run is asked for first, then one feature at a
+ * time ('nextToRun'), then all of it once more - what is known by then - which
+ * is what the daemon records as the check's verdict.
+ */
+let requirementsRun: {
+    /** The features asked for, whatever came of it. */
+    asked: Set<string>;
+    /** What each came to: kept over the last answer, which knows only what a cache does. */
+    answers: Map<string, RequirementFeature>;
+    /** The one a scenario is being run for. */
+    running?: string;
+    recorded?: boolean;
+} = { asked: new Set(), answers: new Map() };
+
+/** Run a scenario of one feature, for being looked at or for being asked for. */
+function runRequirement(feature: string): void {
+    const known = requirementsShown();
+    if (known === undefined) {
+        return;
+    }
+    requirementsRun.asked.add(feature);
+    requirementsRun.running = feature;
+    requirementsView.show(known, false, feature);
+    request('requirements', { verify: true, only: [feature] });
+}
+
+/** What was asked for of the requirements has been answered: ask for what is left. */
+function continueRequirements(known: RequirementsData): void {
+    const next = nextToRun(known, requirementsRun.asked);
+    if (next !== undefined) {
+        runRequirement(next);
+    } else if (
+        requirementsRun.answers.size > 0 &&
+        !requirementsRun.recorded &&
+        !known.features.some(({ ensured }) => ensured?.verdict === 'not-run')
+    ) {
+        requirementsRun.recorded = true;
+        request('requirements', { verify: true, mayRun: false });
+    }
+}
+
+/** What a scenario run for one feature came to, laid over what was known. */
+function onRequirementRun(data: RequirementsData | undefined, error: string | undefined): void {
+    const known = requirementsShown();
+    const name = requirementsRun.running;
+    requirementsRun.running = undefined;
+    if (shown === undefined || known === undefined || name === undefined) {
+        return;
+    }
+    const answered = data?.features.find((feature) => feature.name === name && feature.ensured);
+    if (answered === undefined) {
+        // Left as it was, with a button to ask again.
+        requirementsView.show(known, false);
+        reportMessage({
+            level: 'error',
+            title: `'${name}' could not be checked`,
+            text: error ?? 'PartCAD had nothing to say about it.',
+        });
+        return;
+    }
+    requirementsRun.answers.set(name, answered);
+    requirementsRun.recorded = false;
+    const merged = withFeatures(known, [answered]);
+    requirements = { object: identify(shown), data: merged };
+    requirementsView.show(merged, false);
+    continueRequirements(merged);
 }
 
 /** The checks with their verdicts taken back: a new check is under way, and the old marks are not its answer. */
@@ -4601,6 +4833,10 @@ function onRequirements(data: RequirementsData | undefined, error: string | unde
     if (shown === undefined) {
         return;
     }
+    if (requirementsRun.running !== undefined) {
+        onRequirementRun(data ?? undefined, error);
+        return;
+    }
     if (error !== undefined || data === undefined || data === null) {
         if (requested.has('requirements')) {
             requirementsView.showError(error ?? 'PartCAD had nothing to say about what this is required to be.');
@@ -4608,9 +4844,13 @@ function onRequirements(data: RequirementsData | undefined, error: string | unde
         }
         requirements = undefined;
     } else {
+        data = withFeatures(data, [...requirementsRun.answers.values()]);
         requirements = { object: identify(shown), data };
         try {
             requirementsView.show(data, requested.has('requirements') && !data.verified);
+            if (data.verified) {
+                continueRequirements(data);
+            }
         } catch (e: unknown) {
             requirementsView.showError(`Failed to display this: ${e}`);
             reportError(`failed to render the 'requirements' tab: ${e}`);
@@ -4796,8 +5036,8 @@ function render(tab: TabId, pane: HTMLElement, data: unknown): void {
 }
 
 /**
- * What the panel shows, for `pc ide state`: the tab and sub-tab on screen, what
- * every strip offers, and for each sub-tab its filter and its selections.
+ * What the panel shows, for `pc ide state`: the tab, the sub-tab and - on a
+ * sub-tab that holds a strip of them - the study on screen, what every strip offers, and for each sub-tab its filter and its selections.
  *
  * Per sub-tab because they differ by sub-tab: 3D, 2D and Draft share the boxes
  * ticked in their trees (see 'selection'), but 2D also draws port overlays and
@@ -4810,6 +5050,7 @@ function render(tab: TabId, pane: HTMLElement, data: unknown): void {
 function collectState(): Record<string, unknown> {
     const tab = tabs.current;
     const subTab = tab !== undefined ? groups[tab]?.current : undefined;
+    const study = subTab !== undefined ? groups[subTab]?.current : undefined;
     const subTabs: Record<string, unknown> = {};
     const strips: Record<string, unknown> = { panel: tabs.offered };
     for (const [group, strip] of Object.entries(groups)) {
@@ -4819,6 +5060,10 @@ function collectState(): Record<string, unknown> {
         strips[group] = strip.offered;
         for (const offered of strip.offered) {
             const id = offered.id;
+            if (isDisciplineTab(id)) {
+                // Nothing of its own: its studies are listed under 'tabs', and are each here.
+                continue;
+            }
             const tree = id === '3d' ? objectTree : renderTrees[id];
             const selections: Record<string, unknown> = { controls: controlValues(panes[id]) };
             // What its videos say of themselves: that each loaded, and how long it is (review E1).
@@ -4852,12 +5097,13 @@ function collectState(): Record<string, unknown> {
                 // What the CAM tab is trying in place of what the part states.
                 selections.cam = { machine: camData && camData !== 'failed' ? camData.machine : null, tried: camTried };
             }
-            if (id === 'simulation') {
-                // Which simulation is on screen and how each run went, which
+            if (isRunTab(id)) {
+                // Which scenario is on screen, how each run went and - on
+                // Qualification - which of its two sub-tabs is open, which
                 // no control in the pane holds: the list is rows, not a select.
-                selections.simulation = simulationView.state();
+                selections.simulation = runTabs[id].view.state();
             }
-            if (isAnalysisTab(id)) {
+            if (isSolvedTab(id)) {
                 // The same for an analysis: which scenario is on screen, what
                 // each is set to run with and how each run went. The field's
                 // own text is among the controls already.
@@ -4875,6 +5121,7 @@ function collectState(): Record<string, unknown> {
         subject: shown ? { name: shown.name, kind: shown.kind, package: shown.package } : null,
         tab: tab ?? null,
         subTab: subTab ?? null,
+        study: study ?? null,
         tabs: strips,
         subTabs,
     };
@@ -4889,7 +5136,7 @@ async function answerState(token: number): Promise<void> {
         state = { error: error instanceof Error ? error.message : String(error) };
     }
     const reply: StateReplyMessage = { type: 'state', token, state };
-    const on = (state.subTab ?? state.tab) as TabId | null | undefined;
+    const on = (state.study ?? state.subTab ?? state.tab) as TabId | null | undefined;
     if (!on) {
         reply.screenshotError = 'nothing is on screen in the Digital Thread';
     } else {
@@ -4969,7 +5216,7 @@ window.addEventListener('message', (event: MessageEvent<HostMessage>) => {
         }
     } else if (message.type === 'feed') {
         // A run watched as it happens says how far it has got.
-        simulationView.feed(message.event);
+        eachRunTab((view) => view.feed(message.event));
     } else if (message.type === 'details') {
         onDetails(message);
     } else if (message.type === 'spaceMouseState') {

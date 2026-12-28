@@ -3,7 +3,7 @@ Feature: `pc cae render` and `pc qual sim render`
 
   A render of what a run left: a picture of an analysis's result with its
   legend, and a simulation's run on one sheet or one frame of it. Each is drawn
-  from the run's record by a file type of `cae: render:` or `simulation: render:`
+  from the run's record by a file type of `analysis: render:` or `analysis: multibody: render:`
   in `//builtin/render`, and the run is the one `pc cae fea` and `pc qual test
   --simulation` make, read back from the cache: looking at it from elsewhere
   runs nothing again.
@@ -46,7 +46,7 @@ Feature: `pc cae render` and `pc qual sim render`
                 - anchor
               load:
                 anchor: 5 kg
-      cae:
+      analysis:
         fea:
           path: solve.py
           extension: glb
@@ -126,8 +126,9 @@ Feature: `pc cae render` and `pc qual sim render`
                 desc: The block stays where it was put
                 path: :stub
                 validation: after["z"] > 5
-      simulation:
+      analysis:
         stub:
+          kind: multibody
           path: stub_sim.py
           format: stubfmt
           nickname: Stub simulator

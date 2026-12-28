@@ -22,6 +22,7 @@ from typing import Optional, cast
 
 import vyper
 
+from . import cae_kinds
 from . import conda as pc_conda
 from . import logging as pc_logging
 from . import user_locale
@@ -603,11 +604,8 @@ OPTION_KEYS = (
     "useDockerPython",
     "useDockerKicad",
     "useDockerRemote",
-    "caeFeaImplementation",
-    "caeDynamicImplementation",
-    "caeThermalImplementation",
-    "caeCfdImplementation",
-    "caeWarpageImplementation",
+    # 'caeFeaImplementation' and the rest: one per kind of analysis.
+    *(kind.option for kind in cae_kinds.KINDS),
     "camImplementation",
     "materialClusterDistance",
     "tags",
@@ -651,23 +649,11 @@ SECTION_PATHS = (
 
 # Which implementation each CAE analysis is run by when nothing says otherwise.
 # A package path and a file type in it, exactly as a user would write one, and
-# both live in the public PartCAD index. They are not built into 'partcad': a
+# each lives in the public PartCAD index. They are not built into 'partcad': a
 # solver is a large third-party program, and which one to run is the user's
-# decision (see the 'caeFeaImplementation' option below).
-#
-# Each is the implementation whose answer to `examples/feature_cae` was measured
-# against the closed form: CalculiX for a static stress analysis; Elmer for the
-# two it is alone in covering with FEA as well, dynamic and thermal; OpenFOAM for
-# a flow, which is the one CalculiX's own CFD solver diverges on. Dawn, for how
-# far a print warps, is not among those measured: it is the one that follows the
-# program a filament printer runs.
-DEFAULT_CAE_IMPLEMENTATIONS = {
-    "fea": "//pub/feature/cae/calculix:fea",
-    "dynamic": "//pub/feature/cae/elmer:dynamic",
-    "thermal": "//pub/feature/cae/elmer:thermal",
-    "cfd": "//pub/feature/cae/openfoam:cfd",
-    "warpage": "//pub/feature/cae/dawn:warpage",
-}
+# decision (see the 'caeFeaImplementation' option below). What each is, and why
+# that one, is said where the kinds of analysis are: 'partcad_utils.cae_kinds'.
+DEFAULT_CAE_IMPLEMENTATIONS = {kind.name: kind.implementation for kind in cae_kinds.KINDS}
 
 # How close two surfaces of one material are for the "Materials" callout to
 # count them as one cluster, in millimetres: see 'materialClusterDistance'.
@@ -2124,6 +2110,13 @@ class UserConfig(vyper.Vyper):
         # values: <string>
         # default: //pub/feature/cae/openfoam:cfd
         #
+        # option: caeMultibodyImplementation
+        # description: which engine runs "pc cae multibody" and every other run
+        #              of a 'multibody:' scenario that names none, as
+        #              "<package>:<file type>"
+        # values: <string>
+        # default: //pub/feature/simulate/mujoco:mujoco
+        #
         # option: caeWarpageImplementation
         # description: which implementation runs "pc cae warpage", as
         #              "<package>:<file type>"
@@ -2131,7 +2124,7 @@ class UserConfig(vyper.Vyper):
         # default: //pub/feature/cae/dawn:warpage
         #
         # PartCAD ships no solver, so unlike every export and render format
-        # there is no built-in implementation for these five to fall back on -
+        # there is no built-in implementation for these six to fall back on -
         # the default is a package in the public index, and this is where it is
         # named. It is user configuration rather than a constant because the
         # answer is a property of the machine and the person: which solver is

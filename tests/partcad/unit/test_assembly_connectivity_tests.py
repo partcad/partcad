@@ -162,6 +162,25 @@ def test_two_different_parts_in_one_place_are_interference_not_duplication():
     assert _run(ConnectivityTest(), _Assembly(children))
 
 
+def _group(name, turn, *children):
+    return _Child(name, _Assembly(children, config={"child": True}), Location((0, 0, 0), (0, 0, 1), turn))
+
+
+def test_the_same_part_in_two_groups_is_where_the_groups_put_it():
+    """Two halves of a spar, written alike, each in a nested 'links:' that is turned its own way."""
+    spar = _Item("spar")
+    tilted = Location((0, 0, 0), (1, 0, 0), 3)
+    halves = [_group("left", 180, _Child("a", spar, tilted)), _group("right", 0, _Child("b", spar, tilted))]
+    assert _run(ConnectivityTest(), _Assembly(halves))
+
+    twice = [_group("left", 90, _Child("a", spar, tilted)), _group("right", 90, _Child("b", spar, tilted))]
+    assert not _run(ConnectivityTest(), _Assembly(twice))
+
+    # A group in a group, turned back to where the other is not turned at all.
+    back = _group("outer", 90, _group("inner", -90, _Child("a", spar, tilted)))
+    assert not _run(ConnectivityTest(), _Assembly([back, _group("right", 0, _Child("b", spar, tilted))]))
+
+
 def test_duplicates_can_be_allowed():
     brick = _Item("brick")
     config = {"qual": {"basic": {"connectivity": {"allowDuplicates": True}}}}

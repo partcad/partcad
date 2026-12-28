@@ -15,13 +15,13 @@ is looked at is in no key of the producer: a picture from elsewhere, another
 five seconds of the recording, is drawn and not re-run.
 
 **Where a file type of a record is declared.** Under the domain's own section,
-nested - 'cae: render: png:' and 'simulation: render: webm:' - and layered as
+nested - 'analysis: render: png:' and 'analysis: multibody: render: webm:' - and layered as
 'output.py' layers a design's, lowest first:
 
   1. the built-in package ('//builtin/render', which declares all three);
   2. the package whose implementation ran - a solver's or a plugin's - in its
      '<domain>: render:' and then in its implementation's own 'render:'
-     ('cae: fea: render: png:'), which says how its results are drawn;
+     ('analysis: fea: render: png:'), which says how its results are drawn;
   3. the package a '<package>:<type>' names;
   4. the options package ('-e');
   5. the object's package, then the object: each first the camera of its
@@ -29,7 +29,7 @@ nested - 'cae: render: png:' and 'simulation: render: webm:' - and layered as
      entry of the same type for the view alone ('VIEW_FIELDS': the camera, the
      canvas, the background - "one viewpoint, said once"), then its
      '<domain>: render:';
-     and the package's, for an analysis, then its 'cae: <analysis>: render:' -
+     and the package's, for an analysis, then its 'analysis: <analysis>: render:' -
      "pictures of the FEA of my parts", said where the parts are;
   6. the declaration: the scenario's, or the 'qual: sim:' entry's, 'render:';
   7. the command line.
@@ -151,7 +151,7 @@ def own_viewpoint(ctx, shape, declaration) -> dict:
     Specification 15 (review E2 of the N re-check): a scene's 'render: png:'
     viewpoint aims a simulation's pictures unless the simulation's own
     'render:' says otherwise - and that is, nearest first, the declaration's
-    ('qual: sim: <name>: render:'), the object's 'simulation: render:', and its
+    ('qual: sim: <name>: render:'), the object's 'analysis: multibody: render:', and its
     package's (section 8). Of each, 'png' and then 'webm' ('OWN_VIEWPOINT_TYPES');
     the first that says either key says both of its own, and nothing below it
     is asked. What a recording is made from ('simulation.snapshot_request'),

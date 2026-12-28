@@ -712,7 +712,7 @@ def test_every_video_type_installs_the_ffmpeg_it_falls_back_to():
     """Decision 7 for every video: where GStreamer is missing, the FFmpeg of the 'imageio-ffmpeg' wheel encodes it.
 
     'pc healthcheck --filters gstreamer' says so; the design videos ('render:') did
-    not install the wheel, only the simulation's ('simulation: render:'), so 'pc
+    not install the wheel, only the simulation's ('analysis: multibody: render:'), so 'pc
     design render -t mp4' failed "Neither GStreamer nor FFmpeg" where the
     healthcheck had said it would work.
     """
@@ -720,7 +720,8 @@ def test_every_video_type_installs_the_ffmpeg_it_falls_back_to():
 
     with open(os.path.join(RENDER, "partcad.yaml"), encoding="utf-8") as f:
         declared = yaml.safe_load(f)
-    sections = {"render": declared["render"], "simulation: render": declared["simulation"]["render"]}
+    runs = declared["analysis"]["multibody"]["render"]
+    sections = {"render": declared["render"], "analysis: multibody: render": runs}
     videos = []
     for where, types in sections.items():
         for name, config in types.items():
@@ -731,7 +732,7 @@ def test_every_video_type_installs_the_ffmpeg_it_falls_back_to():
             videos.append((where, name))
             requirements = config.get("pythonRequirements") or []
             assert any(str(r).startswith("imageio-ffmpeg==") for r in requirements), (where, name)
-    assert ("render", "mp4") in videos and ("simulation: render", "webm") in videos and len(videos) >= 20
+    assert ("render", "mp4") in videos and ("analysis: multibody: render", "webm") in videos and len(videos) >= 20
 
 
 # --- A moment, a stretch, a length: to the frame (the review of stage 4) ------

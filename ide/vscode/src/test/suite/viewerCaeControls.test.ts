@@ -126,7 +126,7 @@ const SCALE: CaeScale = {
     deformation: 5,
 };
 
-/** What 'output.formats' answers for an analysis's render types: PartCAD's own, as 'cae: render:' declares them. */
+/** What 'output.formats' answers for an analysis's render types: PartCAD's own, as 'analysis: render:' declares them. */
 const READS = {
     subject: 'cae',
     formats: [

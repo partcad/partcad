@@ -191,14 +191,24 @@ export const RULES: Rule[] = [
         },
     },
     {
-        // The material a scene is filled with.
+        // What a scene's world is made of: the material it is filled with, stated
+        // bare or beside its velocity, the one above its surface, and its ground's.
         name: 'medium',
         kinds: ['scene'],
-        fields: ['scenes.*.medium'],
+        fields: ['scenes.*.medium', 'scenes.*.medium.material', 'scenes.*.surface.above', 'scenes.*.ground.material'],
         read: ({ entry, found }) => {
-            const medium = child(entry, 'medium')?.value;
-            if (medium !== undefined && cmfReference(medium.value)) {
-                found('material', medium, medium.value, 'medium');
+            const medium = child(entry, 'medium');
+            const named: [YamlNode | undefined, string][] = [
+                [medium, 'medium'],
+                [child(medium, 'material'), 'medium'],
+                [child(child(entry, 'surface'), 'above'), 'surface'],
+                [child(child(entry, 'ground'), 'material'), 'ground'],
+            ];
+            for (const [node, role] of named) {
+                const material = node?.value;
+                if (material !== undefined && cmfReference(material.value)) {
+                    found('material', material, material.value, role);
+                }
             }
         },
     },

@@ -4,13 +4,16 @@
 # Licensed under Apache License, Version 2.0.
 #
 
+import functools
+
 import rich_click as click
 
-from ...analysis import analysis_command, analysis_options
+from ...analysis import analysis_command, analysis_options, subject_options
 
 
 @click.command(help="Run the heat transfer analysis scenarios of a part and report their findings")
 @analysis_options
+@functools.partial(subject_options, analysis="thermal")
 @click.argument("object", type=str, required=True)  # The part to analyse
 @click.pass_obj
 def cli(
@@ -22,6 +25,7 @@ def cli(
     no_remesh,
     output_dir,
     as_json,
+    whole,
     params,
     impl_params,
     object,
@@ -45,4 +49,5 @@ def cli(
         impl_params,
         remesh=remesh,
         no_remesh=no_remesh,
+        whole=whole,
     )

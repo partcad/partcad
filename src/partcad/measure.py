@@ -232,6 +232,27 @@ async def inward_normals(ctx, shape, points, cacheable: bool = True) -> list:
     return await _run(ctx, request, cacheable, quiet=True)
 
 
+async def silhouettes(ctx, shapes, directions, up, ground=None, cacheable: bool = True) -> dict:
+    """What an object is to a stream along each of 'directions', and what it stands on a ground at the height 'ground' with.
+
+    'shapes' is what it is made of, each solid where it is.
+
+    'silhouettes', in the order of the directions, each its 'area', 'center',
+    'width', 'height' and 'length', and, on a ground, the corners of the
+    'support' polygon and which of 'shapes' are 'touching' it, by their place in
+    the list (see 'flow_shape' among the wrappers): millimetres, in the frame the
+    shapes are placed in.
+    """
+    request = {
+        "operation": "silhouettes",
+        "shapes": list(shapes),
+        "directions": [[float(value) for value in direction] for direction in directions],
+        "up": [float(value) for value in up],
+        "ground": None if ground is None else float(ground),
+    }
+    return await _run(ctx, request, cacheable, script="flow.py")
+
+
 async def locate_element(ctx, shape, point, tolerance: float = 0.0, style=None):
     """Which face or edge of 'shape' the point 'point' is on: '{"ref", "element", "index", "at", "distance", "numbered"}', or None.
 

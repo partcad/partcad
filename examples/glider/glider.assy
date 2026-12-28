@@ -1,0 +1,28 @@
+# Its nose looks along -X. The wing's quarter chord is on X = 0, and the tail's 700 mm behind it.
+links:
+  # A half each: what a wing resists a roll with is that one of them goes down, and the other up.
+{%- for half, turn in (("left", 180), ("right", 0)) %}
+  - part: wing
+    name: {{ half }}
+    params: {half: {{ half }}}
+    location: [[0, 0, 30], [0, 0, 1], 0]
+  # Inside the foam, a quarter of the chord back, and up with the wing.
+  - name: rod-{{ half }}
+    location: [[0, 0, 33], [0, 0, 1], {{ turn }}]
+    links:
+      - part: spar
+        name: spar-{{ half }}
+        location: [[0, 0, 0], [1, 0, 0], 3]
+{%- endfor %}
+  - part: tailplane
+    name: tail
+    location: [[700, 0, 0], [0, 0, 1], 0]
+  - part: fin
+    name: fin
+    location: [[720, 0, 5], [1, 0, 0], 90]
+  - part: boom
+    name: boom
+    location: [[250, 0, 0], [0, 1, 0], 90]
+  - part: battery
+    name: battery
+    location: [[{{ param_battery }}, 0, -20], [0, 0, 1], 0]

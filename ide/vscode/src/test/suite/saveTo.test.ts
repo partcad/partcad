@@ -259,7 +259,7 @@ suite('"Save to ...": the file types', () => {
 
     test("a video saved from a tab is the type's own file, of what the tab shows (the review of H6)", () => {
         const WEBM: FormatChoice = { type: 'webm', verb: 'render', label: 'WebM', extension: 'webm', kind: 'video' };
-        // What the Simulation tab shows of a run it watched at its pane's size
+        // What the Multibody tab shows of a run it watched at its pane's size
         // and rate: none of that reaches a save, which is not the preview.
         const shown = recordShown({ viewportOrigin: [0, -1, 0], at: 2.5, size: '640x360', fps: 14 });
         assert.ok(!('size' in shown) && !('fps' in shown));
@@ -403,7 +403,8 @@ suite('"Save to ...": the file types', () => {
         assert.deepStrictEqual(preferredTypes('2d', { style: 'shaded' }), ['png', 'svg']);
         assert.strictEqual(preferredTypes('draft')[0], '//builtin/draft:svg');
         assert.deepStrictEqual(preferredTypes('fea'), ['png']);
-        assert.deepStrictEqual(preferredTypes('simulation'), ['png', 'mp4', 'webm']);
+        assert.deepStrictEqual(preferredTypes('qualification-multibody'), ['png', 'mp4', 'webm']);
+        assert.deepStrictEqual(preferredTypes('analysis-multibody'), ['png', 'mp4', 'webm']);
         assert.deepStrictEqual(preferredTypes(undefined), ['png', 'step', 'stl']);
     });
 
@@ -605,6 +606,10 @@ suite('"Save to ...": what the daemon is asked', () => {
         const remeshed = { ...FEA, remesh: false as const };
         assert.strictEqual(saveRequest(remeshed, { type: 'png', verb: 'render', label: 'PNG' }).params.remesh, false);
         assert.strictEqual(saveRequest(remeshed, { type: 'frd', verb: 'export', label: 'frd' }).params.remesh, false);
+        // And so is the point of a sweep whose model is on screen.
+        const at = { ...FEA, point: 'yaw=45' };
+        assert.strictEqual(saveRequest(at, { type: 'frd', verb: 'export', label: 'frd' }).params.point, 'yaw=45');
+        assert.ok(!('point' in saveRequest(FEA, { type: 'png', verb: 'render', label: 'PNG' }).params));
         assert.ok(!('remesh' in saveRequest(FEA, { type: 'png', verb: 'render', label: 'PNG' }).params));
 
         const shown = recordShown({ field: 'von_mises', step: 3, range: '0:250', deformation: 20 });
@@ -690,6 +695,7 @@ suite('"Save to ...": what the daemon is asked', () => {
             [{ ...FEA, shown: recordShown({ viewportOrigin: [1, 0, 0], section: { z: [0, 1] } }) }, 'png'],
             [{ ...FEA, remesh: false, shown: recordShown({ field: 'von_mises', step: 3, range: '0:1' }) }, 'png'],
             [{ ...FEA, remesh: '//pub/feature/remesh/quadwild-bimdf:quadmesh' }, 'frd'],
+            [{ ...FEA, point: 'yaw=45' }, 'png'],
             [{ ...RUN, shown: recordShown({ viewportOrigin: [1, 0, 0] }) }, 'mp4'],
             [RUN, 'mcap'],
         ] as [SaveTarget, string][]) {
