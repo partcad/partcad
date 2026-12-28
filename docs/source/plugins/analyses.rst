@@ -2,7 +2,7 @@
 Analyses and toolpaths
 #######################
 
-``cae:`` and ``cam:`` are two more sections of the same shape as
+``analysis:`` and ``cam:`` are two more sections of the same shape as
 :doc:`an output type </plugins/output>` -- a ``path`` to a script, the sandbox it
 needs, and the parameters it is handed -- and they are where **an engineering
 analysis** and **a machine route** are implemented.
@@ -19,11 +19,15 @@ solver and never the conditions.
 What they are for
 =================
 
-``cae:`` -- analyses
+``analysis:`` -- analyses
   Structural analysis (``fea``), the frequencies a part rings at (``dynamic``),
   heat transfer (``thermal``), fluid flow (``cfd``) and how far a print comes out
   from its design (``warpage``). A plugin wraps a solver
   and a mesher and reports **findings**: what it has to say about the part.
+
+  An engine that runs multibody simulations is declared here as well, with ``kind: multibody``, and has a page of its
+  own: :doc:`/plugins/simulations`. The section was called ``cae:``, which still means the same
+  (:ref:`the two older names <analysis-section-names>`).
 
 ``cam:`` -- toolpaths
   The program a machine cuts the part with. A plugin wraps a post-processor for
@@ -41,7 +45,8 @@ Using one
 **For an analysis**, PartCAD ships no implementation, so one has to be named.
 The user configuration option for each analysis says which package and file type
 runs it by default -- ``caeFeaImplementation``, ``caeDynamicImplementation``,
-``caeThermalImplementation``, ``caeCfdImplementation``, ``caeWarpageImplementation``:
+``caeThermalImplementation``, ``caeCfdImplementation``, ``caeWarpageImplementation``,
+and ``caeMultibodyImplementation`` for :doc:`an engine </plugins/simulations>`:
 
 .. code-block:: shell
 
@@ -93,7 +98,7 @@ Writing one
 
 .. code-block:: yaml
 
-  cae:
+  analysis:
     fea:
       path: solve_fea.py
       pythonRequirements:
@@ -126,7 +131,9 @@ from a name to a number (or a list of numbers), under the names PartCAD gives
 each analysis and in its units -- ``peak_von_mises`` in MPa, ``frequencies`` in
 Hz, ``peak_temperature`` and ``min_temperature`` in degrees Celsius, and the rest
 of ``partcad.cae.MEASUREMENTS``. They are what a scenario's ``validation:``
-reads, and what every client shows: the editor's Analysis tab draws them above
+reads (see :ref:`criteria`; the object's own ``mass``, ``weight`` and the like are
+PartCAD's to hand over, and an implementation that measures one under the same
+name replaces it), and what every client shows: the editor's Analysis tab draws them above
 the model, for as long as the model is on screen, as *Key: value unit* -- a pair
 as one range (*Temperature: 21 – 85.3 °C*), a list as its values (*Natural
 frequencies: 813.3, 1650 Hz*) -- and ``pc cae --json`` prints the same rows
@@ -135,6 +142,53 @@ implementation's own is shown too, under its name in words, and with the unit
 given for it in ``units``, a map from the name to the unit
 (``{"heat_input": "W"}``). PartCAD's names keep PartCAD's units whatever
 ``units`` says.
+
+**It says what it reads and what it measures.** ``reads:`` lists the optional things
+a scenario may state that it takes into account: ``force`` (a load with a
+direction), ``gravity``, and for a flow whose fluid is not the part itself
+``domain.inside`` or ``domain.around``, and ``flow`` where an inlet may say how much comes
+in. PartCAD refuses to ask an implementation a
+question it does not say it reads, rather than have it answer another one.
+``measures:`` lists the names it reports, or maps each to its ``unit:`` and
+``desc:`` where PartCAD does not name it; a criterion that reads another name is
+then refused before the solve instead of after it, and ``pc cae info`` says which
+are measured. Both are optional, and one that says neither is asked as before:
+
+.. code-block:: yaml
+
+  analysis:
+    cfd:
+      path: solve_cfd.py
+      extension: glb
+      reads: [domain.around]
+      measures:
+        peak_pressure:                                 # a name of PartCAD's
+        wake_length: {unit: mm, desc: how far the wake reaches}   # and one of its own
+
+An ``around`` or ``inside`` request carries ``domain``, and what ``wrapped`` is goes with it. For
+``around`` it is the object itself, an assembly whole, where it stands in its scene. For
+``inside`` it is **the fluid**: PartCAD has made the solid that the object's members enclose, closed at
+the inlets and the outlets, and hands over that, as it hands over the part that is the fluid
+where there is no ``domain``. So an implementation solves the two alike, and makes no cavity
+of it. ``shape_tree`` is the object's members in either case, and for ``inside`` they are the walls.
+A cavity that cannot be made fails the run before the implementation is started.
+
+An implementation that says what each member bears, ``bodies``, gives each one's ``force`` and its
+``moment`` **about the same point as the whole's**, ``reference: point``, and not about the
+member: they have to add up to the ``force`` and the ``moment`` beside them, to a hundredth, or a
+simulation that takes them (``aero:``) takes the whole instead.
+
+**It may say how good its answer is**, as ``quality`` beside ``measurements``: a map
+from a name to a number or a word -- ``method``, ``cells``, ``iterations``,
+``cell_size`` in mm, ``residual``, ``blockage`` in %, ``y_plus``, ``mesh_sensitivity`` in %, or names of
+its own. A client shows it under the results, and it decides nothing. A run whose
+numbers are not to be trusted says so as a finding that names no ``limit``, which
+fails the scenario.
+
+A solver that meshes has to look for that: a mesh too coarse gives a number like any
+other. Such an implementation takes the parameter ``mesh_study``, on by default,
+which solves the scenario on a mesh twice as coarse as well, and says how far the
+answer moved as ``mesh_sensitivity``.
 
 **It declares its parameters**, on its file type, as a default each
 (``mesh_size: 0.05``) or in the long form under ``parameters:``, with a type,
@@ -185,7 +239,7 @@ which writes a coloured binary glTF (``COLOR_0`` per point, from
 ``cae_support.write_glb``) and says no ``result:``, goes on working as it did: it
 is handed ``scale_to_allowable`` as it always was, and its model is drawn as it
 is, with a colour bar with no numbers. How the package's results are drawn is a
-``render:`` under its implementation, or a ``cae: render:`` of the package (see
+``render:`` under its implementation, or an ``analysis: render:`` of the package (see
 :ref:`how a run's result is drawn <record-render-config>`); neither is handed to
 the script, and neither is in the key of a run.
 
@@ -197,7 +251,7 @@ without running anything (see :ref:`what a run keeps <cae-keeps>`):
 
 .. code-block:: yaml
 
-  cae:
+  analysis:
     fea:
       path: solve_fea.py
       extension: glb

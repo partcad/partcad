@@ -82,7 +82,7 @@ One entry per format, in an ``import:`` section:
 
 An object then names it the way it names any object type. A reader in the same
 package is named directly; one in another package is named by full path, exactly
-as a :ref:`partType <part-types>` or a ``simulation:`` plugin is.
+as a :ref:`partType <part-types>` or an engine of ``analysis:`` is.
 
 The reader itself is handed the file and its parameters, and returns a tree of
 placed shapes as plain data -- each node naming the *file* its geometry is read
@@ -274,7 +274,7 @@ meshes it references:
   pc design export -t sim-mujoco:mjcf :cell        # a scene
   pc design export -t sim-mujoco:mjcf :arm         # or an assembly
 
-It is also the format ``pc qual test --simulation`` hands a scene to MuJoCo in (see
+It is also the format ``pc cae multibody`` hands a scene to MuJoCo in (see
 :ref:`sim-engines`), the one ``pc adhoc ide open --with mujoco`` expects a file to
 already be in, and the one ``pc ide open --with mujoco`` has a scene written in (see
 :ref:`sim-opening`).

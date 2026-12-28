@@ -89,6 +89,12 @@ SECTION_KEY = "section"
 # implementation reads, and the geometry itself has no business in a result.
 SKETCH_KEY = "sketch"
 
+# The thrust of the rotor at a port, in newtons, on the port's record (a flow around
+# an object): 'partcad.cae_flow.DISK'.
+DISK_KEY = "disk"
+# Of a flow through the object ("domain"): the fluid is the cavity its solids enclose.
+INSIDE = "inside"
+
 # How far from its port a condition reaches when the port's sketch lies on no
 # surface, as a fraction of the part's largest dimension -- unless the
 # implementation's own 'port_radius' says otherwise. The neighbourhood an
@@ -832,8 +838,15 @@ def prepare(request):
     sketches = {}
     for index, record in enumerate(boundary):
         faces = _sketch_faces(record.pop(SKETCH_KEY, None))
-        if faces:
+        if DISK_KEY in record:
+            # What a rotor sweeps is in the fluid, and no surface of the object.
+            _sweep(record, faces)
+        elif faces:
             sketches[index] = faces
+
+    if request.get("domain") == INSIDE:
+        # The fluid is what the solids enclose: it is what is handed on, as the solid a fluid always is.
+        shape = request["wrapped"] = _cavity(shape, boundary, sketches)
 
     warnings = []
     extent = extent_of(shape) or 1.0
@@ -892,6 +905,8 @@ def prepare(request):
 
     for index, record in enumerate(boundary):
         name = record.get("port") or record.get("interface_label") or "?"
+        if DISK_KEY in record:
+            continue
         if index in regions:
             covered = _covering(faces, areas, regions[index], fuzzy)
             if index in missed:
@@ -913,7 +928,62 @@ def prepare(request):
             covered = _faces_at(faces, record.get("location"), tolerance)
         record["faces"] = [fingerprint(faces[k], k) for k in covered]
         record["area"] = sum(areas[k] for k in covered)
+        _of_flow(record)
     return warnings
+
+
+def _of_flow(record):
+    """Give an inlet that states how much comes in, or how fast, both: 'flow' in m^3/s and 'speed' in m/s."""
+    area = record["area"] * MM_PER_M**-2
+    if area <= 0:
+        return
+    if record.get("flow") is not None:
+        record["speed"] = record["flow"] / area
+    elif record.get("speed") is not None:
+        record["flow"] = record["speed"] * area
+
+
+def _cavity(shape, boundary, sketches):
+    """The fluid of 'domain: inside', closed at what the ports the fluid passes are drawn with.
+
+    Raises:
+        ToolFailed: a port of them is drawn with nothing, or there is no such cavity.
+    """
+    import flow_cavity
+
+    openings = {}
+    for index, record in enumerate(boundary):
+        if not any(record.get(key) for key in ("outlet", "load", "flow", "speed")):
+            continue
+        name = record.get("port") or record.get("interface_label") or "?"
+        if index not in sketches:
+            raise ToolFailed(
+                "'domain: inside' closes the cavity at port '%s', whose interface draws no sketch: draw one across "
+                "the opening" % name
+            )
+        openings.setdefault(name, []).extend(sketches[index])
+    if not openings:
+        raise ToolFailed("'domain: inside' names no inlet and no outlet, so there is nothing the fluid passes")
+    try:
+        return flow_cavity.cavity(shape, openings)
+    except flow_cavity.NoCavity as e:
+        raise ToolFailed("'domain: inside': %s" % e) from e
+    except Exception as e:
+        # Whatever stopped it: gone on without one, the walls would be solved as the fluid.
+        raise ToolFailed("'domain: inside': the cavity could not be made: %s: %s" % (type(e).__name__, e)) from e
+
+
+def _sweep(record, faces):
+    """Say what the rotor at a port sweeps: 'area' (mm^2), 'centroid' (mm) and, in 'normal', which way it pushes.
+
+    PartCAD asks no flow of a rotor whose port draws nothing ('cae_around'), so
+    there are faces wherever the sketch could be read.
+    """
+    prints = [fingerprint(face, index) for index, face in enumerate(faces)]
+    record["area"] = area = sum(each["area"] for each in prints)
+    if area > 0:
+        record["centroid"] = [sum(each["area"] * each["centroid"][k] for each in prints) / area for k in range(3)]
+    record["normal"] = list(_frame(record.get("location"))[1])
 
 
 def _covering(faces, areas, regions, fuzzy):

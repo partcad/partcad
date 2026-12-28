@@ -3,13 +3,16 @@
 #
 # Licensed under Apache License, Version 2.0.
 #
-"""Simulating a part, an assembly or a scene: what ``qual: sim:`` declares and how it runs.
+"""Multibody: what a part, an assembly or a scene does in a world, how it is declared and how it runs.
 
-A simulation is the ``sim`` subtype of qualification (see 'partcad.qual'): an
-object declares its simulations under ``qual: sim:``, one named entry each, and
-``pc qual test --simulation`` runs them.
+It is one kind of analysis ('partcad_utils.cae_kinds'), and what it is asked is a
+scenario like any other's: an object declares them under ``multibody:``, one named
+entry each, ``pc cae multibody`` runs them, and the ``multibody`` check of ``pc qual
+test`` holds the object to them. They were declared under ``qual: sim:`` before,
+with the engine named as ``path:``, and under ``simulate:`` before that; both are
+read as the same scenarios ('partcad.qual.config.simulations').
 
-A part says what it *is*. ``qual: sim:`` is where it says what it is supposed to
+A part says what it *is*. ``multibody:`` is where it says what it is supposed to
 *do* -- or, more often, what it is supposed not to do: not fall over, not slide
 off, not come apart. That is a claim about the part in a world, so a simulation
 is never of a part alone. A scene declares one the same way -- a stack of blocks
@@ -26,18 +29,20 @@ link:
                 is stated here rather than in the scene because it is a fact
                 about *this* object -- where its origin sits relative to the
                 floor it is meant to stand on -- and the scene is shared.
-    path        which simulation plugin runs it, by full path. A plugin is
+    implementation
+                which engine runs it, by full path; without one, the user's
+                ``caeMultibodyImplementation``. An engine is a simulation plugin,
                 declared exactly as an export or a render implementation is
                 (see 'partcad.output'), in a ``simulation:`` section: a scene
                 goes in as a file, JSON carrying ``before`` and ``after`` comes
                 out. See 'wrappers/wrapper_simulate.py'. It is always somebody
                 else's package -- PartCAD ships no simulator.
-    validation  a Python expression over ``before`` and ``after`` that says
-                whether what happened is what was supposed to happen. It is the
-                only thing PartCAD reads out of a plugin's result: what is
-                *inside* ``before`` and ``after`` is the plugin's vocabulary,
-                and the expression is written by whoever knows both the part and
-                the plugin.
+    validation  the criteria: expressions over ``before`` and ``after`` that say
+                whether what happened is what was supposed to happen (see
+                'partcad.validation'). Those two are the **state** of the world
+                as the run began and as it ended, in names and units that are
+                PartCAD's ('STATE'), so that a criterion means the same whichever
+                engine runs it. An engine may report more beside them.
     feature     the feature of the object's ``requirements:`` that this
                 simulation demonstrates, by name (or a list of them). Optional,
                 and read by nothing that runs the simulation: it is what lets a
@@ -47,8 +52,9 @@ link:
 
 ``scene`` does not have to be named -- the default is the built-in empty world
 holding the subject, which is what "does this part stand up on its own" means
-and is most of what anybody asks. ``simulation`` does: PartCAD implements no
-simulator (see 'output.SIMULATE'), so a package imports one and says which.
+and is most of what anybody asks. Nor does the engine: PartCAD implements none
+(see 'output.SIMULATE'), and the default is a package of the public index, as an
+analysis's solver is.
 
 What the world is *like* is the scene's to say, not the declaration's: the
 gravity in it and the fluid it is filled with (see 'partcad.scene_world'). The
@@ -65,7 +71,7 @@ looked at when it is rendered -- see 'snapshot_request'. They are the one thing
 a reader can check a verdict against without reading numbers. And it asks for a
 video of the whole run from the same viewpoint, 25 frames a second of simulated
 time, at the size this machine's ``simulation.videoResolution`` says -- see
-'video_request'. The IDE's Simulation tab plays the video, with the two pictures
+'video_request'. The IDE's Multibody tab plays the video, with the two pictures
 as the still it shows until it is played, and shows the pictures side by side
 where a plugin recorded no video.
 
@@ -106,17 +112,21 @@ import shutil
 import tempfile
 import typing
 
-from partcad_utils import exported_names
+from partcad_utils import cae_kinds, exported_names, expression_sites
 from partcad_utils import feed as pc_feed
 from partcad_utils import interruption, timeouts
 from partcad_utils.utils import resolve_resource_path
 
 from . import cache_artifacts
+from . import cae as pc_cae
+from . import cae_from
 from . import feeds as pc_feeds
 from . import logging as pc_logging
 from . import object_hash, output
 from . import physics as pc_physics
-from . import records, request_paths, shape_envelope, source_key
+from . import records, request_paths
+from . import runtime as pc_runtime
+from . import scene_world, shape_envelope, source_key, subject_facts
 from . import validation as pc_validation
 from . import wrapper
 from .process_crash import describe_exit_code
@@ -129,21 +139,33 @@ from .render import VIEWS, resolve_viewport
 
 # Where in 'partcad.yaml' a part, an assembly or a scene declares its
 # simulations, as a reader of the declaration is told it.
-SECTION = "qual: sim:"
+SECTION = "multibody:"
+
+# The state of the world an engine reports, as 'before' and 'after': what each
+# has, and in what. A contract, and not the engine's own vocabulary: criteria
+# read it, the Digital Thread draws bodies where it puts them and colours the
+# ones a criterion is about, and an analysis may be loaded with what it measured.
+# An engine reports what it knows; 'missing_of_state' says what of the first
+# rows it left out.
+STATE = {
+    "time": "simulated seconds at the reading",
+    "bodies.<name>.pos": "the body's position in the world, [x, y, z] in mm",
+    "bodies.<name>.quat": "its orientation in the world, [w, x, y, z]",
+    "bodies.<name>.mass": "its mass, in kg",
+    "bodies.<name>.com": "its centre of mass in the world, in mm",
+    "bodies.<name>.loads": "what acts on it: its weight, its contacts, what each of its joints passes it",
+    "joints.<name>.type": "'revolute', 'continuous', 'prismatic', 'ball'...",
+    "joints.<name>.pos": "degrees of a turn, mm of a move",
+    "joints.<name>.vel": "deg/s, or mm/s",
+    "joints.<name>.effort": "what drives it, in N*m or N",
+}
 
 # The key of a declaration that names the requirement feature it demonstrates.
 FEATURE = "feature"
 
-# The scene a declaration that names none is run in. There is no counterpart
-# for the plugin: PartCAD implements no simulator (see 'output.SIMULATE'), so
-# 'simulation:' has to be named and there is nothing sensible to default it to.
+# The scene a declaration that names none is run in. The engine of one that names
+# none is the user configuration's ('caeMultibodyImplementation').
 DEFAULT_SCENE = output.BUILTIN_SCENE_PACKAGE + ":subject"
-
-# The package that implements the one PartCAD knows about, named in the message
-# a declaration that forgot 'simulation:' gets. Not a default and not a
-# dependency -- a string in an error, so that "you have to name one" also
-# answers "name what?".
-KNOWN_SIMULATION = "partcad/partcad-sim-mujoco"
 
 # The parameter every scene used as a simulation scene is handed the subject's
 # full path in. Required of the scene: a scene that does not declare it cannot
@@ -226,6 +248,9 @@ VIDEO_OFF = ("none", "off", "no", "false", "0")
 # not a picture of anything, and one larger is no screen's.
 VIDEO_MIN_SIDE = 16
 VIDEO_MAX_SIDE = 7680
+
+# The key of a scenario that says what a stream does to a body of it (see 'cae_from.forces_async').
+AERO = "aero"
 
 # The identity, as the string a scene parameter carries it in. A location
 # reaches an ASSY template as text that is substituted into the YAML, so it is
@@ -344,38 +369,136 @@ class SimulationCrash(Exception):
         self.exitcode = exitcode
 
 
-class SimulationDeclaration:
-    """One entry of an object's ``qual: sim:`` section, normalized."""
+class MultibodyConditions:
+    """What one scenario is asked under: the world, and where in it the object goes.
 
-    def __init__(self, name: str, config: dict):
-        self.name = name
+    What 'cae.AnalysisConfig' is to the analyses of a solid, for whatever reads
+    a scenario's conditions without knowing which kind it is of.
+    """
+
+    remesh = None
+    gravity = None
+    domain = None
+    interfaces: list = []
+
+    def __init__(self, declaration: "SimulationDeclaration"):
+        self.analysis = declaration.analysis
+        self.name = declaration.name
+        self.label = declaration.label
+        self.desc = declaration.desc
+        self.features = list(declaration.features)
+        self.implementation = declaration.implementation
+        self.params = dict(declaration.params)
+        self.validation = declaration.validation
+        self.scene = declaration.scene
+        self.offset = declaration.offset
+        self.aero = declaration.aero
+
+    def reads(self) -> set:
+        """What of 'cae.READS' an engine has to read to answer it."""
+        return {AERO} if self.aero is not None else set()
+
+    def to_data(self) -> dict:
+        stated = {AERO: copy.deepcopy(self.aero)} if self.aero is not None else {}
+        return {"analysis": self.analysis, "scene": self.scene, "offset": copy.deepcopy(self.offset), **stated}
+
+
+class SimulationDeclaration(pc_cae.Scenario):
+    """One scenario of an object's ``multibody:`` section, normalized.
+
+    ``qual: sim:`` and ``simulate:`` entries are read as one: ``path:`` and
+    ``simulation:`` there are what ``implementation:`` is here.
+    """
+
+    def __init__(
+        self,
+        name: str,
+        config: dict,
+        subject: str = cae_kinds.PART,
+        spelling: typing.Optional[str] = None,
+    ):
+        # What is wrong with one that is not a mapping, for the run of it to say.
+        self.malformed: typing.Optional[str] = None
         if config and not isinstance(config, dict):
             # A declaration that is not a mapping - most often a section written
             # as one unnamed simulation, which is not a form PartCAD has. Read
             # as empty and reported, so that it fails saying what is wrong with
             # it rather than on an attribute of a string.
-            pc_logging.error(
-                "The simulation '%s' is not a mapping of settings: '%s' is a section of named simulations"
-                % (name, SECTION)
+            self.malformed = (
+                "The simulation '%s' is not a mapping of settings: '%s' is a section of named scenarios"
+                % (
+                    name,
+                    SECTION,
+                )
             )
+            pc_logging.error(self.malformed)
             config = {}
-        self.config = config or {}
-        self.desc = self.config.get("desc")
-        self.scene = self.config.get("scene") or DEFAULT_SCENE
-        # No default: see 'KNOWN_SIMULATION'. 'run_async' is what reports it,
-        # so that a package listing an object with a broken declaration still
-        # lists it.
-        self.simulation = self.config.get(qual_config.PATH) or None
-        self.validation = self.config.get("validation")
-        self.offset = normalize_offset(self.config.get("offset"), name)
-        # Parameter overrides handed to the plugin, on top of what its own
-        # declaration says. A simulation that wants a longer run says
-        # 'params: {duration: 30}' rather than needing a plugin of its own.
-        self.params = self.config.get("params") or {}
-        self.features = declared_features(self.config.get(FEATURE))
+        config = config or {}
+        self.simulation: typing.Optional[str] = None
+        super().__init__(pc_cae.MULTIBODY, name, config, subject=subject)
+        self.scene = config.get("scene") or DEFAULT_SCENE
+        # The section it is in says how it names its engine: 'multibody:' takes no
+        # 'path:', which is how the spellings before it do, and they no
+        # 'implementation:'. Read as whichever was meant it would be a third
+        # spelling; passed over, it would run in another engine than it names.
+        if spelling is None:
+            spelling = qual_config.QUAL_SIM if qual_config.PATH in config else qual_config.MULTIBODY
+        key = pc_cae.IMPLEMENTATION if spelling == qual_config.MULTIBODY else qual_config.PATH
+        for other in (pc_cae.IMPLEMENTATION, qual_config.PATH, qual_config.LEGACY_SIMULATION):
+            if other != key and config.get(other) is not None and self.malformed is None:
+                self.malformed = "'%s: %s:' does not take '%s:': name the engine that runs it as '%s:'" % (
+                    spelling,
+                    name,
+                    other,
+                    qual_config.ENGINE_KEYS[spelling],
+                )
+        # None is the user configuration's to say: see 'engine_of'.
+        self.simulation = config.get(key) or None
+        self.offset = normalize_offset(config.get("offset"), name)
+        # What a stream does to a body of it, as another scenario has it: '{from: cfd/polar}'.
+        self.aero = config.get(AERO)
+        # The table that comes to, once it has been asked: on the copy a run is made with.
+        self.forces: typing.Optional[dict] = None
+        # And which answer it is of, as 'cae_from.said_of' says it.
+        self.made_of: list = []
+
+    # Who runs it, by the name every other scenario has it under. A run that is
+    # asked of another engine sets 'simulation' on a copy.
+    @property
+    def implementation(self) -> typing.Optional[str]:
+        return self.simulation
+
+    @implementation.setter
+    def implementation(self, value) -> None:
+        self.simulation = value
+
+    def conditions(self) -> MultibodyConditions:
+        """What it is asked under.
+
+        Raises:
+            CaeConfigError: it is not a mapping, or its criteria are not ones.
+        """
+        if self.malformed:
+            raise pc_cae.CaeConfigError(self.malformed)
+        if self.validation:
+            _criteria, problem = pc_validation.parse(self.validation, "'%s: %s:'" % (self.label, pc_cae.VALIDATION))
+            if problem:
+                raise pc_cae.CaeConfigError(problem)
+        if self.aero is not None:
+            what = "'%s: %s:'" % (self.label, AERO)
+            if not cae_from.is_from(self.aero):
+                raise pc_cae.CaeConfigError(
+                    "%s is another scenario's to say, as '{from: cfd/polar}'; got %r" % (what, self.aero)
+                )
+            cae_from.read(self.aero, what, whole=True)
+        return MultibodyConditions(self)
+
+    def to_dict(self) -> dict:
+        """What a listing says about it, with the world it is run in."""
+        return {**super().to_dict(), "scene": self.scene, "offset": copy.deepcopy(self.offset)}
 
     def __repr__(self) -> str:
-        return "<simulate %s: %s in %s>" % (self.name, self.simulation, self.scene)
+        return "<dynamics %s: %s in %s>" % (self.name, self.simulation or "the default engine", self.scene)
 
 
 class SimulationResult:
@@ -412,13 +535,19 @@ class SimulationResult:
         # failed: a syntax error, or an expression that raised. None when it was
         # evaluated -- including to False, which is a verdict and not a problem.
         self.problem: typing.Optional[str] = None
+        # What the 'validation:' made of the run, criterion by criterion, as
+        # 'partcad.validation.judge' says it; None when none is stated, and when
+        # the run never got as far as being judged.
+        self.verdict: typing.Optional[dict] = None
         # The key the run's answer was looked up and stored under in the
         # artifact cache, or None when it had none. A caller that remembers
         # something derived from the run -- 'pc qual test''s verdict -- may only do
         # so when there was one (see 'question_key_async').
         self.artifact_key: typing.Optional[str] = None
+        # Which answers of other scenarios it was run with ('cae_from.said_of').
+        self.made_of: list = []
         # The pictures the run was asked for, and from where ('snapshot_request'),
-        # or None when it never got that far. What the IDE's Simulation tab shows
+        # or None when it never got that far. What the IDE's Multibody tab shows
         # as the viewpoint the pictures beside it were taken from.
         self.snapshot: typing.Optional[dict] = None
         # Asked from the cache alone ('run_async', 'cached_only') and not there:
@@ -432,10 +561,18 @@ class SimulationResult:
         # directory is is this machine's, and in no answer to a client.
         self.record: typing.Optional[str] = None
         self.kept: typing.List[str] = []
+        # Why the run is not to be trusted, as its engine says it ('findings_of').
+        self.findings: list = []
+        # What the readings of the run leave out of the state every
+        # engine is to report ('STATE'), as a sentence; None for nothing.
+        self.state_problem: typing.Optional[str] = None
         # What was simulated, and as which kind: what a run whose plugin wrote
         # its poses is drawn of afterwards ('partcad.run_render').
         self.subject = None
         self.kind: typing.Optional[str] = None
+        # The engine asked to run it, as it is named: the declaration's own, or
+        # the configured one; None where neither names any.
+        self.engine: typing.Optional[str] = declaration.simulation
 
     @property
     def name(self) -> str:
@@ -456,16 +593,20 @@ class SimulationResult:
         """The plugin as a full path, or as the declaration wrote it if it never resolved."""
         if self.plugin is not None and self.plugin.project is not None:
             return "%s:%s" % (self.plugin.project.name, self.plugin.format_name)
-        return str(self.declaration.simulation)
+        return str(self.declaration.simulation or "the default engine")
 
     def to_dict(self) -> dict:
         return {
             "object": self.object_name,
             "simulation": self.name,
             "scene": self.declaration.scene,
-            "plugin": self.declaration.simulation,
-            "validation": self.declaration.validation,
+            # As it is declared, else the engine that ran it: the configured one.
+            "plugin": self.declaration.simulation or self.engine,
+            # One text whatever its form, as every client released reads it...
+            "validation": pc_validation.text_of(self.declaration.validation),
             "passed": self.passed,
+            # ...and what became of each criterion of it.
+            "verdict": self.verdict,
             "error": self.error,
             "result": self.result,
             "snapshots": dict(self.snapshots),
@@ -512,8 +653,8 @@ def normalize_offset(offset, name: str) -> list:
         return copy.deepcopy(IDENTITY_OFFSET)
 
 
-def declared(config: dict) -> list:
-    """The simulations an object declares, in the order they are declared.
+def declared(config: dict, subject: str = cae_kinds.PART, shape=None) -> list:
+    """The simulations an object declares, in the order they are declared: 'multibody:', then the older spellings.
 
     A mapping of names to declarations, which is what every other named section
     of 'partcad.yaml' is - 'export:', 'render:', 'simulation:'. There is
@@ -521,8 +662,31 @@ def declared(config: dict) -> list:
     other means guessing from which keys are present, and the name is not
     ceremony - it is what '-f' selects, what the report prints beside the
     verdict, and what names the directory a run's scene is written to.
+
+    'shape' is the object they are of, over whose parameters its conditions may
+    be said ('partcad.scenario_expressions'); without one they are as written.
     """
-    return [SimulationDeclaration(name, value or {}) for name, value in qual_config.simulations(config or {})]
+    from . import requirements, scenario_expressions
+
+    found = []
+    for each in qual_config.stated_simulations(config or {}):
+        entry, problem = each.entry or {}, None
+        if shape is not None:
+            entry, problem = scenario_expressions.worked_out(
+                pc_cae.MULTIBODY, entry, lambda: requirements.expression_values(shape)
+            )
+        if problem:
+            # The run of it says so, and nothing else is made of what was not worked out.
+            entry = {
+                key: value
+                for key, value in entry.items()
+                if key not in expression_sites.CONDITION_KEYS[pc_cae.MULTIBODY]
+            }
+        declaration = SimulationDeclaration(each.name, entry, subject, each.spelling)
+        if problem:
+            declaration.malformed = "'%s:' %s" % (declaration.label, problem)
+        found.append(declaration)
+    return found
 
 
 def of_shape(shape) -> list:
@@ -534,7 +698,29 @@ def of_shape(shape) -> list:
     """
     from .shape_config import final_config
 
-    return declared(final_config(shape))
+    config = final_config(shape)
+    qual_config.warn_old_simulations(
+        getattr(shape, "project_name", None) or "this package", qual_config.old_spellings(config)
+    )
+    return declared(config, getattr(shape, "kind", None) or cae_kinds.PART, shape)
+
+
+def engine_of(ctx, declaration: SimulationDeclaration) -> typing.Tuple[str, bool]:
+    """Who runs a scenario, as '(<package>:<name>, whether the scenario itself says so)'.
+
+    The user configuration's 'caeMultibodyImplementation' for one that names
+    none. The context's configuration rather than this process's, for the reason
+    'Shape._analysis_implementation' gives.
+    """
+    if declaration.simulation:
+        return declaration.simulation, True
+    configured = str(ctx.user_config.cae_implementation(pc_cae.MULTIBODY) or "").strip()
+    if not configured:
+        raise SimulationConfigError(
+            "the simulation '%s' names no engine to run it ('implementation:'), and none is configured: set "
+            "'caeMultibodyImplementation' in the user configuration" % declaration.name
+        )
+    return configured, False
 
 
 # ---------------------------------------------------------------------------
@@ -686,7 +872,7 @@ def snapshot_request(ctx, scene, viewport: typing.Optional[dict] = None, own: ty
     ('record_render.own_viewpoint'), over the scene's (specification 15, review
     E2 of the N re-check); 'viewport' overrides both for one run, as
     'render.resolve_viewport' answers - ``viewport_origin`` and ``viewport_up``,
-    either or both: what the IDE's Simulation tab sends when its viewpoint is
+    either or both: what the IDE's Multibody tab sends when its viewpoint is
     moved. Both are part of the question a run is cached under, as everything
     here is.
     """
@@ -940,7 +1126,7 @@ def video_request(ctx, snapshot: dict) -> typing.Optional[dict]:
 # ---------------------------------------------------------------------------
 
 
-# What may be simulated: what may declare 'qual: sim:', and what a simulation
+# What may be simulated: what may declare 'multibody:', and what a simulation
 # scene's 'subject_kind' parameter may be told the subject is - which is also
 # the key the scene's ASSY link names it with ('part:', 'assembly:', 'scene:').
 SUBJECT_KINDS = ("part", "assembly", "scene")
@@ -949,7 +1135,7 @@ SUBJECT_KINDS = ("part", "assembly", "scene")
 def subject_kind(shape) -> typing.Optional[str]:
     """What a shape is as the subject of a simulation, or None if it cannot be one.
 
-    A part, an assembly or a scene: those are what declare ``qual: sim:``. A
+    A part, an assembly or a scene: those are what declare ``multibody:``. A
     scene is a subject like the others -- a stack of blocks is an arrangement
     rather than a product, so it is a scene, and it is still a thing that can
     be claimed to stand -- and it is simulated as the subject *of* a scene, the
@@ -1033,6 +1219,8 @@ async def run_async(
         contextlib.ExitStack() as holds,
     ):
         try:
+            if not declaration.malformed:
+                result.engine = engine_of(ctx, declaration)[0]
             impl = _resolve_plugin_of(ctx, shape, declaration)
             assert impl.project is not None  # 'resolve_plugin' names it
             result.plugin = impl
@@ -1041,15 +1229,7 @@ async def run_async(
             # that name - before anything is exported or run.
             run_params = {}
             if impl_params:
-                from . import implementation_parameters as pc_impl_parameters
-
-                run_params = pc_impl_parameters.check(
-                    pc_impl_parameters.declarations(impl.project, impl.format_name, output.SIMULATE),
-                    impl_params,
-                    "%s:%s" % (impl.project.name, impl.format_name),
-                    error=SimulationConfigError,
-                    listed_by="pc sim params",
-                )
+                run_params = params_given(ctx, shape, declaration, impl_params)
             scene = _resolve_scene_of(ctx, shape, kind, declaration)
             # The gravity the scene states and the fluid it is filled with,
             # worked out before anything is exported: a medium nothing answers
@@ -1059,6 +1239,30 @@ async def run_async(
             # of what the answer is cached under -- see '_artifact_hash'.
             await scene.prepare_async()
             world = scene.world_facts(ctx)
+            unread = scene_world.unread_by(
+                scene_world.needs(world),
+                impl.reads,
+                "the scene '%s:%s'" % resolve_resource_path(shape.project_name, declaration.scene),
+                "%s:%s" % (impl.project.name, impl.format_name),
+            )
+            if unread:
+                # An answer from it would be of another world, and would not say so.
+                raise SimulationConfigError(unread)
+            if declaration.aero is not None:
+                try:
+                    # A look at what is there runs nothing, and neither does what the run is made of.
+                    looking = cached_only or viewpoints_only
+                    declaration = await _with_forces_async(ctx, shape, declaration, scene, world, impl, looking)
+                    result.made_of = declaration.made_of
+                except pc_cae.NotRun:
+                    # What it is made of was never worked out, so neither was it: it is recorded from nowhere, and
+                    # would be from here.
+                    result.uncached = True
+                    if feed_of(impl) is None:
+                        result.snapshot = snapshot_request(
+                            ctx, scene, viewport, own=_own_viewpoint(ctx, shape, declaration)
+                        )
+                    return result
 
             # The pictures to ask for, and the video. Part of the question, so
             # that a scene looked at from somewhere else -- or a video wanted
@@ -1323,6 +1527,17 @@ async def run_async(
                         "%s: the simulation '%s': '%s': %s" % (object_name, declaration.name, plugin_name, said)
                     )
             result.kept = sorted(kept["kept"])
+            missing = missing_of_state(result.result)
+            if missing:
+                # Never a failure: an engine may know less. What it leaves out
+                # is what a criterion cannot read, nor the 3D view draw - of a
+                # run read back as much as of one just made.
+                result.state_problem = (
+                    "%s: the simulation '%s': '%s' reports no %s: see the state an engine reports in the "
+                    "documentation of simulation plugins"
+                    % (object_name, declaration.name, plugin_name, " and no ".join(missing))
+                )
+                (pc_logging.warning if report else pc_logging.debug)(result.state_problem)
             if not swapped and result.artifact_key is not None and views is not None and snapshot is not None:
                 # Cached, from this viewpoint: listed among the ones it is recorded from.
                 await _note_viewpoint(cache, views, snapshot)
@@ -1338,7 +1553,18 @@ async def run_async(
             say_error("%s: the simulation '%s' failed: %s" % (object_name, declaration.name, e))
             return result
 
-        result.passed, result.problem = _evaluate(declaration, result.result, object_name)
+        result.verdict = await _judge_async(ctx, shape, scene, world, declaration, result.result, object_name)
+        if result.verdict is not None:
+            result.passed, result.problem = result.verdict["holds"], result.verdict["problem"]
+        result.findings = findings_of(result.result)
+        if result.findings:
+            # Whatever the criteria made of the numbers: they are not to be judged by ('cae.judge').
+            result.passed = False
+            result.problem = "%s: the simulation '%s' is not to be trusted: %s" % (
+                object_name,
+                declaration.name,
+                "; ".join(each["message"] for each in result.findings),
+            )
         if result.problem:
             say_error(result.problem)
         if result.passed is False:
@@ -1346,6 +1572,16 @@ async def run_async(
         elif result.passed is True:
             say_info("%s: the simulation '%s' validated" % (object_name, declaration.name))
         return result
+
+
+def findings_of(answer) -> list:
+    """What an engine says is wrong with its own run: the findings of its answer that are errors.
+
+    As an analysis's are, whatever the 'validation:' says: they are why what it reads is not to be trusted. Any
+    other finding is the engine's own to have in its answer, as it could before PartCAD read them.
+    """
+    found = pc_cae.normalize_findings(answer.get("findings") if isinstance(answer, dict) else None)
+    return [each for each in found if str(each.get("severity", "")).lower() == "error"]
 
 
 def plugin_of(ctx, shape, declaration: SimulationDeclaration, plugin: typing.Optional[str] = None):
@@ -1370,12 +1606,56 @@ def _resolve_plugin_of(ctx, shape, declaration: SimulationDeclaration):
     more packages down -- resolving each declaration the way 'pc qual test --simulation' in its
     own package would.
     """
-    if not declaration.simulation:
-        raise SimulationConfigError(
-            "the simulation '%s' names no plugin to run it ('path:'). PartCAD implements no "
-            "simulator itself; import one and name it, e.g. '%s' for MuJoCo" % (declaration.name, KNOWN_SIMULATION)
-        )
-    return resolve_plugin(ctx, shape.project_name, declaration.simulation)
+    if declaration.malformed:
+        raise SimulationConfigError(declaration.malformed)
+    engine, own = engine_of(ctx, declaration)
+    # A relative name means what whoever said it means by it: the object's
+    # package, or - in a user's configuration - the package they are in.
+    return resolve_plugin(ctx, shape.project_name if own else ctx.get_current_project_path(), engine)
+
+
+async def world_of_async(ctx, shape, declaration: SimulationDeclaration) -> typing.Optional[dict]:
+    """What the scene of a declaration says of the world it is, as 'scene_world.facts' says it; nothing is run.
+
+    Raises what a run would, for a scene that is not there or a medium nothing answers to.
+    """
+    scene = _resolve_scene_of(ctx, shape, getattr(shape, "kind", None) or cae_kinds.PART, declaration)
+    await scene.prepare_async()
+    return scene.world_facts(ctx)
+
+
+def params_given(ctx, shape, declaration: SimulationDeclaration, given: typing.Optional[dict]) -> dict:
+    """What a run is given for the engine of a declaration ('--impl-param'), read as the engine declares each.
+
+    Raises what the run would, for one it declares no parameter of.
+    """
+    if not given:
+        return {}
+    from . import implementation_parameters
+
+    impl = _resolve_plugin_of(ctx, shape, declaration)
+    assert impl.project is not None  # resolved by the name of its package
+    return implementation_parameters.check(
+        implementation_parameters.declarations(impl.project, impl.format_name, output.SIMULATE),
+        given,
+        "%s:%s" % (impl.project.name, impl.format_name),
+        error=SimulationConfigError,
+        listed_by="pc sim params",
+    )
+
+
+def default_of(ctx, shape, declaration: SimulationDeclaration, name: str):
+    """What the engine of a declaration takes its parameter 'name' as where nothing states it; None where it does not say."""
+    from . import implementation_parameters
+
+    try:
+        impl = _resolve_plugin_of(ctx, shape, declaration)
+        declared = implementation_parameters.declarations(impl.project, impl.format_name, output.SIMULATE)
+    except Exception as e:  # pylint: disable=broad-except
+        # Which engine runs it is the run's to say, where it cannot be found.
+        pc_logging.debug("%s: '%s' of the engine of '%s' is not known: %s" % (shape.name, name, declaration.name, e))
+        return None
+    return (declared.get(name) or {}).get("default")
 
 
 def feed_kind_of(ctx, shape, declaration: SimulationDeclaration, plugin: typing.Optional[str] = None):
@@ -1661,6 +1941,9 @@ async def _artifact_hash(
             # The video asked for, likewise only when there is one: a machine
             # that records none asks what every run asked before videos.
             question["video"] = video
+        if declaration.forces:
+            # What pushes a body of it, only when there is one: a run of it again when that changed.
+            question[AERO] = declaration.forces
         if feed:
             # The feed asked for in their place - its kind and its rate, and
             # nothing about where it is looked at from or how big: PartCAD
@@ -1834,7 +2117,7 @@ def run_budget(ctx, impl, declaration) -> typing.Tuple[float, str]:
        knob for somebody who cannot edit the package -- a slow runner, or a CI
        job that would rather fail fast -- so it is over everything else.
     2. ``params: {timeout: ...}`` of the ``qual: sim:`` declaration: this run is
-       known to be slow, or known to be quick.
+       known to be slow, or known to be quick. Or else its own ``timeout:``.
     3. ``timeout:`` in the plugin's own declaration: this engine is.
     4. The default, which grows with the run: the larger of ``DEFAULT_TIMEOUT``
        and ``TIMEOUT_PER_SIMULATED_SECOND`` for every second of the
@@ -1860,6 +2143,8 @@ def run_budget(ctx, impl, declaration) -> typing.Tuple[float, str]:
     declared = timeouts.seconds((declaration.params or {}).get(TIMEOUT_KEY))
     if declared is not None:
         return declared, "the 'timeout' in the 'params:' of the simulation"
+    if getattr(declaration, "timeout", None) is not None:
+        return declaration.timeout, "the 'timeout' of the scenario"
     parameters = dict(impl.parameters or {})
     plugin_declared = timeouts.seconds(parameters.get(TIMEOUT_KEY))
     if plugin_declared is not None:
@@ -2217,10 +2502,44 @@ def plugin_request(
         request["video"] = video
     if world:
         request[output.WORLD_KEY] = world
+    if declaration.forces:
+        # What a stream does to a body, whichever way it meets it ('cae_from.forces_async').
+        request[AERO] = declaration.forces
     if feed is not None:
         # The feed to write, into the spool PartCAD takes it out of as it runs.
         request.update(feed.request())
     return request
+
+
+async def _with_forces_async(ctx, shape, declaration, scene, world, impl, stored: bool):
+    """'declaration' with what its 'aero:' comes to, as a copy: the other scenario is asked here, before the run.
+
+    Raises:
+        SimulationConfigError: the engine reads none, the world has nothing to push with, or what it names is not
+            there, is no such answer or could not be worked out.
+        cae.NotRun: 'stored', and it was not asked before.
+        cae_from.ProducerFailed: it was asked and did not answer, which is not this engine's doing.
+    """
+    if AERO not in impl.reads:
+        raise SimulationConfigError(
+            "'%s:' states '%s:', and %s:%s does not read it: the body would be pushed by none of it. Name an engine that does"
+            % (declaration.label, AERO, impl.project.name, impl.format_name)
+        )
+    if not (world or {}).get("medium"):
+        raise SimulationConfigError(
+            "'%s:' states '%s:', and its scene is a vacuum: name a 'medium:' for it to be of"
+            % (declaration.label, AERO)
+        )
+    chosen = copy.copy(declaration)
+    chosen.conditions()
+    try:
+        chosen.forces, source = await cae_from.forces_async(
+            ctx, shape, declaration, declaration.aero, scene, world or {}, stored
+        )
+    except pc_cae.CaeConfigError as e:
+        raise SimulationConfigError(str(e)) from e
+    chosen.made_of = [source]
+    return chosen
 
 
 async def _run_plugin_async(
@@ -2345,10 +2664,36 @@ async def _run_plugin_async(
     return result
 
 
+# What of 'STATE' everything downstream needs of a reading: what a body is drawn
+# by. The rest is what an engine may not know.
+_STATE_OF_BODY = ("pos", "quat")
+
+
+def missing_of_state(result) -> list:
+    """What the readings of a run leave out of what every engine is to report, as 'STATE' names it; empty for nothing."""
+    missing: dict = {}
+    for moment in ("before", "after"):
+        reading = result.get(moment) if isinstance(result, dict) else None
+        if not isinstance(reading, dict):
+            missing["'%s'" % moment] = None
+            continue
+        bodies = reading.get("bodies")
+        if "time" not in reading:
+            missing["'time'"] = None
+        if not isinstance(bodies, dict):
+            missing["'bodies'"] = None
+            continue
+        for body in bodies.values():
+            for key in _STATE_OF_BODY:
+                if not isinstance(body, dict) or key not in body:
+                    missing["'bodies.<name>.%s'" % key] = None
+    return list(missing)
+
+
 def validate(declaration: SimulationDeclaration, result: dict, object_name: str):
     """Evaluate a declaration's ``validation:``, or None when it states none.
 
-    The expression is handed ``before``, ``after`` and, beside them, ``result``
+    Each criterion is handed ``before``, ``after`` and, beside them, ``result``
     -- the whole of what the plugin returned, for a validation that needs
     something the plugin states outside the two. What is inside any of them is
     the plugin's business; this only carries them across.
@@ -2381,17 +2726,98 @@ def _evaluate(declaration: SimulationDeclaration, result: dict, object_name: str
     'run_async' can leave the saying of it to its caller (see its ``report``),
     and so that 'pc qual test' can put it in the one line its verdict is.
     """
-    if not declaration.validation:
-        return None, None
-    outcome = pc_validation.evaluate(
+    verdict = _judge(declaration, result, object_name)
+    return (None, None) if verdict is None else (verdict["holds"], verdict["problem"])
+
+
+def _judge(
+    declaration: SimulationDeclaration,
+    result: dict,
+    object_name: str,
+    resolve: typing.Optional[typing.Callable] = None,
+    facts: typing.Optional[dict] = None,
+    not_known: typing.Optional[typing.Callable] = None,
+    label: typing.Optional[str] = None,
+) -> typing.Optional[dict]:
+    """What a declaration's criteria make of a run, as 'partcad.validation.judge' says it; None when it states none.
+
+    'facts' is what PartCAD knows of the object itself ('partcad.subject_facts'),
+    which a criterion reads beside what the plugin reported.
+    """
+
+    def unknown(whose, name):
+        sentence = not_known(whose, name) if not_known is not None else None
+        return None if sentence is None else (sentence, None)
+
+    return pc_validation.judge(
         declaration.validation,
-        {"before": result.get("before"), "after": result.get("after"), "result": result},
+        {**(facts or {}), "before": result.get("before"), "after": result.get("after"), "result": result},
         # The label every problem starts with, which the sheet of a run takes
         # off again ('validation_problem_prefix'): one spelling of it.
-        validation_problem_prefix(object_name, declaration.name).rstrip(),
+        label or validation_problem_prefix(object_name, declaration.name).rstrip(),
         source="<validation:%s>" % declaration.name,
+        resolve=resolve,
+        # 'result["after"]' is 'after', and is said to have been read as that.
+        aliases={"result": ("before", "after")},
+        unknown=unknown,
     )
-    return outcome.holds, outcome.problem
+
+
+async def _judge_async(ctx, shape, scene, world, declaration, result: dict, object_name: str, label=None):
+    """'_judge' with what its criteria read of the object, and over the object's parameters."""
+    if not declaration.validation:
+        return None
+
+    def placed(point):
+        """A point of the object in the world, where the scene puts the object as it is told to."""
+        parameters = (getattr(scene, "config", None) or {}).get("parameters") or {}
+        if SUBJECT_OFFSET_PARAMETER not in parameters:
+            raise ValueError("the scene %s says itself where the object goes" % declaration.scene)
+        # In 'wrappers', which 'partcad.physics' puts on the path.
+        import urdf_common  # pyright: ignore[reportMissingImports]
+
+        rotation, translation = urdf_common.from_packed(declaration.offset)
+        turned = urdf_common.rotate_vec(rotation, point)
+        return [turned[axis] + translation[axis] for axis in range(3)]
+
+    facts, not_known = await subject_facts.read_async(
+        ctx,
+        shape,
+        declaration.validation,
+        gravity=(world or {}).get("gravity"),
+        placed=placed,
+        but=("before", "after", "result"),
+    )
+    verdict = _judge(
+        declaration,
+        result,
+        object_name,
+        resolve=subject_facts.resolver(shape),
+        facts=facts,
+        not_known=not_known,
+        label=label,
+    )
+    if verdict is not None and facts:
+        verdict["facts"] = facts
+    return verdict
+
+
+async def judge_async(ctx, shape, declaration: SimulationDeclaration, result: dict, validation, label: str) -> dict:
+    """What a run of 'declaration' comes to by criteria other than its own: those a requirement states.
+
+    'result' is what the engine returned, and 'label' what a sentence about a
+    criterion starts with.
+    """
+    declaration = copy.copy(declaration)
+    declaration.validation = validation
+    scene = _resolve_scene_of(ctx, shape, getattr(shape, "kind", None) or cae_kinds.PART, declaration)
+    await scene.prepare_async()
+    object_name = "%s:%s" % (shape.project_name, shape.name)
+    verdict = await _judge_async(
+        ctx, shape, scene, scene.world_facts(ctx), declaration, result, object_name, label=label
+    )
+    assert verdict is not None  # it states criteria
+    return verdict
 
 
 # ---------------------------------------------------------------------------
@@ -2424,6 +2850,99 @@ def dysfunction_report(
     return "\n".join(lines)
 
 
+async def analyze_async(
+    ctx,
+    shape,
+    scenario: typing.Optional[str] = None,
+    implementation: typing.Optional[str] = None,
+    impl_params: typing.Optional[dict] = None,
+    viewport: typing.Optional[dict] = None,
+    listener: typing.Optional[pc_feeds.Listener] = None,
+    stored: bool = False,
+) -> dict:
+    """One scenario of an object's multibody, answered as every analysis is: 'Shape.analyze_async' for 'multibody'.
+
+    What an analysis answers with - 'scenario', 'desc', 'validation' with its
+    criteria, 'implementation', 'findings', 'record', 'kept' - and, as what was
+    measured, the state the run began in and the one it ended in ('before',
+    'after'), everything the engine returned ('result'), and the pictures and the
+    video it took. A run has no model of its own, so 'filepath' is None. 'run' is
+    the run itself ('SimulationResult'), for a caller that draws it: not data,
+    and in no answer to a client.
+
+    Raises:
+        CaeConfigError: the object declares no such scenario, or names a scene
+            or an engine that is not there.
+        CaeFailed: the engine was asked and did not deliver.
+        runtime.SandboxUnavailable: there is nothing to run it in.
+    """
+    what = "%s:%s" % (shape.project_name, shape.name)
+    scenarios = of_shape(shape)
+    if not scenarios:
+        raise pc_cae.CaeConfigError("%s declares no '%s' section, so there is nothing to simulate" % (what, SECTION))
+    # One of its own scenarios, which are declarations.
+    chosen = typing.cast(SimulationDeclaration, pc_cae.choose(scenarios, scenario, what, pc_cae.MULTIBODY))
+    chosen.conditions()
+    # Unreported: whoever asked says what came of it, as for every analysis.
+    result = await run_async(
+        ctx,
+        shape,
+        getattr(shape, "kind", None) or cae_kinds.PART,
+        chosen,
+        report=False,
+        plugin=implementation,
+        viewport=viewport,
+        impl_params=impl_params,
+        listener=listener,
+        **({"cached_only": True} if stored else {}),
+    )
+    if result.uncached:
+        raise pc_cae.NotRun("%s: %s has not been run" % (what, pc_cae.titled(pc_cae.MULTIBODY, chosen.name)))
+    if result.error is not None:
+        if isinstance(result.exception, pc_runtime.SandboxUnavailable):
+            raise result.exception
+        if isinstance(result.exception, cae_from.ProducerFailed):
+            raise result.exception
+        if result.misconfigured or result.plugin is None:
+            raise pc_cae.CaeConfigError(
+                "%s: %s could not be run: %s" % (what, pc_cae.titled(pc_cae.MULTIBODY, chosen.name), result.error)
+            )
+        raise pc_cae.CaeFailed(
+            pc_cae.dysfunction_report(
+                what, pc_cae.MULTIBODY, result.plugin_name, result.exception or result.error, scenario=chosen.name
+            )
+        )
+    if result.state_problem:
+        # Said here: the run was asked not to report.
+        pc_logging.warning(result.state_problem)
+    answer = result.result if isinstance(result.result, dict) else {}
+    made_of = result.made_of
+    return {
+        "scenario": chosen.name,
+        "desc": chosen.desc,
+        "implementation": result.plugin_name,
+        "filepath": None,
+        "extension": None,
+        "findings": result.findings,
+        pc_cae.VALIDATION: result.verdict,
+        "scene": chosen.scene,
+        "before": answer.get("before"),
+        "after": answer.get("after"),
+        "result": answer,
+        "snapshots": dict(result.snapshots),
+        "video": result.video,
+        "notes": cae_from.said_of(made_of) + output.messages(answer, output.NOTES_KEY),
+        **({cae_from.MADE_OF: made_of} if made_of else {}),
+        "kept": list(result.kept),
+        records.KEY: result.record,
+        RUN_KEY: result,
+    }
+
+
+# Under what 'analyze_async' hands over the run itself, beside the data of it.
+RUN_KEY = "run"
+
+
 def validation_report(result: SimulationResult) -> str:
     """Why a run that happened is not what the declaration said would happen.
 
@@ -2443,7 +2962,9 @@ def validation_report(result: SimulationResult) -> str:
             result.object_name,
             declaration.name,
         )
-    expression = pc_validation.quoted(declaration.validation)
+    expression = "\n\t\t".join(pc_validation.criteria_lines(result.verdict)) or pc_validation.quoted(
+        pc_validation.text_of(declaration.validation)
+    )
     return "%s\n\tvalidation:\n\t\t%s\n\t'pc qual test --simulation --json' prints what %s reported" % (
         head,
         expression,

@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PartCAD \n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-06 20:55+0000\n"
+"POT-Creation-Date: 2026-12-25 16:45+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: zh_CN\n"
@@ -47,15 +47,16 @@ msgid ""
 msgstr "每个对象都要经过基本测试（它能否构建、是否封闭、有没有说明它由什么制成、是否满足它的需求）、拓扑测试（装配体的各零件是否重叠、所有要制造的东西是否都标注了公差）、它所声明的仿真和分析场景，以及插件提供的测试。"
 
 #: ../../source/howto/qualification.rst:18
-#: ../../source/howto/qualification.rst:63
+#: ../../source/howto/qualification.rst:61
 msgid "In the IDE"
 msgstr "在 IDE 中"
 
 #: ../../source/howto/qualification.rst:19
+#, fuzzy
 msgid ""
 "**Test** on an object in the Explorer runs them all. **Qualification** "
-"shows them a tab per subtype: **Basic**, **Topology**, **Simulation** and"
-" **Other**, each test with how it came out and why. A topology finding's "
+"shows them a tab per subtype: **Basic**, **Topology**, **Multibody** and "
+"**Other**, each test with how it came out and why. A topology finding's "
 "**Show** draws it on the model."
 msgstr ""
 "Explorer 中对象上的 **Test** 会把它们全部运行一遍。**Qualification** "
@@ -63,7 +64,7 @@ msgstr ""
 "**Other**，每一项测试都带有它的结果以及原因。拓扑类发现的 **Show** 会把它画在模型上。"
 
 #: ../../source/howto/qualification.rst:23
-#: ../../source/howto/qualification.rst:69
+#: ../../source/howto/qualification.rst:67
 msgid "On the command line"
 msgstr "在命令行中"
 
@@ -76,7 +77,7 @@ msgstr ""
 ":doc:`/digital_thread/lifecycle/qualification_tests` 。"
 
 #: ../../source/howto/qualification.rst:35
-#: ../../source/howto/qualification.rst:79
+#: ../../source/howto/qualification.rst:77
 msgid "With an agent"
 msgstr "借助智能体"
 
@@ -104,29 +105,44 @@ msgstr ""
 "“它不会倾倒”、“机械臂够得着搁板”、“浮子能自行扶正”：对一个行为的检查，是通过仿真它，并用一个基于仿真所报告内容的表达式说明最终必须成立什么（参见"
 " :doc:`/digital_thread/lifecycle/simulation` ）。"
 
-#: ../../source/howto/qualification.rst:64
+#: ../../source/howto/qualification.rst:62
 msgid ""
-"**Qualification** > **Simulation** lists the simulations the object "
-"declares; selecting one runs it and shows whether its ``validation:`` "
-"held, with the video of the run, the pictures before and after, and under"
-" **Criteria**, **Before** and **After** what the validation was evaluated"
-" over. **Simulated by** runs it with another engine."
+"**Analysis** > **Multibody** lists the scenarios the object declares; "
+"selecting one runs it and plays the run, with the state before and after "
+"it under **Before** and **After**. **Simulated by** runs it with another "
+"engine. **Qualification** > **Multibody** judges the same run: each "
+"criterion with a tick or a cross, and what it read coloured green or red,"
+" in the state on **2D** and on the bodies on **3D**."
 msgstr ""
-"**Qualification** > **Simulation** 列出对象所声明的仿真；选中一个会运行它，并显示它的 "
-"``validation:`` 是否成立，同时显示运行的视频、前后的图片，以及在 **Criteria**、**Before** 和 "
-"**After** 下校验所求值的内容。**Simulated by** 用另一个引擎来运行它。"
 
-#: ../../source/howto/qualification.rst:77
+#: ../../source/howto/qualification.rst:75
 msgid ""
 "Read ``--json`` before writing a validation: it is what ``before`` and "
 "``after`` hold."
 msgstr "在写校验条件之前先读 ``--json``：``before`` 和 ``after`` 里存放的就是它。"
 
-#: ../../source/howto/qualification.rst:80
+#: ../../source/howto/qualification.rst:78
+#, fuzzy
 msgid ""
-"``/pc:qual-sim-add`` writes the simulation for a behaviour described in "
-"words, looks at what the engine reports to write the validation against "
-"it, and runs it until it says what the behaviour means."
+"``/pc:cae-multibody-add`` writes the simulation for a behaviour described"
+" in words, looks at what the engine reports to write the validation "
+"against it, and runs it until it says what the behaviour means."
 msgstr ""
 "``/pc:qual-sim-add`` "
 "为用文字描述的行为写出仿真，查看引擎所报告的内容以便据此写出校验条件，并反复运行它，直到它说出的恰是这个行为的含义。"
+
+#~ msgid ""
+#~ "**Qualification** > **Simulation** lists the"
+#~ " simulations the object declares; selecting"
+#~ " one runs it and shows whether "
+#~ "its ``validation:`` held, with the video"
+#~ " of the run, the pictures before "
+#~ "and after, and under **Criteria**, "
+#~ "**Before** and **After** what the "
+#~ "validation was evaluated over. **Simulated "
+#~ "by** runs it with another engine."
+#~ msgstr ""
+#~ "**Qualification** > **Simulation** "
+#~ "列出对象所声明的仿真；选中一个会运行它，并显示它的 ``validation:`` "
+#~ "是否成立，同时显示运行的视频、前后的图片，以及在 **Criteria**、**Before** 和 "
+#~ "**After** 下校验所求值的内容。**Simulated by** 用另一个引擎来运行它。"

@@ -50,7 +50,7 @@ answers was stored to begin with.
      - ``manufacturing:``, ``vendor:``/``sku:``, materials, instructions
    * - :doc:`Qualification </digital_thread/lifecycle/qualification>`
      - Is it what it claims to be, and does it do what it is supposed to?
-     - every claim above, checked by ``pc qual test``, ``pc qual test --simulation`` and ``qual: sim:``
+     - every claim above, checked by ``pc qual test``
    * - :doc:`Operations </digital_thread/lifecycle/operations>`
      - What has become of it since: how did it get here, and what depends on it?
      - its package's git history, and the references the loaded packages make
@@ -76,7 +76,7 @@ always there -- **Design**, **Analysis**, **Manufacturing**, **Qualification** a
 that can declare requirements, whether it declares any yet or not: one that
 declares none is where the first is added. Most of the five open a **second
 strip** of their own underneath, and every tab of it has a chapter here, under
-the phase it belongs to: the object three ways under Design, the four analyses under Analysis, the
+the phase it belongs to: the object three ways under Design, the analyses under Analysis, the
 five steps from a decision to an instruction book under Manufacturing, a tab per
 subtype of qualification test under Qualification, and the object's revisions and
 what uses it under Operations. Fewer of them apply to an interface, a sketch and

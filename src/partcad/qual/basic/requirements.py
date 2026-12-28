@@ -11,7 +11,16 @@ import typing
 from ... import cmf as pc_cmf
 from ... import logging as pc_logging
 from ... import object_hash, requirements
-from ..qualification import FAILED, NOT_APPLICABLE, PASSED, BasicQualification, NoTestHash, Qualification
+from ..qualification import (
+    FAILED,
+    NOT_APPLICABLE,
+    PASSED,
+    SKIPPED,
+    WARNED,
+    BasicQualification,
+    NoTestHash,
+    Qualification,
+)
 
 # The check's name; a package's own 'requirements:' are recorded under it too.
 NAME = "requirements"
@@ -21,12 +30,16 @@ def verdict_of(report) -> str:
     """What the 'requirements' check comes to on what 'report' ('requirements.Report', verified) checked.
 
     Read as a run reads the check: nothing to check is "not applicable", any
-    requirement not met fails it. Which is how the IDE's Requirements tab, which
+    requirement not met fails it, and one with no verdict leaves it skipped. Which is how the IDE's Requirements tab, which
     asks for the report rather than the check, is recorded as the check would be.
     """
-    if not report.checks:
-        return NOT_APPLICABLE
-    return FAILED if report.failed else PASSED
+    if report.failed:
+        return FAILED
+    if report.unknown:
+        return SKIPPED
+    if report.warnings:
+        return WARNED
+    return PASSED if report.checks else NOT_APPLICABLE
 
 
 def failure(check) -> str:
@@ -66,10 +79,18 @@ class RequirementsTest(BasicQualification):
     part of the requirements PartCAD can measure, each worked out over the
     object's parameters where it is a constraint ('%...%') (see
     'partcad.requirements', which is the whole of what each requirement means). A requirement on something PartCAD
-    cannot find out fails rather than passes: "not known" is not "met". The
-    features are prose and are not checked here, beyond a 'qual: sim:' entry
-    naming a feature the requirements do not declare, which is a mistake in the
-    declaration like any other.
+    cannot find out fails rather than passes: "not known" is not "met".
+
+    A feature that states the conditions it has to hold under, or what to expect
+    then, is held to the scenarios that name it, as each one's own check finds
+    it: that check's kept verdict where there is one, and otherwise a run, which
+    the checks of the object share, so that '-f requirements' alone gives every
+    requirement a verdict and no scenario is run twice for it. Where that check
+    skips a scenario - nothing here can run it - and nothing else ensures the
+    feature, this one is skipped for it, and never passed. A feature that is a sentence is prose and
+    is not checked here, beyond a scenario or a plugin's check naming a feature
+    the requirements do not declare, which is a mistake in the declaration like
+    any other.
 
     Never cached. What it reads is mostly not the geometry the cache key is
     made of - the requirements themselves, the ports and the interfaces, which
@@ -82,7 +103,7 @@ class RequirementsTest(BasicQualification):
     def __init__(self) -> None:
         super().__init__(NAME)
 
-    READS = ("count_per_sku", "properties", "sku", "vendor")
+    READS = ("count_per_sku", "properties", "requirements", "sku", "vendor")
 
     async def cache_key_suffix(self, ctx, shape) -> str:
         """What the requirements are held to that is not the object: what it implements, matches and is made of.
@@ -114,30 +135,67 @@ class RequirementsTest(BasicQualification):
                 if other is not None
                 else reference
             )
+        if declaration is not None and declaration.ensured:
+            held_to.append(await self._scenarios_async(ctx, shape, declaration))
         return hashlib.sha256(json.dumps(held_to, sort_keys=True, default=str).encode()).hexdigest()[:16]
+
+    async def _scenarios_async(self, ctx, shape, declaration) -> list:
+        """What the features held to a scenario turn on: what each states, and what each kind's own check is hashed by."""
+        from .. import registry
+
+        values = requirements.expression_values(shape)
+        said = [[each.name, each.stated(), each.expect] for each in declaration.ensured]
+        kinds = sorted(
+            {
+                scenario.analysis
+                for each in declaration.ensured
+                for scenario in requirements.scenarios_naming(shape, each.name)[0]
+            }
+        )
+        return [said, values, [[kind, await registry.check_of(kind).cache_key_suffix(ctx, shape)] for kind in kinds]]
+
+    def cache_key_context(self, test_ctx: dict) -> str:
+        """'--impl-param', which is handed to the scenarios this check asks for as it is to their own checks."""
+        return self.impl_params_key(test_ctx)
 
     def inapplicable(self, shape):
         """Why this check does not apply to 'shape', or None when it does."""
         if not requirements.anything_to_check(shape):
             return (
                 "it requires no parameter, port, interface, physical property, match with another object, price or "
-                "'has_' fact ('requirements:'), and no simulation names a feature"
+                "'has_' fact ('requirements:'), no feature of it states conditions, and nothing names a feature it "
+                "does not declare"
             )
         return None
 
     async def test(self, tests_to_run: list[Qualification], ctx, shape, test_ctx: dict = {}) -> bool:
         test_ctx[self.NOT_CACHEABLE] = True
 
-        report = await requirements.check_async(ctx, shape)
-        if not report.checks:
+        # Tested for what another object is made of, it is not simulated or
+        # analysed: that is asked where it is tested itself (see 'SimTest.test').
+        from ..sim import FORCE_MANUFACTURING
+
+        report = await requirements.check_async(
+            ctx, shape, scenarios=not test_ctx.get(FORCE_MANUFACTURING), test_ctx=test_ctx
+        )
+        if not report.checks and not report.warnings:
             return self.not_applicable(shape, self.inapplicable(shape))
 
+        for warning in report.warnings:
+            self.warned(shape, "%s", warning)
+        if report.ensured:
+            # For whoever records the verdict ('partcad.qual.receipt').
+            self._note(shape, "features", dict(report.ensured))
         for check in report.checks:
             if check.passed is False:
                 self.failed(shape, failure(check))
+            elif check in report.unknown:
+                self.skipped(shape, failure(check))
             else:
                 self.debug(shape, "%s: %s: %s: %s" % (check.section, check.name, check.requirement, check.detail))
 
         if report.failed:
             return self.TEST_FAILED
+        if report.unknown:
+            return self.TEST_PASSED
         return self.passed(shape, "%d requirements met" % len(report.checks))

@@ -258,6 +258,10 @@ export class WarpageView implements AnalysisPane {
     /** There is one thing here to select, and it is. */
     public request(): void {}
 
+    public openScenario(): boolean {
+        return true;
+    }
+
     public setBusy(text: Waiting): void {
         this.declared = undefined;
         this.chosen = undefined;

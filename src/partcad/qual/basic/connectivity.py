@@ -50,6 +50,9 @@ class ConnectivityTest(BasicQualification):
                   requireAnchored: true    # every item after the first connected
     """
 
+    # 2: the same part in two groups is in two places when the groups are.
+    VERSION = 2
+
     def __init__(self) -> None:
         super().__init__("connectivity")
 
@@ -105,7 +108,7 @@ class ConnectivityTest(BasicQualification):
 
         children = list(shape.connected_children())
         problems = []
-        problems.extend(self._duplicates(children, config))
+        problems.extend(self._duplicates(shape, children, config))
         crowded, consulted_interfaces = await self._crowded_ports(ctx, children)
         problems.extend(crowded)
         problems.extend(self._unanchored(shape, config))
@@ -123,16 +126,21 @@ class ConnectivityTest(BasicQualification):
             self.failed(shape, problem)
         return self.TEST_FAILED
 
-    def _duplicates(self, children, config):
+    def _duplicates(self, shape, children, config):
         if config.get("allowDuplicates", False):
             return []
         seen = {}
+        groups = _groups(shape)
         for child in children:
             item = getattr(child.item, "name", None)
             project = getattr(child.item, "project_name", None)
             location = child.location
             if item is None or location is None:
                 continue
+            if id(child) in groups:
+                # Where it is said to be is within its group, and the group is somewhere too: two halves of one thing,
+                # each a group turned its own way, are written alike and are in two places.
+                location = groups[id(child)] * location
             key = (project, item, _packed(location))
             if key in seen:
                 yield "'%s' and '%s' are the same part in the same place" % (seen[key], child.name)
@@ -250,6 +258,25 @@ def _bought_whole(assembly) -> bool:
     """Whether 'assembly' is bought as it is (its own 'vendor' and 'sku'; see 'Assembly.is_declared_purchasable')."""
     declared = getattr(assembly, "is_declared_purchasable", None)
     return bool(declared()) if callable(declared) else False
+
+
+def _groups(assembly, at=None):
+    """Where the group each item was written in is, within the whole: by the 'id()' of the child, for those in a group.
+
+    A group is a nested 'links:', which is an assembly of no package ('child' in its configuration). What another
+    assembly places is that assembly's to check.
+    """
+    found = {}
+    for child in getattr(assembly, "children", None) or []:
+        if at is not None:
+            found[id(child)] = at
+        item = child.item
+        if isinstance(item, Assembly) and item.config.get("child", False):
+            here = at
+            if child.location is not None:
+                here = child.location if at is None else at * child.location
+            found.update(_groups(item, here))
+    return found
 
 
 def _packed(location):

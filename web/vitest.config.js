@@ -34,7 +34,8 @@ export default defineConfig({
           include: ['test/ssr.test.ts']
         }
       }),
-      project('elements')
+      project('elements'),
+      project('scripts', { test: { environment: 'node' } })
     ]
   }
 })

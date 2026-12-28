@@ -1,0 +1,8 @@
+# Whatever is asked about, where it is drawn: the scenario fills both in.
+links:
+{%- if param_subject %}
+  - {{ param_subject_kind }}: "{{ param_subject }}"
+    name: glider
+{%- set o = param_subject_offset.split() %}
+    location: [[{{ o[0] }}, {{ o[1] }}, {{ o[2] }}], [{{ o[3] }}, {{ o[4] }}, {{ o[5] }}], {{ o[6] }}]
+{%- endif %}

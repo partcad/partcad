@@ -246,8 +246,8 @@ for, in the description's own terms, *not* the design you chose. Where the part
 declares some already, add yours beside them and leave theirs as they are
 written (see "The requirements are not yours to change" above). `pc qual test`
 checks the model against what it can measure — the `ports:`, `interfaces:`,
-`physics:` and `match:` — and `/pc:qual-test` judges the `features:`, which are
-prose; the IDE shows both as the part's Requirements tab:
+`physics:` and `match:`, and a feature that states `conditions:` — and
+`/pc:qual-test` judges the other `features:`, which are prose; the IDE shows both as the part's Requirements tab:
 
 ```yaml
     requirements:
@@ -261,7 +261,10 @@ prose; the IDE shows both as the part's Requirements tab:
 - **`features:`** is where most of it goes. One per thing asked for — a
   dimension that matters, a feature that has to be there, something it has to
   survive — named so it can be referred to, and stated the way the user stated
-  it.
+  it. One about behaviour whose conditions the description gives ("2 kg at the
+  end, bending under 1 mm") can state them, `conditions:` and `expect:`, and is
+  then met only by an analysis or a simulation that names it (`/pc:req-add` §4).
+  Never make up a condition the description does not give.
 - **`physics:`** is any field of a `physics:` section, required as a value
   (`0.05`), a comparison (`"<0.05"`, `">0,<=1"`), or alternatives (`"1,2"`).
   Only what the description actually bounds. A mass is worked out from the
@@ -322,7 +325,7 @@ prose; the IDE shows both as the part's Requirements tab:
 
   `pc qual test` reads it by the numbers `pc compare :bracket-v1 <name>` reports
   (§7). A mass needs a material with a density on both objects, as above.
-- If the part declares a `qual: sim:` entry that demonstrates one of the
+- If the part declares a `multibody:` scenario that demonstrates one of the
   features, say which with `feature: <name>` on that entry.
 
 Leave out what the description did not ask for. A requirement you invented is a
@@ -634,8 +637,8 @@ has a `visual:`, say what it is drawn as and why, and that the visual is
 `private: true`.
 
 If the description claims something physical of the part on its own — it rests
-without rolling, it floats — declare that claim as a `qual: sim:` and check it
-with `pc qual test --simulation`. A part takes the same section an assembly does; `/pc:des-assy-gen`
+without rolling, it floats — declare that claim as a `multibody:` and check it
+with `pc cae multibody`. A part takes the same section an assembly does; `/pc:des-assy-gen`
 §7 shows how. Name the feature it demonstrates with `feature: <name>`.
 
 If the part is meant to connect to something — a bolt pattern, a plug, a rail —

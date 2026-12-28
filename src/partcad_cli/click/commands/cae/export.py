@@ -18,8 +18,9 @@ import os
 
 import rich_click as click
 
-from partcad_utils.impl_params import ANALYSES
+from partcad_utils import simulation_state
 
+from ...analysis import chosen_kinds, kind_options, subject_options, subject_param
 from ...exported import kind_option_check, write_files
 from ...impl_params import impl_param_option, impl_param_params
 from ...parameters import param_option, param_params
@@ -33,17 +34,21 @@ from ...service import run
         "with the ones it does"
     )
 )
-@click.option("--fea", is_flag=True, help="Export from the finite element analysis scenarios")
-@click.option("--dynamic", is_flag=True, help="Export from the dynamic analysis scenarios")
-@click.option("--thermal", is_flag=True, help="Export from the thermal analysis scenarios")
-@click.option("--cfd", is_flag=True, help="Export from the CFD scenarios")
-@click.option("--warpage", is_flag=True, help="Export how far the part's 3D print comes out from its design")
+@kind_options("Export from")
 @click.option("-P", "--package", help="Package to retrieve the object from", type=str, show_envvar=True)
 @click.option(
     "-f",
     "--filter",
     "filter_name",
     help="Only the scenario declared under this name",
+    type=str,
+    default=None,
+    metavar="NAME",
+    show_envvar=True,
+)
+@click.option(
+    "--point",
+    help="Only this point of a sweep, by the name its results have ('yaw=45'), instead of each of them",
     type=str,
     default=None,
     metavar="NAME",
@@ -73,37 +78,44 @@ from ...service import run
     type=click.Path(exists=True, file_okay=False, dir_okay=True),
     show_envvar=True,
 )
+@click.option(
+    "--at",
+    type=click.Choice(list(simulation_state.MOMENTS)),
+    default=None,
+    help="With '--multibody', which state a 'yaml' or a 'json' is of: 'before' the run, or 'after' it (the default)",
+    show_envvar=True,
+)
+@subject_options
 @param_option
 @impl_param_option
-@click.argument("object", type=str, required=True)  # The part whose analysis to export from
+@click.argument("object", type=str, required=True)  # The object whose analysis to export from
 @click.pass_obj
 def cli(
     cli_ctx,
-    fea,
-    dynamic,
-    thermal,
-    cfd,
-    warpage,
     package,
     filter_name,
+    point,
     implementation,
     format_name,
     output_dir,
     params,
     impl_params,
     object,
+    assembly=False,
+    scene=False,
+    at=None,
+    **kinds,
 ):
     """Ask the daemon for what the run kept, and write it here.
 
-    With none of `--fea`, `--dynamic`, `--thermal`, `--cfd` and `--warpage`,
-    every analysis the part declares (see `pc cae render`). The files are written as
+    With none of the flags that name an analysis, every one the object declares
+    (see `pc cae render`). The files are written as
     `<part>.<analysis>.<scenario>.<extension>` - or as a directory of that name
     for a type kept as several files or as a directory - under `-O` or the
     current directory: the daemon sends their bytes, and no path of its own.
     """
     # Each a flag, as 'pc qual test' chooses its subtypes.
-    chosen = {"fea": fea, "dynamic": dynamic, "thermal": thermal, "cfd": cfd, "warpage": warpage}
-    analyses = [name for name in ANALYSES if chosen.get(name)]
+    analyses = chosen_kinds(kinds)
     result = run(
         cli_ctx,
         "cae.export",
@@ -112,8 +124,12 @@ def cli(
             "object": object,
             "analyses": analyses,
             "scenario": filter_name,
+            **subject_param(analyses, assembly, scene),
             "implementation": implementation,
             "format": format_name,
+            **({"point": point} if point else {}),
+            # Only when said: a moment of a run in a world, which an analysis of a solid has none of.
+            **({"at": at} if at else {}),
             **param_params(params),
             **impl_param_params(impl_params),
         },

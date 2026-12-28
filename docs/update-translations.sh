@@ -38,4 +38,7 @@ for lang in "${LANGUAGES[@]}"; do
 done
 sphinx-intl update -p "${POT_DIR}" -d "${LOCALE_DIR}" "${lang_args[@]}"
 
+# sphinx-intl ends a catalog with an empty line, which the end-of-file-fixer hook takes for an error.
+find "${LOCALE_DIR}" -name '*.po' -exec sed -i -e :a -e '/^\n*$/{$d;N;ba' -e '}' {} +
+
 echo ">> Done. Review and translate the updated .po files, then commit them."

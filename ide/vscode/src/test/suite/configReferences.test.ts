@@ -171,6 +171,13 @@ suite('Object references in partcad.yaml', () => {
                     '  tank:',
                     '    type: assy',
                     '    medium: //pub/std/materials:water',
+                    '  harbour:',
+                    '    type: assy',
+                    '    medium:',
+                    '      material: :brine',
+                    '      velocity: [1, 0, 0]',
+                    '    surface: {height: 0, above: :air}',
+                    '    ground: {height: -4000, material: :mud}',
                 ),
             ).filter((reference) => !reference.startsWith('declaration')),
             [
@@ -181,6 +188,9 @@ suite('Object references in partcad.yaml', () => {
                 'cmf finish :gloss @:gloss',
                 'material color color :natural-aluminium @:natural-aluminium',
                 'medium material //pub/std/materials:water @//pub/std/materials:water',
+                'medium material :brine @:brine',
+                'surface material :air @:air',
+                'ground material :mud @:mud',
             ],
         );
     });

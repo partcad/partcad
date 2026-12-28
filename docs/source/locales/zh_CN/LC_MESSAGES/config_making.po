@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-25 22:54+0000\n"
+"POT-Creation-Date: 2026-12-27 06:03+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: zh_CN\n"
@@ -17,7 +17,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.19.0\n"
+"Generated-By: Babel 2.18.0\n"
 
 #: ../../source/config_making.rst:3
 msgid "Making and buying"
@@ -2925,100 +2925,120 @@ msgid "Store"
 msgstr "Store"
 
 #: ../../source/config_making.rst:1827
+msgid ""
+"A store whose stock is your own -- an inventory system such as InvenTree,"
+" ERPNext, Odoo or Zoho Inventory -- is a ``store`` as well, and PartCAD "
+"has a toolkit for writing one: see :doc:`/plugins/inventory`."
+msgstr ""
+
+#: ../../source/config_making.rst:1830
 msgid "``store`` providers use the following input and output values:"
 msgstr "``store`` 提供方使用以下输入和输出值："
 
-#: ../../source/config_making.rst:1829 ../../source/config_making.rst:1914
+#: ../../source/config_making.rst:1832 ../../source/config_making.rst:1920
 msgid "`request[\"parameters\"]`: The configuration parameters of the provider."
 msgstr "`request[\"parameters\"]`：提供方的配置参数。"
 
-#: ../../source/config_making.rst:1830 ../../source/config_making.rst:1915
+#: ../../source/config_making.rst:1833
+msgid ""
+"`request[\"plugin\"]`: The provider's full name, as its user has it: what"
+" ``pc login`` takes. A script that tells the user to log in says this "
+"one, since what its package is called is up to whoever imports it."
+msgstr ""
+
+#: ../../source/config_making.rst:1835 ../../source/config_making.rst:1921
 msgid "`request[\"api\"]`: The API method called."
 msgstr "`request[\"api\"]`：被调用的 API 方法。"
 
-#: ../../source/config_making.rst:1832 ../../source/config_making.rst:1917
+#: ../../source/config_making.rst:1837 ../../source/config_making.rst:1923
 msgid "`request[\"api\"] == \"caps\"`"
 msgstr "`request[\"api\"] == \"caps\"`"
 
-#: ../../source/config_making.rst:1834
+#: ../../source/config_making.rst:1839
 msgid ""
 "Get capabilities of this provider. Currently PartCAD does not use "
 "capabilities for ``store`` providers."
 msgstr "获取该提供方的能力。目前 PartCAD 不会为 ``store`` 提供方使用能力信息。"
 
-#: ../../source/config_making.rst:1837
+#: ../../source/config_making.rst:1842
 msgid "`output`: no output is expected"
 msgstr "`output`：不期望有任何输出"
 
-#: ../../source/config_making.rst:1839
+#: ../../source/config_making.rst:1844
 msgid "`request[\"api\"] == \"avail\"`"
 msgstr "`request[\"api\"] == \"avail\"`"
 
-#: ../../source/config_making.rst:1841
+#: ../../source/config_making.rst:1846
 msgid "Check availability of the specific part."
 msgstr "检查特定零件的可用性。"
 
-#: ../../source/config_making.rst:1843
+#: ../../source/config_making.rst:1848
 msgid "`request[\"vendor\"]`: the vendor of the part"
 msgstr "`request[\"vendor\"]`：该零件的供应商"
 
-#: ../../source/config_making.rst:1844
+#: ../../source/config_making.rst:1849
 msgid "`request[\"sku\"]`: the SKU of the part"
 msgstr "`request[\"sku\"]`：该零件的 SKU"
 
-#: ../../source/config_making.rst:1845
+#: ../../source/config_making.rst:1850
 msgid "`request[\"count\"]`: the requested quantity of the parts"
 msgstr "`request[\"count\"]`：所请求的零件数量"
 
-#: ../../source/config_making.rst:1846
+#: ../../source/config_making.rst:1851
 msgid "`request[\"count_per_sku\"]`: the known number of parts per SKU"
 msgstr "`request[\"count_per_sku\"]`：每个 SKU 已知包含的零件数量"
 
-#: ../../source/config_making.rst:1847
+#: ../../source/config_making.rst:1852
 msgid ""
 "`request[\"item_in_sku\"]`: which item of the SKU this is, where the SKU "
 "is a set of several kinds of items, or `None`"
 msgstr "`request[\"item_in_sku\"]`：当该 SKU 是由多种物品组成的一套时，表示这是其中的哪一件；否则为 `None`"
 
-#: ../../source/config_making.rst:1849
+#: ../../source/config_making.rst:1854
 msgid "`output[\"available\"]`: boolean, whether it is available in this store"
 msgstr "`output[\"available\"]`：布尔值，表示该零件在此商店中是否可用"
 
-#: ../../source/config_making.rst:1851 ../../source/config_making.rst:1967
+#: ../../source/config_making.rst:1855
+msgid ""
+"`output[\"reason\"]`: (optional) why it is not, in a line for the user: "
+"\"20 of them are free, not 500\""
+msgstr ""
+
+#: ../../source/config_making.rst:1857 ../../source/config_making.rst:1973
 msgid "`request[\"api\"] == \"quote\"`"
 msgstr "`request[\"api\"] == \"quote\"`"
 
-#: ../../source/config_making.rst:1853 ../../source/config_making.rst:1969
+#: ../../source/config_making.rst:1859 ../../source/config_making.rst:1975
 msgid ""
 "Get a quote for the specific cart of parts. Quote API is the core of the "
 "provider. It is expected to return the price of a cart."
 msgstr "为特定的零件购物车获取报价。报价 API 是提供方的核心，它应当返回一个购物车的价格。"
 
-#: ../../source/config_making.rst:1857 ../../source/config_making.rst:1973
+#: ../../source/config_making.rst:1863 ../../source/config_making.rst:1979
 msgid "`request[\"cart\"][\"parts\"]`: the dictionary of parts"
 msgstr "`request[\"cart\"][\"parts\"]`：零件的字典"
 
-#: ../../source/config_making.rst:1858
+#: ../../source/config_making.rst:1864
 msgid "`request[\"cart\"][\"parts\"][<id>][\"vendor\"]`: the vendor of the part"
 msgstr "`request[\"cart\"][\"parts\"][<id>][\"vendor\"]`：该零件的供应商"
 
-#: ../../source/config_making.rst:1859
+#: ../../source/config_making.rst:1865
 msgid "`request[\"cart\"][\"parts\"][<id>][\"sku\"]`: the SKU of the part"
 msgstr "`request[\"cart\"][\"parts\"][<id>][\"sku\"]`：该零件的 SKU"
 
-#: ../../source/config_making.rst:1860
+#: ../../source/config_making.rst:1866
 msgid ""
 "`request[\"cart\"][\"parts\"][<id>][\"count\"]`: the requested quantity "
 "of the parts"
 msgstr "`request[\"cart\"][\"parts\"][<id>][\"count\"]`：所请求的零件数量"
 
-#: ../../source/config_making.rst:1861
+#: ../../source/config_making.rst:1867
 msgid ""
 "`request[\"cart\"][\"parts\"][<id>][\"count_per_sku\"]`: the known number"
 " of parts per SKU"
 msgstr "`request[\"cart\"][\"parts\"][<id>][\"count_per_sku\"]`：每个 SKU 已知包含的零件数量"
 
-#: ../../source/config_making.rst:1862
+#: ../../source/config_making.rst:1868
 msgid ""
 "`request[\"cart\"][\"parts\"][<id>][\"item_in_sku\"]`: which item of the "
 "SKU the part is, where the SKU is a set of several kinds of items (absent"
@@ -3027,17 +3047,17 @@ msgstr ""
 "`request[\"cart\"][\"parts\"][<id>][\"item_in_sku\"]`：当该 SKU "
 "是由多种物品组成的一套时，表示该零件是其中的哪一件（否则没有这一项）"
 
-#: ../../source/config_making.rst:1864
+#: ../../source/config_making.rst:1870
 msgid ""
 "`request[\"cart\"][\"skus\"]`: what to order, a list with one entry per "
 "SKU"
 msgstr "`request[\"cart\"][\"skus\"]`：要订购的内容，每个 SKU 一个条目的列表"
 
-#: ../../source/config_making.rst:1865
+#: ../../source/config_making.rst:1871
 msgid "`request[\"cart\"][\"skus\"][<n>][\"vendor\"]`, `[\"sku\"]`: the SKU"
 msgstr "`request[\"cart\"][\"skus\"][<n>][\"vendor\"]` 、 `[\"sku\"]`：该 SKU"
 
-#: ../../source/config_making.rst:1866
+#: ../../source/config_making.rst:1872
 msgid ""
 "`request[\"cart\"][\"skus\"][<n>][\"count\"]`: how many of that SKU to "
 "order, which is already worked out from `count_per_sku` and "
@@ -3048,36 +3068,36 @@ msgstr ""
 "`count_per_sku` 和 `item_in_sku` 算好。请依据这里下单，而不是按每个零件各下一次：否则一个包含多个零件的 SKU "
 "会被为其中每个零件各买一次。"
 
-#: ../../source/config_making.rst:1870
+#: ../../source/config_making.rst:1876
 msgid "`request[\"cart\"][\"skus\"][<n>][\"parts\"]`: the parts that SKU is for"
 msgstr "`request[\"cart\"][\"skus\"][<n>][\"parts\"]`：该 SKU 所对应的零件"
 
-#: ../../source/config_making.rst:1871 ../../source/config_making.rst:1981
+#: ../../source/config_making.rst:1877 ../../source/config_making.rst:1987
 msgid "`output[\"price\"]`: the total price of the cart"
 msgstr "`output[\"price\"]`：购物车的总价"
 
-#: ../../source/config_making.rst:1872 ../../source/config_making.rst:1982
+#: ../../source/config_making.rst:1878 ../../source/config_making.rst:1988
 msgid ""
 "`output[\"currency\"]`: what the price is in, an ISO 4217 code (see "
 "\"What a quote is in\" above)"
 msgstr "`output[\"currency\"]` ：价格所用的货币，ISO 4217 代码（见上文“What a quote is in”）"
 
-#: ../../source/config_making.rst:1873 ../../source/config_making.rst:1983
+#: ../../source/config_making.rst:1879 ../../source/config_making.rst:1989
 msgid "`output[\"cartId\"]`: the id of the cart (to be used for the order later)"
 msgstr "`output[\"cartId\"]`：购物车的 id（稍后用于下单）"
 
-#: ../../source/config_making.rst:1874
+#: ../../source/config_making.rst:1880
 msgid ""
 "`output[\"message\"]`: (optional) what the price is of, printed beside it"
 " -- \"the parts alone: shipping and tax are added when it is ordered\", "
 "say"
 msgstr "`output[\"message\"]`：（可选）价格指的是什么，打印在价格旁边 -- 例如“仅零件：运费和税在下单时添加”"
 
-#: ../../source/config_making.rst:1877 ../../source/config_making.rst:1986
+#: ../../source/config_making.rst:1883 ../../source/config_making.rst:1992
 msgid "`request[\"api\"] == \"order\"`"
 msgstr "`request[\"api\"] == \"order\"`"
 
-#: ../../source/config_making.rst:1879
+#: ../../source/config_making.rst:1885
 msgid ""
 "Order a quote: what ``pc supply order`` asks (see :ref:`supply-order`). "
 "It is always asked twice, and the first time orders nothing:"
@@ -3085,11 +3105,11 @@ msgstr ""
 "按报价下单：即 ``pc supply order`` 所请求的内容（参见 :ref:`supply-order` "
 "）。它总是被询问两次，第一次什么也不下单："
 
-#: ../../source/config_making.rst:1882
+#: ../../source/config_making.rst:1888
 msgid "`request[\"cartId\"]`: the id of the cart its `\"quote\"` answered"
 msgstr "`request[\"cartId\"]`：其 `\"quote\"` 所回答的购物车 id"
 
-#: ../../source/config_making.rst:1883
+#: ../../source/config_making.rst:1889
 msgid ""
 "`request[\"dryRun\"]`: `true` the first time: work out what ordering the "
 "quote would come to *now* -- delivered and taxed, everything that would "
@@ -3099,14 +3119,14 @@ msgstr ""
 "`request[\"dryRun\"]`：第一次为 `true` ：算出按报价下单 *此刻* 的总价 -- 含运费和税、将收取的全部金额 -- "
 "不下任何订单，并在 `output[\"total\"]` 中回答。``pc supply order`` 打印它并询问用户是否下单。"
 
-#: ../../source/config_making.rst:1886
+#: ../../source/config_making.rst:1892
 msgid ""
 "`request[\"maxTotal\"]`: set the second time, once they have agreed: the "
 "total they agreed to. Order the quote for no more than that; if it would "
 "now come to more, order nothing and fail."
 msgstr "`request[\"maxTotal\"]`：第二次设置，即用户同意之后：他们同意的总价。按不超过该金额下单；如果现在会超过它，则什么也不下单并失败。"
 
-#: ../../source/config_making.rst:1888
+#: ../../source/config_making.rst:1894
 msgid ""
 "`request[\"currency\"]`: set with `maxTotal`: the currency the total was "
 "agreed in, an ISO 4217 code. Order nothing and fail if the order would be"
@@ -3115,7 +3135,7 @@ msgstr ""
 "`request[\"currency\"]`：与 `maxTotal` 一起设置：所同意总价的货币，ISO 4217 "
 "代码。如果订单将以其他货币收费，则什么也不下单并失败。"
 
-#: ../../source/config_making.rst:1890
+#: ../../source/config_making.rst:1896
 msgid ""
 "`output[\"total\"]`: what the order comes to (the dry run) or what it was"
 " ordered for. A number, finite and not below zero. Once ordered it is "
@@ -3125,7 +3145,7 @@ msgstr ""
 "`output[\"total\"]`：订单总价（dry run）或实际下单金额。一个有限且不小于零的数。下单后它是 **必需的** "
 "：订单受限于所同意的总价，不说明下单金额的回答无法做到这一点。"
 
-#: ../../source/config_making.rst:1893
+#: ../../source/config_making.rst:1899
 msgid ""
 "`output[\"currency\"]`: what the total is in, an ISO 4217 code. For a dry"
 " run, without it, the provider's ``currency`` parameter; a dry run in "
@@ -3137,13 +3157,13 @@ msgstr ""
 "参数；两者都没有的 dry run 不会提供给任何人确认。下单后它是 **必需的** "
 "，没有任何兜底：配置说的是提供方以什么报价，而不是以什么接受订单。"
 
-#: ../../source/config_making.rst:1897
+#: ../../source/config_making.rst:1903
 msgid ""
 "`output[\"orderId\"]`: (once ordered, **required**) the provider's own id"
 " of the order. An answer without one is not reported as an order."
 msgstr "`output[\"orderId\"]`：（下单后 **必需** ）提供方自己的订单 id。没有它的回答不会报告为订单。"
 
-#: ../../source/config_making.rst:1899
+#: ../../source/config_making.rst:1905
 msgid ""
 "`output[\"url\"]`, `output[\"message\"]`: (optional) where to follow the "
 "order, and a line saying what it is -- to where, paid with what -- "
@@ -3152,7 +3172,7 @@ msgstr ""
 "`output[\"url\"]`、`output[\"message\"]`：（可选）跟踪订单的位置，以及说明它是什么的一行 -- "
 "发往何处、用什么支付 -- 打印在总价旁边"
 
-#: ../../source/config_making.rst:1902
+#: ../../source/config_making.rst:1908
 msgid ""
 "A provider must order nothing when it is handed neither `dryRun` nor "
 "`maxTotal`, and fail rather than answer something it cannot stand by. A "
@@ -3170,23 +3190,23 @@ msgstr ""
 "无法知道提供方进行到了哪一步。``examples/provider_store`` 和 `SendCutSend "
 "<https://github.com/partcad/partcad-sendcutsend>`_ 提供方实现了它。"
 
-#: ../../source/config_making.rst:1910
+#: ../../source/config_making.rst:1916
 msgid "Manufacturer"
 msgstr "Manufacturer"
 
-#: ../../source/config_making.rst:1912
+#: ../../source/config_making.rst:1918
 msgid "``manufacturer`` providers use the following input and output values:"
 msgstr "``manufacturer`` 提供方使用以下输入和输出值："
 
-#: ../../source/config_making.rst:1919
+#: ../../source/config_making.rst:1925
 msgid "Get capabilities of this provider."
 msgstr "获取该提供方的能力。"
 
-#: ../../source/config_making.rst:1921
+#: ../../source/config_making.rst:1927
 msgid "`output[\"materials\"]`: the dictionary of supported materials"
 msgstr "`output[\"materials\"]`：所支持材料的字典"
 
-#: ../../source/config_making.rst:1931
+#: ../../source/config_making.rst:1937
 msgid ""
 "`output[\"formats\"]`: the list of supported formats (e.g. `[\"step\"]`)."
 " A manufacturer is sent the part's CAD model in STEP, so one that does "
@@ -3196,7 +3216,7 @@ msgstr ""
 "`output[\"formats\"]`：支持的格式列表（例如 `[\"step\"]` ）。制造商收到的是零件的 STEP 格式 CAD "
 "模型，因此不列出 `\"step\"` 的提供方不会被分派任何东西。（本页过去所说的 `output[\"format\"]` 也会读取。）"
 
-#: ../../source/config_making.rst:1935
+#: ../../source/config_making.rst:1941
 msgid ""
 "`output[\"methods\"]`: the manufacturing methods it makes parts by (e.g. "
 "`[\"additive\"]`, or `[\"subtractive\", \"sheet_metal\"]`; see :ref"
@@ -3207,18 +3227,18 @@ msgstr ""
 "`[\"subtractive\", \"sheet_metal\"]` ；参见 :ref:`manufacturing-methods` "
 "）。声明了某个方法的零件只由列出该方法的制造商按单制造（参见 :ref:`made-to-order` ）。"
 
-#: ../../source/config_making.rst:1939
+#: ../../source/config_making.rst:1945
 msgid ""
 "`output[\"apis\"]`: (optional) the optional APIs it answers, of which "
 "there is one: `\"test\"`. A manufacturer that does not list it is never "
 "asked it."
 msgstr "`output[\"apis\"]`：（可选）它所回答的可选 API，目前只有一个：`\"test\"` 。未列出它的制造商永远不会被询问。"
 
-#: ../../source/config_making.rst:1942
+#: ../../source/config_making.rst:1948
 msgid "`request[\"api\"] == \"test\"`"
 msgstr "`request[\"api\"] == \"test\"`"
 
-#: ../../source/config_making.rst:1944
+#: ../../source/config_making.rst:1950
 msgid ""
 "Whether it would make the parts in the cart: what ``pc qual test -f "
 "manufacturability`` asks of every part bought from it (see :ref:`made-to-"
@@ -3230,20 +3250,20 @@ msgstr ""
 " :ref:`made-to-order` ）。可选：只询问其能力在 `output[\"apis\"]` "
 "下列出它的提供方，未列出的提供方对任何零件都没有异议。"
 
-#: ../../source/config_making.rst:1950
+#: ../../source/config_making.rst:1956
 msgid ""
 "`request`: exactly what `\"quote\"` is handed, below, the CAD model of "
 "the part included -- so that what it checks is what it would be sent to "
 "make"
 msgstr "`request` ：与下面 `\"quote\"` 收到的完全相同，包括零件的 CAD 模型 -- 因此它检查的就是会发给它制造的东西"
 
-#: ../../source/config_making.rst:1952
+#: ../../source/config_making.rst:1958
 msgid ""
 "`output[\"passed\"]`: whether it would make them. When absent, whether it"
 " found no `\"error\"` below."
 msgstr "`output[\"passed\"]`：它是否愿意制造。缺省时，取决于它在下面是否没有发现任何 `\"error\"` 。"
 
-#: ../../source/config_making.rst:1954
+#: ../../source/config_making.rst:1960
 #, python-brace-format
 msgid ""
 "`output[\"findings\"]`: (optional) what it found, each `{\"severity\": "
@@ -3258,7 +3278,7 @@ msgstr ""
 "。错误报告为它不愿制造该零件的原因，当没有任何制造商愿意时，其警告列在失败旁边。对它愿意制造的零件，警告使测试结论为警告，仅有 note "
 "时在通过旁以 `INFO` 级别报告。"
 
-#: ../../source/config_making.rst:1960
+#: ../../source/config_making.rst:1966
 msgid ""
 "`output[\"login\"]`: (optional) set instead, to what to do, when it needs"
 " a login before it can test anything. The test then fails, as it does "
@@ -3266,23 +3286,23 @@ msgid ""
 "manufacturability test cannot succeed without the manufacturer's."
 msgstr "`output[\"login\"]`：（可选）当需要登录才能测试时改为设置此项，内容为应做什么。此时测试失败，与脚本失败或无法连接制造商时一样：没有制造商的回答，可制造性测试无法成功。"
 
-#: ../../source/config_making.rst:1965
+#: ../../source/config_making.rst:1971
 msgid ""
 "Its answers are kept for as long as the provider is loaded, one per "
 "request."
 msgstr "它的回答在提供方加载期间保留，每个请求一个。"
 
-#: ../../source/config_making.rst:1974
+#: ../../source/config_making.rst:1980
 msgid ""
 "`request[\"cart\"][\"parts\"][<id>][\"format\"]`: the format of the "
 "binary (e.g. `\"step\"`)"
 msgstr "`request[\"cart\"][\"parts\"][<id>][\"format\"]`：二进制数据的格式（例如 `\"step\"` ）"
 
-#: ../../source/config_making.rst:1975
+#: ../../source/config_making.rst:1981
 msgid "`request[\"cart\"][\"parts\"][<id>][\"binary\"]`: the geometry data"
 msgstr "`request[\"cart\"][\"parts\"][<id>][\"binary\"]`：几何数据"
 
-#: ../../source/config_making.rst:1976
+#: ../../source/config_making.rst:1982
 msgid ""
 "`request[\"cart\"][\"parts\"][<id>][\"material\"]`, `[\"color\"]`, "
 "`[\"finish\"]`: what it is made of, as the part declares them "
@@ -3292,7 +3312,7 @@ msgstr ""
 "`request[\"cart\"][\"parts\"][<id>][\"material\"]`、`[\"color\"]`、`[\"finish\"]`：零件按其声明由什么制成（引用，例如"
 " `\"//pub/std/manufacturing/material/metal:al-6061-t6\"` ）"
 
-#: ../../source/config_making.rst:1978
+#: ../../source/config_making.rst:1984
 #, python-brace-format
 msgid ""
 "`request[\"cart\"][\"parts\"][<id>][\"manufacturing\"]`: how it is made, "
@@ -3303,17 +3323,17 @@ msgstr ""
 " :ref:`manufacturing-methods` ）：`{\"method\": \"sheet_metal\"}` "
 "，打印零件还包括它如何打印"
 
-#: ../../source/config_making.rst:1980
+#: ../../source/config_making.rst:1986
 msgid ""
 "`request[\"user\"]`: the ``user`` section of the user's configuration, "
 "with the addresses to ship and bill to"
 msgstr "`request[\"user\"]` ：用户配置的 ``user`` 小节，带有送货和账单地址"
 
-#: ../../source/config_making.rst:1984
+#: ../../source/config_making.rst:1990
 msgid "`output[\"message\"]`: (optional) as a store's"
 msgstr "`output[\"message\"]`：（可选）与商店相同"
 
-#: ../../source/config_making.rst:1988
+#: ../../source/config_making.rst:1994
 msgid ""
 "Order a quote, as a store's `\"order\"` does (above): a dry run first, "
 "then for at most the total agreed to."

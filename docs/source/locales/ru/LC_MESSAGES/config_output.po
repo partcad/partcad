@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-25 22:54+0000\n"
+"POT-Creation-Date: 2026-12-27 19:26+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: ru\n"
@@ -18,7 +18,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.19.0\n"
+"Generated-By: Babel 2.18.0\n"
 
 #: ../../source/config_output.rst:3 ../../source/config_output.rst:9
 msgid "Output files"
@@ -221,14 +221,15 @@ msgstr ""
 "где они обещали бы деталь, которую не могут предоставить."
 
 #: ../../source/config_output.rst:118
+#, fuzzy
 msgid ""
 "``nickname`` is a few words a person knows a file type by where it is "
 "offered beside others -- ``PNG``, ``Drawing, PDF``, ``CalculiX deck`` -- "
 "shown with the package it comes from, ``<nickname> (<package>)``; a file "
 "type without one goes by its name. Nothing lists the file types that way "
-"yet. The same key names a ``cae:`` implementation and a ``simulation:`` "
-"plugin. It is never handed to the script, and declaring or changing it "
-"writes nothing again: it is in no cache key."
+"yet. The same key names a solver and an engine of ``analysis:``. It is "
+"never handed to the script, and declaring or changing it writes nothing "
+"again: it is in no cache key."
 msgstr ""
 "``nickname`` -- это несколько слов, по которым человек узнаёт тип файла "
 "там, где он предлагается наряду с другими, -- ``PNG``, ``Drawing, PDF``, "
@@ -622,17 +623,22 @@ msgstr ""
 "вычислена масса."
 
 #: ../../source/config_output.rst:301
+#, fuzzy
 msgid ""
 "With ``properties: true``, an implementation writing a :ref:`scene "
-"<scenes>` that states a ``gravity:`` or a ``medium:`` is also handed that"
-" scene's world, as ``world``: the gravity in m/s², and the medium as its "
-"material's full name with its ``density`` (kg/m³) and ``viscosity`` "
-"(Pa·s), resolved by PartCAD from the package that catalogues it. A scene "
-"that states neither sends no ``world`` at all, so an implementation that "
-"has never heard of it writes exactly what it always did. What a body "
-"displaces of that medium is the ``volume`` and ``centerOfVolume`` each "
-"shape with a solid in it is handed beside its mass (see "
-":ref:`properties`)."
+"<scenes>` that states a ``gravity:``, a ``medium:``, a ``surface:`` or a "
+"``ground:`` is also handed that scene's world, as ``world``: the "
+"``gravity`` in m/s²; the ``medium`` as its ``material``'s full name with "
+"its ``density`` (kg/m³) and ``viscosity`` (Pa·s), resolved by PartCAD "
+"from the package that catalogues it, its ``velocity`` (m/s) where it "
+"moves and the ``profile`` of that where it states one; the ``surface`` as"
+" its ``height`` (mm) and the fluid ``above`` it, said as the medium is; "
+"and the ``ground`` as its ``height`` (mm), its ``material`` and that "
+"material's ``friction``. A scene that states none of it sends no "
+"``world`` at all, so an implementation that has never heard of it writes "
+"exactly what it always did. What a body displaces of that medium is the "
+"``volume`` and ``centerOfVolume`` each shape with a solid in it is handed"
+" beside its mass (see :ref:`properties`)."
 msgstr ""
 "При ``properties: true`` реализации, которая записывает :ref:`сцену "
 "<scenes>`, указывающую ``gravity:`` или ``medium:``, передаётся и мир "
@@ -645,7 +651,7 @@ msgstr ""
 "тело, -- это ``volume`` и ``centerOfVolume``, которые передаются каждой "
 "форме, в которой есть тело, рядом с её массой (см. :ref:`properties`)."
 
-#: ../../source/config_output.rst:311
+#: ../../source/config_output.rst:314
 msgid ""
 "With ``properties: true`` and ``faceFriction: true``, a part whose faces "
 "grip differently by their material and finish (see :ref:`cmf-friction`) "
@@ -668,7 +674,7 @@ msgstr ""
 "передаёт; симуляция задаёт их в соответствии с тем, что говорит плагин о "
 "возможностях своего движка (см. :ref:`sim-engines`)."
 
-#: ../../source/config_output.rst:321
+#: ../../source/config_output.rst:324
 msgid ""
 "A part that states no mass and no density, and is made of nothing that "
 "states a density, is weighed at the file type's ``density`` parameter, in"
@@ -687,7 +693,7 @@ msgstr ""
 "читает за реализацию, когда объявлено ``properties: true``; он при этом "
 "по-прежнему передаётся дальше."
 
-#: ../../source/config_output.rst:334
+#: ../../source/config_output.rst:337
 msgid ""
 "It is opt-in because building the index instantiates the whole assembly "
 "tree, which defeats the shape cache for that subtree: an assembly whose "
@@ -703,7 +709,7 @@ msgstr ""
 "Реализация, которой свойства не нужны, не должна за это платить. ``urdf``"
 " — единственный встроенный тип файла, который их запрашивает."
 
-#: ../../source/config_output.rst:340
+#: ../../source/config_output.rst:343
 msgid ""
 "The caveat is that ``properties`` is *not* a reserved field name, and "
 "PartCAD intercepts it by value rather than by declaration: a package that"
@@ -720,7 +726,7 @@ msgstr ""
 "значение передаётся нетронутым, но этого имени лучше избегать для "
 "чего-либо иного."
 
-#: ../../source/config_output.rst:349
+#: ../../source/config_output.rst:352
 msgid ""
 "``reproducible`` is the third, and it is a field of the protocol rather "
 "than any one format's parameter. It is a boolean, it defaults to "
@@ -732,7 +738,7 @@ msgstr ""
 "говорит, обязан ли этот файл получаться **побайтово одинаковым при каждой"
 " записи** из одного и того же объекта:"
 
-#: ../../source/config_output.rst:360
+#: ../../source/config_output.rst:363
 msgid ""
 "Unlike every other parameter, it is handed to the implementation whether "
 "or not anybody declared it -- so an implementation reads "
@@ -750,7 +756,7 @@ msgstr ""
 "параметров каждого формата: пакет, публикующий собственную реализацию "
 "``render:``, пишет ``reproducible``, и это уже означает именно это."
 
-#: ../../source/config_output.rst:367
+#: ../../source/config_output.rst:370
 msgid ""
 "What it does depends on the file type, and on four of them it does "
 "something today:"
@@ -758,11 +764,11 @@ msgstr ""
 "Что именно он делает, зависит от типа файла, и на сегодня у четырёх типов"
 " он что-то делает:"
 
-#: ../../source/config_output.rst:370
+#: ../../source/config_output.rst:373
 msgid "``svg``, ``png``, ``jpeg``"
 msgstr "``svg``, ``png``, ``jpeg``"
 
-#: ../../source/config_output.rst:371
+#: ../../source/config_output.rst:374
 msgid ""
 "The render's projection goes through OpenCASCADE's **exact** hidden-line "
 "algorithm rather than the polygonal one (an ``svg`` *export* is drawn the"
@@ -780,7 +786,7 @@ msgstr ""
 "плавающей точкой, поэтому одна и та же форма, разбитая на сетку с одним и"
 " тем же отклонением, даёт слегка разный силуэт на другой архитектуре."
 
-#: ../../source/config_output.rst:378
+#: ../../source/config_output.rst:381
 msgid ""
 "Every number written into the drawing is also rounded to the "
 "``precision`` the file type claims (ten decimal places by default), and a"
@@ -798,7 +804,7 @@ msgstr ""
 "половину фемтоградуса, — и это diff при каждом новом месте построения "
 "чертежа."
 
-#: ../../source/config_output.rst:385
+#: ../../source/config_output.rst:388
 msgid ""
 "For ``png`` and ``jpeg`` that settles the picture and not the encoding --"
 " the bytes below the projection are svglib's, reportlab's and Pillow's."
@@ -806,11 +812,11 @@ msgstr ""
 "Для ``png`` и ``jpeg`` это определяет картинку, но не кодирование: байты "
 "под проекцией принадлежат svglib, reportlab и Pillow."
 
-#: ../../source/config_output.rst:388
+#: ../../source/config_output.rst:391
 msgid "``dxf``"
 msgstr "``dxf``"
 
-#: ../../source/config_output.rst:389
+#: ../../source/config_output.rst:392
 msgid ""
 "The same rounding, plus fixed header metadata: a DXF is otherwise stamped"
 " on every save with the time it was written and a fresh pair of GUIDs, "
@@ -824,7 +830,7 @@ msgstr ""
 "выдаёт его по-разному в каждом процессе. Его проекция в любом случае "
 "точная, если только ``projection`` не говорит иного (см. ниже)."
 
-#: ../../source/config_output.rst:395
+#: ../../source/config_output.rst:398
 msgid ""
 "It is off by default because it is not free. The exact projection is the "
 "slower of the two by a wide margin on anything large, and it is the one "
@@ -850,7 +856,7 @@ msgstr ""
 "параметр. Каждое изображение в каталоге ``examples/`` репозитория PartCAD"
 " его задаёт."
 
-#: ../../source/config_output.rst:406
+#: ../../source/config_output.rst:409
 msgid ""
 "The rest of the built-in file types accept it and write the same bytes "
 "either way. They declare it all the same, so that an implementation which"
@@ -860,7 +866,7 @@ msgstr ""
 "одни и те же байты. Они всё равно его объявляют, чтобы реализации, "
 "которая начнёт его читать, не пришлось заодно начинать его получать."
 
-#: ../../source/config_output.rst:410
+#: ../../source/config_output.rst:413
 msgid ""
 "What it is not is a promise that two machines produce one file. It "
 "removes everything PartCAD chooses -- which algorithm, how a number is "
@@ -886,7 +892,7 @@ msgstr ""
 "``Examples (PartCAD)`` в PartCAD сравнивает закоммиченные чертежи на "
 "одной ячейке своей матрицы, а не на всех."
 
-#: ../../source/config_output.rst:423
+#: ../../source/config_output.rst:426
 msgid ""
 "``projection`` names the hidden-line algorithm a 2D projection goes "
 "through, for the four file types ``//builtin/render`` draws in lines and "
@@ -897,11 +903,11 @@ msgstr ""
 "``//builtin/render`` рисует линиями, и для собственных типов пакета, "
 "называющих ``render_svg.py`` или ``render_dxf.py``:"
 
-#: ../../source/config_output.rst:427
+#: ../../source/config_output.rst:430
 msgid "``exact``"
 msgstr "``exact``"
 
-#: ../../source/config_output.rst:428
+#: ../../source/config_output.rst:431
 msgid ""
 "OpenCASCADE's exact algorithm, which works from the surfaces: a hole is "
 "drawn as a circle, a fillet as an arc, a curved edge as the curve it is "
@@ -913,11 +919,11 @@ msgstr ""
 "кривой, какой оно является, а DXF записывает их как сущности ``CIRCLE``, "
 "``ARC``, ``ELLIPSE`` и ``SPLINE``."
 
-#: ../../source/config_output.rst:432
+#: ../../source/config_output.rst:435
 msgid "``polygonal``"
 msgstr "``polygonal``"
 
-#: ../../source/config_output.rst:433
+#: ../../source/config_output.rst:436
 msgid ""
 "The polygonal algorithm, which draws the edges of a triangulation of the "
 "surfaces: every curve is a chain of short straight lines. It is much "
@@ -927,7 +933,7 @@ msgstr ""
 "кривая -- это цепочка коротких прямых отрезков. На большой сборке он "
 "гораздо быстрее и не падает."
 
-#: ../../source/config_output.rst:437
+#: ../../source/config_output.rst:440
 msgid ""
 "Unset, ``reproducible`` decides: exact when it is true, polygonal when it"
 " is not. That is what the ``svg``, ``png`` and ``jpeg`` renders do. The "
@@ -950,7 +956,7 @@ msgstr ""
 "умолчанию ``false``: числа округляются, а часы и GUID у DXF фиксируются, "
 "только когда об этом просят."
 
-#: ../../source/config_output.rst:446
+#: ../../source/config_output.rst:449
 msgid ""
 "That default belongs to PartCAD's own drawings, not to the ``dxf`` or "
 "``svg`` file type: a package that writes one with an implementation of "
@@ -965,7 +971,7 @@ msgstr ""
 "реализация может понимать под этим словом что-то иное (технический чертёж"
 " читает его как проекцию по первому или третьему углу)."
 
-#: ../../source/config_output.rst:460
+#: ../../source/config_output.rst:463
 msgid ""
 "The exact algorithm is the one that can take the sandbox down (the bug is"
 " the one ``reproducible`` describes above). When the sandbox drawing a "
@@ -979,7 +985,7 @@ msgstr ""
 "проваленным: он рисует его снова полигональным способом и предупреждает, "
 "говоря, что упало, почему и что файл потерял::"
 
-#: ../../source/config_output.rst:478
+#: ../../source/config_output.rst:481
 msgid ""
 "A file drawn that way is not remembered in the cache, so the next render "
 "tries the exact way again. It is a file whose ``projection`` says "
@@ -998,7 +1004,7 @@ msgstr ""
 "запасной способ, а предупреждение добавляет, что он к тому же не "
 "воспроизводим."
 
-#: ../../source/config_output.rst:487
+#: ../../source/config_output.rst:490
 msgid ""
 "``visuals`` says what an implementation writes is a **picture** of an "
 "object -- what it looks like -- rather than its geometry. With it, every "
@@ -1010,7 +1016,7 @@ msgstr ""
 "что передано реализации, которая объявляет :ref:`visual <part-visual>`, "
 "рисуется как этот визуальный объект:"
 
-#: ../../source/config_output.rst:499
+#: ../../source/config_output.rst:502
 msgid ""
 "``//builtin/render`` says it of its ``svg``, ``png`` and ``jpeg`` -- the "
 "pictures the IDE's 2D tab shows -- and of every video; not of ``dxf``, "
@@ -1035,7 +1041,7 @@ msgstr ""
 "-- это то, с чем вычисляет другой инструмент, а визуальный объект -- не "
 "то, чем является деталь. Скрипту он не передаётся."
 
-#: ../../source/config_output.rst:509
+#: ../../source/config_output.rst:512
 msgid ""
 "The IDE's Draft tab goes further, and asks for its drawing with no "
 "visuals whatever the file type says: a dimensioned drawing is of the "
@@ -1045,7 +1051,7 @@ msgstr ""
 "объектов, что бы ни говорил тип файла: чертёж с размерами -- это чертёж "
 "объекта таким, какой он есть."
 
-#: ../../source/config_output.rst:514
+#: ../../source/config_output.rst:517
 msgid ""
 "``compound`` says that an implementation is written for **one shape**: an"
 " assembly or a scene is handed to it as its compound -- one part, every "
@@ -1064,7 +1070,7 @@ msgstr ""
 "export --compound`` запрашивает то же для каждого типа файла на один "
 "запуск."
 
-#: ../../source/config_output.rst:529
+#: ../../source/config_output.rst:532
 msgid ""
 "None of the built-in file types declares it, because each of them already"
 " reads the whole of what it is handed: the ones written from geometry "
@@ -1080,11 +1086,11 @@ msgstr ""
 "(``step``, ``gltf``, ``urdf``), -- из ``request[\"shape_tree\"]``, для "
 "чего они и существуют."
 
-#: ../../source/config_output.rst:536
+#: ../../source/config_output.rst:539
 msgid "Custom implementations"
 msgstr "Собственные реализации"
 
-#: ../../source/config_output.rst:538
+#: ../../source/config_output.rst:541
 msgid ""
 "Declaring ``path`` for a file type replaces the implementation itself "
 "with a script the package supplies. This is the same mechanism as a "
@@ -1098,7 +1104,7 @@ msgstr ""
 "может импортировать OCP, build123d или CadQuery, и выполняется он с двумя"
 " доступными глобальными именами —"
 
-#: ../../source/config_output.rst:543
+#: ../../source/config_output.rst:546
 msgid ""
 "``request`` -- the shape in ``request[\"wrapped\"]``, every export "
 "parameter the configuration resolved to, ``shape_name``, ``shape_kind`` "
@@ -1115,17 +1121,17 @@ msgstr ""
 "(например, конвертер, который pip установить не может). Он не входит в "
 "то, по чему строится ключ вывода"
 
-#: ../../source/config_output.rst:549
+#: ../../source/config_output.rst:552
 msgid "``path`` -- the absolute path of the file to write"
 msgstr "``path`` — абсолютный путь файла, который нужно записать"
 
-#: ../../source/config_output.rst:551
+#: ../../source/config_output.rst:554
 msgid "-- and reports what happened either by setting a global ``output``:"
 msgstr ""
 "— и сообщает о том, что произошло, либо задавая глобальную переменную "
 "``output``:"
 
-#: ../../source/config_output.rst:559
+#: ../../source/config_output.rst:562
 msgid ""
 "or by defining a function that returns the same thing, which is what lets"
 " one implementation reuse another:"
@@ -1133,7 +1139,7 @@ msgstr ""
 "либо определяя функцию, которая возвращает то же самое, — именно это "
 "позволяет одной реализации переиспользовать другую:"
 
-#: ../../source/config_output.rst:568
+#: ../../source/config_output.rst:571
 msgid ""
 "``files`` is what the implementation wrote besides ``path``, as paths "
 "relative to the directory ``path`` is in -- the meshes a URDF file names,"
@@ -1156,7 +1162,7 @@ msgstr ""
 "сеток рядом с ним, был бы хуже, чем запись заново. Перечислять можно "
 "только файлы внутри этого каталога."
 
-#: ../../source/config_output.rst:577
+#: ../../source/config_output.rst:580
 msgid ""
 "Name them after ``path``: asked for ``robot.urdf``, write "
 "``robot_meshes/...`` rather than ``meshes/...``. The part of each name "
@@ -1172,7 +1178,7 @@ msgstr ""
 "названными по нему. Имена, у которых общий только каталог, возвращаются "
 "только под тем же именем."
 
-#: ../../source/config_output.rst:592
+#: ../../source/config_output.rst:595
 msgid ""
 "``path`` is resolved relative to the package that declared it. A file "
 "type that no built-in package implements may be declared this way too, "
@@ -1186,7 +1192,7 @@ msgstr ""
 "-t``, когда он объявлен в ``export:``, и с помощью ``pc design render "
 "-t``, когда в ``render:``, как любой другой."
 
-#: ../../source/config_output.rst:597
+#: ../../source/config_output.rst:600
 msgid ""
 "What an implementation produces is cached -- an exported file or a "
 "picture whose implementation says what it wrote, an analysis, a route, a "
@@ -1210,7 +1216,7 @@ msgstr ""
 "Python пакета, из которого происходит реализация, -- см. :ref:`caching`, "
 "-- так что для них любое изменение и само по себе всё перезапускает.)"
 
-#: ../../source/config_output.rst:607
+#: ../../source/config_output.rst:610
 msgid ""
 "The file types of one object that are asked for together -- ``pc design "
 "render`` of a package that declares several -- are written by one sandbox"
@@ -1245,7 +1251,7 @@ msgstr ""
 "ничего, кроме построения сетки, может сказать об этом литералом на уровне"
 " модуля, читаемым без выполнения скрипта, как ``CACHE_VERSION``:"
 
-#: ../../source/config_output.rst:625
+#: ../../source/config_output.rst:628
 msgid ""
 "-- how it meshes, and which of its parameters it meshes with. File types "
 "of one object that declare the same, with the same values, are handed one"
@@ -1262,15 +1268,15 @@ msgstr ""
 "после того, как убедитесь, что файл, записанный после другого файла из "
 "его группы, совпадает с файлом, записанным в одиночку."
 
-#: ../../source/config_output.rst:631
+#: ../../source/config_output.rst:634
 msgid "See ``examples/feature_export_custom`` for both halves of this."
 msgstr "Обе половины этого см. в ``examples/feature_export_custom``."
 
-#: ../../source/config_output.rst:634
+#: ../../source/config_output.rst:637
 msgid "Using another package's implementation"
 msgstr "Использование реализации из другого пакета"
 
-#: ../../source/config_output.rst:636
+#: ../../source/config_output.rst:639
 msgid ""
 "``pc design export -e <package>`` (and ``pc design render -e <package>``)"
 " reads the ``export:``/``render:`` sections of a further package on top "
@@ -1283,7 +1289,7 @@ msgstr ""
 "применить к объектам другого так, что этот другой пакет о ней и не "
 "узнает:"
 
-#: ../../source/config_output.rst:645
+#: ../../source/config_output.rst:648
 msgid ""
 "Where that package gives the type a script of its own, the type is that "
 "script as the package declares it, and what the package asking says of "
@@ -1309,7 +1315,7 @@ msgstr ""
 "``pythonRequirements`` устанавливаются в песочницу до запуска его "
 "реализации, так что вручную устанавливать ничего не нужно:"
 
-#: ../../source/config_output.rst:671
+#: ../../source/config_output.rst:674
 msgid ""
 "``examples/feature_render_custom`` is exactly this: three file types "
 "drawn by an implementation published in the public index."
@@ -1317,7 +1323,7 @@ msgstr ""
 "``examples/feature_render_custom`` — это ровно такой случай: три типа "
 "файлов, которые рисует реализация, опубликованная в публичном индексе."
 
-#: ../../source/config_output.rst:674
+#: ../../source/config_output.rst:677
 #, python-brace-format
 msgid ""
 "The sandbox comes with the implementation rather than from the package "
@@ -1349,7 +1355,7 @@ msgstr ""
 "PartCAD, -- иначе песочница расползлась бы по версиям в зависимости от "
 "того, как был установлен PartCAD."
 
-#: ../../source/config_output.rst:687
+#: ../../source/config_output.rst:690
 msgid ""
 "A ``pythonRequirements`` the asking package states on a file type of its "
 "own that runs somebody else's script is installed besides, for a module "
@@ -1368,7 +1374,7 @@ msgstr ""
 "ничего не описывает, поскольку интерпретатор -- тот, для которого написан"
 " скрипт."
 
-#: ../../source/config_output.rst:694
+#: ../../source/config_output.rst:697
 msgid ""
 "Every sandbox already holds build123d and the OCP build it depends on, "
 "``cadquery-ocp-novtk``, which is the one to name for a script that "
@@ -1392,11 +1398,11 @@ msgstr ""
 "разделять одно окружение, а указание сборки для CadQuery без импорта "
 "CadQuery даёт скрипту слой с VTK, которым он никогда не пользуется."
 
-#: ../../source/config_output.rst:705
+#: ../../source/config_output.rst:708
 msgid "Bringing dependencies pip cannot install"
 msgstr "Доставка зависимостей, которые не может установить pip"
 
-#: ../../source/config_output.rst:707
+#: ../../source/config_output.rst:710
 msgid ""
 "A Python sandbox can bring whatever pip can install, which is not "
 "everything. A native executable is not a Python package at all, and some "
@@ -1413,17 +1419,18 @@ msgstr ""
 "называет собственный образ, и PartCAD строит песочницу ``docker`` из "
 "этого образа, а не из своего:"
 
-#: ../../source/config_output.rst:718
+#: ../../source/config_output.rst:721
+#, fuzzy
 msgid ""
 "``dockerImage`` is read wherever ``pythonVersion`` is -- on the package, "
 "on a part or sketch that runs a script, on a provider, and on a file type"
-" in ``export:``, ``render:``, ``cam:`` or ``cae:``:"
+" in ``export:``, ``render:``, ``cam:`` or ``analysis:``:"
 msgstr ""
 "``dockerImage`` читается везде, где читается ``pythonVersion``: у пакета,"
 " у детали или эскиза, которые выполняют скрипт, у поставщика и у типа "
 "файла в разделах ``export:``, ``render:``, ``cam:`` или ``cae:``:"
 
-#: ../../source/config_output.rst:730
+#: ../../source/config_output.rst:733
 msgid ""
 "Like ``pythonVersion`` and ``pythonRequirements``, it is read from the "
 "*implementing* package and from nowhere else, for the same reason: which "
@@ -1433,7 +1440,7 @@ msgstr ""
 "*реализующего* пакета и больше ниоткуда, по той же причине: какое "
 "окружение нужно скрипту, знает только тот, кто его написал."
 
-#: ../../source/config_output.rst:734
+#: ../../source/config_output.rst:737
 msgid ""
 "The image is a **runtime, not a delivery mechanism**. PartCAD mounts the "
 "package tree into it at run time, so a user who fetches a newer version "
@@ -1448,7 +1455,7 @@ msgstr ""
 "собственный код пакета, начнёт отдавать устаревший код при первом же "
 "обновлении."
 
-#: ../../source/config_output.rst:740
+#: ../../source/config_output.rst:743
 msgid ""
 "**Declaring an image does not excuse declaring requirements.** A "
 "``dockerImage`` says where this runs *best*; it does not say where this "
@@ -1472,7 +1479,7 @@ msgstr ""
 "то ни другое, — обычный отказ, в котором сообщается то, что реализация "
 "назвала отсутствующим."
 
-#: ../../source/config_output.rst:750
+#: ../../source/config_output.rst:753
 msgid ""
 "The same holds where the image simply cannot be pulled -- an offline "
 "machine, a firewall, a registry that has not been logged in to. PartCAD "
@@ -1488,7 +1495,7 @@ msgstr ""
 "тогда требования пакета — это всё, что он получает, а это ровно тот "
 "случай, о котором абзац выше."
 
-#: ../../source/config_output.rst:756
+#: ../../source/config_output.rst:759
 msgid ""
 "**The declared image is part of what a shape is cached under.** An image "
 "is named precisely for what pip cannot install, so two images carrying "
@@ -1503,7 +1510,7 @@ msgstr ""
 "изменение ``dockerImage`` пересобирает формы, которые были получены в "
 "старом образе, а не отдаёт то, что он построил."
 
-#: ../../source/config_output.rst:762
+#: ../../source/config_output.rst:765
 msgid ""
 "What is keyed is the *declaration*, never the image a sandbox ended up "
 "running. Every sandbox type is expected to produce the same result from "
@@ -1528,11 +1535,11 @@ msgstr ""
 "Пакет, который не объявляет образа, даёт в точности тот же ключ, что и до"
 " того, как такая вещь, как образ, появилась."
 
-#: ../../source/config_output.rst:776
+#: ../../source/config_output.rst:779
 msgid "Architecture, and the name PartCAD actually pulls"
 msgstr "Архитектура и то имя, которое PartCAD на самом деле получает"
 
-#: ../../source/config_output.rst:778
+#: ../../source/config_output.rst:781
 msgid ""
 "PartCAD appends the architecture of the machine to the name before "
 "pulling it, so the name above is pulled as::"
@@ -1540,7 +1547,7 @@ msgstr ""
 "PartCAD дописывает к имени архитектуру машины, прежде чем получать образ,"
 " поэтому приведённое выше имя получается как::"
 
-#: ../../source/config_output.rst:783
+#: ../../source/config_output.rst:786
 msgid ""
 "and falls back to the bare ``ghcr.io/example/solver:1a2b3c4d5e6f`` when "
 "there is no such tag. One line in ``partcad.yaml`` therefore covers every"
@@ -1552,7 +1559,7 @@ msgstr ""
 "архитектуру, под которую собран ваш образ, а добавление ещё одной позже —"
 " это новый тег, а не правка каждого пакета, который им пользуется."
 
-#: ../../source/config_output.rst:788
+#: ../../source/config_output.rst:791
 msgid ""
 "Build the suffixed tags. The bare name exists so that a first experiment "
 "works before its author has heard of any of this, and a package that only"
@@ -1565,11 +1572,11 @@ msgstr ""
 "машине, где он был написан, — именно поэтому публичный индекс такие не "
 "принимает."
 
-#: ../../source/config_output.rst:794
+#: ../../source/config_output.rst:797
 msgid "Pinning"
 msgstr "Закрепление версии"
 
-#: ../../source/config_output.rst:796
+#: ../../source/config_output.rst:799
 msgid ""
 "Pin an **immutable** tag, whose content cannot change under it -- a "
 "digest, or a tag derived from a hash of what the image was built from. An"
@@ -1584,7 +1591,7 @@ msgstr ""
 "ничему закоммиченному в репозиторий нельзя доверять в том, что оно "
 "по-прежнему означает то же самое."
 
-#: ../../source/config_output.rst:802
+#: ../../source/config_output.rst:805
 msgid ""
 "Test against a moving one as well. A package whose continuous integration"
 " also runs against, say, ``:latest`` finds out that a rebuilt base image "
@@ -1605,11 +1612,11 @@ msgstr ""
 "закоммиченные в ``examples/``, — закрепляет неизменяемый тег, иначе "
 "сравнение будет падать из-за изменений, которых никто не делал."
 
-#: ../../source/config_output.rst:811
+#: ../../source/config_output.rst:814
 msgid "Building on PartCAD's images"
 msgstr "Сборка поверх образов PartCAD"
 
-#: ../../source/config_output.rst:813
+#: ../../source/config_output.rst:816
 msgid ""
 "PartCAD publishes a base image per supported Python version and "
 "architecture, carrying the interpreter and the service that runs scripts "
@@ -1621,7 +1628,7 @@ msgstr ""
 "скрипты. Соберите поверх одного из них, добавьте то, чего не может "
 "установить pip, — и получится образ, с которым PartCAD умеет общаться:"
 
-#: ../../source/config_output.rst:826
+#: ../../source/config_output.rst:829
 msgid ""
 "``tools/containers/README.md`` in the ``partcad`` repository states what "
 "the base image guarantees, what a derived image may change, and how to "
@@ -1637,7 +1644,7 @@ msgstr ""
 "prune``, и образ без них PartCAD оставит после себя, когда будет "
 "убираться."
 
-#: ../../source/config_output.rst:832
+#: ../../source/config_output.rst:835
 #, python-brace-format
 msgid ""
 "A declaration naming one of PartCAD's own images can leave the release "
@@ -1649,7 +1656,7 @@ msgstr ""
 "это релиз, который его запускает, а ``{python}`` -- интерпретатор, "
 "который запускает его песочница, так что"
 
-#: ../../source/config_output.rst:840
+#: ../../source/config_output.rst:843
 msgid ""
 "is the image of whichever PartCAD is rendering -- which is how the video "
 "file types of ``//builtin/render`` name the one they encode in (see "
@@ -1663,7 +1670,7 @@ msgstr ""
 "кэшируется, ключуется по объявлению в том виде, как оно написано, поэтому"
 " релиз не сдвигает ключ ничего, отрисованного в нём."
 
-#: ../../source/config_output.rst:845
+#: ../../source/config_output.rst:848
 msgid ""
 "An image that is not built on one of those -- a simulator's, a "
 "distribution's -- needs a ``python3`` on its ``PATH``, which is all that "
@@ -1688,11 +1695,11 @@ msgstr ""
 "собственных образах PartCAD, и с помощью его ``python3`` в остальных "
 "случаях."
 
-#: ../../source/config_output.rst:856 ../../source/config_output.rst:1980
+#: ../../source/config_output.rst:859 ../../source/config_output.rst:2059
 msgid "What it costs"
 msgstr "Чего это стоит"
 
-#: ../../source/config_output.rst:858
+#: ../../source/config_output.rst:861
 msgid ""
 "A container runtime, and the size of the image. On a machine with neither"
 " a container runtime nor the dependencies installed natively, the package"
@@ -1702,11 +1709,11 @@ msgstr ""
 "контейнерной среды выполнения, ни нативно установленных зависимостей, "
 "пакет работать не может — и сообщает, что из двух это исправит."
 
-#: ../../source/config_output.rst:863
+#: ../../source/config_output.rst:866
 msgid "Built-in implementations"
 msgstr "Встроенные реализации"
 
-#: ../../source/config_output.rst:865
+#: ../../source/config_output.rst:868
 msgid ""
 "The export and render formats PartCAD ships are not special-cased "
 "anywhere: they are declared in exactly the form above by two packages "
@@ -1725,12 +1732,13 @@ msgstr ""
 "встроенную реализацию для всего остального, а пакет, задающий ``path``, "
 "её заменяет."
 
-#: ../../source/config_output.rst:872
+#: ../../source/config_output.rst:875
+#, fuzzy
 msgid ""
 "Two of the other sections ship one the same way: ``//builtin/cam`` "
 "declares the ``gcode`` file type ``pc design cam`` writes (see :ref:`pc "
 "design cam <cam>`), and ``//builtin/open`` declares the applications ``pc"
-" ide open`` starts. ``cae:`` is the one that ships nothing, because "
+" ide open`` starts. ``analysis:`` is the one that ships nothing, because "
 "PartCAD implements no solver."
 msgstr ""
 "Ещё два раздела поставляют свои реализации тем же способом: "
@@ -1740,7 +1748,7 @@ msgstr ""
 "единственный, который не поставляет ничего, потому что PartCAD не "
 "реализует ни одного решателя."
 
-#: ../../source/config_output.rst:877
+#: ../../source/config_output.rst:880
 msgid ""
 "``//builtin/export`` implements ``step``, ``brep``, ``stl``, ``3mf``, "
 "``obj``, ``gltf``, ``iges``, ``threejs`` and ``urdf``. "
@@ -1762,7 +1770,7 @@ msgstr ""
 "принимает каждый тип файла и как должна выглядеть собственная реализация "
 "пакета."
 
-#: ../../source/config_output.rst:888
+#: ../../source/config_output.rst:891
 msgid ""
 "A third ships the drawing the Digital Thread's Draft tab shows, "
 "``//builtin/draft`` (see :ref:`dt-design-draft`): ``svg``, ``pdf``, "
@@ -1793,7 +1801,7 @@ msgstr ""
 "всегда был этим чертежом, говорит об этом так же, как о реализации любого"
 " другого пакета:"
 
-#: ../../source/config_output.rst:925
+#: ../../source/config_output.rst:928
 msgid ""
 "What it dimensions is the overall width and height of the front view, the"
 " depth across the side view, and the diameter of each size of hole -- the"
@@ -1894,7 +1902,7 @@ msgstr ""
 "записываемого расширения, как бы тип ни назывался, и то, что добавляют "
 "его собственные ``pythonRequirements``."
 
-#: ../../source/config_output.rst:968
+#: ../../source/config_output.rst:971
 msgid ""
 "It carries neither ``world`` nor ``mjcf``: an engine's own scene format "
 "belongs to that engine's plugin package, beside the reader and the "
@@ -1908,11 +1916,11 @@ msgstr ""
 "``sim-mujoco:mjcf`` (см. `Указание типа файла из другого пакета`_), "
 "которые разрешаются через плагин."
 
-#: ../../source/config_output.rst:974
+#: ../../source/config_output.rst:977
 msgid "Naming a file type elsewhere"
 msgstr "Указание типа файла из другого пакета"
 
-#: ../../source/config_output.rst:976
+#: ../../source/config_output.rst:979
 msgid ""
 "A file type is ordinarily a bare name -- ``step``, ``png`` -- and every "
 "package with an opinion about it is layered on top of the built-in one. "
@@ -1924,15 +1932,16 @@ msgstr ""
 "поверх встроенного. Его можно записать и полным путём ресурса, в котором "
 "назван пакет, где находится реализация:"
 
-#: ../../source/config_output.rst:992
+#: ../../source/config_output.rst:995
+#, fuzzy
 msgid ""
 "That is the spelling every other section resolved this way already takes "
-"-- ``import:``, ``simulation:``, ``pc cae --implementation`` -- and it is"
-" here for the same reason: a format PartCAD ships no implementation of "
-"has no other way to be reached. Nothing in ``//builtin/export`` is going "
-"to write MJCF or SDFormat, so ``pc design export -t mjcf`` on a package "
-"that never mentioned MJCF has nothing to resolve, and ``pc design export "
-"-t sim-mujoco:mjcf`` has."
+"-- ``import:``, ``analysis:``, ``pc cae --implementation`` -- and it is "
+"here for the same reason: a format PartCAD ships no implementation of has"
+" no other way to be reached. Nothing in ``//builtin/export`` is going to "
+"write MJCF or SDFormat, so ``pc design export -t mjcf`` on a package that"
+" never mentioned MJCF has nothing to resolve, and ``pc design export -t "
+"sim-mujoco:mjcf`` has."
 msgstr ""
 "Это та же запись, которую уже принимает любой другой раздел, разрешаемый "
 "таким способом, — ``import:``, ``simulation:``, ``pc cae "
@@ -1943,7 +1952,7 @@ msgstr ""
 "не упоминал MJCF, нечего разрешать, а ``pc design export -t sim-"
 "mujoco:mjcf`` — есть что."
 
-#: ../../source/config_output.rst:1001
+#: ../../source/config_output.rst:1004
 msgid ""
 "The named package goes in as a layer directly above the built-in one "
 "rather than replacing the lot, because this section also decides where "
@@ -1959,7 +1968,7 @@ msgstr ""
 "по-прежнему говорит, куда ляжет результат, и по-прежнему подстраивает "
 "любой нужный ему параметр."
 
-#: ../../source/config_output.rst:1007
+#: ../../source/config_output.rst:1010
 msgid ""
 "The layers, lowest first: the built-in package; the package named with "
 "``<package>:`` or ``-e``; the object's package; the object's own section;"
@@ -1987,7 +1996,7 @@ msgstr ""
 "``pc export`` о нём молчат, как молчали всегда, а ``pc design "
 "export|render`` отклоняют его по имени."
 
-#: ../../source/config_output.rst:1019
+#: ../../source/config_output.rst:1022
 msgid ""
 "That holds for the drawing too. A package's ``svg:``, ``png:``, ``dxf:`` "
 "and ``pdf:`` say where its files of that type go and reach the drawing "
@@ -2004,7 +2013,7 @@ msgstr ""
 " что отделяет его от проекции пакета. Чтобы настроить только лист, "
 "объявите тип, называющий его, как это делает ``examples/feature_render``:"
 
-#: ../../source/config_output.rst:1035
+#: ../../source/config_output.rst:1038
 msgid ""
 "A layer that names a package's script brings that script and nothing else"
 " of the package: not its ``extension``, ``prefix`` or ``exclude`` for the"
@@ -2018,7 +2027,7 @@ msgstr ""
 "собственное имя типа (``drawing`` записал бы ``bracket.drawing``), "
 "поэтому слой говорит, какой ему нужен, как этот."
 
-#: ../../source/config_output.rst:1041
+#: ../../source/config_output.rst:1044
 msgid ""
 "``readme``, ``pdf`` and ``html`` are the outputs ``render:`` accepts that"
 " no implementation writes: PartCAD assembles them itself out of what the "
@@ -2031,7 +2040,7 @@ msgstr ""
 "оставленных другими типами файлов (см. ``pc design render`` в "
 ":doc:`/cli`)."
 
-#: ../../source/config_output.rst:1046
+#: ../../source/config_output.rst:1049
 msgid ""
 "That holds for as long as nobody writes them. A ``pdf:`` or ``html:`` "
 "that names a ``path`` is a package saying that this file is one of its "
@@ -2054,7 +2063,7 @@ msgstr ""
 "технические чертежи, создаваемые реализацией, которую публикует другой "
 "пакет."
 
-#: ../../source/config_output.rst:1055
+#: ../../source/config_output.rst:1058
 msgid ""
 "The package's ``readme`` takes its text from the top-level ``docs:`` "
 "section, pictures each object it lists with the first image file type "
@@ -2073,7 +2082,7 @@ msgstr ""
 "там, где пакет, зависящий от публичного индекса, иначе перечислил бы этот"
 " индекс:"
 
-#: ../../source/config_output.rst:1073
+#: ../../source/config_output.rst:1076
 msgid ""
 "``docs.name`` is only the title. The top-level ``name`` is the one that "
 "says which package this is."
@@ -2081,7 +2090,7 @@ msgstr ""
 "``docs.name`` — это только заголовок. То, какой это пакет, говорит "
 "``name`` верхнего уровня."
 
-#: ../../source/config_output.rst:1076
+#: ../../source/config_output.rst:1079
 msgid ""
 "``urdf`` is the one built-in file type that is not a single file: it "
 "writes a ``.urdf`` plus the directory of mesh files it references, which "
@@ -2101,7 +2110,7 @@ msgstr ""
 "имена сеток и начала координат всех шарниров берутся из того, что говорит"
 " каждый узел. О том, что он записывает, см. :ref:`sim-urdf`."
 
-#: ../../source/config_output.rst:1084
+#: ../../source/config_output.rst:1087
 msgid ""
 "``svg``, ``png`` and ``jpeg`` read one thing off ``shape_tree``: what "
 "colour each part is drawn in. A part is drawn in the ``color`` it states "
@@ -2148,7 +2157,7 @@ msgstr ""
 "окружностью, а полигональная, работающая по триангуляции, -- прямыми "
 "рёбрами треугольников вокруг него."
 
-#: ../../source/config_output.rst:1106
+#: ../../source/config_output.rst:1109
 msgid ""
 "A sketch that records the **line weights** of its edges -- one read from "
 "a DXF that states them, or from an SVG PartCAD drew from one (see :ref"
@@ -2179,7 +2188,7 @@ msgstr ""
 "рёбрами разной толщины рисуется той, что у большинства из них. Чертёж "
 "всего, что не записывает ни одной, рисуется как всегда."
 
-#: ../../source/config_output.rst:1120
+#: ../../source/config_output.rst:1123
 msgid ""
 "The export file types write a part's colours, materials and finishes face"
 " by face where the format has room for them -- ``step`` with its product "
@@ -2195,13 +2204,14 @@ msgstr ""
 "визуальный объект на набор, -- а остальные один раз на файл сообщают, что"
 " отбросили их. :ref:`cmf-exports` говорит, что записывает каждый из них."
 
-#: ../../source/config_output.rst:1128
+#: ../../source/config_output.rst:1131
 msgid "Analyses"
 msgstr "Расчёты"
 
-#: ../../source/config_output.rst:1130
+#: ../../source/config_output.rst:1133
+#, fuzzy
 msgid ""
-"``cae:`` is a third section of the same shape, and it is where an "
+"``analysis:`` is a third section of the same shape, and it is where an "
 "engineering analysis is implemented. Its file types are what :ref:`pc cae"
 " <cae>` runs, and every field means what it means above -- ``path`` and "
 "``package`` name the script, ``pythonRequirements`` and ``pythonVersion``"
@@ -2215,7 +2225,25 @@ msgstr ""
 " песочницу, ``extension`` говорит, как называется файл модели, а всё "
 "остальное — параметры, передаваемые скрипту:"
 
-#: ../../source/config_output.rst:1147
+#: ../../source/config_output.rst:1150
+msgid ""
+"**An engine** that runs :doc:`simulations </plugins/simulations>` is "
+"declared in the same section, and says that it is one with ``kind: "
+"multibody`` -- or is called ``multibody``. It is handed a scene rather "
+"than a part, so it takes a few fields of its own, which that page lists:"
+msgstr ""
+
+#: ../../source/config_output.rst:1164
+msgid ""
+"This section was called ``cae:``, and an engine had one of its own, "
+"``simulation:``. ``cae:`` means exactly what ``analysis:`` does and goes "
+"on being read. ``simulation:`` is **retired**: it is still read, a "
+"package that has it is told once to move it, and a later release will not"
+" read it. A package that is to work with a PartCAD from before "
+"``analysis:`` as well may state both, alike."
+msgstr ""
+
+#: ../../source/config_output.rst:1169
 msgid ""
 "Each such field declares a parameter, with its value as the default and "
 "its type read off that value. To say more about one -- what it is, its "
@@ -2233,15 +2261,17 @@ msgstr ""
 "передаёт скрипту ``default`` каждого объявления под именем параметра, так"
 " что скрипт читает ``mesh_size`` в обоих случаях:"
 
-#: ../../source/config_output.rst:1171
+#: ../../source/config_output.rst:1193
+#, fuzzy
 msgid ""
 "Both forms are read from the implementing package alone: what a package "
-"using it writes in its own ``cae:`` section is a value for a parameter, "
-"not a declaration of one. ``pc cae params`` lists the declarations, ``pc "
-"cae info`` describes the implementation whole, and ``-I``/``--impl-"
-"param`` is checked against them (see :ref:`pc cae <cae-params>`). A "
-"simulation engine's ``simulation:`` file type declares its parameters the"
-" same two ways, which ``pc sim params`` and ``pc sim info`` list."
+"using it writes in its own ``analysis:`` section is a value for a "
+"parameter, not a declaration of one. ``pc cae params`` lists the "
+"declarations, ``pc cae info`` describes the implementation whole, and "
+"``-I``/``--impl-param`` is checked against them (see :ref:`pc cae <cae-"
+"params>`). A simulation engine declares its parameters the same two ways,"
+" which ``pc sim params`` and ``pc sim info`` list, and ``pc cae params "
+"multibody`` and ``pc cae info multibody``."
 msgstr ""
 "Обе формы читаются только из реализующего пакета: то, что использующий "
 "его пакет пишет в собственном разделе ``cae:``, -- это значение "
@@ -2251,7 +2281,7 @@ msgstr ""
 "``simulation:`` движка симуляции объявляет свои параметры теми же двумя "
 "способами, и их перечисляют ``pc sim params`` и ``pc sim info``."
 
-#: ../../source/config_output.rst:1179
+#: ../../source/config_output.rst:1201
 msgid ""
 "Three things are different from ``export:`` and ``render:``, and all "
 "three follow from an analysis not being a file type of the object:"
@@ -2259,17 +2289,18 @@ msgstr ""
 "Три вещи отличаются от ``export:`` и ``render:``, и все три вытекают из "
 "того, что расчёт не является типом файла объекта:"
 
-#: ../../source/config_output.rst:1182
+#: ../../source/config_output.rst:1204
+#, fuzzy
 msgid ""
-"**There is no built-in package.** PartCAD ships no solver, so ``cae:`` "
-"has no bottom layer to fall back on and no fallback section either: an "
-"export implementation cannot stand in for one, and a ``fea`` declared "
-"under ``export:`` is an export format that happens to be called ``fea``. "
-"Which implementation runs by default is the user configuration option "
-"named after the analysis -- ``caeFeaImplementation``, "
+"**There is no built-in package.** PartCAD ships no solver, so "
+"``analysis:`` has no bottom layer to fall back on and no fallback section"
+" either: an export implementation cannot stand in for one, and a ``fea`` "
+"declared under ``export:`` is an export format that happens to be called "
+"``fea``. Which implementation runs by default is the user configuration "
+"option named after the analysis -- ``caeFeaImplementation``, "
 "``caeDynamicImplementation``, ``caeThermalImplementation``, "
-"``caeCfdImplementation``, ``caeWarpageImplementation`` -- naming a "
-"package and a file type in it."
+"``caeCfdImplementation``, ``caeWarpageImplementation``, "
+"``caeMultibodyImplementation`` -- naming a package and a file type in it."
 msgstr ""
 "**Встроенного пакета нет.** PartCAD не поставляет решателя, поэтому у "
 "``cae:`` нет ни нижнего слоя, на который можно опереться, ни запасного "
@@ -2282,7 +2313,7 @@ msgstr ""
 "``caeWarpageImplementation``, -- который называет пакет и тип файла в "
 "нём."
 
-#: ../../source/config_output.rst:1190
+#: ../../source/config_output.rst:1212
 msgid ""
 "**``extension`` is required.** Which model format an analysis writes -- a"
 " 3D field, a 2D plot -- is the implementation's decision, and guessing on"
@@ -2292,7 +2323,7 @@ msgstr ""
 "трёхмерное поле, двумерный график — решает реализация, и угадывание за "
 "неё дало бы файлу имя, не соответствующее его содержимому."
 
-#: ../../source/config_output.rst:1193
+#: ../../source/config_output.rst:1215
 msgid ""
 "**The implementation reports findings.** Beside ``success`` it returns "
 "``findings``, a JSON array of what it has to say about the part. An empty"
@@ -2310,7 +2341,7 @@ msgstr ""
 "которые PartCAD пишет в журнал как ``INFO``; ``warnings`` пишутся как "
 "``WARNING`` и предназначены для того, на что читателю нужно взглянуть."
 
-#: ../../source/config_output.rst:1200
+#: ../../source/config_output.rst:1222
 msgid ""
 "The file it writes is named after the analysis and the scenario as well "
 "as the object -- ``bracket.fea.loaded.glb`` -- because a part has as many"
@@ -2339,11 +2370,11 @@ msgstr ""
 "с ``params:`` сценария поверх параметров, настроенных здесь, -- расчёт "
 "получает:"
 
-#: ../../source/config_output.rst:1212
+#: ../../source/config_output.rst:1234
 msgid "``analysis`` -- which of the four it is;"
 msgstr "``analysis`` -- какой из четырёх это расчёт;"
 
-#: ../../source/config_output.rst:1213
+#: ../../source/config_output.rst:1235
 msgid ""
 "the part's keys, each value in its stored unit: ``fix``/``outlet`` as "
 "interface -> instances, ``load`` in newtons, ``temperature`` in Celsius, "
@@ -2353,7 +2384,7 @@ msgstr ""
 "как интерфейс -> экземпляры, ``load`` в ньютонах, ``temperature`` в "
 "градусах Цельсия, ``heat`` в ваттах, ``convection`` в Вт/(м²·К);"
 
-#: ../../source/config_output.rst:1216
+#: ../../source/config_output.rst:1238
 msgid ""
 "``boundary`` -- one record per port a key landed on, with the port's "
 "``location`` and the key's value on it, and ``faces``: the faces of "
@@ -2367,23 +2398,42 @@ msgstr ""
 "``centroid``, ``area`` и внешней ``normal`` (только для плоских граней), "
 "всё в миллиметрах. ``area`` в самой записи -- их сумма;"
 
-#: ../../source/config_output.rst:1221
+#: ../../source/config_output.rst:1243
+#, fuzzy
 msgid ""
 "where the part states them, ``force`` on the record of each port a load "
 "with a direction landed on -- ``[x, y, z]`` newtons in the part's frame, "
 "beside the magnitude under ``load`` -- and ``gravity``, ``[x, y, z]`` "
-"m/s² in the part's frame."
+"m/s² in the part's frame;"
 msgstr ""
 "там, где деталь их указывает, -- ``force`` в записи каждого порта, на "
 "который попала нагрузка с направлением (``[x, y, z]`` в ньютонах в "
 "системе координат детали, рядом с модулем в ``load``), и ``gravity``, "
 "``[x, y, z]`` в м/с² в системе координат детали."
 
-#: ../../source/config_output.rst:1226
+#: ../../source/config_output.rst:1247
 msgid ""
-"Those last two are things an implementation has to *read*, and one that "
-"does not would pull every load straight down and weigh the part under its"
-" own gravity -- and answer as if it had been told to. So an "
+"on the record of an inlet that says how much comes in or how fast, both "
+"``flow``, in m³/s, and ``speed``, in m/s, whichever was stated, over the "
+"area the port covers: for an implementation that lists ``flow`` in "
+"``reads:``;"
+msgstr ""
+
+#: ../../source/config_output.rst:1250
+msgid ""
+"``domain`` -- ``inside`` where the scenario says so. ``wrapped`` is then "
+"the solid of the cavity the object encloses, which PartCAD makes of it, "
+"and the records' ``faces`` are that solid's: an implementation that "
+"solves a part that is the fluid itself solves this one with nothing more "
+"than ``domain.inside`` in its ``reads:``."
+msgstr ""
+
+#: ../../source/config_output.rst:1255
+#, fuzzy
+msgid ""
+"A direction and a gravity are things an implementation has to *read*, and"
+" one that does not would pull every load straight down and weigh the part"
+" under its own gravity -- and answer as if it had been told to. So an "
 "implementation lists what it reads of them in ``reads:``, which PartCAD "
 "keeps for itself rather than handing it on as a parameter, and an "
 "analysis stating either is refused by one that does not list it, saying "
@@ -2398,7 +2448,117 @@ msgstr ""
 "реализацией, которая её не перечисляет, с указанием реализации и того, "
 "что с этим делать:"
 
-#: ../../source/config_output.rst:1241
+#: ../../source/config_output.rst:1270
+msgid ""
+"A flow asked with ``domain: around`` is handed the world the object is in"
+" as ``world``, in the shape an exporter is (above): its scene's, with the"
+" scenario's own ``medium:`` over that one's. There is always a medium in "
+"it. An implementation is refused a world with a free surface unless its "
+"``reads:`` lists ``surface``, beside the ``domain.around`` it has to list"
+" to be asked at all. It is asked about one point at a time, in one frame,"
+" the scene's, and is given:"
+msgstr ""
+
+#: ../../source/config_output.rst:1277
+msgid ""
+"``wrapped`` and ``boundary`` -- the object where it stands in the scene, "
+"and its ports with it;"
+msgstr ""
+
+#: ../../source/config_output.rst:1279
+msgid ""
+"``stream`` -- ``speed`` in m/s and ``direction``, a vector of length one."
+" The ``velocity`` of ``world``'s medium is the two of them;"
+msgstr ""
+
+#: ../../source/config_output.rst:1281
+msgid ""
+"``ground`` -- ``fixed`` or ``moving``, where there is one, at ``world: "
+"ground: height``;"
+msgstr ""
+
+#: ../../source/config_output.rst:1283
+msgid ""
+"``world: medium: profile`` -- where :ref:`the wind is slower near that "
+"ground <scene-wind-profile>`: its ``height`` (mm over the ground, where "
+"it goes at the stream's ``speed``), its ``roughness`` (mm) or its "
+"``exponent``, and the ``minimum`` height (mm) under which it is no slower"
+" than there, always stated: ``0`` is a law all the way down. Handed only "
+"to an implementation that lists ``profile`` in ``reads:``;"
+msgstr ""
+
+#: ../../source/config_output.rst:1288
+msgid ""
+"``reference`` -- the ``area`` (m²) and ``length`` (m) its coefficients "
+"are made with, and the ``point`` (mm) its ``moment`` is about;"
+msgstr ""
+
+#: ../../source/config_output.rst:1290
+msgid ""
+"``silhouette`` -- the object's shadow along the stream: its ``area`` "
+"(mm²), ``center``, ``width``, ``height``, and the object's ``length`` "
+"along the stream (mm);"
+msgstr ""
+
+#: ../../source/config_output.rst:1292
+msgid ""
+"``bodies`` -- the names of an assembly's members, in the order "
+"``wrapped`` has them;"
+msgstr ""
+
+#: ../../source/config_output.rst:1293
+msgid ""
+"``surroundings`` -- whatever else is in the scene, where anything is: a "
+"wall of the flow, and not measured. An implementation that is given any "
+"lists ``surroundings`` in ``reads:``;"
+msgstr ""
+
+#: ../../source/config_output.rst:1296
+msgid ""
+"a ``disk`` value, in newtons, on the record of each port one is on, for "
+"an implementation that lists ``disk``. What that port's sketch draws is "
+"what the rotor sweeps: its ``area`` (mm²), its ``centroid`` (mm) and, in "
+"``normal``, the way the fluid is pushed. It is no surface of the object, "
+"so the record has no ``faces``;"
+msgstr ""
+
+#: ../../source/config_output.rst:1300
+msgid ""
+"``mass`` (kg), ``center_of_mass`` (mm) and ``inertia`` (kg·m², the three "
+"rows of its tensor about that point), of the object where it stands in "
+"the scene, for an implementation that lists ``mass``. Each is ``None`` "
+"where PartCAD does not know it."
+msgstr ""
+
+#: ../../source/config_output.rst:1304
+#, python-brace-format
+msgid ""
+"``reads:`` lists ``ground.moving`` for one that can do that, ``sweep`` "
+"for one that may be asked at several points, and ``still`` for one that "
+"may be asked of a fluid whose ``speed`` is nought with no ``disk`` in it:"
+" about what floats, and no flow. It answers, under ``measurements``, with"
+" ``force`` (N) and ``moment`` (N·m) in the scene's frame, or with "
+"``drag``, ``lift`` and ``side``, or, where it works out no lift, with a "
+"``drag`` alone, and what turns on a lift is then not worked out; with "
+"``bodies``, a ``force`` and a ``moment`` for each name, the moment about "
+"the ``reference`` point as the whole's is, and, where the solver left one"
+" of the two moving, ``unsettled``: a mapping of which (``force``, "
+"``moment``) to how far off it was, as a part of it, ``{\"force\": "
+"0.14}``. PartCAD then lets no criterion, and no load read ``from:`` it, "
+"turn on that number. One whose numbers all stand still leaves it out. And"
+" it answers with ``peak_pressure``, ``min_pressure`` and ``peak_speed`` "
+"where it has them. PartCAD works out the coefficients and the margins "
+"(:ref:`cfd-around`), and an implementation leaves them to it."
+msgstr ""
+
+#: ../../source/config_output.rst:1318
+msgid ""
+"A simulation's engine lists what it reads of its scene's world the same "
+"way: ``wind``, for a medium that moves, ``profile``, for one that is "
+"slower near the ground, ``surface`` and ``ground``."
+msgstr ""
+
+#: ../../source/config_output.rst:1322
 msgid ""
 "**A** ``warpage`` **implementation is asked something else**, since a "
 "print's conditions are how it is made "
@@ -2412,11 +2572,11 @@ msgstr ""
 "``npz``, и вместо ключей детали, ``boundary`` и параметров материала она "
 "получает:"
 
-#: ../../source/config_output.rst:1246
+#: ../../source/config_output.rst:1327
 msgid "``route`` -- the part's program, as text;"
 msgstr "``route`` -- программу детали, текстом;"
 
-#: ../../source/config_output.rst:1247
+#: ../../source/config_output.rst:1328
 msgid ""
 "``process`` -- ``nozzleTemperature``, ``bedTemperature``, "
 "``chamberTemperature`` and ``releaseTemperature`` in Celsius, "
@@ -2428,7 +2588,7 @@ msgstr ""
 "``coolingCoefficient`` в Вт/(м²·К), ``lineWidth`` и ``layerHeight`` в мм,"
 " ``feed`` и ``travel`` в мм/мин;"
 
-#: ../../source/config_output.rst:1250
+#: ../../source/config_output.rst:1331
 msgid ""
 "``material`` -- ``youngsModulus``, ``poissonsRatio``, ``density``, "
 "``thermalConductivity``, ``specificHeat`` and ``thermalExpansion`` in SI,"
@@ -2438,7 +2598,7 @@ msgstr ""
 "``thermalConductivity``, ``specificHeat`` и ``thermalExpansion`` в СИ и "
 "``glassTransition`` в градусах Цельсия."
 
-#: ../../source/config_output.rst:1254
+#: ../../source/config_output.rst:1335
 msgid ""
 "It writes a NumPy ``.npz`` with ``points`` (N, 3), where the material was"
 " laid, and ``displacement`` (N, 3), how far each ended up from there with"
@@ -2459,7 +2619,7 @@ msgstr ""
 "приоритет над одноимённым параметром: то, при чём печатается деталь, "
 "решать не реализации."
 
-#: ../../source/config_output.rst:1263
+#: ../../source/config_output.rst:1344
 msgid ""
 "**What the part is made of** fills the parameters of the substance. A "
 "parameter the implementation takes -- ``youngs_modulus``, "
@@ -2489,7 +2649,7 @@ msgstr ""
 " величин, приходящиеся на единицу объёма, масштабируются долей проекта, "
 "которую осаждает принтер (см. :ref:`additive`)."
 
-#: ../../source/config_output.rst:1276
+#: ../../source/config_output.rst:1357
 msgid ""
 "A ``cfd`` analysis is the exception, because what it meshes the part as "
 "is the fluid that fills it: it takes ``density`` and ``viscosity`` from a"
@@ -2505,7 +2665,7 @@ msgstr ""
 " течёт через неё. Жидкость, в свою очередь, ничего не заполняет ни в "
 "каком другом анализе."
 
-#: ../../source/config_output.rst:1282
+#: ../../source/config_output.rst:1363
 msgid ""
 "``wrapped`` is the part with every port's sketch imprinted on it, which "
 "is what makes an inlet smaller than its face a face of its own; ``faces``"
@@ -2534,7 +2694,7 @@ msgstr ""
 " область за верхом шкалы рисуется верхним цветом до самого места, где "
 "поле её пересекает."
 
-#: ../../source/config_output.rst:1294
+#: ../../source/config_output.rst:1375
 msgid ""
 "A result can also be **cut**: the Digital Thread's section sliders, on an"
 " analysis tab, show the inside of the part. PartCAD does not solve again "
@@ -2556,7 +2716,7 @@ msgstr ""
 "разрезан, если записать то же самое под ``extras.partcad`` своего "
 "единственного примитива:"
 
-#: ../../source/config_output.rst:1303
+#: ../../source/config_output.rst:1384
 #, python-brace-format
 msgid ""
 "``field`` -- ``{low, high}``, the scale the colours are drawn on, which a"
@@ -2565,7 +2725,7 @@ msgstr ""
 "``field`` -- ``{low, high}``, шкала, по которой рисуются цвета и по "
 "которой рисуется также разрез;"
 
-#: ../../source/config_output.rst:1305
+#: ../../source/config_output.rst:1386
 #, python-brace-format
 msgid ""
 "``volume`` -- ``{values, cells, corners, points}``: the index of an "
@@ -2584,7 +2744,7 @@ msgstr ""
 "последними двумя представлениями буфера, чтобы PartCAD мог отправить "
 "результат без них, а разрез делался там, где находится файл."
 
-#: ../../source/config_output.rst:1313
+#: ../../source/config_output.rst:1394
 msgid ""
 "A result without them -- any other glTF, or an STL -- is cut as the "
 "surface it is: clipped to the box with everything a point of it carries, "
@@ -2599,7 +2759,7 @@ msgstr ""
 "Разрезанный результат сообщает, по чему он разрезан, под ключом "
 "``section``."
 
-#: ../../source/config_output.rst:1320
+#: ../../source/config_output.rst:1401
 msgid ""
 "**The result, as values.** An implementation need not colour anything. It"
 " hands over what it worked out in the run's record, through "
@@ -2654,7 +2814,7 @@ msgstr ""
 " Мизеса. ``pc cae export -t vtu`` записывает все его поля на всех шагах "
 "как сетку VTK."
 
-#: ../../source/config_output.rst:1356
+#: ../../source/config_output.rst:1437
 msgid ""
 "An implementation that hands over its result this way says so on its file"
 " type, with ``result: values``; one that does not say it hands back a "
@@ -2665,7 +2825,7 @@ msgstr ""
 "модель, нарисованную ею самой, как каждая реализация, написанная до "
 "появления результатов:"
 
-#: ../../source/config_output.rst:1368
+#: ../../source/config_output.rst:1449
 msgid ""
 "``result:`` is PartCAD's, as ``keeps:`` is: no parameter of the script "
 "and in no key of a run. What it changes is ``scale_to_allowable``, which "
@@ -2694,7 +2854,7 @@ msgstr ""
 "Реализации, не говорящей ``result: values``, он передаётся, как всегда "
 "передавался, и именно по нему она рисует свою модель."
 
-#: ../../source/config_output.rst:1382
+#: ../../source/config_output.rst:1463
 msgid ""
 "**What a run keeps.** Beside its model, every run of an analysis leaves a"
 " *record*: a directory PartCAD makes for the run and names in the "
@@ -2720,7 +2880,8 @@ msgstr ""
 "запуска чего-либо, -- списком или отображением, говорящим больше о "
 "каждом:"
 
-#: ../../source/config_output.rst:1408
+#: ../../source/config_output.rst:1489
+#, fuzzy
 msgid ""
 "A type that is not declared is refused by ``pc cae export``, naming the "
 "ones that are; a declared one that a run did not write after all -- a "
@@ -2734,8 +2895,8 @@ msgid ""
 "unchanged. The script keeps its files through the record writer, "
 "``Record`` in ``cae_support``, which copies each into the record and "
 "writes the manifest that says which file is of which type; see "
-":doc:`/plugins/analyses`. A simulation plugin's ``simulation:`` file type"
-" declares ``keeps:`` the same way, for ``pc qual sim export``."
+":doc:`/plugins/analyses`. A simulation engine declares ``keeps:`` the "
+"same way, for ``pc qual sim export``."
 msgstr ""
 "Тип, который не объявлен, ``pc cae export`` отклоняет, называя "
 "объявленные; объявленный, который прогон всё же не записал -- решатель "
@@ -2752,7 +2913,7 @@ msgstr ""
 ":doc:`/plugins/analyses`. Тип файла ``simulation:`` плагина симуляции "
 "объявляет ``keeps:`` так же, для ``pc qual sim export``."
 
-#: ../../source/config_output.rst:1422
+#: ../../source/config_output.rst:1502
 msgid ""
 "A run handed a **credential** (a ``license_key`` in the user's "
 "``parameters:``, or ``-I``) keeps nothing that holds it. Before the "
@@ -2778,7 +2939,8 @@ msgstr ""
 "-t log`` говорит, что этот прогон не сохранил ``log``. Модель, содержащая"
 " его, тоже не выдаётся, и на прогон отвечают без неё."
 
-#: ../../source/config_output.rst:1435
+#: ../../source/config_output.rst:1515
+#, fuzzy
 msgid ""
 "**How a run's result is drawn.** ``pc cae render`` and ``pc qual sim "
 "render`` draw what a run left -- an analysis's coloured model, a "
@@ -2786,10 +2948,11 @@ msgid ""
 " under the domain's section rather than beside a design's (decided in the"
 " design record, 8). ``//builtin/render`` declares them: ``png``, "
 "``jpeg``, ``glb`` and the ten video types of a result, and ``png``, "
-"``jpeg`` and the ten video types of a run -- and, under ``simulation: "
-"export:``, ``csv``, the trajectory PartCAD writes of a run from its poses"
-" (:ref:`pc qual sim export <qual-sim-export>`). A package re-tunes one, "
-"or adds one of its own with a ``path``, the way it does a design's:"
+"``jpeg`` and the ten video types of a run -- and, under ``analysis: "
+"multibody: export:``, ``csv``, the trajectory PartCAD writes of a run "
+"from its poses (:ref:`pc qual sim export <qual-sim-export>`). A package "
+"re-tunes one, or adds one of its own with a ``path``, the way it does a "
+"design's:"
 msgstr ""
 "**Как рисуется результат прогона.** ``pc cae render`` и ``pc qual sim "
 "render`` рисуют то, что оставил прогон, -- раскрашенную модель расчёта, "
@@ -2803,25 +2966,26 @@ msgstr ""
 "какой-либо из них или добавляет свой с ``path`` так же, как для типов "
 "конструкции:"
 
-#: ../../source/config_output.rst:1478
+#: ../../source/config_output.rst:1557
+#, fuzzy
 msgid ""
 "They are layered lowest first: ``//builtin/render``; the package whose "
-"solver or plugin ran, its ``cae: render:`` (or ``simulation: render:``) "
-"and then the implementation's own ``render:``; the package a "
-"``<package>:<type>`` names; the options package (``-e``); the object's "
-"package, then the object -- each first lending what its own ``render:`` "
-"entry of the same type says of **how it is looked at** (the camera, "
-"``size``, ``background``, ``antialias``, ``perspective``, ``margin``, "
-"``zoom``: one viewpoint, said once) and then its ``cae: render:``, and "
-"the package, for an analysis, its ``cae: <analysis>: render:`` (``cae: "
-"fea: render:``: how the FEA of the parts it holds is drawn, whoever "
-"solves it); the scenario's or the simulation's ``render:``; and the "
-"command line. ``render`` and ``export`` are reserved there: neither is "
-"ever the name of a solver or a plugin, a parameter handed to one, or part"
-" of the key of a run -- so drawing a result from elsewhere, or a run's "
-"recording at another size, runs nothing again. A render is cached on its "
-"own, under the digest of what it is drawn from, its file type and its "
-"resolved fields."
+"solver or plugin ran, its ``analysis: render:`` (or ``analysis: "
+"multibody: render:``) and then the implementation's own ``render:``; the "
+"package a ``<package>:<type>`` names; the options package (``-e``); the "
+"object's package, then the object -- each first lending what its own "
+"``render:`` entry of the same type says of **how it is looked at** (the "
+"camera, ``size``, ``background``, ``antialias``, ``perspective``, "
+"``margin``, ``zoom``: one viewpoint, said once) and then its ``analysis: "
+"render:``, and the package, for an analysis, its ``analysis: <analysis>: "
+"render:`` (``analysis: fea: render:``: how the FEA of the parts it holds "
+"is drawn, whoever solves it); the scenario's or the simulation's "
+"``render:``; and the command line. ``render`` and ``export`` are reserved"
+" there: neither is ever the name of a solver or a plugin, a parameter "
+"handed to one, or part of the key of a run -- so drawing a result from "
+"elsewhere, or a run's recording at another size, runs nothing again. A "
+"render is cached on its own, under the digest of what it is drawn from, "
+"its file type and its resolved fields."
 msgstr ""
 "Они накладываются слоями, начиная с нижнего: ``//builtin/render``; пакет,"
 " чей решатель или плагин выполнялся, его ``cae: render:`` (или "
@@ -2842,7 +3006,7 @@ msgstr ""
 "дайджестом того, из чего он нарисован, своего типа файла и разрешённых "
 "полей."
 
-#: ../../source/config_output.rst:1494
+#: ../../source/config_output.rst:1573
 msgid ""
 "A result's types read ``legend`` (``false`` leaves the legend off, ``pc "
 "cae render --no-legend``), ``field``, ``range`` (``auto``, ``allowable`` "
@@ -2874,11 +3038,11 @@ msgstr ""
 "камера, разрез или внешний вид, заданные для неё в командной строке, "
 "отклоняются с указанием точки зрения, с которой она снята."
 
-#: ../../source/config_output.rst:1511
+#: ../../source/config_output.rst:1590
 msgid "Routes"
 msgstr "Траектории"
 
-#: ../../source/config_output.rst:1513
+#: ../../source/config_output.rst:1592
 msgid ""
 "``cam:`` is a fourth section of the same shape, and it is where a route "
 "-- the program a machine cuts an object with -- is implemented. Its file "
@@ -2890,22 +3054,25 @@ msgstr ""
 "объект. Его типы файлов — это то, что создаёт :ref:`pc design cam <cam>`,"
 " и каждое поле означает то же, что и выше:"
 
-#: ../../source/config_output.rst:1526
+#: ../../source/config_output.rst:1605
+#, fuzzy
 msgid ""
 "Two things are different from ``export:`` and ``render:``, and one thing "
-"is different from ``cae:``:"
+"is different from ``analysis:``:"
 msgstr ""
 "Две вещи отличаются от ``export:`` и ``render:``, и одна отличается от "
 "``cae:``:"
 
-#: ../../source/config_output.rst:1529
+#: ../../source/config_output.rst:1608
+#, fuzzy
 msgid ""
-"**There is a built-in package**, unlike ``cae:``. A route is arithmetic "
-"on the object's own outline rather than somebody else's program with a "
-"release cycle of its own, which is the test ``export:`` and ``render:`` "
-"already pass and a solver does not -- so PartCAD ships ``//builtin/cam``,"
-" whose ``gcode`` file type is what ``camImplementation`` names by "
-"default. Nothing has to be installed for ``pc design cam`` to work."
+"**There is a built-in package**, unlike ``analysis:``. A route is "
+"arithmetic on the object's own outline rather than somebody else's "
+"program with a release cycle of its own, which is the test ``export:`` "
+"and ``render:`` already pass and a solver does not -- so PartCAD ships "
+"``//builtin/cam``, whose ``gcode`` file type is what "
+"``camImplementation`` names by default. Nothing has to be installed for "
+"``pc design cam`` to work."
 msgstr ""
 "**Встроенный пакет есть**, в отличие от ``cae:``. Траектория — это "
 "арифметика над собственным контуром объекта, а не чужая программа со "
@@ -2915,7 +3082,7 @@ msgstr ""
 "умолчанию в ``camImplementation``. Чтобы ``pc design cam`` работал, "
 "устанавливать ничего не нужно."
 
-#: ../../source/config_output.rst:1535
+#: ../../source/config_output.rst:1614
 msgid ""
 "**There is no fallback section.** A route is not a file another CAD tool "
 "opens as a part, so a ``gcode`` declared under ``render:`` is a render "
@@ -2927,7 +3094,7 @@ msgstr ""
 "``render:``, — это формат отрисовки, который просто называется ``gcode``,"
 " и ни один из разделов не подменяет другой."
 
-#: ../../source/config_output.rst:1538
+#: ../../source/config_output.rst:1617
 msgid ""
 "**``extension`` is required**, for the reason it is required of an "
 "analysis: what a controller reads is the implementation's decision."
@@ -2935,7 +3102,7 @@ msgstr ""
 "**``extension`` обязателен** — по той же причине, по которой он "
 "обязателен для расчёта: что читает контроллер, решает реализация."
 
-#: ../../source/config_output.rst:1541
+#: ../../source/config_output.rst:1620
 msgid ""
 "The file it writes is named after the object alone -- ``panel.nc`` -- "
 "because an object has one route at a time and the extension already says "
@@ -2945,7 +3112,7 @@ msgstr ""
 "потому что у объекта в один момент одна траектория, а расширение уже "
 "говорит, что это за файл."
 
-#: ../../source/config_output.rst:1544
+#: ../../source/config_output.rst:1623
 msgid ""
 "**The parameters PartCAD knows by name -- the job: the tool, the depth, "
 "the feed and the rest of the closed list below -- are also keys an object"
@@ -2969,7 +3136,7 @@ msgstr ""
 " и делает данный раздел и собственное объявление объекта слоями одного "
 "пространства имён, а не двумя разными вещами:"
 
-#: ../../source/config_output.rst:1580
+#: ../../source/config_output.rst:1659
 msgid ""
 "``//builtin/cam`` is underneath both. So a package cutting twenty parts "
 "from one sheet sets the feed once, and the one part that needs a smaller "
@@ -2979,7 +3146,7 @@ msgstr ""
 "двадцать деталей из одного листа, задаёт подачу один раз, а единственная "
 "деталь, которой нужна фреза поменьше, говорит об этом за себя."
 
-#: ../../source/config_output.rst:1584
+#: ../../source/config_output.rst:1663
 msgid ""
 "The object's half lives in ``manufacturing:`` and not in a ``cam:`` "
 "section of its own, and that is what makes the word mean one thing. It "
@@ -2996,7 +3163,7 @@ msgstr ""
 "реализаций и ничего больше, а задание находится там, где уже находилось "
 "всё остальное «как это изготавливается»."
 
-#: ../../source/config_output.rst:1591
+#: ../../source/config_output.rst:1670
 msgid ""
 "Within the object there are two scopes, and the difference is the point "
 "of having two. What is written directly under ``manufacturing:`` is "
@@ -3010,7 +3177,7 @@ msgstr ""
 "то, что записано внутри подраздела конкретного станка, принадлежит этому "
 "станку и имеет приоритет над общим значением:"
 
-#: ../../source/config_output.rst:1609
+#: ../../source/config_output.rst:1688
 msgid ""
 "**Each machine takes only the keys it reads.** A laser has no "
 "``diameter:`` -- it has no cutter, and ``kerf:`` is what it removes -- "
@@ -3031,7 +3198,7 @@ msgstr ""
 "что он принимает; запись же в общей области совершенно законна и просто "
 "не читается станком, которому она не нужна."
 
-#: ../../source/config_output.rst:1618
+#: ../../source/config_output.rst:1697
 msgid ""
 "That distinction is the one a single flat list could not draw. ``tool:`` "
 "used to be one key meaning three things, and a cutter diameter written on"
@@ -3044,7 +3211,7 @@ msgstr ""
 "игнорировалось. Теперь это ``diameter:``, он находится рядом со станком, "
 "которому принадлежит, а на лазере он является ошибкой."
 
-#: ../../source/config_output.rst:1623
+#: ../../source/config_output.rst:1702
 msgid ""
 "Those are the keys that describe the **cut**. A file type's other "
 "parameters describe the **file** -- ``//builtin/cam``'s ``units``, "
@@ -3064,7 +3231,7 @@ msgstr ""
 "Поэтому пакет задаёт их за свои объекты, а закрытый набор — это то, что "
 "покупает сообщение об ошибке."
 
-#: ../../source/config_output.rst:1631
+#: ../../source/config_output.rst:1710
 msgid ""
 "**One key is neither: what a printer's route lays besides the part.** "
 "``maxOverhangArea`` is how much of a print, in mm², may hang over air "
@@ -3091,7 +3258,7 @@ msgstr ""
 "Реализация, которая всё же укладывает поддержки (слайсера), говорит, "
 "сколько она несёт, ``.inf``, если всё, что их требует:"
 
-#: ../../source/config_output.rst:1650
+#: ../../source/config_output.rst:1729
 msgid ""
 "One that states nothing leaves the overhangs of the parts it prints "
 "unjudged: ``printability`` fails them, naming the key, until the "
@@ -3105,11 +3272,11 @@ msgstr ""
 "topology: printability: maxOverhangArea``), как не пропускает деталь, чей"
 " принтер не называет укладываемую линию."
 
-#: ../../source/config_output.rst:1658
+#: ../../source/config_output.rst:1737
 msgid "Drawing the ports and the interfaces"
 msgstr "Отрисовка портов и интерфейсов"
 
-#: ../../source/config_output.rst:1660
+#: ../../source/config_output.rst:1739
 msgid ""
 "A port is a coordinate frame and an interface is a named set of them (see"
 " :ref:`interfaces`), so neither of them is geometry and neither shows up "
@@ -3121,7 +3288,7 @@ msgstr ""
 "то ни другое не появляется на проекции. Четыре проекции, которые "
 "реализует ``//builtin/render``, рисуют их, когда этого просит тип файла:"
 
-#: ../../source/config_output.rst:1676
+#: ../../source/config_output.rst:1755
 msgid ""
 "``pc design render --with-ports``, ``--with-interfaces``, ``--with-all`` "
 "and ``--with-internals`` ask for the same things for one invocation (see "
@@ -3139,7 +3306,7 @@ msgstr ""
 "тип файла, объявленный с ``with_ports: true``, рисует порты независимо от"
 " того, был ли задан соответствующий параметр."
 
-#: ../../source/config_output.rst:1683
+#: ../../source/config_output.rst:1762
 msgid ""
 "On an assembly -- or a :ref:`scene <scenes>`, which is built the same way"
 " -- what is drawn is what the assembly says its ports are: the ones its "
@@ -3158,7 +3325,7 @@ msgstr ""
 " так что неудавшееся соединение видно как две системы координат, которые "
 "должны были встретиться и не встретились."
 
-#: ../../source/config_output.rst:1691
+#: ../../source/config_output.rst:1770
 msgid ""
 "The two flags reach every ``render:`` file type, this package's own and "
 "another's alike, along with the ports themselves; what an implementation "
@@ -3174,7 +3341,7 @@ msgstr ""
 "другого, вообще ничего не собирается — и никогда не собирается для типа "
 "из ``export:``, который является файлом геометрии, а не картинкой."
 
-#: ../../source/config_output.rst:1697
+#: ../../source/config_output.rst:1776
 msgid ""
 "``examples/feature_interface`` declares four such drawings: two of a part"
 " and two of the assembly it belongs to, each naming ``render_svg.py`` in "
@@ -3186,11 +3353,11 @@ msgstr ""
 "своей реализацией ``render_svg.py`` из ``//builtin/render`` — в духе "
 "раздела `Использование реализации из другого пакета`_."
 
-#: ../../source/config_output.rst:1705
+#: ../../source/config_output.rst:1784
 msgid "Pictures: lines or shaded"
 msgstr "Картинки: линии или заливка"
 
-#: ../../source/config_output.rst:1707
+#: ../../source/config_output.rst:1786
 msgid ""
 "A ``png`` or a ``jpeg`` is drawn in one of two styles, which its "
 "``style`` field picks and ``pc design render --style`` picks for one run:"
@@ -3198,11 +3365,11 @@ msgstr ""
 "``png`` или ``jpeg`` рисуется в одном из двух стилей, которые выбирает "
 "поле ``style`` и, на один запуск, ``pc design render --style``:"
 
-#: ../../source/config_output.rst:1710
+#: ../../source/config_output.rst:1789
 msgid "``lines``, the default"
 msgstr "``lines``, по умолчанию"
 
-#: ../../source/config_output.rst:1711
+#: ../../source/config_output.rst:1790
 msgid ""
 "The SVG projection, rasterized: the visible edges of the object, each in "
 "the colour of its part. What every picture under ``examples/`` is."
@@ -3210,11 +3377,11 @@ msgstr ""
 "Проекция SVG, растеризованная: видимые рёбра объекта, каждое в цвете "
 "своей детали. Такова каждая картинка в ``examples/``."
 
-#: ../../source/config_output.rst:1714
+#: ../../source/config_output.rst:1793
 msgid "``shaded``"
 msgstr "``shaded``"
 
-#: ../../source/config_output.rst:1715
+#: ../../source/config_output.rst:1794
 msgid ""
 "The object lit and in perspective, the way the Digital Thread's 3D view "
 "draws it: its camera, its light rig, its material, each part in its "
@@ -3229,7 +3396,7 @@ msgstr ""
 "тем же полям, так что любой кадр видео можно получить как отдельную "
 "картинку."
 
-#: ../../source/config_output.rst:1727
+#: ../../source/config_output.rst:1806
 msgid ""
 "``size`` is ``<width>x<height>`` -- ``512x512`` by default -- or a name a"
 " video takes too (``square``, ``reels``, ``1080p``, ...); ``width`` and "
@@ -3247,7 +3414,7 @@ msgstr ""
 "если только -- только для картинки с заливкой -- его не задаёт сцена или "
 "``look: background`` в конфигурации PartCAD (см. :ref:`scenes-look`)."
 
-#: ../../source/config_output.rst:1734
+#: ../../source/config_output.rst:1813
 #, python-format
 msgid ""
 "``margin`` is how much of the picture is left empty on each side of the "
@@ -3276,15 +3443,15 @@ msgstr ""
 "повёрнут, -- поэтому никакой его поворот и никакой кадр видео не выходит "
 "за картинку."
 
-#: ../../source/config_output.rst:1745
+#: ../../source/config_output.rst:1824
 msgid "The rest is a shaded picture's alone:"
 msgstr "Остальное относится только к картинке с заливкой:"
 
-#: ../../source/config_output.rst:1747
+#: ../../source/config_output.rst:1826
 msgid "``perspective``"
 msgstr "``perspective``"
 
-#: ../../source/config_output.rst:1748
+#: ../../source/config_output.rst:1827
 msgid ""
 "The vertical field of view, in degrees: the 3D view's 50 by default. "
 "``0``, or ``false``, draws without perspective, framed the same -- what a"
@@ -3295,11 +3462,11 @@ msgstr ""
 " что нужно картинке, с которой снимают размеры или которую сравнивают с "
 "чертежом."
 
-#: ../../source/config_output.rst:1752
+#: ../../source/config_output.rst:1831
 msgid "``zoom``"
 msgstr "``zoom``"
 
-#: ../../source/config_output.rst:1753
+#: ../../source/config_output.rst:1832
 msgid ""
 "Closer than ``margin`` frames the object (above 1), or further (below). "
 "The 3D view frames the same sphere with no margin beyond it, so ``margin:"
@@ -3309,11 +3476,11 @@ msgstr ""
 "3D-вид кадрирует ту же сферу без запаса сверх неё, поэтому ``margin: 0`` "
 "-- это объект ровно так, как его кадрирует 3D-вид."
 
-#: ../../source/config_output.rst:1757
+#: ../../source/config_output.rst:1836
 msgid "``viewport_origin``, ``viewport_up``"
 msgstr "``viewport_origin``, ``viewport_up``"
 
-#: ../../source/config_output.rst:1758
+#: ../../source/config_output.rst:1837
 msgid ""
 "Unset, the 3D view's: from the front right, a little above, whatever kind"
 " of shape it is -- not the corner a drawing of lines is looked at from. "
@@ -3324,11 +3491,11 @@ msgstr ""
 "рисунок линиями. ``--view`` и ``--turn`` нацеливают его так же, как любую"
 " проекцию."
 
-#: ../../source/config_output.rst:1762
+#: ../../source/config_output.rst:1841
 msgid "``lighting``"
 msgstr "``lighting``"
 
-#: ../../source/config_output.rst:1763
+#: ../../source/config_output.rst:1842
 msgid ""
 "What lights it, written as a scene's ``lighting:`` is: ``studio`` (how "
 "strongly PartCAD's own lights light it, 1 as the 3D view does and 0 off),"
@@ -3347,11 +3514,11 @@ msgstr ""
 "Если не задано, картинка освещается так, как 3D-вид освещает то, что "
 "показывает, поэтому обе выглядят одинаково:"
 
-#: ../../source/config_output.rst:1784
+#: ../../source/config_output.rst:1863
 msgid "``antialias`` and ``line_weight``"
 msgstr "``antialias`` и ``line_weight``"
 
-#: ../../source/config_output.rst:1785
+#: ../../source/config_output.rst:1864
 msgid ""
 "How many samples each way a pixel is the mean of (2; 1 is about four "
 "times as fast and has harder edges), and how wide a line that bounds no "
@@ -3363,7 +3530,7 @@ msgstr ""
 "не ограничивающая ни одной грани: столько-то пикселей на картинке шириной"
 " 512, и во столько раз шире на более крупной."
 
-#: ../../source/config_output.rst:1789
+#: ../../source/config_output.rst:1868
 msgid ""
 "Drawing shaded adds nothing to the sandbox: it is numpy, which build123d "
 "brings with it, and OCP, which every projection uses already. "
@@ -3377,11 +3544,11 @@ msgstr ""
 "пиксели всегда одни и те же, а на другой они те же, что и тесселяция, "
 "которую OCCT делает там."
 
-#: ../../source/config_output.rst:1797
+#: ../../source/config_output.rst:1876
 msgid "Videos"
 msgstr "Видео"
 
-#: ../../source/config_output.rst:1799
+#: ../../source/config_output.rst:1878
 msgid ""
 "``//builtin/render`` writes a video of an object turning, as the Digital "
 "Thread's 3D view shows it with *Animate* ticked: every frame is a shaded "
@@ -3406,131 +3573,131 @@ msgstr ""
 "<https://gstreamer.freedesktop.org/>`_ в тот контейнер, который называет "
 "тип файла:"
 
-#: ../../source/config_output.rst:1810
+#: ../../source/config_output.rst:1889
 msgid "Type"
 msgstr "Тип"
 
-#: ../../source/config_output.rst:1810
+#: ../../source/config_output.rst:1889
 msgid "What it is"
 msgstr "Что это"
 
-#: ../../source/config_output.rst:1810
+#: ../../source/config_output.rst:1889
 msgid "Container"
 msgstr "Контейнер"
 
-#: ../../source/config_output.rst:1812
+#: ../../source/config_output.rst:1891
 msgid "``mp4``"
 msgstr "``mp4``"
 
-#: ../../source/config_output.rst:1812
+#: ../../source/config_output.rst:1891
 msgid "H.264 (or H.265), AAC sound"
 msgstr "H.264 (или H.265), звук AAC"
 
-#: ../../source/config_output.rst:1812
+#: ../../source/config_output.rst:1891
 msgid "MP4 -- what every social network takes"
 msgstr "MP4 -- то, что принимает любая социальная сеть"
 
-#: ../../source/config_output.rst:1814
+#: ../../source/config_output.rst:1893
 msgid "``m4v``"
 msgstr "``m4v``"
 
-#: ../../source/config_output.rst:1814
+#: ../../source/config_output.rst:1893
 msgid "The same, under Apple's extension"
 msgstr "То же, под расширением Apple"
 
-#: ../../source/config_output.rst:1814
+#: ../../source/config_output.rst:1893
 msgid "MP4"
 msgstr "MP4"
 
-#: ../../source/config_output.rst:1815
+#: ../../source/config_output.rst:1894
 msgid "``mov``"
 msgstr "``mov``"
 
-#: ../../source/config_output.rst:1815
+#: ../../source/config_output.rst:1894
 msgid "H.264 (or H.265, Motion JPEG), AAC"
 msgstr "H.264 (или H.265, Motion JPEG), AAC"
 
-#: ../../source/config_output.rst:1815 ../../source/config_output.rst:1816
+#: ../../source/config_output.rst:1894 ../../source/config_output.rst:1895
 msgid "QuickTime"
 msgstr "QuickTime"
 
-#: ../../source/config_output.rst:1816
+#: ../../source/config_output.rst:1895
 msgid "``qt``"
 msgstr "``qt``"
 
-#: ../../source/config_output.rst:1816
+#: ../../source/config_output.rst:1895
 msgid "The same, under QuickTime's old one"
 msgstr "То же, под старым расширением QuickTime"
 
-#: ../../source/config_output.rst:1817
+#: ../../source/config_output.rst:1896
 msgid "``mkv``"
 msgstr "``mkv``"
 
-#: ../../source/config_output.rst:1817
+#: ../../source/config_output.rst:1896
 msgid "H.264, H.265, VP9, VP8 or Theora"
 msgstr "H.264, H.265, VP9, VP8 или Theora"
 
-#: ../../source/config_output.rst:1817
+#: ../../source/config_output.rst:1896
 msgid "Matroska"
 msgstr "Matroska"
 
-#: ../../source/config_output.rst:1818
+#: ../../source/config_output.rst:1897
 msgid "``webm``"
 msgstr "``webm``"
 
-#: ../../source/config_output.rst:1818
+#: ../../source/config_output.rst:1897
 msgid "VP9 (or VP8), Opus or Vorbis sound"
 msgstr "VP9 (или VP8), звук Opus или Vorbis"
 
-#: ../../source/config_output.rst:1818
+#: ../../source/config_output.rst:1897
 msgid "WebM -- what a web page plays"
 msgstr "WebM -- то, что проигрывает веб-страница"
 
-#: ../../source/config_output.rst:1819
+#: ../../source/config_output.rst:1898
 msgid "``avi``"
 msgstr "``avi``"
 
-#: ../../source/config_output.rst:1819
+#: ../../source/config_output.rst:1898
 msgid "H.264, Motion JPEG or MPEG-4, MP3"
 msgstr "H.264, Motion JPEG или MPEG-4, MP3"
 
-#: ../../source/config_output.rst:1819
+#: ../../source/config_output.rst:1898
 msgid "AVI"
 msgstr "AVI"
 
-#: ../../source/config_output.rst:1820
+#: ../../source/config_output.rst:1899
 msgid "``wmv``"
 msgstr "``wmv``"
 
-#: ../../source/config_output.rst:1820
+#: ../../source/config_output.rst:1899
 msgid "Windows Media Video, no sound"
 msgstr "Windows Media Video, без звука"
 
-#: ../../source/config_output.rst:1820 ../../source/config_output.rst:1821
+#: ../../source/config_output.rst:1899 ../../source/config_output.rst:1900
 msgid "ASF"
 msgstr "ASF"
 
-#: ../../source/config_output.rst:1821
+#: ../../source/config_output.rst:1900
 msgid "``asf``"
 msgstr "``asf``"
 
-#: ../../source/config_output.rst:1821
+#: ../../source/config_output.rst:1900
 msgid "The same, under ASF's own extension"
 msgstr "То же, под собственным расширением ASF"
 
-#: ../../source/config_output.rst:1822
+#: ../../source/config_output.rst:1901
 msgid "``ogv``"
 msgstr "``ogv``"
 
-#: ../../source/config_output.rst:1822
+#: ../../source/config_output.rst:1901
 msgid "Theora, Vorbis or Opus sound"
 msgstr "Theora, звук Vorbis или Opus"
 
-#: ../../source/config_output.rst:1822
+#: ../../source/config_output.rst:1901
 msgid "Ogg"
 msgstr "Ogg"
 
-#: ../../source/config_output.rst:1825
+#: ../../source/config_output.rst:1904
 msgid ""
 "``codec`` (``--codec``) picks among the codecs a container carries -- "
 "``vp8`` in a ``webm``, ``h265`` in an ``mp4`` -- and a type asked one its"
@@ -3549,7 +3716,7 @@ msgstr ""
 "прогоны и расчёты, потому что его проигрыватель играет VP8, а в некоторых"
 " сборках не играет VP9."
 
-#: ../../source/config_output.rst:1832
+#: ../../source/config_output.rst:1911
 msgid ""
 "None of them is written by a bare ``pc design render``, which writes what"
 " a package declares; a package declares one, or a command names it:"
@@ -3558,11 +3725,11 @@ msgstr ""
 "записывает то, что объявляет пакет; пакет объявляет один из них, либо его"
 " называет команда:"
 
-#: ../../source/config_output.rst:1842
+#: ../../source/config_output.rst:1921
 msgid "Every option is a field of the file type, so a package says it once:"
 msgstr "Каждая опция -- поле типа файла, так что пакет говорит об этом один раз:"
 
-#: ../../source/config_output.rst:1867
+#: ../../source/config_output.rst:1946
 msgid ""
 "``pc design render`` sets ``size``, ``background``, ``fps``, "
 "``duration``, ``speed``, ``append``, ``preset`` and ``quality`` for one "
@@ -3584,7 +3751,7 @@ msgstr ""
 "значениями по умолчанию -- в комментарии над типами видеофайлов в "
 "``partcad.yaml`` пакета ``//builtin/render``."
 
-#: ../../source/config_output.rst:1876
+#: ../../source/config_output.rst:1955
 msgid ""
 "Any frame is a picture ``pc design render -t png`` draws: frame *k* is "
 "the one with the video's fields and ``turn`` grown by ``speed`` × *k* / "
@@ -3598,7 +3765,7 @@ msgstr ""
 "``video.picture`` поля его первого кадра, -- так что кадр на второй "
 "секунде поворота при скорости по умолчанию получается так::"
 
-#: ../../source/config_output.rst:1883
+#: ../../source/config_output.rst:1962
 msgid ""
 "What the video lays over its frames is its own: the text, the logo, the "
 "fades and the filters."
@@ -3606,11 +3773,11 @@ msgstr ""
 "То, что видео накладывает на свои кадры, -- его собственное: текст, "
 "логотип, затухания и фильтры."
 
-#: ../../source/config_output.rst:1886
+#: ../../source/config_output.rst:1965
 msgid "``size``"
 msgstr "``size``"
 
-#: ../../source/config_output.rst:1887
+#: ../../source/config_output.rst:1966
 msgid ""
 "Where the video is going. ``reels`` -- 1080 by 1920, 9:16, full screen on"
 " a phone: Instagram Reels and Stories, YouTube Shorts, TikTok -- is the "
@@ -3631,11 +3798,11 @@ msgstr ""
 "``vertical-720p`` и ``vertical-4k`` тоже есть, как и любое "
 "``<width>x<height>``."
 
-#: ../../source/config_output.rst:1896
+#: ../../source/config_output.rst:1975
 msgid "``speed`` and ``turn``"
 msgstr "``speed`` и ``turn``"
 
-#: ../../source/config_output.rst:1897
+#: ../../source/config_output.rst:1976
 msgid ""
 "How fast the object turns about each of X, Y and Z, in degrees a second, "
 "and where it starts -- the ``turn`` every projection takes. Each axis "
@@ -3647,11 +3814,11 @@ msgstr ""
 "каждая проекция. Каждая ось вращается со своей скоростью, так что ``[0, "
 "0, 30]`` -- это поворотный стол, а ``[20, 0, 45]`` -- кувыркание."
 
-#: ../../source/config_output.rst:1901
+#: ../../source/config_output.rst:1980
 msgid "``preset`` and ``quality``"
 msgstr "``preset`` и ``quality``"
 
-#: ../../source/config_output.rst:1902
+#: ../../source/config_output.rst:1981
 msgid ""
 "The trade between how long encoding takes and how small the file comes "
 "out, in x264's names, which every encoder is told the nearest equivalent "
@@ -3669,11 +3836,11 @@ msgstr ""
 "загружаемое туда, где его кодируют заново. ``bitrate`` в кбит/с "
 "запрашивает вместо этого битрейт."
 
-#: ../../source/config_output.rst:1909
+#: ../../source/config_output.rst:1988
 msgid "``append``"
 msgstr "``append``"
 
-#: ../../source/config_output.rst:1910
+#: ../../source/config_output.rst:1989
 msgid ""
 "Adds to the video already at the output path instead of writing it again."
 " A video keeps where its turn stopped in one of its container's tags, and"
@@ -3701,11 +3868,11 @@ msgstr ""
 "повороте (записанное не PartCAD), дополняется начиная с ``turn``, а видео"
 " другого размера вписывается в кадр нового, с полосами."
 
-#: ../../source/config_output.rst:1922
+#: ../../source/config_output.rst:2001
 msgid "``text``, ``logo``, ``audio`` and ``filters``"
 msgstr "``text``, ``logo``, ``audio`` и ``filters``"
 
-#: ../../source/config_output.rst:1923
+#: ../../source/config_output.rst:2002
 msgid ""
 "What makes a recording a post. ``text`` is one or several texts over the "
 "picture, each shown throughout or between ``start`` and ``end``, at a "
@@ -3736,7 +3903,7 @@ msgstr ""
 "с отрисовкой всякий раз, когда ``logo`` или ``audio`` называет файл в "
 "нём, и больше ничего из него."
 
-#: ../../source/config_output.rst:1937
+#: ../../source/config_output.rst:2016
 msgid ""
 "Which fields those are is the file type's to declare, as "
 "``packageFiles``: a list of the fields that name files of the object's "
@@ -3753,11 +3920,11 @@ msgstr ""
 "Никакое другое поле не отправляет пакет, что бы оно ни говорило: строка "
 "``text``, являющаяся именем файла, -- это строка текста."
 
-#: ../../source/config_output.rst:1947
+#: ../../source/config_output.rst:2026
 msgid "Where GStreamer comes from"
 msgstr "Откуда берётся GStreamer"
 
-#: ../../source/config_output.rst:1949
+#: ../../source/config_output.rst:2028
 msgid ""
 "GStreamer is not something pip can install, so each video file type names"
 " PartCAD's GStreamer image as its ``dockerImage`` (see `Bringing "
@@ -3786,7 +3953,7 @@ msgstr ""
 "``ugly`` и ``libav`` и текстовым наложением Pango. В Debian и Ubuntu "
 "это::"
 
-#: ../../source/config_output.rst:1965
+#: ../../source/config_output.rst:2044
 msgid ""
 "**A machine with no GStreamer encodes with FFmpeg** -- the ``ffmpeg`` of "
 "the ``imageio-ffmpeg`` wheel, which the sandbox installs with pip, or one"
@@ -3813,7 +3980,7 @@ msgstr ""
 "``PC_VIDEO_ENCODER`` (``gstreamer`` или ``ffmpeg``) выбирает один, когда "
 "есть оба."
 
-#: ../../source/config_output.rst:1976
+#: ../../source/config_output.rst:2055
 msgid ""
 "A machine with neither is told so before anything is drawn, and ``pc "
 "healthcheck`` says the same ahead of time (``GStreamer``)."
@@ -3822,7 +3989,7 @@ msgstr ""
 "как что-либо нарисовано, а ``pc healthcheck`` говорит то же заранее "
 "(``GStreamer``)."
 
-#: ../../source/config_output.rst:1982
+#: ../../source/config_output.rst:2061
 msgid ""
 "Every frame is drawn on the CPU, in the sandbox, as a shaded picture is: "
 "a part takes a fraction of a second a frame at the default size, so a "
@@ -3841,7 +4008,7 @@ msgstr ""
 "одному на ядро, до четырёх. Вторую половину компромисса даёт ``preset`` "
 "кодировщика."
 
-#: ../../source/config_output.rst:1989
+#: ../../source/config_output.rst:2068
 msgid ""
 "A video is cached like any other file, keyed on the object and every "
 "field -- except one that reads a file: a soundtrack, a logo, or the video"
@@ -3984,3 +4151,29 @@ msgstr ""
 #~ " ошибка. Просто это ничего не "
 #~ "описывает: описываемое окружение принадлежит "
 #~ "тому пакету, который написал скрипт."
+
+#~ msgid ""
+#~ "``reads:`` lists ``ground.moving`` for one "
+#~ "that can do that, ``sweep`` for "
+#~ "one that may be asked at several"
+#~ " points, and ``still`` for one that"
+#~ " may be asked of a fluid whose"
+#~ " ``speed`` is nought with no ``disk``"
+#~ " in it: about what floats, and "
+#~ "no flow. It answers, under "
+#~ "``measurements``, with ``force`` (N) and "
+#~ "``moment`` (N·m) in the scene's frame,"
+#~ " or with ``drag``, ``lift`` and "
+#~ "``side``, or, where it works out "
+#~ "no lift, with a ``drag`` alone, "
+#~ "and what turns on a lift is "
+#~ "then not worked out; with ``bodies``,"
+#~ " a ``force`` and a ``moment`` for "
+#~ "each name, the moment about the "
+#~ "``reference`` point as the whole's is;"
+#~ " and with ``peak_pressure``, ``min_pressure`` "
+#~ "and ``peak_speed`` where it has them."
+#~ " PartCAD works out the coefficients "
+#~ "and the margins (:ref:`cfd-around`), and"
+#~ " an implementation leaves them to it."
+#~ msgstr ""

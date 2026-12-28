@@ -6,7 +6,7 @@
 """What an implementation is, said in one place for every command that says it.
 
 'pc cae info' and 'pc sim info' describe the engine a question is put to: an
-analysis's solver (a file type of a package's 'cae:' section) or a simulation
+analysis's solver (a file type of a package's 'analysis:' section) or a simulation
 engine (one of its 'simulation:' section). Both are implementations declared in
 the same form, so one description serves both -- which package supplies it and
 what that package says of itself, what the file type says of itself, the
@@ -65,6 +65,13 @@ def describe(
     if section in output.ANALYSIS_SECTIONS:
         result["extension"] = own.get("extension") or None
         result["reads"] = sorted(impl.reads)
+        # None where it does not say, and is asked only by running it.
+        measures = impl.measures
+        result["measures"] = (
+            None
+            if measures is None
+            else {name: {"unit": unit, "desc": desc} for name, (unit, desc) in measures.items()}
+        )
     if section == output.SIMULATE:
         result["format"] = own.get("format") or None
         result["format_options"] = own.get("formatOptions") or None
@@ -111,6 +118,7 @@ _LABELS = (
     ("path", "Path"),
     ("extension", "Extension"),
     ("reads", "Reads"),
+    ("measures", "Measures"),
     ("keeps", "Keeps"),
     ("keeps_problem", "KeepsProblem"),
     ("format", "Format"),
@@ -133,6 +141,8 @@ def lines(described: dict) -> list:
             value = "%s: %s" % (described["package"], value)
         elif key == "keeps":
             value = [_kept(each) for each in value]
+        if key == "measures":
+            value = sorted(value)
         if isinstance(value, (list, tuple)):
             value = ", ".join(str(each) for each in value)
         result.append("INFO: %s: %s" % (label, value))

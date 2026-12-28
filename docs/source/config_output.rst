@@ -119,7 +119,7 @@ promise a part it cannot deliver.
 beside others -- ``PNG``, ``Drawing, PDF``, ``CalculiX deck`` -- shown with the
 package it comes from, ``<nickname> (<package>)``; a file type without one goes
 by its name. Nothing lists the file types that way yet. The same key names a
-``cae:`` implementation and a ``simulation:`` plugin. It is never handed to the
+solver and an engine of ``analysis:``. It is never handed to the
 script, and declaring or changing it writes nothing again: it is in no cache key.
 
 ``reads`` says which options of one run the script reads, so that a run asking
@@ -299,11 +299,14 @@ them up. Only shapes that declare something, or have a mass worked out for
 them, appear.
 
 With ``properties: true``, an implementation writing a :ref:`scene <scenes>`
-that states a ``gravity:`` or a ``medium:`` is also handed that scene's world,
-as ``world``: the gravity in
-m/s², and the medium as its material's full name with its ``density`` (kg/m³)
+that states a ``gravity:``, a ``medium:``, a ``surface:`` or a ``ground:`` is also
+handed that scene's world, as ``world``: the ``gravity`` in
+m/s²; the ``medium`` as its ``material``'s full name with its ``density`` (kg/m³)
 and ``viscosity`` (Pa·s), resolved by PartCAD from the package that catalogues
-it. A scene that states neither sends no ``world`` at all, so an implementation
+it, its ``velocity`` (m/s) where it moves and the ``profile`` of that where it states one; the ``surface`` as its ``height``
+(mm) and the fluid ``above`` it, said as the medium is; and the ``ground`` as its
+``height`` (mm), its ``material`` and that material's ``friction``. A scene that
+states none of it sends no ``world`` at all, so an implementation
 that has never heard of it writes exactly what it always did. What a body
 displaces of that medium is the ``volume`` and ``centerOfVolume`` each shape
 with a solid in it is handed beside its mass (see :ref:`properties`).
@@ -717,11 +720,11 @@ instead of from its own:
 
 ``dockerImage`` is read wherever ``pythonVersion`` is -- on the package, on a
 part or sketch that runs a script, on a provider, and on a file type in
-``export:``, ``render:``, ``cam:`` or ``cae:``:
+``export:``, ``render:``, ``cam:`` or ``analysis:``:
 
 .. code-block:: yaml
 
-  cae:
+  analysis:
     fea:
       path: solve_fea.py
       extension: glb
@@ -871,7 +874,7 @@ everything else, and a package that sets ``path`` replaces it.
 
 Two of the other sections ship one the same way: ``//builtin/cam`` declares the
 ``gcode`` file type ``pc design cam`` writes (see :ref:`pc design cam <cam>`), and
-``//builtin/open`` declares the applications ``pc ide open`` starts. ``cae:`` is the
+``//builtin/open`` declares the applications ``pc ide open`` starts. ``analysis:`` is the
 one that ships nothing, because PartCAD implements no solver.
 
 ``//builtin/export`` implements ``step``, ``brep``, ``stl``, ``3mf``, ``obj``,
@@ -990,7 +993,7 @@ lives in:
       path: warehouse.world
 
 That is the spelling every other section resolved this way already takes --
-``import:``, ``simulation:``, ``pc cae --implementation`` -- and it is here for
+``import:``, ``analysis:``, ``pc cae --implementation`` -- and it is here for
 the same reason: a format PartCAD ships no implementation of has no other way to
 be reached. Nothing in ``//builtin/export`` is going to write MJCF or SDFormat,
 so ``pc design export -t mjcf`` on a package that never mentioned MJCF has nothing to
@@ -1127,7 +1130,7 @@ dropped them. :ref:`cmf-exports` says what each one writes.
 Analyses
 --------
 
-``cae:`` is a third section of the same shape, and it is where an engineering
+``analysis:`` is a third section of the same shape, and it is where an engineering
 analysis is implemented. Its file types are what :ref:`pc cae <cae>` runs, and
 every field means what it means above -- ``path`` and ``package`` name the
 script, ``pythonRequirements`` and ``pythonVersion`` describe its sandbox,
@@ -1136,13 +1139,32 @@ parameter handed to the script:
 
 .. code-block:: yaml
 
-  cae:
+  analysis:
     fea:
       path: solve_fea.py
       pythonRequirements:
         - ccx2paraview==3.2.0
       extension: glb          # required: PartCAD has no default to guess at
       mesh_size: 2.0          # a parameter of this implementation
+
+**An engine** that runs :doc:`simulations </plugins/simulations>` is declared in the same section, and says
+that it is one with ``kind: multibody`` -- or is called ``multibody``. It is handed a scene rather than a
+part, so it takes a few fields of its own, which that page lists:
+
+.. code-block:: yaml
+
+  analysis:
+    mujoco:
+      kind: multibody
+      path: simulate_mujoco.py
+      format: mjcf
+
+.. _analysis-section-names:
+
+This section was called ``cae:``, and an engine had one of its own, ``simulation:``. ``cae:`` means exactly what
+``analysis:`` does and goes on being read. ``simulation:`` is **retired**: it is still read, a package that has it
+is told once to move it, and a later release will not read it. A package that is to work with a PartCAD from before
+``analysis:`` as well may state both, alike.
 
 Each such field declares a parameter, with its value as the default and its
 type read off that value. To say more about one -- what it is, its bounds, the
@@ -1153,7 +1175,7 @@ reads ``mesh_size`` either way:
 
 .. code-block:: yaml
 
-  cae:
+  analysis:
     fea:
       path: solve_fea.py
       extension: glb
@@ -1169,24 +1191,24 @@ reads ``mesh_size`` either way:
           enum: [tet4, tet10]
 
 Both forms are read from the implementing package alone: what a package using
-it writes in its own ``cae:`` section is a value for a parameter, not a
+it writes in its own ``analysis:`` section is a value for a parameter, not a
 declaration of one. ``pc cae params`` lists the declarations, ``pc cae info``
 describes the implementation whole, and ``-I``/``--impl-param`` is checked
-against them (see :ref:`pc cae <cae-params>`). A simulation engine's
-``simulation:`` file type declares its parameters the same two ways, which
-``pc sim params`` and ``pc sim info`` list.
+against them (see :ref:`pc cae <cae-params>`). A simulation engine
+declares its parameters the same two ways, which
+``pc sim params`` and ``pc sim info`` list, and ``pc cae params multibody`` and ``pc cae info multibody``.
 
 Three things are different from ``export:`` and ``render:``, and all three
 follow from an analysis not being a file type of the object:
 
-* **There is no built-in package.** PartCAD ships no solver, so ``cae:`` has no
+* **There is no built-in package.** PartCAD ships no solver, so ``analysis:`` has no
   bottom layer to fall back on and no fallback section either: an export
   implementation cannot stand in for one, and a ``fea`` declared under
   ``export:`` is an export format that happens to be called ``fea``. Which
   implementation runs by default is the user configuration option named after
   the analysis -- ``caeFeaImplementation``, ``caeDynamicImplementation``,
   ``caeThermalImplementation``, ``caeCfdImplementation``,
-  ``caeWarpageImplementation`` -- naming a package and a file type in it.
+  ``caeWarpageImplementation``, ``caeMultibodyImplementation`` -- naming a package and a file type in it.
 * **``extension`` is required.** Which model format an analysis writes -- a 3D
   field, a 2D plot -- is the implementation's decision, and guessing on its
   behalf would put a name on a file whose contents are something else.
@@ -1221,9 +1243,16 @@ the analysis gets:
 * where the part states them, ``force`` on the record of each port a load with a
   direction landed on -- ``[x, y, z]`` newtons in the part's frame, beside the
   magnitude under ``load`` -- and ``gravity``, ``[x, y, z]`` m/s² in the part's
-  frame.
+  frame;
+* on the record of an inlet that says how much comes in or how fast, both ``flow``, in
+  m³/s, and ``speed``, in m/s, whichever was stated, over the area the port covers: for
+  an implementation that lists ``flow`` in ``reads:``;
+* ``domain`` -- ``inside`` where the scenario says so. ``wrapped`` is then the solid of
+  the cavity the object encloses, which PartCAD makes of it, and the records' ``faces``
+  are that solid's: an implementation that solves a part that is the fluid itself solves
+  this one with nothing more than ``domain.inside`` in its ``reads:``.
 
-Those last two are things an implementation has to *read*, and one that does not
+A direction and a gravity are things an implementation has to *read*, and one that does not
 would pull every load straight down and weigh the part under its own gravity --
 and answer as if it had been told to. So an implementation lists what it reads
 of them in ``reads:``, which PartCAD keeps for itself rather than handing it on as
@@ -1232,11 +1261,63 @@ it, saying which implementation and what to do about it:
 
 .. code-block:: yaml
 
-  cae:
+  analysis:
     fea:
       path: solve_fea.py
       extension: glb
       reads: [force, gravity]   # a load's direction, and the part's own gravity
+
+A flow asked with ``domain: around`` is handed the world the object is in as
+``world``, in the shape an exporter is (above): its scene's, with the scenario's
+own ``medium:`` over that one's. There is always a medium in it. An
+implementation is refused a world with a free surface unless its ``reads:``
+lists ``surface``, beside the ``domain.around`` it has to list to be asked at all.
+It is asked about one point at a time, in one frame, the scene's, and is given:
+
+* ``wrapped`` and ``boundary`` -- the object where it stands in the scene, and its
+  ports with it;
+* ``stream`` -- ``speed`` in m/s and ``direction``, a vector of length one. The
+  ``velocity`` of ``world``'s medium is the two of them;
+* ``ground`` -- ``fixed`` or ``moving``, where there is one, at
+  ``world: ground: height``;
+* ``world: medium: profile`` -- where :ref:`the wind is slower near that ground
+  <scene-wind-profile>`: its ``height`` (mm over the ground, where it goes at the
+  stream's ``speed``), its ``roughness`` (mm) or its ``exponent``, and the ``minimum``
+  height (mm) under which it is no slower than there, always stated: ``0`` is a law all
+  the way down. Handed only to an implementation that lists ``profile`` in ``reads:``;
+* ``reference`` -- the ``area`` (m²) and ``length`` (m) its coefficients are made
+  with, and the ``point`` (mm) its ``moment`` is about;
+* ``silhouette`` -- the object's shadow along the stream: its ``area`` (mm²),
+  ``center``, ``width``, ``height``, and the object's ``length`` along the stream (mm);
+* ``bodies`` -- the names of an assembly's members, in the order ``wrapped`` has them;
+* ``surroundings`` -- whatever else is in the scene, where anything is: a wall of
+  the flow, and not measured. An implementation that is given any lists
+  ``surroundings`` in ``reads:``;
+* a ``disk`` value, in newtons, on the record of each port one is on, for an
+  implementation that lists ``disk``. What that port's sketch draws is what the rotor
+  sweeps: its ``area`` (mm²), its ``centroid`` (mm) and, in ``normal``, the way the
+  fluid is pushed. It is no surface of the object, so the record has no ``faces``;
+* ``mass`` (kg), ``center_of_mass`` (mm) and ``inertia`` (kg·m², the three rows of its
+  tensor about that point), of the object where it stands in the scene, for an
+  implementation that lists ``mass``. Each is ``None`` where PartCAD does not know it.
+
+``reads:`` lists ``ground.moving`` for one that can do that, ``sweep`` for one
+that may be asked at several points, and ``still`` for one that may be asked of a fluid
+whose ``speed`` is nought with no ``disk`` in it: about what floats, and no flow. It answers, under ``measurements``, with
+``force`` (N) and ``moment`` (N·m) in the scene's frame, or with ``drag``, ``lift``
+and ``side``, or, where it works out no lift, with a ``drag`` alone, and what turns on
+a lift is then not worked out; with ``bodies``, a ``force`` and a ``moment`` for each name, the
+moment about the ``reference`` point as the whole's is, and, where the solver left one of the two moving,
+``unsettled``: a mapping of which (``force``, ``moment``) to how far off it was, as a part of it, ``{"force": 0.14}``.
+PartCAD then lets no criterion, and no load read ``from:`` it, turn on that number. One whose numbers all stand still
+leaves it out. And it answers with
+``peak_pressure``, ``min_pressure`` and ``peak_speed`` where it has them. PartCAD
+works out the coefficients and the margins (:ref:`cfd-around`), and an
+implementation leaves them to it.
+
+A simulation's engine lists what it reads of its scene's world the same way:
+``wind``, for a medium that moves, ``profile``, for one that is slower near the ground,
+``surface`` and ``ground``.
 
 **A** ``warpage`` **implementation is asked something else**, since a print's
 conditions are how it is made (:doc:`/digital_thread/lifecycle/analysis_warpage`).
@@ -1359,7 +1440,7 @@ drew itself, as every implementation written before results did:
 
 .. code-block:: yaml
 
-  cae:
+  analysis:
     fea:
       path: solve_fea.py
       extension: glb
@@ -1391,7 +1472,7 @@ known without running anything -- as a list, or as a map that says more of each:
 
 .. code-block:: yaml
 
-  cae:
+  analysis:
     fea:
       path: solve_fea.py
       extension: glb
@@ -1416,8 +1497,7 @@ nothing, and its record is its model alone, which is what an implementation
 written before records leaves: it goes on working unchanged. The script keeps
 its files through the record writer, ``Record`` in ``cae_support``, which copies
 each into the record and writes the manifest that says which file is of which
-type; see :doc:`/plugins/analyses`. A simulation plugin's ``simulation:`` file
-type declares ``keeps:`` the same way, for ``pc qual sim export``.
+type; see :doc:`/plugins/analyses`. A simulation engine declares ``keeps:`` the same way, for ``pc qual sim export``.
 
 A run handed a **credential** (a ``license_key`` in the user's ``parameters:``,
 or ``-I``) keeps nothing that holds it. Before the record is cached or handed
@@ -1438,13 +1518,13 @@ recording -- by file types of their own, nested under the domain's section rathe
 than beside a design's (decided in the design record, 8). ``//builtin/render``
 declares them: ``png``, ``jpeg``, ``glb`` and the ten video types of a result,
 and ``png``, ``jpeg`` and the ten video types of a run -- and, under
-``simulation: export:``, ``csv``, the trajectory PartCAD writes of a run from its
+``analysis: multibody: export:``, ``csv``, the trajectory PartCAD writes of a run from its
 poses (:ref:`pc qual sim export <qual-sim-export>`). A package re-tunes one, or adds one of its own
 with a ``path``, the way it does a design's:
 
 .. code-block:: yaml
 
-  cae:
+  analysis:
     fea:                       # a solver, as above
       path: solve_fea.py
       extension: glb
@@ -1452,10 +1532,9 @@ with a ``path``, the way it does a design's:
         png: {background: "#F4F4F4"}
     render:                    # every result this package draws
       png: {size: 1920x1080, legend: true}
-
-  simulation:
-    render:
-      webm: {quality: 80}
+    multibody:
+      render:                  # every simulation's run it draws
+        webm: {quality: 80}
 
   parts:
     bracket:
@@ -1476,13 +1555,13 @@ with a ``path``, the way it does a design's:
             render: {mp4: {from: 2, to: 8}}
 
 They are layered lowest first: ``//builtin/render``; the package whose solver or
-plugin ran, its ``cae: render:`` (or ``simulation: render:``) and then the
+plugin ran, its ``analysis: render:`` (or ``analysis: multibody: render:``) and then the
 implementation's own ``render:``; the package a ``<package>:<type>`` names; the
 options package (``-e``); the object's package, then the object -- each first
 lending what its own ``render:`` entry of the same type says of **how it is looked
 at** (the camera, ``size``, ``background``, ``antialias``, ``perspective``,
-``margin``, ``zoom``: one viewpoint, said once) and then its ``cae: render:``,
-and the package, for an analysis, its ``cae: <analysis>: render:`` (``cae: fea:
+``margin``, ``zoom``: one viewpoint, said once) and then its ``analysis: render:``,
+and the package, for an analysis, its ``analysis: <analysis>: render:`` (``analysis: fea:
 render:``: how the FEA of the parts it holds is drawn, whoever solves it); the
 scenario's or the simulation's ``render:``; and the command line. ``render``
 and ``export`` are reserved there: neither is ever the name of a solver or a
@@ -1524,9 +1603,9 @@ program a machine cuts an object with -- is implemented. Its file types are what
       depth_per_pass: 3       # ... and of every object it routes
 
 Two things are different from ``export:`` and ``render:``, and one thing is
-different from ``cae:``:
+different from ``analysis:``:
 
-* **There is a built-in package**, unlike ``cae:``. A route is arithmetic on the
+* **There is a built-in package**, unlike ``analysis:``. A route is arithmetic on the
   object's own outline rather than somebody else's program with a release cycle
   of its own, which is the test ``export:`` and ``render:`` already pass and a
   solver does not -- so PartCAD ships ``//builtin/cam``, whose ``gcode`` file
