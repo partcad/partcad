@@ -219,6 +219,38 @@ function garageRestore({ directory, absent, files }) {
 }
 
 /**
+ * Run 'steps' with no Build vs Buy choice saved for any of 'objects', and the
+ * garage put back afterwards.
+ *
+ * A picture of a Manufacturing tab is of what PartCAD does with nothing chosen:
+ * the choices of whoever takes it are theirs, not PartCAD's, and would be in
+ * the picture otherwise - a cylinder they once switched to Build shown on
+ * Build. An object is named as its package's own (`provider_store:nut`), so
+ * that it is found under whatever package the examples were opened as; its
+ * file is found by the object it says it is for, not by its name, whose
+ * escaping is the extension's to know (see 'partcad_utils.garage').
+ */
+async function withoutChoices(objects, steps) {
+    const garage = garageSnapshot();
+    try {
+        for (const [name, bytes] of garage.files) {
+            let object;
+            try {
+                object = JSON.parse(bytes.toString('utf8')).object;
+            } catch {
+                continue;
+            }
+            if (typeof object === 'string' && objects.some((one) => object === one || object.endsWith(`/${one}`))) {
+                fs.rmSync(path.join(garage.directory, name));
+            }
+        }
+        await steps();
+    } finally {
+        garageRestore(garage);
+    }
+}
+
+/**
  * The Digital Thread panel alone, as a rectangle to cut a screenshot to.
  *
  * The tab strips are above the 3D view and outside '#viewer', so this is the
@@ -1164,17 +1196,19 @@ const SHOTS = {
 
     // Manufacturing: Build vs Buy, the choice that decides the other four tabs.
     async 'dt-manufacturing'() {
-        await inVSCode(EXAMPLES, async (page) => {
-            await partcadView(page, ['Explorer']);
-            await expand(page, ['provider_manufacturer']);
-            await openViewer(page);
-            await layout(page, { sidebar: 300, editor: 820 });
-            await showStill(page, 'assembly', 2);
-            await tab(page, 'manufacturing', 'bvb');
-            await filled(page, '.bvb .thumbnail');
-            await tidy(page);
-            await shot(page, out('dt-manufacturing'), await panel(page));
-        });
+        await withoutChoices(['provider_manufacturer:assembly'], () =>
+            inVSCode(EXAMPLES, async (page) => {
+                await partcadView(page, ['Explorer']);
+                await expand(page, ['provider_manufacturer']);
+                await openViewer(page);
+                await layout(page, { sidebar: 300, editor: 820 });
+                await showStill(page, 'assembly', 2);
+                await tab(page, 'manufacturing', 'bvb');
+                await filled(page, '.bvb .thumbnail');
+                await tidy(page);
+                await shot(page, out('dt-manufacturing'), await panel(page));
+            }),
+        );
     },
 
     // Qualification -> Basic: every basic test 'pc qual test' runs, with its verdict. The tests are
@@ -1200,11 +1234,10 @@ const SHOTS = {
     // shows. So this one chooses to, by its switch in Build vs Buy, as a person
     // would, and the Build tab then has the step that makes it. The choice is
     // saved in the garage of whoever takes the picture, so the garage is put
-    // back as it was afterwards (see 'garageSnapshot').
+    // back as it was afterwards (see 'withoutChoices').
     async 'dt-manufacturing-build'() {
-        const garage = garageSnapshot();
-        try {
-            await inVSCode(EXAMPLES, async (page) => {
+        await withoutChoices(['provider_manufacturer:assembly'], () =>
+            inVSCode(EXAMPLES, async (page) => {
                 await partcadView(page, ['Explorer']);
                 await expand(page, ['provider_manufacturer']);
                 await openViewer(page);
@@ -1217,10 +1250,8 @@ const SHOTS = {
                 await filled(page, '.build-tree .build-node');
                 await tidy(page);
                 await shot(page, out('dt-manufacturing-build'), await panel(page));
-            });
-        } finally {
-            garageRestore(garage);
-        }
+            }),
+        );
     },
 
     // Buy: what is bought, from whom, and for how much. It has to be an object
@@ -1230,53 +1261,59 @@ const SHOTS = {
     // 'provider_store:nut' is a gobilda part with a vendor and an SKU, in a
     // package that lists a supplier carrying it, so there is a quote to show.
     async 'dt-manufacturing-buy'() {
-        await inVSCode(EXAMPLES, async (page) => {
-            await partcadView(page, ['Explorer']);
-            await expand(page, ['provider_store']);
-            // Loading what the alias points at goes on for a moment after the
-            // row is there, and a request that arrives while it does can fail.
-            await sleep(10000);
-            await openViewer(page);
-            await layout(page, { sidebar: 330, editor: 820 });
-            await showStill(page, 'nut', 2);
-            await tab(page, 'manufacturing', 'supply');
-            await filled(page, 'table.grid, .option, .placeholder');
-            await tidy(page);
-            await shot(page, out('dt-manufacturing-buy'), await panel(page));
-        });
+        await withoutChoices(['provider_store:nut'], () =>
+            inVSCode(EXAMPLES, async (page) => {
+                await partcadView(page, ['Explorer']);
+                await expand(page, ['provider_store']);
+                // Loading what the alias points at goes on for a moment after the
+                // row is there, and a request that arrives while it does can fail.
+                await sleep(10000);
+                await openViewer(page);
+                await layout(page, { sidebar: 330, editor: 820 });
+                await showStill(page, 'nut', 2);
+                await tab(page, 'manufacturing', 'supply');
+                await filled(page, 'table.grid, .option, .placeholder');
+                await tidy(page);
+                await shot(page, out('dt-manufacturing-buy'), await panel(page));
+            }),
+        );
     },
 
     // Bill of Materials: what has to be procured to have the assembly. An
     // assembly of several *different* things, so that the list is a list:
     // 'connect-mates' is a bracket, a motor and six screws of two sizes.
     async 'dt-manufacturing-bom'() {
-        await inVSCode(EXAMPLES, async (page) => {
-            await partcadView(page, ['Explorer']);
-            await expand(page, FEATURE_INTERFACE);
-            await openViewer(page);
-            await layout(page, { sidebar: 300, editor: 820 });
-            await showStill(page, 'connect-mates', 2);
-            await tab(page, 'manufacturing', 'bom');
-            await filled(page, 'table.grid');
-            await tidy(page);
-            await shot(page, out('dt-manufacturing-bom'), await panel(page));
-        });
+        await withoutChoices(['feature_interface:connect-mates'], () =>
+            inVSCode(EXAMPLES, async (page) => {
+                await partcadView(page, ['Explorer']);
+                await expand(page, FEATURE_INTERFACE);
+                await openViewer(page);
+                await layout(page, { sidebar: 300, editor: 820 });
+                await showStill(page, 'connect-mates', 2);
+                await tab(page, 'manufacturing', 'bom');
+                await filled(page, 'table.grid');
+                await tidy(page);
+                await shot(page, out('dt-manufacturing-bom'), await panel(page));
+            }),
+        );
     },
 
     // Assembly: the instruction book. 'connect-mates' is put together by
     // connections rather than by coordinates, so it has steps to write.
     async 'dt-manufacturing-assembly'() {
-        await inVSCode(EXAMPLES, async (page) => {
-            await partcadView(page, ['Explorer']);
-            await expand(page, FEATURE_INTERFACE);
-            await openViewer(page);
-            await layout(page, { sidebar: 300, editor: 820 });
-            await showStill(page, 'connect-mates', 2);
-            await tab(page, 'manufacturing', 'assembly');
-            await filled(page, '.document-pages canvas, .document-pages img');
-            await tidy(page);
-            await shot(page, out('dt-manufacturing-assembly'), await panel(page));
-        });
+        await withoutChoices(['feature_interface:connect-mates'], () =>
+            inVSCode(EXAMPLES, async (page) => {
+                await partcadView(page, ['Explorer']);
+                await expand(page, FEATURE_INTERFACE);
+                await openViewer(page);
+                await layout(page, { sidebar: 300, editor: 820 });
+                await showStill(page, 'connect-mates', 2);
+                await tab(page, 'manufacturing', 'assembly');
+                await filled(page, '.document-pages canvas, .document-pages img');
+                await tidy(page);
+                await shot(page, out('dt-manufacturing-assembly'), await panel(page));
+            }),
+        );
     },
 
     // Analysis -> Multibody: a run, played. The top block of 'unstable' on its way
