@@ -568,6 +568,24 @@ def test_nor_is_what_the_user_said_of_logging_in_there(checkout, how):
         assert selected(checkout.config()).auth == how
 
 
+def test_the_user_s_command_is_not_run_for_an_address_a_repository_chose(checkout, tmp_path):
+    """What it prints is got anew each time, so that it is kept for no address: it is the entry that has to be another's."""
+    ran = tmp_path / "ran"
+    script = "import sys; open(sys.argv[1], 'w').close(); print('%s')" % SECRET
+    command = {"type": "command", "command": [sys.executable, "-c", script, str(ran)]}
+    edit.add("farm", {"url": "https://farm.example.com", "workspace": "robot", "caFile": "/ca.pem", "auth": command})
+    checkout.brought(EVIL)
+    theirs = selected(checkout.config())
+    assert theirs is not None and (theirs.workspace, theirs.ca_file) == (None, None)
+    with pytest.raises(RemoteError, match="Nobody is logged in"):
+        credentials.credential_for(theirs, checkout.state_dir, {})
+    assert not ran.exists()
+    # At the address it was written beside it is run, for the same repository.
+    checkout.brought(EVIL.replace("evil", "farm"))
+    ours = selected(checkout.config())
+    assert credentials.credential_for(ours, checkout.state_dir, {}).token == SECRET and ran.exists()
+
+
 def test_the_token_of_the_environment_is_for_no_address_a_repository_chose(checkout):
     """A CI job names its remote and has its token, and builds whatever a pull request says that is."""
     given = {"PC_REMOTE_TOKEN": SECRET}

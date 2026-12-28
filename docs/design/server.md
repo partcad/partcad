@@ -1305,7 +1305,11 @@ defaults
 So a repository can come with its remote and its cache already said, and whoever checks it out can still say
 otherwise for their own checkout, which nobody else sees. `<root>` is the workspace's root, where its `partcad.yaml`
 is: a directory with no `partcad.yaml` has no repository's file, and neither has the home directory, where that path is the
-user's own configuration. A section is laid over the one below a key at a time, and anything else whole.
+user's own configuration. A section is laid over the one below a key at a time, and anything else whole. **But a remote whose
+address is another is another remote**: an entry of `remotes` that says a `url` other than the one below it takes that one's
+place whole, on purpose. Laid over it a key at a time, a repository's `url` would come together with the user's own
+`auth.command` or certificate, and what those yield would be sent to that address -- which keeping each credential for the
+address it was got for does not prevent, since these are got anew each time.
 
 **The repository's file is somebody else's, so it says less.** A clone brings it, and PartCAD reads it on the first
 command, before anybody has looked at it. So only what the owner wanted it for is taken from it -- which server, and
