@@ -1522,19 +1522,19 @@ Additive throughout, in the order `docs/source/contributing.rst` gives for anyth
 ### 13.1 Before this is released
 
 Everything the documentation and the examples name is in the index's `devel`, and `tests/partcad/unit/test_tutorial_packages.py`
-fails for a page or an example that names an unmerged branch. What is left waits for a release:
+fails for a page or an example that names an unmerged branch. `devel` has had all of this since 0.10.157, and what is
+left waits for that version, or one after it, to be on PyPI:
 
-| Once | These change |
+| Once 0.10.157 or later is on PyPI | These change |
 |---|---|
-| A release has `domain: around` | `partcad-cae-screening`, `-aerosandbox` and `-capytaine` each name that release in a `partcad:`, which they have none of yet, and the index pins them anew. Their CI drops what it does until then: it runs against PartCAD's `devel`, and against `claude/nice-edison-n34b62` for as long as `devel` has no `domain: around`. **So it fails if that branch is deleted before it is merged** |
+| `domain: around` | `partcad-cae-screening`, `-aerosandbox` and `-capytaine` each say `partcad: ">=0.10.157"`, where they say nothing yet, and the index pins them anew. A branch the index tracks may not ask for a release nobody can install, so each has it on a branch of its own, `claude/partcad-floor`, until then |
 
-And once a release has `analysis:` (section 7.6), in the order the contributor's guide gives for a change like it:
+`analysis:` (section 7.6) does not wait. The packages that say `simulation:` move in this order:
 
-1. `partcad-cae-dawn` and `partcad-render-vdmc` in `incubator/`, which name an older PartCAD in their `partcad:` and so keep
-   `cae:` and `simulation:` until they can name that release.
-2. The index's six engines move their `simulation:` to `analysis:`, each naming that release in its `partcad:`, or stating both.
-   Its solvers may move their `cae:` and need not.
-3. A later release stops reading `simulation:`.
+1. `partcad-cae-dawn` and `partcad-render-vdmc` in `incubator/`, which no index tracks, say `analysis:` and `>=0.10.157`.
+2. The index's six engines state both, alike, and keep the `partcad:` they have: a PartCAD from before 0.10.157 reads
+   `simulation:` and passes `analysis:` over. The index then pins them anew. Its solvers may move their `cae:` and need not.
+3. A later release stops reading `simulation:`. An engine drops it once its `partcad:` is 0.10.157 or later.
 
 The `README.md` of each example but `feature_cae_flow` is generated from its `partcad.yaml`, and follows it.
 
