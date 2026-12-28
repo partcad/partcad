@@ -173,7 +173,7 @@ class Gateway:
         # Set once an administrator has asked for a restart; until when what is being served has
         # time, once it has begun; and set once that is over.
         self.restart_asked = asyncio.Event()
-        self._restarting_until: Optional[float] = None
+        self._ends_at: Optional[float] = None
         self._time_is_up = asyncio.Event()
         # What is still being made ready before this server is ('warm_up').
         self.warming = bool(config.warmup)
@@ -449,10 +449,7 @@ class Gateway:
         except ValueError:
             # It is not used here either, which the log says.
             return {}
-        if place is None:
-            return {}
-        said = {"url": place.url, "region": place.region, "endpointUrl": place.endpoint}
-        return {"cache": {key: value for key, value in said.items() if value}}
+        return {"cache": place.said()} if place is not None else {}
 
     def info(self, listener: Listener) -> dict:
         auth: List[dict] = []
@@ -582,9 +579,9 @@ class Gateway:
             self.record(audit.CONNECT, **who)
             began = time.monotonic()
             self.tunnels.add(tunnel)
-            if self._restarting_until is not None:
+            if self._ends_at is not None:
                 # Let in before it was known, and told like everybody else.
-                tunnel.restarting(self.node, max(self._restarting_until - began, 0.0))
+                tunnel.restarting(self.node, max(self._ends_at - began, 0.0))
             pinging = asyncio.ensure_future(_ping(socket))
             try:
                 await carry(tunnel, _read(socket, tunnel))
@@ -602,8 +599,6 @@ class Gateway:
 
     async def _rpc(self, request: web.Request, principal: Principal, source: str) -> web.StreamResponse:
         """One JSON-RPC request, one JSON answer: its events are passed over, and its files are base64."""
-        if self.draining and self._restarting_until is None:
-            return self._no_room("The server is stopping\n")
         if self.connections >= self.config.max_connections:
             return self._no_room("This server has as many connections as it takes\n")
         self.connections += 1
@@ -621,7 +616,7 @@ class Gateway:
         if not isinstance(message, dict) or not isinstance(message.get("method"), str) or "id" not in message:
             return _rpc_error(None, INVALID_REQUEST, "Invalid Request: one request with an 'id' is answered here", 400)
         method, params, request_id = message["method"], message.get("params"), message["id"]
-        if self._restarting_until is not None:
+        if self._ends_at is not None:
             return _rpc_error(request_id, RESTARTING, NO_TIME, 503)
         name = request.match_info["workspace"]
         who = {"principal": principal.id, "name": principal.name, "auth": principal.auth, "source": source}
@@ -684,7 +679,7 @@ class Gateway:
             self.daemon.disconnect(connection)
 
     async def _before_time_is_up(self, answer: Awaitable[list]) -> Optional[list]:
-        """What ``answer`` comes to, or None where the server restarts first."""
+        """What ``answer`` comes to, or None where the server ends first."""
         answered = asyncio.ensure_future(answer)
         over = asyncio.ensure_future(self._time_is_up.wait())
         try:
@@ -965,39 +960,31 @@ class Gateway:
 
     # ---- stopping
 
-    async def drain(self, grace: float, restarting: bool = False) -> None:
+    async def drain(self, grace: float) -> None:
         """Take nothing new, and let what is being served finish within ``grace`` seconds: :meth:`close_tunnels` is next.
 
-        ``restarting`` for one that comes back, or that others stand in for: everybody is
-        told so, and whatever is not finished is answered so (section 5.5 of the design).
-        What waits for its turn is answered at once, since it would not have it before the
+        Whether it is stopped or started again it says one thing, since its clients do one
+        thing (section 5.5 of the design): each is told, and whatever is not finished is
+        answered so, to be asked of another server or of this one once it is back. What
+        waits for its turn is answered at once, since it would not have it before the
         others end: there is another server to ask, and no reason to wait for this one.
         """
         self.draining = True
-        deadline = time.monotonic() + grace
-        if restarting:
-            self._restarting_until = deadline
-            for tunnel in list(self.tunnels):
-                tunnel.restarting(self.node, grace)
-            self.daemon.serve_no_more(NO_TIME, RESTARTING)
-        else:
-            for tunnel in list(self.tunnels):
-                tunnel.leave(CLOSE_GOING_AWAY)
+        self._ends_at = deadline = time.monotonic() + grace
+        for tunnel in list(self.tunnels):
+            tunnel.restarting(self.node, grace)
+        self.daemon.serve_no_more(NO_TIME, RESTARTING)
         while self.connections and time.monotonic() < deadline:
             await asyncio.sleep(0.05)
-        if restarting:
-            self._time_is_up.set()
-            for tunnel in list(self.tunnels):
-                tunnel.give_back(NO_TIME)
+        self._time_is_up.set()
         for tunnel in list(self.tunnels):
-            tunnel.answer_no_more()
+            tunnel.give_back(NO_TIME)
 
     async def close_tunnels(self) -> None:
         """Send each client what it is still owed, and close its connection."""
-        code, why = CLOSE_GOING_AWAY, "the server is stopping"
-        if self._restarting_until is not None:
-            code, why = CLOSE_RESTARTING, "the server is restarting"
-        await asyncio.gather(*(tunnel.close(code, why) for tunnel in list(self.tunnels)))
+        await asyncio.gather(
+            *(tunnel.close(CLOSE_RESTARTING, "the server is stopping") for tunnel in list(self.tunnels))
+        )
 
 
 def _hop_address(hop: str):

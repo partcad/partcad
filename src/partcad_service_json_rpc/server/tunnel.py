@@ -293,19 +293,16 @@ class Tunnel:
         self._settle()
 
     def restarting(self, node: str, seconds: float) -> None:
-        """The server is about to restart: tell the client, who can ask another, and :meth:`leave`."""
+        """The server is about to go, to come back or not: tell the client, who can ask another, and :meth:`leave`."""
         told = {"node": node, "seconds": round(seconds, 1), "retry": True}
         self._write({"jsonrpc": "2.0", "method": RESTARTING_EVENT, "params": told})
         self._leaving = CLOSE_RESTARTING
         self._settle()
 
-    def answer_no_more(self) -> None:
-        """Whatever still runs is about to be stopped: how it ends is not told to its client."""
-        self._answers_no_more = True
-
     def give_back(self, why: str) -> None:
         """Answer what there was no time for, so that whoever asked can ask it elsewhere; it is stopped after this."""
-        self.answer_no_more()
+        # How what is stopped ends is nobody's to be told.
+        self._answers_no_more = True
         for method, request_id, began in self._pending.values():
             self._record(audit.CALL, method=method, id=request_id, outcome=audit.ERROR, code=RESTARTING, ms=_ms(began))
             self._write(_error(request_id, RESTARTING, why))
@@ -469,8 +466,9 @@ class Tunnel:
 
 
 # What is asked of a tunnel that takes nothing more is answered with, by the code it is to be closed with.
-NO_TIME = "The server is restarting, and did not finish this: ask again, and another server or this one answers"
-_STOPPING = (INTERNAL_ERROR, "The server is stopping: connect again")
+NO_TIME = "The server is stopping, and did not finish this: ask again, of another server or of this one once it is back"
+# The workspace is another's now, or nobody's ('Gateway.reconfigure').
+_STOPPING = (INTERNAL_ERROR, "The server serves this workspace no more as it did: connect again")
 _NO_MORE = {
     CLOSE_CREDENTIAL_EXPIRED: (
         FORBIDDEN,

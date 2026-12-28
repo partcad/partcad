@@ -83,7 +83,7 @@ def test_the_daemon_is_told_what_the_launcher_was_told(spawns, state):
 
     [(argv, _)] = spawns
     # Whose pipe it is besides: a pipe's name is a hash, and the settings of the workspace are its daemon's too.
-    served = ["--serve-pipe", pipe_name(WORKSPACE, state), "--serve-root", WORKSPACE]
+    served = ["--serve-pipe", pipe_name(WORKSPACE, state)]
     assert argv == [sys.executable, *served, "--python-sandbox", "conda", "--offline"]
 
 
@@ -91,7 +91,7 @@ def test_a_daemon_with_nothing_to_carry_is_told_what_it_serves_alone(spawns, sta
     spawn_pipe_daemon(WORKSPACE, state)
 
     [(argv, _)] = spawns
-    assert argv == [sys.executable, "--serve-pipe", pipe_name(WORKSPACE, state), "--serve-root", WORKSPACE]
+    assert argv == [sys.executable, "--serve-pipe", pipe_name(WORKSPACE, state)]
 
 
 def test_the_daemon_gets_somewhere_to_write_its_traceback(spawns, state):

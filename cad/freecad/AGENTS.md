@@ -16,8 +16,10 @@ which PartCAD's CAD dependencies would fight with). So the addon is a **thin cli
 framed JSON-RPC to the per-workspace daemon, exactly as `pc` and the VS Code extension do, and shares the warm
 context with them. Nothing in this directory imports `partcad`.
 
-A workspace given to a PartCAD server (`pc remote use`) is asked about first (`client.remote_endpoint`, which runs the
-`pc` beside the service), on Windows too: a service of this machine's would answer from this machine's files, so a server
+A workspace given to a PartCAD server (`pc remote use`) is asked about first (`client.ask_pc`, which runs the
+`pc` beside the service), on Windows too. The same answer has the configuration of the workspace, which this side looks into
+nowhere: it goes with the first request of the session (`service._BEGINNINGS`), since the service reads none of a workspace's
+own files, and it can have credentials in it, so nothing here logs it. A service of this machine's would answer from this machine's files, so a server
 that cannot be used is shown to the user, and nothing falls back. A server writes nothing here, so an import asks it for
 the file's bytes (`PartCadService._export_from_a_server`).
 

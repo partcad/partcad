@@ -21,7 +21,7 @@ workspace of another machine read it.
 
 import re
 import shlex
-from typing import NamedTuple, Optional, Tuple
+from typing import Any, Dict, NamedTuple, Optional, Tuple
 from urllib.parse import urlsplit
 
 from . import logging as pc_logging
@@ -53,8 +53,7 @@ class Place(NamedTuple):
     account: str = ""
     region: str = ""
     endpoint: str = ""
-    # S3: the AWS profile to be. The others: a command that prints a token.
-    profile: str = ""
+    # Google's and Azure's: a command that prints a token.
     command: Tuple[str, ...] = ()
     write: bool = True
     min_entry_size: int = 0
@@ -72,6 +71,11 @@ class Place(NamedTuple):
         """What tells one place from another."""
         return (self.scheme, self.account, self.bucket, self.prefix, self.endpoint)
 
+    def said(self) -> Dict[str, str]:
+        """What a server says of it, and a configuration of a remote's: 'told_by_a_server' reads it back."""
+        said = {"url": self.url, "region": self.region, "endpointUrl": self.endpoint}
+        return {key: value for key, value in said.items() if value}
+
 
 def parse(url: str) -> Place:
     """The place a 'cacheBucket' names, or ValueError saying what is wrong with it."""
@@ -85,7 +89,7 @@ def parse(url: str) -> Place:
         # Not quoted: what is there may be a key, or a shared access signature.
         raise ValueError(
             "cacheBucket has more in it than a place: a credential is never put in the URL (see "
-            "'cacheBucketCredentialCommand' and 'cacheBucketProfile')"
+            "'cacheBucketCredentialCommand')"
         )
     if scheme not in (S3, GS, AZ) or port is not None:
         raise ValueError("cacheBucket is '%s', and has to be %s" % (url, _FORMS))
@@ -173,13 +177,95 @@ def told_by_a_server(said) -> Place:
     return found._replace(region=region, endpoint=endpoint.rstrip("/"), write=False)
 
 
+def _of_the_remote(user_config) -> Tuple[Optional[Place], bool]:
+    """The cache of the remote this workspace uses, and whether it is what is read here.
+
+    Only a client's configuration has one, which followed a workspace: a server writes a
+    cache of its own, and a daemon is handed what its client resolved (:func:`handed_over`).
+    """
+    ask = getattr(user_config, "cache_of_the_remote", None)
+    said, name, wanted = ask() if ask is not None else (None, None, False)
+    if not said:
+        return None, False
+    try:
+        return told_by_a_server(said), wanted
+    except ValueError as e:
+        message = "The cache of the remote '%s' is not used: %s" % (name, e)
+        pc_logging.warning_once(("cache-of-a-remote", name, str(e)), message)
+        return None, False
+
+
+def told(user_config) -> Optional[Place]:
+    """The cache the remote of this workspace is said to have, read here or not; None where none is said."""
+    return _of_the_remote(user_config)[0]
+
+
 def configured(user_config) -> bool:
-    """Whether anything says there is such a tier."""
-    return bool(getattr(user_config, "cache_bucket", "") or getattr(user_config, "cache_s3", False))
+    """Whether anything says there is such a tier; what it says may still be wrong ('place')."""
+    theirs, wanted = _of_the_remote(user_config)
+    own = bool(getattr(user_config, "cache_bucket", "") or getattr(user_config, "cache_s3", False))
+    if theirs is None or wanted or not own:
+        return own or wanted
+    try:
+        return place(user_config) is not None
+    except ValueError:
+        return True
 
 
 def place(user_config) -> Optional[Place]:
-    """The place the configuration names, None where it names none; ValueError where what it says is wrong."""
+    """The place the configuration names, None where it names none; ValueError where what it says is wrong.
+
+    Of a workspace that uses a remote with a cache, that one: read here, and never
+    written, whatever a file says, since it is its server's.
+    """
+    theirs, wanted = _of_the_remote(user_config)
+    if theirs is not None and wanted:
+        # A command that prints a token is of the bucket it was said beside.
+        command = "" if user_config.cache_bucket else user_config.cache_bucket_credential_command
+        return theirs._replace(
+            command=_command(command),
+            min_entry_size=user_config.cache_bucket_min_entry_size,
+            max_entry_size=user_config.cache_bucket_max_entry_size,
+            min_build_seconds=user_config.cache_bucket_min_build_time,
+        )
+    found = _own(user_config)
+    if found is None or theirs is None or found.where != theirs.where:
+        return found
+    # The remote's by another way in: read alone, and not at all where it is to be left alone.
+    return None if user_config.remote_no_cache else found._replace(write=False)
+
+
+def handed_over(user_config) -> Dict[str, Any]:
+    """What a client's configuration says of the bucket, for the daemon it asks ('UserConfig.to_dict').
+
+    As options, and each of them where there is a bucket: the daemon reads the user's own
+    file under what it is sent, and an option left out would be one of another bucket.
+    """
+    if _of_the_remote(user_config)[0] is None:
+        if not getattr(user_config, "cache_bucket", ""):
+            return {}
+        return {
+            "cacheS3": bool(user_config.cache_s3),
+            "cacheBucketRegion": user_config.cache_bucket_region or "",
+            "cacheBucketEndpointUrl": user_config.cache_bucket_endpoint_url or "",
+            "cacheBucketCredentialCommand": user_config.cache_bucket_credential_command or "",
+        }
+    try:
+        found = place(user_config)
+    except ValueError:
+        # Of the user's own, which the daemon says as well.
+        return {}
+    return {
+        "cacheBucket": found.url if found is not None else "",
+        "cacheS3": False,
+        "cacheBucketWrite": found is not None and found.write,
+        "cacheBucketRegion": found.region if found is not None else "",
+        "cacheBucketEndpointUrl": found.endpoint if found is not None else "",
+        "cacheBucketCredentialCommand": list(found.command) if found is not None and found.command else "",
+    }
+
+
+def _own(user_config) -> Optional[Place]:
     url = getattr(user_config, "cache_bucket", "")
     if not url:
         return _older(user_config)
@@ -187,7 +273,6 @@ def place(user_config) -> Optional[Place]:
     found = found._replace(
         region=user_config.cache_bucket_region or "",
         endpoint=_endpoint(user_config.cache_bucket_endpoint_url or "", found.scheme),
-        profile=user_config.cache_bucket_profile or "",
         command=_command(user_config.cache_bucket_credential_command),
         write=user_config.cache_bucket_write,
         min_entry_size=user_config.cache_bucket_min_entry_size,

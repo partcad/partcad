@@ -125,7 +125,7 @@ class Process:
             return f.read()
 
     def url(self):
-        return self.listening(r"http://\S+")
+        return self.listening(r"https?://\S+")
 
     def listening(self, where=r"\S+"):
         """Where it listens, once it does."""

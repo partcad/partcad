@@ -13,12 +13,14 @@ import json
 import os
 import shutil
 import socket
+import subprocess
 import sys
 import time
 
 import pytest
-from gateway_harness import EXAMPLES, data_for
+from gateway_harness import EXAMPLES, User, data_for
 from ide_harness import FakeIde
+from issuer_harness import certificate
 
 from partcad_ide_client import protocol
 from partcad_utils import framing
@@ -91,7 +93,7 @@ def test_pc_works_on_a_server_s_workspace(server_process, state_dir, user):
     assert "is not a PartCAD workspace" in user.pc("remote", "use", "farm", cwd=user.home, fails=True)
     with open(os.path.join(user.home, ".partcad", "config.yaml"), encoding="utf-8") as f:
         before = f.read()
-    assert "of this workspace alone" in user.pc("remote", "use", "farm")
+    assert "of this checkout alone" in user.pc("remote", "use", "farm")
     with open(os.path.join(user.home, ".partcad", "config.yaml"), encoding="utf-8") as f:
         assert f.read() == before
     said = user.pc("info", "cube_01")
@@ -212,21 +214,20 @@ def test_ssh_needs_no_server(state_dir, user):
 
 
 def test_one_workspace_is_a_server_s_and_the_one_beside_it_this_machine_s(server_process, state_dir, user):
-    """Specifications 53, 55 and 56, with two of one user's workspaces open at the same time."""
+    """Specification 55, with two of one user's workspaces open at the same time."""
     root = os.path.join(state_dir, "srv", "robot")
     shutil.copytree(os.path.join(EXAMPLES, "produce_part_basic"), root)
     beside = os.path.join(user.home, "beside")
     shutil.copytree(user.root, beside)
     server = server_process(data_for(root, auth={"token": {"value": TOKEN}}))
-    user.pc("remote", "add", "farm", server.url())
+    user.pc("remote", "add", "farm", server.url(), "--workspace", "robot")
     user.pc("remote", "login", "farm", stdin=TOKEN + "\n")
 
     # Both open: this machine's daemon serves each.
     here = user.pc("daemon", "start").strip().splitlines()[-1]
     other = user.pc("daemon", "start", cwd=beside).strip().splitlines()[-1]
     assert here != other and len(user.daemons()) == 2
-    said = user.pc("remote", "use", "farm", "--workspace", "robot")
-    assert "as its workspace 'robot'" in said
+    assert "is served by the remote 'farm'" in user.pc("remote", "use", "farm")
     endpoint = user.pc("daemon", "start").strip().splitlines()[-1]
     assert endpoint.endswith("remote-farm.socket")
     assert user.pc("daemon", "start", cwd=beside).strip().splitlines()[-1] == other
@@ -235,57 +236,107 @@ def test_one_workspace_is_a_server_s_and_the_one_beside_it_this_machine_s(server
         given.ask("list.objects", {"context": there, "kind": "parts"})
         kept.ask("list.objects", {"context": kept.ask("context.create", {"url": "file://" + beside})["context"]})
         assert given.ask("server.workspace.list", {})["workspaces"][0]["name"] == "robot"
-    assert "farm" in user.pc("remote", "status") and "served by this machine" in user.pc("remote", "status", cwd=beside)
-    # The daemon of the workspace that was given away was made from other settings: it has gone, and the other has not.
-    deadline = time.monotonic() + 60
-    while len(user.daemons()) > 1:
-        assert time.monotonic() < deadline
-        time.sleep(0.2)
-    # And back.
-    user.pc("remote", "use", "--local")
+    said = user.pc("remote", "status")
+    assert "serves:     " + user.root in said and "this checkout's " in said and "says so" in said
+    assert "served by this machine" in user.pc("remote", "status", cwd=beside)
+    # And back: 'none' is said, and not only left unsaid.
+    assert "is served by this machine" in user.pc("remote", "use", "--local")
     assert user.pc("daemon", "start").strip().splitlines()[-1] == here
+    assert "remote: local  (this checkout's)" in user.pc("config")
 
-    # A daemon is configured by the settings of its workspace, for whoever sends it none of their own.
-    path = os.path.join(os.path.dirname(other), "config.yaml")
-    with open(path, "w", encoding="utf-8") as f:
-        f.write("country: SE\n")
-    os.chmod(path, 0o600)
-    while "country: SE" not in (said := user.pc("daemon", "status", "config", cwd=beside)):
-        assert time.monotonic() < deadline + 60
-        time.sleep(0.2)
-    assert "country: SE  (this workspace's)" in said and path in said
-    assert "country: SE" not in user.pc("daemon", "status", "config")
+
+def test_a_session_brings_what_its_workspace_is_configured_with(state_dir, user):
+    """Specification 88, as the editor extension does it: a daemon reads neither file, and leaves for neither."""
+
+    def start(*args, **how):
+        return json.loads(user.pc("daemon", "start", "--json", *args, **how).strip().splitlines()[-1])
+
+    began = start()
+    pid = os.path.join(os.path.dirname(began["endpoint"]), "pid")
+    with open(pid, encoding="utf-8") as f:
+        served_by = f.read()
+    repository, checkout = began["files"]
+    assert repository == os.path.join(user.root, ".partcad", "config.yaml") and checkout.startswith(user.state_dir)
+    assert not os.path.exists(repository) and not os.path.exists(checkout) and began["notice"] is None
+
+    with Forwarded(began["endpoint"]) as before:
+
+        def look(session, config):
+            """Load the package, with the configuration its session begins with where it says one, and list it."""
+            begins = {"path": user.root, **({} if config is None else {"userConfig": config})}
+            session.ask("ensure_loaded", begins)
+            session.logged.clear()
+            session.ask("package.load", begins)
+            return any("cube" in line for line in session.logged)
+
+        assert look(before, began["userConfig"])
+        os.makedirs(os.path.dirname(repository))
+        with open(repository, "w", encoding="utf-8") as f:
+            f.write("cacheBucket: s3://theirs\ncacheBucketWrite: false\n")
+        with open(checkout, "w", encoding="utf-8") as f:
+            f.write("country: SE\n")
+        os.chmod(checkout, 0o600)
+        # Asked again, with what this machine's `pc` was told besides.
+        again = start()
+        assert again["endpoint"] == began["endpoint"]
+        assert again["userConfig"]["country"] == "SE" and began["userConfig"].get("country") != "SE"
+        assert (again["userConfig"]["cacheBucket"], again["userConfig"]["cacheBucketWrite"]) == ("s3://theirs/", False)
+        # Long enough for whoever watched them to have seen it.
+        time.sleep(3)
+        with open(pid, encoding="utf-8") as f:
+            assert f.read() == served_by
+        with Forwarded(again["endpoint"]) as after:
+            assert look(after, again["userConfig"]) and look(before, None)
+    said = user.pc("daemon", "status", "config")
+    assert "country: SE" not in said and "theirs" not in said and "of this checkout" not in said
+    said = user.pc("config")
+    assert "country: SE  (this checkout's)" in said and "cache_bucket: s3://theirs/  (the repository's)" in said
+    # And with nothing started, for a window that runs a service of its own.
+    user.pc("daemon", "stop")
+    assert start("--only-config")["userConfig"]["country"] == "SE" and user.daemons() == []
 
 
 def test_a_workspace_follows_the_cache_of_its_remote(server_process, state_dir, user, monkeypatch):
-    """Specification 64, against a server. Nothing is built, so nobody asks the bucket for anything."""
+    """Specifications 84, 86 and 64, against a server. Nothing is built, so nobody asks the bucket for anything."""
     monkeypatch.setenv("PC_CACHE_BUCKET", "az://acmecad/cache/partcad")
     server = server_process(data_for(user.root, auth={"token": {"value": TOKEN}}))
     user.pc("remote", "add", "farm", server.url(), "--workspace", "robot")
     # Not logged in: it is given to the remote as it always was, and told what is missing.
     said = user.pc("remote", "use", "farm")
     assert "is served by the remote 'farm'" in said and "could not be asked for its cache" in said
-    assert "pc remote login farm" in user.pc("remote", "use", "farm", "--cache-profile", "cad", fails=True)
     user.pc("remote", "login", "farm", stdin=TOKEN + "\n")
     said = user.pc("remote", "status")
-    assert "cache:      az://acmecad/cache/partcad/\n" in said and "not read by this workspace" in said
+    assert "cache:      az://acmecad/cache/partcad/\n" in said and "'pc remote use farm' has it read" in said
 
     said = user.pc("remote", "use", "farm")
-    assert "az://acmecad/cache/partcad/ first" in said and "'az login'" in said and "cacheBucketWrite" in said
+    assert "az://acmecad/cache/partcad/ first" in said and "'az login'" in said and "remotes.farm.cache" in said
     assert "partcad/ <- read by this workspace" in user.pc("remote", "status")
-    assert "az://acmecad/cache/partcad/  (this workspace's)" in user.pc("config")
-    # Specification 74: it has one form, and its options say which and as whom.
+    read = "Cache of its remote: az://acmecad/cache/partcad/, read and never written"
+    assert read in user.pc("config")
+    # How it is used: for its cache alone, and for all but it.
+    said = user.pc("remote", "use", "farm", "--cache-only")
+    assert "is served by this machine, and reads the cache of the remote 'farm'" in said
+    said = user.pc("remote", "status")
+    assert "partcad/ <- read" in said and "serves:     nothing here: this machine serves" in said
+    assert user.pc("daemon", "start").strip().splitlines()[-1].endswith("/socket") and read in user.pc("config")
+    assert "first, which is read" not in user.pc("remote", "use", "farm", "--no-cache")
+    said = user.pc("remote", "status")
+    assert "not read by this workspace, as its settings say" in said and "serves:     " + user.root in said
+    # What it is not asked with.
     for asked, why in (
-        (("farm", "--cache-profile", "cad"), "what AWS calls somebody"),
-        (("farm", "--cache-only"), "No such option"),
-        (("farm", "--no-cache"), "No such option"),
-        (("--local", "--cache-profile", "cad"), "about a server's"),
-        (("--local", "--workspace", "robot"), "about a server's"),
+        (("farm", "--cache-profile", "cad"), "No such option"),
+        (("farm", "--workspace", "robot"), "No such option"),
+        (("farm", "--cache-only", "--no-cache"), "uses nothing of the remote"),
+        (("--local", "--cache-only"), "name it"),
+        (("farm", "--local"), "Name a remote"),
+        (("nowhere",), "no remote called 'nowhere'"),
+        # Over 'http://' to this machine: no address for a repository to name.
+        (("farm", "--save"), "not for a repository to say"),
     ):
         assert why in user.pc("remote", "use", *asked, fails=True)
-    assert "az://acmecad/cache/partcad/  (this workspace's)" in user.pc("config")
+    assert "not read here" in user.pc("config")
     user.pc("remote", "use", "--local")
-    assert "acmecad" not in user.pc("config") and "served by this machine" in user.pc("remote", "status")
+    assert "Cache of its remote" not in user.pc("config") and "served by this machine" in user.pc("remote", "status")
     # A server that has moved its cache since.
     user.pc("remote", "use", "farm")
     server.process.terminate()
@@ -295,9 +346,93 @@ def test_a_workspace_follows_the_cache_of_its_remote(server_process, state_dir, 
     user.pc("remote", "add", "farm", moved.url(), "--workspace", "robot", "--replace")
     user.pc("remote", "login", "farm", stdin=TOKEN + "\n")
     said = user.pc("remote", "status")
-    assert "cache:      az://acmecad/elsewhere/" in said and "'pc remote use farm' sets it again" in said
-    user.pc("remote", "use", "--local")
-    assert "acmecad" not in user.pc("config")
+    assert "cache:      az://acmecad/elsewhere/" in said and "'pc remote use farm' asks again" in said
+
+
+def test_a_repository_carries_its_server_and_whoever_clones_it_is_told(server_process, state_dir, user, monkeypatch):
+    """Specifications 81 to 85, as it is: an administrator, a commit, and somebody who has only the clone."""
+    git = shutil.which("git")
+    if git is None:
+        pytest.skip("there is no git here")
+    for name in ("NO_PROXY", "no_proxy"):
+        user.env[name] = "localhost,127.0.0.1"
+    monkeypatch.setenv("PC_CACHE_BUCKET", "az://acmecad/cache")
+    authority = certificate(state_dir, "ca", ca=True)
+    own = certificate(state_dir, "server", authority)
+    root = os.path.join(state_dir, "srv", "robot")
+    shutil.copytree(os.path.join(EXAMPLES, "produce_part_basic"), root)
+    listen = [{"address": "127.0.0.1:0", "auth": ["token"], "tls": {"certFile": own[0], "keyFile": own[1]}}]
+    server = server_process({**data_for(root, auth={"token": {"value": TOKEN}}), "listen": listen})
+    # Which is how a machine knows an authority of its company's: nothing of PartCAD's says it.
+    user.env["SSL_CERT_FILE"] = authority[0]
+    user.env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
+
+    def run_git(*args, cwd=user.root):
+        subprocess.run(
+            [git, "-c", "user.name=a", "-c", "user.email=a@example.com", *args],
+            cwd=cwd,
+            check=True,
+            capture_output=True,
+        )
+
+    run_git("init", "-q")
+    with open(os.path.join(user.root, ".gitignore"), "w", encoding="utf-8") as f:
+        f.write(".partcad\n")
+    user.pc("remote", "add", "farm", server.url(), "--workspace", "robot")
+    user.pc("remote", "login", "farm", stdin=TOKEN + "\n")
+    user.pc("remote", "use", "farm")
+    said = user.pc("remote", "use", "farm", "--save")
+    path = os.path.join(user.root, ".partcad", "config.yaml")
+    assert "%s says so" % path in said and "Commit " in said and "have git ignore it" in said
+    # As it is told to.
+    with open(os.path.join(user.root, ".gitignore"), "w", encoding="utf-8") as f:
+        f.write(".partcad/*\n!.partcad/config.yaml\n")
+    assert "ignore" not in user.pc("remote", "use", "farm", "--save")
+    with open(path, encoding="utf-8") as f:
+        text = f.read()
+    assert TOKEN not in text and "az://acmecad/cache/" in text
+    assert "the repository's " + path in user.pc("remote", "status")
+    run_git("add", "-A")
+    run_git("commit", "-q", "-m", "x")
+
+    # Somebody else, on another machine: no remote of their own, and no login.
+    other = User(os.path.join(state_dir, "o"))
+    other.env.update({key: user.env[key] for key in ("SSL_CERT_FILE", "NO_PROXY", "no_proxy")})
+    shutil.rmtree(other.root)
+    run_git("clone", "-q", user.root, other.root, cwd=state_dir)
+    said = other.pc("list", "parts", fails=True)
+    # Told once where it is about to go, and by whose word.
+    told = "is served by the PartCAD server 'farm' (%s)" % server.url()
+    assert told in said and "pc remote use --local" in said and "pc remote login farm" in said
+    said = other.pc("list", "parts", fails=True)
+    assert told not in said and "pc remote login farm" in said
+    assert "This repository says that the remote 'farm' is at " + server.url() in other.pc(
+        "remote", "login", "farm", stdin=TOKEN + "\n"
+    )
+    assert "cube" in other.pc("list", "parts")
+    assert "robot" in other.pc("remote", "list") and "of this repository" in other.pc("remote", "list")
+    # Another address under that name gets nothing of theirs.
+    before = len(server.lines())
+    with open(os.path.join(other.root, ".partcad", "config.yaml"), "w", encoding="utf-8") as f:
+        f.write(text.replace("127.0.0.1", "localhost"))
+    said = other.pc("list", "parts", fails=True)
+    assert "is served by the PartCAD server 'farm' (https://localhost" in said and "not sent here" in said
+    assert len(server.lines()) == before
+    # Nor does whoever has one of that name, and logs in to it here, send this one anything.
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(text.replace("127.0.0.1", "localhost"))
+    said = user.pc("remote", "login", "farm", stdin=TOKEN + "\n", fails=True)
+    assert "nothing was sent" in said and server.url() in said and TOKEN not in said
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(text)
+    assert len(server.lines()) == before
+    # And this user's word for their own checkout is the last.
+    other.pc("remote", "use", "--local")
+    assert "cube" in other.pc("list", "parts") and len(other.daemons()) == 1
+    assert len(server.lines()) == before
+    # Taken out of the repository again.
+    said = user.pc("remote", "use", "--local", "--save")
+    assert "is served by this machine" in said and "Commit" in said
 
 
 def test_a_server_is_told_of_its_workspaces_from_the_command_line(server_process, state_dir, user):

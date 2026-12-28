@@ -98,7 +98,7 @@ def test_a_login_in_a_browser(company, state_dir, which):
             assert asked["token"]["code_verifier"] not in said[0] and asked["authorize"]["code_challenge"] in said[0]
 
             # Kept, whole, for its owner; and used.
-            path = credentials.save(state_dir, "farm", credential)
+            path = credentials.save(state_dir, remote, credential)
             assert os.stat(path).st_mode & 0o777 == 0o600
             client = await _off_the_loop(connect, remote, "/home/ana/robot", state_dir)
             assert await _off_the_loop(client.call, "list.all") == "served"
@@ -115,7 +115,7 @@ def test_a_login_says_no_secret_at_any_level(company, state_dir, caplog, capfd):
         async with company() as (running, issuer, remote, ca_file):
             whom = oidc.provider(remote, await tunnel.info(remote))
             login = await oidc.in_a_browser(whom, _browser(ca_file, []), said.append)
-            credentials.save(state_dir, "farm", login._replace(expires=time.time() + 1))
+            credentials.save(state_dir, remote, login._replace(expires=time.time() + 1))
             renewed = await _off_the_loop(credentials.credential_for, remote, state_dir, {})
             client = await _off_the_loop(connect, remote, "/home/ana/robot", state_dir)
             await _off_the_loop(client.call, "list.all")
@@ -219,27 +219,27 @@ def test_a_login_is_renewed_as_it_runs_out_and_once(company, state_dir):
         async with company() as (running, issuer, remote, ca_file):
             whom = oidc.provider(remote, await tunnel.info(remote))
             first = await oidc.in_a_browser(whom, _browser(ca_file, []), lambda text: None)
-            credentials.save(state_dir, "farm", first)
+            credentials.save(state_dir, remote, first)
             assert await _off_the_loop(credentials.credential_for, remote, state_dir, {}) == first
-            credentials.save(state_dir, "farm", first._replace(expires=time.time() + 30))
+            credentials.save(state_dir, remote, first._replace(expires=time.time() + 30))
             renewed = await asyncio.gather(
                 *(_off_the_loop(credentials.credential_for, remote, state_dir, {}) for _ in range(4))
             )
             assert len({credential.token for credential in renewed}) == 1 and renewed[0].fresh()
             assert renewed[0].refresh != first.refresh
             assert [said["grant_type"] for kind, said in issuer.asked if kind == "token"].count("refresh_token") == 1
-            assert credentials.load(state_dir, "farm") == renewed[0]
+            assert credentials.load(state_dir, remote) == renewed[0]
             # The provider takes it back: that is said, and not that something broke.
             issuer._refresh.clear()
-            credentials.save(state_dir, "farm", renewed[0]._replace(expires=time.time() - 1))
+            credentials.save(state_dir, remote, renewed[0]._replace(expires=time.time() - 1))
             with pytest.raises(RemoteError, match="has ended; 'pc remote login farm'"):
                 await _off_the_loop(credentials.credential_for, remote, state_dir, {})
             # A provider that is out of reach for a moment takes nothing from a token that is still good.
             gone = {**renewed[0].provider, "issuer": "https://127.0.0.1:1"}
             kept = renewed[0]._replace(expires=time.time() + 30, provider=gone)
-            credentials.save(state_dir, "farm", kept)
+            credentials.save(state_dir, remote, kept)
             assert (await _off_the_loop(credentials.credential_for, remote, state_dir, {})).token == kept.token
-            credentials.save(state_dir, "farm", kept._replace(expires=time.time() - 30))
+            credentials.save(state_dir, remote, kept._replace(expires=time.time() - 30))
             with pytest.raises(RemoteError, match="cannot be reached"):
                 await _off_the_loop(credentials.credential_for, remote, state_dir, {})
 
@@ -255,7 +255,7 @@ def test_a_connection_outlives_the_token_it_was_opened_with(company, state_dir):
             whom = oidc.provider(remote, await tunnel.info(remote))
             issuer.lifetime = 30
             login = await oidc.in_a_browser(whom, _browser(ca_file, []), lambda text: None)
-            credentials.save(state_dir, "farm", login)
+            credentials.save(state_dir, remote, login)
             issuer.lifetime = 3600
             root = os.path.join(state_dir, "home")
             os.makedirs(root)
@@ -418,10 +418,10 @@ def test_pc_logs_in(company, state_dir):
             assert "with its identity provider" in await _off_the_loop(user.pc, *add)
             said = await _off_the_loop(user.pc, "--verbose", "remote", "login", "farm")
             assert "Logged in to the remote 'farm' as sso:ana" in said and issuer.url + "/authorize" in said
-            kept = credentials.load(user.state_dir, "farm")
+            kept = credentials.load(user.state_dir, remote)
             assert kept.token not in said and kept.refresh not in said
             assert "sso:ana" in await _off_the_loop(user.pc, "remote", "status", "farm")
             assert "Logged out" in await _off_the_loop(user.pc, "remote", "logout", "farm")
-            assert credentials.load(user.state_dir, "farm") is None
+            assert credentials.load(user.state_dir, remote) is None
 
     asyncio.run(run())

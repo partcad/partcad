@@ -25,8 +25,10 @@ from partcad_service_json_rpc.server.app import FAILURES, Gateway
 from partcad_service_json_rpc.server.config import from_data
 from partcad_utils.server_protocol import (
     CLOSE_CREDENTIAL_EXPIRED,
+    CLOSE_RESTARTING,
     FORBIDDEN,
     PROTOCOL_HEADER,
+    RESTARTING,
     SERVER_VERSION_HEADER,
     WORKSPACE_ROOT_HEADER,
 )
@@ -998,16 +1000,17 @@ def test_stopping_finishes_what_is_served_and_takes_nothing_new(serving, connect
                 request = await busy.ask("list.all")
                 await asyncio.to_thread(started.wait, 30)
                 stopping = asyncio.ensure_future(running.server.stop())
-                # Nothing is being done for this one, and it goes at once.
+                # Nothing is being done for this one, and it goes at once; told where that leaves it.
+                assert (await idle.message())["method"] == "server.restarting"
                 assert await idle.message() is None
-                assert idle.ws.close_code == tunnel.CLOSE_GOING_AWAY
+                assert idle.ws.close_code == CLOSE_RESTARTING
                 assert (await http.get(running.url + "/readyz")).status == 503
                 assert (await http.get(running.url + "/healthz")).status == 200
                 with pytest.raises(aiohttp.WSServerHandshakeError) as refused:
                     async with connected(running, token, "robot"):
                         pass
                 assert refused.value.status == 503
-                assert (await busy.call("version"))["error"]
+                assert (await busy.call("version"))["error"]["code"] == RESTARTING
                 assert not stopping.done()
                 release.set()
                 assert (await busy.answer(request))["result"] == "finished"
@@ -1036,6 +1039,9 @@ def test_stopping_does_not_wait_past_its_grace(serving, connected, make_workspac
                 await client.ask("list.all")
                 await asyncio.to_thread(started.wait, 30)
                 await asyncio.wait_for(running.server.stop(), 60)
+                # Told that it was not finished, by a code that says to ask somebody else (specification 89).
+                assert (await client.message())["method"] == "server.restarting"
+                assert (await client.message())["error"]["code"] == RESTARTING
                 assert await client.message() is None
             # Which the process is told, so that it does not wait for it either.
             assert not running.server.idle

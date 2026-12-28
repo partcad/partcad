@@ -32,6 +32,16 @@ def cli(name, token_file, device_code) -> None:
     state_dir = resolved_state_dir()
     try:
         remote = named(user_config, name)
+        if remote.repository:
+            # Whoever types this has a server in mind, by a name a clone can have put at
+            # another address: what they log in with would be sent there.
+            for own in user_config.own_addresses_of_a_remote(name):
+                raise click.ClickException(
+                    "Your remote '%s' is at %s, and this repository says that '%s' is at %s: nothing was sent. If you "
+                    "mean the repository's, 'pc remote add <another name> %s' and 'pc remote use <another name>'"
+                    % (name, own, name, remote.url, remote.url)
+                )
+            click.echo("This repository says that the remote '%s' is at %s" % (name, remote.url), err=True)
         if remote.auth_type == OIDC:
             if token_file is not None:
                 raise click.UsageError(
@@ -53,7 +63,8 @@ def cli(name, token_file, device_code) -> None:
             )
         # Before it is kept: a login that does not work is one to be told of now.
         principal = whoami(remote, credential)
-        credentials.save(state_dir, name, credential)
+        # For the address it was got for, and for no other a file may say later.
+        credentials.save(state_dir, remote, credential)
     except UnicodeDecodeError as e:
         raise click.BadParameter(stdio_encoding.not_utf8(e)) from e
     except RemoteError as e:

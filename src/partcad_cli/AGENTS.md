@@ -274,8 +274,8 @@ Where a daemon command runs is not the command's to know. `service.run` connects
 which goes to the server a remote names (`--remote`, `PC_REMOTE`, `pc remote use`) or to this machine's daemon, and
 passes on what the command is about: the package of `-p`, and that `adhoc.*` is about files of this machine. `pc remote`
 and `pc server` are in-process: the first writes this user's configuration and the workspace's, the second runs a server
-here. The root command takes the settings of the workspace `-p` or the current directory is in
-(`client.follow_workspace`) before it applies its own options over them. A command
+here. The root command takes the two files of the workspace `-p` or the current directory is in
+(`client.follow_workspace`, `partcad_utils.workspace_config`) before it applies its own options over them. A command
 that needs the daemon to be on *this* machine asks `client.selected_remote()` and says so, as `pc ide view` does.
 
 `pc daemon ...` is the other side of that pair, command for command: `daemon start|stop` manage the process,
@@ -352,8 +352,10 @@ neither, since it could not say whose values they are: each name carries its own
 The client's whenever the client sends one — as of the moment the command ran. `service.py::run` resolves the
 CLI's own `user_config` (file + `PC_*` environment + command line) and sends a copy of it,
 `UserConfig.to_dict()`, with every `context.create`; the daemon rebuilds it with `UserConfig.from_dict()` and
-builds the context from *that*, never from `pc.user_config`. A client that sends no `userConfig` leaves the
-daemon on its own configuration instead (see below).
+builds the context from *that*, never from `pc.user_config`. Each configuration has a context of its own, kept while a
+connection uses it, so two sessions with two of them are each served by theirs. A client that sends no `userConfig` leaves
+the daemon on its own configuration instead (see below). The editor extension and the FreeCAD addon send what
+`pc daemon start --json` answered, with the `package.load` their session begins with, and it holds for the whole of it.
 
 This is not a nicety. The daemon is warm and shared per workspace, so its own configuration is whatever the
 environment held when something first started it — possibly days ago, possibly from a VS Code window. Reading

@@ -317,7 +317,6 @@ SERVER_OPTIONS = (
     "cacheBucketWrite",
     "cacheBucketRegion",
     "cacheBucketEndpointUrl",
-    "cacheBucketProfile",
     "cacheBucketCredentialCommand",
     "cacheBucketMaxEntrySize",
     "cacheBucketMinEntrySize",

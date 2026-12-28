@@ -5,13 +5,13 @@
 #
 """One client's connection to a remote, which outlives the tunnel it goes over.
 
-A tunnel ends while its client stays: an hour's token runs out, or the server restarts
-(``daemon.restart``, section 5.5 of ``docs/design/server.md``). The client is not to know.
+A tunnel ends while its client stays: an hour's token runs out, or the server is stopped
+or restarted (section 5.5 of ``docs/design/server.md``). The client is not to know.
 So what it asked and was not answered is kept here, and so is what made the connection what
 it is -- how it wants to be logged to, which package it loaded -- and another tunnel is
 given both.
 
-A server that restarts says so to everybody. From then on nothing more is asked of it; what
+A server that goes says so to everybody, whether it comes back or not. From then on nothing more is asked of it; what
 it finishes in the time it has is answered as always, and what it does not is asked of
 whoever a new connection reaches: another machine behind the same load balancer, once this
 end has forgotten the cookie that leads back to the first, or the same one once it is back.
@@ -320,7 +320,7 @@ class Line:
             asked.made = None if "error" in answer else _context_of(answer) or ""
         return False
 
-    # ---- a server that restarts
+    # ---- a server that goes
 
     def _leave(self, held: _Held, said: dict) -> None:
         """Ask nothing more of ``held``, whose server is about to go; what it still finishes is read."""
@@ -344,16 +344,16 @@ class Line:
         elif asked.answered is not None:
             self._asked.pop(asked.id or "", None)
             if not asked.answered.done():
-                asked.answered.set_exception(Unavailable("the server that was asked next is restarting as well"))
+                asked.answered.set_exception(Unavailable("the server that was asked next is stopping as well"))
         elif asked.writes:
-            why = "The server of the remote '%s' was restarted%s before '%s' was finished. " % (
+            why = "The server of the remote '%s' was stopped%s before '%s' was finished. " % (
                 self._name,
                 self._machine(),
                 asked.method,
             )
             self._answer(asked, RESTARTING, why + "It may have been done in part, and is not repeated: run it again")
         elif asked.again:
-            why = "The server of the remote '%s' was restarted, and so was the one asked after it%s: run it again"
+            why = "The server of the remote '%s' was stopped, and so was the one asked after it%s: run it again"
             self._answer(asked, RESTARTING, why % (self._name, self._machine()))
         else:
             asked.again = True
@@ -370,7 +370,7 @@ class Line:
             if self._left is not None:
                 self._say(
                     _log(
-                        "The server of the remote '%s' is restarting%s: what it did not finish is asked again, of another "
+                        "The server of the remote '%s' is stopping%s: what it did not finish is asked again, of another "
                         "server or of this one once it is back" % (self._name, self._machine())
                     )
                 )
@@ -384,7 +384,7 @@ class Line:
                 _logger.exception("The connection to the remote '%s' could not be made again", self._name)
             why = str(e) or type(e).__name__
             if self._left is not None:
-                why = "The server of the remote '%s' was restarted%s, and no other took its place: %s" % (
+                why = "The server of the remote '%s' was stopped%s, and no other took its place: %s" % (
                     self._name,
                     self._machine(),
                     why,

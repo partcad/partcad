@@ -399,7 +399,9 @@ Host commands
   - ``pc daemon start`` — Start this workspace's daemon if it is not already running, and print the endpoint
     it serves on — a socket path, or a named pipe on Windows. This is also how the VS Code extension finds the
     daemon, so that "where is it" has one implementation rather than one per language. The endpoint is printed
-    once the daemon answers on it, so whoever reads it can connect straight away.
+    once the daemon answers on it, so whoever reads it can connect straight away. With ``--json`` it
+    prints an object: the ``endpoint``, and beside it the configuration of the workspace (``userConfig``), which an editor
+    extension begins its session with. That can have credentials in it.
   - ``pc daemon stop`` — Stop the daemon serving this workspace, and say whether one was running.
     ``--all`` stops every PartCAD daemon on this machine and waits for each to exit, which is what
     the IDE's uninstaller and ``install.sh --uninstall`` run before removing the files a daemon runs
@@ -521,13 +523,15 @@ Host commands
     with ``PC_REMOTE`` (or ``--remote``), and is sent only to the remote those name: never to one that serves the
     directory a command happens to run in.
   - ``pc remote use <name>`` — Have that remote serve this workspace from now on, and no other: it is written into
-    the workspace's own settings (see :doc:`maintenance/automation`), so another workspace of yours can be served by
-    this machine at the same time. ``--workspace <workspace>`` says which of the server's workspaces this one is, where
-    the remote does not. A server with a cache in a bucket has the workspace read that too, and never write it;
-    ``--cache-profile <profile>`` is the AWS profile to read it as. ``pc remote use --local`` gives the workspace back to
-    this machine's daemon, with the cache it had.
+    the checkout's own settings (see :doc:`maintenance/automation`), so another workspace of yours can be served by
+    this machine at the same time. A server with a cache in a bucket has what this machine does for the workspace read
+    that too, and never write it. With ``--cache-only`` this machine goes on serving the workspace and reads that cache;
+    with ``--no-cache`` the remote serves it and its cache is left alone. ``pc remote use --local`` uses no remote,
+    whatever the repository says.
+    ``--save`` writes it into the repository instead, into ``.partcad/config.yaml``, for everybody who checks it out;
+    ``pc remote use --local --save`` takes it out again. See :doc:`server/clients` for what such a file may say.
   - ``pc remote status [<name>]`` — Ask the server who you are to it, what release it runs, and which workspaces it has
-    for you and in which role; and where its cache is, and whether this workspace reads it.
+    for you and in which role; and where its cache is, how this workspace uses the two, and which file says so.
   - ``pc remote list`` — The remotes, and which of them serves this workspace. ``pc remote remove <name>`` forgets one.
 
   .. code-block:: bash
@@ -537,6 +541,7 @@ Host commands
     pc remote use farm
     pc list parts                 # there
     pc --remote local list parts  # here, this once
+    pc remote use farm --cache-only --save   # for the repository: built here, with what the server has built
 
   A server that cannot be reached is an error, and never this machine's daemon instead: the two hold different copies of
   the workspace, and what a command reads and writes is the server's. Paths in what it says are this machine's, so that

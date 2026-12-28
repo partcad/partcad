@@ -7,7 +7,7 @@
 
 import asyncio
 import io
-from typing import Any, List, Optional, Tuple
+from typing import Any, List, NamedTuple, Optional, Tuple
 
 from partcad_client.client import RemoteError
 from partcad_utils.cache_place import Place
@@ -26,9 +26,6 @@ def _version() -> str:
 
 # A method, and what it is asked with.
 Call = Tuple[str, dict]
-
-# A bucket somebody reads, if they read one, and whether it is their workspace that says so.
-Reads = Tuple[Optional[Place], bool]
 
 
 async def _ask(tunnel, remote: Remote, calls: List[Call], seconds: Optional[float] = CONNECT_SECONDS) -> List[Any]:
@@ -104,8 +101,22 @@ def older(one: Optional[str], other: str) -> bool:
         return False
 
 
-def _report_cache(remote: Remote, info: dict, serves: Optional[str], reads: Reads, lines: List[str], warnings):
-    """Where the server's cache is, and whether the workspace reads the one it was told of."""
+class Use(NamedTuple):
+    """How the workspace the question is asked in uses the remote it is asked of."""
+
+    root: str
+    # The file that says so: "the repository's .partcad/config.yaml", or None where the command named it.
+    says: Optional[str]
+    # 'remoteCacheOnly': this machine serves the workspace.
+    cache_only: bool
+    # What its settings say the server's cache is, None where they say nothing.
+    told: Optional[Place]
+    # The bucket this machine reads for it.
+    reads: Optional[Place]
+
+
+def _report_cache(remote: Remote, info: dict, use: Optional[Use], lines: List[str], warnings):
+    """Where the server's cache is, and whether the workspace that uses this remote reads it."""
     from .cache import told
 
     try:
@@ -113,28 +124,25 @@ def _report_cache(remote: Remote, info: dict, serves: Optional[str], reads: Read
     except RemoteError as e:
         warnings.append(str(e))
         return
-    read, its_own = reads
-    same = cache is not None and read is not None and read.where == cache.where
+    read = use is not None and cache is not None and use.reads is not None and use.reads.where == cache.where
     if cache is not None:
-        lines.append("cache:      %s%s" % (cache.url, " <- read by this workspace" if same else ""))
-    if serves is None or same:
+        lines.append("cache:      %s%s" % (cache.url, " <- read by this workspace" if read else ""))
+    if use is None or read:
         return
-    if read is not None and its_own:
+    if use.told is not None and (cache is None or use.told.where != cache.where):
         # 'pc remote use' wrote it, and the server has moved since; or somebody by hand.
         warnings.append(
-            "this workspace is set to read the cache %s, and the server's is %s: 'pc remote use %s' sets it again"
-            % (read.url, "another" if cache is not None else "none", remote.name)
+            "this workspace is told that the server's cache is %s, and it is %s: 'pc remote use %s' asks again"
+            % (use.told.url, "another" if cache is not None else "none", remote.name)
         )
-    elif cache is not None:
+    elif cache is not None and use.told is None:
         lines.append("            not read by this workspace: 'pc remote use %s' has it read" % remote.name)
+    elif cache is not None:
+        lines.append("            not read by this workspace, as its settings say")
 
 
-def report(remote: Remote, state_dir: str, serves: Optional[str] = None, reads: Reads = (None, False)):
-    """What ``pc remote status`` prints: lines, and warnings.
-
-    ``serves`` is the workspace here that the remote serves, and ``reads`` the bucket the
-    workspace it is asked in reads, and whether that workspace's own settings say so.
-    """
+def report(remote: Remote, state_dir: str, use: Optional[Use] = None):
+    """What ``pc remote status`` prints: lines, and warnings. ``use`` is of the workspace it is asked in, where that uses it."""
     warnings: List[str] = []
     lines = ["remote:     %s" % remote.name, "url:        %s" % remote.url]
     if remote.address.scheme == "ssh":
@@ -161,7 +169,7 @@ def report(remote: Remote, state_dir: str, serves: Optional[str] = None, reads: 
             lines.append("workspace:  %s (%s, you are its %s)%s" % (entry["name"], state, entry["role"], mark))
         if not listed["workspaces"]:
             lines.append("workspace:  none for you")
-        _report_cache(remote, info, serves, reads, lines, warnings)
+        _report_cache(remote, info, use, lines, warnings)
     own = _version()
     lines += ["version:    %s there, %s here" % (version or "unknown", own)]
     if older(version, own):
@@ -171,6 +179,12 @@ def report(remote: Remote, state_dir: str, serves: Optional[str] = None, reads: 
     names = [] if remote.address.scheme == "ssh" else [entry["name"] for entry in listed["workspaces"]]
     if remote.address.scheme != "ssh" and remote.workspace is not None and remote.workspace not in names:
         warnings.append("the server has no workspace '%s' for you" % remote.workspace)
-    if serves is not None:
-        lines.append("serves:     %s" % serves)
+    if use is not None:
+        lines.append(
+            "serves:     %s" % use.root
+            if not use.cache_only
+            else "serves:     nothing here: this machine serves %s, and reads the cache" % use.root
+        )
+        if use.says is not None:
+            lines.append("            %s says so" % use.says)
     return lines, warnings

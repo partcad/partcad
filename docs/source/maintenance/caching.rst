@@ -114,8 +114,7 @@ A bucket
 ``cacheBucket``                              Who PartCAD is there
 ============================================ =====================================================================
 ``s3://<bucket>/<prefix>``                   Whoever the AWS tools would be: ``AWS_PROFILE``, ``aws sso login``, a
-                                             machine's role. ``cacheBucketProfile`` names a profile for the cache
-                                             alone. ``cacheBucketRegion`` is the bucket's, and
+                                             machine's role. ``cacheBucketRegion`` is the bucket's, and
                                              ``cacheBucketEndpointUrl`` an S3-compatible store that is not AWS.
 ``gs://<bucket>/<prefix>``                   The machine or the pod it runs on, else ``gcloud auth
                                              application-default login``.
@@ -139,7 +138,8 @@ listing of what is under the prefix: without the second a store answers "not all
 A bucket that cannot be reached is not an error: what is in it is built instead. One that does not let you in, or that
 there is no credential for, is said once in the log, and ``pc healthcheck --filters cache`` says which it is.
 
-A PartCAD server can keep its cache in one, and ``pc remote use`` has a workspace read it: see :doc:`/server/clients`.
+A PartCAD server can keep its cache in one, and ``pc remote use`` has a workspace read it, in place of ``cacheBucket`` and
+never writing it: see :doc:`/server/clients`.
 
 ``cacheS3``, ``cacheS3Bucket``, ``cacheS3Prefix``, ``cacheS3Region`` and ``cacheS3EndpointUrl`` are the older way to say an
 ``s3://`` one, and mean what they did. Where they name one place and ``cacheBucket`` another, the second is used.

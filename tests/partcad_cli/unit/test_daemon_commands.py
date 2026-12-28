@@ -17,6 +17,7 @@ more. These tests hold that: whatever `os.name` says, the command hands the
 question to `partcad_client` and prints what came back.
 """
 
+import json
 import os
 
 import pytest
@@ -57,6 +58,25 @@ def test_start_where_no_daemon_can_serve_says_so_with_its_own_status(monkeypatch
 
     assert result.exit_code == ENDPOINT_EXIT_STATUS
     assert "No PartCAD daemon can be started: the socket path would be too long" in result.output
+
+
+@pytest.mark.parametrize("refused", [False, True])
+def test_start_says_what_a_session_begins_with(monkeypatch, refused):
+    """`--json`: the endpoint, or that there is none, and in either case the configuration `pc` resolved."""
+
+    def start(**_):
+        if refused:
+            raise EndpointError("the socket path would be too long")
+        return ENDPOINTS["posix"]
+
+    monkeypatch.setattr(start_command.client, "start_daemon", start)
+
+    result = CliRunner().invoke(start_command.cli, ["--json"])
+
+    assert result.exit_code == (ENDPOINT_EXIT_STATUS if refused else 0)
+    said = json.loads(result.stdout)
+    assert said["endpoint"] == (None if refused else ENDPOINTS["posix"])
+    assert "pythonSandbox" in said["userConfig"] and len(said["files"]) == 2 and said["notice"] is None
 
 
 def test_start_that_fails_otherwise_is_an_ordinary_failure(monkeypatch):

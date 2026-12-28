@@ -10,13 +10,20 @@
     remotes:
       farm:
         url: https://partcad.example.com
-        workspace: robot                 # which of the server's, unless the workspace here says
+        workspace: robot                 # which of the server's
         auth: { type: token }
+        cache: { url: "s3://acme-cad/partcad/" }   # where it keeps its own, as it says it
 
 A command runs against a remote when ``--remote`` or ``PC_REMOTE`` names one, or when
-the workspace it runs in does, in settings of its own (``partcad_utils.workspace_config``,
-which ``pc remote use`` writes); otherwise against the local daemon, as always. Nothing
-is sent to a server because one happens to be configured.
+the workspace it runs in does, in a file of its checkout's or its repository's
+(``partcad_utils.workspace_config``, which ``pc remote use`` writes); otherwise against
+the local daemon, as always. Nothing is sent to a server because one happens to be
+configured.
+
+A repository's file is somebody else's, and may say where a remote is. So a remote
+whose address nothing else says is held to what such a file may say of one, whichever
+file says it: nothing of this machine's is run for it, read for it or sent to it
+(``Remote.repository``).
 """
 
 import re
@@ -24,11 +31,11 @@ from typing import Any, Dict, Mapping, NamedTuple, Optional, Tuple
 from urllib.parse import unquote, urlsplit
 
 from partcad_client.client import RemoteError
+from partcad_utils import cache_place, workspace_config
 from partcad_utils.server_protocol import is_loopback
+from partcad_utils.workspace_config import LOCAL
 
-SECTION = "remotes"
-# What '--remote' names the daemon of this machine by, over a workspace's own remote.
-LOCAL = "local"
+SECTION = workspace_config.REMOTES
 
 TOKEN = "token"
 COMMAND = "command"
@@ -37,8 +44,7 @@ MTLS = "mtls"
 NONE = "none"
 AUTH_TYPES = (TOKEN, OIDC, COMMAND, MTLS, NONE)
 
-# Its name is part of a file name and of a socket's path, which has a limit.
-NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,31}")
+NAME = workspace_config.REMOTE_NAME
 # What an 'auth' of each type says beside it. An unknown key is refused here as well.
 _AUTH_KEYS = {
     TOKEN: set(),
@@ -48,7 +54,7 @@ _AUTH_KEYS = {
     MTLS: {"certFile", "keyFile"},
     NONE: set(),
 }
-_KEYS = {"url", "workspace", "auth", "caFile", "service"}
+_KEYS = {"url", "workspace", "auth", "caFile", "service", "cache"}
 
 
 class Address(NamedTuple):
@@ -76,6 +82,8 @@ class Remote(NamedTuple):
     # Whether this very command was told of it ('--remote', PC_REMOTE, or its name as an
     # argument), rather than by the settings of the workspace.
     named: bool = False
+    # Whether nothing but the repository's own file says that this is where it is.
+    repository: bool = False
 
     @property
     def auth_type(self) -> str:
@@ -165,7 +173,9 @@ def parse(name: str, entry: Any) -> Remote:
         raise RemoteError("%s has no key %s (it has: %s)" % (where, ", ".join(unknown), ", ".join(sorted(_KEYS))))
     address = parse_url(name, entry["url"])
     workspace = entry.get("workspace")
-    if workspace is not None and (not isinstance(workspace, str) or not re.fullmatch(r"[A-Za-z0-9._-]+", workspace)):
+    if workspace is not None and (
+        not isinstance(workspace, str) or not workspace_config.REMOTE_WORKSPACE.fullmatch(workspace)
+    ):
         raise RemoteError("%s has a 'workspace' no server would have: %r" % (where, workspace))
     if workspace is not None and address.scheme == "ssh":
         raise RemoteError("%s is reached over SSH, where the workspace is the path in its URL" % where)
@@ -205,6 +215,11 @@ def parse(name: str, entry: Any) -> Remote:
     service = entry.get("service")
     if service is not None and (address.scheme != "ssh" or not isinstance(service, str)):
         raise RemoteError("%s has a 'service', which is what 'ssh' runs on the host of an 'ssh://' remote" % where)
+    if entry.get("cache"):
+        try:
+            cache_place.told_by_a_server(entry["cache"])
+        except ValueError as e:
+            raise RemoteError("%s has a 'cache' that is none: %s" % (where, e)) from e
     ca_file = entry.get("caFile")
     return Remote(
         name=name,
@@ -239,34 +254,61 @@ def named(user_config, name: str) -> Remote:
             "There is no remote called '%s' (%s); 'pc remote add' makes one"
             % (name, "there are: " + ", ".join(sorted(map(str, remotes))) if remotes else "there are none")
         )
-    return parse(name, remotes[name])._replace(named=True)
+    from_where = getattr(user_config, "where_a_remote_is_from", None)
+    repository = from_where is not None and from_where(name) == "repository"
+    if repository:
+        why = workspace_config.why_not_carried(name, remotes[name])
+        if why is not None:
+            raise RemoteError(
+                "Only this repository's '%s' says where the remote '%s' is, and nothing of this machine's is for an "
+                "address it chose: %s. 'pc remote add %s <url>' says the address yourself"
+                % (workspace_config.REPOSITORY_FILE, name, why, name)
+            )
+    return parse(name, remotes[name])._replace(named=True, repository=repository)
 
 
 def selected(user_config) -> Optional[Remote]:
     """The remote that serves the workspace this process acts on, or None for the daemon of this machine.
 
     ``UserConfig.remote``: ``--remote`` and ``PC_REMOTE`` first, which 'local' can say
-    too, and then what the workspace's own settings name ('pc remote use').
+    too, and then what the workspace's own settings name ('pc remote use'). Of one that is
+    used for its cache alone ('remoteCacheOnly') the workspace is this machine's to serve;
+    a remote this very command names serves it, whatever a file says of another.
     """
     asked = getattr(user_config, "remote", None)
     if not asked or asked == LOCAL:
         return None
     was_named = getattr(user_config, "is_remote_named", None)
     told = was_named is None or was_named()
+    if getattr(user_config, "remote_cache_only", False) and (not told or user_config.outranks_files("remoteCacheOnly")):
+        return None
     try:
-        remote = named(user_config, asked)
+        return named(user_config, asked)._replace(named=told)
     except RemoteError as e:
         if told:
             raise
         # Forgotten since, or a state directory of somebody who had it.
         raise RemoteError("%s. This workspace is given to it: 'pc remote use --local' takes it back" % e) from e
-    return on_workspace(user_config, remote)._replace(named=told)
 
 
-def on_workspace(user_config, remote: Remote) -> Remote:
-    """``remote`` asked for the workspace of its server that this checkout is ('remoteWorkspace')."""
-    workspace = getattr(user_config, "remote_workspace", None)
-    of = getattr(user_config, "_remote_workspace_of", None)
-    if not workspace or (of is not None and of != remote.name):
-        return remote
-    return parse(remote.name, {**load_remotes(user_config)[remote.name], "workspace": workspace})
+def notice(user_config, root: str, state_dir: str) -> Optional[str]:
+    """What the user is told where it is the repository that has this checkout use a remote; None from the second time on.
+
+    Once for each server and each way of using it: one that names another is news again.
+    """
+    name = getattr(user_config, "remote", None)
+    whose = getattr(user_config, "whose", None)
+    if not name or name == LOCAL or whose is None or user_config.is_remote_named() or whose("remote") != "repository":
+        return None
+    entry = load_remotes(user_config).get(name)
+    url = entry.get("url") if isinstance(entry, Mapping) else None
+    does = "is served by" if selected(user_config) is not None else "reads the cache of"
+    said = "This workspace %s the PartCAD server '%s' (%s): %s of the repository says so" % (
+        does,
+        name,
+        url,
+        workspace_config.REPOSITORY_FILE.replace("\\", "/"),
+    )
+    if not workspace_config.first_time(root, state_dir, said):
+        return None
+    return said + ". 'pc remote use --local' has this machine serve it, and reads no cache of theirs"

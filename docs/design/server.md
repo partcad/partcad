@@ -13,16 +13,15 @@ the vendor's documentation on 2026-12-25 and is linked in [section 22](#22-sourc
 again before relying on one.
 
 Where it stands: **stages 1 to 11b of the roadmap ([section 20](#20-roadmap)) are built**, and with them everything in
-sections 4 to 17 that is not marked otherwise; so are **stages 13 to 22**: a daemon that serves a request for each
+sections 4 to 17 that is not marked otherwise; so are **stages 13 to 23**: a daemon that serves a request for each
 context at the same time and is the server itself, one process on each machine
-([section 5](#5-the-server-one-process)), settings of a workspace's own, which is where `pc remote use` writes
+([section 5](#5-the-server-one-process)), settings of a workspace's own, the checkout's and its repository's, which is where `pc remote use` writes
 ([section 10.7](#107-a-workspaces-own-settings)), and a cache in the bucket of any of the three clouds, which every module makes
 or takes and a workspace that uses the remote reads ([section 13.2](#132-a-shared-cache)), and a fleet: several
 identical machines behind a load balancer that keeps a user on theirs, with a module for each cloud, and more than one
 replica of the chart and of the modules that install it ([section 13.1](#131-a-fleet)), and a tutorial for the whole
-of it on AWS; and, from the owner's review of that, `pc remote use` with one form, `daemon.restart` and a warm context for
-each core. **Decided and not built**, as stage 23, from the owner's second review: a file of the repository's
-under the checkout's, `pc remote use --save`, and a stop that tells clients what a restart does. What is written here
+of it on AWS; and, from the owner's two reviews of that, `daemon.restart`, a stop that tells clients what a restart does, a
+warm context for each core, `pc remote use --save`, and a remote used for its cache alone or for all but it. What is written here
 and not agreed is marked **proposed** where it is described, and listed as stage 12: `mirror` workspaces, `gcp-cloud-run`, `azure-container-apps`, an Application
 Gateway and a certificate that closes port 80 on Azure, a Docker sidecar in the chart, an ALB's browser login, the job
 that installs the chart on a kind cluster, and signatures. [Section 21](#21-open-questions) is what is open, for the
@@ -38,7 +37,8 @@ owner, with what was assumed.
 - No Compose stack: the files were merged by `docker compose config` and never started.
 - No identity provider and no identity-aware proxy but the tests' own.
 - No editor against a server: the 3D view was shown through one to a stand-in for the editor's port, and the extension's
-  own suite was not run against a forwarder.
+  own suite was not run against a forwarder. Nor was a window watched as it began a session with what `pc` answered: the
+  extension's suite reads that answer and follows its files, and the daemon was spoken to by a stand-in for the window.
 - No release: the CI job "Server (deployment tooling)" and the chart's publication have not run on GitHub.
 
 ## Contents
@@ -541,12 +541,12 @@ minute, which has room for the 15 s, the ten at most until it is started again, 
 holds each of them to it. On Google Cloud nobody is told how long a group's server needs: its load balancer has given what
 runs `drain_seconds` before the machine is shut down.
 
-**A stop says what a restart says.** **Decided** by PartCAD's owner, as stage 23, and not built. `SIGTERM` is how a
-machine leaves a fleet and how every upgrade replaces one, and built, it tells clients only that the server is
-stopping: a request cut there ends in an error, where after `daemon.restart` it is asked again of another server. So
+**A stop says what a restart says.** **Decided** by PartCAD's owner, and built as stage 23. `SIGTERM` is how a
+machine leaves a fleet and how every upgrade replaces one. So
 a server that is stopped tells every connection what one that is restarted tells it, answers what it did not finish
 the same way, and a client does the same with it: forgets that remote's cookies, connects again, and asks once more
-what writes nothing. A server that was the only one and is not coming back is found out by waiting -- the grace it
+what writes nothing. There is one way a server ends (`Gateway.drain`), and all that tells the two apart is the exit
+status, by which whatever keeps it running starts it again or does not. A server that was the only one and is not coming back is found out by waiting -- the grace it
 said and a minute -- and then the command says that nothing answers there.
 
 **`daemon.restart`.** Decided by PartCAD's owner, and built as stage 22. A server is one process for everybody, so stopping
@@ -579,7 +579,7 @@ machine, or for a minute or two with the same one, which refuses and is asked ag
 back -- for as long as the grace it was told and a minute, and asks again what was not answered: once, and only what
 writes nothing (a viewer's request, as `server_policy` has it for its parameters). Before that it says again what the
 connection was: how it logs, and which packages it loaded, whose contexts the other server may call by other names. A
-request that writes is not repeated: its command ends with a sentence saying that the server was restarted, that it may
+request that writes is not repeated: its command ends with a sentence saying that the server was stopped, that it may
 have been done in part, and to run it again. The user sees one line, naming the machine, and only where something had to
 be asked again. The forwarder does the same under an editor, which sees a request that took longer.
 
@@ -601,7 +601,8 @@ it and starts another beside it; a daemon of a release that does not know the me
 Every daemon serves requests side by side, one for each context, whether or not it is a server.
 
 **One request for each context.** A context is a workspace's root as PartCAD has it loaded
-(`context.create`: its id is a hash of the root). Requests on one context are served one at a time, in the order
+(`context.create`: its id is a hash of the root, and of a root used with several configurations there is one for each, all in
+the root's one turn). Requests on one context are served one at a time, in the order
 the daemon always had -- connections in turn, each one's own in the order it sent them.
 Requests on different contexts run at the same time, each on a thread of its own, as many as `limits.requests` allows
 (one for each core by default, and never fewer than four: a request mostly waits for its sandboxes, of which a machine
@@ -1122,8 +1123,8 @@ an entry is a credential in a file people paste. An entry that is wrong is an er
 remote and of no other.
 
 `pc remote add <name> <url> [--workspace W]`, `list`, `remove`, `login`, `logout`, `status`, and `pc remote use
-<name>` / `pc remote use --local`, which says in the settings of the current workspace which remote serves it
-([section 10.7](#107-a-workspaces-own-settings)), or takes that out. A
+<name>` / `pc remote use --local`, which says in the settings of the current checkout, or with `--save` of its repository,
+which remote the workspace uses and how ([section 10.7](#107-a-workspaces-own-settings)), or that it uses none. A
 command runs against a remote when `--remote <name>` or `PC_REMOTE` says so, or when the workspace it runs in
 does; otherwise against the local daemon, as always. Nothing is ever sent to a server because one
 happens to be configured. `--remote local` is the local daemon, whatever the workspace says, so no remote may be called
@@ -1176,8 +1177,9 @@ ends, and `pc daemon stop --all` and `pc upgrade` stop them with the daemons. `s
 
 **The addon** is not such a client, which this record first said it was: it starts its daemon with the launcher,
 `partcad-json-rpc --socket`, and runs a service over stdio when that fails for any reason. So it asks first, with `pc
-daemon start --only-remote` (hidden; it prints nothing where no remote serves), on every platform, and an error there is
-the user's to see and not worked around. It names a path of its own for an import, which a server refuses, and so asks a
+daemon start --only-remote` (hidden; it says there is no endpoint where no remote serves), on every platform, and an error
+there is the user's to see and not worked around. With `--json`, which both ask with, the answer has the configuration of
+the workspace beside the endpoint ([section 10.7](#107-a-workspaces-own-settings)). It names a path of its own for an import, which a server refuses, and so asks a
 server for the file's bytes instead (`render.inline`).
 
 ### 10.3 Paths
@@ -1239,7 +1241,8 @@ and does not end the login. No token, no code, no verifier and no refresh token 
 one login are made one at a time, since a provider may end the login of whoever shows a refresh token twice, and a token
 that is still good is used when the provider is out of reach.
 
-Tokens are kept in `<state dir>/remotes/<name>/credentials.json`, `0600`, written through a temporary file -- not in
+Tokens are kept in `<state dir>/remotes/<name>/`, in a file for each *address* one was obtained for, and so for a remote
+of that name at another there is none: `0600`, written through a temporary file -- not in
 `config.yaml`, which `pc config` reads back. `partcad_utils.config_report` treats the `remotes` section's `auth` as
 it treats `git.auth`: which server serves which workspace is reported, and of `auth` its `type` alone. A remote's name is
 checked wherever its directory is made or removed, a name being all that says which directory that is.
@@ -1285,8 +1288,8 @@ operation makes it: that is held where operations are registered (`rpc.methods`)
 ### 10.7 A workspace's own settings
 
 **Decided** by PartCAD's owner. Built as stage 15 with one file for each checkout, and revised by the owner twice
-since; what is here is the last of it, **stage 23, decided and not built**. What stage 23 changes of what is built is
-at the end of the section.
+since; what is here is the last of it, built as **stage 23**. What that changed of what was built is at the end of the
+section.
 
 A workspace has settings of its own in **two files**, read over the user's:
 
@@ -1301,7 +1304,8 @@ defaults
 
 So a repository can come with its remote and its cache already said, and whoever checks it out can still say
 otherwise for their own checkout, which nobody else sees. `<root>` is the workspace's root, where its `partcad.yaml`
-is. A section is laid over the one below a key at a time, and anything else whole.
+is: a directory with no `partcad.yaml` has no repository's file, and neither has the home directory, where that path is the
+user's own configuration. A section is laid over the one below a key at a time, and anything else whole.
 
 **The repository's file is somebody else's, so it says less.** A clone brings it, and PartCAD reads it on the first
 command, before anybody has looked at it. So only what the owner wanted it for is taken from it -- which server, and
@@ -1320,11 +1324,24 @@ things keep a clone from doing harm quietly:
 
 - **A credential goes where it was got.** A token or a login kept for a remote is sent to the `url` it was obtained
   for and to no other, so a repository that says another address under a name the user already has is sent nothing,
-  and the command says to log in.
+  and the command says to log in. Nor is what the user *said* of logging in there: an entry with another address takes the
+  place of the user's whole, so that their command which prints a token is not run for it. At the same address the user's
+  own `auth` stands, and the repository's is for whoever has said none. `pc remote login farm` is typed by somebody with a
+  server in mind, so where the user has a `farm` of their own and the repository says another address for it, it refuses and
+  sends nothing; and where only the repository has one, it says the address first.
+- **Nothing of this machine's is for an address only the repository says.** `PC_REMOTE_TOKEN` is not sent there, though
+  `PC_REMOTE` or `--remote` names the remote: a CI job names its remote and holds its token, and builds a pull request that
+  may have changed the file. The job says the address itself (`pc remote add`). And an entry whose address nobody else says
+  may hold no more than the table, whichever file the rest is written in.
 - **What it says of a cache is held to what a server may say** (`cache_place.told_by_a_server`): a place and nothing
-  else, an address of its own for S3 alone, over TLS.
-- **The user is told, once for a checkout**, when it is the repository's file that sends it to a remote: which
-  server, and that `pc remote use --local` has this machine serve it.
+  else, an address of its own for S3 alone, over TLS. The keys beside `cacheBucket` are taken only with it: alone, they would
+  be said of whichever bucket the user has, and send their token to an address of the repository's.
+- **The user is told, once for a checkout**, when it is the repository's file that has it use a remote: which
+  server, whether it serves the workspace or its cache is read, and that `pc remote use --local` has this machine serve it.
+  Another address, and another use of it, is news again. The window of an editor shows it too.
+- **It is read as what a stranger wrote**: an ordinary file and no more than 64 KiB of it, whatever a link there leads to,
+  with what is quoted of it in a message made printable. One that is no configuration is passed over with a warning and
+  stops no command.
 
 That is narrower than "an overlay" reads, and is this record's reading of what the owner asked it for. Widening it is
 one table.
@@ -1332,9 +1349,18 @@ one table.
 **Who reads them: clients, and nobody else.** `pc`, `pc mcp` and the forwarder resolve the configuration of the
 workspace they act on, through one function (`partcad_utils.workspace_config`), and **say it to the daemon as each
 session begins**, as `pc` always has with `context.create`. The daemon keeps nothing of a checkout: it reads neither
-file, does not watch them, and serves each session by the configuration that session brought. The editor extension
-and the FreeCAD addon are clients too, and are handed theirs by `pc daemon start`, which they already ask for the
-daemon -- nothing of the layering is written in TypeScript. A server reads neither file, and neither does a script
+file, does not watch them, and serves each session by the configuration that session brought. For that a root has a
+context for each configuration it is used with, kept for as long as a connection names it; it had one, which two sessions
+that differed took turns replacing, and each could be answered from the other's. They are one workspace all the same, whose
+requests take turns.
+
+The editor extension and the FreeCAD addon are clients too, and are handed theirs by `pc daemon start --json`, which they
+already ask for the daemon: `endpoint`; `userConfig`, which they send with the `package.load` their session begins with,
+and which holds for the rest of it; `files`, the two paths; and `notice`, what the user is to be told. Nothing of the
+layering is written in TypeScript. No daemon says any more that a checkout's file changed, so the extension looks at those
+two paths, and asks again as one is written: `pc remote use` in a terminal still moves the window beside it. `userConfig` can
+hold a credential, as what `pc` sends does; it goes over a pipe to the process that asked, and is logged by nobody. With an
+older `pc`, which has no `--json`, a client does as it did. A server reads neither file, and neither does a script
 that imports `partcad`.
 
 The checkout's file is opened as everything else in that folder is (`workspace.open_daemon_dir`): without following a
@@ -1349,15 +1375,20 @@ link, and only if it is this user's and nobody else can write it. The repository
 | `remoteNoCache: true` | the remote serves it, and its cache is left alone here |
 | `remote: local` | no remote, whatever a file below says |
 
+In the environment they are `PC_REMOTE`, `PC_REMOTE_CACHE_ONLY` and `PC_REMOTE_NO_CACHE`. A remote that a command names
+itself, with `--remote` or `PC_REMOTE`, serves it, whatever a file says of using it for its cache alone; and `--remote local`
+is this machine doing the work of the same workspace once, which reads the cache its files say.
+
 The remote's cache is part of what the remote is, `remotes.<name>.cache` ([section 13.2](#132-a-shared-cache)), so
 "the remote's cache" is never a guess. Which of the server's workspaces a checkout is, is the remote's own
-`workspace`, which a repository's file says for itself.
+`workspace`, which a repository's file says for itself. Whoever sets up several repositories of one server has one remote,
+which names one of its workspaces, and writes the others' names into their files by hand: there is no option for it.
 
 **`pc remote use`** writes them, once for a checkout:
 
 | | writes | where |
 | --- | --- | --- |
-| `pc remote use farm` | `remote: farm`, and `remotes.farm.cache` as the server says it | the checkout's file |
+| `pc remote use farm` | `remote: farm`, and `remotes.farm.cache` as the server says it; `false` for either setting below, or for a cache the server has no more, where a file beneath says otherwise | the checkout's file |
 | `... --cache-only` | `remoteCacheOnly: true` besides | |
 | `... --no-cache` | `remoteNoCache: true` besides | |
 | `... --save` | the same, and what `remotes.farm` says that a repository's file may | `<root>/.partcad/config.yaml`, made with its directory where there is none; and taken out of the checkout's file, so that what was saved is what applies |
@@ -1371,12 +1402,12 @@ in `PC_REMOTE_TOKEN` is not sent to a remote a file names ([section 10.4](#104-c
 remote the workspace uses, how, and which file says so; `pc config` says of each value whose it is. Nothing that
 cleans up after a daemon removes the checkout's file.
 
-**What stage 23 changes of what is built.** The repository's file is new: stage 15 read no file of the tree, for the
+**What stage 23 changed of what was built.** The repository's file is new: stage 15 read no file of the tree, for the
 reasons the limits above now answer. The daemon of a workspace read the checkout's file and restarted when it
-changed; it stops. `--cache-only` and `--no-cache`, which stage 22 took away, come back as settings. `--workspace`
-and `--cache-profile` go, with `remoteWorkspace` and `cacheBucketProfile`: the first is the remote's own
-`workspace`, and for the second every cloud's client has variables of its own (`AWS_PROFILE`). The remote's cache
-moves from the workspace's `cacheBucket` into the remote's entry.
+changed; it does neither. `--cache-only` and `--no-cache`, which stage 22 took away, are back as settings. `--workspace`
+and `--cache-profile` are gone, with `remoteWorkspace` and `cacheBucketProfile`: the first is the remote's own
+`workspace`, and for the second every cloud's client has variables of its own (`AWS_PROFILE`), which a daemon has from
+whatever started it. The remote's cache moved from the workspace's `cacheBucket` into the remote's entry.
 
 ## 11. A system service
 
@@ -1763,7 +1794,7 @@ uses a remote uses its bucket.
 | `az://<account>/<container>/<prefix>` | Azure Blob Storage | its own API over HTTPS, with a bearer token |
 
 with `cacheBucketWrite` (true by default; false reads and never writes), `cacheBucketRegion`,
-`cacheBucketEndpointUrl`, `cacheBucketProfile` (S3: the AWS profile to read it as), and the three windows the S3 tier
+`cacheBucketEndpointUrl`, and the three windows the S3 tier
 has (`cacheBucketMaxEntrySize`, `...MinEntrySize`, `...MinBuildTime`). The `cacheS3*` options stay and mean what they
 meant: they are the older spelling of `cacheBucket: s3://...`, and a configuration that sets both to different places
 is told so and uses `cacheBucket`. A credential in the URL -- a user, a shared access signature -- is refused, and so is
@@ -1886,7 +1917,11 @@ remotes:
 - **A remote's cache is read and never written by a client**, because it is the remote's: nothing has to say so, and
   nothing in a file can say otherwise. `cacheBucket` is a bucket that is no remote's, and is read and written unless
   it says `cacheBucketWrite: false`. Where a workspace uses a remote that has a cache, that is its bucket; where it
-  does not, or says `remoteNoCache`, the user's own `cacheBucket` is, if there is one.
+  does not, or says `remoteNoCache`, the user's own `cacheBucket` is, if there is one. One that a command names itself, by
+  `PC_CACHE_BUCKET` or `--cache-bucket`, is that command's. A `cacheBucket` that is the remote's cache by another way in is
+  still not written, and with `remoteNoCache` not read.
+- **The daemon is handed the result**, as `cacheBucket` and the options beside it, each of them said: which remote a workspace
+  uses is the client's to know, and the daemon reads the user's own file beneath what it is sent.
 - **The user's own configuration is not touched**, so another workspace of the same user keeps the cache it had.
 - **A server that cannot be asked** -- nobody is logged in yet -- is used all the same, with no cache, and the command
   says to run it again.
@@ -1901,9 +1936,6 @@ remotes:
   again writes the new one.
 - `pc healthcheck` has a check, `CacheBucket`, that the bucket can be read as this user, since a cache that cannot be
   reached is silent by design -- a miss and a debug line -- and would otherwise go unnoticed.
-
-Built with the remote's bucket written as the workspace's own `cacheBucket`, with `cacheBucketWrite: false` beside it
-and `cacheBucketProfile`; stage 23 moves it into the remote's entry.
 
 *Proposed*, not built: the server handing a caller a short-lived, read-only credential for its bucket
 (`server.cache.credential`: an STS session, a downscoped token, a user delegation SAS), so that being logged in to
@@ -2128,7 +2160,8 @@ credentials would. The Terraform modules are published by being in the repositor
   the configuration it was started with. A client that sends one request at a time sees answers that come sooner and nothing else; every event gains
   the id of its request, which an older client passes over.
 - **`remotes.<name>.roots` is gone** ([section 10.7](#107-a-workspaces-own-settings)), which no release has carried. A
-  workspace's own `config.yaml` is new: without one, everything is read as it was.
+  workspace's own two files are new: without either, everything is read as it was. `remoteWorkspace`, `cacheBucketProfile`
+  and a login kept under a remote's name alone were on this branch and in no release: whoever has one logs in again.
 - **`cacheS3*` keep their meaning.** `cacheBucket` is one more way to say the same tier, and the only way to say the
   other two stores.
 - **A fleet changes nothing for one server.** `workspaces.fixed`, `readOnly` and `warmup` are off unless said.
@@ -2285,8 +2318,7 @@ Each is something a test asserts. The stage that builds it is in brackets.
     and its metrics at none or on loopback. Without a cache it is bridged and published as it was. [17]
 63. `server.info` names the cache to a caller who has authenticated, and `/v1/info` does not. [17]
 64. `pc remote use` writes the remote's cache into the workspace's file, read-only, and leaves the user's file as it
-    was; `--local` takes out both. [17] (Built with `--cache-only` and `--no-cache` besides, which specification 74
-    takes away.)
+    was; `--local` has neither used. [17, and 84 to 87]
 
 **A fleet.**
 
@@ -2344,15 +2376,16 @@ Each is something a test asserts. The stage that builds it is in brackets.
     fewer than 16. [22]
 
 **Two files of a workspace, and a stop that says so.** These take the place of 53 to 56 where they differ, of 64's
-and 75's wording, and of 74.
+and 75's wording, and of 74. In 77, what is said of `daemon.restart` is so of any stop.
 
 80. A value in `<root>/.partcad/config.yaml` outranks the user's file and is outranked by the checkout's file, by
     `PC_*` and by the command line, for every client run in that workspace. [23]
 81. From the repository's file only the keys of section 10.7's table are taken. Any other is passed over with a
     warning that names it: a credential's command, a file, `service`, a remote that is not `https://`, a sandbox,
-    the state directory. [23]
-82. A credential kept for a remote is sent to the address it was obtained for and to no other; a remote whose entry
-    names another is sent none, and the command says to log in. [23]
+    the state directory; and what is said of a bucket where none is named beside it. [23]
+82. `pc remote login` refuses a name the user has at another address than the repository says. A credential kept for a remote is sent to the address it was obtained for and to no other; a remote whose entry
+    names another is sent none, and the command says to log in. A command that prints one is run for the address it was
+    written beside. `PC_REMOTE_TOKEN` is not sent to an address that only the repository's file says. [23]
 83. The first command in a checkout that its repository's file sends to a remote says so, once. [23]
 84. `pc remote use <name>` writes `remote`, and `remotes.<name>.cache` as the server says it, into the checkout's
     file; `--cache-only` and `--no-cache` write `remoteCacheOnly` and `remoteNoCache` besides; `--local` writes
@@ -2403,13 +2436,13 @@ Each stage is one reviewable change that leaves the tree working, with its tests
 | 20 | **More than one replica** in the chart and `aws-ecs`, one for each node | 72 |
 | 21 | **The tutorial held to what was built**: `docs/source/server/tutorial_aws_cluster.rst` against the commands and the module, with its Terraform an example of the tree | 73 |
 | 22 | **From the owner's review**: `pc remote use` with one form; `daemon.restart`, and a client that asks another server ([section 5.5](#55-stopping)); a warm context for each core, sixteen at least | 74 to 79 |
-| 23 | **Two files of a workspace**, decided and not built: `<root>/.partcad/config.yaml` under the checkout's file, and what may be in it; `--save`; `--cache-only` and `--no-cache` as settings; the remote's cache in its entry; no `--workspace`, no `--cache-profile`; a daemon that reads neither file; a stop that tells clients what a restart does | 80 to 89 |
+| 23 | **Two files of a workspace**: `<root>/.partcad/config.yaml` under the checkout's file, and what may be in it; `--save`; `--cache-only` and `--no-cache` as settings; the remote's cache in its entry; no `--workspace`, no `--cache-profile`; a daemon that reads neither file; a stop that tells clients what a restart does | 80 to 89 |
 | 12 | *Proposed, and not built:* `mirror` workspaces; `gcp-cloud-run`; `azure-container-apps`; an Application Gateway, and a certificate from Key Vault or proven by DNS, on Azure; a Docker sidecar in the chart; a preset for an ALB's browser login; the kind job; signatures and an SBOM | -- |
 
-**Every stage but 12 and 23 is built**, in the order of the table; what of them nobody has run is at the top of this
+**Every stage but 12 is built**, in the order of the table; what of them nobody has run is at the top of this
 file. Stages 1 to 3 are the product: after them a team can run a server on a machine it has and point `pc` and the
 editor at it. Stages 4 to 6 make it something an organisation would run, 7 to 10 are the deployment tooling the
-request asked for, and 13 to 22 make several machines one server, with a cache they share.
+request asked for, and 13 to 23 make several machines one server, with a cache they share, that a repository can name.
 
 ## 21. Open questions
 

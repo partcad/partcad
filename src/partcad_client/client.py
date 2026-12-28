@@ -1121,11 +1121,29 @@ def _connect_remote(cwd: Optional[str], state_dir: Optional[str]) -> Optional[Da
     there was before there were any.
     """
     remote = selected_remote(cwd)
+    said = repository_notice(cwd, state_dir)
+    if said is not None:
+        _logger.warning(said)
     if remote is None:
         return None
     from partcad_client import remote as pc_remote
 
     return pc_remote.connect(remote, workspace_root(cwd), state_dir or resolved_state_dir())
+
+
+def repository_notice(cwd: Optional[str] = None, state_dir: Optional[str] = None) -> Optional[str]:
+    """What to tell the user where it is the repository at ``cwd`` that has PartCAD use a remote; None once it was said.
+
+    A clone can name one, and is not looked at before it is worked in.
+    """
+    from partcad_utils.user_config import user_config
+
+    whose = getattr(user_config, "whose", None)
+    if whose is None or whose("remote") != "repository":
+        return None
+    from partcad_client.remote.config import notice
+
+    return notice(user_config, workspace_root(cwd), state_dir or resolved_state_dir())
 
 
 def _remote_named() -> bool:

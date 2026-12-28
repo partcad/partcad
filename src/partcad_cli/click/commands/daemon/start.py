@@ -9,7 +9,15 @@ Also the VS Code extension's way in. The extension does not derive socket paths
 or probe liveness itself: it runs this command, reads the endpoint from stdout,
 and connects. One implementation of "where is the daemon", in
 `partcad_client`, rather than one per language.
+
+With `--json` it answers what such a client needs besides, for the same reason: the
+configuration of the workspace, which is resolved from the user's file, two of the
+workspace's, the environment and this command line (`partcad_utils.workspace_config`).
+A daemon reads none of the workspace's, so a client sends it as its session begins, as
+`pc` does; which file outranks which is written in one language.
 """
+
+import json
 
 import rich_click as click
 
@@ -35,7 +43,20 @@ class NoDaemonHere(click.ClickException):
     hidden=True,
     help="Print the endpoint of the remote serving this workspace, and nothing where none does",
 )
-def cli(only_remote) -> None:
+@click.option(
+    "--only-config",
+    is_flag=True,
+    hidden=True,
+    help="Start nothing: with --json, for a client that runs a service of its own",
+)
+@click.option(
+    "--json",
+    "as_json",
+    is_flag=True,
+    help="Print an object: the endpoint, the configuration to begin a session with ('userConfig', which can have "
+    "credentials in it), the files of the workspace it is from, and what to tell the user",
+)
+def cli(only_remote, only_config, as_json) -> None:
     # Every platform, including Windows: the daemon is an AF_UNIX socket on
     # POSIX and a named pipe there (`partcad_service_json_rpc.daemon`
     # implements both), and the endpoint is printed the same way either way.
@@ -62,13 +83,18 @@ def cli(only_remote) -> None:
     # the server, which speaks to whoever connects as the daemon does. So the
     # extension works against a server without knowing of one, and a server that
     # cannot be used is an error here, not a daemon instead.
+    say = _object if as_json else _endpoint
+    if only_config:
+        client.follow_workspace()
+        say(None)
+        return
     try:
         remote = client.selected_remote()
         if remote is not None:
             from partcad_client.remote import forwarder
 
             try:
-                click.echo(forwarder.start(remote, client.workspace_root(), resolved_state_dir()))
+                say(forwarder.start(remote, client.workspace_root(), resolved_state_dir()))
             except EndpointError as e:
                 # Not 'NoDaemonHere': what a client does about that is run a service of
                 # its own on this machine, which would answer from other files.
@@ -77,11 +103,38 @@ def cli(only_remote) -> None:
         if only_remote:
             # The FreeCAD addon's question. It starts its daemon itself, with the
             # launcher, and so never restarts one the editor started another way.
+            say(None)
             return
         endpoint = client.start_daemon(replace_different=True)
         client.verify_endpoint(endpoint)
-        click.echo(endpoint)
+        say(endpoint)
     except EndpointError as e:
+        # Whoever runs a service of its own instead begins its session the same way.
+        say(None)
         raise NoDaemonHere("No PartCAD daemon can be started: %s" % e)
     except client.RemoteError as e:
-        raise click.ClickException(str(e)) from e
+        said = client.repository_notice()
+        raise click.ClickException("%s%s" % (said + ". " if said is not None else "", e)) from e
+
+
+def _endpoint(endpoint) -> None:
+    if endpoint is not None:
+        click.echo(endpoint)
+        said = client.repository_notice()
+        if said is not None:
+            # Not where the endpoint is read from.
+            click.echo("Warning: " + said, err=True)
+
+
+def _object(endpoint) -> None:
+    from partcad_utils.user_config import user_config
+
+    files = user_config.workspace_settings()
+    said = {
+        "endpoint": endpoint,
+        "userConfig": user_config.to_dict(),
+        # What changes the answer: a client that stays asks again once one of these does.
+        "files": [files.repository.path, files.checkout.path] if files is not None else [],
+        "notice": client.repository_notice(),
+    }
+    click.echo(json.dumps(said, default=str))

@@ -56,8 +56,9 @@ repo root.
   read from a header and nowhere else.
 - No method of the `server.` namespace upgrades the server or opens anything, as none of the daemon's does; and nobody
   stops it from afar (`tunnel.not_from_afar`). Its administrator **restarts** it from afar: `daemon.restart`, a method the
-  server answers itself (`server_policy.answered_by_the_server`), has `Gateway.drain` tell every tunnel and answer
-  `RESTARTING` to whatever is not finished, and the process end with `command.RESTART_EXIT_STATUS`. Whatever keeps a server
+  server answers itself (`server_policy.answered_by_the_server`), ends the process with `command.RESTART_EXIT_STATUS`.
+  However it is told to end, `SIGTERM` included, `Gateway.drain` tells every tunnel and answers `RESTARTING` to whatever is
+  not finished, since a client does the same about either: asks another server, or this one once it is back. Whatever keeps a server
   running has to start it again on that status -- a new unit or module too, and `test_restart.py` has the list.
 - It runs on POSIX alone, and says so on Windows; its modules import there all the same.
 

@@ -23,7 +23,7 @@ _FILE = click.Path(exists=True, dir_okay=False, resolve_path=True)
     "--workspace",
     type=str,
     default=None,
-    help="Which of the server's workspaces to use, by its name there, where 'pc remote use --workspace' does not say",
+    help="Which of the server's workspaces to use, by its name there",
 )
 @click.option(
     "--credential-command",

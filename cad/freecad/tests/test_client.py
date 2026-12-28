@@ -225,18 +225,22 @@ def installed(tmp_path):
 def test_pc_says_whether_a_server_serves_the_workspace(installed, tmp_path):
     from partcad_freecad import client
 
-    executable = installed("echo /state/remote-farm.socket")
+    executable = installed("""echo '{"endpoint": "/state/remote-farm.socket", "userConfig": {"offline": true}}'""")
     extra = ["--internal-state-dir", "/data/pc"]
-    assert client.remote_endpoint(executable, str(tmp_path), extra) == "/state/remote-farm.socket"
+    said = client.ask_pc(executable, str(tmp_path), extra)
+    assert said == {"endpoint": "/state/remote-farm.socket", "userConfig": {"offline": True}}
     said = (tmp_path / "asked").read_text(encoding="utf-8")
-    assert said.split() == ["--no-ansi", *extra, "daemon", "start", "--only-remote"]
+    assert said.split() == ["--no-ansi", *extra, "daemon", "start", "--only-remote", "--json"]
     assert client.remote_name("/state/remote-farm.socket") == "farm"
     assert client.remote_name("\\\\.\\pipe\\partcad-0-1-remote-my-remote-farm") == "my-remote-farm"
-    assert client.remote_endpoint(installed("exit 0")) is None
+    # What it printed can have a credential in it, and is not repeated.
+    with pytest.raises(RuntimeError, match="did not say") as refused:
+        client.ask_pc(installed("echo hunter2"))
+    assert "hunter2" not in str(refused.value)
     # A 'pc' from before there were remotes does not know the option.
-    assert client.remote_endpoint(installed("echo 'No such option' >&2; exit 2")) is None
+    assert client.ask_pc(installed("echo 'No such option' >&2; exit 2")) == {}
     # An installation with no 'pc' has no remotes either.
-    assert client.remote_endpoint(str(tmp_path / "elsewhere" / "partcad-json-rpc")) is None
+    assert client.ask_pc(str(tmp_path / "elsewhere" / "partcad-json-rpc")) == {}
 
 
 def test_a_server_that_cannot_be_used_is_not_replaced_by_this_machine(installed, monkeypatch):
@@ -253,4 +257,30 @@ def test_a_server_that_cannot_be_used_is_not_replaced_by_this_machine(installed,
         client.connect(executable)
     # Nor where it said how to reach it and that went away.
     with pytest.raises(OSError):
-        client.connect(installed("echo /nowhere/remote-farm.socket"))
+        client.connect(installed("""echo '{"endpoint": "/nowhere/remote-farm.socket"}'"""))
+
+
+def test_a_session_begins_with_what_pc_resolved_for_the_workspace(installed, tmp_path, monkeypatch):
+    """A daemon reads none of a workspace's own files (specification 88 of docs/design/server.md)."""
+    from partcad_freecad import client
+    from partcad_freecad.service import PartCadService
+
+    sent = []
+
+    class Connection:
+        remote = None
+
+        def call(self, method, params, on_event=None):
+            sent.append((method, params))
+
+    monkeypatch.setattr(client, "_connect_here", lambda *args: Connection())
+    heard = []
+    answer = """echo '{"endpoint": null, "userConfig": {"offline": true}, "notice": "a server serves this"}'"""
+    service = PartCadService(installed(answer), str(tmp_path), log=lambda level, message: heard.append(message))
+    service.ensure_loaded()
+    service.call("list.all", {"name": "//"})
+    assert sent == [
+        ("ensure_loaded", {"path": str(tmp_path), "userConfig": {"offline": True}}),
+        ("list.all", {"name": "//"}),
+    ]
+    assert heard == ["a server serves this"]

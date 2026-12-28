@@ -21,6 +21,7 @@ import aiohttp
 from gateway_harness import EXAMPLES, Caller, data_for
 
 from partcad_utils import workspace_config
+from partcad_utils.server_protocol import CLOSE_RESTARTING, RESTARTING
 
 
 def test_a_package_is_served_by_a_real_server(server_process, state_dir):
@@ -133,11 +134,14 @@ def test_a_server_that_is_done_waiting_goes_though_something_still_runs(
             async with http.ws_connect(url + "/v1/connect/robot", headers=headers) as ws:
                 client = Caller(ws)
                 context = (await client.call("context.create", {}))["result"]["context"]
-                await client.ask("list.packages", {"context": context, "recursive": True})
+                request = await client.ask("list.packages", {"context": context, "recursive": True})
                 assert await asyncio.to_thread(slow_archive.asked.wait, 60)
                 server.process.send_signal(signal.SIGTERM)
+                # Told that it was not finished, so that it can be asked elsewhere, and nothing more.
+                assert (await client.answer(request))["error"]["code"] == RESTARTING
                 while (message := await client.message()) is not None:
                     assert "id" not in message, message
+                assert ws.close_code == CLOSE_RESTARTING
 
     asyncio.run(run())
     # The download never ends: nothing it is waiting for keeps the process.

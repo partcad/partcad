@@ -41,7 +41,7 @@ from partcad_utils.workspace import (
     workspace_dir,
 )
 
-from .config import Remote, named, on_workspace
+from .config import Remote, named
 from .line import Line
 from .tunnel import open_tunnel
 
@@ -185,14 +185,14 @@ class Forwarder:
     def _remote(self) -> Remote:
         from partcad_utils.user_config import UserConfig
 
-        # Read again for each connection: what it is to log in with, and which of the
-        # server's workspaces this one is, may have been changed since.
+        # Read again for each connection: where it is, what it is to log in with and which
+        # of the server's workspaces this one is may have been changed since.
         config = UserConfig()
         config.apply("internal_state_dir", self._state_dir)
         config.follow_workspace(self._root)
         # Named on this process's command line by whoever started it, which is not to say
         # that the command it was started for was told of it.
-        return on_workspace(config, named(config, self._name))._replace(named=self._was_named)
+        return named(config, self._name)._replace(named=self._was_named)
 
     async def _open(self, stranger: bool = False):
         remote = await asyncio.get_running_loop().run_in_executor(None, self._remote)

@@ -64,12 +64,17 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
   reads them, and as base64 to any other, under the same key -- so a reader takes both (`framing.as_bytes`). The
   editor extension's copy is `ide/vscode/src/common/framing.ts`.
 
-  `workspace_config` is the settings of one workspace: `config.yaml` beside that workspace's daemon, with the keys of the
-  user's file and read over it (`defaults < the user's file < the workspace's < PC_* < the command line`), by every client
-  once it knows which workspace it acts on (`partcad_client.client.follow_workspace`) and by that workspace's daemon, which
-  restarts as it changes. `pc remote use` writes it. It is never looked for inside the workspace -- a clone would bring one
-  that sends whoever cloned it to somebody's server -- is opened as `open_daemon_dir` opens the directory, and is never
-  read by a server. `UserConfig.follow_workspace` reads everything again in place: what a command line says goes through
+  `workspace_config` is the settings of one workspace, two files read over the user's (`defaults < the user's file < the
+  repository's < the checkout's < PC_* < the command line`) by every client once it knows which workspace it acts on
+  (`partcad_client.client.follow_workspace`). The checkout's is `config.yaml` beside that workspace's daemon, with the keys
+  of the user's file, opened as `open_daemon_dir` opens the directory. The repository's is `<root>/.partcad/config.yaml`,
+  and **a clone brings it**: only which server and which cache is taken of it (`carried`), each held to what it has to be, so
+  a new option is not one a repository may say until somebody has thought about it. What a user said of a remote is for the
+  address it was written beside (`laid_over`), as a login is (`partcad_client.remote.credentials`). `pc remote use` writes
+  the first, and with `--save` the second. **No daemon and no server reads either**: a client resolves them and says the result
+  as its session begins (`userConfig`, of `context.create` and `package.load`), and `pc daemon start --json` hands the editor
+  extension and the FreeCAD addon theirs, so that which file outranks which is written once.
+  `UserConfig.follow_workspace` reads everything again in place: what a command line says goes through
   `UserConfig.apply` (`apply_telemetry`, `override_parameter`), or it is lost there.
 
   `config_report` is here for the same reason one level down: it is how a configuration and a `PC_*`
@@ -117,8 +122,9 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
 
   `cache_place` is which bucket the cache's furthest tier is, whatever cloud it is in (`cacheBucket`, or the older
   `cacheS3*`): read by the tier (`partcad.cache_backend`), by a server saying which one is its own (`server.info`) and by
-  `pc remote use`, which has a workspace read that one and never write it. What a server may name there is held to
-  `told_by_a_server`, since a user's own login to a cloud is what is sent. `credential_command` runs a command somebody
+  `pc remote use`, which notes it beside the remote (`remotes.<name>.cache`): a workspace that uses that remote reads it and
+  never writes it, whatever a file says, and the daemon is handed the result as options (`handed_over`). What a server or a
+  repository may name there is held to `told_by_a_server`, since a user's own login to a cloud is what is sent. `credential_command` runs a command somebody
   configured to print a token, for that tier and for a remote alike.
 
   `shows` is how a show leaves the machine PartCAD runs on: `partcad.viewer` connects to the editor on its own 127.0.0.1,
@@ -243,8 +249,8 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
   used is a `RemoteError` and never the daemon here instead, which would answer from other files; and nothing in
   `partcad_client` imports `partcad_client.remote`, or an HTTP client, until a workspace is found to be a remote's. Of
   the user's configuration only what a server takes from a client is sent to one. Both ends of it that a client has are a
-  `line.Line`, which outlives its tunnel: another takes its place where a token runs out or the server restarts
-  (`daemon.restart`), is told again what the connection was, and is asked once more what was not answered -- only what
+  `line.Line`, which outlives its tunnel: another takes its place where a token runs out or the server ends
+  (`SIGTERM` and `daemon.restart` say the same to its clients), is told again what the connection was, and is asked once more what was not answered -- only what
   writes nothing, by the table the server itself decides with (`server_policy.required_role`).
 
   All of it acts on **this machine**, from the process running out of it. A daemon can be remote, where

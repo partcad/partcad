@@ -3,7 +3,7 @@
 #
 # Licensed under Apache License, Version 2.0.
 #
-"""The cache of a remote, read by a workspace on this machine: what ``pc remote use`` writes beside the remote itself.
+"""The cache of a remote, read by a workspace on this machine: what ``pc remote use`` writes of the remote itself.
 
 A server that keeps its cache in a bucket says which (``server.info``), and what is built
 here for a workspace given to that server is looked for there first. Read, and never
@@ -13,7 +13,7 @@ server (``docs/design/server.md``, section 13.2).
 
 import asyncio
 import importlib.util
-from typing import Any, Dict, List, Optional
+from typing import Any, List, Optional
 
 from partcad_client.client import RemoteError
 from partcad_utils import cache_place
@@ -21,9 +21,6 @@ from partcad_utils.cache_place import AZ, GS, S3, Place
 
 from .config import Remote
 from .status import _with
-
-# What of a workspace's settings is the cache of its remote.
-OPTIONS = ("cacheBucket", "cacheBucketRegion", "cacheBucketEndpointUrl", "cacheBucketWrite", "cacheBucketProfile")
 
 _LOGIN = {
     S3: "'aws sso login', or whichever way you are somebody to AWS",
@@ -51,22 +48,11 @@ def told(remote: Remote, info: Any) -> Optional[Place]:
         raise RemoteError("The cache of the remote '%s' is not used: %s" % (remote.name, e)) from e
 
 
-def settings(place: Place, profile: Optional[str] = None) -> Dict[str, Any]:
-    """What a workspace that reads ``place`` says in its settings."""
-    if profile and place.scheme != S3:
-        raise RemoteError("The cache is %s: a profile is what AWS calls somebody" % place.url)
-    return {
-        "cacheBucket": place.url,
-        "cacheBucketRegion": place.region or None,
-        "cacheBucketEndpointUrl": place.endpoint or None,
-        "cacheBucketWrite": False,
-        "cacheBucketProfile": profile or None,
-    }
-
-
 def advice(place: Place) -> List[str]:
     """What it takes to read ``place`` that ``pc remote login`` does not give."""
     said = ["Reading it needs a login of yours to that cloud, with the right to read it: %s" % _LOGIN[place.scheme]]
+    if place.scheme == S3:
+        said.append("As whom, where that is not your usual self, is for AWS_PROFILE to say")
     if place.scheme == S3 and importlib.util.find_spec("aioboto3") is None:
         said.append("And this PartCAD cannot read S3 yet: pip install 'partcad[aws]'")
     said.append("'pc healthcheck --filters cache' says whether it can be read")

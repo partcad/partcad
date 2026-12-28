@@ -185,20 +185,16 @@ class Server:
         host = "[%s]" % address[0] if ":" in address[0] else address[0]
         return "%s://%s:%d" % ("https" if context is not None else "http", host, address[1])
 
-    async def stop(self, restarting: bool = False) -> None:
-        """Drain, close, and stop what is still running. Asked twice, the second does nothing.
-
-        ``restarting`` where this process ends to be started again: ``Gateway.drain``.
-        """
+    async def stop(self) -> None:
+        """Drain, close, and stop what is still running. Asked twice, the second does nothing."""
         if self._stopped:
             return
         self._stopped = True
         config = self.gateway.config
-        if restarting:
-            # No clone is moved, and nothing warmed up, on a server that is about to go.
-            for minding in self._minding:
-                minding.cancel()
-        await self.gateway.drain(config.grace, restarting)
+        # No clone is moved, and nothing warmed up, on a server that is about to go.
+        for minding in self._minding:
+            minding.cancel()
+        await self.gateway.drain(config.grace)
         # All at once, and none of it for longer than the rest: a client that reads nothing
         # is no reason for a script to be left running, nor the other way round.
         until = asyncio.get_running_loop().time() + STOP_SECONDS
@@ -213,8 +209,6 @@ class Server:
         self.gateway.audit.close()
 
     async def _let_go(self) -> None:
-        for minding in self._minding:
-            minding.cancel()
         await self.gateway.close_tunnels()
         await asyncio.gather(*self._minding, return_exceptions=True)
         await self._close_listeners()
@@ -270,7 +264,7 @@ async def _serve(
             each.cancel()
         if watching is not None:
             watching.stop()
-        await server.stop(restarting)
+        await server.stop()
     return Ended(server.idle, restarting)
 
 

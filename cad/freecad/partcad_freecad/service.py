@@ -38,6 +38,11 @@ _FAILURE_EVENTS = {
 }
 
 
+# The requests a session begins with: each has the service load this package, and brings the
+# configuration it is loaded with.
+_BEGINNINGS = ("ensure_loaded", "package.load", "init")
+
+
 class ServiceFailure(RuntimeError):
     """An operation reported failure through its log/lifecycle events.
 
@@ -73,6 +78,9 @@ class PartCadService:
         """Connect to (starting if needed) the daemon for this package directory."""
         if self._conn is None:
             self._conn = _client.connect(self.executable, self.package_dir, self.extra_args)
+            notice = getattr(self._conn, "notice", None)
+            if notice:
+                self._emit(logging.WARNING, notice)
 
     def close(self) -> None:
         """Drop this client's connection. The shared daemon keeps running, so the
@@ -129,7 +137,11 @@ class PartCadService:
         self._items = {}
         self._failures = []
         self._errors = []
-        return self._conn.call(method, params or {}, on_event=self._on_event)
+        params = dict(params or {})
+        config = getattr(self._conn, "user_config", None)
+        if config is not None and method in _BEGINNINGS:
+            params["userConfig"] = config
+        return self._conn.call(method, params, on_event=self._on_event)
 
     def _check(self, what: str) -> None:
         """Raise if the call just made reported a failure through its events."""

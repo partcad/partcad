@@ -191,6 +191,10 @@ def turn_of(session: Any, request: Any, client: Client) -> Tuple[str, Optional[s
     kind = kind_of(method, client.policy)
     if kind != CONTEXT:
         return kind, None
+    said = request.get("params")
+    if method in _MAKERS and isinstance(said, dict) and isinstance(said.get("userConfig"), dict):
+        # What it begins with holds for what it asks afterwards, as its context does.
+        client.config = said["userConfig"]
     if client.policy is not None:
         # A client of a server is in one workspace, and its workspace has one turn
         # whatever is asked of it: what moves its files ('Dispatch.hold') then
@@ -210,5 +214,7 @@ def turn_of(session: Any, request: Any, client: Client) -> Tuple[str, Optional[s
         return CONTEXT, client.turn
     named = params.get("context")
     if isinstance(named, str):
-        return CONTEXT, named
+        # The root's, whichever configuration it is a context of: they are one
+        # workspace, whose files a request may write.
+        return CONTEXT, operations.root_of_context(named)
     return CONTEXT, client.turn

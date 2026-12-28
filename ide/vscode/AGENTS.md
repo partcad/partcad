@@ -22,6 +22,13 @@ one line the terminal view says of it: PartCAD then reads the server's copy of t
 open. The Digital Thread is shown things there as by a daemon here: `pc`'s forwarder takes each show out of what the server sends
 and connects to this window's viewer port itself (`partcad_client.remote.shows`), so nothing here knows the difference.
 
+**A session brings the configuration of its workspace**, which `pc daemon start --json` answers beside the endpoint
+(`sessionStartIn`): the service reads none of a workspace's own files, and which of them outranks which is `pc`'s to know and
+nowhere in TypeScript. It goes with `package.load` as it came (`sessionParams`), and is never logged, since it can have
+credentials in it. The same answer names the files it is from: as one changes -- `pc remote use` in a terminal, a `git pull` --
+the window connects again and asks again (`watchFiles`). And it has what the user is to be told once, that a repository has a
+server serve the workspace. A `pc` from before `--json` is asked the old way.
+
 **What `pc daemon start` prints is checked before it is connected to** (`daemonEndpointIn`). A `pc` with no
 daemon for its platform answers with a *sentence* saying so — on stdout, with a zero exit status, which is
 where the endpoint goes. Windows `pc` did exactly that until the daemon there was un-gated, and "the first

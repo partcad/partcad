@@ -19,6 +19,6 @@ output "cache_url" {
 }
 
 output "cache_reader_role" {
-  description = "The role 'cache_readers' assume to read it: the 'role_arn' of a profile on each one's machine, which 'pc remote use --cache-profile' names."
+  description = "The role 'cache_readers' assume to read it: the 'role_arn' of a profile on each one's machine, which AWS_PROFILE names."
   value       = one(module.cache[*].reader_role)
 }

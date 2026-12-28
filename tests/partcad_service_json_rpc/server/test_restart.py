@@ -138,7 +138,7 @@ def test_everybody_is_told_and_what_there_is_time_for_is_finished(serving, conne
                     await until(lambda: running.gateway.daemon.dispatch.counts()["waiting"] == 1)
                     assert (await asking.call("daemon.restart"))["result"]["node"] == "i-0123"
                     await until(running.gateway.restart_asked.is_set)
-                    ending = asyncio.ensure_future(running.server.stop(restarting=True))
+                    ending = asyncio.ensure_future(running.server.stop())
 
                     told = {"node": "i-0123", "seconds": 60, "retry": True}
                     # Whoever asked nothing is told as well, and let go at once.
@@ -201,7 +201,7 @@ def test_what_there_is_no_time_for_is_answered_so_once(serving, connected, make_
                     await close(code, message)
 
                 monkeypatch.setattr(tunnel, "close", late)
-                ending = asyncio.ensure_future(running.server.stop(restarting=True))
+                ending = asyncio.ensure_future(running.server.stop())
                 async with await posted as said:
                     assert said.status == 503 and (await said.json())["error"]["code"] == RESTARTING
                 assert not ending.done()
@@ -227,7 +227,7 @@ def test_a_call_over_http_is_answered_too_when_its_time_is_up(serving, make_work
             headers = {"Authorization": "Bearer " + running.token("vi")}
             posted = asyncio.ensure_future(http.post(running.url + "/v1/rpc/robot", json=call, headers=headers))
             await slow.running()
-            ending = asyncio.ensure_future(running.server.stop(restarting=True))
+            ending = asyncio.ensure_future(running.server.stop())
             async with await posted as said:
                 assert said.status == 503 and (await said.json())["error"]["code"] == RESTARTING
             slow.finish.set()
@@ -253,7 +253,7 @@ def test_what_waits_to_move_the_files_is_not_left_waiting(serving, connected, st
                 upstream.push(arm_py="2\n")
                 syncing = await client.ask("server.workspace.sync", {"name": "robot"})
                 await until(lambda: running.gateway.daemon.dispatch.counts()["waiting"] == 1)
-                ending = asyncio.ensure_future(running.server.stop(restarting=True))
+                ending = asyncio.ensure_future(running.server.stop())
                 assert (await client.answer(syncing))["error"]["code"] == RESTARTING
                 slow.finish.set()
                 assert (await client.answer(request))["result"] == "finished"
@@ -360,7 +360,7 @@ def test_one_that_reads_nothing_keeps_no_server(serving, connected, make_workspa
                 [tunnel] = running.gateway.tunnels
                 monkeypatch.setattr(tunnel, "close", never)
                 began = asyncio.get_running_loop().time()
-                await asyncio.wait_for(running.server.stop(restarting=True), 30)
+                await asyncio.wait_for(running.server.stop(), 30)
                 assert asyncio.get_running_loop().time() - began < 15
                 # Which the process is told, for it to go without them.
                 assert not running.server.idle
@@ -417,11 +417,12 @@ class Servers:
 
     async def restart(self, name):
         """What the process does once it is asked: this one ends."""
-        await self.running[name].server.stop(restarting=True)
+        await self.running[name].server.stop()
 
     def remote(self):
-        credentials.save(self.home, "farm", credentials.Credential(TOKEN))
-        return parse("farm", {"url": self.balancer.url, "workspace": "robot"})
+        remote = parse("farm", {"url": self.balancer.url, "workspace": "robot"})
+        credentials.save(self.home, remote, credentials.Credential(TOKEN))
+        return remote
 
     async def asked(self, *calls):
         """What a client is answered for ``calls`` one after another, and what it was told meanwhile."""
@@ -647,7 +648,7 @@ def test_a_server_that_does_not_come_back_is_an_error(servers, slow, monkeypatch
             await slow.running()
             await farm.restart("one")
             [refused], _ = await asking
-            assert "was restarted (one), and no other took its place" in str(refused)
+            assert "was stopped (one), and no other took its place" in str(refused)
 
     asyncio.run(run())
 
@@ -752,8 +753,9 @@ def test_two_messages_are_each_written_whole():
 # ---- the programs
 
 
-def test_pc_restarts_a_server_and_another_answers(state_dir, slow_archive, monkeypatch):
-    """Specification 78, as it is: two servers, a balancer, a command that runs on the one that is restarted."""
+@pytest.mark.parametrize("how", ["daemon.restart", "SIGTERM"])
+def test_a_server_ends_and_another_answers(state_dir, slow_archive, how):
+    """Specifications 78 and 89, as it is: two servers, a balancer, and a command running on the one that ends."""
     root = os.path.join(state_dir, "srv")
     os.makedirs(root)
     with open(os.path.join(root, "partcad.yaml"), "w", encoding="utf-8") as f:
@@ -800,16 +802,21 @@ def test_pc_restarts_a_server_and_another_answers(state_dir, slow_archive, monke
             user.pc("remote", "add", "farm", balancer.url, "--workspace", "robot")
             asking = asyncio.ensure_future(asyncio.to_thread(pc, "vi", "list", "packages", "-r"))
             assert await asyncio.to_thread(slow_archive.asked.wait, 60)
-            status, said = await asyncio.to_thread(pc, "vi", "daemon", "restart")
-            assert status != 0 and "administrator" in said
-            status, said = await asyncio.to_thread(pc, "ad", "daemon", "restart")
-            assert status == 0 and "(one)" in said and "1 s to finish" in said
-            assert await asyncio.to_thread(processes["one"].process.wait, 60) == command.RESTART_EXIT_STATUS
-            assert "status 75" in processes["one"].said()
+            if how == "SIGTERM":
+                # A machine that leaves its fleet, and every upgrade: it is not to be started again.
+                processes["one"].process.terminate()
+                assert await asyncio.to_thread(processes["one"].process.wait, 60) == 0
+            else:
+                status, said = await asyncio.to_thread(pc, "vi", "daemon", "restart")
+                assert status != 0 and "administrator" in said
+                status, said = await asyncio.to_thread(pc, "ad", "daemon", "restart")
+                assert status == 0 and "(one)" in said and "1 s to finish" in said
+                assert await asyncio.to_thread(processes["one"].process.wait, 60) == command.RESTART_EXIT_STATUS
+                assert "status 75" in processes["one"].said()
             slow_archive.finish.set()
             status, said = await asking
             assert status == 0, said
-            assert said.count("is restarting (one)") == 1 and "Traceback" not in said
+            assert said.count("is stopping (one)") == 1 and "Traceback" not in said
             assert balancer.sent[-1][0] == "two"
             # And what keeps it running has started it again.
             balancer.members["one"] = start("one")

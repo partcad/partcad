@@ -84,10 +84,11 @@ class S3CacheBackend(RemoteCacheBackend):
         # The session is not bound to a loop and caches the loaded service
         # model, so keeping it is what makes opening a client cheap.
         try:
-            self._session = aioboto3.Session(**({"profile_name": place.profile} if place.profile else {}))
+            self._session = aioboto3.Session()
         except Exception as e:
-            # Of botocore's own kinds, one of which is that there is no such profile.
-            raise ValueError("there is no AWS profile '%s' here: %s" % (place.profile, e)) from e
+            # Of botocore's own kinds, one of which is that there is no such profile as
+            # AWS_PROFILE names.
+            raise ValueError("this machine's AWS configuration cannot be used: %s" % e) from e
 
     @property
     def client_key(self) -> tuple:
@@ -95,7 +96,7 @@ class S3CacheBackend(RemoteCacheBackend):
         # every bucket and every data type at one endpoint shares one client:
         # one connection pool, and one TLS handshake per connection in it for
         # the life of the process.
-        return ("s3", self.place.profile) + tuple(sorted(self._client_kwargs.items()))
+        return ("s3",) + tuple(sorted(self._client_kwargs.items()))
 
     @property
     def location(self) -> tuple:

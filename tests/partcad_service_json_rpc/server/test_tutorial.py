@@ -20,7 +20,9 @@ from pathlib import Path
 
 import click
 import pytest
+import yaml
 from gateway_harness import SRC, User
+from issuer_harness import certificate
 from s3_server import serve_s3
 from test_workspaces import Upstream
 
@@ -136,6 +138,8 @@ class Shell:
                 self.cwd = os.path.join(self.user.home, words[1][2:])
             elif words[0] == "export":
                 self.user.env.update(word.split("=", 1) for word in words[1:])
+            elif words[0] == "git":
+                subprocess.run(["git", *WHO, *words[1:]], cwd=self.cwd, check=True, capture_output=True)
             elif words[:2] == ["mkdir", "-p"]:
                 os.makedirs(os.path.join(self.cwd, words[2]), exist_ok=True)
             else:
@@ -153,6 +157,9 @@ class Shell:
         login = words[:2] == ["remote", "login"]
         return self.user.pc(*words, cwd=self.cwd, stdin=self.token + "\n" if login else "")
 
+
+# Who commits, on a machine where nobody has said.
+WHO = ["-c", "user.name=ana", "-c", "user.email=ana@example.com", "-c", "commit.gpgsign=false"]
 
 PART = "  %s:\n    type: build123d\n    path: part.py\n    parameters:\n      size: {type: float, default: %d}\n"
 SCRIPT = "from build123d import *\n\nsize = 10.0\nshow_object(Box(size, 10, 10))\n"
@@ -180,6 +187,11 @@ def test_what_it_says_to_run_does_what_it_says(server_process, state_dir, monkey
     ci = job.pc(*make[1:], cwd=job.home).splitlines()[0]
     person = job.pc("server", "token", "add", "ana", "--file", "tokens", cwd=job.home).splitlines()[0]
 
+    # Over TLS, which is the only way a repository may name one: trusted as a company's own authority is.
+    authority = certificate(state_dir, "ca", ca=True)
+    own = certificate(state_dir, "server", authority)
+    for user in (ana, job):
+        user.env.update(SSL_CERT_FILE=authority[0], NO_PROXY="localhost,127.0.0.1", no_proxy="localhost,127.0.0.1")
     with serve_s3() as (store, objects):
         for name, value in {
             **aws,
@@ -191,7 +203,9 @@ def test_what_it_says_to_run_does_what_it_says(server_process, state_dir, monkey
         # What the module makes of the example: a list that is fixed, read-only, and a job that may ask for more.
         server = server_process(
             {
-                "listen": [{"address": "127.0.0.1:0", "auth": ["token"]}],
+                "listen": [
+                    {"address": "127.0.0.1:0", "auth": ["token"], "tls": {"certFile": own[0], "keyFile": own[1]}}
+                ],
                 "diagnostics": {"listen": None},
                 "auth": {"token": {"file": tokens}},
                 "roles": {"viewer": ["token:ana"], "editor": ["token:ci"]},
@@ -220,40 +234,63 @@ def test_what_it_says_to_run_does_what_it_says(server_process, state_dir, monkey
             assert "<svg" in f.read()
         assert objects, "nothing of it is in the cache"
 
-        # Step 4: the profile is one that has keys here, there being nobody to change a role with.
+        # Step 4, as whoever sets the repository up. The remote is the one of step 3, whose name for it they gave.
+        title = "Step 4: set a repository up, and what each engineer does"
+        section = _section(title)
+        saved, login, profile_named, designing = _commands(title)
         checkout = os.path.join(ana.home, "src", "robot")
         subprocess.run(["git", "clone", "-q", upstream.url, checkout], check=True, env=upstream.env)
-        os.makedirs(os.path.join(ana.home, ".aws"))
-        section = _section("Step 4: what each engineer does")
+        [said] = engineer.type(saved)
+        assert "Commit .partcad/config.yaml" in said
+        with open(os.path.join(checkout, ".partcad", "config.yaml"), encoding="utf-8") as f:
+            text = f.read()
+        [shown] = _blocks(section, "yaml")
+        shown = yaml.safe_load(shown.replace(CLUSTER, server.url()).replace("<bucket>", "cad-cache"))
+        # The stand-in cluster has no identity provider, and a store of its own; the rest is as it is shown.
+        assert shown["remotes"]["cad"].pop("auth") == {"type": "oidc"}
+        assert yaml.safe_load(text) == shown
+        kept = subprocess.run(["git", "show", "--stat", "HEAD"], cwd=checkout, capture_output=True, text=True).stdout
+        assert ".partcad/config.yaml" in kept
+
+        # And as an engineer, who has a clone of that and nothing else. The profile is one that has keys here, there
+        # being nobody to change a role with.
+        bob = User(os.path.join(state_dir, "bob"))
+        shutil.rmtree(bob.root)
+        bob.env.update(
+            {key: ana.env[key] for key in ("PC_PYTHON_SANDBOX", "PATH", "SSL_CERT_FILE", "NO_PROXY", "no_proxy")}
+        )
+        clone = os.path.join(bob.home, "src", "robot")
+        subprocess.run(["git", "clone", "-q", checkout, clone], check=True, env=upstream.env)
+        os.makedirs(os.path.join(bob.home, ".aws"))
         [profile] = [
             name for block in _blocks(section, "ini") for name in re.findall(r"^\[profile (.+)\]", block, re.M)
         ]
-        with open(os.path.join(ana.home, ".aws", "credentials"), "w", encoding="utf-8") as f:
+        with open(os.path.join(bob.home, ".aws", "credentials"), "w", encoding="utf-8") as f:
             f.write("[%s]\naws_access_key_id = id\naws_secret_access_key = secret\n" % profile)
-        remote, served = _commands("Step 4: what each engineer does")
-        engineer.pc("remote", "remove", "cad")
-        engineer.type(remote)
-        # An edit of hers, which the cluster knows nothing of.
-        with open(os.path.join(checkout, "partcad.yaml"), "a", encoding="utf-8") as f:
+        engineer = Shell(bob, server.url(), person, {"AWS_ENDPOINT_URL": store, "AWS_EC2_METADATA_DISABLED": "true"})
+        engineer.cwd = clone
+        engineer.type(login)
+        # An edit of his, which the cluster knows nothing of.
+        with open(os.path.join(clone, "partcad.yaml"), "a", encoding="utf-8") as f:
             f.write(PART % ("mine", 10))
-        engineer.type(served)
-        assert "mine" not in engineer.pc("list", "parts")
-        # Given back to her machine, and told of the bucket in its own settings, which are where 'pc config' says.
-        engineer.pc("remote", "use", "--local")
-        [settings] = _blocks(section, "yaml")
-        settings = settings.replace("<the output cache_url>", "s3://cad-cache/partcad/")
-        [path] = set(re.findall(r"(/\S+/config\.yaml)", engineer.pc("config"))) - {
-            os.path.join(ana.home, ".partcad", "config.yaml")
-        }
-        with open(path, "w", encoding="utf-8") as f:
-            f.write(settings + "\n")
+        said = engineer.pc("list", "parts")
+        assert "mine" not in said and "is served by the PartCAD server 'cad'" in said
+        engineer.type(profile_named)
+        assert engineer.user.env["AWS_PROFILE"] == profile
+        # A checkout he designs in.
+        engineer.type(designing)
         assert "mine" in engineer.pc("list", "parts")
         before = len(objects.requests)
         engineer.pc("design", "export", "-t", "step", ":robot")
         asked = objects.requests[before:]
         assert any(verb in ("GET", "HEAD") and name in objects for verb, name in asked), asked
         assert not [name for verb, name in asked if verb == "PUT"]
-        assert "s3://cad-cache/partcad/" in engineer.pc("config")
+        assert "s3://cad-cache/partcad/, read and never written" in engineer.pc("config")
+        # Every other way it is said to be used, and to be said.
+        used = sorted({words for words in re.findall(r"``(pc remote use [^`]+)``", section)})
+        assert len(used) == 4
+        for words in used:
+            engineer.pc(*_words(words)[1:])
 
         # Step 5: something is merged, and the job has the cluster build it.
         merged = upstream.push(partcad_yaml="parts:\n" + PART % ("robot", 10) + PART % ("arm", 20))
@@ -269,15 +306,18 @@ def test_what_it_says_to_run_does_what_it_says(server_process, state_dir, monkey
         # And taking it down.
         section = _section("Taking it down")
         undone = [_words(line)[1:] for line in re.findall(r"``(pc [^`]+)``", section)]
-        assert len(undone) == 2
+        assert len(undone) == 3
+        engineer = Shell(ana, server.url(), person, {})
+        engineer.cwd = checkout
         for words in undone:
             engineer.pc(*words)
-        assert "cad-cache" not in engineer.pc("config")
+        said = engineer.pc("config")
+        assert "Cache of its remote" not in said and "remote: None" in said
 
 
 def test_there_is_no_step_nobody_runs():
     """A step more is one more to run above."""
     text = TUTORIAL.read_text(encoding="utf-8")
     assert re.findall(r"^Step (\d):", text, re.MULTILINE) == list("12345")
-    assert [len(_commands(title)) for title in re.findall(r"^(Step \d: .*)$", text, re.MULTILINE)] == [0, 2, 1, 2, 2]
+    assert [len(_commands(title)) for title in re.findall(r"^(Step \d: .*)$", text, re.MULTILINE)] == [0, 2, 1, 4, 2]
     assert "Not in a release" not in text

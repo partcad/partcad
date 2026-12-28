@@ -52,6 +52,10 @@ def _resolve_level(name, default):
     return _LEVELS.get(str(name).lower(), default)
 
 
+# How many configurations of one root are remembered beyond those somebody uses it with.
+IDLE_SOURCES = 8
+
+
 class Session:
     """Holds the state the requests of one daemon share."""
 
@@ -113,6 +117,8 @@ class Session:
         self.context_turns: dict = {}
         self._context_uses: dict = {}
         self._uses = itertools.count(1)
+        # What tells the contexts of one root and several configurations apart.
+        self._variants = itertools.count(1)
 
         # The assemblies this daemon has built because a client asked it to,
         # ahead of the assembly that places them (see
@@ -214,6 +220,39 @@ class Session:
             self.context_turns[context_id] = self.current_turn
         self.used_context(context_id)
 
+    def context_for(self, root_id: str, fingerprint) -> str:
+        """The id of the context of ``root_id`` for the configuration ``fingerprint``, in that root's own turn.
+
+        The root's own for a caller that brought no configuration, and otherwise one for
+        each configuration, compared whole: it is not named after what is in it, which can
+        be a credential. One of another configuration goes as soon as no connection names
+        it any more, so that a command tried with ten settings leaves one graph behind. What
+        the last few were made from is kept, for whoever names one all the same.
+        """
+        if fingerprint is None:
+            return root_id
+        with self._contexts_lock:
+            named = {each for client in [self._nobody, *self._clients] for each in client.ids.values()}
+            found, idle = None, []
+            for context_id, source in self.context_sources.items():
+                if not context_id.startswith(root_id + "-"):
+                    continue
+                if source[2] == fingerprint:
+                    found = context_id
+                elif context_id not in named:
+                    idle.append(context_id)
+            for context_id in idle:
+                self.drop_context(context_id)
+            for context_id in idle[:-IDLE_SOURCES]:
+                self._forget_context(context_id)
+            return found or "%s-%d" % (root_id, next(self._variants))
+
+    def _forget_context(self, context_id) -> None:
+        """Let go of one context, and of what it was made from."""
+        self.drop_context(context_id)
+        for kept in (self.context_sources, self.context_turns, self._context_uses):
+            kept.pop(context_id, None)
+
     def used_context(self, context_id) -> None:
         """Say that a request is about this one now: the one used longest ago is the first to be let go."""
         self._context_uses[context_id] = next(self._uses)
@@ -239,9 +278,7 @@ class Session:
         """Let go of every context used in ``turn``, and of what each was made from. In that turn."""
         with self._contexts_lock:
             for context_id in [each for each, its in self.context_turns.items() if its == turn]:
-                self.drop_context(context_id)
-                for kept in (self.context_sources, self.context_turns, self._context_uses):
-                    kept.pop(context_id, None)
+                self._forget_context(context_id)
 
     def drop_context(self, context_id) -> None:
         """Let go of one warm context, for every connection. What it was made from is kept."""

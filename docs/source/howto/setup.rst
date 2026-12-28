@@ -144,6 +144,7 @@ On the command line
     pc remote add farm https://partcad.example.com --workspace robot
     pc remote login farm
     pc remote use farm           # this workspace is served there from now on
+    pc remote use farm --save    # or for everybody who checks this repository out
     pc remote use --local        # and here again
 
 With an agent

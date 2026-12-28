@@ -20,7 +20,7 @@ import pytest
 from partcad_client import client as pc_client
 from partcad_client import daemon
 from partcad_client.client import RemoteError
-from partcad_client.remote import connect, credentials, tunnel
+from partcad_client.remote import connect, credentials, line, tunnel
 from partcad_client.remote.config import parse
 from partcad_client.remote.forwarder import Forwarder
 from partcad_client.remote.status import report, whoami
@@ -65,8 +65,8 @@ def farm(serving, make_workspace, state_dir):
             os.makedirs(home)
             os.makedirs(local)
             token = running.token("ana")
-            credentials.save(home, "farm", credentials.Credential(token))
             remote = parse("farm", {"url": running.url, "workspace": "robot"})
+            credentials.save(home, remote, credentials.Credential(token))
             yield running, remote, asked, home, local
 
     return run
@@ -127,8 +127,9 @@ def test_what_the_server_refuses_is_the_error_it_said(farm):
     asyncio.run(run())
 
 
-def test_a_server_that_does_not_answer_is_said_to_be_the_remote(farm):
-    """And not a daemon of this machine, whose log would be named."""
+def test_a_server_that_does_not_answer_is_said_to_be_the_remote(farm, monkeypatch):
+    """And not a daemon of this machine, whose log would be named. It is waited for first: it may have been upgraded."""
+    monkeypatch.setattr(line, "BEYOND_SECONDS", 0.5)
 
     async def run():
         async with farm() as (running, remote, asked, home, local):
@@ -137,14 +138,15 @@ def test_a_server_that_does_not_answer_is_said_to_be_the_remote(farm):
                 client = connect(remote, local, home)
                 try:
                     asyncio.run_coroutine_threadsafe(running.server.stop(), loop).result(60)
-                    with pytest.raises(pc_client.DaemonGone) as gone:
+                    with pytest.raises(pc_client.DaemonError) as gone:
                         client.call("list.objects", {})
                     return str(gone.value)
                 finally:
                     client.close()
 
             loop = asyncio.get_running_loop()
-            assert "farm" in await _in_a_thread(ask)
+            said = await _in_a_thread(ask)
+            assert "'farm' was stopped" in said and "no other took its place" in said and "cannot be reached" in said
 
     asyncio.run(run())
 
@@ -163,7 +165,7 @@ def test_a_server_that_cannot_be_used_says_why(farm, monkeypatch, failing):
     async def run():
         async with farm() as (running, remote, asked, home, local):
             if failing == "token":
-                credentials.save(home, "farm", credentials.Credential("pc_000000000000_wrong"))
+                credentials.save(home, remote, credentials.Credential("pc_000000000000_wrong"))
             elif failing == "workspace":
                 remote = remote._replace(workspace="nothing")
             elif failing == "protocol":
@@ -174,6 +176,7 @@ def test_a_server_that_cannot_be_used_says_why(farm, monkeypatch, failing):
                 silent = socket.socket()
                 silent.bind(("127.0.0.1", 0))
                 remote = parse("farm", {"url": "http://127.0.0.1:%d" % silent.getsockname()[1], "workspace": "robot"})
+                credentials.save(home, remote, credentials.Credential("t"))
             elif failing == "nobody":
                 credentials.forget(home, "farm")
             with pytest.raises(RemoteError) as refused:
@@ -187,7 +190,7 @@ def test_a_server_that_cannot_be_used_says_why(farm, monkeypatch, failing):
 def test_what_a_server_says_of_itself_and_its_caller(farm):
     async def run():
         async with farm(role="viewer") as (running, remote, asked, home, local):
-            assert (await _in_a_thread(whoami, remote, credentials.load(home, "farm")))["id"] == "token:ana"
+            assert (await _in_a_thread(whoami, remote, credentials.load(home, remote)))["id"] == "token:ana"
             with pytest.raises(RemoteError, match="does not take this credential, and it was not kept"):
                 await _in_a_thread(whoami, remote, credentials.Credential("pc_000000000000_wrong"))
             lines, warnings = await _in_a_thread(report, remote, home)
@@ -343,7 +346,7 @@ def test_a_forwarder_nobody_uses_ends_and_a_second_makes_way(farm):
 def test_a_forwarder_of_a_server_that_refuses_never_listens(farm):
     async def run():
         async with farm() as (running, remote, asked, home, local):
-            credentials.save(home, "farm", credentials.Credential("pc_000000000000_wrong"))
+            credentials.save(home, remote, credentials.Credential("pc_000000000000_wrong"))
             with pytest.raises(RemoteError, match="pc remote login farm"):
                 async with _forwarding(remote, local, home):
                     pass

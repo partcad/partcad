@@ -169,19 +169,19 @@ def _own_context(session):
     return ctx
 
 
-def _loaded_context(session, path):
-    """The context 'package.load' is given for 'path': one for each root, warm for as long as PartCAD is.
+def _loaded_context(session, path, params=None):
+    """The context 'package.load' is given for 'path': one for each root and configuration, warm as long as PartCAD is.
 
     Beside the one 'context.create' keeps for the same root, and not the same
-    one: that is made from the configuration its caller sent, and a client that
-    loads a package sends none, so the two would take turns replacing each other.
+    one: a command that changes the package drops its own, and a window goes on.
     """
     pc = session.ensure_partcad()
-    own_id = _kept_as(session.policy, loaded_root(session, {"path": path})) + ":loaded"
+    policy = session.policy
+    fingerprint, user_config = _caller_user_config(pc, params or {}, policy)
+    own_id = _kept_as(policy, loaded_root(session, {"path": path})) + ":loaded"
+    own_id = session.context_for(own_id, fingerprint)
     kept = session.contexts.get(own_id)
     if kept is None or not _root_loaded(kept):
-        policy = session.policy
-        fingerprint, user_config = _caller_user_config(pc, {}, policy)
         session.drop_context(own_id)
         kept = _make_context(session, own_id, path, user_config, fingerprint)
     session.used_context(own_id)
@@ -3897,6 +3897,11 @@ def context_id_of(root: str) -> str:
     return hashlib.sha256(root.encode("utf-8")).hexdigest()[:16]
 
 
+def root_of_context(context_id: str) -> str:
+    """The name of the root the context ``context_id`` is of: of one root there is one for each configuration."""
+    return re.split("[:-]", context_id, maxsplit=1)[0]
+
+
 def _kept_as(policy, root: str) -> str:
     """What the context of ``root`` is kept as: its name, and one of the workspace's own for a package inside one.
 
@@ -3940,6 +3945,13 @@ def loaded_root(session, params) -> str:
     return os.path.dirname(path) if os.path.basename(path) == "partcad.yaml" or os.path.isfile(path) else path
 
 
+def session_config():
+    """The configuration the running request's connection brought, None where it has brought none."""
+    request = serving.current()
+    client = request.client if request is not None else None
+    return client.config if client is not None else None
+
+
 def _caller_user_config(pc, params, policy=None):
     """The configuration a context has to be built from, and its fingerprint.
 
@@ -3955,9 +3967,10 @@ def _caller_user_config(pc, params, policy=None):
     data itself rather than a hash of it: the payload is small, comparing it is
     exact, and a hash would only add a way to be wrong.
 
-    A client that sends nothing -- the VS Code extension, which configures the
-    daemon once through its launch arguments -- keeps the daemon's own
-    configuration, as before.
+    Said once is said for the whole of a connection: a client that loads a
+    package and goes on asking about it -- the VS Code extension, the FreeCAD
+    addon -- brings what `pc` resolved for its workspace with 'package.load'.
+    One that never sends any has the daemon's own configuration.
 
     Behind a server the answer turns round (``policy``, see
     ``partcad_utils.server_policy``): the client is somebody on another machine,
@@ -3967,6 +3980,8 @@ def _caller_user_config(pc, params, policy=None):
     differ only in what is not taken share one warm context.
     """
     data = params.get("userConfig")
+    if data is None:
+        data = session_config()
     if data is None:
         return None, pc.user_config
     if policy is not None:
@@ -4044,8 +4059,8 @@ def _check_telemetry(pc, params) -> None:
 def context_create(session, params):
     """Create (or reuse) a PartCAD context for a repository URL; return its id.
 
-    The daemon persists contexts indefinitely, keyed by a deterministic id of
-    the resolved root, so later commands reuse the warm context by passing the
+    The daemon persists contexts indefinitely, one for each root and configuration
+    somebody uses it with, so later commands reuse the warm context by passing the
     returned id back as ``context``. An unparseable ``partcad.yaml`` surfaces as
     the ``INVALID_CONFIG`` error, which the CLI renders as "Invalid configuration
     file".
@@ -4055,8 +4070,6 @@ def context_create(session, params):
     pc = session.ensure_partcad()
     policy = session.policy
     path = _context_path(session, params)
-    own_id = _kept_as(policy, os.path.abspath(path))
-
     fingerprint, user_config = _caller_user_config(pc, params, policy)
     if policy is None:
         # A server reports with its own telemetry, and there is no daemon for its
@@ -4066,12 +4079,12 @@ def context_create(session, params):
     # A warm context resolved its package graph -- which dependencies, from
     # which revisions, through which proxy -- against the configuration it was
     # built with. Reusing it for a caller configured differently would answer
-    # this command from the other caller's graph, so it is rebuilt instead.
-    # Nothing on disk is discarded: the git cache keys each revision separately,
-    # so switching back and forth re-reads rather than re-clones.
+    # this command from the other caller's graph, so each configuration has one
+    # of its own, under a name of its own: two sessions with two of them are each
+    # answered from theirs, however their requests fall. Nothing on disk is
+    # discarded: the git cache keys each revision separately.
+    own_id = session.context_for(_kept_as(policy, os.path.abspath(path)), fingerprint)
     kept = session.contexts.get(own_id)
-    if kept is not None and session.context_user_configs.get(own_id) != fingerprint:
-        kept = None
 
     # A context whose root package did not load is dropped as well, and for a
     # sharper reason than staleness: it is a failure, and the errors saying so
@@ -4126,7 +4139,7 @@ def ensure_loaded(session, params):
     """
     session.ensure_partcad()
     if _own_context(session) is None:
-        _loaded_context(session, params.get("path") or os.getcwd())
+        _loaded_context(session, params.get("path") or os.getcwd(), params)
     return {"loaded": session.partcad_ctx is not None}
 
 
@@ -4273,7 +4286,7 @@ def init(session, params):
             # The same "Render" command `pc init` adds, for the same reason: the
             # IDE shows it in "Run and Debug" as soon as the package exists.
             session.partcad.add_render_configuration(os.path.dirname(os.path.abspath(path)))
-            ctx = _loaded_context(session, path)
+            ctx = _loaded_context(session, path, params)
             session.emitter.emit(
                 events.PACKAGE_LOADED,
                 {"configPath": _root_config_path(ctx), "root": ctx.name},
@@ -4297,7 +4310,7 @@ def package_load(session, params):
         session.emitter.error("Load a package while PartCAD is not loaded")
         return None
     try:
-        ctx = _loaded_context(session, params.get("path") or os.getcwd())
+        ctx = _loaded_context(session, params.get("path") or os.getcwd(), params)
         # As 'list_all' lists it: it may be one made before, for this window or
         # for another, and a file edited since is read again.
         _ctx(session, {"package": ctx.name})

@@ -18,7 +18,6 @@ import math
 import os
 import re
 import shutil
-from pathlib import Path
 from typing import Any, Dict, Optional, cast
 
 import vyper
@@ -577,7 +576,6 @@ OPTION_KEYS = (
     "cacheBucketWrite",
     "cacheBucketRegion",
     "cacheBucketEndpointUrl",
-    "cacheBucketProfile",
     "cacheBucketCredentialCommand",
     "cacheBucketMaxEntrySize",
     "cacheBucketMinEntrySize",
@@ -888,6 +886,15 @@ def threads_max_at_least_minimum(value, origin: Optional[str] = None):
     return number
 
 
+# What a workspace's remote and its use of it are said by in the environment. Read by
+# hand: they are the client's alone, and travel to no daemon.
+_REMOTE_VARIABLES = {
+    "remote": "PC_REMOTE",
+    "remotecacheonly": "PC_REMOTE_CACHE_ONLY",
+    "remotenocache": "PC_REMOTE_NO_CACHE",
+}
+
+
 class UserConfig(vyper.Vyper):
     # The sandbox before anything has been read. Both are replaced during
     # '__init__'; they exist as class attributes so that the property below
@@ -928,8 +935,8 @@ class UserConfig(vyper.Vyper):
             return "the caller's configuration"
         if os.environ.get("PC_THREADS_MAX"):
             return "PC_THREADS_MAX"
-        if workspace is not None and workspace.values.get("threadsMax") is not None:
-            return workspace.path
+        if workspace is not None and workspace.checkout.values.get("threadsMax") is not None:
+            return workspace.checkout.path
         return UserConfig.get_config_path()
 
     @property
@@ -994,30 +1001,23 @@ class UserConfig(vyper.Vyper):
         Those of the workspace a process acts on, and of no other: what an earlier one
         said is let go of. Whatever a command line said ('apply', 'apply_telemetry',
         'override_parameter') is said again over them. Asked as often as anybody likes,
-        since nothing is read again while neither the workspace nor its file changed. A
-        file that is not to be used is passed over, with a warning that names it.
+        since nothing is resolved again while neither the workspace nor its files changed.
+        What is not to be used is passed over, with a warning that names it.
         """
         from . import workspace_config
 
-        try:
-            settings = workspace_config.read(root, self.internal_state_dir)
-        except workspace_config.WorkspaceConfigError as e:
-            pc_logging.warning_once(("workspace-config", root, str(e)), str(e))
-            settings = workspace_config.Settings(workspace_config.path_of(root, self.internal_state_dir), {})
-        else:
+        def warn(message):
+            pc_logging.warning_once(("workspace-config", root, message), message)
 
-            def warn(message):
-                pc_logging.warning_once(("workspace-config", root, message), message)
-
-            settings = settings._replace(values=workspace_config.usable(settings, warn))
+        files = workspace_config.files(root, self.internal_state_dir, self.get_config_path(), warn)
         had = self._workspace
-        if had is not None and (had.path, had.seen) == (settings.path, settings.seen):
+        if had is not None and had.seen == files.seen:
             return
-        if not settings.values and (had is None or not had.values):
-            # Nothing it says and nothing to take back, which is nearly every workspace.
-            self._workspace = settings
+        if not files.says and (had is None or not had.says):
+            # Nothing they say and nothing to take back, which is nearly every workspace.
+            self._workspace = files
             return
-        fresh = UserConfig(workspace=settings)
+        fresh = UserConfig(workspace=files)
         for (how, *what), value in self._said.items():
             getattr(fresh, how)(*what, value)
         # In one step, for whoever reads this on another thread. The views of its
@@ -1025,18 +1025,73 @@ class UserConfig(vyper.Vyper):
         self.__dict__ = fresh.__dict__
 
     def workspace_settings(self):
-        """The settings of the workspace this follows ('workspace_config.Settings'), or None where it follows none."""
+        """What the workspace this follows says ('workspace_config.Files'), or None where it follows none."""
         return self._workspace
 
     def outranks_files(self, option: str) -> bool:
         """Whether the environment or the command line says ``option``, whatever a file says of it."""
         name = option.lower()
-        variable = {"remote": "PC_REMOTE", "remoteworkspace": "PC_REMOTE_WORKSPACE"}.get(name) or self._env.get(name)
+        variable = _REMOTE_VARIABLES.get(name) or self._env.get(name)
         if isinstance(variable, str) and os.environ.get(variable):
             return True
         attributes = [attribute for attribute, of in ATTRIBUTE_OPTIONS.items() if of.lower() == name]
         attributes.append(re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", option).replace(".", "_").lower())
         return any(("apply", attribute) in self._said for attribute in attributes)
+
+    def whose(self, option: str) -> Optional[str]:
+        """Which file has the last word on ``option``: 'checkout', 'repository' or 'user', or None where none says it."""
+        files = self._workspace
+        said = [("checkout", files.checkout.values), ("repository", files.repository.values)] if files else []
+        for name, values in (*said, ("user", self._users_file)):
+            if any(str(key).lower() == option.lower() for key in values):
+                return name
+        return None
+
+    def where_a_remote_is_from(self, name: str) -> Optional[str]:
+        """Which file says the address of the remote ``name``: 'user' where any of this user's own does.
+
+        'repository' where nothing but the repository's file has PartCAD go there, which
+        is what a token this user said of a *name* is not for.
+        """
+        from .workspace_config import REMOTES, address_in, same_address
+
+        used = address_in({REMOTES: self.remotes}, name)
+        if used is None:
+            return None
+        return "user" if any(same_address(own, used) for own in self.own_addresses_of_a_remote(name)) else "repository"
+
+    def own_addresses_of_a_remote(self, name: str) -> list:
+        """Where this user's own files say the remote ``name`` is, whatever the repository's says."""
+        from .workspace_config import address_in
+
+        files = self._workspace
+        said = (self._users_file, files.checkout.values if files is not None else {})
+        return [address for address in (address_in(values, name) for values in said) if address is not None]
+
+    def cache_of_the_remote(self) -> tuple:
+        """What the remote this workspace uses says of its cache, that remote's name, and whether it is read here.
+
+        Of a client that followed a workspace alone. It is what is said of the remote
+        ('remotes.<name>.cache'), which 'pc remote use' writes as the server says it.
+        'cacheBucket' in the environment or on the command line is a bucket somebody
+        named for this very command.
+        """
+        if self._workspace is None:
+            return None, None, False
+        name = self.remote if self.is_remote_named() else None
+        if name in (None, "local"):
+            # 'pc --remote local' is this machine doing the work once, of the same workspace.
+            name = str(self.get("remote") or "").strip()
+        entry = self.remotes.get(name) if isinstance(self.remotes, dict) else None
+        said = entry.get("cache") if isinstance(entry, dict) else None
+        if not said or name == "local":
+            return None, None, False
+        return said, name, not self.remote_no_cache and not self.outranks_files("cacheBucket")
+
+    def _of_the_remote(self, option: str) -> bool:
+        """How the workspace uses its remote: read as 'remote' is, beside which it is said."""
+        said = os.environ.get(_REMOTE_VARIABLES[option.lower()], "").strip()
+        return to_bool(said) if said else to_bool(self.get(option))
 
     def is_remote_named(self) -> bool:
         """Whether this very process was told which remote to run against, rather than a file saying so."""
@@ -1069,7 +1124,7 @@ class UserConfig(vyper.Vyper):
 
     @staticmethod
     def get_config_dir():
-        home = os.environ.get("HOME", Path.home())
+        home = os.environ["HOME"] if "HOME" in os.environ else os.path.expanduser("~")
         return os.path.join(home, ".partcad")
 
     @staticmethod
@@ -1118,11 +1173,16 @@ class UserConfig(vyper.Vyper):
         left out rather than sent as null, so that reconstructing it falls back
         to the same default rather than overriding the option with an empty one.
         """
+        from . import cache_place
+
         data = {}
         for key in OPTION_KEYS:
             value = self.get(key)
             if value is not None:
                 data[key] = value
+        # Of a workspace that uses a remote with a cache, that cache: which remote it is
+        # is the client's to know, and the daemon is told of a bucket.
+        data.update(cache_place.handed_over(self))
         for path in SECTION_PATHS:
             value = self.get(path)
             if value:
@@ -1195,13 +1255,13 @@ class UserConfig(vyper.Vyper):
         return cls(settings=data)
 
     def __init__(self, settings: Optional[dict] = None, workspace=None):
-        """Resolve the configuration: the file, a workspace's own over it, the `PC_*` environment, `settings`.
+        """Resolve the configuration: the file, a workspace's two over it, the `PC_*` environment, `settings`.
 
         Each option below is read once and kept as an attribute, so that a
         caller asks the object rather than the layers underneath it. `settings`
         is what `from_dict` passes when a daemon is rebuilding a *caller's*
         configuration rather than resolving its own. ``workspace`` is what
-        'follow_workspace' passes ('workspace_config.Settings').
+        'follow_workspace' passes ('workspace_config.Files').
         """
         super().__init__()
         self.set_config_type("yaml")
@@ -1218,10 +1278,13 @@ class UserConfig(vyper.Vyper):
             except Exception as e:
                 pc_logging.error("ERROR: Failed to parse %s: %s" % (config_path, str(e)))
 
-        if workspace is not None and workspace.values:
+        # What the user's own file says, by itself ('whose', 'where_a_remote_is_from').
+        self._users_file = dict(self._config)
+        if workspace is not None and workspace.says:
             from .workspace_config import laid_over
 
-            self._config = laid_over(self._config, workspace.values)
+            self._config = laid_over(self._config, workspace.repository.values, of_the_repository=True)
+            self._config = laid_over(self._config, workspace.checkout.values)
 
         # A configuration handed over by another process, applied before
         # anything below reads a value back. These land as vyper overrides,
@@ -1752,13 +1815,6 @@ class UserConfig(vyper.Vyper):
         self.bind_env("cacheBucketEndpointUrl", "PC_CACHE_BUCKET_ENDPOINT_URL")
         self.cache_bucket_endpoint_url = self.get_string("cacheBucketEndpointUrl")
 
-        # option: cacheBucketProfile
-        # description: the AWS profile an 's3://' bucket is read and written as
-        # values: <string>
-        # default: "" (leave it to the standard AWS resolution chain)
-        self.bind_env("cacheBucketProfile", "PC_CACHE_BUCKET_PROFILE")
-        self.cache_bucket_profile = self.get_string("cacheBucketProfile")
-
         # option: cacheBucketCredentialCommand
         # description: a command that prints the token a 'gs://' or 'az://'
         #              bucket is asked with, or JSON with 'token' and 'expiry'.
@@ -2130,6 +2186,9 @@ class UserConfig(vyper.Vyper):
         #                  farm:
         #                    url: https://partcad.example.com
         #                    workspace: robot
+        #                    cache: {url: "s3://acme-cad/partcad/"}
+        #              'cache' is where that server keeps its own, as it says it
+        #              ('pc remote use' asks): read here, and never written.
         #              Where a command runs is a question for the client alone,
         #              so this is in no list of what travels ('OPTION_KEYS',
         #              'SECTION_PATHS'). Credentials are not kept here.
@@ -2138,26 +2197,32 @@ class UserConfig(vyper.Vyper):
         self.remotes = self.get("remotes") or {}
 
         # option: remote
-        # description: the name of the remote that serves, in place of this
-        #              machine's daemon; 'local' is the daemon. 'pc remote use'
-        #              writes it into the settings of the workspace it is run in
-        #              ('partcad_utils.workspace_config'). Like 'remotes', the
-        #              client's alone.
+        # description: the name of the remote this workspace uses; 'local' is
+        #              none. The remote serves it, in place of this machine's
+        #              daemon, and its cache is read by what this machine does
+        #              for the workspace. 'pc remote use' writes it, and the two
+        #              below, into the settings of the checkout it is run in or
+        #              of its repository ('partcad_utils.workspace_config').
+        #              Like 'remotes', the client's alone.
         # values: <string>
         # default: none, which is this machine's daemon
         said = os.environ.get("PC_REMOTE", "").strip()
         self.remote = said or str(self.get("remote") or "").strip() or None
 
-        # option: remoteWorkspace
-        # description: which of that server's workspaces this one is, by its name
-        #              there. Of the remote named beside it: a command told to use
-        #              another ('--remote') goes to that one's own 'workspace'.
-        # values: <string>
-        # default: the 'workspace' of the remote
-        named = os.environ.get("PC_REMOTE_WORKSPACE", "").strip()
-        self.remote_workspace = named or str(self.get("remoteWorkspace") or "").strip() or None
-        # Of which remote, where a file says it; None is of whichever is used.
-        self._remote_workspace_of = None if named else str(self.get("remote") or "").strip() or None
+        # option: remoteCacheOnly
+        # description: this machine's daemon serves the workspace, and reads the
+        #              cache of its remote. Not of a remote the command itself
+        #              names ('--remote', PC_REMOTE), which serves it
+        # values: [True | False]
+        # default: False
+        self.remote_cache_only = self._of_the_remote("remoteCacheOnly")
+
+        # option: remoteNoCache
+        # description: the remote serves the workspace, and its cache is not
+        #              read on this machine
+        # values: [True | False]
+        # default: False
+        self.remote_no_cache = self._of_the_remote("remoteNoCache")
 
         # option: country
         # description: the country the user is in, as an ISO 3166-1 alpha-2 code

@@ -20,6 +20,7 @@ rule are one copy that stops redacting.
 import os
 import re
 
+from . import cache_place
 from .user_config import ATTRIBUTE_OPTIONS, DEFAULT_CAE_IMPLEMENTATIONS
 
 # What is printed in place of a value that must not be printed. Deliberately not
@@ -171,21 +172,21 @@ def reported_name(option: str) -> str:
     return REPORTED_AS.get(attribute, attribute)
 
 
-def of_the_workspace(config) -> set:
-    """What of a report the settings of the workspace say ('partcad_utils.workspace_config'), by its name there.
+def of_the_workspace(config) -> dict:
+    """What of a report a file of the workspace says ('partcad_utils.workspace_config'), by its name there, and which.
 
     Without what the environment or the command line says over them.
     """
-    settings = config.workspace_settings()
-    if settings is None:
-        return set()
-    found = set()
-    for option, value in settings.values.items():
-        paths = [option]
-        if isinstance(value, dict) and option in ("git", "plugin", "simulation", "telemetry"):
-            # Sections whose keys are options, reported each by its own name.
-            paths = ["%s.%s" % (option, path) for path in _paths(value)]
-        found.update(reported_name(path) for path in paths if not config.outranks_files(path))
+    files = config.workspace_settings()
+    found = {}
+    said = ((files.repository, "the repository's"), (files.checkout, "this checkout's")) if files is not None else ()
+    for settings, whose in said:
+        for option, value in settings.values.items():
+            paths = [option]
+            if isinstance(value, dict) and option in ("git", "plugin", "simulation", "telemetry"):
+                # Sections whose keys are options, reported each by its own name.
+                paths = ["%s.%s" % (option, path) for path in _paths(value)]
+            found.update({reported_name(path): whose for path in paths if not config.outranks_files(path)})
     return found
 
 
@@ -200,17 +201,25 @@ def _paths(section: dict):
 def report_lines(config):
     """What `pc config`, `pc system status config` and `pc daemon status config` print: which files, and each option.
 
-    An option says so where it is the workspace's own rather than the user's: the
-    same user has another workspace in which it is not.
+    An option says so where it is the workspace's own rather than the user's, and which
+    of its two files has the last word: the same user has another workspace in which it
+    is not.
     """
     path = config.get_config_path()
     yield "Configuration file: %s%s" % (path, "" if os.path.exists(path) else " (absent)")
-    settings = config.workspace_settings()
-    if settings is not None:
-        yield "Configuration file of this workspace: %s%s" % (settings.path, "" if settings.values else " (absent)")
+    files = config.workspace_settings()
+    if files is not None:
+        for whose, settings in (("this repository", files.repository), ("this checkout", files.checkout)):
+            yield "Configuration file of %s: %s%s" % (whose, settings.path, "" if settings.values else " (absent)")
     own = of_the_workspace(config)
     for key, value in resolved_options(config):
-        yield "%s: %s%s" % (key, value, "  (this workspace's)" if key in own else "")
+        yield "%s: %s%s" % (key, value, "  (%s)" % own[key] if key in own else "")
+    theirs = cache_place.told(config)
+    if theirs is not None:
+        # No option says so: it is what is said of the remote, and how it is used.
+        used = cache_place.place(config)
+        read = used is not None and used.where == theirs.where
+        yield "Cache of its remote: %s, %s" % (theirs.url, "read and never written" if read else "not read here")
 
 
 def resolved_options(config):

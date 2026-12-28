@@ -253,18 +253,18 @@ def test_a_token_is_sent_nowhere_in_the_clear(tmp_path):
     assert cache_place.place(config).endpoint == "https://storage.example.com"
 
 
-def test_an_aws_profile_that_is_not_there_is_said(tmp_path, monkeypatch):
+def test_who_to_be_to_aws_is_its_own_variable_s_to_say(tmp_path, monkeypatch):
+    """PartCAD has no option for it: 'AWS_PROFILE' is what every program of AWS's goes by."""
     errors = []
     monkeypatch.setattr(cache_backend.pc_logging, "error", errors.append)
     monkeypatch.setenv("AWS_CONFIG_FILE", str(tmp_path / "config"))
     monkeypatch.setenv("AWS_SHARED_CREDENTIALS_FILE", str(tmp_path / "credentials"))
-    config = _config(tmp_path, "s3://acme-cad/x", "", cache_bucket_profile="cad-cache")
-    assert Cache("shapes", config).backends == [] and "'cad-cache'" in errors[0]
+    monkeypatch.setenv("AWS_PROFILE", "cad-cache")
+    config = _config(tmp_path, "s3://acme-cad/x", "")
+    assert Cache("shapes", config).backends == [] and "cad-cache" in errors[0]
     (tmp_path / "config").write_text("[profile cad-cache]\nregion = eu-central-1\n", encoding="utf-8")
     (backend,) = Cache("shapes", config).backends
-    # Two that are read as two are two clients, each signing as its own.
-    config.cache_bucket_profile = ""
-    assert backend.client_key != Cache("shapes", config).backends[0].client_key
+    assert backend._session.profile_name == "cad-cache"
 
 
 # ---- where a token comes from (specification 60)

@@ -14,10 +14,11 @@ from . import workspace_root
 @click.command(help="List the remotes, and which of them serves this workspace")
 @click.pass_obj
 def cli(cli_ctx) -> None:
-    from partcad_client.client import selected_remote
+    from partcad_client.client import follow_workspace, selected_remote
     from partcad_client.remote.config import load_remotes, parse
-    from partcad_utils.user_config import user_config
 
+    # Its repository can say one as well.
+    user_config = follow_workspace(getattr(cli_ctx, "path", None))
     try:
         remotes = load_remotes(user_config)
     except RemoteError as e:
@@ -38,6 +39,7 @@ def cli(cli_ctx) -> None:
             click.echo("%s\t%s" % (name, e))
             continue
         workspace = "" if remote.workspace is None else "\t" + remote.workspace
-        click.echo("%s\t%s%s" % (remote.name, remote.url, workspace))
+        whose = "\tof this repository" if user_config.where_a_remote_is_from(name) == "repository" else ""
+        click.echo("%s\t%s%s%s" % (remote.name, remote.url, workspace, whose))
         if name == serving:
             click.echo("  serves %s" % workspace_root(cli_ctx))

@@ -134,13 +134,22 @@ pc --no-ansi remote status farm 2>&1  # who they are to it, its release, their w
 pc remote use farm                    # this copy of the workspace is served by it from now on
 ```
 
-`pc remote use` is about the workspace it is run in and no other (`--workspace
-<name>` says which of the server's it is); `pc config` names the file it writes.
-Where the server has a cache in a bucket it has this workspace read that too, and
-never write it. It takes the user's own login to that cloud, which is theirs to
-do; `pc --no-ansi healthcheck --filters cache` says whether it works. A workspace
-this machine goes on serving can read the bucket as well: `cacheBucket` in its own
-settings, with `cacheBucketWrite: false` for somebody who may only read it.
+`pc remote use` is about the checkout it is run in and no other. Where the server
+has a cache in a bucket, what this machine does for that checkout reads it too, and
+never writes it. That takes the user's own login to that cloud, which is theirs to
+do; `pc --no-ansi healthcheck --filters cache` says whether it works.
+
+- `--cache-only`: this machine goes on serving the workspace, edits and all, and
+  reads the server's cache. What a checkout somebody designs in should say.
+- `--no-cache`: the server serves it, and its cache is left alone.
+- `pc remote use --local`: neither, whatever the repository says.
+- `--save` with any of them: written into the repository, in `.partcad/config.yaml`,
+  for everybody who checks it out. Ask first, and leave the commit to the user. It
+  is what somebody setting a repository up for a team wants; the others then need
+  only `pc remote login farm`. It holds no credential.
+
+If `pc` says that the repository has a server serve the workspace, tell the user which:
+a clone can name one, and they may not know it. `pc remote status` says which file does.
 
 `PC_REMOTE_TOKEN` with `PC_REMOTE` is for CI. In a workspace given to a remote:
 

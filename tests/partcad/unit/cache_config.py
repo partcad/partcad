@@ -51,7 +51,6 @@ class CacheUserConfig:
         self.cache_bucket_write = True
         self.cache_bucket_region = "us-east-1"
         self.cache_bucket_endpoint_url = ""
-        self.cache_bucket_profile = ""
         self.cache_bucket_credential_command = None
         self.cache_bucket_min_entry_size = 0
         self.cache_bucket_max_entry_size = 0

@@ -15,6 +15,7 @@ Mirrors ``partcad_client.client`` (a thin client that does not import
 """
 
 import io
+import json
 import os
 import re
 import socket
@@ -53,6 +54,12 @@ class JsonRpcClient:
         # It has none of this machine's files, and so is asked for a file's bytes
         # and never told a path.
         self.remote: Optional[str] = None
+        # The configuration of this workspace as `pc` resolved it, to be sent as the
+        # session begins: a daemon reads none of a workspace's own files. None from a
+        # `pc` that does not say, or where there is none.
+        self.user_config: Optional[dict] = None
+        # What `pc` has to tell the user, once.
+        self.notice: Optional[str] = None
         self._next_id = 0
         self._lock = threading.Lock()
 
@@ -124,19 +131,22 @@ def _peer_uid(sock: socket.socket) -> Optional[int]:
     return None
 
 
-def remote_endpoint(executable: str, cwd: Optional[str] = None, extra_args=()) -> Optional[str]:
-    """Where a PartCAD server serves the workspace at ``cwd`` from, or None for a workspace this machine serves.
+def ask_pc(executable: str, cwd: Optional[str] = None, extra_args=()) -> dict:
+    """What `pc` says of the workspace at ``cwd``: empty where there is no `pc`, or one that does not know.
 
-    `pc remote use` gives a workspace to a server, and `pc`, beside the service in
-    every installation, is what knows: it prints the endpoint of this machine that
-    leads there. Raises RuntimeError where the server cannot be used -- to be shown,
-    and not worked around with a service of this machine, which has other files.
+    `pc remote use`, or the repository itself, gives a workspace to a PartCAD server, and
+    `pc`, beside the service in every installation, is what knows: ``endpoint`` is the
+    endpoint of this machine that leads there, None for a workspace this machine serves.
+    ``userConfig`` is the configuration a session of this workspace begins with, and
+    ``notice`` what the user is to be told. Raises RuntimeError where the server cannot be
+    used -- to be shown, and not worked around with a service of this machine, which has
+    other files.
     """
     pc = os.path.join(os.path.dirname(executable), "pc" + (".exe" if os.name == "nt" else ""))
     if not os.path.isfile(pc):
-        return None
+        return {}
     result = subprocess.run(
-        [pc, "--no-ansi", *extra_args, "daemon", "start", "--only-remote"],
+        [pc, "--no-ansi", *extra_args, "daemon", "start", "--only-remote", "--json"],
         cwd=cwd,
         capture_output=True,
         text=True,
@@ -145,10 +155,15 @@ def remote_endpoint(executable: str, cwd: Optional[str] = None, extra_args=()) -
     )
     if result.returncode == 2:
         # A usage error: a 'pc' from before there were remotes.
-        return None
+        return {}
     if result.returncode != 0:
         raise RuntimeError(result.stderr.strip() or "the PartCAD server of this workspace cannot be used")
-    return next((line.strip() for line in result.stdout.splitlines() if line.strip()), None)
+    try:
+        said = json.loads(result.stdout)
+    except ValueError as e:
+        # Not quoted: what it says can have a credential in it.
+        raise RuntimeError("'pc daemon start' did not say how this workspace is served") from e
+    return said if isinstance(said, dict) else {}
 
 
 def remote_name(endpoint: str) -> str:
@@ -248,11 +263,19 @@ def connect(executable: str, cwd: Optional[str] = None, extra_args=()) -> JsonRp
     extension), falling back to a private one-shot service over stdin/stdout when the
     daemon cannot be started.
     """
-    remote = remote_endpoint(executable, cwd, extra_args)
+    said = ask_pc(executable, cwd, extra_args)
+    remote = said.get("endpoint")
     if remote is not None:
         connection = _connect_endpoint(remote)
         connection.remote = remote_name(remote)
-        return connection
+    else:
+        connection = _connect_here(executable, cwd, extra_args)
+    connection.user_config = said.get("userConfig")
+    connection.notice = said.get("notice")
+    return connection
+
+
+def _connect_here(executable: str, cwd: Optional[str], extra_args) -> JsonRpcClient:
     if os.name != "nt":
         try:
             return _connect_endpoint(start_daemon(executable, cwd, extra_args))

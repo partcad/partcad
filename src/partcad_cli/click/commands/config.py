@@ -20,3 +20,5 @@ def cli(cli_ctx: CliContext) -> None:
 
         for line in report_lines(pc.user_config):
             pc.logging.info(line)
+        # What '--verbose' has to say of this command, and 'features/config.feature' looks for.
+        pc.logging.debug("File: %s" % pc.user_config.get_config_dir())

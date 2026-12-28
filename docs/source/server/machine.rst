@@ -69,11 +69,12 @@ Keeping it
   worth it: the rest is built again.
 - **Upgrading** is replacing PartCAD on the server and restarting it. A server never upgrades itself, and no client can ask
   it to. A client that is newer than its server says so in ``pc remote status``.
-- **Stopping** lets what is being served finish, for ``shutdown.grace`` seconds.
+- **Stopping** lets what is being served finish, for ``shutdown.grace`` seconds. Everybody connected is told, and whatever only
+  reads and did not finish is asked again by itself, of another server of the group or of this one once it is back; what writes is
+  not repeated, and its command says to run it again. So an upgrade, or a machine that leaves its group, is a wait for whoever
+  was in the middle of something and not an error. Where nothing answers there within the grace and a minute, the command says so.
 - **Restarting** can be asked for from any machine, by an administrator of the server: ``pc daemon restart`` in a checkout it
-  serves, or ``pc --remote farm daemon restart``. What is being served has the same time to finish. Everybody connected is told, and whatever
-  only reads and did not finish is asked again by itself, of another server of the group or of this one once it is
-  back; what writes is not repeated, and its command says to run it again. The server ends with the status 75, and is
+  serves, or ``pc --remote farm daemon restart``. It is a stop like any other to whoever is connected. The server ends with the status 75, and is
   started again by whatever keeps it running: the service ``pc server install`` made, a container's restart policy, a
   cluster. **One that somebody started in a terminal stays down.** Nobody can stop a server from another machine.
 - ``/healthz`` and ``/readyz`` say that it runs and that it takes work, to anybody -- the second once what ``warmup`` names is

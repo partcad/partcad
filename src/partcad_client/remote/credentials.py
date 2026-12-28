@@ -12,11 +12,18 @@ somebody is in. ``command`` is a command this machine runs, which prints
 one -- the exec credential plugin of ``kubectl`` -- so that PartCAD imports no
 cloud's SDK.
 
-Kept in ``<state dir>/remotes/<name>/credentials.json``, for its owner alone, and not
-in the configuration file, which ``pc config`` reads back and people paste.
+Kept in ``<state dir>/remotes/<name>/``, for its owner alone, and not in the
+configuration file, which ``pc config`` reads back and people paste.
+
+**A credential goes where it was got.** Each is kept under the *address* it was obtained
+for and is found by that: a repository's file may say where a remote is, and one that says
+another address under a name this user is logged in to is a remote nobody is logged in to.
+For the same reason the token of the environment, which says no address, is not sent to a
+remote whose address nothing but such a file says.
 """
 
 import contextlib
+import hashlib
 import json
 import os
 import shutil
@@ -26,6 +33,7 @@ from typing import Any, Dict, Mapping, NamedTuple, Optional
 
 from partcad_client.client import RemoteError
 from partcad_utils import credential_command
+from partcad_utils.workspace_config import address_of
 
 from .config import COMMAND, MTLS, NAME, NONE, OIDC, Remote
 
@@ -58,15 +66,18 @@ def directory(state_dir: str, name: str) -> str:
     return os.path.join(state_dir, "remotes", name)
 
 
-def credentials_path(state_dir: str, name: str) -> str:
-    return os.path.join(directory(state_dir, name), "credentials.json")
+def credentials_path(state_dir: str, remote: Remote) -> str:
+    """Where the credential for the address of ``remote`` is kept: there and under no name alone."""
+    digest = hashlib.sha256(address_of(remote.url).encode("utf-8")).hexdigest()[:16]
+    return os.path.join(directory(state_dir, remote.name), "credentials-%s.json" % digest)
 
 
-def save(state_dir: str, name: str, credential: Credential) -> str:
-    """Keep ``credential`` for the remote ``name``: whole, and readable by its owner alone; the file's path."""
-    where = directory(state_dir, name)
-    path = credentials_path(state_dir, name)
+def save(state_dir: str, remote: Remote, credential: Credential) -> str:
+    """Keep ``credential`` for ``remote``: whole, and readable by its owner alone; the file's path."""
+    where = directory(state_dir, remote.name)
+    path = credentials_path(state_dir, remote)
     data = {key: value for key, value in credential._asdict().items() if value is not None}
+    data["url"] = address_of(remote.url)
     os.makedirs(where, mode=0o700, exist_ok=True)
     # 'mkstemp' makes it 0600, whatever the umask.
     fd, temporary = tempfile.mkstemp(prefix=".credentials-", dir=where)
@@ -81,12 +92,14 @@ def save(state_dir: str, name: str, credential: Credential) -> str:
     return path
 
 
-def load(state_dir: str, name: str) -> Optional[Credential]:
-    """What :func:`save` kept, or None for a remote nobody logged in to."""
-    path = credentials_path(state_dir, name)
+def load(state_dir: str, remote: Remote) -> Optional[Credential]:
+    """What :func:`save` kept, or None for an address nobody logged in to."""
+    path = credentials_path(state_dir, remote)
     try:
         with open(path, encoding="utf-8") as f:
             data = json.load(f)
+        if data["url"] != address_of(remote.url):
+            return None
         return Credential(
             str(data["token"]),
             None if data.get("expires") is None else float(data["expires"]),
@@ -98,8 +111,17 @@ def load(state_dir: str, name: str) -> Optional[Credential]:
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
         raise RemoteError(
             "The credentials of the remote '%s' cannot be read from %s (%s); 'pc remote login %s' writes them again"
-            % (name, path, type(e).__name__, name)
+            % (remote.name, path, type(e).__name__, remote.name)
         ) from e
+
+
+def _nobody(remote: Remote, state_dir: str) -> str:
+    """That nobody is logged in to ``remote``, and why somebody who thinks they are is not."""
+    said = "Nobody is logged in to the remote '%s' at %s" % (remote.name, remote.url)
+    with contextlib.suppress(OSError):
+        if any(name.startswith("credentials-") for name in os.listdir(directory(state_dir, remote.name))):
+            said += " (you are to a remote of that name at another address, and that login is not sent here)"
+    return said
 
 
 def forget(state_dir: str, name: str) -> bool:
@@ -136,18 +158,29 @@ def credential_for(remote: Remote, state_dir: str, environ: Optional[Mapping[str
     if remote.auth_type == COMMAND:
         return from_command(remote)
     given = (environ.get(TOKEN_VARIABLE) or "").strip()
-    if given and remote.named:
+    if given and remote.named and not remote.repository:
         return Credential(usable(given))
     if remote.auth_type == OIDC:
         return _login(remote, state_dir)
-    kept = load(state_dir, remote.name)
-    if kept is None:
+    kept = load(state_dir, remote)
+    if kept is not None:
+        return kept
+    if given and remote.named:
         raise RemoteError(
-            "Nobody is logged in to the remote '%s': 'pc remote login %s' takes the token its server gave you "
-            "(and %s is one for a script, sent only to a remote that is named, by PC_REMOTE or '--remote'%s)"
-            % (remote.name, remote.name, TOKEN_VARIABLE, ": it is set, and this one was not" if given else "")
+            "%s, and %s is not sent there: only this repository's file says that this is where it is. "
+            "'pc remote add %s %s' says it yourself"
+            % (_nobody(remote, state_dir), TOKEN_VARIABLE, remote.name, remote.url)
         )
-    return kept
+    raise RemoteError(
+        "%s: 'pc remote login %s' takes the token its server gave you "
+        "(and %s is one for a script, sent only to a remote that is named, by PC_REMOTE or '--remote'%s)"
+        % (
+            _nobody(remote, state_dir),
+            remote.name,
+            TOKEN_VARIABLE,
+            ": it is set, and this one was not" if given else "",
+        )
+    )
 
 
 def _login(remote: Remote, state_dir: str) -> Credential:
@@ -157,15 +190,15 @@ def _login(remote: Remote, state_dir: str) -> Credential:
     from filelock import FileLock
 
     again = "'pc remote login %s' logs in again" % remote.name
-    kept = load(state_dir, remote.name)
+    kept = load(state_dir, remote)
     if kept is None:
-        raise RemoteError("Nobody is logged in to the remote '%s': 'pc remote login %s'" % (remote.name, remote.name))
+        raise RemoteError("%s: 'pc remote login %s'" % (_nobody(remote, state_dir), remote.name))
     if kept.fresh():
         return kept
     # Two commands at once are two renewals, and a provider may take a refresh token
     # once and end the login of whoever shows it a second time.
     with FileLock(os.path.join(directory(state_dir, remote.name), ".lock"), timeout=120, mode=0o600):
-        kept = load(state_dir, remote.name)
+        kept = load(state_dir, remote)
         if kept is not None and kept.fresh():
             return kept
         if kept is None or not kept.refresh:
@@ -181,5 +214,5 @@ def _login(remote: Remote, state_dir: str) -> Credential:
             raise
         if renewed is None:
             raise RemoteError("Your login to the remote '%s' has ended; %s" % (remote.name, again))
-        save(state_dir, remote.name, renewed)
+        save(state_dir, remote, renewed)
         return renewed

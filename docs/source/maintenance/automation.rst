@@ -38,22 +38,33 @@ In this case, these environment variables will take precedence over the values s
 The settings of one workspace
 =============================
 
-A workspace can have settings of its own, over yours: a file with the same options as ``~/.partcad/config.yaml``, read
-by every ``pc`` command run in that workspace, by the editor extensions and by the workspace's daemon, and by nothing in
-any other workspace. From the weakest to the strongest:
+A workspace can have settings of its own, over yours, in two files. They are read by every ``pc`` command run in that
+workspace and, through ``pc``, by the editor extensions, and by nothing in any other workspace. From the weakest to the
+strongest:
 
 #. PartCAD's own defaults;
-#. ``~/.partcad/config.yaml``;
-#. the workspace's ``config.yaml``;
+#. ``~/.partcad/config.yaml``, yours;
+#. ``.partcad/config.yaml`` beside the workspace's ``partcad.yaml``, the repository's;
+#. ``config.yaml`` in PartCAD's state directory, under ``workspaces``: yours again, for this one checkout;
 #. the ``PC_*`` environment variables;
 #. the command line.
 
-It is not in the workspace, since a file there would come with whatever repository it was cloned from. It is in PartCAD's
-state directory, under ``workspaces``, and ``pc config`` names it, whether or not it is there, and says of each value
-whether it is the workspace's. ``pc remote use`` writes it, and you may edit it. It has to be yours, and writable by nobody
-else. Two options cannot be in it: ``internalStateDir``, which says where the file is, and ``remotes``.
+``pc config`` names both, whether or not they are there, and says of each value whose it is.
 
-It belongs to the workspace by its path. A copy of the workspace, or one that was moved, has none.
+**The checkout's** takes any option of ``~/.partcad/config.yaml`` but ``internalStateDir``, which says where the file is.
+``pc remote use`` writes it, and you may edit it. It has to be yours, and writable by nobody else. It belongs to the checkout
+by its path: a copy, or one that was moved, has none.
+
+**The repository's** comes with a clone, for everybody who checks it out, and so says less: which PartCAD server serves the
+workspace, and which cache. ``pc remote use --save`` writes it. Of it only these are taken, and any other option is passed
+over with a warning that names it:
+
+- ``remote``, ``remoteCacheOnly``, ``remoteNoCache``;
+- ``remotes``, each with its ``url`` (``https://`` alone), ``workspace``, ``auth`` (``type`` as ``oidc`` or ``token``,
+  ``issuer``, ``clientId``, ``loginToken``) and ``cache``;
+- ``cacheBucket``, and with it ``cacheBucketRegion``, ``cacheBucketEndpointUrl`` and ``cacheBucketWrite``.
+
+:doc:`/server/clients` says what else keeps a clone from doing harm with them.
 
 
 Parameter Configuration

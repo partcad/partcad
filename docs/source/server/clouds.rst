@@ -97,7 +97,7 @@ With ``cache`` the server keeps what it builds in a bucket, where the next serve
 ``cache_readers`` are named the way their cloud names them: ``user:``, ``group:`` or ``domain:`` and an address on Google
 Cloud, ARNs of roles and users on AWS, object ids of users and groups on Azure, where a bucket you have is
 ``<storage account>/<container>``. They read and cannot write; the server alone does. In a checkout, ``pc remote use farm``
-then sets the cache up as well: see :doc:`clients`.
+then has your machine read it as well, and ``--save`` says both in the repository: see :doc:`clients`.
 
 - **Whoever reads the cache can read every design the server has built**, whatever its workspaces let them see.
 - A bucket made here is reached by nobody from outside, and goes with the module. What is in it goes ``expire_days`` after it

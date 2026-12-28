@@ -3,15 +3,20 @@
 #
 # Licensed under Apache License, Version 2.0.
 #
-"""Restarting the daemon when the configuration it was made from changes.
+"""Restarting the daemon when the user configuration changes.
 
 The daemon reads ``~/.partcad/config.yaml`` once, when it starts, and then stays
 warm for as long as anyone uses it. So an edit to that file -- the sandbox to
 build Python environments in, a proxy, a cache directory -- reached nothing that
 went through the daemon until somebody thought to run ``pc daemon stop``, and
-nothing said so. The editor extension never sends a configuration of its own
-(see ``operations._caller_user_config``), which made it the client that stayed
-wrong the longest.
+nothing said so. A client brings a configuration of its own with its session
+(``operations._caller_user_config``), but not what the process itself was started
+with: how many sandboxes it may run, its telemetry, what it does for a client that
+brings none.
+
+It is that file alone. What a workspace says over it (``partcad_utils.workspace_config``)
+is resolved by each client and comes with its session, so a daemon neither reads those
+files nor leaves because one of them changed.
 
 "Restart" here is the daemon *leaving*, and nothing more. It stops listening
 first, so the next client to look finds nothing answering and starts a fresh
@@ -35,18 +40,13 @@ under them, and that is what :class:`Connections` is for:
   per command and closes it, so it never gets there; a client that keeps a
   connection open and ignores ``doRestart`` is the one this is for.
 
-The same goes for the settings of the workspace the daemon serves
-(``partcad_utils.workspace_config``, which ``pc remote use`` writes), and for no
-other workspace's: a file that is not there yet is watched for as well.
-
-The files are polled rather than watched. One ``stat`` a second costs nothing, it
+The file is polled rather than watched. One ``stat`` a second costs nothing, it
 works the same on every platform the daemon runs on, and it needs no dependency
 -- whereas the platforms' own notification APIs are three different things, and
 a watch on a file that an editor replaces by renaming another over it is lost
 the first time it is saved.
 """
 
-import functools
 import hashlib
 import os
 import sys
@@ -260,26 +260,20 @@ class Connections:
 # What the configuration file said when this process started reading it, by
 # path -- see 'remember'.
 _REMEMBERED = {}
-# The settings of the workspace this daemon serves, where it is one of a workspace.
-_workspace_file: Optional[str] = None
 
 
-def remember(path: Optional[str] = None, workspace: Optional[str] = None) -> None:
+def remember(path: Optional[str] = None) -> None:
     """Note what the configuration says *now*, before anything reads it.
 
     Called first thing by every serving process, so that the watcher started
     later compares against what the daemon was configured from rather than
     against whatever the file says by the time it gets round to looking.
-    ``workspace`` is the file with the settings of the one workspace this daemon
-    serves, which :func:`watch` then watches as well.
     """
-    global _workspace_file
-    _workspace_file = workspace
-    for each in filter(None, (path or config_path(), workspace)):
-        try:
-            _REMEMBERED[each] = ("ok", _fingerprint(each))
-        except OSError:
-            _REMEMBERED[each] = ("unreadable", None)
+    path = path or config_path()
+    try:
+        _REMEMBERED[path] = ("ok", _fingerprint(path))
+    except OSError:
+        _REMEMBERED[path] = ("unreadable", None)
 
 
 def config_path() -> str:
@@ -300,8 +294,8 @@ def announce(path: str) -> None:
 
 def watch(
     on_change: Callable[[], None], path: Optional[str] = None, say: Callable[[str], None] = announce
-) -> "Optional[Watchers]":
-    """Start watching the configuration files; ``None`` if they are not to be watched.
+) -> Optional[ConfigWatcher]:
+    """Start watching the configuration file; ``None`` if it cannot be watched.
 
     ``PC_DAEMON_RESTART_ON_CONFIG=0`` turns it off, for a daemon somebody is
     stepping through in a debugger and does not want to lose. ``say`` is told which
@@ -311,23 +305,10 @@ def watch(
 
     if not to_bool(os.environ.get("PC_DAEMON_RESTART_ON_CONFIG", "1")):
         return None
-    # Told once, whichever changes first: what it triggers is the end of this process.
-    fired = threading.Lock()
+    path = path or config_path()
 
-    def fire(changed):
-        if fired.acquire(blocking=False):
-            say(changed)
-            on_change()
+    def fire():
+        say(path)
+        on_change()
 
-    return Watchers(
-        ConfigWatcher(each, functools.partial(fire, each), baseline=_REMEMBERED.get(each)).start()
-        for each in filter(None, (path or config_path(), _workspace_file))
-    )
-
-
-class Watchers(tuple):
-    """What watches each of the files."""
-
-    def stop(self) -> None:
-        for watcher in self:
-            watcher.stop()
+    return ConfigWatcher(path, fire, baseline=_REMEMBERED.get(path)).start()

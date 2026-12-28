@@ -28,8 +28,10 @@ import pytest
 import yaml
 
 from partcad_service_json_rpc.core import operations, serving
+from partcad_service_json_rpc.core import session as session_module
 from partcad_service_json_rpc.core.events import EventEmitter
 from partcad_service_json_rpc.core.session import Session
+from partcad_service_json_rpc.rpc import turns
 from partcad_service_json_rpc.rpc.dispatcher import JsonRpcError
 
 
@@ -910,14 +912,16 @@ def test_the_whole_configuration_travels_not_just_the_options_read_here(tmp_path
     assert settings["git.auth"] == {"github.com": {"username": "alice"}}
 
 
-def test_a_context_built_from_another_configuration_is_rebuilt(tmp_path):
+def test_a_context_built_from_another_configuration_is_another(tmp_path):
     """A warm context resolved its package graph against the other config."""
     session, _ = make_session()
     first = create_with_config(session, tmp_path, develIndex=False)
 
     second = create_with_config(session, tmp_path, develIndex=True)
 
-    assert first["context"] == second["context"]  # same workspace, same id
+    assert first["context"] != second["context"]
+    # One workspace all the same, whose requests take turns.
+    assert operations.root_of_context(first["context"]) == operations.root_of_context(second["context"])
     assert len(session.partcad.contexts_built) == 2  # rebuilt, not reused
     assert session.contexts[second["context"]] is session.partcad.contexts_built[1]
     assert session.contexts[second["context"]].user_config.devel_index is True
@@ -933,20 +937,92 @@ def test_the_same_configuration_still_reuses_the_warm_context(tmp_path):
     assert len(session.partcad.contexts_built) == 1
 
 
+def test_a_command_tried_with_many_configurations_leaves_few_graphs_behind(tmp_path):
+    session, _ = make_session()
+    made = [create_with_config(session, tmp_path, country=str(number))["context"] for number in range(20)]
+    # The last, and the one its connection was on until then: nobody is left who would ask for another.
+    assert set(session.contexts) == set(made[-2:])
+    # What a few were made from is a small thing to keep, and what all of them were is not.
+    assert set(session.context_sources) == set(session.context_turns) == set(made[-2 - session_module.IDLE_SOURCES :])
+    assert operations._kept_context(session, made[-5]).user_config.settings["country"] == "15"
+
+
 def test_switching_back_reuses_nothing_stale(tmp_path):
     """Off, on, off again: the last one must not be served the middle graph."""
     session, _ = make_session()
     create_with_config(session, tmp_path, develIndex=False)
     create_with_config(session, tmp_path, develIndex=True)
 
-    create_with_config(session, tmp_path, develIndex=False)
+    again = create_with_config(session, tmp_path, develIndex=False)["context"]
 
-    assert len(session.partcad.contexts_built) == 3
-    assert session.partcad.contexts_built[-1].user_config.devel_index is False
+    assert session.contexts[again].user_config.devel_index is False
+    assert len(session.partcad.contexts_built) == 2
+
+
+class Connected:
+    """One connection of a daemon's: what the dispatch does with each request of it."""
+
+    def __init__(self, session):
+        self.session, self.client = session, serving.Client()
+
+    def ask(self, operation, method, **params):
+        turn = turns.turn_of(self.session, {"method": method, "params": params}, self.client)[1]
+        with serving.serving(serving.Serving(client=self.client, turn=turn)):
+            return operation(self.session, params)
+
+
+def test_two_sessions_are_each_served_by_their_own_configuration(tmp_path):
+    """Specification 88 of docs/design/server.md, however the requests of the two fall."""
+    session, _ = make_session()
+    ours, theirs = Connected(session), Connected(session)
+    url = workspace_url(tmp_path)
+
+    def create(of, **settings):
+        return of.ask(operations.context_create, "context.create", url=url, userConfig=settings)["context"]
+
+    def used(of, context):
+        return of.ask(operations._ctx, "info", context=context).user_config.settings
+
+    mine, other = create(ours, offline=True), create(theirs, offline=False)
+    # One workspace, whose files either may write: whichever is named, the two are served in turn.
+    asked = [{"method": "info", "params": {"context": context}} for context in (mine, other)]
+    assert len({turns.turn_of(session, request, serving.Client()) for request in asked}) == 1
+    for _ in range(2):
+        assert used(ours, mine)["offline"] is True and used(theirs, other)["offline"] is False
+    # One that is dropped, as whoever changes the package drops it, is made again from its own.
+    session.drop_context(mine)
+    assert used(ours, mine)["offline"] is True and len(session.partcad.contexts_built) == 3
+    # A third configuration takes neither away while its session is there, and theirs once it is not.
+    third = Connected(session)
+    create(third, country="NL")
+    assert {mine, other} < set(session.contexts)
+    theirs.client.ids.clear()
+    create(third, country="SE")
+    assert mine in session.contexts and other not in session.contexts
+
+
+def test_what_a_session_begins_with_holds_for_what_it_asks_afterwards(tmp_path):
+    """The editor extension and the FreeCAD addon load a package, and say nothing of a configuration again."""
+    session, _ = make_session()
+    editor, other = Connected(session), Connected(session)
+
+    def load(session, params):
+        return operations._loaded_context(session, params["path"], params)
+
+    def own(session, params):
+        return operations._caller_user_config(session.partcad, params)[1]
+
+    ctx = editor.ask(load, "package.load", path=str(tmp_path), userConfig={"offline": True})
+    assert ctx.user_config.settings["offline"] is True
+    assert editor.ask(load, "package.load", path=str(tmp_path)) is ctx
+    assert editor.ask(own, "cae.defaults").settings["offline"] is True
+    # Of that session alone: one that brings none has the daemon's own.
+    assert other.ask(own, "cae.defaults") is session.partcad.user_config
+    assert other.ask(load, "package.load", path=str(tmp_path)).user_config is session.partcad.user_config
 
 
 def test_a_client_that_sends_no_configuration_gets_the_daemon_s_own(tmp_path):
-    """The VS Code extension configures the daemon once, at launch."""
+    """An older editor extension, which configures the daemon once, at launch."""
     own = FakeUserConfig(devel_index=True)
     session, _ = make_session(own)
 

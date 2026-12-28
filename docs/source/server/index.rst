@@ -47,6 +47,7 @@ Then on each person's machine:
   pc remote add farm https://partcad.example.com --workspace robot
   pc remote login farm
   pc remote use farm        # in your copy of the workspace: every command there goes to the server
+  pc remote use farm --save # in the repository: the same for everybody who checks it out
 
 .. toctree::
    :maxdepth: 2

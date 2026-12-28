@@ -40,10 +40,13 @@ class Client:
     for a client that is this daemon's own user.
     """
 
-    __slots__ = ("turn", "contexts", "ids", "policy", "__weakref__")
+    __slots__ = ("turn", "contexts", "ids", "policy", "config", "__weakref__")
 
     def __init__(self, policy: Any = None):
         self.policy = policy
+        # The configuration it brought as its session began ('userConfig'), which
+        # holds for whatever it asks after that; None for one that brought none.
+        self.config: Any = None
         # Whose turn a request that names no context waits for: the context this
         # connection asked last to have made. Moved as requests are read, in the
         # order they were sent, and each request is given the one it was then.

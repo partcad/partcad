@@ -133,17 +133,47 @@ The picture is written on your machine, since nothing is written on the cluster:
 The first render of an assembly builds it. Run it again, and it is an answer from that machine's memory. Ask from another
 machine, or after the group has replaced this one, and it is a download from the bucket.
 
-Step 4: what each engineer does
-===============================
+Step 4: set a repository up, and what each engineer does
+========================================================
 
-Once, on their machine: name the cluster, log in, and have a way to read the bucket.
+**Once for each repository**, somebody who has done step 3 says in it which cluster serves it:
 
 .. code-block:: bash
 
-  pc remote add cad https://cad.example.com --auth oidc
+  cd ~/src/robot
+  pc remote use cad --save
+  git add .partcad/config.yaml
+  git commit -m "PartCAD is served by the cluster"
+
+That asks the cluster where its cache is and writes ``.partcad/config.yaml`` into the repository:
+
+.. code-block:: yaml
+
+  remote: cad
+  remotes:
+    cad:
+      url: https://cad.example.com
+      workspace: robot
+      auth:
+        type: oidc
+      cache:
+        url: s3://<bucket>/partcad/
+        region: eu-central-1
+
+It holds no credential and cannot: such a file may say which server, how one logs in to it and where its cache is, and
+PartCAD takes nothing else from it. In another repository do the same, and make ``workspace`` there that repository's name on
+the cluster. A repository whose rules ignore ``.partcad`` has to let this one file through, and the command says how.
+
+**Each engineer**, in a checkout of it, logs in:
+
+.. code-block:: bash
+
   pc remote login cad
 
-One remote is the whole cluster: which of its workspaces a checkout is, the checkout says.
+and that is all. Every ``pc`` command there, the editor's PartCAD views, and ``pc mcp`` now go to the cluster, and show
+``robot`` as it is on ``main``. The first command in a checkout says once that it is the repository that sends it there.
+
+**To read the bucket as well** takes a login to AWS that may, which is the role ``cache_reader_role`` of the outputs:
 
 .. code-block:: ini
 
@@ -152,31 +182,31 @@ One remote is the whole cluster: which of its workspaces a checkout is, the chec
   role_arn       = arn:aws:iam::111122223333:role/cad-cache-reader
   source_profile = corp
 
-``role_arn`` is the output ``cache_reader_role``. Then, once, **in each checkout** the cluster should serve -- for reviewing, for a small laptop, for an agent:
+.. code-block:: bash
+
+  export AWS_PROFILE=cad-cache
+
+``AWS_PROFILE`` belongs where your whole session reads it, ``~/.profile`` say, so that an editor started from the desktop has
+it too. PartCAD's daemon has the one it was started with: ``pc daemon stop`` after a change.
+``pc healthcheck --filters cache`` says whether the bucket can be read.
+
+**A checkout you design in** is one your own machine should serve, edits and all, and it still downloads what the cluster has
+built:
 
 .. code-block:: bash
 
-  cd ~/src/robot
-  pc remote use cad --workspace robot --cache-profile cad-cache
+  pc remote use cad --cache-only
 
-Every ``pc`` command there, the editor's PartCAD views, and ``pc mcp`` now go to the cluster, and show ``robot`` as it
-is on ``main``.
+This is a setting of that checkout alone, in a file PartCAD keeps for it outside the repository, and it is over whatever the
+repository says. So two editor windows can be open side by side, one served by the cluster and one by this machine.
+``pc remote use cad`` has the cluster serve this one too, ``pc remote use cad --no-cache`` leaves the bucket alone, and
+``pc remote use --local`` uses nothing of the cluster. ``pc remote status`` says which it is, and which file says so. Where
+designing is what most people do in a repository, save that for all of them: ``pc remote use cad --cache-only --save``.
 
-It changes the settings **of that checkout alone**, in a file PartCAD keeps for it outside the repository, which the
-command names. Nothing is written into the checkout and nothing changes for any other one, so two editor
-windows can be open side by side, one served by the cluster and one by this machine. ``pc remote use --local`` takes it
-back, and ``pc config`` in a checkout says which settings come from that file.
+Nothing your machine builds is written into the bucket: a cache of a server is written by that server.
 
-A checkout you design in, which this machine goes on serving, edits and all, can read the bucket by saying ``cacheBucket``
-in that file of its own. ``cacheBucketWrite: false`` is for somebody who holds the reader's role: what a laptop built stays
-on the laptop.
-
-.. code-block:: yaml
-
-  cacheBucket: <the output cache_url>
-  cacheBucketRegion: eu-central-1
-  cacheBucketWrite: false
-  cacheBucketProfile: cad-cache
+For a repository that does not say it, ``pc remote add``, ``pc remote login`` and ``pc remote use cad`` in a checkout do the
+same for one person.
 
 Step 5: let CI fill the cache
 =============================
@@ -196,6 +226,9 @@ for everything, so that it is there before anybody fetches:
 command on that machine. The other machines follow the branch by themselves, each within ``refresh`` of its last look;
 what they then build of it is already in the bucket. ``--build-only`` has the cluster build every object and send back none of
 the files; a job that wants them says ``-O`` and a directory instead.
+
+The job names the address itself: a token in the environment is sent to no server that only a file of the repository names,
+since whoever may open a pull request may change that file.
 
 The job logs in with a token, which a cluster takes beside your identity provider once ``auth`` has ``"token"`` too.
 An administrator makes the file of tokens and keeps it in a secret the module is told of:
@@ -217,7 +250,8 @@ Running it
 machines -- for the day one of them is replaced -- and let the maximum follow how many people build at the same hour.
 
 **A machine that is leaving** finishes what it is serving, for up to ``drain_seconds`` (fifteen minutes by default, an
-hour at most). The people on it are sent to another machine, which is cold for them once.
+hour at most). The people on it are told as it begins to, and sent to another machine, which is cold for them once; what it
+had no time for is asked of that one, by itself where it only reads.
 
 **Upgrading.** Change ``<release>`` in ``source``, run ``terraform init -upgrade`` and apply: the machines are replaced,
 each once a new one is warm in its place.
@@ -244,7 +278,8 @@ Taking it down
   terraform destroy
 
 A bucket the module made is destroyed with what is in it. A bucket you gave it is left as it was. On each engineer's
-machine ``pc remote use --local`` in a checkout, and ``pc remote remove cad``, undo the rest.
+machine ``pc remote use --local`` in a checkout, and ``pc remote remove cad``, undo the rest. In a repository
+``pc remote use --local --save`` takes the cluster out of its file, for you to commit.
 
 See also
 ========
