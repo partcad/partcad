@@ -374,6 +374,14 @@ class Qualification(ABC):
 
         return await printers.as_made_async(ctx, shape, (test_ctx or {}).get(self.BVB_ROOT))
 
+    async def turns_on_async(self, ctx, shape, test_ctx: typing.Optional[dict] = None):
+        """What has the prints the verdict on 'shape' turns on: 'shape', as it is made ('as_made_async').
+
+        For a check that is asked of an object as it is declared, and takes in
+        the checks of what it is made of ('ManufacturabilityTest').
+        """
+        return shape
+
     async def implementation_async(self, ctx, shape) -> dict:
         """What decides the verdict, as a receipt says it: '{'version': N}' for a built-in check (see 'VERSION').
 
@@ -406,7 +414,7 @@ class Qualification(ABC):
             # it: the object's hash is of the part as it is declared, the same on
             # every machine, and this one says what it was looked at as.
             shape = await self.as_made_async(ctx, shape, test_ctx)
-            printed = printers.printed_said(shape)
+            printed = printers.printed_said(await self.turns_on_async(ctx, shape, test_ctx))
             said = await self.implementation_async(ctx, shape)
             config = final_config(shape)
             config = config if isinstance(config, dict) else {}
