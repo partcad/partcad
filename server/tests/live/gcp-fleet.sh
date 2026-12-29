@@ -2,6 +2,7 @@
 # PC_TEST_SERVER_LIVE=in-my-own-account server/tests/live/gcp-fleet.sh <project> <domain> <certificate>
 # From a machine in 'PC_LIVE_CIDR' (10.0.0.0/8), whose network leads to the one that is made; 'domain' leads to the
 # output 'address' once that is known, which is what the script waits for.
+# shellcheck disable=SC2034  # read by the script this one sources, which a check of this file alone does not see.
 MODULE=gcp-fleet
 # shellcheck source=server/tests/live/common.sh
 . "$(dirname "${BASH_SOURCE[0]}")/common.sh"

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # PC_TEST_SERVER_LIVE=in-my-own-account server/tests/live/aws-vm.sh [<region>]
 # Needs the AWS CLI with its Session Manager plugin.
+# shellcheck disable=SC2034  # read by the script this one sources, which a check of this file alone does not see.
 MODULE=aws-vm
 # shellcheck source=server/tests/live/common.sh
 . "$(dirname "${BASH_SOURCE[0]}")/common.sh"

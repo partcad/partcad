@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # PC_TEST_SERVER_LIVE=in-my-own-account server/tests/live/aws-ecs.sh <domain> <certificate ARN> <zone id> [<region>]
+# shellcheck disable=SC2034  # read by the script this one sources, which a check of this file alone does not see.
 MODULE=aws-ecs
 # shellcheck source=server/tests/live/common.sh
 . "$(dirname "${BASH_SOURCE[0]}")/common.sh"
