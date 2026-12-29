@@ -702,10 +702,11 @@ country, state, city, language and currency; only a manufacturer is given your a
     detectedCountry = detected.country;
     fill($('currency'), currencies, automaticCurrency ? 'From the country: ' + label(currencies, automaticCurrency)
       : 'Not set (from the country)', configured.currency);
-    updateCurrencyLabel();
     const address = configured.address || {};
     for (const field of ['line1', 'line2', 'city', 'stateCode', 'zipCode']) $(field).value = address[field] || '';
     fill($('countryCode'), countries, 'Not set', address.countryCode);
+    // After the address's country, which a blank country falls back on.
+    updateCurrencyLabel();
     const location = configured.location;
     $('location').value = location ? location.latitude + ', ' + location.longitude : '';
     $('locationAccess').checked = !!state.locationAccess;
