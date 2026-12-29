@@ -19,7 +19,8 @@ that the assembler needs must be codified in the other ASSY fields.
 import math
 import typing
 
-from partcad_utils.utils import parse_parameterized_name, split_resource_path
+from partcad_utils import tool_kinds
+from partcad_utils.utils import normalize_resource_path, parse_parameterized_name, split_resource_path
 
 from . import logging as pc_logging
 
@@ -54,6 +55,7 @@ HOW_FIELDS = (
     "threadStep",
     "selfScrew",
     "snapIn",
+    "tool",
     "holdWith",
     "holdWithInstance",
     "holdWithForce",
@@ -67,8 +69,8 @@ HOW_FIELDS = (
 )
 
 # The fields of 'how' that say how the object is brought into place - pushed,
-# turned, screwed, snapped - as opposed to when ('stage') or by what it is held
-# ('hold*'). A step somebody has to perform has to have one of these said about
+# turned, screwed, snapped - as opposed to when ('stage'), with what ('tool') or
+# by what it is held ('hold*'). A step somebody has to perform has to have one of these said about
 # it, here or by the mating or the interfaces it is connected by: see
 # 'ConnectHow.motion_declared()'.
 HOW_MOTION_FIELDS = (
@@ -230,6 +232,37 @@ def _mating_between(source_interface, target_interface):
     return None
 
 
+def _read_tools(value, package):
+    """What 'how: tool:' names, as '(names, problems)'.
+
+    One tool or a list of them, each either a type of tool ('driver'), which is
+    whichever of that type the user keeps in their shop, or an object, by its
+    path as any other is named: one of 'package' where it says no package. The
+    objects come back under their full names. Whether each is the tool it is
+    taken for is not looked at here ('tool.wanted'): that takes the package it
+    is in, which nothing else about putting the assembly together needs.
+    """
+    tools = []
+    problems = []
+    for one in _as_list(value):
+        if not isinstance(one, str) or not one.strip():
+            problems.append("'how.tool' is a type of tool or the path of one, not %r" % (one,))
+            continue
+        name = one.strip()
+        if name in tool_kinds.BY_NAME:
+            if name not in tool_kinds.ASSEMBLES:
+                problems.append(
+                    "'how.tool' is what the objects are put together with, and a '%s' puts nothing together; "
+                    "the types that do are: %s" % (name, ", ".join(tool_kinds.ASSEMBLES))
+                )
+                continue
+        else:
+            name = normalize_resource_path(package or "", name if ":" in name else ":" + name)
+        if name not in tools:
+            tools.append(name)
+    return tools, problems
+
+
 class ConnectHow:
     """The 'how' section of a 'connect' or 'connectPorts' node.
 
@@ -241,7 +274,8 @@ class ConnectHow:
     (mm), matching the length unit used everywhere else in PartCAD.
     """
 
-    def __init__(self, config=None, where: str = "connect"):
+    def __init__(self, config=None, where: str = "connect", package: typing.Optional[str] = None):
+        """'package' is the one the file is in, which a 'tool' that names no package of its own is one of."""
         self.where = where
         self.specified = config is not None
 
@@ -312,6 +346,16 @@ class ConnectHow:
         # default: taken from the interfaces being connected; see 'resolve()'
         self.self_screw, self.self_screw_specified = self._flag(config, "selfScrew")
 
+        # option: "tool"
+        # description: what the objects are put together with: the screwdriver
+        #              that drives this screw, the vise that holds the bracket
+        #              meanwhile. Either a type of tool, which is the one of
+        #              that type in the shop of whoever builds it, or the part or
+        #              the assembly that is the tool, by its path.
+        # values: string or list of strings
+        # default: none
+        self.tools, self._tool_problems = _read_tools(config.get("tool", None), package)
+
         # 'threadStep' is inherited from the interfaces being connected when the
         # ASSY file does not give one: see 'resolve()'.
         declared_thread_step = self._number(config, "threadStep", None)
@@ -364,6 +408,11 @@ class ConnectHow:
         # one of them is also repaired in place, so that an assembly still
         # builds; the list is what says the repair happened.
         self.problems: list[str] = []
+        self._report_tools()
+
+    def _report_tools(self):
+        for problem in self._tool_problems:
+            self._problem(problem)
 
     def _flag(self, config, field):
         """One of the boolean options, as '(value, was it stated)'.
@@ -466,7 +515,7 @@ class ConnectHow:
         whether or not the interfaces are known - and for a connection that
         names ports alone, they are not.
         """
-        self.problems = []
+        self.problems = list(self._tool_problems)
         self.motion_sources = ["how"] if self._motion_in_how else []
         self._inherit_mating_how(_mating_between(source_interface, target_interface))
         # Once the mating has said what it says: a 'pushForceMax' it supplies is
@@ -758,6 +807,8 @@ class ConnectHow:
             info["pushForceMin"] = self.push_force_min
         if self.stage is not None:
             info["stage"] = self.stage
+        if self.tools:
+            info["tool"] = list(self.tools)
         if self.hold_with:
             info["holdWith"] = [hold.info() for hold in self.hold_with]
         if self.hold_to:

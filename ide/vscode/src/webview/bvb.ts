@@ -258,7 +258,7 @@ export function visibleRows(result: BvbResult): BvbRow[] {
  * switch is shown as "Buy" while it is greyed, and keeping a hidden "Build"
  * under it would spring back the moment the parent is built again, which is a
  * decision the user can no longer see. Any other choice stays, though it may
- * not be followed or shown today: what stops it may pass, and 'pc bvb' lists
+ * not be followed or shown today: what stops it may pass, and 'pc manuf bvb' lists
  * lines this table does not. 'partcad_utils.bvb.no_longer_needed' is the same
  * rule.
  */

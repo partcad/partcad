@@ -655,6 +655,10 @@ SECTION_PATHS = (
 # that one, is said where the kinds of analysis are: 'partcad_utils.cae_kinds'.
 DEFAULT_CAE_IMPLEMENTATIONS = {kind.name: kind.implementation for kind in cae_kinds.KINDS}
 
+# Which shop is read where nothing says otherwise: 'partcad_utils.shops.DEFAULT_SHOP',
+# whose module reads this one.
+DEFAULT_SHOP = "default"
+
 # How close two surfaces of one material are for the "Materials" callout to
 # count them as one cluster, in millimetres: see 'materialClusterDistance'.
 DEFAULT_MATERIAL_CLUSTER_DISTANCE = 10.0
@@ -2176,6 +2180,21 @@ class UserConfig(vyper.Vyper):
         self.set_default("camImplementation", DEFAULT_CAM_IMPLEMENTATION)
         self.bind_env("camImplementation", "PC_CAM_IMPLEMENTATION")
         self.cam_implementation = self.get_string("camImplementation") or DEFAULT_CAM_IMPLEMENTATION
+
+        # option: shop
+        # description: which of this machine's shops the commands that build
+        #              or analyse something read: its Build vs Buy choices and
+        #              its tools (see 'partcad_utils.shops')
+        # values: <string>
+        # default: default
+        #
+        # A client's, and not in 'OPTION_KEYS': a shop is kept on the client's
+        # machine, and what is in it is sent with the request that needs it. A
+        # daemon that was told its name could do nothing with it but make the
+        # package again, since a context is made for one configuration.
+        self.set_default("shop", DEFAULT_SHOP)
+        self.bind_env("shop", "PC_SHOP")
+        self.shop = self.get_string("shop") or DEFAULT_SHOP
 
         # option: materialClusterDistance
         # description: how far apart, in millimetres, two surfaces of one

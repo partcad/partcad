@@ -12,7 +12,7 @@
 #   - `//builtin/open` -- the applications `pc ide open` launches.
 #   - `//builtin/cam` -- the machine programs `pc cam` writes.
 #
-# And three that declare objects rather than ways of producing them:
+# And four that declare objects rather than ways of producing them:
 #
 #   - `//builtin/scene` -- the empty world a `multibody:` places its subject in
 #     when it names no scene of its own, and the plain worlds a flow around
@@ -22,6 +22,8 @@
 #   - `//builtin/building` -- what a space is laid out with: `wall`, a
 #     one-sided surface, and `room`, the walls standing on the outline of a
 #     sketch. Neither is manufacturable.
+#   - `//builtin/tools` -- what things are put together with: `screwdriver`,
+#     which a `connect:` names under `how: tool:` and a shop can hold.
 #
 # There is deliberately no `//builtin/simulate`. A simulator is somebody's
 # program with a release cycle of its own, so PartCAD ships the concept -- the
@@ -43,10 +45,11 @@ desc: |
   files, declared in `//builtin/export`, `//builtin/render` and `//builtin/cam`,
   the formats it reads in `//builtin/import`, the applications it opens in
   `//builtin/open`, the scene a simulation places its subject in, in
-  `//builtin/scene`, the display-only colour 'rgba', in `//builtin/color`, and
-  the walls and rooms a space is laid out with, in `//builtin/building`.
+  `//builtin/scene`, the display-only colour 'rgba', in `//builtin/color`,
+  the walls and rooms a space is laid out with, in `//builtin/building`, and the
+  tools things are put together with, in `//builtin/tools`.
 
-# Only three of the eight children are listed. Every `//builtin/*` package is
+# Only three of the ten children are listed. Every `//builtin/*` package is
 # reachable by path whatever this says -- `output.BUILTIN_PATHS` maps each one
 # to a directory inside the installation and `Context._get_builtin_project()`
 # loads it straight from there, so that they resolve in a context whose root

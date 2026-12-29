@@ -133,6 +133,7 @@ dof
 domain
 drawing
 drill
+driver
 dropped
 duplicates
 duration
@@ -227,6 +228,7 @@ height
 heightmap
 hm
 hold
+holder
 how
 id
 ids
@@ -409,6 +411,7 @@ price
 prices
 print
 printability
+printer
 prismatic
 private
 profile
@@ -450,6 +453,7 @@ root
 roughness
 safe
 sat
+saw
 scad
 scene
 scenes

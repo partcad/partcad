@@ -292,6 +292,46 @@
       "not": { "anyOf": [{ "required": ["toolAxis", "along"] }, { "required": ["fan", "coolingCoefficient"] }] },
       "additionalProperties": false
     },
+    "tool-interface": {
+      "description": "One of the object's own interfaces: the name of an instance of it, or of an interface the object implements, which is every instance of it; or both, '{interface: ..., instance: ...}', where one name is not enough.",
+      "oneOf": [
+        { "type": "string", "minLength": 1 },
+        {
+          "type": "object",
+          "properties": {
+            "interface": { "type": "string", "minLength": 1 },
+            "instance": { "type": "string" }
+          },
+          "required": ["interface"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "tool-interfaces": {
+      "oneOf": [
+        { "$ref": "#/definitions/tool-interface" },
+        { "type": "array", "minItems": 1, "items": { "$ref": "#/definitions/tool-interface" } }
+      ]
+    },
+    "tool": {
+      "description": "What the object is as a tool: which kind, and which of its own interfaces are what that kind works with and is held by. A tool is put into a shop with 'pc manuf tools add', which keeps one default of each type.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": ["cnc", "laser", "drill", "saw", "3d-printer", "driver", "holder"],
+          "description": "What it is: a tool that takes material away ('cnc', 'laser', 'drill', 'saw'), one that adds it ('3d-printer'), one that screws or pushes things together ('driver'), or one that holds the parts or other tools meanwhile ('holder')"
+        },
+        "desc": { "type": "string", "maxLength": 1000 },
+        "interfaces": {
+          "description": "Which of the object's own interfaces are what, by the names the type gives them: 'spindle' and 'bed' of a 'cnc' and a 'drill', 'head' and 'bed' of a 'laser' and a '3d-printer', 'blade' and 'bed' of a 'saw', 'tip' (required) and 'grip' of a 'driver', 'hold' (required) and 'grip' of a 'holder'.",
+          "type": "object",
+          "additionalProperties": { "$ref": "#/definitions/tool-interfaces" }
+        }
+      },
+      "required": ["type"],
+      "additionalProperties": false
+    },
     "forming-mold": {
       "description": "A mold: what a 'forming' part is made in. It runs no program -- it gives back its cavity, which is the part's 'source:' -- shrunk as the material cools.",
       "type": "object",
@@ -3437,6 +3477,7 @@
                   "type": "string",
                   "minLength": 1
                 },
+                "tool": { "$ref": "#/definitions/tool" },
                 "manufacturing": {
                   "type": "object",
                   "properties": {
@@ -3726,6 +3767,7 @@
                   "default": false,
                   "description": "Fail on a Gazebo setting that has no PartCAD property, instead of reporting it. URDF outside Gazebo's extension blocks always fails, whatever this says ('urdf' type only)"
                 },
+                "tool": { "$ref": "#/definitions/tool" },
                 "manufacturing": {
                   "type": "object",
                   "properties": {

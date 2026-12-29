@@ -138,8 +138,12 @@ All of it
      - ``/pc:mfg-add``
    * - :ref:`Decide what to build and what to buy <howto-bvb>`
      - Manufacturing > **Build vs Buy**
-     - ``pc supply find``
+     - ``pc manuf bvb``
      - ``/pc:mfg-bvb``
+   * - :ref:`Say what you make it with <howto-tools>`
+     - **My Shops**
+     - ``pc manuf tools``, ``pc manuf shops``
+     - ``/pc:mfg-tools``
    * - :ref:`List what to procure and get quotes <howto-buy>`
      - Manufacturing > **Bill of Materials**, **Buy**
      - ``pc bom``, ``pc supply quote``

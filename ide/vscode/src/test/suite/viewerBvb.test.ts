@@ -257,7 +257,7 @@ suite('The Build vs Buy table', () => {
     });
 
     test('a click forgets only what it made pointless, not what the table does not show', () => {
-        // Made with 'pc bvb', which lists what is in the object while it is bought.
+        // Made with 'pc manuf bvb', which lists what is in the object while it is bought.
         const unit = assembly(':unit', [part(':plate', { buy: true, build: true })], { buy: true });
         const saved: Choices = { ':plate': 'build' };
         const bought = computeRows(unit, saved);

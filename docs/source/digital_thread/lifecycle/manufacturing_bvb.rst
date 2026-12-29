@@ -41,7 +41,8 @@ switch.
   :align: center
   :alt: The Manufacturing group's Build vs Buy tab: a line per item, each with a picture and a Build/Buy switch
 
-The choices are written under ``~/.partcad/garage/default/bvb/``, one file per
+The choices are written under ``~/.partcad/shops/<shop>/bvb/`` -- ``default``, or
+the shop you use if you have several (see :ref:`tools-shop`) -- one file per
 object, and every other tab and command that asks what is built reads the same
 files:
 
@@ -74,13 +75,13 @@ daemon, which may be on somebody else's machine.
 On the command line
 ===================
 
-``pc bvb`` lists the same lines and makes the same choices, in the same file:
+``pc manuf bvb`` lists the same lines and makes the same choices, in the same file:
 
 .. code-block:: shell
 
-  pc bvb :robot                             # every line, how many, built or bought, and why where it is fixed
-  pc bvb --build bracket :robot             # build this one; '--buy' buys it, and both may be repeated
-  pc bvb --reset bracket :robot             # forget the choice; '--reset-all' forgets every one
+  pc manuf bvb :robot                  # every line, how many, built or bought, and why where it is fixed
+  pc manuf bvb --build bracket :robot  # build this one; '--buy' buys it, and both may be repeated
+  pc manuf bvb --reset bracket :robot  # forget the choice; '--reset-all' forgets every one
 
 A choice that would not be followed is refused, with what stands in its way: to
 build a line that can only be bought, say, or one used only in what is bought whole.
@@ -88,7 +89,7 @@ Two things are listed that the tab leaves out: what is in a sub-assembly that is
 **Incomplete**, and what is in the object itself while it is bought. ``pc bom``
 lists both, so there is something to choose. The tab keeps what was chosen for
 them. It reads the choices as it is shown, and a switch moved in it saves the ones
-it holds: after ``pc bvb``, show the tab again before choosing in it.
+it holds: after ``pc manuf bvb``, show the tab again before choosing in it.
 
 Nothing is chosen for you: these are the one input to this phase that is nobody
 else's to guess. What reads the choices is:

@@ -395,6 +395,12 @@
             ],
             "scope": "machine",
             "type": "string"
+          },
+          "partcad.shop": {
+            "default": "default",
+            "markdownDescription": "The shop that what you build is made in, by its alias: whose tools the instructions show, and whose Build vs Buy choices are followed. Set by *Use in This Workspace* in the **My Shops** view, and kept in the workspace's settings. Where no settings file states it, the `shop` of PartCAD's own configuration is used.",
+            "scope": "window",
+            "type": "string"
           }
         }
       },
@@ -902,6 +908,104 @@
         "title": "Find in...",
         "icon": "$(search)",
         "enablement": "!partcad.editingExternally"
+      },
+      {
+        "command": "partcad.shops.new",
+        "category": "PartCAD",
+        "title": "New Shop...",
+        "icon": "$(add)",
+        "enablement": "!partcad.editingExternally"
+      },
+      {
+        "command": "partcad.shops.select",
+        "category": "PartCAD",
+        "title": "Use a Shop in This Workspace...",
+        "enablement": "!partcad.editingExternally"
+      },
+      {
+        "command": "partcad.shops.use",
+        "category": "PartCAD",
+        "title": "Use in This Workspace",
+        "icon": "$(pass)",
+        "enablement": "!partcad.editingExternally"
+      },
+      {
+        "command": "partcad.shops.refresh",
+        "category": "PartCAD",
+        "title": "Refresh My Shops",
+        "icon": "$(refresh)",
+        "enablement": "!partcad.editingExternally"
+      },
+      {
+        "command": "partcad.shops.rename",
+        "category": "PartCAD",
+        "title": "Rename Shop...",
+        "icon": "$(edit)",
+        "enablement": "!partcad.editingExternally"
+      },
+      {
+        "command": "partcad.shops.describe",
+        "category": "PartCAD",
+        "title": "Describe Shop...",
+        "enablement": "!partcad.editingExternally"
+      },
+      {
+        "command": "partcad.shops.changeAlias",
+        "category": "PartCAD",
+        "title": "Change Shop Alias...",
+        "enablement": "!partcad.editingExternally"
+      },
+      {
+        "command": "partcad.shops.remove",
+        "category": "PartCAD",
+        "title": "Remove Shop...",
+        "enablement": "!partcad.editingExternally"
+      },
+      {
+        "command": "partcad.shops.addTool",
+        "category": "PartCAD",
+        "title": "Add a Tool...",
+        "icon": "$(add)",
+        "enablement": "!partcad.editingExternally"
+      },
+      {
+        "command": "partcad.shops.makeDefault",
+        "category": "PartCAD",
+        "title": "Make the Default Tool of Its Type",
+        "icon": "$(star-empty)",
+        "enablement": "!partcad.editingExternally"
+      },
+      {
+        "command": "partcad.shops.clearDefault",
+        "category": "PartCAD",
+        "title": "Stop Using as the Default Tool",
+        "enablement": "!partcad.editingExternally"
+      },
+      {
+        "command": "partcad.shops.showTool",
+        "category": "PartCAD",
+        "title": "Show Tool in the Digital Thread",
+        "enablement": "!partcad.editingExternally"
+      },
+      {
+        "command": "partcad.shops.copyToolPath",
+        "category": "PartCAD",
+        "title": "Copy the Path of a Tool",
+        "enablement": "!partcad.editingExternally"
+      },
+      {
+        "command": "partcad.shops.removeTool",
+        "category": "PartCAD",
+        "title": "Remove Tool from the Shop",
+        "icon": "$(trash)",
+        "enablement": "!partcad.editingExternally"
+      },
+      {
+        "command": "partcad.shops.addObject",
+        "category": "PartCAD",
+        "title": "Add to My Shop",
+        "icon": "$(tools)",
+        "enablement": "!partcad.editingExternally"
       }
     ],
     "submenus": [
@@ -989,6 +1093,21 @@
           "command": "partcad.support",
           "when": "view == partcadExplorer",
           "group": "additional_commands"
+        },
+        {
+          "command": "partcad.shops.new",
+          "when": "view == partcadShops",
+          "group": "navigation@1"
+        },
+        {
+          "command": "partcad.shops.refresh",
+          "when": "view == partcadShops",
+          "group": "navigation@2"
+        },
+        {
+          "command": "partcad.shops.select",
+          "when": "view == partcadShops",
+          "group": "additional_commands"
         }
       ],
       "commandPalette": [
@@ -1055,6 +1174,14 @@
         {
           "command": "partcad.findIn",
           "when": "false"
+        },
+        {
+          "command": "partcad.shops.use",
+          "when": "false"
+        },
+        {
+          "command": "partcad.shops.addObject",
+          "when": "false"
         }
       ],
       "view/item/context": [
@@ -1090,6 +1217,7 @@
         },
         {
           "command": "partcad.test",
+          "when": "view == partcadExplorer",
           "group": "navigation"
         },
         {
@@ -1135,6 +1263,91 @@
         {
           "command": "partcad.findIn",
           "when": "view == partcadExplorer && viewItem =~ /;findIn(;|$)/",
+          "group": "additional_commands"
+        },
+        {
+          "command": "partcad.shops.use",
+          "when": "view == partcadShops && viewItem =~ /^shop;other/",
+          "group": "inline@1"
+        },
+        {
+          "command": "partcad.shops.addTool",
+          "when": "view == partcadShops && viewItem =~ /^shop;/",
+          "group": "inline@2"
+        },
+        {
+          "command": "partcad.shops.rename",
+          "when": "view == partcadShops && viewItem =~ /^shop;/",
+          "group": "inline@3"
+        },
+        {
+          "command": "partcad.shops.use",
+          "when": "view == partcadShops && viewItem =~ /^shop;other/",
+          "group": "1_use@1"
+        },
+        {
+          "command": "partcad.shops.addTool",
+          "when": "view == partcadShops && viewItem =~ /^shop;/",
+          "group": "2_tools@1"
+        },
+        {
+          "command": "partcad.shops.rename",
+          "when": "view == partcadShops && viewItem =~ /^shop;/",
+          "group": "3_edit@1"
+        },
+        {
+          "command": "partcad.shops.describe",
+          "when": "view == partcadShops && viewItem =~ /^shop;/",
+          "group": "3_edit@2"
+        },
+        {
+          "command": "partcad.shops.changeAlias",
+          "when": "view == partcadShops && viewItem =~ /^shop;.*;named$/",
+          "group": "3_edit@3"
+        },
+        {
+          "command": "partcad.shops.remove",
+          "when": "view == partcadShops && viewItem =~ /^shop;.*;named$/",
+          "group": "4_remove@1"
+        },
+        {
+          "command": "partcad.shops.makeDefault",
+          "when": "view == partcadShops && viewItem =~ /^tool;other$/",
+          "group": "inline@1"
+        },
+        {
+          "command": "partcad.shops.removeTool",
+          "when": "view == partcadShops && viewItem =~ /^tool;/",
+          "group": "inline@2"
+        },
+        {
+          "command": "partcad.shops.showTool",
+          "when": "view == partcadShops && viewItem =~ /^tool;/",
+          "group": "1_show@1"
+        },
+        {
+          "command": "partcad.shops.copyToolPath",
+          "when": "view == partcadShops && viewItem =~ /^tool;/",
+          "group": "1_show@2"
+        },
+        {
+          "command": "partcad.shops.makeDefault",
+          "when": "view == partcadShops && viewItem =~ /^tool;other$/",
+          "group": "2_default@1"
+        },
+        {
+          "command": "partcad.shops.clearDefault",
+          "when": "view == partcadShops && viewItem =~ /^tool;default$/",
+          "group": "2_default@1"
+        },
+        {
+          "command": "partcad.shops.removeTool",
+          "when": "view == partcadShops && viewItem =~ /^tool;/",
+          "group": "4_remove@1"
+        },
+        {
+          "command": "partcad.shops.addObject",
+          "when": "view == partcadExplorer && viewItem =~ /;tool(;|$)/",
           "group": "additional_commands"
         }
       ],
@@ -1326,6 +1539,14 @@
           "name": "Explorer",
           "icon": "resources/logo.svg",
           "contextualTitle": "PartCAD Explorer"
+        },
+        {
+          "id": "partcadShops",
+          "name": "My Shops",
+          "icon": "resources/logo.svg",
+          "contextualTitle": "PartCAD Shops",
+          "initialSize": 1,
+          "when": "isWorkspaceTrusted"
         },
         {
           "id": "partcadInspector",

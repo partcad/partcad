@@ -35,7 +35,7 @@ class ConnectTest(BasicQualification):
             return self.not_applicable(shape, reason)
 
         try:
-            problems = await shape.get_connect_problems()
+            problems = await shape.get_connect_problems(ctx)
         except Exception as e:
             # An assembly that will not even instantiate is what the 'cad' test
             # is for; this one has nothing to say about it either way.

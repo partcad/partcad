@@ -188,6 +188,7 @@ the connection rather than place it:
       turnDirection: <cw (default) or ccw>
       turnTorqueMax: <torque in N*m, default 0>
       threadStep: <lead in mm per full turn, default 0.00>
+      tool: <what it is done with, one or a list: a part or an assembly that is a tool (//builtin/tools:screwdriver), or driver/holder for the shop's own>
       holdWith: <interface(s) to hold the part being added by>
       holdWithInstance: <instance(s) of holdWith>
       holdWithForceMin/Max: <force in N to hold it with, default 3/7; holdWithForce sets both>

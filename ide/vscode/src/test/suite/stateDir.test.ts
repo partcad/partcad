@@ -75,6 +75,15 @@ suite('Where PartCAD keeps its data', () => {
         assert.strictEqual(parseStateDirReport(JSON.stringify({ path: 'relative', origin: 'flag' })), undefined);
     });
 
+    test("pc's answer says which shop is in use, where that pc knows of more than one", () => {
+        const answer = { path: data, origin: 'config', shop: 'lab' };
+        assert.deepStrictEqual(parseStateDirReport(JSON.stringify(answer)), answer);
+        assert.deepStrictEqual(parseStateDirReport(JSON.stringify({ ...answer, shop: null })), {
+            path: data,
+            origin: 'config',
+        });
+    });
+
     test("pc's answer is read as pc prints it, indented over several lines", () => {
         // What `pc system get internal-state-dir --json` writes: Python's
         // `json.dumps(..., indent=2)`, which this reproduces line for line.
