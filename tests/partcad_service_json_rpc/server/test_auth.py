@@ -130,6 +130,11 @@ def test_a_token_is_admitted_until_it_is_taken_back_or_expires(tokens):
     text = text.replace(entry.line(), entry._replace(expires=1000.0).line())
     with open(tokens.path, "w", encoding="utf-8") as f:
         f.write(text)
+    # Written a moment later than it was read, as a file somebody edits is: one date is as
+    # long as another, and the file is known to have changed by its size and its time, which
+    # Windows keeps in steps of milliseconds.
+    written = os.stat(tokens.path)
+    os.utime(tokens.path, ns=(written.st_atime_ns, written.st_mtime_ns + 10**9))
     with pytest.raises(auth.Refused, match="expired"):
         authenticator.authenticate(_request("Bearer " + dated))
 

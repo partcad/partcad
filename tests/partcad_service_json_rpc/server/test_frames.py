@@ -79,7 +79,11 @@ def test_a_request_is_bounded_before_it_is_held():
         list(frames.RequestFrames(1000).feed(b"X" * (MAX_HEADER + 1)))
 
 
-@pytest.mark.parametrize("body", [b"{", b'{"a": {"$attachment": 3}}', b"\xff", b"[" * 100000])
+# The last one by a name of its own: pytest names a test by its parameter, and says which test
+# runs in an environment variable, which Windows holds to 32767 characters.
+@pytest.mark.parametrize(
+    "body", [b"{", b'{"a": {"$attachment": 3}}', b"\xff", pytest.param(b"[" * 100000, id="nested too deep")]
+)
 def test_a_message_that_is_not_one_is_said_to_be_none(body):
     (frame,) = frames.RequestFrames(1 << 20).feed(
         b"Content-Length: %d\r\nAttachment-Lengths: 0\r\n\r\n" % len(body) + body
