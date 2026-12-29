@@ -89,9 +89,20 @@ That is exactly the part's problem, with one restriction: **an inlet or an outle
 part's bounding box, flat, facing along X, Y or Z** -- the ends of a straight pipe or duct, the faces of a
 manifold block. A port anywhere else is refused with the reason, rather than approximated. The cells are
 `mesh_size` times the part's largest dimension, or finer so that the narrowest port is `cells_across` cells
-wide; the run is on the CPU backend (double precision, the same digits on every machine) and stops when the
-flow and the outlets' flow rate settle, or at `end_time` -- by default ten times the time the flow is
-estimated to settle in.
+wide (16 by default: at 8, FieldCraft reads the conformance pipe 7 % high, and the mesh study fails it); the run
+is on the CPU backend (double precision, the same digits on every machine) and stops when the flow and the
+outlets' flow rate settle, or at `end_time` -- by default ten times the time the flow is estimated to settle in.
+
+An inlet that says how much comes in (`flow:`, `speed:`) is a velocity face, posed with two things FieldCraft
+leaves to whoever drives it. It is let in at the flow over **the cells FieldCraft makes of the face** -- those
+whose centres are in the part, counted as its voxeliser counts them: 81.25 mm^2 of a 10 mm bore's 78.54, at
+0.625 mm -- so that what comes in is what was asked. And it is **stepped for the drop it causes**: FieldCraft's
+fluid is slightly compressible, so it sizes its time step to the fastest speed it is told of, which for a
+velocity face is the inlet's; a slow viscous flow pushed through at that speed needs a drop far past its
+dynamic pressure, and the pipe was compressed by a fifth and let out a quarter more than came in. So the step is
+FieldCraft's own rule applied to the larger of the inlet's speed and `sqrt(2 dp / rho)` of the Hagen-Poiseuille
+drop -- what FieldCraft does for a drop it is told of -- and the inlet rises over one and a half of the box's
+acoustic periods (`inlet_ramp`), where the start-up wave FieldCraft documents leaves nothing behind.
 
 ## What comes back
 
@@ -99,7 +110,7 @@ estimated to settle in.
 | --- | --- | --- | --- |
 | `fea` | `peak_von_mises` (MPa), `peak_displacement` (mm), `reaction` (N, the fixtures' total); `buckling_factor` and `load_factors` with `buckling` on | `von_mises`, `displacement` (a vector), `stress` (a tensor) at every node; the allowable stress and `max_displacement` as limits | `msh`, `script`, `vtu`, `fc`, `inp`, `bdf`, `k` |
 | `dynamic` | `first_frequency`, `frequencies` (Hz) | a step per mode, with its number and frequency, and its `mode_shape` (largest motion one); `min_frequency` as a limit | `msh`, `script`, `vtu` (every mode), `fc`, `inp`, `bdf`, `k` |
-| `thermal` | `peak_temperature`, `min_temperature` (C); `heat_input` (W) | `temperature`, `heat_flux` (a vector); `max_temperature` as a limit | `msh`, `script`, `vtu`, `fc`, and the decks FieldCraft can write of a heat step |
+| `thermal` | `peak_temperature`, `min_temperature` (C); `heat_input` (W) | `temperature`, `heat_flux` (a vector); `max_temperature` as a limit | `msh`, `script`, `vtu`, `fc` (FieldCraft 0.11.0 writes no deck of a heat step) |
 | `cfd` | `flow_rate` (m^3/s), `peak_speed`, `mean_speed` (m/s), `pressure_drop` (Pa), `reynolds` | the part's surface, with the pressure in the fluid beside each triangle; `max_velocity` and `min_flow_rate` as limits | `script`, `stl` (the obstacle), `fc`, `openfoam` (the same flow as an OpenFOAM case) |
 
 So a scenario holds its part to what it is for, in its own words, and a requirement can say what it expects:
@@ -129,8 +140,9 @@ depends on the mesh.
 
 **`quality`** says what solved it (`solver`, `method`), the mesh (`elements`, `nodes`; for a flow `cells` and
 `cell_size` in mm) and the size of what FieldCraft solved (`dofs`, `equations`), the share of the part's mass the
-modes move along each axis (`mass_fraction_x|y|z`, %), a flow's Mach number, steps and why it stopped
-(`stopped`) -- and **`mesh_sensitivity`**: with `mesh_study` on, which it is unless a scenario says
+modes move along each axis (`mass_fraction_x|y|z`, %), a flow's steps, why it stopped (`stopped`) and its
+lattice Mach numbers (`lattice_mach`, `peak_lattice_mach`: what the lattice's compressibility error goes with,
+not the fluid's) -- and **`mesh_sensitivity`**: with `mesh_study` on, which it is unless a scenario says
 `params: {mesh_study: false}`, the same question is solved again on a mesh twice as coarse, and this is how far
 the answer moved, in per cent (the peak displacement, the first frequency, the hottest temperature against the
 part's own range, the flow rate). Past `mesh_sensitivity` (0.10 of it) that is a finding.
@@ -144,8 +156,9 @@ pc cae export --cfd -f duct -t openfoam -O out :manifold   # the same flow as an
 ```
 
 Each extra file is asked of FieldCraft in a batch of its own after the solve, so a format that cannot say what
-an analysis is -- a deck with no heat transfer in it -- is a note, and costs neither the answer nor the other
-files. `decks:` (`[abaqus, nastran, lsdyna]`) and `save_model:` choose them.
+an analysis is -- FieldCraft 0.11.0 writes no deck of a heat step, in any of the three -- is a note, and costs
+neither the answer nor the other files. `decks:` (`[abaqus, nastran, lsdyna]`, and none for `thermal`) and
+`save_model:` choose them.
 
 ## Parameters
 
@@ -153,12 +166,12 @@ All of them can be set in a package's `analysis:` section, a part's, or a scenar
 
 | | `fea` | `dynamic` | `thermal` | `cfd` |
 | --- | --- | --- | --- | --- |
-| mesh | `mesh_size` 0.05, `mesh_order` 2 | `mesh_size` 0.05, `mesh_order` 2 | `mesh_size` 0.05, `mesh_order` 2 | `mesh_size` 0.02, `cells_across` 8, `max_cells` 4e6 |
+| mesh | `mesh_size` 0.05, `mesh_order` 2 | `mesh_size` 0.05, `mesh_order` 2 | `mesh_size` 0.05, `mesh_order` 2 | `mesh_size` 0.02, `cells_across` 16, `max_cells` 4e6 |
 | mesh study | `mesh_study` true, `mesh_sensitivity` 0.10 | the same | the same | the same |
 | material | `youngs_modulus`, `poissons_ratio`, `yield_strength`, `density` (steel) | `youngs_modulus`, `poissons_ratio`, `density` | `conductivity` 50, `ambient_temperature` 20 | `density` 1.204, `viscosity` 1.82e-5 (air) |
 | findings | `safety_factor` 1.5, `max_displacement` 1 mm, `min_buckling_factor` 3 | `min_frequency` | `max_temperature` | `max_velocity` 50, `min_flow_rate` |
 | other | `self_weight`, `buckling`, `buckling_modes` | `modes` 6, `max_frequency`, `mass` | | `walls` interpolated, `steady_tolerance`, `end_time`, `turbulence`, `collision`, `outflow` |
-| files | `save_model` true, `decks` | `save_model`, `decks` | `save_model`, `decks` | `save_model` |
+| files | `save_model` true, `decks` all three | `save_model`, `decks` all three | `save_model`, `decks` none | `save_model` |
 | all | `download` true, `solve_timeout` 3600 s | | | |
 
 A part whose `material` PartCAD can resolve is analysed as that material: PartCAD fills `youngs_modulus`,
@@ -218,23 +231,47 @@ as the `Test` workflow does.
 Without FieldCraft, `fake_fieldcraft.py` stands in for it: it speaks FieldCraft's MCP protocol, reads the
 mesh with the rules FieldCraft's MSH reader applies, refuses definitions that name what does not exist, writes
 the mesh back as VTU with made-up fields (every mode of a `.pvd`, the stress tensor, the heat flux), writes the
-model and the decks -- and, like a real format, refuses a Nastran deck of a heat step -- so every analysis runs
+model and the decks -- and refuses a deck of a heat step, as FieldCraft 0.11.0 does -- so every analysis runs
 end to end, on a real part, with PartCAD's own port imprint, gmsh and record, everything but the arithmetic.
-With FieldCraft, the cantilever and the pipe of `examples/feature_cae` in the `partcad` repository are solved
-and compared with their closed forms (0.2016 mm, 815.4 Hz, 40 C, 1.5625 mL/s).
+With FieldCraft -- found as an analysis finds it, so a release fetched once is used from then on, and
+`PARTCAD_FIELDCRAFT_TEST_DOWNLOAD=1` fetches it -- the cantilever and the pipe of `examples/feature_cae` in the
+`partcad` repository are solved and compared with their closed forms, each run held to having nothing to
+report, its mesh study included (under a minute on four cores).
 
 ## Status
 
 Written against FieldCraft's sources and documentation (`docs/mcp.md`, the command catalogue in
 `crates/engine/src/cmd`, the MSH reader in `crates/io/src/gmsh.rs`, the replies of `solve.*` at v0.11.0), on
-PartCAD's analysis framework (`docs/design/analysis-framework.md` in the `partcad` repository; 0.10.157 or
-later). Run end to end through PartCAD 0.10.163 against the stand-in: `pc cae fea|dynamic|thermal|cfd` on the
-conformance parts, each scenario with criteria over the measurements, which held; a `cfd` inlet driven by
-`flow:`; `pc cae export` of a kept deck; and `pc qual test`, where the analysis checks pass on their criteria.
-It asks for PartCAD 0.10.157 (`partcad:`), the first release that reads `analysis:` and hands an
-implementation a record; until that is on PyPI (0.10.152 is, today) it runs with PartCAD from its sources.
-**It has not yet been run against a real `fieldcraft-cli`**: the closed-form tests above are the first thing
-to run, and their numbers belong in the table in `examples/feature_cae/README.md` beside the other
-implementations'. The flow analysis is the least certain part -- how FieldCraft voxelises an obstacle that
-reaches past its box, and whether a pressure face takes an inflow as readily as an outflow, are read from its
-documentation rather than seen.
+PartCAD's analysis framework (`docs/design/analysis-framework.md` in the `partcad` repository). It asks for
+PartCAD 0.10.157 (`partcad:`), the first release that reads `analysis:` and hands an implementation a record;
+until that is on PyPI (0.10.152 is, today) it runs with PartCAD from its sources.
+
+**Run against FieldCraft 0.11.0**, the release it fetches, on the conformance parts of `examples/feature_cae`
+(the bar at `mesh_size: 0.03`, 2,326 quadratic tetrahedra; the pipe at the default 16 cells across), by the tests
+above and through PartCAD 0.10.163 (`pc cae fea|dynamic|thermal|cfd`, each scenario with criteria, which held
+with nothing to report; `pc cae export` of the decks, the model, the modes and the OpenFOAM case; `pc qual test`,
+whose analysis checks passed):
+
+| | closed form | FieldCraft | mesh study |
+| --- | --- | --- | --- |
+| tip deflection | 0.2016 mm (Timoshenko) | **0.2005 mm**, the same digits as Elmer, Code_Aster and MOOSE | 0.26 % |
+| peak von Mises | 60.0 MPa (bending) | 60.30 MPa | |
+| reaction | 100 N | 100.000 N | |
+| lateral-torsional buckling | 538.7 x the load (`4.013 sqrt(EI GJ) / L^2`) | **534.0**, -0.9 % | |
+| first bending pair | 815.4 Hz (Euler-Bernoulli) | **813.26, 813.27 Hz**, as Elmer, Code_Aster and MOOSE | 0.17 % |
+| first axial | 12,620 Hz (`c / 4L`) | 12,658 Hz | |
+| tip temperature | 40 C | **40.000 C** | 0 |
+| flow, driven by 63.66 Pa | 1.5625 mL/s (Hagen-Poiseuille) | **1.611 mL/s**, +3.1 % | 3.8 % |
+| drop, 1.5625 mL/s let in | 63.66 Pa | **64.58 Pa**, +1.5 %; 1.557 mL/s out | 0.84 % |
+
+The flow reads high, more than the finite-volume and finite-element implementations do (-1.2 to +0.6 %): +7.1 %
+at 8 cells across the bore, +2.9 % at 12.5, +3.1 % at 16 and +1.1 % at 25, so it converges, but not monotonically
+while the circle is a handful of cells. These numbers belong in the tables of `examples/feature_cae/README.md`
+once the package is published.
+
+What the stand-in could not show, and running it did: at 8 cells across the bore the pipe failed its own mesh
+study (hence 16); FieldCraft writes no deck of a heat step in any format (so `thermal` asks for none, and the
+stand-in now refuses one as FieldCraft does); and an inlet driven by `flow:` let in a voxelised area's worth too
+much and, stepped for its speed alone, compressed the pipe by a fifth (hence the area and the step above, which
+the tests hold, against the stand-in and against FieldCraft). The lattice Mach numbers it reports are named as
+such (`lattice_mach`), not as the fluid's.

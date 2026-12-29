@@ -111,7 +111,9 @@ def solve(request, asked, work, coarser=1.0, keep=False):
         replies = session.batch(commands)
         files, notes = [], []
         if keep:
-            extra, notes = fc.extras(session, request, work, [STEP])
+            # FieldCraft 0.11.0 writes no deck of a heat step in any of its formats
+            # ('not written to decks yet'), so none is asked for unless the run asks.
+            extra, notes = fc.extras(session, dict(request, decks=request.get("decks", ())), work, [STEP])
             files = [(fc.MSH, msh), (fc.CASE_SCRIPT, os.path.join(work, fc.SCRIPT)), (fc.VTU, vtu)] + extra
         version = session.version
     points, cells, fields, _data = fc.read_vtu(vtu)

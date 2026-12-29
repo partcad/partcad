@@ -57,6 +57,33 @@ STEP = "Flow"
 DOMAIN = "Flow"
 AXES = "xyz"
 
+# Cells across the narrowest port, by default. FieldCraft 0.11.0 on the
+# 10 mm pipe of examples/feature_cae, against Hagen-Poiseuille: +7.1 % at 8
+# across, +2.9 % at 12.5, +1.1 % at 25 -- so at 8 a mesh study's coarser run,
+# 4 across, is far enough off that every flow fails it. 16 is where
+# FieldCraft's own Poiseuille oracles start their refinement studies.
+CELLS_ACROSS = 16
+
+# FieldCraft 0.11.0's own rule for a lattice time step (crates/lbm/src/setup.rs):
+# the characteristic velocity at this lattice speed (Mach 0.087), and tau+ at
+# most 1. Used to choose the step of a flow let in by velocity, whose speed
+# scale FieldCraft would take from the inlet alone ('lattice_timing').
+TARGET_LATTICE_VELOCITY = 0.05
+AUTO_TAU_MAX = 1.0
+# A velocity face rises to its speed over this many of the box's acoustic
+# periods (4 L / c_s): at a whole number and a half, the start-up wave
+# FieldCraft's 'inlet_ramp' documents leaves nothing in the fundamental.
+RAMP_PERIODS = 1.5
+
+# FieldCraft's reply keys, and the names they are given in 'quality'.
+LATTICE_QUALITY = (
+    ("mach", "lattice_mach"),
+    ("max_mach", "peak_lattice_mach"),
+    ("steps", "steps"),
+    ("time_step", "time_step"),
+    ("relaxation_time", "relaxation_time"),
+)
+
 
 def process(path, request):
     try:
@@ -112,6 +139,7 @@ def _analyse(path, request):
         "faces": faces,
         "pressures": pressures,
         "speeds": speeds,
+        "fed": fed,
         "outlets": outlets,
         "density": density,
         "viscosity": viscosity,
@@ -209,6 +237,13 @@ def solve(request, asked, work, coarser=1.0, keep=False):
             "The flow would take %d cells of %s mm, past 'max_cells' (%d): raise 'mesh_size' or lower "
             "'cells_across'" % (cells, support.figures(spacing), limit)
         )
+    # An inlet that says how much comes in is let in over the cells FieldCraft
+    # makes of its face, which are not the port's area to the digit.
+    speeds = {
+        face: fed_flow(record) / face_fluid_area(shape, face, box_low, box_high, spacing)
+        for face, record in asked["fed"]
+    }
+    time_step, ramp = lattice_timing(asked, speeds, spacing, box_low, box_high)
     obstacle = os.path.join(work, "obstacle.stl")
     write_obstacle(shape, box_low, box_high, spacing, obstacle)
     samples, triangles, points = wall_samples(shape, spacing, int(request.get("max_samples", 4000)))
@@ -230,7 +265,9 @@ def solve(request, asked, work, coarser=1.0, keep=False):
                 asked["density"],
                 asked["viscosity"],
                 asked["timing"],
-                asked["speeds"],
+                speeds,
+                time_step=time_step,
+                ramp=ramp,
             )
         )[-1]
         execution = solved.get("execution")
@@ -304,10 +341,14 @@ def flow_quality(found, stop):
         "cells": int(found["cells"]),
         "cell_size": float(found["spacing"]),
     }
-    for key in ("mach", "max_mach", "steps", "time_step", "relaxation_time"):
+    # FieldCraft's 'mach' and 'max_mach' are the lattice's -- the speed the
+    # setup chose and the fastest the flow reached, over the lattice's sound
+    # speed, which is what its compressibility error goes with -- not the
+    # fluid's: so they are not given PartCAD's name for a gas's Mach number.
+    for key, name in LATTICE_QUALITY:
         value = solved.get(key)
         if isinstance(value, (int, float)) and not isinstance(value, bool):
-            quality[key] = value
+            quality[name] = value
     if stop:
         quality["stopped"] = str(stop)
     return quality
@@ -400,7 +441,7 @@ def cell_size(request, low, high, records, faces, coarser=1.0):
     """
     extent = max(h - lo for lo, h in zip(low, high))
     size = float(request.get("mesh_size", 0.02)) * extent
-    across = float(request.get("cells_across", 8))
+    across = float(request.get("cells_across", CELLS_ACROSS))
     for record in records:
         diameter = 2.0 * math.sqrt(float(record["area"]) / math.pi)
         size = min(size, diameter / across)
@@ -488,12 +529,7 @@ def timing_of(request, inlets, outlets, pressures, density, viscosity, low, high
     for ten of them, unless 'end_time' says otherwise.
     """
     nu = viscosity / density
-    radius = min(math.sqrt(float(r["area"]) / math.pi) for _f, r in inlets + outlets) / fc.MM_PER_M
-    centres = [_centre(r) for _f, r in inlets + outlets]
-    length = (
-        max(math.dist(a, b) for a in centres for b in centres) / fc.MM_PER_M
-        or max(h - lo for lo, h in zip(low, high)) / fc.MM_PER_M
-    )
+    radius, length = span([r for _f, r in inlets + outlets], low, high)
     drop = max(pressures.values()) if pressures else 0.0
     speed = min(drop * radius * radius / (8.0 * viscosity * length), math.sqrt(2.0 * abs(drop) / density))
     if speeds:
@@ -506,6 +542,90 @@ def timing_of(request, inlets, outlets, pressures, density, viscosity, low, high
     return {"end_time": end_time, "window": min(end_time / 4.0, max(settle / 2.0, end_time / 40.0))}
 
 
+def span(records, low, high):
+    """The narrowest port's radius and the distance between the furthest ports, metres: what a pipe's flow goes with."""
+    radius = min(math.sqrt(float(r["area"]) / math.pi) for r in records) / fc.MM_PER_M
+    centres = [_centre(r) for r in records]
+    length = (
+        max(math.dist(a, b) for a in centres for b in centres) / fc.MM_PER_M
+        or max(h - lo for lo, h in zip(low, high)) / fc.MM_PER_M
+    )
+    return radius, length
+
+
+def fed_flow(record):
+    """How much comes in at an inlet that says so, m^3/s: its `flow`, or its `speed` over its area."""
+    flow = record.get("flow")
+    if isinstance(flow, (int, float)) and not isinstance(flow, bool) and flow:
+        return float(flow)
+    return inlet_speed(record) * float(record["area"]) * fc.M2_PER_MM2
+
+
+def face_fluid_area(shape, face, box_low, box_high, spacing):
+    """How much of a box face FieldCraft's lattice lets fluid through, m^2: its cells whose centres are in the part.
+
+    A velocity face lets in its speed over that, which is not the port's area:
+    at 0.625 mm a 10 mm bore is 208 cells, 81.25 mm^2 of its 78.54 -- what
+    FieldCraft 0.11.0 reports of the face, to the cell.
+    """
+    from OCP.BRepClass3d import BRepClass3d_SolidClassifier
+    from OCP.gp import gp_Pnt
+    from OCP.TopAbs import TopAbs_IN
+
+    axis = AXES.index(face[0])
+    across = [k for k in range(3) if k != axis]
+    low = [value * fc.MM_PER_M for value in box_low]
+    high = [value * fc.MM_PER_M for value in box_high]
+    counts = [int(round((high[k] - low[k]) / spacing)) for k in across]
+    point = [0.0, 0.0, 0.0]
+    point[axis] = low[axis] + spacing / 2.0 if face.endswith("_min") else high[axis] - spacing / 2.0
+    classifier = BRepClass3d_SolidClassifier(shape)
+    inside = 0
+    for i in range(counts[0]):
+        point[across[0]] = low[across[0]] + (i + 0.5) * spacing
+        for j in range(counts[1]):
+            point[across[1]] = low[across[1]] + (j + 0.5) * spacing
+            classifier.Perform(gp_Pnt(*point), 1e-7 * spacing)
+            inside += classifier.State() == TopAbs_IN
+    if not inside:
+        raise support.ToolFailed(
+            "Cells of %s mm leave no fluid on the inlet's face (%s) for FieldCraft to let the flow in through: "
+            "lower 'mesh_size' or raise 'cells_across'" % (support.figures(spacing), face)
+        )
+    return inside * spacing * spacing * fc.M2_PER_MM2
+
+
+def lattice_timing(asked, speeds, spacing, box_low, box_high):
+    """The time step and the inlets' ramp of a flow let in by velocity, seconds; (None, None) when none is.
+
+    FieldCraft sizes its step to the fastest speed it is given -- an inlet's,
+    or sqrt(2 dp / rho) across pressure faces -- because its fluid is slightly
+    compressible: the lattice's sound speed c_s follows the step, and a
+    pressure dp compresses it by dp / (rho c_s^2). A viscous flow pushed
+    through a pipe at a speed needs a drop far past its dynamic pressure, so
+    sized to the inlet's speed alone, the 10 mm pipe let in at 0.02 m/s was
+    compressed by a fifth, and let out a quarter more than came in. So the
+    speed scale is the larger of the inlets' and sqrt(2 dp / rho) of the
+    Hagen-Poiseuille drop at what comes in, which is what FieldCraft does for a
+    drop it is told of.
+    """
+    if not speeds:
+        return None, None
+    density, viscosity = asked["density"], asked["viscosity"]
+    radius, length = span(asked["records"], asked["low"], asked["high"])
+    flow = sum(fed_flow(record) for _face, record in asked["fed"])
+    drop = 8.0 * viscosity * length * flow / (math.pi * radius**4)
+    drops = [drop] + [abs(value) for value in asked["pressures"].values()]
+    scale = max([abs(value) for value in speeds.values()] + [math.sqrt(2.0 * d / density) for d in drops])
+    cell = spacing / fc.MM_PER_M
+    diffusive = (AUTO_TAU_MAX - 0.5) * cell * cell / (3.0 * viscosity / density)
+    step = min(TARGET_LATTICE_VELOCITY * cell / scale, diffusive) if scale > 0 else diffusive
+    sound = cell / (step * math.sqrt(3.0))
+    box = max(box_high[AXES.index(face[0])] - box_low[AXES.index(face[0])] for face in speeds)
+    ramp = min(RAMP_PERIODS * 4.0 * box / sound, asked["timing"]["end_time"] / 2.0)
+    return step, ramp
+
+
 def _centre(record):
     faces = record.get("faces") or []
     area = sum(float(f["area"]) for f in faces) or 1.0
@@ -513,7 +633,19 @@ def _centre(record):
 
 
 def commands_for(
-    request, surface, box_low, box_high, spacing, pressures, outlets, density, viscosity, timing, speeds=None
+    request,
+    surface,
+    box_low,
+    box_high,
+    spacing,
+    pressures,
+    outlets,
+    density,
+    viscosity,
+    timing,
+    speeds=None,
+    time_step=None,
+    ramp=None,
 ):
     faces = {face: {"type": "pressure", "pressure": value} for face, value in pressures.items()}
     for face, speed in (speeds or {}).items():
@@ -532,6 +664,12 @@ def commands_for(
             "monitors": [{"type": "mass_flow", "face": face} for face, _record in outlets],
         },
     }
+    if time_step:
+        procedure["time_step"] = time_step
+    if ramp:
+        procedure["inlet_ramp"] = ramp
+        # Not steady while the inlets are still rising.
+        procedure["steady"]["min_time"] = ramp
     if request.get("collision"):
         procedure["collision"] = request["collision"]
     if request.get("turbulence"):

@@ -519,11 +519,23 @@ def test_thermal_end_to_end(fake, tmp_path):
     assert result["units"] == {"heat_input": "W"}
     assert result["notes"][0].startswith("Temperature from 20 C to 40 C, 1 W put in")
     assert result["findings"][0]["where"] == "hottest point"
-    # A deck FieldCraft cannot write of a heat step is a note, and costs neither the answer nor the others.
-    assert any(note.startswith("No Nastran deck of this analysis was kept") for note in result["notes"])
+    # FieldCraft 0.11.0 writes no deck of a heat step, so none is asked for.
+    assert not [command for command in _sent(fake) if command["command"] == "deck.write"]
     kept = _manifest(record)["kept"]
-    assert "bdf" not in kept and {"inp", "k", "fc"} <= set(kept)
+    assert set(kept) == {"msh", "script", "vtu", "fc"}
     assert {f["name"] for f in _result_extras(record)["fields"]} == {"temperature", "heat_flux"}
+
+
+def test_a_deck_fieldcraft_cannot_write_is_a_note(fake, tmp_path):
+    """Asked for, a deck of a heat step is refused: a note, costing neither the answer nor the model."""
+    record = str(tmp_path / "record")
+    request = _cantilever("thermal", decks=["abaqus", "nastran"], record=record)
+    result = thermal_fieldcraft.process(str(tmp_path / "c.glb"), request)
+    assert result["success"], result.get("exception")
+    refused = [note for note in result["notes"] if note.startswith("No ")]
+    assert [note.split(" deck")[0] for note in refused] == ["No Abaqus", "No Nastran"]
+    assert "heat_transfer steps" in refused[0]
+    assert set(_manifest(record)["kept"]) == {"msh", "script", "vtu", "fc"}
 
 
 def test_cfd_end_to_end(fake, tmp_path):
@@ -536,7 +548,8 @@ def test_cfd_end_to_end(fake, tmp_path):
     assert measured["reynolds"] == pytest.approx(1.72, rel=0.02)
     assert result["notes"][0].startswith("Flow rate 1.499e-06 m^3/s")
     quality = result["quality"]
-    assert quality["cells"] == 13 * 13 * 125 and quality["cell_size"] == pytest.approx(0.8)
+    assert quality["cells"] == 16 * 16 * 160 and quality["cell_size"] == pytest.approx(0.625)
+    assert "lattice_mach" in quality and "mach" not in quality
     assert quality["stopped"] == "steady" and "mesh_sensitivity" in quality
     sent = _sent(fake)
     domain = _by(sent, "model.fluid_domain.create")[0]
@@ -562,8 +575,33 @@ def test_an_inlet_that_says_how_much_comes_in_is_a_velocity_face(fake, tmp_path)
     assert result["success"], result.get("exception")
     face = _by(_sent(fake), "model.fluid_domain.create")[0]["faces"]["z_min"]
     assert face["type"] == "velocity" and face["velocity"][:2] == [0.0, 0.0]
-    assert face["velocity"][2] == pytest.approx(0.0199, rel=1e-2)
-    assert "m/s let in" in result["notes"][0]
+    # Over the cells FieldCraft makes of the face, 208 of 0.625 mm, not the bore's 78.54 mm^2.
+    assert face["velocity"][2] == pytest.approx(1.5625e-6 / (208 * 0.625**2 * 1e-6), rel=1e-9)
+    assert "0.01989 m/s let in" in result["notes"][0]
+    procedure = _by(_sent(fake), "model.step.create")[0]["procedure"]
+    # Stepped for the drop the flow needs, sqrt(2 * 63.66 Pa / 900 kg/m^3), as for a pressure face of it.
+    cell = 0.625e-3
+    assert procedure["time_step"] == pytest.approx(0.05 * cell / math.sqrt(2 * 63.662 / 900), rel=1e-3)
+    sound = cell / (procedure["time_step"] * math.sqrt(3))
+    assert procedure["inlet_ramp"] == pytest.approx(1.5 * 4 * 0.1 / sound, rel=1e-6)
+    assert procedure["steady"]["min_time"] == procedure["inlet_ramp"]
+
+
+def test_a_flow_driven_by_pressure_alone_is_stepped_by_fieldcraft(fake, tmp_path):
+    result = cfd_fieldcraft.process(str(tmp_path / "p.glb"), _pipe(record=str(tmp_path / "r"), mesh_study=False))
+    assert result["success"], result.get("exception")
+    procedure = _by(_sent(fake), "model.step.create")[0]["procedure"]
+    assert "time_step" not in procedure and "inlet_ramp" not in procedure
+
+
+def test_the_cells_of_a_face_are_those_whose_centres_are_in_the_part():
+    shape = pytest.importorskip("build123d").Cylinder(5, 100).wrapped
+    low, high = [-0.005, -0.005, -0.05], [0.005, 0.005, 0.05]
+    assert cfd_fieldcraft.face_fluid_area(shape, "z_min", low, high, 0.625) == pytest.approx(81.25e-6)
+    assert cfd_fieldcraft.face_fluid_area(shape, "z_max", low, high, 1.25) == pytest.approx(81.25e-6)
+    # A box grown past the part has no fluid on that face at all.
+    with pytest.raises(support.ToolFailed, match="no fluid"):
+        cfd_fieldcraft.face_fluid_area(shape, "x_min", [-0.0075, -0.005, -0.05], high, 0.625)
 
 
 def test_a_run_outside_partcad_has_no_record_to_write_into(fake, tmp_path):
@@ -594,7 +632,7 @@ def test_a_port_off_the_box_or_curved_is_refused():
 def test_the_box_is_whole_cells_and_grows_away_from_the_ports():
     low, high = [-5, -5, -50], [5, 5, 50]
     records = [{"area": math.pi * 25}]
-    size = cfd_fieldcraft.cell_size({"mesh_size": 0.008}, low, high, records, ["z_min", "z_max"])
+    size = cfd_fieldcraft.cell_size({"mesh_size": 0.008, "cells_across": 8}, low, high, records, ["z_min", "z_max"])
     # 0.8 mm asked, 100 mm long: 125 cells exactly.
     assert 100.0 / size == pytest.approx(125)
     box_low, box_high, counts = cfd_fieldcraft.domain(low, high, size, ["z_min", "z_max"])
@@ -612,6 +650,13 @@ def test_the_narrowest_port_sets_the_cell():
         {"mesh_size": 0.1, "cells_across": 10}, [0, 0, 0], [100, 10, 10], [{"area": math.pi}], []
     )
     assert size == pytest.approx(0.2)
+    # By default 16 across: the 10 mm bore of the conformance pipe takes 0.625 mm, not the 0.8 asked.
+    bore = [{"area": math.pi * 25}]
+    size = cfd_fieldcraft.cell_size({"mesh_size": 0.008}, [-5, -5, -50], [5, 5, 50], bore, ["z_min", "z_max"])
+    assert size == pytest.approx(0.625)
+    # And a mesh study's coarser run, twice that: 8 across.
+    coarser = cfd_fieldcraft.cell_size({"mesh_size": 0.008}, [-5, -5, -50], [5, 5, 50], bore, ["z_min", "z_max"], 2.0)
+    assert coarser == pytest.approx(1.25)
 
 
 def test_the_obstacle_is_the_box_less_the_part(tmp_path):
@@ -773,34 +818,82 @@ def _measured(result, name):
     return result["measurements"][name]
 
 
+def _passes(result, record, fields, kept):
+    """What a scenario with no criteria of its own makes of the run: nothing to find, the mesh study included."""
+    assert result["success"], result.get("exception")
+    assert result["findings"] == []
+    assert 0.0 <= result["quality"]["mesh_sensitivity"] < 10.0
+    assert fields <= {f["name"] for f in _result_extras(record)["fields"]}
+    assert kept <= set(_manifest(record)["kept"])
+
+
 @needs_fieldcraft
 def test_the_cantilever_deflects_as_a_beam(tmp_path):
-    """100 N on a 100x10x10 mm steel bar: PL^3/3EI = 0.2000 mm, 0.2016 mm with shear."""
-    request = _cantilever("fea", mesh_size=0.03, download=True, record=str(tmp_path / "record"))
+    """100 N on a 100x10x10 mm steel bar: PL^3/3EI = 0.2000 mm, 0.2016 mm with shear; Mc/I = 60 MPa at the root."""
+    record = str(tmp_path / "record")
+    request = _cantilever("fea", mesh_size=0.03, download=True, record=record)
     result = fea_fieldcraft.process(str(tmp_path / "c.glb"), request)
     assert _measured(result, "peak_displacement") == pytest.approx(0.2016, rel=0.01)
     assert _measured(result, "reaction") == pytest.approx(100.0, rel=1e-6)
+    assert _measured(result, "peak_von_mises") == pytest.approx(60.0, rel=0.05)
+    _passes(result, record, {"von_mises", "displacement", "stress"}, {"msh", "script", "vtu", "fc", "inp"})
+
+
+@needs_fieldcraft
+def test_the_cantilever_buckles_sideways_as_a_beam(tmp_path):
+    """Lateral-torsional buckling under the tip load, 4.013 sqrt(EI GJ) / L^2 (Timoshenko and Gere): 538.7 x 100 N."""
+    youngs, poisson, side, length = 2.0e11, 0.3, 0.01, 0.1
+    bending = youngs * side**4 / 12
+    torsion = youngs / (2 * (1 + poisson)) * 0.140577 * side**4
+    expected = 4.013 * math.sqrt(bending * torsion) / length**2 / 100.0
+    record = str(tmp_path / "record")
+    request = _cantilever("fea", mesh_size=0.03, download=True, buckling=True, mesh_study=False, record=record)
+    result = fea_fieldcraft.process(str(tmp_path / "c.glb"), request)
+    assert _measured(result, "buckling_factor") == pytest.approx(expected, rel=0.03)
 
 
 @needs_fieldcraft
 def test_the_cantilever_rings_as_a_beam(tmp_path):
-    """The first bending frequency: (1.875^2 / 2 pi L^2) sqrt(EI / rho A) = 815.4 Hz."""
-    request = _cantilever("dynamic", mesh_size=0.03, download=True, record=str(tmp_path / "record"))
+    """The first bending frequency: (1.875^2 / 2 pi L^2) sqrt(EI / rho A) = 815.4 Hz; the first axial, c / 4L."""
+    record = str(tmp_path / "record")
+    request = _cantilever("dynamic", mesh_size=0.03, download=True, record=record)
     result = dynamic_fieldcraft.process(str(tmp_path / "c.glb"), request)
     expected = 1.875104**2 / (2 * math.pi * 0.1**2) * math.sqrt(2.0e11 * 0.01**4 / 12 / (7850 * 1e-4))
     assert _measured(result, "first_frequency") == pytest.approx(expected, rel=0.01)
+    axial = math.sqrt(2.0e11 / 7850) / (4 * 0.1)
+    assert min(result["measurements"]["frequencies"], key=lambda f: abs(f - axial)) == pytest.approx(axial, rel=0.01)
+    _passes(result, record, {"mode_shape"}, {"msh", "script", "vtu", "fc"})
+    assert len(_result_extras(record)["steps"]) == 6
 
 
 @needs_fieldcraft
 def test_the_cantilever_warms_as_a_rod(tmp_path):
     """1 W through a 10x10 mm steel bar 100 mm long: P L / k A = 20 K over the root."""
-    request = _cantilever("thermal", download=True, record=str(tmp_path / "record"))
+    record = str(tmp_path / "record")
+    request = _cantilever("thermal", download=True, record=record)
     result = thermal_fieldcraft.process(str(tmp_path / "c.glb"), request)
     assert _measured(result, "peak_temperature") == pytest.approx(40.0, rel=1e-3)
+    _passes(result, record, {"temperature", "heat_flux"}, {"msh", "script", "vtu", "fc"})
+
+
+@needs_fieldcraft
+def test_oil_let_into_the_pipe_takes_the_drop_poiseuille_says(tmp_path):
+    """1.5625 mL/s let in: what comes in comes out, at dp = 8 mu L Q / pi R^4 = 63.66 Pa."""
+    record = str(tmp_path / "record")
+    request = _pipe(download=True, record=record)
+    request["boundary"][0].update(load=0.0, flow=1.5625e-6, speed=1.5625e-6 / (math.pi * 25e-6))
+    result = cfd_fieldcraft.process(str(tmp_path / "p.glb"), request)
+    assert _measured(result, "flow_rate") == pytest.approx(1.5625e-6, rel=0.01)
+    assert result["measurements"]["pressure_drop"] == pytest.approx(63.66, rel=0.05)
+    assert result["quality"]["stopped"] == "steady"
+    _passes(result, record, {"pressure"}, {"script", "stl", "fc", "openfoam"})
 
 
 @needs_fieldcraft
 def test_oil_flows_through_the_pipe_as_poiseuille_says(tmp_path):
-    """Hagen-Poiseuille: Q = pi R^4 dp / 8 mu L = 1.5625 mL/s."""
-    result = cfd_fieldcraft.process(str(tmp_path / "p.glb"), _pipe(download=True, record=str(tmp_path / "record")))
+    """Hagen-Poiseuille: Q = pi R^4 dp / 8 mu L = 1.5625 mL/s, at the cells the package chooses by default."""
+    record = str(tmp_path / "record")
+    result = cfd_fieldcraft.process(str(tmp_path / "p.glb"), _pipe(download=True, record=record))
     assert _measured(result, "flow_rate") == pytest.approx(1.5625e-6, rel=0.05)
+    assert result["measurements"]["pressure_drop"] == pytest.approx(0.005 / (math.pi * 0.005**2), rel=1e-4)
+    _passes(result, record, {"pressure"}, {"script", "stl", "fc", "openfoam"})

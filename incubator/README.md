@@ -93,15 +93,22 @@ platforms, an `Image` workflow).
 
 ### Status
 
-Run end to end through PartCAD 0.10.163 against `fake_fieldcraft.py`, the stand-in that speaks FieldCraft's
-protocol, holds the mesh to the rules of its MSH reader and refuses what a real one would: `pc cae
-fea|dynamic|thermal|cfd` on the conformance cantilever and pipe, every scenario with criteria over the
-measurements, which held; a flow let in by `flow:`; `pc cae export` of a kept Abaqus deck; and `pc qual test`,
-whose analysis checks pass on their criteria. Nothing it sends or reads changed in FieldCraft between 0.8.1
-and `develop`. It asks for PartCAD 0.10.157, which is not on PyPI yet (0.10.152 is): like `partcad-cae-dawn`,
-it runs with PartCAD from its sources until then, and its `Test` workflow checks out `devel` for the helpers. **It has not been run against a real `fieldcraft-cli`**: `PARTCAD_FIELDCRAFT_TEST_DOWNLOAD=1
-pytest` in the package does, and its numbers belong in the table in `examples/feature_cae/README.md`. Of the
-four, the flow is the least certain.
+**Run against FieldCraft 0.11.0**, the release it fetches, on the conformance parts of `examples/feature_cae`, by
+its tests and through PartCAD 0.10.163: `pc cae fea|dynamic|thermal|cfd`, every scenario with criteria over the
+measurements, which held with nothing to report, the mesh study included; a flow let in by `flow:`; `pc cae
+export` of the decks, the model, the modes and the OpenFOAM case; and `pc qual test`, whose analysis checks
+passed. The bar reads as Elmer, Code_Aster and MOOSE do, to the printed digit (0.2005 mm, 813.26 Hz, 40 C), and
+its buckling load is within 0.9 % of the closed form for lateral-torsional buckling, which none of them answers.
+The pipe reads 3.1 % high (1.611 mL/s against 1.5625) where they read within 1.2 %: a lattice with a circle a
+handful of cells across, converging but not monotonically. The package's README has the table.
+
+Running it found four things the stand-in could not, now fixed in the package: at FieldCraft's 8 cells across a
+port the pipe failed its own mesh study (16 by default now); FieldCraft writes no deck of a heat step; an inlet
+driven by `flow:` let in a voxelised area's worth too much (the package now counts the cells as FieldCraft does);
+and, stepped by FieldCraft for the inlet's speed alone, the fluid was compressed by a fifth and let out a quarter
+more than came in (the package now gives it the step for the drop such a flow causes). It asks for PartCAD
+0.10.157, which is not on PyPI yet (0.10.152 is): like `partcad-cae-dawn`, it runs with PartCAD from its sources
+until then, and its `Test` workflow checks out `devel` for the helpers.
 
 Two things are left out on purpose. A scenario's `timeout:` (D20) stops a run and keeps nothing of it, and
 FieldCraft's lattice could stop itself short of it with a partial answer (`max_seconds`) -- but only on its
@@ -272,20 +279,30 @@ What was asked of 0.8.1, and what came of it:
 
 Still worth asking: the obstacle-face conditions (the one that removes the restriction on ports); the
 centroid in `geometry.bodies`; a release with the fluid VTU, fatigue and `max_seconds` in it; the arm64
-binary that is already built. And, as RFC 0003 progresses, a word on the Reynolds numbers its external flows
+binary that is already built.
+
+And, from running 0.11.0: **a velocity face's time step**. FieldCraft sizes the lattice's step to the fastest
+speed it is told of, which keeps its slightly compressible fluid from compressing under a pressure difference it
+is given (`sqrt(2 dp / rho)` across pressure faces). A velocity face tells it only the inlet's speed, and a slow
+viscous flow let in at that needs a drop far past its dynamic pressure: the conformance pipe was compressed by a
+fifth, and let out a quarter more than came in, with nothing in the reply but `max_time` to say so. It already
+takes the smaller of a viscous estimate and free fall for a flow driven by an acceleration; the same viscous
+estimate of the drop for a velocity face would make the step right for every driver (the package now supplies
+one itself). A word in the reply when the domain's mass has moved by more than a few per cent would catch the
+rest. And **decks of a heat step**, which none of the three formats is written with yet. And, as RFC 0003 progresses, a word on the Reynolds numbers its external flows
 can be trusted at, which is what 3 above has to state.
 
 ### Next
 
-1. Run the package's tests with `PARTCAD_FIELDCRAFT_TEST_DOWNLOAD=1` against the real release, and fix what the
-   real solver disagrees with.
-2. Move it out to `partcad/partcad-cae-fieldcraft`, then the index and the solver tables in
+1. Move it out to `partcad/partcad-cae-fieldcraft`, then the index and the solver tables in
    `docs/source/digital_thread/lifecycle/analysis.rst`, `docs/source/plugins/analyses.rst` and
-   `examples/feature_cae/README.md`.
-3. Propose the heat of item 2, and item 5, in PartCAD; then build item 2 in the package.
-4. Items 4 and 3, in that order: the first makes the package better at what it does, the second is new and
+   `examples/feature_cae/README.md` (its numbers are in the package's README); its `Test` workflow then runs
+   the closed forms against the release on all three platforms every night. Only Linux x86_64 has run them.
+2. Propose the heat of item 2, and item 5, in PartCAD; then build item 2 in the package.
+3. Items 4 and 3, in that order: the first makes the package better at what it does, the second is new and
    narrow until FieldCraft's turbulence work lands.
-5. `max_seconds` under a scenario's `timeout:`, once a FieldCraft release has it.
+4. `max_seconds` under a scenario's `timeout:`, once a FieldCraft release has it; and the velocity face's time
+   step left to FieldCraft, once it chooses it for the drop (above).
 
 ## What flows around an object
 

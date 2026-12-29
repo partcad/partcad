@@ -333,9 +333,13 @@ class Model:
             kind = self.names["step"].get(step, {}).get("type")
             if kind is None:
                 raise Refused("no step `%s`" % step)
-            if kind == "heat_transfer" and params["format"] == "nastran":
-                # What a real format cannot say is refused, naming it.
-                raise Refused("nastran cannot express heat transfer step `%s`" % step)
+            if kind == "heat_transfer":
+                # As FieldCraft 0.11.0 does, in every format: what it cannot
+                # write yet is refused, naming it.
+                raise Refused(
+                    "not supported by %s: step `%s`: heat_transfer steps (not written to decks yet)"
+                    % (params["format"], step)
+                )
         with open(path, "w") as f:
             f.write("** %s deck\n" % params["format"])
         return {"path": path}

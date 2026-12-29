@@ -172,9 +172,9 @@ analysis:
       script: {desc: "Every engine command FieldCraft was sent, as the script 'fieldcraft-cli run' replays"}
       vtu: {desc: "The solved step as FieldCraft wrote it: the temperature and the heat flux at every node"}
       fc: {desc: "FieldCraft's own model of the run, solved, which its desktop app opens"}
-      inp: {desc: "The analysis as an Abaqus input deck, where FieldCraft can write one"}
-      bdf: {desc: "The analysis as Nastran bulk data, where FieldCraft can write one"}
-      k: {desc: "The analysis as an LS-DYNA keyword file, where FieldCraft can write one"}
+      inp: {desc: "The analysis as an Abaqus input deck, once FieldCraft writes one of a heat step (0.11.0 does not)"}
+      bdf: {desc: "The analysis as Nastran bulk data, once FieldCraft writes it of a heat step (0.11.0 does not)"}
+      k: {desc: "The analysis as an LS-DYNA keyword file, once FieldCraft writes one of a heat step (0.11.0 does not)"}
     mesh_size: 0.05
     mesh_order: 2
     mesh_study: true
@@ -187,7 +187,10 @@ analysis:
     # A part hotter than this anywhere (Celsius) is a finding. Unset by default.
     # max_temperature: 85
     save_model: true
-    decks: [abaqus, nastran, lsdyna]
+    # FieldCraft 0.11.0 writes no deck of a heat step in any format ("not
+    # written to decks yet"), so none is asked for; one asked for anyway is a
+    # note saying so.
+    decks: []
     download: true
     solve_timeout: 3600
 
@@ -215,8 +218,11 @@ analysis:
     # The cells: cubes whose edge is this fraction of the part's largest
     # dimension, or finer, so that the narrowest inlet or outlet is at least
     # `cells_across` cells wide. A run of more than `max_cells` is refused.
+    # 16 across: on the conformance pipe FieldCraft is +7.1 % of Poiseuille at
+    # 8 across, +2.9 % at 12.5 and +1.1 % at 25, so at 8 the mesh study's
+    # coarser run (4 across) failed every flow.
     mesh_size: 0.02
-    cells_across: 8
+    cells_across: 16
     max_cells: 4000000
     # The same flow again in cells twice as large, and how far the flow rate
     # moved ('quality: mesh_sensitivity'); past this share it is not trusted.
