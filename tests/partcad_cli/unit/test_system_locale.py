@@ -32,6 +32,10 @@ def home(tmp_path, monkeypatch):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.delenv("PC_MANUFACTURING_ORDERS", raising=False)
     monkeypatch.setenv("LANG", "nl_NL.UTF-8")
+    # The whole locale the test is about, and not the process's: Python's own
+    # idea of it ('locale.getlocale()') names a language on some machines --
+    # Python 3.15 on CI does -- whatever LANG says.
+    monkeypatch.setattr(user_locale.locale, "getlocale", lambda *_: (None, None))
     monkeypatch.setattr(user_locale, "_os_locale_name", lambda: "")
     return tmp_path
 
