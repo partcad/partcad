@@ -19,6 +19,18 @@ longer takes them, ask PartCAD to open the user's browser on the site's sign-in,
 to pick up what signing in leaves behind. Whatever they return is saved in the user's configuration file as
 their overrides of the plugin's parameters, so every later request hands them to the plugin.
 
+Name a parameter that holds a credential for what it is -- ``token``, ``api_key``, ``oauth_token``,
+``session``, ``password``, ``client_secret`` -- because PartCAD reads that last word of the name
+(``partcad_utils.config_report.is_credential_parameter``) and handles such a parameter in two ways:
+
+- ``pc config`` and ``pc system status config`` print its value as ``<scrubbed>``, and so does the daemon's
+  ``pc daemon status config``.
+- What PartCAD keeps of a package the plugin serves is keyed on the user's overrides of the plugin's
+  parameters, but a credential counts there only by whether it is set, not by its value. Logging in, and
+  logging out, make PartCAD ask the plugin again. A renewed token does not: a site hands over the same file
+  whichever token asked for it. A plugin's answer of nothing is never kept, so a refusal under an expired token
+  is not served under the next one.
+
 The script
 ==========
 
@@ -27,6 +39,7 @@ PartCAD runs the script with ``__name__ == "login"``, as it runs ``get`` or ``qu
 ``request``
   As for any api. ``request["parameters"]`` holds the plugin's parameters with the user's overrides applied --
   so the credentials an earlier ``pc login`` saved, or the user set by hand or with ``--extra-param``.
+  ``request["plugin"]`` is the plugin's full name, which is what ``pc login`` was given.
 
 ``partcad_login``
   PartCAD's callback. ``partcad_login.open_browser(...)`` opens the user's browser and returns what it
@@ -127,11 +140,11 @@ copy -- whatever the plugin said in ``instructions``, and the command that hands
 
 .. code-block:: text
 
-  $ pc login --agent //pub/universe/printables:printables_repo
+  $ pc login --agent //pub/collection/printables:printables_repo
   Logging in to Printables needs a person to sign in, and this run has nobody to open a browser for.
   ...
   Hand them over with:
-    pc login --agent //pub/universe/printables:printables_repo --set token=<token>
+    pc login --agent //pub/collection/printables:printables_repo --set token=<token>
 
 and exits with status 3: not logged in, and not failed either. The agent asks its user for what is listed and
 runs that command; ``--set`` answers the plugin's ``open_browser`` with the values -- in either mode, when they
@@ -161,6 +174,10 @@ the page where the values are entered by hand. A default browser
 that can be given neither -- Safari, or a Google Chrome on Windows, where the pipe is not available yet -- is
 passed over for an installed one that can, and with none, ``pc login`` prints the address of a page where the
 values are pasted by hand.
+
+``pc supply open`` opens a supplier's inventory in the same browser and profile (see :ref:`provider-open`), without
+the extension, and leaves the window open. A browser that is running already takes no extension, so ``pc login`` asks
+for that window to be closed and waits for it, and the ``login`` tool of ``pc mcp`` fails, saying the same.
 
 The browser starts on a page ``pc login``'s listener serves on ``127.0.0.1``, which hands the extension what the
 plugin asked for. Before anything is captured, the extension asks on a page of its own -- **Sign in to ... for

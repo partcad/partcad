@@ -303,9 +303,9 @@ def test_the_tag_names_one_commit_and_not_just_one_branch(tmp_path):
 
     Their concurrency groups do not serialise them across workflows, so both
     would build `<release>-<branch>`, publish it, and test against whichever
-    landed last. And `cleanup-images` runs under `always()` -- which includes
-    *cancelled* -- so the superseded run would delete the tags of the run that
-    superseded it, while that one was still using them.
+    landed last. And `cleanup-images` deletes by tag, so the run that finished
+    first would delete the tags of the other, while that one was still using
+    them.
     """
     first = decide(tmp_path, wanted="true", sha="1111111aaaaaaa")["tag"]
     second = decide(tmp_path, wanted="true", sha="2222222bbbbbbb")["tag"]
@@ -628,12 +628,18 @@ def test_the_run_deletes_the_python_tags_it_published():
     """And only on a run that published any: `image-override` is empty
     otherwise, so an ordinary pull request does not have this job at all.
 
-    `always()`, because a red run leaks exactly as much as a green one.
+    Not while a job that pulls one is red: "Re-run failed jobs" builds no
+    images, so deleting them then fails every re-run on "not found". A job that
+    was skipped is no reason to keep them, which is what `!cancelled()` is for:
+    without a status function, a skipped need would skip this job too.
     """
     job = _workflow("test.yml")["jobs"]["cleanup-images"]
     condition = " ".join(str(job["if"]).split())
 
-    assert "always()" in condition
+    assert "always()" not in condition
+    assert "!cancelled()" in condition
+    assert "!contains(needs.*.result, 'failure')" in condition
+    assert "!contains(needs.*.result, 'cancelled')" in condition
     assert "outputs.image-override != ''" in condition
     assert job["permissions"]["packages"] == "write"
 

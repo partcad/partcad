@@ -42,7 +42,14 @@ package and does import FreeCAD — it is the root entry point FreeCAD itself ex
 - `partcad_freecad/importer.py` — temporary STEP naming, and the insert into a FreeCAD document.
 - `partcad_freecad/gui/` — `qt.py` (the PySide2/PySide6 shim), `worker.py` (calls off the Qt thread),
   `dialog.py` (the generated parameter dialog), `explorer.py` (the tree), `controller.py` (the flows),
-  `commands.py` (the FreeCAD commands).
+  `commands.py` (the FreeCAD commands), `preferences.py` (the Edit → Preferences → PartCAD page, which
+  `InitGui.py` registers at start-up).
+- `partcad_freecad/settings.py` — the preferences, in FreeCAD's parameter tree. `service_args()` is what they
+  add to every `partcad-json-rpc` the addon starts, both the daemon launcher and the stdio fallback: today
+  `--internal-state-dir <data folder>`, when one is set. A daemon is found by its user, state directory and
+  workspace, so a service started without the folder would be another daemon, writing somewhere else; and a
+  relative folder is refused rather than passed on, because each service would resolve it against its own
+  package directory.
 - `resources/icons/` — the workbench icon and the three toolbar commands. See below.
 
 ## The icons

@@ -17,13 +17,18 @@
 
 import * as assert from 'assert';
 
-import { RequirementCheck, RequirementEdit, RequirementsData } from '../../webview/messages';
+import { LogMessage, setMessageSink } from '../../webview/banners';
+import { RequirementCheck, RequirementEdit, RequirementFeature, RequirementsData } from '../../webview/messages';
 import {
     LLM_HINT,
+    PACKAGE_INTRO,
     PROBLEMS,
     RequirementsView,
     bannersOf,
     editFrom,
+    ensuredBanner,
+    nextToRun,
+    withFeatures,
     formFields,
     groupChecks,
     markOf,
@@ -100,10 +105,18 @@ function check(section: string, name: string, passed: boolean | null): Requireme
 /** What the object's own declaration holds, as 'requirements.check' says it: what the forms are filled from. */
 const SECTION = {
     features: { stands: 'Does not tip over', pretty: 'Looks good' },
+    parameters: {
+        width: { desc: 'How wide it is, in mm', type: 'float', min: 300, max: '>=900' },
+        finish: { enum: ['plain', 'oak'], default: 'plain' },
+        holes: { default: [10, 20] },
+        angle: null,
+        lip: { value: '<=%width / 4%' },
+    },
     ports: { top: { direction: [0, 0, -1], sketch: 'm3' } },
     interfaces: { m3: { left: { position: [0, 0, '>=5'] } }, m4: [null, [0, 0, 1], null] },
     physics: { mass: '>0,<=0.05', centerOfMass: [null, null, '<5'], inertia: { ixx: '>0' } },
     match: { ':old': { mass: 5, volume: '10%' } },
+    price: { USD: '<=%width * 0.05%', EUR: 20 },
     has_private_dependencies: false,
 };
 
@@ -191,6 +204,133 @@ suite('The Requirements tab', () => {
         );
     });
 
+    test('the parameters are a measured section of their own, before the ports', () => {
+        const groups = groupChecks([
+            check('ports', 'top', true),
+            check('parameters', 'width', false),
+            check('physics', 'mass', true),
+        ]);
+
+        assert.deepStrictEqual(
+            groups.map((group) => group.heading),
+            ['Parameters', 'Ports', 'Physics'],
+        );
+    });
+
+    test('a parameter is drawn with what it is for under its name', () => {
+        const root = new FakeElement('div');
+        new RequirementsView(root as unknown as HTMLElement).show(
+            data({
+                requirements: [
+                    {
+                        ...check('parameters', 'width', false),
+                        requirement: 'float, min 300',
+                        detail: 'it is not used: its script, shelf.py, never reads it',
+                        desc: 'How wide it is, in mm',
+                    },
+                ],
+            }),
+            false,
+        );
+
+        const [desc] = find(root, 'requirement-desc');
+        assert.strictEqual(desc.textContent, 'How wide it is, in mm');
+        assert.strictEqual(find(root, 'name')[0].title, 'How wide it is, in mm');
+    });
+
+    test('a parameter requirement is filled from the declaration and sent as typed, its description as prose', () => {
+        const part = editable({ parameter_names: ['width', 'depth'] });
+        assert.deepStrictEqual(prefill(part, { requirement: 'param', name: 'width' }), {
+            name: 'width',
+            desc: 'How wide it is, in mm',
+            type: 'float',
+            min: '300',
+            max: '>=900',
+            default: '',
+            enum: '',
+            value: '',
+        });
+        assert.strictEqual(prefill(part, { requirement: 'param', name: 'finish' }).enum, 'plain, oak');
+        // What it is built with, a constraint over the other parameters as written.
+        assert.strictEqual(prefill(part, { requirement: 'param', name: 'lip' }).value, '<=%width / 4%');
+        assert.strictEqual(prefill(part, { requirement: 'param', name: 'holes' }).default, '[10, 20]');
+        // Filled so that saving the form unchanged writes back what was there: a
+        // comparison in a list quoted (`[10, >0]` is not a list), and a string
+        // that would read back as a number, a boolean or no value quoted too.
+        const typed = editable({
+            section: {
+                parameters: {
+                    holes: { default: [10, '>0', 'M3'] },
+                    size: { default: '8', enum: ['8', '10', 'yes'] },
+                    note: { default: 'null' },
+                    thread: { enum: ['M3, coarse', 'M4'] },
+                    plain: { default: 'oak', enum: ['plain', 'oak'], min: '>=1' },
+                    item: { default: '- oak' },
+                    key: { default: 'oak:' },
+                    marker: { default: '---' },
+                },
+            },
+        });
+        assert.strictEqual(prefill(typed, { requirement: 'param', name: 'holes' }).default, '[10, ">0", M3]');
+        assert.strictEqual(prefill(typed, { requirement: 'param', name: 'size' }).default, '"8"');
+        assert.strictEqual(prefill(typed, { requirement: 'param', name: 'size' }).enum, '"8", "10", "yes"');
+        assert.strictEqual(prefill(typed, { requirement: 'param', name: 'note' }).default, '"null"');
+        assert.strictEqual(prefill(typed, { requirement: 'param', name: 'thread' }).enum, '["M3, coarse", M4]');
+        // Nor as a list, a mapping or no document at all: '- oak' unquoted is the list ['oak'].
+        assert.strictEqual(prefill(typed, { requirement: 'param', name: 'item' }).default, '"- oak"');
+        assert.strictEqual(prefill(typed, { requirement: 'param', name: 'key' }).default, '"oak:"');
+        assert.strictEqual(prefill(typed, { requirement: 'param', name: 'marker' }).default, '"---"');
+        const plain = prefill(typed, { requirement: 'param', name: 'plain' });
+        assert.deepStrictEqual([plain.default, plain.enum, plain.min], ['oak', 'plain, oak', '>=1']);
+        // Required with nothing more said: there, and an Edit offered.
+        assert.strictEqual(writtenAt(part, { requirement: 'param', name: 'angle' }), null);
+        assert.strictEqual(writtenAt(part, { requirement: 'param', name: 'depth' }), undefined);
+        assert.match(formFields('param', part, false)[0].placeholder ?? '', /width, depth/);
+
+        assert.deepStrictEqual(
+            editFrom('param', { name: 'depth', min: ' <=150 ', max: '', enum: 'a, b,', desc: ' Deep ' }, part),
+            {
+                op: 'add',
+                requirement: 'param',
+                name: 'depth',
+                text: true,
+                replace: false,
+                value: { min: '<=150', enum: ['a', 'b'], desc: 'Deep' },
+            },
+        );
+        // A list typed as YAML writes one is sent for the daemon to read as one.
+        assert.deepStrictEqual((editFrom('param', { name: 'holes', enum: '[1, 2]' }, part) as RequirementEdit).value, {
+            enum: '[1, 2]',
+        });
+        // Nothing said: declared and used, that is all.
+        assert.strictEqual((editFrom('param', { name: 'angle' }, part) as RequirementEdit).value, null);
+        assert.deepStrictEqual(
+            (editFrom('param', { name: 'lip', value: ' <=%width / 4% ' }, part) as RequirementEdit).value,
+            {
+                value: '<=%width / 4%',
+            },
+        );
+    });
+
+    test('a price is filled and sent in its currency, the code written as ISO 4217 writes it', () => {
+        const part = editable();
+        assert.deepStrictEqual(prefill(part, { requirement: 'price', name: 'USD' }), {
+            name: 'USD',
+            value: '<=%width * 0.05%',
+        });
+        assert.strictEqual(prefill(part, { requirement: 'price', name: 'EUR' }).value, '20');
+        assert.strictEqual(writtenAt(part, { requirement: 'price', name: 'GBP' }), undefined);
+        assert.deepStrictEqual(editFrom('price', { name: 'usd', value: ' <=25 ' }, part), {
+            op: 'add',
+            requirement: 'price',
+            name: 'USD',
+            text: true,
+            replace: false,
+            value: '<=25',
+        });
+        assert.match(editFrom('price', { name: 'USD', value: ' ' }, part) as string, /the price is empty/);
+    });
+
     test('a match with another object is a measured section of its own, after the physics', () => {
         const groups = groupChecks([
             check('match', 'mass of :bracket', false),
@@ -237,8 +377,8 @@ suite('The Requirements tab', () => {
             bannersOf(pretty).map((banner) => banner.label),
             ['LLM'],
         );
-        assert.strictEqual(bannersOf(pretty)[0].title, 'Validate using /pc-validate');
-        assert.strictEqual(LLM_HINT, 'Validate using /pc-validate');
+        assert.strictEqual(bannersOf(pretty)[0].title, 'Validate using /pc-qual-test');
+        assert.strictEqual(LLM_HINT, 'Validate using /pc-qual-test');
     });
 
     test('a feature lists the analysis scenarios that demonstrate it, after the simulations and before the LLM', () => {
@@ -258,8 +398,8 @@ suite('The Requirements tab', () => {
             bannersOf(feature).map((banner) => [banner.label, banner.kind]),
             [
                 ['upright', 'simulation'],
-                ['FEA: loaded', 'analysis'],
-                ['Heat Transfer: sunlit', 'analysis'],
+                ['Static FEA: loaded', 'analysis'],
+                ['Thermal FEA: sunlit', 'analysis'],
                 ['acoustic: hum', 'analysis'],
                 ['LLM', 'llm'],
             ],
@@ -267,17 +407,49 @@ suite('The Requirements tab', () => {
         // The tooltip is the command that runs it, by the analysis's own id.
         assert.strictEqual(
             bannersOf(feature)[1].title,
-            "Demonstrated by the FEA scenario 'loaded' (pc cae fea -f loaded)",
+            "Demonstrated by the Static FEA scenario 'loaded' (pc cae fea -f loaded)",
         );
         assert.strictEqual(
             bannersOf(feature)[2].title,
-            "Demonstrated by the Heat Transfer scenario 'sunlit' (pc cae thermal -f sunlit)",
+            "Demonstrated by the Thermal FEA scenario 'sunlit' (pc cae thermal -f sunlit)",
         );
         // A daemon from before analyses had scenarios says nothing of them.
         assert.deepStrictEqual(
             bannersOf({ name: 'stands', desc: '', simulations: [] }).map((banner) => banner.kind),
             ['llm'],
         );
+    });
+
+    test('the warpage of a print has no scenario to name, nor to run by name', () => {
+        const [banner] = bannersOf({
+            name: 'lies-flat',
+            desc: '',
+            simulations: [],
+            analyses: [{ analysis: 'warpage', name: 'default', validation: null }],
+        });
+        assert.deepStrictEqual(banner, {
+            label: 'Warpage',
+            title: 'Demonstrated by the Warpage analysis (pc cae warpage)',
+            kind: 'analysis',
+        });
+    });
+
+    test("a scenario's validation is the number the feature is held to, said in its banner's tooltip", () => {
+        const feature = {
+            name: 'carries-a-shelf',
+            desc: 'Holds a full shelf',
+            simulations: [],
+            analyses: [
+                { analysis: 'fea', name: 'loaded', validation: 'peak_von_mises <= 120\nand reaction >= 95' },
+                { analysis: 'fea', name: 'dropped', validation: null },
+            ],
+        };
+        const [loaded, dropped] = bannersOf(feature);
+        assert.strictEqual(
+            loaded.title,
+            "Demonstrated by the Static FEA scenario 'loaded' (pc cae fea -f loaded), held to: peak_von_mises <= 120 and reaction >= 95",
+        );
+        assert.strictEqual(dropped.title, "Demonstrated by the Static FEA scenario 'dropped' (pc cae fea -f dropped)");
     });
 
     test('the line over the lists says how it stands', () => {
@@ -313,7 +485,7 @@ suite('The Requirements tab', () => {
         const banners = find(root, 'banner');
         assert.deepStrictEqual(
             banners.map((banner) => banner.textContent),
-            ['upright', 'LLM', 'LLM', 'FEA: loaded', 'Heat Transfer: sunlit', 'LLM'],
+            ['upright', 'LLM', 'LLM', 'Static FEA: loaded', 'Thermal FEA: sunlit', 'LLM'],
         );
         assert.deepStrictEqual(
             find(root, 'analysis').map((banner) => banner.className),
@@ -454,7 +626,7 @@ suite('The Requirements tab', () => {
             find(root, 'requirements-add')[0]
                 .children.slice(1)
                 .map((button) => button.textContent),
-            ['Feature', 'Port', 'Interface', 'Physics', 'Match', 'Specified'],
+            ['Feature', 'Parameter', 'Port', 'Interface', 'Physics', 'Match', 'Price', 'Specified'],
         );
         // Each check that is one requirement can be edited and removed; the one that is not, neither.
         const rows = find(root, 'requirement');
@@ -505,9 +677,25 @@ suite('The Requirements tab', () => {
             { op: 'add', requirement: 'physics', name: 'mass', text: true, replace: true, value: '>1' },
         ]);
 
-        view.editFailed("The requirements would not read: mass: '>heavy'");
+        // Said as an error, over the form, which keeps what was typed.
+        const notices: LogMessage[] = [];
+        const before = setMessageSink((message) => {
+            notices.push(message);
+        });
+        try {
+            view.editFailed("The requirements would not read: mass: '>heavy'");
+        } finally {
+            setMessageSink(before);
+        }
         assert.strictEqual(find(root, 'requirements-form').length, 1);
-        assert.match(find(root, 'error')[0].textContent, /would not read/);
+        assert.deepStrictEqual(notices, [
+            {
+                level: 'error',
+                title: 'The requirement was not changed',
+                text: "The requirements would not read: mass: '>heavy'",
+            },
+        ]);
+        assert.deepStrictEqual(find(root, 'error'), []);
     });
 
     test('an object whose requirements are not its own to change says why, and offers nothing', () => {
@@ -529,5 +717,204 @@ suite('The Requirements tab', () => {
 
         assert.strictEqual(find(root, 'subtitle')[0].textContent, 'No requirements are declared.');
         assert.strictEqual(find(root, 'requirements-add').length, 1);
+        // An object says nothing about where its requirements apply: they are its own.
+        assert.deepStrictEqual(find(root, 'requirements-intro'), []);
+    });
+
+    test('a package opens by saying its requirements apply to everything in it, whatever it requires', () => {
+        const root = new FakeElement('div');
+        const view = new RequirementsView(root as unknown as HTMLElement, { onEdit: () => undefined });
+        const opening = () => root.children[0];
+
+        // While the tab waits, and when it fails, as much as once it is drawn.
+        view.about('package');
+        view.setBusy('Asking PartCAD what this is required to be…');
+        assert.strictEqual(opening().className, 'requirements-intro');
+        assert.strictEqual(opening().textContent, PACKAGE_INTRO);
+        view.showError('PartCAD had nothing to say.');
+        assert.strictEqual(opening().textContent, PACKAGE_INTRO);
+
+        // Nothing declared: first, over the line saying so.
+        const pkg = { object: '//pkg', kind: 'package', kinds: ['feature', 'has'] };
+        view.show(editable({ ...pkg, defined: false, features: [], requirements: [], section: null }), false);
+        assert.strictEqual(opening().textContent, PACKAGE_INTRO);
+        assert.strictEqual(root.children[1].textContent, 'No requirements are declared.');
+
+        // And just as first where it declares some.
+        view.show(editable(pkg), false);
+        assert.strictEqual(opening().textContent, PACKAGE_INTRO);
+        assert.strictEqual(find(root, 'requirements-intro').length, 1);
+        assert.ok(find(root, 'requirement-checks').length > 0);
+
+        // Another kind of subject after it: not said.
+        view.about('part');
+        view.setBusy('Asking PartCAD what this is required to be…');
+        assert.deepStrictEqual(find(root, 'requirements-intro'), []);
+    });
+
+    // --- features that say when they have to hold ----------------------------
+
+    /** A feature that states conditions, as a daemon says it, ensured or not. */
+    function stating(ensured: RequirementFeature['ensured']): RequirementFeature {
+        return {
+            name: 'holds',
+            desc: 'Carries a full shelf',
+            simulations: [],
+            analyses: [{ analysis: 'fea', name: 'loaded' }],
+            conditions: [
+                { name: 'kind', required: 'fea' },
+                { name: 'load: shelf', required: '>=200 N' },
+            ],
+            expect: 'peak_displacement <= 1',
+            ensured,
+        };
+    }
+    const LOADED = { by: { analysis: 'fea', name: 'loaded' }, verdict: 'ensured' as const, detail: 'it ensures it' };
+    const SHORT = { by: null, verdict: 'not-ensured' as const, detail: 'its load is 100 N' };
+
+    test("a feature that says when it has to hold leads with whether a scenario ensures it, and is no reader's to judge", () => {
+        const banners = (ensured: RequirementFeature['ensured']) =>
+            bannersOf(stating(ensured)).map((banner) => [banner.label, banner.kind]);
+        const named = ['Static FEA: loaded', 'analysis'];
+        assert.deepStrictEqual(banners(LOADED), [['ensured by loaded', 'ensured'], named]);
+        assert.deepStrictEqual(banners(SHORT), [['not ensured', 'not-ensured'], named]);
+        assert.deepStrictEqual(banners({ ...SHORT, verdict: 'not-known' }), [['not known', 'not-ensured'], named]);
+        assert.deepStrictEqual(banners(null), [['not checked yet', 'pending'], named]);
+        // A sentence is what it was, from a daemon that says so and from one that does not know.
+        assert.strictEqual(ensuredBanner({ name: 'x', desc: '', simulations: [], conditions: null }), undefined);
+        assert.strictEqual(ensuredBanner({ name: 'x', desc: '', simulations: [] }), undefined);
+    });
+
+    test('what it expects is a criterion a line', () => {
+        const root = new FakeElement('div');
+        const view = new RequirementsView(root as unknown as HTMLElement, { onEdit: () => undefined });
+        const feature = { ...stating(SHORT), expect: 'min(tipping_margin) >= 1\nmin(sliding_margin)   >= 1\n' };
+        view.show(data({ features: [feature], requirements: [] }), false);
+        assert.deepStrictEqual(
+            find(root, 'requirement-criterion').map((each) => each.textContent),
+            ['min(tipping_margin) >= 1', 'min(sliding_margin) >= 1'],
+        );
+    });
+
+    test('its row says its conditions, why it is not ensured, and opens the scenario', () => {
+        const root = new FakeElement('div');
+        const opened: string[][] = [];
+        const view = new RequirementsView(root as unknown as HTMLElement, {
+            onEdit: () => undefined,
+            onOpen: (analysis, scenario) => opened.push([analysis, scenario]),
+        });
+        const requirements = [
+            { ...check('features', 'holds', false), requirement: 'ensured by a scenario' },
+            { ...check('features', 'odd', false), requirement: 'unreadable' },
+        ];
+        view.show(data({ features: [stating(SHORT)], requirements }), false);
+        const said = (node: FakeElement): string => node.textContent + node.children.map(said).join('');
+        assert.deepStrictEqual(find(root, 'requirement-condition').map(said), [
+            'kind: fea',
+            'load: shelf: >=200 N',
+            'expected: peak_displacement <= 1',
+        ]);
+        assert.deepStrictEqual(find(root, 'requirement-why').map(said), ['its load is 100 N']);
+        find(root, 'analysis')[0].fire('click');
+        assert.deepStrictEqual(opened, [['fea', 'loaded']]);
+        // Its verdict is on its row, and not a problem of the section's; one that cannot be read is.
+        assert.deepStrictEqual(
+            groupChecks(requirements).map((group) => [group.heading, group.checks.map((each) => each.name)]),
+            [['Problems', ['odd']]],
+        );
+    });
+
+    test('the features left to a reader are counted beside the verdicts', () => {
+        const counts = { ensured: 1, not_ensured: 0, no_conditions: 2 };
+        const met = [check('ports', 'top', true)];
+        assert.strictEqual(
+            summary(data({ requirements: met, feature_counts: counts }), false),
+            'The requirement is met. 2 features state no conditions, and are for a reader to judge.',
+        );
+        assert.match(
+            summary(data({ requirements: met, feature_counts: { ...counts, no_conditions: 1 } }), false),
+            /One feature states no conditions, and is for a reader to judge\./,
+        );
+        assert.strictEqual(summary(data({ requirements: met }), false), 'The requirement is met.');
+    });
+
+    const waiting = (name: string, slow = false): RequirementFeature => ({
+        ...stating({ by: null, verdict: 'not-run', detail: `not run yet: '${name}'`, slow }),
+        name,
+    });
+
+    test('what takes no run is said first, and then a feature at a time is run, but for a slow one', () => {
+        const known = data({
+            features: [stating(LOADED), waiting('lasts', true), waiting('bends'), waiting('stands')],
+            requirements: ['holds', 'lasts', 'bends', 'stands'].map((name) => ({
+                ...check('features', name, name === 'holds' ? true : null),
+                requirement: 'ensured by a scenario',
+            })),
+        });
+        assert.strictEqual(nextToRun(known, new Set()), 'bends');
+        assert.strictEqual(nextToRun(known, new Set(['bends'])), 'stands');
+        // One that could not be asked about is not asked about for ever, and a slow one waits for its button.
+        assert.strictEqual(nextToRun(known, new Set(['bends', 'stands'])), undefined);
+        assert.strictEqual(summary(known, false), '1 of 4 requirements are met. 3 have no verdict yet.');
+
+        const answered = withFeatures(known, [{ ...waiting('bends'), ensured: SHORT }]);
+        assert.strictEqual(nextToRun(answered, new Set()), 'stands');
+        const bends = answered.requirements.find(({ name }) => name === 'bends');
+        assert.deepStrictEqual([bends?.passed, bends?.detail], [false, SHORT.detail]);
+        assert.deepStrictEqual(answered.features[0], known.features[0]);
+        // An answer that says nothing of one changes nothing of it.
+        assert.deepStrictEqual(withFeatures(known, [{ ...waiting('bends'), ensured: null }]), known);
+    });
+
+    test('a feature that was not run says so, and has a button that runs it', () => {
+        const ran: string[] = [];
+        const root = new FakeElement('div');
+        const view = new RequirementsView(root as unknown as HTMLElement, {
+            onEdit: () => undefined,
+            onRun: (feature) => ran.push(feature),
+        });
+        const known = data({ features: [waiting('lasts', true)], warnings: ["the check names 'x'"] });
+        view.show(known, false);
+        assert.deepStrictEqual(
+            find(root, 'requirements-note').map((node) => node.textContent),
+            ["Warning: the check names 'x'."],
+        );
+        assert.strictEqual(find(root, 'pending')[0].textContent, 'not run yet');
+        const [run] = find(root, 'requirement-run');
+        assert.match(run.title, /takes long/);
+        run.fire('click');
+        assert.deepStrictEqual(ran, ['lasts']);
+        // While one is running there is nothing to press, and it says which.
+        view.show(known, false, 'lasts');
+        assert.deepStrictEqual(find(root, 'requirement-run'), []);
+    });
+
+    test('a feature is edited with its conditions, as the text they are written as', () => {
+        const holds = {
+            desc: 'Carries a full shelf',
+            conditions: { kind: 'fea', load: { shelf: '>=200 N' }, gravity: [null, null, '<=-9'] },
+            expect: { stiff: 'peak_displacement <= 1' },
+        };
+        const part = editable({ section: { features: { holds, plain: { desc: 'x', expect: 'a < b' } } } });
+        const address = { requirement: 'feature' as const, name: 'holds' };
+        const filled = prefill(part, address);
+        assert.deepStrictEqual(filled, {
+            name: 'holds',
+            desc: 'Carries a full shelf',
+            conditions: '{kind: fea, load: {shelf: ">=200 N"}, gravity: [null, null, "<=-9"]}',
+            expect: '{stiff: "peak_displacement <= 1"}',
+        });
+        assert.strictEqual(prefill(part, { ...address, name: 'plain' }).expect, 'a < b');
+        assert.deepStrictEqual(editFrom('feature', filled, part, address), {
+            op: 'add',
+            requirement: 'feature',
+            name: 'holds',
+            text: true,
+            replace: true,
+            value: { desc: filled.desc, conditions: filled.conditions, expect: filled.expect },
+        });
+        // One that says neither is the sentence it was, sent as it is.
+        const plain = editFrom('feature', { name: 'a', desc: 'yes', conditions: ' ' }, part) as RequirementEdit;
+        assert.deepStrictEqual([plain.value, plain.text], ['yes', false]);
     });
 });

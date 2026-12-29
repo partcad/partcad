@@ -29,14 +29,34 @@ import { Disposable } from 'vscode';
 import { createMessageConnection, MessageConnection } from 'vscode-jsonrpc/node';
 
 import { RequestCancelledError } from './cancellation';
+import {
+    commandUnknown,
+    downloadOf,
+    ImageDownload,
+    OpenFailed,
+    OpenOutcome,
+    readOpenAnswer,
+    stepOf,
+} from './externalOpen';
 import { AttachmentMessageReader, AttachmentMessageWriter } from './framing';
 import { traceError, traceInfo } from './log/logging';
+import { runAsTask } from './loginTask';
 import { identity, INSTANTIATE_METHOD, pendingSubassemblies, requestParams } from './staging';
 import { cliBeside, ensureServiceExecutable, locateCommand, resolveServicePath, ServiceResolution } from './provision';
+import { InventoryAnswer, readInventoryAnswer } from './supplyOpen';
 import { writeTerminal } from '../terminal';
 import { refreshToolsPath } from './terminalPath';
+import { utf8Env } from './utf8Env';
 import { initInvocation } from './workspaceFolderEnv';
-import { getDevelIndexFromSetting, getServiceChannelFromSetting } from './settings';
+import { getDevelIndexFromSetting, getInternalStateDirFromSetting, getServiceChannelFromSetting } from './settings';
+import {
+    fallbackStateDir,
+    parseStateDirReport,
+    ResolvedStateDir,
+    setStateDirResolution,
+    StateDirNotAbsolute,
+    stateDirArgs,
+} from './stateDir';
 import { checkoutService, debugCheckout, DEBUG_STATUS_METHOD, DebugStatus, needsReplacing } from './debug';
 
 /** The subset of the language client the extension depends on. */
@@ -66,11 +86,364 @@ export interface PartcadBackend {
 const NOTIFICATION_PREFIX = '?/partcad/';
 
 /**
+ * What the Multibody tab asks 'qual.simulate' for when it runs the simulation
+ * selected: that one, of that object, with the plugin and the viewpoint the tab
+ * says, its pictures back as bytes.
+ */
+export function simulateRunRequest(a: any): Record<string, unknown> {
+    return {
+        package: a.pkg,
+        object: a.name,
+        assembly: a.kind === 'assembly',
+        // A stack of blocks is a scene, and declares 'qual: sim:' too.
+        scene: a.kind === 'scene',
+        filter: a.scenario,
+        // That simulation and no other: 'filter' is a prefix, as '-f'
+        // is, and selecting 'dropped' ran 'dropped_in_gazebo' too.
+        exact: true,
+        // Another simulation plugin than the one it names, when the
+        // panel's "Simulated by" says so.
+        plugin: a.plugin,
+        // Where the pictures are taken from, when the view panel says.
+        // eslint-disable-next-line @typescript-eslint/naming-convention
+        viewport_origin: a.viewportOrigin,
+        // eslint-disable-next-line @typescript-eslint/naming-convention
+        viewport_up: a.viewportUp,
+        inline: true,
+        // Its verdict alone, after the tab watched it: no picture drawn, and
+        // no second video of the run it played (review D4).
+        ...(a.pictures === false ? { pictures: false } : {}),
+    };
+}
+
+/**
+ * What the Multibody tab asks 'qual.sim.render' for when it draws a picture of
+ * a run from another viewpoint: that simulation's run, read back from the
+ * cache, drawn as 'pc qual sim render -t <format> --at <at>' draws it - never
+ * running it again (docs/design/export-and-render.md, 10.2) - without the
+ * credit line, since it is shown inside PartCAD.
+ */
+export function simulateDrawRequest(a: any): Record<string, unknown> {
+    const video = playedCodec(a.draw?.format) !== undefined;
+    const request: Record<string, unknown> = {
+        package: a.pkg,
+        object: a.name,
+        assembly: a.kind === 'assembly',
+        scene: a.kind === 'scene',
+        filter: a.scenario,
+        exact: true,
+        plugin: a.plugin,
+        format: a.draw?.format,
+        at: a.draw?.at,
+        // The run told of as it happens, on this request's notification stream:
+        // each frame, and each piece the video grows by (the feed events).
+        live: a.draw?.live === true ? true : undefined,
+        // And, said by a client that only watches it grow, that a watch it
+        // cancels is stopped at once rather than closed for it (review D2):
+        // what the tab stopped watching nobody is waiting to play.
+        // eslint-disable-next-line @typescript-eslint/naming-convention
+        close_on_cancel: a.draw?.live === true && a.draw?.closeOnCancel === false ? false : undefined,
+        // And that it shows the run as it happens: drawn to keep up with it,
+        // going to the newest frame where it falls behind - a preview, then,
+        // which says so (review G3 of the D re-check).
+        // eslint-disable-next-line @typescript-eslint/naming-convention
+        keep_up: a.draw?.live === true && a.draw?.keepUp === true ? true : undefined,
+        // A video at the size of the pane it is shown in, and no more frames a
+        // second than the renderer keeps up with there - a watch, and the
+        // video of a run watched (review H5 of the G re-check).
+        size: video && typeof a.draw?.size === 'string' ? a.draw.size : undefined,
+        fps: video && typeof a.draw?.fps === 'number' ? a.draw.fps : undefined,
+        // eslint-disable-next-line @typescript-eslint/naming-convention
+        viewport_origin: a.viewportOrigin,
+        // eslint-disable-next-line @typescript-eslint/naming-convention
+        viewport_up: a.viewportUp,
+        // What the tab shows is no file handed out - a picture, or a video
+        // played as a preview at the pane's size - and carries no credit line:
+        // "Save to ..." writes the type's own file, which does (the review of
+        // H6, which took G3's "the video saved is the one watched" back).
+        credit: false,
+        codec: playedCodec(a.draw?.format),
+    };
+    return Object.fromEntries(Object.entries(request).filter(([, value]) => value !== undefined && value !== null));
+}
+
+/**
+ * The codec a video the Digital Thread plays is asked in (review E1 of the N
+ * re-check): VP8 for a WebM, which VS Code's webview plays - its player plays
+ * VP8 and H.264 and not VP9, which a WebM is written in by default. Only what a
+ * tab plays: a video "Save to ..." writes keeps its type's own codec, size and
+ * rate, as the command line writes it (the review of H6).
+ */
+export const PLAYED_CODECS: Record<string, string> = { webm: 'vp8' };
+
+export function playedCodec(format: unknown): string | undefined {
+    return typeof format === 'string' ? PLAYED_CODECS[format.toLowerCase()] : undefined;
+}
+
+/**
+ * What an Analysis tab asks 'cae.render' for when its controls ask for the run
+ * drawn otherwise than it was answered - another field, step or mode, range or
+ * deformation, or played as a video: that scenario's run, read back from the
+ * cache as 'pc cae render' reads it - the implementation and the remesh the tab
+ * ran it with, so that it is the same run and is not solved again - and drawn
+ * by the file type asked, without the credit line, since it is shown inside
+ * PartCAD. Only what the tab says is sent: left out, the type's own defaults
+ * decide (docs/design/export-and-render.md, 10.2 item 4).
+ */
+export function caeDrawRequest(a: any): Record<string, unknown> {
+    const draw = a.draw ?? {};
+    const request: Record<string, unknown> = {
+        package: a.pkg,
+        object: a.name,
+        analyses: a.analysis ? [a.analysis] : undefined,
+        scenario: a.scenario,
+        implementation: a.implementation || undefined,
+        remesh: a.remesh,
+        point: a.point,
+        // A run of this one can take hours: what it last answered is drawn, or
+        // nothing is, and moving a control never starts a solver.
+        stored: a.analysis === 'warpage' ? true : undefined,
+        format: draw.format,
+        field: draw.field,
+        step: draw.step,
+        range: draw.range,
+        deformation: draw.deformation,
+        // Cut as the tab's section sliders cut it, the cut made where the
+        // model is made and keeping its scale (review D9).
+        section: draw.section,
+        // A model carries no credit line, and says so when it is asked for none.
+        credit: draw.format === 'glb' ? undefined : false,
+        codec: playedCodec(draw.format),
+    };
+    return Object.fromEntries(Object.entries(request).filter(([, value]) => value !== undefined && value !== null));
+}
+
+/**
+ * What the Design tab's 2D and Draft tabs ask 'render.inline' for: one object rendered to one file.
+ *
+ * Out here, and exported, so that what a tab sends is tested as the request it
+ * is (review P7): above all that it says 'reproducible: false' unless the
+ * caller asked - a tab draws to be looked at, the fast way.
+ */
+export function renderInlineRequest(a: any): Record<string, unknown> {
+    return {
+        package: a.pkg,
+        object: a.name,
+        kind: a.kind,
+        format: a.format,
+        // eslint-disable-next-line @typescript-eslint/naming-convention
+        options_package: a.plugin,
+        // False on the Draft tab: every part drawn as itself, never as
+        // its 'visual:'. Undefined is left out, and the file type says.
+        visuals: a.visuals,
+        // The panel beside the drawing: which links of the object to
+        // keep, and whether its ports and interfaces are drawn on top of
+        // the projection. The same two things 'pc render --filter' and
+        // '--with-ports'/'--with-interfaces'/'--with-internals' ask for,
+        // under the names that operation reads.
+        filter: a.filter,
+        // eslint-disable-next-line @typescript-eslint/naming-convention
+        with_ports: a.withPorts,
+        // eslint-disable-next-line @typescript-eslint/naming-convention
+        with_interfaces: a.withInterfaces,
+        // eslint-disable-next-line @typescript-eslint/naming-convention
+        with_internals: a.withInternals,
+        // Which ports, where the panel narrowed it to some of them.
+        ports: a.ports,
+        // The callout boxes under the panel's tree: 'pc render
+        // --with-component-names'/'--with-component-prices'/
+        // '--with-materials', and
+        // '--without-port-names'/'--without-interface-names' as a
+        // false. Undefined is left out of the request, and means the
+        // default.
+        // eslint-disable-next-line @typescript-eslint/naming-convention
+        with_component_names: a.withComponentNames,
+        // eslint-disable-next-line @typescript-eslint/naming-convention
+        with_component_prices: a.withComponentPrices,
+        // eslint-disable-next-line @typescript-eslint/naming-convention
+        with_materials: a.withMaterials,
+        // eslint-disable-next-line @typescript-eslint/naming-convention
+        with_port_names: a.withPortNames,
+        // eslint-disable-next-line @typescript-eslint/naming-convention
+        with_interface_names: a.withInterfaceNames,
+        // The view panel beside it: where the picture is looked at from
+        // ('pc render --viewport-origin/--viewport-up'), and what the
+        // object is cut to before it is drawn.
+        // eslint-disable-next-line @typescript-eslint/naming-convention
+        viewport_origin: a.viewportOrigin,
+        // eslint-disable-next-line @typescript-eslint/naming-convention
+        viewport_up: a.viewportUp,
+        section: a.section,
+        // The picture options of the 2D tab's panel (section 10.2 of
+        // docs/design/export-and-render.md): 'pc design render --style',
+        // '--background', '--size' and '--turn'. Each is sent only where
+        // the panel says something, and only where the type shown reads
+        // it - which is what enables the control.
+        style: a.style,
+        background: a.background,
+        size: a.size,
+        turn: a.turn,
+        // The Draft tab, for a sketch: one view of its plane rather
+        // than the three planes and the perspective of a solid.
+        // eslint-disable-next-line @typescript-eslint/naming-convention
+        single_view: a.singleView,
+        // A tab draws to be looked at, so the fast way: a package's
+        // 'reproducible: true' is said for the files it checks in, and
+        // reaches a tab's picture otherwise - the exact projection,
+        // minutes on an assembly. The request is the top layer, so
+        // it says false unless the caller asked (review M1).
+        reproducible: a.reproducible ?? false,
+    };
+}
+
+/**
  * What `log.mode` asks for: the service's own rendering of the log display,
  * each piece of it as a JSON string. `text` is the second half: a service that
  * does not know it ignores it and sends base64, which `terminalText` reads too.
+ * `events` is the third: beside the drawing, the structured process and action
+ * markers and every record of WARNING or worse, as `?/partcad/log`, which the
+ * extension's activity model reads (`common/activity.ts`) for the banners of the
+ * Digital Thread and the notifications. A service from before ignores it, and
+ * then only the extension's own work and messages are shown there.
  */
-export const LOG_MODE_PARAMS = { ansi: true, text: true };
+export const LOG_MODE_PARAMS = { ansi: true, text: true, events: true };
+
+/**
+ * What a tab asks 'output.formats' when it enables its controls by what the
+ * type it shows reads (docs/design/export-and-render.md, 7.2 and 10.2): the
+ * object on screen, and the subject and the verb of the tab - a design's
+ * pictures, an analysis's, a simulation's - with what names the run.
+ */
+export function outputFormatsRequest(a: any): Record<string, unknown> {
+    const request: Record<string, unknown> = {
+        subject: a.subject,
+        verb: a.verb,
+        package: a.pkg,
+        object: a.name,
+        kind: a.kind,
+        analyses: a.analyses,
+        scenario: a.scenario,
+        implementation: a.implementation,
+        filter: a.filter,
+        exact: a.exact,
+        plugin: a.plugin,
+    };
+    return Object.fromEntries(Object.entries(request).filter(([, value]) => value !== undefined && value !== null));
+}
+
+/** The command "Save to ..." asks the daemon through ('saveTo.ts'). */
+export const SAVE_REQUEST_COMMAND = 'partcad.saveRequest';
+
+/**
+ * The daemon methods "Save to ..." asks, and nothing else: 'partcad.saveRequest'
+ * refuses any other, so that the dialog's one command is no way to send the
+ * daemon whatever a caller likes.
+ */
+export const SAVE_METHODS: readonly string[] = [
+    'output.formats',
+    'design.export',
+    'design.render',
+    'render.inline',
+    'cae.export',
+    'cae.render',
+    'qual.sim.export',
+    'qual.sim.render',
+];
+
+/** What names the object of a design. */
+const DESIGN_OBJECT = ['package', 'object', 'kind', 'params'];
+
+/** What a render tab shows, as 'render.inline' reads it ('renderInlineRequest'). */
+const DESIGN_SHOWN = [
+    'viewport_origin',
+    'viewport_up',
+    'view',
+    'turn',
+    'section',
+    'filter',
+    'with_ports',
+    'with_interfaces',
+    'with_internals',
+    'ports',
+    'with_component_names',
+    'with_component_prices',
+    'with_materials',
+    'with_port_names',
+    'with_interface_names',
+    'single_view',
+    'visuals',
+    'style',
+    'background',
+    'size',
+    'reproducible',
+    'credit',
+    'ignore_manufacturability',
+];
+
+/** What names an analysis's runs - its remesh among it, where the tab says one - and a simulation's. */
+const CAE_RUNS = ['package', 'object', 'analyses', 'scenario', 'implementation', 'remesh', 'point'];
+const SIM_RUNS = ['package', 'object', 'assembly', 'scene', 'filter', 'exact', 'plugin'];
+
+/** What a picture of a record reads: where it is looked from, what it is cut to, and what of it is drawn. */
+const RECORD_SHOWN = ['viewport_origin', 'viewport_up', 'view', 'turn', 'section', 'size', 'credit', 'legend'];
+
+/**
+ * The keys each method of "Save to ..." may be sent, and no others (review T11
+ * of stage 8 part B1): a list of what the dialog sends, so that nothing naming
+ * a place on the daemon's machine - 'output_dir', 'outputDir', 'O', 'prefix',
+ * 'append', 'materialize', or one nested in an object - goes however it is
+ * spelled, where a list of what may not go always missed one spelling.
+ */
+/* eslint-disable @typescript-eslint/naming-convention -- the daemon's method names */
+export const SAVE_KEYS: Readonly<Record<string, readonly string[]>> = {
+    'output.formats': ['subject', 'verb', ...CAE_RUNS, 'kind', 'filter', 'exact', 'plugin'],
+    'design.export': [...DESIGN_OBJECT, 'format', 'inline'],
+    'design.render': [...DESIGN_OBJECT, 'format', 'inline', ...DESIGN_SHOWN],
+    'render.inline': [...DESIGN_OBJECT, 'format', ...DESIGN_SHOWN],
+    'cae.export': [...CAE_RUNS, 'format'],
+    'cae.render': [...CAE_RUNS, 'format', 'either', ...RECORD_SHOWN, 'field', 'range', 'deformation', 'step'],
+    'qual.sim.export': [...SIM_RUNS, 'format', 'at'],
+    'qual.sim.render': [...SIM_RUNS, 'format', 'either', ...RECORD_SHOWN, 'at', 'from', 'to'],
+};
+/* eslint-enable @typescript-eslint/naming-convention */
+
+/** The methods that take 'inline' and answer with a path without it: asked inline whatever the caller said. */
+const INLINE_METHODS = ['design.export', 'design.render'];
+
+/**
+ * A request of "Save to ..." as 'partcad.saveRequest' sends it, or an error.
+ *
+ * One of SAVE_METHODS, and the file back as bytes, never written to a place on
+ * the daemon's machine - which may be somebody else's (docs/design/
+ * export-and-render.md, specification 20): only the keys SAVE_KEYS lists for
+ * the method, an object of them, and 'inline' wherever the method takes it.
+ */
+export function checkedSaveRequest(a: any): { method: string; params: Record<string, unknown> } {
+    const method = a?.method;
+    if (typeof method !== 'string' || !SAVE_METHODS.includes(method)) {
+        throw new Error(`"Save to ..." does not ask '${method}'.`);
+    }
+    const given = a?.params ?? {};
+    if (typeof given !== 'object' || Array.isArray(given)) {
+        throw new Error(`"Save to ..." sends '${method}' an object of parameters, not ${JSON.stringify(given)}.`);
+    }
+    const allowed = SAVE_KEYS[method] ?? [];
+    const params: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(given)) {
+        if (!allowed.includes(key)) {
+            throw new Error(
+                `"Save to ..." sends '${method}' no '${key}': the file comes back as bytes, and is written here.`,
+            );
+        }
+        if (value !== undefined) {
+            params[key] = value;
+        }
+    }
+    if (INLINE_METHODS.includes(method)) {
+        params.inline = true;
+    }
+    return { method, params };
+}
 
 /**
  * The text one `?/partcad/terminal` notification carries.
@@ -108,6 +481,13 @@ type CliAccess = {
      * care either way: it acts on a file, not on a daemon.
      */
     sharedDaemon?: boolean;
+    /**
+     * Global options every `pc` this backend runs is given: the internal state
+     * directory the service was started with, so that `pc daemon stop` stops the
+     * daemon this window connected to rather than one in the default directory,
+     * and `pc lint`, `pc init` and `pc ide open` use the caches it uses.
+     */
+    globalArgs?: string[];
 };
 
 /**
@@ -154,10 +534,47 @@ export class CloseWatch {
     }
 }
 
+/**
+ * The `partcad.*` commands a test has put a stand-in under, which the service
+ * connected in the same editor leaves to it (see `standAside`).
+ */
+const standingIn = new Set<string>();
+
+/**
+ * The backends whose commands are registered: the ones a stand-in takes a name
+ * from. More than one while a restart overlaps another.
+ */
+const serving = new Set<JsonRpcBackend>();
+
+/**
+ * Let a test register a stand-in under the server command 'name', and give the
+ * name back to the service when the returned disposable is disposed.
+ *
+ * Only a test run asks for it (`activate` offers it only in
+ * `vscode.ExtensionMode.Test`). The tests of the Digital Thread's host answer
+ * its requests themselves, by registering the `partcad.*` command each request
+ * goes through. In the editor that ships, the extension finds the service the
+ * IDE carries and registers those same names once it connects, some seconds
+ * into the run, and every suite that registered one after that failed in its
+ * setup with "command 'partcad.qualReport' already exists": which suites those
+ * were was down to how long the ones before them took. A service that connects
+ * while a stand-in holds a name leaves that name alone too, until it is given
+ * back.
+ */
+export function standAside(name: string): Disposable {
+    standingIn.add(name);
+    const yielded = [...serving].filter((backend) => backend.yieldCommand(name));
+    return new Disposable(() => {
+        standingIn.delete(name);
+        yielded.filter((backend) => serving.has(backend)).forEach((backend) => backend.reclaimCommand(name));
+    });
+}
+
 /** Talks to the standalone `partcad-json-rpc` service over a framed connection. */
 class JsonRpcBackend implements PartcadBackend {
     private readonly handlers = new Map<string, ((params: any) => void)[]>();
-    private readonly commandDisposables: Disposable[] = [];
+    /** Each server command this backend answers, and its registration while it is registered (`standAside`). */
+    private readonly commands = new Map<string, { fn: (...args: any[]) => Thenable<any>; registration?: Disposable }>();
     private running = false;
     private readonly closeWatch = new CloseWatch();
     /** Whether the service is drawing the log display for us (see `requestRenderedLogs`). */
@@ -165,6 +582,7 @@ class JsonRpcBackend implements PartcadBackend {
     private readonly cliPath: string | undefined;
     private readonly cwd: string;
     private readonly sharedDaemon: boolean;
+    private readonly globalArgs: string[];
 
     constructor(
         private readonly connection: MessageConnection,
@@ -178,6 +596,7 @@ class JsonRpcBackend implements PartcadBackend {
         this.cliPath = cli.cliPath;
         this.cwd = cli.cwd ?? process.cwd();
         this.sharedDaemon = cli.sharedDaemon ?? false;
+        this.globalArgs = cli.globalArgs ?? [];
         this.connection.onNotification((method: string, params: any) => this.fire(method, params));
         this.connection.onError((e) => traceError(`PartCAD service connection error: ${JSON.stringify(e)}`));
         this.connection.onClose(() => {
@@ -200,10 +619,12 @@ class JsonRpcBackend implements PartcadBackend {
      * instead, once per connection, and sends what it drew -- which arrives on
      * `?/partcad/terminal` and goes into the pty verbatim (`terminalText`).
      *
-     * From then on this connection gets no `?/partcad/log` events at all. They
-     * carry the same information as the bytes, so the service sends one or the
-     * other; the handler for them stays as the fallback for a service too old to
-     * know this request.
+     * From then on this connection gets `?/partcad/log` events only for what it
+     * cannot read back out of the bytes -- the process and action markers, and
+     * the warnings and errors, which the activity model shows -- and the plain
+     * records not at all: the service sends the rest one way, not both. The
+     * handler printing them stays as the fallback for a service too old to know
+     * this request.
      *
      * Not awaited: requests go out in order on one connection and the daemon
      * serialises them, so this is settled before the first thing that logs.
@@ -267,8 +688,9 @@ class JsonRpcBackend implements PartcadBackend {
         // other windows/CLI invocations for the workspace stay served.
         this.closeWatch.expect();
         this.running = false;
-        this.commandDisposables.forEach((d) => d.dispose());
-        this.commandDisposables.length = 0;
+        this.commands.forEach((command) => command.registration?.dispose());
+        this.commands.clear();
+        serving.delete(this);
         try {
             this.connection.dispose();
         } catch {
@@ -289,7 +711,7 @@ class JsonRpcBackend implements PartcadBackend {
         this.closeWatch.expect();
         if (this.sharedDaemon) {
             try {
-                await runCli(this.cliPath, ['daemon', 'stop'], this.cwd, this.outputChannel);
+                await runCli(this.cliPath, [...this.globalArgs, 'daemon', 'stop'], this.cwd, this.outputChannel);
                 return;
             } catch (e) {
                 traceInfo(`PartCAD: 'pc daemon stop' unavailable (${e}); asking the daemon directly`);
@@ -400,7 +822,10 @@ class JsonRpcBackend implements PartcadBackend {
         const init = initInvocation(packagePath, this.cwd);
         let failure: string | undefined;
         try {
-            await runCli(this.cliPath, init.args, init.directory, this.outputChannel, { ...process.env, ...init.env });
+            await runCli(this.cliPath, [...this.globalArgs, ...init.args], init.directory, this.outputChannel, {
+                ...process.env,
+                ...init.env,
+            });
         } catch (e) {
             failure = `${e}`;
         }
@@ -434,6 +859,7 @@ class JsonRpcBackend implements PartcadBackend {
     }): Promise<{ path: string; diagnostics: any[] }> {
         const path = arg?.path ?? '';
         const args = [
+            ...this.globalArgs,
             // A global option rather than one of 'lint's: it is the one every
             // `pc` command takes to override an object's parameters, and the
             // checker reads the overrides it leaves, as PartCAD does.
@@ -461,7 +887,7 @@ class JsonRpcBackend implements PartcadBackend {
     }
 
     /**
-     * Open one file in a third-party application with `pc ide open`.
+     * Open one file in a third-party application with `pc adhoc ide open`.
      *
      * Never over this connection, and there is no RPC method for it: the daemon
      * can be remote, where the window would open on somebody else's screen and
@@ -477,25 +903,30 @@ class JsonRpcBackend implements PartcadBackend {
      * CAD work. That is its connection, not this one, and it is a conversion
      * rather than an opening: the window still belongs to the machine the
      * command ran on.
+     *
+     * `onStep` is told each thing `pc ide open` says it is doing, as it does it
+     * -- which route it took above all, the application installed here or a
+     * container -- and a failure is thrown as an `OpenFailed` carrying all of
+     * it (see `externalOpen.ts`). `onDownload` is told how far the download of
+     * a container's image has got, while it runs.
+     *
+     * A PartCAD from before `pc adhoc ide open` opened a file with `pc ide
+     * open`, and says it has no such command before it does anything else; it
+     * is then asked again in that spelling (`commandUnknown`).
      */
     private async openExternal(arg: {
         path?: string;
         tool?: string;
         type?: string;
         kind?: string;
+        origin?: string;
         signal?: AbortSignal;
-    }): Promise<{
-        detail: string;
-        method: string;
-        changed?: boolean;
-        writtenBack?: string | null;
-        edited?: string | null;
-    }> {
+        onStep?: (step: string) => void;
+        onDownload?: (download: ImageDownload) => void;
+    }): Promise<OpenOutcome> {
         const config = vscode.workspace.getConfiguration('partcad');
         const image = (config.get<string>('open.dockerImage') ?? '').trim();
-        const args = [
-            'ide',
-            'open',
+        const options = [
             '--with',
             arg?.tool ?? 'freecad',
             // What the object was declared as. It matters for an application
@@ -506,38 +937,121 @@ class JsonRpcBackend implements PartcadBackend {
             // 'sketch' for a sketch, which is converted between sketch formats
             // -- into a DXF, for an application that opens drawings.
             ...(arg?.kind ? ['--kind', arg.kind] : []),
+            // Where an SVG sketch's (0, 0) is, as its declaration says, so that
+            // the application is handed it - and the edit converted back - at
+            // the coordinates it has in PartCAD.
+            ...(arg?.origin ? ['--origin', arg.origin] : []),
             ...((config.get<boolean>('open.useDocker') ?? true) ? ['--use-docker'] : []),
             ...(image ? ['--docker-image', image] : []),
             arg?.path ?? '',
             '--json',
         ];
-        const stdout = await runCli(this.cliPath, args, this.cwd, this.outputChannel, undefined, {
-            // The reason for a failure is in the JSON -- which X server to
-            // install, how to allow a container -- and it is the whole answer.
-            // Rejecting on the exit code would throw it away and leave the user
-            // with "the command failed".
-            allowFailure: true,
-            signal: arg?.signal,
-        });
-        let parsed: any;
+        const steps: string[] = [];
+        const open = (command: string[]) =>
+            runCliCapturing(
+                this.cliPath,
+                [...this.globalArgs, ...command, ...options],
+                this.cwd,
+                this.outputChannel,
+                undefined,
+                {
+                    // The reason for a failure is in the JSON -- which X server to
+                    // install, how to allow a container -- and it is the whole answer.
+                    // Rejecting on the exit code would throw it away and leave the user
+                    // with "the command failed".
+                    allowFailure: true,
+                    signal: arg?.signal,
+                    onStderrLine: (line) => {
+                        const step = stepOf(line);
+                        if (step !== undefined) {
+                            steps.push(step);
+                            arg?.onStep?.(step);
+                            return;
+                        }
+                        const download = downloadOf(line);
+                        if (download !== undefined) {
+                            arg?.onDownload?.(download);
+                        }
+                    },
+                },
+            );
+        let run = await open(['adhoc', 'ide', 'open']);
+        if (commandUnknown(run) && !arg?.signal?.aborted) {
+            run = await open(['ide', 'open']);
+        }
         try {
-            parsed = JSON.parse(stdout);
-        } catch {
-            // Nothing parseable on stdout: a `pc` too old to know the command
-            // says so on stderr and prints nothing here. Reporting that beats
-            // showing the user a JSON parser error.
-            throw new Error('This PartCAD cannot open files in other applications; update PartCAD and try again.');
+            return readOpenAnswer({ ...run, steps });
+        } catch (e) {
+            if (e instanceof OpenFailed) {
+                // In the log as well as on screen: a notification is gone once
+                // it is dismissed, and this is what somebody asks for afterwards.
+                const failure = e.failure;
+                this.outputChannel.error(
+                    [`pc adhoc ide open ${arg?.path ?? ''} failed: ${failure.error}`, failure.attempted ?? '']
+                        .filter((line) => line)
+                        .join('\n'),
+                );
+            }
+            throw e;
         }
-        if (!parsed?.ok) {
-            throw new Error(parsed?.error ?? 'PartCAD could not open the file.');
+    }
+
+    /**
+     * Open a supplier's inventory on an object with `pc supply open`: see `readInventoryAnswer` for what comes back.
+     *
+     * `root` is the package this window has loaded, which the names are of.
+     */
+    private async openInventory(arg: { provider: string; object: string; root?: string }): Promise<InventoryAnswer> {
+        if (!this.cliPath) {
+            // A service with no `pc` beside it: nothing here can open a page.
+            return { outcome: 'unsupported' };
         }
-        return {
-            detail: parsed.detail ?? '',
-            method: parsed.method ?? '',
-            changed: parsed.changed,
-            writtenBack: parsed.writtenBack,
-            edited: parsed.edited,
-        };
+        const run = await runCliCapturing(
+            this.cliPath,
+            [
+                ...this.globalArgs,
+                ...(arg.root ? ['-p', arg.root] : []),
+                ...['supply', 'open', '--json', '--provider', arg.provider, arg.object],
+            ],
+            this.cwd,
+            this.outputChannel,
+            undefined,
+            // The reason for a failure is in the JSON, as for `pc ide open`.
+            { allowFailure: true },
+        );
+        return readInventoryAnswer(run);
+    }
+
+    /** `pc login` for a plugin, in a terminal the user can read; whether it logged in. */
+    private async login(arg: { plugin: string; root?: string }): Promise<boolean> {
+        if (!this.cliPath) {
+            throw new Error('there is no `pc` beside the PartCAD service to log in with');
+        }
+        return runAsTask(
+            `Log in to ${arg.plugin}`,
+            this.cliPath,
+            [...this.globalArgs, ...(arg.root ? ['-p', arg.root] : []), 'login', arg.plugin],
+            { cwd: this.cwd },
+        );
+    }
+
+    /** Take this backend's registration of 'name' away, for a stand-in to be registered under it; whether it had one. */
+    yieldCommand(name: string): boolean {
+        const command = this.commands.get(name);
+        if (command?.registration === undefined) {
+            return false;
+        }
+        command.registration.dispose();
+        command.registration = undefined;
+        return true;
+    }
+
+    /** Register 'name' again, once the stand-in that held it is gone. */
+    reclaimCommand(name: string): void {
+        const command = this.commands.get(name);
+        if (command && command.registration === undefined) {
+            command.registration = vscode.commands.registerCommand(name, command.fn);
+        }
     }
 
     /**
@@ -546,8 +1060,25 @@ class JsonRpcBackend implements PartcadBackend {
      * what the LanguageClient's ExecuteCommandFeature did for the LSP backend.
      */
     private registerServerCommands(): void {
+        try {
+            this.registerEachServerCommand();
+        } catch (e) {
+            // A name another backend still holds - a restart that overlapped
+            // another. This one is never used, so it keeps none of the names
+            // it did get, which would otherwise answer from its connection.
+            this.commands.forEach((command) => command.registration?.dispose());
+            this.commands.clear();
+            throw e;
+        }
+        serving.add(this);
+    }
+
+    private registerEachServerCommand(): void {
         const reg = (name: string, fn: (...args: any[]) => Thenable<any>) => {
-            this.commandDisposables.push(vscode.commands.registerCommand(name, fn));
+            this.commands.set(name, {
+                fn,
+                registration: standingIn.has(name) ? undefined : vscode.commands.registerCommand(name, fn),
+            });
         };
 
         // `a.cancellation`, here and below, is the token a caller that may
@@ -594,6 +1125,12 @@ class JsonRpcBackend implements PartcadBackend {
                 },
                 a.cancellation,
             ),
+        );
+        // The 3D tab's Explode slider: how far each item of an assembly moves when
+        // it is pulled apart ('assembly.explode'). The items are on the stage
+        // already, and are moved there: nothing is shown again.
+        reg('partcad.explodeOffsets', (a) =>
+            this.send('assembly.explode', { package: a.pkg, object: a.name }, a.cancellation),
         );
         // The Digital Thread's CAM tab: what a part's machine is and every setting
         // it takes ('cam.settings', a read of the declaration and the schema), and
@@ -658,6 +1195,8 @@ class JsonRpcBackend implements PartcadBackend {
                     params: a.params,
                     // eslint-disable-next-line @typescript-eslint/naming-convention
                     stop_at_purchasable: a.stopAtPurchasable,
+                    // The Build vs Buy choices, kept on this machine (see 'garage.ts').
+                    bvb: a.bvb,
                 },
                 a.cancellation,
             ),
@@ -732,13 +1271,23 @@ class JsonRpcBackend implements PartcadBackend {
                 a.cancellation,
             ),
         );
+        // A package's Contents tab: the document 'pc design render' writes of it, as its
+        // 'render:' section has it, with its pictures as bytes ('render.readme').
+        reg('partcad.packageContents', (a) => this.send('render.readme', { package: a.pkg }, a.cancellation));
         // The Requirements tab: what the object is required to be, and with
         // 'verify' whether the model is it ('pc qual test -f requirements').
         reg('partcad.requirements', (a) =>
             this.send(
                 'requirements.check',
                 // A package is asked about as a package: it names no object.
-                { package: a.pkg, object: a.kind === 'package' ? undefined : a.name, kind: a.kind, verify: a.verify },
+                {
+                    package: a.pkg,
+                    object: a.kind === 'package' ? undefined : a.name,
+                    kind: a.kind,
+                    verify: a.verify,
+                    ...(a.run === undefined ? {} : { run: a.run }),
+                    ...(a.only === undefined ? {} : { only: a.only }),
+                },
                 a.cancellation,
             ),
         );
@@ -754,28 +1303,72 @@ class JsonRpcBackend implements PartcadBackend {
                 a.cancellation,
             );
         });
-        // The Operations tabs. Revisions: the commits that changed the package
-        // of what is on screen; that object (or package) compared with one of
-        // them, both written out as 'pc copy' would write them; and what the
-        // package declares as its dependencies, and what the loaded packages
-        // use of it, at one. Used By: what among the loaded packages uses the
-        // object on screen, and how many times. A package names no object.
+        // The Operations tabs, a command per 'ops.*' method of the daemon (see
+        // 'partcad_utils.ops_views'), each asked about the package 'pkg' names
+        // - '<package>@<sha>' or '<package>@STAGED' for one at a state - or one
+        // object of it. Revisions: the revisions, two states compared, what is
+        // staged and what is not, staging it and a new revision of it.
+        // Dependencies: what it depends on, and declaring, removing and
+        // updating a package's. Used By: what uses it. Impact: what a change
+        // reaches. A package names no object. A change is sent without a
+        // token: once asked for, nothing takes it back.
         const operationsParams = (a: any) => ({
             package: a.pkg,
             object: a.kind === 'package' ? undefined : a.name,
             kind: a.kind,
         });
-        reg('partcad.revisionsList', (a) => this.send('revisions.list', operationsParams(a), a.cancellation));
-        reg('partcad.revisionsCompare', (a) =>
-            this.send('revisions.compare', { ...operationsParams(a), revision: a.revision }, a.cancellation),
+        reg('partcad.opsRevList', (a) =>
+            this.send('ops.rev.list', { ...operationsParams(a), limit: a.limit, after: a.after }, a.cancellation),
         );
-        reg('partcad.revisionsUses', (a) =>
-            this.send('revisions.uses', { ...operationsParams(a), revision: a.revision }, a.cancellation),
+        reg('partcad.opsRevDiff', (a) =>
+            this.send('ops.rev.diff', { ...operationsParams(a), from: a.from, to: a.to }, a.cancellation),
         );
-        reg('partcad.revisionsUsedBy', (a) =>
-            this.send('revisions.used_by', { ...operationsParams(a), revision: a.revision }, a.cancellation),
+        reg('partcad.opsRevStatus', (a) => this.send('ops.rev.status', operationsParams(a), a.cancellation));
+        reg('partcad.opsRevStage', (a) => this.send('ops.rev.stage', operationsParams(a)));
+        reg('partcad.opsRevNew', (a) =>
+            this.send('ops.rev.new', {
+                ...operationsParams(a),
+                message: a.message,
+                // Who the user is to git on this machine, which the caller read:
+                // never the daemon's, which may be somebody else's.
+                author: a.author,
+                // eslint-disable-next-line @typescript-eslint/naming-convention
+                expect_index: a.expectIndex ?? undefined,
+                // What the user agreed to once a first attempt was refused.
+                // eslint-disable-next-line @typescript-eslint/naming-convention
+                include_others: a.includeOthers,
+                yes: a.yes,
+                // eslint-disable-next-line @typescript-eslint/naming-convention
+                skip_checks: a.skipChecks,
+            }),
         );
-        reg('partcad.usedBy', (a) => this.send('usage.used_by', operationsParams(a), a.cancellation));
+        reg('partcad.opsDepsList', (a) => this.send('ops.deps.list', operationsParams(a), a.cancellation));
+        reg('partcad.opsDepsAdd', (a) =>
+            this.send('ops.deps.add', {
+                ...operationsParams(a),
+                // The dependency's own name, which 'name' cannot carry: that
+                // is the subject's.
+                name: a.dependency,
+                location: a.location,
+                track: a.track,
+            }),
+        );
+        reg('partcad.opsDepsRemove', (a) =>
+            this.send('ops.deps.remove', { ...operationsParams(a), name: a.dependency }),
+        );
+        reg('partcad.opsDepsUpdate', (a) =>
+            this.send('ops.deps.update', { ...operationsParams(a), names: a.names, all: a.all }),
+        );
+        reg('partcad.opsUsedBy', (a) =>
+            this.send('ops.used_by', { ...operationsParams(a), load: a.load }, a.cancellation),
+        );
+        reg('partcad.opsImpact', (a) =>
+            this.send(
+                'ops.impact',
+                { ...operationsParams(a), from: a.from, to: a.to, load: a.load, measure: a.measure, test: a.test },
+                a.cancellation,
+            ),
+        );
         // The Qualification tabs: every test of the subtypes asked for 'pc qual
         // test' runs on one object, and with 'verify' how each came out.
         reg('partcad.qualReport', (a) =>
@@ -788,16 +1381,48 @@ class JsonRpcBackend implements PartcadBackend {
         reg('partcad.supplyQuote', (a) =>
             this.send(
                 'supply.quote',
-                { package: a.pkg, object: a.name, qos: a.qos, recursive: a.recursive },
+                // As for 'bom' above: what the user builds is not quoted.
+                { package: a.pkg, object: a.name, qos: a.qos, recursive: a.recursive, bvb: a.bvb },
                 a.cancellation,
             ),
         );
-        // The Analysis tabs - FEA, Dynamic FEA, Heat Transfer and CFD. What a
-        // part declares for each of them is configuration, read on every show
-        // to decide which apply: the scenarios of every analysis, one request.
+        // "Find in..." (see 'findIn.ts'): 'pc supply find --list', who would be
+        // asked and nobody asked, and 'pc supply find --provider', whether that
+        // one has it. The first is a method of its own, so that a daemon from
+        // before it refuses it instead of asking them all. What nobody has is an
+        // answer here and not an error ('ignore_missing'), and no Build vs Buy
+        // choice is sent: the object is looked for as it is sold, whatever the
+        // user decided to build.
+        reg('partcad.supplyFindList', (a) =>
+            this.send('supply.find.list', { objects: a.objects, json: true }, a.cancellation),
+        );
+        reg('partcad.supplyFind', (a) =>
+            this.send(
+                'supply.find',
+                {
+                    objects: a.objects,
+                    provider: a.provider,
+                    // eslint-disable-next-line @typescript-eslint/naming-convention -- the daemon's spelling.
+                    ignore_missing: true,
+                    json: true,
+                },
+                a.cancellation,
+            ),
+        );
+        // And opening it there: 'pc supply open' and 'pc login', run here rather
+        // than sent over this connection. The page opens in a browser on this
+        // machine, which the daemon's need not be, and what 'pc login' saves is
+        // read by a 'pc' that starts after it, not by the context this
+        // connection has had since it was made.
+        reg('partcad.supplyOpen', (a) => this.openInventory(a));
+        reg('partcad.login', (a) => this.login(a));
+        // The Analysis tabs - FEA, which lists the static, dynamic and thermal
+        // scenarios, CFD and Warpage. What a part declares for each analysis is
+        // configuration, read on every show to decide which apply: the
+        // scenarios of every analysis, one request.
         reg('partcad.caeList', (a) => this.send('cae.list', { package: a.pkg, object: a.name }, a.cancellation));
         // Running one is one command for all of them, as one operation backs
-        // every 'pc cae <analysis>' (fea, dynamic, thermal, cfd): which one is
+        // every 'pc cae <analysis>' (fea, dynamic, thermal, cfd, warpage): which one is
         // asked for is an argument, not a method, and so is the scenario of it
         // ('pc cae <analysis> -f <name>'; left out, every scenario is run).
         reg('partcad.cae', (a) =>
@@ -809,9 +1434,20 @@ class JsonRpcBackend implements PartcadBackend {
                     analysis: a.analysis,
                     scenario: a.scenario,
                     implementation: a.implementation,
+                    // What the part is remade as before it is meshed: a remesh
+                    // plugin's full name, or false for none; left out (undefined
+                    // is not sent), the scenario's own 'remesh:'.
+                    remesh: a.remesh,
+                    // The point of a sweep whose model comes back; every point is answered.
+                    point: a.point,
+                    // 'warpage' alone: only what this run last answered.
+                    stored: a.stored === true ? true : undefined,
                     // The panel has no file system in reach, so the model comes back
                     // as bytes rather than as a path on the daemon's machine.
                     inline: a.inline === true,
+                    // Cut to the analysis tab's section, from the result the daemon
+                    // already has; left out for the whole result.
+                    section: a.section ?? undefined,
                     // The findings are drawn by the panel, so the daemon need not
                     // also print the table it prints for the CLI.
                     json: true,
@@ -820,99 +1456,31 @@ class JsonRpcBackend implements PartcadBackend {
             ),
         );
         reg('partcad.caeDefaults', () => this.send('cae.defaults', {}));
-        // The Qualification group's Simulation tab. What an object declares under
+        // A run drawn again by an Analysis tab's controls - its field, step,
+        // range or deformation, or played - from what the run left: 'pc cae
+        // render', never solving it again.
+        reg('partcad.caeDraw', (a) => this.send('cae.render', caeDrawRequest(a), a.cancellation));
+        // The Qualification group's Multibody tab. What an object declares under
         // 'qual: sim:' is configuration, read on every show to decide whether the
         // tab applies; running one is 'pc qual test --simulation -f <name>', with the pictures
         // the plugin took of the scene sent back as bytes rather than as paths.
         reg('partcad.simulateList', (a) =>
             this.send('qual.simulations', { package: a.pkg, object: a.name, kind: a.kind }, a.cancellation),
         );
-        reg('partcad.simulateRun', (a) =>
-            this.send(
-                'qual.simulate',
-                {
-                    package: a.pkg,
-                    object: a.name,
-                    assembly: a.kind === 'assembly',
-                    // A stack of blocks is a scene, and declares 'qual: sim:' too.
-                    scene: a.kind === 'scene',
-                    filter: a.scenario,
-                    // Another simulation plugin than the one it names, when the
-                    // panel's "Simulated by" says so.
-                    plugin: a.plugin,
-                    // Where the pictures are taken from, when the view panel says.
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
-                    viewport_origin: a.viewportOrigin,
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
-                    viewport_up: a.viewportUp,
-                    inline: true,
-                },
-                a.cancellation,
-            ),
-        );
+        reg('partcad.simulateRun', (a) => this.send('qual.simulate', simulateRunRequest(a), a.cancellation));
+        reg('partcad.simulateDraw', (a) => this.send('qual.sim.render', simulateDrawRequest(a), a.cancellation));
         // The Design tab's 2D and Draft tabs: one object rendered to one file,
         // which comes back as bytes, since the daemon may be on another machine.
         // 'plugin' is the package that implements the file type, as 'pc render
         // -e' names one; left out, PartCAD's own renderers draw it.
-        reg('partcad.renderInline', (a) =>
-            this.send(
-                'render.inline',
-                {
-                    package: a.pkg,
-                    object: a.name,
-                    kind: a.kind,
-                    format: a.format,
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
-                    options_package: a.plugin,
-                    // False on the Draft tab: every part drawn as itself, never as
-                    // its 'visual:'. Undefined is left out, and the file type says.
-                    visuals: a.visuals,
-                    // The panel beside the drawing: which links of the object to
-                    // keep, and whether its ports and interfaces are drawn on top of
-                    // the projection. The same two things 'pc render --filter' and
-                    // '--with-ports'/'--with-interfaces'/'--with-internals' ask for,
-                    // under the names that operation reads.
-                    filter: a.filter,
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
-                    with_ports: a.withPorts,
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
-                    with_interfaces: a.withInterfaces,
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
-                    with_internals: a.withInternals,
-                    // Which ports, where the panel narrowed it to some of them.
-                    ports: a.ports,
-                    // The callout boxes under the panel's tree: 'pc render
-                    // --with-component-names'/'--with-component-prices'/
-                    // '--with-materials', and
-                    // '--without-port-names'/'--without-interface-names' as a
-                    // false. Undefined is left out of the request, and means the
-                    // default.
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
-                    with_component_names: a.withComponentNames,
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
-                    with_component_prices: a.withComponentPrices,
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
-                    with_materials: a.withMaterials,
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
-                    with_port_names: a.withPortNames,
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
-                    with_interface_names: a.withInterfaceNames,
-                    // The view panel beside it: where the picture is looked at from
-                    // ('pc render --viewport-origin/--viewport-up'), and what the
-                    // object is cut to before it is drawn.
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
-                    viewport_origin: a.viewportOrigin,
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
-                    viewport_up: a.viewportUp,
-                    section: a.section,
-                    // The Draft tab, for a sketch: one view of its plane rather
-                    // than the three planes and the perspective of a solid.
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
-                    single_view: a.singleView,
-                },
-                a.cancellation,
-            ),
-        );
+        reg('partcad.renderInline', (a) => this.send('render.inline', renderInlineRequest(a), a.cancellation));
+        reg('partcad.outputFormats', (a) => this.send('output.formats', outputFormatsRequest(a), a.cancellation));
+        // "Save to ...": the file types of what is saved, and the file, as bytes
+        // ('saveTo.ts'). One of SAVE_METHODS, and nothing written on the daemon's side.
+        reg(SAVE_REQUEST_COMMAND, (a) => {
+            const { method, params } = checkedSaveRequest(a);
+            return this.send(method, params, a.cancellation);
+        });
         reg('partcad.renderFormats', (a) => this.send('render.formats', { package: a.package }));
         // What each component of an object costs, for the 3D view's "Component
         // prices" callouts: the Buy tab's quote, shared out over the components
@@ -946,23 +1514,44 @@ class JsonRpcBackend implements PartcadBackend {
                 a.cancellation,
             ),
         );
-        reg('partcad.exportPart', (type, path, pkg, name, params) =>
-            this.send('export.part', { type, path, package: pkg, name, params }),
+        // The Explorer's "Export..." saves through "Save to ..." ('saveTo.ts', and
+        // 'partcad.saveRequest' above): the file comes back as bytes. Nothing asks
+        // 'export.part|assembly|scene' with a path on the daemon's machine any more.
+        // 'pc convert part|sketch|assembly <name> -t <type>': the object written
+        // out as a file of another type, and its declaration rewritten to name
+        // it. What the Inspector's Type list and the Explorer's "Convert to"
+        // menu run once the user has confirmed it (see 'convertObject.ts').
+        reg('partcad.convertObject', (a) =>
+            this.send('convert.object', {
+                kind: a.kind,
+                // eslint-disable-next-line @typescript-eslint/naming-convention
+                object_name: a.name,
+                package: a.pkg,
+                // eslint-disable-next-line @typescript-eslint/naming-convention
+                target_format: a.target,
+            }),
         );
-        reg('partcad.exportAssembly', (type, path, pkg, name, params) =>
-            this.send('export.assembly', { type, path, package: pkg, name, params }),
-        );
-        reg('partcad.exportScene', (type, path, pkg, name, params) =>
-            this.send('export.scene', { type, path, package: pkg, name, params }),
-        );
+        // Refused where the package declares the name already, unless
+        // `replace` (see `common/declare.ts`, which asks the user).
         reg('partcad.addPartReal', (a) =>
-            this.send('add.part', { kind: a.kind, path: a.path, package: a.packageName, config: a.config }),
+            this.send('add.part', {
+                kind: a.kind,
+                path: a.path,
+                package: a.packageName,
+                config: a.config,
+                replace: a.replace === true,
+            }),
         );
         reg('partcad.addAssemblyReal', (a) =>
-            this.send('add.assembly', { kind: a.kind, path: a.path, package: a.packageName }),
+            this.send('add.assembly', {
+                kind: a.kind,
+                path: a.path,
+                package: a.packageName,
+                replace: a.replace === true,
+            }),
         );
         reg('partcad.addSceneReal', (a) =>
-            this.send('add.scene', { kind: a.kind, path: a.path, package: a.packageName }),
+            this.send('add.scene', { kind: a.kind, path: a.path, package: a.packageName, replace: a.replace === true }),
         );
         reg('partcad.packagePath', (a) => this.send('package.path', { package: a.packageName, callback: a.callback }));
         reg('partcad.inspectFile', (path) => this.send('inspect.file', { path: typeof path === 'string' ? path : '' }));
@@ -999,7 +1588,19 @@ class JsonRpcBackend implements PartcadBackend {
     }
 }
 
-function serviceArgs(serverId: string, develIndex: boolean | undefined): string[] {
+/**
+ * The options the service is started with, `pc daemon start` and
+ * `partcad-json-rpc --stdio` alike.
+ *
+ * `stateDir` is `partcad.internalStateDir` as read for the workspace folder the
+ * service runs in: a folder may give itself a directory, and with it a daemon,
+ * of its own. Throws `StateDirNotAbsolute` for one that is not an absolute path
+ * -- starting without it would put the daemon, the caches and the garage
+ * somewhere the user did not ask for, and say nothing.
+ *
+ * Exported for the test suite.
+ */
+export function serviceArgs(serverId: string, develIndex: boolean | undefined, stateDir: string): string[] {
     const config = vscode.workspace.getConfiguration(serverId);
     const args: string[] = [];
     const verbosity = config.get<string>('verbosity') ?? 'info';
@@ -1025,6 +1626,7 @@ function serviceArgs(serverId: string, develIndex: boolean | undefined): string[
     if (develIndex === true) {
         args.push('--devel-index');
     }
+    args.push(...stateDirArgs(stateDir));
     return args;
 }
 
@@ -1044,36 +1646,27 @@ function serviceEnv(develIndex: boolean | undefined): NodeJS.ProcessEnv {
 }
 
 /**
- * The environment a `pc` invocation runs in: the caller's, with the child's
- * text encoding pinned to UTF-8.
- *
- * What travels between the two processes is UTF-8 either way -- Node writes a
- * string to a pipe as UTF-8 and decodes what comes back the same way -- but
- * Python chooses the encoding of its own streams from the locale, which is
- * UTF-8 on Linux and macOS and the ANSI code page on Windows. So a `pc lint
- * --stdin` there was handed an editor buffer it decoded with cp1252: a
- * description with an umlaut in it arrived as mojibake, and a byte the code
- * page has no character for killed the decoder and took the findings with it.
- * `pc` reads its own end as UTF-8 as well (see `_lint_files`); this is the
- * other half of the same agreement, and covers every `pc` this runs.
- */
-function utf8Env(env?: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-    return {
-        ...(env ?? process.env),
-        // eslint-disable-next-line @typescript-eslint/naming-convention
-        PYTHONUTF8: '1',
-        // eslint-disable-next-line @typescript-eslint/naming-convention
-        PYTHONIOENCODING: 'utf-8',
-    };
-}
-
-/**
  * Run a `pc` subcommand and resolve with its stdout.
  *
  * `--no-ansi` because the progress renderer would otherwise interleave control
  * characters into the very line this parses; it also routes logging to stderr,
  * leaving stdout to the command's own output.
  */
+/**
+ * `pc` ran and exited with a failure. `exitCode` is its exit status when it
+ * exited (execFile's `code`), and something else -- a string such as `ENOENT`
+ * -- when it never ran.
+ */
+export class CliFailed extends Error {
+    constructor(
+        message: string,
+        public readonly exitCode: number | string | null | undefined,
+        public readonly stderr: string,
+    ) {
+        super(message);
+    }
+}
+
 function runCli(
     cliPath: string | undefined,
     args: string[],
@@ -1082,6 +1675,36 @@ function runCli(
     env?: NodeJS.ProcessEnv,
     options?: { stdin?: string; allowFailure?: boolean; signal?: AbortSignal },
 ): Promise<string> {
+    return runCliCapturing(cliPath, args, cwd, outputChannel, env, options).then((run) => run.stdout);
+}
+
+/** How a `pc` run ended: what it printed, and its exit status (or why it never ran). */
+interface CliRun {
+    stdout: string;
+    stderr: string;
+    /** The exit status, or an error code such as `ENOENT` when it never ran; null for a clean exit. */
+    status: number | string | null;
+}
+
+/**
+ * `runCli`, keeping standard error and the exit status for a caller that reports them.
+ *
+ * `onStderrLine` is called with each line of standard error as it arrives, for
+ * a command that says what it is doing while it runs (`pc ide open`).
+ */
+function runCliCapturing(
+    cliPath: string | undefined,
+    args: string[],
+    cwd: string,
+    outputChannel: vscode.LogOutputChannel,
+    env?: NodeJS.ProcessEnv,
+    options?: {
+        stdin?: string;
+        allowFailure?: boolean;
+        signal?: AbortSignal;
+        onStderrLine?: (line: string) => void;
+    },
+): Promise<CliRun> {
     return new Promise((resolve, reject) => {
         if (!cliPath) {
             reject(new Error('no `pc` executable beside the PartCAD service'));
@@ -1103,12 +1726,30 @@ function runCli(
                     return;
                 }
                 if (err && !options?.allowFailure) {
-                    reject(new Error(`pc ${args.join(' ')} failed: ${err.message}: ${stderr}`));
+                    reject(new CliFailed(`pc ${args.join(' ')} failed: ${err.message}: ${stderr}`, err.code, stderr));
                     return;
                 }
-                resolve(stdout);
+                resolve({ stdout, stderr, status: err ? (err.code ?? err.signal ?? null) : null });
             },
         );
+        const onLine = options?.onStderrLine;
+        if (onLine && proc.stderr) {
+            // Beside execFile's own buffering, which the callback above still gets whole.
+            let partial = '';
+            proc.stderr.setEncoding('utf8');
+            proc.stderr.on('data', (chunk: string) => {
+                const lines = (partial + chunk).split(/\r?\n/);
+                partial = lines.pop() ?? '';
+                for (const line of lines) {
+                    onLine(line);
+                }
+            });
+            proc.stderr.on('end', () => {
+                if (partial) {
+                    onLine(partial);
+                }
+            });
+        }
         // Always closed, with the content when there is any. `pc` never prompts,
         // so a child left holding an open stdin would only ever be one that
         // cannot tell "nothing yet" from "nothing at all".
@@ -1125,6 +1766,37 @@ function runCli(
  * only makes it warm and shared.
  */
 class NoDaemonChannel extends Error {}
+
+/**
+ * The internal state directory is one no daemon can serve from: a socket path
+ * in it would be too long, or this user's directory in it is not theirs alone.
+ * Like `NoDaemonChannel`, a reason to run a service over stdio -- with the same
+ * directory -- rather than none at all; unlike it, a setting the user can fix.
+ */
+class NoDaemonHere extends NoDaemonChannel {}
+
+/**
+ * The exit status of `pc daemon start` when no daemon can serve from the
+ * internal state directory (`partcad_utils.workspace.ENDPOINT_EXIT_STATUS`).
+ */
+export const NO_DAEMON_HERE_EXIT_STATUS = 3;
+
+/**
+ * Why `pc daemon start` said no daemon can serve from here, or undefined for
+ * any other failure -- which is reported, not worked around.
+ *
+ * Exported for the test suite, for the reason `daemonEndpointIn` is.
+ */
+export function noDaemonHereReason(e: unknown): string | undefined {
+    if (!(e instanceof CliFailed) || e.exitCode !== NO_DAEMON_HERE_EXIT_STATUS) {
+        return undefined;
+    }
+    const said = e.stderr
+        .split(/\r?\n/)
+        .map((line) => line.trim().replace(/^Error:\s*/, ''))
+        .filter((line) => line.length > 0);
+    return said[said.length - 1] ?? 'no PartCAD daemon can serve from the internal state directory';
+}
 
 /**
  * The endpoint in `pc daemon start`'s output, or undefined if it printed none.
@@ -1163,7 +1835,16 @@ async function daemonEndpoint(
     env: NodeJS.ProcessEnv,
     outputChannel: vscode.LogOutputChannel,
 ): Promise<string> {
-    const stdout = await runCli(cliPath, [...args, 'daemon', 'start'], cwd, outputChannel, env);
+    let stdout: string;
+    try {
+        stdout = await runCli(cliPath, [...args, 'daemon', 'start'], cwd, outputChannel, env);
+    } catch (e) {
+        const reason = noDaemonHereReason(e);
+        if (reason !== undefined) {
+            throw new NoDaemonHere(reason);
+        }
+        throw e;
+    }
     const endpoint = daemonEndpointIn(stdout);
     if (!endpoint) {
         const said = stdout.trim().split(/\r?\n/)[0];
@@ -1214,6 +1895,7 @@ async function connectEndpoint(endpoint: string): Promise<net.Socket> {
 async function connectSocket(
     execPath: string,
     args: string[],
+    globalArgs: string[],
     cwd: string,
     env: NodeJS.ProcessEnv,
     outputChannel: vscode.LogOutputChannel,
@@ -1242,7 +1924,7 @@ async function connectSocket(
             socket.destroy();
         },
         outputChannel,
-        { cliPath, cwd, sharedDaemon: true },
+        { cliPath, cwd, sharedDaemon: true, globalArgs },
     );
 }
 
@@ -1293,6 +1975,7 @@ async function terminate(proc: cp.ChildProcess): Promise<void> {
 function connectStdio(
     execPath: string,
     args: string[],
+    globalArgs: string[],
     cwd: string,
     env: NodeJS.ProcessEnv,
     outputChannel: vscode.LogOutputChannel,
@@ -1323,7 +2006,7 @@ function connectStdio(
         outputChannel,
         // A private service process, so `pc daemon stop` must not be used on it
         // -- but `pc lint --file` still is: it acts on a file, not on a daemon.
-        { cliPath: cliBeside(execPath), cwd },
+        { cliPath: cliBeside(execPath), cwd, globalArgs },
     );
 }
 
@@ -1379,11 +2062,12 @@ async function connectDaemon(
     checkout: string | undefined,
     execPath: string,
     args: string[],
+    globalArgs: string[],
     cwd: string,
     env: NodeJS.ProcessEnv,
     outputChannel: vscode.LogOutputChannel,
 ): Promise<JsonRpcBackend> {
-    const backend = await connectSocket(execPath, args, cwd, env, outputChannel);
+    const backend = await connectSocket(execPath, args, globalArgs, cwd, env, outputChannel);
     if (!checkout || debugChecked) {
         return backend;
     }
@@ -1402,7 +2086,7 @@ async function connectDaemon(
     try {
         await backend.stopDaemon();
         await backend.stop();
-        const replacement = await connectSocket(execPath, args, cwd, env, outputChannel);
+        const replacement = await connectSocket(execPath, args, globalArgs, cwd, env, outputChannel);
         // Checked, not assumed: the old daemon may not have gone (a stop whose
         // answer was lost closes only the connection), or the new one may not
         // have reached the listener. Either way the window keeps a working
@@ -1423,6 +2107,72 @@ async function connectDaemon(
         debugChecked = false;
         throw e;
     }
+}
+
+/**
+ * The `pc` the last start of the backend found, and the directory it ran it in:
+ * for what is asked of this machine's PartCAD rather than of a daemon.
+ */
+let localCli: { cliPath: string | undefined; cwd: string } | undefined;
+
+/**
+ * Where the backend that is starting keeps its data (see `stateDir.ts`).
+ *
+ * The setting, when there is one: it is passed as `--internal-state-dir`, which
+ * outranks everything else, so there is nothing to ask. Otherwise `pc` says,
+ * with the environment the service starts with -- a `PC_INTERNAL_STATE_DIR`
+ * VS Code inherited is one the daemon inherits too. Only a `pc` that cannot
+ * answer (none beside the service, or one from before the question existed)
+ * leaves `~/.partcad`, which is where such a PartCAD keeps everything anyway.
+ */
+async function askStateDir(
+    cliPath: string | undefined,
+    stated: string,
+    cwd: string,
+    env: NodeJS.ProcessEnv,
+    outputChannel: vscode.LogOutputChannel,
+): Promise<ResolvedStateDir> {
+    if (stated) {
+        return { path: stated, origin: 'flag' };
+    }
+    try {
+        const stdout = await runCli(
+            cliPath,
+            ['system', 'get', 'internal-state-dir', '--json'],
+            cwd,
+            outputChannel,
+            env,
+        );
+        const answer = parseStateDirReport(stdout);
+        if (answer) {
+            traceInfo(`PartCAD keeps its data in ${answer.path} (${answer.origin})`);
+            return answer;
+        }
+        throw new Error(`it printed ${JSON.stringify(stdout.trim())}`);
+    } catch (e) {
+        const fallback = fallbackStateDir();
+        traceError(`PartCAD: could not ask \`pc\` where its data is (${e}); using ${fallback.path}`);
+        return fallback;
+    }
+}
+
+/**
+ * Make `directory` the internal state directory of every PartCAD client of this
+ * user: `pc system set internal-state-dir`, which writes it to
+ * `~/.partcad/config.yaml`, stops the daemons in the old one and copies the
+ * garage across. Resolves with what it printed.
+ *
+ * Without `--internal-state-dir`, even where the setting gives one: this is
+ * the default being changed, and the old directory is the default's, whatever
+ * this window was started with.
+ */
+export async function setDefaultStateDir(directory: string, outputChannel: vscode.LogOutputChannel): Promise<string> {
+    if (!localCli?.cliPath) {
+        throw new Error('there is no `pc` beside the PartCAD service to change it with');
+    }
+    return (
+        await runCli(localCli.cliPath, ['system', 'set', 'internal-state-dir', directory], localCli.cwd, outputChannel)
+    ).trim();
 }
 
 /**
@@ -1494,15 +2244,33 @@ export async function restartBackend(
         return undefined;
     }
     const execPath = resolution.execPath;
-    const cwd = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? process.cwd();
+    const folder = vscode.workspace.workspaceFolders?.[0];
+    const cwd = folder?.uri.fsPath ?? process.cwd();
     const develIndex = getDevelIndexFromSetting(serverId, context.extensionMode !== vscode.ExtensionMode.Production);
-    const args = serviceArgs(serverId, develIndex);
     const env = serviceEnv(develIndex);
+    const cliPath = cliBeside(execPath);
+    localCli = { cliPath, cwd };
+    const statedStateDir = getInternalStateDirFromSetting(serverId, folder?.uri);
+    let args: string[];
+    let globalArgs: string[];
+    try {
+        args = serviceArgs(serverId, develIndex, statedStateDir);
+        globalArgs = stateDirArgs(statedStateDir);
+    } catch (e) {
+        if (!(e instanceof StateDirNotAbsolute)) {
+            throw e;
+        }
+        setStateDirResolution(Promise.resolve(fallbackStateDir()));
+        traceError(`PartCAD: ${e.message}`);
+        writeTerminal(`ERROR: ${e.message}\r\n`, e.message);
+        return undefined;
+    }
+    setStateDirResolution(askStateDir(cliPath, statedStateDir, cwd, env, outputChannel));
     try {
         if (getServiceChannelFromSetting(serverId) === 'stdio') {
-            return connectStdio(execPath, args, cwd, env, outputChannel);
+            return connectStdio(execPath, args, globalArgs, cwd, env, outputChannel);
         }
-        return await connectDaemon(checkout, execPath, args, cwd, env, outputChannel);
+        return await connectDaemon(checkout, execPath, args, globalArgs, cwd, env, outputChannel);
     } catch (e) {
         if (e instanceof NoDaemonChannel) {
             // The installation has no daemon for this platform. That is a
@@ -1513,10 +2281,14 @@ export async function restartBackend(
             // not get it.
             traceInfo(`PartCAD: ${e.message}; running a dedicated service over stdio instead`);
             writeTerminal(
-                `WARNING: This PartCAD has no daemon to share, so this window runs a service of its own.\r\n` +
+                (e instanceof NoDaemonHere
+                    ? 'WARNING: No PartCAD daemon can serve from the data folder, so this window runs a service of ' +
+                      'its own, which keeps nothing warm. Choose another folder with "PartCAD: Change Data Folder" ' +
+                      'to have one.\r\n'
+                    : `WARNING: This PartCAD has no daemon to share, so this window runs a service of its own.\r\n`) +
                     `WARNING: ${e.message}\r\n`,
             );
-            return connectStdio(execPath, args, cwd, env, outputChannel);
+            return connectStdio(execPath, args, globalArgs, cwd, env, outputChannel);
         }
         // Invisible for the same reason as the case above: this leaves the
         // window with no backend, and the output channel is not open.

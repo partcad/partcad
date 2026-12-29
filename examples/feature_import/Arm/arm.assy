@@ -1,0 +1,37 @@
+name: arm
+description: ''
+links:
+  - assembly: Arm/links/ground
+    name: ground
+    location: [[0.0, 0.0, 0.0], [0.0, 0.0, 1.0], 0.0]
+  - assembly: Arm/links/upper_arm
+    name: upper arm
+    connect:
+      name: ground
+      to: Arm/pair-socket
+      toInstance: shoulder
+      with: Arm/pair-plug
+      withInstance: shoulder
+      joint: shoulder
+      motion:
+        type: revolute
+        limits: {lower: -85.9436692696, upper: 85.9436692696}
+  - assembly: Arm/links/fixed
+    name: fixed
+    connect:
+      name: upper arm
+      to: Arm/pair-socket
+      toInstance: weld-fixed
+      with: Arm/pair-plug
+      withInstance: weld-fixed
+  - assembly: Arm/links/bolts
+    name: bolts
+    connect:
+      name: fixed
+      to: Arm/pair-socket
+      toInstance: screw
+      with: Arm/pair-plug
+      withInstance: screw
+      joint: screw
+      motion:
+        type: prismatic

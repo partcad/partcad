@@ -8,7 +8,7 @@ first time it starts.
 |                       | wheels                       | standalone command line tools | PartCAD IDE                     |
 | --------------------- | ---------------------------- | ----------------------------- | ------------------------------- |
 | Install               | `pip install -U partcad`     | `install.sh`                  | `install.sh --ide`, or a .dmg   |
-| Needs Python          | yes, 3.10-3.14               | no                            | no                              |
+| Needs Python          | yes, 3.10-3.15               | no                            | no                              |
 | Needs an editor       | -                            | -                             | no, it is one                   |
 | What you get          | `pc`, `partcad`, the library | `pc`, `partcad`               | the editor, the extension, `pc` |
 | Needs conda installed | yes, for CAD                 | no, it carries one            | no, from the tools inside it    |
@@ -81,8 +81,11 @@ same IDE next month as it does today.
 Two optional dependencies change what the build can do, and it reports what it left out rather than failing:
 
 - `cairosvg` and `Pillow` (`pip install cairosvg pillow`) render the icons from the project's logo. Without
-  them the application keeps VSCodium's icon -- except on Windows, which uses the three files in
-  `resources/` from git instead: `partcad-ide.ico` for the executable and the window, and
+  them the application keeps VSCodium's icon, unless `--icons <dir>` names a directory `tools/make_icons.py` has
+  written them into on another machine. CI builds that way: the icons are the same on every platform, so the
+  workflow's "Build tooling" job renders them once, on Linux, for the Linux and macOS builds -- Homebrew has no
+  prebuilt cairo for Intel Macs, and compiling it took 80 minutes. The other exception is Windows, which uses
+  the three files in `resources/` from git instead: `partcad-ide.ico` for the executable and the window, and
   `partcad-ide-wizard.bmp` and `partcad-ide-wizard-small.bmp` for the installer's wizard. Those are
   checked in because they cannot be rendered where they are needed: `cairosvg` needs `cairocffi`, and
   `cairocffi` needs a `libcairo-2.dll` that no wheel ships, so the renderers are installable on Windows but
@@ -165,8 +168,8 @@ once: when a VSCodium release changes the code underneath them, the build stops 
 docstring of `patch_workbench.py` quotes the source each one stands for.
 
 **The result is checked** (`tools/verify_bundle.py`): branding applied, every required extension present, no
-extension present that the policy skips, every extension the policy holds at a version at that version, the
-tools where they should be, the launcher runnable. Each of those
+extension present that the policy skips, every extension the policy holds at a version at that version and no
+extension in it twice, the tools where they should be, the launcher runnable. Each of those
 failures produces an application that starts and looks right, so none of them would be noticed before a user
 hit it.
 
@@ -285,7 +288,8 @@ for trust, and starts nothing until it has it -- "Workspace trust" in `../vscode
 | --- | --- | --- | --- |
 | The application | `~/.local/share/partcad/<version>-ide` | `/Applications/PartCAD IDE.app` | wherever the .zip was unpacked |
 | Settings, state, extensions the user installs | `~/.partcad-ide` | `~/.partcad-ide` | `%USERPROFILE%\.partcad-ide` |
-| PartCAD's own cache and configuration | `~/.partcad` | `~/.partcad` | `%USERPROFILE%\.partcad` |
+| PartCAD's configuration | `~/.partcad` | `~/.partcad` | `%USERPROFILE%\.partcad` |
+| PartCAD's sandboxes, caches, git clones, Build vs Buy choices (its internal state directory) | `~/.partcad`, or the directory `install.sh --internal-state-dir` set | the same | `%USERPROFILE%\.partcad`, or the installer's "PartCAD data folder" |
 | The package the IDE starts in | `~/.partcad/projects/start` | `~/.partcad/projects/start` | `%USERPROFILE%\.partcad\projects\start` |
 
 `~/.partcad-ide` is what keeps this IDE from sharing anything with a Visual Studio Code or VSCodium on the same
@@ -324,6 +328,17 @@ in the Explorer context menu for files and folders, and -- on by default -- `PAT
 `bin` and for the command line tools inside the application, so `partcad-ide` and `pc` work in a new terminal.
 Uninstalling removes all of it, including the `PATH` entries. `%USERPROFILE%\.partcad-ide` is left alone, the
 way `install.sh` leaves `~/.partcad`.
+
+After the destination it asks for the **PartCAD data folder**: PartCAD's internal state directory, where its
+sandboxes, caches, git clones and the Build vs Buy choices go -- tens of GB, given time -- and which
+`install.sh --internal-state-dir` sets on the other two systems. The page starts from `internalStateDir` in
+`%USERPROFILE%\.partcad\config.yaml`, or from `%USERPROFILE%\.partcad`, shows the free space on the drive chosen,
+and is skipped on an upgrade, like the destination page. A silent install names it instead:
+`setup.exe /VERYSILENT /INTERNALSTATEDIR=D:\PartCAD` (a full path; a relative one is refused before anything is
+installed). When the answer is new, the installed `pc.exe system set internal-state-dir` saves it, run as the user
+who started Setup rather than an administrator it was elevated to; a failure leaves the installation in place and
+says how to retry. Uninstalling stops the daemons in that folder (`pc daemon stop --all`) and leaves the folder,
+and the configuration naming it, alone.
 
 **Every file has to fit under `MAX_PATH` once installed** -- 259 characters, and 247 for a directory -- and
 nothing in the installer can lift that. Setup is not marked long-path aware, so Windows holds it to the limit
@@ -419,7 +434,10 @@ without building.
 An extension from the gallery is the newest version the gallery has, unless `extensions.json` holds it at
 another with `"version"` -- which needs a `"reason"`, since a hold nobody can explain is one nobody lifts. The
 build asks the editor for `<id>@<version>`, and `verify_bundle.py` fails the build if something else was
-installed. A hold for a path that is too deep is lifted by deleting it and building on Windows, where
+installed. When an extension installed earlier depends on the held one, the editor first brings in the newest
+and then replaces it, and leaves the replaced one's directory behind until it next starts; so the build copies
+into the IDE what the editor *lists* as installed (`tools/installed_extensions.py`), never every directory it
+installed into. A hold for a path that is too deep is lifted by deleting it and building on Windows, where
 `check_install_paths.py` says whether the newest version fits.
 
 ## Releasing

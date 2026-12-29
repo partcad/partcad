@@ -293,6 +293,34 @@ def test_how_a_script_ends_is_its_exit_status_and_what_it_said(tmp_path, body, e
     assert stderr == fresh_stderr
 
 
+SOLVES = """
+    import os
+    import numpy
+
+    # Counted before anything is solved: what OpenBLAS starts its threads with once a solve has begun may wait for a
+    # lock that the solve holds.
+    print("threads=%d" % len(os.listdir("/proc/self/task")))
+    a = numpy.random.default_rng(0).random((900, 900))
+    print("solved=%s" % numpy.allclose(numpy.linalg.solve(a, a @ numpy.ones(900)), 1.0))
+"""
+
+
+def test_a_child_has_the_threads_a_solver_needs(tmp_path, monkeypatch):
+    """A fork stops OpenBLAS's threads: a child has them again before it runs, as many as a fresh interpreter has."""
+    pytest.importorskip("numpy")
+    monkeypatch.setattr(sandbox_zygote, "PRELOAD", ("numpy",))
+    script = _script(tmp_path, SOLVES)
+    _status, stdout, stderr = _fresh(script)
+    assert b"solved=True" in stdout, stderr
+    if b"threads=1\n" in stdout:
+        pytest.skip("this numpy starts no threads here")
+
+    p, forked, stderr = asyncio.run(_call(tmp_path, script, timeout=120))
+
+    assert p.returncode == 0, stderr
+    assert forked == stdout
+
+
 def test_a_crash_is_the_signal_that_killed_it(tmp_path):
     script = _script(tmp_path, "import ctypes\nctypes.string_at(0)\n")
 
@@ -1874,3 +1902,28 @@ def test_a_pidfd_this_interpreter_cannot_signal_through_is_let_go(monkeypatch):
             child.close()
 
     asyncio.run(main())
+
+
+@pytest.mark.skipif(not os.path.isdir("/proc/self"), reason="a process's state is read from /proc")
+def test_a_zygote_that_goes_by_itself_is_reaped_at_once(tmp_path, monkeypatch):
+    """Review H8 of the G re-check: a zygote ends by itself once it has been idle long enough, and nothing asked
+    after it until the next call wanted one - it stayed defunct under the daemon until then. It is waited for from
+    the moment it starts."""
+    monkeypatch.setattr(sandbox_zygote, "IDLE", 1.0)
+    script = _script(tmp_path, ECHO)
+    p, stdout, _stderr = asyncio.run(_call(tmp_path, script))
+    assert p.returncode == 0 and b"in=0" in stdout
+    zygote = _starting(tmp_path)
+    pid = zygote.pid
+    deadline = time.monotonic() + 30
+    while time.monotonic() < deadline and os.path.exists("/proc/%d" % pid):
+        time.sleep(0.1)
+    assert not os.path.exists("/proc/%d" % pid), "the zygote that went is still there: %s" % (
+        open("/proc/%d/stat" % pid).read().rsplit(")", 1)[1].split()[0]
+    )
+    # Known a moment later: the thread that waited for the process has yet to
+    # write down how it ended. Asked only now, since asking waits for it too.
+    deadline = time.monotonic() + 30
+    while time.monotonic() < deadline and not zygote.stale():
+        time.sleep(0.01)
+    assert zygote.stale()

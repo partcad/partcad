@@ -681,6 +681,29 @@ def test_one_illustration_is_drawn_once_however_many_pages_show_it():
     assert first.file == second.file
 
 
+def test_a_picture_in_the_book_carries_no_credit_line():
+    """The book says who generated it once; its pictures carry no "Rendered by PartCAD" of their own
+
+    Every picture PartCAD renders as a file of its own carries the line (see
+    'output.CREDIT_KEY'), and an instruction book is made of dozens of them: one
+    per page would be the same words in the corner of every page.
+    """
+    asked = []
+
+    class _Asking(_RecordingShape):
+        async def render_svg_somewhere_async(self, ctx=None, project=None, filepath=None, annotations=None, **kwargs):
+            asked.append(kwargs)
+            await super().render_svg_somewhere_async(ctx, project, filepath, annotations, **kwargs)
+
+    async def draw(directory):
+        return await assembly_guide.RenderedImages(None, None, directory).shape_image_async(_Asking("bracket"))
+
+    with tempfile.TemporaryDirectory() as directory:
+        asyncio.run(draw(directory))
+
+    assert [kwargs["credit"] for kwargs in asked] == [False]
+
+
 class _CrowdShape(_RecordingShape):
     """One of many shapes that report how many were being drawn together."""
 
@@ -1425,6 +1448,16 @@ def test_how_a_step_goes_on_is_said_in_words():
     assert assembly_guide._how_words(ConnectHow({"snapIn": True})) == "pushed in until it snaps"
     assert assembly_guide._how_words(ConnectHow({"turnTorqueMax": 2})) == "turned in, up to 2 N*m"
     assert assembly_guide._how_words(ConnectHow({"pushForceMax": 20})) == "pushed into place, up to 20 N"
+    assert assembly_guide._how_words(ConnectHow({"pushForceMin": 2.5})) == "pressed into place, with 2.5 to 5 N"
+    # The force it is pressed with is not left out when it goes on another way.
+    assert (
+        assembly_guide._how_words(ConnectHow({"turnTorqueMax": 2, "pushForceMin": 2.5}))
+        == "turned in, up to 2 N*m, and pressed there with 2.5 to 5 N"
+    )
+    assert (
+        assembly_guide._how_words(ConnectHow({"snapIn": True, "pushForceMin": 1, "pushForceMax": 3}))
+        == "pushed in until it snaps, and pressed there with 1 to 3 N"
+    )
 
 
 class _Box:

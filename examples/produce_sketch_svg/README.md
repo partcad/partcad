@@ -1,6 +1,6 @@
 # //pub/examples/partcad/produce_sketch_svg
 
-This example demonstrates how to define a sketch using an SVG file.
+This example demonstrates how to define a sketch using an SVG file: a mounting plate, drawn as an editor saves a drawing for a laser cutter. The outline, the holes, the slot and the square hole are elements of their own, and the sketch is what they enclose together -- one face with six holes in it.
 
 ## Usage
 ```shell
@@ -11,7 +11,10 @@ pc ide view -s svg_01
 ## Sketches
 
 ### svg_01
-<a href="svg_01.svg"><img src="././svg_01.svg" alt="svg_01" style="width: auto; height: auto; max-width: 200px; max-height: 200px;"></a>
+<table><tr>
+<td valign=top><a href="svg_01.svg"><img src="././svg_01.svg" alt="svg_01" style="width: auto; height: auto; max-width: 200px; max-height: 200px;"></a></td>
+<td valign=top>A mounting plate with a hole in each corner, a slot and a square hole</td>
+</tr></table>
 
 <br/><br/>
 

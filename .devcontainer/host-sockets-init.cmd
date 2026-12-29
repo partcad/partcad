@@ -1,8 +1,8 @@
 :<<"::CMDLITERAL"
 @echo off
 rem
-rem  The Windows half. There is nothing to resolve here, for any of the three
-rem  sockets. Docker Desktop is what gives a Windows host the name
+rem  The Windows half. There is nothing to resolve here, for anything the POSIX
+rem  half resolves. Docker Desktop is what gives a Windows host the name
 rem  "/var/run/docker.sock" -- the daemon behind it is a named pipe -- and
 rem  devcontainer.json binds that name directly, so the socket the POSIX half
 rem  below goes looking for is already in the container's hands. The SSH agent
@@ -11,7 +11,10 @@ rem  Linux container can be handed as a unix socket; SSH_AUTH_SOCK is normally
 rem  unset on Windows for that very reason, so there is nothing here to link
 rem  and nothing lost by not linking it. spacenavd is a Unix daemon, and on
 rem  Windows the Digital Thread reads a SpaceMouse itself, in the editor's own
-rem  window, wherever the extension runs. Succeed and say nothing.
+rem  window, wherever the extension runs. An X server on Windows -- VcXsrv,
+rem  X410 -- is reached over TCP, as host.docker.internal, so there are no X
+rem  sockets to link and no cookie to copy: set DISPLAY=host.docker.internal:0
+rem  on the host, and devcontainer.json passes it on. Succeed and say nothing.
 rem
 rem  This file is a polyglot on purpose. "initializeCommand" runs in the host's
 rem  own shell, and a failing one aborts "devcontainer up", so naming a ".sh"

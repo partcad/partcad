@@ -6,7 +6,7 @@
 
 import platform
 
-import partcad.logging as pc_logging
+import partcad_utils.logging as pc_logging
 
 from .tests import HealthCheckReport, HealthCheckTest
 
@@ -18,7 +18,7 @@ class WindowsRegistryCheck(HealthCheckTest):
     #  Base class for all Windows registry checks
     registry_path: str | None = None
     registry_key: str | None = None
-    expected_value: str | None = None
+    expected_value: int | str | None = None
     value_type: int | None = None
 
     def __init__(self, name: str):
@@ -36,8 +36,10 @@ class WindowsRegistryCheck(HealthCheckTest):
 
     def test(self):
         try:
-            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, self.registry_path) as key:
-                value, _ = winreg.QueryValueEx(key, self.registry_key)
+            with winreg.OpenKey(  # pyright: ignore[reportAttributeAccessIssue]
+                winreg.HKEY_LOCAL_MACHINE, self.registry_path  # pyright: ignore[reportAttributeAccessIssue]
+            ) as key:
+                value, _ = winreg.QueryValueEx(key, self.registry_key)  # pyright: ignore[reportAttributeAccessIssue]
                 if value != self.expected_value:
                     self.findings.append(f"{self.registry_key} is not set to {self.expected_value}")
         except FileNotFoundError as e:
@@ -47,8 +49,15 @@ class WindowsRegistryCheck(HealthCheckTest):
 
     def fix(self):
         try:
-            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, self.registry_path, 0, winreg.KEY_SET_VALUE) as key:
-                winreg.SetValueEx(key, self.registry_key, 0, self.value_type, self.expected_value)
+            with winreg.OpenKey(  # pyright: ignore[reportAttributeAccessIssue]
+                winreg.HKEY_LOCAL_MACHINE,  # pyright: ignore[reportAttributeAccessIssue]
+                self.registry_path,
+                0,
+                winreg.KEY_SET_VALUE,  # pyright: ignore[reportAttributeAccessIssue]
+            ) as key:
+                winreg.SetValueEx(  # pyright: ignore[reportAttributeAccessIssue]
+                    key, self.registry_key, 0, self.value_type, self.expected_value
+                )
             return True
         except Exception as e:
             pc_logging.error(e)
@@ -66,7 +75,7 @@ class LongPathsEnabledCheck(WindowsRegistryCheck):
     def __init__(self):
         super().__init__("LongPathsEnabledCheck")
         if platform.system() == "Windows":
-            LongPathsEnabledCheck.value_type = winreg.REG_DWORD
+            LongPathsEnabledCheck.value_type = winreg.REG_DWORD  # pyright: ignore[reportAttributeAccessIssue]
 
 
 class NoDefaultCurrentDirectoryCheck(WindowsRegistryCheck):
@@ -80,4 +89,4 @@ class NoDefaultCurrentDirectoryCheck(WindowsRegistryCheck):
     def __init__(self):
         super().__init__("NoDefaultCurrentDirectoryCheck")
         if platform.system() == "Windows":
-            NoDefaultCurrentDirectoryCheck.value_type = winreg.REG_DWORD
+            NoDefaultCurrentDirectoryCheck.value_type = winreg.REG_DWORD  # pyright: ignore[reportAttributeAccessIssue]

@@ -160,9 +160,9 @@ Feature: `pc lint` command
       """
     When I run "pc lint"
     Then the command should exit with a status code of "1"
-    # Same anyOf part schema: a bad parameter 'type' surfaces as the parameter
-    # object failing its schemas, not as a bare enum error.
-    And STDOUT should contain "partcad.yaml:4:5: {'type': 'cadquery', 'parameters': {'length': {'type': 'nonsense'}}} is not valid under any of the given schemas"
+    # 'cadquery' is a built-in type, so the linter narrows the anyOf part schema
+    # to that branch and reports the bad enum at the parameter's 'type:' value.
+    And STDOUT should contain "partcad.yaml:7:15: 'nonsense' is not one of ['string', 'int', 'bool', 'float', 'array']"
 
   @success
   Scenario: Fully valid configuration with deeply nested parameters
@@ -382,6 +382,32 @@ Feature: `pc lint` command
     When I run "pc lint"
     Then the command should exit with a status code of "1"
     And STDOUT should contain "partcad.yaml:7:16: 1 is not of type 'string'"
+
+  @success
+  Scenario: A number's enum lists the numbers it allows
+    # An 'int' or a 'float' compares the values it is given as numbers, so its
+    # 'enum' may list them as numbers, or quoted, which is the same list.
+    Given a file named "partcad.yaml" with content:
+      """
+      materials:
+        bolt-steel:
+          density: 7850
+          parameters:
+            grade:
+              type: float
+              default: 8.8
+              enum: [8.8, 9.8, 10.9, 12.9]
+            quoted:
+              type: float
+              default: 8.8
+              enum: ["8.8", "9.8", "10.9", "12.9"]
+            size:
+              type: int
+              default: 3
+              enum: [3, 4]
+      """
+    When I run "pc lint"
+    Then the command should exit with a status code of "0"
 
   @success
   Scenario: A provider that enriches another sets whichever parameters that one declares

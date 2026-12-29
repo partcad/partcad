@@ -23,7 +23,8 @@
 //     hemisphere white here rather than green - see below);
 //   * MeshPhongMaterial (double-sided here: a sketch is one face, and Part.js
 //     never has to draw one);
-//   * a loading overlay showing the model size and progress.
+//   * a readout of the model size and progress while it loads - said here as an
+//     action of the extension's, with its percentage ('common/activity.ts').
 //
 // Two deliberate departures from Part.js, both forced by the webview: React and
 // react-three-fiber are not used (a lot of bundle for one canvas), and the
@@ -71,9 +72,11 @@ import {
     DEFAULT_COLOR,
     OWN_APPEARANCE,
     OwnAppearance,
+    SurfaceMaps,
     appearanceKey,
     appearanceOf,
     edgeColor,
+    mapTextures,
     ownAppearance,
     primitiveAppearance,
 } from './appearance';
@@ -82,6 +85,7 @@ import { CmfChoice, chosen, setsOf } from './choice';
 import { ThreadPin, renderThread } from './comments';
 import {
     SceneFrame,
+    clippingPlanes,
     enclosingRadius,
     fitDistance,
     fitProgress,
@@ -91,13 +95,15 @@ import {
     readViewpoint,
     toStage,
 } from './cameraView';
-import { el, empty } from './dom';
+import { el, empty, working } from './dom';
 import { applyFinish, setFinishShown } from './finish';
+import { PortItems } from './explode';
 import { FROM_GLTF, MM_TO_M, TO_GLTF, placement, transformed } from './frames';
 import { GeometryCache, geometryCache } from './geometryCache';
-import { geometryMissing, reportError } from './host';
+import { geometryMissing, reportError, reportProgress } from './host';
 import { MaterialCluster, ShowMessage, ShowNode, TopologyFeature } from './messages';
 import { LABEL_DEFAULTS, LabelChoices } from './labels';
+import { LOOK_CHANGED, Look, SceneLight, SceneLook, linearOf, sceneLookOf } from './look';
 import {
     ItemId,
     PORT_COLOR,
@@ -114,15 +120,18 @@ import {
 import { Bounds } from './section';
 import { Navigable, onScreen, spaceMouse } from './spacemouse';
 import {
+    ClippingGroup,
     SOFTWARE_TRIANGLE_BUDGET,
     Surface,
     boxesOf,
     createSurface,
     disposeBoxes,
+    lookOf,
+    setConfiguredLook,
     softwareNotice,
     trianglesOf,
 } from './surface';
-import { Viewpoint } from './viewpoint';
+import { Vec3, Viewpoint } from './viewpoint';
 
 // Part.js: <Stage intensity={0.5}> and MeshPhongMaterial with no arguments.
 const STAGE_INTENSITY = 0.5;
@@ -146,6 +155,50 @@ const ROOM_LIGHT = [3.78, 1.73, 1.59, 0.26, 0.19, 1.03, 1.19, -0.34, -0.63].flat
 const AUTO_ROTATE_SPEED = 5.0;
 const container = document.getElementById('viewer') as HTMLDivElement;
 const overlay = document.getElementById('overlay') as HTMLDivElement;
+
+/**
+ * How much of a show's geometry is in, while it loads. Said to the host as work
+ * of this renderer's own - an action, with how far through it is - which shows
+ * it as every other action is: a banner over this panel, or a notification while
+ * the panel is off screen ('src/common/activity.ts'). And kept as a 'working'
+ * line in the stage's container, never drawn, for what reads the page (see
+ * 'working' in 'dom.ts'). The overlay is left to what is not under way: that
+ * nothing is shown yet, or that the geometry could not be read.
+ */
+const loadingLine = working('');
+
+/** The id the host knows this renderer's loading by. */
+const LOADING_ID = 'model';
+
+/** What is loading, as the action says it: its object, and how big it is. */
+let loadingTarget = '';
+
+/** Say how far the geometry has loaded, or (undefined) that it is not loading any more. */
+function sayLoading(percent: number | undefined, total = 0): void {
+    if (percent === undefined) {
+        if (loadingLine.parentElement !== null) {
+            loadingLine.remove();
+            reportProgress({ id: LOADING_ID, op: 'Load', target: loadingTarget, done: true });
+        }
+        return;
+    }
+    // A load just begun is said whatever its words: the last one, of the same
+    // size, may have said the same 0% before it ended.
+    const begun = loadingLine.parentElement !== container;
+    const text = loadingText(total, percent);
+    if (begun || loadingLine.textContent !== text) {
+        loadingLine.textContent = text;
+        reportProgress({ id: LOADING_ID, op: 'Load', target: loadingTarget, percent });
+    }
+    if (begun) {
+        container.appendChild(loadingLine);
+    }
+}
+
+/** What the page says of a show's geometry as it loads: how big it is, and how much of it is in. */
+function loadingText(total: number, percent: number): string {
+    return `Loading the model (${(total / 1048576.0).toFixed(2)} MB): ${percent}%…`;
+}
 
 /**
  * What draws the stage: the GPU through WebGL, the GPU through WebGPU, or the
@@ -236,6 +289,19 @@ container.appendChild(labelRenderer.domElement);
 const viewListeners = new Set<() => void>();
 
 /** Be told whenever the camera moves, however it was moved. */
+/**
+ * The view's own size in pixels - what a render saved from it is asked at, so
+ * that the file is the picture on screen as far as a render can be (review T6
+ * of stage 8 part B1) - or undefined while it is not laid out.
+ */
+export function viewSize(): [number, number] | undefined {
+    const canvas = surface.domElement;
+    const ratio = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+    const width = Math.round(canvas.clientWidth * ratio);
+    const height = Math.round(canvas.clientHeight * ratio);
+    return width > 0 && height > 0 ? [width, height] : undefined;
+}
+
 export function onViewChange(listener: () => void): void {
     viewListeners.add(listener);
 }
@@ -244,22 +310,9 @@ const scene = new THREE.Scene();
 
 /**
  * What the model is put on the stage in: a group three's WebGPU renderer clips
- * what it holds by, while a section slider is being moved ('previewSection').
- *
- * Three's 'ClippingGroup' is in its WebGPU build only, which this file cannot
- * import (see 'finishNode.ts'), and the renderer knows one by what it says it is
- * - 'isClippingGroup', and the four fields below - so a group saying so is one.
- * WebGL ignores all of it and clips by the renderer's own planes instead
- * ('Surface.setClippingPlanes'); the painter clips nothing.
+ * what it holds by, while a section slider is being moved ('previewSection'),
+ * as WebGL clips by the renderer's own planes ('surface.ts').
  */
-class ClippingGroup extends THREE.Group {
-    public readonly isClippingGroup = true;
-    public enabled = false;
-    public clippingPlanes: THREE.Plane[] = [];
-    public clipIntersection = false;
-    public clipShadows = false;
-}
-
 const stage = new ClippingGroup();
 scene.add(stage);
 
@@ -377,10 +430,14 @@ const ROOM_RIG = { probe: roomLight, ambient: ambientLight, hemisphere: hemisphe
 // reads instead is a light that moves with the viewer, so that faces turned
 // away from it darken as they turn, and enough ambient light that none goes
 // black.
+//
+// Each light's strength here is what it has at a 'studio' of 1, which
+// 'applyLook' scales: the rig is PartCAD's default lighting, which a scene and
+// the user's settings may dim, brighten or turn off.
+const headlight = new THREE.DirectionalLight(0xffffff, 0.85);
 if (software) {
     scene.remove(roomLight, spotLight, stagePointLight, hemisphereLight, partPointLight);
     ambientLight.intensity = 0.2;
-    const headlight = new THREE.DirectionalLight(0xffffff, 0.85);
     // From above and to the left of the viewer rather than from the viewer: a
     // light from the eye lights every face it can see about equally, and flat
     // faces that differ by their angle alone then read as one.
@@ -389,6 +446,118 @@ if (software) {
     camera.add(headlight.target);
     headlight.target.position.set(0, 0, -1);
     scene.add(camera);
+}
+
+/** Every light of the studio rig, and the strength it has at a 'studio' of 1: what 'applyLook' scales. */
+const STUDIO_RIG: [THREE.Light, number][] = (
+    software ? [headlight] : [roomLight, spotLight, stagePointLight, hemisphereLight, partPointLight]
+).map((light) => [light, light.intensity]);
+/** The studio's ambient light at a 'studio' of 1, white: 'applyLook' adds the scene's to it. */
+const STUDIO_AMBIENT = ambientLight.intensity;
+
+/**
+ * How the stage is seen now: what the shown object says (a scene's own), over
+ * the user's settings, over PartCAD's ('look.ts'). Applied on the first show
+ * and again on every one after it, and when a setting changes.
+ */
+let shownLook: SceneLook | undefined;
+let drawnLook: Look = lookOf(undefined);
+/** The scene's own lights, in the model's group: put on the stage with the model. */
+let sceneLights: THREE.Group | undefined;
+
+/** Look again: a setting changed, or the object did. */
+function refreshLook(): void {
+    applyLook(lookOf(shownLook));
+}
+window.addEventListener(LOOK_CHANGED, refreshLook);
+
+/**
+ * Draw the stage as 'look' says: against its background, the studio scaled,
+ * the ambient light the studio's and the scene's together, and the scene's own
+ * lights placed in the model's frame.
+ */
+function applyLook(look: Look): void {
+    drawnLook = look;
+    surface.setBackground(look.background);
+    for (const [light, strength] of STUDIO_RIG) {
+        light.intensity = strength * look.studio;
+    }
+    // One ambient light, the studio's white and the scene's colour added up. In
+    // three's units - the GPU's Lambert divides by pi, which a colour of light
+    // that draws a face 'in that colour' has to undo - and the painter's, which
+    // does not divide (see 'shade' in 'painter.ts').
+    const scale = software ? 1 : Math.PI;
+    const ambient = linearOf(look.ambient).map((channel) => STUDIO_AMBIENT * look.studio + scale * channel);
+    const strongest = Math.max(...ambient);
+    if (strongest > 0) {
+        ambientLight.color.setRGB(
+            ambient[0] / strongest,
+            ambient[1] / strongest,
+            ambient[2] / strongest,
+            THREE.LinearSRGBColorSpace,
+        );
+    }
+    ambientLight.intensity = strongest;
+    placeSceneLights();
+    invalidate();
+}
+
+/**
+ * The scene's own lights, as three's: in the model's group, whose frame is
+ * PartCAD's turned to glTF's and in metres, so that they stand where the scene
+ * says however the model is framed. Every one has no falloff ('decay' 0), as
+ * the studio's lights have none - a light that dims with the square of the
+ * distance lights a 10 mm part and a 10 m hall alike in no way the scene could
+ * say - and an intensity of 1 draws a face turned to it in its own colour.
+ *
+ * The painter knows directional lights alone, so there a point light shines
+ * from where it is towards the middle of the model, and a spot along its axis.
+ */
+function placeSceneLights(): void {
+    sceneLights?.removeFromParent();
+    sceneLights = undefined;
+    if (content === undefined || drawnLook.lights.length === 0) {
+        return;
+    }
+    const group = new THREE.Group();
+    const frame: SceneFrame = { size: MM_TO_M, yUp: true, offset: [0, 0, 0] };
+    const at = (point: [number, number, number]) => new THREE.Vector3(...toStage(point, frame));
+    // The middle of the model, in the group's frame: where the painter's point lights aim.
+    const middle = framedCentre.clone().sub(content.position);
+    for (const light of drawnLook.lights) {
+        group.add(...sceneLight(light, at, middle));
+    }
+    content.add(group);
+    sceneLights = group;
+}
+
+function sceneLight(
+    light: SceneLight,
+    at: (point: [number, number, number]) => THREE.Vector3,
+    middle: THREE.Vector3,
+): THREE.Object3D[] {
+    const color = new THREE.Color(light.color);
+    const intensity = (software ? 1 : Math.PI) * light.intensity;
+    const reach = light.range !== undefined ? light.range * MM_TO_M : 0;
+    const position = light.position !== undefined ? at(light.position) : new THREE.Vector3();
+    // Which way it shines, on the stage: a unit vector, turned as a point is.
+    const along =
+        light.direction !== undefined ? at(light.direction).normalize() : middle.clone().sub(position).normalize();
+    let made: THREE.DirectionalLight | THREE.SpotLight | THREE.PointLight;
+    if (light.type === 'directional' || software) {
+        made = new THREE.DirectionalLight(color, intensity);
+    } else if (light.type === 'spot') {
+        const angle = THREE.MathUtils.degToRad(light.angle ?? 45);
+        made = new THREE.SpotLight(color, intensity, reach, angle, light.penumbra ?? 0, 0);
+    } else {
+        const point = new THREE.PointLight(color, intensity, reach, 0);
+        point.position.copy(position);
+        return [point];
+    }
+    // A light with a target shines from where it is towards it.
+    made.position.copy(light.type === 'directional' ? along.clone().negate() : position);
+    made.target.position.copy(made.position).add(along);
+    return [made, made.target];
 }
 
 /**
@@ -424,10 +593,16 @@ interface Callouts {
     ports: CSS2DObject[];
     /** One per interface instance, in the middle of its ports, and the items it is drawn with. */
     interfaces: { object: CSS2DObject; item: ItemId; ports: ItemId[] }[];
+    /**
+     * What the root's own ports are drawn with, and the ports each is of: one, or
+     * those an interface's name is in the middle of. A port the assembly maps from
+     * an item goes with that item when it is pulled apart ('placeItems').
+     */
+    rootPorts: { object: THREE.Object3D; home: THREE.Vector3; ports: string[]; inGltf: boolean }[];
 }
 
 function noCallouts(): Callouts {
-    return { metadata: [], components: [], ports: [], interfaces: [] };
+    return { metadata: [], components: [], ports: [], interfaces: [], rootPorts: [] };
 }
 
 let callouts: Callouts = noCallouts();
@@ -456,6 +631,15 @@ let materialCallouts: { object: CSS2DObject; nodes: ItemId[] }[] = [];
  * the group, and a callout under it moves with it.
  */
 let treeFrame: THREE.Matrix4 | undefined;
+
+/**
+ * The items of the object on stage - the nodes its root holds - and where the
+ * tree puts each: what the Explode slider moves, and moves from ('explode').
+ */
+let items: { group: THREE.Group; index: number; home: THREE.Vector3 }[] = [];
+
+/** How far each item is drawn from there, or undefined while the object is drawn as it is. */
+let explosion: { offsets: readonly Vec3[]; fraction: number; ports: PortItems } | undefined;
 
 /**
  * Where the pieces of a topology finding are, said to the scene by the viewer
@@ -502,16 +686,15 @@ export function setMaterialClusters(clusters: readonly MaterialCluster[]): void 
     }
     materialCallouts = [];
     if (content !== undefined && treeFrame !== undefined) {
+        const pins: Pin[] = [];
         for (const cluster of clusters) {
             const callout = calloutObject('callout-material', [cluster.name]);
             // PartCAD's frame - millimetres, Z up - is glTF's on the stage.
-            callout.object.position
-                .set(...cluster.at)
-                .applyMatrix4(TO_GLTF)
-                .applyMatrix4(treeFrame);
-            content.add(callout.object);
+            const at = new THREE.Vector3(...cluster.at).applyMatrix4(TO_GLTF).applyMatrix4(treeFrame);
+            pins.push({ object: callout.object, at, among: new Set(cluster.nodes.map((path) => path[0])) });
             materialCallouts.push({ object: callout.object, nodes: cluster.nodes.map((path) => nodeId(path)) });
         }
+        pinToItems(pins);
     }
     refreshMaterialCallouts();
     invalidate();
@@ -529,6 +712,46 @@ export function setFindingCallouts(features: readonly TopologyFeature[]): void {
     invalidate();
 }
 
+/** What 'pinToItems' pins: 'object', at a point, on one of the items 'among' (every one, left out). */
+interface Pin {
+    object: THREE.Object3D;
+    at: THREE.Vector3;
+    among?: ReadonlySet<number>;
+}
+
+/**
+ * Pin each object at its point - of the object as it is put together, in the frame
+ * of 'content' - on the item that point is on, so that it goes with the item when
+ * the assembly is pulled apart. That item is the one whose box is nearest the
+ * point; an object that has none carries it itself.
+ */
+function pinToItems(pins: readonly Pin[]): void {
+    if (content === undefined || pins.length === 0) {
+        return;
+    }
+    const whole = content;
+    assembled(() => {
+        // Each item measured once for all of them, before any is pinned to it.
+        const boxes = items.map(({ index }) => boxOf([index]));
+        for (const { object, at, among } of pins) {
+            const world = whole.localToWorld(at.clone());
+            let nearest: THREE.Object3D = whole;
+            let least = Infinity;
+            items.forEach(({ group, index }, item) => {
+                if ((among === undefined || among.has(index)) && !boxes[item].isEmpty()) {
+                    const distance = boxes[item].distanceToPoint(world);
+                    if (distance < least) {
+                        least = distance;
+                        nearest = group;
+                    }
+                }
+            });
+            object.position.copy(nearest.worldToLocal(world));
+            nearest.add(object);
+        }
+    });
+}
+
 /** The callouts of 'findingFeatures', on what is on the stage now. */
 function pinFindingCallouts(): void {
     for (const object of findingCallouts) {
@@ -538,17 +761,16 @@ function pinFindingCallouts(): void {
     if (content === undefined || treeFrame === undefined) {
         return;
     }
+    const pins: Pin[] = [];
     for (const feature of findingFeatures) {
         const callout = calloutObject('callout-finding', [feature.label]);
         // PartCAD's frame - millimetres, Z up - is glTF's on the stage, as a
         // material cluster's point is.
-        callout.object.position
-            .set(...feature.at)
-            .applyMatrix4(TO_GLTF)
-            .applyMatrix4(treeFrame);
-        content.add(callout.object);
+        const at = new THREE.Vector3(...feature.at).applyMatrix4(TO_GLTF).applyMatrix4(treeFrame);
+        pins.push({ object: callout.object, at });
         findingCallouts.push(callout.object);
     }
+    pinToItems(pins);
 }
 
 /**
@@ -675,7 +897,6 @@ export function setCommentPins(pins: readonly ThreadPin[], onOpen: (pin: ThreadP
         invalidate();
         return;
     }
-    content.updateMatrixWorld(true);
     // Threads pinned to one place share one callout, each a section of it that
     // is clicked on its own: written as callouts of their own, they would lie
     // exactly over one another, and only the last could be read or answered.
@@ -684,58 +905,62 @@ export function setCommentPins(pins: readonly ThreadPin[], onOpen: (pin: ThreadP
         const key = [pin.path.join('.'), pin.at?.join(',') ?? '', pin.target?.join('.') ?? ''].join('|');
         places.set(key, [...(places.get(key) ?? []), pin]);
     }
-    for (const together of places.values()) {
-        const pin = together[0];
-        const entry = builtByPath.get(pin.path.join('.'));
-        if (entry === undefined) {
-            continue;
+    // Placed on the object as it is put together, whatever is pulled apart now:
+    // each callout is held by what it is about, and goes with it.
+    assembled(() => {
+        for (const together of places.values()) {
+            const pin = together[0];
+            const entry = builtByPath.get(pin.path.join('.'));
+            if (entry === undefined) {
+                continue;
+            }
+            let holder: THREE.Object3D;
+            let world: THREE.Vector3 | undefined;
+            if (pin.at !== undefined) {
+                holder = commentHolder(entry);
+                world = entry.group.localToWorld(new THREE.Vector3(...pin.at).applyMatrix4(TO_GLTF));
+            } else {
+                const target = pin.target !== undefined ? builtByPath.get(pin.target.join('.')) : undefined;
+                holder = commentHolder(target ?? entry);
+                world = cornerOf(target !== undefined ? pin.target! : pin.path);
+            }
+            if (world === undefined) {
+                continue;
+            }
+            const callout = calloutObject('callout-comment', []);
+            for (const one of together) {
+                const section = el('div', 'comment-thread');
+                renderThread(one, section);
+                section.title = 'Click to answer';
+                // What answers it from the keyboard: the section is not something
+                // to tab to, and the links in it are each their own.
+                const reply = el('button', 'comment-thread-reply', 'Reply');
+                reply.title = 'Answer this thread';
+                reply.dataset.thread = threadKey(one);
+                replyButtons.set(threadKey(one), reply);
+                reply.addEventListener('click', (event) => {
+                    event.stopPropagation();
+                    onOpenThread?.(one);
+                });
+                section.appendChild(reply);
+                section.addEventListener('click', (event) => {
+                    event.stopPropagation();
+                    // A link in a comment goes where it says, and does nothing else.
+                    if (event.target instanceof Element && event.target.closest('a') !== null) {
+                        return;
+                    }
+                    onOpenThread?.(one);
+                });
+                callout.box.appendChild(section);
+            }
+            // Scrolled where it is, not zoomed: the wheel over a long thread reads it.
+            callout.box.addEventListener('wheel', (event) => event.stopPropagation());
+            callout.object.position.copy(holder.worldToLocal(world));
+            callout.object.visible = labelChoices.comments;
+            holder.add(callout.object);
+            commentCallouts.push(callout.object);
         }
-        let holder: THREE.Object3D;
-        let world: THREE.Vector3 | undefined;
-        if (pin.at !== undefined) {
-            holder = commentHolder(entry);
-            world = entry.group.localToWorld(new THREE.Vector3(...pin.at).applyMatrix4(TO_GLTF));
-        } else {
-            const target = pin.target !== undefined ? builtByPath.get(pin.target.join('.')) : undefined;
-            holder = commentHolder(target ?? entry);
-            world = cornerOf(target !== undefined ? pin.target! : pin.path);
-        }
-        if (world === undefined) {
-            continue;
-        }
-        const callout = calloutObject('callout-comment', []);
-        for (const one of together) {
-            const section = el('div', 'comment-thread');
-            renderThread(one, section);
-            section.title = 'Click to answer';
-            // What answers it from the keyboard: the section is not something
-            // to tab to, and the links in it are each their own.
-            const reply = el('button', 'comment-thread-reply', 'Reply');
-            reply.title = 'Answer this thread';
-            reply.dataset.thread = threadKey(one);
-            replyButtons.set(threadKey(one), reply);
-            reply.addEventListener('click', (event) => {
-                event.stopPropagation();
-                onOpenThread?.(one);
-            });
-            section.appendChild(reply);
-            section.addEventListener('click', (event) => {
-                event.stopPropagation();
-                // A link in a comment goes where it says, and does nothing else.
-                if (event.target instanceof Element && event.target.closest('a') !== null) {
-                    return;
-                }
-                onOpenThread?.(one);
-            });
-            callout.box.appendChild(section);
-        }
-        // Scrolled where it is, not zoomed: the wheel over a long thread reads it.
-        callout.box.addEventListener('wheel', (event) => event.stopPropagation());
-        callout.object.position.copy(holder.worldToLocal(world));
-        callout.object.visible = labelChoices.comments;
-        holder.add(callout.object);
-        commentCallouts.push(callout.object);
-    }
+    });
     invalidate();
 }
 
@@ -992,6 +1217,10 @@ let shownGeometry: Geometry | undefined;
  */
 let framedRadius = 1;
 const framedCentre = new THREE.Vector3();
+
+// Against PartCAD's background, or the one the settings say, from the start:
+// what the panel shows before anything is in it.
+applyLook(drawnLook);
 
 /**
  * A "Fit" on its way: where the camera started from, and when.
@@ -1302,14 +1531,21 @@ function keepOwnColors(gltf: GLTF): void {
         const material = mesh.material as THREE.Material;
         const own = ownAppearance(material, gltf.parser.associations.get(material)?.materials !== undefined);
         if (own !== undefined) {
-            const { map, ...plain } = own as OwnAppearance & { map?: THREE.Texture };
+            const { map, maps, ...plain } = own as OwnAppearance & { map?: THREE.Texture; maps?: SurfaceMaps };
             mesh.userData[OWN_APPEARANCE] = plain;
-            if (map !== undefined) {
+            if (map !== undefined || maps !== undefined) {
                 // Not in 'userData', which a clone copies through JSON and a
                 // texture does not survive: by the geometry, which every clone
                 // of the template shares. The template's to free, not a show's.
-                map.userData.cached = true;
-                ownTextures.set(mesh.geometry, map);
+                for (const texture of [map, ...mapTextures(maps)]) {
+                    if (texture !== undefined) {
+                        texture.userData.cached = true;
+                    }
+                }
+                ownTextures.set(mesh.geometry, {
+                    ...(map === undefined ? {} : { map }),
+                    ...(maps === undefined ? {} : { maps }),
+                });
             }
         }
     });
@@ -1320,7 +1556,7 @@ function keepOwnColors(gltf: GLTF): void {
  * drawn with one (see 'ownAppearance'), by the primitive's geometry: what every
  * clone of a template shares. Freed with the template ('releaseTemplate').
  */
-const ownTextures = new WeakMap<THREE.BufferGeometry, THREE.Texture>();
+const ownTextures = new WeakMap<THREE.BufferGeometry, { map?: THREE.Texture; maps?: SurfaceMaps }>();
 
 /**
  * The materials a cached shape carries while nothing draws it. Never drawn with:
@@ -1380,9 +1616,13 @@ async function parseTemplate(buffer: ArrayBuffer): Promise<THREE.Group> {
 function releaseOwnTextures(geometries: Iterable<THREE.BufferGeometry>): void {
     const textures = new Set<THREE.Texture>();
     for (const geometry of geometries) {
-        const texture = ownTextures.get(geometry);
-        if (texture !== undefined) {
-            textures.add(texture);
+        const kept = ownTextures.get(geometry);
+        if (kept !== undefined) {
+            for (const texture of [kept.map, ...mapTextures(kept.maps)]) {
+                if (texture !== undefined) {
+                    textures.add(texture);
+                }
+            }
             ownTextures.delete(geometry);
         }
     }
@@ -1488,6 +1728,9 @@ export function clearGeometry(): void {
     shownGeometry?.disposeMaterials();
     shownGeometry = undefined;
     shownCut = false;
+    shownLook = undefined;
+    sceneLights = undefined;
+    refreshLook();
     fitting = undefined;
     drawnBy.clear();
     shownNodes = [];
@@ -1501,12 +1744,15 @@ export function clearGeometry(): void {
     builtByPath = new Map();
     pathByDrawn = new Map();
     treeFrame = undefined;
+    items = [];
+    explosion = undefined;
     visibleItems = undefined;
     flickering = undefined;
     dropProxies();
     // Nothing is drawn now, so whatever the cache let go of can go.
     templates.use([]);
     invalidate();
+    sayLoading(undefined);
     overlay.textContent = 'Nothing to display yet.';
     overlay.style.display = '';
 }
@@ -1713,6 +1959,12 @@ function addPorts(
 
     const frame = transformed(TO_GLTF);
     parent.add(frame);
+    const own = (object: THREE.Object3D, of: (string | null | undefined)[], inGltf: boolean) => {
+        if (path.length === 0) {
+            const names = of.filter((name): name is string => typeof name === 'string');
+            made.rootPorts.push({ object, home: object.position.clone(), ports: names, inGltf });
+        }
+    };
 
     // Each interface instance's name, in the middle of the ports it is made of:
     // one name for a bolt pattern of four holes, as the 2D tab's picture writes
@@ -1729,6 +1981,11 @@ function addPorts(
         const { object } = calloutObject('callout-interface', [interfaceLabel(entry.interface)]);
         object.position.set(middle[0], middle[1], middle[2]);
         frame.add(object);
+        own(
+            object,
+            entry.ports.map((port) => ports[port].name),
+            false,
+        );
         made.interfaces.push({
             object,
             item: interfaceId(path, index),
@@ -1748,6 +2005,7 @@ function addPorts(
         }
         axes.name = port.name ?? 'port';
         frame.add(axes);
+        own(axes, [port.name], false);
         drawnByItem(item, axes);
 
         // Its name, at the tip of the +Z axis - the end of the triad that says
@@ -1783,6 +2041,7 @@ function addPorts(
         });
         boundary.add(drawn);
         parent.add(boundary);
+        own(boundary, [port.name], true);
         drawnByItem(item, boundary);
     });
 }
@@ -1897,9 +2156,12 @@ function paint(group: THREE.Object3D, geometry: Geometry, appearance: Appearance
         let material: THREE.Material;
         if ((drawable as THREE.Mesh).isMesh) {
             const own = drawable.userData[OWN_APPEARANCE] as OwnAppearance | undefined;
-            const map = ownTextures.get(drawable.geometry);
+            const kept = ownTextures.get(drawable.geometry);
             material = geometry.faceMaterial(
-                primitiveAppearance(own?.color !== undefined && map !== undefined ? { ...own, map } : own, appearance),
+                primitiveAppearance(
+                    own?.color !== undefined && kept !== undefined ? { ...own, ...kept } : own,
+                    appearance,
+                ),
             );
         } else if ((drawable as THREE.Line).isLine) {
             material = geometry.lineMaterial(appearance);
@@ -1978,21 +2240,36 @@ class Geometry {
      * multiplies the two - and remembers the colour it is drawn as where an
      * image cannot be in 'userData.flatColor' (see 'painter.ts').
      *
-     * A colour drawn with a finish - a face whose CMF set says how rough or how
-     * metallic it is - is drawn as a shaded 'pc render' draws it ('finish.ts'):
-     * the same Phong material, with its diffuse colour, specular colour and
-     * shininess from the finish and the room's reflection added. On an image,
-     * the image is its colour, white under it, as the render takes it.
+     * A colour drawn with a finish - a face whose CMF set says how it is lit
+     * beyond its colour: how rough or how metallic, how strong its specular
+     * reflection, its index, what it lets through and gives off - is drawn as a
+     * shaded 'pc render' draws it ('finish.ts'): the same Phong material, with
+     * its diffuse colour, specular colour and strength, shininess and emissive
+     * colour from the finish, the room's reflection added, and blended with what
+     * is behind it as far as it lets light through. On an image, the image is
+     * its colour, multiplied by its tint (white where it has none), as the
+     * render takes it.
      */
     faceMaterial(appearance: Appearance): THREE.Material {
         const key = appearanceKey(appearance);
         let material = this.faces.get(key);
         if (material === undefined) {
-            // White under an image: three multiplies the two.
-            const albedo = appearance.map === undefined ? appearance.color : 0xffffff;
+            // Under an image, what the file multiplied it by: three multiplies the two.
+            const albedo = appearance.map === undefined ? appearance.color : (appearance.tint ?? 0xffffff);
             const parameters: THREE.MeshPhongMaterialParameters = {
                 color: albedo,
                 map: appearance.map ?? null,
+                // Its other images, as the file lays them ('SurfaceMaps').
+                normalMap: appearance.maps?.normal ?? null,
+                ...(appearance.maps?.normalScale === undefined
+                    ? {}
+                    : { normalScale: new THREE.Vector2(...appearance.maps.normalScale) }),
+                aoMap: appearance.maps?.occlusion ?? null,
+                // A finish is drawn with its metallic-roughness image in the
+                // specular map's place ('METAL_ROUGHNESS' in 'finish.ts'); a
+                // face drawn without one has no use for it.
+                specularMap: appearance.finish !== undefined ? (appearance.maps?.metallicRoughness ?? null) : null,
+                emissiveMap: appearance.maps?.emissive ?? null,
                 side: appearance.oneSided ? THREE.FrontSide : this.side,
                 transparent: appearance.opacity < 1,
                 opacity: appearance.opacity,
@@ -2086,7 +2363,7 @@ class Geometry {
             }
             bytes += entry.size ?? 0;
             const percent = total > 0 ? Math.round((bytes / total) * 100) : 100;
-            overlay.textContent = `Model size: ${(total / 1048576.0).toFixed(2)}MB\n${percent}% loaded`;
+            sayLoading(percent, total);
         }
         if (missing.length > 0) {
             // Named, not sent, and not here: the host thought this renderer held
@@ -2335,6 +2612,19 @@ function namedGeometry(built: Loaded['built']): { names: string[]; drawn: THREE.
 }
 
 export async function showGeometry(message: ShowMessage): Promise<void> {
+    const mine = generation + 1;
+    try {
+        await drawShow(message);
+    } finally {
+        // Done, or failed: no longer loading - unless a newer show is, which
+        // says so itself.
+        if (generation === mine) {
+            sayLoading(undefined);
+        }
+    }
+}
+
+async function drawShow(message: ShowMessage): Promise<void> {
     const mine = (generation += 1);
     const superseded = () => generation !== mine;
 
@@ -2345,8 +2635,9 @@ export async function showGeometry(message: ShowMessage): Promise<void> {
     }
 
     const total = totalSize(object);
-    overlay.style.display = '';
-    overlay.textContent = `Model size: ${(total / 1048576.0).toFixed(2)}MB\n0% loaded`;
+    overlay.style.display = 'none';
+    loadingTarget = `${message.package ?? ''}:${message.name ?? ''} (${(total / 1048576.0).toFixed(2)} MB)`;
+    sayLoading(0, total);
 
     drawnBy.clear();
     flickering = undefined;
@@ -2514,12 +2805,25 @@ export async function showGeometry(message: ShowMessage): Promise<void> {
         loaded.built.filter((entry) => entry.drawn !== undefined).map((entry) => [entry.drawn!, entry.path]),
     );
     treeFrame = frameOfTree;
+    items = loaded.built
+        .filter((entry) => entry.path.length === 1)
+        .map((entry) => ({ group: entry.group, index: entry.path[0], home: entry.group.position.clone() }));
+    // Drawn whole: whoever has it pulled apart says so of what has just arrived ('explode').
+    explosion = undefined;
     // A finding's callouts are pinned again, on what has just arrived: the
     // ones on the show it replaces went with it.
     findingCallouts = [];
     pinFindingCallouts();
     shownCut = cut;
     stage.add(group);
+    // How it is seen: as it says, if it is a scene that says, and otherwise as
+    // the settings and PartCAD's defaults say. Its own lights go in its group.
+    shownLook = sceneLookOf(message.look);
+    // And what PartCAD's configuration says of every pane's look, which the
+    // other panes look again for when it changed.
+    if (setConfiguredLook(sceneLookOf(message.configuredLook))) {
+        window.dispatchEvent(new Event(LOOK_CHANGED));
+    }
     // Framed on every shape the show carries, whether or not it is switched on:
     // the camera has to stay where it is when an item is unchecked, and a model
     // that reframed itself on every checkbox would be unusable.
@@ -2531,6 +2835,7 @@ export async function showGeometry(message: ShowMessage): Promise<void> {
     // is a model centred on something nobody can see. An interface has no shape
     // but its ports, and is framed on those.
     frame(group, geometryBox.isEmpty() ? new THREE.Box3().setFromObject(group) : geometryBox, first, centred);
+    refreshLook();
     // Every show of another object after the first is fitted, over a second,
     // from where the camera is ('fit'); and so is the same one again - an edit
     // saved, an agent's next version of it, which may have grown or shrunk -
@@ -2777,7 +3082,8 @@ export function modelBounds(): Bounds | undefined {
     if (content === undefined || shownCut) {
         return undefined;
     }
-    const box = new THREE.Box3().setFromObject(content);
+    const whole = content;
+    const box = assembled(() => new THREE.Box3().setFromObject(whole));
     if (box.isEmpty()) {
         return undefined;
     }
@@ -2810,6 +3116,84 @@ export function setAutoFit(enabled: boolean): void {
     autoFit = enabled;
 }
 
+/** Put every item 'fraction' of its offset away from where the tree puts it. */
+function placeItems(offsets: readonly Vec3[], fraction: number, ports: PortItems): void {
+    for (const { group, index, home } of items) {
+        const offset = offsets[index];
+        if (offset !== undefined) {
+            // A direction in PartCAD's frame, in glTF's: the two share an origin.
+            group.position
+                .set(...offset)
+                .applyMatrix4(TO_GLTF)
+                .multiplyScalar(fraction)
+                .add(home);
+        }
+    }
+    for (const { object, home, ports: names, inGltf } of callouts.rootPorts) {
+        // By the mean of what its ports move by; one on no item stays where it is.
+        const move = new THREE.Vector3();
+        for (const name of names) {
+            const offset = offsets[ports.get(name) ?? -1];
+            if (offset !== undefined) {
+                move.add(new THREE.Vector3(...offset).divideScalar(names.length));
+            }
+        }
+        if (inGltf) {
+            move.applyMatrix4(TO_GLTF);
+        }
+        object.position.copy(home).addScaledVector(move, fraction);
+    }
+    content?.updateMatrixWorld(true);
+}
+
+/** Do 'work' with every item where the tree puts it, and put them back apart: for what is measured of the object. */
+function assembled<T>(work: () => T): T {
+    const apart = explosion;
+    if (apart === undefined) {
+        content?.updateMatrixWorld(true);
+        return work();
+    }
+    placeItems(apart.offsets, 0, apart.ports);
+    try {
+        return work();
+    } finally {
+        placeItems(apart.offsets, apart.fraction, apart.ports);
+    }
+}
+
+/**
+ * Draw the items of the assembly on stage apart: each moved by 'fraction' of its
+ * offset - PartCAD's frame, millimetres, one per item in the tree's order (see
+ * 'explode.ts') - and everything pinned to it with it, the ports of the assembly's
+ * own that 'ports' says are on it included.
+ *
+ * What Fit and Reset bring into view is what is drawn, so once the slider stops
+ * ('moving' false) that is measured again. The model stays where it is on the
+ * stage, and so does the camera: whether it follows is the caller's.
+ */
+export function explode(offsets: readonly Vec3[], fraction: number, moving: boolean, ports: PortItems): void {
+    if (content === undefined || offsets.length !== items.length) {
+        return;
+    }
+    // A cut waiting for PartCAD is of the object put together: its planes would
+    // cut the items wherever they have been moved to.
+    if (fraction > 0) {
+        endPreview();
+    }
+    placeItems(offsets, fraction, ports);
+    explosion = fraction > 0 ? { offsets, fraction, ports } : undefined;
+    if (!moving) {
+        const box = boxOf([]);
+        if (!box.isEmpty()) {
+            framedRadius = enclosingRadius(box) || framedRadius;
+            box.getCenter(framedCentre);
+            clip(camera.position.distanceTo(controls.target));
+        }
+        buildProxies(content);
+    }
+    invalidate();
+}
+
 /**
  * How see-through the model is drawn.
  *
@@ -2826,8 +3210,9 @@ export function setAutoFit(enabled: boolean): void {
  *
  * Below 100%, a face with a finish is drawn as the plain material of its colour,
  * on every renderer: the slider is for seeing into the model, and a half-clear
- * metal is black where it should let the inside show (see 'finish.ts'). At 100%
- * the finish is back, and a see-through colour keeps its own.
+ * metal is black where it should let the inside show (see 'finish.ts'). What a
+ * face lets through and gives off goes with it. At 100% the finish is back, and a
+ * see-through colour keeps its own.
  */
 export function setOpacity(opacity: number): void {
     if (content === undefined) {
@@ -2884,7 +3269,9 @@ export const previews = !software;
 
 /**
  * Clip the stage to 'box' - PartCAD's frame, millimetres - while a section slider
- * is moved, or stop (null). Answers whether it could: the painter cannot clip.
+ * is moved, or stop (null). Answers whether it could: the painter cannot clip, and
+ * a box says nothing about an assembly drawn apart - PartCAD cuts it as it is put
+ * together, and the cut items are then drawn apart.
  */
 export function previewSection(box: Bounds | null): boolean {
     if (!previews) {
@@ -2894,34 +3281,10 @@ export function previewSection(box: Bounds | null): boolean {
         endPreview();
         return box === null;
     }
-    const frame = stageFrame();
-    const origin = new THREE.Vector3(...toStage([0, 0, 0], frame));
-    const planes: THREE.Plane[] = [];
-    for (let axis = 0; axis < 3; axis++) {
-        const along: [number, number, number] = [0, 0, 0];
-        along[axis] = 1;
-        // A unit along the axis on the stage: the turn and the scale of the frame, and not its offset.
-        const normal = new THREE.Vector3(...toStage(along, frame)).sub(origin).normalize();
-        // Three keeps what is on the side a plane's normal points to. An end
-        // that is not finite is not cut at.
-        if (Number.isFinite(box.min[axis])) {
-            const low: [number, number, number] = [0, 0, 0];
-            low[axis] = box.min[axis];
-            planes.push(
-                new THREE.Plane().setFromNormalAndCoplanarPoint(normal, new THREE.Vector3(...toStage(low, frame))),
-            );
-        }
-        if (Number.isFinite(box.max[axis])) {
-            const high: [number, number, number] = [0, 0, 0];
-            high[axis] = box.max[axis];
-            planes.push(
-                new THREE.Plane().setFromNormalAndCoplanarPoint(
-                    normal.clone().negate(),
-                    new THREE.Vector3(...toStage(high, frame)),
-                ),
-            );
-        }
+    if (explosion !== undefined) {
+        return false;
     }
+    const planes = clippingPlanes(box, stageFrame());
     if (preview === undefined) {
         preview = { caps: [], materials: new Map(), turned: new Set() };
         const made = preview;

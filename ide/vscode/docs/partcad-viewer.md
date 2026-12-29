@@ -4,26 +4,27 @@ The panel is a strip of tabs over one object, not a canvas:
 
 | Tab | Shown for | Where it comes from |
 | --- | --- | --- |
-| **Requirements** | an object that declares `requirements:` | the daemon's `requirements.check` (the verdicts `pc qual test -f requirements` reaches) |
+| **Requirements** | an object that declares `requirements:`, and a package | the daemon's `requirements.check` (the verdicts `pc qual test -f requirements` reaches) |
+| **Contents** | a package | the daemon's `render.readme` (the README `pc render` writes of it, as its `render:` section configures it) |
 | **3D** | everything | the viewer protocol, from whichever `partcad` asked for the shape to be shown |
 | **2D** | parts, assemblies, scenes, sketches | the daemon's `render.inline` (a picture `pc render` makes) |
 | **Draft** | parts, assemblies | the daemon's `render.inline`, with a drawing package (`pc render -e`) |
 | **CMF** | parts, assemblies, scenes; and a colour, a material or a finish opened from the explorer, alone | the daemon's `cmf.info` (each item's CMF as `pc info` says it, judged as the `cmf` check of `pc qual test` judges it; or what a declaration is) |
-| **FEA** | parts that declare `fea:` scenarios | the daemon's `cae.list` (what the part declares for each analysis) and `cae.analyze` (what `pc cae fea -f <name>` runs) |
-| **Dynamic FEA** | parts that declare `dynamic:` scenarios | the daemon's `cae.list` and `cae.analyze` (what `pc cae dynamic -f <name>` runs: natural frequencies and mode shapes) |
-| **Heat Transfer** | parts that declare `thermal:` scenarios | the daemon's `cae.list` and `cae.analyze` (what `pc cae thermal -f <name>` runs) |
-| **CFD** | parts that declare `cfd:` scenarios | the daemon's `cae.list` and `cae.analyze` (what `pc cae cfd -f <name>` runs) |
+| **FEA** | parts that declare `fea:`, `dynamic:` or `thermal:` scenarios, listed under a **Static**, a **Dynamic** and a **Thermal** group | the daemon's `cae.list` (what the part declares for each analysis) and `cae.analyze` (what `pc cae fea -f <name>` runs, and `pc cae dynamic` -- natural frequencies and mode shapes -- and `pc cae thermal`) |
+| **CFD** | parts and assemblies that declare `cfd:` scenarios | the daemon's `cae.list` and `cae.analyze` (what `pc cae cfd -f <name>` runs) |
+| **Multibody** (Analysis, id `multibody`) | parts, assemblies, scenes that declare `multibody:` (or `qual: sim:`) | the daemon's `cae.list` (that this PartCAD has the analysis), `qual.simulations` (what the object declares), `qual.simulate` (what `pc cae multibody -f <name>` runs) and `qual.sim.render` (the run in 3D, its video, a picture at a time) |
+| **Warpage** | parts printed on a filament printer (`manufacturing: fff:`) | the daemon's `cae.list` (whether it applies, or why not, and what the part is printed at) and `cae.analyze` (what `pc cae warpage` runs), asked for what it last answered (`stored`) until **Analyse** is pressed |
 | **Build vs Buy** | parts, assemblies | the daemon's `manufacturing.tree` and `manufacturing.details`, and the user's choices from `~/.partcad/garage`; the Color, Material and Finish columns from each node's `cmf` |
 | **Build** | whatever is built | the daemon's `manufacturing.plan` (the order `pc instructions` writes its pages in) |
 | **Buy** | whatever is bought | the daemon's `supply.quote` (the cart `pc supply quote` fills) |
 | **Bill of Materials** | parts, assemblies | the daemon's `bom` (what `pc bom` prints), with each line's `cmf` as Color, Material and Finish columns |
 | **Assembly** | assemblies | the daemon's `assembly.guide` (the book `pc instructions -t html\|pdf` writes) |
 | **Basic**, **Topology** | everything | the daemon's `qual.report` with the tab's `subtypes` (the tests `pc qual test --basic`/`--topology <object>` runs, and `partcad/qual/catalog.py`) |
-| **Simulation** | parts, assemblies, scenes that declare `qual: sim:` | the daemon's `qual.simulations` (what the object declares) and `qual.simulate` (what `pc qual test --simulation -f <name>` runs) |
+| **Multibody** (Qualification, id `simulation`) | the same | `qual.simulations` and `qual.simulate`, whose run carries each criterion with what it read, and `qual.sim.render -t glb --at after` (the scene as the run left it) |
 | **Other** | everything | the daemon's `qual.report` with `subtypes: ['other']` (the tests plugins supply that the object declares, and each tool's report) |
 
 The 3D view is what a show opens on: "show this part" means the geometry. Requirements is the one tab in front
-of it, and only for an object that declares any — see below. The rest are questions about
+of it, and only for an object that declares any — see below. A package has no geometry, and opens on Contents, unless the tab last opened is Operations, which it has too. The rest are questions about
 `<package>:<name>` that only the extension host can put to the daemon — the panel's CSP forbids every network
 request, and the daemon is behind a JSON-RPC connection anyway — so the renderer asks (`fetchTab`) and the host
 answers (`tabData`), the first time a tab is looked at. That is also why the show message carries the object's
@@ -124,7 +125,10 @@ per show, with the section the view is cut to, so that a cut object is called ou
 cluster comes back with the point of it nearest the middle of it, in the frame of the whole tree, and the paths of
 the nodes it is of; its callout hangs from the show's root and shows while the tree draws any of those nodes. An
 answer to a box ticked while the show is still loading is held until its geometry is on the stage (`held.ts`). The
-2D tab's picture finds its own clusters, of what its filter keeps.
+2D tab's picture finds its own clusters, of what its filter keeps. An object nothing of which states what it is made
+of is not the pane's to say: the daemon says it, as a WARNING, in the words `pc render --with-materials` says it in
+(`render_overlay.NO_MATERIALS`), and the panel shows it as it shows every warning of the daemon's - the card in the
+middle of the panel, or a notification while the panel is off screen.
 
 **Comments** is the sixth box, and the 3D view's alone (`RENDER_LABEL_BOXES` leaves it off the 2D tab, whose picture
 is a file nobody clicks into). A package and every object it declares may carry `comments:` — threads of comments,
@@ -229,7 +233,7 @@ view on the last one says nothing about it. The box sits right after Animate, wo
 on the 3D tab's panel (`onAutoFit`). A fit runs over `FIT_MILLISECONDS` (one
 second), eased in and out (`fitProgress`), the distance and the target move to the fit, worked out again on every
 frame because the camera goes on turning and the canvas can change shape (`stepFit`). So an agent showing each step
-of its work (`/pc:gen-part`, `/pc:gen-assembly`) reads as one model changing while it turns, never cut off and never
+of its work (`/pc:des-part-gen`, `/pc:des-assy-gen`) reads as one model changing while it turns, never cut off and never
 jumping. A cut, and the show that takes one away, keep the camera still instead, for the reason the model is kept
 where it was: the slider is moving through the object. Taking hold of the view — a drag, the wheel, a SpaceMouse, a
 viewpoint chosen in the view panel — stops a fit where it is. The clipping planes follow the distance, so a fit that
@@ -248,7 +252,7 @@ switches off has to be its own buffer to be hideable.
 
 ### A SpaceMouse
 
-A 3Dconnexion SpaceMouse moves the camera of the 3D tab, and of the model an FEA or CFD analysis returned, in
+A 3Dconnexion SpaceMouse moves the camera of the 3D tab, and of the model an analysis returned, in
 3Dconnexion's **object mode**, the one its own driver defaults to: the cap is the model. Push it left and the
 model goes left, push it in and the model goes away, twist or tilt it and the model turns about what the camera
 is looking at. The second button — the right one of two, or the key labelled **Fit** — fits the model again, as the
@@ -303,14 +307,27 @@ sight (`rz`) is dropped, and a tilt stops at the poles.
 
 ## The view panel
 
-Down the right of every tab that shows the object — 3D, 2D, Draft and CAM, each analysis, and Simulation — is one
+Down the right of every tab that shows the object — 3D, 2D, Draft and CAM, each analysis, and Qualification's Multibody — is one
 widget, `viewPanel.ts`: the orientation gizmo (`gizmo.ts`), a button per axis view, the viewpoint as three editable
 vectors with the projection right after its heading's title and **Fit** (where the view has a camera of its own to
 bring in, which it says by giving `onFit`; only the 3D tab does) and **Reset** beside them, a two-ended section
-slider per axis, Animate, Auto-fit (the 3D and CAM tabs) and Opacity, and last Extra details (the 3D tab only). It is a
+slider per axis, Animate, Auto-fit (the 3D and CAM tabs) and Opacity, Explode (the 3D tab, for an assembly only), and
+last Extra details (the 3D tab only). It is a
 `SidePanel` (`sidePanel.ts`):
 folded into a strip with the editor's side bar button at the top of it, and brought out by that button. Out or
 folded is one answer per side for the whole panel, not per tab, and the right side starts folded.
+
+**Explode** moves what is already on the stage. The first time the slider moves, `explode.ts` asks PartCAD how far
+each item goes (`fetchExplode` -> `partcad.explodeOffsets` -> `assembly.explode`, answered as `explodeOffsets` with
+the token of the show it is about), because measuring that is work nobody who never touches the slider should wait
+for; from then on each top-level item's group is moved by the fraction times its offset (`scene.explode`), and nothing
+is shown again. The offsets are the ones `exploded: true` draws with, so the far end is that view. Everything pinned
+to an item moves with it, the assembly's own ports that its `map:` takes from that item included (`ports` in the same
+answer), and a section is cut of the assembly as it is put together: while the items are apart, a
+section being dragged has no preview, and the note says so. A re-show of the same object keeps the fraction and asks
+again, since the edit may have moved things, and the next show cancels a question still out; another object starts at nought. An assembly drawn
+exploded already says so in its show (`exploded`), and has the slider disabled. A PartCAD without the method is said to
+need an update, and the slider goes back.
 
 **A viewpoint is three vectors in PartCAD's frame** — millimetres, Z up, the frame of the object's root
 (`viewpoint.ts`): `origin`, where the camera is as seen from what it looks at, which is `viewport_origin`;
@@ -339,7 +356,7 @@ of it. The controls, Fit, the SpaceMouse and every viewpoint read or set go on u
 of them has an orthographic version, switching keeps the model the size it was, and coming nearer zooms in rather
 than cutting into the model. The 3D view and an analysis's model offer it. The 2D tab does not: PartCAD draws its
 picture, edges without perspective and a shaded picture in it, as the file type's `render:` section says - and
-Draft and Simulation are a drawing package's and a simulation plugin's, which choose their own.
+Draft and Multibody are a drawing package's and a simulation plugin's, which choose their own.
 
 **A section is cut by PartCAD, before anything is drawn** — three ranges, one per axis, in the frame of the
 object's root, naming only the axes that cut (`section.ts`); `partcad/shape_section.py` is the other end. The 3D
@@ -363,16 +380,57 @@ cut to (`KEY_SECTION`); the glTF wrapper cuts and tessellates in one sandbox. Th
   `scene.previewSection`), with the opening drawn as an unlit back face so that a part reads as solid; the daemon
   is asked once it is let go, and the preview lasts until that show is on the stage. A cut is asked with the
   rest of what the stage is to draw - the 3D tab's Extra details, or the CAM tab's settings tried - as one
-  request (`redraw` in `viewer.ts`), and while it is out the cursor and a notification say so.
+  request (`redraw` in `viewer.ts`), and while it is out the cursor says so, and the daemon's `Inspect` process is
+  shown over the panel (`banners.ts`, `common/activity.ts`).
+* **Let go again before it is drawn, and the daemon drops the older ask.** A request for a cut is in a *lane* -
+  the same request but for its section - and a newer one of the same client in it makes the older stale: still
+  queued, it is answered `-32800` at once; running, its cut is killed (`core/lanes.py`,
+  `partcad/section_cuts.py`). The host answers such a show to the panel as done, not as a failure. Two cuts of
+  one part never run at once, whoever asks: PartCAD takes them in turn, and the same one asked meanwhile is cut
+  once. The last three cuts of each part are kept in the daemon's memory, never on disk.
+* **What PartCAD could not cut is drawn whole, and the panel says which** - a part the box passes through that
+  the cut could not be made in, or the whole object when the cut itself failed or the box misses all of it (as
+  an analysis tab does). The show carries a sentence for
+  each (`uncut`, `KEY_UNCUT` in `partcad_ide_client/protocol.py`) and the panel says them under the sliders
+  (`uncutNote` in `section.ts`). The sliders stay where they were: the section on screen is the one asked for.
+* **An analysis tab has a section of its own, and PartCAD cuts the result rather than the part**
+  (`AnalysisView.setSection` in `analysis.ts`). An analysis result is not geometry PartCAD can cut again: it is
+  the solver's mesh, with a value at every point. So a result drawn by `cae_support` keeps the mesh's cells
+  inside the GLB it writes, and with `section`, `cae.analyze` answers with that result cut - by the drawing
+  process (`partcad/builtin/render/result_prepare.py`), by the box an object's own cut is made by
+  (`partcad/wrappers/section_box.py`), one at a time per part and killed when the request is superseded. The cut faces are coloured by the values interpolated across each cell,
+  so the inside of the part shows where the stress is. The solver is not run again: the cut is made from a copy of
+  the whole model the run sent back, which the daemon holds on disk for the last few runs
+  (`operations.CAE_RESULTS_KEPT`) and never reads; what comes back is a file, sent as it is. Nothing of a cut is
+  kept: a slider let go again is cut again.
+  While a slider is dragged the result on the stage is clipped, as in the 3D view (`MeshView.clip` in `cae.ts`), with
+  its inside or hollow as it will be cut; let go where the section already was, the tab draws again what it holds for
+  that section (`AnalysisView.preview`): the cut, or the result clipped while the cut is made.
+  Once it is let go, the cut is asked once per scenario, solver and section (`cuts`), and one at a time per run
+  (`cutting`): sliders let go of again while a cut is out ask for theirs when it is back, so a release never
+  starts a second `analyze_async` beside the first - with the cache off, two solves writing one file. The whole
+  result stays clipped until the cut arrives - on the painter, which cannot clip, it is drawn whole meanwhile, not as
+  the last section's cut - and the clipping ends as the cut is drawn, not before, so nothing flashes whole in
+  between. A cut that fails, a box that misses the result, and a cut that cannot be drawn leave the whole result
+  drawn, with the reason said as an error (or a warning, when PartCAD refused) the first time it is drawn so, as the
+  3D view draws an object it could not cut. A cut asked for while
+  the whole result is still being parsed - a scenario selected again, its cut remembered - is drawn over it once it
+  is there (`MeshView.show`). A result kept as its outside alone (`solid` false in the answer) is cut hollow, its surface clipped
+  with every attribute along, and is previewed so - its faces drawn from both sides, no grey - with a note
+  saying why (`hollowReason`). A model PartCAD cannot read (`sectionable` false) offers no sliders, and
+  `uncutReason` gives the daemon's reason. The camera does not move when a cut arrives.
 
 **What a tab cannot do is disabled and says why** (`capabilitiesOf` in `viewer.ts`) rather than taken away, so the
 panel keeps its shape from tab to tab: a drawing package lays its views out itself (Draft: no viewpoint), an
-analysis's result is the solver's mesh (no section) and holds still because its colours are the answer (no Animate
-or Opacity), a rendered picture neither turns nor fades. On the 2D tab the viewpoint is sent only once the panel
+analysis result holds still because its colours are the answer (no Animate or Opacity) and is cut only where it
+is a mesh (no section for a picture), a rendered picture neither turns nor fades. On the 2D tab the viewpoint is sent only once the panel
 has moved it, so a package's own `render:` viewpoint is what a picture starts out with, and the panel shows the
-one the renderer reports it drew from (`viewport` in its result). On Simulation it is where the plugin takes its
-pictures (`snapshot_request`'s override), part of what a run is keyed by, so choosing one runs the simulation
-again as choosing a plugin does.
+one the renderer reports it drew from (`viewport` in its result). On the Multibody tabs it draws the run's two pictures
+again from there - and the frame at the time slider's time - through `qual.sim.render` (`partcad.simulateDraw`,
+each moment under an in-flight key of its own), never running the simulation: a run is keyed by its simulation and
+its plugin alone. It is enabled where the run's PNG reads `viewport_origin` (`output.formats`, asked per simulation
+with `exact`): a run PartCAD draws from its poses does, a run its plugin recorded does not (the daemon takes the
+camera out of what a recorded run's types read), and the panel says so in the daemon's words.
 
 The panel reports what was asked once it is settled — a slider let go, a field Entered or left, the gizmo
 released — because on most tabs a change is a round trip to the daemon; the gizmo also reports as it is dragged,
@@ -442,11 +500,13 @@ the protocol has no authentication.
 | `src/viewer/geometryStore.ts` | What the host keeps of the geometry it was shown: its own copy, and its account of the webview's |
 | `src/webview/geometryCache.ts` | The geometry the webview keeps parsed across shows, as the host tells it to |
 | `src/viewer/PartcadViewer.ts` | The "Digital Thread" webview panel, and the tab fetches |
+| `src/viewer/links.ts` | Where a link of a package's document (the Contents tab) leads on this machine |
 | `src/webview/viewer.ts` | The panel shell inside the webview: tabs, routing |
 | `src/webview/messages.ts` | The `postMessage` contract between the two, and the daemon payloads |
 | `src/webview/scene.ts` | The three.js renderer behind the 3D tab: the node tree as groups |
 | `src/webview/surface.ts` | What every 3D pane draws with: WebGL, else WebGPU, else the canvas painter |
 | `src/webview/painter.ts` | The canvas painter: the scene filled on the CPU, for a window with no GPU it can use |
+| `src/webview/look.ts` | How the view is seen: a scene's background and lighting over the `partcad.viewer.*` settings over PartCAD's defaults |
 | `src/webview/nodes.ts` | The vocabulary the renderer and the pane share about the tree |
 | `src/webview/frames.ts` | PartCAD's frame against glTF's, and the one conversion between them |
 | `src/webview/tree.ts` | The 3D view's control pane: the rows, the boxes, and what is to be drawn |
@@ -466,15 +526,21 @@ the protocol has no authentication.
 | `src/webview/viewpoint.ts` | Where a view is looked at from, in PartCAD's terms: the axis views and the turntable |
 | `src/webview/cameraView.ts` | A viewpoint read off an orbit camera, and put back onto one |
 | `src/webview/section.ts` | A cross-section as the panel holds it, and the object's bounds it spans |
+| `src/webview/explode.ts` | The Explode slider: the offsets it asks PartCAD for, once, and what fraction of them is drawn |
 | `src/partcad/shape_section.py` | A cross-section: what a request may ask for, and the cut of a BREP tree in a sandbox |
 | `src/partcad/wrappers/wrapper_section.py` | Sandbox: a tree's geometry cut by a box, node by node |
+| `src/partcad/wrappers/section_box.py` | Sandbox: the box every cut is made by - what it leaves whole, takes or passes through - and how a cut wrapper answers |
+| `src/partcad/section_cuts.py` | Running any cut: one of a part at a time, the last few kept in memory, killed when its request is cancelled |
+| `src/partcad_service_json_rpc/core/lanes.py` | Which of a client's requests a newer one makes stale: the same thing, cut by another section |
 | `src/partcad/shape_visible.py` | What of a print can be seen: its tree cut, and the faces nothing can see left out, in a sandbox |
 | `src/partcad/wrappers/wrapper_visible.py` | Sandbox: a print's prisms cut one by one, and kept face by face where open space is in front of them |
 | `src/partcad/cam_view.py` | How the 3D view draws an object (Extra details, the level of detail), and the CAM tab: a machine's settings, tried and saved |
 | `src/webview/cam.ts` | The CAM tab's control pane: how the part is made, a field per setting, Save |
 | `src/webview/spacemouse.ts` | A SpaceMouse: which gamepad is one, what its axes mean, and how it moves the camera of the view on screen |
 | `src/viewer/spacenav.ts` | spacenavd's socket, read in the extension host for Linux |
-| `src/webview/render.ts` | The 2D and Draft tabs: the control pane, the file, and Save |
+| `src/webview/render.ts` | The 2D and Draft tabs: the control pane, the file, and the Save button |
+| `src/common/saveTo.ts` | "Save to ...": the one dialog every tab, and the Explorer's "Export...", saves through |
+| `src/common/exportedNames.ts` | The names a file of several is written under, as `pc` writes them (the client writer's rule) |
 | `src/webview/bvb.ts` | The Build vs Buy tab: which lines are needed and how many, and the table |
 | `src/webview/build.ts` | The Build tab: the build plan, and the page of the selected step |
 | `src/webview/bom.ts` | The Bill of Materials tab |
@@ -482,19 +548,35 @@ the protocol has no authentication.
 | `src/webview/document.ts` | `partcad/document.py`'s model, drawn: a page, or the book paged through |
 | `src/webview/supply.ts` | The Buy tab: the list, and one item's suppliers |
 | `src/webview/requirements.ts` | The Requirements tab: the marks, and the features with what validates each |
+| `src/webview/contents.ts` | A package's Contents tab: its README, parsed and copied node by node, and where each link goes |
 | `src/webview/test.ts` | The Test tab: every check with its mark, and the one selected - its verdict, findings, artifacts and text |
 | `src/partcad/qual/report.py` | One object's `pc qual test` as a list of verdicts, for the Basic, Topology and Other tabs |
 | `src/partcad/qual/catalog.py` | What each check is and what to do when it fails, for this tab and for the documentation |
 | `src/partcad/requirements.py` | What a requirement means and whether the model meets it, for this tab and for `pc qual test` |
 | `src/common/garage.ts` | Where the Build vs Buy choices are kept, on this machine |
-| `src/webview/analysis.ts` | The Analysis tabs (FEA, Dynamic FEA, Heat Transfer, CFD): which apply, the scenarios declared, the Simulation tab's toolbar ("Analysed by", "Analyse"), and what each run answered |
-| `src/webview/packagePicker.ts` | The package field "Drawn by", "Simulated by" and "Analysed by" are: an editable combo box, and the quick choices it offers |
-| `src/webview/cae.ts` | What an Analysis tab draws of the selected scenario: the result model, and the findings |
-| `src/webview/scenarioList.ts` | The list of declared entries the Simulation and Analysis tabs share: rows, verdict marks, the keyboard |
-| `src/webview/simulation.ts` | The Simulation tab: the simulations declared, and the video of each run with the scene before and after it as its still |
-| `src/webview/revisions.ts` | The Revisions tab (Operations): the commits that changed the package, the selected one compared with what is on screen side by side, and what the package uses and is used by at it |
-| `src/webview/usedBy.ts` | The Used By tab (Operations), and the Revisions tab's Used By view: the loaded objects that use something, with how many times each |
-| `src/webview/videoPlayer.ts` | The player the Simulation tab plays a run's video in: Video.js, MSE, the still, and full screen |
+| `src/webview/runsPane.ts` | One pane for a list of runs, which the Analysis tabs and both Multibody tabs are: the list, the toolbar (the field naming who runs a row, the button that runs it, Save), which run each answer is kept as, and when a row is run |
+| `src/webview/analysis.ts` | The studies of the FEA and CFD tabs: which apply, the scenarios declared, "Remeshed with", what each run answered, its cuts, and what its controls draw |
+| `src/webview/warpage.ts` | The Warpage tab: the process line, the faces and edges of a print with how far each comes out, and when it is run |
+| `src/webview/caeHighlight.ts` | Fading an analysis's model but for the face or edge selected |
+| `src/webview/packagePicker.ts` | The package field "Simulated by" and "Analysed by" are: an editable combo box, and the quick choices it offers |
+| `src/webview/cae.ts` | What an Analysis tab draws of the selected scenario: what it worked out, the result model, whole, cut or clipped, coloured again or played, the column beside it, and the findings |
+| `src/webview/caeLegend.ts` | The legend beside an analysis's model, as the daemon composed it (`legend`, `bar`): its rows, and the colour bar in PartCAD's ramp with its ends and the limit marked |
+| `src/webview/caeMarks.ts` | The conditions drawn where `boundary` says they land, and the findings pinned where they say, as marks the model's view draws |
+| `src/webview/caeControls.ts` | Field, Step, Range, Deformation and Play beside an analysis's model: each a question to `cae.render` about the run on screen, enabled by what its type reads |
+| `src/webview/caeResults.ts` | The band above an analysis result: *Key: value unit* per number the run worked out |
+| `src/partcad/wrappers/cae_section.py` | An analysis result cut by a section: solid from the volume `cae_support` keeps inside it, or hollow from any glTF or STL |
+| `src/partcad/builtin/render/result_prepare.py` | Where that cut is made: the drawing process, handed the path of the copy the daemon holds |
+| `src/webview/scenarioList.ts` | The list of declared entries the Analysis tabs and Qualification's Multibody share: rows, verdict marks, the keyboard |
+| `src/webview/simulation.ts` | Both Multibody tabs, by where it is put: under Analysis, a run played in 3D, as its video or as its pictures (zoomed, drawn again from another viewpoint, the frame at a time), and watched as it happens; under Qualification, the run judged |
+| `src/webview/stateView.ts` | What the criteria decided by: a state as rows, and which rows, bodies and measurements are green or red by the paths each criterion read |
+| `src/webview/simulation3d.ts` | A run in 3D: its animated glTF on a stage of its own, orbited while it plays; and the scene as it left it, its bodies tinted by name |
+| `src/webview/operations.ts` | What the four Operations tabs share: how each asks the daemon (`OpsCallbacks`), chips, folding sections, the "only what is loaded" note |
+| `src/webview/revisions.ts` | The Revisions tab (Operations): the revisions, WORKTREE and STAGED, the selected row compared side by side, Stage all and a New revision, and what it depended on, what used it and what changing it reached |
+| `src/webview/dependencies.ts` | The Dependencies tab (Operations): what a package declares - with Add, Update and Remove - and what it uses undeclared; what an object names |
+| `src/webview/usedBy.ts` | The Used By tab (Operations), and the Revisions tab's Used By view: the packages that pin a package, and the loaded objects that use something, how and how many times |
+| `src/webview/impact.ts` | The Impact tab (Operations): what a change - not committed, staged, not staged, since a revision - reaches, and what each object reached risks |
+| `src/viewer/operations.ts` | The host's half: the command per `ops.*` method, the subject at a state, and the git identity a new revision is made as |
+| `src/webview/videoPlayer.ts` | The player Analysis → Multibody plays a run's video in: Video.js, MSE, the still, and full screen |
 | `src/partcad/simulation.py` | What `qual: sim:` declares, how a run goes, and the pictures and the video a plugin is asked for |
 | `src/partcad/cae.py` | What a part declares about an analysis -- its named scenarios -- and in what units |
 | `src/partcad/assembly_guide.py` | The instruction book, built once for every format |
@@ -597,16 +679,48 @@ Positional lights use `decay: 0`. With three's physical default of 2, irradiance
 part in metre units sits ~0.03 from the rig — intensity 1 would arrive as ~1000 and burn the model to a white
 silhouette. `Part.js` never hits this because its OBJ models are in millimetres.
 
+### Background and lighting
+
+How the view is seen is four layers, each laid over the next (`look.ts`, `resolveLook`): what a scene says -
+its `background:` and `lighting:`, which PartCAD checks, fills in and sends with the show as `look`
+(`partcad.scene_look`) - over the user's `partcad.viewer.background`, `.studioLighting` and `.ambientLight`, sent
+with every show and again with an `updateConfig` when one changes, over what PartCAD's configuration says (its
+`look:` section, which every show carries as `configuredLook` and the page keeps until a show says otherwise -
+`surface.ts`, `setConfiguredLook`), over PartCAD's defaults: `#1F1F1F`, the studio at 1, no ambient light, no
+lights. `scene_look.py` has the same defaults, and a Python test reads them off `look.ts`. A part, an assembly, a
+sketch, an interface and an analysis model are seen with the bottom three layers. A shaded `pc render` is lit by
+the same layers but the settings (`raster_scene.Lighting`), and `tests/ide/test_viewer_render.py` holds the two
+to each other under a look of coloured lights.
+
+`studio` scales every light of the rig above. `ambient` is added to the rig's own ambient light, linear colour times
+π on a GPU, whose intensity is π times what the painter, which has no 1/π, takes. The scene's lights go into the
+model's group, so their positions in millimetres in PartCAD's frame are turned into the stage's (`toStage`): a
+directional light, a `PointLight` or a `SpotLight`, each with `decay: 0` for the reason above and the light's
+`range`, intensity π times the scene's so that 1 draws a face turned squarely to it in its own colour. The painter
+draws only directional light, so it draws every scene light as one, from where it stands towards the middle of the
+model.
+
+**The background is drawn into the frame, opaque, on every backend** (`Surface.setBackground`) rather than left to
+the page behind a transparent canvas. That is what makes a clear face - glass, `transmission` - add its light to what
+is behind it the same way everywhere: the painter multiplies what is behind a clear face by its tint, which over
+nothing is the tint itself; and three's WebGPU output pass unpremultiplies a pixel before it tone maps it, so a
+highlight or a glow over a pixel of alpha 0 used to come out as nothing. WebGL's clear colour is written as it is,
+past the tone mapping; WebGPU's is tone mapped with the rest of the frame, so it is cleared to the colour the Neutral
+curve turns back into the one asked for (`untoneMapped`: every grey exactly, a colour within a level, and a bright
+saturated one the curve cannot reach darkened, keeping its hue). `tests/ide/test_viewer_render.py` draws glass on a
+WebGPU pane against a background and checks both.
+
 ## The package field
 
-Three toolbars name somebody else's package to do the work -- the Draft tab's **Drawn by**, the Simulation tab's
-**Simulated by**, and each Analysis tab's **Analysed by** -- and all three are one widget, `packagePicker.ts`: an
-editable **combo box**. The field is always filled in, with the package that runs when nobody chooses one (what
+Two kinds of toolbar name somebody else's package to do the work -- Analysis → Multibody' **Simulated by**, and
+each Analysis tab's **Analysed by** (and **Remeshed with**) -- and all of them are one widget, `packagePicker.ts`:
+an editable **combo box**. (The Draft tab's **Drawn by** was one too, until which package writes a file was chosen
+where it is saved: "Save to ...", below.) The field is always filled in, with the package that runs when nobody chooses one (what
 the object names, or the configured default); its arrow, or Down, shows the quick choices under it -- the
 packages PartCAD knows of for the job, with that one marked and saying why ("named by the scenario", "the
 configured default") -- and typing narrows them to the ones that match; and any other name typed into it is
 taken as well, because a package of the user's own is as good a package as any registered one. The quick
-choices are made one way for all three (`quickChoices`), so they cannot come to disagree about what is offered.
+choices are made one way for all of them (`quickChoices`), so they cannot come to disagree about what is offered.
 
 A name is taken when it is chosen from the list, when Enter is pressed, and when the field is left with a new
 one in it -- never while it is being typed -- and leaving it empty, or Escape with the list closed, puts back the
@@ -619,13 +733,31 @@ so a name typed and not entered runs once, with that name.
 
 ## The 2D and Draft views
 
-Each is the same pane: the control pane on the left, what to render to along the top, the file under it, a
-Save button, and the view panel on the right (see "The view panel"). Both are `pc render` of one object to one file type, and what differs is who implements the type —
-the 2D tab asks PartCAD's own renderers for a picture (PNG, JPEG, SVG), the Draft tab names a package that
-draws, in **Drawn by** (the package field, above; `//pub/feature/render/draftwright` unless another is chosen or
-typed), and offers whatever that package's `render:` section declares (`pc render -e`, and
-`examples/feature_render_custom`). The file comes back as bytes rather than as a path, because the daemon may
-be on another machine; the host keeps it in a temporary file so that Save has something to copy.
+Each is the same pane: the control pane on the left, the file in the middle, and the view panel on the right (see
+"The view panel"). Both are `pc design render` of one object to one file type, and neither offers another: the
+2D tab is PartCAD's PNG (`pc design render -t png`), with **Save to ...** floating at its top right as it does over
+the 3D view, and the Draft tab is `//builtin/draft`'s sheet (`-t //builtin/draft:svg`), under a toolbar of **Save**
+alone (decision 22). Every other file - a JPEG, a video, another package's drawing - is chosen where it is saved.
+The file comes back as bytes rather than as a path, because the daemon may be on another machine.
+
+## Save to ...
+
+Every save in the Digital Thread is one dialog (`common/saveTo.ts`; docs/design/export-and-render.md, 10.1), from
+the 3D and 2D tabs' floating button, Draft's **Save**, the **Save** after **Analyse** and **Simulate**, and the
+Explorer's **Export...**:
+
+1. **The file type**: an editable list from the daemon's `output.formats` -- every type PartCAD can write of what
+   is saved, built in and from every package the context has loaded, each `<nickname> (<package>)`. What is typed
+   is taken as `-t` takes it, so `<package>:<type>` reaches a package that is not loaded yet.
+2. **The file**: made by the daemon -- `design.export`, `design.render` with `inline`, or the record's
+   `cae.export|render` and `qual.sim.export|render` -- and handed back as bytes, under a progress notification that
+   cancels. A render is drawn as the tab shows it (its viewpoint, section, links and callouts); an export takes
+   none of that. No path on the daemon's side is named, in or out (`checkedSaveRequest` refuses one).
+3. **The place**, asked once what came back is known: one file where the save dialog says; several (a run's whole
+   record, every scenario of an analysis) under the folder chosen, by the names `pc` writes them under.
+
+Every state is said: nothing to save yet, the daemon's sentence for a type that cannot be written for the object,
+saving under way and how to stop it, and a failure in the daemon's words.
 
 The control pane is the 3D view's, over the same node tree, with the same rules about what a box does to what
 is under it — and it is the *same selection*: all three Design tabs read and write one store, so switching tabs
@@ -712,28 +844,84 @@ The features follow, as a table: the name, what the feature is, and what validat
 part's `fea:`, `dynamic:`, `thermal:` or `cfd:` with a `feature:`), labelled with its analysis as its tab is --
 **FEA: loaded** -- because scenarios are named within an analysis, in a colour of its own and with the command
 that runs it as its tooltip (`pc cae fea -f loaded`), then an **LLM** banner on every feature, whose tooltip
-names the skill that does it: "Validate using /pc-validate". The LLM is on the features a simulation or an
+names the skill that does it: "Validate using /pc-qual-test". The LLM is on the features a simulation or an
 analysis already stands behind as well, because each demonstrates the claim it was written for and cannot say
-whether that is the whole of the feature.
+whether that is the whole of the feature. A plugin's check that names a feature has a banner too, and a banner of
+a scenario is a button: it opens the tab that scenario is judged on, on that scenario (`openScenario` in
+`viewer.ts`) -- of a simulation, Qualification's **Multibody**.
 
-**Operations** is what has become of the object since: **Revisions** and **Used By**, for every object whose
-package is known and for a package itself. Neither is asked for before it is looked at.
+A feature that states `conditions:` or `expect:` is PartCAD's to judge, so it has no **LLM** banner. Its conditions
+are listed under its sentence as the daemon words them (`conditions`, `expect`), and the first banner is its verdict
+(`ensured`): **ensured by loaded**, **not ensured** or **not known**, the reason spelled out beside the last two, and
+**not checked yet** until the tab is verified. `verify: true` runs the scenarios such a feature needs, through the
+cache their own tabs read. The form's **Conditions** are sent as typed and read by the daemon as `partcad.yaml` is.
 
-**Revisions** lists the commits that changed the object's package, newest first (`revisions.list`, which walks
-the package's directory in its git repository first-parent, so a package sharing a repository lists its own
-history), each as the first eight characters of its id, the checked-out one marked. A package in no repository,
-or with nothing committed, says "This package is not published yet". Selecting a revision asks
-`revisions.compare`: the daemon loads the package at that revision into the same context
-(`<package>@<sha>`, see `partcad/package_versions.py`), writes the object out on both sides as `pc copy` would
-(for a package, takes its `partcad.yaml` as Jinja2 rendered it when it was read), and answers with the rows of a
-side-by-side view, revision on the left, now on the right; the webview only colours them. The folded views along
-the bottom are the Simulation tab's: **Uses (Dependencies)** (`revisions.uses`, the dependencies the package
-declares at that revision, each with its commit, each opening in the Package Explorer) and **Used By**
-(`revisions.used_by`), each asked for the first time it is opened, for the revision on screen.
+A **package**'s Requirements tab is always offered -- it is where a package's first requirement is added -- and
+it opens by saying what such a requirement is: "Package requirements apply to all objects contained in the
+package.", above the requirements it declares or the line saying it declares none.
 
-**Used By** is `usage.used_by`: the objects the daemon has loaded that refer to the one on screen, each with how
-many times -- a built assembly counts each placement. Nothing is loaded or built to answer, and the tab says it
-looked only at what is loaded.
+**Contents** is what a package holds, after Requirements, and the tab a package opens on unless the one last opened
+was Operations. It is the document `pc render` writes of the package -- its README, with what its `render:`
+section says: which objects it lists
+(`readme: exclude:`) and which file type it pictures them with -- drawn as a page, without the "Generated by
+PartCAD" line at its foot. It is asked for when the tab is looked at (`render.readme`), and the daemon renders
+the picture of any object listed that has not been rendered yet, as `pc render` would and into a scratch
+directory, so the page is the one rendering the package would leave without anything being written into it.
+Its links go where they would from the README: a web page opens in the browser, a file of the package -- the
+script an object is made from, a software file -- opens in the first editor column as the explorer's Edit
+action opens it, with the object it defines shown here. Every sub-package and dependency it lists -- a git
+dependency included, whose link in the README is to its repository -- opens as a click on its folder in the
+Package Explorer opens it: the folder revealed and selected there, and the package shown here.
+
+**Operations** is what has become of the object since: **Revisions**, **Dependencies**, **Used By** and
+**Impact**, for every object whose package is known and for a package itself (a `software` object has
+Revisions and Used By; the other two are shown disabled for it). Each is a daemon method or a few, one per
+`pc ops` command (`ops.*`, see `partcad_utils.ops_views`), and none is asked for before it is looked at. A question
+names its subject the way the daemon reads one: the package, an object of it, or the package at a state --
+`<package>@<sha>`, `<package>@STAGED` -- which the host puts together from what the tab asked (`at`, `whole`).
+
+**Revisions** lists the revisions of what is on screen, newest first, a page at a time (`ops.rev.list`; "Load more"
+asks for the page after the commit the daemon says the last one stopped at, `next`): every commit of a package --
+one that changed only sub-packages of it says which -- and only the commits that changed an object, each with how
+(`added`, `removed`, `declaration`, `source`). The checked-out one is marked. Above them, when `ops.rev.status` says
+they apply, **WORKTREE** (what of it is on disk and not staged) and **STAGED** (what a new revision would commit).
+Selecting a row asks `ops.rev.diff` for it against another state -- **This change** (a commit against its parent,
+STAGED against HEAD, WORKTREE against STAGED) or **Since then** (the row against the files on disk) -- and the
+daemon writes both sides out as `pc copy` would (for a package, takes its `partcad.yaml` as rendered, and lists what
+changed in it object by object and file by file; for an object, lists the files it is built from that changed) and
+answers with the rows of a side-by-side view; the webview only colours them. The first commit of a repository has no
+parent: the daemon answers `<sha>~1` as nothing, and the commit is drawn as everything it added. WORKTREE has **Stage all** (`ops.rev.stage`) and, while anything is
+unstaged, the sentence the daemon writes for an agent with **Copy for your agent**; STAGED has **New revision…**: a
+message drafted from what is staged, "Skip lint and tests", and the author -- `git config user.name` and
+`user.email` in the package's repository on this machine, read by the host and never by the daemon. The daemon
+refuses a revision whose terms the user has not agreed to (something else staged, changes not staged, the checks
+failing, the index moved since it was read), and the form says why and lets the user agree and send it again -- once
+more after the index moved, since what was agreed to was what was staged before. A revision still being made when
+the object is shown again (a save, say) is answered on the tab started over. The folded views along the bottom are
+the Multibody tabs': **Dependencies at it** (`ops.deps.list` of the package or object at that revision), **Used By
+at it** (`ops.used_by` of the package at it) and **Impact since it** (`ops.impact` from it to the files on disk),
+each asked for the first time it is opened, for the row on screen.
+
+**Dependencies** is `ops.deps.list`. For a package: what it declares -- name, type, location, the branch tracked,
+the revision it is pinned to and the commit it is at -- with **Update** (`ops.deps.update`, moving the pin of one
+that tracks a branch), **Remove** (`ops.deps.remove`, confirmed first) and **Add dependency…** (`ops.deps.add`); and,
+in sections of their own, the packages its objects use without declaring them (each with a **Declare…** that fills
+the form in) and its sub-packages. For an object: the objects it names, how and how many times, and the commit
+each comes from. A package opens in the Package Explorer, at its commit too; an object, in the panel.
+
+**Used By** is `ops.used_by`: for an object, the objects the daemon has loaded that refer to it, each with how and
+how many times -- a built assembly counts each placement; for a package, the packages that declare it as a
+dependency, with the revision each pins and how many revisions behind that is, and the objects that use anything in
+it. Only what is loaded is looked at, and the tab says so, with **Load workspace** to load every package first; a
+load that fails leaves the answer it was to replace, with the button to try again.
+
+**Impact** is `ops.impact`: what a change reaches -- **All uncommitted** (HEAD to the files on disk), **Staged**,
+**Not staged** or **Since a revision** -- with the findings counted by severity (breaking, changed, to verify, for
+information), every object reached (changed itself, or through what it uses) with what each now risks, for an object
+what it uses that changed, the dependencies whose declaration changed, and the packages that pin it by commit and
+so are not affected until they update. **Measure** and **Test** ask again, measuring how much each changed shape
+moved and running the tests of what is reached, for the change chosen: another one -- another revision typed
+included -- starts without them. **Load workspace** as on Used By.
 
 **Bill of Materials** is `Assembly.get_bom_detailed_async()` — the tree flattened and counted, with the store
 data that says what to order — in the columns `pc bom` prints it in.
@@ -767,29 +955,56 @@ directory that is deleted as soon as the document is built — and because the C
 anyway. An assembly PartCAD cannot write instructions for (not an ASSY file, or not meant to be built) is
 refused with the reason, and the tab shows that.
 
-The **Analysis** tabs -- **FEA**, **Dynamic FEA**, **Heat Transfer** and **CFD**, in that order -- are the one
-thing in this panel besides Simulation that *does* something rather than asks about something: selecting a
-scenario runs a solver, through the same `Shape.analyze_async()` that `pc cae <analysis>` runs. Each tab is named
-after its analysis on the command line -- `fea` (static), `dynamic` (modal: natural frequencies and mode
-shapes), `thermal` (steady-state heat transfer) and `cfd` -- and that id, not the label, is what the host asks
-`cae.analyze` for, so all four are one pane (`AnalysisView`, drawing with `CaeResult`) and one command
-(`partcad.cae`) and a fifth analysis is a row in `ANALYSIS_TABS`/`ANALYSIS_LABELS` (`src/webview/messages.ts`), a
-pane in the HTML and an entry in the host's `TAB_COMMANDS`.
+The **Analysis** tabs -- **FEA**, **CFD**, **Multibody** and **Warpage**, in that order -- are the one thing in this panel besides
+Qualification that *does* something rather than asks about something: selecting a scenario runs a solver, through the same
+`Shape.analyze_async()` that `pc cae <analysis>` runs. **Warpage** is laid out and run differently, and is described after the others, and
+**Multibody** is a pane of runs, described with Qualification's below. The following is about FEA and CFD. They are of four analyses, named as on the command line --
+`fea` (static), `dynamic` (modal: natural frequencies and mode shapes), `thermal` (steady-state heat transfer)
+and `cfd` -- and two tabs: **FEA** lists the first three, because all three are finite element analyses of the
+part's solid, under a **Static**, a **Dynamic** and a **Thermal** group, and **CFD** the last, because what it
+meshes is the fluid (`ANALYSES_ON` in `src/webview/messages.ts`). A run is asked for by its analysis, and that id,
+not the tab's nor the label, is what the host asks `cae.analyze` for, so both tabs are one pane (`AnalysisView`,
+drawing with `CaeResult`) and every analysis one command (`partcad.cae`); another analysis with scenarios is a row in
+`ANALYSES`/`ANALYSIS_LABELS` and in `ANALYSES_ON` -- a group of a tab, or a tab of its own, with a pane in the HTML
+-- and an entry in the host's `TAB_COMMANDS`. The sections stay four in `partcad.yaml`, and `pc cae` four commands:
+an analysis is what a solver implements, and a part declares the ones it is held to.
 
-A part's section for an analysis is a map of **named scenarios**, the way `qual: sim:` is a map of named
+**Warpage** (`src/webview/warpage.ts`) is the fifth analysis, and has a view of its own because three things about it
+are different:
+
+* **It has no scenarios.** What it is solved for is how the part is made, so it is enabled for a part printed on a
+  filament printer, with or without a `warpage:` section, and `cae.list`'s `locked` says why it is not for any other
+  ("Only a filament print is analysed for warpage: ..."). The line under the toolbar is that process, as `cae.list`
+  reads it (`process`): what is not stated is said to be, and **Edit** opens `manufacturing: fff:` in `partcad.yaml`.
+  The tab has no fields for it, on purpose: that section documents how the part is made, and is not a test's settings.
+* **What is listed is the answer**: every face and edge, the furthest out first, "0.26 / 0.20" of a millimetre and a ✓
+  or a ✗ (the run's `features`). Selecting one fades the others on the model (`caeHighlight.ts`), which is the design,
+  each point coloured by the share of its tolerance used there. The comparison is PartCAD's (`partcad.warpage`), so it
+  is the same whichever solver ran.
+* **Looking at it does not run it**, since a run can take hours. The tab asks for what was last answered to the same
+  question (`cae.analyze` with `stored`), which never solves; `not_run` is the answer when there is none, and
+  **Analyse** runs it.
+
+A part's section for one of the other four is a map of **named scenarios**, the way `qual: sim:` is a map of named
 simulations: each one set of boundary conditions, with a `desc:`, the requirement `feature:` it demonstrates, and
 optionally an `implementation:` and `params:` of its own. (The older unnamed form, `fea: {fix: ..., load: ...}`,
-is read as one scenario named `default`.) What a part declares is asked on every show of a part, once for all four
+is read as one scenario named `default`.) What a part declares is asked on every show of a part, once for all the
 tabs -- `cae.list`, which reads the configuration and runs nothing, asked under the group's own id (`analysis`)
--- exactly as Simulation's `qual.simulations` is, and the strips are rebuilt when it arrives. A tab is enabled only
+-- exactly as Multibody' `qual.simulations` is, and the strips are rebuilt when it arrives. A tab is enabled only
 when the part declares at least one scenario for it; until the answer arrives every tab says it is asking, a
 daemon that cannot answer leaves them disabled saying so, and one that declares none says that in its tooltip
 ("This part declares no CFD scenarios: it has no 'cfd:' section"). The group is enabled when any of its tabs is.
 A section that is there and cannot be read is the exception: its tab is enabled, so that the sentence saying what
 is wrong with it -- `cae.list`'s `errors` -- can be read where the model would be.
 
-The tab is laid out like Simulation, with the same list (`scenarioList.ts`): the scenarios on the left, in the
+The tab is laid out like Multibody, with the same list (`scenarioList.ts`): the scenarios on the left, in the
 order the part declares them, the first selected, each row's tooltip its `desc:`; the selected one on the right.
+FEA holds a strip of three studies -- **Static** (`fea:`), **Dynamic** (`dynamic:`) and **Thermal** (`thermal:`) -- and
+CFD one of two: **Internal**, the scenarios whose fluid is the solid or a cavity in it (`domain: self`, `inside`), and
+**External**, those whose fluid is around the object (`domain: around`). Each is a tab with a flat list of its own,
+enabled as a tab is, and the tab holding the strip is enabled when any of its studies is. It opens on the first that
+is, or on the one last opened for an object of this kind. Two studies may each have a scenario of one name
+('loaded' under `fea:` and under `thermal:`), and each is run by its own analysis, with the solvers that analysis has.
 Selecting one runs it -- `cae.analyze` with `scenario`, which is `pc cae <analysis> -f <name>` -- the first time
 it is looked at for this object, and the answer is kept, per scenario *and* per implementation, until the next
 show, so going back to one already run shows it rather than starting a solver again. Before each name is how its
@@ -797,13 +1012,16 @@ run went: a green ✓ when it ran and found nothing, a red ✗ when it found som
 run, … while it runs, and an empty slot of the same width before it has. A scenario that could not run -- one
 that cannot be read, a solver that would not start, no sandbox to start it in, an implementation that does not
 resolve -- is not a refusal of the request any more: it comes back as that scenario's `error`, and the tab shows
-the sentence where the model would have been. `pc ide view --analysis-fea --scenario <name>` opens the tab on
-that scenario instead of the first (the show's `scenario`, as for `--qualification-simulation`), and `pc ide state`
-reports each analysis tab's selected scenario, what each is set to run with, and each one's verdict.
+the sentence where the model would have been. `pc ide view --analysis-fea-static --scenario <name>` opens the tab on
+that scenario instead of the first (the show's `scenario`, as for `--analysis-multibody`), and `pc ide state`
+reports each study's selected scenario, what each is set to run with, and each one's verdict -- each with
+the analysis it is of. `--analysis-fea` and `--analysis-cfd` name the tab that holds the strip: they open the first
+study the object declares scenarios of, or, with `--scenario`, the first that lists one of that name
+(`openRequestedStudy` in `viewer.ts`).
 
 Three things about the selected scenario are worth knowing:
 
-* **Over it is the Simulation tab's toolbar**, which is the Draft tab's: **Analysed by** is the package field
+* **Over it is the Multibody tab's toolbar**, which is the Draft tab's: **Analysed by** is the package field
   (see "The package field"), filled in with the solver the scenario runs with unasked -- its own
   `implementation:`, else the configured default, `cae.defaults` (the user configuration's
   `caeFeaImplementation`, `caeDynamicImplementation`, `caeThermalImplementation` or `caeCfdImplementation`),
@@ -819,9 +1037,17 @@ Three things about the selected scenario are worth knowing:
   double-click to reset). Anything else is named, along with what could have been drawn, and the path the
   model was written to (`<part>.<analysis>.<scenario>.<extension>`). The model arrives as bytes rather than as
   that path: a webview has no file system in reach, and the daemon may not even be on this machine.
+* **What the run worked out is a band above the model, for as long as the model is on screen** (`caeResults.ts`):
+  *Key: value unit* per number - *Peak von Mises stress: 58.28 MPa*, *Temperature: 21 – 85.31 °C*, *Natural
+  frequencies: 813.3, 1650 Hz* - with what each one is as its tooltip. The rows are data from PartCAD
+  (`results`, `partcad.cae.results`): the label, a value, a range or a list, and a unit, from the
+  `measurements` the implementation reported - not the sentence it wrote for the log, which PartCAD logs as
+  `INFO` and this tab does not show. A number is said to four significant figures, as a power of ten
+  (`1.551×10⁻⁶ m³/s`) outside a thousandth to a million; a daemon older than the rows sends its measurements
+  alone, which are shown by name, without a unit. No band when nothing was measured.
 * **The findings are the bottom fifth of the pane, and only when there are any.** An analysis that found
   nothing is a pass, and a pass gives the model the whole pane. This is also what `pc qual test` checks: its `fea`,
-  `dynamic`, `thermal` and `cfd` tests fail a part whose analysis produced any finding.
+  `dynamic`, `thermal`, `cfd` and `warpage` tests fail a part whose analysis produced any finding.
 
 The 3D viewer here is deliberately not `scene.ts`. That one is a studio -- an environment map, a light rig,
 auto-rotation -- and an analysis result is the opposite kind of picture: its colours are the
@@ -837,41 +1063,50 @@ A package that declares no `suppliers:` is the ordinary case, not a failure, so 
 items rather than run and reported: in the IDE `pc_logging.error` is a modal popup, and
 `Context.find_part_suppliers()` raises one per part.
 
-The Qualification group holds **Basic** and **Topology** (above), **Simulation**, **Other** and **Process
+The Qualification group holds **Basic** and **Topology** (above), **Multibody**, **Other** and **Process
 Emulation**, which has nothing in it yet and is always disabled -- so the group is always enabled, for Basic, and
-opens on it. Simulation is offered only for an object that declares a simulation: whether it does is asked on
-every show (`qual.simulations`, which reads `qual: sim:` and runs nothing), exactly as Build vs Buy's tree is, and the panel's strip is rebuilt when the answer
+opens on it. Multibody is offered, there and under Analysis, only for an object that declares a scenario: whether it does is asked on
+every show (`qual.simulations`, which reads `multibody:` and runs nothing), exactly as Build vs Buy's tree is, and the panel's strip is rebuilt when the answer
 arrives.
 
-The tab is laid out like Build: the simulations on the left, in the order the object declares them, the first
-selected (or the one `pc ide view --qualification-simulation --scenario <name>` names); the selected one on the
-right. Selecting one runs it -- `qual.simulate`, which is `pc qual test --simulation -f <name>` --
+Both tabs are one pane, `SimulationView`, told where it is. They are laid out like Build: the simulations on the left, in the order the object declares them, the first
+selected (or the one `pc ide view --analysis-multibody --scenario <name>` names); the selected one on the
+right. Selecting one runs it -- `qual.simulate`, which is `pc cae multibody -f <name>` --
 the first time it is looked at for this object, and the answer is kept until the next show. What comes back is
 the verdict of its `validation:` expression, said once: as a mark before the simulation's name in the list (a
 green ✓ when it held, a red ✗ when it did not, a red ! when it could not run, a muted • when there was nothing
 to check it against, … while it runs, and an empty slot of the same width before it has run, so the names line
 up). The page itself does not repeat the name or the verdict.
 
+**Qualification's** judges the run, in two sub-tabs that are kept from scenario to scenario. 2D is the picture after
+the run, the criteria -- each with ✓ or ✗, and why where it could not be worked out -- and the `after` state a
+line a value (`stateRows`), folded by container, each green, red or plain by the paths the criteria read; a criterion
+chosen dims every line it did not read. 3D is `qual.sim.render -t glb --at after`, one still glb with a node per body
+named as the state names it, on a stage of its own (`stageBodies3d`): red, green, or faded for a body no criterion
+read, and tinted again, in the same scene, when a criterion is chosen. It needs no feed. It is disabled, saying why, where the
+state says where no body is. A PartCAD from before criteria sends the verdict whole, which is shown as one criterion
+with nothing coloured. Its toolbar is **Run again** alone. All of what follows is **Analysis's**.
+
 Over the page is the Draft tab's toolbar, with the Draft tab's classes: **Simulated by**, which plugin runs it,
 and **Simulate**. **Simulated by** is the package field (see "The package field"): its quick choices are the two
 plugins `//pub/feature/simulate` registers (`SIMULATION_PLUGINS`), and it is filled in with the one the
 simulation names -- matched by what follows its `:`, because a package usually names it through a dependency of
 its own (`sim-mujoco:mujoco`), and offered as itself, first, when it is neither. While that one is in it nothing
-is overridden; another, chosen or typed, runs the simulation with it (`pc qual test --simulation --plugin`),
+is overridden; another, chosen or typed, runs the simulation with it (`pc cae multibody -i`),
 the way choosing a drawing package draws again, and **Simulate** runs it afresh. Answers are kept per
 simulation *and* per plugin, so switching back to one already run shows it. Under the toolbar is what the
-simulation is about, then the video of the run, in a player (`videoPlayer.ts`) whose still -- until it is
+simulation is about, then the run: in 3D (`player3d`) where its types list a `glb`, which a run of poses or of a mesh
+does; where they do not, or it could not be drawn (the reason is said over it), its video, in a player (`videoPlayer.ts`) whose still -- until it is
 played -- is two pictures of the scene: before anything moved on the left, after the run on the right, an arrow
 between them. A run with no video shows the two pictures as they are, side by side with the arrow.
 
-Under the pictures is what the verdict is made of, folded away behind a strip of three titles: **Criteria** (the
-`validation:` expression), **Before** and **After** (the two objects the plugin reported, which are what that
-expression is evaluated over, as indented JSON with each short array of plain values on one line --
+Under the run are the two states, folded away behind a strip of two titles: **Before** and **After** (the two
+objects the plugin reported, which are what a criterion is evaluated over, as indented JSON with each short array of plain values on one line --
 `prettyJson` -- so a position or a quaternion reads as one). A title opens its view and, when it is the one
 open, folds it away again; the open one carries ▾. One is open at a time, the pictures shrink to make room
 rather than being pushed off the page, and which one is open is kept from one simulation to the next, so the
-*after* of several runs can be compared by clicking down the list. A strip rather than three disclosure
-triangles, because three of those open at once would leave no room for the pictures.
+*after* of several runs can be compared by clicking down the list. A strip rather than disclosure
+triangles, because two of those open at once would leave no room for the pictures.
 
 Those pictures are taken by the simulation plugin, not drawn here. PartCAD asks every run for them, from where
 the scene is looked at when it is rendered -- `viewport_origin` and `viewport_up` of its `render: png:`,
@@ -884,7 +1119,7 @@ The video is the plugin's too, asked for beside the pictures from the same viewp
 simulated time, at the size `simulation.videoResolution` says (HD by default), and comes back the same way
 (`recording`). The player is Video.js 10 (`@videojs/html`), composed from its parts rather than a packaged
 skin, and only `videoPlayer.ts` imports it: Video.js is ES modules alone, and the panes' tests run under
-CommonJS with no DOM, so `viewer.ts` hands the player to the Simulation pane (`SimulationCallbacks.player`).
+CommonJS with no DOM, so `viewer.ts` hands the player to the pane (`SimulationCallbacks.player`).
 Three things about it are not what a page in a browser would do:
 
 * **The video is fed through Media Source Extensions.** A VS Code webview plays no `blob:` URL of a file --

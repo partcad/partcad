@@ -24,7 +24,7 @@ sys.path.append(os.path.join(os.path.dirname(pc.__file__), "wrappers"))
 import gltf_document  # noqa: E402
 import mesh_brep  # noqa: E402
 
-FLOAT, SHORT, UNSIGNED_SHORT = 5126, 5122, 5123
+FLOAT, SHORT, UNSIGNED_SHORT, UNSIGNED_BYTE = 5126, 5122, 5123, 5121
 
 
 def _gltf(tmp_path, document, blobs=(), name="model.gltf"):
@@ -223,6 +223,47 @@ def test_a_draco_primitive_says_what_decodes_it_when_nothing_does(tmp_path, monk
     document = gltf_document.Document(_gltf(tmp_path, content, [b"\0" * 8]))
     with pytest.raises(gltf_document.GltfError, match="DracoPy"):
         document.primitives(0)
+
+
+def test_a_draco_primitive_keeps_its_texture_coordinates(tmp_path, monkeypatch):
+    """Read from what Draco decoded, by the attribute id the extension names, in its order of vertices."""
+    import types
+
+    class Decoded:
+        points = np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0]], np.float32)
+        faces = np.array([[0, 1, 2]], np.uint32)
+
+        @staticmethod
+        def get_attribute_by_unique_id(unique_id):
+            # Quantized to bytes, which the accessor says are fractions.
+            return {7: {"data": np.array([[0, 0], [255, 0], [0, 255]], np.uint8)}}.get(unique_id)
+
+    monkeypatch.setitem(sys.modules, "DracoPy", types.SimpleNamespace(decode=lambda data: Decoded()))
+    content = {
+        "extensionsUsed": ["KHR_draco_mesh_compression"],
+        "accessors": [
+            {"componentType": FLOAT, "count": 3, "type": "VEC3"},
+            {"componentType": UNSIGNED_BYTE, "normalized": True, "count": 3, "type": "VEC2"},
+        ],
+        "meshes": [
+            {
+                "primitives": [
+                    {
+                        "attributes": {"POSITION": 0, "TEXCOORD_0": 1},
+                        "extensions": {
+                            "KHR_draco_mesh_compression": {
+                                "bufferView": 0,
+                                "attributes": {"POSITION": 0, "TEXCOORD_0": 7},
+                            }
+                        },
+                    }
+                ]
+            }
+        ],
+    }
+    document = gltf_document.Document(_gltf(tmp_path, content, [b"\0" * 8]))
+    (primitive,) = document.primitives(0)
+    assert np.allclose(primitive.texcoords[0], [[0, 0], [1, 0], [0, 1]])
 
 
 def test_a_hidden_node_and_a_skin_are_counted(tmp_path):

@@ -19,6 +19,8 @@ a package asks each object exactly what it declares beside what every object is
 asked.
 """
 
+import hashlib
+import json
 import os
 import typing
 
@@ -41,18 +43,37 @@ from .basic.manufacturability_laser import ManufacturabilityLaserTest
 from .basic.manufacturability_sheet_metal import ManufacturabilitySheetMetalTest
 from .basic.manufacturability_subtractive import ManufacturabilitySubtractiveTest
 from .basic.materialize import MaterializeTest
+from .basic.print_time import PrintTimeTest
 from .basic.requirements import RequirementsTest
 from .basic.shell import ShellTest
 from .basic.solidity import SolidityTest
 from .basic.thermal import ThermalTest
+from .basic.validation import ValidationTest
 from .basic.validity import ValidityTest
+from .basic.warpage import WarpageTest
 from .qualification import Qualification
 from .sim import SimTest
 from .topology.defects import DefectsTest
 from .topology.interference import InterferenceTest
+from .topology.printability import PrintabilityTest
 from .topology.tolerance import ToleranceEdgesTest, ToleranceSurfacesTest
 
 _global_tests: list[Qualification] = []
+
+# The one check an interface is asked. It has no geometry, so of the questions
+# below only the first can be put to it -- whether it builds -- and building it
+# is the whole of qualifying one ('Interface.test'). Named after that check so
+# that what selects the checks of a run ('-f', '--basic', '--topology', ...)
+# selects interfaces with it, and only with it.
+INTERFACE_CHECK = "cad"
+
+
+def check_of(name: str) -> typing.Any:
+    """The built-in check called 'name', for one that depends on it: of the kind that name says it is."""
+    for test in builtin(Qualification.MAX_CONCURRENT_TESTS):
+        if test.name == name:
+            return test
+    raise ValueError("There is no check '%s'" % name)
 
 
 def builtin(concurrency_cap: typing.Optional[int] = None) -> list[Qualification]:
@@ -62,7 +83,7 @@ def builtin(concurrency_cap: typing.Optional[int] = None) -> list[Qualification]
     them, which is why it is set on the base class here rather than passed down.
     """
     if concurrency_cap is None:
-        concurrency_cap = max(os.cpu_count(), 8)
+        concurrency_cap = max(os.cpu_count() or 1, 8)
     Qualification.MAX_CONCURRENT_TESTS = concurrency_cap
     if len(_global_tests) == 0:
         _global_tests.extend(
@@ -107,6 +128,10 @@ def builtin(concurrency_cap: typing.Optional[int] = None) -> list[Qualification]
                 # Reports rather than fails: the parts it has most to say about
                 # are ones nothing is functionally wrong with.
                 ValidityTest(),
+                # Whether a part measures what its source says it measured: a
+                # STEP product's validation properties, or a 'validation:' a
+                # part declares. Reads the measurements the build took.
+                ValidationTest(),
                 # Where the two above have something to say, which pieces of the
                 # part are the reason: its free edges, its slivers, and the faces
                 # and edges OCCT rejects. A sandbox run per part, after the
@@ -125,6 +150,15 @@ def builtin(concurrency_cap: typing.Optional[int] = None) -> list[Qualification]
                 # makes.
                 ToleranceSurfacesTest(),
                 ToleranceEdgesTest(),
+                # A printed part's layers: where they hang over air, span too
+                # far or are too thin to print, and how long the print takes.
+                # One sandbox run per printed part -- the route, sectioned once
+                # -- which the two share through the route cache, so after the
+                # nearly free checks and side by side. Nothing for a part that
+                # is not printed. Both names start with 'print', so 'pc qual
+                # test -f print' selects the pair.
+                PrintabilityTest(),
+                PrintTimeTest(),
                 # Only ever run for an object that declares the matching
                 # section; see 'qual/basic/cae.py' and 'qual/basic/cam.py'. A package with
                 # no 'cam:' and no analysis section in it pays nothing for
@@ -140,8 +174,12 @@ def builtin(concurrency_cap: typing.Optional[int] = None) -> list[Qualification]
                 DynamicTest(),
                 ThermalTest(),
                 CfdTest(),
-                # The same gate again, on 'qual: sim:', for a part or an
-                # assembly: an object that declares none pays nothing. Last,
+                # The most a part of these asks for: its print, solved bead by
+                # bead. Only for one that says 'warpage:' too, though every
+                # filament print can be asked with 'pc cae warpage'.
+                WarpageTest(),
+                # The same gate again, on 'multibody:', for a part, an assembly or
+                # a scene: an object that declares none pays nothing. Last,
                 # because a simulation builds the object and a scene around it
                 # and starts a simulator, and is the most expensive question
                 # here; and because what it asks -- does this do what it says
@@ -152,10 +190,41 @@ def builtin(concurrency_cap: typing.Optional[int] = None) -> list[Qualification]
     return _global_tests
 
 
+def interface_identity() -> dict:
+    """What 'INTERFACE_CHECK' is as an interface is asked it, as 'Qualification.identity_async' says it of a shape.
+
+    Whether it builds, which nothing but the interface itself decides.
+    """
+    text = json.dumps({"test": INTERFACE_CHECK, "of": "interface", "version": CadTest.VERSION}, sort_keys=True)
+    return {"version": CadTest.VERSION, "hash": hashlib.sha256(text.encode("utf-8")).hexdigest()[:32]}
+
+
 def select(quals: list, subtypes=None, prefix: typing.Optional[str] = None) -> list:
     """The ones of 'quals' of the subtypes 'subtypes' names (all for none), whose names start with 'prefix'."""
     chosen = qual_config.subtypes_of(subtypes)
-    return [qual for qual in quals if qual.SUBTYPE in chosen and (not prefix or qual.name.startswith(prefix))]
+    return [qual for qual in quals if qual.SUBTYPE in chosen and named_by(qual.name, prefix)]
+
+
+def named_by(name: str, prefix: typing.Optional[str]) -> bool:
+    """Whether '-f <prefix>' selects the check 'name': the ones it starts, every one for none.
+
+    'sim' is what 'multibody' was called, and goes on naming it.
+    """
+    if not prefix:
+        return True
+    if name == "multibody":
+        return name.startswith(prefix) or "sim".startswith(prefix)
+    return name.startswith(prefix)
+
+
+def asks(quals: list, name: str) -> bool:
+    """Whether a run of 'quals' (already selected) asks the check 'name'."""
+    return any(qual.name == name for qual in quals)
+
+
+def asks_interfaces(quals: list) -> bool:
+    """Whether a run of 'quals' (already selected) qualifies interfaces: whether it asks 'INTERFACE_CHECK'."""
+    return any(qual.name == INTERFACE_CHECK for qual in quals)
 
 
 def builtin_names(subtype: str) -> list:
@@ -167,7 +236,7 @@ def declared(shape, subtypes=None, prefix: typing.Optional[str] = None) -> list:
     """The checks plugins supply that 'shape' declares, of the subtypes 'subtypes' names.
 
     One 'PluginQualification' per declaration, made afresh for the object it
-    belongs to. A simulation is not one of them: the built-in 'sim' check runs
+    belongs to. A simulation is not one of them: the built-in 'multibody' check runs
     every simulation an object declares.
     """
     from .plugin import PluginQualification
@@ -177,7 +246,7 @@ def declared(shape, subtypes=None, prefix: typing.Optional[str] = None) -> list:
         if subtype not in qual_config.PLUGIN_SUBTYPES:
             continue
         for declaration in qual_config.declared(shape, subtype, builtin_names(subtype)):
-            if prefix and not declaration.name.startswith(prefix):
+            if not named_by(declaration.name, prefix):
                 continue
             result.append(PluginQualification(declaration))
     return result

@@ -472,9 +472,9 @@ def test_the_newest_run_carrying_this_platforms_artifact_is_used(monkeypatch):
 
     monkeypatch.setattr(provision, "http_get_json", fake_get_json)
 
-    artifact, platform_name = provision.latest_devel_artifact(
-        "partcad/partcad", "linux", "x86_64", "ubuntu-24.04", "devel", "t"
-    )
+    found = provision.latest_devel_artifact("partcad/partcad", "linux", "x86_64", "ubuntu-24.04", "devel", "t")
+    assert found is not None
+    artifact, platform_name = found
 
     assert artifact["archive_download_url"] == "right"
     assert platform_name == "ubuntu-24.04-x86_64"
@@ -502,9 +502,9 @@ def test_a_run_builds_what_it_builds_and_the_host_picks_from_that(monkeypatch):
 
     monkeypatch.setattr(provision, "http_get_json", fake_get_json)
 
-    artifact, platform_name = provision.latest_devel_artifact(
-        "partcad/partcad", "linux", "x86_64", "ubuntu-22.04", "devel", "t"
-    )
+    found = provision.latest_devel_artifact("partcad/partcad", "linux", "x86_64", "ubuntu-22.04", "devel", "t")
+    assert found is not None
+    artifact, platform_name = found
     assert (artifact["archive_download_url"], platform_name) == ("right", "ubuntu-22.04-x86_64")
 
 
@@ -518,9 +518,9 @@ def test_the_only_build_a_run_has_is_offered_even_to_an_older_host(monkeypatch):
 
     monkeypatch.setattr(provision, "http_get_json", fake_get_json)
 
-    artifact, platform_name = provision.latest_devel_artifact(
-        "partcad/partcad", "linux", "x86_64", "ubuntu-22.04", "devel", "t"
-    )
+    found = provision.latest_devel_artifact("partcad/partcad", "linux", "x86_64", "ubuntu-22.04", "devel", "t")
+    assert found is not None
+    artifact, platform_name = found
     assert (artifact["archive_download_url"], platform_name) == ("only", "ubuntu-24.04-x86_64")
 
 

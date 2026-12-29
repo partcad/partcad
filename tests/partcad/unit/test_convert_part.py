@@ -200,3 +200,17 @@ def test_convert_with_dry_run(tmp_path: Path):
     assert not expected_files, "Dry-run mode should not create files."
 
     pc_logging.info("Dry-run conversion verified successfully.")
+
+
+def test_a_part_whose_file_is_named_as_the_target_names_its_files_is_not_converted_over_it(tmp_path: Path):
+    """A glTF part at 'cube.json', converted to three.js: the conversion would be written over its own file."""
+    (tmp_path / "cube.json").write_text('{"asset": {"version": "2.0"}}')
+    text = "parts:\n  cube:\n    type: gltf\n    path: cube.json\n"
+    (tmp_path / "partcad.yaml").write_text(text)
+    project = Context(str(tmp_path)).get_project("//")
+
+    with pytest.raises(ValueError, match="is the gltf file it is made from"):
+        convert_part_action(project, "cube", "threejs")
+
+    assert (tmp_path / "partcad.yaml").read_text() == text
+    assert (tmp_path / "cube.json").read_text() == '{"asset": {"version": "2.0"}}'

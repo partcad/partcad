@@ -54,6 +54,7 @@ on the layer, and that is the whole reason this module exists:
 import base64
 import hashlib
 import json
+import typing
 
 from partcad_utils import framing
 
@@ -65,8 +66,8 @@ try:
     #
     # The incremental decompressor rather than the one-shot 'decompress()': only
     # it takes a bound on how much it will produce. See 'brep_plain()'.
-    from compression.zstd import ZstdDecompressor as _ZstdDecompressor
-    from compression.zstd import compress as _zstd_compress
+    from compression.zstd import ZstdDecompressor as _ZstdDecompressor  # pyright: ignore[reportMissingImports]
+    from compression.zstd import compress as _zstd_compress  # pyright: ignore[reportMissingImports]
 except ImportError:  # pragma: no cover - exercised on the other interpreter
     try:
         from backports.zstd import ZstdDecompressor as _ZstdDecompressor
@@ -117,6 +118,12 @@ KEY_GEOMETRY = "geometry"
 # or KEY_GLTF, never both - a sketch in the KEY_SKETCHES table carries the geometry
 # itself, since its table already holds one copy per sketch.
 KEY_GLTF_REF = "gltfRef"
+# On the root of a glTF tree drawn cut by a section: what of it is drawn whole
+# because it could not be cut, a sentence for each - a node the cut could not be
+# made in, or the whole tree when the cut itself failed (see
+# 'shape_gltf.convert_async'). Taken off before the tree is shown, and sent
+# beside it for the viewer to say ('Shape.show_async').
+KEY_UNCUT = "uncut"
 # On the top level of a serialized document: every BREP payload the document
 # carries, once each, keyed by a digest of the payload; and on a node, which
 # entry of that table is this node's geometry, in place of KEY_BREP.
@@ -257,6 +264,28 @@ KEY_METADATA = "metadata"
 METADATA_MEASUREMENTS = "measurements"
 METADATA_ANNOTATIONS = "annotations"
 METADATA_SECTIONS = "sections"
+# The ports the source file itself defines: '{name: {"location": [[x, y, z],
+# [ax, ay, az], angle], ...}}', each in the shape's own frame as the file
+# placed it, with whatever else the file says of the port beside the location
+# (its flow direction, its system, what it is connected to) in the format's own
+# words. A format that connects its objects through named points - IFC's
+# 'IfcDistributionPort' - states them here, and this is what lets 'pc info'
+# show the ports a file defines that the object's declaration does not (see
+# 'Shape.shape_info'), and 'pc import part' declare them. Ports the object
+# *declares* are its declaration's, and nothing here becomes one by itself.
+METADATA_PORTS = "ports"
+# Which edges of a drawing are drawn at which line weight, as a reader of a DXF
+# (or of an SVG PartCAD drew from one) recorded them: '[{"weight": <mm>,
+# "edges": [[midpoint, end, end, quarter, quarter], ...]}, ...]', each point
+# '[x, y, z]' in the shape's own frame. The sandbox's 'line_weights.KEY' is its twin, and says
+# what it is for. The core reads it only to move it with the shape (see
+# 'moved_annotations').
+METADATA_LINE_WEIGHTS = "line_weights"
+# Which edges of a drawing are on which of its layers, as a reader of a DXF
+# recorded them: '[{"layer": <name>, "edges": [...]}, ...]', the edges as
+# METADATA_LINE_WEIGHTS writes them. The sandbox's 'edge_layers.KEY' is its twin.
+# Read by the core only to move it with the shape, as the weights are.
+METADATA_EDGE_LAYERS = "edge_layers"
 # What the shape's CMF comes to (docs/design/cmf.md): the sets of colour,
 # material and finish it is in, with how many faces and solids each covers, and
 # what is unspecified. A summary of the CMF section the payload carries after its
@@ -737,9 +766,17 @@ def moved_annotations(metadata, move_point):
     three numbers is left as it stands rather than guessed at. The 'sections'
     are not touched - they are what the source said about *itself*, reported as
     it said it.
+
+    The edges METADATA_LINE_WEIGHTS names are moved the same way, for the same
+    reason: each is the points it is found again by, and a drawing of the moved
+    sketch is drawn from the moved edges. The weights are not scaled: a line
+    weight is how wide a line is plotted, whatever the size of what it draws.
+    So are the edges METADATA_EDGE_LAYERS names, whose layers stay what they are.
     """
     annotations = metadata_section(metadata, METADATA_ANNOTATIONS)
-    if not annotations:
+    weights = metadata_section(metadata, METADATA_LINE_WEIGHTS)
+    layers = metadata_section(metadata, METADATA_EDGE_LAYERS)
+    if not annotations and not weights and not layers:
         return metadata
 
     def moved(point):
@@ -750,14 +787,62 @@ def moved_annotations(metadata, move_point):
                 return point
         return point
 
-    records = []
-    for record in annotations:
-        if isinstance(record, dict) and isinstance(record.get("points"), list):
-            record = dict(record)
-            record["points"] = [moved(point) for point in record["points"]]
-        records.append(record)
     result = dict(metadata)
-    result[METADATA_ANNOTATIONS] = records
+    if annotations:
+        records = []
+        for record in annotations:
+            if isinstance(record, dict) and isinstance(record.get("points"), list):
+                record = dict(record)
+                record["points"] = [moved(point) for point in record["points"]]
+            records.append(record)
+        result[METADATA_ANNOTATIONS] = records
+    for key, section in ((METADATA_LINE_WEIGHTS, weights), (METADATA_EDGE_LAYERS, layers)):
+        if not isinstance(section, list):
+            continue
+        entries = []
+        for entry in section:
+            if isinstance(entry, dict) and isinstance(entry.get("edges"), list):
+                entry = dict(entry)
+                entry["edges"] = [
+                    [moved(point) for point in edge] if isinstance(edge, list) else edge for edge in entry["edges"]
+                ]
+            entries.append(entry)
+        result[key] = entries
+    return result
+
+
+def moved_ports(metadata, offset=None, factor=None):
+    """'metadata' with every port the source defines (METADATA_PORTS) moved by 'offset' and then scaled by 'factor'.
+
+    For the caller that has just moved or scaled a shape, as
+    'moved_annotations' is: a port the file put at the end of a pipe is at the
+    end of the pipe wherever the pipe is put. 'offset' is a 'geom.Location'
+    (it turns the port as well as moving it) and 'factor' a number, which
+    moves a port and does not turn it. A port whose location is not one is left
+    as it stands rather than guessed at.
+    """
+    ports = metadata_section(metadata, METADATA_PORTS)
+    if not isinstance(ports, dict):
+        return metadata
+    from .geom import Location
+
+    moved = {}
+    for name, port in ports.items():
+        if isinstance(port, dict) and port.get("location") is not None:
+            try:
+                location = Location(port["location"])
+            except (TypeError, ValueError, IndexError):
+                moved[name] = port
+                continue
+            if offset is not None:
+                location = offset * location
+            if factor is not None:
+                packed = location.as_packed()
+                location = Location([[float(factor) * axis for axis in packed[0]], packed[1], packed[2]])
+            port = dict(port, location=location.as_packed())
+        moved[name] = port
+    result = dict(metadata)
+    result[METADATA_PORTS] = moved
     return result
 
 
@@ -812,7 +897,7 @@ def strip_metadata(obj):
     return stripped
 
 
-def apply_metadata(obj, metadata):
+def apply_metadata(obj, metadata) -> typing.Any:
     """Inverse of 'strip_metadata()': wrap 'metadata' around the payloads in 'obj'.
 
     Whatever KEY_METADATA the payload already carries is kept, for the reason
@@ -898,7 +983,7 @@ def _described_data(obj):
     return obj
 
 
-def encode(obj, name=None, label=None, payloads=None, attach=None):
+def encode(obj, name=None, label=None, payloads=None, attach=None) -> typing.Any:
     """Convert 'obj' into a structure made only of JSON-native values.
 
     Shape and assembly envelopes keep their metadata; their "brep" payload is
@@ -963,7 +1048,7 @@ def encode(obj, name=None, label=None, payloads=None, attach=None):
     raise TypeError("Cannot encode %s for the wrapper protocol" % type(obj))
 
 
-def decode(obj, table=None):
+def decode(obj, table=None) -> typing.Any:
     """Inverse of 'encode()' - but shape/assembly objects stay as dicts.
 
     Unlike the sandbox codec, this never rebuilds a live 'TopoDS_Shape': a shape
@@ -1038,7 +1123,7 @@ def dumps(obj, name=None, label=None, share=False) -> str:
     return json.dumps(encode(obj, name=name, label=label))
 
 
-def loads(text) -> object:
+def loads(text) -> typing.Any:
     """Deserialize a JSON string produced by 'dumps()', with or without its table, or a frame from 'serialize()'."""
     if isinstance(text, (bytes, bytearray)):
         if text.startswith(_FRAME_BYTES):

@@ -5,9 +5,11 @@
 #
 
 import os
+from typing import Any
 
 import rich_click as click
 
+from ...replacing import replace_option
 from ...service import run
 
 # Deliberately not a 'click.Choice', for the reason 'convert/scene.py' is not
@@ -24,10 +26,11 @@ from ...service import run
 
 
 @click.command(help="Add a scene")
+@replace_option("the scene")
 @click.argument("kind", type=str)  # help="Type of the scene: 'assy', or a format a package reads as a scene"
 @click.argument("path", type=str)  # help="Path to the file"
 @click.pass_context
-def cli(click_ctx: click.Context, kind: str, path: str):
+def cli(click_ctx: click.Context, replace: bool, kind: str, path: str):
     """Declare an existing file in the package as a scene.
 
     The file is used where it lies and is not converted: a Gazebo world added
@@ -43,9 +46,14 @@ def cli(click_ctx: click.Context, kind: str, path: str):
     cli_ctx = click_ctx.obj
 
     # Absolute for the daemon (see add/part.py); reported back package-relative.
-    params = {"obj_kind": "scene", "kind": kind, "path": os.path.abspath(path)}
+    params: dict[str, Any] = {"obj_kind": "scene", "kind": kind, "path": os.path.abspath(path)}
+    assert click_ctx.parent is not None
     package = click_ctx.parent.params.get("package")
     if package is not None:
         params["package"] = package
+    if replace:
+        params["replace"] = True
 
-    run(cli_ctx, "add.object", params, span_name="add scene", needs_context=True)
+    result = run(cli_ctx, "add.object", params, span_name="add scene", needs_context=True)
+    if result and result.get("name"):
+        click.echo(f"Scene '{result['name']}' added to the project.")

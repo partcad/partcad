@@ -16,7 +16,7 @@ from . import (
 )
 
 
-def create(ctx, version, python_runtime=None, image=None):
+def create(ctx, version, python_runtime=None, image=None, gpus=False):
     if python_runtime is None:
         python_runtime = ctx.user_config.python_sandbox
     if python_runtime == "docker":
@@ -31,7 +31,10 @@ def create(ctx, version, python_runtime=None, image=None):
 
         if containers.transfer_mode(ctx.user_config) == containers.UPLOAD:
             return runtime_python_docker.DockerUploadPythonRuntime(ctx, version, image=image)
-        return runtime_python_docker.DockerPythonRuntime(ctx, version, image=image)
+        # 'gpus' only here: a container is handed the GPU when it is created,
+        # and a sandbox on the host has it already (see
+        # 'Context.get_python_runtime').
+        return runtime_python_docker.DockerPythonRuntime(ctx, version, image=image, gpus=gpus)
     elif python_runtime == "none":
         return runtime_python_none.NonePythonRuntime(ctx, version)
     elif python_runtime == "venv":

@@ -36,6 +36,13 @@ If you need help deciding what could be the best project for you to work on,
 engage with the community on
 `PartCAD's Discord server <https://discord.gg/h5qhbHtygj>`_
 
+Answering Issues
+================
+
+AI agents read an issue's comments by ``partcad-admin`` and ``clairbee`` only
+(``src/partcad_client/issues/config.json``). Start a reply there with
+``**Workaround:**`` or ``Fixed in <version>``.
+
 Spread The Word
 ===============
 
@@ -454,16 +461,21 @@ not give you:
 * **The** ``pre-commit`` **hooks do not run.** ``pre-commit`` is installed by the dev container's image, not by
   ``poetry install``, and ``.git/hooks/pre-commit`` is written by ``pre-commit install`` running inside the container.
   So there is no hook to fail, and ``git commit`` runs no gate at all without saying so. Run ``pytest``, ``behave``
-  and the linters yourself before committing; CI runs them regardless. The linter that gates is ``isort``:
+  and the linters yourself before committing; CI runs them regardless. Four of them gate, each with a ``Lint (...)``
+  job of its own:
 
   .. code-block:: bash
 
-     poetry run isort --check --diff --filter-files --settings-path pyproject.toml src tests
+     poetry run isort --check --diff --filter-files --settings-path pyproject.toml .
+     poetry run black --check --diff .
+     poetry run flake8 .
+     poetry run pyright
 
   ``--filter-files`` is what makes the ``extend_skip``/``extend_skip_glob`` entries in ``pyproject.toml`` apply to
   files named on the command line, and those entries are not style preferences — they hold the import order that the
-  CAD sandbox wrappers need in order to pin expat before OCP loads. ``black`` and ``flake8`` are configured but do not
-  gate; the root ``AGENTS.md`` says what each would take to turn on.
+  CAD sandbox wrappers need in order to pin expat before OCP loads. ``pyright`` type-checks what ``[tool.pyright]``
+  includes, against the packages installed in the environment it runs in, so run it through ``poetry run``. The root
+  ``AGENTS.md`` says what each of the four covers and why.
 * **A Docker daemon**, which only the KiCad example needs. Without one that example is skipped, whether the machine
   said so in advance — ``PC_USE_DOCKER=false`` in the environment, or ``useDocker: false`` in the user configuration —
   or the daemon simply is not answering. Having no container runtime is the one thing that test passes over: an image
@@ -543,7 +555,7 @@ are downloaded Poetry will also install current package in editable mode, and yo
 
 .. code-block::
 
-  Installing the current project: partcad (0.10.37)
+  Installing the current project: partcad (0.10.163)
 
 .. warning::
 
@@ -720,7 +732,7 @@ Examples
 
 The packages under ``./examples`` are documentation, and they are also a
 regression test. Each one declares a ``render:`` section, and the images and
-``README.md`` files that ``pc render`` produces from it are **checked in**. That
+``README.md`` files that ``pc design render`` produces from it are **checked in**. That
 is deliberate: a change in how PartCAD renders then shows up as a diff in those
 files, and whoever made the change gets to decide whether it is an improvement
 or a regression before it reaches a reader of the README.
@@ -730,7 +742,7 @@ re-render the examples and commit the result along with it:
 
 .. code-block:: bash
 
-    $ cd examples && pc render -r
+    $ cd examples && pc design render -r
 
 Two things guard the invariant. The ``example-images`` ``pre-commit`` hook is
 instant and checks only what is already on disk: every image an example's
@@ -801,7 +813,7 @@ Coverage
 ^^^^^^^^
 
 Every suite above measures coverage, and no one of those measurements means much on its own: the ``Pytest``
-job never starts a CAD sandbox, ``Behave`` drives the installed ``pc`` and never imports a unit-test helper,
+job mostly calls PartCAD in process, ``Behave`` drives the installed ``pc`` and never imports a unit-test helper,
 and the example sweeps walk success paths only. CI merges them. The ``Coverage`` job runs after every suite,
 combines the raw ``.coverage`` data each one uploaded, and publishes the result three ways:
 
@@ -832,6 +844,23 @@ it sets ``branch = True``, and ``coverage combine`` will not mix branch data wit
 suites that drive ``coverage run`` pass the file on the command line; ``pytest`` measures through pytest-cov,
 which finds no configuration on its own here, so ``addopts`` names ``--cov-config=dev-tools/coverage.rc``.
 Drop that and the merge does not degrade, it fails outright.
+
+**What runs in a sandbox is measured from outside it.** A wrapper runs in an interpreter of its own, in an
+environment with no coverage.py, so neither pytest-cov nor ``coverage run`` sees it. On Linux, with the oldest
+Python, the ``Pytest`` and ``Behave`` jobs name a directory in ``PC_SANDBOX_COVERAGE`` that PartCAD puts on the
+``PYTHONPATH`` of every wrapper it starts, in a container or not; it starts coverage.py there, and nothing is
+installed into the sandbox. It does not see JavaScript, a wrapper that was killed, or a sandbox that is sent its
+files (``useDockerRemote``, ``remote``). To do the same locally:
+
+.. code-block:: bash
+
+    $ export PC_SANDBOX_COVERAGE="$(mktemp -d /tmp/pc-sandbox-coverage.XXXXXX)"
+    $ poetry run python dev-tools/ci/sandbox_coverage.py prepare "$PC_SANDBOX_COVERAGE" --pythons '["3.11"]'
+    $ poetry run pytest tests/partcad/unit/test_part.py
+    $ poetry run python dev-tools/ci/sandbox_coverage.py collect "$PC_SANDBOX_COVERAGE"
+
+The last one writes ``.coverage.sandbox``, which the merge below picks up with the rest. ``pc daemon stop``
+first: a daemon that is already running does not have the variable.
 
 A file **no job imported at all** does count, and it takes a step to make it. coverage.py reports the files it
 saw, so a module nothing exercises is absent from the merged data rather than zero in it -- which would be a
@@ -951,7 +980,9 @@ CI fans out over operating systems, and a pull request does not pay for all of t
 
 ``queue``
     What the merge queue runs, which is what a pull request used to: every current image, macOS included, and
-    the full Python range. Nothing reaches ``devel`` without having passed this, so the coverage a pull request
+    every Python CI tests (``PYTHONS`` in ``.github/workflows/test.yml``: 3.10, 3.12, 3.14 and 3.15 -- the ends
+    of the supported range and every other release between them; 3.11 and 3.13 are supported and not run).
+    Nothing reaches ``devel`` without having passed this, so the coverage a pull request
     drops is coverage the commit still has to earn -- one run per merge instead of one per push.
 
 ``deep``
@@ -977,7 +1008,10 @@ Running CI in your own fork
 A pull request **against this repository whose branch lives in your fork** runs with a read-only token and no
 repository secrets. That is GitHub's rule, not a setting either side can change, and it holds whether or not you have
 write access here -- what decides it is that the head is somewhere else. Most of CI does not care: the tests, the
-linters, the extension and the bundles all run on a fork exactly as they run here.
+linters, the extension and the bundles all run on a fork exactly as they run here. (*CI-Dev*'s ``Build: Dev Container``
+builds its image and does not push it, which costs nothing: the jobs after it run in the release's image that
+``.devcontainer/devcontainer.json`` pins, and the branch's tag is only a cache hint to them. Pushing it anyway is what
+used to fail every fork's pull request, a collaborator's included.)
 
 A pull request **inside your fork** -- branch to branch, both in your copy -- is a different thing and gets the full
 run: a writable token, your own secrets, your own container images. Nothing is held back there, because nothing about
@@ -1033,6 +1067,15 @@ the behave jobs start no agent where there is no key -- unconditional, the agent
 fails the whole job with "The ssh-private-key argument is empty". The privacy of the repository is a heuristic for
 "its dependencies are private too", not a fact: if your fork is private but everything it installs is public, set
 ``needs-ssh: "false"`` on the ``Prerequisites`` job in your copy of ``test.yml`` and ``test-dev.yml``.
+
+The behave suite has one scenario of its own that clones over SSH on purpose, ``Install packages with ssh``, and GitHub
+refuses an SSH clone without a key even of a public repository. It is tagged ``@requires-ssh-key``: where
+``Prerequisites`` finds no key, the behave jobs set ``PARTCAD_TEST_NO_SSH_KEY`` and ``features/environment.py`` skips
+it, and *CI-Dev* leaves git's clones on https instead of rewriting them to SSH. On a pull request from a fork, which is
+given no secrets, it used to fail the shard it landed in and nothing else. It still runs before such a change lands:
+the merge queue runs in this repository, with its token and its secrets, once a maintainer has read the change and
+queued it -- which is also why a reviewer reads a fork's changes to ``.github/``, ``.devcontainer/`` and the test
+harness before queuing it, since the queued run executes them.
 
 A push to ``devel`` **in this repository** is the exception to all three: it runs no matrix at all unless its head
 commit message starts with ``Version updated``, which is the release commit. (A fork is exempt -- see `Running CI in
@@ -1125,6 +1168,8 @@ and turns each subject on or off:
      - the tests, the wheel **and** ``Standalone``
    * - ``tools/containers/``
      - the tests and the wheel, **and** a rebuild of PartCAD's own container images -- see below
+   * - ``web/``, ``examples/feature_web_react/``
+     - ``Web``: the npm packages that show PartCAD packages on a website, and the example website
    * - ``src/``, ``tests/``, ``features/``, ``examples/``, ``cad/``, ``tools/``, ``dev-tools/``
      - the tests and the wheel, but **not** ``Standalone``
    * - anything else
@@ -1137,9 +1182,9 @@ one that matches a path wins**, and the two orders are not the same -- ``.github
 the first rule there. What matters is the shape of that list: every rule that names a *directory* comes before
 every rule that matches by *extension*.
 
-So a Markdown file belongs to whatever directory claims it first. ``ai-agents/common/skills/render/SKILL.md``
+So a Markdown file belongs to whatever directory claims it first. ``ai-agents/common/skills/des-render/SKILL.md``
 is the plugin -- and, since ``src/partcad/ai_agents`` symlinks it into the wheel, the wheel -- rather than prose
-about either, and ``examples/feature_render/README.md`` is what ``pc render -r`` wrote and
+about either, and ``examples/feature_render/README.md`` is what ``pc design render -r`` wrote and
 what the ``Examples (PartCAD)`` job compares against a fresh render; neither is documentation.
 
 ``AGENTS.md`` and ``CLAUDE.md`` are matched ahead of the *source* directories, which is why
@@ -1165,10 +1210,10 @@ source and dependency, so a bundle is skipped only for a directory somebody has 
 
 Two properties are worth knowing before you edit that list. It is **fail-safe**: a path it has not been taught
 counts as both source and a dependency, so it runs everything a source change runs, the standalone bundles
-included, and a new directory can only ever run too much. It does not turn on the four subjects that only their
-own directory turns on -- the documentation, the extension, the IDE, the plugin -- and that is not a gap: each
-is built from one fixed directory, so a path outside them cannot change what they contain. And it is a job
-condition rather than a ``paths:`` filter on the trigger, deliberately -- ``merge_group`` supports no ``paths:``
+included, and a new directory can only ever run too much. It does not turn on the five subjects that only their
+own directories turn on -- the documentation, the extension, the IDE, the plugin, the website -- and that is
+not a gap: each is built from fixed directories, so a path outside them cannot change what they contain. And
+it is a job condition rather than a ``paths:`` filter on the trigger, deliberately -- ``merge_group`` supports no ``paths:``
 filter at all, so a trigger-level list is one the merge queue ignores; and a workflow skipped by ``paths:``
 never creates the check run that a *required* check waits for, while a job skipped by a condition reports
 ``skipped``, which counts as passing.
@@ -1242,10 +1287,10 @@ these images from a fork, expect a maintainer to re-run the change from a branch
 lands.
 
 These tags are cleaned up, in two places. ``CI`` deletes the Python sandbox tags it published once its own
-test jobs have finished -- it is their only consumer, the dev container being unable to use the ``docker``
-sandbox at all -- and ``Prune container images`` sweeps nightly for anything left: the KiCad tag, which ``CI``
+test jobs have passed -- it is their only consumer, the dev container being unable to use the ``docker``
+sandbox at all, and a red run keeps them because "Re-run failed jobs" builds no images -- and ``Prune container images`` sweeps nightly for anything left: the KiCad tag, which ``CI``
 cannot delete because ``CI-Dev`` reads it too and a ``needs:`` does not reach across a workflow; whatever a
-cancelled run abandoned; and the ``partcad-devcontainer`` tags, which ``CI-Dev`` has been publishing on every
+failed or cancelled run left; and the ``partcad-devcontainer`` tags, which ``CI-Dev`` has been publishing on every
 non-bump run since long before any of this and which nothing has ever removed. The sweep deletes a tag only
 when it looks like ``<release>-<something that is not py<N>>`` *and* the version is a month old, so the release
 tags, the ``<release>-py<N>-<arch>`` images and the moving ``py<N>-<arch>`` tags are all out of its reach by
@@ -1283,7 +1328,7 @@ to the other. Both follow these rules:
    commits is what publishes that version to PyPI. A package that has to keep up with ``devel`` tests against
    TestPyPI: ``partcad`` from there by exact version, and its dependencies from PyPI, as
    ``partcad-ldraw-examples``' CI does. The index's ``main`` is what
-   every package created by ``pc init`` tracks, so moving it is what ``pc update`` delivers to them.
+   every package created by ``pc init`` tracks, so moving it is what ``pc ops deps update --all`` delivers to them.
 #. **The two** ``main`` **branches move in order, and the index's waits for PartCAD's release to finish.**
    PartCAD's ``main`` first; then, once its ``Deployment`` run has completed and the version is on PyPI, the
    index's. See :ref:`release-order` -- the fast-forward starts that run, it does not finish it, and an index
@@ -1292,9 +1337,16 @@ to the other. Both follow these rules:
    :ref:`pinning-dependencies`). A dependency of the index changes only when a pull request to the index's
    ``devel`` changes its ``revision:``.
 #. **A branch the index tracks is a promise.** Once a dependency is added to the index's ``devel`` or ``main``
-   tracking a branch, that branch is expected to keep working with every PartCAD release since the one the
-   dependency's own ``partcad:`` required at that moment. Moving the pin to the tip of that branch must never be
-   what breaks somebody.
+   tracking a branch, that branch is expected to keep working for everything that uses it: moving the pin to the
+   tip of that branch must never be what breaks somebody's package. The one exception is the PartCAD it needs.
+   The index supports the newest PartCAD release, so a tracked branch may raise its ``partcad:`` floor to
+   ``">=N"`` once N, or a release after it, is on PyPI (see :ref:`partcad-requirement`), and an older PartCAD
+   then refuses the package with ``Incompatible PartCAD version!`` until it is upgraded. A change that needs a
+   release not on PyPI yet waits on a branch of its own until one is, so that nobody tracking the branch is
+   handed a floor ``pc upgrade`` cannot meet. The index's
+   `CONTRIBUTING.md
+   <https://github.com/partcad/partcad-index/blob/devel/CONTRIBUTING.md#which-partcad-the-index-supports>`_
+   says why, and what may replace it later: a branch of the index per major PartCAD release.
 #. **Every dependency of the index declares the oldest PartCAD it works with**, as ``partcad:`` in its own
    ``partcad.yaml``, and every other package should. An older PartCAD then refuses the package with
    ``Incompatible PartCAD version!`` instead of reading it wrong.
@@ -1309,6 +1361,10 @@ squash merge, the pull request's title. It is the patch number unless that messa
 * ``[MAJOR]`` moves the major number.
 * ``[SKIP]`` makes no release at all: no ``Version updated`` commit, no tag, and so none of the jobs that run on
   ``devel`` only for such a commit.
+
+Merges that land close together are released together. The bump waits until ``devel`` has been quiet for ten minutes,
+or for half an hour at most, and moves the largest number that any of them asked for. It does nothing when everything
+that landed is in a bump already.
 
 That is why a pull request never edits a version itself, not even to ask for a minor release. The files that state
 it are the ones ``dev-tools/bumpversion.toml`` names, and ``.github/workflows/version-bump.yml`` is what moves them
@@ -1340,8 +1396,8 @@ Claude Code plugin are all built first, and ``Publish to PyPI`` is deliberately 
 that a release cannot exist with the wheels on it but not the bundles ``install.sh`` downloads. On ``main`` that
 job then enters the ``pypi`` environment, which has a **required reviewer** -- so it waits for a maintainer to
 approve it, however long that takes -- and the GitHub release, the VS Code Marketplace, the PartCAD image
-(``ghcr.io/partcad/partcad``), the MCP Registry and the ``plugin-dist`` branch are all published after it. The MCP
-Registry waits for the image as well, because its entry names the image's tag.
+(``ghcr.io/partcad/partcad``), the MCP Registry, the npm packages and the ``plugin-dist`` branch are all published
+after it. The MCP Registry waits for the image as well, because its entry names the image's tag.
 
 .. note::
 
@@ -1356,7 +1412,7 @@ previous one, and the run can also fail outright or sit unapproved indefinitely.
 **That is why the index's** ``main`` **is fast-forwarded only after PartCAD's** ``Deployment`` **run has completed
 and the version is on PyPI**, and never in the same sitting as a matter of course. The index's ``main`` is what an
 *installed* PartCAD reads, and what every package created by ``pc init`` tracks, so releasing it first hands those
-packages, on their next ``pc update``, pins whose ``partcad:`` floor is above the newest release on PyPI. They fail
+packages, on their next ``pc ops deps update --all``, pins whose ``partcad:`` floor is above the newest release on PyPI. They fail
 with ``Incompatible PartCAD version!`` -- until the upload lands, or permanently if it never does, with the only
 way back a second release of the index moving the pins down again. The order costs a wait; getting it wrong breaks
 every consumer of the index at once.
@@ -1378,6 +1434,51 @@ If the index's ``main`` has already moved too early, do not try to move it back 
 Finish PartCAD's release instead: that is what makes the pins valid, and the window closes as soon as the upload
 lands.
 
+.. _npm-packages:
+
+npm packages
+^^^^^^^^^^^^
+
+The packages in ``web/`` -- ``@partcad/core``, ``@partcad/react-prerendered``, ``@partcad/react-configurator``,
+``@partcad/vue-prerendered``, ``@partcad/svelte-prerendered`` and ``@partcad/elements`` -- are published by the same
+``Deployment`` run, by its ``Publish to npm`` job, at PartCAD's own version. There is no token: npm trusts that
+workflow, which is set up once for each package. Until it is, the job warns that the package was skipped, and the
+release is otherwise complete.
+
+npm accepts a workflow only for a package that exists, so a maintainer does this by hand, once:
+
+#. Own the ``partcad`` organization on `npmjs.com <https://www.npmjs.com/org/partcad>`_, with two-factor
+   authentication on the account.
+#. Create an environment named ``npm`` in the repository's **Settings > Environments**, and let only ``main``
+   deploy to it.
+#. Publish the first version, from a checkout of ``main``, with Node.js 22.22 or newer, once PyPI has that version of
+   PartCAD. The scripts in ``@partcad/core`` need it, and do not run with an older one:
+
+   .. code-block:: bash
+
+     cd web
+     npm ci
+     npm run build
+     npm run test:packages -- --pack out
+     npm login
+     node scripts/publish.mjs out --first
+
+   Instead of ``npm login``, a granular access token works: one that may read and write the ``@partcad`` scope and
+   bypasses two-factor authentication, in ``~/.npmrc`` as ``//registry.npmjs.org/:_authToken=...``. Never keep it in
+   the repository, and revoke it afterwards: nothing uses it again.
+#. In the settings of each of the six packages, under **Trusted Publisher**, choose GitHub Actions, and give the
+   organization ``partcad``, the repository ``partcad``, the workflow ``deploy.yml`` and the environment ``npm``.
+   Allow it to publish.
+#. After the next release has published them, disallow tokens in the same place.
+
+npm drops a trusted publisher that has not published within two days of being added, so do this shortly before a
+release. The workflow's file name and the environment are what npm compares: renaming either stops the publishing.
+
+A release that failed half way is finished by running the failed job again, which leaves alone what is on npm
+already. A version is final: npm does not take the same one twice, even after it was removed. Nor does it take one older
+than what it has as the latest, so the job skips such a version with a warning: running an old release's job again after
+a newer version was published adds nothing to npm.
+
 .. _devel-index-from-sources:
 
 The index from a source checkout
@@ -1391,10 +1492,12 @@ developed in PartCAD is built against the packages being written for it before e
 checkout of PartCAD's ``devel`` reads the index's ``devel``, and the two move forward together.
 
 An installed PartCAD -- from PyPI, a standalone bundle, the IDE -- keeps it off and reads the index's ``main``,
-which is what users get. So does every job of the ``CI`` workflow that runs ``pc`` (the behave suite, the example
-sweeps, ``Repo //pub``), because ``CI`` installs the checkout as a wheel. ``CI-Dev`` installs it in the dev
-container the way a contributor does, with ``poetry install``, so its jobs read ``devel``; and so does ``pytest``
-everywhere, which puts ``src`` on the path.
+which is what users get.
+
+CI sets ``PC_DEVEL_INDEX`` rather than leave it to how PartCAD was installed: every workflow that runs ``pc``
+reads the index's ``devel`` -- on a pull request, in the merge queue, on ``devel`` and in the nightly run, from a
+wheel and a standalone bundle as much as from sources -- and a run on ``main`` reads the index's ``main``, so that
+what is released is tested against what its users get.
 
 Say otherwise either way when you need to. ``PC_DEVEL_INDEX=false``, or ``develIndex: false`` in
 ``~/.partcad/config.yaml``, shows a source checkout what users of the index see; ``--devel-index``, or
@@ -1440,30 +1543,48 @@ the end:
    is that case: its densities are in kg/m³ and it requires the PartCAD that reads them that way, because an
    older one would read the same number in g/mm³.
 #. **Merge it to** ``devel``. The version bump that follows names the first release with the change -- call it N.
-#. **Migrate the packages, on the index's** ``devel``. Each one is changed by its maintainers through the index's
-   process for a breaking change: a package that can serve both N and the older releases its tracked branch
-   promised to support does so on that branch, choosing between the two forms with ``partcad_version_at_least()``
-   (see :ref:`serving-two-partcads`); one that must require N moves to a new branch that says
-   ``partcad: ">=N"``, and a pull request to the index's ``devel`` switches its ``track:`` and ``revision:``. That
-   work can start alongside step 1 -- your source checkout already reads the index's ``devel``, so the packages
-   can be tried against your branch before either is merged -- and the index's pull requests can merge as soon as
+#. **Migrate the packages, on the index's** ``devel``. Each one is changed by its maintainers: a package that
+   needs N says ``partcad: ">=N"`` on a branch of its own, and a pull request to the index's ``devel`` tracks
+   that branch until N is released. A package that wants to keep serving older releases as well chooses between
+   the two forms with ``partcad_version_at_least()`` instead, on the branch the index tracks (see
+   :ref:`serving-two-partcads`). That work can start alongside step 1 -- your source checkout already reads the
+   index's ``devel``, and a checkout with changes in it checks ``partcad:`` as the next patch release (see
+   :ref:`partcad-requirement`), so a package that says ``partcad: ">=N"`` can be tried against your branch before
+   either is merged. Under ``[FEATURE]`` or ``[MAJOR]`` N is a minor or major release, which a checkout does not
+   guess: try such a package with its requirement relaxed locally. The index's pull requests can merge as soon as
    N exists on PartCAD's ``devel``. Open them yourself, or an issue with each package that needs one, and link
    them from your PartCAD pull request.
 #. **Release PartCAD.** A maintainer fast-forwards PartCAD's ``main`` to the bump that named N, or a later one,
    and sees the ``Deployment`` run for it through to completion -- the fast-forward starts that run rather than
    finishing it, and ``Publish to PyPI`` waits for a maintainer to approve the ``pypi`` environment. N is
-   released when that run has passed and N is on PyPI, not when ``main`` moved. See :ref:`release-order`.
-#. **Release the index**, only then: an index maintainer fast-forwards its ``main`` once N is **on PyPI** -- not
-   merely once PartCAD's ``main`` points at it -- and once its ``devel`` works with N, which a source checkout of
-   PartCAD at N, or ``pc --devel-index`` with N installed, shows. Released any earlier, the index pins packages
-   requiring an N that nobody can install, and every package tracking the index's ``main`` fails on its next
-   ``pc update``.
+   released when that run has passed and N -- or the later release ``main`` was moved to, since not every bump
+   reaches PyPI -- is on PyPI, not when ``main`` moved. ``partcad: ">=N"`` is met by N or any release after it.
+   See :ref:`release-order`.
+#. **Merge the packages' branches.** Once N or a later release is on PyPI, each package that needed it merges its
+   branch into the one the index tracks -- the index supports the newest PartCAD, so raising the floor there is
+   allowed now -- and a pull request to the index's ``devel`` switches its ``track:`` back and moves its
+   ``revision:``.
+#. **Release the index**, only then: an index maintainer fast-forwards its ``main`` once N, or a later release, is
+   **on PyPI** -- not merely once PartCAD's ``main`` points at it -- and once its ``devel`` works with the newest
+   release on PyPI: that is what users will run it with, whether it is N or a later one. With that release
+   installed, note the commit being released (``git ls-remote https://github.com/partcad/partcad-index
+   refs/heads/devel``), run the examples against it (``cd examples && pc --force-update --devel-index render -r``),
+   and check that the run used that commit: PartCAD's copy of the index's ``devel`` is the directory under
+   ``~/.partcad/git/`` (the internal state directory) whose ``origin`` is the index and whose name ends in
+   ``-devel`` -- or in the commit itself, when another PartCAD process still held that copy at an older one --
+   and ``git rev-parse HEAD`` in it has to print the commit noted. ``pc daemon stop`` before the run leaves no
+   other process holding it. ``--force-update`` is what fetches it --
+   without it PartCAD reuses whatever copy it downloaded before, however far the branch has moved since -- and the
+   check is what catches a fetch that failed, after which PartCAD goes on with the copy it had. Merge nothing into
+   ``devel`` between that run and the fast-forward. Released any earlier, the index
+   pins packages requiring an N that nobody can install, and every package tracking the index's ``main`` fails on
+   its next ``pc ops deps update --all``.
 #. **Retire the old form, if at all, last** -- as a PartCAD change of its own, and only once no commit the
    index's ``main`` pins uses it any more. This is the step that breaks packages nobody migrated, outside the
    index included, so give the warning from step 1 time to be seen first, and say in the pull request what stops
    working.
 
-A change that only takes something away -- a form nothing should use any more, a retired type -- is step 6 on its
+A change that only takes something away -- a form nothing should use any more, a retired type -- is step 7 on its
 own: the packages in the index move off it first, through the index's ``devel`` and a release of it, and PartCAD
 stops accepting it after that. Its pull request says which packages it breaks and links the changes that fixed
 them.

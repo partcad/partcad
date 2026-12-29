@@ -23,9 +23,6 @@ class SceneConfiguration(Configuration, ShapeConfiguration):
     package publishes, and a scene is not one of them.
     """
 
-    def __init__(self, name, config=None):
-        super().__init__(name, config)
-
     @staticmethod
     def normalize(name, config, object_name, user_config=None):
         if isinstance(config, str):

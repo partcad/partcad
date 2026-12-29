@@ -11,49 +11,76 @@ up to date.
 
 | File | What it shows | Used in | Taken by |
 | --- | --- | --- | --- |
-| `vscode1.png` | VS Code with the extension: the PartCAD side bar, `examples/wormgear.assy` from `//pub/robotics/parts/gobilda` in the editor, the assembly in the Digital Thread, PartCAD's log in the terminal | `README.md`, `docs/source/index.rst`, `ide/vscode/README.md` (the Marketplace page) | `shoot.mjs vscode1` |
-| `vscode2.png` | The same for `feature_interface:connect-mates`, an assembly with parameters, which the Inspector lists | `ide/vscode/README.md` | `shoot.mjs vscode2` |
+| `vscode1.png` | VS Code with the extension: the PartCAD side bar, `examples/wormgear.assy` from `//pub/robotics/parts/gobilda` in the editor, the assembly in the Digital Thread, PartCAD's log in the terminal. Retake after **View in Digital Thread** was added: the title bar of the ASSY file in the editor has no PartCAD icon at its left. Retake after **Save to ...** was added: the 3D view in it has no **Save** at its top right (not retaken under Xvfb as root, where the window's title says `[Superuser]`) | `README.md`, `docs/source/index.rst`, `ide/vscode/README.md` (the Marketplace page) | `shoot.mjs vscode1` |
+| `vscode2.png` | The same for `feature_interface:connect-mates`, an assembly with parameters, which the Inspector lists. Retake after **View in Digital Thread** was added: the title bar of the ASSY file in the editor has no PartCAD icon at its left. Retake after **Save to ...** was added: the 3D view in it has no **Save** at its top right, as `vscode1.png` | `ide/vscode/README.md` | `shoot.mjs vscode2` |
 | `interface-m3.png` | The interface `m3`: a port drawn as its axes and its boundary sketch | `docs/source/config_interfaces.rst` | `shoot.mjs interface-m3` |
 | `interface-orientation.png` | `example-motor` seen from above, its four NEMA-17 mounting ports each pointing its X axis at the next one | `docs/source/config_interfaces.rst` | `shoot.mjs interface-orientation` |
 | `interface-orientation-2.png` | The same view with the motor faded out, so only the ports are left | `docs/source/config_interfaces.rst` | taken with the one above |
-| `assy-autocompletion.png` | `- pa` typed in an ASSY file, and the completion offering the part selected in the Explorer | `docs/source/tutorial.rst` | `shoot.mjs assy-autocompletion` |
-| `assy-autocompletion-done.png` | The link that completion inserts | `docs/source/tutorial.rst` | taken with the one above |
+| `assy-autocompletion.png` | `- pa` typed in an ASSY file, and the completion offering the part selected in the Explorer | `docs/source/howto/design.rst` | `shoot.mjs assy-autocompletion` |
+| `assy-autocompletion-done.png` | The link that completion inserts | `docs/source/howto/design.rst` | taken with the one above |
 | `vs-code-behave.png` | VS Code's terminal running `behave` in the dev container | `docs/source/contributing.rst` | `shoot.mjs vs-code-behave` |
-| `dt-requirements.png` | The **Requirements** tab: the measured requirements with their marks, and the features with what validates each. Of a package this script writes, not of one in the repository - see below | `docs/source/digital_thread/lifecycle/requirements.rst` | `shoot.mjs dt-requirements` |
+| `dt-requirements.png` | The **Requirements** tab: the measured requirements with their marks - a parameter among them - and the features with what validates each, one of them stating its conditions and ensured by an FEA scenario. Of a package this script writes, not of one in the repository - see below; it needs a CalculiX (`ccx`) | `docs/source/digital_thread/lifecycle/requirements.rst` | `shoot.mjs dt-requirements` |
 | `dt-design.png` | The Digital Thread's **Design** group for `feature_interface:connect-mates`: the object and the tree of what it is made of | `docs/source/digital_thread/lifecycle/design.rst` | `shoot.mjs dt-design` |
-| `dt-design-3d.png` | The same object's **3D** tab with the **view panel** out: the gizmo, the axis views, the viewpoint with its projection, and the sections | `docs/source/digital_thread/lifecycle/design_3d.rst` | `shoot.mjs dt-design-3d` |
-| `dt-design-2d.png` | Its **Design > 2D** tab: the object rendered to a picture, with the format chooser and **Save…** | `docs/source/digital_thread/lifecycle/design_2d.rst` | `shoot.mjs dt-design-2d` |
-| `dt-design-draft.png` | Its **Design > Draft** tab for `feature_interface:example-bracket`: a dimensioned drawing, with **Drawn by** above it | `docs/source/digital_thread/lifecycle/design_draft.rst` | `shoot.mjs dt-design-draft` |
+| `dt-design-3d.png` | The same object's **3D** tab with the **view panel** out: the gizmo, the axis views, the viewpoint with its projection, and the sections; **Save to ...** at the top right of the view | `docs/source/digital_thread/lifecycle/design_3d.rst` | `shoot.mjs dt-design-3d` |
+| `dt-design-2d.png` | Its **Design > 2D** tab: the object's lines, as the SVG of `pc design render -t svg`, with **Save** at its top right and the picture options in the view panel beside it | `docs/source/digital_thread/lifecycle/design_2d.rst` | `shoot.mjs dt-design-2d` |
+| `dt-design-draft.png` | Its **Design > Draft** tab for `feature_interface:example-bracket`: `//builtin/draft`'s dimensioned sheet, under a toolbar of **Save** alone | `docs/source/digital_thread/lifecycle/design_draft.rst` | `shoot.mjs dt-design-draft` |
 | `dt-design-3d-extra-details.png` | The **3D** tab with **Extra details** ticked, of a printed part cut through along Y: its walls, skins and the infill the cut opens. Of a package of two parts, below - not of one in the repository | `docs/source/digital_thread/lifecycle/design_3d.rst` | by hand, see below |
 | `dt-design-cam.png` | The **CAM** tab of the same part with `infill` tried at 35%: how it is made, the printer's settings, and the print cut through | `docs/source/digital_thread/lifecycle/design_cam.rst` | by hand, see below |
-| `dt-analysis.png` | Its **Analysis > FEA** tab for `feature_cae:cantilever`, which declares `fea:` scenarios | `docs/source/digital_thread/lifecycle/analysis.rst`, `analysis_fea.rst` | `shoot.mjs dt-analysis` |
-| `dt-analysis-dynamic.png` | Its **Analysis > Dynamic FEA** tab for the same part's `clamped` scenario | `docs/source/digital_thread/lifecycle/analysis_dynamic.rst` | `shoot.mjs dt-analysis-dynamic` |
-| `dt-analysis-thermal.png` | Its **Analysis > Heat Transfer** tab for the same part's `tip-heated` scenario | `docs/source/digital_thread/lifecycle/analysis_thermal.rst` | `shoot.mjs dt-analysis-thermal` |
-| `dt-analysis-cfd.png` | Its **Analysis > CFD** tab for `feature_cae:pipe`, whose part is the fluid volume | `docs/source/digital_thread/lifecycle/analysis_cfd.rst` | `shoot.mjs dt-analysis-cfd` |
-| `dt-manufacturing.png` | Its **Manufacturing > Build vs Buy** tab for `provider_manufacturer:assembly` | `docs/source/digital_thread/lifecycle/manufacturing.rst`, `manufacturing_bvb.rst` | `shoot.mjs dt-manufacturing` |
-| `dt-manufacturing-build.png` | Its **Manufacturing > Build** tab for `provider_manufacturer:assembly`, whose lines are made by its provider | `docs/source/digital_thread/lifecycle/manufacturing_build.rst` | `shoot.mjs dt-manufacturing-build` |
+| `dt-analysis.png` | Its **Analysis > FEA** tab for `feature_cae:cantilever`: on **Static**, its `fea:` scenario selected: what it worked out over the model, and beside it its legend and its conditions, drawn on it where they land. Field, Step, Range, Deformation and Play are not in it: the CalculiX the index pins colours its model itself and offers nothing to choose - retake when it pins the release that hands its result over as values. | `docs/source/digital_thread/lifecycle/analysis.rst`, `analysis_fea.rst` | `shoot.mjs dt-analysis` |
+| `dt-analysis-controls.png` | The same **Analysis > FEA** tab, `tip-load` selected, with the view panel out: beside the legend what a result handed over as values can be drawn as - Field, Range, Deformation, Play (10.2) - and in the panel the viewpoint and the section. **Taken from a copy of the examples** whose `feature_cae` names this branch's CalculiX (see "Pictures that need a plugin the index does not have yet" below), which is why the solver is called `//calculix_local:fea` in it - a name a reader cannot find, so the caption under it in `analysis_fea.rst` says what it is (review G9 of the D re-check). Retaken after the Field list was given its text's width: it read "von Mises stress (MF", with no arrow; the recipe hides the bottom panel first, since the terminal the extension opens took the bottom of the window and Play with it. A shooter's profile from an earlier run (`PC_SCREENSHOT_WORK`) can remember an editor group beside the viewer, which squeezes the tab to a sliver: take it with a fresh one. Retake from `examples/` once the index pins a CalculiX that hands its result over as values, and drop the caption. | `docs/source/digital_thread/lifecycle/analysis_fea.rst` | `PC_SCREENSHOT_EXAMPLES=<copy> shoot.mjs dt-analysis-controls` |
+| `dt-analysis-dynamic.png` | Its **Analysis > FEA** tab with the same part's `clamped` scenario, on **Dynamic**. | `docs/source/digital_thread/lifecycle/analysis_dynamic.rst` | `shoot.mjs dt-analysis-dynamic` |
+| `dt-analysis-thermal.png` | Its **Analysis > FEA** tab with the same part's `tip-heated` scenario, on **Thermal**. | `docs/source/digital_thread/lifecycle/analysis_thermal.rst` | `shoot.mjs dt-analysis-thermal` |
+| `dt-analysis-cfd.png` | Its **Analysis > CFD** tab for `feature_cae:pipe`, on **Internal**, whose part is the fluid volume: what it worked out over the model, the inlet's drive drawn into the pipe and the outlet at its top, and the legend and the conditions beside it. | `docs/source/digital_thread/lifecycle/analysis_cfd.rst` | `shoot.mjs dt-analysis-cfd` |
+| `dt-manufacturing.png` | Its **Manufacturing > Build vs Buy** tab for `provider_manufacturer:assembly`: the assembly built here, its cylinder bought made to order from the package's printer | `docs/source/digital_thread/lifecycle/manufacturing.rst`, `manufacturing_bvb.rst` | `shoot.mjs dt-manufacturing` |
+| `dt-manufacturing-build.png` | Its **Manufacturing > Build** tab for `provider_manufacturer:assembly`, with its cylinder switched to **Build**: the step that makes it, then the one that adds it | `docs/source/digital_thread/lifecycle/manufacturing_build.rst` | `shoot.mjs dt-manufacturing-build` |
 | `dt-manufacturing-buy.png` | Its **Manufacturing > Buy** tab for `provider_store:nut`, a part with a vendor and an SKU in a package that lists a supplier carrying it | `docs/source/digital_thread/lifecycle/manufacturing_buy.rst` | `shoot.mjs dt-manufacturing-buy` |
 | `dt-manufacturing-bom.png` | Its **Manufacturing > Bill of Materials** tab for `feature_interface:connect-mates`: a bracket, a motor and six screws of two sizes | `docs/source/digital_thread/lifecycle/manufacturing_bom.rst` | `shoot.mjs dt-manufacturing-bom` |
 | `dt-manufacturing-assembly.png` | Its **Manufacturing > Assembly** tab for `feature_interface:connect-mates`: the instruction book | `docs/source/digital_thread/lifecycle/manufacturing_assembly.rst` | `shoot.mjs dt-manufacturing-assembly` |
-| `dt-validation.png` | Its **Qualification > Basic** tab for `feature_interface:example-bracket`: every basic test `pc qual test` runs, with its verdict. Retake after the rename: the picture still shows the group as Validation and the tab as Test | `docs/source/digital_thread/lifecycle/qualification.rst`, `qualification_tests.rst` | `shoot.mjs dt-validation` |
-| `dt-validation-simulation.png` | Its **Qualification > Simulation** tab for `feature_simulate:stable`: the run, and the criteria it is judged by | `docs/source/digital_thread/lifecycle/simulation.rst` (twice: "In the UI" and "Examples") | `shoot.mjs dt-validation-simulation` |
-| `sim-example-pendulum.png` | The same tab for `feature_simulate_joints:pendulum`, a mechanism held to its closed form | `docs/source/digital_thread/lifecycle/simulation.rst` | `shoot.mjs sim-example-pendulum` |
-| `sim-example-arm.png` | The same tab for `feature_simulate_fea:arm`, the run an FEA scenario is written from | `docs/source/digital_thread/lifecycle/simulation.rst` | `shoot.mjs sim-example-arm` |
+| `dt-validation.png` | Its **Qualification > Basic** tab for `feature_interface:example-bracket`: every basic test `pc qual test` runs, with its verdict. | `docs/source/digital_thread/lifecycle/qualification.rst`, `qualification_tests.rst` | `shoot.mjs dt-validation` |
+| `dt-analysis-multibody.png` | Its **Analysis > Multibody** tab for `feature_simulate:unstable`: the run played in 3D, held a quarter of a second in, with the top block on its way off. **Taken from a copy of the examples** whose engine is a checkout of `partcad-sim-mujoco` that hands over its poses (see "Pictures that need a plugin the index does not have yet" below), which is why the engine is called `//mujoco_local:mujoco` in it. Retake from `examples/` once the index pins such a release | `docs/source/digital_thread/lifecycle/simulation.rst` | `PC_SCREENSHOT_EXAMPLES=<copy> shoot.mjs dt-analysis-multibody` |
+| `dt-analysis-multibody-video.png` | The same tab as the engine the index pins has it, which hands over a recording and two pictures and no poses: the run as its video, on its title screen, the pictures before and after side by side. Of `feature_simulate:unstable` | `docs/source/digital_thread/lifecycle/simulation.rst` | `shoot.mjs dt-analysis-multibody-video` |
+| `dt-qualification-multibody-2d.png` | Its **Qualification > Multibody** tab on **2D**: the picture after the run, a criterion that holds and one that does not, and the state with what each read in green and red. Of a package the script writes - no example fails | `docs/source/digital_thread/lifecycle/simulation.rst` | `shoot.mjs dt-qualification-multibody-2d` |
+| `dt-qualification-multibody-3d.png` | The same run on **3D**: the block that stayed in green, the one that fell in red | `docs/source/digital_thread/lifecycle/simulation.rst` | `shoot.mjs dt-qualification-multibody-3d` |
+| `sim-example-stable.png` | Its **Analysis > Multibody** tab for `feature_simulate:stable`: the run, played as its video | `docs/source/digital_thread/lifecycle/simulation.rst` | `shoot.mjs sim-example-stable` |
+| `sim-example-pendulum.png` | Its **Qualification > Multibody** tab, on **2D**, for `feature_simulate_joints:pendulum`, a mechanism held to its closed form | `docs/source/digital_thread/lifecycle/simulation.rst` | `shoot.mjs sim-example-pendulum` |
+| `sim-example-arm.png` | The same tab, on **3D**, for `feature_simulate_fea:arm`, the run an FEA scenario is written from | `docs/source/digital_thread/lifecycle/simulation.rst` | `shoot.mjs sim-example-arm` |
 | `plugin-part-type.png` | `produce_part_wrapper:demo`, a part built by a `partTypes:` plugin | `docs/source/plugins/part_types.rst` | `shoot.mjs plugin-part-type` |
 | `plugin-repository.png` | `plugin_repository_basic`'s `example:bolt`, a part served by a `repositories:` plugin rather than by a file | `docs/source/plugins/repositories.rst` | `shoot.mjs plugin-repository` |
-| `tutorial-stand-01-package.png` | The package `pc init` writes, open in the PartCAD IDE. Of the tutorial's package, `dev-tools/screenshots/tutorial-stand/`, as it stands at that step | `docs/source/tutorial_printed_stand.rst` | `shoot.mjs tutorial-stand-01-package` |
-| `tutorial-stand-02-design.png` | The stand's design, `stand-design`, in the **3D** tab. Of the tutorial's package, `dev-tools/screenshots/tutorial-stand/`, as it stands at that step | `docs/source/tutorial_printed_stand.rst` | `shoot.mjs tutorial-stand-02-design` |
-| `tutorial-stand-03-print.png` | The printed `stand` in section on its **3D** tab, its infill showing. Of the tutorial's package, `dev-tools/screenshots/tutorial-stand/`, as it stands at that step | `docs/source/tutorial_printed_stand.rst` | `shoot.mjs tutorial-stand-03-print` |
-| `tutorial-stand-04-assembly.png` | `stand-with-block` in the **3D** tab. Of the tutorial's package, `dev-tools/screenshots/tutorial-stand/`, as it stands at that step | `docs/source/tutorial_printed_stand.rst` | `shoot.mjs tutorial-stand-04-assembly` |
-| `tutorial-stand-05-simulation.png` | Its **Qualification > Simulation** tab: `stands` passed, **After** unfolded with its loads. Of the tutorial's package, `dev-tools/screenshots/tutorial-stand/`, as it stands at that step | `docs/source/tutorial_printed_stand.rst` | `shoot.mjs tutorial-stand-05-simulation` |
-| `tutorial-stand-06-cli-simulation.png` | The same simulation in the IDE's terminal, and the `after.yaml` it wrote. Of the tutorial's package, `dev-tools/screenshots/tutorial-stand/`, as it stands at that step | `docs/source/tutorial_printed_stand.rst` | `shoot.mjs tutorial-stand-06-cli-simulation` |
-| `tutorial-stand-07-scenario.png` | `partcad.yaml` at the stand's FEA scenario, as `sim-assembly-fea` writes it. Of the tutorial's package, `dev-tools/screenshots/tutorial-stand/`, as it stands at that step | `docs/source/tutorial_printed_stand.rst` | `shoot.mjs tutorial-stand-07-scenario` |
-| `tutorial-stand-08-yaml.png` | The same scenario with `params: {max_displacement: 1.0}` added by hand. Of the tutorial's package, `dev-tools/screenshots/tutorial-stand/`, as it stands at that step | `docs/source/tutorial_printed_stand.rst` | `shoot.mjs tutorial-stand-08-yaml` |
-| `tutorial-stand-09-fea-fails.png` | The stand's **Analysis > FEA** tab at 10% infill: failed, sagging past 1 mm. Of the tutorial's package, `dev-tools/screenshots/tutorial-stand/`, as it stands at that step | `docs/source/tutorial_printed_stand.rst` | `shoot.mjs tutorial-stand-09-fea-fails` |
-| `tutorial-stand-10-cli-fails.png` | `pc qual test -f fea :stand` failing in the terminal. Of the tutorial's package, `dev-tools/screenshots/tutorial-stand/`, as it stands at that step | `docs/source/tutorial_printed_stand.rst` | `shoot.mjs tutorial-stand-10-cli-fails` |
-| `tutorial-stand-11-cam.png` | The stand's **Design > CAM** tab with the infill raised to 40%, in section. Of the tutorial's package, `dev-tools/screenshots/tutorial-stand/`, as it stands at that step | `docs/source/tutorial_printed_stand.rst` | `shoot.mjs tutorial-stand-11-cam` |
-| `tutorial-stand-12-cli-passes.png` | The same check passing at 40%. Of the tutorial's package, `dev-tools/screenshots/tutorial-stand/`, as it stands at that step | `docs/source/tutorial_printed_stand.rst` | `shoot.mjs tutorial-stand-12-cli-passes` |
-| `tutorial-stand-13-fea-passes.png` | The **FEA** tab at 40%: passed. Of the tutorial's package, `dev-tools/screenshots/tutorial-stand/`, as it stands at that step | `docs/source/tutorial_printed_stand.rst` | `shoot.mjs tutorial-stand-13-fea-passes` |
+| `tutorial-stand-01-package.png` | The package `pc init` writes, open in the PartCAD IDE. Retake after **View in Digital Thread** was added: the title bar of the `partcad.yaml` in the editor has no PartCAD icon at its left | `docs/source/tutorials/printed_stand.rst` | `shoot.mjs tutorial-stand-01-package` |
+| `tutorial-stand-02-design.png` | The stand's design, `stand-design`, in the **3D** tab, with the 2.8 mm top. Of the tutorial's package, `dev-tools/screenshots/tutorial-stand/`, wound back to that step. Retake after **Save to ...** was added: the 3D view in it has no **Save** at its top right | `docs/source/tutorials/printed_stand.rst` | `shoot.mjs tutorial-stand-02-design` |
+| `tutorial-stand-03-print.png` | The printed `stand` in section on its **3D** tab, its infill showing. Of the tutorial's package, `dev-tools/screenshots/tutorial-stand/`, wound back to that step. Retake after **Save to ...** was added: the 3D view in it has no **Save** at its top right | `docs/source/tutorials/printed_stand.rst` | `shoot.mjs tutorial-stand-03-print` |
+| `tutorial-stand-04-assembly.png` | `stand-with-block` in the **3D** tab. Of the tutorial's package, `dev-tools/screenshots/tutorial-stand/`, wound back to that step. Retake after **Save to ...** was added: the 3D view in it has no **Save** at its top right | `docs/source/tutorials/printed_stand.rst` | `shoot.mjs tutorial-stand-04-assembly` |
+| `tutorial-stand-05-simulation.png` | Its **Analysis > Multibody** tab: `stands` played, **After** unfolded with its loads. Of the tutorial's package, `dev-tools/screenshots/tutorial-stand/`, wound back to that step. | `docs/source/tutorials/printed_stand.rst` | `shoot.mjs tutorial-stand-05-simulation` |
+| `tutorial-stand-06-cli-simulation.png` | The same simulation in the IDE's terminal, and the `stand-with-block.stands.after.yaml` it wrote. Of the tutorial's package, `dev-tools/screenshots/tutorial-stand/`, wound back to that step | `docs/source/tutorials/printed_stand.rst` | `shoot.mjs tutorial-stand-06-cli-simulation` |
+| `tutorial-stand-07-scenario.png` | `partcad.yaml` at the stand's FEA scenario, as `cae-fea-from-sim` writes it, with no `cae:` section yet. Of the tutorial's package, `dev-tools/screenshots/tutorial-stand/`, wound back to that step. Retake after **View in Digital Thread** was added: the title bar of the `partcad.yaml` in the editor has no PartCAD icon at its left | `docs/source/tutorials/printed_stand.rst` | `shoot.mjs tutorial-stand-07-scenario` |
+| `tutorial-stand-08-sag-off.png` | The stand's `cae: fea: max_displacement: null`, added by hand: strength alone is checked. Of the tutorial's package, `dev-tools/screenshots/tutorial-stand/`, wound back to that step. Retake after **View in Digital Thread** was added: the title bar of the `partcad.yaml` in the editor has no PartCAD icon at its left | `docs/source/tutorials/printed_stand.rst` | `shoot.mjs tutorial-stand-08-sag-off` |
+| `tutorial-stand-09-fea-fails-strength.png` | The stand's **Analysis > FEA** tab at 10% infill: failed, short of its safety factor (one finding). Of the tutorial's package, `dev-tools/screenshots/tutorial-stand/`, wound back to that step. Retake after **Remeshed with** and **Save** were added: the toolbar over the model has neither. Retake after the results band was added: the picture has no *Key: value unit* band over the model. Retake after the legend and the conditions were drawn beside the model (stage 8 part B2): the picture has neither (the tutorial's pictures are of the PartCAD IDE, which this round did not have) | `docs/source/tutorials/printed_stand.rst` | `shoot.mjs tutorial-stand-09-fea-fails-strength` |
+| `tutorial-stand-10-cli-fails-strength.png` | `pc qual test -f fea :stand` failing in the terminal, on strength. Of the tutorial's package, `dev-tools/screenshots/tutorial-stand/`, wound back to that step | `docs/source/tutorials/printed_stand.rst` | `shoot.mjs tutorial-stand-10-cli-fails-strength` |
+| `tutorial-stand-11-cam.png` | The stand's **Design > CAM** tab with the infill raised to 50%, unsaved, in section. Of the tutorial's package, `dev-tools/screenshots/tutorial-stand/`, wound back to that step | `docs/source/tutorials/printed_stand.rst` | `shoot.mjs tutorial-stand-11-cam` |
+| `tutorial-stand-12-cli-passes-strength.png` | The same check passing at 50%, its log line saying the top moves 5.99 mm. Of the tutorial's package, `dev-tools/screenshots/tutorial-stand/`, wound back to that step | `docs/source/tutorials/printed_stand.rst` | `shoot.mjs tutorial-stand-12-cli-passes-strength` |
+| `tutorial-stand-13-fea-passes-strength.png` | The **FEA** tab at 50%: passed. Of the tutorial's package, `dev-tools/screenshots/tutorial-stand/`, wound back to that step. Retake after **Remeshed with** and **Save** were added: the toolbar over the model has neither. Retake after the results band was added: the picture has no *Key: value unit* band over the model. Retake after the legend and the conditions were drawn beside the model (stage 8 part B2): the picture has neither (the tutorial's pictures are of the PartCAD IDE, which this round did not have) | `docs/source/tutorials/printed_stand.rst` | `shoot.mjs tutorial-stand-13-fea-passes-strength` |
+| `tutorial-stand-14-fea-fails-sag.png` | The **FEA** tab with `max_displacement: 2`: failed, moving 5.99 mm (one finding). Of the tutorial's package, `dev-tools/screenshots/tutorial-stand/`, wound back to that step. Retake after **Remeshed with** and **Save** were added: the toolbar over the model has neither. Retake after the results band was added: the picture has no *Key: value unit* band over the model. Retake after the legend and the conditions were drawn beside the model (stage 8 part B2): the picture has neither (the tutorial's pictures are of the PartCAD IDE, which this round did not have) | `docs/source/tutorials/printed_stand.rst` | `shoot.mjs tutorial-stand-14-fea-fails-sag` |
+| `tutorial-stand-15-cli-fails-sag.png` | `pc qual test -f fea :stand` failing in the terminal, on sag. Of the tutorial's package, `dev-tools/screenshots/tutorial-stand/`, wound back to that step | `docs/source/tutorials/printed_stand.rst` | `shoot.mjs tutorial-stand-15-cli-fails-sag` |
+| `tutorial-stand-16-thicker-top.png` | The top 6 mm thick: `partcad.yaml` with the two lines picked out, and `stand-design` in the **3D** tab beside it. Of the tutorial's package, `dev-tools/screenshots/tutorial-stand/`, as it stands at the end. Retake after **View in Digital Thread** was added: the title bar of the `partcad.yaml` in the editor has no PartCAD icon at its left. Retake after **Save to ...** was added: the 3D view in it has no **Save** at its top right | `docs/source/tutorials/printed_stand.rst` | `shoot.mjs tutorial-stand-16-thicker-top` |
+| `tutorial-stand-17-cli-passes.png` | The check passing with the thicker top. Of the tutorial's package, `dev-tools/screenshots/tutorial-stand/`, as it stands at the end | `docs/source/tutorials/printed_stand.rst` | `shoot.mjs tutorial-stand-17-cli-passes` |
+| `tutorial-stand-18-fea-passes.png` | The **FEA** tab with the thicker top: passed. Of the tutorial's package, `dev-tools/screenshots/tutorial-stand/`, as it stands at the end. Retake after **Remeshed with** and **Save** were added: the toolbar over the model has neither. Retake after the results band was added: the picture has no *Key: value unit* band over the model. Retake after the legend and the conditions were drawn beside the model (stage 8 part B2): the picture has neither (the tutorial's pictures are of the PartCAD IDE, which this round did not have) | `docs/source/tutorials/printed_stand.rst` | `shoot.mjs tutorial-stand-18-fea-passes` |
+| `tutorial-chair-01-design.png` | The garden chair without its base, on its **3D** tab. Of `examples/wind_garden_chair` | `docs/source/tutorials/garden_chair.rst` | `shoot.mjs tutorial-chair-01-design` |
+| `tutorial-chair-02-not-known.png` | Its **CFD** tab, before the patio is made of anything: `sliding_margin` is not known. Of `examples/wind_garden_chair` | `docs/source/tutorials/garden_chair.rst` | `shoot.mjs tutorial-chair-02-not-known` |
+| `tutorial-chair-03-fails.png` | The same with the patio of concrete: both criteria fail. Of `examples/wind_garden_chair` | `docs/source/tutorials/garden_chair.rst` | `shoot.mjs tutorial-chair-03-fails` |
+| `tutorial-chair-04-ensured.png` | The chair on its base, on **Design > Requirements**: `stays-put` ensured by `gale`. Of `examples/wind_garden_chair` | `docs/source/tutorials/garden_chair.rst` | `shoot.mjs tutorial-chair-04-ensured` |
+| `tutorial-carport-01-look.png` | The carport on its **CFD** tab, `first-look` run: a row for each side the storm comes from. Of `examples/wind_carport` | `docs/source/tutorials/carport.rst` | `shoot.mjs tutorial-carport-01-look` |
+| `tutorial-carport-02-storm.png` | The carport's **CFD** tab, `storm` run: its criteria hold, and its five findings fail it. Needs `PC_SCREENSHOT_OPENFOAM`, and hours where no cache has the five solves. Of `examples/wind_carport` | `docs/source/tutorials/carport.rst` | `shoot.mjs tutorial-carport-02-storm` |
+| `tutorial-carport-03-post.png` | The post's **FEA** tab, `in-the-storm` run, whose load is the storm's: the same. Of `examples/wind_carport` | `docs/source/tutorials/carport.rst` | `shoot.mjs tutorial-carport-03-post` |
+| `tutorial-van-01-look.png` | The van on its **CFD** tab, `first-look` run: a row for each side the air comes from. Of `examples/drag_van` | `docs/source/tutorials/delivery_van.rst` | `shoot.mjs tutorial-van-01-look` |
+| `tutorial-quadcopter-01-frame.png` | The quadcopter on its **3D** tab. Of `examples/quadcopter_frame` | `docs/source/tutorials/quadcopter.rst` | `shoot.mjs tutorial-quadcopter-01-frame` |
+| `tutorial-quadcopter-02-hover.png` | The quadcopter's **CFD** tab, `hover` run: its rotors, coloured by how fast the air goes through them. Of `examples/quadcopter_frame` | `docs/source/tutorials/quadcopter.rst` | `shoot.mjs tutorial-quadcopter-02-hover` |
+| `tutorial-quadcopter-03-downwash.png` | The quadcopter's **CFD** tab, `downwash` run: the frame coloured by the pressure of the air its rotors drive onto it. Needs `PC_SCREENSHOT_OPENFOAM`, and two hours where no cache has the solve. Of `examples/quadcopter_frame` | `docs/source/tutorials/quadcopter.rst` | `shoot.mjs tutorial-quadcopter-03-downwash` |
+| `tutorial-glider-01-glider.png` | The glider on its **3D** tab. Of `examples/glider` | `docs/source/tutorials/glider.rst` | `shoot.mjs tutorial-glider-01-glider` |
+| `tutorial-glider-02-pitch.png` | The glider's **CFD** tab, `pitch` run, all three criteria green. Of `examples/glider` | `docs/source/tutorials/glider.rst` | `shoot.mjs tutorial-glider-02-pitch` |
+| `tutorial-glider-03-flight.png` | The glider's **Multibody** tab, `glides` run, its video not played: MuJoCo hands over no poses yet. Needs `PC_SCREENSHOT_MUJOCO`, a checkout of `partcad-sim-mujoco` that reads a flow. Of `examples/glider` | `docs/source/tutorials/glider.rst` | `shoot.mjs tutorial-glider-03-flight` |
+| `tutorial-boat-01-boat.png` | The boat on its **3D** tab. Of `examples/boat_and_submersible` | `docs/source/tutorials/boat.rst` | `shoot.mjs tutorial-boat-01-boat` |
+| `tutorial-boat-02-afloat.png` | The boat's **CFD** tab, `afloat` run. Of `examples/boat_and_submersible` | `docs/source/tutorials/boat.rst` | `shoot.mjs tutorial-boat-02-afloat` |
+| `tutorial-boat-03-submersible.png` | The submersible's **CFD** tab, `hanging` run. Of `examples/boat_and_submersible` | `docs/source/tutorials/boat.rst` | `shoot.mjs tutorial-boat-03-submersible` |
 | `docker-for-desktop.png` | Docker Desktop's "Containers" page, with a dev container running | `docs/source/contributing.rst` | by hand, see below |
 
 `architecture.png` and `logo.png` are drawings, not screenshots.
@@ -98,6 +125,25 @@ extensions go. All of them together take about six minutes once PartCAD's caches
 run, which fetches `//pub` and provisions the sandboxes.
 When one fails, the script leaves `failed.png` in the work directory: what the window looked like at the time.
 
+### Under Xvfb, with no desktop and no GPU
+
+The VS Code the extension's tests download runs under `Xvfb` too (the display as in step 3 below), but a recent
+one draws no WebGL there: Chromium no longer falls back to its software GL on its own, so the Digital Thread falls
+back to its own software renderer, flat-shaded and captioned "Drawn without a graphics card". Chromium has to be
+asked for the software GL instead, and `PC_SCREENSHOT_CODE_ARGS` is how: whatever it holds goes on VS Code's
+command line, after the folder (before it, VS Code reads the folder as the flag's value and opens none).
+
+```bash
+export DISPLAY=:98 PC_SCREENSHOT_CODE_ARGS=--enable-unsafe-swiftshader \
+    PC_SCREENSHOT_SERVICE=$PWD/../../.venv/bin/partcad-json-rpc
+PATH=$PWD/../../.venv/bin:$PATH node shoot.mjs dt-analysis dt-analysis-dynamic dt-analysis-thermal dt-analysis-cfd
+```
+
+The analysis pictures need the solvers the CAE example names on the `PATH` (CalculiX, Elmer and OpenFOAM), and
+on a machine without Docker, `PC_PYTHON_SANDBOX=venv` so that PartCAD does not wait for one. The four
+`tutorial-stand-*-fea-*` pictures are of the panel alone, so this VS Code takes the same picture the PartCAD IDE
+does; they were last taken this way.
+
 ### With the PartCAD IDE, under Xvfb
 
 The tutorial's pictures (`tutorial-stand-*`) are of the PartCAD IDE, the standalone application, and they were
@@ -126,6 +172,12 @@ PATH=$PWD/../../.venv/bin:$PATH node shoot.mjs tutorial-stand-01-package   # and
 `pc` has to be on the `PATH`: the tutorial's terminal pictures run it. The editor runs as root in a container,
 and says `[Superuser]` in its title bar, so the pictures of the whole window are cut to below it.
 
+The `pc qual test` pictures (`tutorial-stand-*-cli-*`) are of a first run. PartCAD remembers a verdict, and a
+check it has run before on the same package is said again with "remembered from an earlier run" after it -- so
+clear `~/.partcad/cache/tests` before taking each of them. And the pictures with the PartCAD log in them (the editor ones) show what the
+healthcheck said on start: run `pc healthcheck --filters lock --fix` first, or a machine that has been running
+PartCAD shows "Stale git lock file" lines that are about it rather than about the tutorial.
+
 Look at every picture before committing it. They are PNGs, so they go through Git LFS: commit from a machine that
 has `git lfs install`ed (see the root `AGENTS.md`).
 
@@ -136,8 +188,10 @@ The point is that a retake differs from the last take only in what changed in Pa
 * **Isolation.** Every screenshot gets a VS Code of its own, on a fresh profile created from a fixed set of
   settings, with the extension installed from the `.vsix`. Nothing your own VS Code has - its theme, its other
   extensions, a panel you resized - gets into a picture, and nothing one screenshot leaves open gets into the
-  next one. It is a VS Code downloaded for testing, started with `--no-sandbox` because such a download has no
-  setuid sandbox helper (the extension's own test runner does the same).
+  next one. Nor does a Build vs Buy choice you saved: a shot of a Manufacturing tab is taken with none saved for
+  the object it shows, and your garage is put back afterwards (`withoutChoices`). It is a VS Code downloaded for
+  testing, started with `--no-sandbox` because such a download has no setuid sandbox helper (the extension's own
+  test runner does the same).
 * **Its own Digital Thread port.** PartCAD sends what it shows to TCP port 9137 on the loopback interface, and
   only one window on a machine can have it - with your own VS Code open, it is usually yours, and what the
   script shows would appear there. So the script sets `PARTCAD_IDE_PORT=9238` for its VS Code, and stops the
@@ -257,14 +311,19 @@ tab of that group, because the panel has two levels of strip; it refuses a disab
 photographing whatever stayed open, which is what **Operations** and **Process Emulation** are.
 
 **The first sub-tab of a group has no picture of its own**, because the group's own picture is taken on it:
-`dt-analysis` *is* the FEA tab, `dt-manufacturing` is Build vs Buy, `dt-validation` is Test. Those three
+`dt-analysis` *is* the FEA tab on Static, `dt-manufacturing` is Build vs Buy, `dt-validation` is Test. Those three
 chapters use that file, and nothing here takes the same picture twice. `dt-design` is the exception that
 proves the rule: `dt-design-3d` is the same object on the same tab, with the **view panel** brought out, which
 is what that chapter is about -- and it is the only picture here in which that panel is out, because it starts
 folded and that is how a reader first meets it.
 
-`dt-analysis` and its three siblings are the analysis tab as it opens, which **runs** the first scenario: these
-are the shots that need a solver, and each of `feature_cae`'s scenarios names the implementation it was written
+**The three solvers those shots need** can be had with no container runtime, and were on 2026-12-24, on Ubuntu 24.04:
+`apt-get install calculix-ccx openfoam`, and `elmerfem-csc` from Elmer's own archive
+(`ppa:elmer-csc-ubuntu/elmer-csc-ppa`). Each plugin runs the solver it finds on the machine, in the `venv` sandbox.
+
+`dt-analysis` and its three siblings are an analysis tab as it opens, which **runs** the first scenario -- or, for
+`dt-analysis-dynamic` and `dt-analysis-thermal`, the FEA tab on its Dynamic or its Thermal study,
+which runs the first scenario of that one: these are the shots that need a solver, and each of `feature_cae`'s scenarios names the implementation it was written
 against, so the picture does not depend on the user configuration. They are the slowest shots here on a cold
 machine -- a container image per solver -- and the same picture afterwards.
 
@@ -275,12 +334,23 @@ writes a two-file package (a bracket and the requirements it was asked to meet) 
 opens VS Code on *that*, the way `assy-autocompletion` writes its scratch ASSY file. Nothing in the repository
 changes, and the chapter's picture is still of a real object with real verdicts in it.
 
-**Build and Buy each need an object whose lines are already one of the two**, because no shot here clicks a
-switch in Build vs Buy first, and a tab with nothing in it is disabled - `tab()` then throws rather than
-photographing whatever stayed open. `provider_manufacturer:assembly` is made by its provider, so both of its
-lines say Build and the Build and Assembly tabs are filled (its Buy tab is the disabled one).
-`provider_store:nut` is a gobilda part with a vendor and an SKU, in a package that lists a supplier carrying
-it, so it is bought.
+**Build and Buy each need an object with something in them**, because a tab with nothing in it is disabled -
+`tab()` then throws rather than photographing whatever stayed open. `provider_manufacturer:assembly`'s cylinder
+is printed by the package's own supplier, a manufacturer, so since 0.10.61 it is bought, made to order, unless
+somebody chooses to build it: `dt-manufacturing` shows the assembly on Build and the cylinder on Buy.
+`dt-manufacturing-build` is the one shot that clicks a switch first. It moves the cylinder to Build, as a person
+would (`bvbChoose`), so that the Build tab has the step that makes it before the step that adds it.
+`provider_store:nut` is a gobilda part with a vendor and an SKU, in a package that lists a supplier carrying it,
+so it is bought by its SKU.
+
+**What a person chose is not in these pictures.** Every Manufacturing shot is of what PartCAD does with nothing
+chosen, so each starts with no choice saved for the object it shows, and ends with the garage as it found it,
+the choice `dt-manufacturing-build` makes taken away too (`withoutChoices`). Without that, a cylinder its taker
+once switched to Build would be on Build in `dt-manufacturing`. The shot copies the garage's choices first --
+where they are is `pc config`'s `internal_state_dir` -- sets aside the files of the objects it shows (found by
+the object each file says it is for, not by its escaped name), and puts every file back as it was afterwards,
+taking away any folder it created (`garageSnapshot`, `garageRestore`). A shot killed outright does not get to
+put them back: the choices it set aside were only ever for these examples.
 
 A part made *from stock* is not the example to reach for here, which cost a run to find:
 `feature_cam:panel` declares a `manufacturing:` section and a `source:`, and its Build tab is **disabled** all
@@ -292,15 +362,44 @@ written (that is `dt-manufacturing-assembly`) and its Build tab is disabled.
 expiry, and the example's provider works them out from the clock. It dates the way a version number in a
 terminal does, and is retaken with the rest.
 
+### Pictures that need a plugin the index does not have yet
+
+Some of what the Digital Thread draws is drawn only for what a plugin of this branch hands over, and the index -
+which `examples/` tracks, unpinned - pins releases from before it. Until it pins these, the pictures below either
+cannot show it or have to be taken from a copy of `examples/` whose packages name a checkout of the plugin:
+`PC_SCREENSHOT_EXAMPLES` names that copy in place of `examples/`. A copy is the examples' root `partcad.yaml`
+with the plugin's checkout added as a `local` dependency, and the package the shot opens with its
+`implementation:` renamed to that dependency (`//pub/feature/cae/calculix:fea` to `//calculix_local:fea`); the
+solver's name in the picture then says so.
+
+| Picture | What it cannot show from `examples/` | The plugin it needs |
+|---|---|---|
+| `dt-analysis-controls.png` | Field, Step, Range, Deformation and Play beside the legend (taken from a copy) | `partcad-cae-calculix`, the release that hands its result over as values |
+| `dt-analysis.png`, `dt-analysis-dynamic.png`, `dt-analysis-thermal.png`, `dt-analysis-cfd.png` | The same controls, a legend with the result's own numbers, and a section cut from the result | `partcad-cae-calculix`, `partcad-cae-elmer` and `partcad-cae-openfoam`, the releases that write their result as values |
+| `dt-analysis-multibody.png` (taken from a copy), `sim-example-stable.png` | The run played in **3D**, and watched as it happens | `partcad-sim-mujoco`, the release that hands over its poses (`feed: poses`) |
+
 ### The simulation examples: `sim-example-*.png`
 
 The "Examples" section of the Simulation chapter points at three packages under `examples/`, and shows each
-one's run on the **Qualification > Simulation** tab. The first of the three is `dt-validation-simulation` above,
-which is that package's `stable`; the other two have a shot each.
+one's run on another of the views a run has: `stable` played on **Analysis > Multibody**, the pendulum judged on
+**Qualification > Multibody** in 2D, and the arm there in 3D.
 
 Opening the tab runs the simulation, so these three need the engine the package names -- MuJoCo, from
-`partcad-sim-mujoco`, installed into the sandbox PartCAD runs it in. `sim-example-arm` is the most expensive
-picture in this file: it is a real robot arm, and the run is what the FEA chapter's load case comes from.
+`partcad-sim-mujoco`, installed into the sandbox PartCAD runs it in. A picture with a video in it is taken once
+the video knows how long it is (`videoMetadata`, `loadedmetadata`), and the shot fails, saying the state of each
+video and which WebM codecs the editor's player takes, when one never does.
+
+**What their player plays is VP8 WebM, asked of PartCAD for it.** The VS Code `npm test` downloads (1.151) play a
+WebM only through Media Source Extensions (no `blob:` URL of a file at all: "FFmpegDemuxer: open context failed"), and
+there `MediaSource.isTypeSupported` takes VP8 and no spelling of VP9 (`vp9`, `vp09.00.10.08`, `vp9.0`) - while
+MuJoCo's recordings are VP9 WebM. Until review E1 of the N re-check the tab played that file as it came, the video
+never loaded, and the pictures of it could not be retaken here. Now the tab asks for the run's video drawn again
+in VP8 (`pc qual sim render -t webm --codec vp8`) and plays it through Media Source Extensions, so a picture of it is
+taken like any other; `videoMetadata` still fails the shot, saying what each video said, if one never says how long it
+is. A run shorter than ten seconds says its time in tenths of one (`0.0 / 0.6 s` for the pendulum), which
+Video.js's time does not: it read `0:00 / 0:00`, which is also what a dead player reads. `sim-example-arm` is the
+most expensive picture in this file: it is a real robot arm, and the run is what the FEA chapter's load case comes
+from.
 
 ### The plugin results: `plugin-*.png`
 

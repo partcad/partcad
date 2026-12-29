@@ -117,6 +117,18 @@ def test_ensure_loaded_warms_the_daemon_for_this_directory():
     assert client.calls == [("ensure_loaded", {"path": "/w"})]
 
 
+def test_the_preferences_options_reach_the_service_it_starts(monkeypatch):
+    from partcad_freecad import client as _client
+
+    started = []
+    monkeypatch.setattr(_client, "connect", lambda *args: started.append(args) or FakeClient())
+    service = PartCadService("/opt/partcad-json-rpc", "/w", extra_args=["--internal-state-dir", "/data/pc"])
+
+    service.connect()
+
+    assert started == [("/opt/partcad-json-rpc", "/w", ["--internal-state-dir", "/data/pc"])]
+
+
 def test_log_events_reach_the_sink_at_their_level():
     lines = []
     service, _ = _service(

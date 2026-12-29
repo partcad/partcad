@@ -3,18 +3,26 @@
 #
 # Licensed under Apache License, Version 2.0.
 #
-"""The shared body of the CAE checks `pc qual test` runs: FEA, dynamic FEA, heat transfer and CFD.
+"""The shared body of the CAE checks `pc qual test` runs: FEA, dynamic FEA, heat transfer, CFD and warpage.
 
-A part passes when every scenario it declares for the analysis ran and had **no
-findings**. That is the whole verdict,
-and it is deliberately not a threshold PartCAD holds an opinion about: what
-counts as too much stress or too much drag is the solver's judgement, expressed
-by whether it says anything at all. PartCAD's part of the bargain is to run the
-implementation the user configured and to report what it reported.
+A part passes when every scenario it declares for the analysis ran and was
+what it had to be. What it has to be is the part's to say, when it says it: a
+scenario that states a `validation:` -- `peak_von_mises <= 120 and
+peak_displacement <= 0.5`, over the numbers the implementation measured -- passes
+when that holds, and the implementation's own findings are reported beside it
+without deciding anything. A scenario that states none passes when the
+implementation had **no findings**, which leaves what counts as too much stress
+or too much drag to the solver, expressed by whether it says anything at all.
+Neither is a threshold PartCAD holds an opinion about: the limit is the part's
+or the solver's, and PartCAD's part of the bargain is to run the implementation
+the user configured, to evaluate what the part wrote, and to report both. The
+rule is `partcad.cae.judge()`, which `pc cae` reads too.
 
 Two things bound how expensive this is, and both are the same gate:
 
-* Only a **part** is analysed. An assembly is a set of parts that each carry
+* Only an object the analysis is asked of, which `partcad_utils.cae_kinds` says:
+  a **part** for a structural or a thermal one, a part or an assembly for a flow,
+  since a fluid meets an assembly as one body. An assembly is a set of parts that each carry
   their own boundary conditions, and a load on the whole of one says nothing
   about which member bears it.
 * Only a part that **declares the section**. A `pc qual test -r` over a package tree
@@ -40,17 +48,22 @@ collection rather than running anything.
 
 import hashlib
 import json
+import tempfile
+from typing import Optional
+
+from partcad_utils import cae_kinds
+from partcad_utils import impl_params as pc_impl_params
 
 from ... import cae as pc_cae
-from ... import output
+from ... import cae_around, cae_from, implementation_parameters, object_hash, output
 from ... import runtime as pc_runtime
-from ...part import Part
-from ..qualification import Qualification
+from ... import subject_facts
+from ..qualification import Qualification, implementation_key
 from .implementation import ImplementationTest
 
 
 class CaeTest(ImplementationTest):
-    """The `fea`, `dynamic`, `thermal` and `cfd` checks.
+    """The `fea`, `dynamic`, `thermal` and `cfd` checks, and what the `warpage` one is built on.
 
     What an analysis that produced no answer costs -- a failure, or on a machine
     with no container runtime a skip -- is `ImplementationTest._verdict()`,
@@ -64,14 +77,17 @@ class CaeTest(ImplementationTest):
         self.analysis = analysis
 
     def inapplicable(self, shape):
-        if not isinstance(shape, Part):
-            return "only a part is analysed"
+        subject = getattr(shape, "kind", None)
         try:
             scenarios = self._scenarios(shape)
         except pc_cae.CaeConfigError:
             # It asked, and asked wrong: that is the check's to fail.
             return None
-        return "it declares no '%s:' section" % self.analysis if not scenarios else None
+        if scenarios:
+            return None
+        if not cae_kinds.takes(self.analysis, subject):
+            return cae_kinds.not_asked_of(self.analysis, subject)
+        return "it declares no '%s:' section" % self.analysis
 
     def _scenarios(self, shape) -> list:
         """The scenarios to run, or nothing when this test does not apply.
@@ -79,16 +95,17 @@ class CaeTest(ImplementationTest):
         A malformed section is *not* nothing: it is a failure, and it is raised
         rather than swallowed so that `test()` reports the sentence saying what
         is wrong with it. A malformed *scenario* is one of the list, and fails
-        on its own when it is run.
+        on its own when it is run. So is a section on an object this analysis is
+        not asked of: `fea:` on an assembly.
         """
-        if not isinstance(shape, Part):
-            return []
         return pc_cae.of_shape(shape, self.analysis)
 
     async def cache_key_suffix(self, ctx, shape) -> str:
-        """What this test reads beyond the shape, folded into the cache key.
+        """What this test reads beyond the shape, folded into the test's hash.
 
-        Three things per scenario, none of which moves `shape.hash`:
+        What the shape is made of, which is what a solver works its answer out
+        from and is in no shape's hash; and four things per scenario, none of
+        which is either:
 
         * the boundary conditions and the parameters it hands the
           implementation, because a part whose load has just been doubled must
@@ -98,9 +115,11 @@ class CaeTest(ImplementationTest):
           after the first run;
         * the implementation's own configuration, because a package that
           re-tunes a solver's parameters has changed the question as surely as
-          changing the load would.
+          changing the load would;
+        * and its code, because a solver package that is edited or upgraded is
+          another solver.
 
-        The last of those is the options as `analysis_getopts()` resolves them,
+        The third of those is the options as `analysis_getopts()` resolves them,
         which is the whole layering and not just the object's own `cae:`
         section: the implementing package's defaults are most of what a solver
         is told, and a package that re-tunes one of them would otherwise be
@@ -118,7 +137,7 @@ class CaeTest(ImplementationTest):
         if not scenarios:
             return ""
 
-        parts = []
+        parts = [json.dumps(object_hash.described_material(ctx, shape), sort_keys=True, default=str)]
         for scenario in scenarios:
             parts.append("scenario:%s" % scenario.name)
             try:
@@ -129,6 +148,32 @@ class CaeTest(ImplementationTest):
                 continue
             parts.append(json.dumps(config.to_data(), sort_keys=True))
             parts.append(json.dumps(config.params, sort_keys=True, default=str))
+            if config.domain == pc_cae.DOMAIN_AROUND:
+                # What the scene and the medium it names come to, which are other declarations than this one.
+                try:
+                    around = await cae_around.Around(shape, config).world_async(ctx)
+                    world = [
+                        around.world,
+                        around.ground,
+                        # What else stands there, and where the object does.
+                        None if around.scene is None else await around.scene.get_hash_async(),
+                        # What it weighs and how it grips, which its margins are worked out of.
+                        await object_hash.described_matter_async(ctx, shape),
+                    ]
+                except pc_cae.CaeConfigError as e:
+                    world = str(e)
+                parts.append("world:%s" % json.dumps(world, sort_keys=True, default=str))
+            if config.validation is not None:
+                # The one thing the verdict turns on that the question the
+                # implementation is asked does not carry: tightening a limit
+                # has to judge the part again. Only when there is one, so that a
+                # scenario that states none keeps the key it always had. As it
+                # comes out over the part's parameters, with what it reads of
+                # the part itself: either may change with the geometry the same.
+                parts.append(
+                    "validation:%s"
+                    % await subject_facts.key_async(ctx, shape, config.validation, gravity=config.gravity)
+                )
             try:
                 # The scenario's own 'implementation:' if it declared one,
                 # exactly as 'test()' resolves it -- otherwise the key describes
@@ -142,7 +187,17 @@ class CaeTest(ImplementationTest):
                 opts, _output_dir = shape._output_getopts(
                     ctx, format_name, output.CAE, ctx.get_project(shape.project_name), options_project
                 )
-                parts.append(json.dumps(opts, sort_keys=True, default=str))
+                parts.append(
+                    json.dumps(output.keyed_options(output.CAE, format_name, opts), sort_keys=True, default=str)
+                )
+                parts.append(implementation_key(ctx, output.CAE, format_name, opts, options_project))
+                # What this user's configuration hands it over all of that:
+                # another setting is another question. Only when there is some,
+                # and never a credential's value.
+                given = implementation_parameters.user_values(ctx, options_project, format_name)
+                if given:
+                    given = implementation_parameters.keyed(given)
+                    parts.append("user:%s" % json.dumps(given, sort_keys=True, default=str))
             except Exception as e:
                 # The implementation could not be resolved -- not installed, not
                 # a dependency, misspelt. That is its own question and its own
@@ -151,21 +206,37 @@ class CaeTest(ImplementationTest):
                 parts.append("unresolved:%s" % e)
         return "." + self.analysis + "=" + hashlib.md5("\n".join(parts).encode()).hexdigest()
 
-    async def test(self, tests_to_run: list[Qualification], ctx, shape, test_ctx: dict = None) -> bool:
-        """Run every scenario of the analysis, and pass the shape only if none found anything.
+    def _impl_params(self, test_ctx: dict) -> dict:
+        """The '--impl-param' values that are for this analysis, as written (see 'partcad_utils.impl_params')."""
+        return pc_impl_params.for_analysis((test_ctx or {}).get(self.IMPL_PARAMS), self.analysis)
 
-        **There is one way to pass: every scenario ran and reported no
-        findings.** Everything else is a failure, and the report says which
-        scenario and which of these it was. A part that declares `fea:` has
-        asked a question, and any answer other than "nothing to report" is
-        something a user has to act on:
+    def cache_key_context(self, test_ctx: dict) -> str:
+        """'--impl-param' changes the question, so it changes the key; nothing is added without it."""
+        values = self._impl_params(test_ctx)
+        if not values:
+            return ""
+        text = json.dumps(values, sort_keys=True, default=str)
+        return ".impl_params=" + hashlib.md5(text.encode()).hexdigest()
 
-        * the part declared the section, or the scenario, wrongly;
+    async def test(self, tests_to_run: list[Qualification], ctx, shape, test_ctx: Optional[dict] = None) -> bool:
+        """Run every scenario of the analysis, and pass the shape only if each was what it had to be.
+
+        **There is one way to pass: every scenario ran, and its `validation:`
+        held -- or, for a scenario that states none, it reported no findings.**
+        Everything else is a failure, and the report says which scenario and
+        which of these it was. A part that declares `fea:` has asked a question,
+        and any answer other than "yes" is something a user has to act on:
+
+        * the part declared the section, or the scenario, wrongly -- a
+          validation that is not a Python expression among it;
         * the implementation could not be resolved -- not a dependency, did not
           load, declares no such file type;
         * the implementation resolved and could not run: no mesher, no solver,
           an unprovisionable sandbox, a crash;
-        * the analysis ran and reported findings.
+        * the analysis ran and its validation did not hold, could not be
+          evaluated, or read a measurement the implementation does not make;
+        * the analysis ran, the scenario states no validation, and the
+          implementation reported findings.
 
         **Not running is not a reason to skip.** A skip says the question does
         not apply here; a plugin that was asked to do something and did not do it
@@ -224,10 +295,50 @@ class CaeTest(ImplementationTest):
         if not scenarios:
             return self.not_applicable(shape, self.inapplicable(shape))
 
-        verdicts = [await self._scenario(ctx, shape, scenario, test_ctx) for scenario in scenarios]
+        scenarios = self._asked_now(shape, scenarios, test_ctx)
+        if not scenarios:
+            return self.skipped(shape, "every scenario of it says that it is slow, and '--fast-only' was given")
+
+        verdicts = []
+        for scenario in scenarios:
+            verdicts.append(await self._scenario(ctx, shape, scenario, test_ctx))
+            self._keep(ctx, shape, scenario, verdicts[-1], test_ctx)
         if all(verdicts):
             return self.passed(shape)
         return self.TEST_FAILED
+
+    def _measured(self, result) -> dict:
+        """The numbers, and whose they are: all that an 'expect:' of a requirement is judged by."""
+        measured = pc_cae.normalize_measurements(result.get(pc_cae.MEASUREMENTS_KEY))
+        return {pc_cae.MEASUREMENTS_KEY: measured, "implementation": result.get("implementation")}
+
+    _as_answered = _measured
+
+    def _implementation_of(self, ctx, shape, scenario):
+        options_project, format_name = shape._analysis_implementation(
+            ctx, self.analysis, declared=scenario.conditions().implementation
+        )
+        return shape.analysis_getopts(
+            ctx, self.analysis, format_name, ctx.get_project(shape.project_name), None, options_project, None, scenario
+        )[0]
+
+    async def _result_async(self, ctx, shape, scenario, test_ctx: dict) -> dict:
+        """One run of 'scenario', which every check of the object that needs it is answered with."""
+        given = self._impl_params(test_ctx)
+        asked = {"impl_params": given} if given else {}
+
+        async def run():
+            if not test_ctx.get(self.STORED):
+                return (await shape.analyze_async(ctx, self.analysis, scenario=scenario.name, **asked)) or {}
+            # Nothing is run, and nothing is left where a run leaves its model.
+            with tempfile.TemporaryDirectory(prefix="partcad-stored-") as directory:
+                return (
+                    await shape.analyze_async(
+                        ctx, self.analysis, scenario=scenario.name, output_dir=directory, stored=True, **asked
+                    )
+                ) or {}
+
+        return await self._runs(test_ctx).once(self._run_key(shape, scenario, test_ctx), run)
 
     async def _scenario(self, ctx, shape, scenario, test_ctx: dict) -> bool:
         """One scenario's verdict, said once, naming the scenario where there is a name to say."""
@@ -235,6 +346,10 @@ class CaeTest(ImplementationTest):
         # The name in the reports, which the unnamed form a section had before
         # scenarios does not have: its sentences read as they always did.
         named = None if scenario.legacy else scenario.name
+        if cae_from.found(scenario):
+            # What it is asked under is another scenario's answer, which no key of this verdict has. That
+            # answer and this one are both cached, each under what it was solved with, so asking again is a read.
+            test_ctx[self.NOT_CACHEABLE] = True
         try:
             config = scenario.conditions()
         except pc_cae.CaeConfigError as e:
@@ -276,9 +391,14 @@ class CaeTest(ImplementationTest):
             )
 
         try:
-            result = await shape.analyze_async(ctx, self.analysis, scenario=scenario.name)
+            result = await self._result_async(ctx, shape, scenario, test_ctx)
+        except pc_cae.NotRun:
+            raise
         except pc_cae.CaeConfigError as e:
             return self.failed(shape, "%s", e)
+        except cae_from.ProducerFailed as e:
+            test_ctx[self.NOT_CACHEABLE] = True
+            return self._not_answered(ctx, shape, e)
         except pc_runtime.SandboxUnavailable as e:
             # The one failure PartCAD writes rather than the implementation:
             # the implementation never started, so it has nothing to say. What
@@ -346,8 +466,66 @@ class CaeTest(ImplementationTest):
             return self._verdict(ctx, shape, impl, report)
 
         findings = (result or {}).get("findings") or []
+        validation = (result or {}).get(pc_cae.VALIDATION)
+        if validation:
+            return self._validated(shape, name, named, result, validation, findings, test_ctx)
         if findings:
             return self.failed(shape, "%s", pc_cae.findings_report(name, self.analysis, findings, scenario=named))
-        if named is not None:
+        unreported = len((result or {}).get("unreported") or ())
+        if unreported:
+            # Passed on its findings, which are none; its record says more, and
+            # that was said as a warning (review G8).
+            self.debug(
+                shape,
+                "the scenario '%s' reported no finding - %d warning(s) from its record",
+                named or self.analysis,
+                unreported,
+            )
+        elif named is not None:
             self.debug(shape, "the scenario '%s' found nothing to report", named)
+        return self.TEST_PASSED
+
+    def _validated(self, shape, name: str, named, result: dict, validation: dict, findings: list, test_ctx: dict):
+        """A scenario that states what it has to be: judged by its validation, and by what says the run is not to be trusted.
+
+        A finding of one of the implementation's own thresholds -- one that
+        names it, as `limit` -- is the implementation's opinion, and the part
+        has replaced that with one of its own, so it does not fail the part. It
+        is still said, as a warning, every time. Every other finding fails the
+        scenario as it always has, beside the validation, because it says the
+        numbers the validation was judged on are not to be trusted: a condition
+        that landed on nothing, a solver that did not settle (see
+        `partcad.cae.judge`).
+
+        A validation that read a measurement the implementation does not make is
+        the one verdict here about the implementation rather than about the
+        part, so it is not remembered: upgrading the implementation to one that
+        measures it changes no key, and a remembered failure would outlive its
+        reason -- the rule a solver that is not installed follows.
+        """
+        if validation.get("missing"):
+            test_ctx[self.NOT_CACHEABLE] = True
+        implementation = result.get("implementation") or "the implementation"
+        report = pc_cae.validation_report(
+            name,
+            self.analysis,
+            validation,
+            result.get(pc_cae.MEASUREMENTS_KEY) or {},
+            implementation,
+            scenario=named,
+        )
+        failing = pc_cae.deciding(findings, validated=True)
+        limits = [finding for finding in findings if finding not in failing]
+        if limits:
+            self.warned(
+                shape,
+                "%s\n\tThese do not decide: they are %s's own limits, and the scenario states a 'validation' instead",
+                pc_cae.findings_report(name, self.analysis, limits, scenario=named, validated=True),
+                implementation,
+            )
+        if failing:
+            report = "%s\n%s" % (pc_cae.findings_report(name, self.analysis, failing, scenario=named), report)
+        if not pc_cae.judge(result):
+            return self.failed(shape, "%s", report)
+        self.debug(shape, "%s", report)
         return self.TEST_PASSED

@@ -19,6 +19,9 @@ class Part(Shape):
     path: typing.Optional[str] = None
     url: typing.Optional[str] = None
     built_on_pool = True
+    # Set by the factory that makes the part.
+    instantiate: typing.Callable[..., typing.Any]
+    info: typing.Callable[..., typing.Any]
 
     def __init__(self, project_name: str, config: dict = {}, shape=None):
         super().__init__(project_name, config)

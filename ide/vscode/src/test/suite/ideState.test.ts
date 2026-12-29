@@ -83,6 +83,21 @@ suite('pc ide state: the Inspector', () => {
         const state = inspectorState({ ...shown, params: {} }, undefined);
         assert.strictEqual((state.parameters as any).size.value, 10);
     });
+
+    test("a parameter the user's configuration set reports that value, and its default as declared", () => {
+        // The daemon sends the declaration with the value it builds the object
+        // with beside it: an override never takes the default's place.
+        const overridden = {
+            ...shown,
+            item: {
+                ...shown.item,
+                config: { type: 'cadquery', parameters: { size: { type: 'float', default: 10, value: 15 } } },
+            },
+            params: {},
+        };
+        const state = inspectorState(overridden, undefined);
+        assert.deepStrictEqual(state.parameters, { size: { type: 'float', default: 10, value: 15 } });
+    });
 });
 
 suite('pc ide state: the screenshot', () => {

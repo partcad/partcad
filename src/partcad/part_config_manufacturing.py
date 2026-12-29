@@ -11,8 +11,12 @@ import json
 import math
 import re
 
+from partcad_utils import expr
+from partcad_utils.parameters import parameter_value, value_as_written
+
 from . import cam as pc_cam
 from . import logging as pc_logging
+from . import privacy
 
 METHOD_NONE: None = None
 # Note: The assigned numbers are used in APIs and must never change unless the old method is deprecated.
@@ -31,6 +35,48 @@ _METHOD_MAP: dict[str, int] = {
 }
 
 _METHOD_NAMES: dict[int, str] = {value: name for name, value in _METHOD_MAP.items()}
+
+# Methods a part may name that are a *subtractive* part set up one particular
+# way, under the name people already give that process -- so that a nameplate
+# says `method: engraving` rather than spelling out the router and the
+# operation that do it. Nothing downstream knows these names: a section that
+# says one is read as the `subtractive` section it stands for
+# ('expand_shorthand'), with the router ('cnc:') named and told what the word
+# means, so its route, its checks, what it makes and its cache key are those of
+# a cut -- which is what it is.
+#
+# * `engraving` -- a groove cut along a line to a depth: a router following the
+#   drawing itself, offset by nothing ('operation: engrave'). How deep is the
+#   one thing it has to say: an engraving with no `depth:` would be cut through
+#   its stock, which is a cut and not an engraving, so it is refused rather than
+#   routed (see '_shorthand_error').
+# * `etching` -- an engraving `ETCHING_DEPTH` deep: a mark in the surface rather
+#   than a groove into it. Its depth is what the word means, so it takes none;
+#   a part that wants another depth is an `engraving`.
+#
+# Both are done on a router and on nothing else: a laser cuts through in one
+# pass and never moves in Z, so it has no depth to engrave to, and a drill and
+# a saw follow no line. A part made another way says `method: subtractive`.
+ENGRAVING = "engraving"
+ETCHING = "etching"
+
+# How deep an etching goes, as it is written: a thousandth of an inch.
+ETCHING_DEPTH = "0.001 in"
+
+# What each shorthand says to its router, as the keys of a `cnc:` subsection.
+SHORTHAND_METHODS: dict[str, dict] = {
+    ENGRAVING: {"operation": pc_cam.ENGRAVE},
+    ETCHING: {"operation": pc_cam.ENGRAVE, "depth": ETCHING_DEPTH},
+}
+
+# Every name a part's `method:` may be, in the order a message lists them.
+METHOD_NAMES: tuple = tuple(_METHOD_MAP) + tuple(SHORTHAND_METHODS)
+
+
+def method_name(method) -> str | None:
+    """The name 'method' is declared by ('additive', 'subtractive', ...), or None for no method or one unknown."""
+    return _METHOD_NAMES.get(method)
+
 
 # What a sheet metal part has to say beyond naming the method, and what each of
 # them is.
@@ -52,6 +98,11 @@ _METHOD_NAMES: dict[int, str] = {value: name for name, value in _METHOD_MAP.item
 #
 # Both are references, resolved against the package the part is declared in like
 # every other reference a part makes.
+#
+# Required of a part built here. One that is bought may leave both out: by its
+# SKU nothing of it is bent here, and made to order the manufacturer cuts and
+# bends it from its own sheet, which is what
+# 'qual/basic/manufacturability_bought.py' lets the check accept.
 SHEET_METAL_REQUIRED = ("source", "instructions")
 
 # What a subtractive part has to say beyond naming the method.
@@ -63,8 +114,11 @@ SHEET_METAL_REQUIRED = ("source", "instructions")
 # required for that reason and not for symmetry with 'sheet_metal': the check
 # has something to check because the declaration has something to claim.
 #
-# A part that is genuinely made from no stock is a part made some other way: it
-# is bought (`vendor`/`sku`), or it is `additive`, or `forming`.
+# A part that is genuinely made from no stock is a part made some other way:
+# `additive`, or `forming`. A stock is used only to build, so a part that is
+# bought may name none: by its SKU (`vendor`/`sku`), or made to order from a
+# manufacturer that cuts it from its own stock (see
+# 'qual/basic/manufacturability_bought.py').
 SUBTRACTIVE_REQUIRED = ("source",)
 
 # What an `additive` part may say beyond naming the method, and what each is.
@@ -95,8 +149,9 @@ SUBTRACTIVE_REQUIRED = ("source",)
 # part names.
 ADDITIVE_REQUIRED: tuple = ()
 
-# The keys an `additive` section holds besides a process' subsection.
-_ADDITIVE_SECTION_KEYS = ("method", "source")
+# The keys an `additive` section holds besides a process' subsection: and
+# 'skip' ('SKIP_KEY'), whether the part is made at all, which every section may say.
+_ADDITIVE_SECTION_KEYS = ("method", "source", "skip")
 
 # The machines an `additive` part may be printed on, each named by adding its
 # own subsection -- the way a subtractive part names its machine, and for the
@@ -130,6 +185,58 @@ DESIGN_METHODS = ("additive", "forming")
 # is read the way 'pc cam' reads one ('6', '6 mm', '0.25 in').
 PRINT_LENGTH_KEYS = ("layerHeight", "lineWidth", "nozzle", "filament")
 PRINT_COUNT_KEYS = ("walls", "topLayers", "bottomLayers")
+
+# How a printer moves, which is what a print's time is (see 'partcad.print_time'):
+#
+#   travel        how fast the head moves between lines, extruding nothing --
+#                 a speed, read as every feed is ('150 mm/s'; a bare number is
+#                 mm/min)
+#   acceleration  how fast it gets up to speed, in mm/s² ('1500 mm/s^2')
+#   jerk          the speed change it makes at once, at a corner or from rest:
+#                 Marlin's classic jerk ('8 mm/s'); a Klipper printer's square
+#                 corner velocity is near it
+#
+# The machine's own, as its nozzle is: what it can do, not what a job tells it.
+# The speed it prints at is the job's 'feed:'. None of them has a default: the
+# same program takes nearly 40% longer at 500 mm/s² than at 10 000 (the logo
+# example's bracket: 30 min to 22), so a time worked out for a printer nobody
+# stated would be a number nobody could act on. A printer that does not state
+# them is not timed.
+PRINT_FEED_KEYS = ("travel", "jerk")
+PRINT_MOTION_KEYS = PRINT_FEED_KEYS + ("acceleration",)
+
+# What a part is printed at: how hot it is laid, on what and in what, and how it
+# is cooled. None of it decides what shape the route is, and all of it decides
+# how far the print pulls away from that shape as it cools, which is what the
+# 'warpage' analysis works out (see 'partcad.warpage'):
+#
+#   nozzleTemperature   what the filament is laid at. Not 'nozzle', which is the
+#                       nozzle's diameter
+#   bedTemperature      what the bed is held at while it prints
+#   chamberTemperature  the air around the print: the room's, for a printer with
+#                       no chamber
+#   releaseTemperature  what the bed has cooled to when the print comes off it.
+#                       Until then the bed holds it flat; from then on it is free
+#                       to curl
+#   fan                 how fast the part cooling fan runs, as a share of all it
+#                       has ('100%')
+#   coolingCoefficient  how readily the print gives its heat to the air, in
+#                       W/(m^2*K), what it radiates included
+#
+# The last two say one thing in two ways, so a part writes one of them (see
+# 'COOLING_KEYS'). The fan is what a user sets and what the program says; the
+# coefficient is what an analysis is solved with. What coefficient a fan gives
+# depends on the fan, its duct and how far it stands from the bead -- properties
+# of the printer, which PartCAD does not describe yet -- so it is not worked out,
+# and an analysis of a part that states only its fan is refused rather than run
+# at a figure nobody stated ('partcad.warpage.cooling_coefficient').
+#
+# The temperatures and the fan are written into the program 'pc cam' makes, so
+# that what is analysed is what is printed. None has a default, for the reason
+# the motion has none.
+PRINT_TEMPERATURE_KEYS = ("nozzleTemperature", "bedTemperature", "chamberTemperature", "releaseTemperature")
+COOLING_KEYS = ("fan", "coolingCoefficient")
+PRINT_PROCESS_KEYS = PRINT_TEMPERATURE_KEYS + COOLING_KEYS
 
 # What a setting is taken to be where a printer's subsection does not say, for
 # whatever has to assume one (the route, and so the print and what it weighs).
@@ -260,8 +367,12 @@ MACHINE_OWN_KEYS: dict[str, tuple] = {
     # build orientation, which decides where the layer lines run and what
     # overhangs, and it is why 'pc cam' orients a print the way it orients a cut.
     # The nozzle and the filament it is fed are the machine's own, as a laser's
-    # kerf is: they are what it is, not what it is told.
-    MACHINE_FFF: ("toolAxis", "along", "nozzle", "filament"),
+    # kerf is: they are what it is, not what it is told. So is how it moves
+    # ('PRINT_MOTION_KEYS'), which is what its print takes. What it prints at
+    # ('PRINT_PROCESS_KEYS') is kept with them because it reaches the route the
+    # same way -- as the part's own statement about its printer, which no
+    # package's 'cam:' section re-tunes.
+    MACHINE_FFF: ("toolAxis", "along", "nozzle", "filament") + PRINT_MOTION_KEYS + PRINT_PROCESS_KEYS,
     # How much the part shrinks as it cools, as a linear fraction: what the
     # mold, filled with this material, gives back of its cavity.
     MACHINE_MOLD: ("shrinkage",),
@@ -303,8 +414,9 @@ MACHINE_JOB_KEYS: dict[str, tuple] = {
     #   topLayers,     how many layers under a top and over a bottom are filled
     #   bottomLayers   solid; nothing in a cut has to know what is above it
     #
-    # Speeds other than the feed, temperatures and cooling decide whether a
-    # print succeeds rather than what shape it is, and are the printer's.
+    # Speeds other than the feed, temperatures and cooling decide how a print
+    # comes out rather than what shape its route is, and are the printer's own
+    # ('MACHINE_OWN_KEYS').
     MACHINE_FFF: PRINT_LENGTH_KEYS[:2] + PRINT_COUNT_KEYS + ("infill", "infillPattern", "feed"),
     MACHINE_MOLD: (),
 }
@@ -335,8 +447,8 @@ def machine_keys(kind: str) -> tuple:
 SHARED_JOB_KEYS = tuple(pc_cam.KEYS)
 
 # What the section holds besides a job and a machine: what is being described
-# rather than how it is cut.
-_SECTION_KEYS = ("method", "source", "instructions")
+# rather than how it is cut, and whether it is cut at all ('SKIP_KEY').
+_SECTION_KEYS = ("method", "source", "instructions", "skip")
 
 # The axis names a 'toolAxis:' may be written as, and the unit vector each
 # means. Written as a name rather than as three numbers because these are the
@@ -404,11 +516,161 @@ def parameter_values(final_config: dict) -> dict:
     """The value of each parameter of an object, by name, as it was instantiated."""
     values = {}
     for name, declaration in (final_config.get("parameters") or {}).items():
-        if isinstance(declaration, dict):
-            values[name] = declaration.get("default")
-        else:
-            values[name] = declaration
+        values[name] = parameter_value(declaration)
     return values
+
+
+# Whether the part is worked on at all. True, or an expression over the part's
+# own parameters that comes to it ('%length >= 96%'), makes the part what its
+# 'source' is, unworked: an instance whose every cut would take nothing off --
+# a desk top as long as the sheet it is cut from -- is the stock itself rather
+# than a cut nobody makes. PartCAD then instantiates it as a reference to its
+# source ('instead_of_skipped').
+SKIP_KEY = "skip"
+assert SKIP_KEY in _SECTION_KEYS and SKIP_KEY in _ADDITIVE_SECTION_KEYS
+
+# What a part stops being when it is skipped, and keeps being: it keeps what it
+# says about its place in a design -- its description, the names it gives its
+# source's ports and the interfaces it implements, its analyses, its
+# qualification, its requirements, its other names, whether it is private --
+# and leaves how it was to be made behind, since it is not made.
+SKIPPED_KEEPS = (
+    "name",
+    "orig_name",
+    "desc",
+    "comments",
+    "url",
+    "aliases",
+    "map",
+    "implements",
+    "ports",
+    "cae",
+    # Its analyses, each under its own key ('partcad.cae.ANALYSES', which a
+    # test holds these to; that module is not imported here, to keep this one
+    # light).
+    "fea",
+    "dynamic",
+    "thermal",
+    "cfd",
+    "multibody",
+    "warpage",
+    "qual",
+    "requirements",
+    privacy.PRIVATE_KEY,
+)
+
+# What a skipped part gives of its own that an alias cannot carry, so that it
+# is an enrich of its source instead: an alias is the object it names under
+# another name, and an enrich is what gives that object names of its own
+# ('project.ALIAS_TAKES_NO_MAP'), or interfaces placed by the part's values.
+_OWN_NAMES = ("map", "implements", "ports")
+
+# What the reference a skipped part is instead carries to say so: written by
+# 'instead_of_skipped' and never declared. An enrich it is, for the names it
+# keeps, is its source all the same, and is bought as that is
+# ('procurement.named_by_alias').
+SKIPPED_MARK = "manufacturingSkipped"
+
+# What of what it keeps a part works out over its own parameters
+# ('expression_sites.SHAPE_SECTIONS', and its requirements). A reference places
+# its own with what its 'with' hands on, and a skipped part has none left: so
+# they are worked out before it becomes one, over the values it was made with.
+_WORKED_OUT = _OWN_NAMES + ("requirements",)
+
+
+def instance_values(config: dict) -> dict:
+    """The values a part's 'manufacturing:' is worked out over, before it is made.
+
+    Its own parameters, and for an alias or an enrich, which declares none of
+    its own, what its 'with' hands on: the values that make this instance of
+    it. Read as written, so that 'top;length=96' is 96 and not '96'.
+    """
+    values = parameter_values(config)
+    given = config.get("with") if isinstance(config, dict) else None
+    if isinstance(given, dict):
+        for name, value in given.items():
+            values[name] = value_as_written(value)
+    return values
+
+
+def resolved_source(manufacturing_config: dict, values: dict, where: str = ""):
+    """The 'source' a 'manufacturing:' section names, with its '%...%' expressions worked out over 'values'.
+
+    So a part made from another instance of a parametric part names the one it
+    needs: ':top-strip;width=%width%' is the strip as wide as this part. An
+    escape of a character a reference reserves is not an expression.
+    """
+    source = manufacturing_config.get("source") if isinstance(manufacturing_config, dict) else None
+    if not isinstance(source, str) or "%" not in source:
+        return source
+    return expr.show_escapes(expr.resolve(expr.hide_escapes(source), values, where))
+
+
+def skip_of(manufacturing_config: dict, values: dict, where: str = "") -> bool:
+    """Whether a 'manufacturing:' section says its part is not worked on ('SKIP_KEY').
+
+    True or false, or a '%...%' expression over 'values' that comes to one. Any
+    other answer -- an expression that cannot be worked out, a number -- is
+    reported, and the part is made as declared: a section that cannot say it
+    skips does not.
+    """
+    if not isinstance(manufacturing_config, dict) or SKIP_KEY not in manufacturing_config:
+        return False
+    value = manufacturing_config[SKIP_KEY]
+    if isinstance(value, str):
+        value = expr.resolve(value, values, where)
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str) and value.strip().lower() in ("true", "false"):
+        return value.strip().lower() == "true"
+    pc_logging.error(
+        "%s'manufacturing: %s' is %r, which is neither true nor false; the part is made as declared"
+        % (where + ": " if where else "", SKIP_KEY, value)
+    )
+    return False
+
+
+def instead_of_skipped(config: dict) -> dict:
+    """'config', or the reference to its source it is instead where its 'manufacturing:' skips it.
+
+    A part whose 'manufacturing: skip' is true is not worked on: it is its
+    source as that comes, and is instantiated as an alias of it -- its geometry,
+    its CMF, its cache entry and how it is bought are its source's -- or, where
+    it gives names or interfaces of its own (a 'map:', 'implements:' or
+    'ports:'), as an enrich of it, which is the alias with those names. It keeps
+    what 'SKIPPED_KEEPS' lists and nothing it was to be made by: not its
+    'manufacturing:', whose cuts would take nothing off what is already the
+    part, nor its own type, parameters or 'with'. What it keeps that is placed
+    by its parameters -- an interface at '%length * 25.4 - 95.25%' -- is worked
+    out first, over the values it was made with ('_WORKED_OUT'): a reference
+    places those with its 'with', and it has none left. A skip with no source
+    to be is reported, and the part is made as declared.
+    """
+    if not isinstance(config, dict):
+        return config
+    section = config.get("manufacturing")
+    if not isinstance(section, dict) or SKIP_KEY not in section:
+        return config
+    where = str(config.get("name") or "")
+    values = instance_values(config)
+    if not skip_of(section, values, where):
+        return config
+    source = resolved_source(section, values, where)
+    if not isinstance(source, str) or not source.strip():
+        pc_logging.error(
+            "%s: 'manufacturing: %s' is true, and the section names no 'source' for the part to be instead; "
+            "it is made as declared" % (where, SKIP_KEY)
+        )
+        return config
+    replaced = {key: config[key] for key in SKIPPED_KEEPS if key in config}
+    for key in _WORKED_OUT:
+        if key in replaced:
+            replaced[key] = expr.resolve(replaced[key], values, where)
+    replaced["type"] = "enrich" if any(key in config for key in _OWN_NAMES) else "alias"
+    replaced["source"] = source.strip()
+    replaced[SKIPPED_MARK] = True
+    pc_logging.debug("%s: skipped, and is %s of %s" % (where, replaced["type"], replaced["source"]))
+    return replaced
 
 
 def _substitute(value, parameters: dict, what: str):
@@ -586,6 +848,11 @@ class MachineConfig:
             for key, value in list(self.options.items()):
                 if value is not None:
                     self.options[key] = _parse_print_option(key, value, "'%s: %s:'" % (kind, key))
+            if all(self.options.get(key) is not None for key in COOLING_KEYS):
+                raise ValueError(
+                    "'%s:' says both 'fan:' and 'coolingCoefficient:', which are two ways to say how the print is"
+                    " cooled; write one" % kind
+                )
         if kind in FORMERS and self.options.get("shrinkage") is not None:
             self.options["shrinkage"] = parse_fraction(self.options["shrinkage"], "'%s: shrinkage:'" % kind)
 
@@ -614,8 +881,15 @@ class MachineConfig:
         if self.kind == MACHINE_CUT:
             return json.dumps(self.cuts, sort_keys=True)
         if self.kind in PRINTERS:
-            # Every setting, because every one of them moves the print.
-            return json.dumps({"toolAxis": self.tool_axis, "settings": self.settings()}, sort_keys=True)
+            # Every setting, because every one of them moves the print, and what
+            # the part itself stated, because a setting assumed and a setting
+            # stated are judged apart (see 'partcad.print_limits') -- its motion
+            # among them, which is what its print takes.
+            return json.dumps(
+                {"toolAxis": self.tool_axis, "settings": self.settings(), "stated": self.options},
+                sort_keys=True,
+                default=str,
+            )
         return str(self.tool_axis)
 
     def get(self, key: str, default=None):
@@ -715,8 +989,21 @@ def _parse_print_option(key: str, value, what: str):
         return pc_cam.parse_length(value, what)
     if key in PRINT_COUNT_KEYS:
         return _parse_count(value, what)
-    if key == "infill":
+    if key in PRINT_FEED_KEYS:
+        return pc_cam.parse_feed(value, what)
+    if key == "acceleration":
+        return pc_cam.parse_acceleration(value, what)
+    if key in ("infill", "fan"):
         return parse_fraction(value, what)
+    if key in PRINT_TEMPERATURE_KEYS or key == "coolingCoefficient":
+        # Read as an analysis reads one ('60', '60 C', '333 K'), by what reads
+        # them there. Imported here because this module is loaded with every
+        # package, and that one only matters to a part that says this.
+        from . import cae as pc_cae
+
+        if key == "coolingCoefficient":
+            return pc_cae.parse_film_coefficient(value, what)
+        return pc_cae.parse_temperature(value, what)
     if key == "infillPattern":
         if not isinstance(value, str) or not value.strip():
             raise ValueError("%s is not the name of a pattern: %r" % (what, value))
@@ -749,6 +1036,81 @@ MATERIALIZED_FORMATS = {"brep": ".brep", "step": ".step", "sdf": ".py"}
 MATERIALIZED_METHODS = ("additive", "subtractive", "forming")
 
 
+def expand_shorthand(section):
+    """The `manufacturing:` section a shorthand method stands for, and what is wrong with it.
+
+    Returns '(section, error)'. A section whose `method:` is one of
+    'SHORTHAND_METHODS' comes back as the `subtractive` one it means: the same
+    keys, and a `cnc:` subsection holding what the word says to the router
+    under whatever the part wrote there itself. Anything else -- another
+    method, no method, not a section -- comes back as it is, and so does a
+    `cnc:` that is not a section, for '_read_machine' to say so.
+
+    'error' is why the section cannot be the shorthand it names, or None. It is
+    returned rather than raised, for the reason every other mistake in this
+    section is recorded rather than raised (see 'PartConfigManufacturing'); the
+    section is expanded all the same, so that what reads it still finds a
+    subtractive part to report against.
+    """
+    if not isinstance(section, dict):
+        return section, None
+    written = section.get("method")
+    implied = SHORTHAND_METHODS.get(written) if isinstance(written, str) else None
+    if implied is None or not isinstance(written, str):
+        return section, None
+    expanded: dict = dict(section, method=_METHOD_NAMES[METHOD_SUBTRACTIVE])
+    router = section.get(MACHINE_CNC)
+    if router is not None and not isinstance(router, dict):
+        # '_read_machine' says what is wrong with it, about the router itself.
+        return expanded, None
+    # A key the part left empty -- 'depth:' with nothing after it, YAML's null --
+    # says nothing, so it does not take away what the word says either: an
+    # etching whose router says 'depth:' and no more is still 0.001 in deep,
+    # where letting the null through would leave it no depth at all, which is
+    # cut through. '_shorthand_error' reads such a key as unwritten too.
+    said = {key: value for key, value in (router or {}).items() if value is not None or key not in implied}
+    expanded[MACHINE_CNC] = {**implied, **said}
+    return expanded, _shorthand_error(written, section, router or {})
+
+
+def _shorthand_error(written: str, section: dict, router: dict) -> str | None:
+    """Why a section naming a shorthand method says something that method is not; None where it does not."""
+    # The machine first: every other answer here is about a router.
+    others = [kind for kind in ALL_MACHINES if kind != MACHINE_CNC and kind in section]
+    if others:
+        return (
+            "'method: %s' is done on a router ('cnc:'), so it does not take %s; a part cut another way says"
+            " 'method: subtractive'" % (written, ", ".join("'%s:'" % kind for kind in others))
+        )
+    # A key only another machine reads, shared with no machine that reads it.
+    unread = sorted(key for key in section if key in SHARED_JOB_KEYS and key not in machine_keys(MACHINE_CNC))
+    if unread:
+        return "'method: %s' is done on a router ('cnc:'), which does not read %s" % (
+            written,
+            ", ".join("'%s:'" % key for key in unread),
+        )
+    for scope in (section, router):
+        operation = scope.get("operation")
+        if operation is not None and str(operation).strip().lower() != pc_cam.ENGRAVE:
+            return (
+                "'method: %s' follows its drawing ('operation: %s'), so it is not 'operation: %s'; a part cut another"
+                " way says 'method: subtractive'" % (written, pc_cam.ENGRAVE, operation)
+            )
+    depth_written = section.get("depth") is not None or router.get("depth") is not None
+    implied_depth = SHORTHAND_METHODS[written].get("depth")
+    if implied_depth is not None and depth_written:
+        return (
+            "'method: %s' is an engraving %s deep, so it takes no 'depth:'; one of another depth says"
+            " 'method: %s'" % (written, implied_depth, ENGRAVING)
+        )
+    if implied_depth is None and not depth_written:
+        return (
+            "'method: %s' says how deep it goes: write 'depth:' -- without one it would be cut through, which is"
+            " 'method: subtractive' -- or say 'method: %s' for %s" % (written, ETCHING, ETCHING_DEPTH)
+        )
+    return None
+
+
 def implied_type(config) -> dict | None:
     """What a part whose geometry is what its manufacturing makes is, as the keys to add; None otherwise.
 
@@ -777,7 +1139,8 @@ def implied_type(config) -> dict | None:
     declared = config.get("type")
     if declared is not None and declared not in MATERIALIZED_FORMATS:
         return None
-    section = config.get("manufacturing")
+    # An engraving or an etching is the cut it stands for, and so is implied as one.
+    section, _ = expand_shorthand(config.get("manufacturing"))
     if not isinstance(section, dict) or section.get("method") not in MATERIALIZED_METHODS:
         return None
     source = section.get("source")
@@ -838,13 +1201,28 @@ class PartConfigManufacturing:
         # all is the other case entirely, and gets no machine -- which is what
         # keeps an implementation handed nothing writing what it always wrote.
         self.declared_section = bool(manufacturing_config)
+        # The shorthand the part named -- 'engraving', 'etching' -- or None. It
+        # is read as the subtractive section it stands for, and remembered only
+        # to say things in the part's own words ('method_name').
+        written = manufacturing_config.get("method", None)
+        self.shorthand: str | None = written if isinstance(written, str) and written in SHORTHAND_METHODS else None
+        manufacturing_config, shorthand_error = expand_shorthand(manufacturing_config)
         method_string = manufacturing_config.get("method", None)
-        self.method = _METHOD_MAP.get(method_string, METHOD_NONE)
+        self.method = _METHOD_MAP.get(method_string, METHOD_NONE) if method_string is not None else METHOD_NONE
         if self.method == METHOD_NONE and method_string is not None:
             pc_logging.error(
-                f"Unknown manufacturing method '{method_string}'. Supported methods: {list(_METHOD_MAP.keys())}."
+                f"Unknown manufacturing method '{method_string}'. Supported methods: {list(METHOD_NAMES)}."
             )
-        self.source = manufacturing_config.get("source", None)
+        # What a cut's '$name' refers to: the part's own parameter values, as
+        # this instance of it was made with. And what 'source' and 'skip' are
+        # worked out over, where they say '%...%'.
+        self.parameters = parameter_values(final_config)
+        where = str(final_config.get("name") or "")
+        self.source = resolved_source(manufacturing_config, self.parameters, where)
+        # Whether the part is worked on at all (see 'SKIP_KEY'). One that is not
+        # is instantiated as a reference to its source and carries no section,
+        # so this is read only of a declaration as written.
+        self.skip = skip_of(manufacturing_config, self.parameters, where)
         self.instructions = manufacturing_config.get("instructions", None)
         self.machine_error: str | None = None
         # Every machine this part could be made on, by kind. Several is not a
@@ -858,15 +1236,23 @@ class PartConfigManufacturing:
         # here is parsed once per machine it reaches rather than once for a
         # machine nobody chose.
         self.job: dict = {}
-        # What a cut's '$name' refers to: the part's own parameter values, as
-        # this instance of it was made with.
-        self.parameters = parameter_values(final_config)
         if self.method == METHOD_ADDITIVE:
             self._read_designed(manufacturing_config, PRINTERS, "printer")
         elif self.method == METHOD_FORMING:
             self._read_designed(manufacturing_config, FORMERS, "mold")
         else:
             self._read_machines(manufacturing_config)
+        if shorthand_error:
+            # What the part wrote, before anything read out of what it stands
+            # for: and like any section that cannot be read, it leaves no
+            # machine to fall back on.
+            self.machine_error = shorthand_error
+            self.machines = {}
+
+    @property
+    def method_name(self) -> str:
+        """The method in the part's own words: 'engraving' where it says that, and its name otherwise."""
+        return self.shorthand or self._method_string()
 
     def _read_designed(self, manufacturing_config: dict, kinds: tuple, noun: str) -> None:
         """Which machines a part made from a design could be made in: printers, or molds.
@@ -1089,11 +1475,12 @@ class PartConfigManufacturing:
 
         Empty for every method that needs nothing beyond its own name.
         """
-        required = {
+        required_by_method: dict[int | None, tuple] = {
             METHOD_ADDITIVE: ADDITIVE_REQUIRED,
             METHOD_SHEET_METAL: SHEET_METAL_REQUIRED,
             METHOD_SUBTRACTIVE: SUBTRACTIVE_REQUIRED,
-        }.get(self.method, ())
+        }
+        required = required_by_method.get(self.method, ())
         return [field for field in required if not getattr(self, field, None)]
 
     def _method_string(self) -> str:

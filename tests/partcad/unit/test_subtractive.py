@@ -35,6 +35,7 @@ import yaml
 from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut
 from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox, BRepPrimAPI_MakeCone, BRepPrimAPI_MakeCylinder
 from OCP.gp import gp_Ax2, gp_Dir, gp_Pnt
+from verdict_key import verdict_key
 
 import partcad as pc
 from partcad.part_config import PartConfiguration
@@ -340,11 +341,13 @@ def ctx(tmp_path):
     """The fixture package, with an empty file behind every part it declares.
 
     Empty because nothing here builds geometry from them: the checks are driven
-    with the analyses stubbed, and what a part's file holds never comes up.
+    with the analyses stubbed, and what a part's file holds never comes up --
+    but for what 'plain' holds, which is what makes it another stock than
+    'stock': an object is told from another by what it is, not by its name.
     """
     (tmp_path / "partcad.yaml").write_text(yaml.safe_dump(PACKAGE))
     for name in PACKAGE["parts"]:
-        (tmp_path / (name + ".stl")).write_text("")
+        (tmp_path / (name + ".stl")).write_text("another piece" if name == "plain" else "")
     return pc.Context(str(tmp_path))
 
 
@@ -492,62 +495,53 @@ def test_a_drill_takes_a_part_whose_every_wall_is_round(ctx, monkeypatch):
     assert _verdict(check, ctx, "drilled") is check.TEST_PASSED
 
 
-def test_the_tool_axis_is_in_the_machine_checks_cache_key(ctx):
+def test_the_tool_axis_is_in_what_the_machine_checks_verdict_is_kept_under(ctx):
     """Turning the part over is the same solid and a different answer.
 
     The walls that were along the axis are across it, so a corrected axis
-    has to re-run rather than be handed the verdict on the one it replaced --
-    and 'manufacturing:' is one of the keys a shape's own hash leaves out.
+    has to re-run rather than be handed the verdict on the one it replaced.
     """
     check = ManufacturabilityLaserTest()
-    down = asyncio.run(check.cache_key_suffix(ctx, ctx.get_part("//test:burned")))
-    up = asyncio.run(check.cache_key_suffix(ctx, ctx.get_part("//test:burned_upward")))
-    assert down and up and down != up
-    # A part this check does not apply to contributes nothing.
-    assert asyncio.run(check.cache_key_suffix(ctx, ctx.get_part("//test:routed"))) == ""
+    down = verdict_key(check, ctx, ctx.get_part("//test:burned"))
+    assert down != verdict_key(check, ctx, ctx.get_part("//test:burned_upward"))
 
 
-def test_the_drilling_cache_key_follows_the_stock_it_judges(ctx):
+def test_the_drilling_verdict_follows_the_stock_it_judges(ctx):
     """A check that measures what was *removed* has read the stock.
 
     'judges_removed' makes the measurement stock-minus-part, so the drilling
-    verdict moves when the stock does -- and the part's own hash does not,
-    because 'manufacturing:' is one of the keys it leaves out. Without the
-    stock in the key a re-dimensioned blank leaves the old verdict standing.
+    verdict moves when the stock does -- and so does the part's own hash, which
+    has the stock's in it. Without it a re-dimensioned blank would leave the old
+    verdict standing.
     """
     check = ManufacturabilityDrillTest()
     assert check.judges_removed is True
-    one = asyncio.run(check.cache_key_suffix(ctx, ctx.get_part("//test:drilled")))
-    other = asyncio.run(check.cache_key_suffix(ctx, ctx.get_part("//test:drilled_from_other")))
-    assert one and other and one != other
+    one = verdict_key(check, ctx, ctx.get_part("//test:drilled"))
+    assert one != verdict_key(check, ctx, ctx.get_part("//test:drilled_from_other"))
 
 
-def test_the_laser_cache_key_does_not_follow_a_stock_it_never_reads(ctx):
-    """The other half of the same rule, which is why it is conditional.
+def test_the_stock_is_the_part_s_to_be_hashed_with_and_not_the_check_s(ctx):
+    """Another stock is another part, and the same question of it.
 
-    A laser is judged on the part it was handed, so the stock is not an input
-    to its verdict -- and keying on it anyway would re-run every laser check in
-    a package each time an unrelated blank was re-dimensioned.
+    A laser is judged on the part it was handed, so the stock is no input to
+    its verdict; it is asked again all the same, because what it is asked of is
+    another object. There is one hash of a part, not one per check that reads
+    less of it.
     """
     check = ManufacturabilityLaserTest()
     assert check.judges_removed is False
-    # Two laser parts differing in nothing but the stock they name, which is
-    # what makes this assertion able to fail: comparing one part with itself
-    # holds for any implementation at all.
-    burned = asyncio.run(check.cache_key_suffix(ctx, ctx.get_part("//test:burned")))
-    from_other = asyncio.run(check.cache_key_suffix(ctx, ctx.get_part("//test:burned_from_other_stock")))
-    assert burned and burned == from_other
-    # The machine and the axis are still what it does key on, so this is
-    # insensitivity to one input rather than a key that says nothing.
-    assert burned != asyncio.run(check.cache_key_suffix(ctx, ctx.get_part("//test:burned_upward")))
+    burned, from_other = (
+        verdict_key(check, ctx, ctx.get_part("//test:" + name)) for name in ("burned", "burned_from_other_stock")
+    )
+    assert burned[0] != from_other[0]
+    assert burned[1] == from_other[1]
 
 
-def test_the_subtractive_cache_key_follows_the_stock(ctx):
+def test_the_subtractive_verdict_follows_the_stock(ctx):
     """The stock's own hash is what says whether the verdict still holds."""
     check = ManufacturabilitySubtractiveTest()
-    one = asyncio.run(check.cache_key_suffix(ctx, ctx.get_part("//test:from_stock")))
-    other = asyncio.run(check.cache_key_suffix(ctx, ctx.get_part("//test:from_other_stock")))
-    assert one and other and one != other
+    one = verdict_key(check, ctx, ctx.get_part("//test:from_stock"))
+    assert one != verdict_key(check, ctx, ctx.get_part("//test:from_other_stock"))
 
 
 def test_a_part_made_some_other_way_contributes_no_subtractive_key(ctx):

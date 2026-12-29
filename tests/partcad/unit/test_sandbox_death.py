@@ -32,6 +32,8 @@ import types
 import psutil
 import pytest
 
+from partcad import logging as pc_logging
+from partcad import process_crash
 from partcad import runtime as pc_runtime
 from partcad import runtime_python, sandbox_lock
 from partcad_utils import container_service
@@ -373,8 +375,8 @@ def test_an_install_whose_pip_was_killed_is_not_recorded_and_fails_saying_so(
     assert not python_runtime.installed_onced("cq_warehouse", path)
 
 
-def test_an_install_that_ran_to_the_end_is_recorded_as_it_always_was(python_runtime, tmp_path, monkeypatch):
-    monkeypatch.setattr(python_runtime, "pip_install_command", lambda package, force: ["-c", "import sys; sys.exit(1)"])
+def test_an_install_that_succeeded_is_recorded(python_runtime, tmp_path, monkeypatch):
+    monkeypatch.setattr(python_runtime, "pip_install_command", lambda package, force: ["-c", "pass"])
     # The runtime's own environment, whose interpreter is this one.
     path = python_runtime.path
     os.makedirs(path, exist_ok=True)
@@ -384,9 +386,191 @@ def test_an_install_that_ran_to_the_end_is_recorded_as_it_always_was(python_runt
     assert python_runtime.installed_onced("cq_warehouse", path)
 
 
+# A pip that runs to the end and fails - here once, as an index behind a proxy
+# whose certificate it does not trust fails, and then no more. The fake writes
+# what pip writes and exits as pip does; the marker beside it says it has failed
+# once already.
+_FAILS_ONCE = r"""
+import os, sys
+marker = sys.argv[1]
+if not os.path.exists(marker):
+    open(marker, "w").close()
+    sys.stderr.write("WARNING: Retrying after connection broken by 'SSLError(CERTIFICATE_VERIFY_FAILED)'\n")
+    sys.stderr.write("ERROR: Could not find a version that satisfies the requirement backports.zstd>=1.6.0\n")
+    sys.stderr.write("ERROR: No matching distribution found for backports.zstd>=1.6.0\n")
+    sys.exit(1)
+"""
+
+
+@pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
+def test_an_install_that_failed_is_not_recorded_is_said_where_it_failed_and_is_tried_again(
+    python_runtime, tmp_path, monkeypatch, asynchronous
+):
+    """Recorded, a failed install was a sandbox taken for provisioned without the package: the next run died on
+    the import of a module nobody had installed, far from the install, and nothing tried it again."""
+    marker = str(tmp_path / "failed-once")
+    asked = []
+
+    def pip(package, force):
+        asked.append(package)
+        return ["-c", _FAILS_ONCE, marker]
+
+    monkeypatch.setattr(python_runtime, "pip_install_command", pip)
+    path = python_runtime.path
+    os.makedirs(path, exist_ok=True)
+
+    def install():
+        if asynchronous:
+            asyncio.run(python_runtime.install_async_onced_locked("backports.zstd>=1.6.0", path))
+        else:
+            python_runtime.install_onced_locked("backports.zstd>=1.6.0", path)
+
+    with pytest.raises(RuntimeError) as failed:
+        install()
+    said = str(failed.value)
+    assert "Installing 'backports.zstd>=1.6.0' into %s failed (pip exited with 1)" % path in said
+    assert "No matching distribution found for backports.zstd>=1.6.0" in said
+    assert "the next run installs it again" in said
+    assert not python_runtime.installed_onced("backports.zstd>=1.6.0", path)
+
+    # The next run that needs it installs it again, and this time it is recorded.
+    install()
+    assert asked == ["backports.zstd>=1.6.0", "backports.zstd>=1.6.0"]
+    assert python_runtime.installed_onced("backports.zstd>=1.6.0", path)
+    # And the one after that asks nothing.
+    install()
+    assert len(asked) == 2
+
+
+# A pip whose download stalls, so many times over, as pip says it: no index error, a traceback.
+_STALLS = r"""
+import os, sys
+marker, times, last = sys.argv[1], int(sys.argv[2]), sys.argv[3]
+runs = os.path.getsize(marker) if os.path.exists(marker) else 0
+with open(marker, "a") as f:
+    f.write(".")
+if runs < times:
+    sys.stderr.write("pip._vendor.urllib3.exceptions.ReadTimeoutError: HTTPSConnectionPool"
+                     "(host='files.pythonhosted.org', port=443): Read timed out.\n" + last)
+    sys.exit(2)
+"""
+
+
+@pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
+@pytest.mark.parametrize("times", [1, runtime_python.net_retry.RETRIES + 1], ids=["passes", "goes on"])
+def test_an_install_whose_download_stalled_is_run_again_in_the_same_run(
+    python_runtime, tmp_path, monkeypatch, asynchronous, times
+):
+    """pip asks again for a request, not for a download that stalls under way: three CI jobs of one version update
+    failed on it. One that then succeeds logs no error, which would fail the command all the same."""
+    monkeypatch.setattr(runtime_python.net_retry, "PATIENCE", 0)
+    marker = tmp_path / "runs"
+    monkeypatch.setattr(
+        python_runtime, "pip_install_command", lambda package, force: ["-c", _STALLS, str(marker), str(times), ""]
+    )
+    path = python_runtime.path
+    os.makedirs(path, exist_ok=True)
+    pc_logging.reset_errors()
+
+    def install():
+        if asynchronous:
+            asyncio.run(python_runtime.install_async_onced_locked("cq_warehouse", path))
+        else:
+            python_runtime.install_onced_locked("cq_warehouse", path)
+
+    if times == 1:
+        install()
+        assert marker.read_text() == ".."
+        assert not pc_logging.had_errors
+    else:
+        with pytest.raises(RuntimeError, match="Read timed out"):
+            install()
+        assert marker.read_text() == "." * times
+        assert pc_logging.had_errors
+    assert python_runtime.installed_onced("cq_warehouse", path) == (times == 1)
+
+
+def test_a_sandbox_whose_base_install_failed_is_not_taken_for_provisioned(python_runtime, tmp_path, monkeypatch):
+    """'once' provisions the base; a requirement that failed leaves it unprovisioned, and the next 'once' tries
+    again - rather than every run after it going without the package."""
+    marker = str(tmp_path / "failed-once")
+    monkeypatch.setattr(python_runtime, "pip_install_command", lambda package, force: ["-c", _FAILS_ONCE, marker])
+    monkeypatch.setattr(python_runtime, "sandbox_base_requirements", lambda version: ["backports.zstd>=1.6.0"])
+    monkeypatch.setattr(python_runtime, "ensure_zstd_onced_locked", lambda: None)
+    os.makedirs(python_runtime.path, exist_ok=True)
+    python_runtime.provisioned = False
+
+    with pytest.raises(RuntimeError, match="failed \\(pip exited with 1\\)"):
+        python_runtime.once()
+    assert not python_runtime.provisioned
+
+    python_runtime.once()
+    assert python_runtime.provisioned
+    assert python_runtime.installed_onced("backports.zstd>=1.6.0", python_runtime.path)
+
+
 # --------------------------------------------------------------------------- #
 # Inside a container                                                           #
 # --------------------------------------------------------------------------- #
+
+
+_CANCELLED_ON_THE_WAY_OUT = """
+import asyncio, contextlib, os, sys
+from partcad import runtime
+
+started = []
+
+async def run():
+    p = await asyncio.create_subprocess_exec(
+        sys.executable, "-c", "import time; time.sleep(60)",
+        stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
+        start_new_session=True,
+    )
+    started.append(p.pid)
+    await runtime.communicate(p, b"")
+
+async def cancelled():
+    task = asyncio.ensure_future(run())
+    while not started:
+        await asyncio.sleep(0.05)
+    await asyncio.sleep(0.3)
+    task.cancel()
+    for _ in range(int(sys.argv[1])):
+        # Cancelled again while it reaps what it killed, as a second Ctrl-C does.
+        await asyncio.sleep(0)
+        task.cancel()
+    with contextlib.suppress(asyncio.CancelledError):
+        await task
+
+asyncio.run(cancelled())
+# As a daemon goes on after a request: nothing of that loop runs any more.
+import time
+time.sleep(1.0)
+stat = "/proc/%d/stat" % started[0]
+print(open(stat).read().rsplit(")", 1)[1].split()[0] if os.path.exists(stat) else "gone")
+"""
+
+
+@pytest.mark.skipif(not os.path.isdir("/proc/self"), reason="a process's state is read from /proc")
+@pytest.mark.parametrize("again", [0, 1], ids=["cancelled", "cancelled again while it reaps"])
+def test_a_run_cancelled_on_the_way_out_of_its_loop_leaves_no_defunct_child(again):
+    """Review N11: a request is served by a loop of its own, and a cancelled run is the end of it. The child was
+    killed and left to the loop's child watcher, which reaps only while the loop runs - so it stayed defunct under
+    the daemon for as long as the daemon lived. In an interpreter of its own, as the daemon's is: one that has run
+    other tests may reap its children another way.
+
+    Review H8 of the G re-check: cancelled again while it was reaped - the second Ctrl-C of 'pc qual sim render',
+    or its client killed - the wait for it was cut short, and the renderer stayed defunct all the same."""
+    src = os.path.dirname(os.path.dirname(os.path.abspath(pc_runtime.__file__)))
+    completed = subprocess.run(
+        [sys.executable, "-c", _CANCELLED_ON_THE_WAY_OUT, str(again)],
+        capture_output=True,
+        text=True,
+        timeout=120,
+        env=dict(os.environ, PYTHONPATH=src, PC_TELEMETRY_TYPE="none"),
+    )
+    assert completed.returncode == 0, completed.stderr[-3000:]
+    assert completed.stdout.strip().splitlines()[-1] in ("gone", "S", "R"), completed.stdout
 
 
 @posix
@@ -923,3 +1107,111 @@ def test_the_daemon_answers_with_the_death_and_goes_on_answering(python_runtime,
     finally:
         server.stop()
         shutil.rmtree(directory, ignore_errors=True)
+
+
+# --------------------------------------------------------------------------- #
+# A Windows fault on the way out                                               #
+# --------------------------------------------------------------------------- #
+
+
+def _ends_in(python_runtime, monkeypatch, code):
+    """As if the interpreter had ended with 'code', a status only Windows gives, however it really ended."""
+
+    async def ended_async(returncode, stderr):
+        return code, stderr
+
+    monkeypatch.setattr(python_runtime, "_ended_async", ended_async)
+    monkeypatch.setattr(python_runtime, "_ended", lambda returncode, stderr: (code, stderr))
+
+
+@pytest.mark.parametrize("code", sorted(process_crash.WINDOWS_FAULTS))
+def test_a_windows_fault_after_the_answer_is_the_answer(python_runtime, monkeypatch, code):
+    """Importing cadquery leaves the interpreter to die on its way out (CadQuery/cadquery#1564), having answered."""
+    _ends_in(python_runtime, monkeypatch, code)
+
+    exitcode, stdout, stderr = asyncio.run(python_runtime.run_async_onced(["-c", "print('answer')"], ""))
+    assert (exitcode, stdout.strip()) == (0, "answer"), stderr
+    exitcode, stdout, stderr = python_runtime.run_onced(["-c", "print('answer')"], "")
+    assert (exitcode, stdout.strip()) == (0, "answer"), stderr
+
+
+@pytest.mark.parametrize("code", sorted(process_crash.WINDOWS_FAULTS))
+def test_a_windows_fault_before_any_answer_is_the_fault(python_runtime, monkeypatch, code):
+    """A crash in the CAD kernel on Windows, said as one: what an exact projection is drawn again after.
+
+    Read as success, it was an empty answer with no reason given, and nothing
+    downstream could tell that the kernel had crashed.
+    """
+    _ends_in(python_runtime, monkeypatch, code)
+
+    exitcode, stdout, stderr = asyncio.run(python_runtime.run_async_onced(["-c", "pass"], "a request"))
+    assert exitcode == code
+    assert process_crash.native_fault(exitcode)
+    assert process_crash.WINDOWS_FAULTS[code] in stderr
+    exitcode, stdout, stderr = python_runtime.run_onced(["-c", "pass"], "a request")
+    assert exitcode == code
+    assert process_crash.WINDOWS_FAULTS[code] in stderr
+
+
+# --------------------------------------------------------------------------- #
+# What a crashed sandbox said is the caller's to call an error                 #
+# --------------------------------------------------------------------------- #
+
+# Says something, as a library warning does on its way to standard error, and
+# then dies of a fault in native code.
+SAYS_AND_CRASHES = (
+    "import os, signal, sys\n"
+    "sys.stderr.write('a warning on the way\\n')\n"
+    "sys.stderr.flush()\n"
+    "os.kill(os.getpid(), signal.SIGSEGV)\n"
+)
+
+
+@pytest.fixture
+def errors(monkeypatch):
+    """Whether anything was logged as an error, from a clean start, put back afterwards."""
+    from partcad_utils import logging as pc_logging
+
+    monkeypatch.setattr(pc_logging, "had_errors", False)
+    monkeypatch.setattr(pc_logging, "first_error", None)
+    return lambda: pc_logging.had_errors
+
+
+@posix
+@pytest.mark.parametrize("how", ["async", "sync", "base"])
+def test_a_crash_that_said_something_is_the_caller_s_to_call_an_error(python_runtime, tmp_path, errors, how):
+    """What a sandbox said before a native fault is handed back with the crash, and not logged as an error here.
+
+    The caller may yet recover: an exact projection that crashed is drawn again
+    the polygonal way, and an error logged here failed the command although its
+    file was written -- 'pc render' exits on any error logged. A caller that does
+    not recover reports what it was handed as the error, as every factory does.
+    """
+    if how == "async":
+        exitcode, _, stderr = asyncio.run(python_runtime.run_async_onced(["-c", SAYS_AND_CRASHES], ""))
+    elif how == "sync":
+        exitcode, _, stderr = python_runtime.run_onced(["-c", SAYS_AND_CRASHES], "")
+    else:
+        made = pc_runtime.Runtime(_ctx(tmp_path), "plain")
+        exitcode, _, stderr = made.run([sys.executable, "-c", SAYS_AND_CRASHES])
+
+    assert exitcode == -signal.SIGSEGV
+    assert "a warning on the way" in stderr
+    assert "SIGSEGV" in stderr
+    assert not errors()
+
+
+@pytest.mark.parametrize("how", ["async", "sync", "base"])
+def test_a_failure_that_said_something_is_still_an_error(python_runtime, tmp_path, errors, how):
+    fails = "import sys; sys.stderr.write('it broke\\n'); sys.exit(3)"
+    if how == "async":
+        exitcode, _, stderr = asyncio.run(python_runtime.run_async_onced(["-c", fails], ""))
+    elif how == "sync":
+        exitcode, _, stderr = python_runtime.run_onced(["-c", fails], "")
+    else:
+        made = pc_runtime.Runtime(_ctx(tmp_path), "plain")
+        exitcode, _, stderr = made.run([sys.executable, "-c", fails])
+
+    assert exitcode == 3
+    assert "it broke" in stderr
+    assert errors()

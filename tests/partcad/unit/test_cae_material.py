@@ -22,11 +22,13 @@ PLA = {
     "thermalConductivity": 0.13,
 }
 
+WARPING = {"title": "PLA", "specificHeat": 1800, "thermalExpansion": 6.8e-5, "glassTransition": "333.15 K"}
+
 WATER = {"density": 999.1, "viscosity": 0.001138, "thermalConductivity": 0.589}
 
 PACKAGE = {
     "name": "//test",
-    "materials": {"pla": dict(PLA), "plain": {"density": 1000}, "water": dict(WATER)},
+    "materials": {"pla": dict(PLA), "plain": {"density": 1000}, "water": dict(WATER), "warping": dict(WARPING)},
     "parts": {
         "design": {
             "type": "basic",
@@ -75,6 +77,20 @@ def test_a_material_states_what_an_analysis_takes(ctx):
     assert material.material_info()["Thermal conductivity"] == "0.13 W/(m*K)"
     assert not material.is_fluid
     assert ctx.get_material("//test:water").is_fluid
+
+
+def test_a_material_states_what_a_print_is_warped_by(ctx):
+    material = ctx.get_material("//test:warping")
+    assert material.specific_heat == 1800.0
+    assert material.thermal_expansion == pytest.approx(6.8e-5)
+    assert material.glass_transition == pytest.approx(60.0)
+    info = material.material_info()
+    assert info["Specific heat"] == "1800 J/(kg*K)"
+    assert info["Thermal expansion"] == "6.8e-05 1/K"
+    assert info["Glass transition"] == "60 C"
+    # A material that does not say is one that is not known, and never a figure of PartCAD's.
+    plain = ctx.get_material("//test:plain")
+    assert (plain.specific_heat, plain.thermal_expansion, plain.glass_transition) == (None, None, None)
 
 
 def test_the_material_fills_what_the_implementation_defaults(ctx):

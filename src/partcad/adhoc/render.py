@@ -11,13 +11,16 @@ writes a 2D projection to look at, and that is where a viewing angle means
 anything - so this is the one of the two that takes a viewport.
 
 The mechanism is the same throwaway package (`adhoc.py`), which is why
-`pc adhoc render` takes what `pc render` takes even though there is no
+`pc adhoc render` takes what `pc design render` takes even though there is no
 `partcad.yaml` to configure it in: the viewport and `reproducible` arrive as
 export parameters, on top of what the implementation would otherwise default to;
 the input's parameter values are declared on it in the throwaway package; and a
 package to read the file type from is imported into it.
 """
 
+from typing import Optional
+
+from .. import output
 from .adhoc import reject_package_only, write_output_file
 
 # The 2D projections '//builtin/render' implements, which an ad-hoc render can
@@ -30,10 +33,12 @@ PART_RENDER_FORMATS = ["svg", "png", "jpeg", "dxf"]
 # is for.
 SKETCH_RENDER_FORMATS = ["svg", "png", "jpeg", "dxf"]
 
-_ADVICE = "Declare it in a package and use 'pc render' instead."
+_ADVICE = "Declare it in a package and use 'pc design render' instead."
 
 
-def render_cad_file(input_filename: str, input_type: str, output_filename: str, output_type: str, **options) -> str:
+def render_cad_file(
+    input_filename: str, input_type: str, output_filename: Optional[str], output_type: str, **options
+) -> str:
     """Render a CAD file to a 2D projection, and return the path written.
 
     Args:
@@ -55,11 +60,15 @@ def render_cad_file(input_filename: str, input_type: str, output_filename: str, 
         output_type,
         kind="part",
         verb="Render",
+        # A picture of it, with the credit line: never the object's data.
+        written_as=output.RENDER,
         **options,
     )
 
 
-def render_sketch_file(input_filename: str, input_type: str, output_filename: str, output_type: str, **options) -> str:
+def render_sketch_file(
+    input_filename: str, input_type: str, output_filename: Optional[str], output_type: str, **options
+) -> str:
     """Render a sketch file to a 2D projection, and return the path written.
 
     Args:
@@ -78,5 +87,7 @@ def render_sketch_file(input_filename: str, input_type: str, output_filename: st
         output_type,
         kind="sketch",
         verb="Render",
+        # A picture of it, with the credit line: never the object's data.
+        written_as=output.RENDER,
         **options,
     )

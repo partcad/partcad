@@ -38,9 +38,14 @@ letter as well as its spirit — `selfupdate` lives in the deliberately cheap `p
 command never imports the heavy `partcad`.
 
 `pc upgrade` owns the daemon handling the upgrade needs, because `selfupdate` deliberately has none. Every
-daemon on this machine is executing the files about to be replaced, so it stops **all** of them and waits
-(`daemon.stop_all_daemons()`) through the `before_install` hook — after a newer version is confirmed, before
-anything is written, so a no-op upgrade costs nobody their warm context. Doing that from a client is what keeps
+daemon of this user's is executing the files about to be replaced, whichever internal state directory it was
+started in, so it stops **all** of them and waits through the `before_install` hook — after a newer version is
+confirmed, before anything is written, so a no-op upgrade costs nobody their warm context. It finds them where
+they are: `daemon.daemon_state_dirs()` is the state directory that applies plus every one the process table says a
+daemon of this user's was started with (`--internal-state-dir`, which every launched daemon carries), and
+`daemon.stop_all_daemons(state_dir=...)` stops each directory's through that directory. Nothing records them; the
+process table is the list of what runs, and cannot go stale. `pc daemon stop --all` stays scoped to one state
+directory. Doing that from a client is what keeps
 it simple: one process acting on its own machine, rather than daemons policing each other. A survivor is
 reported rather than fatal, because the new version is installed beside the old one and the old one is not
 removed until the command exits. The VS Code extension's "Update PartCAD" runs `pc upgrade`, so the two cannot
@@ -52,12 +57,63 @@ client is that `pc cae fea` exits non-zero when one of the part's scenarios prod
 run, so it can be used as a gate in a script. Every scenario of the analysis is run, or the one `-f` names --
 the daemon's `cae.analyze` loops over them, as `qual.simulate` does over simulations, and reports each. All
 four subcommands are the same operation with the analysis as an argument -- `click/analysis.py` holds the
-options and the body, the way `click/viewport.py` holds the three that `pc render` and `pc adhoc render`
+options and the body, the way `click/viewport.py` holds the four that `pc design render` and `pc adhoc render`
 share, so the commands are a name and a docstring each and cannot drift apart.
 
-**`pc cam` is a daemon command too, and it is the one that is package-level.** A route reads the package graph
+**`pc design export` and `pc design render` are one daemon operation with a verb, and `click/design.py` is the
+command.** They send `design.export` and `design.render` -- `render.objects` with its `verb` set, under the names
+of the vocabulary (`docs/design/export-and-render.md`, section 9) -- and fall back to `render.objects` on a daemon
+from before those names, which answers `-32601` (`service.run(..., older=...)`: a warm daemon outlives an upgrade
+of the client that started it). The daemon holds a run to its verb
+(`docs/design/export-and-render.md`): a file type of the other verb is written for no object and a run nothing
+of was the verb's is refused naming the command that writes it, no `-t` writes the types the object declares for
+that verb (and, for `render`, the documents), and an option a file type's `reads:` does not list is said, as it
+was typed, rather than handed over to be ignored. All three are the daemon's to decide, object by object, because
+a package -- or one object -- may declare a type of its own in either section, and a client does not load packages.
+The options are **groups**, one module each under `click/` -- `what.py`, `where_to.py`, `subset.py`, the camera
+(`viewport.py`), `cut.py`, `look.py`, `canvas.py`, `overlays.py`, `video.py`, `documents.py` -- each a decorator
+that adds the group (under a `--help` panel of its name) and a `*_params(kwargs)` that takes the group's options
+out of a command's keyword arguments and returns what goes over the wire. A command gains a group by a
+decorator and cannot spell any of it differently; `design_command` refuses an option no group took, which is a
+command offering an option it never sends. A later command of the vocabulary -- `pc cae render`, `pc qual sim
+render` -- is the groups that apply to it, not a copy of them.
+
+**`pc cae export` and `pc qual sim export` hand out what a run kept, and write it here.** A run of an analysis or
+a simulation leaves a *record* -- its model and what the implementation keeps of the solver's or the simulator's
+own files, by type -- cached whole with the run (`partcad/records.py`). The commands send `cae.export` and
+`qual.sim.export`, and the daemon runs what is not cached, refuses a type the implementation's `keeps:` does not
+declare before running anything, and answers with every file of the type as bytes and a name, never a path of its
+own (specification 20: it may be on another machine). `click/exported.py` writes them under `-O` or the current
+directory and refuses a name that leads out of it. An export judges nothing: a finding is no failure of these
+commands, unlike `pc cae fea`. A run that could not be made is, since what was asked for is missing: the daemon
+names it under `failed`, and `write_files` writes what the other runs kept and then exits 1. A state (`pc qual sim export -t yaml|json --at before|after`) is written by
+`partcad_utils.simulation_state`, the code `pc qual test --simulation --before|--after` writes it with, so the two
+cannot write different bytes. `pc qual sim` is a group under `pc qual` with `export` and `render`.
+
+**`pc cae render` and `pc qual sim render` draw what a run left, and write it here.** They send `cae.render` and
+`qual.sim.render`, whose answer is an export's (one entry per run, its stem and its file's bytes), and
+`exported.write_renders` writes each as `<stem>.<extension>` through `write_files`. They are made of option
+groups and nothing else: `camera`, `cut`, the look's `--background` (and `--style`, which a recording refuses),
+the canvas's `--size`, `--quality` and `--no-credit`, `data.py` (`--no-legend`) and, for a run, `moment.py`
+(`--at`, `--from`, `--to`) and the video group's `--preset`. The field, range, colour map and deformation of the
+`data` group come with the results that hand over their fields (stage 6 of the design record) and are not
+offered before.
+
+`pc render`, `pc export` and `pc cam` are what the three were called before, and are kept **hidden and silent**
+(`click/shims.py`): not in `--help`, and saying nothing about being old -- unlike `pc open`, whose
+`ide.deprecated_alias` prints a notice, because these are in CI logs, in every `launch.json` `pc init` wrote and in
+the index's READMEs. `pc cam` is an alias of `pc design cam`. `pc render` and `pc export` are modules of their
+own, made of the same groups, with exactly the options they had and the request they always sent -- no `verb`,
+so they write any type of either section; `tests/partcad_cli/unit/test_design_commands.py` pins both requests,
+written out. `pc export` sends one thing more, `as_export` (decided by the owner on 2026-12-15: "'pc export' (for
+DXF and SVG included) must not add any 'rendered by'"): every type is written as the object's data -- an `svg` or a
+`dxf` as `pc design export` writes it, hidden edges and all -- and none with the credit line, while where each file
+goes stays what the package said under either section. `pc render` is unchanged. `src/partcad/launch_config.py` writes `pc design render` into a new `launch.json` and recognises
+both spellings as the package's "Render", so re-running `pc init` adds no second one.
+
+**`pc design cam` is a daemon command too, and it is the one that is package-level.** A route reads the package graph
 and drives a CAD wrapper, like an analysis. What differs is what "no argument" means: `pc cae fea` is asked of
-one part, while `pc cam` with nothing named produces a route for every sketch and part of the package that
+one part, while `pc design cam` with nothing named produces a route for every sketch and part of the package that
 declares a `cam:` section -- so the enumeration lives on the daemon (`Project.routable_shapes_async()`), and
 what stays in the client is the exit code and `--json`. It exits non-zero if any object it was *asked about*
 produced no route, and reports every one of them rather than stopping at the first: a route is a file, and an
@@ -70,7 +126,8 @@ a client doing it itself would leave the warm context serving the package as it 
 the command on: a daemon can be remote, where the path names nothing, or names something else. So
 `click/link_filter.py` resolves it here and sends the mask (a small mapping of link names), never the path --
 and a mistyped filename costs a message rather than a round trip. The same module adds `--filter` to
-`pc render` and `pc export`, so the three commands cannot come to read the argument differently; what a filter
+`pc design render` and `pc design export` (through `click/subset.py`), so the commands cannot come to read the
+argument differently; what a filter
 *means* is `partcad_utils.assy_filter`, read by both ends.
 
 **`pc copy` is a daemon command, and what it writes is the context's, not the file's.** It writes a
@@ -92,22 +149,32 @@ so an editor and CI cannot disagree. The VS Code extension runs `pc lint --file`
 either. `--schema` picks the flavor of an ASSY file; a `partcad.yaml` has none — nothing points at a package
 configuration — so it is ignored for one, and the detection is not even run.
 
-**`pc ide open` is on the in-process side for a stronger version of the same reason.** Opening a file in a
-third-party CAD application puts a window on a screen, and the only screen a command can put one on is the one
-in front of the user who ran it: a daemon can be remote, where that window would appear on somebody else's
-desk, on a machine that may have no display at all -- and the path on the command line names a file only the
-client has. It needs no package graph and no context either, so there is deliberately no RPC
-method for *opening a file* and none may be added. The application, the container PartCAD keeps for one that is
-not installed, and the X forwarding into it are `partcad_client.external`, so the command never imports the heavy
-`partcad`. Taking a path rather than a `<package>:<part>` name follows from the same rule: resolving a name is
-a package-graph question, which is exactly the round trip this command does not make. The VS Code extension's
-"Open in..." context menu runs `pc ide open --json`, so the two cannot drift apart.
+**`pc adhoc ide open` and `pc ide open` are on the in-process side for a stronger version of the same reason.**
+Opening a file in a third-party CAD application puts a window on a screen, and the only screen a command can put
+one on is the one in front of the user who ran it: a daemon can be remote, where that window would appear on
+somebody else's desk, on a machine that may have no display at all -- and the path on the command line names a
+file only the client has. Opening a file needs no package graph and no context either, so there is deliberately
+no RPC method for *opening a file* and none may be added. The application, the container PartCAD keeps for one
+that is not installed, and the X forwarding into it are `partcad_client.external`, so neither command imports the
+heavy `partcad`; how an open is shown and reported is `click/external_open.py`, which both share, the way
+`click/analysis.py` is shared. The VS Code extension's "Edit in..." context menu runs `pc adhoc ide open --json`
+on the object's file (and `pc ide open`, its name before, against a PartCAD older than it), so the two cannot
+drift apart.
 
-**One step inside it does cross the wire, and it is the exception that states the rule.** Two applications read
+`pc adhoc ide open` takes a path, which needs no resolving. `pc ide open` takes an object's name, and
+resolving a name is a package-graph question, so it asks one: `object.source` says which package owns the name,
+the object's kind and type, and the file it is read from. It then opens that file as `pc adhoc ide open` would --
+when it is a file of the workspace's own, on this machine, with no values assigned, and the application opens it
+or PartCAD converts it there and back -- and otherwise asks `render.inline` for a copy in a format the
+application opens, whose bytes come back with the answer, so a remote daemon works too. Neither method opens
+anything. A file handed to `pc ide open` is still opened as one, with a note on stderr, for an editor older than
+`pc adhoc ide open`.
+
+**One step inside opening a file does cross the wire, and it is the exception that states the rule.** Two applications read
 one thing only: Blender reads meshes, and MuJoCo reads MJCF. A part that is not already a mesh, or a scene that
 is not already an MJCF model, has to be converted before it is handed over -- and both conversions drive a CAD
 wrapper, whose sandboxed Python runtime lives in the daemon's environment and
-may not exist on the client at all. So `pc ide open --with blender` and `pc ide open --with mujoco` send
+may not exist on the client at all. So `pc adhoc ide open --with blender` and `--with mujoco` send
 `adhoc.convert`, the same method
 `pc adhoc convert` sends, on the same absolute paths, with `kind` saying whether a part or a scene is being
 converted: file in, file out, `needs_context=False`, nothing left on
@@ -118,11 +185,13 @@ and which are scene descriptions,
 is `partcad_client.object_types` -- an inlined copy of PartCAD's tables, so the client stays cheap to import,
 with `tests/partcad/unit/test_client_object_types.py` failing when the copy drifts.
 
-`pc ide open` makes one other daemon call, `open.tools`, and for the same kind of reason: **which** applications
-exist is a fact about the packages a workspace imports, and only the daemon has the package graph. PartCAD's
-own five are read straight off disk out of the wheel, so the call is made only where a `partcad.yaml` is
-actually found — a `pc ide open` outside a workspace starts no daemon and creates no context. The daemon says
-which applications there are; it never opens one, and there is still no method that opens a file.
+Both make one other daemon call, `open.tools`, and for the same kind of reason: **which** applications exist is
+a fact about the packages a workspace imports, and only the daemon has the package graph. PartCAD's own are read
+straight off disk out of the wheel, so the call is made only where a `partcad.yaml` is actually found — a
+`pc adhoc ide open` outside a workspace starts no daemon and creates no context. The daemon says which
+applications there are, and which package declares each (a scene for one is written in that package's format);
+it never opens one, and there is still no method that opens a file. `--list-supported` prints that table, and
+whether each application is installed here.
 
 **`pc login` sits on both sides, and the line runs between the plugin and the browser.** A plugin's `login`
 runs where every plugin runs, in the daemon's sandbox -- it may need the plugin's own dependencies, and it is the
@@ -144,6 +213,14 @@ the client turns into text (`partcad_client.login.instructions_text`) rather tha
 finds is sent back as `values` (`--set`), which answer the callback directly. Nothing about that is the daemon's
 either: the daemon still opens nothing and writes nothing.
 
+**`pc supply open` is split the same way, with one step instead of a loop.** A provider's `open`, which is optional,
+says where its inventory is (`supply.inventory` on the daemon answers the address, and what kind of answer it is where
+there is none), and this process opens it, with `partcad_client.browser.open_page`: `pc login`'s browser on `pc login`'s
+profile, so that what was signed in to there still is. The address is checked on both sides
+(`partcad_utils.web_address`), because it is a plugin's, and a system opens more than web pages. The window outlives the
+command, and a login cannot share the profile with it -- a running browser takes a second one's page and none of its
+flags, the extension's among them -- so `pc login` asks for it to be closed and waits (`browser.in_use`).
+
 `pc ide install` and `pc ide workspace <directory>` are in-process too, and make **no** daemon call either: one
 installs the PartCAD extension into an editor on this machine, the other opens a folder as that editor's
 workspace, in the PartCAD workbench (`partcad_client.ide`). Both change this machine -- its editor, its screen --
@@ -154,7 +231,7 @@ opening the folder, and `ide/vscode/src/workbenchRequest.ts` takes it. The file'
 the two and is written down in both.
 
 `pc ide view`'s tab flags (`--design-3d`, `--analysis-fea`, ...) are generated from
-`partcad_ide_client.protocol.VIEWER_TABS`, one per tab, and the tab goes to the daemon with `inspect.object` and
+`partcad_ide_client.protocol.VIEWER_TABS` and `VIEWER_STUDIES`, one per tab and per study of FEA and CFD, and the tab goes to the daemon with `inspect.object` and
 from there onto the show itself (`KEY_TAB`) -- not as a message of its own from the client: the show is what
 decides which tabs apply, and two IDE windows sharing the viewer port share it by connection, so a second
 message could reach the other window. `--scenario` rides the same way (`KEY_SCENARIO`), and only with a tab
@@ -182,14 +259,17 @@ widening it is a decision somebody makes on purpose.
 A command stays **in-process** only when it operates on the client's own state, which does not cross the wire:
 `init` (creates the workspace, before any package or context exists, and writes into the folder an editor opens:
 the `Render` command in `.vscode/launch.json`, the agents' skills, MCP servers and `AGENTS.md` section -- see
-`src/partcad/launch_config.py` and `src/partcad/ai_agents`. The editor extension's "Init package" runs `pc init`
+`src/partcad/launch_config.py` and `src/partcad/ai_agents` -- and the git pre-commit hook of the repository, see
+`src/partcad/pre_commit_hook.py`. The editor extension's "Init package" runs `pc init`
 too, for that reason, and then asks the daemon only to load the package; the daemon's `init` operation, which
 writes `partcad.yaml` and `Render` alone, is left for the FreeCAD addon), `config` (prints the client's resolved
 `user_config` with its `--threads-max`/`PC_*` overrides), `healthcheck` (diagnoses this host), and **all of
 `pc system ...`** — `system status`, `system reset` and `system set telemetry ...` act on the machine the CLI
 runs on, by definition: its internal state directory, its user configuration — and `upgrade`, which replaces
-that machine's installation. Still unmigrated: `supply/*`,
-`add sketch`, `add dep`.
+that machine's installation. Still unmigrated: `supply order` and `supply caps`. (`supply find` and `supply quote`
+are daemon commands: a provider is a plugin, whose code runs in a sandbox or a container the daemon owns. They send
+the Build vs Buy choices with the request, as `bom` and `instructions` do. `pc bvb` makes those choices: it asks the
+daemon for the lines, `manufacturing.tree`, and writes this machine's garage itself.)
 
 `pc daemon ...` is the other side of that pair, command for command: `daemon start|stop` manage the process,
 while **`daemon status`** (with its `config` and `env` subcommands), **`daemon reset`** and **`daemon set
@@ -219,7 +299,7 @@ declaration that shares its name with an object (`operations._info_kind`, `_cmf_
 ## `...`: the package name that means "and everything below it"
 
 `//pub/examples...` is that package and every package below it — the same request `-r` makes, written where
-the package is named. It works on an object name too, in front of the `:`: `pc render ...:bolt` is every bolt
+the package is named. It works on an object name too, in front of the `:`: `pc design render ...:bolt` is every bolt
 from here down, and `//pub/examples...:bolt` is every bolt of that subtree whatever `-P` said. `-r` is kept
 and still means what it meant; the documentation is written with `...`.
 
@@ -234,12 +314,28 @@ Two commands keep a `-r` that is **not** this: `pc supply find` and `pc supply q
 every assembly down to its parts" and has nothing to do with the package graph. Do not fold those in.
 
 `-p`/`--param <name>=<value>` is the same kind of thing for an object's parameter values: `bolt -p length=10`
-is the request `"bolt;length=10"` makes, with no `;` to quote. Every command that names an object takes it
-from `click/parameters.py`, sends it as `params`, and the daemon writes it into the object's name (see
-"`params`" in [`partcad_service_json_rpc/AGENTS.md`](../partcad_service_json_rpc/AGENTS.md)) -- so a command
-that gains an object argument gains `@param_option` and `**param_params(params)`, and nothing else.
+is the request `"bolt;length=10"` makes, with no `;` to quote. Every command about an *instance* of an object --
+one that builds it, renders, exports, measures, checks or simulates it, or reports what it is -- takes it from
+`click/parameters.py`, sends it as `params`, and the daemon writes it into the object's name (see "`params`" in
+[`partcad_service_json_rpc/AGENTS.md`](../partcad_service_json_rpc/AGENTS.md)) -- so a command of that kind that
+gains an object argument gains `@param_option` and `**param_params(params)`, and nothing else.
 `tests/partcad_cli/unit/test_param_option.py` lists the commands, and checks that `-p` means this on each: Click
 lets the last of two options claiming one short flag win, silently.
+
+**A command about the object's *declaration* is not held to that**, because nothing it does depends on the values:
+it works on the one entry in `partcad.yaml`, and the files, that every instance is made from. That is `pc req add`
+and `pc req remove`, which write the `requirements:` every instance shares -- a requirement that is to differ by
+instance says so with `%...%`, which each instance works out with its own values when it is checked; `pc qual add`,
+which declares a test the same way; `pc convert`, which rewrites the declaration; and all of `pc ops` but `pc ops hash` (whose hash is an instance's, so it takes `-p`), whose
+revisions, staging, dependencies, users and impact are the declaration's (`ops._subject` drops the values from the
+name it is handed). There a `-p` would only suggest an edit or an answer for one instance that the command does not
+make, so such a command need not take it. Some take it all the same and ignore it -- `pc comment add|list`,
+`pc ops rev list|diff`, `pc ops deps list` and `pc ops used-by` -- so that a command line written for an instance
+is not refused; that is a convenience, not the rule, and one that does is tested like the others, so that `-p`
+cannot come to mean something else there. Two neighbours that look like exceptions are not: `pc req list` and
+`pc req test` check an instance, its constraints worked out over its values, and `pc copy` copies one, its
+parameters defaulting to those values, so all three take `-p`. `pc compare` names two objects and takes `-p` for
+neither, since it could not say whose values they are: each name carries its own (`'bolt;length=10'`).
 
 The client's whenever the client sends one — as of the moment the command ran. `service.py::run` resolves the
 CLI's own `user_config` (file + `PC_*` environment + command line) and sends a copy of it,
@@ -299,9 +395,32 @@ when they are missing — a prompt inside a background daemon or a CI job is a h
 travels in the configuration copy for the same reason as everything else, and the git helpers take the
 context's configuration rather than the process-wide singleton so the copy is what actually authenticates.
 
-Both halves of this split are enforced by `tests/unit/test_command_boundary.py`, which also checks that every
-method name a command sends exists in the daemon's registry. The in-process and unmigrated lists live at the
-top of that file; update them there when a command intentionally moves.
+Both halves of this split are enforced by `tests/partcad_cli/unit/test_command_boundary.py`, which also checks
+that every method name a command sends exists in the daemon's registry. It reads the modules beside the commands
+under `click/` too, where the body several commands share lives (`design.py`, `analysis.py`), and credits a
+command with what the shared function it calls sends -- a literal of its own, or the one the command hands it
+(`engine.answer`, `operations_args.run_subject`). The in-process and unmigrated lists live at the top of that
+file; update them there when a command intentionally moves.
+
+## What a command writes, and in what encoding
+
+Everything `pc` writes goes through `sys.stdout` and `sys.stderr` -- `click.echo`, rich-click's help and error
+panels, the two log renderers, a `sys.stdout.write` of a command's own -- and `Loader.main` sets those up before
+click parses anything, with `partcad_utils.stdio_encoding`: UTF-8 whenever they are not a terminal, so a pipe on
+Windows is not in the ANSI code page. A terminal keeps what it has. So a command prints a user's data as it is,
+with no `.encode`, no `errors=` and no escaping into ASCII of its own to stay safe, and should not add any: one
+place decides, for every command. `tests/partcad_cli/unit/test_stdio_encoding.py` runs the real `pc` with the streams a
+Windows pipe gets, for help, log lines in both renderers, usage errors, what the daemon sends and what is piped in.
+
+Standard input is set up there too: a pipe is read as UTF-8, strictly. A command reading text from it catches
+`UnicodeDecodeError` and raises `click.BadParameter(stdio_encoding.not_utf8(e))`, as `pc req add --stdin` and
+`pc system issue ... -` do, so the user is told what to do about a file a code page wrote rather than shown a
+traceback. A command that reads bytes (`pc lint --stdin`) decodes them itself.
+
+A command does not deal with its output failing to be written, either. A write into a closed pipe of a command's
+own ends in a quiet exit 1 (click does that, and `Loader.main` adds Windows' spelling of it, `EINVAL`), and the
+log renderers report what they could not write to `partcad_utils.output_lost`, after which `Loader.main` exits 1
+rather than 0. `tests/partcad_cli/unit/test_output_lost.py` runs the real `pc` into a closed pipe and a full disk.
 
 ## Setup
 
@@ -334,6 +453,10 @@ are not sufficient because CI also gates on the example run:
    pc qual test -r --fast-only --package //pub/examples/partcad
    pc render -r --fast-only --package //pub/examples/partcad
    ```
+
+   CI runs `pc render`, the name `pc design render` had before: it writes every file type of both sections, so
+   it covers `pc design render` and `pc design export` at once. A change to either verb is checked by running
+   both, which between them write the same files.
 
    `--fast-only` is what CI passes on every recursive run over `//pub`: it leaves out each assembly and scene
    that declares a `timeout:`, the ones its package says are slow. Drop it when the change is about those.

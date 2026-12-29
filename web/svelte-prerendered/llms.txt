@@ -1,0 +1,17 @@
+# @partcad/svelte-prerendered
+
+> Svelte 5 components, runes and stores for PartCAD packages rendered ahead of time.
+
+ESM only, with TypeScript types. All @partcad packages are of one version, which
+is also that of the PartCAD whose prerender.py made the content they show.
+
+## Docs
+
+- [AGENTS.md](https://github.com/partcad/partcad/blob/main/web/svelte-prerendered/AGENTS.md): every export, its options, and the mistakes to avoid. Also in the package, beside this file
+- [README.md](https://github.com/partcad/partcad/blob/main/web/svelte-prerendered/README.md): installing and first use, for people
+- [@partcad/core](https://github.com/partcad/partcad/blob/main/web/core/AGENTS.md): the stores, functions and types this is built on, and how prerender.py is run
+
+## Optional
+
+- [Example website](https://github.com/partcad/partcad/tree/main/examples/feature_web_react): made with React and published to GitHub Pages
+- [PartCAD documentation](https://partcad.readthedocs.io/)

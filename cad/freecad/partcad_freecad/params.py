@@ -155,7 +155,7 @@ def format_value(type_name: str, value: Any) -> str:
     return str(value)
 
 
-def parse_parameters(config: dict) -> list:
+def parse_parameters(config: Optional[dict]) -> list:
     """The parameters of an object's config, in declaration order."""
     parameters = (config or {}).get("parameters") or {}
     specs = []
@@ -169,7 +169,9 @@ def parse_parameters(config: dict) -> list:
             ParamSpec(
                 name,
                 param.get("type") or DEFAULT_TYPE,
-                param.get("default"),
+                # The value it is built with, which is the default unless the
+                # user's configuration or a reference gave it another.
+                param["value"] if "value" in param else param.get("default"),
                 param.get("enum"),
                 param.get("desc") or "",
                 param.get("min"),

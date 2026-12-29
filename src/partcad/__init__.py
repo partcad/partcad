@@ -5,7 +5,7 @@
 # Licensed under Apache License, Version 2.0.
 #
 
-__version__: str = "0.10.37"
+__version__: str = "0.10.163"
 
 # Must come before anything that spawns a process: everything PartCAD executes
 # in a Python sandbox inherits this environment, so this is where the sandbox
@@ -35,6 +35,7 @@ import pyexpat  # noqa: F401
 # those globals).
 import sys as _sys
 
+import partcad_utils.expr  # noqa: F401,E402
 import partcad_utils.logging  # noqa: F401,E402
 import partcad_utils.logging_ansi_terminal  # noqa: F401,E402
 import partcad_utils.logging_remote_client  # noqa: F401,E402
@@ -62,6 +63,9 @@ import partcad_utils.utils  # noqa: F401,E402
 _self = _sys.modules[__name__]
 
 for _n in (
+    # The '%...%' evaluator, which 'pc lint' runs over a package's declarations
+    # in a client as well (see 'partcad_utils.expr').
+    "expr",
     "logging",
     "logging_ansi_terminal",
     "logging_remote_server",
@@ -79,11 +83,26 @@ for _n in (
     # is re-bound to the config *instance* by a later explicit import.)
     setattr(_self, _n, _mod)
 
-from . import telemetry
+# The same aliases, said where a type checker can read them. Those above exist
+# only once this has run: there is no `partcad/logging.py`, so pyright (and
+# Pylance) resolved every `from . import logging` to this package itself and
+# reported each `logging.Action`, `telemetry.instrument` and the like as unknown
+# -- over 1,200 times across `src/`. Never executed, so it changes nothing about
+# which module object an import gets. `user_config` is left out: the name ends
+# up bound to the config instance below, not to the module. flake8 reads the
+# runtime imports of `telemetry`, `logging` and `utils` below as redefinitions
+# of these, hence their `noqa: F811`.
+from typing import TYPE_CHECKING as _TYPE_CHECKING
+
+if _TYPE_CHECKING:
+    from partcad_utils import expr, logging, logging_ansi_terminal, logging_remote_client, logging_remote_server
+    from partcad_utils import telemetry, telemetry_none, telemetry_sentry, utils
+
+from . import telemetry  # noqa: F811
 
 telemetry.init(__version__)
 
-from . import actions, exception, healthcheck, logging, tags, utils
+from . import actions, exception, healthcheck, logging, tags, utils  # noqa: F811
 
 # Bound for the daemon, whose operations reach what '--fast-only' leaves out
 # through the package (see 'partcad.fast_only').
@@ -104,6 +123,10 @@ from . import plugin  # noqa: F401
 # 'plugin' line above exists not to have.
 from . import cae  # noqa: F401
 
+# And 'partcad.records': what an analysis or a simulation keeps for an export,
+# which the daemon's 'cae.export' and 'qual.sim.export' read through it.
+from . import records  # noqa: F401
+
 # And 'partcad.cam', for the same reason: it is what the daemon's 'cam.route'
 # operation reaches a route through, and what 'Shape.route_async()' reads.
 from . import cam  # noqa: F401
@@ -116,6 +139,10 @@ from . import compare  # noqa: F401
 # each request through it ('sandbox_lock.follow'), and should not depend on the
 # runtimes having imported it first.
 from . import sandbox_lock  # noqa: F401
+
+# And 'partcad.cache_hash', for the same reason: the daemon sets the sample a
+# file's fingerprint reads for each request through it ('cache_hash.follow').
+from . import cache_hash  # noqa: F401
 from .ai_agents import install_agent_skills
 from .assembly import Assembly
 from .assembly_connect import ConnectHold, ConnectHow
@@ -144,12 +171,11 @@ from .globals import (
     render,
 )
 from .launch_config import add_render_configuration
-from .logging_ansi_terminal import fini as logging_ansi_terminal_fini
-from .logging_ansi_terminal import init as logging_ansi_terminal_init
 from .part import Part
 from .plugin_provider_data_cart import ProviderCart
 from .plugin_request_provider_caps import ProviderRequestCaps
 from .plugin_request_provider_quote import ProviderRequestQuote
+from .pre_commit_hook import install as install_pre_commit_hook
 from .project import Project
 from .project_factory_git import ProjectFactoryGit
 from .project_factory_local import ProjectFactoryLocal
@@ -157,7 +183,9 @@ from .project_factory_tar import ProjectFactoryTar
 from .scene import Scene
 from .shape import Shape
 from .software import Software
-from .user_config import UserConfig, user_config
+from partcad_utils.logging_ansi_terminal import fini as logging_ansi_terminal_fini
+from partcad_utils.logging_ansi_terminal import init as logging_ansi_terminal_init
+from partcad_utils.user_config import UserConfig, user_config
 
 
 # TODO: remove partcad old version usage from vscode extension
@@ -187,7 +215,7 @@ __all__ = [
     "Software",
     "UserConfig",
     "add_render_configuration",
-    "config",
+    "config",  # pyright: ignore[reportUnsupportedDunderAll] (a submodule, which `import *` imports)
     "context",
     "convert_assembly",
     "convert_part",
@@ -209,6 +237,7 @@ __all__ = [
     "healthcheck",
     "init",
     "install_agent_skills",
+    "install_pre_commit_hook",
     "logging",
     "part",
     "shape",

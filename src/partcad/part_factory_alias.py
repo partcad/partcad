@@ -10,13 +10,14 @@
 import copy
 import typing
 
+from partcad_utils.utils import format_parameterized_name
+
 from . import cae as pc_cae
 from . import cmf
 from . import logging as pc_logging
 from . import part_factory as pf
 from . import reference, telemetry
 from .shape_config_store import resolve_store_properties
-from .utils import format_parameterized_name
 
 # What a reference may say about the object it points at, each section replacing
 # the source's whole: how it is made, and the scenarios each analysis of it is
@@ -27,6 +28,9 @@ RESTATED = ("manufacturing",) + pc_cae.ANALYSES
 
 @telemetry.instrument()
 class PartFactoryAlias(pf.PartFactory):
+    REFERENCE = True
+    RESTATES_MANUFACTURING = True
+
     source_part_name: str
     source_project_name: typing.Optional[str]
     source: str
@@ -106,7 +110,7 @@ class PartFactoryAlias(pf.PartFactory):
         # properties that describe where the geometry came from. Here rather
         # than in 'instantiate()' because a shape that comes out of the cache
         # is never instantiated, and this is what tells it which entry that is.
-        await obj.take_cache_key_from(source)
+        await self.key_on_reference_async(obj, source)
         self.keyed = True
         # And its ports, now that it is at hand: a source that an assembly
         # materializes cannot be looked up synchronously later, from a coroutine

@@ -134,7 +134,7 @@ def _load(path: str):
         except ValueError:
             return None
     try:
-        import tomllib  # pylint: disable=import-outside-toplevel
+        import tomllib  # pylint: disable=import-outside-toplevel  # pyright: ignore[reportMissingImports]
     except ImportError:  # pragma: no cover - Python 3.10
         try:
             import tomli as tomllib  # pylint: disable=import-outside-toplevel

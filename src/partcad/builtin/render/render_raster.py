@@ -50,6 +50,7 @@ import math
 import os
 import sys
 import tempfile
+from typing import Literal, TypeVar, Union, overload
 
 sys.path.append(os.path.dirname(__file__))
 import wrapper_common
@@ -60,8 +61,8 @@ import viewpoint
 # neither of them: there they are None, and only a picture of lines - which no
 # video draws - says so.
 try:
-    import svglib.svglib as svglib
-    import reportlab.graphics.renderPM as renderPM
+    import svglib.svglib as svglib  # pyright: ignore[reportMissingImports]
+    import reportlab.graphics.renderPM as renderPM  # pyright: ignore[reportMissingModuleSource]
 
     _LINES_MISSING = None
 except ImportError as e:
@@ -132,6 +133,52 @@ MAX_SIDE = 7680
 # some color has to be chosen; white matches what PNG has always produced.
 DEFAULT_BACKGROUND = 0xFFFFFF
 
+# The request key the look arrives under - what a scene states over what the
+# machine's configuration says, '{"background": "#RRGGBB", "lighting":
+# {"studio": 0.5, "ambient": "#RRGGBB", "lights": [...]}}', each key only where
+# one of them says it: what a shaded picture is drawn on and lit by, where the
+# file type's own 'background' and 'lighting' are left unset. Its twin is
+# 'partcad.output.LOOK_KEY'. A drawing of lines does not read it: it is ink on
+# paper, white unless its own 'background' says otherwise, and black lines on a
+# scene's dark background would be no drawing at all.
+LOOK_KEY = "look"
+
+# The file type's own lighting, which stands over the look's field by field as
+# its 'background' stands over the look's: what 'partcad.scene_look' says a
+# scene's 'lighting:' is, resolved by PartCAD before it gets here.
+LIGHTING_KEY = "lighting"
+
+
+def scene_background(request):
+    """The background the look a request carries says, '#RRGGBB', or None: see LOOK_KEY."""
+    look = request.get(LOOK_KEY)
+    return look.get("background") if isinstance(look, dict) else None
+
+
+def lighting_of(request):
+    """What a shaded picture is lit by: the file type's own 'lighting', over the look's, field by field.
+
+    '{"studio": ..., "ambient": ..., "lights": [...]}' with only what either
+    says; what neither says is PartCAD's own ('raster_scene.Lighting').
+    """
+    look = request.get(LOOK_KEY)
+    below = look.get(LIGHTING_KEY) if isinstance(look, dict) else None
+    own = request.get(LIGHTING_KEY)
+    lighting = {}
+    for layer in (below, own):
+        if isinstance(layer, dict):
+            lighting.update({key: value for key, value in layer.items() if value is not None})
+    return lighting
+
+
+def shaded_background(request, default=None):
+    """What a shaded picture is drawn on: its own 'background', else the scene's, else 'default' (white unset)."""
+    for value in (request.get("background"), scene_background(request), default):
+        if value is not None:
+            return value
+    return None
+
+
 # How much of a picture is left empty on each side of the object, as a fraction
 # of the picture: 7.5% on each side, so that the object spans 85% of it. What a
 # picture of a product is held to where pictures of products are published:
@@ -157,6 +204,19 @@ LINE_WEIGHT_SIDE = 512.0
 
 class OptionError(ValueError):
     """A field of the file type that cannot be made sense of."""
+
+
+_Default = TypeVar("_Default")
+
+
+@overload
+def number(request, key, default: _Default, low=None, high=None, *, integer: Literal[True]) -> Union[int, _Default]: ...
+
+
+@overload
+def number(
+    request, key, default: _Default, low=None, high=None, integer: Literal[False] = False
+) -> Union[float, _Default]: ...
 
 
 def number(request, key, default, low=None, high=None, integer=False):
@@ -299,13 +359,14 @@ class Shaded:
 
     Everything it is drawn with is a field of the request, which is what makes a
     frame of a video a picture 'pc render' draws: the size ('size', 'width',
-    'height'), 'background', 'antialias' (samples each way per pixel),
+    'height'), 'background', 'lighting' (see 'lighting_of'), 'antialias'
+    (samples each way per pixel),
     'margin' (see 'DEFAULT_MARGIN'), 'zoom',
     'perspective' (the vertical field of view in degrees - the 3D view's 50 by
     default - or nought, or false, for none), 'line_weight' (see
-    'LINE_WEIGHT_SIDE'), 'viewport_origin' and 'viewport_up' (the 3D view's own
-    when not given, whatever the kind of shape: it is that view being drawn),
-    and 'turn'.
+    'LINE_WEIGHT_SIDE'), 'viewport_origin' and 'viewport_up' (when not given,
+    the 3D view's own - it is that view being drawn - but for a sketch, which is
+    looked at face on as its SVG is), and 'turn'.
 
     Made in two steps: the fields are read and checked at once, which is cheap,
     and 'build' then tessellates and lights the object, which is most of the
@@ -323,14 +384,22 @@ class Shaded:
             if not MIN_SIDE <= side <= MAX_SIDE:
                 raise OptionError("A side of the picture is %d pixels; a side is %d to %d" % (side, MIN_SIDE, MAX_SIDE))
         self.width, self.height = int(width), int(height)
-        self.background = rgb_of(request)
+        self.background = rgb_of({"background": shaded_background(request)})
+        self.lighting = lighting_of(request)
         self.antialias = number(request, "antialias", DEFAULT_ANTIALIAS, low=1, high=MAX_ANTIALIAS, integer=True)
         self.zoom = number(request, "zoom", 1.0, low=0.01, high=100)
         self.margin = margin_of(request)
         self.perspective = perspective_of(request, raster_scene.FOV)
         self.line_weight = number(request, "line_weight", 1.0, low=0.01, high=100)
-        self.origin = tuple(float(c) for c in (request.get("viewport_origin") or raster_scene.VIEW_DIRECTION))
-        self.up = tuple(float(c) for c in (request.get("viewport_up") or raster_scene.UP))
+        # A sketch is flat, and looked at face on, as its SVG looks at it
+        # ('render_svg.viewport_origin'): one viewpoint for a sketch, whatever
+        # its style (review D14). Anything else is looked at as the 3D view
+        # looks at it.
+        sketch = request.get("shape_kind") == "sketch"
+        origin = render_svg.viewport_origin(request) if sketch else raster_scene.VIEW_DIRECTION
+        up = render_svg.viewport_up(request) if sketch else raster_scene.UP
+        self.origin = tuple(float(c) for c in (request.get("viewport_origin") or origin))
+        self.up = tuple(float(c) for c in (request.get("viewport_up") or up))
         try:
             self.turn = viewpoint.turn_of(request)
         except ValueError as e:
@@ -346,23 +415,33 @@ class Shaded:
         # image a group's colour is drawn with, where it is one, which a shaded
         # picture draws because it draws surfaces.
         groups = render_svg.by_look_and_side(self.request, warnings)
-        self.scene = raster_scene.Scene(groups, max(self.width, self.height), warnings)
+        self.scene = raster_scene.Scene(
+            groups, max(self.width, self.height), warnings, raster_scene.Lighting.of(self.lighting)
+        )
+        self.camera = self.camera_for(self.scene.sphere)
+        return self
+
+    def camera_for(self, sphere):
+        """The camera these fields stand for, framed on a sphere of radius 'sphere' about the middle of what is drawn.
+
+        What 'build' aims at the object's scene, and 'render_result.py' at a
+        result's mesh, which is no 'Scene' but is framed and looked at alike.
+        """
+        raster_scene = self.raster_scene
         aspect = self.width / float(self.height)
-        sphere = self.scene.sphere
         # The light is seen from where a perspective camera would stand, and a
         # camera with perspective comes nearer to zoom in; one without makes the
         # object larger on the picture instead, from where it stands.
         distance = raster_scene.frame_distance(sphere, aspect, self.perspective or raster_scene.FOV, self.margin)
         if self.perspective:
             distance /= self.zoom
-        self.camera = raster_scene.Camera(
+        return raster_scene.Camera(
             direction=self.origin,
             up=self.up,
             distance=distance,
             fov=self.perspective,
             height=raster_scene.frame_height(sphere, aspect, self.margin) / self.zoom,
         )
-        return self
 
     @property
     def line_width(self):
@@ -391,6 +470,7 @@ class Shaded:
             "style": "shaded",
             "size": "%dx%d" % (self.width, self.height),
             "background": "#%02X%02X%02X" % self.background,
+            **({LIGHTING_KEY: self.lighting} if self.lighting else {}),
             "antialias": self.antialias,
             "zoom": self.zoom,
             "margin": self.margin,
@@ -428,28 +508,159 @@ def process(path, request, fmt, config_pil=None):
     except OptionError as e:
         return {"success": False, "exception": "The picture cannot be made as configured: %s" % e}
     except Exception as e:
-        wrapper_common.handle_exception(e)
-        return {"success": False, "exception": wrapper_common.exception_to_str(e)}
+        return wrapper_common.failure(e)
 
 
 def _shaded(path, request, fmt, config_pil):
-    from PIL import Image
+    try:
+        from PIL import Image
+    except ImportError:
+        import pillow_required
+
+        raise pillow_required.PillowMissing("a shaded %s cannot be written" % fmt) from None
 
     warnings = []
     width, height = size_of(request)
     shaded = Shaded(request, width, height).build(warnings)
+    # The ports, the interfaces and the callouts asked for, drawn over the
+    # picture (the review of T, U1: a shaded picture drew none of them, and the
+    # log said it had) - laid out first, so that the camera frames them too.
+    overlays = shaded_overlays(shaded, request, warnings)
     image = shaded.draw()
     # 'transparent' is renderPM's, which the lines style is written through.
     options = {key: value for key, value in (config_pil or {}).items() if key != "transparent"}
-    Image.fromarray(image, "RGB").save(path, format=fmt, **options)
+    picture = Image.fromarray(image, "RGB")
+    draw_overlays(picture, shaded, overlays)
+    if wrapper_common.credit_wanted(request):
+        # "Rendered by PartCAD", into the corner of the picture once it is drawn
+        # (see 'credit'): not one other pixel of it changes.
+        wrapper_common.draw_credit_image(picture, tuple(shaded.background))
+    picture.save(path, format=fmt, **options)
 
     result = {"success": True, "exception": None, "files": []}
     if warnings:
         result["warnings"] = warnings
+    _note_credit(result, request, picture.size)
     # Where the picture was looked at from, as the projection says it (see
     # 'render_svg.VIEWPORT_KEY'): the object turned is the camera turned back.
     result[render_svg.VIEWPORT_KEY] = shaded.viewport()
     return result
+
+
+# How many points a curved edge of an overlay - a hole's boundary - is drawn through.
+OVERLAY_CURVE_POINTS = 48
+
+
+def shaded_overlays(shaded, request, warnings):
+    """The overlays and callouts asked of a shaded picture, as '[(colour, [polyline, ...])]' in the object's frame.
+
+    The very ones a projection draws ('render_svg._overlay_edges', and the
+    boundaries of the interfaces' ports, '_interface_shapes') - each port as its
+    frame, each interface's name with its leaders, each component's and
+    material's callout - laid out around the object in the plane the picture is
+    looked at in. The camera is framed on them as well as on the object, as a
+    picture of lines is drawn as large as its names make it, so that no name
+    runs off the picture. Nothing for a request that asks for none, and nothing
+    but a warning for an overlay that cannot be laid out: the picture is still
+    the picture. A curve is drawn through 'OVERLAY_CURVE_POINTS' points.
+    """
+    if not render_svg.overlays_asked(request):
+        return []
+    try:
+        import numpy as np
+
+        raster_scene = shaded.raster_scene
+        scene = shaded.scene
+        basis, _eye = shaded.camera.turned(raster_scene.rotation(shaded.turn))
+        right = tuple(float(c) for c in basis[0])
+        up = tuple(float(c) for c in basis[1])
+        center = np.asarray(scene.center, dtype=np.float64)
+        # The object as a box in the plane of the picture, in the coordinates
+        # '_overlay_edges' lays the names out in: the object's frame, flattened.
+        if len(scene.points):
+            whole = np.asarray(scene.points, dtype=np.float64) + center
+            across, upward = whole @ basis[0], whole @ basis[1]
+            keep_out = (float(across.min()), float(upward.min()), float(across.max()), float(upward.max()))
+        else:
+            c_r, c_u = float(center @ basis[0]), float(center @ basis[1])
+            keep_out = (c_r - scene.radius, c_u - scene.radius, c_r + scene.radius, c_u + scene.radius)
+        counted = {}
+        # Every name at the depth of the object's middle (see 'depth' there).
+        overlays = render_svg._overlay_edges(
+            request, 2.0 * scene.radius, right, up, keep_out, counted, depth=float(center @ basis[2])
+        )
+        if request.get(render_svg.MATERIALS_KEY) and not counted.get("materials"):
+            warnings.append(render_svg.NO_MATERIALS)
+        shapes = {"Interfaces": render_svg._interface_shapes(request)}
+        drawn = []
+        for layer, colour, edges in overlays:
+            polylines = []
+            for item in list(edges) + list(shapes.get(layer, [])):
+                for edge in item.edges() if hasattr(item, "edges") else [item]:
+                    try:
+                        kind = getattr(edge.geom_type, "name", edge.geom_type)
+                        if str(kind).upper() == "LINE":
+                            points = [edge @ 0.0, edge @ 1.0]
+                        else:
+                            points = [edge @ (k / (OVERLAY_CURVE_POINTS - 1)) for k in range(OVERLAY_CURVE_POINTS)]
+                    except Exception:  # pylint: disable=broad-except
+                        continue
+                    polylines.append([(p.X, p.Y, p.Z) for p in points])
+            if polylines:
+                drawn.append((tuple(colour[:3]), polylines))
+        # Framed on what is drawn over the object as well as on it: how far out
+        # of the middle each point is across the picture and up it - across
+        # counting for less in a picture wider than it is tall - and never
+        # tighter than the object alone is framed.
+        aspect = shaded.width / float(shaded.height)
+        points = [point for _c, lines in drawn for line in lines for point in line]
+        if points:
+            offsets = np.asarray(points, dtype=np.float64) - center
+            across = np.abs(offsets @ basis[0]) / max(aspect, 1.0)
+            upward = np.abs(offsets @ basis[1]) * min(aspect, 1.0)
+            reach = float(max(across.max(), upward.max()))
+            if reach > scene.sphere:
+                shaded.camera = shaded.camera_for(reach)
+        return drawn
+    except Exception as e:  # pylint: disable=broad-except
+        wrapper_common.handle_exception(e)
+        warnings.append("The overlays asked for could not be drawn on the shaded picture: %s" % e)
+        return []
+
+
+def overlay_pixels(shaded, overlays):
+    """'shaded_overlays' in the picture's pixels, with its camera: '[(colour, [((x0, y0), (x1, y1)), ...])]'."""
+    import numpy as np
+
+    raster_scene = shaded.raster_scene
+    basis, eye = shaded.camera.turned(raster_scene.rotation(shaded.turn))
+    center = np.asarray(shaded.scene.center, dtype=np.float64)
+    drawn = []
+    for colour, polylines in overlays:
+        flat = np.asarray([point for line in polylines for point in line], dtype=np.float64) - center
+        sx, sy, _depth = raster_scene._project(flat, basis, eye, shaded.width, shaded.height, shaded.camera)
+        segments, at = [], 0
+        for line in polylines:
+            xs, ys = sx[at : at + len(line)], sy[at : at + len(line)]
+            at += len(line)
+            segments.extend(
+                ((float(xs[k]), float(ys[k])), (float(xs[k + 1]), float(ys[k + 1]))) for k in range(len(line) - 1)
+            )
+        drawn.append((colour, segments))
+    return drawn
+
+
+def draw_overlays(picture, shaded, overlays):
+    """Draw 'shaded_overlays' over the shaded picture, with its camera and at its line width."""
+    if not overlays:
+        return
+    from PIL import ImageDraw
+
+    pen = ImageDraw.Draw(picture)
+    width = max(1, int(round(shaded.line_width)))
+    for colour, lines in overlay_pixels(shaded, overlays):
+        for start, end in lines:
+            pen.line([start, end], fill=colour, width=width)
 
 
 def _lines(path, request, fmt, config_pil):
@@ -467,7 +678,10 @@ def _lines(path, request, fmt, config_pil):
     with tempfile.TemporaryDirectory(prefix="partcad-render-") as temp_dir:
         svg_path = os.path.join(temp_dir, "projection.svg")
 
-        svg_response = render_svg.process(svg_path, request)
+        # Without the credit line: it is drawn into the picture below, in the
+        # margin the picture has around the drawing, rather than into the
+        # drawing, which is all the SVG has.
+        svg_response = render_svg.process(svg_path, {**request, "credit": False})
         # Report why the projection failed instead of the "Failed to convert
         # to RLG" that an absent or empty SVG would produce below.
         if not svg_response.get("success", False):
@@ -491,12 +705,22 @@ def _lines(path, request, fmt, config_pil):
     drawing.translate(pad / scale, pad / scale)
     drawing.width = drawing.width * scale + 2.0 * pad
     drawing.height = drawing.height * scale + 2.0 * pad
+    options = dict(config_pil or {})
+    if wrapper_common.credit_wanted(request):
+        # "Rendered by PartCAD", drawn into the rasterized picture before it is
+        # encoded, by the hook renderPM gives for it: everything else is what it
+        # is without the line (see 'credit').
+        # Against the background it is drawn on - none known for a transparent
+        # picture, which the line is read against wherever it is shown.
+        options["preConvertCB"] = wrapper_common.credit_drawer(
+            None if (config_pil or {}).get("transparent") else rgb_of(request)
+        )
     renderPM.drawToFile(
         drawing,
         path,
         fmt=fmt,
         bg=parse_background(request.get("background")),
-        configPIL=config_pil,
+        configPIL=options,
     )
 
     result = {"success": True, "exception": None, "files": []}
@@ -509,4 +733,13 @@ def _lines(path, request, fmt, config_pil):
     # 'render_svg.VIEWPORT_KEY').
     if svg_response.get("viewport"):
         result["viewport"] = svg_response["viewport"]
+    _note_credit(result, request, (int(round(drawing.width)), int(round(drawing.height))))
     return result
+
+
+def _note_credit(result, request, size):
+    """Say, once for the file, that a picture asked to carry the credit line is too small for it (see 'credit')."""
+    if wrapper_common.credit_wanted(request):
+        said = wrapper_common.credit_left_out(*size)
+        if said:
+            result.setdefault("notes", []).append(said)

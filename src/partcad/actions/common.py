@@ -1,10 +1,9 @@
-from typing import Callable, Optional, Union
+from typing import Any, Callable, Iterable, Optional
 
 from partcad import logging as pc_logging
 from partcad import shape_ports
 from partcad.context import Context
 from partcad.project import Project
-from partcad.shape import Shape
 
 
 def _search(
@@ -12,12 +11,12 @@ def _search(
     package: str,
     recursive: bool,
     keyword: str,
-    get_items: Callable[[Project], list[Union[Project, Shape]]],
+    get_items: Callable[[Project], Iterable[Any]],
     kind: Optional[str] = None,
     interface: Optional[str] = None,
     limit: Optional[int] = None,
     each_package: bool = False,
-) -> list[Union[Project, Shape]]:
+) -> list[Any]:
     """The objects of a package (and, recursively, of those below it) that match.
 
     'keyword' is matched against the declaration as text. 'interface' is matched
@@ -67,9 +66,9 @@ def _search(
     covering = []
     if kind and keyword and not interface and len(packages) > 1 and not each_package:
         for package_name in packages:
-            package = ctx.get_project(package_name)
-            if package is not None and not package.broken and package.searches_tree(kind):
-                covering.append((package_name, getattr(package, "plugin_ref", None)))
+            package_obj = ctx.get_project(package_name)
+            if package_obj is not None and not package_obj.broken and package_obj.searches_tree(kind):
+                covering.append((package_name, getattr(package_obj, "plugin_ref", None)))
 
     def covered(package):
         ref = getattr(package, "plugin_ref", None)
@@ -78,18 +77,18 @@ def _search(
         )
 
     for package_name in packages:
-        package = ctx.get_project(package_name)
+        package_obj = ctx.get_project(package_name)
 
-        if package is None or package.broken:
+        if package_obj is None or package_obj.broken:
             pc_logging.warning("Skipping unavailable or broken package: %s" % package_name)
             continue
 
-        if kind and keyword and not interface and package.searches(kind):
-            if not covered(package):
-                result.extend(package.search(kind, keyword, limit))
+        if kind and keyword and not interface and package_obj.searches(kind):
+            if not covered(package_obj):
+                result.extend(package_obj.search(kind, keyword, limit))
             continue
 
-        items = shape_ports.implementers(ctx, package, kind, interface) if interface else get_items(package)
+        items = shape_ports.implementers(ctx, package_obj, kind, interface) if interface else get_items(package_obj)
         for item in items:
             if keyword and not item.matches(keyword):
                 continue

@@ -32,13 +32,11 @@ and this is where the declaration is held to what it says:
   is its own, and is asked what this check always asked of it.
 """
 
-import hashlib
-
 from ...part import Part
 from ...part_config import PartConfiguration
 from ...part_config_manufacturing import METHOD_ADDITIVE
 from ..qualification import BasicQualification, Qualification
-from .manufacturability_reference import reference_key, resolve_reference
+from .manufacturability_reference import resolve_reference
 
 
 class ManufacturabilityAdditiveSolidTest(BasicQualification):
@@ -53,31 +51,6 @@ class ManufacturabilityAdditiveSolidTest(BasicQualification):
         if PartConfiguration.get_manufacturing_data(shape).method != METHOD_ADDITIVE:
             return "it is not made by the 'additive' method ('manufacturing: method')"
         return None
-
-    async def cache_key_suffix(self, ctx, shape) -> str:
-        """What this test reads beyond the part itself, folded into the cache key.
-
-        The design, which may be another object entirely: its own hash is what
-        says whether the answer still holds, and `manufacturing:` is one of the
-        keys a part's hash leaves out. And the declaration's own claims, so that
-        correcting a process subsection re-runs the test rather than keeping the
-        verdict the typo earned. A part that is its own design and says nothing
-        else keys as it always did.
-        """
-        if not isinstance(shape, Part):
-            return ""
-        data = PartConfiguration.get_manufacturing_data(shape)
-        if data.method != METHOD_ADDITIVE:
-            return ""
-        machines = sorted(kind for kind, machine in data.machines.items() if machine.declared)
-        if not data.design and not machines and not data.machine_error:
-            return ""
-        declared = [
-            await reference_key(ctx, shape, data.design, "part") if data.design else "design@self",
-            "machines:" + ";".join(data.machines[kind].key() for kind in machines),
-            "error:%s" % (data.machine_error or ""),
-        ]
-        return ".additive=" + hashlib.sha256(";".join(declared).encode()).hexdigest()[:16]
 
     async def test(self, tests_to_run: list[Qualification], ctx, shape, test_ctx: dict = {}) -> bool:
         """What the declaration cannot say, then what it says, then the design's geometry.

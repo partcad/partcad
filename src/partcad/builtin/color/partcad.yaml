@@ -37,5 +37,13 @@ colors:
         type: string
         default: DAA520FF
         desc: The colour as 'RRGGBBAA' (or 'RRGGBB').
+      name:
+        type: string
+        default: ""
+        desc: >-
+          What the part's source called it, where it named it and nothing in
+          scope claims the name - an OBJ's or a glTF's material - kept so that
+          an export can call it that again. It changes nothing about what the
+          colour is: still only its value, drawn as stated.
     display: "#%color%"
     manufacturable: false

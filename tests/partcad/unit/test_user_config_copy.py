@@ -38,6 +38,7 @@ cacheFiles: false
 logLevel: error
 simulation:
   timeout: 900
+  maxFrames: 1000
   videoResolution: 1080p
 git:
   clone:
@@ -71,6 +72,7 @@ cacheFiles: true
 logLevel: debug
 simulation:
   timeout: 60
+  maxFrames: 5000
   videoResolution: 480p
 git:
   clone:
@@ -206,6 +208,9 @@ def test_an_unset_option_is_left_out_rather_than_sent_as_null(tmp_path, monkeypa
         ("simulation_timeout", 900.0),
         # And how big a video of it is: it is watched on the caller's screen.
         ("simulation_video_resolution", "1080p"),
+        # And how many frames of it a run keeps: the caller's cache is the one
+        # a frame takes room in when the daemon is its own.
+        ("simulation_max_frames", 1000),
     ],
 )
 def test_the_caller_s_options_win_over_the_rebuilding_process_own(homes, attribute, expected):

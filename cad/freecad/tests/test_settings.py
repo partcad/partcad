@@ -64,3 +64,38 @@ def test_the_bundle_directory_can_be_overridden(monkeypatch):
     monkeypatch.setenv("PC_CAD_BUNDLE_DIR", "/opt/bundles")
 
     assert settings.cache_dir() == "/opt/bundles"
+
+
+def test_no_data_folder_leaves_the_choice_to_partcad():
+    assert settings.internal_state_dir() is None
+    assert settings.service_args() == []
+
+
+def test_the_data_folder_is_passed_to_every_service(tmp_path):
+    folder = str(tmp_path / "partcad-data")
+    settings.set_internal_state_dir(folder)
+
+    assert settings.internal_state_dir() == folder
+    assert settings.service_args() == ["--internal-state-dir", folder]
+
+
+def test_an_empty_data_folder_clears_it(tmp_path):
+    settings.set_internal_state_dir(str(tmp_path))
+    settings.set_internal_state_dir("  ")
+
+    assert settings.service_args() == []
+
+
+def test_a_relative_data_folder_is_refused_when_set():
+    with pytest.raises(settings.StateDirNotAbsolute):
+        settings.set_internal_state_dir("partcad-data")
+
+    assert settings.internal_state_dir() is None
+
+
+def test_a_relative_data_folder_written_by_hand_is_refused_when_used():
+    # The parameter editor writes whatever it is given.
+    settings.set(settings.KEY_INTERNAL_STATE_DIR, "~/partcad-data")
+
+    with pytest.raises(settings.StateDirNotAbsolute, match="not an absolute path"):
+        settings.service_args()

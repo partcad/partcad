@@ -14,8 +14,9 @@
 #
 # And three that declare objects rather than ways of producing them:
 #
-#   - `//builtin/scene` -- the empty world a `qual: sim:` places its subject in
-#     when it names no scene of its own.
+#   - `//builtin/scene` -- the empty world a `multibody:` places its subject in
+#     when it names no scene of its own, and the plain worlds a flow around
+#     something is asked in.
 #   - `//builtin/color` -- the display-only colour `rgba`, which PartCAD writes
 #     for a colour nothing declares (see `partcad.cmf.RGBA`).
 #   - `//builtin/building` -- what a space is laid out with: `wall`, a
@@ -24,7 +25,7 @@
 #
 # There is deliberately no `//builtin/simulate`. A simulator is somebody's
 # program with a release cycle of its own, so PartCAD ships the concept -- the
-# `simulation:` section, the sandbox wrapper, the runner -- and a package
+# `analysis:` section, the sandbox wrapper, the runner -- and a package
 # supplies the physics: `partcad/partcad-sim-mujoco` for MuJoCo,
 # `partcad/partcad-sim-gazebo` for Gazebo. Each of those also declares the
 # reader, the writer and the `open:` entry for its own scene format, which is

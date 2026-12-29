@@ -66,13 +66,14 @@ import asyncio
 import collections
 import concurrent.futures
 import os
-import sys
+import queue
 import threading
 import time
+import weakref
 
 from opentelemetry import context as otel_context
 
-from .user_config import cpu_cores, user_config
+from partcad_utils.user_config import cpu_cores, user_config
 
 # What the thread a piece of work runs on is doing it for, or None on a thread
 # that holds no slot. A thread-local rather than a context variable: what holds
@@ -97,15 +98,134 @@ _slots = {}
 _POLL_MIN = 0.002
 _POLL_MAX = 0.05
 
-# The most threads one pool may start, counting the ones that run work which
-# holds no slot of its own (see 'SlotPool.submit_on') and the ones waiting with
-# their slot given back. Neither of those may ever wait for a thread, or the
-# deadlock this module exists to rule out comes back through the threads instead
-# of the slots, so this is not a limit anything reaches: how many slots there
-# are is 'SlotPool.size'. Threads are started when nothing idle can take the
-# work, and kept for the life of the process, as 'ThreadPoolExecutor' keeps
-# them -- so a pool has as many as it ever ran at once.
-_THREADS_UNBOUNDED = sys.maxsize
+# How many threads in a row may end before running anything (see
+# '_Threads._start_thread') before whoever asked is told that none can be started.
+_START_ATTEMPTS = 10
+
+# Every '_Threads' there is, so that the threads waiting for work are told to end
+# when the interpreter does (see '_end_threads').
+_all_threads = weakref.WeakSet()
+
+
+class _Threads:
+    """Threads that are started when nothing idle can take the work, and kept for the life of the process.
+
+    As many as were ever needed at once, and never limited: neither work that
+    holds no slot of its own (see 'SlotPool.submit_on') nor work waiting with its
+    slot given back may ever wait for a thread, or the deadlock this module
+    exists to rule out comes back through the threads instead of the slots. How
+    much runs at once is 'SlotPool.size'.
+
+    Not 'ThreadPoolExecutor' without a limit, which on Python 3.12 is not that
+    many threads but one more for almost every call. It counts its idle threads
+    and queues the work for any of them, so a thread just done with its work can
+    take what was queued for an idle one. That one goes on waiting, is no longer
+    counted, and is never used again; without a limit nothing stops this short of
+    the operating system ("can't start new thread", at 2048 on macOS). Here work
+    is handed to one thread, which is idle for as long as it is listed as such.
+    """
+
+    def __init__(self, thread_name_prefix: str):
+        self._prefix = thread_name_prefix
+        self._lock = threading.Lock()
+        # Held while a thread is started, which the lock above must not be: a
+        # thread done with its work needs that one to be listed as idle. Were it
+        # kept waiting, the next piece of work would find nothing idle and start
+        # yet another thread, and on a busy machine dozens of them.
+        self._starting = threading.Lock()
+        self._threads = set()
+        # What each idle thread is waiting on, the last one to go idle at the end.
+        self._idle = []
+        self._ended = False
+        _all_threads.add(self)
+
+    def submit(self, fn, *args):
+        """Run 'fn(*args)' on an idle thread, or on a new one. It must not raise."""
+        if self._hand_to_idle(fn, args):
+            return
+        with self._starting:
+            # One may have gone idle while another thread was being started.
+            if self._hand_to_idle(fn, args):
+                return
+            thread = self._start_thread(fn, args)
+            with self._lock:
+                self._threads.add(thread)
+
+    def _hand_to_idle(self, fn, args) -> bool:
+        """Hand 'fn(*args)' to the thread that went idle last, if any is idle."""
+        with self._lock:
+            if self._ended:
+                raise RuntimeError("cannot run anything on a pool that is shut down")
+            if not self._idle:
+                return False
+            self._idle.pop().put((fn, args))
+            return True
+
+    def _start_thread(self, fn, args):
+        """A new thread that has begun '_work' with 'fn(*args)'. Under '_starting'.
+
+        A thread that 'Thread.start()' returned for can still end before it
+        runs anything. Python installs the hook of 'threading.settrace()' in it
+        first -- 'coverage' has one, and so do debuggers -- and up to Python 3.11
+        that fails in a thread that does it while another one is ("Cannot install
+        a trace function while another trace function is being installed").
+        Nothing else has the work by then, so whoever waits for it would wait for
+        good. So the thread says that it has begun, and one that ends without
+        saying so is replaced.
+        """
+        for _ in range(_START_ATTEMPTS):
+            begun = threading.Event()
+            thread = threading.Thread(
+                name="%s_%d" % (self._prefix, len(self._threads)), target=self._work, args=(begun, fn, args)
+            )
+            thread.start()
+            while not begun.wait(_POLL_MAX):
+                # In this order: a thread that has ended is past saying anything.
+                if not thread.is_alive() and not begun.is_set():
+                    break
+            else:
+                return thread
+        raise RuntimeError("cannot start a thread: %d in a row ended before running anything" % _START_ATTEMPTS)
+
+    def _work(self, begun, fn, args):
+        begun.set()
+        inbox = queue.SimpleQueue()
+        while True:
+            fn(*args)
+            # Whatever it was, it is not kept alive until the next one.
+            fn = args = None
+            with self._lock:
+                if self._ended:
+                    return
+                self._idle.append(inbox)
+            handed = inbox.get()
+            if handed is None:
+                return
+            fn, args = handed
+            handed = None
+
+    def shutdown(self, wait=True):
+        # A thread being started is waited for as well, so it has to be listed.
+        with self._starting, self._lock:
+            self._ended = True
+            idle, self._idle = self._idle, []
+            threads = list(self._threads)
+        for inbox in idle:
+            inbox.put(None)
+        if wait:
+            for thread in threads:
+                if thread is not threading.current_thread():
+                    thread.join()
+
+
+def _end_threads():
+    for threads in list(_all_threads):
+        threads.shutdown()
+
+
+# Before the interpreter waits for the threads that are still running, which the
+# idle ones would never stop doing: what 'concurrent.futures' does for its own.
+threading._register_atexit(_end_threads)  # pyright: ignore[reportAttributeAccessIssue] -- private, so not in the stubs
 
 
 class _Slot:
@@ -163,16 +283,14 @@ class SlotPool(concurrent.futures.Executor):
     thing to limit here: work waiting on a slot it already holds has to run on a
     thread without waiting for one, and a slot that has been given back has to
     let the next piece of work in while its own thread is still alive. So the
-    threads come from an executor that is not limited, and what is limited is how
+    threads are not limited ('_Threads'), and what is limited is how
     many pieces of work that were admitted -- 'submit' -- are running and have
     not given their slot back.
     """
 
     def __init__(self, size: int, thread_name_prefix: str):
         self.size = size
-        self._threads = concurrent.futures.ThreadPoolExecutor(
-            max_workers=_THREADS_UNBOUNDED, thread_name_prefix=thread_name_prefix
-        )
+        self._threads = _Threads(thread_name_prefix)
         self._lock = threading.Lock()
         # Work waiting for a slot, first come first served.
         self._waiting = collections.deque()
@@ -208,7 +326,7 @@ class SlotPool(concurrent.futures.Executor):
                 self._waiting.clear()
             for work in waiting:
                 work.future.cancel()
-        self._threads.shutdown(wait=wait, cancel_futures=cancel_futures)
+        self._threads.shutdown(wait=wait)
 
     def _next_locked(self):
         """The next piece of waiting work, now holding a slot -- or None. Under the lock."""
@@ -233,19 +351,20 @@ class SlotPool(concurrent.futures.Executor):
                 return
             self._start(work)
 
-    def _start(self, work: _Work):
+    def _start(self, work: _Work | None):
         while work is not None:
             try:
                 self._threads.submit(self._run, work)
                 return
             except RuntimeError as e:
-                # Shut down, or the interpreter is exiting: the work will not
-                # run, and its caller is told so rather than left waiting.
+                # Shut down, or the interpreter is exiting, or no thread starts:
+                # the work will not run, and its caller is told so rather than
+                # left waiting.
                 following = self._release(work)
                 work.future.set_exception(e)
                 work = following
 
-    def _run(self, work: _Work):
+    def _run(self, work: _Work | None):
         # And then whatever its slot is handed to next, on this same thread:
         # admitted anywhere else, it would be admitted while this thread is
         # still busy here, and the pool would start a thread for it every time.
@@ -316,7 +435,7 @@ def _run_to_completion(coroutine, args):
 
 
 class ThreadPoolManager:
-    def __init__(self, threads_max: int):
+    def __init__(self, threads_max: int | None):
         # How many slots the constrained pool has. A configured 'threadsMax' is
         # at least THREADS_MAX_MINIMUM by the time it gets here ('UserConfig'
         # raises it), for the reasons given there; nothing about this pool
@@ -557,6 +676,7 @@ class _Waiting:
 
     def __exit__(self, *exc):
         if self.giving_back:
+            assert self.slot is not None  # given back, so held
             self.giving_back = False
             self.slot.take_back()
 

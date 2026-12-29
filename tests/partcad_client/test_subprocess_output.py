@@ -70,6 +70,32 @@ def test_a_launcher_that_fails_with_a_byte_the_locale_cannot_decode_still_says_w
     assert "no daemon" in str(raised.value)
 
 
+def test_what_a_launcher_says_is_read_as_the_utf_8_it_writes(monkeypatch):
+    """`partcad-json-rpc` writes UTF-8 to a pipe (`partcad_utils.stdio_encoding`), so it is read as UTF-8.
+
+    It used to be read in the locale's encoding, the one it then wrote in; on
+    Windows its reason for failing would now come out as mojibake.
+    """
+    monkeypatch.setattr(client, "launcher_argv", lambda: _prints(TEXT + " no daemon\n", "stderr", 1))
+
+    with pytest.raises(RuntimeError) as raised:
+        client.start_daemon()
+
+    assert TEXT + " no daemon" in str(raised.value)
+
+
+def test_the_launcher_is_told_to_write_utf_8_whatever_the_user_named(monkeypatch):
+    """It keeps an encoding PYTHONIOENCODING names, and is read as UTF-8: a path outside ASCII would be misread."""
+    monkeypatch.setenv("PYTHONIOENCODING", "latin-1")
+    script = "import sys; print(%s); sys.exit(1)" % ascii(TEXT)
+    monkeypatch.setattr(client, "launcher_argv", lambda: [sys.executable, "-c", script])
+
+    with pytest.raises(RuntimeError) as raised:
+        client.start_daemon()
+
+    assert TEXT in str(raised.value)
+
+
 def test_pip_is_told_to_print_utf_8_and_is_read_as_utf_8(monkeypatch):
     """pip is a Python program: in a code page it could not even print '✓'.
 

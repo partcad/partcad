@@ -106,6 +106,7 @@ The following syntax is used to create a node that places a part in the assembly
       with: <(optional) name of the port in this part, if more than one exists>
       name: <the name of the target part in this assembly to connect to>
       to: <(optional) name of the port in the target part to connect to, if more than one exists>
+      toParams: <(optional) where the two ports do not quite meet: turnZ in degrees, moveZ in mm (positive a gap, negative an overlap), see below>
       comment: <(optional) free form text, see "Comment" below>
       how: <(optional) assembly instructions, see "How" below>
       exploded: <(optional) the gap to show in the exploded view of this step, in mm>
@@ -139,6 +140,15 @@ is enough until the same one is placed twice.
 
 One and only one method for placing the object is acceptable.
 Therefore the sections `location`, `connectPorts` and `connect` are mutually exclusive.
+
+Whichever places it, an object is moved *from where it already is*. A part whose
+own geometry is somewhere else than its origin - a build123d script that returns
+``Pos(10, 0, 0) * Box(2, 2, 2)``, a glTF file whose node is moved and whose Y up
+is turned to PartCAD's Z up - keeps that, and the placement is applied on top of
+it: `location: [[0,0,0], [0,0,1], 0]` leaves such a part exactly where it is drawn
+on its own, and `[[0,100,0], [0,0,1], 0]` moves it 100 mm along Y from there. That
+holds everywhere the assembly is used - drawn, exported, measured, weighed, cut, and
+in the IDE - and for the ports the part declares, which are where its geometry is.
 Both `connectPorts` and `connect` are used to connect parts to each other by matching their ports.
 `connect` is universal, while `connectPorts` is specific to connecting with ports and without interface mating.
 
@@ -150,7 +160,7 @@ The `withPort` and `toPort` fields are used to specify the names of ports.
 
 The `exploded` field does not affect the assembly itself: it is how far apart
 the two parts are drawn in the exploded view of this step in the assembly
-instruction book (`pc render -t pdf` and `pc render -t html`), and in the
+instruction book (`pc design render -t pdf` and `pc design render -t html`), and in the
 assembly drawn whole with its `exploded` parameter set (see
 :doc:`config_objects`).
 Without it, the two are spaced by half of the largest dimension of the two.
@@ -164,12 +174,37 @@ that the part implements. A part that implements two of them has to be told
 which, by name.
 
 `toParams` and `withParams` give values to the freedom-of-movement parameters of
-the two interfaces (see :ref:`interface-parameters`), and both are read in the
+the two interfaces (see :ref:`interface-parameters`) - or, in `connectPorts`, which
+joins two ports and no interfaces, to the six predefined ones (`moveX`, `moveY`,
+`moveZ`, `turnX`, `turnY`, `turnZ`) - and both are read in the
 **contact frame** - the frame where the two ports meet, which is the port of the
 part being added (`with`), and the port of the part it is added to (`to`) turned
 round to face it. So a `turnZ` in `toParams` turns the part about the target
 port's Z axis *reversed*: `turnZ: 30` turns it -30 degrees about the target
 port's own Z.
+
+`moveZ` moves the part along the axis the two ports share. Every port's +Z
+points into its own part, so a **positive** `moveZ` takes the part away from the
+one it is connected to and leaves a **gap** between them, and a **negative**
+`moveZ` takes it into that part, an **overlap**. Two real parts do not go through
+each other: an overlap stands for one or both of them deformed - pressed, bent,
+squeezed - so that in the assembly they are not the shape they are designed as.
+A connection that means it says what presses them there (`how: pushForceMin`, see
+"Expected overlaps" below).
+
+In `connectPorts` they say where two ports do not quite meet as they are. Two
+ports that face each other along one axis can still be turned differently about
+it - nothing about a round pipe's end says which way is up - and `turnZ` turns
+the part about that axis; and they can be apart along it - a gasket, a weld
+gap - which is a positive `moveZ`. This is how `pc import assembly` connects
+the parts of an IFC model where the file places them (see :ref:`assembly-ifc`):
+
+  .. code-block:: yaml
+
+    - part: valve
+      connectPorts: { with: A, name: pipe, to: Outlet, toParams: { turnZ: 90, moveZ: 3 } }
+
+They place the part and keep no freedom: a connection by ports is not a joint.
 
 .. _assy-joints:
 
@@ -277,6 +312,15 @@ the joint, never declared against a pair of parts:
   expected is between the two parts that provide the joined ports - followed
   through any `map:` of a sub-assembly to the part inside it that provides the
   port;
+* the `how` of the connection (or its mating) states a `pushForceMin`, and the
+  `moveZ` of its `toParams` or `withParams` is negative, taking the item into
+  the other past where their ports meet: the two are pressed that far into each
+  other, and held there. The ports are where the two just touch, and the `moveZ`
+  how far the force takes one into the other from there: how much one or both
+  are deformed from the shape they are designed as, which the drawing of the
+  assembly does not show - it draws the parts as designed, overlapping. The
+  overlap expected is, as above, between the two parts that provide the joined
+  ports;
 * `interferes` lists the further nodes the same act of joining drives into: a
   screw connected to the part its head bears on cuts its thread in the ones
   underneath as well, and a sub-assembly fitted by one of its pins drives its
@@ -290,6 +334,16 @@ or an assembly. Naming an assembly excuses every overlap between the two, which
 is as precise as the declaration is: a sub-assembly with a mapped port is named
 rather than the part inside it that provides the port, since it is the
 sub-assembly that is fitted.
+
+`interferes` must not name the node the connection is to: its two ends are the
+joint itself, and what the joint says of them is the first point above. A screw
+whose modelled thread overlaps the modelled thread of the hole it is connected
+to is not a third party driven into: either the joint cuts its own way in
+(`selfScrew`, `snapIn`), or the two are pressed into each other and held there
+(`pushForceMin` with a negative `moveZ`), or the two are drawn wrong -- placed,
+turned or shaped so that they overlap where the real ones do not -- and the fix
+is to the geometry or to the ports that place it. `pc qual test` warns about such an
+entry; it is honoured for now and will fail in a later release.
 
 An assembly answers only for what it puts together. A sub-assembly declared in
 `partcad.yaml` and placed in it has a verdict of its own, which the assembly
@@ -325,8 +379,8 @@ declares.
       - part: example-bracket
         description: The fixture everything else is mounted on.
 
-It is used when the assembly is documented (`pc render -t pdf` and
-`pc render -t html`): the description of the file's own root node is what the
+It is used when the assembly is documented (`pc design render -t pdf` and
+`pc design render -t html`): the description of the file's own root node is what the
 assembly instruction book says about the assembly as a whole, unless the package
 that declares the assembly gives it a `desc` of its own; the description of a
 container node is what the book says about that sub-assembly; and the
@@ -334,7 +388,7 @@ description of a part or assembly node is shown with the step that adds it, as
 the instruction for that step - the book composes a sentence out of the
 connection only for a node that has no description, and sets it apart, smaller,
 for one that does. The description of a fastener that goes in at the step of the
-item it holds (see `pc render` in :doc:`/cli`) is shown at that step, once
+item it holds (see `pc design render` in :doc:`/cli`) is shown at that step, once
 however many fasteners say the same thing. Write it for whoever builds the
 thing: which faces meet, what is flush, how far in, which way up.
 Nothing else in PartCAD parses it or acts upon it.
@@ -375,6 +429,7 @@ and so is the section itself: an omitted field means the default below.
 
     how:
       stage: <(optional) name of the group of steps performed at the same time>
+      pushForceMin: <(optional) least force the object stays pressed against the other with, in N, at most pushForceMax; with a negative moveZ, the overlap it presses them into>
       pushForceMax: <(optional) maximum linear force, in N, default: 5>
       pushDistance: <(optional) staging distance, in mm, derived from the object by default>
       turnDirection: <(optional) "cw" (clockwise) or "ccw" (counterclockwise), default: "cw">
@@ -399,6 +454,8 @@ everywhere else in PartCAD:
 +-------------------------+------------------------+-----------------------------------------+
 | Field                   | Quantity               | Unit                                    |
 +=========================+========================+=========================================+
+| ``pushForceMin``        | force                  | ``N`` (newton)                          |
++-------------------------+------------------------+-----------------------------------------+
 | ``pushForceMax``        | force                  | ``N`` (newton)                          |
 +-------------------------+------------------------+-----------------------------------------+
 | ``pushDistance``        | length                 | ``mm`` (millimetre)                     |
@@ -854,15 +911,15 @@ There are three ways to use one, and they do different things.
 Filtering for one picture
 -------------------------
 
-``pc render`` and ``pc export`` take ``--filter``, and write nothing into the
+``pc design render`` and ``pc design export`` take ``--filter``, and write nothing into the
 package: the assembly is built as it always is and the filter is applied to the
 result, for this one file.
 
 .. code-block:: shell
 
-  pc render -t png --filter head.yaml -O ./ logo
-  pc render -t png --filter '{bone1: null, bone2: null}' -O ./ logo
-  pc export -t step --filter '[bone1, bone2]' -O ./ logo
+  pc design render -t png --filter head.yaml -O ./ logo
+  pc design render -t png --filter '{bone1: null, bone2: null}' -O ./ logo
+  pc design export -t step --filter '[bone1, bone2]' -O ./ logo
 
 The argument is a **filename first**: a file somebody keeps beside the package
 and edits. Only when there is no such file is the text read as the filter
@@ -913,7 +970,7 @@ place a file type is configured -- the package's own section, and the object's:
               upper:
         step: {}   # the whole of it, as ever
 
-``pc render --filter`` and ``pc export --filter`` override it for one run, the
+``pc design render --filter`` and ``pc design export --filter`` override it for one run, the
 way ``--view`` overrides a configured viewport. A part and a sketch have no
 links, so a filter over one of them is reported rather than ignored.
 

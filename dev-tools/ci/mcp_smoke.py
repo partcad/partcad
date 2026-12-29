@@ -34,6 +34,7 @@ class Server:
         self.next_id = 0
 
     def send(self, message):
+        assert self.process.stdin is not None  # a pipe
         self.process.stdin.write((json.dumps(message) + "\n").encode("utf-8"))
         self.process.stdin.flush()
 
@@ -46,6 +47,7 @@ class Server:
         answer = {}
 
         def read():
+            assert self.process.stdout is not None  # a pipe
             for line in self.process.stdout:
                 line = line.strip()
                 if not line:
@@ -74,6 +76,7 @@ class Server:
         return message["result"]
 
     def close(self):
+        assert self.process.stdin is not None  # a pipe
         self.process.stdin.close()
         try:
             return self.process.wait(timeout=60)
@@ -87,6 +90,7 @@ def _text(result):
 
 
 def main(argv=None):
+    assert __doc__ is not None
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--render", help="An object of the served package to render through the 'render' tool")
     parser.add_argument("command", nargs=argparse.REMAINDER, help="The server's command line, after '--'")

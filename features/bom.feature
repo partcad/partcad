@@ -238,3 +238,51 @@ Feature: `pc bom` command
     Then the command should exit with a status code of "0"
     And STDOUT should contain "Bill of materials of //:cube:"
     And STDOUT should contain "Total: 1"
+
+  @success @pc-bom
+  Scenario: A part chosen to be built is listed as its stock, and one chosen to be bought as itself
+    # The spacer is sold and could be cut from the sheet: bought until it is
+    # chosen to be built, in the IDE's Build vs Buy tab, which saves the choice
+    # on this machine. 'pc bom' sends it to the daemon with the request.
+    Given a file named "partcad.yaml" with content:
+      """
+      parts:
+        sheet:
+          type: cadquery
+          path: cube.py
+          desc: A sheet somebody sells
+          vendor: acme
+          sku: SHEET-1
+        spacer:
+          type: cadquery
+          path: cube.py
+          desc: A spacer that is sold, and could be cut from the sheet
+          vendor: acme
+          sku: SPACER-1
+          parameters:
+            tolerance: 0.1
+          manufacturing:
+            method: subtractive
+            source: sheet
+      """
+    When I run "pc bom :spacer"
+    Then the command should exit with a status code of "0"
+    And STDOUT should contain "SPACER-1"
+    And STDOUT should not contain "SHEET-1"
+    Given the Build vs Buy choices of "//:spacer" are
+      """
+      //:spacer build
+      """
+    When I run "pc bom :spacer"
+    Then the command should exit with a status code of "0"
+    And STDOUT should contain "//:sheet"
+    And STDOUT should contain "SHEET-1"
+    And STDOUT should not contain "SPACER-1"
+    Given the Build vs Buy choices of "//:spacer" are
+      """
+      //:spacer buy
+      """
+    When I run "pc bom :spacer"
+    Then the command should exit with a status code of "0"
+    And STDOUT should contain "SPACER-1"
+    And STDOUT should not contain "SHEET-1"

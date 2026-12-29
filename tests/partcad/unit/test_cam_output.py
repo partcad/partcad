@@ -442,6 +442,46 @@ def test_two_different_jobs_are_two_different_questions(package):
     assert panel != lid
 
 
+def _keys(package, name):
+    """What the 'cam' check's verdict and the part's product are keyed on, as computed."""
+    from partcad.part_factory_manufactured import product_key_async
+
+    part = _part(package, name)
+    return asyncio.run(_cam_check().cache_key_suffix(package, part)), asyncio.run(product_key_async(package, part))
+
+
+@pytest.mark.parametrize("name", ["panel", "lid"])
+def test_a_nickname_keys_neither_the_check_nor_the_product(package, name):
+    """Naming a route type writes nothing again: 'nickname' is in no key built from a 'cam:' section.
+
+    'panel' routes with the built-in G-code as this package re-tunes it, 'lid'
+    with this package's own router. The keys are computed with the nickname
+    declared on every layer and with none, and must not move; a real option
+    changed must move them, or the comparison would prove nothing.
+    """
+    builtin = package.get_project(output.BUILTIN_PACKAGES[output.CAM]).config_obj[output.CAM]["gcode"]
+    own = package.get_project("//cam-test").config_obj[output.CAM]
+    saved = builtin.pop(output.NICKNAME_KEY, None)
+    try:
+        without = _keys(package, name)
+        assert None not in without
+        builtin[output.NICKNAME_KEY] = "G-code"
+        own["gcode"][output.NICKNAME_KEY] = "Re-tuned G-code"
+        own["router"][output.NICKNAME_KEY] = "Router"
+        assert _keys(package, name) == without
+
+        own["gcode"]["feed"] += 1
+        own["router"]["feed"] += 1
+        changed = _keys(package, name)
+        assert changed[0] != without[0] and changed[1] != without[1]
+    finally:
+        builtin.pop(output.NICKNAME_KEY, None)
+        if saved is not None:
+            builtin[output.NICKNAME_KEY] = saved
+        for entry in ("gcode", "router"):
+            own[entry].pop(output.NICKNAME_KEY, None)
+
+
 def test_a_route_that_was_written_is_the_one_way_to_pass(package, monkeypatch):
     check = _cam_check()
     part = _part(package, "panel")

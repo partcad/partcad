@@ -227,6 +227,12 @@ def explode_blocks(document):
             outer = origins.pop(insert.dxf.handle, None) or {"references": [], "metadata": {}}
             references = outer["references"] + [outer.get("source") or insert.dxf.handle]
             metadata = {**outer["metadata"], **dxf_metadata.metadata_of(insert)}
+            # What an element drawn 'BYBLOCK' is drawn at: the reference's own
+            # weight, or its layer's when it says 'BYLAYER' -- read here, before
+            # exploding the reference destroys it. A reference that is itself
+            # an element of an outer block has had its own 'BYBLOCK' resolved
+            # the same way on the pass before.
+            weight = dxf_metadata.lineweight_of(insert, document)
             if insert.dxf.name.lower() in endless:
                 why = 'block "%s" places itself, directly or through other blocks' % insert.dxf.name
                 left_out[why] = left_out.get(why, 0) + 1
@@ -242,6 +248,8 @@ def explode_blocks(document):
             for entity in exploded:
                 if entity.dxf.layer == "0":
                     entity.dxf.layer = layer
+                if entity.dxf.get("lineweight", None) == -2:
+                    entity.dxf.lineweight = -3 if weight is None else weight
                 origins[entity.dxf.handle] = {
                     "source": _source_of(entity),
                     "references": references,
@@ -276,19 +284,64 @@ def scale(document, factor) -> list:
     ]
 
 
-def layers(document, include, exclude):
+# What a layer whose name ezdxf refuses is called while the drawing is read:
+# '<this><n>', which no drawing names a layer by.
+STAND_IN = "PARTCAD-STAND-IN-"
+
+
+def stand_in_layers(document) -> dict:
+    """Give every layer whose name DXF does not allow a name it does, while the drawing is read: '{stand-in: name}'.
+
+    A DXF's layer names may not hold '<', '>', '/', '\\', '"', ':', ';',
+    '?', '*', '|', '=' or '`', and ezdxf refuses to make an entity on one - so
+    a file that names one anyway, which ezdxf reads, could not be read for a
+    sketch: exploding a polyline into lines, or a block into what it places,
+    makes entities on its layer. Each such layer is renamed on its entities and
+    in the layer table, its colour, weight and line type kept, and is given its
+    own name back where the layers are told apart ('layers'): the sketch
+    records its edges under the name the file gave them.
+    """
+    from ezdxf.lldxf.validator import is_valid_layer_name
+
+    named = {}
+    spaces = [document.modelspace()] + [block for block in document.blocks]
+    for space in spaces:
+        for entity in space:
+            name = entity.dxf.get("layer", "0")
+            if is_valid_layer_name(name):
+                continue
+            stand_in = named.get(name)
+            if stand_in is None:
+                stand_in = named[name] = "%s%d" % (STAND_IN, len(named) + 1)
+                if document.layers.has_entry(name):
+                    layer = document.layers.get(name)
+                    attributes = {
+                        key: layer.dxf.get(key) for key in ("color", "linetype", "lineweight") if layer.dxf.hasattr(key)
+                    }
+                    document.layers.add(stand_in, **attributes)
+                    if layer.rgb is not None:
+                        document.layers.get(stand_in).rgb = layer.rgb
+                else:
+                    document.layers.add(stand_in)
+            entity.dxf.layer = stand_in
+    return {stand_in: name for name, stand_in in named.items()}
+
+
+def layers(document, include, exclude, stand_ins=None):
     """The selected layers of the drawing's modelspace, each as the entities on it.
 
     Layer selection is CadQuery's own, mirrored here because the wrapper no
     longer goes through its importer: names are matched case-insensitively, and
     'include' and 'exclude' are mutually exclusive ('read' refuses both).
     'dxf_metadata.is_included' is the rule, and applies it to the annotations
-    too, so the two describe one set of elements.
+    too, so the two describe one set of elements. A layer read under a stand-in
+    ('stand_in_layers') is selected, and named, by the name the file gave it.
     """
+    stand_ins = stand_ins or {}
     selected = {
-        name: entities
+        stand_ins.get(name, name): entities
         for name, entities in document.modelspace().groupby(dxfattrib="layer").items()
-        if dxf_metadata.is_included(name, include, exclude)
+        if dxf_metadata.is_included(stand_ins.get(name, name), include, exclude)
     }
     if not selected:
         raise ValueError("no DXF layers selected")
@@ -308,9 +361,12 @@ class Drawing:
       name (None for a drawing taken as millimetres).
     """
 
-    def __init__(self, document, layers, warnings, origins, scale, units):
+    def __init__(self, document, layers, warnings, origins, scale, units, stand_ins=None):
         self.document = document
         self.layers = layers
+        # The layers read under a name DXF allows, by that name: '{stand-in: name}'
+        # ('stand_in_layers').
+        self.stand_ins = stand_ins or {}
         self.warnings = warnings
         self.origins = origins
         self.scale = scale
@@ -329,71 +385,66 @@ def read(path, include=None, exclude=None, units=None):
         # this is -- rejects. 'SketchFactoryDxf' catches this first and says
         # which sketch; this is the reader being right on its own.
         raise ValueError("you may specify either 'include' or 'exclude' but not both")
-    document = ezdxf.readfile(path)
+    document = ezdxf.readfile(path)  # pyright: ignore[reportPrivateImportUsage]
+    # Before anything makes an entity: see 'stand_in_layers'.
+    stand_ins = stand_in_layers(document)
     factor, unit, warning = millimetres_per_unit(document, units)
     warnings = [warning] if warning else []
     exploded, origins = explode_blocks(document)
     warnings += exploded
     upright_all(document.modelspace())
     warnings += scale(document, factor)
-    return Drawing(document, layers(document, include, exclude), warnings, origins, factor, unit)
+    return Drawing(document, layers(document, include, exclude, stand_ins), warnings, origins, factor, unit, stand_ins)
 
 
-def split_closed(wires_by_layer, is_closed):
-    """The wires that close, per layer, and the ones that do not, all together.
-
-    Returns '(closed, open)'. A closed outline bounds a face and is built into
-    one; an open line -- a bend line, an outline with a gap in it -- does not,
-    and stays a wire beside the faces rather than turning every face of the
-    drawing into wires too. The closed ones stay grouped by layer because a face
-    is built out of one layer's outlines and the holes inside them.
-    """
-    closed = {}
-    open_wires = []
-    for layer, wires in wires_by_layer.items():
-        closed[layer] = [wire for wire in wires if is_closed(wire)]
-        open_wires.extend(wire for wire in wires if not is_closed(wire))
-    return closed, open_wires
-
-
-def sketch(wires_by_layer, is_closed, faces_of, compound):
-    """What the selected layers draw, as faces where they close and wires where they do not.
+def sketch(edges_by_layer, outline, compound):
+    """What the selected layers draw, as faces where their lines enclose something and wires where they do not.
 
     Returns '(shape, warning)'. The CAD kernel is handed in, so that what is
-    decided here is decided the same way wherever it is asked: 'is_closed(wire)'
-    says whether a wire closes, 'faces_of(wires)' builds the faces one layer's
-    closed wires bound -- each outline with the holes inside it -- and
-    'compound(shapes)' joins several shapes into one. Every face is kept, not
-    whichever one an importer listed first, and one face comes back as that
-    face, as it always has ('one_shape').
+    decided here is decided the same way wherever it is asked:
+    'outline(edges)' says what one layer's lines draw, as '(faces, wires)' --
+    'outlines.faces_and_wires', the rule the SVG reader follows too: lines that
+    touch or cross are one group, each group encloses what its outer boundary
+    does, a group inside another is a hole in it, and the lines that bound no
+    face stay wires -- and 'compound(shapes)' joins several shapes into one.
+    Every face is kept, not whichever one an importer listed first, and one
+    face comes back as that face, as it always has ('one_shape').
 
-    A wire that does not close bounds nothing, and stays a wire beside the
-    faces ('split_closed'): two parallel lines across a blank are where it is
-    folded, and a drawing of an outline and its bend lines is a sketch of one
-    face and two lines, not of three lines. That is said out loud, because the
-    other way to arrive there is an outline with a gap in it, which is a
-    mistake rather than a drawing of lines.
+    Each layer is read on its own: an outline on one layer and the bend lines
+    across it on another are a face and its lines whatever the lines touch, and
+    a drawing of several outlines, one on each of several layers, is a sketch of
+    several faces.
 
-    A closed wire that still will not make a face -- one that is not flat -- is
-    the one case left for the whole drawing to come back as wires, as every
-    drawing with an open line in it once did.
+    A line that bounds no face stays a wire beside the faces: two parallel
+    lines across a blank are where it is folded, and a drawing of an outline
+    and its bend lines is a sketch of one face and two lines, not of three
+    lines. That is said out loud, because the other way to arrive there is an
+    outline with a gap in it, which is a mistake rather than a drawing of lines.
+
+    Lines that close an outline but are not flat are the one case left for the
+    whole drawing to come back as wires, as every drawing with an open line in
+    it once did.
     """
-    closed, open_wires = split_closed(wires_by_layer, is_closed)
+    faces = []
+    loose = []
     try:
-        # A layer with no closed wire is skipped rather than handed over:
-        # CadQuery sorts nothing into one empty set of wires, not into none.
-        faces = [face for layer_wires in closed.values() if layer_wires for face in faces_of(layer_wires)]
+        for edges in edges_by_layer.values():
+            if not edges:
+                continue
+            layer_faces, layer_wires = outline(edges)
+            faces.extend(layer_faces)
+            loose.extend(layer_wires)
     except Exception as e:
-        everything = [wire for layer_wires in wires_by_layer.values() for wire in layer_wires]
+        everything = [edge for edges in edges_by_layer.values() for edge in edges]
         return (
             one_shape(everything, compound, always_compound=True),
-            "no face could be built from the DXF file (%s); imported the wires it draws instead" % e,
+            "no face could be built from the DXF file (%s); imported the lines it draws instead" % e,
         )
-    if not open_wires:
+    if not loose:
         return one_shape(faces, compound), None
-    return one_shape(faces + open_wires, compound, always_compound=True), (
-        "%d wire(s) of the DXF file do not close, and were imported as wires%s"
-        % (len(open_wires), " beside the %d face(s) the rest bound" % len(faces) if faces else "")
+    return one_shape(faces + loose, compound, always_compound=True), (
+        "%d wire(s) of the DXF file bound no face, and were imported as wires%s"
+        % (len(loose), " beside the %d face(s) the rest bound" % len(faces) if faces else "")
     )
 
 

@@ -61,10 +61,10 @@ __all__ = [
 # The keys are the union of three sets, which is what the completeness test
 # checks: the types registered as part factories (`partcad.globals`, which is
 # what a package may declare), the types the part extension mapping names
-# (`partcad.shape.PART_EXTENSION_MAPPING`, which adds the ones PartCAD only ever
-# writes -- there is no `threejs` factory, but `pc export -t threejs` produces
-# one and `pc ide open` may well be handed the result), and the `partTypes`
-# PartCAD ships in `//builtin/import` (`BUILTIN_PART_TYPE_EXTENSION` below).
+# (`partcad.shape.PART_EXTENSION_MAPPING`, which would add any PartCAD only ever
+# writes, and `pc ide open` may well be handed the result of), and the
+# `partTypes` PartCAD ships in `//builtin/import` (`BUILTIN_PART_TYPE_EXTENSION`
+# below).
 #
 # Adding a part type to PartCAD means adding it here. The test says so by name
 # when it is forgotten, because the alternative is silent: a new mesh format
@@ -123,6 +123,9 @@ PART_TYPE_IS_MESH: Dict[str, bool] = {
     # An OpenUSD stage (`//builtin/import`): what a renderer draws, which is
     # polygon meshes, as an OBJ's are.
     "usd": True,
+    # An IFC model (`//builtin/import`): the exact geometry IfcOpenShell builds
+    # of its elements, as OpenCASCADE B-rep. Solids, as a STEP's are.
+    "ifc": False,
     # Measured data made solid (`//builtin/import`): a height field's one smooth
     # face on its base, and voxels' boxes. B-rep solids, not meshes.
     "heightmap": False,
@@ -174,6 +177,7 @@ BUILTIN_PART_TYPE_EXTENSION: Dict[str, str] = {
     "sat": "sat",
     "pvz": "pvz",
     "usd": "usd",
+    "ifc": "ifc",
     "heightmap": "asc",
     "dem": "hgt",
     "pointcloud": "las",

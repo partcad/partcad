@@ -212,3 +212,59 @@ def test_the_payload_layout_is_the_one_build_sh_stages(os_name, platform_name, e
 def test_the_layout_in_use_is_the_one_for_this_platform():
     """The module-level constant is that function applied to this process."""
     assert pc_openscad.BUNDLED_SUBPATH == pc_openscad.bundled_subpath(os.name, sys.platform)
+
+
+# The Windows installer. It unpacks the release archive, whose contents sit in a
+# folder of their own (openscad-2021.01/openscad.exe), and adds a directory to
+# the user's PATH. Until this was pinned it added the folder it unpacked into,
+# one level above openscad.exe, so the install reported success and OpenSCAD was
+# still not found, in that shell or any later one. Nothing here downloads or
+# touches the registry: the archive is built in tmp_path with the release's
+# layout, and the PATH update is captured.
+
+
+@pytest.fixture
+def windows_release(tmp_path, monkeypatch):
+    """Serve a release archive with the real layout, and capture the PATH update."""
+    import hashlib
+    import zipfile
+
+    archive = tmp_path / "release.zip"
+    with zipfile.ZipFile(archive, "w") as z:
+        z.writestr("openscad-2021.01/openscad.exe", "")
+    digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+
+    def _retrieve(url, path):
+        if url.endswith(".sha256"):
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(f"{digest}  release.zip\n")
+        else:
+            with open(path, "wb") as f:
+                f.write(archive.read_bytes())
+
+    added = []
+    config_dir = tmp_path / "config"
+    config_dir.mkdir()
+    monkeypatch.setattr(pc_openscad.UserConfig, "get_config_dir", staticmethod(lambda: str(config_dir)))
+    monkeypatch.setattr(pc_openscad.urllib.request, "urlretrieve", _retrieve)
+    monkeypatch.setattr(
+        pc_openscad.WindowsOpenSCADCheck, "add_to_user_path", staticmethod(lambda d: added.append(d) or True)
+    )
+    return added
+
+
+def test_windows_install_puts_the_folder_holding_openscad_on_path(windows_release):
+    assert pc_openscad.WindowsOpenSCADCheck().fix() is True
+    assert len(windows_release) == 1
+    assert os.path.isfile(os.path.join(windows_release[0], "openscad.exe"))
+
+
+def test_windows_install_names_that_folder_when_it_cannot_update_path(windows_release, monkeypatch):
+    """The install still succeeds, and the warning names the folder to add by hand."""
+    warnings = []
+    monkeypatch.setattr(pc_openscad.WindowsOpenSCADCheck, "add_to_user_path", staticmethod(lambda d: False))
+    monkeypatch.setattr(pc_openscad.pc_logging, "warning", warnings.append)
+    check = pc_openscad.WindowsOpenSCADCheck()
+    assert check.fix() is True
+    assert warnings == [f"Please add '{check.executable_path}' to your PATH to use OpenSCAD."]
+    assert os.path.isfile(os.path.join(check.executable_path, "openscad.exe"))

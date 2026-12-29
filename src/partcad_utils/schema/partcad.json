@@ -48,12 +48,112 @@
         "output_dir": { "type": "string", "minLength": 1 }
       },
       "patternProperties": {
-        "^[a-zA-Z0-9_.-]+$": { "$ref": "#/definitions/output-type" }
+        "^[a-zA-Z0-9_.-]+$": { "allOf": [{ "$ref": "#/definitions/output-type" }, { "$ref": "#/definitions/keeps-nothing" }] }
       },
       "additionalProperties": false
     },
+    "analysis-section": {
+      "type": ["object", "null"],
+      "description": "Who runs analyses: the solvers and the simulation engines this package implements, and what it re-tunes of others'. An engine says 'kind: multibody', or is called 'multibody'. 'render:' nested in it is the file types of the results of solvers ('pc cae render'), and 'multibody: render:' those of a simulation's run; 'export:' likewise. Neither is the name of an implementation. 'cae:' is the same section under the name it had",
+      "properties": {
+        "output_dir": { "type": "string", "minLength": 1 },
+        "render": { "$ref": "#/definitions/record-output-section" },
+        "export": { "$ref": "#/definitions/record-output-section" },
+        "multibody": { "$ref": "#/definitions/simulation-type" }
+      },
+      "patternProperties": {
+        "^(?!render$|export$|output_dir$|multibody$)[a-zA-Z0-9_.-]+$": {
+          "if": { "type": "object", "properties": { "kind": { "const": "multibody" } }, "required": ["kind"] },
+          "then": { "$ref": "#/definitions/simulation-type" },
+          "else": { "$ref": "#/definitions/record-producer-type" }
+        }
+      },
+      "additionalProperties": false
+    },
+    "record-producer-type": {
+      "description": "An implementation of an analysis: an output type that may say how its results are drawn ('render:', the file types of 'pc cae render' of its runs) and written ('export:', reserved)",
+      "allOf": [
+        { "$ref": "#/definitions/output-type" },
+        {
+          "if": { "type": "object" },
+          "then": {
+            "properties": {
+              "render": { "$ref": "#/definitions/record-output-section" },
+              "export": { "$ref": "#/definitions/record-output-section" },
+              "result": {
+                "type": "string",
+                "enum": ["values"],
+                "description": "What the implementation hands back: 'values' says it writes its result as values into its run's record ('result.glb': the surface, its fields per step or mode, its limits) and leaves the model to PartCAD to colour, over the range a picture asks for ('pc cae render --range'). Unsaid, it hands back a model it drew itself, and is asked as it always was, 'scale_to_allowable' among its parameters. The implementing package's word, read from its own declaration; never handed to the implementation"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "record-output-section": {
+      "type": ["object", "null"],
+      "description": "The file types of what a run leaves - an analysis's result, a simulation's run - nested under 'analysis:' (and its 'multibody:'), under a scenario or a 'qual: sim:' entry, or under an implementation: 'png: {legend: false}', 'webm: {from: 2, to: 8}'. Layered as a design's file types are, and in no key of the run: drawing a result from elsewhere runs nothing again",
+      "patternProperties": {
+        "^[a-zA-Z0-9_.-]+$": { "$ref": "#/definitions/record-output-type" }
+      },
+      "additionalProperties": false
+    },
+    "record-output-type": {
+      "description": "A file type of what a run leaves: an output type whose fields of one run - the legend, the moment, the stretch, the size - are checked as the built-in renderers read them; a package's own type may take more",
+      "allOf": [
+        { "$ref": "#/definitions/output-type" },
+        {
+          "if": { "type": "object" },
+          "then": {
+            "properties": {
+              "legend": { "type": "boolean", "description": "Whether a picture of a result or the sheet of a run carries its legend: 'false' is '--no-legend'" },
+              "at": {
+                "description": "The moment of a run a picture is of: 'before', 'after', or a time in seconds - the frame being shown then",
+                "oneOf": [{ "type": "string", "enum": ["before", "after"] }, { "type": "number", "minimum": 0 }]
+              },
+              "field": {
+                "type": "string",
+                "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$",
+                "description": "Which field of a result a picture is coloured by: one its record holds - 'von_mises', 'displacement', 'temperature' ('--field'); a vector is coloured by its magnitude and a tensor by its von Mises equivalent"
+              },
+              "range": {
+                "description": "What range the colours of a result span ('--range'): 'auto' (its own, low to high), 'allowable' (nought up to the limit it was judged against), or two numbers, low first, or '<low>:<high>'. Of a simulation's run, whose plugin hands over a value per point ('feed: mesh'), two numbers alone: a run that hands over none refuses it",
+                "oneOf": [
+                  { "type": "string", "pattern": "^(auto|allowable|-?[0-9.eE+-]+:-?[0-9.eE+-]+)$" },
+                  { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2 }
+                ]
+              },
+              "deformation": { "type": "number", "minimum": 0, "description": "How far a result is drawn deformed: its displacement times this ('--deformation'); nought draws it as it was meshed" },
+              "step": { "type": "integer", "minimum": 0, "description": "Which step or mode of a result a picture is of ('--step'); a video of a mode is that mode oscillating" },
+              "from": { "type": "number", "minimum": 0, "description": "Where a video of a run starts, in seconds" },
+              "to": { "type": "number", "minimum": 0, "description": "Where a video of a run ends, in seconds" },
+              "codec": { "type": "string", "enum": ["h264", "h265", "vp9", "vp8", "theora", "mjpeg", "mpeg4", "wmv2"], "description": "The video codec of a video, where its container carries more than one ('--codec'): 'vp9' (the default) or 'vp8' in a WebM, 'h264' (the default) or 'h265' in an MP4. The Digital Thread asks VP8 of every WebM it plays, which is what its player plays" },
+              "size": { "$ref": "#/definitions/picture-size" },
+              "width": { "type": "integer", "minimum": 1 },
+              "height": { "type": "integer", "minimum": 1 },
+              "quality": { "type": "integer", "minimum": 1, "maximum": 100 },
+              "fps": { "type": "number", "exclusiveMinimum": 0 },
+              "background": { "type": "string", "pattern": "^#?([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$" }
+            }
+          }
+        }
+      ]
+    },
+    "picture-size": {
+      "description": "How large a picture is: '<width>x<height>' in pixels, a name a video takes too ('square', 'reels', '1080p', '16:9', ...), or the two numbers",
+      "oneOf": [
+        { "type": "string", "pattern": "^([1-9][0-9]*x[1-9][0-9]*|[a-z0-9-]*[a-z:][a-z0-9:-]*)$" },
+        { "type": "array", "items": { "type": "integer", "minimum": 1 }, "minItems": 2, "maxItems": 2 }
+      ]
+    },
+    "keeps-nothing": {
+      "description": "What an 'export:', 'render:' or 'cam:' type is not: a run that keeps files of its own. Only an analysis's implementation ('analysis:') and a simulation keep any, for 'pc cae export' and 'pc qual sim export'",
+      "properties": {
+        "keeps": false
+      }
+    },
     "machine-axis": {
-      "description": "The axis the tool, the beam, the drill or the saw approaches along ('toolAxis:', or 'along:', which says the same), as one of '+X', '-X', '+Y', '-Y', '+Z' or '-Z'. Defaults to '-Z': the part sits on the bed and the tool comes down to it. It is what 'every cut wall is vertical' is measured against, and what 'pc cam' orients the part by. Not to be confused with 'direction:', which says which way round a contour is cut.",
+      "description": "The axis the tool, the beam, the drill or the saw approaches along ('toolAxis:', or 'along:', which says the same), as one of '+X', '-X', '+Y', '-Y', '+Z' or '-Z'. Defaults to '-Z': the part sits on the bed and the tool comes down to it. It is what 'every cut wall is vertical' is measured against, and what 'pc design cam' orients the part by. Not to be confused with 'direction:', which says which way round a contour is cut.",
       "type": "string",
       "enum": ["+X", "-X", "+Y", "-Y", "+Z", "-Z", "+x", "-x", "+y", "-y", "+z", "-z", "X", "Y", "Z", "x", "y", "z"]
     },
@@ -85,7 +185,7 @@
       "properties": {
         "toolAxis": { "$ref": "#/definitions/machine-axis" },
         "along": { "$ref": "#/definitions/machine-axis", "description": "The same as 'toolAxis:', said the way it usually is ('cuts along -Z'). Write one or the other." },
-        "kerf": { "$ref": "#/definitions/cam-length", "description": "How wide a cut the beam itself removes, as a length ('0.2', '0.2 mm', '0.008 in'). A property of the machine and the material rather than of the job. 'pc cam' offsets every contour by half of it so the part comes out at its nominal size" },
+        "kerf": { "$ref": "#/definitions/cam-length", "description": "How wide a cut the beam itself removes, as a length ('0.2', '0.2 mm', '0.008 in'). A property of the machine and the material rather than of the job. 'pc design cam' offsets every contour by half of it so the part comes out at its nominal size" },
         "power": { "oneOf": [{ "type": "number", "exclusiveMinimum": 0 }, { "type": "string", "minLength": 1 }], "description": "How hard the beam fires, as the S-word its controller reads. A beam nobody commands is gated with a bare M3, which is what a machine whose power is set at the panel wants" },
         "feed": { "$ref": "#/definitions/cam-feed", "description": "How fast the head travels; a bare number is millimeters per minute" },
         "direction": { "type": "string", "enum": ["climb", "conventional"], "description": "Which way round each contour is cut" },
@@ -113,7 +213,7 @@
       "additionalProperties": false
     },
     "subtractive-cut": {
-      "description": "A saw that cuts the stock across, to length or to size, and does nothing else. It is described by where it cuts: for each cut, the axis the saw travels along and how far into the stock it goes before it cuts across. 'manufacturability-cut' makes those cuts in the 'source:' and checks that what is left is the part. 'pc cam' writes no program for it.",
+      "description": "A saw that cuts the stock across, to length or to size, and does nothing else. It is described by where it cuts: for each cut, the axis the saw travels along and how far into the stock it goes before it cuts across. 'manufacturability-cut' makes those cuts in the 'source:' and checks that what is left is the part. 'pc design cam' writes no program for it.",
       "type": "object",
       "properties": {
         "toolAxis": {
@@ -134,8 +234,17 @@
       "required": ["cuts"],
       "additionalProperties": false
     },
+    "print-temperature-text": {
+      "description": "A temperature with its unit: '60 C', '333 K', '140 F'",
+      "type": "string",
+      "pattern": "^\\s*[+-]?[0-9]+(\\.[0-9]+)?\\s*(°?[CcFf]|[Kk]|deg[CcFf]|[Cc]elsius|[Kk]elvin|[Ff]ahrenheit)?\\s*$"
+    },
+    "print-temperature": {
+      "description": "A temperature: a number of degrees Celsius, or a number and a unit ('60 C', '333 K', '140 F')",
+      "oneOf": [{ "type": "number", "minimum": -273.15 }, { "$ref": "#/definitions/print-temperature-text" }]
+    },
     "additive-fff": {
-      "description": "A filament printer: fused filament fabrication, ISO/ASTM 52900 material extrusion, what most people call FDM. A machine like the subtractive ones -- it follows a route, layer by layer, laying a bead where a router cuts one -- so it takes their axis and their 'feed:', and settings of its own for what a cut has no word for: how thick the skin is and how full the inside. A setting left out is the printer's default; PartCAD assumes the usual ones (a 0.4 mm nozzle, 1.75 mm filament, 0.2 mm layers, 0.45 mm lines, 2 walls, 4 top and 4 bottom layers, 15% rectilinear infill) only where it has to work something out: the route 'pc cam' writes for it, and what that route deposits, which is what a printed part with no geometry of its own is.",
+      "description": "A filament printer: fused filament fabrication, ISO/ASTM 52900 material extrusion, what most people call FDM. A machine like the subtractive ones -- it follows a route, layer by layer, laying a bead where a router cuts one -- so it takes their axis and their 'feed:', and settings of its own for what a cut has no word for: how thick the skin is and how full the inside. A setting left out is the printer's default; PartCAD assumes the usual ones (a 0.4 mm nozzle, 1.75 mm filament, 0.2 mm layers, 0.45 mm lines, 2 walls, 4 top and 4 bottom layers, 15% rectilinear infill) only where it has to work something out: the route 'pc design cam' writes for it, and what that route deposits, which is what a printed part with no geometry of its own is. Never where a print is judged: 'pc qual test' holds a printed part that is to be made to the 'lineWidth' and 'layerHeight' stated here, and times it at the 'feed', 'travel', 'acceleration' and 'jerk' stated here, and fails naming what is not.",
       "type": "object",
       "properties": {
         "toolAxis": { "$ref": "#/definitions/machine-axis", "description": "The axis the nozzle comes down along, in the design's own frame: '-Z' (the default) prints it as modelled, '-Y' prints it lying on its back. The build orientation, which decides where the layer lines run and what overhangs" },
@@ -154,12 +263,33 @@
           ],
           "description": "How full the inside is: '20%', or 0.2 -- a pocket whose stepover is one line over this. A bare number above 1 is refused rather than guessed at"
         },
-        "infillPattern": { "type": "string", "minLength": 1, "description": "What the inside is filled with, as the slicer names it: 'concentric' (a pocket's rings), 'rectilinear', 'grid', 'gyroid', 'honeycomb'... 'pc cam' draws 'rectilinear', 'grid', 'lines' and 'concentric', and refuses to route any other; a print service is told it as it is" },
-        "feed": { "$ref": "#/definitions/cam-feed", "description": "How fast the head travels while it extrudes; a bare number is millimeters per minute" },
+        "infillPattern": { "type": "string", "minLength": 1, "description": "What the inside is filled with, as the slicer names it: 'concentric' (a pocket's rings), 'rectilinear', 'grid', 'gyroid', 'honeycomb'... 'pc design cam' draws 'rectilinear', 'grid', 'lines' and 'concentric', and refuses to route any other; a print service is told it as it is" },
+        "feed": { "$ref": "#/definitions/cam-feed", "description": "How fast the head travels while it extrudes; a bare number is millimeters per minute. What 'pc qual test''s 'print-time' times the print at, with the three below" },
+        "travel": { "$ref": "#/definitions/cam-feed", "description": "How fast the head moves between lines, extruding nothing: the machine's own, as its nozzle is ('150 mm/s'; a bare number is millimeters per minute)" },
+        "acceleration": {
+          "oneOf": [{ "type": "number", "exclusiveMinimum": 0 }, { "type": "string", "minLength": 1 }],
+          "description": "How fast the head gets up to speed, in mm/s² ('1500', '1500 mm/s^2', '1.5 m/s^2'): the machine's own, what its firmware is set to ('M204')"
+        },
+        "jerk": { "$ref": "#/definitions/cam-feed", "description": "The change of speed the head makes at once, at a corner or from rest: Marlin's classic jerk ('8 mm/s'; a bare number is millimeters per minute). A Klipper printer's square corner velocity is near it" },
+        "nozzleTemperature": { "$ref": "#/definitions/print-temperature", "description": "What the filament is laid at ('210 C'; a bare number is degrees Celsius). Not 'nozzle:', which is the nozzle's diameter. Written into the program 'pc cam' makes, and read by the 'warpage' analysis" },
+        "bedTemperature": { "$ref": "#/definitions/print-temperature", "description": "What the bed is held at while it prints ('60 C'). Written into the program 'pc cam' makes, and read by the 'warpage' analysis" },
+        "chamberTemperature": { "$ref": "#/definitions/print-temperature", "description": "The air around the print ('25 C'): the room's, for a printer with no chamber. Read by the 'warpage' analysis" },
+        "releaseTemperature": { "$ref": "#/definitions/print-temperature", "description": "What the bed has cooled to when the print comes off it ('30 C'), which is when it is free to curl. Read by the 'warpage' analysis" },
+        "fan": {
+          "oneOf": [
+            { "type": "number", "minimum": 0, "maximum": 1 },
+            { "type": "string", "pattern": "^\\s*[0-9]+(\\.[0-9]+)?\\s*%\\s*$" }
+          ],
+          "description": "How fast the part cooling fan runs, as a share of all it has: '100%', or 1.0. Written into the program 'pc cam' makes. Or say 'coolingCoefficient:', which is what the 'warpage' analysis needs: what a fan gives is to be worked out from the printer's properties, which PartCAD does not describe yet, so the analysis of a part that says only 'fan:' is refused"
+        },
+        "coolingCoefficient": {
+          "oneOf": [{ "type": "number", "minimum": 0 }, { "type": "string", "minLength": 1 }],
+          "description": "How readily the print gives its heat to the air, in W/(m^2*K), what it radiates included ('35', '35 W/(m^2*K)'): what the 'warpage' analysis is solved with. Or say 'fan:'. The program 'pc cam' makes then sets no fan"
+        },
         "implementation": { "type": "string", "minLength": 1, "description": "Who produces this route, as '<package>:<file type>'; '//builtin/cam:gcode' unless said" },
         "desc": { "type": "string", "maxLength": 1000 }
       },
-      "not": { "required": ["toolAxis", "along"] },
+      "not": { "anyOf": [{ "required": ["toolAxis", "along"] }, { "required": ["fan", "coolingCoefficient"] }] },
       "additionalProperties": false
     },
     "forming-mold": {
@@ -235,15 +365,20 @@
     "cae-implementation": {
       "type": "string",
       "minLength": 1,
-      "description": "Who runs this analysis, as '<package>:<file type>'. Overrides the user configuration option named after the analysis ('caeFeaImplementation', 'caeDynamicImplementation', 'caeThermalImplementation', 'caeCfdImplementation') for this object; '-i' on the command line overrides both. A part that names one is saying which solver it was written against"
+      "description": "Who runs this analysis, as '<package>:<file type>'. Overrides the user configuration option named after the analysis ('caeFeaImplementation', 'caeDynamicImplementation', 'caeThermalImplementation', 'caeCfdImplementation', 'caeWarpageImplementation') for this object; '-i' on the command line overrides both. A part that names one is saying which solver it was written against"
     },
     "cae-scenario-name": {
       "type": "string",
       "pattern": "^[a-zA-Z0-9_/./-]+$",
       "description": "A scenario's name: what 'pc cae <analysis> -f' selects, what a report prints beside the findings, and what names the model file a run writes ('<part>.<analysis>.<name>.<extension>'). It cannot be a key a scenario takes, which is what tells a section of named scenarios from the one unnamed set of conditions a section used to be",
       "not": {
-        "enum": ["desc", "feature", "implementation", "params", "fix", "load", "gravity", "outlet", "temperature", "heat", "convection"]
+        "enum": ["desc", "feature", "implementation", "params", "render", "remesh", "validation", "fix", "load", "gravity", "domain", "outlet", "temperature", "heat", "convection"]
       }
+    },
+    "cae-scenario-timeout": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "description": "How long this scenario's run may take, in seconds, where it is known to be slow. 'pc qual test --fast-only' passes it over, as it does an assembly that says so of itself"
     },
     "cae-scenario-feature": {
       "description": "The feature of this object's 'requirements:' that this scenario demonstrates, by name, or a list of them",
@@ -254,7 +389,50 @@
     },
     "cae-scenario-params": {
       "type": "object",
-      "description": "Parameter values handed to the implementation for this scenario, overriding what its 'cae:' configuration says (e.g. 'mesh_size'); a run's own parameters override these in turn"
+      "description": "Parameter values handed to the implementation for this scenario, overriding what its 'analysis:' configuration says (e.g. 'mesh_size'); a run's own parameters override these in turn"
+    },
+    "cae-scenario-remesh": {
+      "description": "What the object is remade as before it is meshed: a remesh plugin, which is a part type that reads a file, by its full name '<package>:<part type>' with its parameters after it as an object's name carries them ('//pub/feature/remesh/quadwild-bimdf:quadmesh;quadSize=2'), or as 'plugin:' and 'with:'. The boundary conditions still land on this object's own ports. 'pc cae <analysis> --remesh' and '--no-remesh' override it for one run",
+      "oneOf": [
+        { "type": "string", "pattern": "^[^:;]*:[^;]+(;.*)?$" },
+        {
+          "type": "object",
+          "properties": {
+            "plugin": { "type": "string", "pattern": "^[^:;]*:[^;]+(;.*)?$", "description": "The remesh plugin's full name, '<package>:<part type>'" },
+            "with": {
+              "description": "The plugin's parameters: a map of names to values, or a list of one-entry maps and '<param>=<value>' strings",
+              "oneOf": [
+                { "type": "object" },
+                { "type": "array", "items": { "oneOf": [{ "type": "object", "minProperties": 1, "maxProperties": 1 }, { "type": "string", "pattern": "=" }] } }
+              ]
+            }
+          },
+          "required": ["plugin"],
+          "additionalProperties": false
+        },
+        { "const": false },
+        { "type": "null" }
+      ]
+    },
+    "validation-criteria": {
+      "oneOf": [
+        { "type": "string", "minLength": 1 },
+        { "type": "array", "items": { "type": "string", "minLength": 1 }, "minItems": 1 },
+        {
+          "type": "object",
+          "propertyNames": { "minLength": 1 },
+          "additionalProperties": { "type": "string", "minLength": 1 },
+          "minProperties": 1
+        }
+      ]
+    },
+    "simulation-validation": {
+      "description": "What has to be true when the simulation went as it should: a Python expression over 'before', 'after' and 'result' - or a list of them, or a map of names to them, each a criterion that has to hold - and over what PartCAD knows of the object: 'mass' (kg), 'weight' (N), 'center_of_mass' (mm, in the world), 'inertia', 'volume' (mm^3) and 'bounds' (mm). A '%...%' in one is worked out over the object's parameters first, so the remainder of a division is 'divmod(a, b)[1]'. One expression is judged conjunct by conjunct where it is an 'and'",
+      "allOf": [{ "$ref": "#/definitions/validation-criteria" }]
+    },
+    "cae-scenario-validation": {
+      "description": "What the answer has to be: a Python expression - or a list of them, or a map of names to them, each a criterion that has to hold - over what the implementation measured, true when the object is what it has to be - for 'fea', 'peak_von_mises' in MPa, 'peak_displacement' in mm and 'reaction' in N (e.g. 'peak_von_mises <= 120 and peak_displacement <= 0.5'), plus any the implementation measures under names of its own, and all of them as 'measurements'; and over what PartCAD knows of the object: 'mass' (kg), 'weight' (N), 'center_of_mass' (mm), 'inertia', 'volume' (mm^3) and 'bounds' (mm). A '%...%' in one is worked out over the object's parameters first ('peak_displacement <= %thickness / 10%'), so the remainder of a division is 'divmod(a, b)[1]'. One expression is judged conjunct by conjunct where it is an 'and'. A scenario that states one is judged by it, and the implementation's findings are reported beside it without deciding; one that states none is judged by its findings ('pc cae info' lists the names)",
+      "allOf": [{ "$ref": "#/definitions/validation-criteria" }]
     },
     "cae-set": {
       "description": "Interface types this object implements, each meaning every instance of it: a name, a list of names, or a map from a name to the instances meant (nothing under a name is all of them)",
@@ -283,11 +461,13 @@
         "^[a-zA-Z0-9_/./:;=,-]+$": {
           "oneOf": [
             { "type": ["number", "string"] },
+            { "$ref": "#/definitions/cae-from" },
             {
               "type": "object",
               "patternProperties": {
-                "^[a-zA-Z0-9_/./-]*$": { "type": ["number", "string"] }
+                "^[a-zA-Z0-9_/./-]*$": { "oneOf": [{ "type": ["number", "string"] }, { "$ref": "#/definitions/cae-from" }] }
               },
+              "not": { "$ref": "#/definitions/cae-from-named" },
               "additionalProperties": false,
               "minProperties": 1
             }
@@ -295,6 +475,37 @@
         }
       },
       "additionalProperties": false
+    },
+    "cae-from-named": {
+      "description": "What tells a value of another scenario's from an instance or a port that is called 'from': a name, where an amount begins with a digit or a sign",
+      "type": "object",
+      "properties": { "from": { "type": "string", "pattern": "^\\s*[a-zA-Z]" } },
+      "required": ["from"]
+    },
+    "cae-from": {
+      "description": "A value that another scenario measured, asked as this one is run: 'from:' names it, '<analysis>/<scenario>', and 'take:' says what of its answer is wanted, in the condition's own unit",
+      "type": "object",
+      "properties": {
+        "from": { "type": "string", "pattern": "^(fea|dynamic|thermal|cfd|warpage|multibody)/.+$", "description": "The scenario, as '<analysis>/<scenario>': 'cfd/storm'" },
+        "of": { "type": "string", "minLength": 1, "description": "The part, the assembly or the scene the scenario is of; this object if left out" },
+        "at": { "type": "string", "minLength": 1, "description": "Which point of a sweep, by its name: 'yaw=90'" },
+        "take": { "type": "string", "minLength": 1, "description": "What of the answer is wanted: a Python expression over the names a 'validation:' of that scenario reads, that comes to a number, or, for a 'load:', to three" },
+        "in": { "type": "string", "minLength": 1, "description": "The member of the assembly in whose own frame a vector is wanted, rather than the frame of the scene" }
+      },
+      "required": ["from", "take"],
+      "additionalProperties": false
+    },
+    "no-multibody": {
+      "description": "What an object does in a world ('multibody:') is asked of a part, an assembly or a scene",
+      "not": {}
+    },
+    "part-analysis-only": {
+      "description": "This analysis is a part's: an assembly is analysed part by part, since a load on the whole of one says nothing about which of its members bears it. State it on the part it is about ('cfd:' is asked of an assembly too)",
+      "not": {}
+    },
+    "no-analysis": {
+      "description": "An analysis is asked of a part, and a flow ('cfd:') of a part or an assembly. State it on the object it is about",
+      "not": {}
     },
     "cae-fea": {
       "description": "The scenarios a static stress analysis ('pc cae fea') is run in, each under a name of its own: 'fea: {<name>: {fix: ...}}'. The one unnamed set of conditions a section used to be is still read, as the scenario 'default', and is deprecated",
@@ -315,7 +526,11 @@
         "desc": { "type": "string", "maxLength": 1000 },
         "feature": { "$ref": "#/definitions/cae-scenario-feature" },
         "params": { "$ref": "#/definitions/cae-scenario-params" },
+        "timeout": { "$ref": "#/definitions/cae-scenario-timeout" },
+        "remesh": { "$ref": "#/definitions/cae-scenario-remesh" },
+        "validation": { "$ref": "#/definitions/cae-scenario-validation" },
         "implementation": { "$ref": "#/definitions/cae-implementation" },
+        "render": { "$ref": "#/definitions/record-output-section" },
         "fix": { "$ref": "#/definitions/cae-set" },
         "load": { "$ref": "#/definitions/cae-load-values" },
         "gravity": {
@@ -341,20 +556,94 @@
         { "$ref": "#/definitions/cae-cfd-scenario" }
       ]
     },
+    "cae-speed": {
+      "oneOf": [{ "type": "number", "minimum": 0 }, { "type": "string", "minLength": 1 }]
+    },
+    "cae-direction": { "type": "array", "items": { "$ref": "#/definitions/number-or-expression" }, "minItems": 3, "maxItems": 3 },
+    "cae-angles": {
+      "oneOf": [
+        { "$ref": "#/definitions/number-or-expression" },
+        { "type": "array", "items": { "$ref": "#/definitions/number-or-expression" }, "minItems": 1, "uniqueItems": true }
+      ]
+    },
     "cae-cfd-scenario": {
       "type": "object",
-      "description": "One scenario: the boundary conditions a flow analysis ('pc cae cfd') is run under. The object is the fluid volume. 'load:' names where the flow is driven in, as a force over the port's surface; 'outlet:' where it leaves, held at the reference pressure; 'fix:' names walls the fluid is held still against (an implementation treats every surface no condition names as a wall)",
+      "description": "One scenario: the boundary conditions a flow analysis ('pc cae cfd') is run under. The object is the fluid volume unless 'domain:' says otherwise. 'load:' names where the flow is driven in, as a force over the port's surface; 'outlet:' where it leaves, held at the reference pressure; 'fix:' names walls the fluid is held still against (an implementation treats every surface no condition names as a wall)",
       "properties": {
         "desc": { "type": "string", "maxLength": 1000 },
         "feature": { "$ref": "#/definitions/cae-scenario-feature" },
         "params": { "$ref": "#/definitions/cae-scenario-params" },
+        "timeout": { "$ref": "#/definitions/cae-scenario-timeout" },
+        "remesh": { "$ref": "#/definitions/cae-scenario-remesh" },
+        "validation": { "$ref": "#/definitions/cae-scenario-validation" },
         "implementation": { "$ref": "#/definitions/cae-implementation" },
+        "render": { "$ref": "#/definitions/record-output-section" },
+        "domain": {
+          "type": "string",
+          "enum": ["self", "inside", "around"],
+          "description": "Where the fluid is: 'self' - the object itself, a bore or a duct, which is what a part's scenario means that does not say; 'inside' - the cavity the solids enclose, closed at the ports the fluid passes; 'around' - the world around the object. An assembly says 'inside' or 'around'. Only an implementation whose 'reads:' lists 'domain.inside' or 'domain.around' answers one that states it"
+        },
+        "scene": { "type": "string", "minLength": 1, "description": "The world the object is in, by the name of a scene: its medium, its gravity, its surface and its ground. With 'domain: around' alone" },
+        "medium": { "$ref": "#/definitions/scene-medium", "description": "The fluid around the object, over the scene's own: a reference to a material, or a mapping of that, its 'velocity' and its 'profile', as a scene states it. With 'domain: around' alone, which has to have one, here or in its scene" },
+        "offset": { "$ref": "#/definitions/OCCTLocation", "description": "Where the object is in its scene, with 'domain: around'" },
+        "stream": {
+          "type": "object",
+          "description": "The flow around the object, with 'domain: around': how fast it goes and which way. The object stands still and the fluid moves; a vehicle at speed is the same flow. 'speed', 'yaw' and 'pitch' may each be a list, a sweep: the scenario is then asked at every combination of them, a run each and no more than 64, and what it measures are lists, in that order",
+          "properties": {
+            "speed": {
+              "description": "In m/s, or with a unit: 'm/s', 'km/h', 'mph', 'kn', 'ft/s'",
+              "oneOf": [
+                { "$ref": "#/definitions/cae-speed" },
+                { "type": "array", "items": { "$ref": "#/definitions/cae-speed" }, "minItems": 1, "uniqueItems": true }
+              ]
+            },
+            "direction": { "$ref": "#/definitions/cae-direction", "description": "Which way it goes, in the scene's frame: [1, 0, 0] by default" },
+            "yaw": { "$ref": "#/definitions/cae-angles", "description": "How far it is turned about the world's up, in degrees" },
+            "pitch": { "$ref": "#/definitions/cae-angles", "description": "How far it is tilted, in degrees: a positive one goes up as well, an angle of attack for an object whose nose points into the stream" }
+          },
+          "required": ["speed"],
+          "additionalProperties": false
+        },
+        "ground": { "enum": ["none", "fixed", "moving"], "description": "The floor under the object, with 'domain: around', which is where its scene says: 'fixed', a floor the fluid slips past, which is what a scene with a ground means that does not say; 'moving', one that goes with the fluid, a road under a car; or 'none', as if it were not there" },
+        "reference": {
+          "type": "object",
+          "description": "What the coefficients of a flow around the object are made with, with 'domain: around'",
+          "properties": {
+            "area": {
+              "description": "'frontal', the area of the object's shadow along the stream, which is the default; or an area, of a wing's planform say: in m^2, or with a unit",
+              "oneOf": [{ "type": "number", "exclusiveMinimum": 0 }, { "type": "string", "minLength": 1 }]
+            },
+            "length": {
+              "description": "A length: in mm, or with a unit. The object's own along the stream by default",
+              "oneOf": [{ "type": "number", "exclusiveMinimum": 0 }, { "type": "string", "minLength": 1 }]
+            },
+            "point": {
+              "description": "What the moments are about: a place of the object, in mm in its own frame, or the name of one of its ports. Its centre of mass by default",
+              "oneOf": [{ "$ref": "#/definitions/cae-direction" }, { "type": "string", "minLength": 1 }]
+            }
+          },
+          "additionalProperties": false
+        },
+        "disk": { "$ref": "#/definitions/cae-values", "description": "The rotors in a flow around the object, with 'domain: around': by the interface each is on, the thrust it pushes the fluid with along the port's axis, across the port's sketch" },
+        "flow": { "$ref": "#/definitions/cae-values", "description": "How much of the fluid comes in at an inlet, by the interface it is on, where 'load:' says what pushes it in: m^3/s, or a number and a unit such as '1.5 L/min'. Needs an implementation that says it reads 'flow'" },
+        "speed": { "$ref": "#/definitions/cae-values", "description": "How fast it comes in, over the whole of an inlet's sketch: m/s, or a number and a unit. Needs an implementation that says it reads 'flow'" },
         "fix": { "$ref": "#/definitions/cae-set" },
         "load": { "$ref": "#/definitions/cae-load-values" },
         "outlet": { "$ref": "#/definitions/cae-set" }
       },
       "additionalProperties": false,
       "minProperties": 1
+    },
+    "cae-warpage": {
+      "description": "That how far this part warps as it is printed is checked by 'pc qual test' ('pc cae warpage' runs for any part printed on a filament printer, with or without this). For a part whose 'manufacturing:' has an 'fff:' section only. It has no scenarios, and no conditions to state: the temperatures are the printer's ('manufacturing: fff:'), the material's properties are the material's, and what it is held to is the tolerance of the design it is a print of ('manufacturing: source:')",
+      "type": ["object", "null"],
+      "properties": {
+        "feature": { "$ref": "#/definitions/cae-scenario-feature" },
+        "params": { "$ref": "#/definitions/cae-scenario-params" },
+        "timeout": { "$ref": "#/definitions/cae-scenario-timeout" },
+        "implementation": { "$ref": "#/definitions/cae-implementation" }
+      },
+      "additionalProperties": false
     },
     "cae-dynamic": {
       "description": "The scenarios a dynamic (modal) analysis ('pc cae dynamic') is run in, each under a name of its own: 'dynamic: {<name>: {fix: ...}}'. The one unnamed set of conditions a section used to be is still read, as the scenario 'default', and is deprecated",
@@ -375,7 +664,11 @@
         "desc": { "type": "string", "maxLength": 1000 },
         "feature": { "$ref": "#/definitions/cae-scenario-feature" },
         "params": { "$ref": "#/definitions/cae-scenario-params" },
+        "timeout": { "$ref": "#/definitions/cae-scenario-timeout" },
+        "remesh": { "$ref": "#/definitions/cae-scenario-remesh" },
+        "validation": { "$ref": "#/definitions/cae-scenario-validation" },
         "implementation": { "$ref": "#/definitions/cae-implementation" },
+        "render": { "$ref": "#/definitions/record-output-section" },
         "fix": { "$ref": "#/definitions/cae-set" }
       },
       "additionalProperties": false,
@@ -400,7 +693,11 @@
         "desc": { "type": "string", "maxLength": 1000 },
         "feature": { "$ref": "#/definitions/cae-scenario-feature" },
         "params": { "$ref": "#/definitions/cae-scenario-params" },
+        "timeout": { "$ref": "#/definitions/cae-scenario-timeout" },
+        "remesh": { "$ref": "#/definitions/cae-scenario-remesh" },
+        "validation": { "$ref": "#/definitions/cae-scenario-validation" },
         "implementation": { "$ref": "#/definitions/cae-implementation" },
+        "render": { "$ref": "#/definitions/record-output-section" },
         "temperature": { "$ref": "#/definitions/cae-values" },
         "heat": { "$ref": "#/definitions/cae-values" },
         "convection": { "$ref": "#/definitions/cae-values" }
@@ -414,11 +711,13 @@
         "^[a-zA-Z0-9_/./:;=,-]+$": {
           "oneOf": [
             { "$ref": "#/definitions/cae-load-value" },
+            { "$ref": "#/definitions/cae-from" },
             {
               "type": "object",
               "patternProperties": {
-                "^[a-zA-Z0-9_/./-]*$": { "$ref": "#/definitions/cae-load-value" }
+                "^[a-zA-Z0-9_/./-]*$": { "oneOf": [{ "$ref": "#/definitions/cae-load-value" }, { "$ref": "#/definitions/cae-from" }] }
               },
+              "not": { "$ref": "#/definitions/cae-from-named" },
               "additionalProperties": false,
               "minProperties": 1
             }
@@ -493,9 +792,70 @@
                   "oneOf": [{ "type": "number", "exclusiveMinimum": 0 }, { "$ref": "#/definitions/expression" }],
                   "description": "Thermal conductivity in W/(m*K), near room temperature: PLA is about 0.13, aluminium 6061-T6 167. Handed to a heat conduction analysis of a part made of this material as its 'conductivity' unless the package or the part states one"
                 },
+                "specificHeat": {
+                  "oneOf": [{ "type": "number", "exclusiveMinimum": 0 }, { "$ref": "#/definitions/expression" }],
+                  "description": "Specific heat capacity in J/(kg*K), near room temperature: PLA is about 1800. What the 'warpage' analysis of a part printed in this material cools it with"
+                },
+                "thermalExpansion": {
+                  "oneOf": [{ "type": "number", "exclusiveMinimum": 0 }, { "$ref": "#/definitions/expression" }],
+                  "description": "Coefficient of linear thermal expansion in 1/K: PLA is about 6.8e-5. How much a print in this material shrinks as it cools, which is what warps it: read by the 'warpage' analysis"
+                },
+                "glassTransition": {
+                  "oneOf": [
+                    { "type": "number", "exclusiveMinimum": -273.15 },
+                    { "$ref": "#/definitions/print-temperature-text" },
+                    { "$ref": "#/definitions/expression" }
+                  ],
+                  "description": "Glass transition temperature in degrees Celsius, or with its unit ('60 C', '333 K'): PLA is about 60. Below it the material is stiff, and shrinking leaves a stress in it: read by the 'warpage' analysis"
+                },
                 "mu": {
                   "oneOf": [{ "type": "number", "minimum": 0 }, { "$ref": "#/definitions/expression" }],
-                  "description": "Coefficient of sliding friction, dimensionless. The same number SDFormat states as '<friction><ode><mu>', URDF as '<gazebo><mu1>' and MJCF as the first 'friction' component; a part made of this material gets it unless it states a 'friction' of its own"
+                  "description": "Coefficient of sliding friction, dimensionless. The same number SDFormat states as '<friction><ode><mu>', URDF as '<gazebo><mu1>' and MJCF as the first 'friction' component; a part made of this material gets it unless it states a 'friction' of its own, or is in a finish 'friction' lists"
+                },
+                "friction": {
+                  "type": "object",
+                  "description": "How a surface of this material grips in each finish it can be given, by the finish's reference: a finish of this or another package ('<package>:<name>', ':<name>' or '<name>'), naming parameter values where the figures hold for those alone (':sanded;grit=120'). A face is given the entry of its finish that names the most of the face's own values, and an entry that names none holds for every instance. The package that introduces a material says how it grips: a finish says what was done to a surface, the material what that leaves",
+                  "patternProperties": {
+                    "^\\S(?:.*\\S)?$": {
+                      "type": "object",
+                      "properties": {
+                        "along": {
+                          "oneOf": [{ "type": "number", "minimum": 0 }, { "$ref": "#/definitions/expression" }],
+                          "description": "Coefficient of sliding friction along the lay of the surface - the grain of timber, the lay of a machined surface - which the finish's 'direction' parameter gives the angle of on each face. Dimensionless"
+                        },
+                        "across": {
+                          "oneOf": [{ "type": "number", "minimum": 0 }, { "$ref": "#/definitions/expression" }],
+                          "description": "Coefficient of sliding friction across the lay, at right angles to 'along'. The same as 'along' for a surface that has no lay"
+                        }
+                      },
+                      "required": ["along", "across"],
+                      "additionalProperties": false
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "ior": {
+                  "oneOf": [{ "type": "number", "minimum": 1 }, { "$ref": "#/definitions/expression" }],
+                  "description": "The refractive index n_D, at the sodium line (589 nm) near room temperature, as a datasheet states it (ISO 489, ASTM D542): polycarbonate is about 1.586, acrylic 1.49, water 1.333. The substance's, whatever pigment a part is made in, and what the surface of a part made of it is drawn reflecting head on: ((n - 1) / (n + 1))^2, the 0.04 of 1.5 that a part whose material states none is drawn with. A metal states none: its index is complex, and its reflection the colour of its metal"
+                },
+                "transmission": {
+                  "oneOf": [{ "type": "number", "minimum": 0, "maximum": 1 }, { "$ref": "#/definitions/expression" }],
+                  "description": "How much of the light falling on the substance as it comes - natural, unpigmented - goes through it, from 0 to 1: the datasheet's luminous transmittance (ISO 13468-1, ASTM D1003) as a fraction, 0.89 for a clear polycarbonate. Stated only for a substance that comes clear; one that states none is opaque. A part made of it that states no colour of its own is drawn letting that much through; one in a colour of its own is drawn as that colour is, opaque unless the colour says how clear it is"
+                },
+                "fff": {
+                  "type": "object",
+                  "description": "What the substance does on a filament printer, laid down a bead at a time: the figures 'pc qual test' holds a part printed in it to ('printability'), unless the part states its own. PartCAD assumes none of them: a printed part whose material states neither, and that states neither itself, cannot be checked",
+                  "properties": {
+                    "maxOverhangAngle": {
+                      "oneOf": [{ "type": "number", "minimum": 0, "exclusiveMaximum": 90 }, { "$ref": "#/definitions/expression" }],
+                      "description": "The steepest overhang a print in it holds up with nothing underneath, in degrees from vertical: 45 is the usual rule for PLA, a well-cooled one does more, an ABS less"
+                    },
+                    "maxBridge": {
+                      "oneOf": [{ "type": "number", "minimum": 0 }, { "$ref": "#/definitions/expression" }],
+                      "description": "The longest span, in mm, a print in it bridges between two anchors without sagging"
+                    }
+                  },
+                  "additionalProperties": false
                 },
                 "tags": {
                   "oneOf": [
@@ -540,9 +900,9 @@
                     { "type": "string", "minLength": 1, "description": "What the colour is drawn in: any CSS colour ('#C91A09', 'rgb(201 26 9)', 'oklch(52% 0.19 33)', 'firebrick'), or a colour declaration whose display it takes" },
                     {
                       "type": "object",
-                      "description": "An image the colour's surfaces are drawn with: a texture, laid on every face in copies 'size' apart",
+                      "description": "The long form: what the colour is drawn in, or the image its surfaces are drawn with (a texture, laid on every face in copies 'size' apart), and how else a surface in it is lit - the light it gives off and the light it lets through",
                       "properties": {
-                        "image": { "type": "string", "pattern": "\\.([pP][nN][gG]|[jJ][pP][eE]?[gG])$", "description": "A PNG or a JPEG file in the package, relative to its 'partcad.yaml'" },
+                        "image": { "type": "string", "pattern": "\\.([pP][nN][gG]|[jJ][pP][eE]?[gG])$", "description": "A PNG or a JPEG file in the package, relative to its 'partcad.yaml', its surfaces are drawn with" },
                         "size": {
                           "description": "How much of a surface one copy of the image covers, in millimetres: its width, its height in proportion, or [width, height]. 100 mm across if unset",
                           "oneOf": [
@@ -550,9 +910,14 @@
                             { "type": "array", "items": { "type": "number", "exclusiveMinimum": 0 }, "minItems": 2, "maxItems": 2 }
                           ]
                         },
-                        "color": { "type": "string", "minLength": 1, "description": "What the colour is drawn as where an image cannot be - a line of a drawing, a swatch: any CSS colour. The image's mean colour if unset" }
+                        "color": { "type": "string", "minLength": 1, "description": "What the colour is drawn in: any CSS colour or, where no 'image' is named, a colour declaration whose display it takes. With an image, what it is drawn as where an image cannot be - a line of a drawing, a swatch - and the image's mean colour if unset" },
+                        "emission": {
+                          "description": "The light a surface in this colour gives off, as a lit indicator, a screen or a glow-in-the-dark pigment does: a strength from 0 (none, the default) in the colour's own display - 1 is that colour at full brightness, more is brighter - or a CSS colour it glows in at a strength of 1",
+                          "oneOf": [{ "type": "number", "minimum": 0 }, { "type": "string", "minLength": 1 }]
+                        },
+                        "transmission": { "type": "number", "minimum": 0, "maximum": 1, "description": "How much of the light falling on a surface in this colour goes through it, from 0 (opaque, the default: a pigment hides what it colours) to 1 (clear). A clear or a tinted colour says how clear it is; a part in it is drawn letting that much through" }
                       },
-                      "required": ["image"],
+                      "anyOf": [{ "required": ["image"] }, { "required": ["color"] }],
                       "additionalProperties": false
                     }
                   ]
@@ -592,7 +957,8 @@
                   "description": "How the finish looks in a 3D view. A hint, not a claim",
                   "properties": {
                     "roughness": { "type": "number", "minimum": 0, "maximum": 1, "description": "0 is a mirror, 1 is matte" },
-                    "metallic": { "type": "number", "minimum": 0, "maximum": 1 }
+                    "metallic": { "type": "number", "minimum": 0, "maximum": 1, "description": "0 is no metal, 1 is a metal, whose reflection is the colour of its surface" },
+                    "specular": { "type": "number", "minimum": 0, "maximum": 1, "description": "How strong the specular reflection of what is no metal of the surface is, from 0 (none) to 1 (the default: what the refractive index of its material makes it, 0.04 head on at 1.5). glTF's KHR_materials_specular 'specularFactor'" }
                   },
                   "additionalProperties": false
                 }
@@ -651,23 +1017,42 @@
     },
     "simulation-section": {
       "type": ["object", "null"],
-      "description": "The simulation plugins this package implements. One is declared exactly as an export or a render implementation is - a script, the sandbox it needs and its parameters - and is named by full path from a 'qual: sim:'",
+      "deprecated": true,
+      "description": "Retired: declare an engine under 'analysis:', with 'kind: multibody'. The simulation plugins this package implements. One is declared exactly as an export or a render implementation is - a script, the sandbox it needs and its parameters - and is named by full path from a 'qual: sim:'. 'render:' nested in it is the file types of a simulation's run ('pc qual sim render'), and 'export:' is reserved for its exports: neither is the name of a plugin",
+      "properties": {
+        "render": { "$ref": "#/definitions/record-output-section" },
+        "export": { "$ref": "#/definitions/record-output-section" }
+      },
       "patternProperties": {
-        "^[a-zA-Z0-9_.-]+$": { "$ref": "#/definitions/simulation-type" }
+        "^(?!render$|export$)[a-zA-Z0-9_.-]+$": { "$ref": "#/definitions/simulation-type" }
       },
       "additionalProperties": false
     },
     "simulation-type": {
       "type": ["object", "null"],
       "properties": {
+        "kind": { "description": "What tells an engine from a solver under 'analysis:'" },
         "desc": { "type": "string", "maxLength": 1000 },
+        "nickname": { "$ref": "#/definitions/nickname" },
+        "keeps": { "$ref": "#/definitions/simulation-keeps" },
         "url": { "$ref": "#/definitions/url", "description": "Where to read about this: its product page, its datasheet, its documentation." },
         "path": { "type": "string", "minLength": 1, "description": "The script that runs the simulation, relative to the package that declares it" },
         "package": { "type": "string", "minLength": 1, "description": "The package holding 'path', when it is not this one" },
+        "render": { "$ref": "#/definitions/record-output-section" },
+        "export": { "$ref": "#/definitions/record-output-section" },
         "format": { "type": "string", "minLength": 1, "description": "The file type the scene is exported to before the plugin is started" },
         "formatOptions": { "type": "object", "description": "Export parameters for that conversion, e.g. 'static: false' to let the bodies move" },
+        "reads": {
+          "type": "array",
+          "description": "What the engine reads of its scene's world beyond its gravity and what it is filled with: 'wind' - a 'medium:' that moves ('velocity'); 'profile' - one that is slower near the ground; 'surface' - the scene's 'surface:'; 'ground' - its 'ground:'. A scene that states one the engine does not list is refused, rather than run as if it had not been said",
+          "items": { "enum": ["wind", "profile", "surface", "ground", "aero"] },
+          "uniqueItems": true
+        },
+        "feed": { "enum": ["poses", "mesh"], "description": "The feed the plugin writes, from which PartCAD draws the run itself, from any viewpoint, at any size, afterwards ('pc qual sim render'): 'poses' - where each body is, frame by frame - or 'mesh' - the points of what deforms, with a value or a colour each where it has one, and the triangles between them. A plugin that says so is asked for no picture and no video" },
         "pythonVersion": { "type": "string", "minLength": 1 },
-        "pythonRequirements": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true }
+        "pythonRequirements": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true },
+        "gpu": { "type": "boolean", "default": false, "description": "Whether it needs an NVIDIA GPU: it runs where it can reach one (a container handed the GPU through the NVIDIA Container Toolkit, in an image of its own that carries a graphics stack; otherwise a sandbox on the host), and its check is skipped rather than failed on a machine with no GPU at all" },
+        "pythonIndexUrls": { "type": "array", "items": { "type": "string", "pattern": "^https://.+" }, "uniqueItems": true, "description": "Package indexes pip searches besides PyPI for its requirements (pip's --extra-index-url), for a requirement only its publisher's index serves, such as https://pypi.nvidia.com. Only https" }
       },
       "additionalProperties": true
     },
@@ -703,13 +1088,16 @@
         "noun": { "type": "string", "minLength": 1, "description": "What one of these is called in a log line ('model', 'world', 'robot')" },
         "binary": { "type": "boolean", "description": "The format's files are bytes rather than text: the reader is handed each one as it is, and it is never rendered as a Jinja2 template the way a text format's file is. False by default" },
         "requireSolid": { "type": "boolean", "description": "Whether every part the reader registers is a solid, so that one that is not - no solid in it, faces that bound nothing, an open or invalid solid, one with no volume - fails to build instead of being built with a warning. Declare it for a reader that converts bodies from a native CAD format, where such a part is one it read wrongly. False by default" },
+        "partPorts": { "type": "boolean", "description": "Whether the reader, asked for a part rather than a tree ('as_part' in its request), answers with the ports a part of the part type of the same name has: the ports the file defines, in the part's own frame. What 'pc import part' declares such a part with. False by default" },
         "dropped": {
           "type": "object",
           "description": "How each counter of the reader's 'dropped' summary is worded when it is reported. The reader counts; this names",
           "additionalProperties": { "type": "string", "minLength": 1 }
         },
         "pythonVersion": { "type": "string", "minLength": 1 },
-        "pythonRequirements": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true }
+        "pythonRequirements": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true },
+        "gpu": { "type": "boolean", "default": false, "description": "Whether it needs an NVIDIA GPU: it runs where it can reach one (a container handed the GPU through the NVIDIA Container Toolkit, in an image of its own that carries a graphics stack; otherwise a sandbox on the host), and its check is skipped rather than failed on a machine with no GPU at all" },
+        "pythonIndexUrls": { "type": "array", "items": { "type": "string", "pattern": "^https://.+" }, "uniqueItems": true, "description": "Package indexes pip searches besides PyPI for its requirements (pip's --extra-index-url), for a requirement only its publisher's index serves, such as https://pypi.nvidia.com. Only https" }
       },
       "additionalProperties": true
     },
@@ -756,6 +1144,7 @@
           "description": "The same, for one executable in particular, for an application with more than one front end",
           "additionalProperties": { "type": "array", "items": { "type": "string" } }
         },
+        "optionalArgs": { "type": "array", "items": { "type": "string" }, "description": "Arguments after those that some releases of the application refuse: one that exits with an error at once, having changed nothing, is run again without them" },
         "macosApps": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "Bundles to look for under /Applications and ~/Applications" },
         "macosExecutable": { "type": "string", "minLength": 1, "description": "The executable inside the bundle, for an application handed arguments rather than a document" },
         "windowsGlobs": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "Install locations as globs, so a versioned directory still matches" },
@@ -772,7 +1161,7 @@
     },
     "simulate": {
       "type": ["object", "null"],
-      "description": "The simulations this object declares: what it is supposed to do, or not do, once it is placed in a world and the world is run. The old spelling of 'qual: sim:', each entry naming its plugin as 'simulation:' rather than 'path:'. Still read, with a warning, until the index's packages have moved to 'qual: sim:'; write that instead",
+      "description": "The simulations this object declares: what it is supposed to do, or not do, once it is placed in a world and the world is run. The oldest spelling of 'multibody:', each entry naming its engine as 'simulation:' rather than 'implementation:'. Still read, with a warning; write 'multibody:' instead",
       "patternProperties": {
         "^[a-zA-Z0-9_/./-]+$": { "$ref": "#/definitions/simulate-entry" }
       },
@@ -791,13 +1180,9 @@
         "simulation": {
           "type": "string",
           "minLength": 1,
-          "description": "The simulation plugin that runs it, by full path, declared in that package's 'simulation:' section. Required: PartCAD implements no simulator, so a package imports one (e.g. github.com/partcad/partcad-sim-mujoco) and names it here"
+          "description": "The simulation plugin that runs it, by full path, declared in that package's 'analysis:' section. Left out, it is the user configuration's 'caeMultibodyImplementation'"
         },
-        "validation": {
-          "type": "string",
-          "minLength": 1,
-          "description": "A Python expression over 'before', 'after' and 'result' that is true when the simulation went as it should"
-        },
+        "validation": { "$ref": "#/definitions/simulation-validation" },
         "params": {
           "type": "object",
           "description": "Parameter values handed to the simulation plugin, overriding what its own declaration defaults to (e.g. 'duration')"
@@ -810,7 +1195,6 @@
           ]
         }
       },
-      "required": ["simulation"],
       "additionalProperties": false
     },
     "qual": {
@@ -822,7 +1206,8 @@
           "description": "Basic tests: the parameters of the built-in ones that take any, and the tests plugins supply",
           "properties": {
             "connectivity": { "$ref": "#/definitions/check-connectivity" },
-            "cmf": { "$ref": "#/definitions/check-cmf" }
+            "cmf": { "$ref": "#/definitions/check-cmf" },
+            "print-time": { "$ref": "#/definitions/check-print-time" }
           },
           "additionalProperties": { "$ref": "#/definitions/qual-plugin-entry" }
         },
@@ -833,7 +1218,8 @@
             "interference": { "$ref": "#/definitions/check-interference" },
             "tolerance-surfaces": { "$ref": "#/definitions/check-tolerance-surfaces" },
             "tolerance-edges": { "$ref": "#/definitions/check-tolerance-edges" },
-            "defects": { "$ref": "#/definitions/check-defects" }
+            "defects": { "$ref": "#/definitions/check-defects" },
+            "printability": { "$ref": "#/definitions/check-printability" }
           },
           "additionalProperties": { "$ref": "#/definitions/qual-plugin-entry" }
         },
@@ -900,14 +1286,81 @@
       },
       "additionalProperties": false
     },
+    "check-printability": {
+      "description": "What 'printability' holds this printed part to, where it says better than its printer and its material: where its layers may hang over air, span air, and how thin a wall may be. Each figure left out is its material's ('fff:' of the material) or its printer's ('fff: lineWidth:'); PartCAD assumes none, and a figure nothing states fails the check.",
+      "type": "object",
+      "properties": {
+        "maxOverhangAngle": { "type": "number", "minimum": 0, "exclusiveMaximum": 90, "description": "Degrees from vertical past which a layer's edge hangs over air and needs support. Its material's 'fff: maxOverhangAngle:' unless stated" },
+        "maxOverhangArea": { "type": "number", "minimum": 0, "description": "mm^2 of overhang the part allows before it warns, in place of what its router supports: the 'maxOverhangArea' the package writing its route states for its file type ('//builtin/cam:gcode' states 0: it lays no support)" },
+        "maxBridge": { "type": "number", "minimum": 0, "description": "mm: the longest span over air between two anchors the part allows before it warns. Its material's 'fff: maxBridge:' unless stated" },
+        "minWall": { "type": "number", "minimum": 0, "description": "mm: the thinnest wall the part means to have; by default the 'lineWidth' its printer states, below which nothing is printed" }
+      },
+      "additionalProperties": false
+    },
+    "check-print-time": {
+      "description": "What 'print-time' holds a printed part, or an assembly's printed parts, to.",
+      "type": "object",
+      "properties": {
+        "maxMinutes": { "type": "number", "exclusiveMinimum": 0, "description": "Minutes the print may take on PartCAD's own route, at the speeds its printer states ('fff:' 'feed', 'travel', 'acceleration', 'jerk'); longer fails. No limit unless stated" }
+      },
+      "additionalProperties": false
+    },
+    "multibody": {
+      "type": ["object", "null"],
+      "description": "What this object does once it is placed in a world and the world is switched on ('pc cae multibody'): scenarios, each under a name of its own. The object is placed in a scene and handed to an engine, which reports the state of the world before and after, and the scenario's 'validation:' says what has to be true of them",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[a-zA-Z0-9_/./-]+$",
+        "not": { "enum": ["desc", "feature", "implementation", "params", "render", "validation", "scene", "offset"] }
+      },
+      "additionalProperties": { "$ref": "#/definitions/multibody-scenario" }
+    },
+    "multibody-scenario": {
+      "type": "object",
+      "properties": {
+        "desc": { "type": "string", "maxLength": 1000 },
+        "feature": { "$ref": "#/definitions/cae-scenario-feature" },
+        "implementation": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Who runs it, as '<package>:<name>': an engine, declared in that package's 'analysis:' section. Left out, it is the user configuration's 'caeMultibodyImplementation'; '-i' on the command line overrides both"
+        },
+        "params": {
+          "type": "object",
+          "description": "Parameter values handed to the engine, overriding what its own declaration defaults to (e.g. 'duration')"
+        },
+        "timeout": { "$ref": "#/definitions/cae-scenario-timeout" },
+        "render": { "$ref": "#/definitions/record-output-section" },
+        "scene": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The scene this object is placed in, by full path. Its 'subject' parameter is assigned this object's own full path. Defaults to '//builtin/scene:subject', an empty world holding the subject and nothing else"
+        },
+        "offset": { "$ref": "#/definitions/OCCTLocation" },
+        "aero": {
+          "description": "What the medium of the scene does to a body as it moves through it, as a flow around an object was worked out to: 'from:' names a 'cfd:' scenario with 'domain: around', whose sweep of 'yaw' and 'pitch' is the directions that are known. Only an engine whose 'reads:' lists 'aero' takes it",
+          "type": "object",
+          "properties": {
+            "from": { "type": "string", "pattern": "^cfd/.+$", "description": "The scenario, as 'cfd/<name>'" },
+            "of": { "type": "string", "minLength": 1, "description": "The object it is of; this one if left out" },
+            "body": { "type": "string", "minLength": 1, "description": "The body of the run it pushes; the only one that is free to move if left out" }
+          },
+          "required": ["from"],
+          "additionalProperties": false
+        },
+        "validation": { "$ref": "#/definitions/simulation-validation" }
+      },
+      "additionalProperties": false
+    },
     "qual-sim-entry": {
       "type": "object",
       "properties": {
         "desc": { "type": "string", "maxLength": 1000 },
+        "render": { "$ref": "#/definitions/record-output-section" },
         "path": {
           "type": "string",
           "minLength": 1,
-          "description": "The simulation plugin that runs it, by full path, declared in that package's 'simulation:' section. Required: PartCAD implements no simulator, so a package imports one (e.g. github.com/partcad/partcad-sim-mujoco) and names it here"
+          "description": "The simulation plugin that runs it, by full path, declared in that package's 'analysis:' section. Left out, it is the user configuration's 'caeMultibodyImplementation'"
         },
         "scene": {
           "type": "string",
@@ -915,11 +1368,7 @@
           "description": "The scene this object is simulated in, by full path. Its 'subject' parameter is assigned this object's own full path. Defaults to '//builtin/scene:subject', an empty world holding the subject and nothing else"
         },
         "offset": { "$ref": "#/definitions/OCCTLocation" },
-        "validation": {
-          "type": "string",
-          "minLength": 1,
-          "description": "A Python expression over 'before', 'after' and 'result' that is true when the simulation went as it should"
-        },
+        "validation": { "$ref": "#/definitions/simulation-validation" },
         "params": {
           "type": "object",
           "description": "Parameter values handed to the simulation plugin, overriding what its own declaration defaults to (e.g. 'duration')"
@@ -932,14 +1381,19 @@
           ]
         }
       },
-      "required": ["path"],
       "additionalProperties": false
     },
     "qual-section": {
       "type": ["object", "null"],
-      "description": "The qualification plugins this package supplies: tests an object asks for by naming one under its own 'qual: <subtype>:'. One is declared as a simulation plugin is - a script, the sandbox it needs and its parameters' defaults - with the subtype of test it is",
+      "description": "The qualification plugins this package supplies: tests an object asks for by naming one under its own 'qual: <subtype>:'. One is declared as a simulation plugin is - a script, the sandbox it needs and its parameters' defaults - with the subtype of test it is. And 'receipt', the file 'pc qual test' records its verdicts in, which no plugin can be called",
+      "properties": {
+        "receipt": {
+          "type": ["string", "boolean", "null"],
+          "description": "The qualification receipt 'pc qual test' writes into this package: every object it qualified, its hash and the hashes of what it uses, and the verdict of each check it ran with the hash of that check. A file inside the package, 'partcad-qual.yaml' when this says nothing, or false to write none"
+        }
+      },
       "patternProperties": {
-        "^[a-zA-Z0-9_.-]+$": { "$ref": "#/definitions/qual-type" }
+        "^(?!receipt$)[a-zA-Z0-9_.-]+$": { "$ref": "#/definitions/qual-type" }
       },
       "additionalProperties": false
     },
@@ -957,7 +1411,9 @@
         "timeout": { "type": "number", "exclusiveMinimum": 0, "description": "How long a run may take, in seconds (600 when absent)" },
         "cache": { "type": "boolean", "default": false, "description": "Whether its verdict is a property of the object and its parameters alone, and may be remembered" },
         "pythonVersion": { "type": "string", "minLength": 1 },
-        "pythonRequirements": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true }
+        "pythonRequirements": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true },
+        "gpu": { "type": "boolean", "default": false, "description": "Whether it needs an NVIDIA GPU: it runs where it can reach one (a container handed the GPU through the NVIDIA Container Toolkit, in an image of its own that carries a graphics stack; otherwise a sandbox on the host), and its check is skipped rather than failed on a machine with no GPU at all" },
+        "pythonIndexUrls": { "type": "array", "items": { "type": "string", "pattern": "^https://.+" }, "uniqueItems": true, "description": "Package indexes pip searches besides PyPI for its requirements (pip's --extra-index-url), for a requirement only its publisher's index serves, such as https://pypi.nvidia.com. Only https" }
       },
       "additionalProperties": true
     },
@@ -968,13 +1424,110 @@
       "minItems": 3,
       "maxItems": 3
     },
+    "scene-color": {
+      "description": "A colour: any CSS colour ('#20232A', 'rgb(32 35 42)', 'slategray'), a colour declaration by reference (':wall-white', '//pub/std/...:ral-9010'), or [red, green, blue] from 0 to 1 as SDFormat and MuJoCo write one. Opaque",
+      "oneOf": [
+        { "type": "string", "minLength": 1 },
+        { "type": "array", "items": { "type": "number", "minimum": 0, "maximum": 1 }, "minItems": 3, "maxItems": 4 }
+      ]
+    },
+    "scene-background": {
+      "$ref": "#/definitions/scene-color",
+      "description": "The colour this scene is seen against, in the 3D view and in every picture of it (SDFormat's '<background>'). Absent is the viewer's: the IDE's setting, else PartCAD's '#1F1F1F'; a picture's file type's own. Opaque: what would show through it is not the scene's to say"
+    },
+    "scene-vector": {
+      "type": "array",
+      "items": { "type": "number" },
+      "minItems": 3,
+      "maxItems": 3
+    },
+    "scene-light": {
+      "type": "object",
+      "description": "A light of the scene's own (SDFormat's and MuJoCo's '<light>'). Positions are mm and directions vectors in the scene's frame, Z up; it does not dim with distance",
+      "properties": {
+        "type": { "type": "string", "enum": ["directional", "point", "spot"], "default": "point", "description": "directional: from infinitely far, along 'direction'. point: from 'position', every way. spot: from 'position', along 'direction', in a cone of 'angle'" },
+        "color": { "$ref": "#/definitions/scene-color", "description": "The colour of its light; white by default" },
+        "intensity": { "type": "number", "minimum": 0, "default": 1, "description": "How strong it is: 1 draws a face turned squarely to it in that face's own colour" },
+        "position": { "$ref": "#/definitions/scene-vector", "description": "Where it shines from, [x, y, z] in mm (point and spot)" },
+        "direction": { "$ref": "#/definitions/scene-vector", "description": "Which way it shines, [x, y, z]; straight down, [0, 0, -1], by default (directional and spot)" },
+        "range": { "type": "number", "exclusiveMinimum": 0, "description": "How far it reaches, in mm; unlimited by default (point and spot)" },
+        "angle": { "type": "number", "exclusiveMinimum": 0, "maximum": 90, "default": 45, "description": "The cone, in degrees from its axis to its edge (spot; MuJoCo's 'cutoff')" },
+        "penumbra": { "type": "number", "minimum": 0, "maximum": 1, "default": 0, "description": "How much of the cone, from its edge in, the light fades over (spot)" }
+      },
+      "additionalProperties": false
+    },
+    "scene-lighting": {
+      "type": "object",
+      "description": "What lights this scene, in the 3D view and in every shaded picture of it. Whatever it leaves out is the viewer's: the IDE's settings, else PartCAD's (the studio at 1, no ambient light, no lights of the scene's own)",
+      "properties": {
+        "studio": {
+          "oneOf": [{ "type": "number", "minimum": 0 }, { "type": "boolean" }],
+          "description": "How strongly PartCAD's own lights light the scene - the rig the 3D view has always been lit by (MuJoCo's headlight): 1 as always, 0 or false off, anything else scales it"
+        },
+        "ambient": { "$ref": "#/definitions/scene-color", "description": "Light falling on every face alike, as a colour (SDFormat's '<ambient>'): a face under '#808080' alone is drawn in its own colour seen in that grey" },
+        "lights": { "type": ["array", "null"], "items": { "$ref": "#/definitions/scene-light" }, "description": "Lights of the scene's own, beside the studio's" }
+      },
+      "additionalProperties": false
+    },
     "scene-medium": {
-      "type": "string",
-      "minLength": 1,
-      "description": "The fluid that fills this scene, as a reference to a material ('//pub/std/manufacturing/material/fluid:water', or ':brine' for one this package catalogues). Its 'density' and 'viscosity' are what a simulation of the scene drags and buoys what moves through it with. Absent is vacuum, which is what every engine assumes"
+      "description": "The fluid that fills this scene, as a reference to a material ('//pub/std/manufacturing/material/fluid:water', or ':brine' for one this package catalogues), or a mapping of that 'material', the 'velocity' it goes at and the 'profile' of that over the ground. Its 'density' and 'viscosity' are what a simulation of the scene drags and buoys what moves through it with. Absent is vacuum, which is what every engine assumes",
+      "oneOf": [
+        { "type": "string", "minLength": 1 },
+        {
+          "type": "object",
+          "properties": {
+            "material": { "type": "string", "minLength": 1, "description": "The fluid, as a reference to a material" },
+            "velocity": {
+              "type": ["array", "null"],
+              "description": "How fast it goes, and which way: a vector [x, y, z] in m/s in the scene's own frame, a wind or a current. Absent, or nought, is at rest. An engine that does not say it reads 'wind' ('reads:') is refused a scene whose medium moves",
+              "items": { "type": "number" },
+              "minItems": 3,
+              "maxItems": 3
+            },
+            "profile": {
+              "type": ["object", "null"],
+              "description": "How a wind is slower near the ground, by one of two laws: over ground of a 'roughness' length, the logarithmic one, or an 'exponent', the power one. It goes at the speed stated at 'height'. There has to be a 'ground' for it to be over, and an engine or a solver that does not say it reads 'profile' ('reads:') is refused such a scene. Absent, it goes at one speed at every height",
+              "properties": {
+                "height": { "type": "number", "exclusiveMinimum": 0, "description": "Where it goes at the speed stated, in mm over the ground: 10000 for the wind of a weather report" },
+                "roughness": { "type": "number", "exclusiveMinimum": 0, "description": "The roughness length of the ground, in mm, as EN 1991-1-4 (table 4.1) has it: 3 for the sea, 10 for flat ground with nothing on it, 50 for grass and scattered obstacles, 300 for a village or a forest, 1000 for a town" },
+                "exponent": { "type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1, "description": "The exponent of the power law: 0.154 (1/6.5) over open ground and 0.25 over a built-up one, of an hour's mean wind (ASCE 7)" },
+                "minimum": { "type": "number", "minimum": 0, "description": "Under this height over the ground, in mm, it goes no slower than there; 0 for the law all the way down. By default what EN 1991-1-4 (table 4.1) has for the 'roughness': 1000 up to 10 mm of it, 2000 up to 50, 5000 up to 300 and 10000 over that. An 'exponent' needs one: ASCE 7 has 4572 (15 ft)" }
+              },
+              "required": ["height"],
+              "oneOf": [
+                { "required": ["roughness"], "not": { "required": ["exponent"] } },
+                { "required": ["exponent", "minimum"], "not": { "required": ["roughness"] } }
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": ["material"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "scene-surface": {
+      "type": "object",
+      "description": "A free surface: where the scene's 'medium' ends. The medium is below it, and 'above' it is another one. An engine or a solver that does not say it reads 'surface' ('reads:') is refused such a scene, rather than run with the medium everywhere",
+      "properties": {
+        "height": { "type": "number", "description": "Where it is, in mm along the world's up, which is the opposite of its gravity (+Z where the scene states none)" },
+        "above": { "type": ["string", "null"], "minLength": 1, "description": "The fluid above it, as a reference to a material: air, over water. Absent is a vacuum" }
+      },
+      "required": ["height"],
+      "additionalProperties": false
+    },
+    "scene-ground": {
+      "type": "object",
+      "description": "The floor of this scene, which is there in every direction, beside whatever stands in it. An engine that does not say it reads 'ground' ('reads:') is refused such a scene, rather than run with a floor of its own, or none",
+      "properties": {
+        "height": { "type": "number", "description": "Where it is, in mm along the world's up, which is the opposite of its gravity (+Z where the scene states none)" },
+        "material": { "type": ["string", "null"], "minLength": 1, "description": "What it is made of, as a reference to a material, whose 'mu' is what friction is taken against" }
+      },
+      "required": ["height"],
+      "additionalProperties": false
     },
     "requirements": {
-      "description": "What this object is required to be, written before the design is: the features it has to have, in words, and the ports, interfaces and physical properties it has to have, and how closely its volume and mass have to match another object's, which 'pc qual test' checks against the model (the 'requirements' test). Any part of a port, an interface or a physical property may be null, and most of it should be: null is no requirement. A required value is a constant (a number, a string or a boolean) or a comparison ('>0', '>=1', '<10', '<=1', '!0'), and several are joined with commas: constants are alternatives ('1,2,4'), comparisons all have to hold ('>0,<=1'). A paragraph, a list of paragraphs, or a mapping of headings to paragraphs is also accepted and read as features, which is the shape this section had before it had structure.",
+      "description": "What this object is required to be, written before the design is: the features it has to have, in words, and the parameters it has to take, the ports, interfaces and physical properties (its dimensions among them) it has to have, how closely its volume and mass have to match another object's, and what buying one may cost, which 'pc qual test' checks against the model (the 'requirements' test). Any part of a port, an interface or a physical property may be null, and most of it should be: null is no requirement. A required value is a constant (a number, a string or a boolean) or a comparison ('>0', '>=1', '<10', '<=1', '!0'), and several are joined with commas: constants are alternatives ('1,2,4'), comparisons all have to hold ('>0,<=1'). A value may be a constraint on the object's parameters, with '%...%' expressions worked out over the values it is built with ('<=%width / 4%'). A paragraph, a list of paragraphs, or a mapping of headings to paragraphs is also accepted and read as features, which is the shape this section had before it had structure.",
       "oneOf": [
         { "type": "string", "minLength": 1 },
         { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true },
@@ -982,6 +1535,7 @@
           "type": "object",
           "properties": {
             "features": { "$ref": "#/definitions/requirement-features" },
+            "parameters": { "$ref": "#/definitions/requirement-parameters" },
             "ports": { "$ref": "#/definitions/requirement-ports" },
             "interfaces": { "$ref": "#/definitions/requirement-interfaces" },
             "physics": { "$ref": "#/definitions/requirement-physics" },
@@ -992,7 +1546,8 @@
             "has_mass": { "type": "boolean", "description": "The same requirement as 'has_weight'." },
             "has_dependencies": { "type": "boolean", "description": "true: the object draws on another package than its own -- an object it is an alias or an enrich of, a part or an assembly in it, a colour, a material or a finish it is in, an interface it implements -- all the way down. false: it must not, which is an object everything of which is in its own package. PartCAD's own '//builtin' packages do not count." },
             "has_private_dependencies": { "type": "boolean", "description": "As 'has_dependencies', of the packages outside '//pub', the public index. false: everything the object draws on is published, so whoever can get it can get all of it -- what an object that is about to be published requires." },
-            "match": { "$ref": "#/definitions/requirement-match" }
+            "match": { "$ref": "#/definitions/requirement-match" },
+            "price": { "$ref": "#/definitions/requirement-price" }
           },
           "additionalProperties": { "type": "string", "minLength": 1 }
         }
@@ -1006,7 +1561,7 @@
         {
           "type": "object",
           "properties": {
-            "features": { "$ref": "#/definitions/requirement-features" },
+            "features": { "$ref": "#/definitions/package-requirement-features" },
             "has_color": { "type": "boolean", "description": "true: every face of every part the package declares is in a colour that is a CMF declaration claiming it can be had. false: none may be." },
             "has_material": { "type": "boolean", "description": "true: every solid of every part the package declares is in a material that is a CMF declaration claiming it can be had. false: none may be." },
             "has_finish": { "type": "boolean", "description": "true: every face of every part the package declares is in a finish that is a CMF declaration claiming it can be had. false: none may be." },
@@ -1015,18 +1570,216 @@
             "has_dependencies": { "type": "boolean", "description": "true: some part the package declares draws on another package. false: none may - everything its parts are made of is the package's own (or PartCAD's built-in)." },
             "has_private_dependencies": { "type": "boolean", "description": "true: some part the package declares draws on a package outside //pub. false: none may - whoever gets the package can get everything its parts need from the public index." }
           },
-          "not": { "anyOf": [{ "required": ["ports"] }, { "required": ["interfaces"] }, { "required": ["physics"] }, { "required": ["match"] }] },
+          "not": { "anyOf": [{ "required": ["parameters"], "properties": { "parameters": { "not": { "anyOf": [{ "type": "null" }, { "type": "string", "not": { "pattern": "^[a-zA-Z0-9_/.-]+$" } }] } } } }, { "required": ["ports"] }, { "required": ["interfaces"] }, { "required": ["physics"] }, { "required": ["match"] }] },
           "additionalProperties": { "type": "string", "minLength": 1 }
+        }
+      ]
+    },
+    "requirement-parameters": {
+      "description": "The parameters this object has to take, by name: each one has to be declared under the object's 'parameters:' and used by its design -- read by its script or its template ('param_<name>'), worked out into an expression of its declaration, or acted on by PartCAD itself (an object-type parameter such as 'material' or 'tolerance'). Null requires only that; otherwise what its declaration has to say. A name, or a list of names, requires each of them. A sentence here (anything that is not a name) is read as the feature 'parameters', which is what it was before the section had structure",
+      "oneOf": [
+        { "type": "null" },
+        { "type": "string", "minLength": 1 },
+        { "type": "array", "items": { "type": "string", "pattern": "^[a-zA-Z0-9_/./-]+$" }, "minItems": 1, "uniqueItems": true },
+        {
+          "type": "object",
+          "patternProperties": {
+            "^[a-zA-Z0-9_/./-]+$": { "$ref": "#/definitions/requirement-parameter" }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "requirement-parameter": {
+      "description": "What one required parameter's declaration, and its value, have to say. Each field is a required value held to the field of the same name in the declaration: 'min: 10' is a range starting at 10 exactly, and 'min: \"<=10\"' one that reaches down to 10, or further (an absent 'min' or 'max' takes any value below or above). 'enum' is the values its 'enum' has to be, in any order. 'value' is held to the value the object is built with, which is where a constraint between parameters is said ('<=%width / 4%'). '%...%' expressions in 'min', 'max' and 'default' are worked out over what the declaration's parameters default to, and in 'value' over the values the object is built with. 'desc' says what the parameter is for, in the words of whoever asked, and is not checked",
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "properties": {
+            "desc": { "type": ["string", "null"], "maxLength": 1000 },
+            "type": {
+              "description": "The type it has to be declared as: string, int, bool, float or array; several with commas are alternatives ('int,float'), and '!' one is any other",
+              "type": ["string", "null"]
+            },
+            "min": { "$ref": "#/definitions/requirement-value", "description": "What its 'min' has to be: a number, or comparisons ('<=10': it reaches down to 10, or further)" },
+            "max": { "$ref": "#/definitions/requirement-value", "description": "What its 'max' has to be: a number, or comparisons ('>=100': it reaches up to 100, or further)" },
+            "default": {
+              "description": "What it has to default to: a required value, or a list of them for an 'array' parameter",
+              "oneOf": [
+                { "$ref": "#/definitions/requirement-value" },
+                { "type": "array", "items": { "type": ["number", "string", "boolean"] } }
+              ]
+            },
+            "value": {
+              "description": "What its value has to be as the object is built: its default, or what an instance ('bracket;width=20') was given. A required value, or a list of them for an 'array' parameter",
+              "oneOf": [
+                { "$ref": "#/definitions/requirement-value" },
+                { "type": "array", "items": { "type": ["number", "string", "boolean"] } }
+              ]
+            },
+            "enum": {
+              "description": "The values its 'enum' has to be, in any order",
+              "type": ["array", "null"],
+              "items": { "type": ["number", "string", "boolean"] },
+              "minItems": 1,
+              "uniqueItems": true
+            }
+          },
+          "additionalProperties": false
         }
       ]
     },
     "requirement-features": {
       "type": ["object", "null"],
-      "description": "The features this object has to have: a name for each, and a sentence saying what it is. A 'qual: sim:' entry may name the one it demonstrates ('feature:'); the rest are judged by whoever reads the evidence -- see the '/pc:validate' skill",
+      "description": "The features this object has to have: a name for each, and a sentence saying what it is. A scenario of an analysis or of 'multibody:', and a test a plugin supplies, may name the one it demonstrates ('feature:'). One that is about behaviour may say when it has to hold ('conditions') and what has to be measured then ('expect'), and is then checked: one of the scenarios that name it has to ensure it. The rest are judged by whoever reads the evidence -- see the '/pc:qual-test' skill",
       "patternProperties": {
-        "^[a-zA-Z0-9_/.%-]+$": { "type": ["string", "null"] }
+        "^[a-zA-Z0-9_/.%-]+$": {
+          "oneOf": [
+            { "type": ["string", "null"] },
+            { "$ref": "#/definitions/requirement-feature" }
+          ]
+        }
       },
       "additionalProperties": false
+    },
+    "package-requirement-features": {
+      "type": ["object", "null"],
+      "description": "The features this package has to provide: a name for each, and a sentence saying what it is. A package is not analysed, so none of them states 'conditions' or what to 'expect': require those of the objects it declares",
+      "patternProperties": {
+        "^[a-zA-Z0-9_/.%-]+$": {
+          "oneOf": [
+            { "type": ["string", "null"] },
+            {
+              "type": "object",
+              "properties": { "desc": { "type": ["string", "null"], "description": "What the feature is, in a sentence", "maxLength": 1000 } },
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "requirement-feature": {
+      "type": "object",
+      "description": "A feature that says when it has to hold, or what has to be measured then. 'pc qual test' holds it to the scenarios that name it ('feature:'): one of them has to be of the kind the conditions name, be asked under every condition stated, run, pass its own 'validation:' and meet 'expect'",
+      "properties": {
+        "desc": { "type": ["string", "null"], "description": "What the feature is, in a sentence", "maxLength": 1000 },
+        "conditions": { "$ref": "#/definitions/requirement-conditions" },
+        "expect": {
+          "description": "What has to be measured under those conditions: a Python expression that has to be true, a list of them or a map of names to them, over what the scenario that ensures the feature measures and what PartCAD knows of the object ('mass', 'weight', 'bounds', ...). The scenario's own 'validation:' is what the design claims, and may be stricter",
+          "$ref": "#/definitions/validation-criteria"
+        }
+      },
+      "additionalProperties": false
+    },
+    "requirement-conditions": {
+      "type": "object",
+      "description": "The conditions this feature has to hold under, in the words of the scenarios that can show it: 'kind' names their kind, and every other key is a condition a scenario of that kind states, with a required value in place of the value itself -- a constant, a comparison ('>=200 N'), or either over the object's parameters ('>=%load% N')",
+      "properties": {
+        "kind": { "enum": ["fea", "dynamic", "thermal", "cfd", "multibody"], "description": "The kind of scenario that can show it; any kind when it is left out" },
+        "fix": { "$ref": "#/definitions/requirement-condition-set" },
+        "outlet": { "$ref": "#/definitions/requirement-condition-set" },
+        "load": { "$ref": "#/definitions/requirement-condition-values" },
+        "temperature": { "$ref": "#/definitions/requirement-condition-amounts" },
+        "heat": { "$ref": "#/definitions/requirement-condition-amounts" },
+        "convection": { "$ref": "#/definitions/requirement-condition-amounts" },
+        "gravity": { "$ref": "#/definitions/requirement-condition-vector", "description": "The gravity it is asked in, in m/s^2: three required values, any of them null, or one its size is held to" },
+        "domain": { "$ref": "#/definitions/requirement-value", "description": "Where the fluid of a flow is: self, inside or around" },
+        "stream": {
+          "type": "object",
+          "description": "The flow around the object: what each of its speed (in m/s, or with a unit), its yaw and its pitch (in degrees) has to be. Every point of a sweep is held to a value, and a list of values has to be among its points",
+          "properties": {
+            "speed": { "$ref": "#/definitions/requirement-condition-points" },
+            "yaw": { "$ref": "#/definitions/requirement-condition-points" },
+            "pitch": { "$ref": "#/definitions/requirement-condition-points" }
+          },
+          "additionalProperties": false
+        },
+        "ground": { "$ref": "#/definitions/requirement-value", "description": "The floor under it: none, fixed or moving" },
+        "disk": { "$ref": "#/definitions/requirement-condition-amounts" },
+        "flow": { "$ref": "#/definitions/requirement-condition-amounts" },
+        "speed": { "$ref": "#/definitions/requirement-condition-amounts" },
+        "scene": { "$ref": "#/definitions/requirement-value", "description": "The scene it is asked in, by name" },
+        "medium": {
+          "description": "The material the scene is filled with, by name, or a mapping of that 'material' and of the 'velocity' it has to go at, in m/s: three required values, any of them null, or one its speed is held to; and the 'profile' of that over the ground",
+          "oneOf": [
+            { "$ref": "#/definitions/requirement-value" },
+            {
+              "type": "object",
+              "properties": {
+                "material": { "$ref": "#/definitions/requirement-value" },
+                "velocity": { "$ref": "#/definitions/requirement-condition-vector" },
+                "profile": {
+                  "type": "object",
+                  "description": "How it has to be slower near the ground, as a scene states it",
+                  "properties": {
+                    "height": { "$ref": "#/definitions/requirement-value" },
+                    "roughness": { "$ref": "#/definitions/requirement-value" },
+                    "exponent": { "$ref": "#/definitions/requirement-value" },
+                    "minimum": { "$ref": "#/definitions/requirement-value" }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "additionalProperties": false
+            }
+          ]
+        },
+        "duration": { "$ref": "#/definitions/requirement-condition-points", "description": "How long it is simulated for, in seconds" }
+      },
+      "additionalProperties": false
+    },
+    "requirement-condition-set": {
+      "description": "The interfaces, or the instances of one, that a scenario has to name here",
+      "oneOf": [
+        { "type": "null" },
+        { "type": "string", "minLength": 1 },
+        { "type": "array", "items": { "type": "string", "minLength": 1 }, "minItems": 1, "uniqueItems": true },
+        {
+          "type": "object",
+          "additionalProperties": {
+            "oneOf": [
+              { "type": "null" },
+              { "type": "string", "minLength": 1 },
+              { "type": "array", "items": { "type": "string", "minLength": 1 }, "minItems": 1, "uniqueItems": true }
+            ]
+          }
+        }
+      ]
+    },
+    "requirement-condition-points": {
+      "description": "A required value, which every point of a sweep has to meet, or a list of them, each of which has to be among what the scenario is asked under. '5,10' is not a list: it is one value or the other, here as everywhere",
+      "oneOf": [
+        { "$ref": "#/definitions/requirement-value" },
+        { "type": "array", "items": { "$ref": "#/definitions/requirement-value" }, "minItems": 1 }
+      ]
+    },
+    "requirement-condition-vector": {
+      "oneOf": [
+        { "$ref": "#/definitions/requirement-value" },
+        { "type": "array", "items": { "$ref": "#/definitions/requirement-value" }, "minItems": 3, "maxItems": 3 }
+      ]
+    },
+    "requirement-condition-values": {
+      "description": "What has to land on each interface, or on an instance of it: a required value, with a unit where the scenario takes one, or three for a force with a direction. A bare number means what it means in a scenario: kilograms, of a 'load'",
+      "type": ["object", "null"],
+      "additionalProperties": {
+        "oneOf": [
+          { "$ref": "#/definitions/requirement-condition-vector" },
+          { "type": "object", "additionalProperties": { "$ref": "#/definitions/requirement-condition-vector" } }
+        ]
+      }
+    },
+    "requirement-condition-amounts": {
+      "description": "What has to land on each interface, or on an instance of it: a required value, with a unit where the scenario takes one, or a list of them, each of which has to be among what the scenario is asked under",
+      "type": ["object", "null"],
+      "additionalProperties": {
+        "oneOf": [
+          { "$ref": "#/definitions/requirement-condition-points" },
+          { "type": "object", "additionalProperties": { "$ref": "#/definitions/requirement-condition-points" } }
+        ]
+      }
     },
     "requirement-value": {
       "description": "A required value: null (no requirement), a constant, or comparisons. Numbers are compared to within 1e-6. Constants joined with commas are alternatives ('1,2,4'); comparisons ('>0', '>=1', '<10', '<=1', '!0', '=5') joined with commas all have to hold ('>0,<=1'); a value given both has to be one of the constants and meet every comparison",
@@ -1143,10 +1896,28 @@
         { "type": "string", "pattern": "^\\s*[0-9]*\\.?[0-9]+([eE][-+]?[0-9]+)?\\s*%?\\s*$" }
       ]
     },
+    "requirement-price": {
+      "description": "What buying one of this object may cost, said under the ISO 4217 code of the currency it is in ('USD: \"<=25\"'), since PartCAD has no exchange rate. Held to the total of the object's quote in that currency -- each thing to order from the cheapest supplier quoting it in that currency, as 'pc supply quote' and the IDE's Buy tab ask for it; several currencies are alternatives. A price nobody quoted, or one no named currency buys all of, fails the requirement. A sentence here is read as the feature 'price', which is what it was before the section had structure.",
+      "oneOf": [
+        { "type": "null" },
+        { "type": "string", "minLength": 1 },
+        {
+          "type": "object",
+          "patternProperties": {
+            "^[A-Z]{3}$": { "$ref": "#/definitions/requirement-value" }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
     "requirement-physics": {
       "type": ["object", "null"],
-      "description": "The physical properties this object has to have: any field of 'physics' that a shape may state, each a required value (three of them where the field is a vector, a mapping of them where it is a mapping). Checked against what the object states, what its material says, and what PartCAD works out -- the mass, from the measured volume and the material's density, or the sum of what an assembly holds",
+      "description": "The physical properties this object has to have: any field of 'physics' that a shape may state, each a required value (three of them where the field is a vector, a mapping of them where it is a mapping), and its 'dimensions', which no shape states. Checked against what the object states, what its material says, and what PartCAD works out -- the mass, from the measured volume and the material's density, or the sum of what an assembly holds -- and measures",
       "properties": {
+        "dimensions": {
+          "$ref": "#/definitions/requirement-vector",
+          "description": "The size of the object's bounding box along its own X, Y and Z, in millimetres: what 'pc info' reports as its 'BoundingBox: size'"
+        },
         "mass": { "$ref": "#/definitions/requirement-value" },
         "density": { "$ref": "#/definitions/requirement-value" },
         "centerOfMass": { "$ref": "#/definitions/requirement-vector" },
@@ -1207,32 +1978,87 @@
           "type": "object",
           "properties": {
             "desc": { "type": "string", "maxLength": 1000 },
+            "nickname": { "$ref": "#/definitions/nickname" },
+            "keeps": { "$ref": "#/definitions/keeps" },
             "url": { "$ref": "#/definitions/url", "description": "Where to read about this: its product page, its datasheet, its documentation." },
+            "frames": { "enum": ["mesh"], "description": "What a render type of a run or a result takes, where it draws nothing PartCAD draws: 'mesh' - the frames of a mesh, handed over as 'mesh_frames', a directory holding a mesh feed's manifest and frames: a simulation's mesh feed, or an analysis's steps or modes made into frames. What MPEG V-DMC's encoder takes" },
             "path": { "type": "string", "minLength": 1 },
             "package": { "type": "string", "minLength": 1 },
             "pythonRequirements": { "type": "array", "items": { "type": "string" } },
+            "gpu": { "type": "boolean", "default": false, "description": "Whether it needs an NVIDIA GPU: it runs where it can reach one (a container handed the GPU through the NVIDIA Container Toolkit, in an image of its own that carries a graphics stack; otherwise a sandbox on the host), and its check is skipped rather than failed on a machine with no GPU at all" },
+            "pythonIndexUrls": { "type": "array", "items": { "type": "string", "pattern": "^https://.+" }, "uniqueItems": true, "description": "Package indexes pip searches besides PyPI for its requirements (pip's --extra-index-url), for a requirement only its publisher's index serves, such as https://pypi.nvidia.com. Only https" },
             "pythonVersion": { "type": "string", "minLength": 1 },
             "dockerImage": { "type": "string", "minLength": 1 },
+            "credit": {
+              "type": "boolean",
+              "default": true,
+              "description": "Whether a render's picture, drawing or video says who drew it: 'Rendered by PartCAD', small, in its bottom left corner, over the margin and changing nothing else in it. True for a render type unless it says false here or the command says --no-credit; an export carries none. Handed to the implementation like 'reproducible', so a package's own render type reads it too, and draws it with 'wrapper_common'"
+            },
             "reproducible": {
               "type": "boolean",
               "default": false,
               "description": "Whether this file has to come out byte-for-byte the same every time it is written from the same object. Set to true for a drawing that is kept in a repository, so that a diff answers whether it changed: the built-in 2D projections then go through OpenCASCADE's exact hidden-line algorithm rather than the polygonal one, every number is rounded to the precision the file type claims, and a DXF gets fixed header metadata instead of the clock and a fresh pair of GUIDs. Off by default because the exact projection is much the slower of the two on a large assembly. Unlike the other fields here it is also handed to the implementation, so an implementation another package supplies reads it and means the same thing by it"
+            },
+            "projection": {
+              "type": "string",
+              "enum": ["exact", "polygonal"],
+              "description": "Which of OpenCASCADE's hidden-line algorithms a 2D projection goes through. 'exact' works from the surfaces and keeps every circle, arc and curve (a DXF writes them as CIRCLE, ARC, ELLIPSE and SPLINE); 'polygonal' draws the edges of a triangulation of them, which is much faster on a large assembly. Unset, 'reproducible' decides: exact when it is true. The built-in 'dxf' is drawn 'exact' unless this says otherwise. The exact algorithm can crash on a large model (an OpenCASCADE bug); PartCAD then draws the file again the polygonal way and warns that it did"
             },
             "visuals": {
               "type": "boolean",
               "default": false,
               "description": "Whether what this implementation writes is a picture of an object - what it looks like - so that every part with a 'visual:' is drawn as that visual. The implementing package's word, read from its own declaration of the file type and from no other layer, and only in a 'render:' section: PartCAD's own SVG, PNG and JPEG and its videos say it; its DXF, every export, and a file type another package implements without saying it draw each part as it is"
             },
+            "look": {
+              "type": "boolean",
+              "default": false,
+              "description": "Whether what this implementation draws is a picture to be seen against a scene's background: true, and a scene that states a 'background:' has the picture drawn on it wherever this file type's own 'background' is left unset; the scene's colour is handed to the implementation as 'look: {background: \"#RRGGBB\"}'. Read as 'visuals' is, from the implementing package's own declaration and only in a 'render:' section: PartCAD's own PNG and JPEG (shaded) and its videos say it"
+            },
+            "maxOverhangArea": {
+              "type": "number",
+              "minimum": 0,
+              "description": "For a 'cam:' file type that writes a filament printer's route: how much of a print, in mm^2, may hang over air past what its material holds up and still be printed by this implementation -- 0 for one that lays no support, as '//builtin/cam:gcode' does not, and .inf for a slicer that lays support wherever a print needs it. The implementing package's word, read from its own declaration of the file type and from no other layer, so a package re-tuning someone else's implementation cannot change it; never handed to the implementation. What the 'printability' check allows a part printed with it, unless the part states its own ('qual: topology: printability: maxOverhangArea'). An implementation that does not say leaves its parts' overhangs unjudged"
+            },
             "filter": {
               "$ref": "#/definitions/link-filter",
-              "description": "Write this file type of only part of the object: the links of the assembly or scene to keep. Declared here it applies every time the file is written, so a package can keep a picture of one sub-assembly checked in beside the drawing of the whole of it; 'pc render --filter' and 'pc export --filter' ask for the same thing for one run and override it. PartCAD acts on it itself -- the implementation is handed the smaller shape -- so an implementation another package supplies needs to know nothing about it. A part and a sketch have no links, and a filter over one of them is reported rather than ignored"
+              "description": "Write this file type of only part of the object: the links of the assembly or scene to keep. Declared here it applies every time the file is written, so a package can keep a picture of one sub-assembly checked in beside the drawing of the whole of it; 'pc design render --filter' and 'pc design export --filter' ask for the same thing for one run and override it. PartCAD acts on it itself -- the implementation is handed the smaller shape -- so an implementation another package supplies needs to know nothing about it. A part and a sketch have no links, and a filter over one of them is reported rather than ignored"
             },
             "extension": { "type": "string", "minLength": 1 },
             "reads": {
-              "description": "For an analysis ('cae:'): what the implementation reads of a part's analysis section beyond where each condition lands and how big it is. 'force': a load's direction, handed in each port's record beside its magnitude; 'gravity': the section's 'gravity:'. PartCAD refuses to ask an implementation that does not say it reads what the section states, rather than have it answer as if it had not been said",
+              "description": "What the implementation reads. For an analysis ('analysis:'): what it reads of a part's analysis section beyond where each condition lands and how big it is - 'force': a load's direction, handed in each port's record beside its magnitude; 'gravity': the section's 'gravity:'; 'domain.inside', 'domain.around': a flow whose fluid is not the object itself ('cfd: <scenario>: domain:'); 'sweep', 'ground.moving', 'disk', 'surroundings', 'aero': what a flow around an object may state, and what else its scene holds; 'flow': how much comes in at an inlet, or how fast; 'still': a fluid that stands still, asked what floats in it; 'mass': to be handed the object's mass and where it is centred; 'surface', 'wind', 'profile', 'ground': a scene's 'surface:', a 'medium:' that moves, one that is slower near the ground, and its 'ground:', which a simulation's engine ('simulation:') says as well - and PartCAD refuses to ask an implementation that does not say it reads what the section states, rather than have it answer as if it had not been said. For an 'export:' or a 'render:' type: which options of one run it reads, as groups of them or one by one - 'camera' (viewport_origin, viewport_up, turn), 'look' (style, background, visuals), 'canvas' (size, quality, reproducible, credit), 'overlays' (the ports, interfaces and callouts drawn on it), 'video' (fps, duration, speed, append, preset, from, to, codec), and for a record's render types 'data' (legend; of a result field, range and deformation) and 'moment' (at; of a result step) - and a run that asks it for one it does not read says so. The implementing package's word; unset reads whatever it is handed",
               "type": "array",
-              "items": { "type": "string", "enum": ["force", "gravity"] },
+              "items": {
+                "type": "string",
+                "enum": [
+                  "force", "gravity", "domain.inside", "domain.around", "sweep", "ground.moving", "disk", "flow", "surface", "wind", "profile", "ground", "surroundings", "still", "mass", "aero",
+                  "camera", "look", "canvas", "overlays", "video", "data", "moment",
+                  "viewport_origin", "viewport_up", "turn",
+                  "style", "background", "visuals",
+                  "size", "quality", "reproducible", "credit",
+                  "with_ports", "with_interfaces", "ports", "with_internals", "with_component_names",
+                  "with_component_prices", "with_materials", "with_port_names", "with_interface_names",
+                  "fps", "duration", "speed", "append", "preset", "from", "to", "codec",
+                  "legend", "field", "range", "deformation", "at", "step"
+                ]
+              },
               "uniqueItems": true
+            },
+            "measures": {
+              "description": "What an analysis implementation ('analysis:') measures: the names a scenario's 'validation:' may read of it, as a list, or as a map from each to its 'unit:' and 'desc:' for the ones PartCAD does not name. A criterion that reads another name is then refused before the solve rather than after it. Unsaid, what it measures is known once it has run",
+              "oneOf": [
+                { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true },
+                {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": ["object", "null"],
+                    "properties": {
+                      "unit": { "type": "string" },
+                      "desc": { "type": "string" }
+                    },
+                    "additionalProperties": false
+                  }
+                }
+              ]
             },
             "prefix": { "type": "string", "minLength": 1 },
             "output_dir": { "type": "string", "minLength": 1 },
@@ -1252,6 +2078,50 @@
     "file_path":{
       "type": "string",
       "pattern": "^(?!.*\\.$)(?:(?:[a-zA-Z]:\\|\\\\[^\\/:*?\"<>|\r\n]+\\[^\\/:*?\"<>|\r\n]+\\|\\.{1,2}[\\/]|[a-zA-Z0-9_ -]+[\\/]|[\\/])?(?:[^\\/:*?\"<>|\r\n]+[\\/]?)*)$"
+    },
+    "keeps": {
+      "description": "The files of its own a run leaves for 'pc cae export' or 'pc qual sim export', by type: a list of type names ('inp', 'frd', 'case'), or a mapping of each to what it is and whether it is a directory. Never handed to the script, and in no cache key. A type is a name a file can be called by: not '.' or '..'",
+      "oneOf": [
+        { "type": "array", "items": { "type": "string", "pattern": "^(?!\\.\\.?$)(?!.*\\.$)(?!.{256})(?!(?:[cC][oO][nN]|[pP][rR][nN]|[aA][uU][xX]|[nN][uU][lL]|[cC][oO][mM][1-9]|[lL][pP][tT][1-9])(?:\\.|$))[a-zA-Z0-9_.-]+$" }, "uniqueItems": true },
+        {
+          "type": "object",
+          "patternProperties": {
+            "^(?!\\.\\.?$)(?!.*\\.$)(?!.{256})(?!(?:[cC][oO][nN]|[pP][rR][nN]|[aA][uU][xX]|[nN][uU][lL]|[cC][oO][mM][1-9]|[lL][pP][tT][1-9])(?:\\.|$))[a-zA-Z0-9_.-]+$": { "$ref": "#/definitions/kept-type" }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "simulation-keeps": {
+      "description": "What a simulation's run keeps, as 'keeps' says it - but for 'yaml' and 'json', which are every run's state ('pc qual sim export -t yaml --at before') and name no file a plugin keeps",
+      "oneOf": [
+        {
+          "type": "array",
+          "items": { "type": "string", "pattern": "^(?!(?:\\.\\.?|yaml|json)$)(?!.*\\.$)(?!.{256})(?!(?:[cC][oO][nN]|[pP][rR][nN]|[aA][uU][xX]|[nN][uU][lL]|[cC][oO][mM][1-9]|[lL][pP][tT][1-9])(?:\\.|$))[a-zA-Z0-9_.-]+$" },
+          "uniqueItems": true
+        },
+        {
+          "type": "object",
+          "patternProperties": {
+            "^(?!(?:\\.\\.?|yaml|json)$)(?!.*\\.$)(?!.{256})(?!(?:[cC][oO][nN]|[pP][rR][nN]|[aA][uU][xX]|[nN][uU][lL]|[cC][oO][mM][1-9]|[lL][pP][tT][1-9])(?:\\.|$))[a-zA-Z0-9_.-]+$": { "$ref": "#/definitions/kept-type" }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "kept-type": {
+      "type": ["object", "null"],
+      "properties": {
+        "desc": { "type": "string", "maxLength": 1000 },
+        "directory": { "type": "boolean", "description": "Whether a run keeps this type as a directory - a solver's case - rather than as files. A run that keeps it otherwise is said at WARNING" }
+      },
+      "additionalProperties": false
+    },
+    "nickname": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100,
+      "description": "A few words a person knows this by where it is offered beside others - a file type, an analysis's or a simulation's implementation - shown as '<nickname> (<package>)'. Without one it is shown under its name. Never handed to the script, and in no cache key"
     },
     "url": {
       "type": "string",
@@ -1824,6 +2694,7 @@
     "interface-movement-body": {
       "type": "object",
       "properties": {
+        "desc": { "type": "string", "description": "What the freedom is, in words: which way it moves or turns, and what a connection setting it means by it" },
         "min": { "$ref": "#/definitions/number-or-expression" },
         "max": { "$ref": "#/definitions/number-or-expression" },
         "default": { "$ref": "#/definitions/number-or-expression" },
@@ -1841,6 +2712,7 @@
       "description": "One freedom-of-movement parameter under a name PartCAD does not know the axis of. The same as 'interface-movement-body' except that 'dir' is not optional: moveX/moveY/moveZ and turnX/turnY/turnZ carry their axis in the name, and anything else has to state it. It is also why a custom name has no short form - '[min, max, default]' has nowhere to put a direction.",
       "type": "object",
       "properties": {
+        "desc": { "type": "string", "description": "What the freedom is, in words: which way it moves or turns, and what a connection setting it means by it" },
         "min": { "$ref": "#/definitions/number-or-expression" },
         "max": { "$ref": "#/definitions/number-or-expression" },
         "default": { "$ref": "#/definitions/number-or-expression" },
@@ -1938,6 +2810,11 @@
               "description": "How every connection that joins these two interfaces is made, unless the connection says otherwise: each field an ASSY file's 'how' states overrides the same field here, and only that one. The motion fields of an ASSY 'how' only - 'stage' belongs to the assembly and the 'hold*' fields to the objects. See docs/source/assy.rst.",
               "type": "object",
               "properties": {
+                "pushForceMin": {
+                  "description": "The least force every connection by this mating presses the object against the other with, in newtons (N); see 'pushForceMin' in docs/source/assy.rst.",
+                  "type": "number",
+                  "minimum": 0
+                },
                 "pushForceMax": {
                   "description": "The maximum linear force to push the object into place with, in newtons (N).",
                   "type": "number",
@@ -2102,6 +2979,27 @@
       "if": { "anyOf": [{ "required": ["min"] }, { "required": ["max"] }] },
       "then": { "properties": { "type": { "enum": ["int", "float"] } } }
     },
+    "parameter-enum": {
+      "description": "The values a parameter may take, and no others: a value given by a reference, by an override or as the default that is not one of them is refused. An 'int' or a 'float' parameter may list numbers ('enum: [8.8, 10.9]') or the text that spells them ('enum: [\"8.8\", \"10.9\"]'), and means one thing by either, because each is read as the parameter reads any value given to it; any other parameter lists text (see '#/definitions/parameter-enum-typed'). A string is held to the naming constraint of '#/definitions/parameter-default', for the same reason: a value that cannot be spelled in an instance name cannot be asked for by name.",
+      "type": "array",
+      "items": {
+        "allOf": [{ "type": ["string", "number"], "minLength": 1 }, { "$ref": "#/definitions/parameter-default" }]
+      },
+      "uniqueItems": true
+    },
+    "parameter-enum-typed": {
+      "description": "An 'enum' lists values of its parameter's type. Numbers only for a number - an 'int' or a 'float', and a declaration that states no 'type', which is a float - and whole ones only for an 'int'; a 'string', a 'bool' or an 'array' lists text (a type that is none of these is reported as that, and what a template gives as one is not known). A string parameter compares what was written, and YAML reads '1.50' as the number 1.5 and '010' as 8, so a number in its 'enum' could be a value it is never given.",
+      "allOf": [
+        {
+          "if": { "required": ["type"], "properties": { "type": { "enum": ["string", "bool", "array"] } } },
+          "then": { "properties": { "enum": { "items": { "type": "string" } } } }
+        },
+        {
+          "if": { "required": ["type"], "properties": { "type": { "const": "int" } } },
+          "then": { "properties": { "enum": { "items": { "type": ["integer", "string"] } } } }
+        }
+      ]
+    },
     "parameter-shared": {
       "description": "Whether this parameter is a package-level parameter: one value for every object of this package that declares a parameter of this name with 'shared: true', so that setting it through any of them sets it for all. Every declaration of the name in the package has to say the same here (absent is false), and shared declarations have to agree on everything but 'desc'.",
       "type": "boolean"
@@ -2117,13 +3015,7 @@
           "type": "object",
           "properties": {
             "type": { "type": "string", "enum": ["string", "int", "bool", "float", "array"] },
-            "enum": {
-              "type": "array",
-              "items": {
-                "allOf": [{ "type": "string", "minLength": 1 }, { "$ref": "#/definitions/parameter-default" }]
-              },
-              "uniqueItems": true
-            },
+            "enum": { "$ref": "#/definitions/parameter-enum" },
             "desc": { "type": "string", "maxLength": 1000 },
             "default": { "$ref": "#/definitions/parameter-default" },
             "min": { "$ref": "#/definitions/parameter-bound" },
@@ -2133,7 +3025,7 @@
             "material": { "type": "string", "minLength": 1 }
           },
           "additionalProperties": false,
-          "allOf": [{ "$ref": "#/definitions/parameter-bounded" }]
+          "allOf": [{ "$ref": "#/definitions/parameter-bounded" }, { "$ref": "#/definitions/parameter-enum-typed" }]
         }
       ]
     },
@@ -2148,13 +3040,7 @@
               "type": "object",
               "properties": {
                 "type": { "type": "string", "enum": ["string", "int", "bool", "float", "array"] },
-                "enum": {
-                  "type": "array",
-                  "items": {
-                    "allOf": [{ "type": "string", "minLength": 1 }, { "$ref": "#/definitions/parameter-default" }]
-                  },
-                  "uniqueItems": true
-                },
+                "enum": { "$ref": "#/definitions/parameter-enum" },
                 "desc": { "type": "string", "maxLength": 1000 },
                 "default": { "$ref": "#/definitions/parameter-default" },
                 "min": { "$ref": "#/definitions/parameter-bound" },
@@ -2164,14 +3050,14 @@
                 "material": { "type": "string", "minLength": 1 }
               },
               "additionalProperties": false,
-              "allOf": [{ "$ref": "#/definitions/parameter-bounded" }]
+              "allOf": [{ "$ref": "#/definitions/parameter-bounded" }, { "$ref": "#/definitions/parameter-enum-typed" }]
             }
           ]
         }
       }
     },
     "render": {
-      "description": "The 'render:' section: the 2D projections and documents 'pc render' writes. Its file types are open-ended, like every output section, but the raster options of the built-in formats are still checked.",
+      "description": "The 'render:' section: the 2D projections and documents 'pc design render' writes. Its file types are open-ended, like every output section, but the raster options of the built-in formats are still checked.",
       "allOf": [
         { "$ref": "#/definitions/output-section" },
         {
@@ -2234,7 +3120,7 @@
     },
     "cmf": { "$ref": "#/definitions/check-cmf" },
     "cmfConventions": {
-      "description": "How other tools' colours, materials and finishes are read in this package, beside PartCAD's builtin conventions (partcad, step, build123d, cadquery, openscad, 3mf, gltf, ldraw, usd, vox). A part names one in its 'cmfConvention' parameter. See docs/design/cmf.md, section 7.",
+      "description": "How other tools' colours, materials and finishes are read in this package, beside PartCAD's builtin conventions (partcad, step, build123d, cadquery, openscad, 3mf, gltf, obj, ldraw, usd, vox). A part names one in its 'cmfConvention' parameter. See docs/design/cmf.md, section 7.",
       "type": "object",
       "patternProperties": {
         "^[a-zA-Z0-9_.-]+$": {
@@ -2244,7 +3130,7 @@
             "extends": {
               "description": "The builtin convention whose facts it reads: what a source of that kind states. Its own name if that is a builtin, and 'step' otherwise.",
               "type": "string",
-              "enum": ["partcad", "step", "build123d", "cadquery", "openscad", "3mf", "gltf", "ldraw", "usd", "vox"]
+              "enum": ["partcad", "step", "build123d", "cadquery", "openscad", "3mf", "gltf", "obj", "ldraw", "usd", "vox", "ifc"]
             },
             "ids": {
               "description": "The key of a declaration's 'ids' that holds what this tool calls it. Its own name by default.",
@@ -2282,13 +3168,14 @@
       "minLength":0
     },
     "partcad": {
+      "description": "The PartCAD releases that can read this package: a version specifier, as in requirements.txt (PEP 440). Write \">=N\", N being the first release with everything the package uses.",
       "type": "string",
-      "pattern": "^(>)?(=)?([0-9]+\\.)?[0-9]+\\.[0-9]+(\\.[0-9]+)?$"
+      "pattern": "^\\s*(?:(?:==|!=)\\s*(?:[0-9]+!)?[0-9]+(?:\\.[0-9]+)*(?:\\.\\*|(?:(?:a|b|rc)[0-9]+)?(?:\\.post[0-9]+)?(?:\\.dev[0-9]+)?)|~=\\s*(?:[0-9]+!)?[0-9]+(?:\\.[0-9]+)+(?:(?:a|b|rc)[0-9]+)?(?:\\.post[0-9]+)?(?:\\.dev[0-9]+)?|(?:<=|>=|<|>)\\s*(?:[0-9]+!)?[0-9]+(?:\\.[0-9]+)*(?:(?:a|b|rc)[0-9]+)?(?:\\.post[0-9]+)?(?:\\.dev[0-9]+)?|===\\s*[^\\s,;]+)\\s*(?:,\\s*(?:(?:==|!=)\\s*(?:[0-9]+!)?[0-9]+(?:\\.[0-9]+)*(?:\\.\\*|(?:(?:a|b|rc)[0-9]+)?(?:\\.post[0-9]+)?(?:\\.dev[0-9]+)?)|~=\\s*(?:[0-9]+!)?[0-9]+(?:\\.[0-9]+)+(?:(?:a|b|rc)[0-9]+)?(?:\\.post[0-9]+)?(?:\\.dev[0-9]+)?|(?:<=|>=|<|>)\\s*(?:[0-9]+!)?[0-9]+(?:\\.[0-9]+)*(?:(?:a|b|rc)[0-9]+)?(?:\\.post[0-9]+)?(?:\\.dev[0-9]+)?|===\\s*[^\\s,;]+)\\s*)*$"
     },
     "pythonVersion": {
       "type": "string",
       "pattern": "^(>)?(=)?([0-9]+\\.)?[0-9]+\\.[0-9]+(\\.[0-9]+)?$",
-      "description": "The interpreter this package's sandboxes are built on. Defaults to the one PartCAD pins, not to the one PartCAD is running on, so a package renders on the same Python for everyone who opens it. A version newer than the CAD packages PartCAD pins are built for is held down to the newest that has wheels, and says so."
+      "description": "The interpreter this package's sandboxes are built on. Defaults to the one PartCAD pins, not to the one PartCAD is running on, so a package renders on the same Python for everyone who opens it. A version newer than the CAD packages PartCAD pins are built for is held down to the newest that has wheels, and says so -- except for plugins, simulations and qualification checks, which get the version asked for in a sandbox without those packages."
     },
     "pythonRequirements": {
       "type": "array",
@@ -2337,7 +3224,8 @@
     },
     "render": { "$ref": "#/definitions/render" },
     "export": { "$ref": "#/definitions/output-section" },
-    "cae": { "$ref": "#/definitions/output-section" },
+    "analysis": { "$ref": "#/definitions/analysis-section" },
+    "cae": { "$ref": "#/definitions/analysis-section" },
     "cam": { "$ref": "#/definitions/output-section" },
     "simulation": { "$ref": "#/definitions/simulation-section" },
     "qual": { "$ref": "#/definitions/qual-section" },
@@ -2413,7 +3301,7 @@
                     "sweep", "stl", "step", "scad", "3mf", "enrich", "alias", "brep",
                     "obj", "gltf", "kicad", "compound", "fcstd", "wall", "iges", "f3d",
                     "sldprt", "ipt", "catpart", "sat", "pvz", "usd", "heightmap", "dem", "pointcloud",
-                    "e57", "voxels", "boolean"
+                    "e57", "voxels", "boolean", "threejs", "ifc"
                   ]
                 },
                 "aliases": {
@@ -2530,12 +3418,15 @@
                 "parameters": { "$ref": "#/definitions/shape-parameter"},
                 "render": { "$ref": "#/definitions/render" },
                 "export": { "$ref": "#/definitions/output-section" },
-                "cae": { "$ref": "#/definitions/output-section" },
+                "analysis": { "$ref": "#/definitions/analysis-section" },
+                "cae": { "$ref": "#/definitions/analysis-section" },
                 "fea": { "$ref": "#/definitions/cae-fea" },
                 "dynamic": { "$ref": "#/definitions/cae-dynamic" },
                 "thermal": { "$ref": "#/definitions/cae-thermal" },
                 "cfd": { "$ref": "#/definitions/cae-cfd" },
+                "warpage": { "$ref": "#/definitions/cae-warpage" },
                 "simulate": { "$ref": "#/definitions/simulate" },
+                "multibody": { "$ref": "#/definitions/multibody" },
                 "qual": { "$ref": "#/definitions/qual" },
                 "requirements": { "$ref": "#/definitions/requirements" },
                 "vendor": { "type": "string", "minLength": 1 },
@@ -2551,17 +3442,22 @@
                   "properties": {
                     "method": {
                       "type": "string",
-                      "enum": ["additive", "subtractive", "forming", "sheet_metal", "pcbBasic"]
+                      "enum": ["additive", "subtractive", "forming", "sheet_metal", "pcbBasic", "engraving", "etching"],
+                      "description": "How the part is made. 'engraving' and 'etching' are 'subtractive' said in the words of the process: a router ('cnc:') following its drawing itself ('operation: engrave') to a 'depth:' the part states, or, for 'etching', 0.001 in deep. Each is read as exactly that subtractive section, so it takes what a router takes and nothing another machine does."
                     },
                     "source": {
                       "type": "string",
                       "minLength": 1,
-                      "description": "The part that goes into the process, for a method that works on one rather than on stock. Required by 'sheet_metal', where it is the flat piece that is bent -- itself manufactured, and expected to be cut by a subtractive process that gives it its outline and its holes. Required by 'subtractive', where it is the stock the part is cut out of. Optional for 'additive', where it is the design -- the solid the designer had in mind, which is what is printed and, unless the part names a 'visual:' of its own, what a picture of it draws -- rather than anything that goes into the printer; and for 'forming', where it is the mold's cavity, drawn the same way. A part whose geometry is what its machine makes needs no 'type:' of its own: a print or a molding that names one, or a cut that names its stock and its 'instructions:'. It is then kept as '<name>.brep' once 'pc cam --materialize' writes it, or as a 'step' or 'sdf' file where 'type:' says so, and made on demand until then. A reference, resolved against this package like any other."
+                      "description": "The part that goes into the process, for a method that works on one rather than on stock. Named by 'sheet_metal', where it is the flat piece that is bent -- itself manufactured, and expected to be cut by a subtractive process that gives it its outline and its holes; and by 'subtractive' -- and 'engraving' and 'etching', which are 'subtractive' -- where it is the stock the part is cut out of. 'pc qual test' fails a part of either that is built here and names none. A stock is used only to build, so a part that is bought may name none: by its SKU, or made to order from a manufacturer that would make it, which makes it from its own. Optional for 'additive', where it is the design -- the solid the designer had in mind, which is what is printed and, unless the part names a 'visual:' of its own, what a picture of it draws -- rather than anything that goes into the printer; and for 'forming', where it is the mold's cavity, drawn the same way. A part whose geometry is what its machine makes needs no 'type:' of its own: a print or a molding that names one, or a cut that names its stock and its 'instructions:'. It is then kept as '<name>.brep' once 'pc design cam --materialize' writes it, or as a 'step' or 'sdf' file where 'type:' says so, and made on demand until then. A reference, resolved against this package like any other, in which '%...%' is an expression over the part's own parameters: ':top-strip;width=%width%' is the strip as wide as this part."
+                    },
+                    "skip": {
+                      "oneOf": [{ "type": "boolean" }, { "$ref": "#/definitions/expression" }],
+                      "description": "Whether the part is not worked on at all, and is its 'source' as that comes: true, or a '%...%' expression over the part's own parameters that comes to it ('%length >= 96%'). For an instance every cut of which would take nothing off -- a top as long as the sheet it is cut from -- which is the stock rather than a cut nobody makes. Such an instance is an alias of its 'source' -- or an enrich of it, where the part gives names or interfaces of its own ('map:', 'implements:', 'ports:') -- with its description, those names, its analyses, its qualification and its requirements, and nothing of how it was to be made"
                     },
                     "instructions": {
                       "type": "string",
                       "minLength": 1,
-                      "description": "The sketch that says how the process is carried out. Required by 'sheet_metal', where it holds one line per bend, each annotated with its angle, its inner radius and its direction. A reference to a sketch, which may carry parameters -- 'bends;include=BEND_UP,BEND_DOWN' reads the bend layers of a drawing that also holds the outline. For 'subtractive', the drawing (or the part) the machine goes round instead of the part's own geometry, which a part that names it then needs none of."
+                      "description": "The sketch that says how the process is carried out. Named by 'sheet_metal', where it holds one line per bend, each annotated with its angle, its inner radius and its direction -- and, like its 'source', left out only by a part that is bought: by its SKU, or made to order from a manufacturer that would make it. A reference to a sketch, which may carry parameters -- 'bends;include=BEND_UP,BEND_DOWN' reads the bend layers of a drawing that also holds the outline. For 'subtractive', the drawing (or the part) the machine goes round instead of the part's own geometry, which a part that names it then needs none of; for 'engraving' and 'etching', the lines engraved into the stock."
                     },
                     "cnc": { "$ref": "#/definitions/subtractive-cnc" },
                     "drill": { "$ref": "#/definitions/subtractive-drill" },
@@ -2589,17 +3485,9 @@
                   "additionalProperties": false,
                   "allOf": [
                     {
-                      "if": { "properties": { "method": { "const": "subtractive" } }, "required": ["method"] },
-                      "then": { "required": ["source"] }
-                    },
-                    {
-                      "if": { "properties": { "method": { "const": "sheet_metal" } }, "required": ["method"] },
-                      "then": { "required": ["source", "instructions"] }
-                    },
-                    {
-                      "description": "A machine and a job describe taking material away. Only 'subtractive' does that, so the keys that say how it is cut are refused everywhere else rather than accepted and never read.",
+                      "description": "A machine and a job describe taking material away. Only 'subtractive' does that -- and 'engraving' and 'etching', which are 'subtractive' -- so the keys that say how it is cut are refused everywhere else rather than accepted and never read.",
                       "if": {
-                        "properties": { "method": { "not": { "const": "subtractive" } } },
+                        "properties": { "method": { "not": { "enum": ["subtractive", "engraving", "etching"] } } },
                         "required": ["method"]
                       },
                       "then": {
@@ -2641,6 +3529,49 @@
                         "required": ["method"]
                       },
                       "then": { "properties": { "mold": false } }
+                    },
+                    {
+                      "description": "An engraving and an etching are done on a router following the drawing itself: no other machine, nothing only another machine reads, and no other operation. A part cut another way says 'method: subtractive'.",
+                      "if": {
+                        "properties": { "method": { "enum": ["engraving", "etching"] } },
+                        "required": ["method"]
+                      },
+                      "then": {
+                        "properties": {
+                          "laser": false,
+                          "drill": false,
+                          "cut": false,
+                          "kerf": false,
+                          "power": false,
+                          "peck": false,
+                          "operation": { "enum": ["engrave"] },
+                          "cnc": { "properties": { "operation": { "enum": ["engrave"] } } }
+                        }
+                      }
+                    },
+                    {
+                      "description": "An engraving says how deep it goes, under 'manufacturing:' or under 'cnc:': without a 'depth:' it would be cut through, which is 'method: subtractive'. Asked of the section where 'cnc:' states none.",
+                      "if": {
+                        "properties": {
+                          "method": { "const": "engraving" },
+                          "cnc": { "not": { "required": ["depth"] } }
+                        },
+                        "required": ["method"]
+                      },
+                      "then": { "required": ["depth"] }
+                    },
+                    {
+                      "description": "An etching is an engraving 0.001 in deep, and takes no 'depth:' of its own: one of another depth says 'method: engraving'.",
+                      "if": {
+                        "properties": { "method": { "const": "etching" } },
+                        "required": ["method"]
+                      },
+                      "then": {
+                        "properties": {
+                          "depth": false,
+                          "cnc": { "properties": { "depth": false } }
+                        }
+                      }
                     }
                   ]
                 },
@@ -2653,6 +3584,16 @@
                   "type": "number",
                   "minimum": 0,
                   "description": "How precisely this part has to be made, in millimetres. Only for the part types that take it -- 'step' and 'kicad' -- whose file may state a tolerance of its own; every other type states this as the 'tolerance' parameter instead. What is declared here is what is used; the file is read only when nothing is."
+                },
+                "validation": {
+                  "type": "object",
+                  "description": "What this part's geometry has to measure, as a STEP file's geometric validation properties state it: 'pc qual test' fails a part more than 10% off in volume, or whose centroid is more than 1% of its diagonal (5 mm on a part under 20 mm across) from 'centroid', and reports one more than a tenth of that off. A part a 'type: step' assembly makes carries what its file states here.",
+                  "properties": {
+                    "volume": { "type": "number", "exclusiveMinimum": 0, "description": "mm^3" },
+                    "area": { "type": "number", "exclusiveMinimum": 0, "description": "mm^2" },
+                    "centroid": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3, "description": "mm, in the part's own frame" }
+                  },
+                  "additionalProperties": false
                 },
                 "private": { "$ref": "#/definitions/object-private" },
                 "visual": { "$ref": "#/definitions/part-visual" },
@@ -2680,7 +3621,7 @@
                   "properties": {
                     "manufacturing": {
                       "required": ["method", "source", "instructions"],
-                      "properties": { "method": { "const": "subtractive" } }
+                      "properties": { "method": { "enum": ["subtractive", "engraving", "etching"] } }
                     }
                   }
                 }
@@ -2739,8 +3680,8 @@
               "properties": {
                 "type": {
                   "type": "string",
-                  "enum": ["assy", "step", "f3d", "pvz", "gltf", "urdf", "alias", "enrich"],
-                  "description": "'assy' is an Assembly YAML file, 'step' a STEP assembly, 'f3d' an Autodesk Fusion design, 'pvz' a Creo View package, 'gltf' a glTF scene ('.gltf' or '.glb') with a part per mesh, 'urdf' a URDF robot description. A format an engine's plugin package implements is not in this list and is named through that package - 'sim-mujoco:mjcf' for a MuJoCo model - which is the spelling that resolves it"
+                  "enum": ["assy", "step", "f3d", "pvz", "gltf", "ifc", "urdf", "alias", "enrich"],
+                  "description": "'assy' is an Assembly YAML file, 'step' a STEP assembly, 'f3d' an Autodesk Fusion design, 'pvz' a Creo View package, 'gltf' a glTF scene ('.gltf' or '.glb') with a part per mesh, 'ifc' an IFC model with a part per element, 'urdf' a URDF robot description. A format an engine's plugin package implements is not in this list and is named through that package - 'sim-mujoco:mjcf' for a MuJoCo model - which is the spelling that resolves it"
                 },
                 "desc": { "type": "string", "maxLength": 1000 },
                 "comments": { "$ref": "#/definitions/comments" },
@@ -2760,6 +3701,11 @@
                   "minimum": 0,
                   "default": 5,
                   "description": "The number of decimal places the placement of each component is rounded to ('step' type only)"
+                },
+                "components": {
+                  "type": "object",
+                  "description": "What to say of the parts an assembly makes of its own file -- a 'step' assembly's components, an 'import:' type's elements -- that the file does not: '<name>: {...}' adds to the declaration of the part '<assembly>/<name>' (its material, manufacturing, ports, tolerance, vendor and sku, description), and may not change its type, its name or its path.",
+                  "additionalProperties": { "type": "object" }
                 },
                 "ignoreCollision": {
                   "oneOf": [
@@ -2811,6 +3757,14 @@
                 "render": { "$ref": "#/definitions/render" },
                 "export": { "$ref": "#/definitions/output-section" },
                 "simulate": { "$ref": "#/definitions/simulate" },
+                "analysis": { "$ref": "#/definitions/analysis-section" },
+                "cae": { "$ref": "#/definitions/analysis-section" },
+                "cfd": { "$ref": "#/definitions/cae-cfd" },
+                "fea": { "$ref": "#/definitions/part-analysis-only" },
+                "dynamic": { "$ref": "#/definitions/part-analysis-only" },
+                "thermal": { "$ref": "#/definitions/part-analysis-only" },
+                "warpage": { "$ref": "#/definitions/part-analysis-only" },
+                "multibody": { "$ref": "#/definitions/multibody" },
                 "qual": { "$ref": "#/definitions/qual" },
                 "requirements": { "$ref": "#/definitions/requirements" },
                 "manufacturable": { "type": "boolean" },
@@ -2866,6 +3820,14 @@
                 "render": { "$ref": "#/definitions/render" },
                 "export": { "$ref": "#/definitions/output-section" },
                 "simulate": { "$ref": "#/definitions/simulate" },
+                "analysis": { "$ref": "#/definitions/analysis-section" },
+                "cae": { "$ref": "#/definitions/analysis-section" },
+                "cfd": { "$ref": "#/definitions/cae-cfd" },
+                "fea": { "$ref": "#/definitions/part-analysis-only" },
+                "dynamic": { "$ref": "#/definitions/part-analysis-only" },
+                "thermal": { "$ref": "#/definitions/part-analysis-only" },
+                "warpage": { "$ref": "#/definitions/part-analysis-only" },
+                "multibody": { "$ref": "#/definitions/multibody" },
                 "qual": { "$ref": "#/definitions/qual" },
                 "requirements": { "$ref": "#/definitions/requirements" },
                 "manufacturable": { "type": "boolean" },
@@ -2960,6 +3922,12 @@
                 "render": { "$ref": "#/definitions/render" },
                 "export": { "$ref": "#/definitions/output-section" },
                 "simulate": { "$ref": "#/definitions/simulate" },
+                "cfd": { "$ref": "#/definitions/no-analysis" },
+                "fea": { "$ref": "#/definitions/no-analysis" },
+                "dynamic": { "$ref": "#/definitions/no-analysis" },
+                "thermal": { "$ref": "#/definitions/no-analysis" },
+                "warpage": { "$ref": "#/definitions/no-analysis" },
+                "multibody": { "$ref": "#/definitions/multibody" },
                 "qual": { "$ref": "#/definitions/qual" },
                 "manufacturable": {
                   "type": "boolean",
@@ -2968,6 +3936,10 @@
                 },
                 "gravity": { "$ref": "#/definitions/scene-gravity" },
                 "medium": { "$ref": "#/definitions/scene-medium" },
+                "surface": { "$ref": "#/definitions/scene-surface" },
+                "ground": { "$ref": "#/definitions/scene-ground" },
+                "background": { "$ref": "#/definitions/scene-background" },
+                "lighting": { "$ref": "#/definitions/scene-lighting" },
                 "interference": { "$ref": "#/definitions/check-interference" },
                 "connectivity": { "$ref": "#/definitions/check-connectivity" },
                 "timeout": {
@@ -3007,11 +3979,21 @@
                 "render": { "$ref": "#/definitions/render" },
                 "export": { "$ref": "#/definitions/output-section" },
                 "simulate": { "$ref": "#/definitions/simulate" },
+                "cfd": { "$ref": "#/definitions/no-analysis" },
+                "fea": { "$ref": "#/definitions/no-analysis" },
+                "dynamic": { "$ref": "#/definitions/no-analysis" },
+                "thermal": { "$ref": "#/definitions/no-analysis" },
+                "warpage": { "$ref": "#/definitions/no-analysis" },
+                "multibody": { "$ref": "#/definitions/multibody" },
                 "qual": { "$ref": "#/definitions/qual" },
                 "requirements": { "$ref": "#/definitions/requirements" },
                 "manufacturable": { "type": "boolean", "default": false },
                 "gravity": { "$ref": "#/definitions/scene-gravity" },
                 "medium": { "$ref": "#/definitions/scene-medium" },
+                "surface": { "$ref": "#/definitions/scene-surface" },
+                "ground": { "$ref": "#/definitions/scene-ground" },
+                "background": { "$ref": "#/definitions/scene-background" },
+                "lighting": { "$ref": "#/definitions/scene-lighting" },
                 "interference": { "$ref": "#/definitions/check-interference" },
                 "connectivity": { "$ref": "#/definitions/check-connectivity" },
                 "timeout": {
@@ -3042,6 +4024,12 @@
               "desc": { "type": "string", "maxLength": 1000 },
               "comments": { "$ref": "#/definitions/comments" },
               "url": { "$ref": "#/definitions/url", "description": "Where to read about this: its product page, its datasheet, its documentation." },
+              "cfd": { "$ref": "#/definitions/no-analysis" },
+              "fea": { "$ref": "#/definitions/no-analysis" },
+              "dynamic": { "$ref": "#/definitions/no-analysis" },
+              "thermal": { "$ref": "#/definitions/no-analysis" },
+              "warpage": { "$ref": "#/definitions/no-analysis" },
+              "multibody": { "$ref": "#/definitions/no-multibody" },
               "qual": { "$ref": "#/definitions/qual" },
               "images": {
                 "description": "The images this object was modeled from -- a drawing, a photo, a sketch. Paths relative to the package, shown beside the object in the generated README.",
@@ -3087,10 +4075,24 @@
                 "type": "string",
                 "enum": ["auto", "unitless", "mm", "cm", "dm", "m", "dam", "hm", "km", "Gm", "um", "nm", "angstrom", "in", "ft", "yd", "mi", "mil", "uin", "us-in", "us-ft", "us-yd", "us-mi", "au", "ly", "pc"]
               },
-              "use-wires": { "type": "boolean", "default": false },
-              "use-faces": { "type": "boolean", "default": false },
+              "use-wires": {
+                "description": "Read an SVG drawing as its outlines alone ('svg' only): the filled elements' outlines are joined with the rest, and what closes becomes a face with the outlines inside it as its holes",
+                "type": "boolean",
+                "default": false
+              },
+              "use-faces": {
+                "description": "Read an SVG drawing as its filled elements alone ('svg' only), leaving out what the unfilled ones draw",
+                "type": "boolean",
+                "default": false
+              },
               "ignore-visibility": { "type": "boolean", "default": false },
-              "flip-y": { "type": "boolean", "default": false },
+              "flip-y": { "type": "boolean", "default": true },
+              "origin": {
+                "description": "Where an SVG drawing's (0, 0) is ('svg' only): 'page', the default, puts the lower left corner of its page there, wherever the file says the page is; 'drawing' keeps the file's own coordinates, so that what was drawn at (20, 30) is read at (20, 30). A sketch converted into SVG says 'drawing', since its file records where the sketch was.",
+                "type": "string",
+                "enum": ["page", "drawing"],
+                "default": "page"
+              },
               "requirements": { "$ref": "#/definitions/requirements" },
               "source": { "type": "string", "minLength": 1 },
               "package": { "type": "string", "minLength": 1 },
@@ -3188,6 +4190,12 @@
                 "dependencies": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "Other files the sketch is read from, relative to this package: the sketch is built again when one of them changes" },
                 "unless": { "$ref": "#/definitions/unless" },
                 "private": { "$ref": "#/definitions/object-private" },
+                "cfd": { "$ref": "#/definitions/no-analysis" },
+                "fea": { "$ref": "#/definitions/no-analysis" },
+                "dynamic": { "$ref": "#/definitions/no-analysis" },
+                "thermal": { "$ref": "#/definitions/no-analysis" },
+                "warpage": { "$ref": "#/definitions/no-analysis" },
+                "multibody": { "$ref": "#/definitions/no-multibody" },
                 "qual": { "$ref": "#/definitions/qual" },
                 "images": {
                   "description": "The images this object was modeled from -- a drawing, a photo, a sketch. Paths relative to the package, shown beside the object in the generated README.",

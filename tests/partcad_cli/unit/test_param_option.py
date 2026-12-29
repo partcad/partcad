@@ -3,7 +3,7 @@
 #
 # Licensed under Apache License, Version 2.0.
 #
-"""'-p'/'--param' on every command that names an object.
+"""'-p'/'--param' on every command about an instance of an object.
 
 What is pinned here is what reaches the daemon: one spelling, one parameter
 name, on every command that offers it, and a value with no '=' refused before
@@ -39,25 +39,44 @@ def _invoke(*args):
     return CliRunner().invoke(cli, ["--no-ansi", *args])
 
 
-# Every command that names one object, with the module that sends its request.
+# Every command about an instance of one object, with the module that sends its
+# request. One about the declaration ('pc req add', 'pc ops') need not take '-p'
+# (see 'src/partcad_cli/AGENTS.md'); one that takes it all the same is here too.
 # 'pc cae' sends from 'analysis', which its four analyses share.
 COMMANDS = [
+    # 'pc design export' and 'pc design render' send from 'design', which the
+    # two share, each its own method; 'pc render' and 'pc export', the hidden
+    # names they had before, from modules of their own, the method they always sent.
+    ("design", "design.render", ["design", "render"]),
+    ("design", "design.export", ["design", "export"]),
     ("commands.render", "render.objects", ["render"]),
     ("commands.export", "render.objects", ["export"]),
     ("commands.qual.test", "qual.run", ["qual", "test"]),
+    # What a run kept, handed out: '-t' is required, so the command line names one.
+    ("commands.cae.export", "cae.export", ["cae", "export", "-t", "inp"]),
+    ("commands.qual.sim.export", "qual.sim.export", ["qual", "sim", "export", "-t", "yaml"]),
     ("commands.qual.test", "qual.simulate", ["qual", "test", "--simulation"]),
     # 'pc req test' is 'pc qual test', and sends from there.
     ("commands.qual.test", "qual.run", ["req", "test"]),
     ("commands.req.list", "requirements.check", ["req", "list"]),
-    ("commands.cam", "cam.route", ["cam"]),
+    # 'pc cam' is 'pc design cam' under its old name, and sends from there.
+    ("commands.design.cam", "cam.route", ["design", "cam"]),
+    ("commands.design.cam", "cam.route", ["cam"]),
     ("commands.instructions", "assembly.guide", ["instructions"]),
     ("commands.info", "info.object", ["info"]),
     ("commands.bom", "bom", ["bom"]),
+    ("commands.bvb", "manufacturing.tree", ["bvb"]),
     ("commands.ide.view", "inspect.object", ["ide", "view"]),
     ("analysis", "cae.analyze", ["cae", "fea"]),
     ("analysis", "cae.analyze", ["cae", "cfd"]),
     ("analysis", "cae.analyze", ["cae", "thermal"]),
     ("analysis", "cae.analyze", ["cae", "dynamic"]),
+    # What an analysis, an engine and an object are, of the object as '-p' names it.
+    ("engine", "cae.info", ["cae", "info", "fea"]),
+    ("engine", "cae.params", ["cae", "params", "fea"]),
+    ("engine", "sim.info", ["sim", "info"]),
+    ("engine", "sim.params", ["sim", "params"]),
+    ("commands.params", "params.object", ["params"]),
     # A comment is on the declaration, whatever the values; they are taken all
     # the same, so that a command line naming an instance is not refused here.
     ("commands.comment.add", "comment.add", ["comment", "add", "--message=Too thin.", "--author=Ada"]),
@@ -116,6 +135,9 @@ def test_dash_p_is_the_parameter_on_every_one_of_them(module, method, command):
     found = cli
     # The command's own words, not the flags some entries are invoked with.
     for name in [word for word in command if not word.startswith("-")]:
+        if not isinstance(found, click.Group):
+            # An argument the entry is invoked with ('pc cae info fea'), not a command.
+            break
         # The groups load their commands on demand, so they are asked rather
         # than read off '.commands'.
         found = found.get_command(click.Context(found), name)

@@ -20,6 +20,8 @@ PartCAD has an ever-growing list of ways to define the part model:
   - `STL <https://en.wikipedia.org/wiki/STL_(file_format)>`_
   - `3MF <https://en.wikipedia.org/wiki/3D_Manufacturing_Format>`_
   - `OBJ <https://en.wikipedia.org/wiki/Wavefront_.obj_file>`_
+  - `glTF <https://www.khronos.org/gltf/>`_
+  - `three.js JSON <https://threejs.org/>`_
 
 - Scripts
 
@@ -42,7 +44,7 @@ Parts are declared in ``partcad.yaml`` using the following syntax:
   parts:
     <part name>:
       type: <basic|scad|cadquery|build123d|chili3d|sdf|extrude|sweep|boolean
-             |step|brep|iges|stl|3mf|obj|gltf|fcstd|f3d|sldprt|ipt|catpart|sat|pvz|usd
+             |step|brep|iges|stl|3mf|obj|gltf|threejs|fcstd|f3d|sldprt|ipt|catpart|sat|pvz|usd|ifc
              |heightmap|pointcloud|voxels
              |kicad|compound|wall|alias|enrich|:<partType declared by this package>
              |<package>:<partType declared by that package>>
@@ -149,7 +151,7 @@ The fields of the ``connect`` section are the defaults for the ``holdWith*`` and
 
 ``images`` names the pictures a part was modeled from -- a technical drawing, a
 photograph, a sketch -- as paths relative to the package. They are what
-``pc render -t readme`` puts beside the part, next to its own rendered image, so
+``pc design render -t readme`` puts beside the part, next to its own rendered image, so
 that a reader of the README sees what the model was made to match. Assemblies,
 sketches and interfaces take the same field, and it says nothing about how the
 object is built: nothing reads these images but the README.
@@ -503,7 +505,7 @@ Define parts with CAD files using the following syntax:
 
   parts:
     <part name>:
-      type: <step|brep|iges|stl|3mf|obj|gltf|fcstd|f3d|sldprt|ipt|catpart|sat|pvz|usd|heightmap|pointcloud|voxels>
+      type: <step|brep|iges|stl|3mf|obj|gltf|threejs|fcstd|f3d|sldprt|ipt|catpart|sat|pvz|usd|ifc|heightmap|pointcloud|voxels>
       binary: <(stl only) use the binary format>
 
 .. list-table::
@@ -528,11 +530,14 @@ Define parts with CAD files using the following syntax:
      - 3MF
      - ``<name>.3mf``
    * - ``obj``
-     - Wavefront OBJ
+     - Wavefront OBJ, with the material libraries it names (see :ref:`OBJ files <obj-files>`)
      - ``<name>.obj``
    * - ``gltf``
      - glTF: a ``.gltf`` with its buffers, or a ``.glb`` (see :ref:`gltf-files`)
      - ``<name>.gltf``, or ``<name>.glb`` where that is the file there is
+   * - ``threejs``
+     - three.js JSON: the JSON model, a ``BufferGeometry``, or an ``Object`` (see below)
+     - ``<name>.json``
    * - ``fcstd``
      - FreeCAD document
      - ``<name>.FCStd``
@@ -557,6 +562,9 @@ Define parts with CAD files using the following syntax:
    * - ``usd``
      - OpenUSD stage: a ``.usd``, ``.usda`` or ``.usdc`` layer, or a ``.usdz`` package; the meshes it shows
      - ``<name>.usd``
+   * - ``ifc``
+     - IFC (Industry Foundation Classes): the elements of a building or a plant, with their ports (see :ref:`IFC files <ifc-files>`)
+     - ``<name>.ifc``
    * - ``heightmap``
      - Heights on a grid: an ESRI ASCII grid, an image, a 2D NumPy array (see :ref:`measured-data`)
      - ``<name>.asc``
@@ -585,6 +593,69 @@ download it on demand.
 
 ``gltf`` reads every mesh a `glTF <https://www.khronos.org/gltf/>`_ file draws,
 including the compressed glTF made for the web -- see :ref:`gltf-files`.
+
+``threejs`` makes its triangles into bodies the way ``gltf`` does (see
+:ref:`gltf-files`): a solid for every piece of the mesh that closes, and a
+surface, with a warning, for every piece that does not. ``threejs`` reads the three
+forms of three.js' JSON: the JSON model of format 3, which is what ``pc design export -t
+threejs`` writes; a ``BufferGeometry``; and an ``Object``, which is what the
+three.js editor saves, with every mesh placed by the objects above it and an
+instanced mesh once per instance. As with ``gltf``, two closed meshes that touch
+are two solids, and a body drawn as several meshes that close only together is
+one. A position stored as normalized integers (a quantized mesh) is read as
+three.js reads it. A geometry three.js makes from parameters (a ``BoxGeometry``)
+is not stored in the file and is not read, nor is a ``BatchedMesh``, nor are
+points and lines; each is reported. Neither it nor OBJ has units: a coordinate
+is read as the millimetres it says.
+
+.. _obj-files:
+
+An ``obj`` part is the polygons of a `Wavefront OBJ
+<https://en.wikipedia.org/wiki/Wavefront_.obj_file>`_ file, made into bodies the
+way a glTF's triangles are (see :ref:`gltf-files`): vertices at one place are
+made one, polygons that share an edge are one piece, and a piece every edge of
+which has a polygon on both sides is a solid, its faces turned to face out of
+it; any other piece is a surface (a shell), which the part keeps with a warning.
+The faces on either side of an edge share it, so the solid is one a boolean or a
+fillet can work on. Each polygon is one face wherever it can be:
+
+- a triangle, or a polygon whose corners lie on one plane, is a planar face --
+  concave or not. A corner off the plane by no more than a millionth of the
+  polygon's size, which is what writing coordinates to six significant digits
+  does to a planar polygon, still leaves it planar: the face states that much
+  tolerance;
+- a quad that is not planar -- what 3ds Max, Blender and every subdivision
+  modeller write -- is one face on the bilinear surface its four corners span:
+  its four edges straight, and every corner exactly where the file puts it. It
+  is not split into two triangles;
+- any other polygon that is not planar becomes triangles that cover it and stay
+  inside it, since no one surface through it would meet its neighbours' faces
+  along straight edges; so does a quad that folds over itself (a dart);
+- a polygon that crosses itself, or that bounds nothing, is left out, and
+  counted in a warning;
+- a planar polygon of more than four corners that is drawn with an image and
+  whose texture coordinates lay it with a perspective, rather than flat, becomes
+  triangles too, so that each is laid where the file lays it (see
+  :ref:`cmf-texture-coordinates`).
+
+A file of triangles only is read as fast as a glTF of them. A line ending in ``\``
+goes on on the next one. Groups and objects (``g``, ``o``), normals and
+smoothing groups are not read; texture coordinates (``vt``) are, where a face's
+material is drawn with an image.
+
+**Colours.** Each face is in the colour of the material it is drawn in
+(``usemtl``), as the material library the file names (``mtllib``) declares it,
+stated in the part's CMF in OBJ's own terms for the ``obj`` convention to
+convert -- see :ref:`cmf-sources`, which also says how a package claims a
+material's name as a colour, a material or a finish, and what of a library is
+not read. The image a material's colour is drawn with (``map_Kd``) is laid on
+each face as the file's texture coordinates say, and so are its normal, emissive
+and metallic-roughness images (see :ref:`cmf-texture-coordinates`). The library
+and its images are
+part of what the part is read from: change one, and the part is read again;
+``pc import part`` copies them into the package with the file. An OBJ export of a part writes a library beside the file (see
+:ref:`cmf-exports`), which reads back as the colours, materials and finishes
+the part had.
 
 A CAD application's own file -- ``fcstd`` to ``pvz`` in the table -- is read
 without the application that wrote it, and the part is what the file shows: the
@@ -653,7 +724,7 @@ PartCAD says when it is not one. What is read:
   ``displayColor`` and ``displayOpacity``, as USD says a renderer that cannot
   read a material draws it. A SimReady material's name
   (``opaque__metal__aluminium``) says what the face is made of. A shaded
-  ``pc render`` draws the roughness and metalness too.
+  ``pc design render`` draws the roughness and metalness too.
 
 Each look is stated under the ``usd`` convention, named as the material is, so
 a package's colour, material or finish claims a USD material by its name
@@ -697,7 +768,7 @@ stage of loose layers needs nothing listed for it. A stage that cannot be walked
 is built every time rather than cached.
 
 An ``iges`` part is read with `OpenCASCADE <https://dev.opencascade.org/>`_,
-whose IGES reader is the counterpart of the writer ``pc export -t iges`` uses, so
+whose IGES reader is the counterpart of the writer ``pc design export -t iges`` uses, so
 what PartCAD writes it reads back. The part is the solids the file shows, in the
 colours it puts on them; an entity it blanks is left out. A solid stated as one
 (a manifold solid B-rep, IGES entity 186) is read as it is. One stated only as
@@ -707,6 +778,108 @@ applications write it -- is sewn back together: the faces of each body, as the
 file groups them, are joined across the gaps the file's own geometry admits, and
 a shell that closes is the solid it bounds. It is a ``partType`` of
 ``//builtin/import`` too.
+
+.. _ifc-files:
+
+An ``ifc`` part is read from an `IFC <https://technical.buildingsmart.org/standards/ifc/>`_
+file (ISO 16739, the Industry Foundation Classes) - how buildings and plants are
+exchanged, as the elements they are made of: a wall, a slab, a beam, a pipe
+segment, a fitting, a valve, a duct. IFC2X3, IFC4 and IFC4X3 are read, with
+`IfcOpenShell <https://ifcopenshell.org>`_, which the type installs into the
+sandbox that builds the part and nowhere else. IFC 4.3 is read whether a file's
+header names it ``IFC4X3_ADD2``, as it was published, or plain ``IFC4X3``, as
+some exporters write it. What is read:
+
+- **What.** Every element of the file that is a thing of its own, where the file
+  places it. An opening or a projection is part of the element it is cut into or
+  added onto, and is built with it; a site, a building, a storey or a space is
+  where things are, not one of them; a virtual element bounds a space rather than
+  filling one; none of these is built on its own. A part of one element of a
+  larger file names it in its ``element`` parameter - its GlobalId, or its name
+  where no other element has it - and is that element alone, at its own origin:
+
+  .. code-block:: yaml
+
+    parts:
+      elbow:
+        type: ifc
+        path: plant-room.ifc
+        parameters:
+          element:
+            type: string
+            default: 2TXMHo5wP3Iwo55PK8L$Xi   # or: Elbow
+
+  An element drawn as several bodies - a hanger and the bolts through it, written
+  as one element - is a part of several solids. Its ``body`` parameter, a number
+  from 1, makes the part one of those solids, in the order they are found; asking
+  for one past the last fails the part and says how many there are. That is what
+  each part of such an element is in an ``ifc`` assembly (see :ref:`assembly-ifc`):
+
+  .. code-block:: yaml
+
+    parts:
+      bolt:
+        type: ifc
+        path: hanger.ifc
+        parameters:
+          body:
+            type: int
+            default: 2
+
+- **As what.** The exact geometry IfcOpenShell builds - extrusions,
+  revolutions, sweeps, Booleans and B-reps, and an element's type's geometry
+  where the type gives it - as an OpenCASCADE B-rep, in millimetres whatever unit
+  the file measures in. A solid where the file states one; a surface the file
+  states (a covering, terrain) is built too, and reported. A solid the file
+  states only as the faces that bound it - an ``IfcFacetedBrep``, which is how
+  most exporters write a product they have a mesh of, or a surface model that
+  closes - comes from IfcOpenShell as loose faces, and is made back into that
+  solid the way `partcad-ldraw <https://github.com/partcad/partcad-ldraw>`_
+  makes one of a mesh: the faces are sewn into shells, a shell facing in being
+  a cavity; where faces are laid over each other and sew into no shell, they
+  are split into the regions they bound and the regions inside are kept, held
+  to the volume the faces enclose and to every face of the file - a face
+  beside the solid, or a piece of one sticking out of it, is part of the
+  element too, and a solid without it is no solid of the element. What the
+  kernel does not find a valid solid is left as the faces it was, so this never
+  makes a part worse.
+- **In what.** Each face in the colour its style gives it, named as the
+  ``IfcSurfaceStyle`` is, and made of the material its element is made of - an
+  ``IfcMaterial``, or a set of layers, profiles or constituents of one material
+  - stated under the ``ifc`` convention (see :ref:`cmf-sources`), by which a
+  package's colour or material claims an IFC name: ``ids: {ifc: Steel}``. An
+  element of several materials - a wall of concrete and insulation - leaves the
+  material unset on its faces, and ``pc info`` says what its layers are (parts
+  made of layers are `partcad/partcad#1059
+  <https://github.com/partcad/partcad/issues/1059>`_).
+- **What it is.** What the file says of itself - its schema, the application that
+  wrote it, the project, its unit - and of the element: its class, type, name,
+  description, predefined type, the storey it is in, its material, and its
+  property sets and quantities. ``pc info`` shows it as the file words it, under
+  ``IFC`` and ``IfcElement`` (``IfcElements``, counted by class, for a part of
+  several).
+
+**Ports.** An element that carries a medium - a pipe, a fitting, a valve, a duct,
+a cable carrier - is connected to the elements around it through ports
+(``IfcDistributionPort``), each a point and a direction on it. The type reads
+them with the element, in the part's own frame - named as the file names them,
+and ``<element>/<port>`` in a part of several elements - and with what the file
+says of each: which way the medium flows through it, the system it belongs to,
+and which port of which element it is connected to. They are what the part *can*
+be connected by, and a part's ports are the ones it declares (its ``ports:``,
+see the syntax above, and :doc:`config_interfaces`), so:
+
+- ``pc import part`` declares them: a part imported from an IFC file has a
+  ``ports:`` entry for every port the file gives it, where the file puts it;
+- ``pc info`` lists, besides the ports the part declares (``Ports``), the ones
+  the file defines that the part does not declare (``UndeclaredPorts``), each
+  where it is and with what the file says of it - so that a part added with
+  ``pc add part`` says where it can be connected, and what to copy into its
+  ``ports:``. A port is moved with the part's ``offset`` and ``scale``.
+
+An IFC file of several elements is also an :ref:`assembly <assembly-ifc>`: a part
+per element, placed as the file places them - and imported with ``pc import
+assembly``, the parts the file connects are connected by their ports.
 
 ``iges`` and ``fcstd`` to ``pvz`` also **require a solid** (``requireSolid``, see
 :ref:`part-types`). A body that did not come through whole -- a face whose geometry could not be
@@ -868,7 +1041,7 @@ ends in):
 
 **Where it is.** The scene the file shows is read node by node, each mesh placed
 by the transforms of the nodes above it, and glTF's metres and +Y up are restated
-as PartCAD's millimetres and +Z up -- so what ``pc export -t gltf`` writes reads
+as PartCAD's millimetres and +Z up -- so what ``pc design export -t gltf`` writes reads
 back where it was. A node's scale, a non-uniform one included, is made into the
 mesh it scales.
 
@@ -898,8 +1071,11 @@ part's CMF in glTF's own terms -- the material's name, its base colour, its
 roughness and metallic -- for the ``gltf`` convention to convert, and a package
 claims a material by its name with ``ids: {gltf: <name>}``. A material PartCAD's
 own export wrote is read as the references it keeps, so a part exported to glTF
-and read back is in the colours, material and finish it had. See
-:ref:`cmf-sources`.
+and read back is in the colours, material and finish it had. A material's base
+colour image (``baseColorTexture``) is laid on each face as the file's texture
+coordinates say (see :ref:`cmf-texture-coordinates`), and so are its normal,
+occlusion, emissive and metallic-roughness images where the same coordinates lay
+them. See :ref:`cmf-sources`.
 
 **Compressed web assets.** glTF made for delivery over the web is usually made
 smaller by the tools that prepare it -- ``gltfpack``, ``gltf-transform``, the
@@ -939,7 +1115,8 @@ carry: its materials (``KHR_materials_*``), textures (``KHR_texture_transform``,
 ``KHR_texture_basisu``, ``EXT_texture_webp``, ``EXT_texture_avif``) and lights.
 
 **What is not read.** Points and lines, animations, morph targets, nodes
-``KHR_node_visibility`` hides, cameras and lights, textures and vertex colours.
+``KHR_node_visibility`` hides, cameras and lights, vertex colours, and an image
+of a material laid by other texture coordinates than its others.
 A skinned mesh is read as it is bound, not in any pose a skeleton would put it
 in. Each of these is reported once, as a warning, when the file has it.
 
@@ -1059,7 +1236,7 @@ a closet or a shaft in its plan, and between its parts (see :ref:`scenes-walls`)
       extendEnd: <(optional) the same, past its end>
 
 The base of the wall starts at the origin and sets off along +X, and the wall
-rises along +Z. Its **front** faces -Y, the way ``pc render --view front`` looks
+rises along +Z. Its **front** faces -Y, the way ``pc design render --view front`` looks
 at it, so that a wall seen from the front is its openings as they were drawn,
 the door on the left where it was drawn on the left. Walk along it from its
 start, and the side it is seen from is the one on your right. An arc wall bends
@@ -1278,7 +1455,7 @@ Every item in it was built as a part of its own already, so the compound is not
 closed into solids on the way out: a shell a STEP part was reported to be stays
 the shell it was.
 
-The same part can be had without declaring it: ``pc export --compound`` writes
+The same part can be had without declaring it: ``pc design export --compound`` writes
 an assembly or a scene as its compound, ``pc import part --compound`` and ``pc
 import assembly --compound`` import an assembly file as one part, and ``pc adhoc
 convert part --compound`` converts one (see :doc:`cli`). ``pc import part``
@@ -1346,7 +1523,9 @@ module-level ``CACHE_VERSION = <int>``, read without running the script. Raise i
 whenever a change to the script changes the parts it builds; an edit that does
 not, a comment or a refactoring, then costs nobody a rebuild. A ``partType``
 served by a repository plugin reports the plugin's version instead (see
-:ref:`packages`). A script that states none keys as if it did not exist.
+:ref:`packages`). A script that states none keys as if it did not exist. Either
+way the part is keyed on a number of PartCAD's as well, which PartCAD raises when
+what it gives the script changes what the script builds.
 
 See ``examples/produce_part_wrapper`` for the whole of the example above.
 
@@ -1563,7 +1742,16 @@ and a value outside them is refused wherever it comes from: a reference
 (``plate;holes=11``), an ASSY link's ``params:``, an override in the user's
 configuration, or the declared ``default``. A value that is not one of what
 ``enum`` lists is refused the same way (``bolt;finish=gold`` of an ``enum:
-[plain, zinc]``). The message names the parameter, the value, the bound or the
+[plain, zinc]``). An ``int`` or a ``float`` parameter compares the values it is
+given as numbers, and so may list them as numbers, ``enum: [8.8, 9.8, 10.9,
+12.9]``, or as the text that spells them, ``enum: ["8.8", "9.8", "10.9",
+"12.9"]``, and means one thing by either: ``10.9``, ``10.90`` and ``"10.9"`` are
+one value of a float, and ``10``, ``10.0`` and ``"10.0"`` another (an ``int``'s
+``enum`` lists whole numbers). Every other type lists text, and ``pc lint``
+reports a number in its ``enum``: a ``string`` parameter compares what was
+written, and YAML reads ``1.50`` as the number 1.5 and ``010`` as 8, so
+``enum: [1.50]`` would refuse the ``1.50`` it was written to allow. The message
+names the parameter, the value, the bound or the
 allowed values, and the object, and a reference outside them costs that one
 instance, while a default outside them is a declaration no value can fix, and
 refuses the object. ``pc lint`` reports that last case, and a ``min`` above the
@@ -1690,6 +1878,29 @@ read. It is the precision the geometry was written to, not a tolerance anybody
 is being held to, and reading it would give every STEP file ever exported a
 manufacturing tolerance no shop can work to.
 
+.. _part-validation:
+
+Validation
+----------
+
+What a part's geometry has to measure, as a STEP file's *geometric validation
+properties* state it -- what its writer measured, for whoever reads the file to
+compare with what they read:
+
+.. code-block:: yaml
+
+  parts:
+    <part name>:
+      # ...
+      validation:
+        volume: 11762.417     # mm^3
+        centroid: [0, 0, 0]   # mm, in the part's own frame
+
+``pc qual test`` holds the part to it (see :ref:`test-validation`). A part a
+``type: step`` assembly makes of a product the file states them for carries
+them here (see :ref:`assembly_step_products`); any other part may declare them,
+as a statement of what it has to measure. Nothing in it is built into the part.
+
 .. _properties:
 
 Properties
@@ -1726,7 +1937,7 @@ a cached assembly are part of that assembly's cached tree, and editing them does
 not invalidate it any more than renaming a part does. ``pc system reset``, or a
 change to something the assembly does hash, is what picks them up.
 
-``color`` is what a shape is drawn in: by ``pc render``'s ``svg``, ``png`` and
+``color`` is what a shape is drawn in: by ``pc design render``'s ``svg``, ``png`` and
 ``jpeg`` (see :doc:`/config_output`) and by the IDE's Digital Thread, in every
 pane that draws the shape in 3D. An assembly that states one colours everything
 inside it that states none, and a part inside it that states its own keeps it.
@@ -1767,8 +1978,8 @@ one order, everywhere:
 =================  ==========================================================
 property           where it comes from, first one that applies
 =================  ==========================================================
-``density``        stated; else the material's; else, for an export only, the
-                   export's ``density`` parameter, else 2700 kg/m³
+``density``        stated; else the material's (below); else, for an export
+                   only, the export's ``density`` parameter, else 2700 kg/m³
 ``mass``           stated; else the volume at that density
 ``centerOfMass``   stated; else the centroid of the solid
 ``inertia``        stated; else the solid's, scaled to the mass above
@@ -1784,6 +1995,19 @@ states no density and is made of nothing that does has no known mass, and
 ``pc info`` says so rather than inventing one; an export weighs it at the
 export's ``density`` parameter, or at aluminium's 2700 kg/m³, because a
 simulator handed a body with no mass makes one up regardless.
+
+The material a part is made of is the one it declares -- its ``material``
+parameter, which is what ``properties: material`` carries -- and, where it
+declares none, the one its source makes every solid of it of: a STEP file's, a
+script's, a part type's (see :ref:`cmf-sources`), converted into PartCAD's
+references as the part is read. Its ``density`` then says where it came from
+(``the material //pub/std/manufacturing/material/metal:steel-1018, which its
+source makes every solid of``). A source that makes the solids of several
+materials, or says what only some of them are made of, leaves the part with no
+known mass: each material's solids would have to be measured apart, which they
+are not yet, and ``pc info`` says which of the two it was. Finding that out
+reads the part's geometry, from the cache or by building it, where a part that
+declares its material is weighed from the cache alone.
 
 ``pc info`` reports all of this as ``MassProperties`` -- each value with its
 unit and where it came from -- and an assembly's as its parts' added up in its

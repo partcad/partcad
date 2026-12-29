@@ -180,7 +180,9 @@ def set_dependency_revision(
     if len(sections) != 1:
         return "there is no single top-level '%s:' section to find it in" % _TOP_LEVEL_SECTION
     section = sections[0]
-    if not _opens_block(_key(lines[section])):
+    section_match = _key(lines[section])
+    assert section_match is not None
+    if not _opens_block(section_match):
         return "the '%s:' section is not written in block style" % _TOP_LEVEL_SECTION
     section_end = _block_end(lines, section, 0)
 
@@ -205,7 +207,9 @@ def set_dependency_revision(
     if track is not None:
         tracked = None
         if "track" in fields:
-            tracked = _value_text(_key(lines[fields["track"][0]]).group("rest"))
+            track_match = _key(lines[fields["track"][0]])
+            assert track_match is not None
+            tracked = _value_text(track_match.group("rest"))
         if tracked != config_yaml.spelling(track):
             return TrackChanged(
                 "it %s while the tip of '%s' was being looked up"

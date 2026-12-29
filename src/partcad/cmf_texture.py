@@ -44,8 +44,8 @@ from . import logging as pc_logging
 _WRAPPERS = os.path.join(os.path.dirname(__file__), "wrappers")
 if _WRAPPERS not in sys.path:
     sys.path.append(_WRAPPERS)
-import cmf_section  # noqa: E402
-import css_color  # noqa: E402
+import cmf_section  # noqa: E402  # pyright: ignore[reportMissingImports]
+import css_color  # noqa: E402  # pyright: ignore[reportMissingImports]
 
 # How much of a surface one copy of an image covers across when its colour does
 # not say: ten centimetres, its height in proportion. A texture is a picture of
@@ -116,11 +116,48 @@ def _read(path: str) -> Image:
             raise ValueError("has no pixels")
         # The mean of every pixel, which a box filter shrinking the whole image
         # to one pixel is. Opaque: a texture is drawn opaque (see 'texture_of').
-        mean = image.convert("RGB").resize((1, 1), PILImage.Resampling.BOX).getpixel((0, 0))
+        # An RGB pixel is a tuple, whatever else 'getpixel' may answer for other modes.
+        mean = typing.cast(tuple, image.convert("RGB").resize((1, 1), PILImage.Resampling.BOX).getpixel((0, 0)))
     found = Image(data, pixels, (int(mean[0]), int(mean[1]), int(mean[2]), 1.0))
     with _lock:
         _images[key] = found
     return found
+
+
+# The mean colours worked out of images a file brought rather than a package
+# names ('mean_of'), by digest: the same few images are asked of for every part
+# drawn with them.
+_means: dict = {}
+
+
+def mean_of(data: bytes) -> typing.Optional[tuple]:
+    """'(red, green, blue, 1.0)', the mean colour of the PNG or JPEG 'data', or None where it does not decode.
+
+    What an image a file lays on its faces itself (an OBJ's 'map_Kd', a glTF's
+    'baseColorTexture'), and states no colour beside, is drawn as wherever only
+    a colour can be: what a colour declaration's image is drawn as when its
+    display says no 'color' (see 'load').
+    """
+    digest = hashlib.sha256(data).hexdigest()
+    with _lock:
+        if digest in _means:
+            return _means[digest]
+    mean = None
+    try:
+        from PIL import Image as PILImage
+
+        with PILImage.open(io.BytesIO(data)) as image:
+            image.load()
+            if image.size[0] >= 1 and image.size[1] >= 1:
+                pixel = typing.cast(
+                    tuple, image.convert("RGB").resize((1, 1), PILImage.Resampling.BOX).getpixel((0, 0))
+                )
+                mean = (int(pixel[0]), int(pixel[1]), int(pixel[2]), 1.0)
+    except Exception:  # pylint: disable=broad-except
+        mean = None
+    with _lock:
+        _means[digest] = mean
+    return mean
 
 
 def _size(display: dict, pixels: tuple) -> typing.Optional[tuple]:
@@ -182,6 +219,7 @@ def load(declaration):
             "has a 'size' that is neither a length in millimetres nor [width, height]: %r" % (display.get("size"),)
         )
         size = _size({}, image.pixels)
+    assert size is not None
     rgba = image.mean
     stated = display.get("color")
     if stated is not None:

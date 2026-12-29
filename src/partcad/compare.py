@@ -5,7 +5,7 @@
 #
 """Two objects read against each other: what 'pc compare' reports.
 
-The 3D counterpart of the gen-sketch skill's 'measure.py compare', which reads
+The 3D counterpart of the des-sketch-gen skill's 'measure.py compare', which reads
 two drawings of one object against each other. Here the two are parts or
 assemblies, and the first is the *reference* -- what the second, the *current*
 object, is held to:

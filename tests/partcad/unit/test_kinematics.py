@@ -525,6 +525,23 @@ def test_a_native_joint_s_starts_go_where_they_commute():
     assert kinematics.rezeroed(_started(STARTED[4][1])).split == 2
 
 
+def test_freedoms_that_no_split_leaves_commuting_are_said_to_be_no_native_joint():
+    """'_split' answered None for them, which the native joint's frames then failed on in 'range()'.
+
+    No joint '_kind' calls native is one of them - a planar's moves come all
+    before its turn or all after it - so this is a joint classified wrongly,
+    said as such.
+    """
+    split = kinematics._split  # pylint: disable=protected-access
+    with pytest.raises(ValueError, match="not a native joint"):
+        split([kinematics.TURN] * 3, [X, Y, Z])
+    # A planar joint's turn between its moves, which '_kind' makes a composite.
+    with pytest.raises(ValueError, match="not a native joint"):
+        split([kinematics.MOVE, kinematics.TURN, kinematics.MOVE], [X, Z, Y])
+    steps = [free(kinematics.MOVE, X), free(kinematics.TURN, Z), free(kinematics.MOVE, Y)]
+    assert kinematics.classify(steps).kind == kinematics.COMPOSITE
+
+
 def _near_start(joint, count=6, seed=11):
     """The starting values, and a few configurations up to 40 degrees or 40 mm from them, followers in place."""
     generator = random.Random(seed)

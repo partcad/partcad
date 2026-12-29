@@ -6,18 +6,18 @@
 #, fuzzy
 msgid ""
 msgstr ""
-"Project-Id-Version: PartCAD\n"
+"Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-10-29 03:22+0000\n"
+"POT-Creation-Date: 2026-12-19 06:19+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
-"Language-Team: es <LL@li.org>\n"
 "Language: es\n"
-"MIME-Version: 1.0\n"
-"Content-Type: text/plain; charset=UTF-8\n"
-"Content-Transfer-Encoding: 8bit\n"
+"Language-Team: es <LL@li.org>\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
-"Generated-By: Babel 2.18.0\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.19.0\n"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_bom.rst:5
 msgid "Bill of Materials"
@@ -26,74 +26,131 @@ msgstr "Bill of Materials"
 #: ../../source/digital_thread/lifecycle/manufacturing_bom.rst:7
 msgid ""
 "**Bill of Materials** is what has to be procured in order to have the "
-"object: every line item, counted. It is :doc:`/config_bom` as a tab, and the"
-" same answer ``pc bom`` prints."
+"object: every line item, counted. It is :doc:`/config_bom` as a tab, and "
+"the same answer ``pc bom`` prints."
 msgstr ""
-"**Bill of Materials** es lo que hay que abastecer para tener el objeto: cada"
-" partida, contada. Es :doc:`/config_bom` como pestaña, y la misma respuesta "
-"que imprime ``pc bom``."
+"**Bill of Materials** es lo que hay que abastecer para tener el objeto: "
+"cada partida, contada. Es :doc:`/config_bom` como pestaña, y la misma "
+"respuesta que imprime ``pc bom``."
 
 #: ../../source/digital_thread/lifecycle/manufacturing_bom.rst:11
 msgid ""
-"What it is *not* is a list of parts. A part that is made is its **stock** --"
-" you buy the sheet, not the panel cut out of it -- and a sub-assembly that "
-"declares a ``vendor:`` and an ``sku:`` is one item ordered whole, with "
-"nothing inside it looked at. What is built and what is bought comes from "
-":doc:`Build vs Buy </digital_thread/lifecycle/manufacturing_bvb>`; where "
-"nothing was chosen, a line that can be either is bought."
+"What it is *not* is a list of parts. A part that is made is its **stock**"
+" -- you buy the sheet, not the panel cut out of it -- and a sub-assembly "
+"that is bought is one item ordered whole, with nothing inside it looked "
+"at."
 msgstr ""
 "Lo que *no* es, es una lista de piezas. Una pieza que se fabrica es su "
-"**stock** -- se compra la plancha, no el panel que se corta de ella -- y un "
-"subensamblaje que declara un ``vendor:`` y un ``sku:`` es un solo artículo "
-"que se pide entero, sin mirar nada de lo que hay dentro. Qué se fabrica y "
-"qué se compra viene de :doc:`Build vs Buy "
-"</digital_thread/lifecycle/manufacturing_bvb>`; donde no se eligió nada, una"
-" línea que puede ser cualquiera de las dos cosas se compra."
+"**stock** -- se compra la plancha, no el panel que se corta de ella -- y "
+"un subensamblaje que se compra es un solo artículo que se pide entero, "
+"sin mirar nada de lo que hay dentro."
+
+#: ../../source/digital_thread/lifecycle/manufacturing_bom.rst:15
+msgid ""
+"What is built and what is bought is what you chose in :doc:`Build vs Buy "
+"</digital_thread/lifecycle/manufacturing_bvb>`, and the tab and ``pc "
+"bom`` both read those choices from this machine:"
+msgstr ""
+"Qué se fabrica y qué se compra es lo que usted eligió en :doc:`Build vs "
+"Buy </digital_thread/lifecycle/manufacturing_bvb>`, y tanto la pestaña "
+"como ``pc bom`` leen esas elecciones de esta máquina:"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_bom.rst:19
-msgid "In the UI"
-msgstr "En la interfaz"
+msgid ""
+"a part you **build** is listed as the stock it is made from (or as "
+"nothing, when it is printed from nothing it names), even when it could be"
+" bought;"
+msgstr ""
+"una pieza que usted **fabrica** aparece como el material en bruto del que"
+" se hace (o como nada, cuando se imprime a partir de nada que nombre), "
+"aunque se pudiera comprar;"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_bom.rst:21
 msgid ""
-"One row per line item, with how many of each. For a part or an assembly."
+"a sub-assembly you **build** is listed as what it is made of, by these "
+"same rules, even when it declares a ``vendor:`` and an ``sku:``;"
+msgstr ""
+"un subensamblaje que usted **fabrica** aparece como aquello de lo que "
+"está hecho, con estas mismas reglas, aunque declare un ``vendor:`` y un "
+"``sku:``;"
+
+#: ../../source/digital_thread/lifecycle/manufacturing_bom.rst:23
+msgid "a line you **buy** is listed as itself, by its vendor and SKU;"
+msgstr ""
+"una línea que usted **compra** aparece como ella misma, por su proveedor "
+"y su SKU;"
+
+#: ../../source/digital_thread/lifecycle/manufacturing_bom.rst:24
+msgid ""
+"a line nobody chose for is **bought** when it can be, and built when it "
+"can only be built."
+msgstr ""
+"una línea para la que nadie eligió se **compra** cuando se puede, y se "
+"fabrica cuando solo se puede fabricar."
+
+#: ../../source/digital_thread/lifecycle/manufacturing_bom.rst:27
+msgid ""
+"Move a switch on Build vs Buy and this tab is worked out again the next "
+"time it is shown."
+msgstr ""
+"Mueva un interruptor en Build vs Buy y esta pestaña se vuelve a calcular "
+"la próxima vez que se muestre."
+
+#: ../../source/digital_thread/lifecycle/manufacturing_bom.rst:31
+msgid "In the UI"
+msgstr "En la interfaz"
+
+#: ../../source/digital_thread/lifecycle/manufacturing_bom.rst:33
+msgid "One row per line item, with how many of each. For a part or an assembly."
 msgstr ""
 "Una fila por partida, con cuántas de cada una. Para una pieza o un "
 "ensamblaje."
 
-#: ../../source/digital_thread/lifecycle/manufacturing_bom.rst:23
-msgid ""
-"The Manufacturing group's Bill of Materials tab: every line item, counted"
+#: ../../source/digital_thread/lifecycle/manufacturing_bom.rst:35
+msgid "The Manufacturing group's Bill of Materials tab: every line item, counted"
 msgstr ""
-"La pestaña Bill of Materials del grupo Manufacturing: cada partida, contada"
+"La pestaña Bill of Materials del grupo Manufacturing: cada partida, "
+"contada"
 
-#: ../../source/digital_thread/lifecycle/manufacturing_bom.rst:29
+#: ../../source/digital_thread/lifecycle/manufacturing_bom.rst:41
 msgid "On the command line"
 msgstr "En la línea de comandos"
 
-#: ../../source/digital_thread/lifecycle/manufacturing_bom.rst:37
+#: ../../source/digital_thread/lifecycle/manufacturing_bom.rst:49
 msgid ""
-":doc:`/config_bom` explains how interfaces, ``alias`` and ``enrich`` make a "
-"line item interchangeable -- an abstract position in the bill of materials "
-"that a concrete part fills."
+":doc:`/config_bom` explains how interfaces, ``alias`` and ``enrich`` make"
+" a line item interchangeable -- an abstract position in the bill of "
+"materials that a concrete part fills."
 msgstr ""
-":doc:`/config_bom` explica cómo las interfaces, ``alias`` y ``enrich`` hacen"
-" intercambiable una partida -- una posición abstracta de la lista de "
-"materiales que llena una pieza concreta."
+":doc:`/config_bom` explica cómo las interfaces, ``alias`` y ``enrich`` "
+"hacen intercambiable una partida -- una posición abstracta de la lista de"
+" materiales que llena una pieza concreta."
 
-#: ../../source/digital_thread/lifecycle/manufacturing_bom.rst:42
+#: ../../source/digital_thread/lifecycle/manufacturing_bom.rst:54
 msgid "Agent skills"
 msgstr "Skills de agente"
 
-#: ../../source/digital_thread/lifecycle/manufacturing_bom.rst:44
-msgid "``/pc:validate``"
-msgstr "``/pc:validate``"
+#: ../../source/digital_thread/lifecycle/manufacturing_bom.rst:56
+msgid "``/pc:mfg-buy``"
+msgstr "``/pc:mfg-buy``"
 
-#: ../../source/digital_thread/lifecycle/manufacturing_bom.rst:45
+#: ../../source/digital_thread/lifecycle/manufacturing_bom.rst:57
 msgid ""
-"Reads the bill of materials as part of giving a requirement its verdict: a "
-"line of it is evidence for a feature that no measurement can judge."
+"Lists what has to be procured, asks every supplier that can provide it, "
+"and lays the quotes side by side."
 msgstr ""
-"Lee la lista de materiales como parte de dar su veredicto a un requisito: "
-"una línea de ella es evidencia de una característica que ninguna medición "
-"puede juzgar."
+"Lista lo que hay que adquirir, pregunta a cada proveedor que puede "
+"suministrarlo, y presenta los presupuestos uno junto a otro."
+
+#: ../../source/digital_thread/lifecycle/manufacturing_bom.rst:60
+msgid "``/pc:qual-test``"
+msgstr "``/pc:qual-test``"
+
+#: ../../source/digital_thread/lifecycle/manufacturing_bom.rst:61
+msgid ""
+"Reads the bill of materials as part of giving a requirement its verdict: "
+"a line of it is evidence for a feature that no measurement can judge."
+msgstr ""
+"Lee la lista de materiales como parte de dar su veredicto a un requisito:"
+" una línea de ella es evidencia de una característica que ninguna "
+"medición puede juzgar."

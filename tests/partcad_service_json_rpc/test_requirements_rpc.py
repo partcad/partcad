@@ -402,3 +402,182 @@ def test_a_hand_written_yaml_1_1_value_does_not_stop_an_edit_beside_it(tmp_path)
     from partcad_utils import config_yaml
 
     assert config_yaml.load(written)["parts"]["b"]["requirements"] == {"has_material": True, "physics": {"mass": ">0"}}
+
+
+def test_a_parameter_is_written_where_partcad_reads_it_and_from_a_form_its_description_is_prose(session, package):
+    _add(session, requirement="param", name="length")
+    # What the IDE sends: every field as typed. '10' as a description is the
+    # sentence '10', not the number.
+    _add(
+        session,
+        requirement="param",
+        name="width",
+        value={"desc": " 10 ", "type": "float", "min": "<=5", "max": "90", "enum": ["5", "90"]},
+        text=True,
+    )
+    assert _requirements(package)["parameters"] == {
+        "length": None,
+        "width": {"desc": "10", "type": "float", "min": "<=5", "max": 90, "enum": [5, 90]},
+    }
+    _remove(session, requirement="param", name="length")
+    assert list(_requirements(package)["parameters"]) == ["width"]
+
+
+def test_a_parameter_requirement_partcad_could_not_read_is_not_written(session, package):
+    before = (package / "partcad.yaml").read_text()
+    with pytest.raises(JsonRpcError, match="no value is both"):
+        _add(session, requirement="param", name="width", value={"min": 5, "max": 1})
+    assert (package / "partcad.yaml").read_text() == before
+
+
+def test_requirements_check_names_the_parameters_an_object_declares(tmp_path):
+    (tmp_path / "partcad.yaml").write_text(
+        "name: //reqdemo\n"
+        "parts:\n"
+        "  spacer:\n"
+        "    type: basic\n"
+        "    parameters:\n"
+        "      length: {type: float, default: 10}\n"
+        "      radius: {type: float, default: 4}\n"
+        "    cylinder: {radius: '%radius%', height: '%length%'}\n"
+        "    requirements:\n"
+        "      parameters:\n"
+        "        length: {desc: How long it is, min: 5}\n"
+    )
+    session = Session(EventEmitter(lambda event, payload: None))
+    session.partcad = pc
+    session.partcad_ctx = pc.Context(str(tmp_path))
+    answer = operations.requirements_check(session, {"package": "//reqdemo", "object": "spacer", "verify": True})
+    assert answer["parameter_names"] == ["length", "radius"]
+    (check,) = [check for check in answer["requirements"] if check["section"] == "parameters"]
+    assert check["desc"] == "How long it is"
+    assert check["passed"] is False
+    assert check["detail"] == "it states no min (it takes any value below), and its min has to be 5"
+
+
+def test_a_feature_with_conditions_is_written_as_a_form_sends_it(session, package):
+    """The Requirements tab sends the conditions, and a map of what to expect, as the text of a field."""
+    _add(
+        session,
+        requirement="feature",
+        name="stiff",
+        text=True,
+        value={
+            "desc": "yes",
+            "conditions": '{kind: fea, load: {mount: ">=20 N"}}',
+            "expect": "{small: peak_displacement <= 1}",
+        },
+    )
+    assert _requirements(package)["features"]["stiff"] == {
+        "desc": "yes",
+        "conditions": {"kind": "fea", "load": {"mount": ">=20 N"}},
+        "expect": {"small": "peak_displacement <= 1"},
+    }
+    # An expression that starts as a list does is an expression still.
+    _add(session, requirement="feature", name="odd", text=True, value={"desc": "x", "expect": "[1, 2][0] < mass"})
+    assert _requirements(package)["features"]["odd"]["expect"] == "[1, 2][0] < mass"
+    with pytest.raises(JsonRpcError, match="no condition of a 'fea' scenario"):
+        _add(session, requirement="feature", name="no", value={"conditions": {"kind": "fea", "medium": ":air"}})
+
+
+def test_an_unverified_answer_says_what_a_feature_states_and_runs_nothing(session, package):
+    _add(session, requirement="feature", name="stiff", value={"desc": "Is stiff", "conditions": {"kind": "fea"}})
+    session.partcad_ctx = pc.Context(session.partcad_ctx.root_path)
+    answer = operations.requirements_check(session, {"package": "//reqdemo", "object": "bracket"})
+    stiff = {each["name"]: each for each in answer["features"]}["stiff"]
+    assert (stiff["conditions"], stiff["ensured"]) == ([{"name": "kind", "required": "fea"}], None)
+    assert answer["feature_counts"] == {"ensured": 0, "not_ensured": 0, "not_known": 0, "no_conditions": 1}
+
+
+def test_cae_info_says_what_each_scenario_is_asked_under(session, package):
+    text = (package / "partcad.yaml").read_text()
+    fea = "    fea: {hung: {fix: mount, load: {mount: 1 kg}}}\n"
+    solver = "cae: {fea: {path: solve.py, extension: glb}}\n"
+    (package / "partcad.yaml").write_text(text.replace("  old-bracket:", fea + "  old-bracket:", 1) + solver)
+    session.partcad_ctx = pc.Context(str(package))
+    request = {"package": "//reqdemo", "object": "bracket", "analysis": "fea", "implementation": "//reqdemo:fea"}
+    [hung] = operations.cae_info(session, {**request, "json": True})["scenarios"]
+    assert [(each["name"], each["text"]) for each in hung["asked_under"]] == [
+        ("fix: mount", "every instance"),
+        ("load: mount", "9.8 N"),
+    ]
+
+
+SHELF = """\
+name: //reqdemo
+cae:
+  solver: {path: solve.py, extension: glb, reads: [gravity]}
+  slow: {path: solve.py, extension: glb, timeout: 1800}
+parts:
+  bracket:
+    type: basic
+    cuboid: [20, 10, 5]
+    requirements:
+      features:
+        looks: Matches the kitchen
+        holds: {conditions: {kind: fea, load: {shelf: ">=200 N"}}, expect: peak_displacement <= 1}
+        lasts: {conditions: {kind: thermal}}
+    fea:
+      loaded: {implementation: ":solver", feature: holds, fix: wall, load: {shelf: 200 N}}
+    thermal:
+      warm: {implementation: ":slow", feature: lasts, temperature: {wall: 20 C}}
+"""
+
+
+def test_a_feature_is_checked_over_the_wire_in_as_many_steps_as_it_is_asked(session, package, monkeypatch):
+    from partcad.shape import Shape
+
+    ran = []
+
+    async def analyze(self, ctx, analysis, scenario=None, stored=False, **kwargs):
+        if stored:
+            raise pc.cae.NotRun("not run")
+        ran.append(scenario)
+        measured = {"peak_displacement": 0.5} if analysis == "fea" else {}
+        return {"findings": [], "measurements": measured}
+
+    monkeypatch.setattr(Shape, "analyze_async", analyze)
+    (package / "partcad.yaml").write_text(SHELF)
+    session.partcad_ctx = pc.Context(str(package))
+
+    def check(**params):
+        asked = {"package": "//reqdemo", "object": "bracket", "kind": "part", "verify": True, **params}
+        answer = operations.requirements_check(session, asked)
+        found = {each["name"]: each["ensured"] for each in answer["features"] if each["ensured"]}
+        return answer, {name: each["verdict"] for name, each in found.items()}, found
+
+    def recorded():
+        found = [path for path in package.iterdir() if "qual" in path.name]
+        return yaml.safe_load(found[0].read_text())["objects"]["bracket"] if found else None
+
+    # What takes no run first, and which of the rest is slow.
+    answer, verdicts, found = check(run=False)
+    assert verdicts == {"holds": "not-run", "lasts": "not-run"} and ran == []
+    assert (found["holds"]["slow"], found["lasts"]["slow"]) == (False, True)
+    assert answer["verified"] and not answer["complete"] and recorded() is None
+    # Then one feature, and only that.
+    answer, verdicts, _found = check(only=["holds"])
+    assert verdicts == {"holds": "ensured"} and ran == ["loaded"]
+    assert [each["name"] for each in answer["requirements"]] == ["holds"] and recorded() is None
+    # And all of it, which is a verdict and is recorded as one.
+    answer, verdicts, _found = check()
+    assert verdicts == {"holds": "ensured", "lasts": "ensured"} and answer["complete"]
+    assert recorded()["features"]["holds"] == {"verdict": "ensured", "by": "fea: loaded"}
+    for wrong in ({"run": "all"}, {"only": "holds"}):
+        with pytest.raises(JsonRpcError):
+            check(**wrong)
+
+
+def test_a_package_s_feature_states_no_conditions(session, package):
+    with pytest.raises(JsonRpcError, match="a package is not analysed"):
+        operations.requirements_add(
+            session,
+            {
+                "package": "//reqdemo",
+                "kind": "package",
+                "requirement": "feature",
+                "name": "fast",
+                "value": {"desc": "Fast", "conditions": {"kind": "cfd"}},
+            },
+        )
+    assert "fast" not in (package / "partcad.yaml").read_text()

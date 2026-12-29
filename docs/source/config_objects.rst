@@ -16,17 +16,54 @@ PartCAD :ref:`packages` may contain the following objects:
 - :ref:`interfaces` are abstract objects that describe the endpoint of a connection between parts and provide
   sufficient information to automatically determine the mating of parts.
 
-- :ref:`parts` are 3D objects that are meant to be available for purchase or manufacturing.
+- :ref:`parts` are 3D objects that are meant to be available for purchase or manufacturing: each one made in one
+  piece, by a process that cannot be undone.
 
 - :ref:`assemblies` are instructions how to put parts and other assemblies together to be used as a single object.
+
+  What a part is and what an assembly is, and how either is purchased or manufactured, is in
+  :ref:`parts-and-assemblies`.
 
 - :ref:`scenes` are placed arrangements of objects - a workcell, a table, a simulation world - stating where things
   are and not how they got there.
 
-- :ref:`software` is what the product ships with that is not geometry: a firmware image, a binary, a disk image.
-  It is always a file.
+- :ref:`software` is what a part or an assembly ships with that is not geometry: a firmware image, a binary, a disk
+  image. It is always a file.
 
 - :ref:`providers` are implementations of a way to get parts and assemblies (to purchase them or to manufacture them).
+
+.. _parts-and-assemblies:
+
+====================
+Parts and assemblies
+====================
+
+A physical thing is a **part** or an **assembly** in PartCAD, and nothing else. What is sold under one part
+number, or shipped to a customer -- what is usually called a *product* -- is one or the other: a bolt is a part,
+and so is a bracket moulded of two materials; a sensor sold with its mounting bracket and screws is an assembly.
+PartCAD has no object called a product, and the word is not one of its terms. (A STEP file has ``PRODUCT``
+entities, and an IFC file has elements: each is the file's own word, and reading the file makes each a part or an
+assembly -- see :ref:`assembly_step` and :ref:`assembly-ifc`.)
+
+Either one is had in one of two ways:
+
+- **Purchased**, when it says who sells it: a ``vendor`` and an ``sku`` (see :ref:`procurement`). A part bought
+  this way is not made; an assembly bought this way is not put together.
+- **Manufactured**, when it says enough to make it: a part by a process of its own -- additive, subtractive,
+  forming and the rest (see :ref:`manufacturing-methods`) -- and an assembly by following its assembly
+  instructions, each of its parts and sub-assemblies purchased or manufactured in its turn.
+
+What tells the two kinds apart is the way each is made. Making a part cannot be undone: material is printed, cut,
+bent or cast into it, and the part does not come apart into what it was made of. An assembly step, as a rule, can
+be undone: it puts parts together the way a human or a robotic hand could, given the tools and enough force and
+reach, and the same hand could take them apart again. (A step that deforms a part as it goes in -- a rivet set, a
+press fit that yields -- is the case between the two, and PartCAD does not handle it smoothly yet.)
+
+So what one irreversible process makes is one part, and what several make, put together, is an assembly. A part
+is usually one solid. It may be several where it is still made in one piece -- a moulding of two materials, each
+a body of its own -- which is why a part can hold more than one solid; and an assembly read from a file that draws
+such a thing as several solids can name each of its sub-assemblies as a part as well (see
+:ref:`assembly_step_whole`).
 
 .. _object-url:
 
@@ -37,7 +74,7 @@ Where to read about it
 Every object may say where to read about it with ``url:`` -- a vendor's product page, a datasheet, the
 standard an interface is part of -- and so may every declaration a package makes besides its objects: a part
 type, a provider, a repository, a reader of a file format (``import:``), a file type (``render:``,
-``export:``, ``cae:``, ``cam:``), a simulator (``simulation:``), a qualification test (``qual:``), an
+``export:``, ``analysis:``, ``cam:``), a simulator (``analysis:`` too), a qualification test (``qual:``), an
 application (``open:``), and a colour, a material or a finish (see :ref:`cmf`).
 
 .. code-block:: yaml
@@ -175,9 +212,9 @@ longer change. ``//builtin/building`` keeps the one-sided surface of a wall priv
 it is a picture, not a wall, and a room built out of it would have no walls.
 
 What is checked is a **reference**: a name a package writes, which PartCAD resolves on behalf of one of its
-objects. A **command** is not one: ``pc render``, ``pc qual test``, ``pc info``, the IDE's Explorer and an agent's MCP
+objects. A **command** is not one: ``pc design render``, ``pc qual test``, ``pc info``, the IDE's Explorer and an agent's MCP
 tools reach a private object by name like any other, because that is how its own package is developed, and
-``pc qual test -r`` and ``pc render -r`` go on covering everything a package declares. (This is where Bazel, whose
+``pc qual test -r`` and ``pc design render -r`` go on covering everything a package declares. (This is where Bazel, whose
 ``//package:target`` names PartCAD's follow, draws the same line.)
 
 A public object built on a private one is usable everywhere: another package places
@@ -318,7 +355,7 @@ and so may a package (see below).
 Requirements are written before the design is, from the point of view of
 whoever asked for it, and they are what the design is judged against: by
 ``pc qual test``, by the simulations that name them, and by whoever reads the
-evidence -- a person, or an AI agent running ``/pc:validate``. The PartCAD
+evidence -- a person, or an AI agent running ``/pc:qual-test``. The PartCAD
 extension for Visual Studio Code shows them on a tab of their own, in front of
 the others, with a mark beside each that ``pc qual test`` checks.
 
@@ -334,13 +371,30 @@ manufacturing, say -- but those are not part of this section.
       requirements:
         features:
           mounting: Four M3 clearance holes on a 40 mm square, reachable from the top
-          shelf-load: Holds a 2 kg shelf at its free end without visible bending
+          shelf-load:         # about behaviour: when it has to hold, and what is measured then
+            desc: Holds a 2 kg shelf at its free end without visible bending
+            conditions: {kind: fea, fix: wall, load: {shelf: ">=20 N"}}
+            expect: peak_displacement <= 1
+        parameters:
+          width:
+            desc: Bought in widths from 30 to 90 mm
+            type: float
+            min: "<=30"       # it has to reach down to 30 mm
+            max: ">=90"       # and up to 90 mm
+          finish:
+            enum: [plain, oak]  # exactly these
+          lip:
+            value: "<=%width / 4%"  # built no deeper than a quarter of its width
+          angle: null         # declared and used, and nothing more
         ports:
           top: [null, [0, 0, 1], null]
         interfaces:
           //pub/std/metric/m3:m3-thru: null
         physics:
           mass: "<0.05"
+          dimensions: ["%width%", "<=40", "<=5"]  # as wide as it is asked to be
+        price:
+          USD: "<=%width * 0.1%"  # what buying one may cost, in US dollars
         match:
           :bracket-v1:        # the bracket this one replaces
             volume: 10%       # within 10% of its volume
@@ -354,11 +408,68 @@ manufacturing, say -- but those are not part of this section.
 ``features``
   What the object has to have or do: a name for each, and a sentence saying
   what. Most of what anybody asks of a product is said this way, and PartCAD
-  does not judge it. A ``qual: sim:`` entry may name the feature it demonstrates
-  (``feature:``, see :doc:`/digital_thread/lifecycle/simulation`); every feature, demonstrated or not, is
+  does not judge a sentence. A scenario of any analysis may name the feature it
+  demonstrates (``feature:``, see :doc:`/digital_thread/lifecycle/simulation`), and so may a
+  plugin's check under ``qual:``; a feature that is a sentence, demonstrated or not, is
   for whoever reads the evidence to judge -- the renders, the simulations, the
   bill of materials and the assembly instructions. That is what the
-  ``/pc:validate`` agent skill does.
+  ``/pc:qual-test`` agent skill does.
+
+  A feature may be a mapping instead, and is then checked:
+
+  * ``desc``: the sentence.
+  * ``conditions``: when it has to hold, in the words of the kind of scenario
+    that can show it. ``kind`` names the kind (``fea``, ``dynamic``, ``thermal``,
+    ``cfd``, ``multibody``), and every other key is one a scenario of that kind
+    has, with a required value (below) where the scenario has the value itself.
+  * ``expect``: what has to be measured then, written as a ``validation:`` is.
+
+  One of the scenarios that name it has to *ensure* it: be of that kind, be asked
+  under all of those conditions, run, pass its own ``validation:`` and meet the
+  ``expect``. :ref:`requirements-ensured` says it in full, with the conditions of
+  each kind.
+
+``parameters``
+  The parameters the object has to take: each one declared in its own
+  ``parameters:`` (see :ref:`parameters`), and *used* by its design. A parameter
+  the design never reads is a promise nobody keeps -- the width a customer was
+  told they could set, handed to a script that ignores it -- and fails as "not
+  used". Whether it is used is found out without building anything:
+
+  * a CadQuery, build123d or SDF script, of a part or a sketch, uses it where it
+    reads the name -- anywhere but where it assigns it, which is how the value
+    is handed over -- or an attribute or a string by that name
+    (``params.width``, ``params["width"]``). An OpenSCAD model the same way,
+    other than where it is assigned or defaulted; a JavaScript one where it
+    names it at all;
+  * an ASSY file, and any other declaration rendered as a template, uses it
+    where it names ``param_<name>``;
+  * any object uses one that a ``%...%`` expression in its declaration is worked
+    out from;
+  * a parameter every object of its type has -- the CMF ones (``color``,
+    ``material``, ``finish``), a homogeneous part's ``tolerance``, an
+    assembly's ``exploded`` -- is one PartCAD acts on itself, and is used.
+
+  An alias and an enrich are asked about what they are of. An object made by
+  nothing PartCAD reads -- a STEP file, a mesh, a type a plugin supplies -- cannot
+  be asked, and fails as "not known". An instance (``bracket;width=40``) is held
+  to what its object declares.
+
+  Each entry may also say what the declaration has to be, by the keys a
+  declaration has: ``type`` (``float``, ``int``, ``string``, ``bool`` or
+  ``array``), ``min`` and ``max``, ``default``, and ``enum`` -- each a required
+  value as below, so ``min: "<=30"`` requires that its range reaches down to 30 or further, ``min:
+  30`` that its ``min`` is 30, and an absent ``min`` takes any value below; an
+  ``enum`` is the list of values it has to take, in any order. ``desc`` says what
+  the parameter is for, and is shown beside it rather than checked. ``null`` is
+  "declared and used", and so is a list of names, or one name.
+
+  ``value`` is the one key that is not of the declaration: it is what the
+  object is *built with* -- its default, or what an instance, an ``enrich`` or
+  the user gave it instead -- and is checked for every instance that is tested.
+  It is what a constraint between parameters is written as (``lip: {value:
+  "<=%width / 4%"}``, see :ref:`requirements-constraints`); a list is the value
+  an ``array`` is built with, item by item.
 
 ``ports``
   The ports the object has to have, by name, and as much of where each one is
@@ -375,7 +486,12 @@ manufacturing, say -- but those are not part of this section.
 ``physics``
   The physical properties the object has to have: any field of a ``physics``
   section a shape may state (see :doc:`/digital_thread/lifecycle/simulation`) -- ``mass``,
-  ``centerOfMass``, ``inertia``, ``density``, ``friction`` and the rest. The
+  ``centerOfMass``, ``inertia``, ``density``, ``friction`` and the rest -- and
+  its overall ``dimensions``: the size of its bounding box along its own X, Y
+  and Z, in millimetres, as ``pc info`` reports it (``BoundingBox: size``),
+  three required values like any other vector. That one is always measured,
+  never stated: a part's and a sketch's is the box it recorded as it was built,
+  an assembly's and a scene's the box around everything it is built as. The
   value checked is the one ``pc info`` reports: what the object states in
   ``properties: physics:``; failing that, what its material lends (its
   ``density``, and its ``mu`` as the ``friction``); failing that, what its solid
@@ -399,6 +515,23 @@ manufacturing, say -- but those are not part of this section.
   naming a sketch fails the requirement, and so does an amount PartCAD cannot
   find out -- of either object. The displacement is measured in a sandbox, and
   only of the objects a ``displacement`` names.
+
+``price``
+  What buying one may cost: keyed by the currency, as its ISO 4217 code
+  (``USD``, ``EUR``, ``GBP`` -- three capital letters), each a required value
+  (``USD: "<=25"``). The price checked is what buying one costs *in that
+  currency*: the object's supply quote, as ``pc supply quote`` and the IDE's
+  **Buy** tab ask for it (see :doc:`/digital_thread/lifecycle/manufacturing_buy`)
+  with no Build vs Buy choices, each thing ordered to make it bought from the
+  cheapest supplier quoting it in that currency, and each set from one supplier
+  that sells all of it. PartCAD has no exchange rate, so it never says which of
+  two currencies is cheaper, and the currencies named are alternatives: each
+  one the object can be bought in holds it to its price, and one it cannot be
+  bought in passes, saying which does. Bought in none of them -- quoted only in
+  other currencies, only in two at once (one part in dollars, the next in
+  euros), or not at all, a line item nobody quoted -- the price is not known,
+  and the requirement fails. Of a part, an assembly or a scene; not of a sketch,
+  and not of a package.
 
 ``has_color``, ``has_material``, ``has_finish`` and ``has_weight``
   Yes-or-no requirements on what the object is specified with, each ``true``
@@ -447,7 +580,7 @@ manufacturing, say -- but those are not part of this section.
   its geometry; one that does not build fails either requirement as "not
   known", as for the ones above.
 
-``pc qual test`` checks every one of these but ``features`` against the model --
+``pc qual test`` checks every one of these, but a feature that is only a sentence, against the model --
 its ``requirements`` check, ``pc req test`` to run it alone -- and says, for each
 one that is not met, what it found instead. ``pc req add`` and ``pc req remove``
 change the section one requirement at a time (see :ref:`pc-req`).
@@ -499,6 +632,58 @@ shell, which would otherwise read ``>`` as a redirection (in Windows' ``cmd.exe`
 where a single quote quotes nothing, that is ``--value ">5"``). What ``pc req add
 --stdin`` reads *is* YAML (or JSON with ``--json``), and is quoted as above.
 
+.. _requirements-constraints:
+
+Constraints
+^^^^^^^^^^^
+
+A required value may hold ``%...%`` expressions, worked out over the object's
+parameters as any other expression in its declaration is (see
+:ref:`parameters`): it is then a *constraint* on them rather than a number
+fixed in advance. ``mass: "<=%width * 0.0005%"`` holds a bracket to half a gram
+per millimetre of whatever width it is built at, and ``dimensions: ["%width%",
+null, null]`` to being as wide as it was asked to be.
+
+.. code-block:: yaml
+
+  requirements:
+    parameters:
+      depth:
+        max: ">=%width%"          # its range reaches at least as deep as it defaults wide
+      lip:
+        value: "<=%width / 4%"    # built no deeper than a quarter of its width
+    physics:
+      dimensions: ["%width%", "%depth%", "<=%lip + 3%"]
+      mass: "<=%width * depth * 2e-6%"
+    ports:
+      top: [[null, null, "%height%"], null, null]
+    price:
+      USD: "<=%width * 0.1%"
+
+What an expression comes to is read as a value written that way: with a width
+of 20, ``"<=%width / 4%"`` is ``<=5``, and ``"%width%"`` alone is the number 20.
+One that comes to nothing (``null``, or empty text) is what ``null`` written
+there would say: no requirement on that coordinate or that item of a list, no
+bound on that range, and of a physical property or a price -- a vector of one
+when every coordinate does -- nothing to check at all, known or not. They are
+worked out over the values the object is built with -- its defaults, or an
+instance's own (``bracket;width=40``), so each instance is held to what its own
+parameters come to -- except for what a parameter's *declaration* has to be
+(``min``, ``max``, ``default``), which is of the declaration and worked out over
+its defaults. Wherever they are written: in a parameter's ``min``, ``max``,
+``default`` and ``value``, and in any value under ``physics``, ``ports``,
+``interfaces`` (a location, not an instance's name) and ``price``. A parameter's
+``type`` and ``enum``, a feature, and the names of what is required are matched
+as written.
+
+A check of a constraint says what it was worked out to beside what was found
+(``[30, 30, 3] mm (its bounding box, measured); with its parameters, it requires
+[20, 20, 3]``), and one that cannot be worked out -- a name the object has no
+parameter by -- fails saying why. ``pc lint`` works each one out with the
+object's default parameters, and points at the expression that fails. A
+constraint that *starts* with ``%`` is quoted, as every value starting with a
+character YAML reserves is.
+
 Where a port or an interface instance is
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -541,7 +726,11 @@ Earlier spellings
 
 The section used to be free-form text, and that is still read -- as features: a
 paragraph is the feature ``general``, a list is one feature per item, and a key
-of the mapping that is not one of the five above is a feature named after it.
+of the mapping that is not one of the sections above is a feature named after it.
+That includes ``parameters`` when what is under it is a sentence rather than
+names: a paragraph headed ``parameters:`` is the feature ``parameters``, as it was
+before the key had a meaning. So is a paragraph headed ``price:``, which is the
+feature ``price``: a price is said under its currency.
 
 .. code-block:: yaml
 
@@ -555,14 +744,16 @@ of the mapping that is not one of the five above is a feature named after it.
 
 **A package may state requirements of its own**, at the top of its
 ``partcad.yaml``, and they are a subset of an object's: the ``features`` it has
-to provide, in words, and the yes-or-no ``has_color``, ``has_material``,
+to provide, in words alone, and the yes-or-no ``has_color``, ``has_material``,
 ``has_finish`` and ``has_weight`` (``has_mass``), which of a package are said of
 **every part it declares** -- as of an assembly they are said of every part in it.
-Ports, interfaces, physical properties and ``match`` are properties of one
-object's geometry, and are required of the objects themselves; written on a
+Parameters, ports, interfaces, physical properties and ``match`` are properties
+of one object, and are required of the objects themselves; written on a
 package, each is reported as a requirement that cannot be read. The Digital
 Thread shows a package's requirements on its Requirements tab when the package
-is selected in the Package Explorer, and checks the yes-or-no ones there.
+is selected in the Package Explorer, and checks the yes-or-no ones there; ``pc
+qual test`` of the whole package checks them too, as its ``requirements`` check,
+and fails the package on one that is not met.
 
 .. code-block:: yaml
 
@@ -729,9 +920,24 @@ package where the original object is declared. This allows for the same parametr
 The short form ``<param name>: <default value>`` may be used whenever the type
 can be inferred from the value.
 
+The default is what the package declares, and the *value* is what an object is
+built with: the default, unless something gives it another -- a reference
+(``bracket;width=20``), an ``enrich``'s ``with:``, the package's value of a
+shared parameter, or the user's configuration (``~/.partcad/config.yaml``, or
+``--extra-param``). PartCAD keeps the two apart: a requirement on a parameter's
+``default`` is checked against the declaration, and what ``pc convert`` or
+``pc copy`` writes is the declaration, never what the user's configuration
+built the object with. The one place values become defaults is a copy of an
+instance: ``pc copy bracket wide -p width=20`` declares ``wide`` with ``width``
+defaulting to 20, because the values are what that instance is. The editor and
+the JSON-RPC service show both, as ``default`` and ``value``. ``value`` is never
+written in ``partcad.yaml``.
+
 An ``int`` or a ``float`` parameter may state the range it may take, both ends
 included, in ``min`` and ``max``, and any parameter the values it may take, in
-``enum``. A value outside them -- given by a reference, by an override, or as
+``enum`` -- as numbers or as text for an ``int`` or a ``float``
+(``enum: [8.8, 10.9]`` and ``enum: ["8.8", "10.9"]`` are one list), as text for
+any other type. A value outside them -- given by a reference, by an override, or as
 the default -- is refused with the parameter, the value, the bound or the
 allowed values, and the object named; see :ref:`parameters`.
 
@@ -768,9 +974,11 @@ is a port the assembly's ``map:`` takes from it.
 
 ``logo;exploded=true`` is a parametrized variant like any other: an object of
 its own, with a cache key of its own, so it is built, rendered and exported once
-and read back from the cache afterwards. ``pc render logo -p exploded=true``
+and read back from the cache afterwards. ``pc design render logo -p exploded=true``
 asks for it from the command line (see :ref:`parameter-values`), and an alias
-gives it a name of its own:
+gives it a name of its own. To only look, the **Explode** slider of the Digital
+Thread's 3D tab moves the items this far, or any part of the way, without another
+object (see :ref:`its description <dt-design-3d-explode>`):
 
 .. code-block:: yaml
 

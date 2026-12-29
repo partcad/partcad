@@ -5,7 +5,7 @@ Three historic estates of more than 20 acres each, their houses as the Historic 
 ## Usage
 Each estate is a package of its own, written by `make_estate.py` from what was
 read off the survey's measured drawings (`estate.json`, beside it), with the
-landscape around it from the gen-landscape skill:
+landscape around it from the des-landscape-gen skill:
 
 ```shell
 python3 make_estate.py site gunston_hall      # fetch the ground, grade it, write 'landscape'
@@ -20,6 +20,14 @@ furnished, from the side and from above, and their plans:
 | --- | --- | --- |
 | [![Gunston Hall](./gunston_hall/images/house.png)](./gunston_hall/) | [![Grant-Kohrs Ranch](./grant_kohrs_ranch/images/house.png)](./grant_kohrs_ranch/) | [![Scotty's Castle](./scottys_castle/images/house.png)](./scottys_castle/) |
 
+
+## Sub-Packages
+
+### [grant_kohrs_ranch](./grant_kohrs_ranch/README.md)
+
+### [gunston_hall](./gunston_hall/README.md)
+
+### [scottys_castle](./scottys_castle/README.md)
 
 <br/><br/>
 

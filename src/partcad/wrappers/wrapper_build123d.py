@@ -20,7 +20,7 @@ import cmf_capture
 import custom_cqgi
 import wrapper_common
 import py_stubs.ocp_vscode  # Make 'sys.modules["py_stubs.ocp_vscode"]' available
-from ocp_tessellate.ocp_utils import (
+from ocp_tessellate.ocp_utils import (  # pyright: ignore[reportMissingImports]
     get_downcasted_shape,
     downcast,
     is_build123d,
@@ -156,7 +156,7 @@ def process(path, request):
                 converted.append(vertex(shape.wrapped))
             elif is_topods_shape(shape):
                 converted.extend(
-                    get_downcasted_shape(shape.wrapped)
+                    get_downcasted_shape(shape.wrapped)  # pyright: ignore[reportAttributeAccessIssue]
                 )  # TODO(clairbee): append(shape.wrapped)? append(downcast(shape.wrapped))?
             else:
                 converted.append(shape.wrapped)

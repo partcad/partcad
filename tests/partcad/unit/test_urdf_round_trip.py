@@ -477,6 +477,43 @@ def test_hand_written_joints_go_out_as_urdf_and_come_back(tmp_path):
     assert (turn.lower, turn.upper) == pytest.approx((-90.0, 90.0))
 
 
+def test_a_simulation_s_urdf_carries_its_names_and_starts_in_a_sidecar(tmp_path):
+    """What a run of an engine that reads URDF reads PartCAD's names and the mechanism's start from."""
+    import naming
+
+    root = tmp_path / "source"
+    root.mkdir()
+    shutil.copy(CUBE, root / "cube.stl")
+    (root / "partcad.yaml").write_text(HAND_WRITTEN)
+    (root / "rig.assy").write_text(HAND_WRITTEN_ASSY)
+    ctx = pc.Context(str(root))
+    rig = ctx._get_assembly(":rig")
+
+    out = tmp_path / "out"
+    path = _export(ctx, rig, out, composites="massless", names_file=True)
+    sidecar = naming.read_sidecar(path)
+    assert sidecar is not None and sidecar["format"] == "urdf"
+    exported = read_urdf(path)
+    # Every body under the link it was written as, and every joint under the
+    # URDF joint it was written as.
+    for entry in sidecar["bodies"].values():
+        assert entry["path"][0] in exported["links"]
+        assert entry["parts"] and len(entry["pose"]) == 2 and len(entry["frame"]) == 2
+    for entry in sidecar["joints"].values():
+        assert entry["path"][0] in exported["joints"]
+    # The shoulder is written at PartCAD's zero and starts at its 'toParams'.
+    shoulder = sidecar["joints"]["shoulder"]
+    assert shoulder["initial"] == [30.0] and shoulder["map"]["coordinates"][0]["start"] == 0.0
+    assert exported["joints"]["shoulder"]["origin"] is not None
+    # The ball and the screw, written as chains, are each freedom of the joint.
+    assert {entry["joint"] for name, entry in sidecar["joints"].items() if name.startswith("wrist.")} == {"wrist"}
+    assert {entry["joint"] for name, entry in sidecar["joints"].items() if name.startswith("spin.")} == {"spin"}
+
+    # Not asked for, none is written.
+    plain = tmp_path / "plain"
+    assert naming.read_sidecar(_export(ctx, rig, plain, composites="massless")) is None
+
+
 # A leg whose knee cannot straighten: its limits, as a legged robot's often are,
 # leave URDF's zero out, and its ankle's do not.
 KNEE = """

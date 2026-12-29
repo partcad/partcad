@@ -310,3 +310,240 @@ def test_a_part_whose_stock_is_missing_is_reported_by_the_cart():
     blank.config = dict(blank.config, manufacturing={"method": "subtractive", "source": "gone"})
     with pytest.raises(ValueError, match="'//:gone', which '//:blank' is made from, is not found"):
         asyncio.run(ProviderCart().add_object(ctx, "//:blank"))
+
+
+#
+# The user's Build vs Buy choices
+#
+# The spacer is sold and could be cut from the sheet: it is bought until the
+# user chooses to build it (see 'build_plan.effective_choice'). The choices are
+# kept by the object whose Build vs Buy table they were made in, and reach the
+# walks as the set of what they make built ('build_plan.chosen_builds').
+
+
+def _built(ctx, obj, choices):
+    from partcad import build_plan
+
+    return asyncio.run(build_plan.chosen_builds_async(ctx, obj, choices))
+
+
+def test_only_a_line_that_can_be_both_is_built_by_choice():
+    """A choice to build what cannot be built, or what is built anyway, changes nothing."""
+    ctx = _context()
+    kit = ctx._get_assembly("//:kit")
+    choices = {"//:spacer": "build", "//:sheet": "build", "//:blank": "build", "//:plate": "build"}
+    assert _built(ctx, kit, choices) == {"//:spacer"}
+    assert _built(ctx, kit, {"//:spacer": "buy"}) == frozenset()
+    assert _built(ctx, kit, {}) == frozenset()
+
+
+@pytest.mark.parametrize(
+    "choice, expected",
+    [
+        # Bought: as itself, by its own SKU.
+        ("buy", {"//:spacer": ("part", 1, "SPACER-1")}),
+        # Built: the sheet it is cut from.
+        ("build", {"//:sheet": ("stock", 1, "SHEET-1")}),
+    ],
+)
+def test_the_bill_of_materials_of_a_part_follows_its_choice(choice, expected):
+    from partcad.assembly import part_bom_detailed_async
+
+    ctx = _context()
+    spacer = _part(ctx, "spacer")
+    build = _built(ctx, spacer, {"//:spacer": choice})
+    bom = asyncio.run(part_bom_detailed_async(ctx, spacer, build))
+    assert {key: (entry["kind"], entry["count"], entry["sku"]) for key, entry in bom.items()} == expected
+
+
+@pytest.mark.parametrize(
+    "choice, expected",
+    [
+        ("buy", {"//:sheet": ("stock", 3), "//:spacer": ("part", 1), "//:plate": ("part", 1)}),
+        # The spacer is cut from a sheet of its own: one more sheet, no spacer.
+        ("build", {"//:sheet": ("stock", 4), "//:plate": ("part", 1)}),
+    ],
+)
+def test_the_bill_of_materials_of_an_assembly_follows_the_choices(choice, expected):
+    ctx = _context()
+    kit = ctx._get_assembly("//:kit")
+    build = _built(ctx, kit, {"//:spacer": choice})
+    bom = asyncio.run(kit.get_bom_detailed_async(ctx, build=build))
+    assert {name: (entry["kind"], entry["count"]) for name, entry in bom.items()} == expected
+    # The bill of materials and the cart are still one rule.
+    assert {name: entry["count"] for name, entry in bom.items()} == asyncio.run(kit.get_supply_bom(ctx, build))
+
+
+@pytest.mark.parametrize(
+    "spec, choice, expected",
+    [
+        ("//:kit", "buy", {"//:sheet": 3, "//:spacer": 1, "//:plate": 1}),
+        ("//:kit", "build", {"//:sheet": 4, "//:plate": 1}),
+        ("//:spacer#2", "buy", {"//:spacer": 2}),
+        ("//:spacer#2", "build", {"//:sheet": 2}),
+    ],
+)
+def test_the_cart_quotes_what_is_bought_and_not_what_is_built(spec, choice, expected):
+    """What 'pc supply quote' and 'pc supply find' fill, from every object's choices as the client sends them."""
+    ctx = _context()
+    name = spec.split("#")[0]
+    bvb = {name: {"//:spacer": choice}, "//:other": {"//:spacer": "build" if choice == "buy" else "buy"}}
+    cart = ProviderCart()
+    asyncio.run(cart.add_object(ctx, spec, bvb=bvb))
+    assert {item_name: item.count for item_name, item in cart.parts.items()} == expected
+
+
+def test_the_choices_of_another_object_do_not_apply():
+    """They are kept by the object whose table they were made in."""
+    ctx = _context()
+    cart = ProviderCart()
+    asyncio.run(cart.add_object(ctx, "//:kit", bvb={"//:spacer": {"//:spacer": "build"}}))
+    assert {name: item.count for name, item in cart.parts.items()} == {"//:sheet": 3, "//:spacer": 1, "//:plate": 1}
+
+
+def test_the_instruction_book_s_bill_of_materials_makes_what_is_built():
+    """The book's stock and what it says is made are the parts its plan makes."""
+    ctx = _context()
+    kit = ctx._get_assembly("//:kit")
+    grouped = asyncio.run(kit.get_bom_grouped_async(ctx, build=_built(ctx, kit, {"//:spacer": "build"})))
+
+    stock = grouped["stock"]["//"]
+    assert stock["sheet"]["count"] == 4
+    assert sorted(stock["sheet"]["for"]) == ["//:blank", "//:bracket", "//:spacer"]
+    made = grouped["manufactured"]["//"]
+    assert {name: entry["count"] for name, entry in made.items()} == {"bracket": 2, "blank": 1, "knob": 1, "spacer": 1}
+
+    # Bought, as nothing chose otherwise: neither made nor cut from a sheet.
+    grouped = asyncio.run(kit.get_bom_grouped_async(ctx, build=frozenset()))
+    assert grouped["stock"]["//"]["sheet"]["count"] == 3
+    assert "spacer" not in grouped["manufactured"]["//"]
+
+
+def test_a_part_bought_through_a_supplier_s_alias_can_be_chosen_to_be_built(tmp_path):
+    """The store that sells the spacer says so in its own package, which is loaded before the choices are read.
+
+    Read before it, the spacer looked as if nobody sold it: built either way,
+    so not among what the choices change - and then bought through the alias
+    once the store was loaded for the bill of materials.
+    """
+    import shutil
+
+    shutil.copy("tests/partcad/unit/data/made_from_stock/cube.py", tmp_path / "cube.py")
+    (tmp_path / "partcad.yaml").write_text(
+        "dependencies:\n"
+        "  store:\n"
+        "    type: local\n"
+        "    path: store\n"
+        "suppliers:\n"
+        "  //store:shop:\n"
+        "parts:\n"
+        "  sheet:\n"
+        "    type: cadquery\n"
+        "    path: cube.py\n"
+        "    vendor: acme\n"
+        "    sku: SHEET-1\n"
+        "  spacer:\n"
+        "    type: cadquery\n"
+        "    path: cube.py\n"
+        "    parameters:\n"
+        "      tolerance: 0.1\n"
+        "    manufacturing:\n"
+        "      method: subtractive\n"
+        "      source: sheet\n"
+        "assemblies:\n"
+        "  kit:\n"
+        "    type: assy\n"
+    )
+    (tmp_path / "kit.assy").write_text("links:\n  - part: spacer\n    location: [[0, 0, 0], [0, 0, 1], 0]\n")
+    (tmp_path / "store").mkdir()
+    (tmp_path / "store" / "partcad.yaml").write_text(
+        "parts:\n  spacer-pack:\n    type: alias\n    source: //:spacer\n    vendor: shop\n    sku: SP-1\n"
+    )
+
+    def carted(choice):
+        ctx = pc.Context(str(tmp_path / "partcad.yaml"))
+        cart = ProviderCart()
+        asyncio.run(cart.add_object(ctx, "//:kit", bvb={"//:kit": {"//:spacer": choice}}))
+        return {name: item.count for name, item in cart.parts.items()}
+
+    assert carted("buy") == {"//:spacer": 1}
+    assert carted("build") == {"//:sheet": 1}
+
+
+def test_the_choices_are_found_whatever_order_the_parameters_are_typed_in():
+    from partcad_utils.utils import canonical_instance_name
+
+    assert canonical_instance_name("//p:s;width=20,length=10") == "//p:s;length=10,width=20"
+    assert canonical_instance_name("//p:s") == "//p:s"
+
+    ctx = _context()
+    cart = ProviderCart()
+    # The spacer has no parameters to reorder; what is under test is that the
+    # key is compared as an instance, which a spelling with none must survive.
+    asyncio.run(cart.add_object(ctx, "//:spacer#1", bvb={"//:spacer": {"//:spacer": "build"}}))
+    assert {name: item.count for name, item in cart.parts.items()} == {"//:sheet": 1}
+
+
+def test_an_assembly_chosen_to_be_built_is_broken_down_whatever_order_its_parameters_are_typed_in(tmp_path):
+    """The build set names an assembly as it is registered, its parameters sorted, so that is what is looked up.
+
+    Through the real Build vs Buy tree: the kit is sold, and can be put
+    together too - its one link is its base, placed by nothing and joined to
+    nothing, so there is no step to say how - which is what makes a choice to
+    build it count at all.
+    """
+    import shutil
+
+    from partcad import build_plan
+
+    shutil.copy("tests/partcad/unit/data/made_from_stock/cube.py", tmp_path / "cube.py")
+    (tmp_path / "partcad.yaml").write_text(
+        "parts:\n"
+        "  cube:\n"
+        "    type: cadquery\n"
+        "    path: cube.py\n"
+        "    vendor: acme\n"
+        "    sku: CUBE-1\n"
+        "assemblies:\n"
+        "  kit:\n"
+        "    type: assy\n"
+        "    vendor: acme\n"
+        "    sku: KIT-1\n"
+        "    parameters:\n"
+        "      width:\n"
+        "        type: int\n"
+        "        default: 1\n"
+        "      length:\n"
+        "        type: int\n"
+        "        default: 1\n"
+    )
+    (tmp_path / "kit.assy").write_text("links:\n  - part: cube\n")
+
+    def carted(bvb):
+        ctx = pc.Context(str(tmp_path / "partcad.yaml"))
+        cart = ProviderCart()
+        asyncio.run(cart.add_object(ctx, "//:kit;width=20,length=10", bvb=bvb))
+        return {name: item.count for name, item in cart.parts.items()}
+
+    # Saved by the IDE under the one spelling of the instance, which is also
+    # the name the tree gives it.
+    saved = {"//:kit;length=10,width=20": {"//:kit;length=10,width=20": "build"}}
+    ctx = pc.Context(str(tmp_path / "partcad.yaml"))
+    kit = ctx._get_assembly("//:kit;width=20,length=10")
+    assert asyncio.run(build_plan.chosen_builds_async(ctx, kit, saved["//:kit;length=10,width=20"])) == {
+        "//:kit;length=10,width=20"
+    }
+    assert carted(saved) == {"//:cube": 1}
+    # Nothing chosen: sold whole, and ordered whole, as it was asked for.
+    assert carted(None) == {"//:kit;width=20,length=10": 1}
+
+
+def test_the_synchronous_bills_of_materials_follow_the_choices_too():
+    """'get_bom_detailed' and 'get_bom_grouped' are the async walks run to the end, 'build' and all."""
+    ctx = _context()
+    kit = ctx._get_assembly("//:kit")
+    build = frozenset({"//:spacer"})
+    detailed = kit.get_bom_detailed(ctx, build=build)
+    assert {name: entry["count"] for name, entry in detailed.items()} == {"//:sheet": 4, "//:plate": 1}
+    grouped = kit.get_bom_grouped(ctx, build=build)
+    assert grouped["stock"]["//"]["sheet"]["count"] == 4

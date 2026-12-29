@@ -8,9 +8,9 @@
 Two ways, and they differ in where the window is -- and a third command that
 asks the IDE what it is showing, `pc ide state`. `pc ide view` shows an object in
 the Digital Thread -- the IDE's own window, fed by the daemon that builds the
-shape. `pc ide open` opens a file in a third-party application on the machine of
-whoever ran the command, waits for it to close, and brings back what was edited
-in it. Neither one produces anything a package keeps: that is `export`,
+shape. `pc ide open` opens an object in a third-party application on the machine
+of whoever ran the command, waits for it to close, and brings back what was
+edited in it; `pc adhoc ide open` does the same for a file. Neither one produces anything a package keeps: that is `export`,
 `render` and the rest.
 
 Two more set the IDE up rather than show anything in it: `pc ide install` puts
@@ -20,6 +20,7 @@ Both are `partcad_client.ide`.
 """
 
 import os
+from typing import cast
 
 import rich_click as click
 
@@ -50,7 +51,7 @@ def deprecated_alias(command: click.Command, old: str, replacement: str) -> clic
 
     def callback(**kwargs):
         click.echo("'%s' is deprecated: use '%s'." % (old, replacement), err=True)
-        return click.get_current_context().invoke(command, **kwargs)
+        return cast(click.Context, click.get_current_context()).invoke(command, **kwargs)
 
     return type(command)(
         name=command.name,

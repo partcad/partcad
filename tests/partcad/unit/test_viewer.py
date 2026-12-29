@@ -104,6 +104,17 @@ def test_reshowing_the_same_shape_keeps_the_camera(monkeypatch):
     assert [kwargs["keep_camera"] for _, kwargs in client.calls] == [False, True, False]
 
 
+def test_the_same_name_in_another_package_is_another_object(monkeypatch):
+    client = FakeClient()
+    monkeypatch.setattr(viewer, "_client", lambda: client)
+
+    asyncio.run(viewer.show(object(), TESSELLATED, name="bracket", package="//a"))
+    asyncio.run(viewer.show(object(), TESSELLATED, name="bracket", package="//b"))
+    asyncio.run(viewer.show(object(), TESSELLATED, name="bracket", package="//b"))
+
+    assert [kwargs["keep_camera"] for _, kwargs in client.calls] == [False, False, True]
+
+
 def test_nothing_to_show_warns_and_sends_nothing(monkeypatch):
     client = FakeClient()
     monkeypatch.setattr(viewer, "_client", lambda: client)
@@ -165,6 +176,27 @@ def test_a_shape_shown_cut_is_tessellated_cut_and_says_so(monkeypatch):
 
     assert converted["section"] == {"x": [0.0, 5.0]}
     assert shown["section"] == {"x": [0.0, 5.0]}
+
+
+def test_a_cut_superseded_after_it_was_made_is_not_shown(monkeypatch):
+    # The newer request shows its own; should that one fail first, this one is
+    # not left on screen in its place.
+    from partcad import shape_gltf
+    from partcad_utils import interruption
+
+    scope = interruption.Scope()
+
+    async def fake_convert(ctx, subject, **kwargs):
+        scope.interrupt("Superseded")
+        return dict(TESSELLATED)
+
+    monkeypatch.setattr(shape_gltf, "convert_async", fake_convert)
+    shown = _capture_show(monkeypatch)
+
+    with interruption.serving(scope):
+        with pytest.raises(interruption.Interrupted, match="Superseded"):
+            asyncio.run(fake_part("bracket").show_async(object(), section={"x": [0, 5]}))
+    assert shown == {}
 
 
 def test_a_shape_shown_whole_says_so_too(monkeypatch):

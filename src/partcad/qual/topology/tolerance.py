@@ -53,6 +53,7 @@ on the object:
 """
 
 import json
+from typing import Optional
 
 from ... import procurement, sandbox_versions, shape_envelope
 from ... import surface as pc_surface
@@ -78,7 +79,7 @@ def general_tolerance(part):
     if declared is None:
         getter = getattr(part, "get_object_type_parameter", None)
         declared = getter("tolerance") if getter is not None else None
-    if not is_a_length(declared) or declared <= 0.0:
+    if declared is None or not is_a_length(declared) or declared <= 0.0:
         return None
     return float(declared)
 
@@ -137,7 +138,7 @@ class _ToleranceTest(TopologyQualification):
             return self.TEST_PASSED
         return await super().test_cached(tests_to_run, ctx, shape, test_ctx)
 
-    async def test(self, tests_to_run: list[Qualification], ctx, shape, test_ctx: dict = None) -> bool:
+    async def test(self, tests_to_run: list[Qualification], ctx, shape, test_ctx: Optional[dict] = None) -> bool:
         if test_ctx is None:
             test_ctx = {}
         reason = self.inapplicable(shape)

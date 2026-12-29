@@ -25,7 +25,7 @@ Three rules, and nothing else:
 That is the whole of the semantics, and it is written down once here because
 three things read a filter and all three have to agree: ``pc filter``, which
 writes a filtered copy of an ASSY file as a new object of the package;
-``pc render``/``pc export``, which filter the assembly they have built rather
+``pc design render``/``pc design export``, which filter the assembly they have built rather
 than any file; and the IDE's 2D and Draft tabs, which compose one out of the
 boxes the user ticked in the panel beside the drawing. A copy of these rules per
 caller is a copy that comes to disagree, and a disagreement means a picture that
@@ -64,6 +64,7 @@ mask rather than a path it cannot open.
 """
 
 import os
+from typing import Optional
 
 import yaml
 
@@ -109,7 +110,7 @@ class Filter:
 
     __slots__ = ("children",)
 
-    def __init__(self, children: dict = None):
+    def __init__(self, children: Optional[dict] = None):
         self.children = children
 
     @property
@@ -223,6 +224,7 @@ def parse(data, where: str = "the filter") -> Filter:
                     # AttributeError rather than the usage error every other
                     # unreadable filter gets.
                     raise FilterError("%s: an empty mapping names no link" % where)
+                assert inside.children is not None  # it does not keep all
                 for name, mask in inside.children.items():
                     children[name] = mask
             elif isinstance(item, str):
@@ -232,7 +234,7 @@ def parse(data, where: str = "the filter") -> Filter:
         return Filter(children)
     if isinstance(data, str):
         # A bare word is the one shape deliberately refused. It is what an
-        # unreadable filter *file* parses to -- 'pc render --filter typo.yaml'
+        # unreadable filter *file* parses to -- 'pc design render --filter typo.yaml'
         # with no such file -- and reading it as a link name would turn that
         # typo into a render of nothing, with nothing said about it.
         raise FilterError(
@@ -302,7 +304,7 @@ def load(spec: str) -> Filter:
     return parse(data, "the filter from %s" % source)
 
 
-def of(data) -> Filter:
+def of(data) -> Optional[Filter]:
     """The mask a request carries, which may already be the mask itself.
 
     What arrives over the wire is the data a client resolved (see
@@ -489,11 +491,12 @@ def _filter_links(links, mask: Filter, where: str, problems: list) -> list:
         # A link that places a part or an assembly of another package: what is
         # inside it is that object's, and this file cannot say which of it to
         # keep. The link is kept whole and the filter is told what it could not
-        # do -- 'pc render --filter' does select inside such a link, because it
+        # do -- 'pc design render --filter' does select inside such a link, because it
         # filters the assembly it built rather than this file.
         problems.append(
             "%s: '%s' places %s, so this file cannot select inside it; it is kept whole. "
-            "'pc render --filter'/'pc export --filter' do select inside one" % (where, name, _places(node))
+            "'pc design render --filter'/'pc design export --filter' do select inside one"
+            % (where, name, _places(node))
         )
         kept.append(node)
 

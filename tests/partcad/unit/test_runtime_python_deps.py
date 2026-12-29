@@ -18,6 +18,7 @@ import pytest
 from packaging.requirements import Requirement
 
 import partcad as pc
+from partcad import runtime as pc_runtime
 from partcad import sandbox_versions
 from partcad.runtime_python import (
     BASE_SITE_DIRS_COMMAND,
@@ -51,6 +52,8 @@ def _bare_runtime(path):
     runtime = PythonRuntime.__new__(PythonRuntime)
     runtime.path = str(path)
     runtime.constraints_path = None
+    # Whether the CAD stack belongs in it is read from this.
+    runtime.version = sandbox_versions.DEFAULT_PYTHON_VERSION
     return runtime
 
 
@@ -316,6 +319,212 @@ def test_runs_adding_the_same_packages_share_a_layer(tmp_path):
     assert other["path"] != part["path"]
 
 
+NVIDIA = "https://pypi.nvidia.com"
+
+
+def test_a_layer_resolved_against_another_index_is_another_layer(tmp_path):
+    """The same requirements from PyPI alone and from PyPI and NVIDIA's index are not one environment."""
+    runtime = _provisioned_runtime(tmp_path)
+    plain = PythonRuntime.get_session(runtime, "simulation:plain")
+    nvidia = PythonRuntime.get_session(runtime, "simulation:isaac")
+    PythonRuntime.use_index_urls(runtime, nvidia, [NVIDIA])
+
+    _ask(runtime, plain, "isaacsim==6.2.0.0")
+    _ask(runtime, nvidia, "isaacsim==6.2.0.0")
+
+    assert plain["path"] != nvidia["path"]
+    # And the layer of PyPI alone is named as it always was.
+    unnamed = PythonRuntime.get_session(runtime, "simulation:other")
+    _ask(runtime, unnamed, "isaacsim==6.2.0.0")
+    assert unnamed["path"] == plain["path"]
+
+
+def test_an_index_named_after_the_requirements_still_names_the_layer(tmp_path):
+    runtime = _provisioned_runtime(tmp_path)
+    first = PythonRuntime.get_session(runtime, "simulation:one")
+    second = PythonRuntime.get_session(runtime, "simulation:two")
+    PythonRuntime.use_index_urls(runtime, first, [NVIDIA])
+    _ask(runtime, first, "isaacsim==6.2.0.0")
+    _ask(runtime, second, "isaacsim==6.2.0.0")
+    PythonRuntime.use_index_urls(runtime, second, [NVIDIA, NVIDIA])
+    assert second["index_urls"] == [NVIDIA]
+    assert first["path"] == second["path"]
+
+
+def test_pip_searches_an_index_besides_pypi_never_instead_of_it(tmp_path):
+    runtime = _bare_runtime(tmp_path)
+    runtime.pip_flags, runtime.pip_install_flags = [], []
+    command = PythonRuntime.pip_install_command(runtime, "isaacsim==6.2.0.0", False, [NVIDIA])
+    assert command[command.index("--extra-index-url") + 1] == NVIDIA
+    assert "--index-url" not in command and command[-1] == "isaacsim==6.2.0.0"
+    assert "--extra-index-url" not in PythonRuntime.pip_install_command(runtime, "isaacsim==6.2.0.0", False)
+
+
+# An index that signs in in its URL: a token in its userinfo, another in its query.
+SIGNED_INDEX = "https://reader:s3cret@index.example/simple?token=t0k3n"
+SIGNED_INDEX_SHOWN = "https://...@index.example/simple?..."
+
+
+def test_a_logged_command_carries_no_credentials_of_an_index():
+    command = ["python", "-m", "pip", "install", "--extra-index-url", SIGNED_INDEX, "--index-url=" + SIGNED_INDEX, "x"]
+    shown = pc_runtime.loggable_command(command)
+    assert shown == [
+        "python",
+        "-m",
+        "pip",
+        "install",
+        "--extra-index-url",
+        SIGNED_INDEX_SHOWN,
+        "--index-url=" + SIGNED_INDEX_SHOWN,
+        "x",
+    ]
+    # The process is still handed it whole: pip needs what it signs in with.
+    assert command[5] == SIGNED_INDEX
+    # Saying it twice says it once, and nothing that is not an index is touched.
+    assert pc_runtime.loggable_command(shown) == shown
+    assert pc_runtime.loggable_command(["python", "-c", "pass", SIGNED_INDEX]) == ["python", "-c", "pass", SIGNED_INDEX]
+
+
+# How pip names the index it searches: the password masked, the query kept.
+PIP_SAYS = "Looking in indexes: https://pypi.org/simple, https://reader:****@index.example/simple?token=t0k3n"
+
+
+def test_what_a_command_naming_an_index_wrote_carries_no_credentials_of_it():
+    command = ["-m", "pip", "install", "--extra-index-url", SIGNED_INDEX, "x"]
+    assert pc_runtime.loggable_output(command, PIP_SAYS) == (
+        "Looking in indexes: https://pypi.org/simple, " + SIGNED_INDEX_SHOWN
+    )
+    assert pc_runtime.loggable_output(command, "(from %s)." % SIGNED_INDEX) == "(from %s)." % SIGNED_INDEX_SHOWN
+    # Another command's output is its own, and a framed answer is never read.
+    assert pc_runtime.loggable_output(["-m", "pip", "install", "x"], PIP_SAYS) == PIP_SAYS
+    assert pc_runtime.loggable_output(command, b"\x00frame") == b"\x00frame"
+
+
+@pytest.mark.parametrize(
+    "said, shown",
+    [
+        # An apostrophe a URL holds, in its query or its password, does not end it.
+        (SIGNED_INDEX + "'private-tail", SIGNED_INDEX_SHOWN),
+        ("https://reader:s3'cret@index.example/simple", "https://...@index.example/simple"),
+        # One that closes a quoted URL is punctuation, as a bracket after it is.
+        ("['%s']" % SIGNED_INDEX, "['%s']" % SIGNED_INDEX_SHOWN),
+        ("url='%s'):" % SIGNED_INDEX, "url='%s'):" % SIGNED_INDEX_SHOWN),
+        # A bracket the URL opened is its own: an IPv6 host's, a path's.
+        ("https://reader:s3cret@[2001:db8::1]", "https://...@[2001:db8::1]"),
+        ("['https://reader:s3cret@[2001:db8::1]']", "['https://...@[2001:db8::1]']"),
+        ("(https://reader:s3cret@index.example/Index_(simple))", "(https://...@index.example/Index_(simple))"),
+        ("https://reader:s3cret@[2001:db8::1].", "https://...@[2001:db8::1]."),
+        # A bracket a password or a query opened is not shown, and closes nothing that is.
+        ("(https://reader:s3(cret@index.example/simple)", "(https://...@index.example/simple)"),
+        ("(https://reader:s3(cret@index.example/simple?token=t0k3n)", "(https://...@index.example/simple?...)"),
+        ("[index](https://index.example/simple?token=(t0k3n))", "[index](https://index.example/simple?...))"),
+        ("(https://reader:s3cret@index.example/simple#t0k3n)", "(https://...@index.example/simple#...)"),
+        # Two indexes with nothing between them but a comma are two URLs, quoted or not.
+        ("https://pypi.org/simple," + SIGNED_INDEX, "https://pypi.org/simple," + SIGNED_INDEX_SHOWN),
+        ("'https://pypi.org/simple','%s'" % SIGNED_INDEX, "'https://pypi.org/simple','%s'" % SIGNED_INDEX_SHOWN),
+        # A URL in a query is part of that query, and is not shown apart from it.
+        ("https://index.example/simple?next=https://other.example/p&token=t0k3n", "https://index.example/simple?..."),
+        # A token in a URL inside a requirement, after a scheme no index has.
+        ("pkg @ git+https://reader:s3cret@git.example/pkg", "pkg @ git+https://...@git.example/pkg"),
+    ],
+)
+def test_a_url_in_what_a_command_wrote_is_redacted_to_its_end(said, shown):
+    command = ["-m", "pip", "install", "--extra-index-url", SIGNED_INDEX, "x"]
+    assert pc_runtime.loggable_output(command, said) == shown
+    assert "s3" not in shown and "t0k3n" not in shown and "private" not in shown
+
+
+def test_a_command_run_with_an_index_is_logged_without_its_credentials(tmp_path, monkeypatch, caplog):
+    """As it starts, as it answers, as it writes to stderr, and as it dies."""
+    runtime = _bare_runtime(tmp_path)
+    runtime.endpoint = None
+    runtime.python_flags = []
+    monkeypatch.setattr(PythonRuntime, "get_venv_python_path", lambda self, session=None, path=None: sys.executable)
+    # It writes the index it was handed, as pip does when it cannot reach one.
+    script = (
+        "import sys; index = sys.argv[sys.argv.index('--extra-index-url') + 1];"
+        " print('Looking in indexes: ' + index); sys.stderr.write('could not fetch ' + index)"
+    )
+    with caplog.at_level("DEBUG", logger="partcad"):
+        exitcode, _, stderr = PythonRuntime.run_onced_locked(runtime, ["-c", script, "--extra-index-url", SIGNED_INDEX])
+        # A death of native code is logged as a warning, which leaves no error behind for the next test.
+        pc_runtime.log_failure_output(["-m", "pip", "--extra-index-url", SIGNED_INDEX], SIGNED_INDEX, -signal.SIGABRT)
+    assert exitcode == 0 and stderr == ""
+    # Each of the four said, in 'process_crash's words for the last two.
+    assert "Running:" in caplog.text and "Output of" in caplog.text
+    assert "Looking in indexes" in caplog.text
+    assert "wrote to its standard error: could not fetch " + SIGNED_INDEX_SHOWN in caplog.text
+    assert "failed: " + SIGNED_INDEX_SHOWN in caplog.text
+    assert "s3cret" not in caplog.text and "t0k3n" not in caplog.text
+    assert SIGNED_INDEX_SHOWN in caplog.text
+
+
+def test_what_a_failed_install_from_an_index_said_is_handed_back_without_its_credentials(tmp_path, monkeypatch):
+    """It becomes the message of the error raised for the install (see 'record_install_unless_killed')."""
+    runtime = _bare_runtime(tmp_path)
+    runtime.endpoint = None
+    runtime.python_flags = []
+    monkeypatch.setattr(PythonRuntime, "get_venv_python_path", lambda self, session=None, path=None: sys.executable)
+    # Not logged as the error it is: an error logged is a failure of whatever this worker runs next.
+    monkeypatch.setattr(pc_runtime, "log_failure_output", lambda *_args: None)
+    script = (
+        "import sys; index = sys.argv[sys.argv.index('--extra-index-url') + 1];"
+        " sys.stderr.write('could not fetch ' + index); sys.exit(1)"
+    )
+    exitcode, _, stderr = PythonRuntime.run_onced_locked(runtime, ["-c", script, "--extra-index-url", SIGNED_INDEX])
+    assert exitcode == 1 and stderr == "could not fetch " + SIGNED_INDEX_SHOWN
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="a death by signal is a POSIX process's")
+def test_an_install_from_an_index_killed_by_a_signal_is_said_to_be_without_its_credentials(tmp_path, monkeypatch):
+    """The note that it was killed names what ran, in 'process_crash's words, and is handed back with what it wrote.
+
+    It names the program and not its command line (see 'process_crash._ran'), so no part of the index is in it.
+    """
+    runtime = _bare_runtime(tmp_path)
+    runtime.endpoint = None
+    runtime.python_flags = []
+    monkeypatch.setattr(PythonRuntime, "get_venv_python_path", lambda self, session=None, path=None: sys.executable)
+    script = "import os, signal; os.kill(os.getpid(), signal.SIGTERM)"
+    exitcode, _, stderr = PythonRuntime.run_onced_locked(runtime, ["-c", script, "--extra-index-url", SIGNED_INDEX])
+    assert exitcode == -signal.SIGTERM
+    assert "The process running '%s' was killed by" % os.path.basename(sys.executable) in stderr
+    assert "SIGTERM" in stderr
+    assert "s3cret" not in stderr and "t0k3n" not in stderr and "index.example" not in stderr
+
+
+def test_the_remote_sandbox_says_which_indexes_it_cannot_search_without_their_credentials(caplog):
+    from partcad.runtime_python_remote import RemotePythonRuntime
+
+    remote = RemotePythonRuntime.__new__(RemotePythonRuntime)
+    with caplog.at_level("WARNING", logger="partcad"):
+        RemotePythonRuntime.use_index_urls(remote, {}, [SIGNED_INDEX])
+    assert SIGNED_INDEX_SHOWN in caplog.text and "s3cret" not in caplog.text
+
+
+def test_a_layer_installs_what_it_adds_from_the_indexes_its_session_names(tmp_path, monkeypatch):
+    runtime = _provisioned_runtime(tmp_path)
+    session = PythonRuntime.get_session(runtime, "simulation:isaac")
+    PythonRuntime.use_index_urls(runtime, session, [NVIDIA])
+    _ask(runtime, session, "isaacsim==6.2.0.0")
+    installed = []
+    monkeypatch.setattr(
+        type(runtime),
+        "ensure_onced_locked",
+        lambda self, requirement, session=None, path=None, force=False, index_urls=(): installed.append(
+            (requirement, path, tuple(index_urls))
+        ),
+        raising=False,
+    )
+    monkeypatch.setattr(type(runtime), "run_onced_locked", lambda *a, **k: (0, "", ""), raising=False)
+    os.makedirs(session["path"], exist_ok=True)
+    from partcad.runtime_python import LAYER_GUARD, get_guard_path
+
+    pathlib.Path(get_guard_path(session["path"], LAYER_GUARD)).touch()
+    PythonRuntime.provision_layer_onced_locked(runtime, session)
+    assert installed == [("isaacsim==6.2.0.0", session["path"], (NVIDIA,))]
+
+
 def test_a_session_never_installs_into_the_base(tmp_path, monkeypatch):
     """What it lacks is noted, and installed into its layer when it runs."""
     runtime = _provisioned_runtime(tmp_path)
@@ -528,6 +737,39 @@ def test_runtime_reconciles_a_requirement_and_warns_once(tmp_path, monkeypatch):
     assert len(recorded) == 1
     assert "cadquery-ocp==7.7.2" in recorded[0]
     assert sandbox_versions.CADQUERY_OCP in recorded[0]
+
+
+def test_a_sandbox_above_the_cad_ceiling_reconciles_nothing(tmp_path, monkeypatch):
+    """There is no stack of PartCAD's in it for a second one to collide with.
+
+    And substituting the pin would replace what a plugin asked for, which may
+    well install there, with what certainly does not.
+    """
+    runtime = _bare_runtime(tmp_path / "sandbox")
+    runtime.version = "3.15"
+    runtime.superseded_requirements = set()
+    recorded = _record_warnings(monkeypatch)
+
+    assert runtime.reconcile_requirement("cadquery-ocp==7.9.0") == "cadquery-ocp==7.9.0"
+    assert recorded == []
+
+
+def test_the_base_is_nothing_above_the_cad_ceiling():
+    """Above it no wheel of the stack exists, and nothing given such a sandbox reads a shape."""
+    assert base_requirements("3.15") == []
+    assert base_requirements("3.15.1") == []
+    assert sandbox_versions.BUILD123D in base_requirements(sandbox_versions.MAX_PYTHON_VERSION_CAD)
+    # Unreadable, so as it always was.
+    assert base_requirements(">=3.12") == base_requirements("3.11")
+
+
+def test_a_container_sandbox_above_the_cad_ceiling_is_given_no_pillow_either():
+    """Pillow is there to draw a texture, and its pin has no wheel above the ceiling."""
+    from partcad import runtime_python_remote
+
+    remote = runtime_python_remote.RemotePythonRuntime
+    assert remote.sandbox_base_requirements(remote, "3.15") == []
+    assert sandbox_versions.PILLOW in remote.sandbox_base_requirements(remote, sandbox_versions.MAX_PYTHON_VERSION_CAD)
 
 
 def test_no_factory_pins_its_own_version_of_the_shared_cad_stack():

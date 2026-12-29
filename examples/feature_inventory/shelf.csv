@@ -1,0 +1,5 @@
+part,vendor,sku,on hand,reserved,place
+BRACKET,acme,BRACKET-KIT,1,0,Drawer 1
+PLATE,acme,PLATE-40,4,0,Drawer 1
+SCREW,acme,SCREW-M3X12-5,5,1,Box 7
+BEAM,acme,BEAM-120,1,0,Rack

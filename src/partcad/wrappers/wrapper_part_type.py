@@ -46,12 +46,24 @@ without importing anything of PartCAD's (docs/design/cmf.md, section 7):
     }
 
 where a set is '{"color": ..., "material": ..., "finish": ..., "rgba": [r, g,
-b, a], "roughness": r, "metallic": m}', every key optional: the source's own
-designations, which the core converts by the convention's 'ids' (see
-'partcad.cmf_conventions'); the colour to draw a face in when nothing claims
-its designation ('rgba', 0-255 and an alpha from 0 to 1); and how rough and
-how metallic the source says its surface looks, each from 0 to 1, for where
-nothing claims a finish ('roughness', 'metallic').
+b, a], "roughness": r, "metallic": m, "specular": s, "ior": n,
+"transmission": t, "emission": [r, g, b, strength]}', every key optional: the
+source's own designations, which the core converts by the convention's 'ids'
+(see 'partcad.cmf_conventions'); the colour to draw a face in when nothing
+claims its designation ('rgba', 0-255 and an alpha from 0 to 1); how rough and
+how metallic the source says its surface looks and how strong its specular
+reflection is, each from 0 to 1, for where nothing claims a finish
+('roughness', 'metallic', 'specular'); and how it is lit beyond that, for
+where nothing claims a colour or a material: its refractive index (from 1),
+how much light it lets through (0 to 1) and the light it gives off (0-255 and
+a strength from 0).
+
+A set need not name anything. One that says only how its faces are drawn -- an
+'rgba', how rough and how metallic they look, the rest of how they are lit --
+is carried all the same, and its colour is a display-only one: the faces are
+drawn in it, as the '//builtin/color:rgba' of its value, and it claims nothing
+(see 'partcad.cmf_conventions.convert'). It is what a script that knows what
+colour a face is, and has no name for it, says.
 
 A script that reads files beyond the one it is handed ('request["path"]') - the
 layers a stage composes, the textures it names - may say which, so that the part
@@ -62,6 +74,21 @@ is built again when one of them changes, if its partType says
 
 each absolute or relative to the directory of 'request["path"]'. A script that
 cannot tell what it read says None, and the part is then not cached.
+
+A part's script may also say what its file states that is not geometry, and
+it rides on the part's metadata, cached with it:
+
+    output["sections"] = {"<heading>": {...}, ...}   # what the file says of itself
+    output["ports"] = {                              # the ports the file defines
+        "<name>": {"location": [[x, y, z], [ax, ay, az], angle], ...},
+    }
+
+'sections' is what 'pc info' shows of the part, under the script's own
+headings. 'ports' are in the part's own frame, as the file places them, each
+with anything else the file says of the port beside its location: 'pc info'
+lists the ones the part's declaration does not declare, and 'pc import part'
+declares them (see 'shape_envelope.METADATA_PORTS'). Neither makes a port the
+part has: a part's ports are the ones its declaration declares.
 
 Both '__file__' and the run name are set on the script -- '__partcad_part__' for
 a part, '__partcad_sketch__' for a sketch -- so it can gate its build logic
@@ -80,14 +107,24 @@ import runpy
 import sys
 
 sys.path.append(os.path.dirname(__file__))
+import ocp_serialize
 import wrapper_common
 
 # What this wrapper reports for what it produces (see 'partcad.code_version'):
 # raise it with any change that changes that, and everything it produced
 # before is produced again. 2: a script's 'output["cmf"]' is carried. 3: a
 # NaN alpha in it is dropped rather than drawn opaque. 4: its 'roughness' and
-# 'metallic' are carried.
-CACHE_VERSION = 4
+# 'metallic' are carried. 5: and its 'specular', 'ior', 'transmission' and
+# 'emission'. 6: a set that names nothing and says how its faces are drawn --
+# an 'rgba' alone -- is carried rather than dropped. Not raised for 'sections'
+# and 'ports' below: no script handed either back before they were carried, so
+# nothing that was built changes.
+CACHE_VERSION = 6
+
+# What a set may say of how its faces are drawn, beside the designations it
+# names (cmf_section.COMPONENTS). A set that says any of it is carried, whether
+# or not it names anything (see the docstring).
+LOOK = ("rgba", "roughness", "metallic", "specular", "ior", "transmission", "emission")
 
 
 def _rgba(value):
@@ -108,7 +145,7 @@ def _rgba(value):
 
 
 def _fraction(value):
-    """A number from 0 to 1 of a script's 'roughness' or 'metallic', or None if it is not one."""
+    """A number from 0 to 1 of a script's 'roughness', 'metallic', 'specular' or 'transmission', or None if not one."""
     if isinstance(value, bool):
         return None
     try:
@@ -118,6 +155,25 @@ def _fraction(value):
     if value != value:  # NaN
         return None
     return max(0.0, min(1.0, value))
+
+
+def _ior(value):
+    """A script's 'ior', from 1, or None if it is not one."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or value != value or value < 1.0:
+        return None
+    return float(value)
+
+
+def _emission(value):
+    """A script's 'emission', '[r, g, b, strength]' (0-255, and from 0), as a set keeps it; None if it is not one."""
+    if not isinstance(value, (list, tuple)) or len(value) != 4:
+        return None
+    if any(isinstance(channel, bool) or not isinstance(channel, (int, float)) for channel in value):
+        return None
+    if any(channel != channel for channel in value) or value[3] <= 0:
+        return None
+    red, green, blue = (int(round(max(0.0, min(255.0, float(channel))))) for channel in value[:3])
+    return red, green, blue, float(value[3])
 
 
 def _section(stated, shape):
@@ -165,16 +221,48 @@ def _section(stated, shape):
                 rgba=rgba,
                 roughness=_fraction(entry.get("roughness")),
                 metallic=_fraction(entry.get("metallic")),
+                specular=_fraction(entry.get("specular")),
+                ior=_ior(entry.get("ior")),
+                transmission=_fraction(entry.get("transmission")),
+                emission=_emission(entry.get("emission")),
             )
-            result.append(
-                palette.index_of(cmf_set) if any(cmf_set.has(c) for c in cmf_section.COMPONENTS) else cmf_section.NONE
-            )
+            # A set that names nothing and draws the faces all the same is a
+            # display-only colour (see the docstring), not a set saying nothing.
+            says = any(cmf_set.has(c) for c in cmf_section.COMPONENTS) or any(cmf_set.has(k) for k in LOOK)
+            result.append(palette.index_of(cmf_set) if says else cmf_section.NONE)
         return result
 
     faces = indices("faces", TopAbs_FACE)
     solids = indices("solids", TopAbs_SOLID)
     section = cmf_section.Section(palette.sets, cmf_section.NONE, solids, faces).compacted()
     return None if section.is_empty() else section
+
+
+def _metadata(output):
+    """What a part's script says beside its shape, as the shape's metadata: None if it says nothing.
+
+    'sections' is what the source said about itself, reported by 'pc info' as
+    the script words it; 'ports' the ports the source defines, '{name:
+    {"location": [[x, y, z], [ax, ay, az], angle], ...}}' in the part's own
+    frame, each with whatever else the source says of it. A port without a
+    location of three entries is not one, and is dropped with a word.
+    """
+    metadata = {}
+    sections = output.get("sections")
+    if isinstance(sections, dict) and sections:
+        metadata[ocp_serialize.METADATA_SECTIONS] = dict(sections)
+    ports = output.get("ports")
+    if isinstance(ports, dict) and ports:
+        kept = {}
+        for name, port in ports.items():
+            location = port.get("location") if isinstance(port, dict) else None
+            if not isinstance(location, (list, tuple)) or len(location) != 3:
+                sys.stderr.write("The part type's port %r has no location: it is dropped\n" % (name,))
+                continue
+            kept[str(name)] = dict(port)
+        if kept:
+            metadata[ocp_serialize.METADATA_PORTS] = kept
+    return metadata or None
 
 
 # The run name a script is executed under, by the kind of object it builds.
@@ -253,8 +341,15 @@ def process(path, request):
     # wrapper_common.finished_shapes). One shape with what it is in is finished
     # with it: the section is the shape's by index, which solidifying a shell
     # keeps (see wrapper_common.carried_cmf).
-    if section is not None:
-        shapes = [wrapper_common.finished(shapes[0], cmf=section)]
+    #
+    # What the script read that is not geometry - what its file says of itself
+    # ('sections') and the ports its file defines ('ports') - rides on the
+    # shape's metadata, into the same cache entry (see '_metadata').
+    metadata = _metadata(output)
+    if section is not None or (metadata and len(shapes) == 1):
+        shapes = [wrapper_common.finished(shapes[0], metadata=metadata, cmf=section)]
+    elif metadata and shapes:
+        shapes = [wrapper_common.finished(ocp_serialize.compound_of(shapes), metadata=metadata)]
     else:
         shapes = wrapper_common.finished_shapes(shapes)
 

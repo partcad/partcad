@@ -58,6 +58,7 @@ import os
 import struct
 import sys
 import tempfile
+from typing import Any
 
 # Siblings are imported by bare name, and the sandbox sets PYTHONSAFEPATH.
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
@@ -142,7 +143,7 @@ class _Collector:
 
     def __init__(self, stage, time, purposes, max_triangles):
         import usd_look
-        from pxr import UsdGeom
+        from pxr import UsdGeom  # pyright: ignore[reportMissingImports]
 
         self.stage = stage
         self.time = time
@@ -179,7 +180,7 @@ class _Collector:
 
     def collect(self, start, inverse=None, placements=None):
         import numpy
-        from pxr import Usd, UsdGeom
+        from pxr import Usd, UsdGeom  # pyright: ignore[reportMissingImports]
 
         predicate = Usd.TraverseInstanceProxies(Usd.PrimDefaultPredicate)
         walk = iter(Usd.PrimRange(start, predicate))
@@ -229,7 +230,7 @@ class _Collector:
 
     def mesh(self, prim, worlds):
         import numpy
-        from pxr import UsdGeom
+        from pxr import UsdGeom  # pyright: ignore[reportMissingImports]
 
         path = prim.GetPath()
         if path not in self.meshes:
@@ -257,7 +258,7 @@ class _Collector:
 
     def implicit(self, prim, worlds):
         import numpy
-        from pxr import UsdGeom
+        from pxr import UsdGeom  # pyright: ignore[reportMissingImports]
 
         made = implicit_mesh(prim, self.time, UsdGeom)
         if made is None:
@@ -305,7 +306,7 @@ class _Collector:
         if not self.pieces:
             return Model([], [], self.dropped)
         arrays = [numpy.concatenate([piece[2][i] for piece in self.pieces]) for i in range(6)]
-        looks, ids = usd_look.settle(*arrays, self.looks.names, self.looks.materials)
+        looks, ids = usd_look.settle(*arrays, name_table=self.looks.names, material_table=self.looks.materials)
         pieces, start = [], 0
         for vertices, triangles, _ in self.pieces:
             pieces.append((vertices, triangles, ids[start : start + len(triangles)]))
@@ -420,7 +421,7 @@ def _revolve(profile, segments, axis):
 
 def read(path, prim="", purpose="render", time="default", max_triangles=DEFAULT_MAX_TRIANGLES):
     """The Model of the stage at 'path': its meshes, the look each triangle is in, and what was left out."""
-    from pxr import Gf, Usd, UsdSkel
+    from pxr import Gf, Usd, UsdSkel  # pyright: ignore[reportMissingImports]
 
     if purpose not in PURPOSES:
         raise ValueError("'purpose' is one of %s, not '%s'" % (", ".join(PURPOSES), purpose))
@@ -474,7 +475,7 @@ def stage_files(path):
     (see 'partcad.discovered_dependencies').
     """
     try:
-        from pxr import Sdf, UsdUtils
+        from pxr import Sdf, UsdUtils  # pyright: ignore[reportMissingImports]
 
         layers, assets, unresolved = UsdUtils.ComputeAllDependencies(Sdf.AssetPath(os.path.abspath(path)))
     except Exception as e:  # noqa: BLE001 - no usd-core, or a stage it cannot walk: nothing is known
@@ -774,7 +775,7 @@ def _triangulation_face(builder, scratch, n, vertices, triangles):
     return [face]
 
 
-def welded(vertices, triangles, tolerance=WELD, kept=False):
+def welded(vertices, triangles, tolerance=WELD, kept=False) -> tuple:
     """(points, triangles): corners within 'tolerance' made one, and the triangles that are then no area dropped.
 
     With 'kept', '(points, triangles, kept)': 'kept' the indices of the
@@ -931,7 +932,7 @@ def run(request):
     try:
         if reader not in READERS:
             raise ValueError("'reader' is one of %s, not '%s'" % (", ".join(READERS), reader))
-        options = dict(
+        options: dict[str, Any] = dict(
             prim=str(parameters.get("prim") or ""),
             purpose=str(parameters.get("purpose") or "render").strip().lower(),
             time=parameters.get("time"),
@@ -960,4 +961,4 @@ def run(request):
 
 
 if __name__ == "__partcad_part__":
-    output = run(request)  # noqa: F821 - injected by the sandbox
+    output = run(request)  # noqa: F821 - injected by the sandbox  # pyright: ignore[reportUndefinedVariable]

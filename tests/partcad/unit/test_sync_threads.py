@@ -23,13 +23,15 @@ outright, which 'wait_for' cannot interrupt.
 """
 
 import asyncio
+import subprocess
+import sys
 import threading
 import time
 
 import pytest
 from opentelemetry import context as otel_context
 
-from partcad.sync_threads import PoolAwareRLock, ThreadPoolManager, current_slot
+from partcad.sync_threads import PoolAwareRLock, ThreadPoolManager, _Threads, current_slot
 
 pytestmark = pytest.mark.timeout(120)
 
@@ -633,3 +635,137 @@ def test_only_the_holder_may_release_the_lock():
         other.start()
         other.join()
         assert len(errors) == 1
+
+
+def test_a_pool_keeps_no_more_threads_than_it_needs(pools):
+    """However much work it is handed, a pool reuses its idle threads and starts no others.
+
+    On Python 3.12 a 'ThreadPoolExecutor' without a limit loses track of the
+    idle ones, and 'pc list all' over the examples ended at macOS's 2048 threads
+    per process: "can't start new thread".
+    """
+    manager = pools(3)
+    pool = manager.constrained_executor
+
+    async def one_after_another():
+        for _ in range(250):
+            await manager.run(sum, range(200))
+
+    async def main():
+        await asyncio.gather(*(one_after_another() for _ in range(4)))
+
+    _run(main())
+    # A thread answers its caller before it is idle, so more than the three
+    # slots can be started - 26 were on a busy CI machine; without reuse it is
+    # one for nearly each of the thousand calls.
+    assert len(pool._threads._threads) <= 100
+
+
+def test_a_thread_goes_idle_while_another_is_being_started():
+    """However long a start takes, as on a busy machine it does, the next work goes to the thread that is done.
+
+    It could not say that it was, for as long as one was being started: so each
+    piece of work handed over meanwhile started a thread of its own.
+    """
+    threads = _Threads("starting")
+    start, starting, started = threads._start_thread, threading.Event(), threading.Event()
+    first, second, third = threading.Event(), threading.Event(), threading.Event()
+
+    def slow_start(fn, args):
+        if len(threads._threads) == 1:
+            starting.set()
+            assert started.wait(60)
+        return start(fn, args)
+
+    threads._start_thread = slow_start
+    try:
+        threads.submit(first.wait, 60)
+        waiting = threading.Thread(target=threads.submit, args=(second.set,))
+        waiting.start()
+        assert starting.wait(60)
+
+        first.set()
+        deadline = time.monotonic() + 60
+        while not threads._idle:
+            assert time.monotonic() < deadline, "the thread that is done is not listed as idle"
+            time.sleep(0.01)
+        threads.submit(third.set)
+        assert third.wait(60)
+        assert len(threads._threads) == 1
+
+        started.set()
+        waiting.join(60)
+        assert second.wait(60)
+        assert len(threads._threads) == 2
+    finally:
+        started.set()
+        first.set()
+        threads.shutdown()
+
+
+def test_idle_threads_end_with_the_interpreter():
+    """A process whose pool has idle threads exits, and work still running is finished first."""
+    script = (
+        "import time\n"
+        "from partcad.sync_threads import SlotPool\n"
+        "pool = SlotPool(2, 'exit')\n"
+        "pool.submit(abs, -1).result()\n"
+        "pool.submit(lambda: (time.sleep(0.5), print('finished', flush=True)))\n"
+    )
+    done = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, timeout=120, check=False)
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.strip() == "finished"
+
+
+class _TraceHookFails:
+    """The 'sys' that 'threading' uses, whose 'settrace' fails in the first 'times' threads a pool starts."""
+
+    def __init__(self, times):
+        self.times = times
+        self.failed = 0
+
+    def __getattr__(self, name):
+        return getattr(sys, name)
+
+    def settrace(self, hook):
+        if threading.current_thread().name.startswith("partcad-executor-") and self.failed < self.times:
+            self.failed += 1
+            raise RuntimeError("Cannot install a trace function while another trace function is being installed")
+        sys.settrace(hook)
+
+
+@pytest.fixture
+def failing_trace_hook(monkeypatch):
+    """Make the threads of a pool end as they start, the way 'coverage' makes them on Python 3.10 and 3.11."""
+
+    def make(times):
+        hook = _TraceHookFails(times)
+        monkeypatch.setattr(threading, "_trace_hook", threading._trace_hook or (lambda *args: None))
+        monkeypatch.setattr(threading, "_sys", hook)
+        return hook
+
+    return make
+
+
+@pytest.mark.filterwarnings("ignore::pytest.PytestUnraisableExceptionWarning")
+def test_work_handed_to_a_thread_that_ends_as_it_starts_is_run_by_another(pools, failing_trace_hook):
+    """It was the only one that had the work, and whoever waited for that waited for good."""
+    manager = pools(2)
+    hook = failing_trace_hook(times=2)
+
+    assert _run(manager.run(sum, range(5))) == 10
+    assert hook.failed == 2
+
+
+@pytest.mark.filterwarnings("ignore::pytest.PytestUnraisableExceptionWarning")
+def test_when_no_thread_starts_the_caller_is_told_so(pools, failing_trace_hook):
+    manager = pools(2)
+    hook = failing_trace_hook(times=1000)
+
+    with pytest.raises(RuntimeError, match="cannot start a thread"):
+        _run(manager.run(sum, range(5)))
+    assert 1 < hook.failed < 1000
+
+    # And its slots are free again for when threads do start.
+    hook.times = 0
+    assert _run(manager.run(sum, range(5))) == 10

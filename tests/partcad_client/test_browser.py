@@ -717,3 +717,166 @@ def test_firefox_that_will_not_take_it_over_bidi_is_started_plainly(extension, t
         assert "--remote-debugging-port" not in plain and plain[-1] == "http://127.0.0.1:1/start"
     finally:
         opened.close()
+
+
+# --- a page, on the profile a login signs in with -----------------------------------------
+
+# A stand-in that is a browser with a window: it stays, on a lock a second one finds.
+FAKE_WINDOW = textwrap.dedent("""
+    import json, os, sys, time
+
+    with open(os.environ["FAKE_BROWSER_LOG"], "a") as log:
+        log.write(json.dumps({"argv": sys.argv[1:]}) + "\\n")
+    if os.environ["FAKE_BROWSER_MODE"] == "refuse":
+        sys.exit(3)
+    if os.environ["FAKE_BROWSER_MODE"] == "stays":
+        time.sleep(120)
+    """)
+
+URL = "https://shop.example.com/12"
+
+
+def _page(browser):
+    opened = pc_browser.open_page(URL, browser)
+    if opened.process is not None and opened.process.poll() is None:
+        opened.process.kill()
+        opened.process.wait()
+    return opened
+
+
+def test_a_page_opens_on_the_profile_a_login_signs_in_with(extension, tmp_path, monkeypatch):
+    """With nothing of the login's in it: no extension, no DevTools, and nothing that waits for it to close."""
+    command, log = _stand_in(tmp_path, monkeypatch, FAKE_WINDOW)
+    profile = extension / "profiles" / "profile"
+
+    assert _page(pc_browser.Browser("chrome", command)).browser.name == "Google Chrome"
+    argv = _entries(log)[-1]["argv"]
+    assert argv[0] == "--user-data-dir=%s" % profile and argv[-1] == URL
+    assert not [flag for flag in argv if "extension" in flag or "remote-debugging" in flag]
+
+    # Without what keeps a page from the window that profile is open in already.
+    _page(pc_browser.Browser("firefox", command))
+    assert _entries(log)[-1]["argv"] == ["-profile", str(profile), URL]
+    assert "user_pref(" in (profile / "user.js").read_text()
+
+    _page(pc_browser.Browser("other", command))
+    assert _entries(log)[-1]["argv"] == [URL]
+
+
+@posix_only
+def test_a_page_window_is_left_open_and_a_browser_that_refuses_is_a_failure(extension, tmp_path, monkeypatch):
+    command, _ = _stand_in(tmp_path, monkeypatch, FAKE_WINDOW, "stays")
+    opened = pc_browser.open_page(URL, pc_browser.Browser("chrome", command))
+    try:
+        assert opened.process.poll() is None
+    finally:
+        opened.process.kill()
+        opened.process.wait()
+
+    monkeypatch.setenv("FAKE_BROWSER_MODE", "refuse")
+    monkeypatch.setattr(pc_browser, "_REFUSES_WITHIN_SECONDS", 60)
+    with pytest.raises(OSError, match="Google Chrome would not start here: it exited with status 3"):
+        pc_browser.open_page(URL, pc_browser.Browser("chrome", command))
+
+
+def test_only_a_web_page_is_opened(monkeypatch):
+    monkeypatch.setattr(pc_browser.subprocess, "Popen", lambda *a, **b: pytest.fail("nothing is to be started"))
+    for url in ("file:///etc/passwd", "--load-extension=/x", ""):
+        with pytest.raises(ValueError):
+            pc_browser.open_page(url, pc_browser.Browser("other", ["/x"]))
+
+
+@pytest.mark.parametrize("platform, opener", [("darwin", "open"), ("linux", "xdg-open")])
+def test_without_a_browser_partcad_knows_the_system_opens_the_page(monkeypatch, platform, opener):
+    popen = _Recorded()
+    monkeypatch.setattr(pc_browser.subprocess, "Popen", popen)
+    monkeypatch.setattr(pc_browser.sys, "platform", platform)
+    monkeypatch.setattr(pc_browser.shutil, "which", lambda name: "/usr/bin/" + name)
+    monkeypatch.setenv("DISPLAY", ":0")
+    assert pc_browser.open_page(URL).browser.name == "the default browser"
+    assert popen.commands == [[opener, URL]]
+
+    monkeypatch.setattr(pc_browser.shutil, "which", lambda name: None)
+    with pytest.raises(OSError, match="no browser was found here"):
+        pc_browser.open_page(URL)
+
+
+def test_with_no_display_nothing_is_opened_in_the_terminal(monkeypatch):
+    monkeypatch.setattr(pc_browser.sys, "platform", "linux")
+    monkeypatch.delenv("DISPLAY", raising=False)
+    monkeypatch.delenv("WAYLAND_DISPLAY", raising=False)
+    with pytest.raises(OSError, match="no display"):
+        pc_browser.open_page(URL)
+
+
+@posix_only
+def test_a_profile_is_in_use_while_its_browser_says_so(tmp_path, monkeypatch):
+    """As each family tells a second copy of itself: a socket somebody answers on, or a lock somebody holds."""
+    import socket
+    import subprocess
+    import tempfile
+
+    monkeypatch.setenv("PC_LOGIN_PROFILE_DIR", str(tmp_path))
+    profile = tmp_path / "profile"
+    profile.mkdir()
+    chrome, firefox = pc_browser.Browser("chrome", ["/x"]), pc_browser.Browser("firefox", ["/x"])
+    assert not pc_browser.in_use(chrome) and not pc_browser.in_use(firefox)
+    assert not pc_browser.in_use(pc_browser.Browser("other", ["/x"]))
+
+    with tempfile.TemporaryDirectory(prefix="pc") as short:
+        address = os.path.join(short, "s")
+        os.symlink(address, profile / "SingletonSocket")
+        with socket.socket(socket.AF_UNIX) as window:
+            window.bind(address)
+            window.listen()
+            assert pc_browser.in_use(chrome)
+            assert not pc_browser.wait_until_free(chrome, timeout=0)
+        # Left behind by one that is gone: nobody answers.
+        assert not pc_browser.in_use(chrome)
+        assert pc_browser.wait_until_free(chrome, timeout=0)
+
+    lock = profile / ".parentlock"
+    lock.write_text("")
+    assert not pc_browser.in_use(firefox)
+    holder = subprocess.Popen(
+        [
+            sys.executable,
+            "-c",
+            "import fcntl, sys; f = open(sys.argv[1], 'w'); fcntl.lockf(f, fcntl.LOCK_EX); print(1, flush=True); "
+            "sys.stdin.read()",
+            str(lock),
+        ],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+    )
+    try:
+        holder.stdout.readline()
+        assert pc_browser.in_use(firefox)
+    finally:
+        holder.communicate()
+    assert not pc_browser.in_use(firefox)
+
+
+def test_on_windows_a_profile_in_use_is_a_file_nobody_else_may_open(tmp_path, monkeypatch):
+    monkeypatch.setenv("PC_LOGIN_PROFILE_DIR", str(tmp_path))
+    monkeypatch.setattr(pc_browser.sys, "platform", "win32")
+    (tmp_path / "profile").mkdir()
+    for kind, name in (("chrome", "lockfile"), ("firefox", "parent.lock")):
+        browser = pc_browser.Browser(kind, ["/x"])
+        assert not pc_browser.in_use(browser)
+        (tmp_path / "profile" / name).write_text("")
+        assert not pc_browser.in_use(browser)
+
+    def refused(path, mode):
+        raise PermissionError(13, "in use")
+
+    monkeypatch.setattr(pc_browser, "open", refused, raising=False)
+    assert pc_browser.in_use(pc_browser.Browser("chrome", ["/x"]))
+
+
+def test_a_mac_is_told_that_closing_a_window_does_not_end_its_browser(monkeypatch):
+    chrome = pc_browser.Browser("chrome", ["/x"])
+    monkeypatch.setattr(pc_browser.sys, "platform", "linux")
+    assert pc_browser.how_to_free(chrome) == "close the Google Chrome window PartCAD opened before"
+    monkeypatch.setattr(pc_browser.sys, "platform", "darwin")
+    assert "Cmd+Q" in pc_browser.how_to_free(chrome)

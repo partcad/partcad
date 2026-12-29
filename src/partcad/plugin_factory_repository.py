@@ -21,11 +21,11 @@ class PluginFactoryRepository(PluginFactoryPython):
         ctx,
         source_project,
         target_project,
-        config: object,
+        config: dict,
     ):
         super().__init__(ctx, source_project, target_project, config)
 
-    def _create_repository(self, config: object) -> Repository:
+    def _create_repository(self, config: dict) -> Repository:
         # 'Plugin.__init__()' qualifies the name with 'target_project_name',
         # so pass the bare name here to avoid prefixing it twice.
         plugin = Repository(
@@ -37,7 +37,7 @@ class PluginFactoryRepository(PluginFactoryPython):
         plugin.info = lambda: self.info(plugin)
         return plugin
 
-    def _create(self, config: object):
+    def _create(self, config: dict):
         self.plugin = self._create_repository(config)
         if hasattr(self, "path"):
             self.plugin.path = self.path

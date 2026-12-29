@@ -177,7 +177,9 @@ def test_the_ranges_are_the_schema_s():
     properties = get_partcad_schema()["definitions"]["materials"]["patternProperties"]["^\\S(?:.*\\S)?$"]["oneOf"]
     declared = next(branch for branch in properties if branch.get("type") == "object")["properties"]
     for key, bounds in pc_material.NUMBERS.items():
-        number, expression = declared[key]["oneOf"]
+        # A temperature may be written with its unit as well, which is a branch between the two.
+        number, *text, expression = declared[key]["oneOf"]
+        assert bool(text) == (key in pc_material.TEMPERATURES), key
         assert {k: v for k, v in number.items() if k != "type"} == bounds, key
         assert expression == {"$ref": "#/definitions/expression"}
 

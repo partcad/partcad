@@ -9,7 +9,7 @@ import os
 
 from filelock import FileLock, Timeout
 
-from partcad.user_config import user_config
+from partcad_utils.user_config import user_config
 
 from .tests import HealthCheckReport, HealthCheckTest
 

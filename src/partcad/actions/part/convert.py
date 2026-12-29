@@ -6,12 +6,12 @@
 
 import shutil
 from pathlib import Path
-from typing import Optional
+from typing import Optional, cast
 
-import partcad.logging as pc_logging
 from partcad.project import Project
 from partcad.shape import PART_EXTENSION_MAPPING
-from partcad.utils import resolve_resource_path
+from partcad_utils import logging as pc_logging
+from partcad_utils.utils import resolve_resource_path
 
 SHALLOW_COPY_SUFFICIENT_TYPES = ["alias", "enrich"]
 
@@ -32,7 +32,7 @@ def get_source_path(project: Project, config: dict, part_name: str) -> Path:
     if "path" in config:
         source_path = (Path(project.path) / config["path"]).resolve()
     else:
-        part_type = config.get("type")
+        part_type = cast(str, config.get("type"))
         ext = PART_EXTENSION_MAPPING.get(part_type, part_type)
         source_path = Path(project.config_dir) / f"{part_name}.{ext}"
 
@@ -44,7 +44,7 @@ def get_source_path(project: Project, config: dict, part_name: str) -> Path:
     return source_path
 
 
-def parse_parameters_from_source(source_value: str) -> dict:
+def parse_parameters_from_source(source_value: str) -> tuple[str, dict]:
     """Extract parameters from the source name string."""
     if ";" in source_value:
         base_source, params_str = source_value.split(";", 1)
@@ -145,7 +145,7 @@ def perform_conversion(
     part_config: dict,
     source_path: Path,
     target_format: str,
-    output_dir: Optional[str],
+    output_dir: Optional[Path],
     dependencies_list: list = [],
 ) -> Path:
     """Handles file conversion and updates project configuration."""
@@ -164,6 +164,15 @@ def perform_conversion(
         output_path = out_dir / f"{part_name}.{new_ext}"
 
     if output_path.exists() and source_path.samefile(output_path):
+        if original_type not in SHALLOW_COPY_SUFFICIENT_TYPES and target_format != original_type:
+            # A file named as the target names its files -- a glTF part at
+            # 'cube.json', converted to three.js: written over, the part would
+            # lose what it is made from; left, the part would be declared what
+            # its file is not.
+            raise ValueError(
+                f"Not converting '{part_name}' to {target_format}: the file it would be written to, '{output_path}',"
+                f" is the {original_type} file it is made from. Rename that file, and the part's 'path:', first."
+            )
         pc_logging.warning(f"Skipping conversion: source and target paths are identical ({source_path}).")
         return output_path
 
@@ -191,7 +200,7 @@ def perform_conversion(
     return output_path
 
 
-def copy_dependencies(source_project: Project, part_config: dict, output_dir: Optional[str]):
+def copy_dependencies(source_project: Project, part_config: dict, output_dir: Optional[Path]):
     """Copy dependencies (additional files) associated with a part."""
     dependencies = part_config.get("dependencies", [])
     copied_files = []
@@ -226,7 +235,7 @@ def convert_part_action(
     project: Project,
     object_name: str,
     target_format: Optional[str] = None,
-    output_dir: Optional[str] = None,
+    output_dir: str | Path | None = None,
     dry_run: bool = False,
 ):
     """
@@ -236,9 +245,10 @@ def convert_part_action(
     output_dir = (cwd / output_dir).resolve() if output_dir else None
 
     package_name, part_name = resolve_resource_path(project.name, object_name)
-    project = project.ctx.get_project(package_name) if project.name != package_name else project
-    if not project:
+    found = project.ctx.get_project(package_name) if project.name != package_name else project
+    if not found:
         raise ValueError(f"Project '{package_name}' not found for '{part_name}'")
+    project = found
     # Before anything is converted into it: a revision is never written to.
     why = project.not_written_to()
     if why is not None:
@@ -249,71 +259,88 @@ def convert_part_action(
         raise ValueError(f"Part '{part_name}' not found in project '{project.name}'")
 
     part_config = part.config
-    part_type = part_config.get("type")
+    part_type = cast(str, part_config.get("type"))
+    # Whether the part is a product is a fact about the part, not about the
+    # format it is read from: what it is now, its own declaration's or its
+    # package's, it stays -- an alias is not made what the part it points at is.
+    manufacturable = bool(part_config.get("manufacturable", project.declared_default("part", "manufacturable")))
 
     if "source" not in part_config and "package" not in part_config and not target_format:
         raise ValueError(f"Part '{part_name}' requires '-t' (target format) to be specified.")
 
     part_config, source_project, source_part_name = get_final_base_part_config(project, part_config, part_name)
     source_path = get_source_path(source_project, part_config, source_part_name)
-    conversion_target = part_config.get("type")
+    conversion_target = cast(str, part_config.get("type"))
 
     if dry_run:
         pc_logging.info(f"[Dry Run] No changes made for '{part_name}'.")
         return
 
-    copied_dependencies = []
-    converted_path = source_path
-    if part_type != conversion_target:
-        converted_path = perform_conversion(
-            project, part_name, part_type, part_config, source_path, conversion_target, output_dir, copied_dependencies
-        )
+    # A conversion that fails leaves the declaration as it was, not half rewritten.
+    with project.restored_on_failure():
+        copied_dependencies = []
+        converted_path = source_path
+        if part_type != conversion_target:
+            converted_path = perform_conversion(
+                project,
+                part_name,
+                part_type,
+                part_config,
+                source_path,
+                conversion_target,
+                output_dir,
+                copied_dependencies,
+            )
 
-    try:
-        config_path = converted_path.relative_to(project.path)
-    except ValueError:
-        config_path = Path("/") / converted_path.relative_to(output_dir)
+        try:
+            config_path = converted_path.relative_to(project.path)
+        except ValueError:
+            # Outside the package only when it was written to 'output_dir'.
+            if output_dir is None:
+                raise
+            config_path = Path("/") / converted_path.relative_to(output_dir)
 
-    updated_config = deep_merge(part_config, {"type": conversion_target, "path": str(config_path)})
-    updated_config = update_parameters_with_defaults(updated_config)
+        updated_config = deep_merge(part_config, {"type": conversion_target, "path": str(config_path)})
+        updated_config = update_parameters_with_defaults(updated_config)
 
-    updated_config.pop("package", None)
-    updated_config.pop("source", None)
-    updated_config.pop("with", None)
+        updated_config.pop("package", None)
+        updated_config.pop("source", None)
+        updated_config.pop("with", None)
+        updated_config["manufacturable"] = manufacturable
 
-    if copied_dependencies:
-        updated_config["dependencies"] = [str(dep) for dep in copied_dependencies]
+        if copied_dependencies:
+            updated_config["dependencies"] = [str(dep) for dep in copied_dependencies]
 
-    project.set_part_config(part_name, updated_config)
-    pc_logging.debug(f"Updated configuration for '{part_name}': {config_path}")
+        project.set_part_config(part_name, updated_config)
+        pc_logging.debug(f"Updated configuration for '{part_name}': {config_path}")
 
-    if target_format and target_format != conversion_target:
-        final_path = perform_conversion(
-            project,
-            part_name,
-            conversion_target,
-            updated_config,
-            converted_path,
-            target_format,
-            output_dir,
-        )
+        if target_format and target_format != conversion_target:
+            final_path = perform_conversion(
+                project,
+                part_name,
+                conversion_target,
+                updated_config,
+                converted_path,
+                target_format,
+                output_dir,
+            )
 
-        if final_path is None or not final_path.exists():
-            raise ValueError(f"Conversion failed: no output file generated for '{part_name}'.")
+            if final_path is None or not final_path.exists():
+                raise ValueError(f"Conversion failed: no output file generated for '{part_name}'.")
 
-        if output_dir:
-            try:
-                final_config_path = final_path.relative_to(Path(output_dir))
-            except ValueError:
-                final_config_path = final_path.name
-        else:
-            try:
-                final_config_path = final_path.relative_to(project.path)
-            except ValueError:
-                final_config_path = final_path.name
+            if output_dir:
+                try:
+                    final_config_path = final_path.relative_to(Path(output_dir))
+                except ValueError:
+                    final_config_path = final_path.name
+            else:
+                try:
+                    final_config_path = final_path.relative_to(project.path)
+                except ValueError:
+                    final_config_path = final_path.name
 
-        project.update_part_config(part_name, {"type": target_format, "path": str(final_config_path)})
-        pc_logging.debug(f"Final updated configuration for '{part_name}': {final_config_path}")
+            project.update_part_config(part_name, {"type": target_format, "path": str(final_config_path)})
+            pc_logging.debug(f"Final updated configuration for '{part_name}': {final_config_path}")
 
     pc_logging.info(f"Conversion of '{part_name}' is completed.")
     return converted_path, updated_config

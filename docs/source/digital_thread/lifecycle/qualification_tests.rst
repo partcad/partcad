@@ -98,9 +98,11 @@ Checks whose findings are words. ``pc qual test --basic`` runs these alone.
 ``cad``: Builds
 ---------------
 
-**Applies to** every part, assembly, scene and sketch. ``pc qual test -f cad <object>`` runs it alone.
+**Applies to** every part, assembly, scene, sketch and interface. ``pc qual test -f cad <object>`` runs it alone.
 
 Whether the object builds: its script runs, its file reads, its assembly puts together, and something comes out. It is the first question, and every other check that looks at geometry takes it as answered - a check that finds no shape to measure passes and leaves the failure here, so that one broken object is one failure and not a dozen.
+
+An interface has no geometry, so this is the one question it is asked: whether its ports and everything it inherits, implements or mates with can be built. A run that leaves this check out - ``-f requirements``, ``--topology`` - asks nothing of an interface.
 
 When it does not apply
 ^^^^^^^^^^^^^^^^^^^^^^
@@ -110,7 +112,7 @@ Never: everything PartCAD tests is built first.
 When it fails
 ^^^^^^^^^^^^^
 
-* ``Failed to get the shape``: building it produced nothing. The reason is in the log above the verdict - the error the script raised, the file that could not be read or fetched, the link of an assembly that names an object nobody declares. Build it on its own to see it again: ``pc --no-ansi info <object>`` or ``pc --no-ansi render -t png <object>``.
+* ``Failed to get the shape``: building it produced nothing. The reason is in the log above the verdict - the error the script raised, the file that could not be read or fetched, the link of an assembly that names an object nobody declares. Build it on its own to see it again: ``pc --no-ansi info <object>`` or ``pc --no-ansi design render -t png <object>``.
 * A verdict remembered from an earlier run is said again with "remembered from an earlier run": once the cause is fixed, ``pc --cache-bypass qual test`` asks again rather than reading the cache.
 
 .. _test-manufacturability:
@@ -179,9 +181,9 @@ Settings
 ``manufacturability-subtractive``: Subtractive: cut from its stock
 ------------------------------------------------------------------
 
-**Applies to** a part with ``manufacturing: method: subtractive``. ``pc qual test -f manufacturability-subtractive <object>`` runs it alone.
+**Applies to** a part with ``manufacturing: method: subtractive``, or ``engraving`` or ``etching``, which are subtractive. ``pc qual test -f manufacturability-subtractive <object>`` runs it alone.
 
-Whether a part to be cut out of stock can be: the stock is named, the machine sections can be read, the part is a closed solid, and it lies inside its stock with material to take away. Cutting removes material and never adds it, so a part that sticks out of its stock cannot be cut from it.
+Whether a part to be cut out of stock can be: the machine sections can be read, the stock is named, the part is a closed solid, and it lies inside its stock with material to take away. Cutting removes material and never adds it, so a part that sticks out of its stock cannot be cut from it. An engraved or etched part is cut from its stock like any other, and is checked the same way.
 
 When it does not apply
 ^^^^^^^^^^^^^^^^^^^^^^
@@ -191,8 +193,9 @@ Anything but a part, and a part made by any other method.
 When it fails
 ^^^^^^^^^^^^^
 
-* ``The subtractive declaration states no 'source'``: name the stock the part is cut from under ``manufacturing: source:``.
-* ``The subtractive declaration says ...``: a ``cnc:``, ``laser:``, ``drill:`` or ``cut:`` section has a key it does not take, or a value it cannot read; the sentence names it.
+* ``The subtractive declaration says ...``: asked first, and of a part however it is had, bought included: a ``cnc:``, ``laser:``, ``drill:`` or ``cut:`` section has a key it does not take, or a value it cannot read; the sentence names it.
+* ``The engraving declaration says ...``, ``The etching declaration says ...``: asked first too, and either the part says something its method is not -- an engraving with no ``depth:``, an etching with one, a machine other than ``cnc:``, an ``operation:`` other than ``engrave`` -- which is corrected as the sentence says, or by saying ``method: subtractive`` for a cut of another kind; or its ``cnc:`` is not a section, or has a key it does not take or a value it cannot read, as for a subtractive part, and the sentence names it.
+* ``The subtractive declaration states no 'source', and it is built here: ...`` (``The engraving declaration ...`` or ``The etching declaration ...`` for a part that says so): name the stock the part is cut from under ``manufacturing: source:`` - or have it bought. A stock is used only to build, so a part that is bought may name none: one bought by its SKU passes this question, and one bought made to order from a manufacturer that cuts it from its own stock makes this check depend on ``manufacturability``: it runs that check for the part, even where ``-f`` did not ask for it, and fails with what it found if no manufacturer would make it (``... finds it is not made: ...``). The sentence says why it is built here: marked "build" in Build vs Buy, an SKU no supplier carries, or nobody to buy it from at all.
 * ``It does not fit the stock '...': ... mm3 of it is outside``: make the stock larger, or place it so that it encloses the part.
 * ``The stock '...' is the same solid as the part, so nothing is cut from it``: ``source:`` names the part itself, or a copy of it; name the blank instead.
 * ``The shape is not solid``: close the model, as for ``manufacturability-additive``.
@@ -234,7 +237,7 @@ Anything but a part, and a part made by any other method.
 When it fails
 ^^^^^^^^^^^^^
 
-* ``The sheet metal declaration states no 'source'`` (or ``'instructions'``): name the flat blank and the sketch of the bend lines.
+* ``The sheet metal declaration states no 'source' (or 'instructions'), and it is built here: ...``: name the flat blank and the sketch of the bend lines - or have it bought. A part that is bought may name neither: by its SKU, or made to order from a manufacturer that cuts and bends it from its own sheet, and then this check depends on ``manufacturability``, as ``manufacturability-subtractive`` does.
 * ``... is not flat on the bottom`` (or ``top``): ``source:`` has to be the flat blank, not the bent part.
 * ``... draws no bend lines``: the sketch has to draw each bend as a line; a layer can be picked with parameters (``bends;include=BEND_UP,BEND_DOWN``).
 * ``The bend drawn by the ... cannot be made: ...``: annotate the line with an ``angle`` above 0 and below 360 degrees, a ``radius`` above 0 (a bend, not a fold), and a ``direction`` of ``up`` or ``down``.
@@ -307,7 +310,7 @@ Anything but a part, a part made by another method, and a subtractive part that 
 When it fails
 ^^^^^^^^^^^^^
 
-* ``Cut #N (...) takes nothing off the stock``: the length is longer than the stock, or the axis points away from it.
+* ``Cut #N (...) takes nothing off the stock``: the length is longer than the stock, or the axis points away from it -- or, for one instance of a parametric part, the part is as big as its stock there, and ``manufacturing: skip:`` says that instance is the stock (``skip: "%length >= 96%"``).
 * ``Cutting the stock '...' at ... does not make it: ...``: the cuts leave too much or too little; correct the lengths or the axes.
 
 Settings
@@ -320,23 +323,23 @@ Settings
 ``materialize``: Made as it says it is
 --------------------------------------
 
-**Applies to** a part with ``manufacturing: method: additive``, ``subtractive`` or ``forming`` that names a ``source:`` and has a geometry of its own. ``pc qual test -f materialize <object>`` runs it alone.
+**Applies to** a part with ``manufacturing: method: additive``, ``subtractive`` (or ``engraving`` or ``etching``, which are subtractive) or ``forming`` that names a ``source:`` and has a geometry of its own. ``pc qual test -f materialize <object>`` runs it alone.
 
-Whether a part is what its machine makes by following its instructions: the print its design's route deposits, what a router, a laser, a drill or a saw leaves of its stock, what a mold gives back of its cavity. ``pc cam --materialize`` writes that into the part's own file; this asks whether the file - or a model somebody drew, or an as-printed scan - still is it. Compared by volume and extent, within the part's tolerance; a print may also match its outside (its sections stacked up), which is what a part modelled solid is. A cut part or a molding that is the right size is compared by shape as well, since a hole moved across a plate changes neither: what either has that the other has not may be no deeper than the tolerance anywhere.
+Whether a part is what its machine makes by following its instructions: the print its design's route deposits, what a router, a laser, a drill or a saw leaves of its stock, what a mold gives back of its cavity. ``pc design cam --materialize`` writes that into the part's own file; this asks whether the file - or a model somebody drew, or an as-printed scan - still is it. Compared by volume and extent, within the part's tolerance; a print may also match its outside (its sections stacked up), which is what a part modelled solid is. A cut part or a molding that is the right size is compared by shape as well, since a hole moved across a plate changes neither: what either has that the other has not may be no deeper than the tolerance anywhere.
 
 A part that names several machines is held to what each of them makes, since each is a claim that it could be made that way.
 
 When it does not apply
 ^^^^^^^^^^^^^^^^^^^^^^
 
-Anything but a part; a part made some other way or naming nothing it is made from; and a part with no geometry of its own - no ``type:``, no file yet - which \*is\* what its machine makes. Nor a cut part that names no machine and no job, which no machine makes anything of; or a router, a laser or a drill cutting a part along its own geometry (no ``instructions:``), which is then the design the machine follows rather than a claim about what it leaves - a pocket leaves the stock with the part taken out of it, and a profile leaves the part less what a 2.5-axis route cannot cut, which ``pc cam`` warns about as it routes it.
+Anything but a part; a part made some other way or naming nothing it is made from; and a part with no geometry of its own - no ``type:``, no file yet - which \*is\* what its machine makes. Nor a cut part that names no machine and no job, which no machine makes anything of; or a router, a laser or a drill cutting a part along its own geometry (no ``instructions:``), which is then the design the machine follows rather than a claim about what it leaves - a pocket leaves the stock with the part taken out of it, and a profile leaves the part less what a 2.5-axis route cannot cut, which ``pc design cam`` warns about as it routes it.
 
 When it fails
 ^^^^^^^^^^^^^
 
-* ``It is not the size its machine makes it`` / ``It is not what its machine makes`` / ``It is not the shape its machine makes``: the file is from other settings, another design or another stock. The last says where the first difference found is, and how deep. Run ``pc cam --materialize`` to write what the machine makes now, or fix the manufacturing settings.
+* ``It is not the size its machine makes it`` / ``It is not what its machine makes`` / ``It is not the shape its machine makes``: the file is from other settings, another design or another stock. The last says where the first difference found is, and how deep. Run ``pc design cam --materialize`` to write what the machine makes now, or fix the manufacturing settings.
 * ``It could not be compared with what its machine makes``: the boolean between the two failed; the sentence says why.
-* ``What its machine makes could not be worked out``: see ``pc cam`` for the route; the sentence says why.
+* ``What its machine makes could not be worked out``: see ``pc design cam`` for the route; the sentence says why.
 
 Settings
 ^^^^^^^^
@@ -401,25 +404,38 @@ On the assembly, under ``qual: basic: connectivity:``: ``allowDuplicates: true``
 ``requirements``: Meets its requirements
 ----------------------------------------
 
-**Applies to** objects whose ``requirements:`` require ports, interfaces, physical properties or a match with another object. ``pc qual test -f requirements <object>`` runs it alone.
+**Applies to** objects whose ``requirements:`` require parameters, ports, interfaces, physical properties, a match with another object or a price. ``pc qual test -f requirements <object>`` runs it alone.
 
-Whether the model is what its ``requirements:`` say it has to be, as far as that can be measured: each required port is there, facing where it has to; each required interface is implemented, its instances where they have to be; and each required physical property - its mass, its centre of mass, its inertia, its friction - has a value that meets the requirement; and its volume, its displacement and its mass are within the percentage ``match:`` allows of each object it names - the numbers ``pc compare <that object> <this one>`` reports. Asked again every time, never read from the cache.
+Whether the model is what its ``requirements:`` say it has to be, as far as that can be measured: each required parameter is declared, with the type, the range (``min`` and ``max``), the default and the ``enum`` required of it, and is used by the design - read by its script or its template, worked out into an expression of its declaration, or acted on by PartCAD itself; each required port is there, facing where it has to; each required interface is implemented, its instances where they have to be; and each required physical property - its mass, its centre of mass, its inertia, its friction, its overall dimensions - has a value that meets the requirement; its volume, its displacement and its mass are within the percentage ``match:`` allows of each object it names - the numbers ``pc compare <that object> <this one>`` reports; and what buying one costs, the total of its supply quote, is within the ``price:`` required in the currency it is quoted in. A required value that is a constraint (``%...%``) is worked out first, over the parameters of the instance being tested. Asked again every time, never read from the cache.
 
-The ``features:`` are sentences rather than measurements, and are judged by the ``/pc:validate`` agent skill. What this check asks of them is only that a ``qual: sim:`` entry or an analysis scenario naming one (``feature:``) names one that is declared.
+A feature that says when it has to hold (``conditions:``) or what has to be measured then (``expect:``) has to be **ensured** by one of the scenarios that name it (``feature:``): one of the kind the feature names, asked under everything it states, that runs, passes its own ``validation:`` and meets the feature's ``expect:``. Each scenario is its own test's to judge: what that found is read, or the scenario is run. Where that test is skipped - the scenario runs in a container or on a GPU, and there is none here - and no other scenario ensures the feature, this one is skipped too, and never passed.
+
+A feature that is a sentence is judged by the ``/pc:qual-test`` agent skill. What this check asks of it is only that a scenario or a plugin's check naming a feature names one that is declared.
 
 When it does not apply
 ^^^^^^^^^^^^^^^^^^^^^^
 
-An object that requires no port, interface, physical property, match with another object or ``has_`` fact (``has_color``, ``has_material``, ``has_finish``, ``has_weight``, ``has_dependencies``, ``has_private_dependencies``), and whose simulations and analysis scenarios name no feature.
+An object that requires no parameter, port, interface, physical property, match with another object, price or ``has_`` fact (``has_color``, ``has_material``, ``has_finish``, ``has_weight``, ``has_dependencies``, ``has_private_dependencies``), none of whose features states conditions, and none of whose scenarios names a feature that is not declared.
 
 When it fails
 ^^^^^^^^^^^^^
 
-Each failure is ``<section>: <name>: <required>: <found>`` - what was asked for and what is there instead.
+Each failure is ``<section>: <name>: <required>: <found>`` - what was asked for and what is there instead. The requirements are what the design was asked to be, so what fails is the design, and the design is what changes. A requirement that is itself wrong is for whoever wrote it to change - never to make this check pass.
 
-* A port or an interface instance that is missing, or faces the wrong way: move it in the model, or correct the requirement if the requirement is what is wrong.
+* ``features: <name>: ensured by a scenario: no scenario names it``: write one that does (``feature:``), under the conditions the feature states.
+* ``features: <name>: ...: the Static FEA scenario 'loaded' names it, and its 'load: shelf' is 10 N, where >=20 N is required``: that scenario asks for less than was required. Ask it under the required conditions, and make the design pass.
+* ``features: <name>: ...: names it, and it did not pass``, or ``its expectation does not hold``: the design falls short. Look at what the scenario measured.
+* ``features: <name>: ...: not known: ... could not be run here``: the solver or the simulator is missing on this machine. It is not met until it has been run.
+* ``parameters: <name>: ...: it declares no parameter '<name>'``: declare it under the object's ``parameters:``, with the type and the range required.
+* ``parameters: <name>: ...: its min is 0, and has to be 10`` (or its ``max``, its type, its default, its ``enum``): change the declaration to say what is required, and the design to take it. A required ``min: 10`` is a range that starts at 10 exactly; ``min: '<=10'`` is one that reaches down to 10, or further.
+* ``parameters: <name>: ...: it is not used: its script, x.py, never reads it``: the design declares the parameter and ignores its value. Make the script (or the template, as ``param_<name>``) use it.
+* ``parameters: <name>: ...: not known whether it is used: ...``: the object is made by something PartCAD does not read - a file read as it is, a type a plugin supplies - and nothing in its declaration names the parameter. Make the design use it where PartCAD can see it: a ``%...%`` expression of the declaration, or a script or a template it reads.
+* A port or an interface instance that is missing, or faces the wrong way: move it in the model.
 * ``not known: ...``: PartCAD could not find out the value - a mass with no density to work it out from. State the value in a ``physics:`` section, or give the part a ``material:`` with a density. "Not known" is not "met".
-* ``match: <amount> of <object>: within N%: ... more than N%``: the volume, the displacement or the mass is further from the other object's than the requirement allows. Run ``pc compare --displacement <object> <this one>`` for the whole comparison, and change the model or the limit, whichever is wrong.
+* ``match: <amount> of <object>: within N%: ... more than N%``: the volume, the displacement or the mass is further from the other object's than the requirement allows. Run ``pc compare --displacement <object> <this one>`` for the whole comparison, and change the model.
+* ``...; with its parameters, it requires <value>``: the requirement is a constraint, and that is what it came to for the instance tested. Change the model, or test the instance it was meant for (``-p <name>=<value>``).
+* ``'<value>' cannot be worked out with its parameters: name '<x>' is not defined``: a constraint names a parameter the object does not declare. ``pc lint`` points at it.
+* ``price: <currency>: ...: not known in <currency>: it is quoted as ...``: PartCAD has no exchange rate. Require the price in a currency the object can be bought in (``pc supply quote <object>`` says which), or have it quoted in the one required. ``no one currency buys all of it`` is the same, for an object whose parts are sold in different currencies.
 * ``unreadable``: the requirement itself cannot be read; the detail says why.
 
 .. _test-cmf:
@@ -531,6 +547,54 @@ When it fails
 
 It does not fail. When it says ``the geometry is a solid but not a well formed one``, look at ``defects`` in the Topology tab, which shows the faces and edges that are the reason; rebuild the part more simply where it can be - fewer tiny faces, no self-intersections - or re-export it from its source.
 
+.. _test-validation:
+
+``validation``: What the source says it measured
+------------------------------------------------
+
+**Applies to** a part that states a ``validation:`` - which every part of a ``type: step`` assembly does whose product its file gives geometric validation properties, and any part may declare. ``pc qual test -f validation <object>`` runs it alone.
+
+Whether a part's geometry is what its source says its writer measured: the CAx-IF practice's geometric validation properties, which a STEP file states so that whoever reads it can tell whether what they read is what was written. The volume is compared, and the centroid; by the practice's own thresholds, a volume within 1% of the stated one and a centroid within 0.1% of the part's bounding-box diagonal (1 mm, on a part under 20 mm across) pass without a word, ones within 10% and 1% (5 mm) are reported, and anything further off fails.
+
+When it does not apply
+^^^^^^^^^^^^^^^^^^^^^^
+
+A part that states no ``validation:``, a sketch, an assembly and a scene.
+
+When it fails
+^^^^^^^^^^^^^
+
+``... it is not the geometry its source describes``: the part was read as something other than what was written - a solid lost or split, a placement folded in wrongly, a file repaired on the way in. Read the part on its own (``pc ide view``) beside the file in the CAD tool that wrote it. A value whose unit the file did not state was read in the units of its representation, and is only ever reported (``in units its source did not state``): a misread unit is out by a power of a thousand.
+
+.. _test-print-time:
+
+``print-time``: How long it takes to print
+------------------------------------------
+
+**Applies to** a part made by ``additive`` that is to be made, and an assembly holding one. ``pc qual test -f print-time <object>`` runs it alone.
+
+How long a printed part's program takes to run, said on every printed part that is to be made: the program its router writes - PartCAD's own route (``//builtin/cam:gcode``) unless the part or its package names a slicer package (``implementation:``) - timed by a planner of the kind a printer's firmware runs (accelerating and slowing at corners), over the moves of that program, at the speeds its printer states - ``fff:`` ``feed`` (printing), ``travel``, ``acceleration`` and ``jerk``, with the route drawn at its ``lineWidth`` and ``layerHeight``. PartCAD assumes none of them: the feed is most of the time, and the same program takes nearly 40% longer on a printer that accelerates at 500 mm/s² than on one at 10 000, so a printer that does not state them is not timed, and the check fails naming what to state. It is that program's time, and the message says whose: PartCAD's own route lays no support, and no program counts heating. Held to within 1 % of PrusaSlicer's own estimate of PrusaSlicer's program at the same machine limits.
+
+On an assembly it is the sum over the printed parts it holds, each counted as often as it is placed, not counting a part that is bought, nor what is inside a sub-assembly that is bought whole (``vendor:`` and ``sku:``). A part that says it is not manufacturable is counted all the same: an assembly that is made prints it. Every part it cannot time is named at once.
+
+When it does not apply
+^^^^^^^^^^^^^^^^^^^^^^
+
+Anything that is not a printed part, and an assembly none of whose parts is printed. A part or an assembly that is not to be made: one that says ``manufacturable: false``, or one that is bought. A printed part whose design ``manufacturability-additive`` reports.
+
+When it fails
+^^^^^^^^^^^^^
+
+* ``not timed: its printer does not say how fast it travels between lines ('fff: travel:')``, and the same for ``feed``, ``acceleration``, ``jerk``, ``lineWidth`` and ``layerHeight``: state it in the printer's ``fff:`` subsection (``travel: 150 mm/s``, ``acceleration: 1500 mm/s^2``, ``jerk: 8 mm/s``).
+* ``prints in about 1 h 09 min, longer than the 60 min it allows``: raise the speed (``fff: feed:``), the layer height (``fff: layerHeight:``) or the line width, print less infill, or allow more time.
+* ``its printed parts take about ...`` on an assembly: the same, for the parts that take longest - the message names the longest.
+* A route that could not be written or timed: ``pc design cam`` on the part says why.
+
+Settings
+^^^^^^^^
+
+On the part's printer, under ``manufacturing: fff:``: ``feed:``, ``travel:``, ``jerk:`` (speeds; a bare number is mm/min, so write ``60 mm/s``), ``acceleration:`` (mm/s²), ``lineWidth:`` and ``layerHeight:``. On a part or an assembly, under ``qual: basic: print-time:``: ``maxMinutes:`` (minutes, above 0). No limit unless it is stated.
+
 .. _test-cam:
 
 ``cam``: A machine route can be produced
@@ -538,7 +602,7 @@ It does not fail. When it says ``the geometry is a solid but not a well formed o
 
 **Applies to** parts and sketches that name a machine to be cut or printed on. ``pc qual test -f cam <object>`` runs it alone.
 
-Whether the program a machine makes the object with can be produced: for every ``cnc:``, ``laser:``, ``drill:`` or ``fff:`` machine it names, the post-processor that machine uses writes a route, and the route is thrown away. The same code as ``pc cam``.
+Whether the program a machine makes the object with can be produced: for every ``cnc:``, ``laser:``, ``drill:`` or ``fff:`` machine it names, the post-processor that machine uses writes a route, and the route is thrown away. The same code as ``pc design cam``.
 
 When it does not apply
 ^^^^^^^^^^^^^^^^^^^^^^
@@ -550,7 +614,7 @@ When it fails
 
 * A sentence about the section: a job key it cannot read; fix it.
 * ``the 'cam' implementation could not be resolved``: the implementation the machine names is not a dependency of the package, or does not declare the file type.
-* ``no route was produced by ...``: the post-processor's error follows; fix the tool or the outline it names, or run ``pc cam`` to see the whole report.
+* ``no route was produced by ...``: the post-processor's error follows; fix the tool or the outline it names, or run ``pc design cam`` to see the whole report.
 
 It is skipped, with a warning, where the implementation cannot run on this machine: start a container runtime, or install what it needs.
 
@@ -573,6 +637,7 @@ When it fails
 
 * A sentence about a scenario (``'fea: loaded:' declares neither 'fix:' nor 'load:'``, a key it does not take): fix the scenario it names.
 * ``FEA 'loaded' could not be run by ...``: the solver or the mesher is not installed, or failed; the report says which. Install it, or name another implementation.
+* ``FEA 'loaded' ran, and its 'validation' does not hold``: the part is not what the scenario says it has to be; each criterion is listed with whether it holds.
 * ``FEA 'loaded' findings: ...``: the analysis ran and found a problem - a stress, a deflection - at the place named. Change the design, or the load if the load is what is wrong.
 
 It is skipped, with a warning, only where the implementation runs in a container and there is no container runtime here.
@@ -643,19 +708,20 @@ Settings
 ``cfd``: Flow analysis (CFD)
 ----------------------------
 
-**Applies to** parts that declare a ``cfd:`` section. ``pc qual test -f cfd <object>`` runs it alone.
+**Applies to** parts and assemblies that declare a ``cfd:`` section. ``pc qual test -f cfd <object>`` runs it alone.
 
-Whether a part behaves in the flow each scenario of its ``cfd:`` section declares: every scenario is run by the implementation configured, and the part passes when each ran and found nothing - the same analyses as ``pc cae cfd``.
+Whether an object behaves in the flow each scenario of its ``cfd:`` section declares: every scenario is run by the implementation configured, and the object passes when each ran and found nothing - the same analyses as ``pc cae cfd``.
 
 When it does not apply
 ^^^^^^^^^^^^^^^^^^^^^^
 
-Anything but a part, and a part that declares no ``cfd:`` section.
+Anything but a part or an assembly, and one that declares no ``cfd:`` section.
 
 When it fails
 ^^^^^^^^^^^^^
 
 * A sentence about a scenario: fix the scenario it names.
+* ``... states 'domain: around', and ... does not read it``: the implementation answers a flow through the part only; name one that reads the domain.
 * ``CFD '<scenario>' could not be run by ...``: the solver is not installed, or failed; the report says which.
 * ``CFD '<scenario>' findings: ...``: the analysis ran and found a problem at the place named.
 
@@ -664,7 +730,36 @@ It is skipped, with a warning, only where the implementation runs in a container
 Settings
 ^^^^^^^^
 
-``cfd: <scenario>: fix:``, ``load:``, ``outlet:``, ``implementation:`` and ``params:``; the user setting ``caeCfdImplementation``.
+``cfd: <scenario>: domain:``, ``fix:``, ``load:``, ``outlet:``, ``implementation:`` and ``params:``; the user setting ``caeCfdImplementation``.
+
+.. _test-warpage:
+
+``warpage``: Warpage of a print
+-------------------------------
+
+**Applies to** parts printed on a filament printer that have a ``warpage:`` section. ``pc qual test -f warpage <object>`` runs it alone.
+
+Whether the part comes off the printer within its design's tolerance: the program ``pc cam`` writes for it is followed bead by bead as it cools, and each face and edge of what comes off the bed is compared with the design's - the same analysis as ``pc cae warpage``.
+
+When it does not apply
+^^^^^^^^^^^^^^^^^^^^^^
+
+A part that is not printed on a filament printer (``manufacturing: fff:``), and one with no ``warpage:`` section: ``pc cae warpage`` runs without it, and a run can take hours.
+
+When it fails
+^^^^^^^^^^^^^
+
+* ``Edge 7: 0.26 mm, tolerance 0.20 mm``: that edge ends up further from the design than its tolerance allows. Print it in another orientation or on a warmer bed, let it cool longer before it comes off, or loosen the tolerance if it can be.
+* ``not judged``: the design states no general tolerance, or nothing is printed where one of its faces is.
+* ``cannot be analysed``: the printer or the material does not state what the analysis needs; each is named, with where it goes.
+* ``WARPAGE could not be run by ...``: the solver is not installed, or failed; the report says which.
+
+It is skipped, with a warning, only where the implementation runs in a container and there is no container runtime here.
+
+Settings
+^^^^^^^^
+
+``manufacturing: fff:`` (``nozzleTemperature:``, ``bedTemperature:``, ``chamberTemperature:``, ``releaseTemperature:``, ``coolingCoefficient:``), the material's own properties, the design's ``tolerance:``, and ``warpage: implementation:`` and ``params:``; the user setting ``caeWarpageImplementation``.
 
 .. _qual-topology:
 
@@ -682,11 +777,11 @@ Checks whose findings are places on the object, left behind as geometry to look 
 
 Which faces and edges of a part are badly made, shown where they are. ``validity`` says that the geometry kernel will not certify a part, and ``degenerate`` that a part has no size in some direction; both are about the whole of it. This finds the pieces that are the reason, and leaves them behind to look at:
 
-* \*\*free\*\* edges of a solid - an edge that bounds one face only, which is a hole in its skin (a part meshed from triangles that were never joined has hundreds);
-* \*\*slivers\*\* - an edge shorter than a thousandth of a millimetre, or a face narrower than that, which a mesher chokes on and a CAM path stalls at: the ``degenerate`` question asked of each piece;
+* **free** edges of a solid - an edge that bounds one face only, which is a hole in its skin (a part meshed from triangles that were never joined has hundreds);
+* **slivers** - an edge shorter than a thousandth of a millimetre, or a face narrower than that, which a mesher chokes on and a CAM path stalls at: the ``degenerate`` question asked of each piece;
 * faces and edges the kernel finds fault with on their own - a wire that crosses itself, a curve that leaves its surface - by the kernel's own name for it.
 
-The faces and the edges (as tubes along them) are left behind in an assembly of the part and, in a sub-assembly named ``focus``, the pieces, drawn in red and orange. The IDE's Topology tab shows them with the rest of the part faded and a callout on each (\*\*Show\*\*). Like ``validity``, it reports and never fails.
+The faces and the edges (as tubes along them) are left behind in an assembly of the part and, in a sub-assembly named ``focus``, the pieces, drawn in red and orange. The IDE's Topology tab shows them with the rest of the part faded and a callout on each (**Show**). Like ``validity``, it reports and never fails.
 
 When it does not apply
 ^^^^^^^^^^^^^^^^^^^^^^
@@ -712,7 +807,7 @@ On the part, under ``qual: topology: defects:``: ``minLength:`` (mm, default 0.0
 
 Whether the parts of an assembly share space. Boxes are used only to pick the pairs worth asking about; the answer comes from intersecting the two solids and measuring what they share. Each sub-assembly declared in the package answers for its own inside with its own verdict, so only what crosses its boundary is looked at here. It is the most expensive of the geometry checks.
 
-An overlap that is meant to be there is read from the joint between the two: a port, an interface or a mating that says ``selfScrew`` (a screw cutting its own thread, a nail making its own hole), a mating that says ``snapIn`` (a pin pushed past a feature), a connection whose ``how:`` says either, and a connection's ``interferes:``, naming the further items the same act of joining drives through. Nothing is ever excused for a pair of parts by name.
+An overlap that is meant to be there is read from the joint between the two: a port, an interface or a mating that says ``selfScrew`` (a screw cutting its own thread, a nail making its own hole), a mating that says ``snapIn`` (a pin pushed past a feature), a connection whose ``how:`` says either, a connection whose ``how:`` states a ``pushForceMin`` and whose ``moveZ`` is negative, taking the item into the other past where their ports meet (two parts pressed into each other and held there, and so deformed from their designed shape), and a connection's ``interferes:``, naming the further items the same act of joining drives through -- never the item the connection is to, whose overlap is the joint's own to say. Nothing is ever excused for a pair of parts by name.
 
 When it does not apply
 ^^^^^^^^^^^^^^^^^^^^^^
@@ -722,9 +817,11 @@ Anything but an assembly or a scene.
 When it fails
 ^^^^^^^^^^^^^
 
-* ``'a' and 'b' share N mm^3``: the two are in each other. Each such failure leaves an assembly to look at: the two parts where the assembly places them, and a sub-assembly named ``interference`` holding what they share, one part per volume, drawn in red. The IDE's Topology tab shows it with everything but the overlap faded (\*\*Show\*\*); ``pc ide view`` and its name (``<assembly>/interference/<a>+<b>``) shows it whole, and switching the two parts off leaves the overlap alone. Then move one of them - or, if the overlap is the joint, say so on the joint.
+* ``'a' and 'b' share N mm^3``: the two are in each other. Each such failure leaves an assembly to look at: the two parts where the assembly places them, and a sub-assembly named ``interference`` holding what they share, one part per volume, drawn in red. The IDE's Topology tab shows it with everything but the overlap faded (**Show**); ``pc ide view`` and its name (``<assembly>/interference/<a>+<b>``) shows it whole, and switching the two parts off leaves the overlap alone. Then move one of them - or, if the overlap is the joint, say so on the joint.
 * ``'...' does not pass on its own``: a sub-assembly has overlaps of its own; test it.
+* ``could not decide whether 'a' and 'b' overlap``: the kernel's boolean of the two did not complete, which is not an answer of "they are clear". It fails, on every platform: the same OpenCASCADE built for another one can complete what this one gave up on, and a pass here was a verdict that turned on the machine. It is usually two surfaces drawn on each other - a screw's thread at the very size of its hole's, a shaft the size of its bore - that the real parts clear.
 * ``'...' names '...' in 'interferes:', which is not a link``: correct the name; it is a link of the same ``links:`` list as the connection.
+* ``'...' names '...' in 'interferes:', the link it is connected to`` -- a warning for now, honoured, and a failure in a later release: the connection names its own target as a third party. Say the overlap where the joint is (``selfScrew`` or ``snapIn`` on an interface, the mating, a port or the connection's ``how:``, or a ``pushForceMin`` in its ``how:`` with a negative ``moveZ``), or, if none of these is true, the two are drawn overlapping where they should not be: fix the geometry, or the ports that place it.
 * An object marked ``manufacturable: false`` (a scene, unless it says otherwise) is told what overlaps rather than failed for it.
 
 Settings
@@ -741,7 +838,7 @@ On the assembly, under ``qual: topology: interference:``: ``minVolume:`` (in mm^
 
 Whether every face of a part that is to be made says how precisely it has to be made. A face is covered by the part's general tolerance - its ``tolerance:``, or the ``tolerance`` parameter of a type that takes one, which is a drawing's "unless otherwise stated" - or by a dimension or a geometric tolerance of the STEP file the part is read from that refers to it. ``manufacturability`` asks only whether the part states a tolerance at all, and passes a file that tolerances some of its features; this asks which.
 
-The faces nothing covers are counted, the largest is named, and all of them are left behind to look at: an assembly of the part and, in a sub-assembly named ``focus``, the faces themselves, drawn in red. The IDE's Topology tab shows it with the rest of the part faded and a callout on each of the largest (\*\*Show\*\*).
+The faces nothing covers are counted, the largest is named, and all of them are left behind to look at: an assembly of the part and, in a sub-assembly named ``focus``, the faces themselves, drawn in red. The IDE's Topology tab shows it with the rest of the part faded and a callout on each of the largest (**Show**).
 
 Only some of its faces, though. A part that tolerances nothing at all has every face untoleranced, and showing all of them singles nothing out: that part states no tolerance, which is ``manufacturability``'s finding, and this check does not apply to it.
 
@@ -787,40 +884,81 @@ Settings
 
 On the part, under ``qual: topology: tolerance-edges:``: ``minLength:`` (mm), below which an edge is not reported, and ``general: false``, as for ``tolerance-surfaces``.
 
-.. _qual-sim:
+.. _test-printability:
 
-Simulation
-==========
+``printability``: Prints without support or missing walls
+---------------------------------------------------------
 
-The simulations an object declares under ``qual: sim:``, run and judged. ``pc qual test --simulation`` runs this alone.
+**Applies to** a part with ``manufacturing: method: additive`` that is to be made. ``pc qual test -f printability <object>`` runs it alone.
 
-.. _test-sim:
+Whether a printed part prints as it is drawn, asked of the layers PartCAD's own route lays down (the same sections ``pc design cam`` writes the route from), in the orientation the printer's subsection names (``fff: along:`` or ``toolAxis:``) and at the layer height and line width it states. What is asked is the part's design (``manufacturing: source:``) where it names one, and the part itself otherwise. Three things are looked for:
 
-``sim``: Does what its simulations say
---------------------------------------
+* a **thin wall**: narrower than the line its printer lays (``fff: lineWidth:``), or than the part's own ``minWall``. The route has nothing to put there, so the feature is missing from the print. A failure.
+* an **overhang**: layer area with nothing under it, hanging past vertical by more than its material holds up (the material's ``fff: maxOverhangAngle:``), with a free edge. It needs support. A warning, above what the part's router supports (``maxOverhangArea``).
+* a **long bridge**: area spanning air between two anchors, longer than its material holds up (the material's ``fff: maxBridge:``). It prints, and sags. A warning.
 
-**Applies to** parts, assemblies and scenes that declare simulations (``qual: sim:``). ``pc qual test -f sim <object>`` runs it alone.
+**No limit is PartCAD's.** Each is its printer's, its material's (the part's ``properties: material:``, and the ``fff:`` under that material), or the part's own under ``qual: topology: printability:``, which outranks both - and every message says which. A part that is to be made and whose printer or material does not state one fails, naming where to state it; nothing is assumed in its place. How much may hang without support is the part's router's: the package whose script writes its route states ``maxOverhangArea:`` in its own declaration of the file type, and ``//builtin/cam:gcode`` - what ``pc design cam`` writes a printer's route with unless the part or its package names another - states 0, because it lays no support. A package re-tuning that router does not change it; a router of a package's own that states nothing leaves the part unjudged, as a printer that does not state its line does.
 
-Whether the object does what its simulations say it does: each simulation declared under ``qual: sim:`` is run - the object placed in its scene and handed to the simulation plugin its ``path:`` names - and its ``validation:`` condition has to hold over what came back. ``pc qual test --simulation`` runs these alone, and then also prints everything the plugin reported (``--json``). It is the most expensive question asked, and is asked last; the IDE plays each run in the Simulation tab.
+The orientation decides overhangs and bridges: a T printed stem down hangs its plate over air, and printed plate down hangs nothing. Each kind found is left behind to look at - the layers it is on, drawn in red, with a callout on each place - in the IDE's Topology tab. A finding that is all of the part is said and not drawn.
+
+It does not see what a slicer adds (supports, brims, seams), does not judge the finish of a surface or the strength of a print, does not know about a second material, and reads the roof of a round hole printed on its side as the overhang it is.
 
 When it does not apply
 ^^^^^^^^^^^^^^^^^^^^^^
 
-Anything but a part, an assembly or a scene, and one that declares no simulation.
+Anything that is not a part made by ``additive``. A part that is not to be made: one that says ``manufacturable: false`` (unless an assembly that is made holds it to being made), or one that is bought (``vendor:`` and ``sku:``). A part whose additive declaration cannot be read, whose design is not found, does not build or is not a closed solid: ``manufacturability-additive`` reports those.
 
 When it fails
 ^^^^^^^^^^^^^
 
-* ``... ran, and its 'validation' does not hold``: the object did not behave as claimed. Run ``pc qual test --simulation --json`` to see ``before`` and ``after``, then change the design, or the condition if the condition is what is wrong.
-* ``... could not be run``: the plugin or the scene the entry names is not found, or the simulator failed; the report says which.
-* ``... states no 'validation'``: asked about by name, an entry with no condition fails; add one over ``before`` and ``after``. Walked to as part of a package, it is skipped instead.
+* ``not checked: its printer does not say how wide a line it lays ('fff: lineWidth:')``, ``... it names no material ...``, ``... its material '...' does not say how long a bridge it holds up ...``: state the figure where the sentence says - the printer's ``fff:``, the material's ``fff:`` in its catalogue, or the part's own ``qual: topology: printability:``.
+* ``a wall 0.30 mm thick, thinner than the 0.45 mm line its printer lays ('fff: lineWidth'), ...: nothing is printed there``: thicken the wall in the design, narrow the line (``fff: lineWidth:``, with a nozzle that lays it), or state the thinnest wall the part means to have (``minWall:``). Walls alike - one thickness over one stretch of height, such as the four beside a motor's screw holes - are one sentence (``4 walls 0.30 mm thick, ...``), and so are bridges alike.
+* ``... hangs past vertical by more than the 45° PLA holds up ...`` (a warning): print it along another axis (``fff: along:``), turn the hanging edge into a chamfer its material holds up, make a round hole printed on its side a teardrop, or have a router that lays support write its route (one whose declaration states the ``maxOverhangArea`` it carries).
+* ``a bridge spans 25.0 mm ..., longer than the 10 mm PLA holds up ...`` (a warning): shorten the span, add a pillar under it, or print it along another axis.
+* A sentence about a parameter: it is not the number it has to be.
+* A verdict remembered from an earlier run says so; ``pc --cache-bypass qual test`` asks again.
+
+Settings
+^^^^^^^^
+
+On the part's printer, under ``manufacturing: fff:``: ``lineWidth:`` and ``layerHeight:``. On its material, under the material's ``fff:``: ``maxOverhangAngle:`` (degrees from vertical, from 0 to under 90) and ``maxBridge:`` (mm). On the part, under ``qual: topology: printability:``, each outranking the printer's or the material's: ``maxOverhangAngle:``, ``maxBridge:``, ``minWall:`` (mm) and ``maxOverhangArea:`` (mm², over what its router states). On a route implementation, in its own ``cam:`` declaration of the file type: ``maxOverhangArea:`` (mm² of overhang it supports: 0 for one that lays no support, ``.inf`` for one that lays it wherever a print needs it).
+
+.. _qual-sim:
+
+Multibody
+=========
+
+What an object does in a world, as its ``multibody:`` scenarios say: run and judged. ``pc qual test --multibody`` (or ``--simulation``, its older name) runs this alone. The subtype is ``sim`` where it is a key.
+
+.. _test-multibody:
+
+``multibody``: Does what its multibody scenarios say
+----------------------------------------------------
+
+**Applies to** parts, assemblies and scenes that declare a ``multibody:`` section. ``pc qual test -f multibody <object>`` runs it alone.
+
+Whether the object does what its scenarios say it does: each scenario of its ``multibody:`` section is run - the object placed in its scene and handed to the engine its ``implementation:`` names, or to the one configured - and its ``validation:`` criteria have to hold over what came back. It is the same as ``pc cae multibody``, and as ``pc qual test --multibody``, which runs these alone and then also prints everything the engine reported (``--json``). It is the most expensive question asked, and is asked last; the IDE plays each run in the Multibody tabs.
+
+It was called ``sim``, and ``-f sim`` goes on selecting it. ``-f dynamic`` does not: that is the vibration analysis.
+
+When it does not apply
+^^^^^^^^^^^^^^^^^^^^^^
+
+Anything but a part, an assembly or a scene, and one that declares no ``multibody:`` section (nor one in its older spelling, ``qual: sim:``).
+
+When it fails
+^^^^^^^^^^^^^
+
+* ``... ran, and its 'validation' does not hold``: the object did not behave as claimed; where the scenario states several criteria, each is listed with whether it holds. Run ``pc qual test --multibody --json`` to see ``before`` and ``after``, then change the design, or the condition if the condition is what is wrong.
+* ``... could not be run``: the engine or the scene the scenario names is not found, or the simulator failed; the report says which.
+* ``... states no 'validation'``: asked about by name, a scenario with no condition fails; add one over ``before`` and ``after``. Walked to as part of a package, it is skipped instead.
 
 It is skipped, with a warning, where the simulator runs in a container and there is no container runtime here.
 
 Settings
 ^^^^^^^^
 
-``qual: sim: <name>:`` - ``path:`` (the plugin), ``scene:``, ``offset:``, ``validation:``, ``params:``, and ``feature:``, the feature of the requirements it demonstrates.
+``multibody: <scenario>:`` - ``implementation:`` (the engine), ``scene:``, ``offset:``, ``validation:``, ``params:``, and ``feature:``, the feature of the requirements it demonstrates; the user setting ``caeMultibodyImplementation``.
 
 .. _qual-other:
 
@@ -834,7 +972,7 @@ Checks of other tools' own, which plugins supply. None is built in.
 Agent skills
 ============
 
-``/pc:validate``
+``/pc:qual-test``
   Runs ``pc qual test`` as the first thing it does, and then goes beyond it: it runs
   every simulation and every analysis scenario, renders the object from every
   angle that matters with its ports and interfaces drawn, reads the bill of
@@ -843,7 +981,7 @@ Agent skills
   named. The ``features:`` half of a requirement is prose, which no check here
   can measure, and it is judged there and nowhere else.
 
-``/pc:sim-assembly-fea``
+``/pc:cae-fea-from-sim``
   Produces the ``fea:`` scenario that the ``fea`` check below then holds the
   part to, out of what a simulation of its assembly measured.
 

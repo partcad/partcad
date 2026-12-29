@@ -12,7 +12,7 @@ command classes exist to satisfy FreeCAD's command API, not to hold logic.
 
 import os
 
-import FreeCADGui
+import FreeCADGui  # pyright: ignore[reportMissingImports]
 
 from .. import log
 from . import controller, explorer

@@ -32,7 +32,9 @@ import wrapper_common  # noqa: E402
 # What this wrapper reports for what it produces (see 'partcad.code_version'):
 # raise it with any change that changes that, and everything it produced
 # before is produced again.
-CACHE_VERSION = 1
+# 2: a node's location composes onto its geometry's root location rather
+# than replacing it ('ocp_serialize.placed').
+CACHE_VERSION = 2
 
 # One implementation of each, in the module the *encoder* also calls, so that a
 # size measured here and a size measured as a shape was built cannot disagree.
@@ -45,7 +47,7 @@ _displacement = shape_measure.displacement
 
 
 def process(request):
-    """Answer one request: 'bbox', 'measurements', 'displacement', 'anchors' or 'locate' of the shape it carries."""
+    """Answer one request: 'bbox', 'measurements', 'displacement', 'anchors', 'inward' or 'locate' of the shape it carries."""
     operation = request.get("operation")
     if operation == "bbox":
         return _bbox(request["shape"])
@@ -61,6 +63,10 @@ def process(request):
         # CadQuery or build123d selection -- a point on each, which the 3D view
         # pins a thread's callout to (see 'element_refs').
         return element_refs.anchors(request["shape"], request.get("refs") or [])
+    if operation == "inward":
+        # The inward normal of the part's surface at each port of an analysis:
+        # what a condition pushing into the part is drawn along (review D7).
+        return element_refs.inward(request["shape"], request.get("points") or [])
     if operation == "locate":
         # Which face or edge a point clicked in the 3D view is on, as a comment
         # names it.

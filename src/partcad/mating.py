@@ -7,6 +7,8 @@
 # Licensed under Apache License, Version 2.0.
 #
 
+import typing
+
 from . import logging as pc_logging
 from .interface import Interface
 
@@ -21,14 +23,14 @@ class Mating:
     self_screw: bool
     snap_in: bool
 
-    source_port_selector: str
-    target_port_selector: str
+    source_port_selector: typing.Optional[str]
+    target_port_selector: typing.Optional[str]
 
     def __init__(
         self,
         source: Interface,
         target: Interface,
-        config: dict = {},
+        config: typing.Union[dict, list, str, None] = {},
         reverse: bool = False,
     ):
         if config is None:

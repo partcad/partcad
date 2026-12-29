@@ -15,7 +15,9 @@ import wrapper_common
 # What this implementation reports for what it produces (see 'partcad.code_version'):
 # raise it with any change that changes that, and everything it produced
 # before is produced again. 2: says that the CMF of what it writes is not in the file.
-CACHE_VERSION = 2
+# 3: a node's location composes onto its geometry's root location rather
+# than replacing it ('ocp_serialize.placed').
+CACHE_VERSION = 3
 
 # How this implementation meshes what it is handed, so that the files of one
 # object written together can share one decoding of it and one mesh (see
@@ -29,7 +31,7 @@ TESSELLATION = ("relative", "tolerance", "angularTolerance")
 
 def process(path, request):
     try:
-        from OCP.BRepMesh import BRepMesh_IncrementalMesh
+        import instances
         from OCP.StlAPI import StlAPI_Writer
 
         obj = request["wrapped"]
@@ -37,13 +39,8 @@ def process(path, request):
         angular_tolerance = request.get("angularTolerance", 0.1)
         ascii = request.get("ascii", False)
 
-        BRepMesh_IncrementalMesh(
-            obj,
-            theLinDeflection=tolerance,
-            isRelative=True,
-            theAngDeflection=angular_tolerance,
-            isInParallel=True,
-        )
+        # Each part once, however many times the assembly places it.
+        instances.mesh(obj, tolerance, angular_tolerance, relative=True)
 
         writer = StlAPI_Writer()
         writer.ASCIIMode = ascii

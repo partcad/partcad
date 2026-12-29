@@ -34,6 +34,7 @@ caller's own loop, as it always was.
 """
 
 import contextlib
+from typing import Optional
 
 from . import cache_io
 from . import logging as pc_logging
@@ -82,6 +83,9 @@ class CacheBackend:
     """
 
     name = "backend"
+    # The setting that says how large an entry this tier takes, for a message
+    # that says an entry was too large.
+    max_entry_size_setting = None
 
     def __init__(
         self,
@@ -154,14 +158,14 @@ class CacheBackend:
     # was asked about: "could not find out", which a caller that remembers
     # misses (cache_io._KnownMisses) must tell apart from "not here".
 
-    async def _read_guarded(self, names: list[str]) -> dict[str, bytes]:
+    async def _read_guarded(self, names: list[str]) -> dict[str, Optional[bytes]]:
         try:
             return await self._read_async(names)
         except Exception as e:
             pc_logging.debug("cache: %s: read failed: %s" % (self.name, e))
             return {name: None for name in names}
 
-    async def _contains_guarded(self, names: list[str]) -> dict[str, bool]:
+    async def _contains_guarded(self, names: list[str]) -> dict[str, Optional[bool]]:
         try:
             return await self._contains_async(names)
         except Exception as e:
@@ -173,9 +177,13 @@ class CacheBackend:
             return await self._write_async(items)
         except Exception as e:
             pc_logging.debug("cache: %s: write failed: %s" % (self.name, e))
+            self.unstored(e)
             return {}
 
-    async def _read_async(self, names: list[str]) -> dict[str, bytes]:
+    def unstored(self, error: Exception) -> None:
+        """What this tier says of a write that failed with 'error', beyond the debug line: nothing, here."""
+
+    async def _read_async(self, names: list[str]) -> dict[str, Optional[bytes]]:
         """The entries this tier holds, by name.
 
         A name it does not hold is left out. One it could not find out about -
@@ -187,7 +195,7 @@ class CacheBackend:
     async def _write_async(self, items: dict[str, bytes]) -> dict[str, bool]:
         raise NotImplementedError
 
-    async def _contains_async(self, names: list[str]) -> dict[str, bool]:
+    async def _contains_async(self, names: list[str]) -> dict[str, Optional[bool]]:
         """Read them to find out - the answer for a tier with nothing cheaper.
 
         An entry with no bytes in it counts as absent, because that is what

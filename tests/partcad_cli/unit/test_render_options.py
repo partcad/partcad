@@ -131,6 +131,19 @@ def test_pc_adhoc_render_sends_the_picture_options_pc_render_sends(monkeypatch, 
     assert sent["style"] == "shaded" and sent["turn"] == [0, 0, 30.0]
 
 
+@pytest.mark.parametrize("kind", ["part", "sketch"])
+def test_pc_adhoc_render_sends_no_credit_as_pc_design_render_does(monkeypatch, script, kind):
+    """What measures a picture of a bare file asks for it without "Rendered by PartCAD", in the same words."""
+    adhoc = _record(monkeypatch, "adhoc.render." + kind)
+
+    assert _invoke("adhoc", "render", kind, "--no-credit", str(script), "bracket.svg").exit_code == 0
+    assert _invoke("adhoc", "render", kind, str(script), "bracket.svg").exit_code == 0
+
+    (_, without), (_, with_line) = adhoc.calls
+    assert without["credit"] is False
+    assert "credit" not in with_line
+
+
 @pytest.mark.parametrize("option", ["--fps", "--duration", "--speed", "--preset"])
 def test_pc_adhoc_render_takes_no_video_option(monkeypatch, script, option):
     """No video is rendered ad hoc, so a video's options are not offered there."""

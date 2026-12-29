@@ -1,4 +1,5 @@
 const { defineConfig } = require('@vscode/test-cli');
+const path = require('path');
 
 // TODO: Deal with GPU errors: https://github.com/microsoft/vscode-test-cli/issues/61
 
@@ -27,6 +28,10 @@ const mocha = {
   // trimming it by 50% every time the runners get busier; if activation
   // ever genuinely hangs, 60s still fails the run.
   timeout: 60000,
+  // Activates the extension before the first suite, so that the stand-ins the
+  // tests register are ones it knows of when its service connects (see
+  // 'src/test/activateFirst.ts' and 'src/test/suite/standIn.ts').
+  require: [path.join(__dirname, 'out', 'test', 'activateFirst.js')],
 };
 
 // No PartCAD is installed on a CI runner, so activation reaches the "shall I

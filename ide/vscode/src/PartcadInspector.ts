@@ -9,6 +9,8 @@
 
 import * as vscode from 'vscode';
 import { isCancellation } from './common/cancellation';
+import { traceError } from './common/log/logging';
+import { ConvertKind, asConvertible, isConvertKind, typeOptions, whyNotConvertible } from './conversions';
 import * as utils from './utils';
 
 type ItemData = {
@@ -17,6 +19,8 @@ type ItemData = {
     itemPath: string | undefined;
     config?: {
         type?: string;
+        // eslint-disable-next-line @typescript-eslint/naming-convention
+        item_path?: string;
         parameters?: Record<string, Record<string, unknown>>;
         desc?: string;
         display?: string;
@@ -36,14 +40,31 @@ const STATE_REPLY_MS = 3000;
 
 /** The kinds of item that can be inspected, and how each is shown. */
 const KINDS = {
-    sketch: { command: 'partcad.showSketch', progress: 'Inspecting the sketch...' },
-    interface: { command: 'partcad.showInterface', progress: 'Inspecting the interface...' },
-    part: { command: 'partcad.showPart', progress: 'Inspecting the part...' },
-    assembly: { command: 'partcad.showAssembly', progress: 'Inspecting the assembly...' },
-    scene: { command: 'partcad.showScene', progress: 'Inspecting the scene...' },
+    sketch: { command: 'partcad.showSketch', inspect: 'partcad.inspectSketch' },
+    interface: { command: 'partcad.showInterface', inspect: 'partcad.inspectInterface' },
+    part: { command: 'partcad.showPart', inspect: 'partcad.inspectPart' },
+    assembly: { command: 'partcad.showAssembly', inspect: 'partcad.inspectAssembly' },
+    scene: { command: 'partcad.showScene', inspect: 'partcad.inspectScene' },
 } as const;
 
 type ItemKind = keyof typeof KINDS;
+
+/** How an object is shown, beside what it is. */
+export interface InspectOptions {
+    /**
+     * Open none of the object's source beside the viewer: what shows it is
+     * about to take the editor somewhere else (see `keepEditor`).
+     */
+    keepEditor?: boolean;
+    /**
+     * How many times the editor had been claimed (`keepEditor`) when this
+     * inspection was asked for; one claim more since keeps the source closed.
+     * Whatever asks takes it before anything it awaits, since a second click
+     * can claim the editor during that wait; left out, the inspection takes it
+     * itself as it starts.
+     */
+    claims?: number;
+}
 
 export class PartcadInspector implements vscode.WebviewViewProvider {
     public static readonly viewType = 'partcadInspector';
@@ -75,6 +96,12 @@ export class PartcadInspector implements vscode.WebviewViewProvider {
 
     private shownPackage: string = '';
     private shownItem: string = '';
+
+    /**
+     * Counted up by `keepEditor`: an inspection opens its object's source only
+     * if this is what it was when the inspection began.
+     */
+    private editorClaims = 0;
     private shown: Shown | undefined;
     private stateRequests = 0;
     private readonly stateReplies = new Map<number, (reply: InspectorReply) => void>();
@@ -106,29 +133,48 @@ export class PartcadInspector implements vscode.WebviewViewProvider {
         }
     }
 
+    /**
+     * Leave the editor to what the user has just been taken to: an inspection
+     * already under way opens no source over it.
+     *
+     * A double-click on an Explorer row is a click that has started an
+     * inspection and then a second click that opens the object's declaration
+     * (see `explorerClicks.ts`); the inspection opens the object's script once
+     * the render has been asked for, which can be after the declaration has
+     * opened, and would then put the script in front of it.
+     */
+    public keepEditor(): void {
+        this.editorClaims += 1;
+    }
+
+    /** How many times `keepEditor` has been called: what `InspectOptions.claims` is taken from. */
+    public claimsSoFar(): number {
+        return this.editorClaims;
+    }
+
     public async inspectPackage(pkg: ItemData) {
         this.shown = { kind: 'package', item: pkg, params: {} };
         await this._view?.webview.postMessage({ type: 'package', obj: pkg, params: {} });
     }
 
-    public async inspectSketch(sketch: ItemData, params: Object) {
-        await this.inspect('sketch', sketch, params);
+    public async inspectSketch(sketch: ItemData, params: Object, options?: InspectOptions) {
+        await this.inspect('sketch', sketch, params, options);
     }
 
-    public async inspectInterface(intf: ItemData, params: Object) {
-        await this.inspect('interface', intf, params);
+    public async inspectInterface(intf: ItemData, params: Object, options?: InspectOptions) {
+        await this.inspect('interface', intf, params, options);
     }
 
-    public async inspectPart(part: ItemData, params: Object) {
-        await this.inspect('part', part, params);
+    public async inspectPart(part: ItemData, params: Object, options?: InspectOptions) {
+        await this.inspect('part', part, params, options);
     }
 
-    public async inspectAssembly(assembly: ItemData, params: Object) {
-        await this.inspect('assembly', assembly, params);
+    public async inspectAssembly(assembly: ItemData, params: Object, options?: InspectOptions) {
+        await this.inspect('assembly', assembly, params, options);
     }
 
-    public async inspectScene(scene: ItemData, params: Object) {
-        await this.inspect('scene', scene, params);
+    public async inspectScene(scene: ItemData, params: Object, options?: InspectOptions) {
+        await this.inspect('scene', scene, params, options);
     }
 
     /**
@@ -175,89 +221,92 @@ export class PartcadInspector implements vscode.WebviewViewProvider {
      * the render itself - which is what the '?/partcad/showPartDone'
      * notification, and so 'showDone()', resolves.
      */
-    private async inspect(kind: ItemKind, item: ItemData, params: Object) {
-        const { command, progress: progressMessage } = KINDS[kind];
+    private async inspect(kind: ItemKind, item: ItemData, params: Object, options?: InspectOptions) {
+        const { command } = KINDS[kind];
         const itemName = item['name'];
         const packageName = item['pkg'];
         const itemPath = item['itemPath'];
+        const claims = options?.claims ?? this.editorClaims;
+        const opensSource = !options?.keepEditor;
         this.shown = { kind, item, params: { ...(params as Record<string, unknown>) } };
 
         if (this.shownPackage !== packageName || this.shownItem !== itemName) {
-            await this._view?.webview.postMessage({ type: kind, obj: item, params });
+            await this._view?.webview.postMessage({
+                type: kind,
+                obj: item,
+                params,
+                typeChange: isConvertKind(kind) ? typeChange(kind, item) : undefined,
+            });
         }
         this.shownPackage = packageName;
         this.shownItem = itemName;
 
-        await vscode.window.withProgress(
-            {
-                location: vscode.ProgressLocation.Notification,
-                title: `${itemName}`,
-                cancellable: false,
-            },
-            async (progress, _token) => {
-                // Assigned before the render is asked for, because the
-                // '?/partcad/showPartDone' that resolves it can arrive as soon as
-                // the command below returns.
-                const done = new Promise((resolve) => {
-                    // A previous inspection that is still pending is superseded
-                    // by this one rather than left to hang. Its render is still
-                    // running, though, so it is still owed a completion, which
-                    // '_pendingShows' keeps this one from taking for its own.
-                    if (this._showResolve) {
-                        this._showResolve(undefined);
-                    }
-                    this._showResolve = resolve;
-                    this._pendingShows += 1;
-                });
-
-                progress.report({ message: progressMessage, increment: 20 });
-                this._rendering?.cancel();
-                const rendering = (this._rendering = new vscode.CancellationTokenSource());
-                const rendered = (async () => {
-                    try {
-                        await vscode.commands.executeCommand(command, {
-                            pkg: packageName,
-                            name: itemName,
-                            params,
-                            cancellation: rendering.token,
-                        });
-                    } catch (error) {
-                        // A render that never started will never be reported
-                        // done; drop its share of the count so it cannot leave
-                        // a later inspection waiting forever.
-                        this.showDone();
-                        if (isCancellation(error)) {
-                            // Superseded by a newer inspection, which resolved
-                            // this one's wait when it began: nothing failed.
-                            return;
-                        }
-                        throw error;
-                    } finally {
-                        if (this._rendering === rendering) {
-                            this._rendering = undefined;
-                        }
-                        rendering.dispose();
-                    }
-                    // Wait for an outside call of this._showResolve()
-                    await done;
-                })();
-
-                // An item defined in the root package has a file of its own; open
-                // it beside the viewer so the user sees the source they are
-                // inspecting. Not for items pulled in from a dependency, whose
-                // files are not the user's to edit. Started after the render is
-                // already under way so it costs no latency - the render is the
-                // slow half, and nothing about it depends on the editor.
-                if (itemPath !== undefined && packageName === '//') {
-                    await vscode.commands.executeCommand('vscode.openWith', vscode.Uri.file(itemPath), 'default', {
-                        viewColumn: vscode.ViewColumn.One,
-                        preview: true,
-                    });
+        // What it is doing is the daemon's Inspect process, which the activity
+        // model shows - a banner of the Digital Thread, or with that off screen
+        // a notification ('common/activity.ts') - and nothing here says it again.
+        await (async () => {
+            // Assigned before the render is asked for, because the
+            // '?/partcad/showPartDone' that resolves it can arrive as soon as
+            // the command below returns.
+            const done = new Promise((resolve) => {
+                // A previous inspection that is still pending is superseded
+                // by this one rather than left to hang. Its render is still
+                // running, though, so it is still owed a completion, which
+                // '_pendingShows' keeps this one from taking for its own.
+                if (this._showResolve) {
+                    this._showResolve(undefined);
                 }
+                this._showResolve = resolve;
+                this._pendingShows += 1;
+            });
 
-                await rendered;
-            },
-        );
+            this._rendering?.cancel();
+            const rendering = (this._rendering = new vscode.CancellationTokenSource());
+            const rendered = (async () => {
+                try {
+                    await vscode.commands.executeCommand(command, {
+                        pkg: packageName,
+                        name: itemName,
+                        params,
+                        cancellation: rendering.token,
+                    });
+                } catch (error) {
+                    // A render that never started will never be reported
+                    // done; drop its share of the count so it cannot leave
+                    // a later inspection waiting forever.
+                    this.showDone();
+                    if (isCancellation(error)) {
+                        // Superseded by a newer inspection, which resolved
+                        // this one's wait when it began: nothing failed.
+                        return;
+                    }
+                    throw error;
+                } finally {
+                    if (this._rendering === rendering) {
+                        this._rendering = undefined;
+                    }
+                    rendering.dispose();
+                }
+                // Wait for an outside call of this._showResolve()
+                await done;
+            })();
+
+            // An item defined in the root package has a file of its own; open
+            // it beside the viewer so the user sees the source they are
+            // inspecting. Not for items pulled in from a dependency, whose
+            // files are not the user's to edit. Started after the render is
+            // already under way so it costs no latency - the render is the
+            // slow half, and nothing about it depends on the editor. Not
+            // once the user has been taken elsewhere since (`keepEditor`).
+            if (opensSource && itemPath !== undefined && packageName === '//' && claims === this.editorClaims) {
+                await vscode.commands.executeCommand('vscode.openWith', vscode.Uri.file(itemPath), 'default', {
+                    viewColumn: vscode.ViewColumn.One,
+                    preview: true,
+                });
+            }
+
+            await rendered;
+        })();
     }
 
     public resolveWebviewView(
@@ -284,7 +333,63 @@ export class PartcadInspector implements vscode.WebviewViewProvider {
             if (message.action === 'command') {
                 vscode.commands.executeCommand(message.command, ...message.params);
             }
+            if (message.action === 'changeType' && isConvertKind(message.kind)) {
+                void this.changeType(message.kind, message.obj, message.to);
+            }
         });
+    }
+
+    /**
+     * An object's type changed, picked from the Inspector's list or from the
+     * Explorer's "Convert to" menu: convert it, and show it again as it is
+     * afterwards if it is the object on screen.
+     *
+     * The list is put back to the type the object has when nothing was
+     * converted -- declined, refused, or failed -- which is the webview's to do,
+     * since it moved and disabled it. It is told which object that is about,
+     * because by then it may be showing another one.
+     */
+    public async changeType(kind: ConvertKind, item: ItemData, to: string): Promise<void> {
+        let converted: ItemData | undefined;
+        try {
+            converted = await vscode.commands.executeCommand<ItemData | undefined>(
+                'partcad.changeType',
+                { ...item, kind },
+                to,
+            );
+        } catch (e) {
+            // 'convertObject' reports what it can; this is anything else, and
+            // nobody awaits this to see it.
+            traceError(`PartCAD: changing the type of ${item.pkg}:${item.name} to ${to} failed: ${e}`);
+        }
+        // Only if it is still the object on screen: the user may have moved on
+        // while it was being converted, and taking the view back would be
+        // showing them something they did not ask for.
+        const onScreen =
+            this.shown?.kind === kind && this.shown.item.pkg === item.pkg && this.shown.item.name === item.name;
+        if (converted === undefined) {
+            if (onScreen) {
+                // The type the Inspector shows, not the one this conversion
+                // started from: another one, finished meanwhile, may have
+                // changed it.
+                await this._view?.webview.postMessage({
+                    type: 'typeUnchanged',
+                    kind,
+                    pkg: item.pkg,
+                    name: item.name,
+                    value: this.shown?.item.config?.type ?? item.config?.type,
+                });
+            }
+            return;
+        }
+        if (!onScreen) {
+            return;
+        }
+        // Forgotten, so that the details are drawn again with the new type
+        // rather than skipped as the object already on screen.
+        this.shownPackage = '';
+        this.shownItem = '';
+        await vscode.commands.executeCommand(KINDS[kind].inspect, converted, {});
     }
 
     /**
@@ -377,6 +482,24 @@ export class PartcadInspector implements vscode.WebviewViewProvider {
     }
 }
 
+/**
+ * What the Inspector's type row offers a part, a sketch or an assembly: the
+ * types to choose from, or why it cannot be changed here. Undefined for one
+ * shown by name, with no declaration to go by (the Digital Thread asking for
+ * one it shows).
+ */
+function typeChange(kind: ConvertKind, item: ItemData): { options: string[] } | { reason: string } | undefined {
+    if (item.config === undefined) {
+        return undefined;
+    }
+    const object = asConvertible(kind, item);
+    const reason = whyNotConvertible(
+        object,
+        (file) => vscode.workspace.getWorkspaceFolder(vscode.Uri.file(file)) !== undefined,
+    );
+    return reason === undefined && object.type ? { options: typeOptions(kind, object.type) } : { reason: reason ?? '' };
+}
+
 function getNonce() {
     let text = '';
     const possible = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
@@ -406,7 +529,7 @@ export function inspectorState(shown: Shown, reply: InspectorReply | undefined):
     const declared = item.config?.parameters ?? {};
     const parameters: Record<string, unknown> = {};
     for (const [name, spec] of Object.entries(declared)) {
-        const value = reply?.values?.[name] ?? params[name] ?? spec.default ?? null;
+        const value = reply?.values?.[name] ?? params[name] ?? spec.value ?? spec.default ?? null;
         parameters[name] = { ...spec, value };
     }
     return {

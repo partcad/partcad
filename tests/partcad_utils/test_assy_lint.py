@@ -289,6 +289,37 @@ def test_mutually_exclusive_keys(text, names):
     assert "mutually exclusive" in diagnostic.message
 
 
+def test_two_ways_to_say_how_a_print_is_cooled_are_one_too_many():
+    """'fan:' and 'coolingCoefficient:' of a printer, which the schema refuses together."""
+    text = (
+        "parts:\n"
+        "  printed:\n"
+        "    manufacturing:\n"
+        "      method: additive\n"
+        "      source: design\n"
+        "      fff:\n"
+        "        fan: 100%\n"
+        "        coolingCoefficient: 35\n"
+    )
+    messages = [diagnostic.message for diagnostic in validate_source(text, get_schema(PARTCAD_SCHEMA))]
+    assert any("'fan'" in said and "'coolingCoefficient'" in said and "mutually exclusive" in said for said in messages)
+
+
+def test_a_printer_that_is_not_a_mapping_is_reported_and_not_a_crash():
+    """The rule about keys that exclude each other is asked of what has no keys, too."""
+    for written in ("1", "[{fan: 100%}, {coolingCoefficient: 35}]"):
+        text = (
+            "parts:\n"
+            "  printed:\n"
+            "    manufacturing:\n"
+            "      method: additive\n"
+            "      source: design\n"
+            "      fff: " + written + "\n"
+        )
+        messages = [diagnostic.message for diagnostic in validate_source(text, get_schema(PARTCAD_SCHEMA))]
+        assert messages and not any("mutually exclusive" in said for said in messages)
+
+
 def test_node_that_places_nothing():
     diagnostic = only("links:\n  - name: nothing\n")
     assert "at least one of" in diagnostic.message
@@ -1083,3 +1114,22 @@ def test_a_kind_of_joint_that_is_none_is_named_with_every_kind_there_is():
     assert diagnostic.severity == SEVERITY_ERROR
     assert diagnostic.message.startswith("'hinge' is not one of ['fixed', 'revolute', 'prismatic'")
     assert "'continuous'" in diagnostic.message
+
+
+def test_an_unexpected_key_of_a_built_in_type_declaration_is_named():
+    """Not reported as the 'type' failing the pattern of a plugin's type."""
+    text = "assemblies:\n  reactor:\n    type: assy\n    path: reactor.assy\n    location: [[0, 0, 0], [0, 0, 1], 0]\n"
+    diagnostics = config_diagnostics(text)
+    assert [(d.message, d.line, d.column) for d in diagnostics] == [("unexpected property 'location'", 4, 4)]
+    diagnostics = config_diagnostics("parts:\n  cube:\n    type: stl\n    path: cube.stl\n    bogus: 1\n")
+    assert [(d.message, d.line, d.column) for d in diagnostics] == [("unexpected property 'bogus'", 4, 4)]
+
+
+def test_a_plugin_type_declaration_may_carry_keys_of_its_own():
+    assert config_diagnostics("parts:\n  cube:\n    type: pkg:format\n    anything: 1\n") == []
+
+
+def test_a_wrong_value_in_a_built_in_type_declaration_is_reported_at_the_value():
+    diagnostics = config_diagnostics("parts:\n  cube:\n    type: stl\n    path: cube.stl\n    desc: 5\n")
+    assert [(d.line, d.column) for d in diagnostics] == [(4, 10)]
+    assert "5" in diagnostics[0].message

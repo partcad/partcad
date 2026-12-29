@@ -43,6 +43,7 @@ Run by 'wrappers/wrapper_part_type.py' with 'request["path"]' set to the file.
 import os
 import struct
 import sys
+from typing import Optional
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
@@ -61,7 +62,7 @@ class Grid:
     """
 
     def __init__(self, labels, size=None, corner=(0.0, 0.0, 0.0), colours=None, convention=None, what=""):
-        self.files = []
+        self.files: Optional[list] = []
         self.labels = labels
         self.size = size
         self.corner = corner
@@ -303,7 +304,7 @@ def read_nrrd(path, threshold):
     import numpy
 
     try:
-        import nrrd
+        import nrrd  # pyright: ignore[reportMissingImports]
     except ImportError:  # pragma: no cover - the type installs it
         raise ValueError("reading NRRD takes pynrrd, which this sandbox does not have")
     name = os.path.basename(path)
@@ -349,7 +350,7 @@ def read_nifti(path, threshold):
     import numpy
 
     try:
-        import nibabel
+        import nibabel  # pyright: ignore[reportMissingImports]
     except ImportError:  # pragma: no cover - the type installs it
         raise ValueError("reading NIfTI takes nibabel, which this sandbox does not have")
     name = os.path.basename(path)
@@ -450,4 +451,4 @@ def run(request):
 
 
 if __name__ == "__partcad_part__":
-    output = run(request)  # noqa: F821
+    output = run(request)  # noqa: F821  # pyright: ignore[reportUndefinedVariable]

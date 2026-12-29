@@ -44,12 +44,14 @@ from __future__ import annotations
 
 import base64
 import copy
+import hashlib
+import json
 import os
 import posixpath
 import re
-from typing import Optional
+from typing import Optional, overload
 
-from partcad_utils.utils import format_parameterized_name, parse_parameterized_name
+from partcad_utils.utils import format_parameterized_name, parse_parameterized_name, redacted_url
 
 from . import logging as pc_logging
 from . import sandbox_versions
@@ -71,6 +73,10 @@ SECTIONS = (EXPORT, RENDER)
 # sections does a file type of 'pc export'/'pc render' live in": a 'fea' left in
 # there would be offered to 'pc render -t' and would fall back to a 'render:'
 # implementation, and neither is a thing a solver can do.
+#
+# A package writes this section as 'analysis:', and 'cae:' is the name it had:
+# both are under 'cae:' by the time anything here reads a configuration, and an
+# engine of either under 'simulation:' (see 'partcad.analysis_section').
 CAE = "cae"
 ANALYSIS_SECTIONS = (CAE,)
 
@@ -113,6 +119,9 @@ ALL_SECTIONS = SECTIONS + ANALYSIS_SECTIONS + MANUFACTURING_SECTIONS
 # 'wrappers/wrapper_simulate.py', the runner in 'partcad.simulation', and the
 # MJCF export a plugin is handed a scene through -- and a package supplies the
 # simulator. The MuJoCo one is 'partcad/partcad-sim-mujoco'.
+#
+# As a section a package writes, it is retired: an engine is an entry of
+# 'analysis:' that says 'kind: multibody', and is put here as it is read.
 SIMULATE = "simulation"
 
 # The fourth, and the mirror image of 'export:': 'import:' declares who turns a
@@ -226,6 +235,12 @@ BUILTIN_COLOR_PACKAGE = "//builtin/color"
 # like the scene above they cost nothing to ship and depend on nothing but the
 # CAD kernel every sandbox has.
 BUILTIN_BUILDING_PACKAGE = "//builtin/building"
+# And the drawing the Digital Thread's Draft tab shows: a dimensioned sheet of
+# any object, declared under 'render:' as 'svg', 'pdf', 'png' and 'dxf'. Not in
+# BUILTIN_PACKAGES, because it is not the package a section falls back on: in
+# '//builtin/render' those names are the projections, and this one is reached
+# only by naming it (docs/design/export-and-render.md, 6.1).
+BUILTIN_DRAFT_PACKAGE = "//builtin/draft"
 BUILTIN_ROOT_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "builtin")
 BUILTIN_PATHS = {
     BUILTIN_ROOT_PACKAGE: BUILTIN_ROOT_PATH,
@@ -237,6 +252,7 @@ BUILTIN_PATHS = {
     BUILTIN_SCENE_PACKAGE: os.path.join(BUILTIN_ROOT_PATH, "scene"),
     BUILTIN_COLOR_PACKAGE: os.path.join(BUILTIN_ROOT_PATH, "color"),
     BUILTIN_BUILDING_PACKAGE: os.path.join(BUILTIN_ROOT_PATH, "building"),
+    BUILTIN_DRAFT_PACKAGE: os.path.join(BUILTIN_ROOT_PATH, "draft"),
 }
 
 # File types declared in a 'render:' section like any other, but which no
@@ -258,8 +274,11 @@ NON_WRAPPER_FORMATS = frozenset({"readme", "markdown", "pdf", "html"})
 
 # Keys of a section that configure the section itself rather than name a file
 # type. Everything else under 'export:'/'render:' is a file type, so these have
-# to be held out wherever the section is read as a list of them.
-SECTION_KEYS = frozenset({"output_dir"})
+# to be held out wherever the section is read as a list of them. 'render' and
+# 'export' among them for the sections they are nested under - a 'cae:' and a
+# 'simulation:', where they are the file types of what a run leaves and never
+# an implementation (see 'NESTED_KEYS').
+SECTION_KEYS = frozenset({"output_dir", RENDER, EXPORT})
 
 
 def format_names(section_obj) -> list:
@@ -394,22 +413,103 @@ def is_document_format(format_name: str, section_obj) -> bool:
 # hides it from every implementation - including the ones packages write.
 # 'packageFiles' is the implementation's too: which of its fields name files of
 # the object's package (see 'Implementation.package_files'), and so is
-# 'visuals': whether what it writes is a picture (see VISUALS_KEY).
+# 'visuals': whether what it writes is a picture (see VISUALS_KEY), and 'look':
+# whether that picture is drawn against what a scene says it is seen against
+# (see LOOK_KEY).
+# What the layers above the implementing package add to 'pythonRequirements':
+# worked out where the layers are told apart ('Shape._output_getopts') and
+# installed beside the implementing package's own (see
+# 'Implementation.python_requirements'). Internal: never written in a file.
+CALLER_REQUIREMENTS_KEY = "__callerRequirements__"
+# The keys of the layers written for the script that runs - those that name it
+# with a 'package' and a 'path', the implementing package's own declaration
+# among them - worked out where the layers are told apart ('Shape.
+# _output_getopts'), for PartCAD to say which of them the script takes none of
+# ('shape._say_no_parameter', review P5). Internal: never written in a file,
+# never handed to the script, and no parameter.
+OWN_KEYS_KEY = "__ownKeys__"
+
 IMPLEMENTATION_KEYS = frozenset(
-    {"path", "package", "pythonRequirements", "pythonVersion", "dockerImage", "container", "packageFiles", "visuals"}
+    {
+        CALLER_REQUIREMENTS_KEY,
+        OWN_KEYS_KEY,
+        "path",
+        "package",
+        "pythonRequirements",
+        "pythonVersion",
+        "dockerImage",
+        "container",
+        "packageFiles",
+        "visuals",
+        "look",
+    }
 )
 OUTPUT_KEYS = frozenset({"extension", "prefix", "exclude", "output_dir"})
+
+# A few words a person picks the declaration by, where it is offered in a list
+# beside others: an output file type, a 'cae:' implementation, a 'simulation:'
+# plugin -- 'CalculiX deck', 'MuJoCo', 'Drawing, PDF'. Shown as
+# '<nickname> (<package>)'; a declaration without one is shown under its name.
+# Reserved in every section, because it says what the declaration is to a
+# reader, as 'desc' does, and is no parameter of the script.
+NICKNAME_KEY = "nickname"
+
+# The files of its own a run of a 'cae:' implementation or a 'simulation:' plugin
+# leaves for an export, by type - 'keeps: [inp, frd]' - so that which types an
+# export can ask for is known without running anything (see 'partcad.records').
+# A list of type names, or a mapping of each to what it is ('desc') and whether
+# it is a directory ('directory'). Declared beside the script it describes; no
+# parameter of it, and no part of the cache key of a run, which the script's own
+# code decides.
+KEEPS_KEY = "keeps"
+
+# What a 'render:' type of a run or a result takes, where it is no picture
+# PartCAD draws: 'frames: mesh' - the frames of a mesh, a directory of them as
+# 'partcad_utils.feed' says them, handed over as 'mesh_frames': a simulation's
+# mesh feed, or an analysis's steps or modes made into frames by the reader of
+# results ('wrappers/mesh_frames.py'). What MPEG V-DMC's encoder is handed
+# ('vmesh', a type a package supplies). How it is handed its input, not a
+# parameter of the script.
+FRAMES_KEY = "frames"
+FRAME_KINDS = ("mesh",)
+
 # What a reader is told about the declaration, and not the implementation:
-# what it is, and where to read about it.
-RESERVED_KEYS = IMPLEMENTATION_KEYS | OUTPUT_KEYS | frozenset({"desc", "url"})
+# what it is, what it is called in a list, what it keeps, and where to read
+# about it.
+RESERVED_KEYS = IMPLEMENTATION_KEYS | OUTPUT_KEYS | frozenset({"desc", "url", NICKNAME_KEY, KEEPS_KEY, FRAMES_KEY})
+
+
+def takes_frames(impl) -> Optional[str]:
+    """The kind of frames a render type says it takes ('frames: mesh'), or None: it is drawn by PartCAD's own way."""
+    said = (getattr(impl, "config", None) or {}).get(FRAMES_KEY)
+    return said if isinstance(said, str) and said in FRAME_KINDS else None
+
 
 # The same, for the 'simulation:' section. Both say how the scene reaches the
 # plugin rather than what the plugin is handed once it has it: 'format' is the
 # file type it is exported to, and 'formatOptions' the export parameters that
-# go with it (a physics simulation wants every body free to move, which is the
+# go with it ('feed', below, which feed it hands back) (a physics simulation wants every body free to move, which is the
 # opposite of what a scene means on its own). They configure the run, so they
 # are held out of the plugin's request for the same reason 'path' is.
-SIMULATION_KEYS = frozenset({"format", "formatOptions"})
+SIMULATION_KEYS = frozenset({"format", "formatOptions", "feed"})
+
+# Which feed a simulation plugin writes - 'feed: poses' - so that PartCAD asks it
+# for one and draws the run itself (see 'partcad.simulation.feed_of' and
+# 'partcad_utils.feed'). One of 'SIMULATION_KEYS': it says how the run is asked
+# for, as 'format' says how the scene reaches the plugin.
+FEED_KEY = "feed"
+
+# The same, for the 'cam:' section: what a route implementation says about the
+# routes it writes rather than a parameter of one. 'maxOverhangArea' is how much
+# of a print may hang over air, past what its material holds up, and still be
+# printed by this implementation (mm²): none for one that lays no support, as
+# '//builtin/cam:gcode' does not, and `.inf` for a slicer that lays support
+# wherever a print needs it. The 'printability' check reads it from the
+# package whose script writes a printed part's route, never from the layers of
+# options around it, because what an implementation lays is not a setting a
+# package re-tuning it can change (see 'Implementation.max_overhang_area').
+MAX_OVERHANG_AREA_KEY = "maxOverhangArea"
+CAM_KEYS = frozenset({MAX_OVERHANG_AREA_KEY})
 
 # The same, for the 'qual:' section: 'subtype' says what the check produces
 # ('basic', 'topology' or 'other'), 'kinds' which kinds of object it can be asked
@@ -441,10 +541,26 @@ COMPOUND_KEY = "compound"
 # reader: 'kinds' says which object kinds may be declared with this type,
 # 'noun' and 'dropped' are how the core words what the reader reports, 'binary'
 # whether its files are bytes (below), 'requireSolid' whether the parts it
-# registers fail when they are not solids (see 'REQUIRE_SOLID_KEY'), and
+# registers fail when they are not solids (see 'REQUIRE_SOLID_KEY'), 'partPorts'
+# whether it states the ports of a part (see 'PART_PORTS_KEY'), and
 # 'extension' (already reserved above) is how the source file is found. The
 # reader is handed everything else.
-IMPORT_KEYS = frozenset({"kinds", "noun", "dropped", "binary", "requireSolid"})
+IMPORT_KEYS = frozenset({"kinds", "noun", "dropped", "binary", "requireSolid", "partPorts"})
+
+# The request key a reader is handed the object's own parameters under, as
+# '{name: value}' -- the key and the form a partType's script is handed them in
+# (see 'TypeWrapperFactory.type_request'). Reserved in an 'import:' declaration
+# for that reason: a reader parameter of the same name would be the object's
+# parameters by another route, and would be overwritten by them.
+IMPORT_PARAMETERS_KEY = "parameters"
+
+# The 'import:' field that says the reader, asked for a part rather than for
+# the tree of one ('request["as_part"]', and an 'element' to name one of what
+# the file holds), answers with the ports a part of the part type of the same
+# name read from that file has - the ports the file defines, in the part's own
+# frame, as the part type's script states them beside the shape. What 'pc
+# import part' declares a part with (see 'partcad.actions.part.import_part').
+PART_PORTS_KEY = "partPorts"
 
 # The 'import:' field, and the 'partTypes:' one of the same name, that says
 # every part of this type is a solid -- so that one that is not fails to build,
@@ -466,7 +582,137 @@ IMPORT_BINARY_KEY = "binary"
 # reads of an analysis section beyond where each condition lands and how big it
 # is -- a load's direction, a gravity (see 'partcad.cae.READS') -- which PartCAD
 # checks an analysis against before asking, rather than a parameter of the run.
-ANALYSIS_KEYS = frozenset({"reads"})
+READS_KEY = "reads"
+# What an analysis's implementation hands back: 'result: values' says it writes
+# its result as values into its run's record ('record.Result', 'result.glb') and
+# leaves the model to PartCAD to colour. Unsaid, it hands back a model it drew
+# itself, as every implementation did before a record held values, and is asked
+# as it always was - 'scale_to_allowable' and all (see 'partcad.cae.writes_result').
+# The implementing package's word, read from its own declaration and from no
+# other layer, and never handed to the implementation.
+RESULT_DECLARED_KEY = "result"
+RESULT_VALUES = "values"
+# What it says it measures ('partcad.cae.measures_of'): what a criterion may read
+# of it, checked before it is asked, and no parameter of the run either.
+MEASURES_KEY = "measures"
+ANALYSIS_KEYS = frozenset({READS_KEY, RESULT_DECLARED_KEY, MEASURES_KEY})
+
+# The sections nested under a 'cae:' or a 'simulation:' section - and under a
+# scenario, a 'qual: sim:' entry and an implementation of either - for the file
+# types of what their runs leave (see 'partcad.record_render'): reserved there,
+# so that neither is ever the name of an implementation or a parameter handed
+# to one, and in no cache key of a run.
+NESTED_KEYS = frozenset({RENDER, EXPORT})
+
+# The fields of a request that name the files a wrapper reads, by the request's
+# own keys: each carried on the command line as well, for a sandbox that is sent
+# files rather than sharing them (see 'partcad.request_paths'). What a render of
+# a record is drawn from - a result's model, a run's pictures and recording.
+INPUT_FILES_KEY = "__inputs__"
+
+# The options of one run a file type of 'export:' or 'render:' can be asked for,
+# in the groups the command line offers them in (each a module of
+# 'partcad_cli.click', and the vocabulary of 'docs/design/export-and-render.md',
+# 7.2), by the field of the file type each one sets. 'view' is not here: it is
+# spelled out into 'viewport_origin' and 'viewport_up' before anything reads it.
+#
+# A file type says which of them it reads under 'reads:' - the key a 'cae:'
+# implementation says what it reads of an analysis under - as groups, as fields,
+# or both: '[camera, look, size, quality, video]' is a video, which has a size
+# and a quality but nothing 'reproducible' would change. Asked for one it does
+# not read, a run says so, where the option used to be handed over and ignored
+# without a word ('unread_options'). It is the implementing package's word, like
+# 'visuals': whether a script reads 'style' is a fact about the script. A file
+# type that says nothing reads whatever it is handed, as far as PartCAD can
+# tell, and is warned about nothing - which is every file type a package
+# declared before there was a 'reads:'.
+#
+# Left out because PartCAD itself does them, to the shape, before any script is
+# handed it, so that every file type 'reads' them: which links are kept and
+# whether an assembly is one compound (the subset group: 'filter',
+# 'compound'), and the cross-section ('section').
+OPTION_GROUPS = {
+    "camera": ("viewport_origin", "viewport_up", "turn"),
+    "look": ("style", "background", "visuals"),
+    # 'reproducible' and 'credit' are REPRODUCIBLE_KEY and CREDIT_KEY, which are defined further down.
+    "canvas": ("size", "quality", "reproducible", "credit"),
+    "overlays": (
+        "with_ports",
+        "with_interfaces",
+        "ports",
+        "with_internals",
+        "with_component_names",
+        "with_component_prices",
+        "with_materials",
+        "with_port_names",
+        "with_interface_names",
+    ),
+    # 'codec' is the video codec, where the container carries more than one:
+    # what an editor's player plays (review E1 of the N re-check - VS Code's
+    # webview plays VP8 WebM and not VP9) is asked of a 'webm' by it.
+    "video": ("fps", "duration", "speed", "append", "preset", "from", "to", "codec"),
+    # What a picture of a record carries beside what it shows (5.1, 5.2): its
+    # legend, and for a result which of its fields is coloured, over what range,
+    # and how far it is drawn deformed. A record's render types read them; a
+    # design's have none.
+    "data": ("legend", "field", "range", "deformation"),
+    # Which moment of a record a picture is of: of a run 'before', 'after' or a
+    # time; of a result a step or a mode.
+    "moment": ("at", "step"),
+}
+
+# Every field 'OPTION_GROUPS' names, which is what a 'reads:' entry that is not
+# a group has to be one of.
+OPTION_FIELDS = frozenset(field for fields in OPTION_GROUPS.values() for field in fields)
+
+
+def option_reads(declared, unknown=None) -> Optional[frozenset]:
+    """The options a file type's 'reads:' says it reads, every group spelled out into its fields.
+
+    None where it says nothing - a file type that reads whatever it is handed -
+    and an empty set for one that says it reads none of them, which is what
+    every export says. An entry that is neither a group nor a field is left out
+    rather than taken to mean everything, and handed to 'unknown', a callable
+    taking the entry, for whoever knows which type and package said it to
+    report once; a 'reads:' that is no list at all is handed over whole and
+    read as saying nothing. The schema refuses both, so 'pc lint' finds them
+    before a run does.
+    """
+    if declared is None:
+        return None
+    if isinstance(declared, str):
+        declared = [declared]
+    if not isinstance(declared, (list, tuple)):
+        if unknown is not None:
+            unknown(declared)
+        return None
+    fields = set()
+    for entry in declared:
+        entry = str(entry)
+        if entry in OPTION_GROUPS:
+            fields.update(OPTION_GROUPS[entry])
+        elif entry in OPTION_FIELDS:
+            fields.add(entry)
+        elif unknown is not None:
+            unknown(entry)
+    return frozenset(fields)
+
+
+def unread_options(reads: Optional[frozenset], asked) -> list:
+    """Which of the options a run asked for, by field, a file type reading 'reads' would ignore, sorted.
+
+    None reads everything (see 'option_reads'), so nothing is unread there.
+    """
+    if reads is None:
+        return []
+    return sorted(field for field in asked if field in OPTION_FIELDS and field not in reads)
+
+
+# The long form of an implementation's own parameter declarations -- a type,
+# bounds, a description -- on an analysis's or a simulation engine's file type,
+# whose defaults are handed on under each parameter's name rather than as the
+# declaration (see 'partcad.implementation_parameters').
+IMPLEMENTATION_PARAMETERS_KEY = "parameters"
 
 # The request key an import reader's script travels under: the two positional
 # arguments of a wrapper are already spent on the output path and the working
@@ -496,6 +742,31 @@ PROPERTIES_KEY = "properties"
 # the one built-in file type that asks: a STEP file states a material's density.
 CMF_KEY = "cmf"
 
+# The request key an export is asked under to hand every part a friction per
+# face as well as one for the whole of it: 'true' adds 'faceFriction' to the
+# resolved physics of each part some of whose faces grip with something other
+# than the part's own 'friction', by their material and finish (see
+# 'partcad.face_friction'): an entry per face in 'TopExp::MapShapes' order, each
+# '[along, across, direction]', for an exporter that writes a collision element
+# per friction. The core reads it and takes it out of the
+# request, so an exporter learns what it was asked only from what the parts
+# carry: one that has never heard of it writes one friction per part, as every
+# exporter always has.
+#
+# Set by a simulation whose plugin says it applies friction face by face ('face'
+# under 'friction' in its capabilities; see
+# 'partcad.simulation.plugin_caps_async'), and by a file type that says so in
+# its own declaration -- a format whose every reader does.
+FACE_FRICTION_KEY = "faceFriction"
+
+# And beside it, 'true' to hand each face both of the figures its material lists
+# for its finish -- along its lay and across it -- and the angle of the lay
+# (the finish's 'direction', 'wrappers/lay.py'), for an exporter that writes a
+# friction direction; without it a face is handed the lower of the two both
+# ways. Read and taken out of the request by the core, as FACE_FRICTION_KEY is,
+# and set by a simulation whose plugin lists 'direction' under 'friction'.
+FACE_FRICTION_DIRECTION_KEY = "faceFrictionDirection"
+
 # The request key a scene's world travels to an implementation under: the
 # gravity it states and the fluid it is filled with (see 'Scene.world_facts()').
 #
@@ -512,6 +783,31 @@ CMF_KEY = "cmf"
 # twin, 'wrapper_export.WORLD_KEY', is spelled out there because a wrapper runs
 # in a sandbox and cannot import this.
 WORLD_KEY = "world"
+
+# The request key a look travels to a picture under: what a scene says it is
+# seen against and lit by ('Scene.look_facts()', 'partcad.scene_look'), over
+# what this machine's configuration says of everything ('look' in it,
+# 'scene_look.configured').
+#
+# Asked for by the file type's declaration saying 'look: true', which is the
+# implementing package's word, read from its own declaration and from no other
+# layer, as 'visuals' is ('Implementation.look'), and only in a 'render:'
+# section: it is a fact about what the script draws - '//builtin/render' says it
+# of its PNG, its JPEG and its videos - and not an option of one run. Reserved,
+# so the declaration itself is never handed to the script.
+#
+# What is handed is '{"background": "#RRGGBB", "lighting": {...}}' as
+# 'scene_look.facts()' says it, the scene's over the configuration's field by
+# field ('scene_look.beneath'), each key only where one of them says it: the
+# picture is drawn on that background and lit by that lighting wherever the
+# file type's own configuration (the package's, the shape's, the command
+# line's) leaves 'background' and 'lighting' unset - the latter read and
+# resolved by PartCAD first, as a scene's is. A request for a picture that
+# nobody said anything about goes without the key, so it is asked the question
+# it always was and keeps the cached answer it had.
+#
+# Its twin is 'LOOK_KEY' in 'builtin/render/render_raster.py'.
+LOOK_KEY = "look"
 
 # The request key that says whether this file has to come out the same every
 # time it is produced, from the same object.
@@ -569,6 +865,197 @@ WORLD_KEY = "world"
 # and so does a shape overriding its package. It is not one of RESERVED_KEYS
 # precisely because implementations are meant to see it.
 REPRODUCIBLE_KEY = "reproducible"
+
+# Whether a picture says who drew it: "Rendered by PartCAD", small - every
+# picture, every drawing and every frame of a video a render writes
+# (docs/design/export-and-render.md, 5.3). A drawing, which has no margin, gets
+# a strip of its own under it that its canvas grows downward by, and nothing in
+# it moves; a raster keeps its size and has the line in its bottom left corner,
+# smaller in a small picture and left out of one too small for it, so a picture
+# with it and one without differ only in the pixels of the line.
+#
+# A field of the protocol, as REPRODUCIBLE_KEY is: in every request of a render
+# file type ('Shape._run_together_locked'), true unless the file type says
+# 'credit: false' or the command '--no-credit' - so a package's own render type
+# is handed it too, and 'wrapper_common.draw_credit_*' draws the line the way
+# PartCAD's own do. PartCAD stamps no file somebody else drew: a script that
+# does not draw it, does not. An export carries none, nor a 3D file, and it is
+# false in every export request. Nor do the pictures PartCAD draws only to
+# compose into a document it writes (an instruction book's steps, which says
+# "Generated by PartCAD" once), and a thumbnail, which is part of an interface
+# rather than an output: those ask for none.
+CREDIT_KEY = "credit"
+
+# Whether a 2D projection is a picture or data: a field of the 'svg' and 'dxf'
+# '//builtin/render' writes, true unless a file type says false. A render
+# flattens it - one layer, nothing but what is seen, nothing that is not visual
+# - and the export, which is those two declared under 'export:' (BOTH), says
+# 'flatten: false': every layer the projection has, the edges a picture hides
+# on a layer of their own, a sketch's own layers as it was read, and what the
+# object is - its name, kind, package and the parameters it was built with
+# (SHAPE_PARAMETERS_KEY, handed to such a request alone), its units and scale -
+# so that the file read back is the object it was.
+FLATTEN_KEY = "flatten"
+SHAPE_PARAMETERS_KEY = "shape_parameters"
+
+# The file-type field that names the hidden-line algorithm a 2D projection goes
+# through: 'exact', which keeps the curves the surfaces have, or 'polygonal',
+# which draws a triangulation of them. Unset, 'reproducible' decides (exact when
+# it is true). '//builtin/render' reads it ('render_svg.exact_projection', its
+# twin there), and its 'dxf' is asked for 'exact' ('IMPLIED_PROJECTIONS').
+#
+# The exact algorithm can crash the process it runs in: every released
+# OpenCASCADE reads past the end of an array in it (Open-Cascade-SAS/OCCT#1546),
+# which brings a sandbox down at random on a model with many edges. So a file
+# asked for the exact way whose sandbox dies of a fault in native code is drawn
+# again the polygonal way, with a warning saying why and what the file lost
+# ('projection_fallback'), rather than not drawn at all.
+PROJECTION_KEY = "projection"
+PROJECTIONS = ("exact", "polygonal")
+
+# The projection a script of '//builtin/render' is asked for when no layer of
+# its file type names one: the DXF's circles, arcs and curves are written as
+# CIRCLE, ARC, ELLIPSE and SPLINE entities, which a laser cuts and another CAD
+# tool edits, and only the exact projection has them to give.
+#
+# It is filled into the request ('implied_projection') rather than declared on
+# the 'dxf' file type in '//builtin/render/partcad.yaml', because what that
+# package declares is the bottom layer of *every* implementation of the file
+# type, another package's included, and 'projection' is a common word in a
+# drawing: '//pub/feature/render/draftwright' reads it as first- or
+# third-angle projection, and was handed 'exact'.
+IMPLIED_PROJECTIONS = {"render_dxf.py": PROJECTIONS[0]}
+
+# Set on the result of a file drawn again the polygonal way after the exact way
+# crashed: what is not remembered in the cache, so that the next time the file
+# is asked for the exact way is tried again rather than the fallback handed back.
+PROJECTION_FALLBACK_KEY = "projection_fallback"
+
+
+# The scripts of '//builtin/render' that draw a projection, by the name of the
+# file. Every one of them is drawn the exact way when it is asked for as an
+# export (see 'implied_projection').
+PROJECTING_SCRIPTS = frozenset({"render_svg.py", "render_dxf.py"})
+
+
+# How long a client waits, in silence, for a file drawn the exact way: an hour.
+# The exact hidden-line algorithm says nothing while it works, and on an
+# assembly it works for minutes - a DXF of examples/produce_assembly_assy's logo
+# took 477 seconds on four cores, and the client, waiting five minutes of
+# silence by default, gave up on a projection that was progressing ("the
+# PartCAD service stopped responding"). The run opens a window this long with
+# a reason, as a sandbox install does ('partcad_utils.timeouts'), and the
+# client waits that long while it is open. Long enough for the largest
+# drawing PartCAD has been asked for; short enough that one that will never
+# finish is still given up on.
+PROJECTION_WINDOW_SECONDS = 3600.0
+
+# How long an exact projection runs before PartCAD says that it is one, and what
+# it costs (review P6): most take a second, and a line for each was noise.
+# Counted from when the projection itself begins, which the sandbox says by
+# making the file the request names under PROJECTING_KEY (review Q7: counted
+# from the sandbox's start, a cold interpreter importing the CAD stack passed
+# it before anything was projected) - where PartCAD can see that file appear,
+# which is a sandbox sharing its files. One that is sent them is counted from
+# its start, as before: what it makes comes back when it ends.
+EXACT_SAID_AFTER = 5.0
+
+# The request's key naming the file an exact projection makes as it begins
+# ('projection._begun'): beside the file it is writing, hidden, and removed
+# when the run ends.
+PROJECTING_KEY = "projecting"
+
+# How often PartCAD looks for that file while the run goes on.
+PROJECTING_POLL = 0.25
+
+
+def projecting_marker(path) -> str:
+    """The file an exact projection writing 'path' makes as it begins: hidden, beside it."""
+    return os.path.join(os.path.dirname(str(path)), "." + os.path.basename(str(path)) + ".projecting")
+
+
+# The built-in scripts whose picture or drawing is a hidden-line projection: the
+# two of '//builtin/render' that draw it, the two rasters made of its SVG, and
+# '//builtin/draft''s sheet, which projects four views.
+PROJECTING = frozenset({"render_svg.py", "render_dxf.py", "render_png.py", "render_jpeg.py", "render_draft.py"})
+
+
+def projects_exactly(impl, request) -> bool:
+    """Whether running 'impl' on 'request' draws the exact hidden-line projection: the one that can take minutes.
+
+    The rule its scripts apply ('render_svg.exact_projection'): what 'projection'
+    says, and where it says nothing, 'reproducible'. A shaded raster draws no
+    projection, whatever it says.
+    """
+    if posixpath.basename(str(getattr(impl, "script", "") or "")) not in PROJECTING:
+        return False
+    if str(request.get("style") or "").lower() == "shaded":
+        return False
+    projection = request.get(PROJECTION_KEY)
+    if projection in PROJECTIONS:
+        return projection == PROJECTIONS[0]
+    # Anything else - '//builtin/draft' reads 'first' and 'third' there too, as
+    # the angle its views are laid out in - leaves it to 'reproducible'.
+    return as_flag(request.get(REPRODUCIBLE_KEY))
+
+
+def implied_projection(impl) -> Optional[str]:
+    """The projection 'impl' is asked for when no layer of its file type names one, or None.
+
+    Only PartCAD's own scripts have one: the DXF render's (IMPLIED_PROJECTIONS),
+    and every export of a drawing - 'pc design export -t svg|dxf' - which is the
+    object's data, read back as geometry, so that a circle has to come back a
+    circle. That is a fact about what the file is for, not about whether it is
+    the same every time: 'reproducible' is not read here, and an export that is
+    not asked for it is still drawn the exact way. A package that re-tunes one
+    of them still has it drawn so, and one that writes its own, or names
+    another package's, is told nothing.
+    """
+    if impl.config.get("package") != BUILTIN_PACKAGES[RENDER]:
+        return None
+    script = posixpath.basename(str(impl.script or ""))
+    if getattr(impl, "section", None) == EXPORT and script in PROJECTING_SCRIPTS:
+        return PROJECTIONS[0]
+    return IMPLIED_PROJECTIONS.get(script)
+
+
+def projection_fallback(request: dict):
+    """The request to draw 'request' again with, after its sandbox died of a native fault; or None.
+
+    Only a request that asked for the exact projection has one: the same
+    request, asking for the polygonal projection, which does not go anywhere
+    near the array the exact one overruns. Anything else that crashed would
+    crash again, and is reported as it is.
+    """
+    if request.get(PROJECTION_KEY) != "exact":
+        return None
+    retry = dict(request)
+    retry[PROJECTION_KEY] = "polygonal"
+    return retry
+
+
+def projection_fallback_warning(format_name: str, ended: str, reproducible: bool) -> str:
+    """What is said of a file drawn again the polygonal way: what crashed, what was done, and what it costs this file."""
+    kind = format_name.upper()
+    message = (
+        "The %s was drawn with the polygonal hidden-line projection instead of the exact one it asked for, "
+        "because the sandbox drawing it the exact way crashed (%s). "
+        "The cause: every released OpenCASCADE reads past the end of an array in its exact hidden-line algorithm "
+        "(Open-Cascade-SAS/OCCT#1546), which takes the process down at random on a model with many edges. "
+        "The effect on this file: its curves are chains of short straight lines drawn from a triangulation of "
+        "the surfaces, rather than the circles, arcs and splines the exact projection writes"
+    ) % (kind, ended)
+    if reproducible:
+        message += (
+            ", and it is not reproducible: the polygonal projection can draw a slightly different silhouette "
+            "on another machine, though it was asked for with 'reproducible: true'"
+        )
+    message += (
+        ". The crash is intermittent, so rendering it again may succeed the exact way; "
+        "'projection: polygonal' on the file type draws it the polygonal way without trying."
+    )
+    return message
+
 
 # The file-type field that says what the implementation writes is a *picture* of
 # an object - what it looks like - rather than its geometry: 'true', and every
@@ -715,6 +1202,22 @@ def as_flag(value, name: str = REPRODUCIBLE_KEY) -> bool:
     raise ValueError("'%s' must be true or false, got: %r" % (name, value))
 
 
+def gpu_argument(impl) -> dict:
+    """What 'Context.get_python_runtime' is told of an implementation's GPU: {'gpu': True} where it declares one.
+
+    Nothing where it does not, so that a sandbox asked for exactly as it always
+    was is asked for in the same words.
+    """
+    return {"gpu": True} if getattr(impl, "gpu", False) else {}
+
+
+def use_index_urls(runtime, session, index_urls) -> None:
+    """Have a session's layer resolved against these indexes besides PyPI, where there are any ('pythonIndexUrls')."""
+    urls = list(index_urls or ())
+    if urls and session is not None:
+        runtime.use_index_urls(session, urls)
+
+
 class Implementation:
     """Who writes a file of a given type, and with what.
 
@@ -723,12 +1226,26 @@ class Implementation:
     'Shape._materialize_output_script()', which also fills 'project' in.
     """
 
-    def __init__(self, section: str, format_name: str, config: dict, project=None):
+    def __init__(self, section: str, format_name: str, config: dict, project=None, verb=None):
         self.section = section
         self.format_name = format_name
         self.config = config
         self.project = project
+        # The verb that asked for it, None for a caller from before there were
+        # two: what a type that is both is read as (see 'config_sections').
+        self.verb = verb
         self.script = config.get("path")
+
+    @property
+    def credit(self) -> bool:
+        """Whether this file type's files carry the credit line (see CREDIT_KEY).
+
+        A render's do unless it says 'credit: false'; nothing else's ever does.
+        """
+        if self.section != RENDER:
+            return False
+        stated = self.config.get(CREDIT_KEY)
+        return True if stated is None else as_flag(stated, CREDIT_KEY)
 
     @property
     def reproducible(self) -> bool:
@@ -762,18 +1279,61 @@ class Implementation:
             return False
 
     @property
+    def look(self) -> bool:
+        """Whether this file type is handed what a scene says it is seen against: see LOOK_KEY.
+
+        Read as 'visuals' is, from the implementing package's own declaration,
+        and taken as 'false' - reported - when it is no boolean.
+        """
+        if self.section != RENDER:
+            return False
+        try:
+            return as_flag(self._declared(LOOK_KEY), LOOK_KEY)
+        except ValueError as e:
+            pc_logging.error("The '%s' file type: %s" % (self.format_name, e))
+            return False
+
+    @property
+    def max_overhang_area(self):
+        """How much overhang (mm²) the routes this implementation writes carry; None if it does not say.
+
+        0 for one that lays no support, and infinite (YAML's `.inf`) for one
+        that lays support wherever a print needs it.
+
+        A 'cam:' file type's own statement (MAX_OVERHANG_AREA_KEY), read from the
+        implementing package's declaration as 'visuals' is: a package that
+        re-tunes '//builtin/cam:gcode' does not make it lay support.
+
+        Raises:
+            ValueError: a statement that is not a number of mm² from 0.
+        """
+        if self.section != CAM:
+            return None
+        value = self._declared(MAX_OVERHANG_AREA_KEY)
+        if value is None:
+            return None
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not value >= 0:
+            raise ValueError(
+                "The '%s' implementation's '%s' is %r: it has to be a number of mm² from 0"
+                % (self.format_name, MAX_OVERHANG_AREA_KEY, value)
+            )
+        return float(value)
+
+    @property
     def reserved(self) -> frozenset:
         """The fields of this configuration that are not parameters."""
         if self.section == SIMULATE:
-            return RESERVED_KEYS | SIMULATION_KEYS
+            return RESERVED_KEYS | SIMULATION_KEYS | NESTED_KEYS | {IMPLEMENTATION_PARAMETERS_KEY, READS_KEY}
         if self.section == QUAL:
             return RESERVED_KEYS | QUAL_KEYS
         if self.section == IMPORT:
-            return RESERVED_KEYS | IMPORT_KEYS
+            return RESERVED_KEYS | IMPORT_KEYS | {IMPORT_PARAMETERS_KEY}
+        if self.section == CAM:
+            return RESERVED_KEYS | CAM_KEYS
         if self.section in ANALYSIS_SECTIONS:
-            return RESERVED_KEYS | ANALYSIS_KEYS
+            return RESERVED_KEYS | ANALYSIS_KEYS | NESTED_KEYS | {IMPLEMENTATION_PARAMETERS_KEY}
         if self.section in SECTIONS:
-            return RESERVED_KEYS | SELECTION_KEYS
+            return RESERVED_KEYS | SELECTION_KEYS | {READS_KEY}
         return RESERVED_KEYS
 
     @property
@@ -813,10 +1373,52 @@ class Implementation:
 
     @property
     def parameters(self) -> dict:
-        """The fields handed to the implementation as its 'request'."""
-        return {key: value for key, value in self.config.items() if key not in self.reserved}
+        """The fields handed to the implementation as its 'request'.
 
-    def extension(self, default: str) -> str:
+        For an analysis or a simulation engine, a parameter declared in the
+        long form under 'parameters:' is handed its 'default', under any value
+        a layer writes for it by name (see 'partcad.implementation_parameters').
+        """
+        result = {}
+        if self.section in ANALYSIS_SECTIONS or self.section == SIMULATE:
+            long_forms = self.config.get(IMPLEMENTATION_PARAMETERS_KEY)
+            if isinstance(long_forms, dict):
+                for name, declaration in long_forms.items():
+                    if isinstance(declaration, dict):
+                        if "default" in declaration:
+                            result[str(name)] = declaration["default"]
+                    elif declaration is not None:
+                        result[str(name)] = declaration
+        result.update({key: value for key, value in self.config.items() if key not in self.reserved})
+        return result
+
+    @property
+    def keyed_config(self) -> dict:
+        """The configuration as the cache key of what it writes holds it.
+
+        Without 'nickname' (NICKNAME_KEY) and 'keeps' (KEEPS_KEY), and without
+        'reads' on an 'export:' or a 'render:' type (OPTION_GROUPS): they say
+        what the declaration is called in a list, which files a run of it keeps
+        and which options of a run its script reads, and none changes a byte the
+        script writes. So naming a file type, or
+        saying what it reads, writes nothing again - which declaring both on
+        every built-in type would otherwise have done to every cache there is.
+        A 'cae:' type's 'reads' stays: it has always been in the key.
+        """
+        left_out = {NICKNAME_KEY, KEEPS_KEY} | ({READS_KEY} if self.section in SECTIONS else set())
+        if self.section in ANALYSIS_SECTIONS or self.section == SIMULATE:
+            # How its results are drawn is no part of what it computes: a
+            # render never runs the producer again (see 'partcad.record_render').
+            left_out |= NESTED_KEYS
+        return {key: value for key, value in self.config.items() if key not in left_out}
+
+    @overload
+    def extension(self, default: str) -> str: ...
+
+    @overload
+    def extension(self, default: None) -> Optional[str]: ...
+
+    def extension(self, default: Optional[str]) -> Optional[str]:
         return self.config.get("extension") or default
 
     def _declared(self, key):
@@ -826,16 +1428,45 @@ class Implementation:
         options: the layers below this one are the built-in defaults and the
         layers above are callers, and neither is describing the environment this
         script needs. The file type is looked up in both sections, owning
-        section last, which is the order the options themselves are layered in.
+        section last, which is the order the options themselves are layered in:
+        what the owning section states wins, 'false' included, and only what it
+        leaves unsaid is the other section's.
         """
-        if self.project is None:
-            return None
-        value = None
-        for section_name in config_sections(self.section):
-            section_obj = self.project.config_obj.get(section_name)
-            if isinstance(section_obj, dict):
-                value = normalize(section_obj.get(self.format_name)).get(key) or value
-        return value
+        return declared_by(self.project, self.section, self._declared_name(), key, verb=self.verb)
+
+    def _declared_name(self) -> str:
+        """The name the implementing package declares this script under, for what it writes.
+
+        Its own name, where the package declares one by it. A type of somebody
+        else's that runs the package's script under a name of its own
+        ('sheet: {package: //builtin/draft, path: render_draft.py, extension:
+        sheet.png}') is the package's type that runs the same script for the
+        same kind of file - the last suffix of the extension, 'png' - and what
+        that one needs is what this one needs: the script's PNG writer imports
+        what the package's 'png' declares, whatever the type asking for it is
+        called. Failing that, any type of the package that runs the script.
+        """
+        if self.project is None or not self.script:
+            return self.format_name
+        sections = [self.project.config_obj.get(name) for name in config_sections(self.section, self.format_name)]
+        sections = [section for section in sections if isinstance(section, dict)]
+        if any(self.format_name in section for section in sections):
+            return self.format_name
+        script = os.path.normpath(str(self.script))
+        written = str(self.config.get("extension") or self.format_name).rsplit(".", 1)[-1].lower()
+        same_script = []
+        for section in sections:
+            for name, declaration in section.items():
+                declaration = normalize(declaration) if isinstance(declaration, (dict, str, type(None))) else {}
+                if not declaration.get("path"):
+                    continue
+                if os.path.normpath(str(declaration["path"])) != script:
+                    continue
+                extension = str(declaration.get("extension") or name).rsplit(".", 1)[-1].lower()
+                if extension == written:
+                    return name
+                same_script.append(name)
+        return same_script[0] if same_script else self.format_name
 
     def python_version(self) -> str:
         """Which sandbox interpreter runs this implementation.
@@ -968,6 +1599,64 @@ class Implementation:
         return frozenset(str(entry) for entry in declared or ())
 
     @property
+    def measures(self) -> Optional[dict]:
+        """What an analysis implementation says it measures ('measures:'), as {name: (unit, what it is)}; None if it does not say.
+
+        The implementing package's word, as 'reads' is. See 'partcad.cae.measures_of'.
+        """
+        from . import cae
+
+        return cae.measures_of(self._declared(MEASURES_KEY))
+
+    @property
+    def gpu(self) -> bool:
+        """Whether this implementation needs an NVIDIA GPU: 'gpu: true'.
+
+        A simulator that solves or renders on the GPU -- Isaac Sim does both,
+        and will not start without one -- says so, and two things follow from
+        it. Where it runs: a sandbox that can reach this machine's GPU (see
+        'Context.get_python_runtime'), which a container is only through the
+        NVIDIA Container Toolkit and in an image that carries a graphics stack.
+        And what its not running costs: on a machine with no GPU at all it was
+        never asked, and its check is skipped rather than failed (see
+        'ImplementationTest._verdict'). The implementing package's word, as its
+        requirements and its image are.
+        """
+        return self._declared("gpu") is True
+
+    @property
+    def python_index_urls(self) -> list:
+        """Package indexes pip searches besides PyPI for this implementation's requirements: 'pythonIndexUrls'.
+
+        For a requirement only its publisher's index serves -- NVIDIA's
+        'https://pypi.nvidia.com' carries what Isaac Sim depends on and PyPI
+        does not. Searched besides PyPI, never instead of it (pip's
+        '--extra-index-url'), and only for this implementation's own layer of
+        the sandbox, which is named after them too: what another
+        implementation installs is never resolved against an index it did not
+        name. Only 'https': what an index serves is installed and run, and over
+        plain HTTP anybody between here and there could serve it. Anything
+        else is reported and left out, so the install fails on the requirement
+        it cannot find rather than finding it somewhere nobody vouched for.
+        """
+        declared = self._declared("pythonIndexUrls")
+        if isinstance(declared, str):
+            declared = [declared]
+        urls = []
+        for url in declared or ():
+            if isinstance(url, str) and url.startswith("https://") and len(url) > len("https://"):
+                if url not in urls:
+                    urls.append(url)
+            else:
+                # Redacted: an index refused for its scheme may still carry
+                # whatever it signs in with (see 'runtime.loggable_command').
+                pc_logging.warning(
+                    "The '%s' implementation names %r as a package index; only an 'https://' one is searched"
+                    % (self.format_name, redacted_url(url) if isinstance(url, str) else url)
+                )
+        return urls
+
+    @property
     def python_requirements(self) -> list:
         """What the sandbox needs installed before this implementation runs.
 
@@ -977,7 +1666,16 @@ class Implementation:
         'RuntimePython.prepare_for_package()'; this is what the file type adds
         on top of them.
         """
-        return list(self._declared("pythonRequirements") or [])
+        declared = list(self._declared("pythonRequirements") or [])
+        # And what the caller's own type adds: a file type of one's own that
+        # runs somebody else's script and imports a module beside it says so
+        # where it is declared, and is heard (asked for in the review of stage
+        # 7; it used to describe nothing). Only a caller's: what a built-in
+        # package declares for a script of its own is nothing to this one.
+        for requirement in self.config.get(CALLER_REQUIREMENTS_KEY) or ():
+            if requirement not in declared:
+                declared.append(requirement)
+        return declared
 
     def environment_cache_key(self) -> str:
         """The sandbox this implementation runs in, as its package declared it.
@@ -1029,6 +1727,70 @@ class Implementation:
             raise ValueError("The '%s' implementation has no package to key its sources on" % self.format_name)
         return source_key.package_key(self.project)
 
+    def identity_key(self) -> str:
+        """The hash of this implementation: how it is declared, the code it runs and the environment it runs in.
+
+        One value for a plugin wherever it is told apart from another version of
+        itself -- a qualification receipt says it beside every verdict a plugin
+        reached (see 'partcad.qual.receipt'). Declared as a key holds it
+        ('keyed_config'): what it is called in a list, what a run of it keeps and
+        how its results are drawn are no part of what it answers.
+        """
+        described = [
+            self.section,
+            self.format_name,
+            self.keyed_config,
+            self.source_cache_key(),
+            self.environment_cache_key(),
+        ]
+        text = json.dumps(described, sort_keys=True, default=str)
+        return hashlib.sha256(text.encode("utf-8")).hexdigest()[:32]
+
+
+def keyed_options(section: str, format_name: str, options: dict) -> dict:
+    """A file type's layered options as a cache key holds them: 'Implementation.keyed_config' of them.
+
+    For a key built from 'Shape._output_getopts()' directly rather than from an
+    'Implementation' - a manufactured part's product, the 'cam' and the analysis
+    checks - so that what is left out of one key is left out of all of them.
+    """
+    return Implementation(section, format_name, options).keyed_config
+
+
+# What an implementation's result says beside its answer, and how loud each is.
+# 'warnings' are what the user should look at: something the file could not
+# hold, a condition that landed nowhere. 'notes' are what is worth reading and
+# asks nothing of anybody: the peak stress of an analysis that found nothing to
+# report, how long a route is. A note said as a warning is a warning nobody can
+# act on, and teaches a reader to skip the real ones.
+WARNINGS_KEY = "warnings"
+NOTES_KEY = "notes"
+
+
+def messages(result, key: str) -> list:
+    """The messages a result carries under 'key', as a list of strings: one string is one message."""
+    value = (result or {}).get(key)
+    if not value:
+        return []
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, (list, tuple)):
+        return [str(each) for each in value if each]
+    return [str(value)]
+
+
+def report_messages(result, prefix: str) -> None:
+    """Log what a result says beside its answer: 'warnings' as WARNING, 'notes' as INFO, each led by 'prefix'.
+
+    A warning is also handed to what the request running this collects for its
+    answer ('pc_logging.collecting_said'), as it is logged.
+    """
+    for warning in messages(result, WARNINGS_KEY):
+        pc_logging.warning("%s: %s" % (prefix, warning))
+        pc_logging.said("%s: %s" % (prefix, warning))
+    for note in messages(result, NOTES_KEY):
+        pc_logging.info("%s: %s" % (prefix, note))
+
 
 def normalize(config) -> dict:
     """A file type's configuration as a dict.
@@ -1078,8 +1840,93 @@ def stamp(config: dict, package_name: str) -> dict:
     return config
 
 
-def config_sections(section: str) -> tuple:
+def implements(ctx, project, format_name: str) -> bool:
+    """Whether 'project' gives the file type a script of its own, in either section.
+
+    What makes an '-e' package the implementation of a type rather than a
+    layer of options over somebody else's: '-e //builtin/draft -t svg' is
+    '-t //builtin/draft:svg', and '-e //styles -t svg' over a package that only
+    tunes 'svg' is the options package it always was.
+    """
+    for section in SECTIONS:
+        section_obj = project.config_obj.get(section)
+        if not isinstance(section_obj, dict) or format_name not in section_obj:
+            continue
+        if implementation_key(ctx, stamp(normalize(section_obj[format_name]), project.name)) is not None:
+            return True
+    return False
+
+
+def implementation_key(ctx, config: dict) -> Optional[tuple]:
+    """Which script a stamped file-type configuration runs, as '(package, path)', or None for none named.
+
+    The package by the name the context knows it under, so that a layer
+    spelling it '//builtin/draft' and one reaching it by an alias name one
+    implementation; the path normalized, so that './render_draft.py' is
+    'render_draft.py'. It is what says whether a layer was written for the
+    implementation a caller chose (see 'Shape._output_layers').
+    """
+    if not isinstance(config, dict) or not config.get("path"):
+        return None
+    package = config.get("package")
+    project = ctx.get_project(package) if package else None
+    name = project.name if project is not None else package
+    return name, os.path.normpath(str(config["path"])).replace(os.sep, "/")
+
+
+# The file types PartCAD implements as both verbs, two types under one name each
+# (docs/design/export-and-render.md, 3.1, decision 9): '//builtin/export' declares
+# them as data another tool reads back - every layer of the projection, what a
+# picture leaves out for not being seen, a sketch's own layers, what the object
+# is - and '//builtin/render' as a view for a person - flattened to one layer of
+# what is seen, with the credit line. Neither falls back to the other, and which
+# is meant is the command's to say ('section_of'): 'pc design export -t svg' is
+# the one, 'pc design render -t svg' the other, and a command that names no verb
+# - 'pc render', the IDE's 2D tab - the render, as it always was. 'pc export'
+# names none either and asks for the export ('Shape.render_async(as_export=)',
+# decided by the owner on 2026-12-15).
+#
+# A literal, because 'config_sections' is asked without a context; a test holds
+# it to the two built-in packages.
+BOTH = frozenset({"svg", "dxf"})
+
+# Where an object is looked at from, as a package declares it for a type of
+# BOTH. The export form of such a type takes the object's declared viewpoint
+# from its 'render:' section when no 'export:' layer of its own says one: 'pc
+# export -t svg :box' under 'render: svg: viewport_origin: [0, 0, 100]' is the
+# top view, as it was before there were two verbs ('Shape._render_viewpoint';
+# an owner's decision, review P9). Nothing else of a render crosses: line
+# weights, precision, the fit to a page and the credit stay the picture's.
+VIEWPOINT_KEYS = ("viewport_origin", "viewport_up", "view")
+
+
+def data_verb(format_name) -> Optional[str]:
+    """The verb a file handed to a program as the object's data is asked for in: EXPORT for a type that is both, else None.
+
+    A qualification plugin's 'format:', a simulation plugin's: what such a
+    program reads is the object, so an SVG or a DXF it is handed is the export -
+    every layer, at the object's size, and no credit line, which read back would
+    be geometry. Any other type is the one section it is in either way, so it
+    is asked for as it always was.
+    """
+    return EXPORT if format_name in BOTH else None
+
+
+def config_sections(section: str, format_name=None, verb=None, package=None) -> tuple:
     """The 'partcad.yaml' sections a file type's configuration is read from.
+
+    'format_name', when given, is the file type, and 'package' the name of the
+    package whose configuration is being read. One of BOTH asked for by a verb
+    ('pc design export -t svg') is read from that verb's section and no other,
+    since its export and its render are two types that happen to share a name:
+    neither falls back to the other. Asked for with no verb - 'pc render',
+    every caller from before there were two verbs, and 'pc export' for where it
+    puts a file (see 'Shape.output_getopts(placed_as_before=)') - it is the
+    render, and a package's two sections are layered as they always were,
+    'export:' under 'render:', so that what a package wrote under
+    'export: svg:' before 'svg' was an export means what it meant then. The
+    built-in package is read in the one section either way: its 'export:'
+    section is the export it declares, which is no fallback for its render.
 
     'cae:' and 'cam:' are each read alone. Neither has a fallback and neither is
     anybody's: an analysis is not a file another CAD tool opens, a route is a
@@ -1112,6 +1959,8 @@ def config_sections(section: str) -> tuple:
     """
     if section in (CAE, CAM, SIMULATE, QUAL, IMPORT, OPEN):
         return (section,)
+    if format_name in BOTH and (verb is not None or package in BUILTIN_PACKAGES.values()):
+        return (section,)
     return (RENDER, EXPORT) if section == EXPORT else (EXPORT, RENDER)
 
 
@@ -1141,14 +1990,19 @@ def split_format(project_name: str, format_name):
         return format_name, None
     # Late, for the reason 'import_declaration()' imports it late: this module
     # is imported from 'factory' and must not drag the package machinery in.
-    from .utils import resolve_resource_path
+    from partcad_utils.utils import resolve_resource_path
 
     package, name = resolve_resource_path(project_name, format_name)
     return name, package
 
 
-def builtin_project(ctx, section: str):
-    """The package that declares the built-in implementations of a section.
+def builtin_project(ctx, section: str, format_name=None):
+    """The package that declares the built-in implementations of a section - of 'format_name' in it, if given.
+
+    A type of BOTH is declared for export by '//builtin/render' itself, under an
+    'export:' section of its own, beside the render it shares its scripts with:
+    the package whose script runs is the one whose declaration says what the
+    script needs, and '//builtin/export' is left as the 3D and CAD formats'.
 
     None for 'cae:', which has no built-in implementations and is not meant to
     get one: PartCAD ships no solver, and the default implementation of each
@@ -1160,31 +2014,273 @@ def builtin_project(ctx, section: str):
     'cam:' is not that case and has a built-in package like the first three: see
     BUILTIN_PACKAGES for why a route ships where a solver does not.
     """
-    package = BUILTIN_PACKAGES.get(section)
+    if section == EXPORT and format_name in BOTH:
+        package = BUILTIN_PACKAGES[RENDER]
+    else:
+        package = BUILTIN_PACKAGES.get(section)
     return ctx.get_project(package) if package else None
 
 
 def builtin_formats(ctx, section: str) -> dict:
-    """The file types a section declares built-in implementations for."""
+    """The file types a section declares built-in implementations for (see 'builtin_project' for BOTH)."""
     if section not in BUILTIN_PACKAGES:
         return {}
     project = builtin_project(ctx, section)
     if project is None:
         pc_logging.error("The built-in package is missing: %s" % BUILTIN_PACKAGES[section])
         return {}
-    return project.config_obj.get(section) or {}
+    formats = dict(project.config_obj.get(section) or {})
+    if section == EXPORT:
+        render_project = builtin_project(ctx, RENDER)
+        declared = (render_project.config_obj.get(EXPORT) or {}) if render_project is not None else {}
+        formats.update({name: declaration for name, declaration in declared.items() if name in BOTH})
+    return formats
 
 
-def section_of(ctx, format_name: str) -> Optional[str]:
+def section_of(ctx, format_name: str, verb=None) -> Optional[str]:
     """Which section a file type belongs to, or None if nothing declares it.
 
     Decided by the built-in packages rather than by a hard-coded list, so a
-    format is wherever its implementation is declared.
+    format is wherever its implementation is declared. A type they implement in
+    both (BOTH) is the one 'verb' asks for, and with none the render: what
+    'pc render -t svg' has always written ('pc export -t svg' asks for the
+    export, see 'Shape.render_async(as_export=)').
     """
+    found = [section for section in SECTIONS if format_name in builtin_formats(ctx, section)]
+    if len(found) > 1:
+        return verb if verb in found else RENDER
+    return found[0] if found else None
+
+
+def declares(config_objs, format_name: str, section: str) -> bool:
+    """Whether any of 'config_objs' lists 'format_name' in its 'section:'."""
+    return any(
+        isinstance(config_obj, dict) and format_name in format_names(config_obj.get(section))
+        for config_obj in config_objs
+    )
+
+
+def gives_script(config_obj, format_name: str) -> bool:
+    """Whether a configuration gives a file type a script of its own ('path') in either section."""
+    if not isinstance(config_obj, dict):
+        return False
     for section in SECTIONS:
-        if format_name in builtin_formats(ctx, section):
-            return section
+        section_obj = config_obj.get(section)
+        if isinstance(section_obj, dict) and format_name in section_obj:
+            declaration = section_obj[format_name]
+            if isinstance(declaration, dict) and declaration.get("path"):
+                return True
+    return False
+
+
+def type_section(ctx, format_name: str, config_objs=(), impl_project=None, verb=None) -> str:
+    """Whether a file type is an 'export:' or a 'render:' one: which of the two verbs writes it.
+
+    A package named explicitly ('pc design export -t sim-mujoco:mjcf') answers
+    first: the caller said whose implementation this is, so that package's
+    sections are what the file type means, even where a built-in of the same
+    name would have said otherwise.
+
+    Failing that the built-in packages decide it for the formats they
+    implement - wherever a package lists it: a 'render: stl:' from before there
+    was an 'export:' section is the STL export, re-tuned. For one they do not,
+    the configurations decide, in the order given (the shape's, its package's,
+    the options package's): a format is an export format if it appears in an
+    'export:' section and a render format if it appears in a 'render:' one.
+
+    What none of them declares is a document PartCAD writes itself (a README,
+    an instruction book), which is a 'render:' one, or else an export, which is
+    what 'Shape.output_getopts()' has always taken it for.
+
+    One answer for the three that ask: the file type's configuration is layered
+    from that section ('Shape.output_getopts'), 'pc design export|render' hold
+    a type to their verb by it, and a run of either that names no type writes
+    the declared types it gives that verb ('Project.render_async').
+
+    One section per name is not a rule to build on: 'svg' and 'dxf' are a type
+    of each verb under one name (BOTH), and 'verb' - the command's - says which
+    is meant, the render where none does. So it is asked per object and per
+    run, and its answer is kept by nobody.
+    """
+    if impl_project is not None:
+        # The named package's own sections; one it declares under both verbs
+        # (//builtin/render's 'svg' and 'dxf') is the verb's, the render where
+        # none is said (review M2).
+        declared = [s for s in SECTIONS if format_name in format_names(impl_project.config_obj.get(s))]
+        if len(declared) > 1:
+            return verb if verb in declared else RENDER
+        if declared:
+            return declared[0]
+
+    section = section_of(ctx, format_name, verb)
+    if section is not None:
+        return section
+
+    for config_obj in config_objs:
+        if not isinstance(config_obj, dict):
+            continue
+        for candidate in SECTIONS:
+            if format_name in format_names(config_obj.get(candidate)):
+                return candidate
+    if format_name in NON_WRAPPER_FORMATS:
+        return RENDER
+    return EXPORT
+
+
+def declared_by(project, section: str, format_name: str, key, config_obj=None, verb=None):
+    """What 'project' itself says of 'key' for a file type of 'section', or None.
+
+    Read from that package's own configuration rather than from the layered
+    options, in both sections a file type is read from, owning section last, so
+    that what the owning section states wins, 'false' included, and only what
+    it leaves unsaid is the other section's (see 'Implementation._declared').
+    'config_obj' is the configuration to read instead of the package's own: an
+    object's, where the object itself declares the implementation.
+    """
+    if config_obj is None:
+        if project is None:
+            return None
+        config_obj = project.config_obj
+    value = None
+    package = getattr(project, "name", None)
+    for section_name in config_sections(section, format_name, verb, package):
+        section_obj = config_obj.get(section_name)
+        if isinstance(section_obj, dict):
+            declaration = normalize(section_obj.get(format_name))
+            stated = declaration.get(key) if isinstance(declaration, dict) else None
+            if stated is not None:
+                value = stated
+    return value
+
+
+def implementing_layer(ctx, format_name: str, section: str, layers=(), impl_project=None, verb=None):
+    """Where the script that writes a file type for an object is chosen: '(project, configuration)'.
+
+    'layers' are what 'Shape._output_getopts()' merges above the built-in
+    package, lowest first, each a project and the configuration it states: the
+    options package's, the object's package's, and the object's own (with its
+    package as the project). A '<package>:<type>' name puts that package
+    directly above the built-in one. The top layer that names a 'path' is the
+    one whose script is run, and with none, the built-in package's. A layer
+    whose 'path' is in another package ('package:') still chose that script,
+    and what it says of the script is what it reads; nothing is looked for in
+    the other package, whose declaration of the same name may be another
+    script's. Nothing is built and no script is fetched, so it is asked of an
+    object before its file is written.
+    """
+    builtin = builtin_project(ctx, section, format_name)
+    found = (builtin, builtin.config_obj if builtin is not None else None)
+    stack = ([(impl_project, impl_project.config_obj)] if impl_project is not None else []) + list(layers)
+    for project, config_obj in stack:
+        if not isinstance(config_obj, dict):
+            continue
+        for section_name in config_sections(section, format_name, verb, getattr(project, "name", None)):
+            section_obj = config_obj.get(section_name)
+            declaration = normalize(section_obj.get(format_name)) if isinstance(section_obj, dict) else None
+            if isinstance(declaration, dict) and declaration.get("path"):
+                found = (project, config_obj)
+    return found
+
+
+def declared_reads(ctx, format_name: str, layers=(), impl_project=None, unknown=None, verb=None) -> Optional[frozenset]:
+    """The options of one run a file type reads for one object, as whoever ships its script says ('option_reads').
+
+    'reads' describes a script, so it is read where the script's 'path' was
+    resolved from for this object ('implementing_layer'), as the script's
+    requirements are - the built-in package's, a package's that replaced it, or
+    the object's own. None where that declaration says nothing, which is every
+    file type declared before there was a 'reads:', and every built-in type a
+    package replaced with a script of its own and said nothing more: PartCAD
+    cannot tell what such a script ignores, and says nothing about it.
+
+    Which section the type is of is asked of the layers the other way round,
+    the object before its package before the options package, as 'Shape' asks.
+
+    'unknown', when given, is handed '(file type, package, entry)' for every
+    entry of that 'reads:' that is no option ('option_reads'), the package
+    being the one whose declaration it is.
+    """
+    layers = tuple(layers)
+    section = type_section(ctx, format_name, [config for _, config in reversed(layers)], impl_project, verb)
+    project, config_obj = implementing_layer(ctx, format_name, section, layers, impl_project, verb)
+    package = getattr(project, "name", None)
+    said = (lambda entry: unknown((format_name, package, entry))) if unknown is not None else None
+    return option_reads(declared_by(project, section, format_name, READS_KEY, config_obj, verb), said)
+
+
+def object_configs(project) -> list:
+    """A package's configuration and every object's it declares: everywhere a file type may be declared."""
+    configs = [project.config_obj]
+    for kind in ("sketches", "parts", "assemblies", "scenes"):
+        declarations = project.config_obj.get(kind)
+        if isinstance(declarations, dict):
+            configs.extend(config for config in declarations.values() if isinstance(config, dict))
+    return configs
+
+
+def fixed_section(ctx, format_name: str, impl_project=None, projects=(), verb=None) -> Optional[str]:
+    """The section a file type is of whatever object it is written for, or None where that is the object's to say.
+
+    A '<package>:<type>' name is that package's; a type the built-in packages
+    implement is theirs wherever it is listed ('type_section'); and a document
+    PartCAD writes (a README, an instruction book) is a render, unless one of
+    'projects', or an object of theirs, implements it with a script of its own.
+    Anything else is decided per object, by its own layers.
+    """
+    if impl_project is not None:
+        return type_section(ctx, format_name, (), impl_project, verb)
+    section = section_of(ctx, format_name, verb)
+    if section is not None:
+        return section
+    if format_name in NON_WRAPPER_FORMATS:
+        for project in projects:
+            if project is None:
+                continue
+            for config_obj in object_configs(project):
+                for candidate in SECTIONS:
+                    section_obj = config_obj.get(candidate)
+                    if format_name in format_names(section_obj) and not is_document_format(format_name, section_obj):
+                        return None
+        return RENDER
     return None
+
+
+class VerbTally:
+    """What a run held to a verb wrote, and what it passed over as the other verb's, across its packages.
+
+    Filled by 'Project.render_async(tally=...)' one object at a time, because
+    which verb a type is of, and what its script reads, is each object's own
+    layers' to say; read once the run is over by whoever asked, to refuse what
+    nothing in the run was of this verb and to say what was passed over.
+
+    'asked' is the options of the run a file type may or may not read, by
+    field: what a script reads is looked up only when there is one, so a
+    'reads:' a run has no use for is not read, nor reported on.
+    """
+
+    def __init__(self, asked=frozenset()):
+        self.asked = frozenset(asked)
+        # (package, kind, name, file type, the options its script reads or None)
+        self.written = []
+        # package -> [(kind, name, file type)]
+        self.passed_over = {}
+        self.documents = 0
+        # (file type, package, entry): what a 'reads:' names that is no option, each once.
+        self.unknown_reads = set()
+
+    def write(self, package: str, kind: str, name: str, format_name: str, reads) -> None:
+        self.written.append((package, kind, name, format_name, reads))
+
+    def pass_over(self, package: str, kind: str, name: str, format_name: str) -> None:
+        self.passed_over.setdefault(package, []).append((kind, name, format_name))
+
+    def documented(self, package: str, kind: str, name: str) -> None:
+        """A document was written of this object after all: it was not passed over."""
+        kept = [entry for entry in self.passed_over.get(package, []) if entry[:2] != (kind, name)]
+        if kept:
+            self.passed_over[package] = kept
+        else:
+            self.passed_over.pop(package, None)
 
 
 def builtin_part_type(ctx, name):
@@ -1234,7 +2330,9 @@ def builtin_part_type_extension(ctx, name):
     """
     if builtin_part_type(ctx, name) is None:
         return None
-    declared = (builtin_project(ctx, IMPORT).config_obj.get("partTypes") or {}).get(name)
+    project = builtin_project(ctx, IMPORT)
+    assert project is not None
+    declared = (project.config_obj.get("partTypes") or {}).get(name)
     extension = declared.get("extension") if isinstance(declared, dict) else None
     return str(extension).lstrip(".") if extension else None
 
@@ -1261,7 +2359,7 @@ def package_cache_dir(ctx, project) -> str:
     return os.path.join(os.path.abspath(project.config_dir), ".cache")
 
 
-def import_declaration(ctx, project, type_name: str):
+def import_declaration(ctx, project, type_name: Optional[str]):
     """The 'import:' implementation for an object type, or None if there is none.
 
     'type_name' is what a declaration's 'type:' said, and comes in two spellings
@@ -1292,7 +2390,7 @@ def import_declaration(ctx, project, type_name: str):
     if ":" in type_name:
         # Late, to keep this module importable from 'factory' without dragging
         # the package machinery in behind it.
-        from .utils import resolve_resource_path
+        from partcad_utils.utils import resolve_resource_path
 
         plugin_package, format_name = resolve_resource_path(project.name, type_name)
         # From the package that declared the object, not from the root: this
@@ -1382,7 +2480,7 @@ async def materialize_script(ctx, impl) -> str:
             # '--implementation' overrides one run.
             if impl.section == CAE:
                 raise Exception(
-                    "No implementation of '%s' is declared. Name one in a 'cae:' section, "
+                    "No implementation of '%s' is declared. Name one in an 'analysis:' section, "
                     "override it for one run with 'pc cae %s --implementation <package>:<type>', "
                     "or set the default in the 'cae%sImplementation' user configuration option"
                     % (impl.format_name, impl.format_name, impl.format_name.capitalize())

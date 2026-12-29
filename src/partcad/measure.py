@@ -17,6 +17,8 @@ envelope it was asked of and where from: the length a connection is pushed
 through is measured once per object and frame, not once per process that asks.
 """
 
+import typing
+
 from . import cache_artifacts
 from . import logging as pc_logging
 from . import sandbox_versions, shape_envelope, wrapper
@@ -35,7 +37,7 @@ _DEPENDENCIES = (sandbox_versions.OCP,)
 CADQUERY_LAYER = (sandbox_versions.CADQUERY, sandbox_versions.CADQUERY_OCP)
 
 
-async def _run(ctx, request, cacheable: bool = True, script: str = "measure.py", layer=()):
+async def _run(ctx, request, cacheable: bool = True, script: str = "measure.py", layer=(), quiet: bool = False):
     if ctx is None:
         raise ValueError("A context is required to run the '%s' measurement" % request.get("operation"))
 
@@ -64,7 +66,8 @@ async def _run(ctx, request, cacheable: bool = True, script: str = "measure.py",
         if exitcode != 0 and not errors:
             errors = "measure '%s' failed: %s" % (operation, describe_exit_code(exitcode))
         if errors:
-            pc_logging.error(errors)
+            if not quiet:
+                pc_logging.error(errors)
             raise Exception(errors)
 
     response = shape_envelope.deserialize(response_serialized)
@@ -91,7 +94,7 @@ def in_frame(shape, frame):
     return placed
 
 
-async def bbox(ctx, shape, frame: Location = None, cacheable: bool = True):
+async def bbox(ctx, shape, frame: typing.Optional[Location] = None, cacheable: bool = True):
     """The bounding box of 'shape' as [xmin, ymin, zmin, xmax, ymax, zmax].
 
     'frame' is the coordinate system to measure in - a 'geom.Location', most
@@ -131,7 +134,7 @@ async def displacement(ctx, shape, cacheable: bool = True):
     return await _run(ctx, {"operation": "displacement", "shape": shape}, cacheable)
 
 
-async def extent_z(ctx, shape, frame: Location = None, cacheable: bool = True):
+async def extent_z(ctx, shape, frame: typing.Optional[Location] = None, cacheable: bool = True):
     """The length of 'shape' along the Z axis of 'frame', or None if unmeasurable."""
     box = await bbox(ctx, shape, frame, cacheable)
     if box is None:
@@ -211,6 +214,43 @@ async def element_anchors(ctx, shape, refs, cacheable: bool = True) -> dict:
     layer = CADQUERY_LAYER if any(selector_refs.style(ref) == selector_refs.CADQUERY for ref in asked) else ()
     request = {"operation": "anchors", "shape": _own_frame(shape), "refs": asked}
     return await _run(ctx, request, cacheable, layer=layer)
+
+
+async def inward_normals(ctx, shape, points, cacheable: bool = True) -> list:
+    """The inward normal of 'shape''s surface at each of 'points', as '[x, y, z]' or None ('element_refs.inward').
+
+    In the shape's own frame, in millimetres - where an analysis's ports are
+    (review D7): what a condition that pushes into the part, a flow's drive on
+    its inlet, is drawn along. Remembered like any measurement, by the shape and
+    the points.
+    """
+    asked = [[float(value) for value in point] for point in points or []]
+    if not asked:
+        return []
+    request = {"operation": "inward", "shape": _own_frame(shape), "points": asked}
+    # Quiet: what it is for is drawn without it - the caller says why, once.
+    return await _run(ctx, request, cacheable, quiet=True)
+
+
+async def silhouettes(ctx, shapes, directions, up, ground=None, cacheable: bool = True) -> dict:
+    """What an object is to a stream along each of 'directions', and what it stands on a ground at the height 'ground' with.
+
+    'shapes' is what it is made of, each solid where it is.
+
+    'silhouettes', in the order of the directions, each its 'area', 'center',
+    'width', 'height' and 'length', and, on a ground, the corners of the
+    'support' polygon and which of 'shapes' are 'touching' it, by their place in
+    the list (see 'flow_shape' among the wrappers): millimetres, in the frame the
+    shapes are placed in.
+    """
+    request = {
+        "operation": "silhouettes",
+        "shapes": list(shapes),
+        "directions": [[float(value) for value in direction] for direction in directions],
+        "up": [float(value) for value in up],
+        "ground": None if ground is None else float(ground),
+    }
+    return await _run(ctx, request, cacheable, script="flow.py")
 
 
 async def locate_element(ctx, shape, point, tolerance: float = 0.0, style=None):

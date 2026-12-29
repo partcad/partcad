@@ -24,6 +24,7 @@ class DynamicPromptOption(click.Option):
         interactive = ctx.params.get("interactive")
         if not interactive:
             return self.default
+        assert self.prompt is not None
         if self.type is click.STRING:
             suffix = f" [default: {self.default if self.default else 'empty'}] : "
             user_ipt = input(self.prompt + suffix)
@@ -154,6 +155,22 @@ class DynamicPromptOption(click.Option):
     "(ghcr.io/partcad/partcad). Default: 'docker' when this runs in that image, 'pc' otherwise",
 )
 @click.option(
+    "--pre-commit-hook/--no-pre-commit-hook",
+    "pre_commit_hook",
+    is_flag=True,
+    default=True,
+    show_envvar=True,
+    help="Install a git pre-commit hook that runs 'pc qual test --pre-commit', which stops a commit whose "
+    "qualification receipt is not staged as the run left it",
+)
+@click.option(
+    "--pre-commit-hook-only",
+    is_flag=True,
+    default=False,
+    show_envvar=True,
+    help="Install the git pre-commit hook only, leaving any package alone",
+)
+@click.option(
     "--editor-folder",
     "editor_folder",
     type=click.Path(exists=True, file_okay=False),
@@ -175,7 +192,7 @@ class DynamicPromptOption(click.Option):
 )
 @click.pass_context
 @click.pass_obj
-def cli(cli_ctx: CliContext, click_ctx: click.rich_context.RichContext, **kwargs):
+def cli(cli_ctx: CliContext, click_ctx: click.RichContext, **kwargs):
     with pc.telemetry.set_context(cli_ctx.otel_context):
         # ctx: pc.Context = cli_ctx.get_partcad_context()
 
@@ -184,6 +201,7 @@ def cli(cli_ctx: CliContext, click_ctx: click.rich_context.RichContext, **kwargs
         # for "package" -- the name `pc add` gives its own option -- which the
         # top-level command has no parameter of, so `pc -p <dir> init` wrote
         # into the current directory instead, skills and all.
+        assert click_ctx.parent is not None
         package_path = click_ctx.parent.params.get("path")
         if package_path is not None:
             if os.path.isdir(package_path):
@@ -212,11 +230,28 @@ def cli(cli_ctx: CliContext, click_ctx: click.rich_context.RichContext, **kwargs
         mcp = kwargs.pop("mcp")
         instructions = kwargs.pop("instructions")
         mcp_via = kwargs.pop("mcp_via")
+        # The hook goes into the repository around the PartCAD root, which is
+        # this machine's: written here, by the client (see 'partcad.pre_commit_hook').
+        install_hook = kwargs.pop("pre_commit_hook")
+        hook_only = kwargs.pop("pre_commit_hook_only")
         # The folder the editor opens: `--editor-folder`, else the one the
         # PartCAD extension advertises to this terminal, else the default --
         # read here, by the client, and handed on (see `choose_editor_folder`).
         explicit_folder = kwargs.pop("editor_folder")
         advertised_folder = os.environ.get(WORKSPACE_FOLDER_ENV) or None
+
+        if hook_only:
+            # The whole command, for a package that exists already, as
+            # '--skills-only' is below.
+            if not install_hook:
+                pc.logging.error("'--pre-commit-hook-only' and '--no-pre-commit-hook' ask for opposite things")
+                return
+            if skills_only:
+                pc.logging.error("'--pre-commit-hook-only' and '--skills-only' each ask for that alone")
+                return
+            if not pc.install_pre_commit_hook(os.path.dirname(os.path.abspath(dst_path))):
+                pc.logging.error("Failed installing the git pre-commit hook!")
+            return
 
         if skills_only:
             # The whole command, for a repository that has a package already --
@@ -277,5 +312,9 @@ def cli(cli_ctx: CliContext, click_ctx: click.rich_context.RichContext, **kwargs
             # failure to create the package either.
             if install_skills:
                 pc.install_agent_skills(package_dir, agents, mcp, instructions, mcp_via=mcp_via, editor_folder=folder)
+            # And the hook that keeps the qualification receipt 'pc qual test'
+            # writes in step with what is committed. Reported the same way.
+            if install_hook:
+                pc.install_pre_commit_hook(package_dir)
         else:
             pc.logging.error(f"Failed creating '{dst_path}'!")

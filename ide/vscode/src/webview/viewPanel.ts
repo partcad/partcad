@@ -21,12 +21,16 @@
 //     in 'viewpoint.ts'). Isometric is a corner as well as a projection, so
 //     choosing it turns the view there, and turning the view off it makes it
 //     Orthographic again - which is what it is still drawn in;
+//   * on a tab whose picture PartCAD draws to options of its own, those options
+//     ('picture.ts': the 2D tab's style, background, size and turn);
 //   * a section slider per axis, X, Y and Z, each two-ended: its ends start at
 //     the two faces of the object's bounding box, and moving one inwards cuts
 //     that much off from that side. PartCAD does the cutting (see 'section.ts');
 //   * Animate and Opacity, which used to be at the bottom of the 3D view's tree,
 //     and - on a view that says what it does with 'onAutoFit', the 3D view's -
-//     Auto-fit between them: whether showing the same object again fits it.
+//     Auto-fit between them: whether showing the same object again fits it;
+//   * for an assembly, on the 3D tab, Explode: its items drawn apart, as far as
+//     the slider says ('explode.ts').
 //
 // One widget for every tab, and the tabs differ in what each part of it can do
 // there: a picture PartCAD renders has a viewpoint but nothing to animate, an
@@ -46,7 +50,7 @@
 // Everything is built node by node through 'dom.ts', as every pane is.
 //
 
-import { el } from './dom';
+import { el, empty, Waiting } from './dom';
 import { Gizmo } from './gizmo';
 import {
     Bounds,
@@ -96,6 +100,12 @@ export interface ViewCapabilities {
     animate: Capability;
     opacity: Capability;
     /**
+     * The Explode slider, which is there for an assembly on the 3D tab and
+     * nowhere else: left out, the row is not drawn at all, since nothing else has
+     * items to pull apart.
+     */
+    explode?: Capability;
+    /**
      * The "Extra details" box, on the one panel that offers it (the 3D tab's):
      * the object as it is, finely, rather than each part drawn as its visual.
      * Left out, the box says nothing works about it.
@@ -133,6 +143,11 @@ export interface ViewPanelCallbacks {
     /** From 0 to 1. */
     onOpacity?: (opacity: number) => void;
     /**
+     * How far apart the assembly's items are to be drawn, from 0 - where it puts
+     * them - to 1; 'final' once the slider is let go.
+     */
+    onExplode?: (fraction: number, final: boolean) => void;
+    /**
      * "Extra details" was ticked or cleared: the object as it is, finely, or
      * each part drawn as its visual. Only a panel that offers the box says it.
      */
@@ -156,13 +171,19 @@ export interface ViewPanelOptions {
     /** Whether the panel offers the "Extra details" box, after everything else: the 3D tab's does. */
     extraDetails?: boolean;
     /**
+     * A group of the tab's own between the viewpoint and the section: the 2D
+     * tab's picture options ('picture.ts'), which are how its picture is drawn
+     * as the viewpoint is where it is drawn from.
+     */
+    picture?: HTMLElement;
+    /**
      * How the view starts out drawn, which the projection then says: in
      * perspective unless this says otherwise. A tab that cannot change it says
      * here what it draws in.
      */
     projection?: Projection;
     /**
-     * Ids for the Animate box, the Opacity slider, the viewpoint's Reset and the
+     * Ids for the Animate box, the Opacity and Explode sliders, the viewpoint's Reset and the
      * projection, for the one panel that is driven from outside the webview (the
      * 3D tab's, by the screenshot script).
      */
@@ -171,6 +192,8 @@ export interface ViewPanelOptions {
         autoFit?: string;
         opacity?: string;
         opacityValue?: string;
+        explode?: string;
+        explodeValue?: string;
         reset?: string;
         projection?: string;
         extraDetails?: string;
@@ -211,6 +234,12 @@ export class ViewPanel {
     private readonly sliders = new Map<SectionAxis, SliderRow>();
     private readonly sectionReset = el('button', 'view-reset', 'Reset');
     private readonly sectionNote = el('div', 'view-note');
+    /**
+     * Where a cut under way is put ('working', never drawn): apart from the
+     * note under the sliders, which says only what came of a cut.
+     */
+    private readonly sectionWorking = el('div', 'view-working');
+    private sectionWorkingLine: HTMLElement | undefined;
     private readonly viewReset = el('button', 'view-reset', 'Reset');
     private readonly viewFit = el('button', 'view-reset view-fit', 'Fit');
     private readonly viewNote = el('div', 'view-note');
@@ -226,6 +255,9 @@ export class ViewPanel {
     private readonly animateRow: HTMLElement;
     private readonly autoFitRow: HTMLElement;
     private readonly opacityRow: HTMLElement;
+    private readonly explode: HTMLInputElement;
+    private readonly explodeValue: HTMLElement;
+    private readonly explodeRow: HTMLElement;
     private readonly extraDetailsBox: HTMLInputElement;
     private readonly extraDetailsRow: HTMLElement;
 
@@ -249,7 +281,7 @@ export class ViewPanel {
      * their part of the panel works: kept apart from why it does not work, which
      * replaces them while it does not and gives them back once it does.
      */
-    private readonly notes: Record<'view' | 'section', { text?: string; error: boolean }> = {
+    private readonly notes: Record<'view' | 'section', { text?: Waiting; error: boolean }> = {
         view: { error: false },
         section: { error: false },
     };
@@ -259,6 +291,12 @@ export class ViewPanel {
     private section: Section | null = null;
     /** What the section sliders are showing while one is being moved, before it is let go. */
     private ranges: Partial<Record<SectionAxis, Range>> = {};
+    /**
+     * A preview was reported and not yet ended: a slider moved and not let go.
+     * A slider disabled under the pointer is never let go - no 'change' - so
+     * 'apply' ends it then, or what was previewed would stay drawn ('endPreview').
+     */
+    private previewing = false;
 
     constructor(
         private readonly callbacks: ViewPanelCallbacks,
@@ -267,6 +305,7 @@ export class ViewPanel {
         this.side = new SidePanel('right', 'the view panel');
         const body = this.side.body;
         body.classList.add('view-panel');
+        this.side.element.appendChild(this.sectionWorking);
 
         // The gizmo, at the top in the middle.
         this.gizmo = new Gizmo({
@@ -383,6 +422,23 @@ export class ViewPanel {
         });
         this.opacityRow.append(el('span', undefined, 'Opacity'), this.opacity, this.opacityValue);
 
+        this.explodeRow = el('label', 'control-label');
+        this.explode = el('input', 'opacity-slider');
+        this.explode.type = 'range';
+        this.explode.min = '0';
+        this.explode.max = '100';
+        this.explode.value = '0';
+        if (options.ids?.explode) {
+            this.explode.id = options.ids.explode;
+        }
+        this.explodeValue = el('span', 'control-value', '0%');
+        if (options.ids?.explodeValue) {
+            this.explodeValue.id = options.ids.explodeValue;
+        }
+        this.explode.addEventListener('input', () => this.exploding(false));
+        this.explode.addEventListener('change', () => this.exploding(true));
+        this.explodeRow.append(el('span', undefined, 'Explode'), this.explode, this.explodeValue);
+
         // After everything else: "Extra details", the object as it is and
         // finely, rather than each part drawn as its visual. Only the 3D tab's
         // panel offers it.
@@ -397,10 +453,10 @@ export class ViewPanel {
         );
         this.extraDetailsRow.append(this.extraDetailsBox, el('span', undefined, 'Extra details'));
         this.extraDetailsRow.hidden = options.extraDetails !== true;
-        display.append(this.animateRow, this.autoFitRow, this.opacityRow, this.extraDetailsRow);
+        display.append(this.animateRow, this.autoFitRow, this.opacityRow, this.explodeRow, this.extraDetailsRow);
 
         this.groups = { viewpoint: view, section, display };
-        body.append(gizmoRow, buttons, view, section, display);
+        body.append(gizmoRow, buttons, view, ...(options.picture ? [options.picture] : []), section, display);
 
         this.setViewpoint(undefined);
         this.setBounds(undefined);
@@ -470,8 +526,12 @@ export class ViewPanel {
         this.drawSliders();
     }
 
-    /** A line under the section sliders - "Cutting…", or why the last cut failed - or nothing. */
-    public setSectionNote(note: string | undefined, error = false): void {
+    /**
+     * A line under the section sliders - why the last cut failed, or what of the
+     * object was drawn whole - or a cut under way ('working', never drawn), or
+     * nothing.
+     */
+    public setSectionNote(note: Waiting | undefined, error = false): void {
         this.notes.section = { text: note, error };
         this.drawNotes();
     }
@@ -494,6 +554,13 @@ export class ViewPanel {
         return parseInt(this.opacity.value, 10) / 100;
     }
 
+    /** Put the Explode slider where the items are drawn: nothing is asked for. */
+    public setExplode(fraction: number): void {
+        const percent = Math.round(fraction * 100);
+        this.explode.value = String(percent);
+        this.explodeValue.textContent = `${percent}%`;
+    }
+
     /** What the "Extra details" box says. */
     public get extraDetails(): boolean {
         return this.extraDetailsBox.checked;
@@ -502,6 +569,13 @@ export class ViewPanel {
     /** Tick or clear the "Extra details" box, as what is on screen was drawn: nothing is asked for. */
     public setExtraDetails(on: boolean): void {
         this.extraDetailsBox.checked = on;
+    }
+
+    /** The Explode slider was moved, or let go. */
+    private exploding(final: boolean): void {
+        const percent = parseInt(this.explode.value, 10);
+        this.explodeValue.textContent = `${percent}%`;
+        this.callbacks.onExplode?.(percent / 100, final);
     }
 
     /** A group's heading: its title, then 'beside' it, and 'buttons' at the far end. */
@@ -591,6 +665,7 @@ export class ViewPanel {
             for (const each of SECTION_AXES) {
                 ranges[each] = previewRange(this.ranges[each] ?? rangeOf(this.section, each, bounds), each, bounds);
             }
+            this.previewing = true;
             this.callbacks.onSectionPreview(ranges);
         }
     }
@@ -607,6 +682,7 @@ export class ViewPanel {
         }
         const section = sectionOf(ranges, bounds);
         this.ranges = {};
+        this.previewing = false;
         if (sameSection(section, this.section)) {
             this.drawSliders();
             // Let go where it was: nothing to ask for, and nothing to preview.
@@ -616,6 +692,20 @@ export class ViewPanel {
         this.section = section;
         this.drawSliders();
         this.callbacks.onSection(section);
+    }
+
+    /**
+     * The sliders went out from under a drag - the object's size went with what
+     * was shown, or the tab can no longer cut: it is over, and said to be, as
+     * if let go where the section is.
+     */
+    private endPreview(): void {
+        if (!this.previewing) {
+            return;
+        }
+        this.previewing = false;
+        this.ranges = {};
+        this.callbacks.onSectionPreview?.(null);
     }
 
     private resetSection(): void {
@@ -818,6 +908,9 @@ export class ViewPanel {
             row.low.disabled = !cutting;
             row.high.disabled = !cutting;
         }
+        if (!cutting) {
+            this.endPreview();
+        }
         this.groups.section.classList.toggle('disabled', !cutting);
         this.drawNotes();
         this.drawSliders();
@@ -830,13 +923,22 @@ export class ViewPanel {
         this.autoFit.disabled = animate !== true;
         this.autoFitRow.title =
             animate === true
-                ? 'Fit the view to the object when the same object is shown again, after an edit; ' +
+                ? 'Fit the view to the object when the same object is shown again, after an edit, ' +
+                  'or an assembly is pulled apart; ' +
                   'another object is always fitted'
                 : animate;
         this.autoFitRow.classList.toggle('disabled', animate !== true);
         this.opacity.disabled = opacity !== true;
         this.opacityRow.title = opacity === true ? 'How see-through the model is drawn' : opacity;
         this.opacityRow.classList.toggle('disabled', opacity !== true);
+        const explode = this.capabilities.explode;
+        this.explodeRow.hidden = explode === undefined;
+        this.explode.disabled = explode !== true;
+        this.explodeRow.title =
+            explode === true
+                ? 'Draw the items of the assembly apart, each backed out of what it is joined to, to see how they fit'
+                : (explode ?? '');
+        this.explodeRow.classList.toggle('disabled', explode !== true);
         const extra = this.capabilities.extraDetails ?? 'Nothing is shown';
         this.extraDetailsBox.disabled = extra !== true;
         this.extraDetailsRow.title =
@@ -857,18 +959,30 @@ export class ViewPanel {
         } else {
             this.say(this.viewNote, this.notes.view.text, this.notes.view.error);
         }
+        // A cut under way is said by a banner whatever the sliders can do: the
+        // daemon is working on it either way.
+        const { text, error } = this.notes.section;
+        const working = typeof text === 'string' ? undefined : text;
+        if (this.sectionWorkingLine !== working) {
+            this.sectionWorkingLine = working;
+            empty(this.sectionWorking);
+            if (working !== undefined) {
+                this.sectionWorking.appendChild(working);
+            }
+        }
         if (section !== true) {
             this.say(this.sectionNote, section);
         } else if (this.bounds === undefined) {
             this.say(this.sectionNote, 'PartCAD did not say how big this is, so there is nothing to slide across');
         } else {
-            this.say(this.sectionNote, this.notes.section.text, this.notes.section.error);
+            this.say(this.sectionNote, typeof text === 'string' ? text : undefined, error);
         }
     }
 
-    private say(note: HTMLElement, text: string | undefined, error = false): void {
-        note.textContent = text ?? '';
-        note.hidden = !text;
+    private say(note: HTMLElement, text: Waiting | undefined, error = false): void {
+        // Only the section's carries work under way, and that goes beside the panel.
+        note.textContent = typeof text === 'string' ? text : '';
+        note.hidden = typeof text !== 'string' || !text;
         note.classList.toggle('error', error);
     }
 }

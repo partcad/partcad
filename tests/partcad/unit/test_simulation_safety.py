@@ -194,7 +194,7 @@ def package(tmp_path, monkeypatch):
     ctx.cache_artifacts = _cache(tmp_path, "artifacts")
     ctx.cache_tests = _cache(tmp_path, "tests")
 
-    async def export(_ctx, _scene, impl, directory):
+    async def export(_ctx, _scene, impl, directory, **_kwargs):
         path = os.path.join(directory, "scene.txt")
         with open(path, "w", encoding="utf-8") as f:
             f.write("scene for %s" % impl.format_name)
@@ -500,7 +500,13 @@ def test_neither_a_timeout_nor_a_crash_is_cached_and_an_answer_is(package, monke
 
     result, _ = _run(package, "answer")
     assert result.passed is True
-    assert len(stored) == 1
+    # The answer - and beside it the list of the viewpoints its question is
+    # recorded from, which is no answer (the review of T, U3).
+    answers = [entry for entry in stored if set(entry) != {"viewpoints"}]
+    assert len(answers) == 1
+    assert [entry for entry in stored if set(entry) == {"viewpoints"}] == [
+        {"viewpoints": [simulation.viewpoint_of(result.snapshot)]}
+    ]
 
 
 # A short budget for the run that is meant to run out of it, and room for the one

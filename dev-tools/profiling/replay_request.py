@@ -101,15 +101,15 @@ def main():
 
     phases.enter("imports")
     import ocp_serialize  # noqa: F401 - first, for the expat pin it makes
-    import render_svg
+    import render_svg  # pyright: ignore[reportMissingImports] - beside the script, put on the path above
     import wrapper_common
     import wrapper_export
 
     try:
         # What 'render_raster' rasterizes lines with, imported when it draws
         # them: wrapped here, on the modules themselves, before it does.
-        import reportlab.graphics.renderPM as renderPM
-        import svglib.svglib as svglib
+        import reportlab.graphics.renderPM as renderPM  # pyright: ignore[reportMissingModuleSource]
+        import svglib.svglib as svglib  # pyright: ignore[reportMissingImports]
     except ImportError:
         # svglib and reportlab are what the raster file types add to the
         # sandbox (builtin/render/partcad.yaml), so one that has only drawn

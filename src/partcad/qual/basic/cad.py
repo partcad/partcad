@@ -15,7 +15,15 @@ class CadTest(BasicQualification):
         super().__init__("cad")
 
     async def test(self, tests_to_run: list[Qualification], ctx, shape, test_ctx: dict = {}) -> bool:
-        wrapped = await shape.get_wrapped(ctx)
+        try:
+            wrapped = await shape.get_wrapped(ctx)
+        except Exception as e:
+            # A shape that will not build fails this check, and nothing more:
+            # raised, it ended every other check of the run with it, which is
+            # how one model site refusing one file failed 'pc qual test -r' over
+            # every example. Not kept, since what refused may not refuse again.
+            test_ctx[self.NOT_CACHEABLE] = True
+            return self.failed(shape, "Failed to get the shape: %s" % e)
         if wrapped is None:
             return self.failed(shape, "Failed to get the shape")
 

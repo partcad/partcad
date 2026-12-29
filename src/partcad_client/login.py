@@ -32,7 +32,10 @@ import threading
 import time
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from typing import Callable, Optional
+from typing import TYPE_CHECKING, Callable, Optional
+
+if TYPE_CHECKING:
+    from .browser import Opened
 
 # How many times one 'pc login' goes round the loop: a plugin that asks for the
 # browser again and again is not converging, and the user should hear so.
@@ -104,6 +107,7 @@ class LoginListener:
 
     @property
     def port(self) -> int:
+        assert self._server is not None  # asked of a started listener
         return self._server.server_address[1]
 
     def _url(self, step: _Step, what: str) -> str:
@@ -299,7 +303,7 @@ def instructions_text(plugin: str, spec: dict, hand_over: Callable[[list], str])
 
 def login(
     ask: Callable[[list], dict],
-    open_browser: Callable[[str, dict], object],
+    open_browser: Callable[[str, dict], Optional["Opened"]],
     say: Callable[[str], None],
     manual: bool = False,
     timeout: Optional[float] = None,

@@ -38,6 +38,7 @@ copy the others do not have.
 """
 
 import os
+import typing
 
 # Applied to the environment after the PYTHON* sweep below. These are inherited
 # by every process PartCAD spawns; they are not read by the current process,
@@ -62,10 +63,19 @@ PARTCAD_PYTHON_ENV = {
     # sys.path[0] is a directory a user can write to, and they are also the only
     # ones with nothing to gain from the pinned seed "-I" costs them.
     "PYTHONSAFEPATH": "1",
+    # What a child prints is read as UTF-8 (see 'process_output'), so that is
+    # what it prints. A Python writing to a pipe otherwise uses the locale's
+    # encoding, which on Windows is the ANSI code page: pip's and a wrapper's
+    # diagnostics arrived with U+FFFD for every character outside ASCII, and a
+    # part's own script that printed one the code page lacks -- an arrow, a name
+    # in Cyrillic -- died of it, taking the part with it. Only the standard
+    # streams: 'PYTHONUTF8' would change what 'open()' reads a user's file as.
+    # The wrappers' requests and answers travel as bytes and are not affected.
+    "PYTHONIOENCODING": "utf-8",
 }
 
 
-def sanitize(env: dict = None) -> dict:
+def sanitize(env: typing.Optional[typing.MutableMapping[str, str]] = None) -> typing.MutableMapping[str, str]:
     """Drop every ``PYTHON*`` variable from `env`, then apply PARTCAD_PYTHON_ENV.
 
     Defaults to the current process environment. Returns the environment it

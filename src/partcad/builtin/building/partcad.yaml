@@ -67,7 +67,7 @@ parts:
       drawn in a picture as the one-sided surface of it - seen from its front
       and see-through from behind, which is how a room drawn from outside is
       seen into. Its base starts at the origin and sets off along +X; it rises
-      along +Z, and it faces -Y - the way `pc render --view front` looks at it -
+      along +Z, and it faces -Y - the way `pc design render --view front` looks at it -
       so that seen from the front it is its openings as they were drawn. Its
       thickness goes back from there, towards +Y: outside a room traced
       clockwise, which keeps the room the size it was drawn.

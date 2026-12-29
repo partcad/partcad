@@ -23,21 +23,30 @@
 // been, and every other tab goes on working.
 //
 
+import type { LogMessage } from './banners';
 import {
     AddCommentMessage,
     AttachFilesMessage,
     CancelTabMessage,
+    CopyTextMessage,
+    DismissMessage,
     FetchCommentsMessage,
     FetchDetailsMessage,
-    FetchFormatsMessage,
     FetchTabMessage,
     GeometryMissingMessage,
     LocateCommentMessage,
+    OpenFileMessage,
+    OpenDeclarationMessage,
     OpenPackageMessage,
+    OpsWriteMessage,
+    ProgressMessage,
+    ReportMessage,
     SaveCamMessage,
     EditRequirementMessage,
     SaveChoicesMessage,
+    SaveToMessage,
     ShowObjectMessage,
+    FetchExplodeMessage,
     ShowSectionMessage,
     StateReplyMessage,
     TabId,
@@ -63,11 +72,6 @@ export function cancelTab(message: CancelTabMessage): void {
     vscode.postMessage(message);
 }
 
-/** Ask the host which file types a package renders to; it answers with 'formats'. */
-export function fetchFormats(message: FetchFormatsMessage): void {
-    vscode.postMessage(message);
-}
-
 /** Ask the host for thumbnails and measurements; it answers with 'details'. */
 export function fetchDetails(message: FetchDetailsMessage): void {
     vscode.postMessage(message);
@@ -83,14 +87,26 @@ export function openSource(path: string): void {
     vscode.postMessage({ type: 'openSource', path });
 }
 
+/** Ask the host to open a file a package's document links to, as the explorer's Edit action would. */
+export function openFile(directory: string, path: string): void {
+    const message: OpenFileMessage = { type: 'openFile', directory, path };
+    vscode.postMessage(message);
+}
+
 /** Ask the host to show another object in the panel: an artifact a check left behind. */
 export function showObject(message: ShowObjectMessage): void {
     vscode.postMessage(message);
 }
 
-/** Ask the host to list a package in the Package Explorer: a dependency the Revisions tab lists. */
+/** Ask the host to list a package in the Package Explorer: a dependency, or a package that depends on this one. */
 export function openPackage(name: string): void {
     const message: OpenPackageMessage = { type: 'openPackage', package: name };
+    vscode.postMessage(message);
+}
+
+/** Ask the host to open the 'partcad.yaml' that declares an object, at the key 'within' leads to. */
+export function openDeclaration(pkg: string, kind: string, name: string, within?: string[]): void {
+    const message: OpenDeclarationMessage = { type: 'openDeclaration', package: pkg, kind, name, within };
     vscode.postMessage(message);
 }
 
@@ -99,8 +115,24 @@ export function showSection(message: ShowSectionMessage): void {
     vscode.postMessage(message);
 }
 
+/** Ask the host how far each item of the assembly on screen moves when it is pulled apart; it answers with 'explodeOffsets'. */
+export function fetchExplode(message: FetchExplodeMessage): void {
+    vscode.postMessage(message);
+}
+
 /** Ask the host to write the CAM tab's settings into the part's declaration ('cam.save'). */
 export function saveCam(message: SaveCamMessage): void {
+    vscode.postMessage(message);
+}
+
+/** Ask the host to change something from an Operations tab; it answers with 'opsWritten'. */
+export function writeOps(message: OpsWriteMessage): void {
+    vscode.postMessage(message);
+}
+
+/** Ask the host to put text on the clipboard: the advice the Revisions tab hands an agent. */
+export function copyText(text: string): void {
+    const message: CopyTextMessage = { type: 'copyText', text };
     vscode.postMessage(message);
 }
 
@@ -120,12 +152,36 @@ export function askComments(
     vscode.postMessage(message);
 }
 
+/** Tell the host how far work this renderer does itself has got, or that it is done, for the model. */
+export function reportProgress(message: Omit<ProgressMessage, 'type'>): void {
+    const sent: ProgressMessage = { type: 'progress', ...message };
+    vscode.postMessage(sent);
+}
+
+/** Hand the host a message for the model: an action taken in the panel that failed or was refused. */
+export function sendMessage(message: LogMessage): void {
+    const sent: ReportMessage = { type: 'message', message };
+    vscode.postMessage(sent);
+}
+
+/** Tell the host a message's '×' was pressed. */
+export function dismissMessage(id: string): void {
+    const sent: DismissMessage = { type: 'dismissMessage', id };
+    vscode.postMessage(sent);
+}
+
 /** Ask the host to save what a render tab is showing, wherever the user says. */
 export function saveRendered(tab: TabId): void {
     vscode.postMessage({ type: 'save', tab });
 }
 
-/** Ask the host to take the panel full screen, or back, for the Simulation tab's video. */
+/** "Save to ..." on a tab: the host lists the file types, asks the daemon for the file and the user where it goes. */
+export function saveTo(message: Omit<SaveToMessage, 'type'>): void {
+    const sent: SaveToMessage = { type: 'saveTo', ...message };
+    vscode.postMessage(sent);
+}
+
+/** Ask the host to take the panel full screen, or back, for the Multibody tab's video. */
 export function videoFullscreen(on: boolean): void {
     const message: VideoFullscreenMessage = { type: 'videoFullscreen', on };
     vscode.postMessage(message);

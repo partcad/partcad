@@ -225,6 +225,64 @@ def test_text_is_not_promised_to_a_client_that_turned_the_drawing_off():
     assert [m.get("method") for m in messages if "method" in m] == ["log"]
 
 
+def _speak_and_work(session, params):
+    """A request that logs at every level, and runs a process with an action in it."""
+    say = session.emitter.emit
+    say("log", {"kind": "process_start", "op": "Inspect", "package": "//p", "item": "bracket"})
+    say("log", {"kind": "action_start", "op": "Render", "package": "//p", "item": "bracket"})
+    for levelno, levelname in ((logging.DEBUG, "DEBUG"), (logging.INFO, "INFO")):
+        say("log", {"kind": "log", "levelno": levelno, "levelname": levelname, "message": levelname.lower()})
+    for levelno, levelname in ((logging.WARNING, "WARNING"), (logging.ERROR, "ERROR")):
+        say("log", {"kind": "log", "levelno": levelno, "levelname": levelname, "message": levelname.lower()})
+    say("log", {"kind": "action_end", "op": "Render", "package": "//p", "item": "bracket"})
+    say("log", {"kind": "process_end", "op": "Inspect", "package": "//p", "item": "bracket"})
+    return {"said": True}
+
+
+def test_events_beside_the_drawing_are_the_progress_markers_and_the_warnings():
+    """What a client shows on its own besides the drawing: what is running, and what went wrong.
+
+    The VS Code extension draws the banners of the Digital Thread and its
+    notifications from these; the rest of the records are in the drawing, and
+    are not sent twice.
+    """
+    messages = _serve(
+        [
+            {"jsonrpc": "2.0", "id": 1, "method": "log.mode", "params": {"ansi": True, "text": True, "events": True}},
+            {"jsonrpc": "2.0", "id": 2, "method": "speak", "params": {}},
+        ],
+        _speak_and_work,
+    )
+    assert {"jsonrpc": "2.0", "id": 1, "result": {"ansi": True, "text": True, "events": True}} in messages
+
+    beside = [m["params"] for m in messages if m.get("method") == "log"]
+    assert [event["kind"] for event in beside] == [
+        "process_start",
+        "action_start",
+        "log",
+        "log",
+        "action_end",
+        "process_end",
+    ]
+    assert [event["levelname"] for event in beside if event["kind"] == "log"] == ["WARNING", "ERROR"]
+    # And the drawing still has every one of them, the info line included.
+    drawn = "".join(m["params"]["text"] for m in messages if m.get("method") == "terminal")
+    assert "info" in drawn and "warning" in drawn and "error" in drawn
+
+
+def test_events_are_not_promised_without_the_drawing():
+    """A connection that gets no drawing gets every structured event already: nothing to promise."""
+    messages = _serve(
+        [
+            {"jsonrpc": "2.0", "id": 1, "method": "log.mode", "params": {"ansi": False, "events": True}},
+            {"jsonrpc": "2.0", "id": 2, "method": "speak", "params": {}},
+        ],
+        _speak_and_work,
+    )
+    assert {"jsonrpc": "2.0", "id": 1, "result": {"ansi": False}} in messages
+    assert len([m for m in messages if m.get("method") == "log"]) == 8
+
+
 def test_the_mode_can_be_turned_back_off():
     messages = _serve(
         [
@@ -305,3 +363,115 @@ def test_an_action_ended_twice_is_reported_rather_than_waited_on_forever():
         renderer.close()
 
     assert "action_key not found: BoundingBox-//pkg:screw" in "".join(drawn)
+
+
+# ---------------------------------------------------------------------------
+# How far an action has got, and a process inside a process
+# ---------------------------------------------------------------------------
+
+
+def test_an_action_that_says_how_far_it_has_got_shows_it_on_its_line():
+    out = render(
+        [
+            {"kind": "process_start", "op": "Open", "package": "cube.step", "item": "freecad"},
+            {"kind": "action_start", "op": "Download", "package": "linuxserver/freecad:latest", "item": None},
+            {
+                "kind": "action_progress",
+                "op": "Download",
+                "package": "linuxserver/freecad:latest",
+                "item": None,
+                "progress": 0.426,
+            },
+            {"kind": "log", "levelno": logging.INFO, "levelname": "INFO", "message": "working"},
+        ]
+    )
+    # Between the action's name and what it works on, rounded down: 42.6% is not done to 43%.
+    assert "[Download]" + ESC + "[0m [42%] linuxserver/freecad:latest [" in out
+
+
+def test_an_action_that_says_nothing_about_progress_has_no_percentage():
+    out = render(
+        [
+            {"kind": "process_start", "op": "Load", "package": "//pub", "item": None},
+            {"kind": "action_start", "op": "Fetch", "package": "//pub", "item": "index"},
+            {"kind": "log", "levelno": logging.INFO, "levelname": "INFO", "message": "working"},
+        ]
+    )
+    assert "[Fetch]" + ESC + "[0m //pub:index [" in out
+    assert "%]" not in out
+
+
+def test_progress_after_its_action_ended_is_nothing():
+    """A report can arrive just after the end of what it is about; it has no line to go on."""
+    out = render(
+        [
+            {"kind": "process_start", "op": "Open", "package": "cube.step", "item": None},
+            {"kind": "action_start", "op": "Download", "package": "img", "item": None},
+            {"kind": "action_end", "op": "Download", "package": "img", "item": None},
+            {"kind": "action_progress", "op": "Download", "package": "img", "item": None, "progress": 1.0},
+            {"kind": "log", "levelno": logging.INFO, "levelname": "INFO", "message": "after"},
+        ]
+    )
+    assert "after" in out
+    assert "[100%]" not in out
+
+
+def test_a_process_inside_a_process_is_one_of_its_lines():
+    """`pc ide open` holds its process open while the daemon's own is forwarded into it.
+
+    It used to raise "nested processes" from the renderer -- on the CLI, inside
+    the thread that writes every log line, so everything after it was lost.
+    """
+    out = render(
+        [
+            {"kind": "process_start", "op": "Open", "package": "cube.step", "item": "blender"},
+            {"kind": "process_start", "op": "Convert", "package": "adhoc", "item": None},
+            {"kind": "log", "levelno": logging.INFO, "levelname": "INFO", "message": "converting"},
+            {"kind": "process_end", "op": "Convert", "package": "adhoc", "item": None},
+            {"kind": "log", "levelno": logging.INFO, "levelname": "INFO", "message": "converted"},
+            {"kind": "process_end", "op": "Open", "package": "cube.step", "item": "blender"},
+        ]
+    )
+    converting = out[out.index("converting") : out.index("converted")]
+    # The outer process heads the footer, and the inner one is a line of it.
+    assert "Open" in converting and "cube.step:blender" in converting
+    assert "[Convert]" + ESC + "[0m adhoc [" in converting
+    after = out[out.index("converted") :]
+    assert "[Convert]" not in after
+    assert "[ 0 / 1 ]" in after
+
+
+def test_ending_the_outer_process_ends_what_was_open_inside_it():
+    drawn = []
+    renderer = AnsiEventRenderer(drawn.append)
+    for event in (
+        {"kind": "process_start", "op": "Open", "package": "cube.step", "item": None},
+        {"kind": "process_start", "op": "InitCtx", "package": "/w", "item": None},
+        {"kind": "process_end", "op": "Open", "package": "cube.step", "item": None},
+        # A process after it is a process of its own, not a line of one that ended.
+        {"kind": "process_start", "op": "Render", "package": "//pub", "item": None},
+        {"kind": "log", "levelno": logging.INFO, "levelname": "INFO", "message": "next"},
+    ):
+        renderer.handle(event)
+    renderer.close()
+    after = "".join(drawn)
+    after = after[after.index("next") :]
+    assert "Render" in after and "InitCtx" not in after
+    assert "[ 0 / 0 ]" in after
+
+
+def test_progress_survives_the_trip_from_the_daemon():
+    """The server writes it into the event, and the renderer reads it back off the record."""
+    from partcad_utils import logging_remote_server
+
+    record = logging.LogRecord("partcad", logging.CRITICAL, "", 0, "", (), None)
+    record.pc_event, record.op, record.package, record.item, record.progress = (
+        "action_progress",
+        "Download",
+        "img",
+        None,
+        0.5,
+    )
+    event = logging_remote_server.record_to_event(record)
+    assert event == {"kind": "action_progress", "op": "Download", "package": "img", "item": None, "progress": 0.5}
+    assert event_to_record(event).progress == 0.5

@@ -28,15 +28,26 @@ from ...service import run
     help="Reset the filesystem cache only",
     show_envvar=True,
 )
+@click.option(
+    "--yes",
+    is_flag=True,
+    help="Do not ask before resetting an internal state directory other users share",
+)
 @click.pass_obj
-def cli(cli_ctx, repo_only: bool, sandbox_only: bool, cache_only: bool) -> None:
+def cli(cli_ctx, repo_only: bool, sandbox_only: bool, cache_only: bool, yes: bool) -> None:
     """Reset the daemon's internal data.
 
     The counterpart of `pc system reset`, which only ever touches the machine
     the CLI runs on. The daemon has its own internal state directory and its own
     warm contexts, and clears both. It does so unconditionally: the caller has
-    already decided, and a background daemon has nobody to ask.
+    already decided, and a background daemon has nobody to ask -- so this asks
+    first, when the state directory looks shared with other users: a local
+    daemon's is this client's (`partcad_utils.workspace`).
     """
+    from partcad_utils import state_dir
+    from partcad_utils.user_config import user_config
+
+    state_dir.confirm_reset(user_config.internal_state_dir, yes)
     run(
         cli_ctx,
         "daemon.reset",

@@ -1,0 +1,21 @@
+parts:
+  block:
+    type: stl
+    path: cube.stl
+    ports:
+      p: [[3, 4, 10], [1, 0, 0], 180]
+  probe:
+    type: stl
+    path: cube.stl
+    ports:
+      q: [[0, 0, 0], [0, 0, 1], 0]
+assemblies:
+  reactor:
+    type: assy
+    path: reactor.assy
+    location: [[0, 0, 15], [0, 1, 0], 20]
+    map:
+      well: [core, p]
+  rig:
+    type: assy
+    path: rig.assy

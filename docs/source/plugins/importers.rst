@@ -82,7 +82,7 @@ One entry per format, in an ``import:`` section:
 
 An object then names it the way it names any object type. A reader in the same
 package is named directly; one in another package is named by full path, exactly
-as a :ref:`partType <part-types>` or a ``simulation:`` plugin is.
+as a :ref:`partType <part-types>` or an engine of ``analysis:`` is.
 
 The reader itself is handed the file and its parameters, and returns a tree of
 placed shapes as plain data -- each node naming the *file* its geometry is read
@@ -112,6 +112,17 @@ PartCAD reads from a file is one of three kinds in this respect -- handed over
 as it is, rendered as a template, or bytes -- and ``partcad.file_source`` is
 where that is decided.
 
+A reader is handed the object's own parameters too, as ``request["parameters"]``,
+``{name: value}`` at the values the object is built with -- its defaults, under
+what the configuration, ``--extra_param`` and the object's name
+(``//package:assembly;length=96``) say -- exactly as a :ref:`partType
+<part-types>`'s script is. A text file has been rendered with them already; a
+reader of a format that is no template -- a binary file, or a script some
+program runs, which it sets them on -- has no other way to them. What a reader
+reads is keyed on them, so an object asked for with other values is read again.
+For that reason ``parameters`` is no reader parameter of the declaration's: the
+name is the object's.
+
 A reader runs where an output implementation of the same package would: in the
 sandbox its own package describes (``pythonVersion``, ``pythonRequirements``,
 ``dockerImage``), never the one the package declaring the object does. It is
@@ -126,6 +137,18 @@ one that routinely is -- says both and lets the section decide. ``dropped:``
 words what the reader counted: every one of these formats describes something a
 static tree cannot hold, and the division of labour is that the *reader* counts
 what it had to drop and the *declaration* says what to call it.
+
+A format whose objects are connected through named points -- IFC's ports -- can say
+where they are. A part node may carry ``ports``, ``{name: [[x, y, z], [ax, ay, az],
+angle]}`` in the part's own frame, and the part it becomes is declared with them;
+the result may carry ``connections`` (``[{"from": {"link", "port"}, "to": {"link",
+"port"}}]``), which ``pc import assembly`` connects the parts by
+(``connectPorts:``) for the formats it knows to. And a reader that declares
+``partPorts: true`` is also asked for a *part*: its request says ``as_part`` (and
+``element``, for one element of what the file holds), and it answers with a
+``root`` that is one part node, whose ``ports`` are the ones a part of the part
+type of the same name read from that file has -- which ``pc import part`` declares
+the part with. ``//builtin/import``'s ``ifc`` is one (see :ref:`assembly-ifc`).
 
 The section shares its name with what ``dependencies:`` used to be called, and
 that spelling is reported rather than silently migrated now: a package whose
@@ -196,7 +219,7 @@ the same package:
 
 .. code-block:: shell
 
-  pc export -t sim-gazebo:world :workcell       # writes workcell.world plus its meshes
+  pc design export -t sim-gazebo:world :workcell       # writes workcell.world plus its meshes
 
 and ``pc convert scene`` moves a scene between the two formats, rewriting the
 package around it:
@@ -248,9 +271,10 @@ meshes it references:
 
 .. code-block:: shell
 
-  pc export -t sim-mujoco:mjcf :cell        # a scene
-  pc export -t sim-mujoco:mjcf :arm         # or an assembly
+  pc design export -t sim-mujoco:mjcf :cell        # a scene
+  pc design export -t sim-mujoco:mjcf :arm         # or an assembly
 
-It is also the format ``pc qual test --simulation`` hands a scene to MuJoCo in (see
-:ref:`sim-engines`), and the one ``pc ide open --with mujoco`` expects a file to
-already be in (see :ref:`sim-opening`).
+It is also the format ``pc cae multibody`` hands a scene to MuJoCo in (see
+:ref:`sim-engines`), the one ``pc adhoc ide open --with mujoco`` expects a file to
+already be in, and the one ``pc ide open --with mujoco`` has a scene written in (see
+:ref:`sim-opening`).

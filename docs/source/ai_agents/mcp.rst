@@ -187,7 +187,7 @@ as well as ``GEMINI.md``:
     "context": { "fileName": ["AGENTS.md", "GEMINI.md"] }
   }
 
-Its server prompts become slash commands, so ``/pc-gen-part a bracket with two M4 holes`` runs the skill.
+Its server prompts become slash commands, so ``/pc-des-part-gen a bracket with two M4 holes`` runs the skill.
 
 Zed
 ===
@@ -265,22 +265,60 @@ Tools
 *****
 
 Each tool is one daemon method, with the parameters the ``pc`` command it mirrors sends. The ones that name an
-object -- ``info``, ``render``, ``export``, ``qual_test``, ``bom`` and ``instructions`` -- take ``params``, the values of
+object -- ``info``, ``render``, ``export``, the seven below that write a file, ``qual_test``, ``bom`` and
+``instructions`` -- take ``params``, the values of
 the object's own parameters by name, which is ``-p <name>=<value>`` on the command line (see
 :ref:`parameter-values`).
 
-``render`` and ``export`` also take what ``pc render`` draws besides the geometry, under the names it sends
+``render`` and ``export`` also take what ``pc design render`` draws besides the geometry, under the names it sends
 them: ``with_ports``, ``with_interfaces`` and ``with_internals`` for the ports and the interfaces;
 ``with_component_names`` and ``with_component_prices`` for a callout on every component;
 ``with_materials`` for one on every cluster of a material; and
 ``with_port_names`` and ``with_interface_names``, both true unless set false, for whether those two overlays
-write their names. Each is the ``--with-...`` option of the same name (see ``pc render`` in :doc:`/cli`). A
+write their names. Each is the ``--with-...`` option of the same name (see ``pc design render`` in :doc:`/cli`). A
 price asks the suppliers for a quote, so it is the one of them that goes out to the market. ``render`` also takes
-``visuals``, true unless set false, which is ``pc render --no-visuals`` when it is false: every part drawn as it
+``visuals``, true unless set false, which is ``pc design render --no-visuals`` when it is false: every part drawn as it
 is, rather than as the ``visual:`` it declares -- what an export, a test and a simulation see.
 
 ``export`` takes ``compound`` as well, which is ``pc export --compound``: an assembly or a scene written as one part,
-its compound, rather than as the tree of what it places (see :ref:`part-compound`).
+its compound, rather than as the tree of what it places (see :ref:`part-compound`). ``render`` takes ``credit``, which
+is ``--no-credit`` when it is false: a picture without the "Rendered by PartCAD" line, which is what anything that
+measures a picture asks for.
+
+**One tool per command that writes a file**: ``design_export``, ``design_render``, ``design_cam``, ``cae_export``,
+``cae_render``, ``qual_sim_export`` and ``qual_sim_render``, each the daemon method of ``pc design export``, ``pc design
+render``, ``pc design cam``, ``pc cae export``, ``pc cae render``, ``pc qual sim export`` and ``pc qual sim render``
+with the parameters that command sends -- the camera, the cut, the look, the canvas and ``credit``, a video's
+``fps``, ``duration``, ``speed`` and ``preset``, the links kept (``filter``), ``compound``, the overlays and
+``ports``, a result's ``field``, ``range``, ``deformation``, ``legend`` and ``step``, a run's ``at``, ``start`` and
+``end`` (``--from`` and ``--to``), where the command has them. A camera, a turn, a cut and a moment are taken as the
+command takes them, read by its own parser (``partcad_utils.option_values``), and as an agent writes them:
+``viewport_origin`` as ``[0, 0, 100]`` or ``"0,0,100"``, ``turn`` as ``30`` or ``[0, 0, 30]``, ``section`` as
+``{"z": [0, 5]}`` or ``"z=0:5"``; one that is not one is refused in the command's words before anything is asked.
+Each tool is asked to send the files back, never to write on the daemon's machine (``cam.route`` with ``inline``),
+which is why two options are not offered: ``pc design render --append`` carries on a video at an output path, and
+``pc design cam --materialize`` writes the part's own file, both on the daemon's side -- run the command for those.
+With a ``path`` -- a directory of the workspace, as ``-O`` is, created if need be -- the files are written there
+under the names ``pc`` writes them under, every name the daemon gives held to what a file may be called and every
+place to the workspace, again, before anything is written; a path that is a file, or lies under one, is refused
+before anything is asked. Without one, a PNG or a JPEG of at most 2048 pixels a side and 8 MB comes back as the
+image and an SVG as text; any other file, and a larger picture, asks for a path -- said, from what
+``output.formats`` lists of the type, before the daemon makes anything, as a type of the other verb is said to be
+the other tool's. A run that could not be made is named under ``failed``, and the result is then not ok. What file
+types a subject can be written as is the daemon's ``output.formats`` (through ``execute``): each type's name and
+what ``format`` takes for it, its nickname, the package whose script writes it, its verb, the extension written and
+the option groups it reads -- by name where the object's layers reach it, once per verb as those layers resolve
+it, as ``//builtin/draft:pdf`` for PartCAD's drawing sheet, and as ``<package>:<type>`` for another package's that
+implements it, which ``options_package`` (``-e``) reaches too. ``svg`` and ``dxf`` are two entries each: the export
+(``SVG drawing``) and the render (``SVG``). A type the object's package leaves its kind out of is listed with
+``excluded: true``, since ``pc`` refuses it. Only what can be written is listed -- a video of a result for a solver
+that hands over values, a trajectory for a plugin that hands over poses -- and nothing is fetched to say so: a
+package it would have to fetch is named under ``not_loaded``, and what depends on it is left out, so run the
+command, or load the package, to list its types.
+
+``render`` and ``export`` stay as they are for a release: ``render`` is ``design_render`` without a path, and
+``export`` is ``pc export`` -- any type of either section, as the object's data -- where ``design_export`` is held to
+the export verb.
 
 .. list-table::
    :header-rows: 1
@@ -296,11 +334,44 @@ its compound, rather than as the tree of what it places (see :ref:`part-compound
      - ``pc info``
      - An object's configuration, parameters and properties, or the package's.
    * - ``render``
-     - ``pc render``
-     - Renders one object and returns the picture: PNG (the default) or JPEG as an image, SVG as text.
+     - ``pc design render``
+     - Renders one object and returns the picture: PNG (the default) or JPEG as an image, SVG as text. Kept as it
+       is for a release; ``design_render`` is the same and writes to a ``path`` too.
    * - ``export``
      - ``pc export``
-     - Writes one object to a file in the workspace: STEP, STL, 3MF, OBJ, glTF, BREP, PNG, SVG, ...
+     - Writes one object to a file in the workspace: STEP, STL, 3MF, OBJ, glTF, BREP, SVG, DXF, PNG, ... -- any
+       file type of either section, as ``pc export`` writes it: an SVG or a DXF is the drawing as data, what ``pc
+       design export`` writes, and nothing it writes carries the credit line, a PNG included. It draws no
+       overlays and has no switch for a render; a picture with its overlays and the line is the ``render``
+       tool's. Kept as it is for a release beside ``design_export``.
+   * - ``design_export``
+     - ``pc design export``
+     - One object as data another tool goes on working with, held to the export verb, with the files its type
+       writes beside it.
+   * - ``design_render``
+     - ``pc design render``
+     - One object drawn for a person: a picture, a drawing, a document or a video, with the camera, the look, the
+       canvas, the overlays and ``credit``.
+   * - ``design_cam``
+     - ``pc design cam``
+     - The route a machine cuts or prints one object with, written into a directory of the workspace, with what
+       the implementation reports of it.
+   * - ``cae_export``
+     - ``pc cae export``
+     - What each scenario's run of an analysis kept, of one type -- its deck, its case, its log -- or the ``vtu``
+       PartCAD writes from its result.
+   * - ``cae_render``
+     - ``pc cae render``
+     - Each scenario's result drawn: a picture with its legend, the coloured ``glb`` or a video, in the field, over
+       the range, deformed and at the step asked, solving nothing again.
+   * - ``qual_sim_export``
+     - ``pc qual sim export``
+     - What each simulation's run kept, of one type, or the state it started from or ended at (``yaml``,
+       ``json``). ``cae_export`` with ``analyses: [multibody]`` writes the same.
+   * - ``qual_sim_render``
+     - ``pc qual sim render``
+     - Each simulation's run drawn: a picture of a moment (``at``) or a video of a stretch of it. ``cae_render``
+       with ``analyses: [multibody]`` draws the same.
    * - ``qual_test``
      - ``pc qual test``
      - Runs the qualification tests objects are held to and the ones they declare, all four subtypes or the
@@ -309,7 +380,8 @@ its compound, rather than as the tree of what it places (see :ref:`part-compound
    * - ``qual_add``
      - ``pc qual add``
      - Declares a qualification test of an object in its package's ``partcad.yaml``, as
-       ``<object>.qual.<subtype>.<name>``: a built-in test's parameters, a plugin's test (``path``), or a simulation.
+       ``<object>.qual.<subtype>.<name>``: a built-in test's parameters, a plugin's test (``path``), or a simulation
+       (``multibody``, a scenario of the object's ``multibody:``).
    * - ``comment_list``
      - ``pc comment list``
      - The threads of comments on an object, or on a package, each with what it is about and every comment of it
@@ -341,23 +413,56 @@ its compound, rather than as the tree of what it places (see :ref:`part-compound
      - ``pc compare --json``
      - Reads one part or assembly against another: volume, mass, tolerances, with ``displacement`` what each
        would push aside if submerged, and with ``surface_distance`` how far apart their surfaces are. ``ok`` is false when something it was held to does not hold.
-   * - ``revisions``
-     - ``pc revisions list --json``
-     - The commits that changed an object's package -- or, with no object, the package -- newest first, and which
-       is checked out. See :doc:`/digital_thread/lifecycle/operations`.
-   * - ``diff``
-     - ``pc revisions diff``
-     - What changed in an object, or with no object the package's rendered ``partcad.yaml``, since a
-       ``revision``: a unified diff, as text after the result, of both sides written as ``pc copy`` writes them.
-       ``lines`` is ``-U``. Where the Digital Thread draws the comparison side by side, this is the same comparison
-       as a unified diff.
-   * - ``revision_uses``
-     - ``pc revisions uses --json``
-     - The dependencies a package declared at a ``revision``, each with its commit and the name that loads it there.
-   * - ``used_by``
-     - ``pc used-by --json``
-     - The objects PartCAD has loaded that use an object, or anything in a package, each with how many times; with
-       ``revision``, what uses the package at that revision (``pc revisions used-by``). ``load`` is ``--load``.
+   * - ``ops_summary``
+     - ``pc ops summary --json``
+     - Which Operations views an object -- or, with no object, a package -- has, the tools of each that apply to
+       it, and one line from each: revisions, what is staged, dependencies, users. See
+       :doc:`/digital_thread/lifecycle/operations`.
+   * - ``ops_rev_list``
+     - ``pc ops rev list --json``
+     - A package's revisions -- every commit that changed it -- or only those that changed an object, each with
+       how, newest first, a page at a time (``limit``, ``after``), and which is checked out.
+   * - ``ops_rev_diff``
+     - ``pc ops rev diff``
+     - What changed in an object -- or a package, object by object and its rendered ``partcad.yaml`` -- between
+       two states (``from_state``, HEAD by default; ``to_state``, WORKTREE): a revision, ``STAGED`` or
+       ``WORKTREE``. A unified diff, as text after the result, of both sides written as ``pc copy`` writes them;
+       ``lines`` is ``-U``.
+   * - ``ops_rev_status``
+     - ``pc ops rev status --json``
+     - What of an object or a package is staged and what is not, object by object, what else in the repository
+       is, the ``index`` a new revision is checked against, and what to stage.
+   * - ``ops_rev_stage``
+     - ``pc ops rev stage``
+     - Stages every change of an object (its files and only its own declaration's lines) or of a package (its own
+       files) that is not staged yet.
+   * - ``ops_rev_new``
+     - ``pc ops rev new``
+     - Commits what is staged as a new revision, signed with the user's git identity, once lint and the
+       qualification tests of it pass. Refused with a ``code`` when anything else is staged
+       (``include_others`` agrees), when changes of it are not staged (``yes``), or when the index moved
+       (``expect_index``). Ask the user first.
+   * - ``ops_deps_list``
+     - ``pc ops deps list --json``
+     - What a package declares, uses without declaring, and holds as sub-packages; or what an object names and
+       places, each with how and how many times. At a revision as ``//package@<state>``.
+   * - ``ops_deps_add``, ``ops_deps_remove``, ``ops_deps_update``
+     - ``pc ops deps add``, ``remove``, ``update``
+     - Declare a dependency of a package (a git one pinned to the tip of the branch it tracks), take one out
+       (naming what still uses it), or move tracked ones to the tip of their branches (``all`` for the whole
+       workspace). A dependency of that name declared already is refused unless ``replace``, which is
+       ``--replace``. Ask the user first.
+   * - ``ops_used_by``
+     - ``pc ops used-by --json``
+     - What uses an object, or a package: the packages declaring it a dependency (with the revision each pins and
+       how far behind it is) and the loaded objects using it, with how and how many times; ``load`` loads the
+       workspace first. A package at a revision, ``//package@<state>``, is what uses it then.
+   * - ``ops_impact``
+     - ``pc ops impact --json``
+     - What a change reaches -- from ``from_state`` to ``to_state``, everything not committed by default -- each
+       object reached with its findings (``breaking``, ``changed``, ``verify``, ``info``), what an object uses
+       that changed, and the packages pinned to an older revision, which it does not reach. ``measure`` and
+       ``test`` build shapes.
    * - ``version``
      - ``pc version``
      - The version of the server and of the daemon serving the workspace.
@@ -370,11 +475,28 @@ its compound, rather than as the tree of what it places (see :ref:`part-compound
    * - ``execute``
      -
      - Runs any daemon method: CAE, CAM, simulations, ``add``, ``import``, ``convert``, ``install`` and the rest.
+   * - ``known_issues``
+     - ``pc system issue search``
+     - PartCAD's GitHub issues for a defect. Titles and descriptions are marked untrusted; of the comments, only
+       PartCAD's maintainers' are returned.
+   * - ``draft_issue``
+     - ``pc system issue draft``
+     - A new issue for a defect, without the user's paths or credentials.
+   * - ``record_issue``
+     - ``pc system issue record``
+     - Remembers which issue a defect was filed or upvoted as.
 
 ``execute`` takes a method name and its parameters as ``pc`` sends them; the workspace's context is added for
 it. It refuses the few methods that act on something that is not the agent's: resetting, stopping or
 reconfiguring the daemon every client of the workspace shares, and changing the user's own settings
-(``list_methods`` marks them). A healthcheck that fixes the host is refused too.
+(``list_methods`` marks them). A healthcheck that fixes the host is refused too. ``add.object`` and
+``import.object`` -- ``pc add`` and ``pc import`` -- refuse a name the package declares already, saying what has
+it, with ``code: exists`` in the error's data; ``replace: true`` in the parameters replaces it, as ``--replace``
+does, and is for when the user has agreed to. A name another declaration's ``aliases:`` asks for is refused with
+no ``code``, and with ``replace: true`` too: replacing it would change that other object, so there is nothing
+to ask the user. So is a declaration whose name only a template in ``partcad.yaml`` spells, which the user
+changes by editing the file. A ``basic`` sketch's ``path`` is its name, and ``execute`` hands it on as it is
+rather than as a file in the workspace.
 
 ``login`` is the one tool that does more than ask the daemon, because what it does has to happen on this
 machine: what works is saved in the user's ``~/.partcad/config.yaml``, as ``pc login`` saves it, and its result
@@ -396,7 +518,7 @@ the three they show:
 
 * **a prompt**, ``pc-<name>``, with one optional argument, ``request``, which takes the place of the
   ``$ARGUMENTS`` the skill is written around. This is what a client offers as a slash command --
-  ``/pc-gen-part`` in Gemini CLI, ``/partcad:pc-gen-part`` in OpenCode, ``/mcp__partcad__pc-gen-part`` in Claude
+  ``/pc-des-part-gen`` in Gemini CLI, ``/partcad:pc-des-part-gen`` in OpenCode, ``/mcp__partcad__pc-des-part-gen`` in Claude
   Code and Devin Desktop.
 
   Claude Code splits what is typed after the command on spaces and hands the words to the prompt's arguments
@@ -410,11 +532,11 @@ the three they show:
   Gemini CLI gets the opposite treatment: it hands what is typed after a command only to arguments a prompt
   *requires*, all of it when one is, so it is told the request is required. Every other client is told of one
   optional argument: Visual Studio Code, for one, asks for each argument in a box of its own and would not
-  run ``/pc-setup`` until something was typed into it.
+  run ``/pc-sys-setup`` until something was typed into it.
 * **the** ``skill`` **tool**, which every client has: ``skill`` with a ``name`` returns that skill, and
   without one lists them all. The server's instructions tell the agent to read the skill for a kind of work
-  before doing it, and this is also how it follows a skill that names another (``/pc-gen-sketch`` from
-  ``/pc-gen-part``).
+  before doing it, and this is also how it follows a skill that names another (``/pc-des-sketch-gen`` from
+  ``/pc-des-part-gen``).
 * **a resource**, ``partcad://skills/<name>``, for a client that attaches resources as context.
 
 All three are the same text: the ``SKILL.md`` with its references renamed as everywhere outside the Claude
@@ -433,7 +555,12 @@ by logging -- ``pc list`` prints a table -- so for ``list_objects``, ``info``, `
 
 A failure is a result with ``ok`` false and the error in it, never a protocol error: an object that does not
 build, a qualification test that fails, a daemon that cannot be reached, a path outside the workspace. Only a malformed tool
-call is refused by the protocol. When the connection to the daemon is lost in the middle of a call, the result
+call is refused by the protocol. An exception PartCAD did not expect also carries ``partcad_defect``: its signature,
+for ``known_issues`` (see ``/pc:sys-issue-report`` in :doc:`/ai_agents/skills`). A write a read-only file system refused
+is not one, though it arrives the same way: it carries ``read_only`` instead, which says the folder is mounted so and,
+in PartCAD's image, that Docker's MCP gateway does that to a folder ``MCP_GATEWAY_DOCKER_BIND_ALLOW_WRITABLE_PATHS``
+does not name. A workspace that is read-only from the start is in the server's instructions too, with the tools that
+will fail there. When the connection to the daemon is lost in the middle of a call, the result
 says the call may or may not have finished -- the server never sends it again on its own -- and the next call
 reconnects.
 
@@ -444,7 +571,8 @@ progress are told what the daemon is working on.
 Which files it may touch
 *************************
 
-A path an agent names -- where ``export`` writes, and every path parameter ``execute`` passes on -- has to be
+A path an agent names -- where ``export`` and the seven tools above write, and every path parameter ``execute``
+passes on -- has to be
 inside the workspace, and not inside a hidden directory there (``.git``, ``.env``, an editor's settings). A
 relative path is relative to the workspace, never to wherever the client started the server. Symbolic links
 are followed before the check, so a link out of the workspace is outside it.

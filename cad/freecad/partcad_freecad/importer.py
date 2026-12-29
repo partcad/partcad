@@ -67,7 +67,7 @@ def _import_module():
     is the headless fallback and loses them.
     """
     try:
-        import FreeCADGui  # noqa: F401  pylint: disable=unused-import,import-outside-toplevel
+        import FreeCADGui  # noqa: F401  # pyright: ignore[reportMissingImports]  pylint: disable=unused-import,import-outside-toplevel
 
         # `isort: split` because the import above is a *probe*: it exists only
         # to raise ImportError when FreeCAD is running headless, so that the
@@ -76,11 +76,11 @@ def _import_module():
         # two happen to be in alphabetical order is a coincidence, and the blank
         # line that used to keep them apart was one isort removes.
         # isort: split
-        import ImportGui  # pylint: disable=import-outside-toplevel
+        import ImportGui  # pyright: ignore[reportMissingImports]  # pylint: disable=import-outside-toplevel
 
         return ImportGui
     except ImportError:
-        import Import  # pylint: disable=import-outside-toplevel
+        import Import  # pyright: ignore[reportMissingImports]  # pylint: disable=import-outside-toplevel
 
         return Import
 
@@ -91,7 +91,7 @@ def insert_step(path: str, label: str, document=None):
     Returns the list of objects the import created, labelled after the PartCAD
     object and grouped under it when the import produced more than one.
     """
-    import FreeCAD  # pylint: disable=import-outside-toplevel
+    import FreeCAD  # pyright: ignore[reportMissingImports]  # pylint: disable=import-outside-toplevel
 
     if document is None:
         document = FreeCAD.ActiveDocument or FreeCAD.newDocument("PartCAD")

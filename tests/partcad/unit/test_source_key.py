@@ -198,6 +198,7 @@ def _imported(tmp_path, origin, state="state"):
     return factory.project
 
 
+@pytest.mark.usefixtures("online")
 def test_a_package_imported_from_git_is_keyed_on_its_commit(tmp_path):
     origin, commit = _origin(tmp_path)
     package = _imported(tmp_path, origin)
@@ -207,6 +208,7 @@ def test_a_package_imported_from_git_is_keyed_on_its_commit(tmp_path):
     assert key == source_key.directory_key(package.config_dir) + ";git:" + commit
 
 
+@pytest.mark.usefixtures("online")
 def test_a_release_that_changed_only_a_data_file_is_a_new_key(tmp_path):
     """A data file the plugin reads is not a '.py', and its release still has to count."""
     origin, first = _origin(tmp_path)
@@ -274,6 +276,7 @@ def _remove_tree(path):
         shutil.rmtree(path, onerror=writable_then_again)
 
 
+@pytest.mark.usefixtures("online")
 def test_a_git_package_whose_repository_is_gone_is_still_keyed_on_its_files(tmp_path):
     origin, _commit_id = _origin(tmp_path)
     package = _imported(tmp_path, origin)

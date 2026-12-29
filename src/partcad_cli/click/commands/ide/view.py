@@ -8,7 +8,7 @@ import functools
 
 import rich_click as click
 
-from partcad_ide_client.protocol import SCENARIO_TABS, VIEWER_TABS
+from partcad_ide_client.protocol import SCENARIO_TABS, VIEWER_STUDIES, VIEWER_TABS
 
 from ... import object_kind
 from ...parameters import param_option, param_params
@@ -24,22 +24,35 @@ _TAB_HELP = {
     "2d": "the 2D tab: the object rendered to a picture",
     "draft": "the Draft tab: a dimensioned drawing",
     "cmf": "the CMF tab: the colour, material and finish of each item",
-    "fea": "the FEA tab, which runs the first (or the '--scenario') of the part's structural analyses",
-    "dynamic": "the Dynamic FEA tab, which finds the part's natural frequencies in its first (or '--scenario') scenario",
-    "thermal": "the Heat Transfer tab, which runs the first (or the '--scenario') of the part's thermal analyses",
-    "cfd": "the CFD tab, which runs the first (or the '--scenario') of the part's flow analyses",
+    "cam": "the CAM tab: what the part's machine makes of it, and the settings it makes it with",
+    "analysis-fea": "the FEA tab, on the first of its studies that the part declares scenarios of",
+    "analysis-fea-static": "the FEA tab, on Static: it runs the first (or the '--scenario') of the part's static analyses",
+    "analysis-fea-dynamic": "the FEA tab, on Dynamic: it finds the natural frequencies of its first (or '--scenario')",
+    "analysis-fea-thermal": "the FEA tab, on Thermal: it runs the first (or the '--scenario') of the part's heat transfers",
+    "analysis-cfd": "the CFD tab, on the first of its studies that the object declares scenarios of",
+    "analysis-cfd-internal": "the CFD tab, on Internal: it runs the first (or the '--scenario') of the flows through it",
+    "analysis-cfd-external": "the CFD tab, on External: it runs the first (or the '--scenario') of the flows around it",
+    "analysis-multibody": "the Multibody tab, which runs the first (or the '--scenario') of the object's multibody scenarios",
+    "analysis-warpage": "the Warpage tab: how far the printed part warps, as it was last analysed",
     "bvb": "the Build vs Buy tab",
     "build": "the Build tab: how what is built is made",
     "supply": "the Buy tab: where to buy what is bought",
     "bom": "the Bill of Materials tab",
     "assembly": "the Assembly tab: the assembly instructions",
-    "simulation": "the Simulation tab, which runs the first (or the '--scenario') of the object's simulations",
+    "qualification-multibody": "the Multibody tab, which judges the first (or the '--scenario') of the object's multibody scenarios",
     "basic": "the Basic tab: every basic qualification test, run",
     "topology": "the Topology tab: every topology qualification test, run, and where each finding is",
     "other": "the Other tab: the qualification tests plugins supply, and what each tool reported",
-    "revisions": "the Revisions tab: the commits that changed the object's package, each compared with it",
-    "usedby": "the Used By tab: the loaded objects that use this one, and how many times each",
+    "revisions": "the Revisions tab: the revisions of the object (or the package), what is staged, a new revision",
+    "dependencies": "the Dependencies tab: what the object names and places, or what the package depends on",
+    "usedby": "the Used By tab: the packages and the loaded objects that use this one, and how",
+    "impact": "the Impact tab: what a change reaches, and what each object it reaches now risks",
 }
+
+
+def _flag(group, tab):
+    """What opens 'tab' of 'group': '<group>-<tab>', which the id is already where another group has a tab so named."""
+    return tab if tab.startswith(group + "-") else "%s-%s" % (group, _FLAG_NAMES.get(tab, tab))
 
 
 def _tab_flags():
@@ -48,14 +61,16 @@ def _tab_flags():
     Generated from 'partcad_ide_client.protocol.VIEWER_TABS', so a tab added to
     the viewer is a flag here without anybody writing one. Each is a flag of its
     own rather than a value of one option so that the command reads the way the
-    viewer does (a group, then a tab), and they are refused in pairs below,
-    because a viewer is on one tab.
+    viewer does (a group, then a tab, then a study where the tab holds a strip of
+    them: 'VIEWER_STUDIES'), and they are refused in pairs below, because a
+    viewer is on one tab.
     """
-    flags = []
-    for group, tabs in VIEWER_TABS.items():
-        for tab in tabs:
-            flags.append(("%s-%s" % (group, _FLAG_NAMES.get(tab, tab)), tab))
-    return flags
+    return [
+        (_flag(group, each), each)
+        for group, tabs in VIEWER_TABS.items()
+        for tab in tabs
+        for each in (tab, *VIEWER_STUDIES.get(tab, ()))
+    ]
 
 
 def tab_options(command):
@@ -138,7 +153,7 @@ def tab_options(command):
     default=None,
     metavar="NAME",
     help=(
-        "With the Simulation tab or an analysis tab: select the simulation or the analysis scenario the object "
+        "With an analysis tab, or Qualification's Multibody: select the scenario the object "
         "declares under this name, rather than the first"
     ),
 )

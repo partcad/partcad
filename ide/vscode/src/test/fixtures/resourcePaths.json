@@ -1,0 +1,82 @@
+[
+  {
+    "current": "//pub/example",
+    "pattern": ":bolt",
+    "normalized": "//pub/example:bolt"
+  },
+  {
+    "current": "//pub/example",
+    "pattern": "bolt",
+    "normalized": "//pub/example:bolt"
+  },
+  {
+    "current": "//pub/example",
+    "pattern": "//pub/std/metric:m3",
+    "normalized": "//pub/std/metric:m3"
+  },
+  {
+    "current": "//pub/example",
+    "pattern": "sub/deeper:bolt",
+    "normalized": "//pub/example/sub/deeper:bolt"
+  },
+  {
+    "current": "//pub/example/assemblies",
+    "pattern": "..:bolt",
+    "normalized": "//pub/example:bolt"
+  },
+  {
+    "current": "//pub/example/assemblies",
+    "pattern": "../parts:bolt",
+    "normalized": "//pub/example/parts:bolt"
+  },
+  {
+    "current": "//pub/catalog/products/a/b",
+    "pattern": "../../..:base",
+    "normalized": "//pub/catalog:base"
+  },
+  {
+    "current": "//pub",
+    "pattern": "../..:bolt",
+    "normalized": "//..:bolt"
+  },
+  {
+    "current": "//",
+    "pattern": "parts:bolt",
+    "normalized": "//parts:bolt"
+  },
+  {
+    "current": "//",
+    "pattern": ":bolt",
+    "normalized": "//:bolt"
+  },
+  {
+    "current": "//pub/example",
+    "pattern": "/pub/std:bolt",
+    "normalized": "//pub/std:bolt"
+  },
+  {
+    "current": "//pub/example",
+    "pattern": "bolt;length=10",
+    "normalized": "//pub/example:bolt;length=10"
+  },
+  {
+    "current": "//pub/example",
+    "pattern": ":rgba;color=//pub/std/colors:red",
+    "normalized": "//pub/example:rgba;color=//pub/std/colors:red"
+  },
+  {
+    "current": "//pub/example",
+    "pattern": "//pub/std:m3;medium=//pub/std/materials:water",
+    "normalized": "//pub/std:m3;medium=//pub/std/materials:water"
+  },
+  {
+    "current": "//pub/example",
+    "pattern": "lib...:bolt...",
+    "normalized": "//pub/example/lib*:bolt*"
+  },
+  {
+    "current": "//pub/example",
+    "pattern": "a.b:c.d",
+    "normalized": "//pub/example/a.b:c.d"
+  }
+]

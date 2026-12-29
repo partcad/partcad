@@ -150,6 +150,7 @@ def check(root: pathlib.Path, locations: dict[str, str]) -> tuple[list[str], lis
 
 
 def main(argv: list[str] | None = None) -> int:
+    assert __doc__ is not None
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--root", type=pathlib.Path, required=True, help="the built application directory")
     parser.add_argument(

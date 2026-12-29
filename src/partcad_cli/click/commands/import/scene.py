@@ -9,6 +9,7 @@ from pathlib import Path
 
 import rich_click as click
 
+from ...replacing import replace_option
 from ...service import run
 
 # What a file extension says the format is, where the caller does not say.
@@ -47,8 +48,15 @@ SUPPORTED_SCENE_FORMATS_WITH_EXT = {}
     type=str,
     default=".",
 )
+@replace_option(
+    "the scene",
+    help_text=(
+        "Replace what the package declares under the names the import declares, and a different file at a path it "
+        "copies to; without this, either is refused and nothing is imported"
+    ),
+)
 @click.pass_obj
-def cli(cli_ctx, package: str, scene_file: str, scene_type: str, desc: str):
+def cli(cli_ctx, package: str, scene_file: str, scene_type: str, desc: str, replace: bool):
     """
     CLI command to import a scene from a file.
     Automatically creates multiple parts and a scene.
@@ -94,5 +102,9 @@ def cli(cli_ctx, package: str, scene_file: str, scene_type: str, desc: str):
     if desc:
         params["desc"] = desc
 
+    if replace:
+        params["replace"] = True
+
     result = run(cli_ctx, "import.object", params, span_name="import scene", needs_context=True)
-    click.echo(f"Scene '{(result or {}).get('name', file_path.stem)}' imported successfully.")
+    if result and result.get("name"):
+        click.echo(f"Scene '{result['name']}' imported successfully.")

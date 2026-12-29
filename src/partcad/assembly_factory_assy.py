@@ -10,7 +10,7 @@
 import asyncio
 import fnmatch
 import os
-from typing import Optional
+from typing import Optional, cast
 
 import yaml
 
@@ -19,6 +19,7 @@ from partcad_utils import assy_filter
 from . import cmf
 from . import joint as pc_joint
 from . import logging as pc_logging
+from . import motion as pc_motion
 from . import telemetry
 from .assembly import AssemblyChild
 from .assembly_connect import ConnectHow, _mating_between, check_stage_sequence
@@ -333,6 +334,7 @@ class AssemblyFactoryAssy(AssemblyFactoryFile):
                 implemented[id(item)] = None
                 continue
             for interface in resolved.values():
+                assert interface is not None
                 # Instantiated, which is what registers its mates.
                 interface.get_ports()
             implemented[id(item)] = resolved
@@ -549,7 +551,7 @@ class AssemblyFactoryAssy(AssemblyFactoryFile):
         exactly as they were resolved, since all of them move together.
 
         Not composed onto the assembly's own location instead: that one is
-        re-stamped from the declaration every time a payload is materialized (see
+        stamped on every payload that is materialized (see
         'Assembly.get_cache_metadata'), including on a cache hit, where nothing has
         read this file at all.
 
@@ -982,6 +984,12 @@ class AssemblyFactoryAssy(AssemblyFactoryFile):
             connect_with_port = connect.get("with", None)
             connect_to_name = connect.get("name", None)
             connect_to_port = connect.get("to", None)
+            # Where the two ports do not quite meet as they are: turned about
+            # their common axis ('turnZ'), apart along it ('moveZ'), or any of
+            # the six predefined parameters, read in the contact frame as a
+            # 'connect:''s are (see 'joint.Side.by_ports').
+            connect_to_params = self.port_params(connect, "toParams", name)
+            connect_with_params = self.port_params(connect, "withParams", name)
             location = None
         else:
             location = Location((0, 0, 0), (0, 0, 1), 0)
@@ -1127,6 +1135,7 @@ class AssemblyFactoryAssy(AssemblyFactoryFile):
 
                     # If there is no source interface specified,
                     # but there is only one present, then use it
+                    assert item is not None
                     if (
                         connect_with_iface is None
                         and item.with_ports is not None
@@ -1135,6 +1144,7 @@ class AssemblyFactoryAssy(AssemblyFactoryFile):
                     ):
                         connect_with_iface = list(item.with_ports.get_interfaces().keys())[0]
                         pc_logging.debug("Using the only source interface: %s" % connect_with_iface)
+                    assert item.with_ports is not None
 
                     # If there is only one source port, then just use it.
                     if connect_with_port is None:
@@ -1176,6 +1186,7 @@ class AssemblyFactoryAssy(AssemblyFactoryFile):
                     ):
                         connect_to_iface = list(target_part.with_ports.get_interfaces().keys())[0]
                         pc_logging.debug("Using the only target interface: %s" % connect_to_iface)
+                    assert target_part.with_ports is not None
 
                     # If there is only one target port, then just use it.
                     if connect_to_port is None:
@@ -1269,6 +1280,7 @@ class AssemblyFactoryAssy(AssemblyFactoryFile):
                     # If we know the source interface but not the port
                     if connect_with_port is None and source_iface_obj is not None:
                         # If the instance is specified, then find it
+                        assert source_iface is not None
                         pc_logging.debug("Source interface instances: %s" % source_iface.keys())
 
                         # If there is an instance pattern configured
@@ -1298,6 +1310,7 @@ class AssemblyFactoryAssy(AssemblyFactoryFile):
                                     )
                                 )
 
+                        assert source_iface is not None
                         if connect_with_instance is not None:
                             if connect_with_instance not in source_iface:
                                 pc_logging.error(
@@ -1376,6 +1389,7 @@ class AssemblyFactoryAssy(AssemblyFactoryFile):
                     # If we know the target interface but not the port
                     if connect_to_port is None and target_iface_obj is not None:
                         # If the instance is specified, then find it
+                        assert target_iface is not None
                         pc_logging.debug("Target interface instances: %s" % target_iface.keys())
 
                         # If there is an instance pattern configured and there is only one match
@@ -1407,6 +1421,7 @@ class AssemblyFactoryAssy(AssemblyFactoryFile):
                                     )
                                 )
 
+                        assert target_iface is not None
                         if connect_to_instance is not None:
                             if connect_to_instance not in target_iface:
                                 pc_logging.error(
@@ -1607,6 +1622,7 @@ class AssemblyFactoryAssy(AssemblyFactoryFile):
                         source_iface_obj,
                         connect_to_params,
                         connect_with_params,
+                        by_ports="connectPorts" in node,
                     )
                     location = composition.location()
                     joint_problems = naming_problems + joint_problems
@@ -1634,7 +1650,9 @@ class AssemblyFactoryAssy(AssemblyFactoryFile):
                 # So do both ports themselves: one may say it cuts its own way
                 # in, which is all a connection by ports alone has to go by.
                 source_frame = None if source_port is None else port_location(source_port)
-                mated_frame = location if source_frame is None else location * source_frame
+                # A source port is found only where the connection placed the item.
+                mated_frame = location if source_frame is None else cast(Location, location) * source_frame
+                assert connect_how is not None
                 connect_how.resolve(
                     item,
                     target_part,
@@ -1714,6 +1732,40 @@ class AssemblyFactoryAssy(AssemblyFactoryFile):
     # an assembly is attached to it.
     IS_SCENE = False
 
+    # What a connection by ports alone may set in its 'toParams'/'withParams'.
+    PORT_PARAMS = tuple(pc_motion.PREDEFINED)
+
+    def port_params(self, connect, key, name):
+        """'connectPorts:''s 'toParams' or 'withParams': the predefined parameters it sets, each a number.
+
+        Anything else is said and left out: a connection by ports has no
+        interface to declare a parameter of another name, and a value that is
+        not a number positions nothing.
+        """
+        values = connect.get(key) if isinstance(connect, dict) else None
+        if values is None:
+            return None
+        if not isinstance(values, dict):
+            pc_logging.error(
+                "%s: %s: 'connectPorts: %s' is a mapping of parameters, ignoring: %r" % (self.name, name, key, values)
+            )
+            return None
+        kept = {}
+        for parameter, value in values.items():
+            if parameter not in self.PORT_PARAMS:
+                pc_logging.error(
+                    "%s: %s: 'connectPorts: %s' sets '%s', which a connection by ports does not have (it has %s); "
+                    "ignoring it" % (self.name, name, key, parameter, ", ".join(self.PORT_PARAMS))
+                )
+            elif isinstance(value, bool) or not isinstance(value, (int, float)):
+                pc_logging.error(
+                    "%s: %s: 'connectPorts: %s: %s' is a number, ignoring: %r"
+                    % (self.name, name, key, parameter, value)
+                )
+            else:
+                kept[parameter] = float(value)
+        return kept
+
     def compose_connection(
         self,
         connect,
@@ -1726,6 +1778,7 @@ class AssemblyFactoryAssy(AssemblyFactoryFile):
         source_iface_obj,
         connect_to_params,
         connect_with_params,
+        by_ports=False,
     ):
         """One connection as '(composition, joint or None, problems)'.
 
@@ -1735,8 +1788,12 @@ class AssemblyFactoryAssy(AssemblyFactoryFile):
         declared and how the two interfaces' declarations combine.
         """
         connect = connect if isinstance(connect, dict) else {}
-        to_side = pc_joint.Side(pc_joint.TO, target_iface_obj, connect_to_params, target_port is not None)
-        with_side = pc_joint.Side(pc_joint.WITH, source_iface_obj, connect_with_params, source_port is not None)
+        to_side = pc_joint.Side(
+            pc_joint.TO, target_iface_obj, connect_to_params, target_port is not None, by_ports=by_ports
+        )
+        with_side = pc_joint.Side(
+            pc_joint.WITH, source_iface_obj, connect_with_params, source_port is not None, by_ports=by_ports
+        )
         mating = None
         if source_iface_obj is not None and target_iface_obj is not None:
             mating = _mating_between(source_iface_obj, target_iface_obj)

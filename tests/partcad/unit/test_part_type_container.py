@@ -34,6 +34,8 @@ import partcad as pc
 from partcad import runtime as pc_runtime
 from partcad import shape_envelope, wrapper_container
 from partcad.cache_shape import ShapeCache
+from partcad.shape import Shape
+from partcad.type_wrapper import TypeWrapperFactory
 from partcad_utils import container_service, containers
 from partcad_utils.json_rpc_client import RuntimeJsonRpcClient
 
@@ -225,6 +227,7 @@ def test_another_image_is_another_key():
 # --------------------------------------------------------------------------- #
 
 
+@pytest.mark.cad
 def test_in_mount_mode_the_script_reads_the_files_where_they_are(package, tmp_path, server, monkeypatch):
     ctx = _context(package, tmp_path)
     made, asked = _contained(ctx, server, containers.MOUNT, monkeypatch)
@@ -242,6 +245,7 @@ def test_in_mount_mode_the_script_reads_the_files_where_they_are(package, tmp_pa
     assert not made.endpoint.wire.sent.get("input_trees")
 
 
+@pytest.mark.cad
 def test_in_upload_mode_the_files_travel_and_the_cache_comes_back(package, tmp_path, server, monkeypatch):
     ctx = _context(package, tmp_path)
     made, _asked = _contained(ctx, server, containers.UPLOAD, monkeypatch)
@@ -262,6 +266,7 @@ def test_in_upload_mode_the_files_travel_and_the_cache_comes_back(package, tmp_p
     assert os.path.basename(seen["path"]) == "small.size"
 
 
+@pytest.mark.cad
 def test_the_python_sandbox_is_not_prepared(package, tmp_path, server, monkeypatch):
     """Nothing is installed for a part that runs in a container: the image is what it has."""
     from partcad.part_factory_wrapper import PartFactoryWrapper
@@ -353,6 +358,35 @@ def test_a_part_type_resolved_late_is_still_keyed_on_its_image(package, tmp_path
     assert first != second
 
 
+def test_a_part_type_resolved_late_is_keyed_on_its_image_by_a_preparation_that_is_run_again(
+    package, tmp_path, monkeypatch
+):
+    """The first one found the image, and failed: the second finds it known, and has to add it to the key all the same."""
+    expected = _late_key(package, tmp_path, IMAGE, monkeypatch)
+    download, failing = TypeWrapperFactory.download_file_async, [True]
+
+    async def flaky(self, shape):
+        if failing:
+            failing.pop()
+            raise OSError("the network went away")
+        await download(self, shape)
+
+    prepare = Shape.prepare_async
+
+    async def twice(self, *args, **kwargs):
+        if failing:
+            with pytest.raises(OSError):
+                await prepare(self, *args, **kwargs)
+        await prepare(self, *args, **kwargs)
+
+    monkeypatch.undo()
+    monkeypatch.setattr(TypeWrapperFactory, "download_file_async", flaky)
+    monkeypatch.setattr(Shape, "prepare_async", twice)
+    assert _late_key(package, tmp_path / "again", IMAGE, monkeypatch) == expected
+    assert not failing
+
+
+@pytest.mark.cad
 def test_a_part_type_resolved_late_needs_no_python_sandbox(package, tmp_path, server, monkeypatch):
     """Unknown as the part was created, and no sandbox can be made here: the part is still built in its container."""
     declaration = wrapper_container.declaration
@@ -419,6 +453,7 @@ def sketch_package(tmp_path):
 
 
 @pytest.mark.parametrize("mode", [containers.MOUNT, containers.UPLOAD])
+@pytest.mark.cad
 def test_a_sketch_type_runs_in_its_container_too(sketch_package, tmp_path, server, monkeypatch, mode):
     ctx = _context(sketch_package, tmp_path)
     made, asked = _contained(ctx, server, mode, monkeypatch)

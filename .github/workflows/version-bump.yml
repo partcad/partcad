@@ -12,8 +12,12 @@ permissions:
 # way. `cancel-in-progress` stays false because cancelling a *running* bump
 # would drop it; GitHub already collapses the queue to a single pending run,
 # which is the wanted behaviour for a burst.
+#
+# A push that asks for no bump -- the bump itself, or one marked [SKIP] -- is in
+# a group of its own. Its run does nothing, and in the shared group it would
+# take the place of the pending one, which does.
 concurrency:
-  group: version-bump-devel
+  group: version-bump-devel${{ (startsWith(github.event.head_commit.message, '[SKIP]') || startsWith(github.event.head_commit.message, 'Version updated')) && format('-{0}', github.sha) || '' }}
   cancel-in-progress: false
 
 jobs:
@@ -21,6 +25,8 @@ jobs:
     # ubuntu-24.04 is still the newest generally available Ubuntu LTS runner
     # image (ubuntu-26.04 is preview only), so this stays pinned.
     runs-on: ubuntu-24.04
+    # Half an hour of it is the longest the script waits for 'devel' to be quiet.
+    timeout-minutes: 50
     if: |
       !startsWith(github.event.head_commit.message, '[SKIP]') &&
       !startsWith(github.event.head_commit.message, 'Version updated')
@@ -40,7 +46,7 @@ jobs:
         uses: actions/setup-python@v7
         with:
           # Only runs 'bump-my-version'; pinned to 3.13 like the other
-          # single-interpreter jobs rather than the newest supported 3.14.
+          # single-interpreter jobs rather than the newest supported 3.15.
           python-version: "3.13"
 
       - name: Install dependencies
@@ -73,70 +79,10 @@ jobs:
       # rewrites. A stale base therefore does not merely lose commits, it
       # computes the wrong version -- so each attempt starts over from the tip
       # it is about to push onto.
+      #
+      # The script also waits for a burst of merges to be over, and bumps once
+      # for all of it; see its head for how long, and why.
       - name: Bump the version and push it
         env:
-          COMMIT_MSG: ${{ github.event.head_commit.message }}
           TRIGGERING_SHA: ${{ github.sha }}
-        run: |
-          set -euo pipefail
-
-          # Which part moves is decided by the commit that triggered the run,
-          # so it is settled once, before any attempt. The patterns are quoted:
-          # unquoted, `[MAJOR]` is a character class matching a single letter.
-          case "${COMMIT_MSG}" in
-            '[MAJOR]'*)   PART="major" ;;
-            '[FEATURE]'*) PART="minor" ;;
-            *)            PART="patch" ;;
-          esac
-          echo "Bumping the ${PART} version."
-
-          NEW_VERSION=""
-          for attempt in 1 2 3 4 5; do
-            git fetch origin devel
-
-            # A bump computed on a history that has already lost the commit
-            # that asked for it is not worth pushing. This cannot trip on its
-            # own -- something else has to have force-pushed `devel` -- which
-            # is exactly the condition that went unnoticed four times, so it
-            # fails loudly instead of building on top of it. A legitimate
-            # force-push is not blocked: it triggers its own run, whose
-            # triggering commit *is* present.
-            if ! git merge-base --is-ancestor "${TRIGGERING_SHA}" FETCH_HEAD; then
-              echo "::error::${TRIGGERING_SHA} triggered this run but is no longer in 'devel'."
-              echo "::error::Something force-pushed the branch and dropped it. Refusing to bump."
-              exit 1
-            fi
-
-            # Start each attempt from the tip being pushed onto, discarding any
-            # bump a previous attempt computed against an older one.
-            git reset --hard FETCH_HEAD
-            if [ -n "${NEW_VERSION}" ]; then
-              git tag -d "${NEW_VERSION}" 2>/dev/null || true
-            fi
-
-            bump-my-version bump --config-file dev-tools/bumpversion.toml "${PART}"
-            NEW_VERSION="$(git describe --tags --exact-match HEAD)"
-
-            # No --force. If 'devel' moved while the lines above ran, this is
-            # rejected and the next attempt recomputes from the new tip; it can
-            # never overwrite what landed.
-            #
-            # --atomic makes the branch and the tag one unit. Without it a
-            # rejected attempt still pushes its tag -- `--follow-tags` sends
-            # them independently -- leaving `{new_version}` on a commit that
-            # was never merged, and the retry cannot correct it because git
-            # will not move an existing remote tag without a force. The
-            # release then builds from a tree nobody reviewed.
-            if git push --atomic --follow-tags origin HEAD:devel; then
-              echo "Pushed ${NEW_VERSION} on attempt ${attempt}."
-              exit 0
-            fi
-
-            echo "::warning::'devel' moved while bumping to ${NEW_VERSION}; retrying from its new tip."
-          done
-
-          # Five rejections in a row is not the ordinary race. Whatever the
-          # cause, it is in the push output above, and failing is safe: no
-          # bump is not a problem, and the next merge starts a fresh run.
-          echo "::error::Could not push the version bump after 5 attempts; see the push errors above."
-          exit 1
+        run: dev-tools/ci/bump-version.sh

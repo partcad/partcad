@@ -48,7 +48,7 @@ import sys
 import tempfile
 import time
 import uuid
-from typing import Callable, List, Optional, Sequence
+from typing import Callable, List, Optional, Sequence, cast
 
 from . import selfupdate
 
@@ -263,7 +263,8 @@ def _launch(command: List[str]) -> None:
         # running is what it was asked to do.
         return
     if process.returncode != 0:
-        detail = (err or b"").decode("utf-8", "replace").strip()
+        # Bytes, as no text mode is asked for: the stubs read '**kwargs' as text.
+        detail = (cast(Optional[bytes], err) or b"").decode("utf-8", "replace").strip()
         raise IdeError(
             "%s exited with status %d%s"
             % (os.path.basename(command[0]), process.returncode, (": " + detail) if detail else "")

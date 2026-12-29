@@ -16,11 +16,11 @@ import os
 import re
 import sys
 
-import svglib.svglib as svglib
-from reportlab.graphics import renderPDF
-from reportlab.lib.pagesizes import A4, letter
-from reportlab.pdfbase.pdfmetrics import stringWidth
-from reportlab.pdfgen import canvas as pdf_canvas
+import svglib.svglib as svglib  # pyright: ignore[reportMissingImports]
+from reportlab.graphics import renderPDF  # pyright: ignore[reportMissingModuleSource]
+from reportlab.lib.pagesizes import A4, letter  # pyright: ignore[reportMissingModuleSource]
+from reportlab.pdfbase.pdfmetrics import stringWidth  # pyright: ignore[reportMissingModuleSource]
+from reportlab.pdfgen import canvas as pdf_canvas  # pyright: ignore[reportMissingModuleSource]
 
 sys.path.append(os.path.dirname(__file__))
 import wrapper_common
@@ -30,7 +30,9 @@ from wrapper_layout import wrap as layout_wrap
 # What this wrapper reports for what it produces (see 'partcad.code_version'):
 # raise it with any change that changes that, and everything it produced
 # before is produced again.
-CACHE_VERSION = 2
+# 3: a node's location composes onto its geometry's root location rather
+# than replacing it ('ocp_serialize.placed').
+CACHE_VERSION = 3
 
 PAGE_SIZES = {"A4": A4, "letter": letter}
 

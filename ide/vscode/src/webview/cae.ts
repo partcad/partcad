@@ -3,16 +3,20 @@
 //
 // Licensed under Apache License, Version 2.0.
 //
-// The Analysis tabs - FEA, Dynamic FEA, Heat Transfer and CFD: the model one
-// scenario of an analysis produced, and what it found. One drawing for all
-// four, because what differs between them is which solver runs and what it
+// The Analysis tabs - the studies of FEA and CFD, and Warpage: the
+// model one scenario of an analysis produced, and what it found. One drawing for
+// all five, because what differs between them is which solver runs and what it
 // writes, and both of those are the implementation's.
 //
 // The pane is the part's scenarios down the left and, on the right, the field
 // naming which solver runs the selected one over two bands: that much is
 // 'analysis.ts', which lists and runs the scenarios and hands each answer here.
-// This file is the two bands, top to bottom:
+// This file is the three bands, top to bottom:
 //
+//   * what the run worked out, as 'Key: value unit' - the peak stress, the
+//     natural frequencies, the temperature from coldest to hottest
+//     ('caeResults.ts') - for as long as its model is on screen, and only when
+//     it measured something;
 //   * the model. Which of the two viewers draws it is decided by the file
 //     extension, because *which format* is the implementation's choice and not
 //     PartCAD's: a 3D field is turned and zoomed with an orbit camera, a 2D plot
@@ -35,6 +39,23 @@
 // (see 'appearance.ts'), so the part reads as the same part on both tabs. A model
 // that does carry colours keeps them, because they are the finding.
 //
+// A result can be cut, as the 3D view's object can, by the section sliders of
+// the view panel beside it - and for the same reason as there, the cut is
+// PartCAD's ('partcad/wrappers/cae_section.py'): the colour of a cut face is the
+// field inside the part, which the surface drawn here does not hold. While a
+// slider is moved the whole result is clipped to it on the GPU, its far side
+// drawn in a flat grey where the cut face will be rather than in the colours of
+// the surface behind it, which would read as values they are not; let go, the
+// cut PartCAD draws is put in its place, in the same view. A result that keeps
+// its outside alone is cut hollow, and is clipped as it will be cut: its inside
+// drawn as the inside of its own walls, in their colours, and nothing grey.
+//
+// The Warpage tab's model is the design with a node per face and edge, named as
+// its list names them. One selected there is shown by fading the rest to a
+// ghost of the part ('highlight'), and never by a colour of its own: its colour
+// is how far out it is. That model is the run's own: drawn again by the controls
+// it is one surface, so selecting a face or an edge puts the run's own back.
+//
 
 import * as THREE from 'three';
 import { GLTF, GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -42,18 +63,37 @@ import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 
 import { CaeResultView } from './analysis';
+import { CaeControls, CaeDrawAsk, MODEL_TYPE } from './caeControls';
+import { drawLegend } from './caeLegend';
+import { drawPoints, drawResults, rowsOf } from './caeResults';
+import { fadeAllBut } from './caeHighlight';
 import { DEFAULT_COLOR } from './appearance';
-import { SceneFrame, matchOrthographic, placeCamera, poleOf, readViewpoint } from './cameraView';
-import { el, empty, placeholder } from './dom';
+import {
+    SceneFrame,
+    boundsFromStage,
+    clippingPlanes,
+    matchOrthographic,
+    placeCamera,
+    poleOf,
+    readViewpoint,
+    toStage,
+} from './cameraView';
+import { MARK_COLORS, Mark, Point, conditionMarks, cssColor, findingMarks, pinColor } from './caeMarks';
+import { el, empty, placeholder, Waiting, waitingLine, working } from './dom';
 import { IMAGE_TYPES, ImageView } from './image';
-import { ANALYSIS_LABELS, AnalysisTabId, CaeData, CaeFinding } from './messages';
+import { LOOK_CHANGED } from './look';
+import { CaeData, CaeDrawData, CaeFinding, analysisName, isAnalysis } from './messages';
+import { TypeReads } from './reads';
+import { Bounds } from './section';
 import { Navigable, onScreen, spaceMouse } from './spacemouse';
 import {
+    ClippingGroup,
     SOFTWARE_TRIANGLE_BUDGET,
     Surface,
     boxesOf,
     createSurface,
     disposeBoxes,
+    lookOf,
     softwareNotice,
     trianglesOf,
 } from './surface';
@@ -61,6 +101,12 @@ import { Pole, Viewpoint } from './viewpoint';
 
 /** How much of the pane the findings take when there are any. */
 const FINDINGS_SHARE = '20%';
+
+/**
+ * The colour the inside of a result is drawn in while it is clipped and not yet
+ * cut: a grey that is none of the ramp's, so that nobody reads it as a value.
+ */
+const PREVIEW_CAP = 0x8c8c8c;
 
 /** The mesh formats the 3D viewer can load, by file extension. */
 const MESH_TYPES = new Set(['glb', 'gltf', 'stl']);
@@ -111,9 +157,39 @@ class MeshView {
     private navigable: Navigable | undefined;
     private observer: ResizeObserver | undefined;
     private notice: HTMLElement | undefined;
+    /** The whole result: what the view is framed on, and what is clipped while a section slider is moved. */
     private model: THREE.Object3D | undefined;
+    /** The result cut to a section by PartCAD, drawn instead of the whole while nothing is being clipped. */
+    private cut: THREE.Object3D | undefined;
+    /** Counted up for every whole result asked to be shown, for the same reason as 'cutShown'. */
+    private showing = 0;
+    /** Counted up for every cut asked to be drawn, so that a slow parse does not put back an older one. */
+    private cutShown = 0;
+    /** The last of those drawn, or that could not be: a cut is being parsed while the two differ. */
+    private cutSettled = 0;
+    /**
+     * The clipping was asked to stop while a cut was being parsed: it stops as
+     * the cut is drawn, so that the whole result is not drawn unclipped between.
+     */
+    private unclipWithCut = false;
+    /** A clip asked for before there was a result to clip: applied to it as it is shown. */
+    private clipWanted: { box: Bounds; solid: boolean } | undefined;
+    /** The boxes a big cut is drawn as by the painter while it is turned, as the whole result's are. */
+    private cutBoxes: THREE.Group | undefined;
+    /** What the model and the cut are put on the stage in: what a GPU clips. */
+    private readonly stage = new ClippingGroup();
+    /**
+     * The whole result clipped while a slider is moved: whether it is cut solid,
+     * the flat faces behind the cut when it is, and the materials turned - each
+     * with the side it is turned back to.
+     */
+    private preview:
+        | { solid: boolean; caps: THREE.Mesh[]; cap: THREE.Material; turned: Map<THREE.Material, THREE.Side> }
+        | undefined;
     /** The boxes a big model is drawn as by the painter while it is turned. */
     private boxes: THREE.Group | undefined;
+    /** The one feature shown in full, the rest being faded; null for all of them. */
+    private highlighted: string | null = null;
     private frameRequest: number | undefined;
     /** Whether there is something new to draw; nothing is drawn otherwise, on any backend. */
     private dirty = true;
@@ -130,9 +206,20 @@ class MeshView {
     private frameOf: SceneFrame = { size: 0.001, yUp: true, offset: [0, 0, 0] };
     /** Told whenever the camera moves: the view panel. */
     public onViewChange: (() => void) | undefined;
+    /** What is drawn on the result besides its colours ('caeMarks.ts'), as it was last asked for. */
+    private marksWanted: Mark[] = [];
+    /** Those marks, in the scene - not on the stage: a condition is not clipped away with the part it is on. */
+    private marks: THREE.Group | undefined;
+    /** Whether they are drawn, as the box beside the model says. */
+    private marksOn = true;
+    /** The pin drawn larger, while its finding is pointed at in the list. */
+    private pointedAt: number | undefined;
+    /** Whether the camera was framed on a result yet: one coloured again is looked at from where it was. */
+    private wasFramed = false;
 
     constructor(private readonly host: HTMLElement) {
         host.classList.add('cae-canvas');
+        this.scene.add(this.stage);
         this.ready = createSurface('the analysis view').then((surface) => {
             if (this.disposed) {
                 // Replaced while the surface was being made: nobody will draw
@@ -165,6 +252,12 @@ class MeshView {
         // have lost its last frame (see the 3D view's 'invalidate').
         surface.domElement.addEventListener('webglcontextrestored', this.invalidate);
         document.addEventListener('visibilitychange', this.invalidate);
+        // Against the background the 3D view draws anything but a scene against
+        // - the user's setting, else PartCAD's - and again when that changes. Its
+        // light is its own (see 'AMBIENT_INTENSITY'): a result's colours are the
+        // answer, and only what they are seen against is a matter of taste.
+        this.lookAgain();
+        window.addEventListener(LOOK_CHANGED, this.lookAgain);
 
         // A result is turned with the SpaceMouse as the 3D tab's model is, while
         // its tab is on screen, and "Fit" frames it the way it was first shown.
@@ -191,16 +284,28 @@ class MeshView {
             this.host.appendChild(this.notice);
         }
         if (this.software) {
-            controls.addEventListener('start', () => {
-                if (this.boxes !== undefined && this.model !== undefined) {
-                    this.model.visible = false;
-                    this.boxes.visible = true;
+            // What is drawn - the whole result, or the cut in its place - is
+            // turned as its boxes, when it is big enough to have any.
+            const turn = (object: THREE.Object3D | undefined, boxes: THREE.Group | undefined): void => {
+                if (boxes !== undefined && object?.visible === true) {
+                    object.visible = false;
+                    boxes.visible = true;
                 }
+            };
+            controls.addEventListener('start', () => {
+                turn(this.model, this.boxes);
+                turn(this.cut, this.cutBoxes);
             });
             controls.addEventListener('end', () => {
-                if (this.boxes !== undefined && this.model !== undefined) {
-                    this.model.visible = true;
-                    this.boxes.visible = false;
+                let turned = false;
+                for (const boxes of [this.boxes, this.cutBoxes]) {
+                    if (boxes?.visible === true) {
+                        boxes.visible = false;
+                        turned = true;
+                    }
+                }
+                if (turned) {
+                    this.present();
                 }
                 this.dirty = true;
             });
@@ -210,33 +315,323 @@ class MeshView {
         this.observer.observe(this.host);
     }
 
-    public async show(bytes: Uint8Array, extension: string): Promise<void> {
+    /**
+     * Draw 'bytes' as the result. 'framed', false, keeps where it is looked at
+     * from: the same result coloured again ('cae.render'), not another one.
+     */
+    public async show(bytes: Uint8Array, extension: string, framed = true): Promise<void> {
+        // A cut asked for from here on is a cut of this result, and is drawn
+        // over it whichever of the two is parsed first; one asked before is of
+        // the result this one replaces.
+        const cutsBefore = this.cutShown;
+        const turn = ++this.showing;
         this.frameOf =
             extension === 'stl'
                 ? { size: 1, yUp: false, offset: [0, 0, 0] }
                 : { size: 0.001, yUp: true, offset: [0, 0, 0] };
         const object = extension === 'stl' ? loadStl(bytes) : await loadGltf(bytes, extension);
         await this.ready;
-        if (this.disposed || this.surface === undefined) {
+        if (this.disposed || this.surface === undefined || turn !== this.showing) {
             // Parsing a mesh outlives the tab it was parsed for easily. Whoever
             // disposed of this view has a newer one on screen, so drop what was
-            // just built rather than adding it to a scene nobody draws.
+            // just built rather than adding it to a scene nobody draws. So with
+            // a result shown since: the last one asked for stays, whichever of
+            // the two is parsed first.
             dispose(object);
             return;
         }
         if (this.software) {
             paintable(object);
         }
-        this.drop();
+        this.drop(this.cutShown !== cutsBefore);
         this.model = object;
-        this.scene.add(object);
+        fadeAllBut(object, this.highlighted);
+        this.stage.add(object);
         if (this.software && trianglesOf(object) > SOFTWARE_TRIANGLE_BUDGET) {
             this.boxes = boxesOf(object, DEFAULT_COLOR);
             this.scene.add(this.boxes);
         }
-        this.frame(object);
+        if (framed || !this.wasFramed) {
+            this.frame(object);
+            this.wasFramed = true;
+        }
+        this.drawMarks();
         this.resize();
+        const wanted = this.clipWanted;
+        const unclip = this.unclipWithCut;
+        this.clipWanted = undefined;
+        if (wanted === undefined || !this.clip(wanted.box, wanted.solid)) {
+            this.present();
+        }
+        // Applying it is no drag of its own: a stop asked for meanwhile still
+        // waits for the cut being parsed.
+        this.unclipWithCut = unclip && wanted !== undefined && this.cutShown !== this.cutSettled;
         this.start();
+    }
+
+    /**
+     * Draw the result cut to a section in place of the whole one - or, null,
+     * the whole one again - from where the view is looking now: a cut is the
+     * same result, looked at as it was.
+     */
+    public async showCut(bytes: Uint8Array | null, extension: string): Promise<void> {
+        const asked = ++this.cutShown;
+        let object: THREE.Object3D | undefined;
+        try {
+            object =
+                bytes === null ? undefined : extension === 'stl' ? loadStl(bytes) : await loadGltf(bytes, extension);
+            await this.ready;
+        } catch (error: unknown) {
+            if (this.disposed || asked !== this.cutShown) {
+                // A newer cut, or none, was asked for meanwhile: it is the one
+                // waited for, and this one's failure is nobody's.
+                return;
+            }
+            // The whole result in its place - not a cut of another section -
+            // and the caller says why.
+            this.settleCut(asked, undefined);
+            throw error;
+        }
+        if (this.disposed || this.surface === undefined || asked !== this.cutShown) {
+            // A newer cut, or none, was asked for while this one was parsed -
+            // or there is no surface to draw it on.
+            if (object !== undefined) {
+                dispose(object);
+            }
+            if (asked === this.cutShown) {
+                this.cutDone(asked);
+            }
+            return;
+        }
+        if (object !== undefined && this.software) {
+            paintable(object);
+        } else if (object !== undefined) {
+            // A hollow cut is looked into: its walls are drawn from inside too.
+            // A solid one is closed, and loses nothing by it.
+            object.traverse((node) => {
+                const mesh = node as THREE.Mesh;
+                for (const material of !mesh.isMesh
+                    ? []
+                    : Array.isArray(mesh.material)
+                      ? mesh.material
+                      : [mesh.material]) {
+                    material.side = THREE.DoubleSide;
+                }
+            });
+        }
+        this.settleCut(asked, object);
+    }
+
+    /** Draw 'object' - or nothing - as the cut 'asked' for, in place of the one drawn. */
+    private settleCut(asked: number, object: THREE.Object3D | undefined): void {
+        this.dropCut();
+        this.cut = object;
+        if (object !== undefined) {
+            this.stage.add(object);
+            if (this.software && trianglesOf(object) > SOFTWARE_TRIANGLE_BUDGET) {
+                this.cutBoxes = boxesOf(object, DEFAULT_COLOR);
+                this.scene.add(this.cutBoxes);
+            }
+        }
+        this.cutDone(asked);
+        this.present();
+    }
+
+    /** The cut 'asked' is drawn, or will not be: a clip asked to stop as it was, stops - or is not applied at all. */
+    private cutDone(asked: number): void {
+        this.cutSettled = asked;
+        if (this.unclipWithCut) {
+            this.unclipWithCut = false;
+            this.clipWanted = undefined;
+            this.endPreview();
+        }
+    }
+
+    /** Take the cut, and its boxes, off the stage. */
+    private dropCut(): void {
+        if (this.cutBoxes !== undefined) {
+            disposeBoxes(this.cutBoxes);
+            this.cutBoxes = undefined;
+        }
+        if (this.cut !== undefined) {
+            this.stage.remove(this.cut);
+            dispose(this.cut);
+            this.cut = undefined;
+        }
+    }
+
+    /**
+     * Draw these marks on the result - its conditions, its pinned findings -
+     * in place of those drawn, once there is a result to size them by.
+     */
+    public setMarks(marks: Mark[]): void {
+        this.marksWanted = marks;
+        this.drawMarks();
+    }
+
+    /** Draw the marks, or leave them off: the box beside the model. */
+    public showMarks(on: boolean): void {
+        this.marksOn = on;
+        if (this.marks !== undefined) {
+            this.marks.visible = on;
+            this.dirty = true;
+        }
+    }
+
+    /** Draw the pin of finding 'number' larger - or, undefined, none - while it is pointed at in the list. */
+    public pointAt(number: number | undefined): void {
+        this.pointedAt = number;
+        this.marks?.traverse((node) => {
+            if (typeof node.userData.pin === 'number') {
+                node.scale.setScalar(node.userData.pin === number ? 1.8 : 1);
+            }
+        });
+        this.dirty = true;
+    }
+
+    private drawMarks(): void {
+        this.dropMarks();
+        if (this.model === undefined || this.surface === undefined || this.marksWanted.length === 0) {
+            return;
+        }
+        // Sized by the result they are on, whatever units it came in: what
+        // 'frame' measured it as.
+        this.marks = markObjects(this.marksWanted, this.frameOf, this.sphere.radius || 1);
+        this.marks.visible = this.marksOn;
+        this.scene.add(this.marks);
+        if (this.pointedAt !== undefined) {
+            this.pointAt(this.pointedAt);
+        }
+        this.dirty = true;
+    }
+
+    private dropMarks(): void {
+        if (this.marks !== undefined) {
+            this.scene.remove(this.marks);
+            dispose(this.marks);
+            this.marks = undefined;
+        }
+    }
+
+    /**
+     * Clip the whole result to 'box' - PartCAD's frame, millimetres - while a
+     * section slider is moved or PartCAD is cutting, or stop (null), when the
+     * cut, if there is one, is what is drawn. Answers whether it could: the
+     * painter cannot clip, and goes on drawing what it has.
+     */
+    public clip(box: Bounds | null, solid = true): boolean {
+        if (this.disposed || this.software) {
+            return box === null;
+        }
+        if (box !== null) {
+            // A drag of its own: whatever stop was asked before it is over.
+            this.unclipWithCut = false;
+        }
+        if (this.surface === undefined || this.model === undefined) {
+            // Nothing to clip yet: clipped as it is shown. Asked to stop while
+            // the cut that takes its place is parsed, the clip is kept for the
+            // result all the same, and stops as that cut is drawn.
+            if (box !== null) {
+                this.clipWanted = { box, solid };
+            } else if (this.clipWanted !== undefined && this.cutShown !== this.cutSettled) {
+                this.unclipWithCut = true;
+            } else {
+                this.clipWanted = undefined;
+            }
+            return true;
+        }
+        if (box === null) {
+            if (this.cutShown !== this.cutSettled) {
+                this.unclipWithCut = true;
+            } else {
+                this.endPreview();
+            }
+            this.present();
+            return true;
+        }
+        const planes = clippingPlanes(box, this.frameOf);
+        if (this.preview !== undefined && this.preview.solid !== solid) {
+            this.endPreview();
+        }
+        if (this.preview === undefined) {
+            // Solid: a flat grey where the cut face will be - the far side of the
+            // inside, drawn unlit - with the result's own faces drawn from the
+            // front only so that the two do not fight over a pixel. Hollow: the
+            // inside as it is, its faces drawn from both sides.
+            const cap = new THREE.MeshBasicMaterial({ color: PREVIEW_CAP, side: THREE.BackSide });
+            const made = { solid, caps: [] as THREE.Mesh[], cap, turned: new Map<THREE.Material, THREE.Side>() };
+            this.model.traverse((node) => {
+                const mesh = node as THREE.Mesh;
+                if (!mesh.isMesh || node.userData.preview === true) {
+                    return;
+                }
+                const side = solid ? THREE.FrontSide : THREE.DoubleSide;
+                for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
+                    if (material.side !== side && !made.turned.has(material)) {
+                        made.turned.set(material, material.side);
+                        material.side = side;
+                        material.needsUpdate = true;
+                    }
+                }
+                if (solid) {
+                    const face = new THREE.Mesh(mesh.geometry, cap);
+                    face.userData.preview = true;
+                    mesh.add(face);
+                    made.caps.push(face);
+                }
+            });
+            this.preview = made;
+        }
+        this.surface.setClippingPlanes?.(planes);
+        this.stage.clippingPlanes = planes;
+        this.stage.enabled = true;
+        this.present();
+        return true;
+    }
+
+    /** Stop clipping, and take the flat faces of the preview away. */
+    private endPreview(): void {
+        const preview = this.preview;
+        if (preview === undefined) {
+            return;
+        }
+        for (const face of preview.caps) {
+            face.removeFromParent();
+        }
+        preview.cap.dispose();
+        preview.turned.forEach((side, material) => {
+            material.side = side;
+            material.needsUpdate = true;
+        });
+        this.preview = undefined;
+        this.surface?.setClippingPlanes?.([]);
+        this.stage.clippingPlanes = [];
+        this.stage.enabled = false;
+    }
+
+    /**
+     * Which of the two is drawn: the whole result while it is clipped or when
+     * there is no cut, the cut otherwise - over the result it was cut from, and
+     * so not before that is shown.
+     */
+    private present(): void {
+        const clipping = this.preview !== undefined;
+        const cut = this.cut !== undefined && this.model !== undefined;
+        if (this.model !== undefined) {
+            this.model.visible = clipping || !cut;
+        }
+        if (this.cut !== undefined) {
+            this.cut.visible = cut && !clipping;
+        }
+        this.dirty = true;
+    }
+
+    /** How big the whole result is, in PartCAD's frame: what the section sliders span; undefined before it is shown. */
+    public bounds(): Bounds | undefined {
+        if (this.model === undefined) {
+            return undefined;
+        }
+        return boundsFromStage(new THREE.Box3().setFromObject(this.model), this.frameOf);
     }
 
     /** Where the camera is looking from, in PartCAD's frame; undefined before a model is shown. */
@@ -267,6 +662,15 @@ class MeshView {
         if (this.model !== undefined) {
             this.frame(this.model);
         }
+    }
+
+    /** Fade everything but the feature of this name - as its node is named in the file - or, null, nothing. */
+    public highlight(feature: string | null): void {
+        this.highlighted = feature;
+        if (this.model !== undefined) {
+            fadeAllBut(this.model, feature);
+        }
+        this.dirty = true;
     }
 
     /** Draw in perspective, or without it: the view panel's projection. */
@@ -308,6 +712,11 @@ class MeshView {
         this.onViewChange?.();
     }
 
+    private readonly lookAgain = (): void => {
+        this.surface?.setBackground(lookOf(undefined).background);
+        this.dirty = true;
+    };
+
     private start(): void {
         if (this.frameRequest !== undefined || this.disposed) {
             return;
@@ -330,17 +739,32 @@ class MeshView {
         this.frameRequest = requestAnimationFrame(tick);
     }
 
-    /** Take the model, and its boxes, off the stage. */
-    private drop(): void {
+    /**
+     * Take the model, its cut and their boxes off the stage - but for a cut
+     * asked for since the model that replaces this one was ('keepCut'), which
+     * is of that one.
+     */
+    private drop(keepCut = false): void {
+        this.endPreview();
+        if (!keepCut) {
+            // The cut a stop was waiting for goes too.
+            this.unclipWithCut = false;
+        }
         if (this.boxes !== undefined) {
             disposeBoxes(this.boxes);
             this.boxes = undefined;
         }
+        if (!keepCut) {
+            this.dropCut();
+            this.cutShown += 1;
+            this.cutSettled = this.cutShown;
+        }
         if (this.model !== undefined) {
-            this.scene.remove(this.model);
+            this.stage.remove(this.model);
             dispose(this.model);
             this.model = undefined;
         }
+        this.dropMarks();
     }
 
     /**
@@ -359,6 +783,7 @@ class MeshView {
         }
         this.observer?.disconnect();
         document.removeEventListener('visibilitychange', this.invalidate);
+        window.removeEventListener(LOOK_CHANGED, this.lookAgain);
         if (this.navigable !== undefined) {
             spaceMouse.detach(this.navigable);
             this.navigable = undefined;
@@ -386,6 +811,107 @@ class MeshView {
         this.surface.setSize(width, height);
         this.dirty = true;
     }
+}
+
+/**
+ * The marks as three draws them, on the stage's frame and sized by 'radius',
+ * the sphere about the result in the stage's units.
+ *
+ * Flat colours, as the result is drawn - nothing here is lit - and of meshes
+ * alone, which every backend draws, the painter's included: a fixture a cube,
+ * a load an arrow whose tip is where it lands, pointing the way it pulls, a
+ * temperature, a heat, a cooling and an outlet a ball where it is, and a pin a
+ * ball on a stalk leaning up from where its finding is. Drawn over the model,
+ * so that a condition on its far side is still found, and never clipped.
+ */
+function markObjects(marks: Mark[], frame: SceneFrame, radius: number): THREE.Group {
+    const group = new THREE.Group();
+    group.name = 'marks';
+    const size = radius * 0.1;
+    const origin = new THREE.Vector3(...toStage([0, 0, 0], frame));
+    const along = (direction: Point): THREE.Vector3 =>
+        new THREE.Vector3(...toStage(direction, frame)).sub(origin).normalize();
+    // A pin leans off the vertical, so that it does not stand in a load's arrow,
+    // which comes down from above to where it lands.
+    const up = along([0.45, 0.45, 1]);
+    const material = (color: number) => new THREE.MeshBasicMaterial({ color });
+    const yAxis = new THREE.Vector3(0, 1, 0);
+    // A shaft and a head pointing along 'direction', its tip at the origin of 'parent'.
+    const arrow = (parent: THREE.Object3D, direction: THREE.Vector3, length: number, color: number): void => {
+        const head = length * 0.3;
+        const shaft = new THREE.Mesh(
+            new THREE.CylinderGeometry(size * 0.25, size * 0.25, length - head, 12),
+            material(color),
+        );
+        shaft.position.y = -(head + (length - head) / 2);
+        // A cone points along +Y, its tip half its height above its middle.
+        const cone = new THREE.Mesh(new THREE.ConeGeometry(size * 0.7, head, 16), material(color));
+        cone.position.y = -head / 2;
+        const turned = new THREE.Group();
+        turned.add(shaft, cone);
+        turned.quaternion.setFromUnitVectors(yAxis, direction);
+        parent.add(turned);
+    };
+    for (const mark of marks) {
+        const at = new THREE.Vector3(...toStage(mark.at, frame));
+        const node = new THREE.Group();
+        node.position.copy(at);
+        node.name = mark.label;
+        switch (mark.kind) {
+            case 'fix':
+                node.add(
+                    new THREE.Mesh(
+                        new THREE.BoxGeometry(size * 1.2, size * 1.2, size * 1.2),
+                        material(MARK_COLORS.fix),
+                    ),
+                );
+                break;
+            case 'load':
+                if (mark.direction === undefined) {
+                    // Which way it pushes is not known: where it is, and no arrow.
+                    node.add(new THREE.Mesh(new THREE.SphereGeometry(size * 0.6, 16, 12), material(MARK_COLORS.load)));
+                } else {
+                    arrow(node, along(mark.direction), radius * 0.5, MARK_COLORS.load);
+                }
+                break;
+            case 'finding':
+            case 'peak': {
+                const color = mark.kind === 'peak' ? MARK_COLORS.peak : pinColor(mark.severity);
+                const height = radius * 0.3;
+                const stalk = new THREE.Mesh(
+                    new THREE.CylinderGeometry(size * 0.12, size * 0.12, height, 8),
+                    material(color),
+                );
+                stalk.position.copy(up.clone().multiplyScalar(height / 2));
+                stalk.quaternion.setFromUnitVectors(yAxis, up);
+                const ball = new THREE.Mesh(new THREE.SphereGeometry(size * 0.55, 16, 12), material(color));
+                ball.position.copy(up.clone().multiplyScalar(height));
+                node.add(stalk, ball);
+                if (mark.number !== undefined) {
+                    node.userData.pin = mark.number;
+                }
+                break;
+            }
+            default:
+                node.add(
+                    new THREE.Mesh(new THREE.SphereGeometry(size * 0.6, 16, 12), material(MARK_COLORS[mark.kind])),
+                );
+        }
+        group.add(node);
+    }
+    // Drawn after the result, and over it: a mark the result hides is still a
+    // mark the reader is looking for.
+    group.traverse((node) => {
+        const mesh = node as THREE.Mesh;
+        if (mesh.isMesh) {
+            mesh.renderOrder = 1;
+            const drawn = mesh.material as THREE.MeshBasicMaterial;
+            drawn.depthTest = false;
+            drawn.transparent = true;
+            drawn.opacity = 0.9;
+        }
+    });
+    return group;
 }
 
 /**
@@ -488,8 +1014,11 @@ async function loadGltf(bytes: Uint8Array, extension: string): Promise<THREE.Obj
     return await new Promise<THREE.Object3D>((resolve, reject) => {
         try {
             // A '.gltf' may be JSON pointing at files beside it, which a webview
-            // has no way to fetch - and must not try to: the CSP forbids it. The
-            // empty resource path makes any such reference fail as the error it
+            // has no way to fetch - and must not try to: the CSP forbids it, a
+            // 'data:' URI included. So the daemon sends any glTF it can read as
+            // a '.glb' holding all it draws ('cae_section.as_glb'), which this
+            // tells apart by its first bytes, whatever the extension says. The
+            // empty resource path makes any reference left fail as the error it
             // is, rather than as a silent half-loaded model.
             loader.parse(
                 buffer,
@@ -524,8 +1053,8 @@ function dispose(object: THREE.Object3D): void {
 }
 
 /**
- * What one analysis tab shows of the scenario selected in it: the model band and
- * the findings band.
+ * What one analysis tab shows of the scenario selected in it: the results band,
+ * the model band and the findings band.
  *
  * Built into the host 'analysis.ts' gives it - under the implementation field,
  * beside the list of scenarios - and owned for the life of the panel, as that
@@ -533,9 +1062,45 @@ function dispose(object: THREE.Object3D): void {
  * what it is handed, and ends whatever it drew before.
  */
 export class CaeResult implements CaeResultView {
-    /** What the analysis is called on its tab, which is what the pane calls it too. */
-    private readonly label: string;
+    private readonly results = el('div', 'cae-results');
+    /** The model band: the model, and beside it what it is drawn with ('side'). */
     private readonly model = el('div', 'cae-model');
+    /** Where the model itself is drawn, or why it is not. */
+    private readonly stage = el('div', 'cae-stage');
+    /** The column beside the model: its legend and the conditions drawn on it, there only while there is either. */
+    private readonly side = el('div', 'cae-side');
+    /** In the column: the legend, drawn again whenever the model is coloured again. */
+    private readonly legendHost = el('div', 'cae-legend-host');
+    /** In the column: what of the result to draw ('caeControls.ts'). */
+    private readonly controlsHost = el('div', 'cae-controls');
+    private readonly controls = new CaeControls(
+        this.controlsHost,
+        (ask) => this.askDraw(ask),
+        () => this.stop(),
+    );
+    /** What the result's types read ('output.formats'), once known: what the controls are enabled by. */
+    private reads: TypeReads | undefined;
+    /** The answer on screen, whose legend and controls are drawn again when a cut of it is. */
+    private current: CaeData | undefined;
+    /** Whether the model on screen is coloured otherwise than the run's own ('showDrawn'). */
+    private recoloured = false;
+    /** The section the result is drawn cut to, as it is asked for ('setSectioned'), or null. */
+    private section: Record<string, [number, number]> | null = null;
+    /** Whether the cut on screen is of a choice of the controls rather than the run's own colours. */
+    private recolouredCut = false;
+    /** The choice asked last and not answered yet ('askDraw'): what the controls say is being drawn. */
+    private asked: CaeDrawAsk | undefined;
+    /** "Play"'s video over the model, while it plays: the element and its Blob URL. */
+    private video: { element: HTMLVideoElement; url: string } | undefined;
+    /**
+     * Ask for the result drawn as the controls say - 'cae.render' - on behalf of
+     * whoever shows this: the analysis view, which knows which run it is.
+     */
+    public onDraw: ((ask: CaeDrawAsk) => void) | undefined;
+    /** Take back what is being drawn ('onDraw'), as "Stop" asks before it came. */
+    public onStopDraw: (() => void) | undefined;
+    /** Told when a point of a sweep is picked in the table of its results: whose model is wanted. */
+    public onPoint: ((point: string) => void) | undefined;
     private readonly findings = el('div', 'cae-findings');
     private imageView: ImageView | undefined;
     private meshView: MeshView | undefined;
@@ -555,36 +1120,58 @@ export class CaeResult implements CaeResultView {
      */
     public onViewChange: (() => void) | undefined;
 
-    constructor(host: HTMLElement, analysis: AnalysisTabId) {
-        this.label = ANALYSIS_LABELS[analysis];
+    constructor(host: HTMLElement) {
+        host.appendChild(this.results);
+        this.model.appendChild(this.stage);
+        this.model.appendChild(this.side);
         host.appendChild(this.model);
         host.appendChild(this.findings);
-        this.setBusy('Waiting for PartCAD…');
+        this.setBusy(working('Waiting for PartCAD…'));
     }
 
     /** The pane while the solver is running, which is not a quick thing. */
-    public setBusy(text: string): void {
+    public setBusy(text: Waiting): void {
+        drawResults(this.results, []);
         this.showFindings([]);
         this.clearModel();
-        this.model.appendChild(placeholder(text));
+        this.stage.appendChild(waitingLine(text));
     }
 
     /** A refusal, which for these tabs is usually the answer itself. */
     public showError(message: string): void {
+        drawResults(this.results, []);
         this.showFindings([]);
         this.clearModel();
-        this.model.appendChild(el('p', 'error', message));
+        this.stage.appendChild(el('p', 'error', message));
     }
 
     public render(data: CaeData): void {
-        this.showFindings(data.findings ?? []);
+        this.current = data;
+        this.recoloured = false;
+        this.recolouredCut = false;
+        // What it worked out, above the model it explains: the numbers as data,
+        // whatever the implementation logged about them.
+        const points = data.points ?? [];
+        const criteria = data.validation?.criteria ?? [];
+        if (points.length > 0) {
+            const drawn = data.point ?? points[0].point;
+            drawPoints(this.results, points, drawn, criteria, data.quality_rows ?? [], (point) =>
+                this.onPoint?.(point),
+            );
+        } else {
+            drawResults(this.results, rowsOf(data), criteria, data.quality_rows ?? []);
+        }
+        const findings = data.findings ?? [];
+        const conditions = conditionMarks(data.boundary, data.analysis);
+        const pins = findingMarks(findings, data.scale?.limits);
+        this.showFindings(findings, pins);
         const shown = this.clearModel();
 
         const extension = (data.extension || '').toLowerCase();
         if (!data.content) {
             // The analysis ran and the model did not come back: the daemon says
             // so in the log, and the findings above are the half that matters.
-            this.model.appendChild(
+            this.stage.appendChild(
                 placeholder(
                     data.filepath ? `The model was written to ${data.filepath}.` : 'The analysis returned no model.',
                 ),
@@ -595,16 +1182,24 @@ export class CaeResult implements CaeResultView {
         if (IMAGE_TYPES[extension] !== undefined) {
             // A fresh one each time: 'clearModel()' disposed of whatever the
             // previous run put here, listeners included.
-            this.imageView = new ImageView(this.model);
-            this.imageView.show(data.content, IMAGE_TYPES[extension], `${this.label} result for ${data.object}`);
+            this.imageView = new ImageView(this.stage);
+            // Called by its title rather than by the command's word.
+            const label = isAnalysis(data.analysis) ? analysisName(data.analysis) : data.analysis;
+            this.imageView.show(data.content, IMAGE_TYPES[extension], `${label} result for ${data.object}`);
+            this.showSide(data, [], false);
             return;
         }
 
         if (MESH_TYPES.has(extension)) {
-            const view = new MeshView(this.model);
+            const view = new MeshView(this.stage);
             view.setPerspective(this.perspective);
             view.onViewChange = () => this.onViewChange?.();
             this.meshView = view;
+            // Where the conditions are and the findings are about, on the
+            // model they are of - a picture is the implementation's, and has
+            // none drawn on it here.
+            view.setMarks([...conditions, ...pins]);
+            this.showSide(data, conditions, conditions.length + pins.length > 0);
             void view.show(data.content, extension).catch((error: unknown) => {
                 if (shown !== this.shown) {
                     // A later run already replaced this band. Reporting now
@@ -612,7 +1207,7 @@ export class CaeResult implements CaeResultView {
                     return;
                 }
                 this.clearModel();
-                this.model.appendChild(el('p', 'error', `Failed to display the model: ${error}`));
+                this.stage.appendChild(el('p', 'error', `Failed to display the model: ${error}`));
             });
             return;
         }
@@ -620,12 +1215,220 @@ export class CaeResult implements CaeResultView {
         // A format the panel cannot draw is not a failed analysis. The findings
         // are above it and the file is on disk; say where, and name what could
         // have been drawn so an implementation author knows what to write.
-        this.model.appendChild(
+        this.stage.appendChild(
             placeholder(
                 `PartCAD cannot draw a '.${extension || 'unknown'}' here. The model is at ${data.filepath || 'an unknown location'}.\n` +
                     `Drawable here: ${[...MESH_TYPES].join(', ')} in 3D, ${Object.keys(IMAGE_TYPES).join(', ')} as a picture.`,
             ),
         );
+    }
+
+    /** What the result's types read, once known (undefined while asked): what the controls are enabled by. */
+    public setReads(reads: TypeReads | undefined): void {
+        this.reads = reads;
+        this.controls.setReads(reads);
+    }
+
+    private askDraw(ask: CaeDrawAsk): void {
+        if (this.onDraw === undefined) {
+            return;
+        }
+        if (ask.format === MODEL_TYPE) {
+            // A newer choice about the run takes the video back, playing or
+            // still being drawn - the host takes back what is in flight for it.
+            this.stopPlaying();
+            this.controls.stopped();
+            if (this.section !== null) {
+                // Drawn cut, as the result on screen is (review D9).
+                ask = { ...ask, section: this.section };
+            }
+        }
+        this.asked = ask;
+        this.controls.say(ask.format === MODEL_TYPE ? 'Colouring it again…' : 'Drawing it as a video…');
+        this.onDraw(ask);
+    }
+
+    /**
+     * What a choice of the controls drew ('cae.render'): the model coloured
+     * again, in place of the one on screen and looked at from where it was,
+     * with its legend - or "Play"'s video over it - or why not.
+     */
+    public showDrawn(ask: CaeDrawAsk, answer: CaeDrawData | undefined, error?: string, stopped = false): void {
+        if (this.asked !== ask) {
+            // Of a choice a newer one took the place of, or that "Stop" took
+            // back: never drawn over what was asked since (review D8).
+            return;
+        }
+        this.asked = undefined;
+        if (stopped) {
+            // Taken back before it was drawn (review D2): no longer said to be
+            // drawing, and "Play" is "Play" again.
+            this.controls.say(undefined);
+            if (ask.format !== MODEL_TYPE) {
+                this.controls.stopped();
+            }
+            return;
+        }
+        const drawn = answer?.exports?.[0];
+        const content = drawn?.files?.[0]?.content;
+        if (error !== undefined || !(content instanceof Uint8Array) || this.meshView === undefined) {
+            this.controls.say(
+                error ??
+                    (answer?.failed?.length ? 'PartCAD could not draw it: the log says why.' : 'Nothing was drawn.'),
+            );
+            if (ask.format !== MODEL_TYPE) {
+                this.controls.stopped();
+            }
+            return;
+        }
+        this.controls.say(undefined);
+        if (ask.format !== MODEL_TYPE) {
+            this.startPlaying(content, ask.format);
+            return;
+        }
+        const view = this.meshView;
+        const shown = this.shown;
+        this.recoloured = true;
+        // A video playing is of the choice before this one.
+        this.stopPlaying();
+        // Cut, where it was asked cut: drawn as the cut over the result, which
+        // keeps the whole one as it was until the section is cleared and the
+        // choice is drawn whole again (review D9).
+        this.recolouredCut = ask.section !== undefined;
+        const drawing = ask.section !== undefined ? view.showCut(content, 'glb') : view.show(content, 'glb', false);
+        void drawing.catch((failure: unknown) => {
+            if (shown === this.shown) {
+                this.controls.say(`Failed to display the model: ${failure}`);
+            }
+        });
+        empty(this.legendHost);
+        drawLegend(this.legendHost, {
+            ...(this.current ?? { object: '', analysis: '', findings: [] }),
+            legend: drawn?.legend,
+            bar: drawn?.bar,
+        });
+    }
+
+    /**
+     * The section the result is drawn cut to, or null: the controls stay, and
+     * each choice of theirs is drawn cut to it, where the model is made and
+     * keeping the scale (review D9). A model coloured otherwise than the run's
+     * own is drawn cut again when the section changes, and whole again when it
+     * goes, so that what is on screen and what the controls say never disagree.
+     */
+    public setSectioned(section: Record<string, [number, number]> | null): void {
+        const before = JSON.stringify(this.section);
+        this.section = section;
+        if (JSON.stringify(section) === before) {
+            return;
+        }
+        // A choice still being drawn was asked of the section before this one.
+        const drawing = this.asked?.format === MODEL_TYPE ? this.asked : undefined;
+        if (section === null) {
+            if ((this.recoloured && this.recolouredCut) || drawing?.section !== undefined) {
+                // The cut was of the choice on screen: the whole result drawn
+                // by the same choice in its place.
+                this.askDraw({ ...this.controls.asked(), format: MODEL_TYPE });
+            }
+            return;
+        }
+        if (this.recoloured || drawing !== undefined) {
+            // Not the run's own colours the analysis's cut comes in.
+            this.askDraw({ ...this.controls.asked(), format: MODEL_TYPE });
+        }
+    }
+
+    /**
+     * What the model on screen is coloured by, as "Save to ..." sends it with a
+     * render - the field, the step, the range and the deformation its controls
+     * drew it with - or nothing where it is the run's own colouring.
+     */
+    public drawnAs(): Record<string, unknown> {
+        if (!this.recoloured) {
+            return {};
+        }
+        return Object.fromEntries(Object.entries(this.controls.asked()).filter(([, value]) => value !== undefined));
+    }
+
+    /** "Stop": the video goes, and a video still being drawn is taken back (review D8). */
+    private stop(): void {
+        const drawing = this.asked;
+        this.stopPlaying();
+        if (drawing !== undefined && drawing.format !== MODEL_TYPE) {
+            this.asked = undefined;
+            this.controls.say(undefined);
+            this.onStopDraw?.();
+        }
+    }
+
+    /** "Play": the result as a video over the model, looping, until "Stop". */
+    private startPlaying(content: Uint8Array, format: string): void {
+        this.stopPlaying();
+        const url = URL.createObjectURL(new Blob([toArrayBuffer(content)], { type: `video/${format}` }));
+        const element = el('video', 'cae-video');
+        element.src = url;
+        element.autoplay = true;
+        element.loop = true;
+        element.muted = true;
+        element.controls = true;
+        element.playsInline = true;
+        this.stage.appendChild(element);
+        this.video = { element, url };
+        this.controls.started();
+    }
+
+    private stopPlaying(): void {
+        if (this.video !== undefined) {
+            this.video.element.pause();
+            this.video.element.remove();
+            URL.revokeObjectURL(this.video.url);
+            this.video = undefined;
+        }
+        this.controls.stopped();
+    }
+
+    /**
+     * Draw the scenario's result cut to a section in place of the whole one on
+     * screen - or, null, the whole one again - without framing it afresh. A cut
+     * is only ever drawn over the mesh it was cut from: with none on screen,
+     * there is nothing to draw it in.
+     */
+    public renderCut(data: CaeData | null, failed?: (error: unknown) => void): void {
+        const view = this.meshView;
+        if (view === undefined) {
+            return;
+        }
+        const extension = (data?.extension || '').toLowerCase();
+        if (data !== null && (!data.content || !MESH_TYPES.has(extension))) {
+            return;
+        }
+        if (data !== null && this.recoloured) {
+            // The run's own colours: the cut on screen, or asked, is of the
+            // choice the controls say (review D9).
+            return;
+        }
+        const shown = this.shown;
+        void view.showCut(data?.content ?? null, extension).catch((error: unknown) => {
+            // The view draws the whole result in the cut's place, which is
+            // still worth looking at; whoever asked for the cut says why.
+            if (shown === this.shown) {
+                failed?.(error);
+            }
+        });
+    }
+
+    /**
+     * Clip the whole mesh to a box - PartCAD's frame, millimetres - or stop;
+     * whether this view could. 'solid' says how it will be cut: solid, with a
+     * grey where the cut face will be, or hollow, its inside as it is.
+     */
+    public clip(box: Bounds | null, solid = true): boolean {
+        return this.meshView?.clip(box, solid) ?? box === null;
+    }
+
+    /** How big the whole mesh is, in PartCAD's frame; undefined when there is none. */
+    public bounds(): Bounds | undefined {
+        return this.meshView?.bounds();
     }
 
     /** The canvas had no size while the tab was hidden; a renderer does not notice. */
@@ -668,6 +1471,52 @@ export class CaeResult implements CaeResultView {
     }
 
     /**
+     * Show where one named face or edge of the mesh is; null for all of it as it
+     * was. Only the run's own model has them by name, so a choice of the
+     * controls on screen, being drawn or playing gives way to it.
+     */
+    public highlight(feature: string | null): void {
+        if (
+            feature !== null &&
+            (this.recoloured || this.asked !== undefined || this.video !== undefined) &&
+            this.meshView !== undefined
+        ) {
+            this.showOwn(this.meshView);
+        }
+        this.meshView?.highlight(feature);
+    }
+
+    /** The run's own model again, in place of what the controls drew, looked at from where that was. */
+    private showOwn(view: MeshView): void {
+        const own = this.current;
+        const drawing = this.asked;
+        this.stop();
+        if (drawing?.format === MODEL_TYPE) {
+            // 'stop' takes back a video alone. This answer will not be read
+            // either, so the daemon is not left drawing it.
+            this.asked = undefined;
+            this.onStopDraw?.();
+        }
+        this.controls.say(undefined);
+        // As it is drawn, and not as it was asked for: a drawing taken back
+        // before it came left what was typed beside a model that is not it.
+        this.controls.show(own?.choices, own?.scale, this.reads);
+        if (!this.recoloured || !own?.content) {
+            return;
+        }
+        this.recoloured = false;
+        this.recolouredCut = false;
+        const shown = this.shown;
+        void view.show(own.content, (own.extension || '').toLowerCase(), false).catch((failure: unknown) => {
+            if (shown === this.shown) {
+                this.controls.say(`Failed to display the model: ${failure}`);
+            }
+        });
+        empty(this.legendHost);
+        drawLegend(this.legendHost, own);
+    }
+
+    /**
      * Empty the model band, ending whatever was drawing into it.
      *
      * 'empty()' takes the nodes away and nothing else: a 'MeshView' left behind
@@ -681,7 +1530,9 @@ export class CaeResult implements CaeResultView {
         this.imageView = undefined;
         this.meshView?.dispose();
         this.meshView = undefined;
-        empty(this.model);
+        this.stopPlaying();
+        empty(this.stage);
+        this.showSide(undefined, [], false);
         this.shown += 1;
         // After the band is emptied and before whatever replaces it is drawn,
         // which says so again.
@@ -693,14 +1544,14 @@ export class CaeResult implements CaeResultView {
      * The findings band: the bottom fifth of the pane, and nothing at all when
      * there are none.
      */
-    private showFindings(findings: CaeFinding[]): void {
+    private showFindings(findings: CaeFinding[], pins: Mark[] = []): void {
         empty(this.findings);
         this.findings.hidden = findings.length === 0;
-        this.model.style.height = findings.length === 0 ? '100%' : `calc(100% - ${FINDINGS_SHARE})`;
         if (findings.length === 0) {
             return;
         }
-        this.findings.style.height = FINDINGS_SHARE;
+        // The model takes what the results above it and this leave (see '.cae-body').
+        this.findings.style.flex = `0 0 ${FINDINGS_SHARE}`;
 
         const heading = el(
             'div',
@@ -710,17 +1561,85 @@ export class CaeResult implements CaeResultView {
         this.findings.appendChild(heading);
 
         const list = el('ul', 'cae-findings-list');
-        for (const finding of findings) {
+        findings.forEach((finding, index) => {
             const item = el('li', 'cae-finding');
+            const pin = pins.find((mark) => mark.kind === 'finding' && mark.number === index + 1);
+            if (pin !== undefined) {
+                // Pinned on the model where it says it is: the pin is drawn
+                // larger while the finding is pointed at here.
+                const badge = el('span', 'cae-pin', String(pin.number));
+                badge.style.background = cssColor(pinColor(pin.severity));
+                badge.title = 'Pinned on the model where this finding is';
+                item.appendChild(badge);
+                item.addEventListener('mouseenter', () => this.meshView?.pointAt(pin.number));
+                item.addEventListener('mouseleave', () => this.meshView?.pointAt(undefined));
+            }
             const severity = String(finding.severity ?? 'warning').toLowerCase();
             item.appendChild(el('span', `cae-severity cae-severity-${severity.replace(/[^a-z]/g, '')}`, severity));
             item.appendChild(el('span', 'cae-finding-message', String(finding.message ?? '')));
+            if (finding.point) {
+                item.appendChild(el('span', 'cae-finding-where', `at ${finding.point}`));
+            }
             const where = finding.where ?? null;
             if (where) {
                 item.appendChild(el('span', 'cae-finding-where', String(where)));
             }
             list.appendChild(item);
-        }
+        });
         this.findings.appendChild(list);
+    }
+
+    /**
+     * The column beside the model: the legend of 5.1 ('caeLegend.ts'), where
+     * the answer has one; then each condition drawn on the model, in the
+     * colour it is drawn in, and a box to leave the marks off, where there
+     * are marks ('any'). There only while it has either.
+     */
+    private showSide(data: CaeData | undefined, conditions: Mark[], any: boolean): void {
+        empty(this.side);
+        empty(this.legendHost);
+        const legend = data !== undefined && drawLegend(this.legendHost, data);
+        this.side.appendChild(this.legendHost);
+        // What else of it to draw, for a model PartCAD coloured: never for a
+        // picture, which is the implementation's own.
+        this.controls.show(this.meshView !== undefined ? data?.choices : undefined, data?.scale, this.reads);
+        this.side.appendChild(this.controlsHost);
+        const under = data?.asked_under ?? [];
+        this.side.hidden = !legend && !any && under.length === 0 && this.controlsHost.hidden;
+        if (any) {
+            this.drawToggle();
+        }
+        if (conditions.length === 0 && under.length === 0) {
+            return;
+        }
+        this.side.appendChild(el('div', 'cae-side-heading', 'Conditions'));
+        const list = el('ul', 'cae-conditions');
+        for (const condition of conditions) {
+            const item = el('li', 'cae-condition');
+            const swatch = el('span', `cae-swatch cae-swatch-${condition.kind}`);
+            swatch.style.background = cssColor(MARK_COLORS[condition.kind]);
+            item.appendChild(swatch);
+            item.appendChild(el('span', 'cae-condition-label', condition.label));
+            list.appendChild(item);
+        }
+        for (const each of under) {
+            // Of the world around it, and so drawn nowhere on it.
+            const item = el('li', 'cae-condition');
+            item.appendChild(el('span', 'cae-condition-label', `${each.name}: ${each.text}`));
+            list.appendChild(item);
+        }
+        this.side.appendChild(list);
+    }
+
+    /** The box that leaves the marks off the model. */
+    private drawToggle(): void {
+        const toggle = el('label', 'cae-marks-toggle');
+        const box = el('input');
+        box.type = 'checkbox';
+        box.checked = true;
+        box.addEventListener('change', () => this.meshView?.showMarks(box.checked));
+        toggle.appendChild(box);
+        toggle.appendChild(document.createTextNode(' Conditions and findings on the model'));
+        this.side.appendChild(toggle);
     }
 }

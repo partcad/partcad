@@ -35,26 +35,26 @@ declaration of the same object:
      - In the UI
    * - :doc:`Requirements </digital_thread/lifecycle/requirements>`
      - ``requirements:`` -- features, ports, interfaces, physical properties
-     - ``pc qual test``, ``/pc:validate``
+     - ``pc qual test``, ``/pc:qual-test``
      - **Requirements**
    * - :doc:`Design </digital_thread/lifecycle/design>`
      - the part's script or file, its parameters, ports and interfaces; an
        assembly's links and connections; sketches, scenes
-     - ``pc info``, ``pc render``, ``pc export``
+     - ``pc info``, ``pc design render``, ``pc design export``
      - **Design**
    * - :doc:`Analysis </digital_thread/lifecycle/analysis>`
      - ``physics:``, materials, ``fea:``, ``dynamic:``, ``thermal:``, ``cfd:``,
-       ``qual: sim:``
-     - ``pc info``, ``pc cae``, ``pc qual test --simulation``
+       ``warpage:``, ``multibody:``
+     - ``pc info``, ``pc cae``
      - **Analysis**
    * - :doc:`Manufacturing </digital_thread/lifecycle/manufacturing>`
      - ``manufacturing:``, ``vendor:`` and ``sku:``, materials, tolerances,
        software, an assembly's instructions
-     - ``pc bom``, ``pc supply``, ``pc instructions``, ``pc cam``
+     - ``pc bom``, ``pc supply``, ``pc instructions``, ``pc design cam``
      - **Manufacturing**
    * - :doc:`Qualification </digital_thread/lifecycle/qualification>`
      - the claims all of the above make, checked
-     - ``pc qual test``, ``pc qual test --simulation``, ``/pc:validate``
+     - ``pc qual test``, ``/pc:qual-test``
      - **Qualification**
 
 Because every phase is written into one declaration, nothing is copied from one
@@ -87,8 +87,8 @@ Every claim can be checked
 
 A declaration states claims: this part is made by laser cutting, this assembly's
 parts do not overlap, this mass is under 50 grams, this robot does not tip over.
-``pc qual test`` checks every claim that can be measured, ``pc qual test --simulation`` every claim about
-behaviour that a simulation can show, and the ``/pc:validate`` agent skill
+``pc qual test`` checks every claim that can be measured, ``pc cae multibody`` every claim about
+behaviour that a simulation can show, and the ``/pc:qual-test`` agent skill
 judges the rest from evidence it gathers and names. See :doc:`/digital_thread/lifecycle/qualification`.
 
 Packages build on packages

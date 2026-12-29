@@ -67,6 +67,8 @@ Feature: `pc convert part` command
   # being handed to it. The result was a 'partcad.yaml' that 'pc lint' rejects --
   # and nonsense besides, since enrich then overrides the default and leaves the
   # bounds behind ("default: 4, min: 2, max: 2").
+  # Nor is 'manufacturable' written: the part is what the package says it is,
+  # as it was before, and a default is not written out as if it were stated.
   @enrich @resolve
   Scenario: Resolving an enrich part
     When I run "pc convert part :cube_enrich"
@@ -101,7 +103,6 @@ Feature: `pc convert part` command
               type: int
               default: 4
               name: height
-          manufacturable: True
 
         cube_alias:
           type: alias
@@ -194,7 +195,6 @@ Feature: `pc convert part` command
               type: int
               default: 10
               name: height
-          manufacturable: True
       """
 
   @alias @convert

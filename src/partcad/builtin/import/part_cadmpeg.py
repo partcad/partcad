@@ -58,7 +58,9 @@ def convert(source, cache_dir):
 
 if __name__ == "__partcad_part__":
     try:
-        shape, cmf = read(request["path"], request["cache_dir"])  # noqa: F821
+        shape, cmf = read(
+            request["path"], request["cache_dir"]  # noqa: F821  # pyright: ignore[reportUndefinedVariable]
+        )
         output = {"shape": shape}
         if cmf is not None:
             output["cmf"] = cmf

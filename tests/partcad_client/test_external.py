@@ -18,13 +18,21 @@ Nothing here runs Docker, and nothing starts an application: `_launch` and
 process, and both are replaced. `test_external_live.py` runs a container.
 """
 
+import errno
 import os
 import re
+import shutil
+import socket
 import sys
+import tempfile
 
 import pytest
 
 from partcad_client import external
+
+# What FreeCAD is run with before the file: its Start page left unloaded, so that
+# it does not come up over the file (see `//builtin/open`).
+FREECAD_ARGS = ("--disable-addon", "Start")
 
 
 @pytest.fixture(autouse=True)
@@ -33,11 +41,33 @@ def no_local_tools(monkeypatch):
 
     `shutil.which` would otherwise answer from whatever the machine running the
     tests happens to have, which is the one thing that decides the whole route.
+    So would the places an installer puts an application, which a test that
+    says it is on Windows or macOS looks in: the Program Files directories, and
+    the '.app' bundles in '/Applications'. On a desktop with FreeCAD installed,
+    a test that expected to be refused opened it. A test that wants one
+    installed says so with an 'isdir' of its own.
     """
     monkeypatch.setattr(external.shutil, "which", lambda _name: None)
+    monkeypatch.setattr(external, "_windows_roots", lambda: [])
+    real_isdir = external.os.path.isdir
+    monkeypatch.setattr(
+        external.os.path, "isdir", lambda path: False if str(path).endswith(".app") else real_isdir(path)
+    )
     monkeypatch.setattr(external.platform, "system", lambda: "Linux")
     monkeypatch.setenv("DISPLAY", ":0")
     monkeypatch.delenv("XAUTHORITY", raising=False)
+    # Whether an X server answers on that display is the machine's business
+    # too, and most of the machines running this have none. A test that asks
+    # puts `REAL_DISPLAY_PROBLEM` back.
+    monkeypatch.setattr(external, "_display_problem", lambda _display: None)
+
+
+REAL_DISPLAY_PROBLEM = external._display_problem
+
+# What `_probe` gives back for an address nothing listens on, and for a name
+# this machine cannot resolve.
+REFUSED = ConnectionRefusedError(errno.ECONNREFUSED, "Connection refused")
+UNRESOLVED = socket.gaierror(-2, "Name or service not known")
 
 
 class Launched(list):
@@ -118,6 +148,13 @@ class FakeDocker:
         self.exit_code = 0
         self.stderr = ""
         self.refuse = None
+        # What a pull of an image this machine lacks reports, in order; empty
+        # for an image that is already here, which reports nothing.
+        self.pull_reports = []
+        # Why the image cannot be had, if it cannot.
+        self.refuse_image = None
+        # What was asked of the daemon, in order: 'image' and 'container'.
+        self.asked = []
         # Where the daemon has this machine's directories (see
         # 'external._mount_sources'): None for an ordinary host.
         self.sources = None
@@ -126,13 +163,26 @@ class FakeDocker:
         from partcad_utils import containers
 
         monkeypatch.setattr(external, "_docker_available", lambda: self.available)
+        monkeypatch.setattr(containers, "ensure_image", self.ensure_image)
         monkeypatch.setattr(containers, "acquire", self.acquire)
         monkeypatch.setattr(external, "_mount_sources", lambda reference, python: self.sources)
         return self
 
+    def ensure_image(self, image, client=None, progress=None):
+        from partcad_utils import containers
+
+        self.asked.append(("image", image))
+        if self.refuse_image:
+            raise containers.ContainerUnavailable(self.refuse_image)
+        for report in self.pull_reports:
+            if progress is not None:
+                progress(report)
+        return image
+
     def acquire(self, spec, client=None, ping=None):
         from partcad_utils import containers
 
+        self.asked.append(("container", spec.image))
         if self.refuse:
             raise containers.ContainerUnavailable(self.refuse)
         self.specs.append(spec)
@@ -166,7 +216,7 @@ def workspace_socket(monkeypatch, tmp_path):
     """Put the workspace's daemon socket where a test can see it get mounted."""
     socket_dir = tmp_path / ".partcad" / "workspaces" / "hash"
     socket_dir.mkdir(parents=True)
-    monkeypatch.setattr(external, "socket_path", lambda _root: str(socket_dir / "socket"))
+    monkeypatch.setattr(external, "socket_path", lambda _root, _state_dir: str(socket_dir / "socket"))
     return socket_dir
 
 
@@ -179,7 +229,7 @@ def test_a_local_installation_is_used_when_there_is_one(monkeypatch, spawned, pa
     monkeypatch.setattr(external.shutil, "which", lambda name: "/usr/bin/" + name if name == "freecad" else None)
     result = external.open_file(str(part))
     assert result.method == "native"
-    assert spawned == [["/usr/bin/freecad", str(part)]]
+    assert spawned == [["/usr/bin/freecad", *FREECAD_ARGS, str(part)]]
 
 
 def test_a_local_installation_wins_even_when_docker_is_allowed(monkeypatch, spawned, part, docker):
@@ -242,7 +292,7 @@ def test_the_socket_directory_is_made_so_a_later_daemon_is_visible(part, docker,
     # outlives the daemon several times over: waiting for one to exist would
     # mean a container that can never see the one that eventually starts.
     socket_dir = tmp_path.parent / (tmp_path.name + "-state") / "workspaces" / "hash"
-    monkeypatch.setattr(external, "socket_path", lambda _root: str(socket_dir / "socket"))
+    monkeypatch.setattr(external, "socket_path", lambda _root, _state_dir: str(socket_dir / "socket"))
     external.open_file(str(part), use_docker=True, mode="mount")
     assert socket_dir.is_dir()
     assert _visible(docker.spec, socket_dir)
@@ -316,7 +366,7 @@ def test_a_container_without_the_application_is_refused_with_the_way_out(part, d
 
 def test_the_application_is_run_in_the_container_on_the_host_file(part, docker):
     external.open_file(str(part), use_docker=True, mode="mount")
-    assert docker.last["command"] == ["freecad", str(part)]
+    assert docker.last["command"] == ["freecad", *FREECAD_ARGS, str(part)]
     assert docker.last["env"]["DISPLAY"] == ":0"
     # Until it is closed: that is what lets what was done in it be brought back.
     assert docker.last["timeout"] is None
@@ -360,6 +410,170 @@ def test_an_application_that_exits_unhappily_is_not_a_failure_to_open(part, dock
     docker.exit_code = 1
     result = external.open_file(str(part), use_docker=True)
     assert result.method == "docker"
+
+
+def test_but_how_it_exited_is_said_with_the_end_of_what_it_printed(part, docker):
+    """A window that never appeared has no other account of itself: nothing else kept its output."""
+    docker.exit_code = 1
+    docker.stderr = "".join("line %d\n" % n for n in range(40)) + "cannot open display: :0\n"
+    result = external.open_file(str(part), use_docker=True)
+    assert result.exit_code == 1
+    assert "FreeCAD exited with status 1." in result.detail
+    assert "cannot open display: :0" in result.detail
+    # The end of it, not all of it.
+    assert "line 39" in result.detail and "line 0\n" not in result.detail
+
+
+# ---------------------------------------------------------------------------
+# What was tried, for whoever has to say so when it fails
+# ---------------------------------------------------------------------------
+
+
+def test_the_attempt_names_the_local_installation_it_ran(monkeypatch, spawned, part):
+    _installed(monkeypatch, "freecad")
+    attempt = external.OpenAttempt()
+    external.open_file(str(part), attempt=attempt)
+    assert (attempt.method, attempt.runner) == ("native", "/usr/bin/freecad")
+    assert attempt.command == ["/usr/bin/freecad", *FREECAD_ARGS, str(part)]
+    assert attempt.summary() == "PartCAD tried to run FreeCAD installed on this machine (/usr/bin/freecad)."
+    # And the progress lines say it too, as it happens: the editor shows them.
+    assert any("installed on this machine (/usr/bin/freecad)" in step for step in attempt.steps)
+
+
+def test_the_attempt_names_the_container_and_its_image(part, docker):
+    attempt = external.OpenAttempt()
+    external.open_file(str(part), use_docker=True, image="freecad/freecad:weekly", attempt=attempt)
+    assert (attempt.method, attempt.runner) == ("docker", "freecad/freecad:weekly")
+    assert attempt.container == "partcad-open-freecad-test-000000000000"
+    assert attempt.command[-1] == str(part)
+    assert attempt.summary() == (
+        "FreeCAD is not installed on this machine, so PartCAD tried to run it in the "
+        "'partcad-open-freecad-test-000000000000' container from the image freecad/freecad:weekly."
+    )
+    assert attempt.steps[0] == "FreeCAD is not installed on this machine, so PartCAD runs it in a container."
+
+
+def test_a_container_that_would_not_start_is_still_known_to_have_been_tried(part, docker):
+    """The case the attempt is for: the error alone does not say a container was involved."""
+    docker.refuse = "pull access denied for freecad/freecad"
+    attempt = external.OpenAttempt()
+    with pytest.raises(external.ExternalToolError, match="pull access denied"):
+        external.open_file(str(part), use_docker=True, attempt=attempt)
+    assert attempt.method == "docker"
+    assert attempt.container is None
+    assert attempt.summary().startswith("FreeCAD is not installed on this machine, so PartCAD tried to run it in a ")
+    assert attempt.to_dict()["attempted"] == attempt.summary()
+
+
+def _pulled(image, fraction, finished=False):
+    from partcad_utils import containers
+
+    megabyte = 1024 * 1024
+    return containers.PullProgress(
+        image=image,
+        downloaded=int(fraction * 740) * megabyte,
+        total=740 * megabyte,
+        layers=2,
+        fraction=fraction,
+        finished=finished,
+    )
+
+
+def test_the_image_is_fetched_before_anything_is_started_from_it(part, docker):
+    """A first pull takes minutes; done inside starting the container, it looked like a container that hung."""
+    external.open_file(str(part), use_docker=True, image="freecad/freecad:weekly")
+    assert docker.asked == [("image", "freecad/freecad:weekly"), ("container", "freecad/freecad:weekly")]
+
+
+def test_a_download_is_said_as_steps_and_reported_as_it_goes(part, docker):
+    docker.pull_reports = [_pulled("freecad/freecad:weekly", 0.25), _pulled("freecad/freecad:weekly", 1.0, True)]
+    seen = []
+    attempt = external.OpenAttempt()
+    external.open_file(
+        str(part), use_docker=True, image="freecad/freecad:weekly", attempt=attempt, download=seen.append
+    )
+    assert [status.fraction for status in seen] == [0.25, 1.0]
+    downloading = [step for step in attempt.steps if "image freecad/freecad:weekly" in step]
+    assert downloading[0] == (
+        "Downloading the image freecad/freecad:weekly for FreeCAD; the first time takes a while..."
+    )
+    # With its size: what a plain log has besides a percentage every tenth.
+    assert downloading[1].startswith("Downloaded the image freecad/freecad:weekly (740 MB) in ")
+    # Before the container is started, which is the step that names it.
+    assert attempt.steps.index(downloading[1]) < next(
+        i for i, step in enumerate(attempt.steps) if step.startswith("Starting the container")
+    )
+
+
+def test_an_image_already_here_says_nothing_about_downloading(part, docker):
+    attempt = external.OpenAttempt()
+    external.open_file(str(part), use_docker=True, attempt=attempt)
+    assert not any("Download" in step for step in attempt.steps)
+
+
+def test_an_image_that_cannot_be_had_is_a_reason_and_starts_nothing(part, docker):
+    docker.refuse_image = "Cannot get an image for 'freecad/freecad': pull access denied"
+    attempt = external.OpenAttempt()
+    with pytest.raises(external.ExternalToolError, match="pull access denied"):
+        external.open_file(str(part), use_docker=True, image="freecad/freecad", attempt=attempt)
+    assert docker.specs == []
+    assert attempt.method == "docker"
+
+
+def test_a_refusal_before_either_route_names_none(part):
+    attempt = external.OpenAttempt()
+    with pytest.raises(external.ExternalToolError):
+        external.open_file(str(part), attempt=attempt)
+    assert attempt.method is None
+    assert attempt.summary() is None
+
+
+def test_progress_is_recorded_whether_or_not_anybody_is_listening(monkeypatch, spawned, part):
+    _installed(monkeypatch, "freecad")
+    said = []
+    attempt = external.OpenAttempt()
+    external.open_file(str(part), log=said.append, attempt=attempt)
+    assert said == attempt.steps and said
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX quoting")
+def test_the_command_to_run_by_hand_survives_a_space_in_a_path(monkeypatch, spawned, tmp_path):
+    """Pasted into a shell, an unquoted path with a space is two arguments: a different command."""
+    (tmp_path / "partcad.yaml").write_text("name: test\n")
+    part = tmp_path / "my part.step"
+    part.write_text("ISO-10303-21;\n")
+    _installed(monkeypatch, "freecad")
+    spawned.returncode = 1
+    result = external.open_file(str(part), tool="freecad")
+    assert "'%s'" % part in result.detail
+
+
+def test_each_name_whose_download_starts_is_said(part, docker):
+    """The first name tried can fail part of the way; the next one is a download of its own."""
+    docker.pull_reports = [
+        _pulled("freecad/freecad:weekly-amd64", 0.3),
+        external.containers.PullProgress(image="freecad/freecad:weekly-amd64", fraction=0.3, failed=True),
+        _pulled("freecad/freecad:weekly", 1.0, True),
+    ]
+    attempt = external.OpenAttempt()
+    external.open_file(str(part), use_docker=True, image="freecad/freecad:weekly", attempt=attempt)
+    said = [step for step in attempt.steps if step.startswith("Downloading the image")]
+    assert said == [
+        "Downloading the image freecad/freecad:weekly-amd64 for FreeCAD; the first time takes a while...",
+        "Downloading the image freecad/freecad:weekly for FreeCAD; the first time takes a while...",
+    ]
+
+
+def test_a_local_application_that_fails_as_it_starts_is_not_taken_for_a_hand_off(monkeypatch, spawned, part):
+    """A copy handing the file to another exits cleanly; one exiting unhappily at once most likely crashed."""
+    _installed(monkeypatch, "freecad")
+    spawned.returncode = 127
+    result = external.open_file(str(part), tool="freecad")
+    assert result.exit_code == 127
+    assert "exited with status 127" in result.detail
+    assert "failed to start" in result.detail
+    assert "/usr/bin/freecad " + str(part) in result.detail
+    assert "returned at once" not in result.detail
 
 
 # ---------------------------------------------------------------------------
@@ -458,6 +672,136 @@ def test_linux_without_a_display_says_so_before_creating_anything(part, docker, 
         external.open_file(str(part), use_docker=True)
     assert "DISPLAY" in str(caught.value)
     assert docker.specs == []
+
+
+def test_a_display_nothing_answers_on_is_refused_before_creating_anything(part, docker, monkeypatch):
+    # PartCAD's dev container said DISPLAY=127.0.0.1:0 with nothing behind it:
+    # the container was made, told to dial the host, and the user was left with
+    # xterm's "Can't open display: host.docker.internal:0".
+    monkeypatch.setattr(external, "_display_problem", REAL_DISPLAY_PROBLEM)
+    asked = []
+    monkeypatch.setattr(external, "_probe", lambda address: asked.append(address) or REFUSED)
+    monkeypatch.setenv("DISPLAY", "127.0.0.1:0")
+    with pytest.raises(external.ExternalToolError) as caught:
+        external.open_file(str(part), use_docker=True)
+    message = str(caught.value)
+    assert "DISPLAY is '127.0.0.1:0'" in message
+    assert "127.0.0.1:6000 (Connection refused) or host.docker.internal:6000 (Connection refused)" in message
+    assert "/tmp/.X11-unix" in message
+    # Asked here, and as the host the container would have been sent to.
+    assert asked == [("127.0.0.1", 6000), ("host.docker.internal", 6000)]
+    assert docker.specs == []
+
+
+def test_a_loopback_display_that_answers_as_the_host_is_used(part, docker, monkeypatch):
+    # In a container on Docker Desktop, 127.0.0.1 is the container's own and the
+    # X server is on the host, where the container is sent.
+    monkeypatch.setattr(external, "_display_problem", REAL_DISPLAY_PROBLEM)
+    monkeypatch.setattr(external, "_probe", lambda address: None if address[0] == "host.docker.internal" else REFUSED)
+    monkeypatch.setenv("DISPLAY", "127.0.0.1:0")
+    external.open_file(str(part), use_docker=True)
+    assert docker.last["env"]["DISPLAY"] == "host.docker.internal:0"
+
+
+@pytest.mark.parametrize(
+    "display, asked",
+    [
+        ("localhost:10.0", [("localhost", 6010), ("host.docker.internal", 6010)]),
+        ("workstation.local:1", [("workstation.local", 6001)]),
+        ("/private/tmp/com.apple.launchd.7Uu/org.xquartz:0", [("host.docker.internal", 6000)]),
+    ],
+)
+def test_a_tcp_display_is_asked_where_the_container_will_reach_it(monkeypatch, display, asked):
+    seen = []
+    monkeypatch.setattr(external, "_probe", lambda address: seen.append(address) or REFUSED)
+    assert REAL_DISPLAY_PROBLEM(display).startswith("nothing answers on ")
+    assert seen == asked
+
+
+def test_a_display_of_an_unknown_form_is_left_to_the_x_client(monkeypatch):
+    monkeypatch.setattr(external, "_probe", lambda address: pytest.fail("asked about %r" % (address,)))
+    assert REAL_DISPLAY_PROBLEM("weird") is None
+    assert REAL_DISPLAY_PROBLEM(":x") is None
+    # Xlib's "protocol/host:display": the host is not "tcp/workstation.local",
+    # and asking for it by that name refused a display that worked.
+    assert REAL_DISPLAY_PROBLEM("tcp/workstation.local:1") is None
+    assert REAL_DISPLAY_PROBLEM("unix/:0") is None
+
+
+@pytest.mark.parametrize(
+    "display",
+    ["127.0.0.1:0", "localhost:10.0", "host.docker.internal:0", "/private/tmp/com.apple.launchd.7Uu/org.xquartz:0"],
+)
+def test_a_host_name_only_the_container_is_given_proves_nothing(monkeypatch, display):
+    # The container is told where the host is by `extra_hosts`; on Docker
+    # Engine, `pc` outside PartCAD's dev container has no such name, and that
+    # is not the X server's absence.
+    monkeypatch.setattr(
+        external, "_probe", lambda address: UNRESOLVED if address[0] == "host.docker.internal" else REFUSED
+    )
+    assert REAL_DISPLAY_PROBLEM(display) is None
+
+
+def test_any_other_host_name_that_does_not_resolve_is_named(monkeypatch):
+    monkeypatch.setattr(external, "_probe", lambda address: UNRESOLVED)
+    assert REAL_DISPLAY_PROBLEM("workstation.invalid:0") == (
+        "nothing answers on workstation.invalid:6000 (Name or service not known)"
+    )
+
+
+def test_a_display_the_container_is_told_the_host_of_is_handed_on(part, docker, monkeypatch):
+    monkeypatch.setattr(external, "_display_problem", REAL_DISPLAY_PROBLEM)
+    monkeypatch.setattr(external, "_probe", lambda address: UNRESOLVED)
+    monkeypatch.setenv("DISPLAY", "host.docker.internal:0")
+    external.open_file(str(part), use_docker=True)
+    assert docker.last["env"]["DISPLAY"] == "host.docker.internal:0"
+    assert docker.spec.extra_hosts == {"host.docker.internal": "host-gateway"}
+
+
+def test_a_local_display_with_no_socket_here_is_named(monkeypatch, tmp_path):
+    monkeypatch.setattr(external, "X11_SOCKET_DIR", str(tmp_path))
+    assert REAL_DISPLAY_PROBLEM(":3.0") == "there is no X server socket at %s on this machine" % (tmp_path / "X3")
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="an X server's socket is a unix socket")
+def test_a_local_display_s_socket_is_asked_whether_anything_answers(monkeypatch):
+    # Under /tmp rather than tmp_path: a unix socket's path has to fit in about
+    # a hundred bytes, which a pytest directory on macOS does not.
+    directory = tempfile.mkdtemp(prefix="x11-", dir="/tmp")
+    server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    try:
+        monkeypatch.setattr(external, "X11_SOCKET_DIR", directory)
+        server.bind(os.path.join(directory, "X5"))
+        # A socket left by an X server that is gone: there, and refusing.
+        assert REAL_DISPLAY_PROBLEM(":5").startswith("nothing answers on %s" % os.path.join(directory, "X5"))
+        # Room for both probes: nothing accepts them, so each stays queued, and
+        # macOS refuses a connection past a full backlog where Linux queues one
+        # more -- with a backlog of one, the second probe was refused there.
+        server.listen(4)
+        assert REAL_DISPLAY_PROBLEM(":5") is None
+        assert REAL_DISPLAY_PROBLEM("unix:5.0") is None
+    finally:
+        server.close()
+        shutil.rmtree(directory, ignore_errors=True)
+
+
+def test_a_tcp_display_is_asked_whether_anything_answers():
+    # Bound for the whole test, so that nothing else can come to listen on it.
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as server:
+        server.bind(("127.0.0.1", 0))
+        address = server.getsockname()
+        assert external._probe(address)
+        server.listen(1)
+        assert external._probe(address) is None
+
+
+def test_a_macos_display_passed_into_a_linux_container_is_reached_as_the_host(part, docker, monkeypatch):
+    # A dev container on a macOS host is given the host's DISPLAY: the path of
+    # XQuartz's launchd socket, which names nothing in a Linux container.
+    monkeypatch.setenv("DISPLAY", "/private/tmp/com.apple.launchd.7Uu/org.xquartz:0")
+    external.open_file(str(part), use_docker=True)
+    assert docker.last["env"]["DISPLAY"] == "host.docker.internal:0"
+    assert docker.spec.extra_hosts == {"host.docker.internal": "host-gateway"}
 
 
 def test_macos_without_an_x_server_names_the_one_to_install(part, docker, monkeypatch):
@@ -705,7 +1049,7 @@ def test_only_the_tool_that_declares_companions_swaps_the_file(monkeypatch, spaw
 
     external.open_file(str(step), tool="freecad")
 
-    assert spawned == [["/usr/bin/freecad", str(step)]]
+    assert spawned == [["/usr/bin/freecad", *FREECAD_ARGS, str(step)]]
 
 
 def test_a_launcher_that_is_not_the_program_supplies_its_own_arguments():
@@ -820,6 +1164,53 @@ def test_the_converted_mesh_is_reused_until_the_source_changes(monkeypatch, spaw
     assert len(converter.calls) == 2
 
 
+def test_a_copy_another_exporter_made_is_made_again(monkeypatch, spawned, part, converter):
+    """A copy an older PartCAD wrote - the render, with its credit line - must not be handed out, or written back."""
+    monkeypatch.setattr(external.shutil, "which", lambda name: "/usr/bin/blender" if name == "blender" else None)
+
+    first = external.open_file(str(part), tool="blender", transcode=converter)
+    monkeypatch.setattr(external, "_exporter", lambda: "an older PartCAD")
+    external.open_file(str(part), tool="blender", transcode=converter)
+
+    assert len(converter.calls) == 2
+    assert external._stamp(first.path)["exporter"] == "an older PartCAD"
+
+
+def test_a_copy_that_says_nothing_of_what_made_it_is_made_again(monkeypatch, spawned, part, converter):
+    monkeypatch.setattr(external.shutil, "which", lambda name: "/usr/bin/blender" if name == "blender" else None)
+
+    first = external.open_file(str(part), tool="blender", transcode=converter)
+    os.remove(external._stamp_path(first.path))
+    external.open_file(str(part), tool="blender", transcode=converter)
+
+    assert len(converter.calls) == 2
+
+
+def test_a_copy_of_a_source_that_changed_is_made_again_whatever_the_times_say(monkeypatch, spawned, part, converter):
+    monkeypatch.setattr(external.shutil, "which", lambda name: "/usr/bin/blender" if name == "blender" else None)
+
+    first = external.open_file(str(part), tool="blender", transcode=converter)
+    part.write_text("ISO-10303-21; another part\n")
+    os.utime(str(part), (os.path.getmtime(first.path) - 10,) * 2)
+    external.open_file(str(part), tool="blender", transcode=converter)
+
+    assert len(converter.calls) == 2
+
+
+def test_a_copy_made_with_other_options_is_made_again(monkeypatch, spawned, part, converter):
+    monkeypatch.setattr(external.shutil, "which", lambda name: "/usr/bin/blender" if name == "blender" else None)
+
+    external.open_file(str(part), tool="blender", transcode=converter)
+    converter.options = {"origin": "drawing"}
+    external.open_file(str(part), tool="blender", transcode=converter)
+
+    assert len(converter.calls) == 2
+
+
+def test_the_exporter_is_the_version_and_the_code_that_converts():
+    assert external._exporter() == external._exporter() and len(external._exporter()) == 64
+
+
 def test_two_parts_of_the_same_name_do_not_share_a_mesh(monkeypatch, spawned, part, converter, tmp_path):
     monkeypatch.setattr(external.shutil, "which", lambda name: "/usr/bin/blender" if name == "blender" else None)
     other = tmp_path / "elsewhere"
@@ -908,7 +1299,7 @@ def test_an_assy_is_refused_by_name_rather_than_sent_to_be_refused(monkeypatch, 
         external.open_file(str(assembly), tool="blender", transcode=converter)
 
     assert "inside a package" in str(caught.value)
-    assert "pc export" in str(caught.value)
+    assert "pc design export" in str(caught.value)
     assert converter.calls == []
 
 
@@ -1009,7 +1400,7 @@ def test_the_other_applications_are_still_handed_the_file_itself(monkeypatch, sp
     """Only Blender imports; converting for FreeCAD would be a loss, not a favour."""
     monkeypatch.setattr(external.shutil, "which", lambda name: "/usr/bin/" + name if name == "freecad" else None)
     external.open_file(str(part), tool="freecad")
-    assert spawned == [["/usr/bin/freecad", str(part)]]
+    assert spawned == [["/usr/bin/freecad", *FREECAD_ARGS, str(part)]]
 
 
 # ---------------------------------------------------------------------------
@@ -1056,7 +1447,7 @@ def test_a_world_cannot_be_made_into_a_model_with_no_package_to_do_it(monkeypatc
     assert "MJCF" in message
     # The advice has to name a package, because a bare 'mjcf' resolves to
     # nothing now.
-    assert "pc export -S -t <package>:mjcf" in message
+    assert "pc design export -S -t <package>:mjcf" in message
     # Nothing was attempted: a conversion that cannot work must not be started.
     assert converter.calls == []
 
@@ -1093,7 +1484,7 @@ def test_an_assy_scene_is_refused_by_name_rather_than_converted(monkeypatch, tmp
         external.open_file(str(path), tool="mujoco", transcode=converter)
 
     assert "only means anything inside a package" in str(error.value)
-    assert "pc export -S -t <package>:mjcf" in str(error.value)
+    assert "pc design export -S -t <package>:mjcf" in str(error.value)
     assert converter.calls == []
 
 
@@ -1668,3 +2059,604 @@ def test_a_sketch_for_an_application_that_opens_no_drawing_is_refused(monkeypatc
 
     assert "writes a sketch into none of them" in str(error.value)
     assert converter.calls == []
+
+
+# --- Q13 (c): the exporter is whoever converts - the daemon, not this client ---------
+
+
+def test_a_copy_is_stamped_with_the_exporter_the_daemon_says_it_is(monkeypatch, spawned, part, converter):
+    """The client stamped the copy with its own wrappers while a daemon of another release converted it."""
+    monkeypatch.setattr(external.shutil, "which", lambda name: "/usr/bin/blender" if name == "blender" else None)
+    converter.exporter = lambda: "the daemon's PartCAD"
+
+    first = external.open_file(str(part), tool="blender", transcode=converter)
+    assert external._stamp(first.path)["exporter"] == "the daemon's PartCAD"
+
+    external.open_file(str(part), tool="blender", transcode=converter)
+    assert len(converter.calls) == 1
+    # Another daemon - upgraded, or another machine's - converts it again.
+    converter.exporter = lambda: "another daemon's PartCAD"
+    external.open_file(str(part), tool="blender", transcode=converter)
+    assert len(converter.calls) == 2
+
+
+def test_a_daemon_that_says_nothing_leaves_the_exporter_to_the_client(monkeypatch, spawned, part, converter):
+    monkeypatch.setattr(external.shutil, "which", lambda name: "/usr/bin/blender" if name == "blender" else None)
+    converter.exporter = lambda: None
+
+    first = external.open_file(str(part), tool="blender", transcode=converter)
+
+    assert external._stamp(first.path)["exporter"] == external._exporter()
+
+
+def test_the_daemon_says_which_exporter_it_is_when_asked():
+    import partcad
+    from partcad_service_json_rpc.core import operations
+    from partcad_service_json_rpc.core.session import Session
+    from partcad_utils import exporter_identity
+
+    session = Session()
+    session.partcad = partcad
+
+    assert operations.version(session, {}) == {"partcad": partcad.__version__}
+    answered = operations.version(session, {"exporter": True})
+    assert answered["exporter"] == exporter_identity.identity(partcad.__version__) == external._exporter()
+
+
+# ---------------------------------------------------------------------------
+# Arguments a release of the application may not accept
+# ---------------------------------------------------------------------------
+
+
+def _refusing_once(monkeypatch, code=1):
+    """A local FreeCAD that exits ``code`` at once on its first launch -- as 1.0 does on an unknown option."""
+    started = []
+
+    def launch(args):
+        started.append(list(args))
+        return code if len(started) == 1 else 0
+
+    monkeypatch.setattr(external, "_launch", launch)
+    return started
+
+
+def test_freecad_is_told_not_to_load_its_start_page(monkeypatch, spawned, part):
+    """Its Start page comes up over the file it is handed; the module is left unloaded for this session."""
+    _installed(monkeypatch, "freecad")
+    external.open_file(str(part))
+    assert spawned == [["/usr/bin/freecad", "--disable-addon", "Start", str(part)]]
+
+
+def test_an_application_that_refuses_its_optional_arguments_is_opened_again_without(monkeypatch, part):
+    _installed(monkeypatch, "freecad")
+    started = _refusing_once(monkeypatch)
+    attempt = external.OpenAttempt()
+
+    result = external.open_file(str(part), attempt=attempt)
+
+    assert started == [["/usr/bin/freecad", "--disable-addon", "Start", str(part)], ["/usr/bin/freecad", str(part)]]
+    assert result.command == ["/usr/bin/freecad", str(part)]
+    assert attempt.command == ["/usr/bin/freecad", str(part)]
+    assert result.exit_code == 0
+    assert any("does not accept --disable-addon Start" in step for step in attempt.steps)
+
+
+def test_an_application_that_exited_cleanly_is_not_opened_again(monkeypatch, spawned, part):
+    """A clean exit at once is a hand-off to a copy already running, said as one -- not a refusal."""
+    _installed(monkeypatch, "freecad")
+    result = external.open_file(str(part))
+    assert len(spawned) == 1
+    assert "returned at once" in result.detail
+
+
+def test_an_application_that_changed_the_file_is_not_opened_again(monkeypatch, spawned, part):
+    """It ran: something was saved. Its exit status is reported, and it is not started a second time."""
+    _installed(monkeypatch, "freecad")
+    spawned.returncode = 1
+    spawned.edit = lambda command: open(command[-1], "a").write("saved\n")
+    result = external.open_file(str(part))
+    assert len(spawned) == 1
+    assert result.changed
+
+
+def test_an_application_that_ran_a_while_is_not_opened_again(monkeypatch, part):
+    """An error after somebody used it is the application's own, and starting it again would be a surprise."""
+    _installed(monkeypatch, "freecad")
+    started = _refusing_once(monkeypatch)
+    clock = iter([0.0, external.HANDOFF_SECONDS + 60.0])
+    monkeypatch.setattr(external.time, "monotonic", lambda: next(clock, external.HANDOFF_SECONDS + 60.0))
+    external.open_file(str(part))
+    assert len(started) == 1
+
+
+def test_an_application_with_no_optional_arguments_is_never_opened_again(monkeypatch, mesh):
+    monkeypatch.setattr(external.shutil, "which", lambda name: "/usr/bin/blender" if name == "blender" else None)
+    started = _refusing_once(monkeypatch)
+    external.open_file(str(mesh), tool="blender")
+    assert len(started) == 1
+
+
+def test_a_container_that_refuses_the_optional_arguments_is_asked_again_without(part, docker):
+    codes = iter([1, 0])
+    docker.edit = lambda command: setattr(docker, "exit_code", next(codes))
+    docker.exit_code = 1
+    external.open_file(str(part), use_docker=True)
+    assert [run["command"] for run in docker.runs] == [
+        ["freecad", "--disable-addon", "Start", str(part)],
+        ["freecad", str(part)],
+    ]
+
+
+def test_a_container_whose_service_refused_the_command_is_not_asked_again(part, docker):
+    """A refusal by the service is not the application's: it is reported as it always was."""
+    docker.exit_code = 1
+    docker.stderr = "the service refused the command"
+    with pytest.raises(external.ExternalToolError):
+        external.open_file(str(part), use_docker=True)
+    assert len(docker.runs) == 1
+
+
+def test_optional_arguments_are_declared_like_any_other():
+    tool = external.tool_from_declaration("viewer", {"args": ["-a"], "optionalArgs": ["--no-splash"]})
+    assert tool.optional_args == ("--no-splash",)
+    assert tool.command_line(["/usr/bin/viewer"], "/w/x.step") == ["/usr/bin/viewer", "-a", "--no-splash", "/w/x.step"]
+    assert tool.command_line(["/usr/bin/viewer"], "/w/x.step", optional=False) == ["/usr/bin/viewer", "-a", "/w/x.step"]
+
+
+def test_open_a_hands_the_application_its_arguments_after_args():
+    """`open -a` opens what it is given as documents, and passes on only what follows `--args`."""
+    freecad = external.TOOLS["freecad"]
+    launcher = ["open", "-W", "-n", "-a", "/Applications/FreeCAD.app"]
+    assert freecad.command_line(launcher, "/w/my cube.step") == [
+        *launcher,
+        "/w/my cube.step",
+        "--args",
+        "--disable-addon",
+        "Start",
+    ]
+    # Nothing to pass on, nothing after it.
+    plain = external.tool_from_declaration("plain", {})
+    assert plain.command_line(launcher, "/w/x.step") == [*launcher, "/w/x.step"]
+
+
+def test_freecad_on_macos_is_its_bundle_s_executable_when_it_has_one(monkeypatch):
+    """Run directly, so that its arguments reach it and its own exit status is the one read."""
+    monkeypatch.setattr(external.platform, "system", lambda: "Darwin")
+    bundle = os.path.join("/Applications", "FreeCAD.app")
+    executable = os.path.join(bundle, "Contents/MacOS/FreeCAD")
+    monkeypatch.setattr(external.os.path, "isdir", lambda path: path == bundle)
+    monkeypatch.setattr(external.os.path, "isfile", lambda path: path == executable)
+    assert external.native_command(external.TOOLS["freecad"]) == [executable]
+
+
+# ---------------------------------------------------------------------------
+# A file name with spaces in it
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def spaced(tmp_path):
+    """A STEP file in a workspace, in a directory and under a name with spaces -- and a quote -- in them."""
+    (tmp_path / "partcad.yaml").write_text("name: test\n")
+    directory = tmp_path / "my parts"
+    directory.mkdir()
+    path = directory / "Bob's cube.step"
+    path.write_text("ISO-10303-21;\n")
+    return path
+
+
+def test_a_file_name_with_spaces_is_one_argument_of_a_local_application(monkeypatch, spawned, spaced):
+    _installed(monkeypatch, "freecad")
+    result = external.open_file(str(spaced))
+    assert spawned == [["/usr/bin/freecad", *FREECAD_ARGS, str(spaced)]]
+    # And it is quoted where a person is told what to run.
+    assert external.shell_command(result.command).endswith(external.shell_command([str(spaced)]))
+
+
+def test_a_file_name_with_spaces_is_one_argument_in_a_container(spaced, docker):
+    external.open_file(str(spaced), use_docker=True)
+    assert docker.last["command"] == ["freecad", *FREECAD_ARGS, str(spaced)]
+    assert docker.last["cwd"] == str(spaced.parent)
+    assert _visible(docker.spec, spaced.parent)
+
+
+def test_a_file_name_with_spaces_is_sent_as_it_is_in_upload_mode(spaced, docker):
+    external.open_file(str(spaced), use_docker=True, mode="upload")
+    assert docker.last["input_files"] == [str(spaced)]
+    assert docker.last["output_files"] == [str(spaced)]
+    assert docker.last["command"][-1] == str(spaced)
+
+
+def test_a_file_name_with_spaces_is_converted_and_brought_back(monkeypatch, spawned, spaced, converter):
+    """A STEP for Blender: the copy keeps the name, and the edit goes back over the file the user named."""
+    monkeypatch.setattr(external.shutil, "which", lambda name: "/usr/bin/blender" if name == "blender" else None)
+    spawned.edit = lambda command: open(command[-1], "a").write("edited\n")
+
+    result = external.open_file(str(spaced), tool="blender", transcode=converter)
+
+    copy = converter.calls[0][2]
+    assert os.path.basename(copy).startswith("Bob's cube-")
+    assert spawned[0][-1] == copy
+    assert converter.calls[1][:2] == (copy, "stl")
+    assert converter.calls[1][2] == str(spaced)
+    assert result.written_back == str(spaced)
+
+
+# ---------------------------------------------------------------------------
+# What `pc ide open <object>` needs of this module
+# ---------------------------------------------------------------------------
+
+
+# What `file_or_object` answers for what `pc ide open` is handed, wherever the
+# command runs: a package is never a drive, and a name that may be an object is
+# never a file only because of how it is spelled.
+_ROUTES = [
+    ("cube", external.OBJECT),
+    ("//pub/std/metric/m:bolt", external.OBJECT),
+    ("//ws:cube", external.OBJECT),
+    ("sub/package:bolt", external.OBJECT),
+    ("bolt;length=10", external.OBJECT),
+    (":cube", external.OBJECT),
+    # A dot that is no extension an application opens.
+    ("m3.5", external.OBJECT),
+    # Spelled as a file, and possibly an object: decided by the package graph.
+    ("cube.step", external.EITHER),
+    ("bracket.step", external.EITHER),
+    ("board.kicad_pro", external.EITHER),
+    ("model.blend", external.EITHER),
+    ("structure/u_channel_2", external.EITHER),
+    ("robot/forearm", external.EITHER),
+    ("my parts/cube", external.EITHER),
+    ("./cube", external.EITHER),
+    ("~/cube", external.EITHER),
+    ("C:/parts/bolt.step", external.EITHER),
+    ("C:\\parts\\bolt.step", external.EITHER),
+]
+
+
+@pytest.mark.parametrize("target, route", _ROUTES)
+def test_a_file_is_told_from_the_name_of_an_object(target, route):
+    assert external.file_or_object(target) == route
+
+
+@pytest.mark.parametrize("target, route", _ROUTES)
+def test_a_file_is_told_from_the_name_of_an_object_on_windows_as_well(target, route, monkeypatch):
+    """Windows' 'os.path' reads '//pub/std' as the drive of '//pub/std/metric/m:bolt': a package taken for a share."""
+    import ntpath
+    import types
+
+    # This module's 'os' only, not the process's: what it would be on Windows.
+    monkeypatch.setattr(external, "os", types.SimpleNamespace(path=ntpath, sep="\\", environ=os.environ))
+    assert external.file_or_object(target) == route
+
+
+def test_a_file_that_is_there_is_a_file_whatever_it_is_called(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "cube").write_text("")
+    (tmp_path / "robot").mkdir()
+    (tmp_path / "robot" / "forearm").write_text("")
+    assert external.file_or_object("cube") == external.FILE
+    assert external.file_or_object("robot/forearm") == external.FILE
+
+
+def test_a_copy_of_an_object_is_named_after_it_and_kept_apart_from_its_namesakes(workspace_socket, tmp_path):
+    first = external.object_copy_path(str(tmp_path), "//one:cube", "step")
+    second = external.object_copy_path(str(tmp_path), "//two:cube", "step")
+    assert os.path.basename(first) == "cube.step"
+    # A directory per object, named after it and kept apart by a digest of its whole name.
+    assert os.path.basename(os.path.dirname(first)).startswith("cube-")
+    assert os.path.dirname(os.path.dirname(first)) == str(workspace_socket / "open")
+    assert os.path.dirname(first) == external.object_copy_dir(str(tmp_path), "//one:cube")
+    assert first != second
+    # The values are not in the file's name, but they are in what it is kept apart by.
+    assert external.object_copy_path(str(tmp_path), "//one:cube;size=3", "step") != first
+    # Nothing a file name may not hold.
+    odd = os.path.basename(external.object_copy_dir(str(tmp_path), "//one:a/b\\c*d"))
+    assert odd.startswith("a_b_c_d-")
+
+
+def test_a_copy_in_one_file_is_written_as_the_object(workspace_socket, tmp_path):
+    path = external.write_object_copy(
+        str(tmp_path), "//one:pair", {"content": b"ISO-10303-21;", "extension": "step"}, "step"
+    )
+    assert path == external.object_copy_path(str(tmp_path), "//one:pair", "step")
+    with open(path, "rb") as f:
+        assert f.read() == b"ISO-10303-21;"
+
+
+def test_a_copy_in_several_files_keeps_them_where_the_one_opened_says_they_are(workspace_socket, tmp_path):
+    """An MJCF model names its meshes by where they are beside it."""
+    produced = {
+        "filename": "stack.xml",
+        "content": b"<mujoco/>",
+        "files": [
+            {"name": "meshes/arm.stl", "content": b"solid arm"},
+            {"name": "stack.xml", "content": b"<mujoco/>"},
+        ],
+    }
+    path = external.write_object_copy(str(tmp_path), "//one:stack", produced, "xml")
+    directory = external.object_copy_dir(str(tmp_path), "//one:stack")
+    assert path == os.path.join(directory, "stack.xml")
+    with open(os.path.join(directory, "meshes", "arm.stl"), "rb") as f:
+        assert f.read() == b"solid arm"
+
+
+def test_a_copy_with_several_files_in_the_format_asked_for_opens_none_of_another(workspace_socket, tmp_path):
+    """Two models and a newer mesh: the one named after the object is opened, and never the mesh."""
+    produced = {
+        "filename": "arm.stl",
+        "files": [
+            {"name": "include.xml", "content": b"<include/>"},
+            {"name": "stack.xml", "content": b"<mujoco/>"},
+            {"name": "arm.stl", "content": b"solid arm"},
+        ],
+    }
+    path = external.write_object_copy(str(tmp_path), "//one:stack", produced, "xml")
+    assert os.path.basename(path) == "stack.xml"
+
+
+def test_a_copy_s_model_named_twice_is_told_apart_by_what_was_sent_with_the_name(workspace_socket, tmp_path):
+    """Two models of one base name in two directories: the one `render.inline` sent the bytes of."""
+    produced = {
+        "filename": "main.xml",
+        "content": b"<mujoco b/>",
+        "files": [
+            {"name": "a/main.xml", "content": b"<mujoco a/>"},
+            {"name": "b/main.xml", "content": b"<mujoco b/>"},
+        ],
+    }
+    path = external.write_object_copy(str(tmp_path), "//one:stack", produced, "xml")
+    assert path == os.path.join(external.object_copy_dir(str(tmp_path), "//one:stack"), "b", "main.xml")
+
+
+def test_a_copy_s_model_named_twice_alike_is_refused_rather_than_guessed(workspace_socket, tmp_path):
+    produced = {
+        "filename": "main.xml",
+        "content": b"<mujoco/>",
+        "files": [
+            {"name": "a/main.xml", "content": b"<mujoco/>"},
+            {"name": "b/main.xml", "content": b"<mujoco/>"},
+        ],
+    }
+    with pytest.raises(external.ExternalToolError) as caught:
+        external.write_object_copy(str(tmp_path), "//one:stack", produced, "xml")
+    assert "a/main.xml, b/main.xml" in str(caught.value)
+
+
+def test_a_copy_whose_model_cannot_be_told_apart_is_refused(workspace_socket, tmp_path):
+    produced = {
+        "filename": "arm.stl",
+        "files": [
+            {"name": "main.xml", "content": b"<mujoco/>"},
+            {"name": "include.xml", "content": b"<include/>"},
+            {"name": "arm.stl", "content": b"solid arm"},
+        ],
+    }
+    with pytest.raises(external.ExternalToolError) as caught:
+        external.write_object_copy(str(tmp_path), "//one:stack", produced, "xml")
+    assert "cannot tell which of them to open" in str(caught.value)
+    assert "main.xml" in str(caught.value) and "include.xml" in str(caught.value)
+
+
+def test_the_file_of_a_copy_opened_is_the_one_in_the_format_asked_for(workspace_socket, tmp_path):
+    """Whichever was written last: what was asked for is a model, not one of its meshes."""
+    produced = {
+        "filename": "arm.stl",
+        "content": b"solid arm",
+        "files": [{"name": "arm.stl", "content": b"solid arm"}, {"name": "stack.xml", "content": b"<mujoco/>"}],
+    }
+    path = external.write_object_copy(str(tmp_path), "//one:stack", produced, "xml")
+    assert os.path.basename(path) == "stack.xml"
+
+
+@pytest.mark.parametrize("name", ["../outside.stl", "/etc/outside.stl", "C:/outside.stl", "..", ""])
+def test_a_copy_s_file_named_outside_its_directory_is_not_written(workspace_socket, tmp_path, name):
+    produced = {
+        "filename": "stack.xml",
+        "files": [{"name": name, "content": b"no"}, {"name": "stack.xml", "content": b"<mujoco/>"}],
+    }
+    external.write_object_copy(str(tmp_path), "//one:stack", produced, "xml")
+    directory = external.object_copy_dir(str(tmp_path), "//one:stack")
+    assert sorted(os.listdir(directory)) == ["stack.xml"]
+    assert not (workspace_socket / "open" / "outside.stl").exists()
+
+
+def test_what_an_application_saves_beside_one_copy_is_no_change_to_another(monkeypatch, spawned, tmp_path):
+    """An application that saves beside what it opened has its directory watched: the copy's own, and no other's."""
+    (tmp_path / "partcad.yaml").write_text("name: test\n")
+    monkeypatch.setattr(external, "_state_dir", lambda _root: str(tmp_path / "state"))
+    monkeypatch.setattr(external, "TOOLS", dict(external.TOOLS))
+    external.TOOLS["viewer"] = external.tool_from_declaration(
+        "viewer", {"binaries": ["viewer"], "companions": [".proj"]}
+    )
+    _installed(monkeypatch, "viewer")
+    mine = external.write_object_copy(str(tmp_path), "//test:a", {"content": b"a", "extension": "step"}, "step")
+    other = external.object_copy_dir(str(tmp_path), "//test:b")
+    # Somebody saves the other object's copy while this one is open.
+    spawned.edit = lambda command: os.makedirs(other, exist_ok=True) or open(os.path.join(other, "b.step"), "w").write(
+        "b"
+    )
+
+    result = external.open_file(mine, tool="viewer", copy_of="//test:a", workspace=str(tmp_path))
+
+    assert not result.changed
+    assert result.edited is None
+
+
+def test_an_object_s_own_file_is_opened_where_it_is_when_it_can_be(tmp_path):
+    freecad, blender = external.TOOLS["freecad"], external.TOOLS["blender"]
+    step = str(tmp_path / "cube.step")
+    assert external.opens_in_place(freecad, step, "step", "part")
+    # Converted there and back.
+    assert external.opens_in_place(blender, step, "step", "part")
+    # Nothing to write an edit back into.
+    assert not external.opens_in_place(freecad, str(tmp_path / "cube.py"), "cadquery", "part")
+    assert not external.opens_in_place(freecad, str(tmp_path / "pair.assy"), "assy", "assembly")
+    assert not external.opens_in_place(freecad, str(tmp_path / "scene.assy"), "assy", "scene")
+
+
+def test_a_copy_is_asked_for_in_what_the_application_opens(monkeypatch):
+    assert external.copy_format(external.TOOLS["freecad"], "part") == ("step", "step")
+    assert external.copy_format(external.TOOLS["freecad"], "assembly") == ("step", "step")
+    assert external.copy_format(external.TOOLS["blender"], "part") == ("stl", "stl")
+    assert external.copy_format(external.TOOLS["freecad"], "sketch") == (None, "")
+    drafter = external.tool_from_declaration("drafter", {"formats": ["dxf"]})
+    assert external.copy_format(drafter, "sketch") == ("dxf", "dxf")
+    # Handed whatever it is asked to open: a solid is exchanged as STEP.
+    assert external.copy_format(external.tool_from_declaration("any", {}), "part") == ("step", "step")
+
+
+def test_a_scene_copy_is_asked_of_the_package_that_declares_the_application(monkeypatch):
+    monkeypatch.setattr(external, "TOOLS", dict(external.TOOLS))
+    monkeypatch.setattr(external, "TOOL_PACKAGES", {})
+    declared = {"mujoco": {"formats": ["mjcf"], "sceneType": "mjcf", "sceneExtensions": [".xml"]}}
+    external.use_tools(declared, {"mujoco": "//pub/sim/mujoco"})
+    assert external.copy_format(external.TOOLS["mujoco"], "scene") == ("//pub/sim/mujoco:mjcf", "xml")
+    # A daemon from before it said which package: the bare type, for the daemon to resolve.
+    external.use_tools(declared)
+    assert external.copy_format(external.TOOLS["mujoco"], "scene") == ("mjcf", "xml")
+
+
+def test_every_application_is_described_with_where_it_comes_from(monkeypatch):
+    monkeypatch.setattr(external, "TOOLS", dict(external.TOOLS))
+    monkeypatch.setattr(external, "TOOL_PACKAGES", {})
+    external.use_tools({"viewer": {"displayName": "Viewer", "binaries": ["viewer"]}}, {"viewer": "//pub/viewer"})
+    _installed(monkeypatch, "viewer")
+    described = {entry["name"]: entry for entry in external.describe_tools()}
+    assert described["viewer"] == {
+        "name": "viewer",
+        "displayName": "Viewer",
+        "formats": [],
+        "sceneType": None,
+        "package": "//pub/viewer",
+        "installed": "/usr/bin/viewer",
+        "image": None,
+    }
+    assert described["freecad"]["package"] == "//builtin/open"
+    assert described["freecad"]["installed"] is None
+    assert described["freecad"]["image"] == "linuxserver/freecad:latest"
+
+
+def _copy(tmp_path, name="//test:pair", files=None):
+    """A copy of ``name`` as `pc ide open` writes one: one STEP, or ``files`` -- (name, content) pairs."""
+    if files is None:
+        produced = {"content": b"ISO-10303-21;\n", "extension": "step"}
+        extension = "step"
+    else:
+        produced = {"files": [{"name": n, "content": c} for n, c in files], "filename": files[-1][0]}
+        extension = os.path.splitext(files[-1][0])[1].lstrip(".")
+    return external.write_object_copy(str(tmp_path), name, produced, extension)
+
+
+def _kept_dirs(tmp_path, name="//test:pair"):
+    directory = external.object_copy_dir(str(tmp_path), name)
+    parent = os.path.dirname(directory)
+    prefix = os.path.basename(directory) + "-edited-"
+    return sorted(os.path.join(parent, d) for d in os.listdir(parent) if d.startswith(prefix))
+
+
+def test_a_copy_of_an_object_is_never_written_back(monkeypatch, spawned, tmp_path, workspace_socket):
+    """An edit to a copy is kept, moved aside with the rest of it: the object has no file it could go into."""
+    _installed(monkeypatch, "freecad")
+    copy = _copy(tmp_path)
+    spawned.edit = lambda command: open(command[-1], "a").write("edited\n")
+
+    result = external.open_file(copy, copy_of="//test:pair", workspace=str(tmp_path))
+
+    assert result.changed
+    assert result.written_back is None
+    assert result.object == "//test:pair"
+    assert result.to_dict()["object"] == "//test:pair"
+    [kept] = _kept_dirs(tmp_path)
+    assert result.edited == os.path.join(kept, "pair.step")
+    with open(result.edited) as f:
+        assert f.read().endswith("edited\n")
+    # Where the next open writes a fresh copy, nothing is left to write over.
+    assert not os.path.exists(external.object_copy_dir(str(tmp_path), "//test:pair"))
+
+
+def test_an_edited_copy_is_not_written_over_by_the_next_open(monkeypatch, spawned, tmp_path, workspace_socket):
+    """Each open writes a fresh copy where the last one was; what was edited in the last one is elsewhere by then."""
+    _installed(monkeypatch, "freecad")
+    spawned.edit = lambda command: open(command[-1], "a").write("edited\n")
+    kept = []
+    for _ in range(2):
+        copy = _copy(tmp_path)
+        kept.append(external.open_file(copy, copy_of="//test:pair", workspace=str(tmp_path)).edited)
+
+    assert len(set(kept)) == 2
+    assert all(os.path.isfile(path) for path in kept)
+
+
+def test_a_change_to_only_a_mesh_of_a_copy_is_an_edit_kept_with_its_model(
+    monkeypatch, spawned, tmp_path, workspace_socket
+):
+    """The model is what is opened, and a mesh beside it is what was changed: still an edit, and kept whole."""
+    _installed(monkeypatch, "freecad")
+    copy = _copy(tmp_path, files=[("meshes/arm.stl", b"solid arm\n"), ("pair.step", b"ISO-10303-21;\n")])
+    mesh = os.path.join(os.path.dirname(copy), "meshes", "arm.stl")
+    spawned.edit = lambda command: open(mesh, "a").write("edited\n")
+
+    result = external.open_file(copy, copy_of="//test:pair", workspace=str(tmp_path))
+
+    assert result.changed
+    [kept] = _kept_dirs(tmp_path)
+    assert result.edited == os.path.join(kept, "pair.step")
+    with open(os.path.join(kept, "meshes", "arm.stl")) as f:
+        assert f.read().endswith("edited\n")
+
+
+def test_an_unedited_copy_is_left_where_it_is(monkeypatch, spawned, tmp_path, workspace_socket):
+    _installed(monkeypatch, "freecad")
+    copy = _copy(tmp_path)
+    result = external.open_file(copy, copy_of="//test:pair", workspace=str(tmp_path))
+    assert not result.changed
+    assert result.edited is None
+    assert sorted(os.listdir(os.path.dirname(copy))) == ["pair.step"]
+    assert _kept_dirs(tmp_path) == []
+
+
+def test_an_edited_copy_that_cannot_be_moved_aside_is_said_to_be_where_it_was(
+    monkeypatch, spawned, tmp_path, workspace_socket
+):
+    _installed(monkeypatch, "freecad")
+    copy = _copy(tmp_path)
+    spawned.edit = lambda command: open(command[-1], "a").write("edited\n")
+    attempt = external.OpenAttempt()
+
+    def refuse(_source, _target):
+        raise OSError("in use")
+
+    monkeypatch.setattr(external.os, "replace", refuse)
+    result = external.open_file(copy, copy_of="//test:pair", workspace=str(tmp_path), attempt=attempt)
+
+    assert result.edited == copy == result.path
+    assert any("which the next open of this object writes over: in use" in step for step in attempt.steps)
+
+
+def test_the_workspace_a_copy_belongs_to_is_the_one_mounted(docker, tmp_path, workspace_socket):
+    """A copy is in the workspace's state directory, which is in no workspace of its own."""
+    (tmp_path / "partcad.yaml").write_text("name: test\n")
+    copy = workspace_socket / "open" / "pair-0123.step"
+    copy.parent.mkdir()
+    copy.write_text("ISO-10303-21;\n")
+    external.open_file(str(copy), use_docker=True, copy_of="//test:pair", workspace=str(tmp_path))
+    assert _visible(docker.spec, tmp_path)
+    assert _visible(docker.spec, copy)
+
+
+def test_only_a_file_of_the_workspace_itself_is_its_own(tmp_path, monkeypatch):
+    from partcad_utils import workspace as workspace_module
+
+    state = tmp_path / "state"
+    (state / "imported").mkdir(parents=True)
+    root = tmp_path / "ws"
+    root.mkdir()
+    (root / "cube.step").write_text("")
+    (state / "imported" / "bolt.step").write_text("")
+    monkeypatch.setattr(external, "resolved_state_dir", lambda: str(state))
+    monkeypatch.setattr(workspace_module, "resolved_state_dir", lambda: str(state))
+    assert external.own_file(str(root / "cube.step"), str(root))
+    assert not external.own_file(str(root / "missing.step"), str(root))
+    assert not external.own_file(str(state / "imported" / "bolt.step"), str(state))
+    assert not external.own_file(str(tmp_path / "elsewhere.step"), str(root))

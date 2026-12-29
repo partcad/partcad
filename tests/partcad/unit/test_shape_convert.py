@@ -195,7 +195,8 @@ def test_convert_leaves_no_temporary_file():
     the temporary directory taken before and after it: that directory is shared
     with every other process on the machine, and under pytest-xdist with the
     other workers of the same run, whose conversions make 'partcad-convert-*'
-    directories of their own while this one runs.
+    directories of their own while this one runs. Made by 'records.staging',
+    which holds it through its descriptor, with 'tempfile.mkdtemp'.
     """
     import os
     import tempfile
@@ -203,14 +204,14 @@ def test_convert_leaves_no_temporary_file():
     ctx, cube = _cube()
 
     made = []
-    real = tempfile.TemporaryDirectory
+    real = tempfile.mkdtemp
 
     def recording(*args, **kwargs):
         directory = real(*args, **kwargs)
-        made.append(directory.name)
+        made.append(directory)
         return directory
 
-    with mock.patch.object(tempfile, "TemporaryDirectory", recording):
+    with mock.patch.object(tempfile, "mkdtemp", recording):
         asyncio.run(cube.convert("step", ctx))
 
     made = [path for path in made if os.path.basename(path).startswith("partcad-convert-")]
@@ -239,3 +240,22 @@ def test_get_cadquery_still_works_but_warns():
     with pytest.deprecated_call():
         obj = asyncio.run(cube.get_cadquery(ctx))
     _assert_wraps_an_ocp_shape(obj)
+
+
+@pytest.mark.parametrize("part_type", ["svg", "dxf"])
+def test_a_conversion_of_a_type_that_is_both_asks_for_the_export(part_type, tmp_path):
+    """The object as data - every layer, at its size, no credit line to come back as geometry - never the picture."""
+    from partcad import output
+
+    asked = []
+
+    async def render_async(self, ctx, format_name, filepath=None, **kwargs):
+        asked.append(kwargs.get("verb"))
+        with open(filepath, "w") as f:
+            f.write("drawn")
+
+    ctx, shape = _cube()
+    with mock.patch.object(type(shape), "render_async", render_async):
+        assert asyncio.run(shape.convert(part_type, ctx=ctx)) == "drawn"
+
+    assert asked == [output.EXPORT]

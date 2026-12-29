@@ -10,13 +10,15 @@
 import copy
 import typing
 
+from partcad_utils import cae_kinds
+from partcad_utils.utils import format_parameterized_name
+
 from . import assembly_explode
 from . import assembly_factory as pf
 from . import cmf
 from . import logging as pc_logging
 from . import reference, telemetry
 from .shape_config_store import resolve_store_properties
-from .utils import format_parameterized_name
 
 
 def joined_by_source_ports(declaration) -> bool:
@@ -44,6 +46,8 @@ def join_source_ports(obj, source) -> None:
 
 @telemetry.instrument()
 class AssemblyFactoryAlias(pf.AssemblyFactory):
+    REFERENCE = True
+
     source_assembly_name: str
     source_project_name: typing.Optional[str]
     source: str
@@ -142,7 +146,7 @@ class AssemblyFactoryAlias(pf.AssemblyFactory):
         # than in 'instantiate()' because an assembly that comes out of the
         # cache is never assembled, and this is what tells it which entry that
         # is.
-        await obj.take_cache_key_from(source)
+        await self.key_on_reference_async(obj, source)
         # Unlike a part or a sketch, which hand back what the source built, this
         # object builds its own envelope out of the source's children (see
         # 'instantiate'), so it is the one that fills the entry they share -
@@ -208,13 +212,16 @@ class AssemblyFactoryAlias(pf.AssemblyFactory):
         """The declaration this reference resolves to, as this reference reports it.
 
         The source's, but for the purchasing record this reference may state of
-        its own - an assembly is bought or put together the same way a part is.
+        its own - an assembly is bought or put together the same way a part is -
+        and what each analysis asks of it, which is about where it is used.
         See 'PartFactoryAlias.get_final_config' for why it is resolved here.
         """
         source = self.get_source_object(self.source)
         if not source:
             raise Exception(f"The alias source {self.source} is not found")
-        return resolve_store_properties(source.get_final_config(), self.config)
+        resolved = resolve_store_properties(source.get_final_config(), self.config)
+        asked = {name: self.config[name] for name in cae_kinds.NAMES if (self.config or {}).get(name)}
+        return {**resolved, **asked} if asked else resolved
 
     def get_cacheable(self) -> bool:
         # Cacheable once it knows which entry it shares: a reference keys on

@@ -26,6 +26,15 @@ concurrency:
   cancel-in-progress: true
 
 env:
+  # Which branch of the public index ("//pub", partcad/partcad-index) PartCAD
+  # reads: its "devel" on every run but one on "main", which reads the index's
+  # "main" as users do. What these jobs install -- a wheel, a bundle -- would
+  # read "main" on any branch, so a package fixed in the index's "devel" went on
+  # failing here until both repositories were released. A pull request, a merge
+  # group, a tag and the nightly run are none of them "main". A called workflow
+  # inherits none of its caller's "env", so every workflow that runs "pc" says
+  # this for itself; "tests/dev_tools/test_ci_devel_index.py" checks that.
+  PC_DEVEL_INDEX: ${{ github.ref != 'refs/heads/main' }}
   # Runner images, checked against actions/runner-images on 2026-07-21.
   # For every OS we run the '*-latest' alias plus one other generally
   # available image, so that a change of what '*-latest' points at cannot
@@ -113,37 +122,64 @@ env:
   #  * "ubuntu-24.04-arm". arm64 is an architecture rather than a second image of
   #    one, and "cadquery-ocp" ships separate wheels for it.
   OSES_QUEUE_ONLY: '["macos-latest"]'
-  PYTHONS: '["3.10", "3.11", "3.12", "3.13", "3.14"]'
-  # The two ends of the range a *sandbox* can be built at:
-  # sandbox_versions.MIN_PYTHON_VERSION_CADQUERY and MAX_PYTHON_VERSION_CAD.
-  # Keep them in step with those constants.
+  # The interpreters PartCAD itself is tested on. Not every one it supports
+  # ("requires-python" is ">=3.10,<3.16"): both ends of that range, and every
+  # other release in between, which is enough to find a version specific
+  # breakage -- one shows up at an end of the range, or where the standard
+  # library changed under it, and a change that 3.12 and 3.14 both survive is
+  # rarely one 3.11 or 3.13 does not. 3.11 and 3.13 are still supported; they
+  # are only not run. Keep the oldest first and the newest last: the pull
+  # request tier takes those two and nothing else (see "set-matrix").
   #
-  # This is a different axis from PYTHONS above, which is the range PartCAD
-  # itself is supported on. The two used to be the same thing by accident: a
+  # This is not the list of sandbox images: a package may ask for any Python
+  # PartCAD supports, and the "docker" sandbox needs an image of each. That is
+  # SANDBOX_IMAGE_PYTHONS below.
+  PYTHONS: '["3.10", "3.12", "3.14", "3.15"]'
+  # Every Python a "docker" sandbox can be asked for, which is every one PartCAD
+  # supports: a package's "pythonVersion" picks the image, and a version with no
+  # image behind it is one the default sandbox cannot serve. The interpreter
+  # most packages get is 3.11 (sandbox_versions.DEFAULT_PYTHON_VERSION), so this
+  # must not follow PYTHONS when that drops a version from the tests. Read by
+  # "Build the Python sandbox images", "Release the Python sandbox images" and
+  # the clean-up of what a run published.
+  SANDBOX_IMAGE_PYTHONS: '["3.10", "3.11", "3.12", "3.13", "3.14", "3.15"]'
+  # The interpreters PartCAD runs on in the jobs whose subject is the sandbox
+  # rather than PartCAD: two of PYTHONS, both at or below
+  # sandbox_versions.MAX_PYTHON_VERSION_CAD, so that what these jobs install
+  # beside PartCAD (requirements-dev.in) still includes the CAD stack, as it did
+  # when these two were the sandbox's own bounds.
+  #
+  # Not the sandbox's own Python. That used to be the same thing by accident: a
   # package that named no 'pythonVersion' was given the version of whatever
   # interpreter PartCAD was running on, so a matrix leg's Python decided its
   # sandbox's Python too. It no longer does - a sandbox is built at the version
-  # PartCAD pins - so for the jobs whose subject is the sandbox, running five
-  # host Pythons now builds the same sandbox five times over. They run these
-  # two instead, which are the versions a sandbox can actually come out at.
+  # PartCAD pins (sandbox_versions.DEFAULT_PYTHON_VERSION, or a package's own)
+  # whatever runs PartCAD - so for these jobs, running every host Python would
+  # build the same sandboxes over and over. They run two.
   #
-  # Jobs whose subject is PartCAD rather than the sandbox keep the full range:
+  # Jobs whose subject is PartCAD rather than the sandbox keep PYTHONS:
   # 'test-pytest' exercises PartCAD's own code on each interpreter, and
   # 'test-examples-all' is the broad feature sweep.
   #
   # NOT filtered by EXCLUDES, deliberately. That list encodes "every image but
-  # ubuntu-latest runs the oldest and the newest Python only", which for this
-  # two-entry list would drop 3.11 everywhere else and leave a single version -
-  # the opposite of testing both bounds.
-  PYTHONS_SANDBOX: '["3.11", "3.14"]'
+  # ubuntu-latest runs the oldest and the newest Python only", which would leave
+  # this two-entry list with nothing on most images.
+  PYTHONS_SANDBOX: '["3.12", "3.14"]'
   # Number of parallel shards the behave suite is split into. Keep in sync with
   # the "shard" list in the set-matrix job's matrix-behave output.
   BEHAVE_SHARDS: 4
-  # 8 OSes x 5 Pythons = 40 combinations per job, and macOS minutes bill at
-  # 10x, which is not affordable. Only ubuntu-latest runs the full Python
-  # range; every other image runs the oldest and the newest supported Python
+  # 7 OSes x 4 Pythons = 28 combinations per job, and macOS minutes bill at
+  # 10x, which is not affordable. Only ubuntu-latest runs every Python in
+  # PYTHONS; every other image runs the oldest and the newest supported Python
   # only, which is where a version specific breakage actually shows up, plus
-  # Windows on 3.12 (see the note below). 40 -> 21 combinations.
+  # Windows on 3.12 (see the note below). 28 -> 18 combinations.
+  #
+  # The newest is 3.15, which the CAD stack has no wheels for yet (see
+  # sandbox_versions.MAX_PYTHON_VERSION_CAD): a 3.15 leg is PartCAD with no CAD
+  # library in process, as a user on 3.15 has it, rendering in sandboxes built
+  # at the pinned versions. The tests that drive a CAD library in process skip
+  # there (see the end of 'tests/conftest.py'); every other leg runs them, 3.10
+  # on every tier and 3.14 from the merge queue up.
   #
   # NOTE: windows + Python 3.12 used to be excluded on its own, for an
   # 'ensurepip' failure (see #374), NOT for a missing cadquery-ocp wheel. It was
@@ -157,22 +193,16 @@ env:
   # below exists to see through, so re-excluding the combination would now cost
   # the coverage and buy nothing.
   EXCLUDES: >-
-    [{"os": "ubuntu-22.04", "python-version": "3.11"},
-    {"os": "ubuntu-22.04", "python-version": "3.12"},
-    {"os": "ubuntu-22.04", "python-version": "3.13"},
-    {"os": "ubuntu-24.04-arm", "python-version": "3.11"},
+    [{"os": "ubuntu-22.04", "python-version": "3.12"},
+    {"os": "ubuntu-22.04", "python-version": "3.14"},
     {"os": "ubuntu-24.04-arm", "python-version": "3.12"},
-    {"os": "ubuntu-24.04-arm", "python-version": "3.13"},
-    {"os": "ubuntu-22.04-arm", "python-version": "3.11"},
+    {"os": "ubuntu-24.04-arm", "python-version": "3.14"},
     {"os": "ubuntu-22.04-arm", "python-version": "3.12"},
-    {"os": "ubuntu-22.04-arm", "python-version": "3.13"},
-    {"os": "windows-latest", "python-version": "3.11"},
-    {"os": "windows-latest", "python-version": "3.13"},
-    {"os": "windows-2022", "python-version": "3.11"},
-    {"os": "windows-2022", "python-version": "3.13"},
-    {"os": "macos-latest", "python-version": "3.11"},
+    {"os": "ubuntu-22.04-arm", "python-version": "3.14"},
+    {"os": "windows-latest", "python-version": "3.14"},
+    {"os": "windows-2022", "python-version": "3.14"},
     {"os": "macos-latest", "python-version": "3.12"},
-    {"os": "macos-latest", "python-version": "3.13"}]
+    {"os": "macos-latest", "python-version": "3.14"}]
   # The sharded 'test-behave' jobs and 'test-pub-repo' (45 min) are by far the
   # most expensive, so they get a reduced OS axis: the '*-latest' images only.
   # Behave then shards each of those BEHAVE_SHARDS ways. Linux arm64 is
@@ -196,9 +226,11 @@ env:
   # Behave's Python axis: the oldest and the newest PartCAD is supported on.
   # Behave drives the command line rather than the sandbox, so what matters here
   # is the interpreter PartCAD itself runs on. 'test-pub-repo', which renders
-  # the public index, uses PYTHONS_SANDBOX instead.
-  PYTHONS_SLIM: '["3.10", "3.14"]'
-  VERSION: 0.10.37
+  # the public index, uses PYTHONS_SANDBOX instead. These jobs run plain
+  # 'behave', so behavex not installing on 3.15 (see requirements-dev.in) is
+  # not in their way.
+  PYTHONS_SLIM: '["3.10", "3.15"]'
+  VERSION: 0.10.163
   CONTAINER_REGISTRY: ghcr.io
   PC_TELEMETRY_ENV: test
   PC_TELEMETRY_PERFORMANCE: false
@@ -306,7 +338,7 @@ jobs:
       # tagged from "env.VERSION" directly, the branch name having no place in a
       # tag a package is invited to pin.
       - name: Login to GitHub Container Registry
-        uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6  # v4.7.0
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4.8.0
         with:
           registry: ${{ env.CONTAINER_REGISTRY }}
           username: ${{ github.repository_owner }}
@@ -378,7 +410,7 @@ jobs:
       # this commit existed.
       - name: Build the Python sandbox images
         env:
-          PYTHONS: ${{ env.PYTHONS }}
+          PYTHONS: ${{ env.SANDBOX_IMAGE_PYTHONS }}
           DEEP: ${{ needs.set-matrix.outputs.deep }}
           IMAGE: ${{ env.CONTAINER_REGISTRY }}/${{ github.repository }}-container-python
           # The release goes *into* the image; the tag goes *on* it, and the two
@@ -482,7 +514,7 @@ jobs:
           && github.ref == 'refs/heads/main'
           && startsWith(github.event.head_commit.message, 'Version updated') }}
         env:
-          PYTHONS: ${{ env.PYTHONS }}
+          PYTHONS: ${{ env.SANDBOX_IMAGE_PYTHONS }}
           IMAGE: ${{ env.CONTAINER_REGISTRY }}/${{ github.repository }}-container-python
           PC_VERSION: ${{ env.VERSION }}
           # See "Build the Python sandbox images".
@@ -538,11 +570,17 @@ jobs:
         # "matrix.python-version". One cell is the right size regardless: what
         # is under test is the sandbox mechanism, which does not vary by
         # interpreter, and the image matrix itself is built in
-        # "build-containers".
+        # "build-containers". This is the interpreter PartCAD runs on here, one
+        # of PYTHONS; the image's own is SANDBOX_PYTHON below.
         os: ["ubuntu-latest"]
-        python-version: ["3.11"]
+        python-version: ["3.12"]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
+    env:
+      # The image under test is the one most packages run in:
+      # sandbox_versions.DEFAULT_PYTHON_VERSION, which is also the version the
+      # live test asks its sandboxes for.
+      SANDBOX_PYTHON: "3.11"
 
     steps:
       - uses: actions/checkout@v7
@@ -556,7 +594,7 @@ jobs:
       - name: Build the image the sandbox runs in
         run: |
           docker build \
-            --build-arg "PYTHON_VERSION=${{ matrix.python-version }}" \
+            --build-arg "PYTHON_VERSION=${SANDBOX_PYTHON}" \
             --build-arg "PARTCAD_VERSION=${{ env.VERSION }}" \
             --tag pc-sandbox-under-test:local \
             --file tools/containers/python/Dockerfile \
@@ -896,7 +934,7 @@ jobs:
   #         job: cache-preheat
   #         preheat_only: "true"
 
-  # None of the four lint jobs is gated on "changed-scopes", and for the isort
+  # None of the five lint jobs is gated on "changed-scopes", and for the isort
   # job that is a correction rather than an omission. It used to check
   # "src tests", which is always the "code" bucket, so gating it on `pytest` was
   # consistent. All three now check the whole repository (the scope is in
@@ -905,7 +943,8 @@ jobs:
   # and every "AGENTS.md" are `docs`, "dev-tools/pyinstaller" is `packaging`.
   # Gated, a change to any of those would skip the linters and merge an unsorted
   # file -- which is how #629 merged three of them 83 seconds after the isort
-  # gate landed in #633. Each job is seconds on one runner; the gate is not
+  # gate landed in #633. Each job is seconds on one runner (pyright's is
+  # minutes, most of them installing what it resolves against); the gate is not
   # worth that.
   #
   # "needs: set-matrix" stays, and is what keeps the "a push to devel runs
@@ -992,6 +1031,39 @@ jobs:
       - name: Lint
         run: flake8 .
 
+  # Type checking, of what `include` in `[tool.pyright]` names. Unlike the three
+  # jobs above this one needs the environment the code runs in: pyright resolves
+  # every import, so a package that is not installed is an error at each import
+  # of it and an unknown type everywhere it is used. So it installs the Poetry
+  # environment -- what the dev container and Pylance have, every group, from
+  # `poetry.lock` -- rather than one tool, on the oldest supported Python, which
+  # `pythonVersion` in the table states as well. `--no-root`: `extraPaths` points
+  # pyright at `src/` itself, so PartCAD need not be installed for it to be read.
+  lint-pyright:
+    name: "Lint (pyright)"
+    needs: set-matrix
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.10"
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/pypoetry
+          key: poetry-${{ runner.os }}-py3.10-${{ hashFiles('poetry.lock') }}
+          restore-keys: poetry-${{ runner.os }}-py3.10-
+      # Poetry at the version that wrote `poetry.lock` (its header says which).
+      - name: Install Poetry
+        run: pip install "poetry==2.5.3"
+      # pyright itself is in the `dev` group, pinned exactly, so this job and
+      # the `pre-commit` hook check with one release.
+      - name: Install the environment
+        run: poetry install --no-root --no-interaction
+      - name: Type-check
+        run: poetry run pyright
+
   # The `pre-commit` hooks that are not otherwise gated. There used to be a job
   # for this in "test-dev.yml"; it was commented out, and had been for long
   # enough that both paths in it had gone stale
@@ -1050,15 +1122,15 @@ jobs:
           hadolint --version
       # SKIP, and why each:
       #   pytest, behave          -- their own jobs, and they need the CAD stack
-      #   isort, black, flake8    -- the three jobs above; running them here too
-      #                              would put two red checks on one problem
+      #   isort, black, flake8,   -- the four jobs above; running them here too
+      #   pyright                    would put two red checks on one problem
       #   eslint                  -- needs `npm install` under ide/vscode; the
       #                              extension has its own workflow
       #   poetry-lock/export/install -- these rewrite files rather than check
       #                              them, which is not what a CI gate does
       - name: Run the hooks
         env:
-          SKIP: pytest,behave,isort,black,flake8,eslint,poetry-lock,poetry-export,poetry-install
+          SKIP: pytest,behave,isort,black,flake8,pyright,eslint,poetry-lock,poetry-export,poetry-install
         run: |
           set -e
           pre-commit run --config dev-tools/pre-commit-config.yaml \
@@ -1100,7 +1172,17 @@ jobs:
     # environment takes minutes ("test_convert_cad_file[stl-step]" 222 s, against
     # 59 s on Linux), and so does each interpreter "test_runtime_python"
     # provisions (355 s for the three, against 95 s).
-    timeout-minutes: 75
+    #
+    # 75 -> 105 for Python 3.10 on the x86 Ubuntu images: over the
+    # bumps 0.10.138 to 0.10.151 those two cells took 33 to 57 minutes, 69
+    # once, and were cancelled at 75 three times (0.10.143, 0.10.149, 0.10.150),
+    # the last two still passing with some 93% of the tests done.
+    #
+    # And on Windows: over the six runs up to 2026-12-28 its cells took 31 to 72
+    # minutes, "windows-latest, 3.10" 61 to 71 of them, and that one was
+    # cancelled at 75 twice, on devel and on a pull request. The second time
+    # every test had passed, and it was uploading the results.
+    timeout-minutes: ${{ (startsWith(matrix.os, 'windows') || matrix.python-version == '3.10' && startsWith(matrix.os, 'ubuntu') && !endsWith(matrix.os, '-arm')) && 105 || 75 }}
 
     # The tag PartCAD addresses its own container images by, empty on a run
     # that built none of its own -- and an empty value is the release, which is
@@ -1125,6 +1207,24 @@ jobs:
       - uses: ./.github/actions/setup-test
         with:
           job: pytest
+
+      # What PartCAD runs in its sandboxes, which the coverage below does not see:
+      # those are interpreters of their own, with no coverage.py in them. This
+      # names a directory that brings it (see "dev-tools/ci/sandbox_coverage.py").
+      # Linux and one Python: a sandbox's Python is PartCAD's choice rather than
+      # the job's, so the other cells would run the same scripts on the same
+      # interpreter. Under "/tmp" because every "docker" sandbox mounts that.
+      - name: Prepare to measure the sandboxes
+        if: ${{ runner.os == 'Linux' && matrix.python-version == fromJson(env.PYTHONS)[0] }}
+        shell: bash -el {0}
+        run: |
+          . ~/.bashrc
+          . ~/.bash_profile
+          mamba activate ${{ format('env-test-pytest-{0}', matrix.python-version) }}
+          directory="$(mktemp -d /tmp/pc-sandbox-coverage.XXXXXX)"
+          python dev-tools/ci/sandbox_coverage.py prepare "${directory}" --pythons "${SANDBOX_IMAGE_PYTHONS}"
+          echo "PC_SANDBOX_COVERAGE=${directory}" >> "${GITHUB_ENV}"
+          mamba deactivate
 
       - name: Test with pytest
         # env:
@@ -1217,6 +1317,18 @@ jobs:
           coverage xml --rcfile=./dev-tools/coverage.rc --data-file=.coverage -o ./pytest-test-results/coverage.xml
           mamba deactivate
 
+      # After the suite, and into a file of its own, which the upload's
+      # ".coverage*" matches. "always()" for the same reason as the upload's.
+      - name: Collect the sandboxes' coverage
+        if: ${{ always() && env.PC_SANDBOX_COVERAGE != '' }}
+        shell: bash -el {0}
+        run: |
+          . ~/.bashrc
+          . ~/.bash_profile
+          mamba activate ${{ format('env-test-pytest-{0}', matrix.python-version) }}
+          python dev-tools/ci/sandbox_coverage.py collect "${PC_SANDBOX_COVERAGE}"
+          mamba deactivate
+
       # "always()", because a suite that failed still measured everything it ran
       # before it failed, and that data is only ever additive: the merge is a
       # union, so partial data can raise the reported rate but never lower it.
@@ -1239,6 +1351,18 @@ jobs:
           path: pytest-test-results/
           retention-days: 7
           coverage-data: .coverage*
+
+      # What allure-pytest wrote ('--alluredir' in 'pyproject.toml'), gone before
+      # the job ends. Nothing in this workflow reads it, and the cache step of
+      # 'setup-all' asks 'hashFiles("**/requirements*")' again as the job ends,
+      # walking the whole workspace: two files a fixture of every test, some
+      # 140,000 after a whole run, and that walk failed ("Fail to hash files
+      # under directory") on the one cell whose every test had passed - the
+      # failure 'partcad_at_its_own_version' in 'tests/conftest.py' describes.
+      - name: Drop allure-pytest's results
+        if: always()
+        shell: bash
+        run: rm -rf allure-results
 
   # The PartCAD extension in a real editor, driven by the commands a person
   # types: "pc ide install" this tree's ".vsix", "pc ide workspace examples",
@@ -1480,11 +1604,13 @@ jobs:
     # The suite is sharded BEHAVE_SHARDS ways, so a single shard is a fraction
     # of the old whole-suite runtime (which used to hit the 120m cap on
     # Windows). The shards are balanced by measured runtime
-    # (dev-tools/behave_durations.json), which puts every one of them at ~41
-    # minutes of features plus 6-9 minutes of job setup on the slowest image.
+    # (dev-tools/behave_durations.json), which puts every one of them at ~61
+    # minutes of features plus 5-7 minutes of job setup on the slowest image
+    # (windows-latest/3.10, run 50955359092: 245 minutes of features in all,
+    # where the measurement before it had 193).
     #
-    # So a balanced shard needs about 50 minutes, and the margin is what the
-    # extra 15m buys. A measured split is only as good as its measurements, and
+    # So a balanced shard needs about 68 minutes, and the margin is what the
+    # extra 22m buys. A measured split is only as good as its measurements, and
     # those decay in two ways that the prediction cannot see: the suite grows
     # (139 -> 164 minutes of features between the last two measurements), and a
     # single feature grows (features/render.feature went 12.8 -> 31.0 minutes,
@@ -1492,14 +1618,23 @@ jobs:
     # this job prints -- it went on reporting four balanced 34.7 minute shards
     # while one of them really took 53 -- so the first symptom is a cancelled
     # job, on whichever shard the drift happened to land. 60m left ten minutes
-    # for all of that and was not enough; the last re-measure was 25 minutes of
-    # growth ago.
-    timeout-minutes: 75
+    # for all of that and was not enough; 75m was cancelled the same way once
+    # the export-and-render branch's features were weighed at the floors
+    # measured for them locally (features/design.feature at 170s, 572s on
+    # Windows), so the shard they landed in ran past it.
+    timeout-minutes: 90
 
     # The images this run built, where it built any. See "Pytest" above.
     env:
       PC_CONTAINER_IMAGE_TAG: ${{ needs.set-matrix.outputs.image-override }}
       PC_CONTAINER_IMAGE_OWNER: ${{ needs.set-matrix.outputs.image-owner }}
+      # Non-empty where "preflight" found no SSH_PRIVATE_KEY_RO, which is every
+      # pull request from a fork: the @requires-ssh-key scenarios clone over
+      # SSH, and "features/environment.py" skips them here rather than letting
+      # "Install packages with ssh" fail the shard it lands in. Empty wherever
+      # the key is, so they still run on this repository's own pull requests,
+      # in the merge queue and on "devel".
+      PARTCAD_TEST_NO_SSH_KEY: ${{ needs.preflight.outputs.ssh-key != 'true' && '1' || '' }}
 
     steps:
       - uses: actions/checkout@v7
@@ -1547,6 +1682,24 @@ jobs:
         uses: webfactory/ssh-agent@v0.10.0
         with:
           ssh-private-key: ${{ secrets.SSH_PRIVATE_KEY_RO }}
+
+      # What PartCAD runs in its sandboxes, which the coverage below does not see:
+      # those are interpreters of their own, with no coverage.py in them. This
+      # names a directory that brings it (see "dev-tools/ci/sandbox_coverage.py").
+      # Linux and one Python: a sandbox's Python is PartCAD's choice rather than
+      # the job's, so the other cells would run the same scripts on the same
+      # interpreter. Under "/tmp" because every "docker" sandbox mounts that.
+      - name: Prepare to measure the sandboxes
+        if: ${{ runner.os == 'Linux' && matrix.python-version == fromJson(env.PYTHONS)[0] }}
+        shell: bash -el {0}
+        run: |
+          . ~/.bashrc
+          . ~/.bash_profile
+          mamba activate ${{ format('env-test-behave-{0}', matrix.python-version) }}
+          directory="$(mktemp -d /tmp/pc-sandbox-coverage.XXXXXX)"
+          python dev-tools/ci/sandbox_coverage.py prepare "${directory}" --pythons "${SANDBOX_IMAGE_PYTHONS}"
+          echo "PC_SANDBOX_COVERAGE=${directory}" >> "${GITHUB_ENV}"
+          mamba deactivate
 
       - name: Test with behave
         shell: bash -el {0}
@@ -1614,6 +1767,18 @@ jobs:
           fi
           mamba deactivate
 
+      # After the suite, and into a file of its own, which the upload's
+      # ".coverage*" matches. "always()" for the same reason as the upload's.
+      - name: Collect the sandboxes' coverage
+        if: ${{ always() && env.PC_SANDBOX_COVERAGE != '' }}
+        shell: bash -el {0}
+        run: |
+          . ~/.bashrc
+          . ~/.bash_profile
+          mamba activate ${{ format('env-test-behave-{0}', matrix.python-version) }}
+          python dev-tools/ci/sandbox_coverage.py collect "${PC_SANDBOX_COVERAGE}"
+          mamba deactivate
+
       # "always()", because a suite that failed still measured everything it ran
       # before it failed, and that data is only ever additive: the merge is a
       # union, so partial data can raise the reported rate but never lower it.
@@ -1660,7 +1825,20 @@ jobs:
     # examples (#461) then added marching-cubes render time on top. Measured with
     # both: ubuntu 24-32 min, Windows ~55 min and climbing -- 60 min was still
     # cancelling the slowest Windows cells, so give it real headroom.
-    timeout-minutes: 75
+    #
+    # 75 -> 105 on Windows, and only there. Measured over this workflow's runs
+    # of 2026-12-16 to 2026-12-22: 'windows-latest' took 58-59 min at the
+    # median and 69-73 at the 90th percentile, and 8 of its 87 cells were
+    # cancelled at 75, each reported as "cancelled" rather than as a failure
+    # (#1089 among them). 'windows-2022' peaked at 68, macOS at 56, Linux at
+    # 54: 75 still holds those. A slow runner is slower at everything,
+    # PartCAD's own steps included (one listed the examples' materials in 905 s
+    # where 140 was usual), and its sweep needed about 85 min.
+    #
+    # Nothing else bounds a Windows cell: 'bounded.sh' leaves Windows alone, so
+    # this limit is the whole of it there. On Linux it bounds each command at
+    # 40 min, well inside the job's limit.
+    timeout-minutes: ${{ startsWith(matrix.os, 'windows') && 105 || 75 }}
 
     # The images this run built, where it built any. See "Pytest" above.
     env:
@@ -1796,7 +1974,7 @@ jobs:
       # silently stopped running, which is the failure it exists to catch,
       # applied to itself. Change the two together.
       - name: The rendered examples must match what is checked in
-        if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.11'
+        if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.12'
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
@@ -2428,9 +2606,11 @@ jobs:
   # interpreter per
   # architecture, per run, none of which anybody will ever pull again.
   #
-  # "always()", because a red run leaks exactly as much as a green one and the
-  # tags are no more useful afterwards. A cancelled run may not get here at all,
-  # which is the first of two reasons the nightly sweep in
+  # Only once every one of those jobs has passed (or was skipped): "Re-run
+  # failed jobs" does not build the images again, so a job re-run after they
+  # were deleted fails on "not found" whatever it failed on before. The re-run
+  # that passes deletes them. What a run that stays red, or was cancelled,
+  # leaves is the first of two reasons the nightly sweep in
   # "prune-container-images.yml" exists rather than this being the whole story.
   #
   # The second reason is the KiCad image, which this job deliberately does NOT
@@ -2455,7 +2635,9 @@ jobs:
       - test-pub-repo
       # Built FROM this run's GStreamer base image, which it pulls by tag.
       - container-partcad
-    if: ${{ always() && needs.set-matrix.outputs.image-override != '' }}
+    if: >-
+      ${{ !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
+      && needs.set-matrix.outputs.image-override != '' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -2467,7 +2649,7 @@ jobs:
           # The tag, and the package it is a tag of. Both built the same way
           # the build built them, out of the same two values.
           IMAGE_TAG: ${{ needs.set-matrix.outputs.image-tag }}
-          PYTHONS: ${{ env.PYTHONS }}
+          PYTHONS: ${{ env.SANDBOX_IMAGE_PYTHONS }}
         run: |
           set -euo pipefail
           owner="${GITHUB_REPOSITORY%%/*}"

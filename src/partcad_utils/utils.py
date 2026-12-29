@@ -265,7 +265,7 @@ def unescape_name(text: str) -> str:
     return _ESCAPE.sub(lambda match: chr(int(match.group(1), 16)), text)
 
 
-def parse_parameterized_name(name: str) -> tuple:
+def parse_parameterized_name(name: str) -> tuple[str, dict]:
     """Split '<name>;<param>=<value>,...' into the name and the parameters.
 
     The one spelling PartCAD has for an instance of an object with particular
@@ -321,6 +321,18 @@ def format_parameterized_name(base: str, parameters: dict) -> str:
     if not inherited:
         return base
     return base + ";" + ",".join("%s=%s" % (name, _name_value(inherited[name])) for name in sorted(inherited))
+
+
+def canonical_instance_name(name: str) -> str:
+    """'name' with its parameter values in the order 'format_parameterized_name' writes them.
+
+    '//pkg:spacer;width=20,length=10' and '//pkg:spacer;length=10,width=20' are
+    one instance, and this is the one spelling of it: for a map keyed by
+    instance names typed by hand, such as the Build vs Buy choices the client
+    sends (see 'partcad_utils.garage'). A name without parameters is itself.
+    """
+    base, values = parse_parameterized_name(name)
+    return format_parameterized_name(base, values) if values else base
 
 
 def _name_value(value) -> str:

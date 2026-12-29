@@ -53,13 +53,14 @@ fail() { echo "FAILED: $*" >&2; exit 1; }
 
 # `docker run` of the image on a workspace, as the documentation spells it --
 # plus the two variables a CI run that built images of its own points PartCAD
-# at them with (see 'partcad_utils.container_image'). `-e NAME` passes one only
-# where it is set, so outside such a run the image's PartCAD sees neither.
+# at them with (see 'partcad_utils.container_image'), and the one that says which
+# branch of the public index CI reads. `-e NAME` passes one only where it is set,
+# so outside such a run the image's PartCAD sees none of them.
 run_in() {
   dir="$1"
   shift
   docker run --rm -v "${volume}:/home/pc/.partcad" -v "${dir}:${dir}" -w "${dir}" \
-    -e PC_CONTAINER_IMAGE_TAG -e PC_CONTAINER_IMAGE_OWNER "$@"
+    -e PC_CONTAINER_IMAGE_TAG -e PC_CONTAINER_IMAGE_OWNER -e PC_DEVEL_INDEX "$@"
 }
 
 step "the build's own checks, run against the image"
@@ -100,7 +101,7 @@ docker run --rm -v "${volume}:/home/pc/.partcad" --entrypoint sh "${PC_IMAGE}" -
 step "pc mcp answers an MCP client over docker run -i"
 python3 "${here}/dev-tools/ci/mcp_smoke.py" --render cube -- \
   docker run -i --rm -v "${volume}:/home/pc/.partcad" -v "${work}/part:${work}/part" -w "${work}/part" \
-  "${PC_IMAGE}" mcp
+  -e PC_DEVEL_INDEX "${PC_IMAGE}" mcp
 
 if [ "${PC_SOCKET}" = "true" ]; then
   socket=/var/run/docker.sock

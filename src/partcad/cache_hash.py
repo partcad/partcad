@@ -15,6 +15,7 @@ import sys
 import threading
 import time
 import uuid
+from typing import Optional, cast
 
 from . import logging as pc_logging
 
@@ -22,6 +23,11 @@ from . import logging as pc_logging
 # to it moves every entry to a new key instead of letting an old entry be read
 # back under the new rules. Nothing is deleted: the stale files stay on disk
 # until the cache is cleaned, they are simply never looked up again.
+#
+# An object's cache key is its hash wherever one is shown or recorded, so a bump
+# moves the hashes in every qualification receipt too: what was found by the
+# release before is found again, rather than taken for a verdict on what this
+# release builds.
 #
 # Bump this whenever the bytes behind a cache key change meaning:
 #   1: BREP payloads are zstd-compressed before being base64-encoded
@@ -134,7 +140,18 @@ from . import logging as pc_logging
 #      write different frames key the same geometry alike. An assembly's tree
 #      names its payloads by that digest, and so does every tessellation and
 #      every request keyed by content; under 16 they were named by the frame.
-VERSION = 17
+#  18: a declaration-level 'location:' on an assembly is ignored; the link
+#      that places it in its parent says where it goes. An entry written
+#      under 17 may hold the placement that key gave, and would go on being
+#      served with it.
+#  19: a key is the one hash an object has ('pc ops hash', and what its
+#      qualification receipt records), so it covers what the receipt's own hash
+#      used to add: how the object is manufactured, with what it is made from
+#      taken in by that object's hash (see 'partcad.object_hash'), and a text
+#      file's content whatever its line ends are ('file_digest'). And it covers
+#      the Python environment once, as it comes out of the package's and the
+#      object's declarations together, rather than each of them as written too.
+VERSION = 19
 
 # What the version contributes to a hash. Namespaced so that it cannot be
 # confused with the data hashed after it.
@@ -205,19 +222,6 @@ def _scalar(val) -> bytes:
     return _frame(b"o", str(val).encode())
 
 
-def file_stat(filename: str):
-    """What a file looks like from outside, to tell later whether it changed.
-
-    Modification time and size, which is what 'make' trusts too: a stat, not a
-    read. None for a file that is not there.
-    """
-    try:
-        st = os.stat(filename)
-    except OSError:
-        return None
-    return (st.st_mtime_ns, st.st_size)
-
-
 # Python before 3.12 reports a file's creation time as its 'st_ctime' on
 # Windows, from 'os.stat()' and 'os.fstat()' alike, and a creation time is not a
 # change time: a file rewritten in place keeps it, and so - through NTFS's
@@ -245,7 +249,9 @@ def _windows_basic_info():
             ("FileAttributes", wintypes.DWORD),
         ]
 
-    function = ctypes.WinDLL("kernel32", use_last_error=True).GetFileInformationByHandleEx
+    function = ctypes.WinDLL(  # pyright: ignore[reportAttributeAccessIssue]
+        "kernel32", use_last_error=True
+    ).GetFileInformationByHandleEx
     function.argtypes = (wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD)
     function.restype = wintypes.BOOL
     return ctypes, msvcrt, FileBasicInfo, function
@@ -304,6 +310,130 @@ def file_identity(f):
     return (stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, changed)
 
 
+# How much of a file 'file_fingerprint' reads, when nobody says: the first and
+# the last this many bytes of a big file, and all of one no bigger than twice
+# this, which is the same amount - so that no file costs more to fingerprint
+# than one at the threshold does. 'fileFingerprintSampleSize' in the user's
+# configuration says otherwise; see 'follow'.
+_sample_size = None
+
+
+def fingerprint_sample_size() -> int:
+    """How many bytes from each end of a big file 'file_fingerprint' reads, unless it is told."""
+    global _sample_size
+    if _sample_size is None:
+        from partcad_utils.user_config import user_config
+
+        _sample_size = _configured_sample_size(user_config)
+    return _sample_size
+
+
+def _configured_sample_size(config) -> int:
+    from partcad_utils.user_config import FILE_FINGERPRINT_SAMPLE_SIZE, positive_int_or
+
+    return positive_int_or(getattr(config, "file_fingerprint_sample_size", None), FILE_FINGERPRINT_SAMPLE_SIZE)
+
+
+def follow(config) -> None:
+    """Fingerprint files from now on as 'config' says ('fileFingerprintSampleSize').
+
+    The size is the process's, and a daemon's process outlives every
+    configuration it serves; like the sandbox slots ('sandbox_lock.follow'),
+    it is set again for each request from the configuration that request
+    carries. Nothing has to be fingerprinted again when it moves: every
+    fingerprint says what it was taken with, and is compared with one taken
+    the same way ('fingerprint_changed'), so a file is not taken for changed
+    because the setting was, nor two clients that disagree about it for each
+    other's edits.
+    """
+    global _sample_size
+    _sample_size = _configured_sample_size(config)
+
+
+def file_fingerprint(filename: str, sample: Optional[int] = None):
+    """What the file at 'filename' is now, to tell later whether it changed ('fingerprint_changed').
+
+    None for a file that is not there (or cannot be read), so that one appearing
+    later is a change as well. Taken of every file a warm context has read
+    something from - a package's 'partcad.yaml', the files an object is built
+    from, a plugin's script - and taken again as each command comes in (see
+    'Context.reload_changed_packages'). One rule for all of them, so that no
+    kind of file can come to be trusted on less than the others.
+
+    'sample' is how many bytes from each end of a big file to read,
+    'fingerprint_sample_size()' unless it is given - 64 KiB unless the user's
+    configuration says otherwise ('fileFingerprintSampleSize').
+
+    A file of up to twice 'sample' bytes - every 'partcad.yaml' and nearly
+    every script - is fingerprinted by a digest of all of its content, and by
+    nothing else. So any edit to it shows, whatever it does to the size and
+    however soon after the last one it lands: two writes inside one tick of
+    the file system's clock (about 16 ms on Windows, two seconds on FAT) leave
+    its size and modification time exactly as they were, which is all that was
+    compared before. And a file saved without a change, or touched, is not a
+    change, so nothing is reloaded for it.
+
+    A bigger one is fingerprinted by its identity ('file_identity': which file,
+    its size, when it was written and changed) and by a digest of its first and
+    its last 'sample' bytes, so that a STEP file of hundreds of megabytes costs
+    what one at the threshold does. This is asked of every such file on every
+    command; a cache key, which is worked out once per change, covers the whole
+    content instead (see '_DIGEST' above). The identity shows every write the
+    clock can tell apart, and the sample the ones it cannot that touch either
+    end - which a tool regenerating the file nearly always does. What neither
+    shows is an edit of the same length confined to the middle, inside one tick
+    of the clock after the write before it.
+
+    Every fingerprint begins with how it was taken and the 'sample' it was
+    taken with, which is what 'fingerprint_changed' takes the next one with.
+
+    The size and the bytes are taken through one open handle, so that they are
+    of one file even when it is replaced while being read.
+    """
+    if sample is None:
+        sample = fingerprint_sample_size()
+    try:
+        with open(filename, "rb") as f:
+            if os.fstat(f.fileno()).st_size <= 2 * sample:
+                return ("whole", sample, _DIGEST(f.read()).digest())
+            identity = file_identity(f)
+            if identity is None:
+                # No change time to be had here (see '_WINDOWS_CREATION_CTIME'):
+                # what is left of the identity still shows every write the
+                # clock tells apart.
+                stat = os.fstat(f.fileno())
+                identity = (stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns)
+            hasher = _DIGEST()
+            hasher.update(f.read(sample))
+            f.seek(-sample, os.SEEK_END)
+            hasher.update(f.read(sample))
+            return ("sampled", sample, identity, hasher.digest())
+    except OSError:
+        # Including a file that shrank below the sample between the two reads:
+        # None now, and whatever it is next time, which is a change.
+        return None
+
+
+def fingerprint_changed(filename: str, recorded) -> bool:
+    """Whether the file at 'filename' is no longer what 'recorded', its 'file_fingerprint' from before, says.
+
+    It is fingerprinted again with the sample 'recorded' was taken with, not
+    with the one configured now: the two would differ for every file bigger
+    than twice the smaller of them, and a setting moved - or a daemon serving
+    two clients that set it differently - would then reload everything such a
+    file was read for, on every command, without anything having changed.
+    """
+    return file_fingerprint(filename, fingerprint_sample(recorded)) != recorded
+
+
+def fingerprint_sample(recorded):
+    """The sample 'recorded', a 'file_fingerprint', was taken with; None for one that says none (a missing file)."""
+    sample = recorded[1] if isinstance(recorded, tuple) and len(recorded) > 1 else None
+    if isinstance(sample, int) and not isinstance(sample, bool) and sample >= 1:
+        return sample
+    return None
+
+
 def _now_ns() -> int:
     return time.time_ns()
 
@@ -360,7 +490,8 @@ class FileMemo:
                     return value
             value = self._compute(f)
             after = file_identity(f)
-        if before is None or after != before or not settled(after):
+        # 'after' is 'before' by the time it is asked whether it is settled.
+        if before is None or after != before or not settled(cast(tuple, after)):
             return value
         if self._store is not None:
             self._store(path, after, value)
@@ -374,15 +505,36 @@ class FileMemo:
             self._known.clear()
 
 
+# How much of the start of a file says whether it is text, as git decides it: a
+# file with a NUL byte in it is not.
+_TEXT_SAMPLE = 8000
+
+
 def _digest_of(f) -> bytes:
+    """The digest of what is open at 'f', a text file's CRLF line ends read as LF (see 'file_digest')."""
     hasher = _DIGEST()
     buffer = bytearray(_READ_SIZE)
     view = memoryview(buffer)
+    text = None
+    # Whether the last chunk ended in a CR, held back until what follows it is
+    # known: the pair can be split between two chunks.
+    held = False
     while True:
         count = f.readinto(buffer)
         if not count:
             break
-        hasher.update(view[:count])
+        if text is None:
+            text = buffer.find(b"\0", 0, min(count, _TEXT_SAMPLE)) < 0
+        if not text or (not held and buffer.find(b"\r", 0, count) < 0):
+            hasher.update(view[:count])
+            continue
+        chunk = (b"\r" if held else b"") + bytes(view[:count])
+        held = chunk.endswith(b"\r")
+        if held:
+            chunk = chunk[:-1]
+        hasher.update(chunk.replace(b"\r\n", b"\n"))
+    if held:
+        hasher.update(b"\r")
     return hasher.digest()
 
 
@@ -393,9 +545,14 @@ def _digests_dir() -> str:
     - the process's, because a digest says what a file holds whoever asks, and
     so does not depend on the configuration a request was made with.
     """
-    from .user_config import user_config
+    from partcad_utils.user_config import user_config
 
     return os.path.join(user_config.internal_state_dir, "cache", "digests")
+
+
+# How a kept digest was taken, so that one an earlier release kept is not read
+# as one of these: 2 reads a text file's CRLF line ends as LF.
+_DIGEST_RULE = 2
 
 
 def _digest_entry(path: str) -> str:
@@ -416,7 +573,11 @@ def _load_digest(path: str, identity: tuple):
     try:
         with open(_digest_entry(path), "r", encoding="utf-8") as f:
             entry = json.load(f)
-        if entry.get("path") == path and tuple(entry.get("identity", ())) == identity:
+        if (
+            entry.get("rule") == _DIGEST_RULE
+            and entry.get("path") == path
+            and tuple(entry.get("identity", ())) == identity
+        ):
             return bytes.fromhex(entry["digest"])
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         pass
@@ -433,7 +594,7 @@ def _store_digest(path: str, identity: tuple, digest: bytes) -> None:
     try:
         os.makedirs(os.path.dirname(entry), exist_ok=True)
         with open(tmp, "w", encoding="utf-8") as f:
-            json.dump({"path": path, "identity": list(identity), "digest": digest.hex()}, f)
+            json.dump({"rule": _DIGEST_RULE, "path": path, "identity": list(identity), "digest": digest.hex()}, f)
         os.replace(tmp, entry)
     except OSError as e:
         pc_logging.debug("Cannot keep the digest of %s: %s" % (path, e))
@@ -447,26 +608,88 @@ _file_digests = FileMemo(_digest_of, load=_load_digest, store=_store_digest)
 
 
 def file_digest(filename: str) -> bytes:
-    """The SHA-256 of all of the content of 'filename'.
+    """The SHA-256 of all of the content of 'filename', a text file's CRLF line ends read as LF.
 
     Of the content only: the same bytes at another path, written at another
     time, on another machine, have the same digest, which is what lets a shared
-    tier be shared. Read once per change of the file (see FileMemo), and for a
-    large file once per change on this machine. Raises FileNotFoundError for a
-    file that is not there.
+    tier be shared, and a hash recorded in a repository be compared wherever the
+    repository is checked out. Which is what the line ends are about: git writes
+    a text file with CRLF on Windows and LF elsewhere, and it is one file. What
+    is text is decided as git decides it, by there being no NUL byte near the
+    start. Read once per change of the file (see FileMemo), and for a large file
+    once per change on this machine. Raises FileNotFoundError for a file that is
+    not there.
     """
     return _file_digests.get(filename)
 
 
+# Whether an input that comes after the key was worked out is raised as an error
+# rather than reported and survived (see 'CacheHash'). On in the tests, which is
+# where it is caught ('tests/partcad/conftest.py'): it is always a defect in the code
+# that adds it, and never in anybody's package.
+RAISE_ON_LATE_INPUT = False
+
+
+class LateKeyInputError(Exception):
+    """An input was added to a key that had been worked out already (see 'RAISE_ON_LATE_INPUT')."""
+
+
 class CacheHash:
-    def __init__(self, name: str, algo="md5", hasher=None, cache=False):
+    """What an object is keyed on, collected first, and the key worked out of it once.
+
+    The two are kept apart, because an object is asked for its key by several
+    threads at once: by whoever builds it, and by everything else made out of
+    it. Collecting - 'add_*()' and the list given to 'set_dependencies()' - is
+    done by whoever makes the object, before anybody else has it. Asking is
+    'get()', which finishes the key on a copy of what was collected, under a
+    lock, the first time; every other caller, then and ever after, is given that
+    very key. It used to finish it in place and without a lock: two threads that
+    asked at the same moment each hashed the files in, and the object was keyed
+    on them twice for the rest of the process.
+
+    **Nothing is added once the key is out.** What was looked up or stored under
+    it is under a key that does not cover the newcomer, so the key is withdrawn
+    rather than changed: 'get()' answers None from then on, as for an object
+    that is not cached. That is reported as "Hash update after being used".
+
+    **A preparation adds to a draft** ('draft()'), which has no key - 'get()'
+    answers None, and settles nothing - until 'publish()'. The object goes back
+    to the hash it had if the preparation fails, and the draft is dropped with
+    whatever it had collected by then, so the attempt after it does not add the
+    same things a second time (see 'Shape.prepare_async').
+    """
+
+    def __init__(self, name: str, algo="md5", hasher=None, cache=False, files=None):
         self.name = name
         self.is_empty = True
-        self.is_used = False
         # Set before the early return below: get() walks this list, and it is
         # reached with caching disabled too (a disabled hash still answers
         # None, it just never hashes anything).
         self.dependencies = []
+        # Every file this key was worked out from, with its 'file_fingerprint'
+        # as of just before it was read for the key: what a context kept warm
+        # compares to tell that the object keyed on it has to be made again
+        # (see 'Context.reload_changed_packages'). Kept with caching disabled
+        # too, for the same reason as the list above: a shape that is not
+        # cached is still kept in memory, and is just as stale after an edit.
+        # 'files' is the record of the hash this one continues, which it is
+        # worked out from as well.
+        self.files = dict(files) if files else {}
+
+        self._lock = threading.Lock()
+        # Whether the key is out: '_key' is the answer, and is set first.
+        self.is_used = False
+        self._key = None
+        # The collected inputs with the content of 'dependencies' after them,
+        # once the key is out: what a hash that continues this one starts from.
+        self._finished = None
+        # A preparation is still adding to this one (see 'draft').
+        self._is_draft = False
+        # The key was out before the preparation this is the draft of began.
+        self._was_used = False
+
+        # What was collected so far, and nothing else: the dependencies are
+        # hashed into a copy of it. None with caching disabled.
         if not cache:
             # Caching is disabled, no initialization needed
             self.hasher = None
@@ -486,17 +709,29 @@ class CacheHash:
                 raise ValueError(f"Unknown hash algorithm: {algo}")
 
             # Every hash starts from the cache format version. Deliberately not
-            # a touch(): the version alone is not data to cache, so a hash that
-            # got nothing else must still report itself as empty.
+            # collected as an input: the version alone is not data to cache, so
+            # a hash that got nothing else must still report itself as empty.
             self.hasher.update(_VERSION_TAG)
 
-    def touch(self):
-        if self.is_used:
-            pc_logging.warning(f"Hash update after being used: {self.name}")
-        self.is_empty = False
-
-    # TODO(clairbee): do not "add_" anything to the hash immediately.
-    # Instead, add the data to a list and then add it to the hash when needed.
+    def _collect(self, data: bytes) -> None:
+        """Take one input in, framed already: all of it, or - once the key is out - none of it."""
+        with self._lock:
+            late = self.is_used
+            early_reader, self._was_used = self._was_used, False
+            if late:
+                # Not covered by the key that is out, so there is no key.
+                self._key = None
+                self._finished = None
+            else:
+                # Every caller has returned already where caching is disabled.
+                assert self.hasher is not None
+                self.hasher.update(data)
+                self.is_empty = False
+        if late or early_reader:
+            message = f"Hash update after being used: {self.name}"
+            if RAISE_ON_LATE_INPUT:
+                raise LateKeyInputError(message)
+            pc_logging.warning(message)
 
     def add_dict(self, data: dict):
         if not self.hasher:
@@ -506,31 +741,32 @@ class CacheHash:
             # Do not consider it not being empty
             return
 
+        frames = []
+
         def recurse(val):
             if isinstance(val, dict):
-                self.hasher.update(_header(b"d", len(val)))
+                frames.append(_header(b"d", len(val)))
                 # Keys framed with their type like any other value, so that
                 # 1 and "1" are two keys here as they are to whoever reads the
                 # dictionary - and sorted by that, which is total whatever the
                 # keys are, where comparing the keys themselves is not.
                 for encoded, k in sorted(((_scalar(k), k) for k in val.keys()), key=lambda pair: pair[0]):
-                    self.hasher.update(encoded)
+                    frames.append(encoded)
                     recurse(val[k])
             elif isinstance(val, (list, tuple)):
-                self.hasher.update(_header(b"l", len(val)))
+                frames.append(_header(b"l", len(val)))
                 for item in val:
                     recurse(item)
             elif isinstance(val, (set, frozenset)):
-                self.hasher.update(_header(b"l", len(val)))
-                for encoded in sorted(_scalar(item) for item in val):
-                    self.hasher.update(encoded)
+                frames.append(_header(b"l", len(val)))
+                frames.extend(sorted(_scalar(item) for item in val))
             else:
-                self.hasher.update(_scalar(val))
+                frames.append(_scalar(val))
 
         recurse(data)
-        self.touch()
+        self._collect(b"".join(frames))
 
-    def add_string(self, string: str):
+    def add_string(self, string: Optional[str]):
         if not self.hasher:
             # Caching is disabled
             return
@@ -538,8 +774,7 @@ class CacheHash:
             # Do not consider it not being empty
             return
 
-        self.hasher.update(_frame(b"s", string.encode()))
-        self.touch()
+        self._collect(_frame(b"s", string.encode()))
 
     def add_bytes(self, bytes: bytes):
         if not self.hasher:
@@ -549,55 +784,158 @@ class CacheHash:
             # Do not consider it not being empty
             return
 
-        self.hasher.update(_frame(b"b", bytes))
-        self.touch()
+        self._collect(_frame(b"b", bytes))
 
     def add_filename(self, filename: str):
+        """Key this on what 'filename' holds now: it is read here, and not when the key is asked for."""
         if filename is None:
             # Do not consider it not being empty
             return
 
+        self.note_file(filename)
         if not self.hasher:
             # Caching is disabled
             return
 
+        self._collect(self._file_frame(filename))
+
+    @staticmethod
+    def _file_frame(filename: str) -> bytes:
         try:
             # All of the content, by its digest (see 'file_digest'), which is
             # all a key needs of it and the same wherever the file is.
-            self.hasher.update(_frame(b"h", file_digest(filename)))
+            return _frame(b"h", file_digest(filename))
         except FileNotFoundError:
             # Hashed as missing rather than skipped: skipped, a dependency that
             # is not there and one that is empty or absent from the list are all
             # the same key, and the entry built without the file goes on being
             # served once the file appears.
-            self.hasher.update(_header(b"m", 0))
-        self.touch()
+            return _header(b"m", 0)
 
     def set_dependencies(self, dependencies: list[str]) -> None:
+        """The files the key takes in as it is worked out, after everything collected.
+
+        The list itself and not a copy of it: whoever made it may go on filling
+        it in until the key is out.
+        """
         self.dependencies = dependencies
+
+    def note_file(self, filename: str) -> None:
+        """Remember what 'filename' is now, as a file this key is worked out from (see 'files').
+
+        Before it is read, by whoever reads it: a file edited between the two
+        is then remembered as it was before the edit, and the next comparison
+        finds it changed and has the object made again - where one remembered
+        after the read would be the edited file, compared as unchanged ever
+        after, while the key and the object were of the file before. The first
+        fingerprint taken of a file is the one kept, being the oldest.
+        """
+        if filename not in self.files:
+            self.files[filename] = file_fingerprint(filename)
+
+    def inherit_files(self, other: "CacheHash") -> None:
+        """Take on what 'other' remembers of its files, for a hash replacing it as some object's key.
+
+        A file both remember is kept as 'other' remembers it. 'other' is the
+        key being replaced, and its fingerprint is the older of the two - the
+        one to keep, as in 'note_file'. A key replacing it after the build
+        (the files a script reported reading, 'TypeWrapperFactory') takes its
+        own when the build is over: kept, a file edited while it was built
+        would be remembered as edited, and never found changed since.
+        """
+        if other is not self:
+            self.files.update(other.files)
+
+    def note_dependencies(self) -> None:
+        """'note_file' of every file in the list this hash depends on.
+
+        For whoever is about to read them outside the key: building the object,
+        or instantiating an assembly out of its file. The key notes them itself
+        as it hashes them, but it is not always worked out, nor always first -
+        a shape that is not cached never asks for it at all.
+        """
+        for filename in self.dependencies:
+            if filename is not None:
+                self.note_file(filename)
+
+    def _copy(self) -> "CacheHash":
+        """What was collected here, as a hash of its own whose key is not out."""
+        copy = CacheHash(self.name, files=self.files)
+        copy.dependencies = self.dependencies
+        with self._lock:
+            copy.hasher = self.hasher.copy() if self.hasher is not None else None
+            copy.is_empty = self.is_empty
+        return copy
 
     def snapshot(self) -> "CacheHash":
         """This hash as 'get()' would finish it, as a hash of its own: this one is left as it is.
 
         The copy has the files this one depends on hashed into it when it is
         read, and can be continued (see 'partcad.discovered_dependencies'),
-        while this one can still be added to.
+        while this one can still be added to. A draft's has a key, which is the
+        way to ask for one in the middle of a preparation.
         """
-        if self.hasher is None:
-            return CacheHash(self.name)
-        copy = CacheHash(self.name, hasher=self.hasher, cache=True)
-        copy.is_empty = self.is_empty
-        copy.set_dependencies(list(self.dependencies))
+        copy = self._copy()
+        copy.dependencies = list(self.dependencies)
         return copy
 
+    def draft(self) -> "CacheHash":
+        """This hash for a preparation to add to: a copy, with no key until it is published.
+
+        The files, and the list of dependencies, are not copied: an object built
+        while its preparation is under way notes what it reads in whichever of
+        the two it finds, and that is remembered whatever becomes of the draft.
+        """
+        copy = self._copy()
+        copy.files = self.files
+        copy._is_draft = True
+        copy._was_used = self.is_used
+        return copy
+
+    @property
+    def is_draft(self) -> bool:
+        return self._is_draft
+
+    def publish(self) -> None:
+        """The preparation this is the draft of is over: whoever asks from now on gets the key."""
+        self._is_draft = False
+
+    def continued(self, name: str, files=None) -> "CacheHash":
+        """A hash that starts from this one's key, as a hash of its own; one with no key if this has none.
+
+        From the key and not from what is collected so far: the content of the
+        files this one depends on is in it.
+        """
+        self.get()
+        with self._lock:
+            return CacheHash(name, hasher=self._finished, cache=self._finished is not None, files=files)
+
     def get(self) -> str | None:
-        if not self.is_used:
+        """The key, or None if there is none: nothing was collected, or a preparation still has to add to it.
+
+        Worked out by the first caller, which the others wait for, and the same
+        ever after. An error reading a file is the caller's, and settles
+        nothing: the next one tries again.
+        """
+        if self.is_used:
+            return self._key
+        with self._lock:
+            if self.is_used:
+                return self._key
+            if self._is_draft:
+                return None
             # TODO(clairbee): make I/O asynchronous and parallel, but maintain the order of hashing
+            finished = self.hasher.copy() if self.hasher is not None else None
+            is_empty = self.is_empty
             for filename in self.dependencies:
-                self.add_filename(filename)
-
-        self.is_used = True
-        if self.is_empty:
-            return None
-
-        return self.hasher.hexdigest()
+                if filename is None:
+                    continue
+                self.note_file(filename)
+                if finished is not None:
+                    finished.update(self._file_frame(filename))
+                    is_empty = False
+            if finished is not None and not is_empty:
+                self._finished = finished
+                self._key = finished.hexdigest()
+            self.is_used = True
+            return self._key

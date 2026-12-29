@@ -135,14 +135,14 @@ uncached too.
 Exports, renders, analyses, routes and simulations
 ==================================================
 
-What ``pc export``, ``pc render``, ``pc cae``, ``pc cam`` and ``pc qual test --simulation``
+What ``pc design export``, ``pc design render``, ``pc cae`` and ``pc design cam``
 produce is cached in the same tiers: the result (the warnings, the findings,
 what the route implementation counted, or what the simulator reported) together
 with the files the run wrote -- the exported file or the picture, the analysis
 model, the route program, or the whole run directory of a simulation, with the
 scene, its meshes and whatever the plugin left there. Asking the same question
 again puts the files back where that run asks for them and runs nothing. The
-analysis, ``cam`` and ``sim`` checks of ``pc qual test``, the IDE's analysis tabs,
+analysis, ``multibody`` and ``cam`` checks of ``pc qual test``, the IDE's analysis tabs,
 and ``pc convert`` go through the same cache.
 
 An exported or rendered file is cached together with anything its
@@ -192,9 +192,12 @@ and how ``pc qual test``'s verdict on one is kept, are in :ref:`sim-caching`.
 Only answers are cached: an export, an analysis, a route or a simulation that failed is run again
 next time, since installing a missing solver changes no key. An object with
 ``cache: false`` has nothing derived from it cached either. The tiers' maximum
-entry sizes apply as usual -- a model larger than ``cacheFilesMaxEntrySize`` is
-not kept in ``cacheFiles`` -- but their minimum sizes do not, because no
-solver's answer is too small to be worth keeping.
+entry sizes apply as usual, to what is stored -- an answer is packed to see
+whether it fits ``cacheFilesMaxEntrySize``, so an 85 MB model that packs to
+30 MB is kept, and one whose files are more than eight times the limit is not
+packed at all, since no real model or result packs that small -- but their
+minimum sizes do not, because no solver's answer is too small to be worth
+keeping.
 
 ``pc qual test`` also remembers each check's verdict on each object, and a failure it
 remembers keeps what the check said about it, as does a pass that warned of
@@ -208,9 +211,31 @@ is written to one.
 
 The daemon keeps packages loaded between commands. Before each command it
 compares the ``partcad.yaml`` of the packages the command is about, and of every
-package they declare as a dependency, with what it read, by modification time
-and size, and reloads a package that changed together with the packages
-underneath it. The packages the command is about are compared before every
-command, so an edit you just saved is what the next command sees; the packages
-they depend on, and in a recursive command the packages underneath them, at
-most once every 15 seconds.
+package they declare as a dependency, with what it read, and reloads a package
+that changed together with the packages underneath it. It does the same for a
+package any of whose objects was made from a file that has changed since -- a
+script, a STEP file, anything a part was read from -- and for every package
+holding something made out of such an object, so that an assembly placing an
+edited part is made again too. The packages the command is about are compared
+before every command, so an edit you just saved is what the next command sees;
+the packages they depend on, and in a recursive command the packages underneath
+them, at most once every 15 seconds.
+
+A file of up to 128 KiB is compared by all of its content, so that any edit is
+seen however quickly it follows the last one, and a file saved again unchanged
+is not a change. A bigger one is compared by its size, the times it was written
+and changed, and its first and last 64 KiB, so that a STEP file of hundreds of
+megabytes is not read whole before every command. The one edit that can go
+unseen is one that keeps the size of such a file, touches only its middle, and
+lands within one tick of the file system's clock (about 16 ms on Windows) of the
+write before it. ``fileFingerprintSampleSize`` (``PC_FILE_FINGERPRINT_SAMPLE_SIZE``)
+sets how much is read from each end, in bytes; a file of up to twice that much
+is read whole:
+
+.. code-block:: yaml
+
+    # ~/.partcad/config.yaml
+    fileFingerprintSampleSize: 262144  # 256 KiB; files of up to 512 KiB are read whole
+
+This is only how a change is noticed. What an object is cached under is a digest
+of all of every file it was made from, whatever this is set to.

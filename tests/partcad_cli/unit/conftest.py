@@ -21,6 +21,23 @@ def setup_function() -> None:
     pc.logging.reset_errors()
 
 
+@pytest.fixture(autouse=True)
+def internal_state_dir_restored() -> Iterator[None]:
+    """Put this process's internal state directory back after a test that gave `pc` another.
+
+    `pc --internal-state-dir <dir>` applies it to the process-wide configuration,
+    which is what tells a client where its daemons are -- left behind, the next
+    test in the worker would look for them in a directory a previous test made
+    and removed.
+    """
+    from partcad_utils.user_config import user_config
+
+    saved = user_config.internal_state_dir
+    yield
+    if user_config.internal_state_dir != saved:
+        user_config.apply("internal_state_dir", saved)
+
+
 @pytest.fixture
 def click_runner(capsys: pytest.CaptureFixture[str]) -> Iterator[CliRunner]:
     """

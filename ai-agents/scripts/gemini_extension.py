@@ -55,6 +55,7 @@ import re
 import shutil
 import sys
 import tarfile
+import textwrap
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 SKILLS_DIR = os.path.join(ROOT, "ai-agents", "common", "skills")
@@ -83,12 +84,13 @@ CONTEXT = """# PartCAD
 (build123d, CadQuery, OpenSCAD, ...) or read from a file (STEP, STL, ...). Objects are named
 `//package/path:name`.
 
-- This extension needs PartCAD's command line tool, `pc`, on `PATH`. Where it is missing, follow the `pc-setup`
+- This extension needs PartCAD's command line tool, `pc`, on `PATH`. Where it is missing, follow the `pc-sys-setup`
   skill to install it.
 - Drive PartCAD with the `partcad` MCP server this extension starts (`pc mcp`), or with `pc` in a shell: run it
   as `pc --no-ansi <command>` and capture both streams (`2>&1`), or its progress bars corrupt the output.
 - Check every change: `pc qual test <object>` proves an object builds and meets its declared requirements, not
   that it is the shape that was asked for -- render it from more than one angle and look.
+{issues}
 - Before generating, validating, rendering, exporting or converting, follow PartCAD's skill for that kind of
   work. `/pc:<skill>` and `pc-<skill>` name the same skill. The skills are:
 
@@ -98,6 +100,7 @@ CONTEXT = """# PartCAD
 
 def _load_agent_skills():
     spec = importlib.util.spec_from_file_location("partcad_agent_skills", AGENT_SKILLS)
+    assert spec is not None and spec.loader is not None  # a '.py' file has both
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -151,7 +154,14 @@ def write(out_dir: str) -> list:
         json.dump(manifest(version), f, indent=2)
         f.write("\n")
     with open(os.path.join(out_dir, "GEMINI.md"), "w", encoding="utf-8", newline="\n") as f:
-        f.write(CONTEXT.format(skills="\n".join("  - `%s`" % name for name in names)))
+        issues = textwrap.fill(
+            agent_skills.issues_instruction(),
+            width=114,
+            initial_indent="- ",
+            subsequent_indent="  ",
+            break_on_hyphens=False,
+        )
+        f.write(CONTEXT.format(issues=issues, skills="\n".join("  - `%s`" % name for name in names)))
     return names
 
 
@@ -188,6 +198,7 @@ def write_archives(out_dir: str) -> list:
 def main(argv: list) -> int:
     args = [arg for arg in argv[1:] if arg != "--archives"]
     if len(args) != 1:
+        assert __doc__ is not None
         print(__doc__.strip().splitlines()[-1].strip(), file=sys.stderr)
         return 2
     os.makedirs(args[0], exist_ok=True)

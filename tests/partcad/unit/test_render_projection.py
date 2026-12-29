@@ -109,6 +109,7 @@ def _svg_implementation():
         raise e
 
     wrapper_common.handle_exception = handle_exception
+    wrapper_common.credit_wanted = lambda request: bool(request.get("credit", False))
     ocp_serialize = types.ModuleType("ocp_serialize")
     ocp_serialize.compound_of = lambda shapes: list(shapes)
 
@@ -122,7 +123,11 @@ def _svg_implementation():
         "label_layout": types.ModuleType("label_layout"),
         "stroke_text": types.ModuleType("stroke_text"),
     }
-    saved = {key: sys.modules.get(key, None) for key in list(stubs) + ["appearance"]}
+    # 'projection' is the real one, imported against the stubbed kernel for this
+    # load and taken out again: left behind, it would be what the real
+    # 'render_svg' a later test loads found, with the stand-ins in it.
+    saved = {key: sys.modules.get(key, None) for key in list(stubs) + ["appearance", "projection"]}
+    sys.modules.pop("projection", None)
     sys.modules.update(stubs)
     try:
         # The real one: it is plain Python, and it is what says what colour the
@@ -403,6 +408,28 @@ def test_a_short_line_is_still_drawn(real_svg):
     assert real_svg.drawable([line]) == [line]
 
 
+@pytest.mark.parametrize("kind", ["circle", "ellipse"])
+def test_a_short_arc_is_still_drawn(real_svg, kind):
+    """A circle and an ellipse are written from their own parameters too, however short the arc.
+
+    'drawable' asks OCCT what kind of curve an edge is rather than build123d,
+    which asks the same thing more slowly; this holds the two to one answer for
+    every kind it keeps.
+    """
+    import build123d as bd
+
+    # Half a micron of arc, on a radius of a millimetre.
+    angle = math.degrees(real_svg.MIN_EDGE_LENGTH / 2)
+    if kind == "circle":
+        arc = bd.Edge.make_circle(1, start_angle=0, end_angle=angle)
+    else:
+        arc = bd.Edge.make_ellipse(2, 1, start_angle=0, end_angle=angle)
+
+    assert arc.geom_type.name == kind.upper()
+    assert arc.length < real_svg.MIN_EDGE_LENGTH
+    assert real_svg.drawable([arc]) == [arc]
+
+
 @pytest.mark.parametrize("reproducible", [True, False])
 @pytest.mark.parametrize("colors", [1, 2])
 def test_every_projection_leaves_slivers_out(real_svg, monkeypatch, reproducible, colors):
@@ -459,7 +486,9 @@ def _render(context, tmp_path, name, reproducible, **viewport):
     part = context.get_part(name)
     assert part is not None
     path = str(tmp_path / ("%s.svg" % name))
-    part.render(context, "svg", filepath=path, reproducible=reproducible, **viewport)
+    # Measured: without the credit line, which is drawn in a corner of the
+    # drawing and is not the object.
+    part.render(context, "svg", filepath=path, reproducible=reproducible, credit=False, **viewport)
     assert os.path.exists(path), "nothing was rendered"
     with open(path, encoding="utf-8") as f:
         segments = _segments(f.read())

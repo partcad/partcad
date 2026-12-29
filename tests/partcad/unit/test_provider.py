@@ -74,7 +74,7 @@ def test_provider_user_config_params_get():
     pc.user_config.parameter_config["//pub/examples/partcad/provider_store:myGarage"] = {"currency": "INR"}
     provider = ctx.get_provider("myGarage")
     assert provider is not None
-    assert provider.config["parameters"]["currency"]["default"] == "INR"
+    assert provider.config["parameters"]["currency"]["value"] == "INR"
 
 
 def test_provider_quote_without_provider_keeps_counts():

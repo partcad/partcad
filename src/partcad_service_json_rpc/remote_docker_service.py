@@ -35,6 +35,7 @@ service that came up and appeared to work.
 """
 
 import argparse
+import base64
 import hmac
 import ipaddress
 import json
@@ -43,18 +44,20 @@ import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Any, cast
 
 from partcad import remote_docker, remote_sandbox
 from partcad.remote_sandbox import execute
 from partcad.remote_sandbox import forward as _forward
 from partcad_utils import container_service
 from partcad_utils import logging as pc_logging
+from partcad_utils import stdio_encoding
 
 # The stdlib rather than a web framework, like the service inside every
 # container (`partcad_utils.container_service`): this one ships in the wheel,
 # and a wheel dependency is also a thing the frozen bundles have to carry and
 # PyInstaller has to be told about (see `dev-tools/pyinstaller/README.md`).
-# What is needed here is two JSON-RPC methods over HTTP POST, which is smaller
+# What is needed here is three JSON-RPC methods over HTTP POST, which is smaller
 # than the paperwork of adding a framework to a CAD tool.
 #
 # They come in either of the container service's dialects, and are forwarded
@@ -63,7 +66,7 @@ from partcad_utils import logging as pc_logging
 
 
 class Handler(BaseHTTPRequestHandler):
-    """`execute` and `missing`, over POST, at any path; what it speaks on `GET /`.
+    """`execute`, `missing`, `collect`, `deliver`, `tail` and `stop`, over POST, at any path; what it speaks on `GET /`.
 
     ``pool`` and ``environments`` are set on the server rather than reached
     through module globals, so that the handler is testable against a pool that
@@ -71,6 +74,8 @@ class Handler(BaseHTTPRequestHandler):
     """
 
     protocol_version = "HTTP/1.1"
+    # The stdlib's server, carrying what 'main' sets on it: 'pool', 'environments' and 'token'.
+    server: Any
 
     def _authenticated(self) -> bool:
         """Whether this request carries the secret the service was started with.
@@ -140,10 +145,56 @@ class Handler(BaseHTTPRequestHandler):
             elif request.get("method") == "missing":
                 if not params.get("image"):
                     raise ValueError("'image' is required: it is what decides which container is asked")
-                result = {"missing": remote_sandbox.missing(self.server.pool, params["image"], params.get("digests"))}
+                # A request without them is answered with the TypeError it raises.
+                digests = cast(list, params.get("digests"))
+                result = {"missing": remote_sandbox.missing(self.server.pool, params["image"], digests)}
+            elif request.get("method") == "collect":
+                # Asked beside an `execute` still running here (the server is
+                # threaded): what its command wrote into one of its output
+                # directories so far -- a feed's frames (`partcad_utils.feed`).
+                files = remote_sandbox.collect(str(params.get("directory") or ""), params.get("live"))
+                if not frames:
+                    files = dict((name, base64.b64encode(data).decode("ascii")) for name, data in files.items())
+                result = {"files": files}
+            elif request.get("method") == "deliver":
+                # Beside an `execute` still running here: files written into a
+                # directory its command was sent - the frames a video drawn as
+                # they land reads (`partcad.run_render`).
+                written = remote_sandbox.deliver(
+                    str(params.get("directory") or ""), params.get("files") or {}, params.get("live")
+                )
+                if written is None:
+                    # Not yet, or no more: what the caller asks again for, not
+                    # a failure of this service - answered, and not logged.
+                    self._not_running(request_id, "No command running here reads %s" % params.get("directory"), frames)
+                    return
+                result = {"written": written}
+            elif request.get("method") == "stop":
+                # Beside an `execute` still running here: the command its caller
+                # no longer waits for, stopped rather than left to run to its end.
+                if not remote_sandbox.stop(params.get("live")):
+                    self._not_running(request_id, "No command running here was given that id", frames)
+                    return
+                result = {"stopped": True}
+            elif request.get("method") == "tail":
+                # Beside an `execute` still running here: what a file its command
+                # writes holds so far - that video, as it grows.
+                found = remote_sandbox.tail(
+                    str(params.get("file") or ""), int(params.get("offset") or 0), params.get("live")
+                )
+                if found is None:
+                    self._not_running(request_id, "No command running here writes %s" % params.get("file"), frames)
+                    return
+                data, size, ident = found
+                result = {
+                    "data": data if frames else base64.b64encode(data).decode("ascii"),
+                    "size": size,
+                    "file": ident,
+                }
             else:
                 raise ValueError(
-                    "Unknown method: %r. This service serves 'execute' and 'missing'." % request.get("method")
+                    "Unknown method: %r. This service serves 'execute', 'missing', 'collect', 'deliver', 'tail' "
+                    "and 'stop'." % request.get("method")
                 )
             self._reply({"jsonrpc": "2.0", "id": request_id, "result": result}, frames=frames)
         except remote_sandbox.ContainerError as e:
@@ -158,6 +209,10 @@ class Handler(BaseHTTPRequestHandler):
                 status=500,
                 frames=frames,
             )
+
+    def _not_running(self, request_id, message: str, frames: bool) -> None:
+        """'deliver' or 'tail' of a command that is not running here: a refusal of the request, as the container says it."""
+        self._reply({"jsonrpc": "2.0", "id": request_id, "error": {"code": -32602, "message": message}}, frames=frames)
 
     def _reply(self, payload: dict, status: int = 200, frames: bool = False) -> None:
         """``payload``, in the dialect the request came in."""
@@ -211,6 +266,11 @@ def _loopback(host: str) -> bool:
 
 
 def main(argv=None) -> int:
+    # Its log is on its standard error, and a service is usually started with
+    # that redirected to a file, which on Windows would be in the ANSI code page
+    # (see 'partcad_utils.stdio_encoding'). The user's own PYTHONIOENCODING
+    # was swept as this module imported 'partcad', so here it is never kept.
+    stdio_encoding.configure()
     parser = argparse.ArgumentParser(
         prog="partcad-service-remote-docker",
         description="Run PartCAD sandbox containers on this machine for clients elsewhere.",
@@ -264,10 +324,11 @@ def main(argv=None) -> int:
         )
         return 1
 
+    # What 'Handler' reads off its server, set on the stdlib's own.
     server = ThreadingHTTPServer((args.host, args.port), Handler)
-    server.pool = pool
-    server.environments = environments
-    server.token = args.token
+    server.pool = pool  # pyright: ignore[reportAttributeAccessIssue]
+    server.environments = environments  # pyright: ignore[reportAttributeAccessIssue]
+    server.token = args.token  # pyright: ignore[reportAttributeAccessIssue]
 
     # A floor as well as a ceiling: '--idle-timeout 0' made the sweep a
     # 'time.sleep(0)' loop that took the pool lock as fast as it could, which is

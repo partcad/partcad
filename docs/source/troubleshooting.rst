@@ -36,7 +36,8 @@ been applied; the second says what the environment asked for. They disagree
 whenever a command-line option won, a variable was misspelled, or a value was
 rejected -- which covers most of the cases where somebody runs either of them.
 Variables whose names say they carry a credential are listed but printed as
-``<scrubbed>``, so the output is something you can attach to a bug report.
+``<scrubbed>``, and so are the credentials ``pc login`` saved among the
+``parameters``, so the output is something you can attach to a bug report.
 
 If the work is being done by a daemon -- which it is for most commands -- ask
 the daemon the same two questions:
@@ -138,7 +139,7 @@ to quietly do something else.
 Three things need a container specifically, and say so when they are reached
 rather than in advance: an implementation whose package declares ``container:``,
 importing a KiCad PCB (``useDockerKicad``), and the ``docker`` Python sandbox
-when it was asked for by name. If ``pc render``, ``pc export`` or ``pc ide view``
+when it was asked for by name. If ``pc design render``, ``pc design export`` or ``pc ide view``
 reports that no container runtime is available, start Docker or take the other
 route the message names -- for KiCad that is installing KiCad on this machine
 and setting ``useDockerKicad: false``.
@@ -246,7 +247,7 @@ before. The Python side of that connection is the
 install.
 
 Beside the 3D view the panel carries tabs for the questions that are about the
-object rather than its shape -- **FEA**, **Dynamic FEA**, **Heat Transfer** and **CFD** under **Analysis**, and
+object rather than its shape -- **FEA**, **CFD**, **Multibody** and **Warpage** under **Analysis**, and
 **Build vs Buy**, **Build**, **Buy**, **Bill of Materials** and **Assembly** under
 **Manufacturing**, each enabled where it applies -- and, beside the 3D view on the **Design** tab,
 **2D** and **Draft**, which render the object to a file. Those
@@ -304,7 +305,17 @@ Typical problems
 
 The **Draft** tab says a package is not found
 
- - The drawing package, ``//pub/feature/render/draftwright``, comes from the
-   public PartCAD index. A workspace that does not import ``pub`` has no such
-   package; ``pc init`` adds that import, and ``examples/feature_render_custom``
-   shows it written out.
+ - The drawing packages, ``//pub/feature/render/draftwright``,
+   ``//pub/feature/cad/solidcraft`` and ``//pub/feature/cad/cadcraft``, come
+   from the public PartCAD index. A workspace that does not import ``pub`` has
+   no such package; ``pc init`` adds that import, and
+   ``examples/feature_render_custom`` shows it written out. ``//builtin/draft``,
+   which the tab starts on, is in every installation and needs no import.
+
+The **Draft** tab says a package does not draw anything
+
+ - The workspace reads the package from an index older than the one that pins
+   its drawing version. With such an index ``//pub/feature/cad/solidcraft``
+   draws nothing, and ``//pub/feature/cad/cadcraft`` offers only its
+   single-view DWG and DXF, not its sheets. ``pc update`` moves ``pub`` to the
+   index's newest; until then, ``//builtin/draft`` and draftwright still draw.

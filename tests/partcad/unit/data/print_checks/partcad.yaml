@@ -1,0 +1,203 @@
+desc: Printed parts the two print checks are held to (tests/partcad/unit/test_print_checks.py)
+
+# What the parts are printed in: test figures, stated as a catalogue states a
+# material's, so that each part's limits come from where a real one's do.
+materials:
+  pla-test:
+    formal: TPLA
+    full: A test PLA
+    fff:
+      maxOverhangAngle: 45
+      maxBridge: 10
+  # A material whose catalogue says nothing about printing.
+  pla-plain:
+    formal: PPLA
+    full: A PLA nobody has printed
+
+parts:
+  tee-design:
+    type: build123d
+    path: tee.py
+    desc: A T, its stem 10 mm square and 20 mm tall, its plate 30 x 10 x 3 mm on top
+    manufacturable: false
+  tee:
+    desc: The T printed as drawn, stem down, so that its plate hangs over air on both sides
+    properties:
+      material: :pla-test
+    manufacturing:
+      method: additive
+      source: tee-design
+      # The printer every part below is printed on: what it lays and how it moves.
+      fff: &printer
+        lineWidth: 0.45 mm
+        layerHeight: 0.2 mm
+        feed: 30 mm/s
+        travel: 150 mm/s
+        acceleration: 1000 mm/s^2
+        jerk: 8 mm/s
+  tee-upright:
+    desc: The same T printed plate down, which hangs nothing
+    properties:
+      material: :pla-test
+    manufacturing:
+      method: additive
+      source: tee-design
+      fff:
+        along: +Z
+        lineWidth: 0.45 mm
+        layerHeight: 0.2 mm
+        feed: 30 mm/s
+        travel: 150 mm/s
+        acceleration: 1000 mm/s^2
+        jerk: 8 mm/s
+
+  fin-030:
+    type: build123d
+    path: fin_030.py
+    desc: A 0.3 mm fin on a plate, thinner than the 0.45 mm line its printer lays
+    properties:
+      material: :pla-test
+    manufacturing:
+      method: additive
+      fff: *printer
+  fin-080:
+    type: build123d
+    path: fin_080.py
+    desc: A 0.8 mm fin on a plate, two lines wide
+    properties:
+      material: :pla-test
+    manufacturing:
+      method: additive
+      fff: *printer
+  fin-030-allowed:
+    type: build123d
+    path: fin_030.py
+    desc: The 0.3 mm fin, on a part that allows walls down to 0.25 mm
+    properties:
+      material: :pla-test
+    manufacturing:
+      method: additive
+      fff: *printer
+    qual:
+      topology:
+        printability:
+          minWall: 0.25
+
+  tunnel-25:
+    type: build123d
+    path: tunnel_25.py
+    desc: A block with a tunnel 25 mm wide under it, which the roof bridges
+    properties:
+      material: :pla-test
+    manufacturing:
+      method: additive
+      fff: *printer
+  tunnel-8:
+    type: build123d
+    path: tunnel_8.py
+    desc: The same block with a tunnel 8 mm wide
+    properties:
+      material: :pla-test
+    manufacturing:
+      method: additive
+      fff: *printer
+  tunnel-25-own:
+    type: build123d
+    path: tunnel_25.py
+    desc: The 25 mm tunnel, on a part that names no material and states its own limits
+    manufacturing:
+      method: additive
+      fff: *printer
+    qual:
+      topology:
+        printability:
+          maxOverhangAngle: 50
+          maxBridge: 30
+
+  block:
+    type: build123d
+    path: block.py
+    desc: A 10 x 10 x 4 mm block
+    properties:
+      material: :pla-test
+    manufacturing:
+      method: additive
+      fff: *printer
+  block-slow:
+    type: build123d
+    path: block.py
+    desc: The block, allowed a minute to print
+    properties:
+      material: :pla-test
+    manufacturing:
+      method: additive
+      fff: *printer
+    qual:
+      basic:
+        print-time:
+          maxMinutes: 1
+  block-quick:
+    type: build123d
+    path: block.py
+    desc: The block, allowed ten hours to print
+    properties:
+      material: :pla-test
+    manufacturing:
+      method: additive
+      fff: *printer
+    qual:
+      basic:
+        print-time:
+          maxMinutes: 600
+
+  block-unstated:
+    type: build123d
+    path: block.py
+    desc: The block, printed on a printer it does not name, in a material it does not name
+    manufacturing:
+      method: additive
+  block-plain:
+    type: build123d
+    path: block.py
+    desc: The block, in a material that says nothing about printing, on a printer that says how wide a line it lays and nothing more
+    properties:
+      material: :pla-plain
+    manufacturing:
+      method: additive
+      fff:
+        lineWidth: 0.45 mm
+  block-not-made:
+    type: build123d
+    path: block.py
+    desc: The block, which says it is not made
+    manufacturable: false
+    manufacturing:
+      method: additive
+  block-bought:
+    type: build123d
+    path: block.py
+    desc: The block, bought printed
+    vendor: partcad
+    sku: BLOCK-1
+    manufacturing:
+      method: additive
+
+assemblies:
+  kit:
+    type: assy
+    desc: The block placed twice, the 0.8 mm fin, a T nobody prints, a block bought printed, and a sub-assembly bought whole
+  bought:
+    type: assy
+    desc: A tunnel block, sold assembled
+    vendor: partcad
+    sku: BOUGHT-1
+  one:
+    type: assy
+    desc: The same tunnel block, assembled here
+  kit-unstated:
+    type: assy
+    desc: The block, and a block whose printer says nothing
+  kit-not-made:
+    type: assy
+    desc: The same, in an assembly that says it is not made
+    manufacturable: false

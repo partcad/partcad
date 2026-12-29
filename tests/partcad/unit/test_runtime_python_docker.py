@@ -354,6 +354,211 @@ def test_everything_under_one_directory_is_one_mount(tmp_path, monkeypatch):
     }
 
 
+# ---- the packages a context loaded from this machine's files ---------------- #
+
+
+def _narrow(tmp_path, monkeypatch):
+    """The home and temporary directories inside 'tmp_path/box', so that 'tmp_path/elsewhere' is under neither."""
+    box = tmp_path / "box"
+    (box / "tmp").mkdir(parents=True)
+    _one_big_directory(box, monkeypatch)
+    return box
+
+
+def _loaded(made, *packages):
+    """The packages the runtime's context has loaded, as 'Context.projects' holds them: (name, directory, local)."""
+    made.ctx.projects = {
+        name: types.SimpleNamespace(is_local=local, config_dir=directory) for name, directory, local in packages
+    }
+
+
+def test_a_local_package_outside_every_other_mount_is_mounted(tmp_path, monkeypatch):
+    """A 'type: local' dependency is wherever its 'path:' says.
+
+    Nothing put it in the set: a package beside the workspace, on another
+    volume, or under a home directory that is not this user's was handed to the
+    wrapper by path and was not in the container -- 'FileNotFoundError' naming
+    the package, in 'mount' mode only.
+    """
+    _narrow(tmp_path, monkeypatch)
+    package = tmp_path / "elsewhere" / "partcad-cae-calculix"
+    package.mkdir(parents=True)
+    made = _runtime(tmp_path)
+    assert not _reachable(made, str(package / "fea_calculix.py"))
+
+    _loaded(made, ("//calculix", str(package), True))
+
+    assert _reachable(made, str(package / "fea_calculix.py"))
+
+
+def test_a_package_under_a_directory_already_mounted_costs_nothing(tmp_path, monkeypatch):
+    """Which is every package fetched into the state directory, and most local ones: the set does not vary."""
+    box = _narrow(tmp_path, monkeypatch)
+    package = box / "work" / "dependency"
+    package.mkdir(parents=True)
+    made = _runtime(tmp_path)
+    before = (made._mounts(None), made.container_name)
+
+    _loaded(made, ("//dependency", str(package), True))
+
+    assert (made._mounts(None), made.container_name) == before
+
+
+def test_a_package_elsewhere_is_a_container_of_its_own(tmp_path, monkeypatch):
+    """Named after its mounts, so it replaces nothing another context is running commands in."""
+    _narrow(tmp_path, monkeypatch)
+    package = tmp_path / "elsewhere" / "dependency"
+    package.mkdir(parents=True)
+    here = _runtime(tmp_path)
+    there = _runtime(tmp_path)
+
+    _loaded(there, ("//dependency", str(package), True))
+
+    assert here._mounts(None) != there._mounts(None)
+    assert here.container_name != there.container_name
+
+
+def test_only_a_directory_of_this_machine_s_is_a_package_to_mount(tmp_path, monkeypatch):
+    """A plugin's package has no directory here, a broken one may name none, and the root is not a mount."""
+    from partcad import container_mounts
+
+    _narrow(tmp_path, monkeypatch)
+    real = tmp_path / "elsewhere" / "real"
+    served = tmp_path / "elsewhere" / "served"
+    real.mkdir(parents=True)
+    served.mkdir(parents=True)
+    made = _runtime(tmp_path)
+    _loaded(
+        made,
+        ("//real", str(real), True),
+        ("//served", str(served), False),
+        ("//missing", str(tmp_path / "elsewhere" / "missing"), True),
+        ("//root", os.path.abspath(os.sep), True),
+        ("//none", None, True),
+    )
+
+    assert container_mounts.package_paths(made.ctx) == [str(real)]
+
+
+def test_the_sandbox_and_the_other_containers_ask_for_one_set(tmp_path, monkeypatch):
+    """KiCad and a plugin's 'container:' bind 'container_mounts.standard_paths' too; a copy here is a disagreement."""
+    from partcad import container_mounts
+
+    _narrow(tmp_path, monkeypatch)
+    package = tmp_path / "elsewhere" / "dependency"
+    package.mkdir(parents=True)
+    made = _runtime(tmp_path)
+    _loaded(made, ("//dependency", str(package), True))
+
+    assert made._mounted == container_mounts.standard_paths(made.ctx)
+    assert str(package) in made._mounted
+
+
+def test_a_package_loaded_after_the_container_started_gets_a_container_of_its_own(tmp_path, monkeypatch):
+    """A context loads packages as it is asked for them, so the set is read again before every command.
+
+    The container started first goes on serving whoever else is using it: the
+    wider set is another name, and nothing is replaced.
+    """
+    from partcad import container_mounts
+    from partcad_utils import containers
+
+    _narrow(tmp_path, monkeypatch)
+    acquired = []
+
+    def acquire(spec, client=None):
+        acquired.append(spec)
+        return types.SimpleNamespace(name=containers.container_name(spec), container=object())
+
+    monkeypatch.setattr(runtime, "docker_available", lambda: True)
+    monkeypatch.setattr("docker.from_env", lambda: object())
+    monkeypatch.setattr(runtime_python_docker, "resolve_image", lambda client, image, version: image)
+    monkeypatch.setattr(runtime_python_docker, "mount_sources", lambda client, image: None)
+    monkeypatch.setattr(container_mounts, "acquire", acquire)
+    made = _runtime(tmp_path)
+
+    first = made._start()
+    assert made._start() is first
+    assert len(acquired) == 1
+    first_name = made.container_name
+
+    package = tmp_path / "elsewhere" / "partcad-cae-calculix"
+    package.mkdir(parents=True)
+    _loaded(made, ("//calculix", str(package), True))
+    second = made._start()
+
+    assert second is not first
+    assert len(acquired) == 2
+    assert made.container_name != first_name
+    assert any(docker_mount.contains(mount, str(package)) for mount in acquired[1].mounts)
+    assert made._start() is second
+    assert len(acquired) == 2
+
+
+def _acquiring(tmp_path, monkeypatch):
+    """A runtime whose '_start' hands out containers by 'acquire', which records each spec; and that record."""
+    from partcad import container_mounts
+    from partcad_utils import containers
+
+    acquired = []
+
+    def acquire(spec, client=None):
+        acquired.append(spec)
+        return types.SimpleNamespace(name=containers.container_name(spec), container=object())
+
+    monkeypatch.setattr(runtime, "docker_available", lambda: True)
+    monkeypatch.setattr("docker.from_env", lambda: object())
+    monkeypatch.setattr(runtime_python_docker, "resolve_image", lambda client, image, version: image)
+    monkeypatch.setattr(runtime_python_docker, "mount_sources", lambda client, image: None)
+    monkeypatch.setattr(container_mounts, "acquire", acquire)
+    return _runtime(tmp_path), acquired
+
+
+def test_a_package_loaded_inside_a_directory_already_mounted_is_the_same_container_without_asking_again(
+    tmp_path, monkeypatch
+):
+    """S3 (b): the list grew, so the container was acquired again, though what it mounts and its name were the same."""
+    box = _narrow(tmp_path, monkeypatch)
+    made, acquired = _acquiring(tmp_path, monkeypatch)
+    first = made._start()
+    package = box / "work" / "dependency"
+    package.mkdir(parents=True)
+    asked = []
+    monkeypatch.setattr("docker.from_env", lambda: asked.append("docker") or object())
+
+    _loaded(made, ("//dependency", str(package), True))
+
+    assert made._start() is first
+    assert len(acquired) == 1
+    # Nothing asked of the daemon at all: no client, no image, no probe of its mounts.
+    assert asked == []
+
+
+@pytest.mark.skipif(not hasattr(os, "symlink") or os.name == "nt", reason="symbolic links")
+def test_a_local_package_reached_through_a_link_inside_a_mounted_directory_has_its_real_directory_mounted(
+    tmp_path, monkeypatch
+):
+    """S3 (a): '~/work/dependency' a link to a checkout elsewhere was dropped as nested in '~' - and inside the
+    container the link pointed at a directory nobody bound: 'FileNotFoundError' again."""
+    from partcad import container_mounts
+
+    box = _narrow(tmp_path, monkeypatch)
+    real = tmp_path / "elsewhere" / "partcad-cae-calculix"
+    real.mkdir(parents=True)
+    (box / "work").mkdir()
+    linked = box / "work" / "dependency"
+    os.symlink(real, linked)
+    made = _runtime(tmp_path)
+
+    _loaded(made, ("//calculix", str(linked), True))
+
+    # As it is written, which is what a wrapper is handed, and as it really is, where the link points.
+    assert str(linked) in container_mounts.package_paths(made.ctx)
+    assert str(real) in container_mounts.package_paths(made.ctx)
+    assert _reachable(made, str(linked / "fea_calculix.py"))
+    assert _reachable(made, str(real / "fea_calculix.py"))
+
+
 def test_everything_is_writable(tmp_path):
     """Mounting the installation read-only was tried and taken back out.
 
@@ -1169,7 +1374,6 @@ class _Registry:
         self.local = set(local)
         self.pullable = set(pullable)
         self.pulled = []
-        self.api = types.SimpleNamespace(base_url="http+docker://localhost/%d" % id(self))
         self.containers = types.SimpleNamespace(run=lambda image, **kwargs: b"")
 
         def get(name):
@@ -1177,14 +1381,15 @@ class _Registry:
                 raise docker.errors.ImageNotFound(name)
             return types.SimpleNamespace(tags=[name])
 
-        def pull(name):
+        def pull(name, stream=False, decode=False):
             if name not in self.pullable:
                 raise docker.errors.NotFound("no such image: %s" % name)
             self.pulled.append(name)
             self.local.add(name)
-            return types.SimpleNamespace(tags=[name])
+            return iter(())
 
-        self.images = types.SimpleNamespace(get=get, pull=pull)
+        self.images = types.SimpleNamespace(get=get)
+        self.api = types.SimpleNamespace(base_url="http+docker://localhost/%d" % id(self), pull=pull)
 
 
 def test_an_image_already_here_is_not_pulled():
@@ -1320,3 +1525,242 @@ def test_pycairo_comes_from_the_wheel_partcads_own_image_carries(tmp_path):
 def test_a_package_image_may_build_pycairo_itself(tmp_path):
     theirs = _runtime(tmp_path)
     assert "--only-binary" not in theirs.pip_install_command("rlpycairo==0.3.0", False)
+
+
+# --------------------------------------------------------------------------- #
+# A run stopped from here is stopped over there                                #
+# --------------------------------------------------------------------------- #
+
+
+def test_an_interpreter_run_is_marked_and_nothing_else_is(tmp_path, monkeypatch):
+    import asyncio
+
+    made = _runtime(tmp_path)
+    monkeypatch.setattr(made, "_start", lambda: None)
+    # Outside a run - an install, a synchronous run - there is nothing to stop from here.
+    assert runtime_python_docker.RUN_MARK not in " ".join(made._spawn(["/py", "-c", "1"])[0])
+
+    spawned = []
+
+    async def run(self, cmd, stdin="", cwd=None, session=None, path=None, timeout=None):
+        spawned.append(self._spawn(cmd, cwd)[0])
+        spawned.append(self._spawn(cmd, cwd)[0])
+        return 0, b"", ""
+
+    monkeypatch.setattr(runtime_python_docker.runtime_python.PythonRuntime, "run_async_onced", run)
+    asyncio.run(made.run_async_onced(["/py", "-c", "1"]))
+
+    marks = []
+    for argv in spawned:
+        assert argv[:3] == ["docker", "exec", "-i"] and argv[3] == "-e"
+        name, mark = argv[4].split("=", 1)
+        assert name == runtime_python_docker.RUN_MARK
+        assert argv[argv.index(made.container_name) :] == [made.container_name, "/py", "-c", "1"]
+        marks.append(mark)
+    assert len(set(marks)) == 2
+
+
+@pytest.mark.parametrize("stopped_by", ["cancelled", "timeout"])
+def test_a_run_cancelled_or_out_of_time_is_stopped_in_its_container_before_it_ends(tmp_path, monkeypatch, stopped_by):
+    import asyncio
+
+    made = _runtime(tmp_path)
+    monkeypatch.setattr(made, "_start", lambda: None)
+    started = []
+    order = []
+
+    async def run(self, cmd, stdin="", cwd=None, session=None, path=None, timeout=None):
+        started.append(self._spawn(cmd, cwd)[0])
+        if stopped_by == "timeout":
+            raise asyncio.TimeoutError()
+        await asyncio.sleep(60)
+
+    async def stop(runs):
+        await asyncio.sleep(0)
+        order.append(("stopped", list(runs)))
+
+    monkeypatch.setattr(runtime_python_docker.runtime_python.PythonRuntime, "run_async_onced", run)
+    monkeypatch.setattr(runtime_python_docker, "_stop_runs_async", stop)
+
+    async def main():
+        task = asyncio.ensure_future(made.run_async_onced(["/py", "-c", "1"]))
+        while not started:
+            await asyncio.sleep(0)
+        task.cancel()
+        try:
+            await task
+        except (asyncio.CancelledError, asyncio.TimeoutError) as e:
+            order.append(("raised", type(e)))
+
+    asyncio.run(main())
+    mark = started[0][4].split("=", 1)[1]
+    assert order[0] == ("stopped", [(made.container_name, mark)])
+    # Cancelled while it was being stopped, as the timeout's run is here: still
+    # stopped to the end, and the cancellation is what is raised after.
+    assert order[1] == ("raised", asyncio.CancelledError)
+
+
+def test_a_run_that_fails_on_its_own_stops_nothing(tmp_path, monkeypatch):
+    import asyncio
+
+    made = _runtime(tmp_path)
+    monkeypatch.setattr(made, "_start", lambda: None)
+    stopped = []
+
+    async def run(self, cmd, stdin="", cwd=None, session=None, path=None, timeout=None):
+        self._spawn(cmd, cwd)
+        raise RuntimeError("no such interpreter")
+
+    async def stop(runs):
+        stopped.append(runs)
+
+    monkeypatch.setattr(runtime_python_docker.runtime_python.PythonRuntime, "run_async_onced", run)
+    monkeypatch.setattr(runtime_python_docker, "_stop_runs_async", stop)
+    with pytest.raises(RuntimeError):
+        asyncio.run(made.run_async_onced(["/py", "-c", "1"]))
+    assert stopped == []
+
+
+@pytest.mark.skipif(os.name == "nt", reason="a 'docker' of the test's own, as a shell script on PATH")
+@pytest.mark.parametrize(
+    "docker, stopped",
+    [
+        ("exit 0", True),
+        ("echo 'still running ten seconds after SIGKILL: 42' >&2; exit 1", False),
+        ("echo 'Cannot connect to the Docker daemon' >&2; exit 1", False),
+    ],
+)
+def test_a_run_that_could_not_be_stopped_over_there_is_said_as_a_warning(tmp_path, monkeypatch, docker, stopped):
+    """The next cut of the part is let run once the stop is over, whatever it found: so a stop that failed is said."""
+    import asyncio
+
+    fake = tmp_path / "docker"
+    fake.write_text("#!/bin/sh\n%s\n" % docker)
+    fake.chmod(0o755)
+    monkeypatch.setenv("PATH", "%s%s%s" % (tmp_path, os.pathsep, os.environ.get("PATH", "")))
+    warned = []
+    monkeypatch.setattr(runtime_python_docker.pc_logging, "warning", lambda message, *args: warned.append(message))
+    assert asyncio.run(runtime_python_docker._stop_runs_async([("partcad-sandbox-x", "mark")])) is stopped
+    if stopped:
+        assert warned == []
+    else:
+        assert len(warned) == 1 and "'partcad-sandbox-x'" in warned[0]
+        assert docker.split("'")[1] in warned[0]
+
+
+@pytest.mark.skipif(not os.path.isdir("/proc/self"), reason="the script reads Linux's /proc, as a container has")
+def test_the_stop_script_kills_every_process_carrying_the_mark_and_only_those(tmp_path):
+    """Run here rather than in a container: it is the same '/proc' either way."""
+    import subprocess
+    import sys
+    import time
+
+    mark = "a-mark-of-this-test-%d" % os.getpid()
+    env = dict(os.environ, **{runtime_python_docker.RUN_MARK: mark})
+    # An interpreter and what it started, which inherits the mark.
+    marked = subprocess.Popen(
+        [sys.executable, "-c", "import subprocess, sys, time; subprocess.Popen(['sleep', '60']); time.sleep(60)"],
+        env=env,
+    )
+    other = subprocess.Popen(
+        ["sleep", "60"], env=dict(os.environ, **{runtime_python_docker.RUN_MARK: mark + "-another"})
+    )
+    try:
+        for _ in range(200):
+            children = [
+                int(pid)
+                for pid in os.listdir("/proc")
+                if pid.isdigit() and _parent(int(pid)) == marked.pid and int(pid) != marked.pid
+            ]
+            if children:
+                break
+            time.sleep(0.05)
+        assert children, "the marked interpreter started nothing"
+        stop = subprocess.run(
+            [sys.executable, "-c", runtime_python_docker._STOP_SCRIPT, mark], capture_output=True, timeout=60
+        )
+        assert stop.returncode == 0, stop.stderr
+        assert marked.wait(10) == -9
+        for pid in children:
+            assert not _running(pid)
+        assert other.poll() is None
+    finally:
+        for process in (marked, other):
+            process.kill()
+            process.wait()
+
+
+@pytest.mark.skipif(not os.path.isdir("/proc/self"), reason="the script reads Linux's /proc, as a container has")
+def test_the_stop_script_looks_again_for_what_was_started_while_it_stopped(tmp_path):
+    """A process started between looking and killing carries the mark too, and is not left running."""
+    import subprocess
+    import sys
+
+    mark = "a-mark-of-this-test-%d-spawning" % os.getpid()
+    env = dict(os.environ, **{runtime_python_docker.RUN_MARK: mark})
+    # Starts another process every few milliseconds, for as long as it runs.
+    spawner = subprocess.Popen(
+        [
+            sys.executable,
+            "-c",
+            "import subprocess, time\nwhile True:\n    subprocess.Popen(['sleep', '60'])\n    time.sleep(0.002)",
+        ],
+        env=env,
+    )
+    try:
+        assert _until_marked(mark, 20), "the spawner started nothing"
+        stop = subprocess.run(
+            [sys.executable, "-c", runtime_python_docker._STOP_SCRIPT, mark], capture_output=True, timeout=60
+        )
+        assert stop.returncode == 0, stop.stderr
+        assert spawner.wait(10) == -9
+        assert _marked(mark) == []
+    finally:
+        spawner.kill()
+        spawner.wait()
+        for pid in _marked(mark):
+            try:
+                os.kill(pid, 9)
+            except OSError:
+                pass
+
+
+def _marked(mark):
+    """The processes carrying 'mark' that run, as the stop script finds them."""
+    found = []
+    for name in os.listdir("/proc"):
+        if name.isdigit():
+            try:
+                with open("/proc/%s/environ" % name, "rb") as f:
+                    if ("%s=%s" % (runtime_python_docker.RUN_MARK, mark)).encode() in f.read().split(b"\0"):
+                        found.append(int(name))
+            except OSError:
+                pass
+    return [pid for pid in found if _running(pid)]
+
+
+def _until_marked(mark, count, timeout=10):
+    import time
+
+    deadline = time.monotonic() + timeout
+    while len(_marked(mark)) < count:
+        if time.monotonic() > deadline:
+            return False
+        time.sleep(0.01)
+    return True
+
+
+def _parent(pid):
+    try:
+        with open("/proc/%d/stat" % pid) as f:
+            return int(f.read().rsplit(")", 1)[1].split()[1])
+    except (OSError, IndexError, ValueError):
+        return None
+
+
+def _running(pid):
+    try:
+        with open("/proc/%d/stat" % pid) as f:
+            return f.read().rsplit(")", 1)[1].split()[0] != "Z"
+    except OSError:
+        return False

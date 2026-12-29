@@ -17,6 +17,7 @@ that the assembler needs must be codified in the other ASSY fields.
 """
 
 import math
+import typing
 
 from partcad_utils.utils import parse_parameterized_name, split_resource_path
 
@@ -45,6 +46,7 @@ TURN_DIRECTIONS = (TURN_DIRECTION_CW, TURN_DIRECTION_CCW)
 # The fields of 'how' that are recognized. Anything else is a typo worth reporting.
 HOW_FIELDS = (
     "stage",
+    "pushForceMin",
     "pushForceMax",
     "pushDistance",
     "turnDirection",
@@ -70,6 +72,7 @@ HOW_FIELDS = (
 # it, here or by the mating or the interfaces it is connected by: see
 # 'ConnectHow.motion_declared()'.
 HOW_MOTION_FIELDS = (
+    "pushForceMin",
     "pushForceMax",
     "pushDistance",
     "turnDirection",
@@ -108,7 +111,7 @@ CONNECT_FIELDS = (
 )
 
 
-def connect_config(item, where: str = None):
+def connect_config(item, where: typing.Optional[str] = None):
     """The 'connect:' subsection of a part or assembly definition, or an empty one."""
     config = getattr(item, "config", None) or {}
     if not isinstance(config, dict):
@@ -272,6 +275,20 @@ class ConnectHow:
 
         self.stage = self._stage(config)
         self.push_force_max = self._number(config, "pushForceMax", DEFAULT_PUSH_FORCE_MAX)
+        # option: "pushForceMin"
+        # description: the least force, in newtons, the object is pressed against
+        #              the one it is connected to with, for as long as the two
+        #              are joined: what keeps a pressed joint pressed. With a
+        #              negative 'moveZ' in 'toParams' or 'withParams', which takes
+        #              the object into the other past where their ports meet
+        #              (a positive one is a gap), it says that the force presses
+        #              them that far into each other: they overlap there, which
+        #              stands for one or both deformed from the shape they are
+        #              designed as, and the interference check expects it of
+        #              this joint (see 'interference._pressed_into').
+        # values: number, at most 'pushForceMax'
+        # default: none
+        self.push_force_min = self._number(config, "pushForceMin", None)
         self.turn_direction = self._turn_direction(config)
         self.turn_torque_max = self._number(config, "turnTorqueMax", DEFAULT_TURN_TORQUE_MAX)
         # option: "snapIn"
@@ -367,6 +384,22 @@ class ConnectHow:
         pc_logging.error("%s: 'how.%s' must be true or false, ignoring: %r" % (self.where, field, value))
         return False, False
 
+    def _check_push_forces(self):
+        """Record it as a problem when 'pushForceMin' is more than the most the object may be pushed with.
+
+        Asked once the connection is resolved, so that it is held to the
+        'pushForceMax' it ends up with, a mating's included. A negative one
+        never gets this far: '_number' refuses it as it does any negative
+        quantity of 'how'.
+        """
+        if self.push_force_min is None or self.push_force_max is None:
+            return
+        if self.push_force_min > self.push_force_max:
+            self._problem(
+                "'how.pushForceMin' (%g N) is more than 'how.pushForceMax' (%g N)"
+                % (self.push_force_min, self.push_force_max)
+            )
+
     def _number(self, config, field, default):
         value = config.get(field, None)
         if value is None:
@@ -436,6 +469,9 @@ class ConnectHow:
         self.problems = []
         self.motion_sources = ["how"] if self._motion_in_how else []
         self._inherit_mating_how(_mating_between(source_interface, target_interface))
+        # Once the mating has said what it says: a 'pushForceMax' it supplies is
+        # the one a stated 'pushForceMin' is held to, not the default.
+        self._check_push_forces()
         self._push_item = source_item
         self._push_frame = source_frame
         self.push_direction = _push_direction(mated_frame)
@@ -505,8 +541,14 @@ class ConnectHow:
         ):
             if interface is None and port is None:
                 continue
-            step = interface.get_thread_step() if hasattr(interface, "get_thread_step") else None
-            by_interface = bool(interface.get_self_screw()) if hasattr(interface, "get_self_screw") else False
+            step = (
+                interface.get_thread_step() if interface is not None and hasattr(interface, "get_thread_step") else None
+            )
+            by_interface = (
+                bool(interface.get_self_screw())
+                if interface is not None and hasattr(interface, "get_self_screw")
+                else False
+            )
             by_port = bool(getattr(port, "self_screw", False))
             cut_by_an_interface = cut_by_an_interface or by_interface
             cut_by_a_port = cut_by_a_port or by_port
@@ -571,6 +613,8 @@ class ConnectHow:
         self._motion_from("mating")
         if "pushForceMax" in inherited:
             self.push_force_max = self._number(inherited, "pushForceMax", self.push_force_max)
+        if "pushForceMin" in inherited:
+            self.push_force_min = self._number(inherited, "pushForceMin", self.push_force_min)
         if "turnDirection" in inherited:
             self.turn_direction = self._turn_direction(inherited)
         if "turnTorqueMax" in inherited:
@@ -710,6 +754,8 @@ class ConnectHow:
             "holdToForceMin": self.hold_to_force_min,
             "holdToForceMax": self.hold_to_force_max,
         }
+        if self.push_force_min is not None:
+            info["pushForceMin"] = self.push_force_min
         if self.stage is not None:
             info["stage"] = self.stage
         if self.hold_with:

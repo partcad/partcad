@@ -42,8 +42,13 @@ def home(monkeypatch):
 
     See 'socket_dir' in 'test_client.py' for why not pytest's 'tmp_path'.
     """
+    from partcad_utils.user_config import user_config
+
     path = tempfile.mkdtemp(prefix="pch", dir="/tmp")
     monkeypatch.setenv("HOME", path)
+    # What the configuration resolved from this `HOME`, had it been the one the
+    # tests started with: the state directory daemons are looked for in.
+    monkeypatch.setattr(user_config, "internal_state_dir", os.path.join(path, ".partcad"))
     try:
         yield pathlib.Path(path)
     finally:
@@ -69,8 +74,8 @@ def launcher(monkeypatch):
         endpoint = None
         calls = []
 
-        def __call__(self, cwd=None, extra_args=(), replace_different=False):
-            self.calls.append((cwd, tuple(extra_args), replace_different))
+        def __call__(self, cwd=None, extra_args=(), replace_different=False, state_dir=None):
+            self.calls.append((cwd, tuple(extra_args), replace_different, state_dir))
             if self.endpoint is None:
                 raise RuntimeError("the launcher was not expected to run")
             return self.endpoint
@@ -121,8 +126,22 @@ def test_with_nothing_at_the_endpoint_the_launcher_is_asked(ws, home, launcher):
     finally:
         server.stop()
     # Asked as before: with the caller's flags, which only a daemon the launcher
-    # has to start would ever see, and never to replace one.
-    assert launcher.calls == [(str(ws), ("--offline",), False)]
+    # has to start would ever see, and never to replace one -- and with the state
+    # directory the client looked in, always.
+    state = str(home / ".partcad")
+    assert launcher.calls == [(str(ws), ("--offline", "--internal-state-dir", state), False, state)]
+
+
+def test_a_state_directory_no_daemon_can_serve_from_is_said_and_worked_around(ws, launcher, monkeypatch, caplog):
+    """A socket path too long for the platform: no daemon there, and nowhere else either."""
+    started = []
+    monkeypatch.setattr(client_module, "_connect_stdio", lambda cwd, args: started.append(args) or "stdio")
+    state = "/" + "x" * 120
+    with caplog.at_level("WARNING", logger=client_module.__name__):
+        assert client_module.connect(cwd=str(ws), extra_args=[], state_dir=state) == "stdio"
+    assert launcher.calls == []
+    assert started == [["--internal-state-dir", state]]
+    assert "too long" in caplog.text and "one-shot service" in caplog.text
 
 
 def test_a_stale_socket_is_left_to_the_launcher(ws, home, launcher):
@@ -164,7 +183,10 @@ def test_the_endpoint_is_the_one_a_launcher_in_that_directory_computes(ws):
     link = ws / "link"
     link.symlink_to(real, target_is_directory=True)
 
-    script = "from partcad_utils import workspace; print(workspace.socket_path(workspace.determine_root_path()))"
+    script = (
+        "from partcad_utils import workspace; "
+        "print(workspace.socket_path(workspace.determine_root_path(), workspace.resolved_state_dir()))"
+    )
     env = dict(os.environ, PYTHONPATH=os.pathsep.join(sys.path))
     for start in (real, link, link / "."):
         launcher_says = subprocess.run(
@@ -175,4 +197,12 @@ def test_the_endpoint_is_the_one_a_launcher_in_that_directory_computes(ws):
 
 def test_the_endpoint_of_this_directory_is_found_from_it(ws, monkeypatch):
     monkeypatch.chdir(ws)
-    assert client_module.workspace_endpoint() == workspace.socket_path(os.getcwd())
+    assert client_module.workspace_endpoint() == workspace.socket_path(os.getcwd(), workspace.resolved_state_dir())
+
+
+def test_two_state_directories_are_two_endpoints_for_one_workspace(ws, home):
+    """Separate workloads get daemons of their own, whatever the workspace."""
+    one = client_module.workspace_endpoint(str(ws), str(home / "one"))
+    two = client_module.workspace_endpoint(str(ws), str(home / "two"))
+    assert one != two
+    assert one.startswith(str(home / "one" / "workspaces" / str(os.getuid())) + os.sep)

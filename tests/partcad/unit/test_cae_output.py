@@ -22,6 +22,7 @@ would be run.
 
 import asyncio
 import importlib.util
+import json
 import os
 import sys
 import textwrap
@@ -250,6 +251,19 @@ def test_the_cache_key_follows_the_implementations_own_options(package, tmp_path
     after = asyncio.run(CaeTest(cae.FEA).cache_key_suffix(retuned, retuned.get_part(":bracket")))
 
     assert before and after and before != after
+
+
+def test_a_nickname_does_not_move_the_checks_key(package, tmp_path, monkeypatch):
+    """Naming a solver re-runs nothing: 'nickname' is in no key built from a 'cae:' section."""
+    before = asyncio.run(CaeTest(cae.FEA).cache_key_suffix(package, _bracket(package)))
+
+    (tmp_path / "partcad.yaml").write_text(PACKAGE.replace("iterations: 3", "iterations: 3\n    nickname: CalculiX"))
+    named = pc.Context(str(tmp_path))
+    named.user_config.cae_fea_implementation = "//cae-test:fea"
+    assert named.get_project("//cae-test").config_obj["cae"]["fea"]["nickname"] == "CalculiX"
+    after = asyncio.run(CaeTest(cae.FEA).cache_key_suffix(named, named.get_part(":bracket")))
+
+    assert before and after == before
 
 
 def test_the_cache_key_is_its_own_when_the_implementation_does_not_resolve(package, monkeypatch):
@@ -811,12 +825,19 @@ def test_only_a_part_is_analysed(package):
 
 
 def test_the_defaults_name_the_public_calculix_package():
-    """Every analysis has a default, and each names its own file type."""
+    """Every analysis has a default, and a solver's names the file type the analysis is.
+
+    An engine's does not: it is declared in a 'simulation:' section, under a name
+    that is the engine's own ('mujoco'), and one package may have several.
+    """
+    from partcad_utils import cae_kinds
     from partcad_utils.user_config import DEFAULT_CAE_IMPLEMENTATIONS, user_config
 
     assert set(DEFAULT_CAE_IMPLEMENTATIONS) == set(cae.ANALYSES)
     for analysis in cae.ANALYSES:
-        assert DEFAULT_CAE_IMPLEMENTATIONS[analysis].endswith(":" + analysis)
+        package, _, name = DEFAULT_CAE_IMPLEMENTATIONS[analysis].rpartition(":")
+        assert package.startswith("//pub/feature/") and name
+        assert (name == analysis) is (cae_kinds.BY_NAME[analysis].plugins == output.CAE)
         assert user_config.cae_implementation(analysis)
 
 
@@ -852,6 +873,11 @@ def wrapper_export():
         @staticmethod
         def handle_exception(exc, script=None):
             """Swallowed here: the real one logs into the sandbox's own channel."""
+
+        @staticmethod
+        def failure(exc, script=None):
+            """A failure answered, with the line it was raised on: the real one reads the script."""
+            return {"success": False, "exception": str(exc), "where": "the line"}
 
     saved = sys.modules.get("wrapper_common")
     sys.modules["wrapper_common"] = _Stub
@@ -892,6 +918,36 @@ def test_the_wrapper_carries_findings_back(wrapper_export, tmp_path):
     assert result["success"] is True
     assert result["findings"] == [{"message": "too thin", "severity": "error"}]
     assert open(out).read() == "fea"
+
+
+def test_the_wrapper_carries_measurements_back(wrapper_export, tmp_path):
+    """What a 'validation:' is evaluated over crosses the sandbox with the findings.
+
+    The meta-wrapper passes on the keys it names and nothing else, and a run
+    through it is the only way a real implementation's numbers reach PartCAD:
+    without this, every validation reads 'reported no measurements at all'.
+    """
+    script = _script(
+        tmp_path,
+        "def process(path, request):\n"
+        "    open(path, 'w').write('model')\n"
+        "    return {'success': True, 'findings': [], 'measurements': {'peak_von_mises': 20.0, 'reaction': 98}}\n",
+    )
+    result = wrapper_export.process(script, str(tmp_path / "out.frd"), {"analysis": "fea"})
+    assert result["measurements"] == {"peak_von_mises": 20.0, "reaction": 98}
+    assert cae.normalize_measurements(result["measurements"]) == {"peak_von_mises": 20.0, "reaction": 98}
+
+
+def test_the_wrapper_carries_the_units_of_an_implementation_s_own_measurements(wrapper_export, tmp_path):
+    """Without them a number of the implementation's own is shown with no unit beside it."""
+    script = _script(
+        tmp_path,
+        "def process(path, request):\n"
+        "    open(path, 'w').write('model')\n"
+        "    return {'success': True, 'measurements': {'heat_input': 5.0}, 'units': {'heat_input': 'W'}}\n",
+    )
+    result = wrapper_export.process(script, str(tmp_path / "out.glb"), {"analysis": "thermal"})
+    assert result["units"] == {"heat_input": "W"}
 
 
 def test_no_findings_is_a_pass_and_carries_nothing(wrapper_export, tmp_path):
@@ -1438,3 +1494,226 @@ def test_every_scenario_is_in_the_cache_key(scenarios):
     part.config["fea"]["finer"]["params"] = {"iterations": 8}
     retuned = asyncio.run(CaeTest(cae.FEA).cache_key_suffix(scenarios, part))
     assert len({before, after, retuned}) == 3
+
+
+# --------------------------------------------------------------------------- #
+# A scenario that says what its answer has to be                              #
+# --------------------------------------------------------------------------- #
+
+
+def _measured_run(part, monkeypatch, answers):
+    """Stand in for the solver run, answering each scenario with its own findings and measurements.
+
+    Only the run itself: 'analyze_async' around it is the real one, which is
+    where a validation is judged.
+    """
+    asked = []
+
+    async def run_async(ctx, analysis, scenario, config, project, options_project, format_name, *args):
+        asked.append({"scenario": scenario.name, "request": config.to_data(), "kwargs": dict(args[-1])})
+        answer = answers[scenario.name]
+        return {
+            "implementation": "%s:%s" % (options_project.name, format_name),
+            "filepath": "model",
+            "findings": answer.get("findings", []),
+            "measurements": answer.get("measurements", {}),
+            "units": answer.get("units", {}),
+        }
+
+    monkeypatch.setattr(part, "_analysis_run_async", run_async)
+    return asked
+
+
+# What CalculiX's own thresholds make of a part that is fine by the limit it states.
+SAFETY_FACTOR = {
+    "message": "The part does not reach the safety factor of 1.50",
+    "severity": "warning",
+    # The implementation's own threshold, which a validation replaces.
+    "limit": "safety_factor",
+}
+NOWHERE = {
+    "message": "The port is not near any material, so the condition on it did nothing.",
+    "severity": "warning",
+    "where": "hook",
+}
+
+
+def test_a_validation_is_judged_after_the_run_and_never_sent(scenarios, monkeypatch):
+    part = _bracket(scenarios)
+    part.config["fea"]["loaded"]["validation"] = "peak_von_mises <= 120"
+    asked = _measured_run(part, monkeypatch, {"loaded": {"measurements": {"peak_von_mises": 58.28}}})
+
+    result = asyncio.run(part.analyze_async(scenarios, cae.FEA, scenario="loaded"))
+
+    assert result["measurements"] == {"peak_von_mises": 58.28}
+    assert result["validation"] == {
+        "expression": "peak_von_mises <= 120",
+        "holds": True,
+        "problem": None,
+        "missing": None,
+        "criteria": [
+            {
+                "name": "1",
+                "expression": "peak_von_mises <= 120",
+                "holds": True,
+                "problem": None,
+                "missing": None,
+                "reads": ["peak_von_mises"],
+            }
+        ],
+    }
+    # Not a condition, not a parameter: the implementation is asked what it always was.
+    assert "validation" not in str(asked)
+
+
+def test_what_is_asked_of_a_part_is_no_part_of_what_it_is(tmp_path):
+    """An edited limit judges the last solve again: a solve is kept under the key of the shape it was of."""
+
+    def key(**said):
+        root = tmp_path / str(len(list(tmp_path.iterdir())))
+        root.mkdir()
+        (root / "bracket.step").write_text("")
+        config = {"type": "step", "path": "bracket.step", **said}
+        (root / "partcad.yaml").write_text(json.dumps({"name": "//keyed", "parts": {"bracket": config}}))
+        return asyncio.run(pc.Context(str(root)).get_part(":bracket").get_artifact_key_async())
+
+    bare = key()
+    assert key(fea={"loaded": {"fix": ["m3"], "validation": "reaction > 1"}}) == bare
+    assert key(cfd={"through": {"outlet": ["out"]}}, cae={"fea": {"mesh_size": 2}}) == bare
+    assert key(parameters={"size": 3.0}) != bare
+
+
+def test_a_run_answers_with_its_numbers_as_the_rows_a_client_shows(scenarios, monkeypatch):
+    """'Key: value unit', worked out from what was measured: the IDE draws these and '--json' prints them."""
+    part = _bracket(scenarios)
+    _measured_run(
+        part,
+        monkeypatch,
+        {
+            "finer": {
+                "measurements": {"peak_von_mises": 58.28, "reaction": 49, "elements": 5208},
+                "units": {"elements": ""},
+            }
+        },
+    )
+    result = asyncio.run(part.analyze_async(scenarios, cae.FEA, scenario="finer"))
+    assert [(row["label"], row.get("value"), row["unit"]) for row in result["results"]] == [
+        ("Peak von Mises stress", 58.28, "MPa"),
+        ("Reaction force", 49, "N"),
+        ("Elements", 5208, ""),
+    ]
+
+
+def test_a_scenario_that_states_no_validation_is_judged_as_it_always_was(scenarios, monkeypatch):
+    part = _bracket(scenarios)
+    _measured_run(part, monkeypatch, {"finer": {"measurements": {"peak_von_mises": 58.28}}})
+    result = asyncio.run(part.analyze_async(scenarios, cae.FEA, scenario="finer"))
+    assert result["validation"] is None
+    assert result["measurements"] == {"peak_von_mises": 58.28}
+
+
+def test_a_validation_that_holds_passes_over_the_implementation_s_own_limits(scenarios, monkeypatch, caplog):
+    """The part said what it is held to: the solver's own thresholds are said, and do not decide."""
+    part = _bracket(scenarios)
+    part.config["fea"]["loaded"]["validation"] = "peak_von_mises <= 200"
+    part.config["fea"]["finer"]["validation"] = "peak_displacement <= 2"
+    measured = {"peak_von_mises": 180.0, "peak_displacement": 1.4}
+    _measured_run(
+        part,
+        monkeypatch,
+        {
+            "loaded": {"findings": [SAFETY_FACTOR], "measurements": measured},
+            "finer": {"measurements": measured},
+        },
+    )
+    with caplog.at_level("WARNING"):
+        assert asyncio.run(CaeTest(cae.FEA).test([], scenarios, part)) is CaeTest.TEST_PASSED
+    # Said all the same, every time, beside the verdict it did not decide.
+    assert "does not reach the safety factor" in caplog.text
+    assert "These do not decide: they are //cae-test:fea's own limits" in caplog.text
+    assert "[limit: safety_factor, which the 'validation' replaces]" in caplog.text
+    assert "ERROR" not in caplog.text
+
+
+def test_a_validation_that_holds_does_not_pass_a_run_whose_numbers_mean_nothing(scenarios, monkeypatch, caplog):
+    """A finding that is not a threshold's says the run is not to be trusted, and fails it beside the validation."""
+    part = _bracket(scenarios)
+    part.config["fea"]["loaded"]["validation"] = "reaction >= 40"
+    part.config["fea"]["finer"]["validation"] = "reaction >= 40"
+    measured = {"reaction": 49.0}
+    _measured_run(
+        part,
+        monkeypatch,
+        {
+            "loaded": {"findings": [NOWHERE, SAFETY_FACTOR], "measurements": measured},
+            "finer": {"measurements": measured},
+        },
+    )
+    with caplog.at_level("WARNING"):
+        assert asyncio.run(CaeTest(cae.FEA).test([], scenarios, part)) is CaeTest.TEST_FAILED
+    failure = [record.getMessage() for record in caplog.records if record.levelname == "ERROR"]
+    assert len(failure) == 1
+    # The finding that failed it, and the validation it failed beside, which held.
+    assert "The port is not near any material" in failure[0]
+    assert "FEA 'loaded' ran, and its 'validation' holds" in failure[0]
+    assert "safety factor" not in failure[0]
+
+
+def test_a_validation_that_does_not_hold_fails_the_part_with_the_numbers(scenarios, monkeypatch, caplog):
+    part = _bracket(scenarios)
+    part.config["fea"]["loaded"]["validation"] = "peak_von_mises <= 120 and peak_displacement <= 0.5"
+    _measured_run(
+        part,
+        monkeypatch,
+        {
+            # Found nothing by its own thresholds: the part's are tighter.
+            "loaded": {"measurements": {"peak_von_mises": 150.2, "peak_displacement": 0.31}},
+            "finer": {},
+        },
+    )
+    test_ctx = {}
+    with caplog.at_level("ERROR"):
+        assert asyncio.run(CaeTest(cae.FEA).test([], scenarios, part, test_ctx)) is CaeTest.TEST_FAILED
+    assert "FEA 'loaded' ran, and its 'validation' does not hold" in caplog.text
+    # Which half of the claim did not hold, and which did.
+    assert "does not hold: peak_von_mises <= 120" in caplog.text
+    assert "holds:         peak_displacement <= 0.5" in caplog.text
+    assert "peak_von_mises: 150.2 MPa" in caplog.text
+    assert "peak_displacement: 0.31 mm" in caplog.text
+    # A fact about the run, which the key covers: remembered.
+    assert CaeTest.NOT_CACHEABLE not in test_ctx
+
+
+def test_a_measurement_the_implementation_does_not_make_fails_and_is_not_remembered(scenarios, monkeypatch, caplog):
+    """Upgrading the implementation to one that measures it changes no key."""
+    part = _bracket(scenarios)
+    part.config["fea"]["loaded"]["validation"] = "reaction >= 45"
+    _measured_run(part, monkeypatch, {"loaded": {"measurements": {"peak_von_mises": 58.28}}, "finer": {}})
+    test_ctx = {}
+    with caplog.at_level("ERROR"):
+        assert asyncio.run(CaeTest(cae.FEA).test([], scenarios, part, test_ctx)) is CaeTest.TEST_FAILED
+    assert "reads 'reaction' (N), which //cae-test:fea did not measure: it measured peak_von_mises" in caplog.text
+    assert test_ctx.get(CaeTest.NOT_CACHEABLE) is True
+
+
+def test_a_validation_that_is_not_python_fails_before_anything_is_solved(scenarios, monkeypatch, caplog):
+    part = _bracket(scenarios)
+    part.config["fea"]["loaded"]["validation"] = "peak_von_mises <="
+    asked = _measured_run(part, monkeypatch, {"loaded": {}, "finer": {}})
+    with caplog.at_level("ERROR"):
+        assert asyncio.run(CaeTest(cae.FEA).test([], scenarios, part)) is CaeTest.TEST_FAILED
+    assert [entry["scenario"] for entry in asked] == ["finer"]
+    assert "'fea: loaded: validation:' is not a Python expression" in caplog.text
+
+
+def test_a_validation_is_in_the_verdict_s_key(scenarios):
+    """Tightening a limit has to judge the part again, and a scenario that states none keeps its key."""
+    part = _bracket(scenarios)
+    unstated = asyncio.run(CaeTest(cae.FEA).cache_key_suffix(scenarios, part))
+    part.config["fea"]["loaded"]["validation"] = "peak_von_mises <= 120"
+    stated = asyncio.run(CaeTest(cae.FEA).cache_key_suffix(scenarios, part))
+    part.config["fea"]["loaded"]["validation"] = "peak_von_mises <= 100"
+    tightened = asyncio.run(CaeTest(cae.FEA).cache_key_suffix(scenarios, part))
+    del part.config["fea"]["loaded"]["validation"]
+    assert len({unstated, stated, tightened}) == 3
+    assert asyncio.run(CaeTest(cae.FEA).cache_key_suffix(scenarios, part)) == unstated

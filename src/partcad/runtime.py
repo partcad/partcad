@@ -10,18 +10,21 @@ import asyncio
 import base64
 import contextlib
 import os
+import re
 import signal
 import subprocess
 import tempfile
 import threading
+import typing
 
 import docker
 
-from partcad_utils import container_service, containers
+from partcad_utils import container_service, containers, net_retry
+from partcad_utils.utils import redacted_url
 
 from . import logging as pc_logging
-from . import sandbox_lock
-from .process_crash import describe_exit_code, describe_termination
+from . import process_crash, sandbox_lock
+from .process_crash import describe_exit_code, describe_termination, faulted_after_answering, native_fault
 from .process_output import answer as stdout_of
 from .process_output import decode as decode_output
 from .process_output import loggable
@@ -116,7 +119,9 @@ def kill_process_tree(p, from_thread=False, owner=None) -> None:
     ``p`` is the `docker exec` client, and the interpreter it started lives in
     the container. That one is stopped from the inside, by the wrapper that runs
     it (see `wrappers/process_tree.py`), which is why a bound is passed to the
-    wrapper as well as enforced out here.
+    wrapper as well as enforced out here -- and, when its run is cancelled or
+    out of time, by the sandbox, which kills it over there by the mark it was
+    started with (`runtime_python_docker.RUN_MARK`).
     """
     pid = getattr(p, "pid", None)
     if pid is None:
@@ -160,7 +165,139 @@ def kill_process_tree(p, from_thread=False, owner=None) -> None:
             child.kill()
 
 
-def stdin_bytes(stdin) -> bytes:
+# The options of a command whose value is a package index ('pythonIndexUrls',
+# handed to pip): a URL that may carry a token in its userinfo or a signature in
+# its query string.
+INDEX_URL_OPTIONS = ("--extra-index-url", "--index-url")
+
+
+def loggable_command(cmd) -> list:
+    """A command as it is logged and recorded in telemetry: every package index it names redacted.
+
+    The process is handed the URLs whole, since pip needs whatever credentials
+    they carry; a log line and a span attribute do not, and are copied, shipped
+    and kept far more widely than a package is (see
+    'partcad_utils.utils.redacted_url'). Redacting a command already redacted
+    changes nothing, so a caller need not know whether its caller did.
+    """
+    shown = []
+    index_follows = False
+    for argument in cmd:
+        if index_follows:
+            shown.append(redacted_url(argument))
+            index_follows = False
+            continue
+        option, equals, value = argument.partition("=") if isinstance(argument, str) else (argument, "", "")
+        if equals and option in INDEX_URL_OPTIONS:
+            shown.append(option + equals + redacted_url(value))
+            continue
+        index_follows = argument in INDEX_URL_OPTIONS
+        shown.append(argument)
+    return shown
+
+
+# A URL in what a process wrote, and what may follow one as punctuation rather
+# than as part of it. Nothing a URL may hold ends one: an apostrophe is allowed in
+# its userinfo and its query, so ending a URL there would show the rest of a
+# password or a token, and an apostrophe that only closes a quoted URL is taken
+# off again as punctuation. A URL ends at a space, a double quote or an angle
+# bracket, which a URL never has unencoded. Its authority and path also end
+# where another URL starts, as in two indexes joined by a comma alone; otherwise
+# the second would be kept as the path of the first, password and all. A URL in a
+# query (a redirect) is still part of the query, and is redacted with it. A
+# scheme is at most 32 characters long here, so a long run of letters with no URL
+# in it costs a few characters of scanning a position rather than the whole run.
+# A longer scheme is still found, by its last 32 characters.
+_SCHEME = r"[A-Za-z][A-Za-z0-9+.-]{0,31}://"
+_URL_IN_TEXT = re.compile(r"""%s(?:(?!%s)[^\s"<>?#])*(?:[?#][^\s"<>]*)?""" % (_SCHEME, _SCHEME))
+_URL_TRAILER = ",.;:)]'"
+# A closing bracket is punctuation only if the URL did not open one: the ']' of an
+# IPv6 host ('https://[2001:db8::1]') and the ')' of a path are part of the URL.
+_URL_OPENER = {")": "(", "]": "["}
+
+
+def _closes_its_own_bracket(url) -> bool:
+    """Whether the bracket that ends a URL closes one its host or its path opened.
+
+    Only those parts are shown as they are, so only their brackets count: a '(' in
+    a password does not make the ')' after the URL its own. A URL with a query or
+    a fragment ends in it, and that part is shown as '...' whatever it holds, so
+    a bracket after it is the text's.
+    """
+    if "?" in url or "#" in url:
+        return False
+    authority, slash, path = url.partition("://")[2].partition("/")
+    shown = authority.rpartition("@")[2] + slash + path
+    return shown.count(_URL_OPENER[url[-1]]) >= shown.count(url[-1])
+
+
+def _names_an_index(cmd) -> bool:
+    return any(isinstance(argument, str) and argument.partition("=")[0] in INDEX_URL_OPTIONS for argument in cmd or ())
+
+
+def with_urls_redacted(text: str) -> str:
+    """'text' with every URL in it as 'redacted_url' shows it: no password, query or fragment."""
+
+    def redacted(match):
+        url = match.group(0)
+        trailer = ""
+        while url and url[-1] in _URL_TRAILER:
+            if url[-1] in _URL_OPENER and _closes_its_own_bracket(url):
+                break
+            url, trailer = url[:-1], url[-1] + trailer
+        return redacted_url(url) + trailer
+
+    return _URL_IN_TEXT.sub(redacted, text)
+
+
+def loggable_output(cmd, text):
+    """What a command wrote, as it is logged and reported: every URL in it redacted, if the command names an index.
+
+    pip names the indexes it searches ('Looking in indexes: ...') and the ones it
+    could not reach, masking a password but keeping the query string, where a
+    signed index keeps its token -- and what a failed install wrote becomes the
+    message of the error raised for it. So for a command that names an index
+    (see 'loggable_command'), every URL in its output is redacted, pip's own
+    rendering of the index included. Any other command's output is left as it
+    was, and so is anything that is not text: a framed answer is only ever
+    logged by its size.
+    """
+    if not isinstance(text, str) or not text or not _names_an_index(cmd):
+        return text
+    return with_urls_redacted(text)
+
+
+def log_failure_output(cmd, stderr, returncode) -> None:
+    """Log what a sandbox command that failed wrote to standard error.
+
+    As an error, except from a process that died of a fault in native code: its
+    caller may yet recover -- an exact projection is drawn again the polygonal
+    way (see 'output.projection_fallback') -- and an error logged here would
+    fail the command although its file was written, as 'pc render' exits on any
+    error logged. What it said is handed back with the crash, and a caller that
+    does not recover reports that as the error, as every factory does. Nor
+    from a process whose caller says its failure itself (a drawing process:
+    'process_crash.failure_said_by_caller'). Nor from a download that failed for
+    the moment only and is about to be tried again ('passing_failure_retried').
+    """
+    passing = process_crash.passing_failure_is_retried() and net_retry.says_passing(stderr)
+    stderr = loggable_output(cmd, stderr)
+    cmd = loggable_command(cmd)
+    if process_crash.failure_is_callers():
+        # Handed back with the crash for the caller to say, once, its own way
+        # ('process_crash.failure_said_by_caller').
+        pc_logging.debug(process_crash.failure_said(cmd, stderr))
+    elif native_fault(returncode) or passing:
+        pc_logging.warning(process_crash.failure_said(cmd, stderr))
+    else:
+        pc_logging.error(process_crash.failure_said(cmd, stderr))
+
+
+# What a sandbox process is handed on its standard input: see 'stdin_bytes'.
+Stdin = typing.Union[str, bytes, typing.Callable[[], typing.Union[str, bytes]], None]
+
+
+def stdin_bytes(stdin: Stdin) -> bytes:
     """What a sandbox process is handed on its standard input, as bytes.
 
     'stdin' is text, bytes, nothing, or a callable producing text or bytes. The
@@ -251,7 +388,46 @@ async def communicate(p, stdin: bytes, timeout=None):
     except BaseException:
         if p.returncode is None:
             kill_process_tree(p, owner=owner)
+            await _reaped(p)
         raise
+
+
+# How long a child killed on the way out is waited for, to be reaped ('_reaped').
+REAP_SECONDS = 5.0
+
+
+async def _reaped(p) -> None:
+    """Wait for 'p', killed, to be reaped by the loop's child watcher - for 'REAP_SECONDS' at most. Never raises.
+
+    The watcher reaps it only while the loop runs, and a request is served by
+    a loop of its own ('asyncio.run'), which a cancelled run is the end of: a
+    child that exited as the loop closed was reaped by nobody, and stayed
+    defunct under the daemon for as long as the daemon lived (review N11).
+    """
+    with contextlib.suppress(BaseException):
+        await asyncio.wait_for(asyncio.shield(p.wait()), REAP_SECONDS)
+    if p.returncode is None:
+        # Cut short - cancelled again while it waited, as a second Ctrl-C of
+        # 'pc qual sim render' or its client killed cancels the renderer's run -
+        # and the loop that would reap it closing: reaped by a thread of its own
+        # (review H8 of the G re-check: it stayed defunct under the daemon).
+        reap_later(getattr(p, "pid", None))
+
+
+def reap_later(pid) -> None:
+    """Wait for the child 'pid' in a thread of its own, so that it is reaped whoever else does not. Never raises.
+
+    For a child killed whose own wait was cut short. A child watcher that comes
+    to it after this finds it reaped already, and says so in asyncio's log.
+    """
+    if not pid or os.name == "nt":
+        return
+
+    def reap():
+        with contextlib.suppress(OSError):
+            os.waitpid(pid, 0)
+
+    threading.Thread(target=reap, name="partcad-reaper-%d" % pid, daemon=True).start()
 
 
 class OutputCapture:
@@ -420,7 +596,7 @@ def _report_left(pid, returncode, left) -> None:
     )
 
 
-def communicate_sync(p, stdin: bytes = None):
+def communicate_sync(p, stdin: typing.Optional[bytes] = None) -> typing.Tuple[typing.Any, typing.Any]:
     """``p.communicate(stdin)`` for a ``subprocess.Popen``, over when ``p`` is.
 
     The synchronous runs -- provisioning goes through them -- waited for the
@@ -577,8 +753,87 @@ def docker_enabled(config=None) -> bool:
         # builds the whole configuration on import, and `runtime` is imported
         # early enough that doing so from here would fix the order the two are
         # initialized in.
-        from .user_config import user_config as config
+        from partcad_utils.user_config import user_config as config
     return bool(config.use_docker) and docker_available()
+
+
+def gpu_available() -> typing.Tuple[bool, str]:
+    """Whether this machine has an NVIDIA GPU, and how that was found out: (yes or no, a sentence saying why).
+
+    What an implementation that declares 'gpu: true' needs -- a simulator that
+    renders or solves on the GPU, as Isaac Sim does -- and the one excuse such
+    an implementation gets for not running ('ImplementationTest._verdict'):
+    a machine with no GPU is a machine it was never asked on. Asked of
+    'nvidia-smi', the driver's own tool, which lists every GPU the driver can
+    reach; a machine without it has no NVIDIA driver, and so no GPU anything
+    here could use. Asked once per process: a GPU does not come and go.
+    """
+    global _gpu_available
+    if _gpu_available is None:
+        import shutil
+
+        tool = shutil.which("nvidia-smi")
+        if tool is None:
+            _gpu_available = (False, "'nvidia-smi' is not on this machine, so it has no NVIDIA driver")
+        else:
+            try:
+                # The driver's tool prints ASCII; a byte that is not is no reason to fail.
+                found = subprocess.run(
+                    [tool, "-L"],
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    timeout=30,
+                    check=False,
+                )
+                gpus = [line for line in found.stdout.splitlines() if line.strip().startswith("GPU ")]
+                if gpus:
+                    _gpu_available = (True, gpus[0].strip())
+                else:
+                    said = (found.stderr or found.stdout or "").strip().splitlines()
+                    _gpu_available = (
+                        False,
+                        "'nvidia-smi -L' lists no GPU%s" % (": %s" % said[0] if said else ""),
+                    )
+            except (OSError, subprocess.SubprocessError) as e:
+                _gpu_available = (False, "'nvidia-smi -L' did not answer: %s" % e)
+    return _gpu_available
+
+
+_gpu_available = None
+
+
+def docker_gpus_available() -> typing.Tuple[bool, str]:
+    """Whether a container started here can be handed this machine's GPU, and why not.
+
+    A daemon hands a container a GPU through the NVIDIA Container Toolkit,
+    which registers itself with the daemon as the 'nvidia' runtime; a daemon
+    without it refuses a container that asks for one ('could not select device
+    driver "" with capabilities: [[gpu]]'). Asked of the daemon once per
+    process, after 'docker_available'.
+    """
+    global _docker_gpus_available
+    if _docker_gpus_available is None:
+        if not docker_available():
+            _docker_gpus_available = (False, "there is no container runtime on this machine")
+        else:
+            try:
+                runtimes = docker.from_env().info().get("Runtimes") or {}
+                if "nvidia" in runtimes:
+                    _docker_gpus_available = (True, "the container runtime has the NVIDIA Container Toolkit")
+                else:
+                    _docker_gpus_available = (
+                        False,
+                        "the container runtime has no NVIDIA Container Toolkit, so a container cannot be handed"
+                        " the GPU",
+                    )
+            except Exception as e:  # pylint: disable=broad-except
+                _docker_gpus_available = (False, "the container runtime did not say what it runs: %s" % e)
+    return _docker_gpus_available
+
+
+_docker_gpus_available = None
 
 
 class Runtime:
@@ -647,7 +902,7 @@ class Runtime:
         )
         return returncode, note if not stderr else stderr.rstrip() + "\n" + note
 
-    def _current_endpoint(self):
+    def _current_endpoint(self) -> containers.Endpoint:
         """The container to send a command to: the one in use, or -- if that one stopped -- it, started again.
 
         Started from the description it was made from, which is all
@@ -657,6 +912,8 @@ class Runtime:
         when there is something to start.
         """
         with self._endpoint_guard:
+            # Asked only of a runtime that has a container, which it keeps.
+            assert self.endpoint is not None
             if not self._endpoint_stopped:
                 return self.endpoint
             stale = self.endpoint
@@ -769,8 +1026,10 @@ class Runtime:
         otherwise report: which signal it was, and what that signal is called
         (see process_crash).
         """
+        shown = loggable_command(cmd)
+        stderr = loggable_output(cmd, stderr)
         if stdout:
-            pc_logging.debug("Output of %s: %s", cmd, loggable(stdout))
+            pc_logging.debug("Output of %s: %s", shown, loggable_output(cmd, loggable(stdout)))
         if stderr:
             # TODO(azhar): remove this when the issue is fixed
             keywords = [
@@ -786,21 +1045,21 @@ class Runtime:
             if stderr_lines:
                 stderr = "\n".join(stderr_lines)
                 if returncode == 0:
-                    pc_logging.warning("%s produced stderr: %s" % (cmd, stderr))
+                    pc_logging.warning(process_crash.stderr_said(shown, stderr))
                     stderr = ""
                 else:
-                    pc_logging.error("Error in %s: %s" % (cmd, stderr))
+                    log_failure_output(shown, stderr, returncode)
             else:
                 stderr = ""
 
         # [Temporary Fix] Ignore exit code 3221226356(0xc0000374) and 3221225477(0xc0000005)
-        # This is a known and open issue on Windows related to the cadquery import
-        # For more information, see: https://github.com/CadQuery/cadquery/issues/1564
-        if returncode in [3221226356, 3221225477]:
+        # once the process has answered. This is a known and open issue on Windows related
+        # to the cadquery import: https://github.com/CadQuery/cadquery/issues/1564
+        if faulted_after_answering(returncode, stdout):
             returncode = 0
         else:
             crash = describe_termination(
-                cmd,
+                shown,
                 returncode,
                 where=self.path,
                 silent=not stdout and not stderr,
@@ -865,13 +1124,13 @@ class Runtime:
     def run(
         self,
         cmd: list[str],
-        stdin: str = None,
-        cwd: str = None,
-        input_files: list[str] = None,
-        output_files: list[str] = None,
-        env: dict = None,
-        input_dirs: list[str] = None,
-        output_dirs: list[str] = None,
+        stdin: Stdin = None,
+        cwd: typing.Optional[str] = None,
+        input_files: typing.Optional[list[str]] = None,
+        output_files: typing.Optional[list[str]] = None,
+        env: typing.Optional[dict] = None,
+        input_dirs: typing.Optional[list[str]] = None,
+        output_dirs: typing.Optional[list[str]] = None,
     ):
         # 'env' replaces this process's environment for the child, and is only
         # ever passed by a runtime that has to place something of its own on it
@@ -931,14 +1190,14 @@ class Runtime:
     async def run_async(
         self,
         cmd: list[str],
-        stdin: str = None,
-        cwd: str = None,
-        input_files: list[str] = None,
-        output_files: list[str] = None,
-        env: dict = None,
-        timeout: float = None,
-        input_dirs: list[str] = None,
-        output_dirs: list[str] = None,
+        stdin: Stdin = None,
+        cwd: typing.Optional[str] = None,
+        input_files: typing.Optional[list[str]] = None,
+        output_files: typing.Optional[list[str]] = None,
+        env: typing.Optional[dict] = None,
+        timeout: typing.Optional[float] = None,
+        input_dirs: typing.Optional[list[str]] = None,
+        output_dirs: typing.Optional[list[str]] = None,
     ):
         # 'output_dirs' is for a container alone, like 'input_dirs': directories
         # a command writes into, sent back by one that is sent files rather than

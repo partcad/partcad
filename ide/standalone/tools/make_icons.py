@@ -89,7 +89,7 @@ WIZARD_MARGIN = 0.04
 
 def render(svg_path: pathlib.Path, size: int) -> bytes:
     """Render the SVG to a square PNG of `size` pixels, with a margin."""
-    import cairosvg  # imported here so `--help` works without it
+    import cairosvg  # pyright: ignore[reportMissingImports]  # imported here so `--help` works without it
 
     inner = max(1, round(size * (1.0 - 2.0 * MARGIN)))
     drawing = cairosvg.svg2png(url=str(svg_path), output_width=inner, output_height=inner)
@@ -135,7 +135,10 @@ def write_wizard_image(svg_path: pathlib.Path, path: pathlib.Path, size, ground)
     canvas = Image.new("RGBA", size, ground + (255,))
     drawing = Image.open(io.BytesIO(render(svg_path, mark))).convert("RGBA")
     canvas.alpha_composite(drawing, ((width - mark) // 2, (height - mark) // 2))
-    canvas.convert("RGB").convert("P", palette=Image.ADAPTIVE, colors=256).save(path, format="BMP")
+    # Pillow sets the enum members up as module constants at runtime, which its types do not show.
+    canvas.convert("RGB").convert(
+        "P", palette=Image.ADAPTIVE, colors=256  # pyright: ignore[reportAttributeAccessIssue]
+    ).save(path, format="BMP")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -152,7 +155,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     try:
-        import cairosvg  # noqa: F401
+        import cairosvg  # noqa: F401  # pyright: ignore[reportMissingImports]
         from PIL import Image  # noqa: F401
     except ImportError as error:
         print(f"error: {error}. Install them with: python -m pip install cairosvg pillow", file=sys.stderr)

@@ -90,7 +90,7 @@ class FakePackage:
         self.add_result = True
         self.add_error = None
 
-    def add_assembly(self, kind, path, config=None):
+    def add_assembly(self, kind, path, config=None, replace=False):
         if self.add_error is not None:
             raise self.add_error
         self.added.append((kind, path))
@@ -98,6 +98,12 @@ class FakePackage:
 
     def rel_path(self, path):
         return os.path.basename(path)
+
+    def object_name_for(self, section, kind, path):
+        return os.path.splitext(os.path.basename(path))[0]
+
+    def declared_conflict(self, kind, name):
+        return None
 
 
 class FakeContext:
@@ -180,11 +186,12 @@ class FakeInstallAction:
         self.calls.append((ctx, list(packages)))
         return dict(self.stats)
 
-    def update(self, ctx):
+    def update(self, ctx, recursive=False):
         # What the real one does to the context, which is what the daemon's
         # warm state depends on: everything read again, then fetched under a
         # refresh that ends with the call however the call ends.
         self.update_calls.append(ctx)
+        self.update_recursive = recursive
         ctx.reload_all_packages()
         ctx.refresh_imports = True
         try:
@@ -199,6 +206,20 @@ class FakeSandboxLock:
 
     In order, so that a test can tell which request's configuration the slots
     were left at -- they belong to the process, and every request moves them.
+    """
+
+    def __init__(self):
+        self.followed = []
+
+    def follow(self, config):
+        self.followed.append(config)
+
+
+class FakeCacheHash:
+    """``partcad.cache_hash``: records each configuration a file's fingerprint was set to follow.
+
+    Like the slots, the sample a fingerprint reads is the process's, and every
+    request moves it.
     """
 
     def __init__(self):
@@ -226,6 +247,7 @@ class FakePartcad:
         self.actions = SimpleNamespace(package=FakeInstallAction())
         self.user_config = user_config if user_config is not None else FakeUserConfig()
         self.sandbox_lock = FakeSandboxLock()
+        self.cache_hash = FakeCacheHash()
         self.contexts_built = []  # every context the daemon constructed, in order
         self.init_calls = []  # pc.init() must never be used to build one
         self.context_error = None  # raised by the next Context() call
@@ -725,6 +747,16 @@ def test_update_reports_the_number_of_packages_it_refreshed(tmp_path):
     assert ("info", "Successfully updated 3 packages") in seen
 
 
+def test_the_update_of_a_client_older_than_ops_deps_update_fetches_the_whole_tree(tmp_path):
+    """What 'pc update' asked for before '-r' existed, and so what this method goes on doing."""
+    session, _ = make_session()
+    context_id = create_context(session, tmp_path)
+
+    operations.update(session, {"context": context_id})
+
+    assert session.partcad.actions.package.update_recursive is True
+
+
 def test_update_reports_the_pins_it_moved_and_the_ones_it_could_not(tmp_path):
     session, seen = make_session()
     context_id = create_context(session, tmp_path)
@@ -975,6 +1007,31 @@ def test_each_operation_sizes_the_slots_for_its_own_context_again(tmp_path):
     operations._ctx(session, {"context": six})
 
     assert session.partcad.sandbox_lock.followed[-1] is session.contexts[six].user_config
+
+
+def test_the_fingerprint_sample_follows_the_caller_before_the_context_is_built_and_at_each_operation(tmp_path):
+    """'fileFingerprintSampleSize' is the process's too, and follows each request as the slots do."""
+    session, _ = make_session()
+    built_before = []
+    follow = session.partcad.cache_hash.follow
+
+    def follow_noting_what_was_built(config):
+        built_before.append(len(session.partcad.contexts_built))
+        follow(config)
+
+    session.partcad.cache_hash.follow = follow_noting_what_was_built
+    first_dir, second_dir = tmp_path / "one", tmp_path / "two"
+    first_dir.mkdir()
+    second_dir.mkdir()
+
+    small = create_with_config(session, first_dir, fileFingerprintSampleSize=1024)["context"]
+    create_with_config(session, second_dir, fileFingerprintSampleSize=4096)
+    operations._ctx(session, {"context": small})
+
+    followed = session.partcad.cache_hash.followed
+    assert followed[0].settings == {"fileFingerprintSampleSize": 1024}
+    assert built_before[0] == 0
+    assert followed[-1] is session.contexts[small].user_config
 
 
 def test_a_client_that_sends_no_configuration_gets_the_daemon_s_own_slots(tmp_path):

@@ -68,6 +68,7 @@ Using CAD files:
 - OBJ
 - glTF (``.gltf`` with its buffers, or ``.glb``), compressed web assets included: Draco, meshoptimizer
   (``EXT_meshopt_compression``, ``KHR_meshopt_compression``), quantized and GPU-instanced meshes
+- three.js JSON: the JSON model, a ``BufferGeometry``, or an ``Object`` as the three.js editor saves it
 - FreeCAD (``.FCStd``)
 - Autodesk Fusion (``.f3d``)
 - SolidWorks parts (``.SLDPRT``)
@@ -76,6 +77,8 @@ Using CAD files:
 - ACIS and ShapeManager (``.sat``, ``.sab``, ``.smt``, ``.smb``)
 - Creo View (``.pvz``)
 - OpenUSD (``.usd``, ``.usda``, ``.usdc``, ``.usdz``), as the meshes a stage shows
+- IFC (``.ifc``, IFC2X3, IFC4 and IFC4X3): the elements of a building or a plant, their materials, property sets
+  and ports
 - Height maps (ESRI ASCII grids ``.asc``, gray, floating-point and Terrarium / Terrain-RGB images, 2D NumPy arrays),
   elevation models in any raster format GDAL reads (GeoTIFF, SRTM ``.hgt``, DTED, ERDAS Imagine), and point clouds
   (LAS and LAZ, E57, PLY, ``.xyz`` and other text), as height-field solids
@@ -88,6 +91,8 @@ own:
 
 - `SolidCraft`_ designs (``.solidcraft``), Rhino (``.3dm``) and IGES, from the SolidCraft plugin package
   (`partcad-solidcraft`_), which downloads SolidCraft on first use or runs in its own container image
+- `µcad`_ source files (``.mu``), from the µcad plugin package (`partcad-mucad`_), which downloads the build of
+  µcad's command line tool it publishes on first use
 
 ==================================
 Part and interface blueprints (2D)
@@ -118,6 +123,8 @@ Assembly models (3D)
 - Using URDF, with links, joints and physics
 - Using a CAD file that stays the source: STEP, Autodesk Fusion (``.f3d``) or Creo View (``.pvz``)
 - Using a glTF scene (``.gltf``, ``.glb``), a part per mesh, placed as its nodes place them
+- Using an IFC model (``.ifc``), a part per element, each with its ports -- and imported, the parts the file
+  connects connected by those ports
 - ``pc filter`` declares a second assembly made of some of the links of an existing one: a sub-assembly
   carved out of a big one without editing it by hand
 
@@ -132,22 +139,23 @@ Placed arrangements of objects: a workcell, a table, a simulation world.
   `partcad-sim-gazebo`_ for a Gazebo world (SDFormat), `partcad-sim-mujoco`_ for MJCF, each also declaring
   the reader, the exporter and the ``pc ide open`` entry for its engine
 
-==========
-Simulation
-==========
+=========
+Multibody
+=========
 
 What an object is supposed to do once the world is switched on. See :doc:`/digital_thread/lifecycle/simulation`.
 
-- ``qual: sim:`` on a part, an assembly or a scene: a scene, where in it the object goes, and the condition
+- ``multibody:`` on a part, an assembly or a scene: a scene, where in it the object goes, and the condition
   that says whether it went as it should
 - What becomes a rigid body: every element of a scene, recursively, and everything inside an assembly
   attached to it, its connections that keep a degree of freedom joints; a scene element may be
   ``fixed: true`` to the world, and a scene may place a scene
-- ``pc qual test --simulation``, which runs it and validates the result
-- ``pc qual test`` holds every object to it, as its ``sim`` check: write the claim first, then make it pass
+- ``pc cae multibody``, which runs it and validates the result
+- ``pc qual test`` holds every object to it, as its ``multibody`` check: write the claim first, then make it pass
 - Simulation plugins, declared the way export and render implementations are: a scene goes in, ``before``
   and ``after`` come out. The simulator is a package, not part of the ``partcad`` wheel:
-  `partcad-sim-mujoco`_ runs one in MuJoCo and `partcad-sim-gazebo`_ one in Gazebo
+  MuJoCo (`partcad-sim-mujoco`_, the default), Gazebo (`partcad-sim-gazebo`_), Bullet, PhysX, NVIDIA Isaac
+  Sim and Webots, in :ref:`one table <sim-engine-table>`
 - ``mu`` on a material, so that what a part is made of decides whether it stands up: written out as
   SDFormat's ``<mu>``, URDF's ``<mu1>`` and MJCF's ``friction``
 
@@ -162,10 +170,13 @@ What the part does before anything is cut.
 - ``pc cae dynamic``, modal analysis: the natural frequencies of a part, held as it is
 - ``pc cae thermal``, heat transfer: what is held at a temperature, heated and cooled
 - ``pc cae cfd``, computational fluid dynamics: where the flow goes in and out, the rest a wall
-- Each a map of named scenarios, as ``qual: sim:`` is of simulations: ``pc cae fea`` runs them all, ``-f`` one,
+- ``pc cae warpage``, for a part printed on a filament printer: how far each face and edge of the print comes out
+  from its design, against the design's tolerance, at the temperatures ``manufacturing: fff:`` says
+- Each but the last a map of named scenarios, as ``multibody:`` is of simulations: ``pc cae fea`` runs them all, ``-f`` one,
   and ``pc qual test`` holds the part to every one
-- The **FEA**, **Dynamic FEA**, **Heat Transfer** and **CFD** tabs of the Digital Thread list the scenarios of
-  the object on screen, and run the one selected
+- The **FEA** and **CFD** tabs of the Digital Thread list the scenarios of the object on screen, a sub-tab per
+  study -- **Static**, **Dynamic** and **Thermal**; **Internal** and **External** -- and run the one selected. **Warpage**
+  lists the faces and edges of a print, the furthest out first
 
 =========
 Materials
@@ -185,9 +196,10 @@ Manufacturing
 
 How it gets made, and the program that makes it.
 
-- Manufacturing methods: ``additive``, ``subtractive``, ``sheet_metal`` and ``forming``
+- Manufacturing methods: ``additive``, ``subtractive``, ``sheet_metal`` and ``forming``, and ``engraving`` and
+  ``etching``, which are ``subtractive`` on a router said in the words of the process
 - ``pcbBasic`` *(in progress: the schema accepts it; the manufacturability test is not implemented yet)*
-- ``pc cam`` produces the route files: the object's outline offset by the cutter radius and cut at a series
+- ``pc design cam`` produces the route files: the object's outline offset by the cutter radius and cut at a series
   of depths, the 2.5D program a CNC router or a mill runs
 - A made part is procured as the **stock it is made from**, so the bill of materials orders sheet and bar
   rather than a part nobody sells
@@ -207,20 +219,20 @@ Tooling for AI agents doing mechanical design. See :doc:`/ai_agents/mcp`.
 - Agent Skills any ``SKILL.md``-aware coding agent can load (``ai-agents/`` in the repository), installed by
   ``pc init``, and distributed as the ``pc`` plugin for Claude Code (see :ref:`claude-plugin`)
 
-  - Generate a part, an assembly or a 2D sketch (``/pc:gen``, ``/pc:gen-part``, ``/pc:gen-assembly``,
-    ``/pc:gen-sketch``): the agent settles every dimension on a sketch it measures and iterates, authors the CAD
+  - Generate a part, an assembly or a 2D sketch (``/pc:des-gen``, ``/pc:des-part-gen``, ``/pc:des-assy-gen``,
+    ``/pc:des-sketch-gen``): the agent settles every dimension on a sketch it measures and iterates, authors the CAD
     script from those numbers, and validates it by rendering it and measuring its projections
-  - Lay out a scene (``/pc:gen-scene``): a room on its floor plan, a building with solid walls, doors and windows, a
+  - Lay out a scene (``/pc:des-scene-gen``): a room on its floor plan, a building with solid walls, doors and windows, a
     workcell or a world to simulate in, with every object a ``basic`` primitive unless it needs more detail, placed
     by ``location:`` and fixed to the world unless it is mobile
-  - Make a landscape at a real place (``/pc:gen-landscape``): the terrain from a public elevation model, and the
+  - Make a landscape at a real place (``/pc:des-landscape-gen``): the terrain from a public elevation model, and the
     roads, buildings, fences, trees and signs from OpenStreetMap, as a scene to test objects in
-  - Describe an existing object (``/pc:describe``), search the catalog (``/pc:search``), add interfaces
-    (``/pc:add-interfaces``)
-  - Validate an object against its ``requirements:`` (``/pc:validate``): ``pc qual test`` for the ports,
+  - Describe an existing object (``/pc:des-describe``), search the catalog (``/pc:des-search``), add interfaces
+    (``/pc:des-interfaces-add``)
+  - Validate an object against its ``requirements:`` (``/pc:qual-test``): ``pc qual test`` for the ports,
     interfaces and physics it measures, and the agent's judgement of every feature from simulations,
     renders, the bill of materials and the assembly instructions
-  - Set a project up (``/pc:init``, ``/pc:setup``)
+  - Set a project up (``/pc:sys-init``, ``/pc:sys-setup``)
 
 - An MCP server (``pc mcp``) any MCP client can drive PartCAD through: list, inspect, render (as an image),
   test and export objects, and every other daemon method behind one ``execute`` tool. It is in the MCP
@@ -286,7 +298,9 @@ Output types a package implements itself, for both ``render:`` and ``export:``. 
 .. _OpenSCAD: https://openscad.org/
 .. _SDF: https://github.com/fogleman/sdf
 .. _KiCad EDA: https://www.kicad.org/
-.. _SolidCraft: https://github.com/bherbruck/solidcraft
+.. _SolidCraft: https://github.com/tangency-labs/solidcraft
 .. _partcad-solidcraft: https://github.com/partcad/partcad-solidcraft
+.. _µcad: https://mucad.org
+.. _partcad-mucad: https://github.com/partcad/partcad-mucad
 .. _partcad-sim-gazebo: https://github.com/partcad/partcad-sim-gazebo
 .. _partcad-sim-mujoco: https://github.com/partcad/partcad-sim-mujoco

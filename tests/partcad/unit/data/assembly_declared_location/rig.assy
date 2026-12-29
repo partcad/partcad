@@ -1,0 +1,5 @@
+links:
+  - assembly: reactor
+    location: [[0, 100, 0], [0, 0, 1], 60]
+  - part: probe
+    connectPorts: {with: q, name: reactor, to: well}

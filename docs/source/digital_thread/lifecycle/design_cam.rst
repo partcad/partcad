@@ -36,7 +36,7 @@ Down the left is **how it is made**:
 - how it is made, by what and from what: printed on a filament printer after its
   design, cut on a router from its stock along a drawing, molded in a mold from
   its cavity;
-- where its geometry is kept: in the file ``pc cam --materialize`` wrote, or made
+- where its geometry is kept: in the file ``pc design cam --materialize`` wrote, or made
   on demand;
 - a field per **setting** of its machine, each in the units PartCAD reads it in
   (``0.2``, ``0.2 mm``, ``20%``), empty where the part states nothing and with what
@@ -76,9 +76,9 @@ On the command line
 .. code-block:: shell
 
   pc ide view --design-cam :print       # show it on this tab
-  pc cam :print                         # the route its machine follows
-  pc cam --materialize :print           # what that route makes, into the part's file
+  pc design cam :print                         # the route its machine follows
+  pc design cam --materialize :print           # what that route makes, into the part's file
   pc qual test -f materialize :print    # whether that file is still what it makes
 
 Save is what editing the ``manufacturing:`` section by hand does, followed by
-``pc cam --materialize`` where the part was materialized.
+``pc design cam --materialize`` where the part was materialized.

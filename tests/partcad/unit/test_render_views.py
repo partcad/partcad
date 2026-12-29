@@ -178,6 +178,9 @@ def test_the_overrides_reach_the_request_above_the_configuration():
         # No 'properties: true', so nothing here resolves a material and the
         # context is never used -- which is why None is enough of one.
         parameters = {"viewport_origin": [0, 0, 100], "line_weight": 2.0}
+        # As 'output.Implementation' has them: none of PartCAD's own.
+        config = {}
+        script = None
 
     class _Fake:
         name = "part"

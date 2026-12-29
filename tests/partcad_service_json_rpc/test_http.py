@@ -7,8 +7,10 @@
 
 import asyncio
 import base64
+import json
 import threading
 
+import aiohttp
 from aiohttp.test_utils import TestClient, TestServer
 
 from partcad_service_json_rpc.core import events
@@ -82,13 +84,16 @@ def test_nothing_is_encoded_on_the_event_loop(monkeypatch):
     # The loop is every client's: an answer with a big file in it used to be
     # base64-encoded and dumped there while every other request waited.
     encoded_on = []
-    real = http_transport.to_json
 
-    def recording(message):
-        encoded_on.append(threading.current_thread())
-        return real(message)
+    def recording(real):
+        def record(message):
+            encoded_on.append(threading.current_thread())
+            return real(message)
 
-    monkeypatch.setattr(http_transport, "to_json", recording)
+        return record
+
+    monkeypatch.setattr(http_transport, "to_json", recording(http_transport.to_json))
+    monkeypatch.setattr(http_transport, "json_body", recording(http_transport.json_body))
 
     def go(session, params):
         session.emitter.emit(events.ITEMS, {"name": "//"})
@@ -115,6 +120,9 @@ def test_an_event_is_encoded_once_however_many_streams_it_goes_to(monkeypatch):
     calls = []
     real = http_transport.to_json
     monkeypatch.setattr(http_transport, "to_json", lambda message: calls.append(message) or real(message))
+    answers = []
+    body = http_transport.json_body
+    monkeypatch.setattr(http_transport, "json_body", lambda message: answers.append(message) or body(message))
 
     def go(session, params):
         session.emitter.emit(events.ITEMS, {"name": "//"})
@@ -130,8 +138,8 @@ def test_an_event_is_encoded_once_however_many_streams_it_goes_to(monkeypatch):
 
     lines = _run(run())
     assert len(set(lines)) == 1 and b"items" in lines[0]
-    # One for the event, one for the answer.
-    assert len(calls) == 2
+    # One for the event; the answer is written as its own body.
+    assert len(calls) == 1 and len(answers) == 1
 
 
 def test_an_event_stream_that_lets_too_much_pile_up_is_dropped():
@@ -149,3 +157,71 @@ def test_an_event_stream_that_lets_too_much_pile_up_is_dropped():
     assert first is None and lone is None
     assert dropped is not None and "stopped reading" in dropped
     assert left == []
+
+
+def test_a_file_in_an_answer_is_streamed_from_its_file_off_the_loop_and_never_held_whole(tmp_path, monkeypatch):
+    """V13: a render or an export's kept file is read a chunk at a time as it is sent, its length announced first."""
+    from partcad_utils import framing
+
+    content = bytes(range(256)) * (3 * framing.FILE_CHUNK // 256 + 7)
+    path = tmp_path / "video.webm"
+    path.write_bytes(content)
+    read_on = []
+    chunks = framing.FileAttachment.chunks
+
+    def recording(self, chunk=framing.FILE_CHUNK):
+        for data in chunks(self, chunk):
+            read_on.append(threading.current_thread())
+            yield data
+
+    def never(self):
+        raise AssertionError("a file in an answer was read whole")
+
+    monkeypatch.setattr(framing.FileAttachment, "chunks", recording)
+    monkeypatch.setattr(framing.FileAttachment, "read", never)
+    app = http_transport.build_app(Session(), {"go": lambda s, p: {"content": framing.FileAttachment.open(str(path))}})
+
+    async def run():
+        async with TestClient(TestServer(app)) as client:
+            resp = await client.post("/rpc", json={"jsonrpc": "2.0", "id": 1, "method": "go"})
+            raw = await resp.read()
+            return threading.current_thread(), resp.headers, raw
+
+    loop_thread, headers, raw = _run(run())
+    assert int(headers["Content-Length"]) == len(raw)
+    assert headers["Content-Type"] == "application/json; charset=utf-8"
+    body = json.loads(raw)
+    assert body["id"] == 1 and base64.b64decode(body["result"]["content"]) == content
+    # Several reads, none of them on the loop.
+    assert len(read_on) >= 3 and loop_thread not in read_on
+
+
+def test_a_file_found_shorter_than_announced_cuts_the_answer_off_and_the_service_goes_on(tmp_path):
+    from partcad_utils import framing
+
+    path = tmp_path / "video.webm"
+    path.write_bytes(b"x" * 1000)
+
+    def go(session, params):
+        attached = framing.FileAttachment.open(str(path))
+        # Made when the file held 1000 bytes; it has lost some since.
+        with open(str(path), "r+b") as f:
+            f.truncate(10)
+        return {"content": attached}
+
+    app = http_transport.build_app(Session(), {"go": go, "ping": lambda s, p: "pong"})
+
+    async def run():
+        async with TestClient(TestServer(app)) as client:
+            resp = await client.post("/rpc", json={"jsonrpc": "2.0", "id": 1, "method": "go"})
+            try:
+                raw = await resp.read()
+            except aiohttp.ClientPayloadError:
+                raw = None
+            again = await client.post("/rpc", json={"jsonrpc": "2.0", "id": 2, "method": "ping"})
+            return raw, await again.json()
+
+    raw, again = _run(run())
+    # Never a body that ends early under its announced length, read as whole.
+    assert raw is None
+    assert again == {"jsonrpc": "2.0", "id": 2, "result": "pong"}

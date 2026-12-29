@@ -16,8 +16,8 @@
 // are files of the package, which only the host can pick ('onAttach' asks it,
 // and 'addAttachments' is its answer). Posting hands the text and the files to
 // 'onPost' and waits ('setBusy') for the host to say it was written - the
-// dialog then closes - or why not, which it shows and stays open with
-// everything still typed.
+// dialog then closes - or why not, which is said as an error while it
+// stays open with everything still typed ('reportMessage' in 'banners.ts').
 //
 // Escape cancels, as does the backdrop; Ctrl+Enter (Cmd+Enter) posts. None of
 // the three cancels while a comment is being written: what the host answers is
@@ -26,8 +26,9 @@
 // what is in it, and closing it gives the focus back to what had it.
 //
 
+import { BANNER_LAYER_ID, reportMessage } from './banners';
 import { CommentThread, renderComment } from './comments';
-import { el, empty } from './dom';
+import { el, empty, Waiting } from './dom';
 
 /** How many dialogs have been made: each heading's id, which names its dialog to a screen reader. */
 let made = 0;
@@ -146,8 +147,11 @@ export class CommentDialog {
                     event.stopPropagation();
                     this.dismiss();
                 } else if (event.key === 'Tab') {
-                    // Round what is in the dialog, as a modal dialog keeps it.
-                    const inside = focusable(this.dialog);
+                    // Round what is in the dialog, as a modal dialog keeps it -
+                    // and the banners over it, whose '×' would otherwise be out
+                    // of the keyboard's reach: a post that failed is said there.
+                    const banners = document.getElementById(BANNER_LAYER_ID);
+                    const inside = [...focusable(this.dialog), ...(banners !== null ? focusable(banners) : [])];
                     if (inside.length === 0) {
                         event.preventDefault();
                         return;
@@ -223,9 +227,13 @@ export class CommentDialog {
         this.update();
     }
 
-    /** A line beside the buttons: what is going on, or what went wrong. */
-    public setStatus(text: string, failure = false): void {
-        this.status.textContent = text;
+    /**
+     * A line beside the buttons: what the dialog is waiting for - a 'working'
+     * line, never drawn - or nothing.
+     */
+    public setStatus(text: Waiting, failure = false): void {
+        empty(this.status);
+        this.status.append(text);
         this.status.classList.toggle('failure', failure);
     }
 
@@ -281,10 +289,17 @@ export class CommentDialog {
         options?.onClose();
     }
 
-    /** Escape, Cancel or the backdrop: close it, unless what is posted is still being written. */
+    /**
+     * Escape, Cancel or the backdrop: close it, unless what is posted is still
+     * being written - which is a refusal, said as a warning.
+     */
     private dismiss(): void {
         if (this.busy) {
-            this.setStatus('Still writing it into partcad.yaml - it closes once that is done, or says why not.');
+            reportMessage({
+                title: 'The dialog stays open',
+                text: 'The comment is still being written into partcad.yaml. The dialog closes once that is done, or says why not.',
+                level: 'warning',
+            });
             return;
         }
         this.close();

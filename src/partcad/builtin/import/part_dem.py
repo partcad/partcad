@@ -63,8 +63,8 @@ def read(path, parameters):
     import heightfield
 
     try:
-        import rasterio
-        import rasterio.windows
+        import rasterio  # pyright: ignore[reportMissingImports]
+        import rasterio.windows  # pyright: ignore[reportMissingImports]
     except ImportError:  # pragma: no cover - the type installs it
         raise ValueError("reading an elevation model takes rasterio, which this sandbox does not have")
 
@@ -132,4 +132,4 @@ def run(request):
 
 
 if __name__ == "__partcad_part__":
-    output = run(request)  # noqa: F821
+    output = run(request)  # noqa: F821  # pyright: ignore[reportUndefinedVariable]

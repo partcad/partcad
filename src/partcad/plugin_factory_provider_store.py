@@ -9,7 +9,7 @@
 #
 
 from . import logging as pc_logging
-from . import telemetry
+from . import supply_split, telemetry
 from .plugin_factory_provider import PluginFactoryProvider
 from .plugin_provider import with_currency
 from .plugin_provider_data_cart import *
@@ -35,11 +35,16 @@ class PluginFactoryProviderStore(PluginFactoryProvider):
     def _create(self, config):
         super()._create(config)
         self.plugin.is_part_available = self.is_part_available
+        self.plugin.stock_of_async = self.stock_of_async
         self.plugin.load = self.load
         self.plugin.query_quote = self.query_quote
         self.plugin.query_order = self.query_order
 
     async def is_part_available(self, cart_item: ProviderCartItem):
+        return (await self.stock_of_async(cart_item)).all
+
+    async def stock_of_async(self, cart_item: ProviderCartItem) -> supply_split.Stock:
+        """What the store has of 'cart_item': all of it, or some where its script says how many ('pieces')."""
         pc_logging.debug("Checking availability of %s" % cart_item)
         request = ProviderRequestAvail(
             self.name,
@@ -54,7 +59,11 @@ class PluginFactoryProviderStore(PluginFactoryProvider):
             "avail",
             request.compose(),
         )
-        return availability["available"] if availability and "available" in availability else False
+        has = supply_split.read_stock(availability, cart_item)
+        if not has.all and isinstance(availability, dict) and availability.get("reason"):
+            # "20 of them are free, not 500": what "cannot provide" leaves to guess.
+            pc_logging.info("%s: %s" % (self.plugin.name, availability["reason"]))
+        return has
 
     async def load(self, cart_item: ProviderCartItem):
         """No-op. No CAD binary to be loaded."""

@@ -14,6 +14,12 @@ A shape may re-tune any of it for itself, by declaring a `render:` section of
 its own. `cylinder` below does exactly that: the package looks at a part from
 a corner, and the cylinder asks to be looked at head-on instead.
 
+`drawing` is the sheet the Digital Thread's Draft tab shows - its views,
+their overall sizes and the diameter of each size of hole, an ISO frame and
+title block - drawn by PartCAD's own `//builtin/draft` and kept under
+`drawings/`: `pc design render -t //builtin/draft:pdf :cube` writes the same
+sheet as a PDF.
+
 `readme` is the one entry no implementation writes. PartCAD assembles this
 document itself out of what the package declares and the images the other
 file types leave behind, which is why the tables below show the SVGs.

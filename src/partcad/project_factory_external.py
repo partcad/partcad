@@ -9,19 +9,22 @@
 #
 
 import hashlib
+import json
 import os
 import threading
+import typing
 import weakref
+
+from partcad_utils.utils import resolve_resource_path
 
 from . import code_version
 from . import logging as pc_logging
 from . import project_factory as pf
 from . import telemetry
 from .cache import Cache
-from .cache_hash import file_stat
+from .cache_hash import file_fingerprint, fingerprint_changed
 from .project import Project
 from .project_external_repository import ProjectExternalRepository
-from .utils import resolve_resource_path
 
 # The module-level name a repository plugin states its cache version with.
 CACHE_VERSION_NAME = code_version.NAME
@@ -48,13 +51,8 @@ _declared_versions: "weakref.WeakKeyDictionary[object, dict[str, tuple]]" = weak
 _declared_versions_lock = threading.Lock()
 
 
-def _locate_plugin_script(ctx, parent: Project, plugin_ref: str):
-    """The file the repository plugin is written in, or None.
-
-    None for an 'enrich' repository, which rewrites another repository's answers
-    and has no code of its own, and when the package that hosts the repository
-    is not loaded or declares no such repository.
-    """
+def _repository(ctx, parent: Project, plugin_ref: str):
+    """(the package that declares a repository, its declaration), or (None, None)."""
     package_name, repository_name = resolve_resource_path(parent.name, plugin_ref)
     # The plugin almost always lives in the package that declares the dependency
     # ('plugin: :name'), and that package is 'parent' - which is loaded, because
@@ -62,16 +60,96 @@ def _locate_plugin_script(ctx, parent: Project, plugin_ref: str):
     source = parent if package_name == parent.name else ctx.get_project(package_name)
     if source is None:
         pc_logging.debug("Cannot version the plugin cache: package not loaded: %s" % package_name)
-        return None
-
+        return None, None
     config = (source.config_obj.get("repositories") or {}).get(repository_name)
-    if not isinstance(config, dict) or config.get("type") == "enrich":
+    return source, config if isinstance(config, dict) else None
+
+
+def _enriched_reference(source: Project, name: str, config: dict) -> str:
+    """The reference an 'enrich' repository points at, as 'PluginFactoryEnrich' resolves it.
+
+    'source' names the repository it enriches - in the enrich's own package, or
+    as '<package>:<repository>' in another - and 'project' the package, where
+    it is given apart; resolved, as every reference, against the package that
+    declares the enrich.
+    """
+    target = str(config.get("source") or name)
+    project = config.get("project")
+    if project and project != "this":
+        return "%s:%s" % (project, target)
+    return target if ":" in target else ":" + target
+
+
+def _enrich_chain(ctx, parent: Project, plugin_ref: str):
+    """Every repository a reference reaches, enrich by enrich, to the plugin with code.
+
+    '(hops, end)': 'hops' the enriches on the way, each '(its package, its name,
+    its declaration, the reference it points at)', and 'end' '(package, name,
+    declaration)' of the plugin with code - or None where the chain cannot be
+    followed to one: a package that is not loaded, a repository nobody
+    declares, or enriches that come round to one already passed. As many hops
+    as the loader follows ('PluginFactoryEnrich' takes the source's declaration
+    as it finds it, an enrich again included), and no fewer: a hop left out
+    would be a hop whose changes moved no cache.
+    """
+    hops, seen = [], set()
+    while True:
+        source, config = _repository(ctx, parent, plugin_ref)
+        if config is None:
+            return hops, None
+        assert source is not None
+        _, name = resolve_resource_path(parent.name, plugin_ref)
+        if config.get("type") != "enrich":
+            return hops, (source, name, config)
+        if (source.name, name) in seen:
+            return hops, None  # a circle of enriches, which the loader cannot load either
+        seen.add((source.name, name))
+        reference = _enriched_reference(source, name, config)
+        hops.append((source, name, config, reference))
+        parent, plugin_ref = source, reference
+
+
+def _locate_plugin_script(ctx, parent: Project, plugin_ref: str):
+    """The file the repository plugin is written in, or None.
+
+    For an 'enrich' repository, which has no code of its own, the file of the
+    plugin it enriches: it runs that plugin, so the version that plugin states
+    is the version of its answers too, and a plugin that raises it moves every
+    enrich of it, in whatever package, to a fresh cache along with itself. None
+    when the package that hosts the repository is not loaded or declares no
+    such repository.
+    """
+    _, end = _enrich_chain(ctx, parent, plugin_ref)
+    if end is None:
         return None
+    source, name, config = end
     # The script the loader runs, found the way the loader finds it
     # ('PluginFactoryFile'): by 'path', or as '<name>.py' beside the
     # configuration when it gives none. Reading only 'path' left every plugin
     # that relies on the default unversioned, whatever its script stated.
-    return os.path.join(source.config_dir, config.get("path") or repository_name + ".py")
+    return os.path.join(source.config_dir, config.get("path") or name + ".py")
+
+
+def _enrich_declaration(ctx, parent: Project, plugin_ref: str):
+    """What an 'enrich' repository declares of the plugin it runs, as text, and whether that is all of it.
+
+    The parameters it gives ('with'), and what it enriches, for every enrich
+    on the way to the plugin with code. Those are what its answers depend on
+    beyond the plugin's code: a catalogue served by somebody else's plugin
+    names its own site, its own index, its own everything in 'with', and has no
+    version of its own to raise when one of them changes. So it is part of the
+    repository's cache namespace (see 'repository_hash'), and changing it is
+    what refreshes what was kept of its answers.
+
+    '(text, True)' for a chain followed to the plugin with code, '("", True)'
+    for a repository that is no enrich; '(text, False)' for an enrich whose
+    chain breaks off further on, the text then saying only as much as was
+    found; '(None, False)' when the reference itself cannot be resolved.
+    """
+    hops, end = _enrich_chain(ctx, parent, plugin_ref)
+    declared = [{"source": reference, "with": config.get("with") or {}} for _, _, config, reference in hops]
+    text = json.dumps(declared, sort_keys=True, default=str) if declared else ("" if end is not None else None)
+    return text, end is not None
 
 
 # The full object path of each plugin reference, per context - see
@@ -128,40 +206,98 @@ def _read_declared_cache_version(path: str) -> int:
     return code_version.declared(path)
 
 
+def repository_hash(plugin_path: str, cache_version: int = 0, declaration: str = "") -> str:
+    """The name of a plugin-served repository's cache: its plugin's object path, the plugin's version and PartCAD's.
+
+    And, for an 'enrich' repository, what it declares of the plugin it runs
+    ('_enrich_declaration'): it has no version of its own, and what it gives
+    that plugin is what its answers are of. See 'code_version.package_code_key',
+    which keys every object such a repository serves on the same two numbers.
+    """
+    key = plugin_path if not cache_version else "%s@v%d" % (plugin_path, cache_version)
+    key += "+%s@%d" % (code_version.PARTCAD, code_version.PACKAGE_CODE_VERSION)
+    if declaration:
+        key += "+with@" + hashlib.sha256(declaration.encode()).hexdigest()[:16]
+    return hashlib.sha256(key.encode()).hexdigest()[:16]
+
+
+# An 'enrich' repository's declaration ('_enrich_declaration'), per plugin
+# reference, per context: memoized for the reason the version is - the root of
+# a hierarchy resolves it, and a child that cannot reads the root's answer - and
+# refreshed whenever whoever asks can resolve it, which the root of a hierarchy
+# re-created after its package changed can.
+_declarations: "weakref.WeakKeyDictionary[object, dict[str, str]]" = weakref.WeakKeyDictionary()
+
+
+def declared_enrich(ctx, parent: Project, plugin_ref: str) -> str:
+    """What an 'enrich' repository declares of the plugin it runs, as text; '' for a repository that is no enrich.
+
+    Only a declaration followed all the way to the plugin with code is
+    remembered, and it is what every later lookup that cannot follow it gets: a
+    child of the hierarchy, which asks with its own parent and resolves
+    nothing, and a lookup whose chain now breaks off further on - which would
+    otherwise put the hierarchy's answers somewhere else until it no longer
+    did. What such a lookup found is its answer only where nothing complete
+    was ever found, and it still names an enrich: never the cache of a
+    repository that is none.
+    """
+    found, complete = _enrich_declaration(ctx, parent, plugin_ref)
+    with _declared_versions_lock:
+        known = _declarations.setdefault(ctx, {})
+        if complete:
+            # A chain followed to the end always has its text.
+            found = typing.cast(str, found)
+            known[plugin_ref] = found
+            return found
+        return known.get(plugin_ref, found or "")
+
+
 def declared_cache_version(ctx, parent: Project, plugin_ref: str) -> int:
     """The version the plugin states, read once per reference per context.
 
     Read again when the script has changed, so that a daemon holding a context
-    open does not hold an answer the script has withdrawn - but re-read from the
-    path already found, never by resolving one again through whoever is asking.
-    Only the root of a hierarchy can resolve it; a child asks with its own parent
-    and would come back empty, and writing that back would leave every later
-    lookup, the root's included, reading 0 from a plugin that states a version.
+    open does not hold an answer the script has withdrawn, and from another
+    script when the reference now leads to one - an enrich whose declaration
+    names another plugin. A lookup that finds no script goes on reading the one
+    already found: only the root of a hierarchy can resolve it; a child asks
+    with its own parent and would come back empty, and writing that back would
+    leave every later lookup, the root's included, reading 0 from a plugin that
+    states a version.
 
     For the same reason a failure to locate the script is not remembered: there
-    is nothing to stat, so the entry could never expire, and the first caller
+    is nothing to fingerprint, so the entry could never expire, and the first caller
     that happened not to see the package would settle the answer for the rest.
     """
     with _declared_versions_lock:
         known = _declared_versions.setdefault(ctx, {})
         entry = known.get(plugin_ref)
     if entry is not None:
-        path, stat, version = entry
-        if file_stat(path) != stat:
-            version = _read_declared_cache_version(path)
-        else:
+        path, fingerprint, version = entry
+        # An enrich runs whichever plugin its declaration names now, and that
+        # can change in a context a daemon holds open: the script found then
+        # is the one to read. A lookup that cannot follow the chain - a child
+        # of the hierarchy - goes on reading the one remembered.
+        located = _locate_plugin_script(ctx, parent, plugin_ref)
+        if located is not None and located != path:
+            path = located
+        elif not fingerprint_changed(path, fingerprint):
             return version
     else:
         path = _locate_plugin_script(ctx, parent, plugin_ref)
         if path is None:
             return 0
-        version = _read_declared_cache_version(path)
+    fingerprint = file_fingerprint(path)
+    # Read after its fingerprint is taken: an edit in between is then seen as a
+    # change the next time, rather than remembered as the script that was read.
+    version = _read_declared_cache_version(path)
     with _declared_versions_lock:
-        known[plugin_ref] = (path, file_stat(path), version)
+        known[plugin_ref] = (path, fingerprint, version)
     return version
 
 
 class ExternalImportConfiguration:
+    config_obj: dict
+
     def __init__(self):
         self.plugin = self.config_obj.get("plugin", ":plugin")
         # A child of a plugin-backed hierarchy carries the subfolder that scopes
@@ -201,11 +337,18 @@ class ProjectFactoryExternal(pf.ProjectFactory, ExternalImportConfiguration):
         # so do two projects whose plugins share a name (see
         # 'plugin_object_path'). The version the plugin states in its own code
         # is folded in too, so raising it moves this repository and every child
-        # of it to a fresh cache namespace at once.
+        # of it to a fresh cache namespace at once - and so is PartCAD's own
+        # for what it gives such code ('code_version.PACKAGE_CODE_VERSION'):
+        # the objects it serves are keyed on that number, and an answer cached
+        # before it moved would rebuild them as they were.
         self.cache_version = declared_cache_version(ctx, parent, self.plugin)
         self.plugin_path = plugin_object_path(ctx, parent, self.plugin)
-        repo_key = self.plugin_path if not self.cache_version else "%s@v%d" % (self.plugin_path, self.cache_version)
-        repo_hash = hashlib.sha256(repo_key.encode()).hexdigest()[:16]
+        # An 'enrich' repository has no version of its own: what it gives the
+        # plugin it runs is folded in instead, so that a package that changes
+        # it - the index its catalogue is read from, the site - is not served
+        # what was kept of the answers to what it declared before.
+        self.declaration = declared_enrich(ctx, parent, self.plugin)
+        repo_hash = repository_hash(self.plugin_path, self.cache_version, self.declaration)
         self.path = os.path.join(ctx.user_config.internal_state_dir, "external", repo_hash)
         # The package is served by a plugin and has no source tree of its own,
         # but it still needs a real directory: it is the base into which

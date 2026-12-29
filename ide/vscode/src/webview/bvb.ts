@@ -13,7 +13,7 @@
 // trip per click through a daemon that answers one request at a time would make
 // a switch feel broken. The rule is small and is written down once, in the
 // contract the daemon's build plan follows too ('effectiveChoice' below and
-// 'partcad.build_plan' have to agree on it):
+// 'partcad_utils/bvb.py' have to agree on it: change it in both):
 //
 //   * a line that can only be bought is bought, one that can only be built is
 //     built, and one that declares neither is acquired as it is - its switch is
@@ -38,7 +38,7 @@
 
 import { ObjectUrls } from './blobs';
 import { CMF_COLUMNS, cmfColumns } from './cmf';
-import { el, empty, placeholder } from './dom';
+import { el, empty, Waiting, waitingLine } from './dom';
 import { BvbData, CmfInfo, Choices, ItemDetails, TreeNode } from './messages';
 
 export type Choice = 'build' | 'buy';
@@ -97,7 +97,7 @@ export const MISSING_HINT = "Can't be manufacturable until it can be either boug
  * by, and no instructions to build it by that hold up - or one not meant to be
  * made at all, or a stock reference that resolves to nothing. There is no
  * choice to offer, so it has no switch: it is what stands between the object
- * and being manufacturable, and is shown as that. 'partcad.build_plan.is_missing'
+ * and being manufacturable, and is shown as that. 'partcad_utils.bvb.is_missing'
  * is the same rule.
  */
 export function isMissing(node: TreeNode): boolean {
@@ -152,6 +152,9 @@ export function lockReason(node: TreeNode): string | undefined {
         return `Bought: ${declares}, and it has no ${instructions} to build it with.`;
     }
     if (node.build && !node.buy) {
+        if (node.kind === 'part') {
+            return `Built: it declares ${instructions}, no vendor or SKU to order it by, and no manufacturer makes it to order.`;
+        }
         return `Built: it declares ${instructions}, and no vendor or SKU to order it by.`;
     }
     return undefined;
@@ -203,13 +206,14 @@ export function computeRows(tree: TreeNode, choices: Choices): BvbResult {
             rows.set(node.name, row);
         }
         if (active) {
-            row.active = true;
-            row.count += multiplicity;
-            // One object can be used where it is overridden into being made and
-            // where it is not; it is needed, so it is the first that counts.
-            if (row.node.manufacturable === false && node.manufacturable !== false) {
+            // It is what it is where it is needed, not inside something bought
+            // that it was met in first. Needed both where it is overridden into
+            // being made and where it is not, it is the former that counts.
+            if (!row.active || (row.node.manufacturable === false && node.manufacturable !== false)) {
                 row.node = node;
             }
+            row.active = true;
+            row.count += multiplicity;
         }
 
         const inner = active && effectiveChoice(node, choices) === 'build';
@@ -247,20 +251,23 @@ export function visibleRows(result: BvbResult): BvbRow[] {
 }
 
 /**
- * The choices worth keeping: the ones for lines that are needed and can go
- * either way.
+ * The choices worth keeping once a switch was moved: all but the ones that made
+ * pointless, given the lines before and after it.
  *
  * A line that a bought parent made unnecessary goes back to its default - the
  * switch is shown as "Buy" while it is greyed, and keeping a hidden "Build"
  * under it would spring back the moment the parent is built again, which is a
- * decision the user can no longer see.
+ * decision the user can no longer see. Any other choice stays, though it may
+ * not be followed or shown today: what stops it may pass, and 'pc bvb' lists
+ * lines this table does not. 'partcad_utils.bvb.no_longer_needed' is the same
+ * rule.
  */
-export function pruneChoices(result: BvbResult, choices: Choices): Choices {
-    const kept: Choices = {};
-    for (const row of result.rows) {
-        const choice = choices[row.name];
-        if (choice !== undefined && row.active && isChoosable(row.node)) {
-            kept[row.name] = choice;
+export function pruneChoices(before: BvbResult, after: BvbResult, choices: Choices): Choices {
+    const were = new Set(visibleRows(before).map((row) => row.name));
+    const kept: Choices = { ...choices };
+    for (const row of after.rows) {
+        if (were.has(row.name) && !row.active) {
+            delete kept[row.name];
         }
     }
     return kept;
@@ -370,26 +377,23 @@ export class BvbView {
     }
 
     /** Forget the object on screen, and say what the pane is waiting for. */
-    public setBusy(text: string): void {
+    public setBusy(text: Waiting): void {
         this.data = undefined;
         this.result = undefined;
         this.details.clear();
         this.urls.revoke();
         this.asked.clear();
-        this.reset().appendChild(placeholder(text));
+        this.reset().appendChild(waitingLine(text));
     }
 
     public showError(message: string): void {
         this.reset().appendChild(el('p', 'error', message));
     }
 
-    /** Show an object's tree with the choices it was last left with. */
+    /** Show an object's tree with the choices it was last left with, which looking at them does not change. */
     public render(data: BvbData): BvbResult {
         this.data = data;
         const result = computeRows(data.tree, data.choices);
-        // Choices saved before a parent was bought are dropped the same way a
-        // click drops them, so that what is stored is what is on screen.
-        data.choices = pruneChoices(result, data.choices);
         this.result = result;
         this.draw();
         this.askForDetails(result);
@@ -430,8 +434,8 @@ export class BvbView {
             return;
         }
         const choices: Choices = { ...this.data.choices, [row.name]: build ? 'build' : 'buy' };
-        const result = computeRows(this.data.tree, choices);
-        this.data.choices = pruneChoices(result, choices);
+        const before = computeRows(this.data.tree, this.data.choices);
+        this.data.choices = pruneChoices(before, computeRows(this.data.tree, choices), choices);
         this.result = computeRows(this.data.tree, this.data.choices);
         this.draw();
         // Building something brings back what it is made of, whose pictures

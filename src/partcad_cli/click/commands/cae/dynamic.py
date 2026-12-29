@@ -4,20 +4,50 @@
 # Licensed under Apache License, Version 2.0.
 #
 
+import functools
+
 import rich_click as click
 
-from ...analysis import analysis_command, analysis_options
+from ...analysis import analysis_command, analysis_options, subject_options
 
 
 @click.command(help="Run the dynamic (modal) finite element analysis scenarios of a part and report their findings")
 @analysis_options
+@functools.partial(subject_options, analysis="dynamic")
 @click.argument("object", type=str, required=True)  # The part to analyse
 @click.pass_obj
-def cli(cli_ctx, package, filter_name, implementation, output_dir, as_json, params, object):
+def cli(
+    cli_ctx,
+    package,
+    filter_name,
+    implementation,
+    remesh,
+    no_remesh,
+    output_dir,
+    as_json,
+    whole,
+    params,
+    impl_params,
+    object,
+):
     """Ask the configured solver at which frequencies the part rings.
 
     The part says what holds it in the scenarios of its own `dynamic:`
     section; everything else about the run is `analysis_command`, shared with
     `pc cae fea`.
     """
-    analysis_command(cli_ctx, "dynamic", package, filter_name, implementation, output_dir, as_json, params, object)
+    analysis_command(
+        cli_ctx,
+        "dynamic",
+        package,
+        filter_name,
+        implementation,
+        output_dir,
+        as_json,
+        params,
+        object,
+        impl_params,
+        remesh=remesh,
+        no_remesh=no_remesh,
+        whole=whole,
+    )

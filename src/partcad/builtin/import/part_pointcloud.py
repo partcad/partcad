@@ -234,7 +234,7 @@ def read_las(path, limit=None):
     import numpy
 
     try:
-        import laspy
+        import laspy  # pyright: ignore[reportMissingImports]
     except ImportError:  # pragma: no cover - the type installs it
         raise ValueError("reading lidar takes laspy, which this sandbox does not have")
     with laspy.open(path) as las:
@@ -281,7 +281,7 @@ def read_e57(path, limit=None):
     import numpy
 
     try:
-        import pye57
+        import pye57  # pyright: ignore[reportMissingImports]
     except ImportError:  # pragma: no cover - the 'e57' type installs it
         raise ValueError("reading an E57 scan takes pye57: declare the part with 'type: e57'")
     e57 = pye57.E57(path)
@@ -521,4 +521,4 @@ def run(request):
 
 
 if __name__ == "__partcad_part__":
-    output = run(request)  # noqa: F821
+    output = run(request)  # noqa: F821  # pyright: ignore[reportUndefinedVariable]

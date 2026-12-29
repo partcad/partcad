@@ -44,7 +44,7 @@ import sys
 import tarfile
 import tempfile
 import zipfile
-from typing import Callable, Optional
+from typing import Callable, Optional, cast
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
@@ -188,7 +188,8 @@ def group_platforms(platform_ids) -> dict:
         grouped.setdefault(os_name, {}).setdefault(arch, []).append(platform_id)
     for by_arch in grouped.values():
         for ids in by_arch.values():
-            ids.sort(key=lambda name: (parse_platform(name)[2] or ("", ()))[1], reverse=True)
+            # Every id here parsed, or it would not have been grouped.
+            ids.sort(key=lambda name: (cast(tuple, parse_platform(name))[2] or ("", ()))[1], reverse=True)
     return grouped
 
 
@@ -671,6 +672,7 @@ def ensure_service(cache_dir: str, progress: Progress = _noop, repository: Optio
         # failing on a 404.
         manifest = release_manifest(repository, version) if version else None
         for platform_name in select_platforms(manifest or {}, "bundle", os_name, arch, release):
+            assert version is not None  # there is no manifest without one
             archive = archive_name(version, platform_name, ext)
             # The manifest is written before the upload, so an archive it lists
             # can still be absent; every later candidate runs here too.

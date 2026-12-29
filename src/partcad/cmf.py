@@ -11,8 +11,10 @@ them under 'colors:', 'materials:' and 'finishes:', addresses each as
 
 - 'display': how to draw it - a hint, never a claim. For a colour, any CSS
   colour ('#c91a09', 'oklch(52% 0.19 33)', 'firebrick') or the reference of
-  another colour whose display it takes; for a material, the look of the
-  substance as it comes; for a finish, '{roughness, metallic}' for a 3D view.
+  another colour whose display it takes, and in its long form the light it
+  gives off ('emission') and lets through ('transmission'); for a material, the
+  look of the substance as it comes; for a finish, '{roughness, metallic,
+  specular}' for a 3D view.
 - 'manufacturable': whether the declaration is a claim that this can be
   sourced or made as declared. True unless it says otherwise: a colour that is
   only a picture - '//builtin/color:rgba' - says 'false'.
@@ -27,10 +29,14 @@ them under 'colors:', 'materials:' and 'finishes:', addresses each as
   instance it names: every field of that one but what names it rather than the
   thing ('ENRICH_EXCLUDED'), and its own fields on top (see 'enriched').
 
-A material adds its physical facts (see 'material.py') and may claim a colour
-for its natural surface ('color:'); a finish adds nothing PartCAD computes
-with. A colour's display may also be an image - a texture its surfaces are drawn
-with - which is 'partcad.cmf_texture''s to read.
+A material adds its physical facts (see 'material.py') - its refractive index
+('ior') and how much light it lets through as it comes ('transmission') among
+them - and may claim a colour for its natural surface ('color:'), and how a
+surface of it grips in each finish it can be given ('friction:', see
+'Material.friction'); a finish adds nothing PartCAD computes with, beyond the
+'direction' of its lay on a face, a parameter. A colour's display may also be
+an image - a texture its surfaces are drawn with - which is
+'partcad.cmf_texture''s to read.
 
 A reference to a declaration is canonicalised before it becomes part of an
 item's name ('canonical'): its aliases followed, a relative reference made
@@ -41,23 +47,22 @@ that alias one vendor colour differently name the same item.
 
 import copy
 import os
-import re
 import sys
 import typing
 
-from partcad_utils.utils import RESERVED_IN_NAMES, escape_name, format_parameterized_name, parse_parameterized_name
+from partcad_utils.parameters import parameter_value
+from partcad_utils.utils import escape_name, format_parameterized_name, parse_parameterized_name, resolve_resource_path
 
 from . import cmf_texture
 from . import logging as pc_logging
 from . import output
-from .utils import resolve_resource_path
 
 # The wrappers directory is on the path for anything that imports 'partcad'
 # (see 'shape.py'); said again so that this module stands on its own.
 _WRAPPERS = os.path.join(os.path.dirname(__file__), "wrappers")
 if _WRAPPERS not in sys.path:
     sys.path.append(_WRAPPERS)
-import css_color  # noqa: E402
+import css_color  # noqa: E402  # pyright: ignore[reportMissingImports]
 
 # The three kinds, in the order CMF names them and every view lists them.
 KINDS = ("color", "material", "finish")
@@ -200,7 +205,7 @@ class Declaration:
 
     def cmf_info(self) -> dict:
         """What every kind of declaration says about itself, as 'pc info' prints it."""
-        info = {"Path": self.project_name, "Name": self.name, "Kind": self.kind}
+        info: dict[str, typing.Any] = {"Path": self.project_name, "Name": self.name, "Kind": self.kind}
         if self.is_alias:
             info["Alias of"] = self.source
         if self.enriches:
@@ -233,8 +238,23 @@ class Declaration:
         return keyword in self.name.lower() or keyword in str(self.config).lower()
 
 
+def _fraction(value) -> typing.Optional[float]:
+    """A number from 0 to 1 a declaration states, held to that range; None for anything else."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return max(0.0, min(1.0, float(value)))
+
+
 class Color(Declaration):
-    """A colour a product can be made in."""
+    """A colour a product can be made in.
+
+    Its 'display' is a CSS colour, another colour's reference, or the long form,
+    '{color, image, size, emission, transmission}': what it is drawn in (or with),
+    the light a surface in it gives off - a strength, in its own colour, or a CSS
+    colour it glows in - and how much of the light falling on it goes through,
+    from 0 to 1. A colour that says no 'transmission' is opaque, as a pigment
+    makes a part: a clear or a tinted colour says how clear it is.
+    """
 
     kind = "color"
 
@@ -243,8 +263,46 @@ class Color(Declaration):
         """The 'display' that names an image to draw the colour with (see 'partcad.cmf_texture'), or None."""
         return cmf_texture.image_display(self.config)
 
+    @property
+    def display_form(self) -> dict:
+        """The long form of the 'display', or {} where it is written short."""
+        display = self.config.get("display")
+        return display if isinstance(display, dict) else {}
+
+    @property
+    def display_text(self) -> typing.Optional[str]:
+        """What the colour is drawn in, as written: the short form, or the long form's 'color' where no image is named."""
+        display = self.config.get("display")
+        if isinstance(display, dict) and self.image_display is None:
+            display = display.get("color")
+        return display if isinstance(display, str) and display.strip() else None
+
+    @property
+    def transmission(self) -> typing.Optional[float]:
+        """How much of the light falling on it goes through, 0 (opaque) to 1 (clear); None if not said."""
+        return _fraction(self.display_form.get("transmission"))
+
+    @property
+    def emission_said(self):
+        """The 'emission' as written - a strength from 0, or a CSS colour - or None."""
+        emission = self.display_form.get("emission")
+        if isinstance(emission, bool):
+            return None
+        if isinstance(emission, (int, float)):
+            return max(0.0, float(emission))
+        return emission if isinstance(emission, str) and emission.strip() else None
+
     def display_words(self) -> typing.Optional[str]:
-        return cmf_texture.describe(self) or self.display_text
+        words = cmf_texture.describe(self) or self.display_text
+        extra = []
+        emission = self.emission_said
+        if emission is not None:
+            extra.append("emission %s" % (("%g" % emission) if isinstance(emission, float) else emission))
+        if self.transmission is not None:
+            extra.append("transmission %g" % self.transmission)
+        if extra:
+            return ", ".join(([words] if words else []) + extra)
+        return words
 
 
 class Finish(Declaration):
@@ -275,16 +333,27 @@ class Finish(Declaration):
         """How metallic it looks, 0 to 1, for a 3D view; None if not said."""
         return self._display_number("metallic")
 
+    @property
+    def specular(self) -> typing.Optional[float]:
+        """How strong its specular reflection is, 0 (none) to 1 (what its material's index gives it); None if not said."""
+        return self._display_number("specular")
+
     def cmf_info(self) -> dict:
         info = super().cmf_info()
         hints = []
-        if self.roughness is not None:
-            hints.append("roughness %g" % self.roughness)
-        if self.metallic is not None:
-            hints.append("metallic %g" % self.metallic)
+        for hint in FINISH_HINTS:
+            value = getattr(self, hint)
+            if value is not None:
+                hints.append("%s %g" % (hint, value))
         if hints:
             info["Display"] = ", ".join(hints)
         return info
+
+
+# What a finish's display says of how its surface looks, in the order every view says it.
+FINISH_HINTS = ("roughness", "metallic", "specular")
+# And what a colour's or a material's says beyond its colour: what 'look_of' answers.
+LOOK_HINTS = ("ior", "transmission", "emission")
 
 
 def normalize(kind: str, config) -> dict:
@@ -316,24 +385,14 @@ def instance_key(name: str, values: typing.Optional[dict]) -> str:
     return escape_name(name) + format_parameterized_name("", values)
 
 
-# An escape of a character a reference reserves ('%25', '%3B'), which PartCAD's
-# expression syntax ('%color%') would otherwise read the '%' of: '%25%' in an
-# escaped alias source is no expression.
-_RESERVED_ESCAPE = re.compile("%(" + "|".join("%02X" % ord(c) for c in RESERVED_IN_NAMES) + ")", re.IGNORECASE)
-_MASK = "\x00"
-
-
 def _masked(value, mask: bool):
-    """'value' with every reserved escape in its strings hidden from the expression syntax, or shown again."""
-    if isinstance(value, str):
-        if mask:
-            return _RESERVED_ESCAPE.sub(lambda match: _MASK + match.group(1) + _MASK, value)
-        return re.sub(_MASK + "([0-9A-Fa-f]{2})" + _MASK, lambda match: "%" + match.group(1), value)
-    if isinstance(value, list):
-        return [_masked(item, mask) for item in value]
-    if isinstance(value, dict):
-        return {_masked(key, mask): _masked(item, mask) for key, item in value.items()}
-    return value
+    """'value' with every reserved escape in its strings hidden from the expression syntax, or shown again.
+
+    See 'partcad_utils.expr.hide_escapes', which 'pc lint' hides them with too.
+    """
+    from . import expr
+
+    return expr.hide_escapes(value) if mask else expr.show_escapes(value)
 
 
 def with_parameters(config: dict, values: dict, object_name: str) -> dict:
@@ -350,7 +409,7 @@ def with_parameters(config: dict, values: dict, object_name: str) -> dict:
     instance = copy.deepcopy(config)
     parameters = instance.get("parameters") or {}
     apply_parameter_values(parameters, values, object_name)
-    context = {name: declared.get("default") for name, declared in parameters.items() if isinstance(declared, dict)}
+    context = {name: parameter_value(declared) for name, declared in parameters.items() if isinstance(declared, dict)}
     for key, value in list(instance.items()):
         if key != "parameters":
             instance[key] = _masked(expr.resolve(_masked(value, True), context, object_name), False)
@@ -383,7 +442,7 @@ class EnrichCycleError(ValueError):
         )
 
 
-def is_enrich(config) -> bool:
+def is_enrich(config) -> typing.TypeGuard[dict]:
     """Whether a declaration, as written, is an enrich."""
     return isinstance(config, dict) and config.get("type") == "enrich"
 
@@ -422,9 +481,9 @@ def enriched(kind: str, own: dict, source) -> tuple:
 
     Every field 'source' has but those 'ENRICH_EXCLUDED' names, with the
     references among them made absolute against the source's package - a
-    material's 'color' claim, and a 'display' naming a colour - so that they
-    go on naming what they named where the enrich is; then everything 'own'
-    states, which wins. 'display inherited' says the display came from the
+    material's 'color' claim, the finishes its 'friction' table names, and a
+    'display' naming a colour - so that they go on naming what they named
+    where the enrich is; then everything 'own' states, which wins. 'display inherited' says the display came from the
     source, so that an image it names is read where the source keeps it.
     """
     inherited = {key: copy.deepcopy(value) for key, value in source.config.items() if key not in ENRICH_EXCLUDED}
@@ -435,6 +494,12 @@ def enriched(kind: str, own: dict, source) -> tuple:
     display = inherited.get("display")
     if kind != "finish" and isinstance(display, str) and display.strip() and css_color.parse(display) is None:
         inherited["display"] = _absolute(display.strip(), package)
+    friction = inherited.get("friction")
+    if kind == "material" and isinstance(friction, dict):
+        inherited["friction"] = {
+            _absolute(finish.strip(), package) if isinstance(finish, str) else finish: entry
+            for finish, entry in friction.items()
+        }
     configuration = dict(inherited)
     configuration.update(own)
     return configuration, "display" in inherited and "display" not in own
@@ -449,7 +514,7 @@ def _split(ref: str, relative_to: str) -> tuple:
     return package, name
 
 
-def lookup(ctx, kind: str, ref: str, relative_to: str = "", quiet: bool = False, follow: bool = True):
+def lookup(ctx, kind: str, ref: typing.Optional[str], relative_to: str = "", quiet: bool = False, follow: bool = True):
     """The declaration of 'kind' that 'ref' names, written in package 'relative_to', or None.
 
     Aliases are followed unless 'follow' is False, so what comes back is the
@@ -489,7 +554,7 @@ def lookup(ctx, kind: str, ref: str, relative_to: str = "", quiet: bool = False,
 NOUNS = {"color": "colour", "material": "material", "finish": "finish"}
 
 
-def why_unresolved(ctx, kind: str, ref: str, relative_to: str = "") -> typing.Optional[str]:
+def why_unresolved(ctx, kind: str, ref: typing.Optional[str], relative_to: str = "") -> typing.Optional[str]:
     """Why 'ref' names no declaration of 'kind', as a clause a message can end with, or None if it names one.
 
     'lookup' answers None however a reference comes to nothing - a package that
@@ -564,7 +629,7 @@ def canonical(ctx, kind: str, value, relative_to: str = "", quiet: bool = True) 
     if kind == "color":
         rgba = rgba_of_reference(value)
         if rgba is not None:
-            return rgba_reference(rgba)
+            return rgba_reference(rgba, rgba_name_of_reference(value))
     if ctx is not None:
         found = lookup(ctx, kind, value, relative_to, quiet=True)
         if found is not None:
@@ -583,13 +648,30 @@ def canonical(ctx, kind: str, value, relative_to: str = "", quiet: bool = True) 
     return "%s:%s" % (package, name)
 
 
-def rgba_reference(rgba) -> str:
-    """The display-only colour '//builtin/color:rgba' of '(red, green, blue, alpha)'."""
+def rgba_reference(rgba, name: typing.Optional[str] = None) -> str:
+    """The display-only colour '//builtin/color:rgba' of '(red, green, blue, alpha)'.
+
+    'name' is what the source it came from called it - an OBJ's or a glTF's
+    material that nothing in scope claims - kept so that it is not lost: it is
+    still only a picture, and what it is drawn in is its value alone. Without
+    one the reference is what it always was.
+    """
     red, green, blue, alpha = rgba
-    return "%s;color=%02X%02X%02X%02X" % (RGBA, red, green, blue, round(alpha * 255))
+    value = "%02X%02X%02X%02X" % (red, green, blue, round(alpha * 255))
+    if not name:
+        return "%s;color=%s" % (RGBA, value)
+    return format_parameterized_name(RGBA, {"color": value, "name": name})
 
 
-def rgba_of_reference(reference: str):
+def rgba_name_of_reference(reference: str) -> typing.Optional[str]:
+    """The source's name a '//builtin/color:rgba' reference keeps (see 'rgba_reference'), or None."""
+    if not isinstance(reference, str) or not reference.startswith(RGBA + ";"):
+        return None
+    _base, values = parse_parameterized_name(reference.split(":", 1)[1])
+    return values.get("name") or None
+
+
+def rgba_of_reference(reference: typing.Optional[str]):
     """The colour a '//builtin/color:rgba' reference draws, read from the reference itself, or None.
 
     So that a picture can be drawn without loading its package:
@@ -656,6 +738,76 @@ def texture_of(ctx, declaration, depth: int = 0):
     return None
 
 
+def look_of(ctx, declaration, depth: int = 0, said_none: bool = False) -> dict:
+    """How a surface drawn in 'declaration' is lit beyond its colour: '{emission, transmission, ior}', each where said.
+
+    The twin of 'display' and 'texture_of' for the rest of a look. A colour says
+    the light it gives off ('emission', as '(red, green, blue, strength)') and
+    the light it lets through ('transmission') in its display's long form, and
+    takes what it leaves unsaid from the colour its display names. A material is
+    drawn as it comes: in the look of the colour it claims (or its display
+    names), letting through what it does itself where that colour says nothing
+    of it, and with its refractive index ('ior'). A finish has none of these.
+
+    With 'said_none', what it says there is none of - 'emission: 0' - is kept,
+    as None: for whoever lays it over what a source said, which it overrides.
+    """
+    if declaration is None or depth > 8:
+        return {}
+    look = {}
+    if declaration.kind == "color":
+        said = declaration.emission_said
+        if isinstance(said, float):
+            # A strength, in the colour's own: none at 0, which says so rather
+            # than leaving it to the colour its display names. One whose colour
+            # cannot be had says nothing, and leaves it to whatever else does.
+            if said <= 0:
+                look["emission"] = None
+            else:
+                rgba = display(ctx, declaration)
+                if rgba is not None:
+                    look["emission"] = (rgba[0], rgba[1], rgba[2], said)
+        elif said is not None:
+            parsed = css_color.parse(said)
+            if parsed is not None:
+                look["emission"] = (parsed[0], parsed[1], parsed[2], 1.0)
+            else:
+                declaration.error("has a 'display: emission:' that is neither a strength nor a CSS colour: %r" % said)
+        if declaration.transmission is not None:
+            look["transmission"] = declaration.transmission
+    # What it leaves unsaid: the colour its display names, then the colour it claims.
+    others = []
+    text = declaration.display_text
+    if text is not None and css_color.parse(text) is None:
+        others.append(text)
+    claim = getattr(declaration, "color_claim", None)
+    if claim:
+        others.append(claim)
+    for other in others:
+        found = lookup(ctx, "color", other, declaration.project_name, quiet=True)
+        for key, value in look_of(ctx, found, depth + 1, said_none).items():
+            look.setdefault(key, value)
+    if declaration.kind == "material":
+        if getattr(declaration, "transmission", None) is not None:
+            look.setdefault("transmission", declaration.transmission)
+        if getattr(declaration, "ior", None) is not None:
+            look["ior"] = declaration.ior
+    return {key: value for key, value in look.items() if said_none or value is not None}
+
+
+def look_words(look: dict) -> typing.List[str]:
+    """'look_of' in words, the way 'pc list' and 'pc info' put it: 'ior 1.586', 'transmission 0.89', 'emission #30FF40 2'."""
+    words = []
+    if look.get("ior") is not None:
+        words.append("ior %g" % look["ior"])
+    if look.get("transmission") is not None:
+        words.append("transmission %g" % look["transmission"])
+    emission = look.get("emission")
+    if emission is not None:
+        words.append("emission %s %g" % (css_color.to_hex(tuple(emission[:3]) + (1.0,)), emission[3]))
+    return words
+
+
 def canonical_parameters(ctx, parameters: dict, relative_to: str) -> dict:
     """'parameters' with every CMF parameter that names a declaration canonicalised.
 
@@ -697,7 +849,7 @@ def source_cmf_drops(value) -> typing.Optional[tuple]:
 def _parameter_value(config, name: str):
     """The value an object states for the parameter 'name', or None.
 
-    Its declaration's default - which is where the values a reference names it
+    Its declaration's value - which is where the values a reference names it
     with land - or, for an 'enrich' or an 'alias', the value the instance it
     resolves to is named with ('source_resolved'): what such an object fixes
     is in that name, and nowhere in a 'parameters:' of its own.
@@ -706,8 +858,7 @@ def _parameter_value(config, name: str):
         return None
     parameters = config.get("parameters")
     if isinstance(parameters, dict) and name in parameters:
-        declared = parameters[name]
-        return declared.get("default") if isinstance(declared, dict) else declared
+        return parameter_value(parameters[name])
     resolved = config.get("source_resolved")
     if isinstance(resolved, str) and ";" in resolved:
         _, values = parse_parameterized_name(resolved)
@@ -721,7 +872,7 @@ def payload_section(envelope):
 
     if not shape_envelope.is_shape_object(envelope):
         return None
-    import cmf_section
+    import cmf_section  # pyright: ignore[reportMissingImports]
 
     _brep, section = cmf_section.split(shape_envelope.brep_plain(envelope[shape_envelope.KEY_BREP]))
     return section
@@ -738,7 +889,7 @@ def with_payload_section(envelope, section):
 
     if section is None or not shape_envelope.is_shape_object(envelope):
         return envelope
-    import cmf_section
+    import cmf_section  # pyright: ignore[reportMissingImports]
 
     brep, own = cmf_section.split(shape_envelope.brep_plain(envelope[shape_envelope.KEY_BREP]))
     if own is not None:
@@ -792,7 +943,7 @@ def key_of(ctx, shape) -> dict:
     scope = conversion_scope(ctx, shape)
     if not references and not scope:
         return {}
-    described = {"version": KEY_VERSION}
+    described: dict[str, typing.Any] = {"version": KEY_VERSION}
     if scope:
         described["scope"] = scope
     for kind, reference in sorted(references.items()):
@@ -820,6 +971,13 @@ def key_of(ctx, shape) -> dict:
             # What a 3D view draws a finish as, which the payload carries too.
             described[kind]["roughness"] = declaration.roughness
             described[kind]["metallic"] = declaration.metallic
+            if declaration.specular is not None:
+                described[kind]["specular"] = declaration.specular
+        if kind in ("color", "material") and declaration is not None:
+            # And the rest of how it is lit, where it says any of it: said only
+            # then, so that the key of an item saying none is what it was.
+            for hint, value in sorted(look_of(ctx, declaration).items()):
+                described[kind][hint] = list(value) if isinstance(value, tuple) else value
     return described
 
 
@@ -927,7 +1085,7 @@ def declared_set(ctx, shape, quiet: bool = False):
     'own_info'): a 'sourceCmf' it cannot read is reported by whoever builds the
     part, once, rather than by every view that lists it.
     """
-    import cmf_section
+    import cmf_section  # pyright: ignore[reportMissingImports]
 
     references = own_parameters(shape, ctx)
     raw_drops = _parameter_value(getattr(shape, "config", None), SOURCE_CMF)
@@ -944,22 +1102,34 @@ def declared_set(ctx, shape, quiet: bool = False):
     package = shape.project_name
     color_ref = references.get("color")
     origin = "declared"
-    if color_ref is None and references.get("material"):
-        material = lookup(ctx, "material", references["material"], package, quiet=True)
+    material = (
+        lookup(ctx, "material", references["material"], package, quiet=True) if references.get("material") else None
+    )
+    # How it is lit beyond its colour: a colour it states is drawn as that colour
+    # is - opaque unless the colour says how clear it is - and a part that states
+    # none is drawn as its material comes (see 'look_of').
+    look = {}
+    if color_ref is None and material is not None:
         claim = getattr(material, "color_claim", None)
         if claim:
             color_ref = canonical(ctx, "color", claim, material.project_name)
+        look = look_of(ctx, material)
     rgba = rgba_of_reference(color_ref) if color_ref else None
     texture = None
     if color_ref and rgba is None:
         color = lookup(ctx, "color", color_ref, package, quiet=True)
         rgba = display(ctx, color)
         texture = texture_of(ctx, color)
-    roughness = metallic = None
+        if references.get("color"):
+            look = look_of(ctx, color)
+    if material is not None and getattr(material, "ior", None) is not None:
+        look["ior"] = material.ior
+    roughness = metallic = specular = None
     if references.get("finish"):
         finish = lookup(ctx, "finish", references["finish"], package, quiet=True)
         roughness = getattr(finish, "roughness", None)
         metallic = getattr(finish, "metallic", None)
+        specular = getattr(finish, "specular", None)
     return (
         cmf_section.CmfSet(
             color=color_ref,
@@ -970,12 +1140,16 @@ def declared_set(ctx, shape, quiet: bool = False):
             roughness=roughness,
             metallic=metallic,
             texture=texture,
+            specular=specular,
+            ior=look.get("ior"),
+            transmission=look.get("transmission"),
+            emission=look.get("emission"),
         ),
         drops,
     )
 
 
-def apply_declared(ctx, shape, envelope, recorded: dict):
+def apply_declared(ctx, shape, envelope, recorded: typing.Optional[dict]):
     """'(envelope, recorded)' with the part's own CMF applied to its payloads' CMF sections.
 
     What the part's source stated is kept, completed by what the part declares,
@@ -1007,12 +1181,15 @@ def apply_declared(ctx, shape, envelope, recorded: dict):
         return envelope, recorded
     if not shape_envelope.is_node(envelope):
         return envelope, recorded
-    import cmf_section
+    import cmf_section  # pyright: ignore[reportMissingImports]
 
     convention = _parameter_value(getattr(shape, "config", None), CONVENTION)
 
     done = {}
     summaries = []
+    # Faces drawn otherwise than the finish they are in says, from every
+    # payload, said once for the part ('cmf_conventions.inherited_disagreements').
+    disagreements = []
 
     def applied(payload):
         key = shape_envelope.brep_bytes(payload)
@@ -1021,8 +1198,11 @@ def apply_declared(ctx, shape, envelope, recorded: dict):
             # out of a shared cache (see 'shape_envelope.brep_plain').
             brep, section = cmf_section.split(shape_envelope.brep_plain(key))
             if section is not None and any(cmf_conventions.is_raw(entry.origin) for entry in section.sets):
-                section = cmf_conventions.convert(ctx, shape, section, convention)
+                section = cmf_conventions.convert(ctx, shape, section, convention, drops)
             section = (section or cmf_section.Section()).without(drops)
+            for found in cmf_conventions.inherited_disagreements(ctx, section, declared, shape.project_name):
+                if found not in disagreements:
+                    disagreements.append(found)
             if declared is not None:
                 section = section.completed(declared)
             done[key] = shape_envelope.brep_compressed(cmf_section.join(brep, section))
@@ -1041,6 +1221,12 @@ def apply_declared(ctx, shape, envelope, recorded: dict):
         return node
 
     envelope = walk(envelope)
+    cmf_conventions.say_disagreements(
+        shape,
+        disagreements,
+        "make them agree - the finish's 'display:', or what the source states - or say 'sourceCmf: [finish]' to "
+        "draw the part's finish over what its source states",
+    )
     if not summaries:
         pc_logging.debug("%s:%s: no payload of its own to carry CMF in" % (shape.project_name, shape.name))
         return envelope, recorded
@@ -1055,10 +1241,11 @@ def export_facts(ctx, envelope, relative_to: str = "") -> dict:
     '{kind: {reference: facts}}' over every reference the CMF summaries in
     'envelope' name, as each payload's section names it: each declaration's
     'name' and 'description' - a material's 'full' name, else its 'formal'
-    one, else its 'desc' - and a material's 'density' in kg/m^3 where it states
-    one. Read off the summaries recorded with the geometry, so nothing is
-    decoded; a reference nothing declares is left out, and the export writes it
-    by its reference alone. Plain data, for the sandbox.
+    one, else its 'desc' - a material's 'density' in kg/m^3 where it states
+    one, and the 'friction' a material states ('mu'). Read off the
+    summaries recorded with the geometry, so nothing is decoded; a reference
+    nothing declares is left out, and the export writes it by its reference
+    alone. Plain data, for the sandbox.
     """
     from . import shape_envelope
 
@@ -1096,6 +1283,9 @@ def export_facts(ctx, envelope, relative_to: str = "") -> dict:
             density = getattr(declaration, "density", None)
             if density is not None:
                 entry["density"] = float(density)
+            mu = getattr(declaration, "mu", None)
+            if mu is not None:
+                entry["friction"] = float(mu)
             facts.setdefault(SECTIONS[kind], {})[reference] = entry
     return facts
 
@@ -1125,11 +1315,23 @@ def info_of(ctx, summary: dict, relative_to: str) -> dict:
                 display_only.append(kind)
         if display_only:
             row["displayOnly"] = display_only
-        for key in ("display", "texture", "roughness", "metallic", "origin", "faces", "solids"):
+        for key in (
+            "display",
+            "texture",
+            "roughness",
+            "metallic",
+            "specular",
+            "ior",
+            "transmission",
+            "emission",
+            "origin",
+            "faces",
+            "solids",
+        ):
             if key in entry:
                 row[key] = entry[key]
         sets.append(row)
-    result = {"sets": sets}
+    result: dict[str, typing.Any] = {"sets": sets}
     if summary.get("unspecified"):
         result["unspecified"] = dict(summary["unspecified"])
     return result
@@ -1204,7 +1406,8 @@ def declaration_data(ctx, declaration) -> dict:
     What it is called and where ('reference', canonical: an alias is the
     declaration it names), what it is drawn in ('display', '#RRGGBB[AA]': a
     colour's display, a material's own look or the colour it claims; a finish's
-    'roughness' and 'metallic' instead), whether it is a claim that it can be
+    'roughness', 'metallic' and 'specular' instead), how else a surface in it
+    is lit ('emission', 'transmission', a material's 'ior'), whether it is a claim that it can be
     had or only a picture ('manufacturable'), what other systems call it, and
     the rest of what 'pc info' says of it ('facts': a material's density, its
     full name). An alias is shown as itself - its name, what it names - with
@@ -1225,6 +1428,7 @@ def declaration_data(ctx, declaration) -> dict:
         if shown is None:
             data["errors"] = ["it is an alias of %s, which resolves to nothing" % declaration.source]
             return data
+    assert shown is not None
     desc = declaration.desc or shown.desc
     if desc:
         data["desc"] = desc
@@ -1253,12 +1457,21 @@ def declaration_data(ctx, declaration) -> dict:
     claim = getattr(shown, "color_claim", None)
     if claim:
         data["colorClaim"] = canonical(ctx, "color", claim, shown.project_name)
-    for hint in ("roughness", "metallic"):
+    for hint in FINISH_HINTS:
         value = getattr(shown, hint, None)
         if value is not None:
             data[hint] = value
+    for hint, value in look_of(ctx, shown).items():
+        if hint == "emission":
+            import cmf_section  # pyright: ignore[reportMissingImports]
+
+            data[hint] = cmf_section.emission_dict(value)
+        else:
+            data[hint] = value
     info = shown.info()
-    facts = {key: value for key, value in info.items() if key not in _SAID_APART + ("Color", "Errors")}
+    facts = {
+        key: value for key, value in info.items() if key not in _SAID_APART + ("Color", "Ior", "Transmission", "Errors")
+    }
     if facts:
         data["facts"] = facts
     errors = list(declaration.errors) + [error for error in shown.errors if error not in declaration.errors]
@@ -1373,7 +1586,10 @@ async def _item_async(ctx, shape, count: int) -> dict:
     from .qual.basic import cmf as cmf_check
 
     assembly = isinstance(shape, Assembly)
-    row = {"name": "%s:%s" % (shape.project_name, shape.name), "kind": "assembly" if assembly else "part"}
+    row: dict[str, typing.Any] = {
+        "name": "%s:%s" % (shape.project_name, shape.name),
+        "kind": "assembly" if assembly else "part",
+    }
     row["count"] = count
     if getattr(shape, "desc", None):
         row["desc"] = shape.desc

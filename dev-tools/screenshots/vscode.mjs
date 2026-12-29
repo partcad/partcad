@@ -64,6 +64,7 @@ export async function launch({ code, profile, extensions, settings, folder, env 
         '--disable-telemetry',
         '--new-window',
         folder,
+        ...(process.env.PC_SCREENSHOT_CODE_ARGS ?? '').split(/\s+/).filter(Boolean),
     ];
     const child = spawn(code, args, {
         env: { ...process.env, PARTCAD_IDE_PORT: IDE_PORT, ...env },
@@ -392,8 +393,10 @@ export async function stopTurning(page) {
  * Wait until the 3D view has drawn 'name' - what its object tree calls the
  * object at its root, the same text the Explorer shows.
  *
- * The name and not only the loading overlay: the overlay is already out of the
- * way from the show before, for the moment it takes the next one to arrive.
+ * The name and not only the line that says the geometry is loading (a '.working'
+ * line in the stage, which a banner says: 'banners.ts' in the extension), nor
+ * only the overlay: both are already out of the way from the show before, for
+ * the moment it takes the next one to arrive.
  */
 export async function shown(page, name, timeout = 600000) {
     const frame = await viewer(page);
@@ -408,6 +411,7 @@ export async function shown(page, name, timeout = 600000) {
             return (
                 overlay !== null &&
                 getComputedStyle(overlay).display === 'none' &&
+                document.querySelector('#viewer .working') === null &&
                 root !== null &&
                 root.textContent.trim() === expected
             );
@@ -457,9 +461,10 @@ export async function resetView(page) {
  *
  * The strip is `button.tab[data-tab=<id>]` (`Tabs.setTabs` in
  * `ide/vscode/src/webview/tabs.ts`), and there are two levels of it: the panel's
- * own strip of five groups, and the strip a group opens underneath itself. So a
- * group and then a tab of that group are two arguments -- `tab(page, 'analysis',
- * 'fea')`.
+ * own strip of five groups, and the strip a group opens underneath itself - and a
+ * third inside FEA and CFD, whose strip is of studies. So a group, a tab of that
+ * group and a study are an argument each -- `tab(page, 'analysis',
+ * 'analysis-fea', 'analysis-fea-static')`.
  *
  * A strip holding one tab is hidden, since one tab is not a choice, so a group
  * with a single applicable tab is opened by naming the group alone. A disabled
@@ -487,6 +492,27 @@ export async function tab(page, ...ids) {
         await sleep(2000);
     }
     await sleep(settle);
+}
+
+/**
+ * Switch one line of the Build vs Buy tab to Build (or back to Buy), as a person
+ * would, by its switch. 'name' is the line's object, as the switch's label
+ * gives it ('//pkg:part'). The tab has to be open.
+ *
+ * Says whether it moved the switch: one already where it was asked to be is
+ * left alone. The choice is saved, as any choice made in the tab is, in the
+ * garage of whoever takes the picture (see 'partcad_utils.garage').
+ */
+export async function bvbChoose(page, name, build = true) {
+    const frame = await viewer(page);
+    const input = frame.locator(`.bvb input.switch[aria-label^="${name}: "]`);
+    await input.waitFor({ state: 'visible', timeout: 120000 });
+    if ((await input.isChecked()) === build) {
+        return false;
+    }
+    await input.setChecked(build);
+    await sleep(2000);
+    return true;
 }
 
 /**
@@ -534,7 +560,72 @@ export async function filled(page, selector, timeout = 900000) {
     await sleep(2000);
 }
 
+/**
+ * Wait until every video on screen in the Digital Thread knows how long it is.
+ *
+ * A video's controls read "0:00 / 0:00" until its metadata has loaded, and a
+ * headless editor takes its time over that: the Simulation pictures were all
+ * taken of that poster (review D12), of a file ten seconds long. So a picture
+ * with a video in it waits for 'loadedmetadata' - a 'readyState' of at least
+ * HAVE_METADATA and a finite 'duration' - and a video that never gets there in
+ * 'timeout' is an error, not a picture of its poster.
+ */
+export async function videoMetadata(page, timeout = 120000) {
+    const frame = await viewer(page);
+    // Asked again and again rather than with 'waitForFunction', which the
+    // webview's Content Security Policy refuses: it evaluates a string.
+    const deadline = Date.now() + timeout;
+    for (;;) {
+        const ready = await frame.evaluate(() =>
+            [...document.querySelectorAll('video')]
+                .filter((video) => video.offsetParent !== null)
+                .every((video) => video.readyState >= 1 && Number.isFinite(video.duration) && video.duration > 0),
+        );
+        if (ready) {
+            break;
+        }
+        if (Date.now() > deadline) {
+            const states = await frame.evaluate(() =>
+                [...document.querySelectorAll('video')]
+                    .filter((video) => video.offsetParent !== null)
+                    .map((video) =>
+                        JSON.stringify({
+                            readyState: video.readyState,
+                            networkState: video.networkState,
+                            duration: String(video.duration),
+                            error: video.error ? `${video.error.code} ${video.error.message}` : null,
+                            src: video.currentSrc.slice(0, 12),
+                            mse:
+                                typeof MediaSource === 'undefined'
+                                    ? 'none'
+                                    : ['vp9', 'vp8', 'vp09.00.10.08', 'vp09.00.41.08', 'vp9.0', 'av01.0.08M.08'].map(
+                                          (codec) =>
+                                              `${codec}:${MediaSource.isTypeSupported(`video/webm; codecs="${codec}"`)}`,
+                                      ),
+                        }),
+                    ),
+            );
+            throw new Error(`a video on screen did not load its metadata in ${timeout / 1000} s: ${states.join(', ')}`);
+        }
+        await sleep(250);
+    }
+    await sleep(500);
+}
+
 /** Where the 3D view is drawn, on the page. */
+/**
+ * Hide the 3D view's floating "Save to ..." button, for a picture cut to what is
+ * drawn (see 'trimmed'): it is a picture of geometry, and the button is not
+ * what it shows - every picture of the whole tab keeps it.
+ */
+export async function hideSave(page) {
+    await (await viewer(page)).evaluate(() => {
+        for (const button of document.querySelectorAll('.view-save')) {
+            button.style.visibility = 'hidden';
+        }
+    });
+}
+
 export async function canvas(page) {
     return await (await viewer(page)).locator('#viewer').boundingBox();
 }
@@ -576,9 +667,30 @@ export async function slide(frame, selector, value) {
     await sleep(1000);
 }
 
-/** Dismiss every notification, and move the pointer where it hovers nothing. */
+/** Wait until the Digital Thread says of nothing that it is being worked on: its "Processing" is over the middle of it. */
+async function idle(page, timeout = 180000) {
+    const deadline = Date.now() + timeout;
+    const working = () => document.querySelector('#activity-banners .activity-banner:is(.process, .action)') !== null;
+    while (Date.now() < deadline) {
+        const said = await Promise.all(page.frames().map((frame) => frame.evaluate(working).catch(() => false)));
+        if (!said.includes(true)) {
+            return;
+        }
+        await sleep(500);
+    }
+    throw new Error('the Digital Thread went on working');
+}
+
+/** Dismiss every notification and every banner of the Digital Thread's, and move the pointer where it hovers nothing. */
 export async function tidy(page) {
+    await idle(page);
     await command(page, 'Notifications: Clear All Notifications');
+    for (const frame of page.frames()) {
+        // What a warning or an error of PartCAD's is said as while the panel is on screen ('banners.ts').
+        await frame
+            .evaluate(() => document.querySelectorAll('#activity-banners button').forEach((button) => button.click()))
+            .catch(() => undefined);
+    }
     const panel = await part(page, 'panel');
     if (panel) {
         await page.mouse.move(panel.x + panel.width * 0.8, panel.y + panel.height * 0.6);

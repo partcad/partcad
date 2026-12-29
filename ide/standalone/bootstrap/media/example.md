@@ -17,7 +17,8 @@ not something inside the application.
 
 ### Documentation
 
-* [Tutorial](https://partcad.readthedocs.io/en/latest/tutorial.html)
+* [How-to](https://partcad.readthedocs.io/en/latest/howto/index.html)
+* [Tutorials](https://partcad.readthedocs.io/en/latest/tutorials/index.html)
 * [Assemblies](https://partcad.readthedocs.io/en/latest/assy.html)
 * [Configuration reference](https://partcad.readthedocs.io/en/latest/config_package.html)
 * [All the examples, on GitHub](https://github.com/partcad/partcad/tree/main/examples)

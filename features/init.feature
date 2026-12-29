@@ -65,22 +65,44 @@ Feature: `pc init` command
     And the file ".vscode/launch.json" should hold the "Render" run command
     And STDERR should contain "Added the 'Render' command"
 
+  @pc-init @launch-configuration
+  Scenario: A "Render" command written before `pc design` existed is the package's command
+    # Specification 21 of 'docs/design/export-and-render.md'. Every
+    # 'launch.json' written until then runs 'pc render', which still works;
+    # running 'pc init' again finds it, and adds no second "Render".
+    Given a file named "partcad.yaml" does not exist
+    And a directory named ".vscode" exists
+    And a file named ".vscode/launch.json" with content:
+      """
+      {
+        "version": "0.2.0",
+        "configurations": [
+          {"name": "Render", "type": "node-terminal", "request": "launch", "command": "pc render", "cwd": "${workspaceFolder}"}
+        ]
+      }
+      """
+    When I run "pc --no-ansi --offline init"
+    Then the command should exit with a status code of "0"
+    And a file named ".vscode/launch.json" should contain "pc render"
+    And a file named ".vscode/launch.json" should not contain "pc design render"
+    And STDERR should not contain "Added the 'Render"
+
   @pc-init @agent-skills
   Scenario: Install the AI agent skills the repository's agent will need
     Given a file named "partcad.yaml" does not exist
     When I run "pc --no-ansi init"
     Then the command should exit with a status code of "0"
     # Claude Code gets the plugin, which is what puts the skills in one
-    # namespace: "/pc:init" rather than "/init".
+    # namespace: "/pc:sys-init" rather than "/init".
     And a file named ".claude/skills/pc/.claude-plugin/plugin.json" should be created
-    And a file named ".claude/skills/pc/skills/init/SKILL.md" should be created
+    And a file named ".claude/skills/pc/skills/sys-init/SKILL.md" should be created
     # Cursor has no plugin, so the prefix is the namespace.
-    And a file named ".cursor/skills/pc-init/SKILL.md" should be created
-    And a file named ".cursor/skills/init/SKILL.md" should not exist
-    And the skill "pc-init" should be named after its directory
+    And a file named ".cursor/skills/pc-sys-init/SKILL.md" should be created
+    And a file named ".cursor/skills/sys-init/SKILL.md" should not exist
+    And the skill "pc-sys-init" should be named after its directory
     # GitHub Copilot, Codex, Gemini CLI, Zed, OpenCode and Devin all read this
     # one directory, so it is written once, for all of them.
-    And a file named ".agents/skills/pc-init/SKILL.md" should be created
+    And a file named ".agents/skills/pc-sys-init/SKILL.md" should be created
     And STDERR should contain "Installed the 'pc' plugin"
     # And the project instructions nearly every agent reads first.
     And a file named "AGENTS.md" should be created
@@ -95,7 +117,7 @@ Feature: `pc init` command
     Given a file named "partcad.yaml" does not exist
     When I run "pc --no-ansi init --no-mcp"
     Then the command should exit with a status code of "0"
-    And a file named ".cursor/skills/pc-init/SKILL.md" should be created
+    And a file named ".cursor/skills/pc-sys-init/SKILL.md" should be created
     And a file named ".mcp.json" should not exist
     And a file named ".cursor/mcp.json" should not exist
 
@@ -104,7 +126,7 @@ Feature: `pc init` command
     Given a file named "partcad.yaml" does not exist
     When I run "pc --no-ansi init --skills-only --agents all"
     Then the command should exit with a status code of "0"
-    And a file named ".kiro/skills/pc-init/SKILL.md" should be created
+    And a file named ".kiro/skills/pc-sys-init/SKILL.md" should be created
     And a file named ".codex/config.toml" should be created
     And a file named ".gemini/settings.json" should be created
     And a file named ".zed/settings.json" should be created
@@ -117,7 +139,7 @@ Feature: `pc init` command
     Given a file named "partcad.yaml" does not exist
     When I run "pc --no-ansi init --no-instructions"
     Then the command should exit with a status code of "0"
-    And a file named ".cursor/skills/pc-init/SKILL.md" should be created
+    And a file named ".cursor/skills/pc-sys-init/SKILL.md" should be created
     And a file named "AGENTS.md" should not exist
 
   @pc-init @agent-skills @mcp
@@ -185,7 +207,7 @@ Feature: `pc init` command
     Then the command should exit with a status code of "0"
     And the MCP server "partcad" in ".mcp.json" should serve "robot/hw"
     And the MCP server "partcad" in ".cursor/mcp.json" should serve "robot/hw"
-    And a file named ".cursor/skills/pc-init/SKILL.md" should be created
+    And a file named ".cursor/skills/pc-sys-init/SKILL.md" should be created
     And the file ".vscode/launch.json" should hold the "Render" run command
     And a file named "robot/.mcp.json" should not exist
 
@@ -225,7 +247,7 @@ Feature: `pc init` command
     When I run "pc --no-ansi init --skills-only"
     Then the command should exit with a status code of "0"
     And STDERR should not contain "File already exists"
-    And a file named ".cursor/skills/pc-init/SKILL.md" should be created
+    And a file named ".cursor/skills/pc-sys-init/SKILL.md" should be created
 
   @pc-init @agent-skills @skills-only
   Scenario: Install the skills where there is no package at all
@@ -241,7 +263,7 @@ Feature: `pc init` command
     Given a file named "partcad.yaml" does not exist
     When I run "pc --no-ansi init --agents cursor"
     Then the command should exit with a status code of "0"
-    And a file named ".cursor/skills/pc-init/SKILL.md" should be created
+    And a file named ".cursor/skills/pc-sys-init/SKILL.md" should be created
     And a directory named ".claude" should not exist
 
   @pc-init @agent-skills @agents @failure

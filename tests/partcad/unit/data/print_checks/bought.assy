@@ -1,0 +1,3 @@
+links:
+  - part: tunnel-8
+    location: [[0, 0, 0], [0, 0, 1], 0]

@@ -143,8 +143,8 @@ Besides the package properties and, optionally, a list of imported dependencies,
   private: <(optional) boolean flag to mark the package as private>
   url: <(optional) package or maintainer's url>
   poc: <(optional) point of contact, maintainer's email>
-  partcad: <(optional) required PartCAD version spec string>
-  pythonVersion: <(optional) python version for sandboxing if applicable; defaults to the version PartCAD pins, not the one it runs on>
+  partcad: <(optional) the PartCAD releases that can read this package, as an expression: ">=0.10.23"; see "The PartCAD it needs">
+  pythonVersion: <(optional) python version for sandboxing if applicable; defaults to the version PartCAD pins, not the one it runs on; see "The Python it runs on">
   pythonRequirements: <(python scripts only) the list of dependencies to install>
   javascriptVersion: <(optional) Node.js major version for sandboxing if applicable>
   javascriptRequirements: <(JavaScript scripts only) the list of npm dependencies to install>
@@ -154,12 +154,12 @@ Besides the package properties and, optionally, a list of imported dependencies,
   dependencies:
       <dependency-name>:
           desc: <(optional) textual description>
-          type: <(optional) git|tar|local|external, can be guessed by path or url>
+          type: <(optional) git|tar|local|external, can be guessed: path is local, a url ending in .tar.gz or .tgz is tar, any other url is git>
           path: <(local only) relative path to the package>
           url: <(git|tar only) URL of the package>
           relPath: <(git|tar only) relative path within the repository>
-          track: <(git only) the branch to follow; "pc update" moves "revision" to where it is>
-          revision: <(git only) the commit to import, written by "pc update"; see "Pinning git dependencies">
+          track: <(git only) the branch to follow; "pc ops deps update --all" moves "revision" to where it is>
+          revision: <(git only) the commit to import, written by "pc ops deps update --all"; see "Pinning git dependencies">
           plugin: <(external only) reference to the repository plugin that serves this package>
           subfolder: <(external only) location within the repository, for hierarchies>
           includePaths: <(optional) Jinja2 include path>
@@ -335,6 +335,56 @@ that table and for any added to it: what is lower case in an expression is a
 function (``sqrt``, ``sin``) or a parameter, and a parameter is as likely to be
 called ``e`` as a constant is.
 
+.. _partcad-requirement:
+
+The PartCAD it needs
+--------------------
+
+``partcad:`` says which PartCAD releases can read the package. It is a version
+*expression*, not a version: the same specifier a line of ``requirements.txt``
+puts after a package's name (`PEP 440
+<https://peps.python.org/pep-0440/#version-specifiers>`_), read with
+``packaging.specifiers.SpecifierSet``.
+
+.. code-block:: yaml
+
+  partcad: ">=0.10.23"   # 0.10.23 or any later release: the form to write
+
+Write ``">=N"``, N being the first release with everything the package uses.
+*N or later* is the right expression: a later release reads what N reads, and
+the public index supports the newest release, which is the one everybody is
+asked to upgrade to -- so an upper bound (``">=0.10.23,<0.11"``) would turn away
+exactly the releases the package is meant for. A form PartCAD stops accepting is
+the exception, and it is retired the way :ref:`release-process` says: only after
+the index's packages have moved off it, and after releases that warn, as they
+read it, what to write instead -- which is when a package outside the index
+moves too, rather than capping the releases that read it. N need not be a release that
+reached PyPI, either: not every version bump does, and a later one meets
+``">=N"`` all the same. A PartCAD the expression does not admit refuses the
+package with ``Incompatible PartCAD version!`` instead of reading it wrong, and
+``pc upgrade`` is the answer.
+
+A PartCAD running **from a source checkout with changes in it** -- files modified
+locally, or commits after the version bump that set its version -- is on its way
+to the next release, and is checked as that: ``partcad:``, and what
+``partcad_version_at_least()`` answers below, see the next patch release. So a
+package written for a feature on such a branch can say ``partcad: ">=N"``, with
+the N the feature will ship in, and be tried against the branch before either is
+merged. ``pc version`` still reports the version in the sources. A change merged
+as ``[FEATURE]`` or ``[MAJOR]`` moves the minor or major number instead, which a
+checkout does not guess; a package written for one is tried with its requirement
+relaxed locally until the bump.
+
+Only an editable install (``poetry install``, ``pip install -e``) is asked, and
+git answers once per process: a daemon that started on a checkout with no changes
+goes on checking it as the release until it is restarted (``pc daemon stop``).
+The commits are counted from the version bump, so a clone too shallow to reach it
+counts from its oldest commit instead, and a clone of depth one is taken for the
+release unless files in it are modified. Where git is not installed, or fails or
+does not answer, the checkout is taken for the release too, and a package asking
+for the next one is refused as it would be by the release; ``pc --verbose`` logs
+what git answered.
+
 .. _serving-two-partcads:
 
 Serving two PartCADs at once
@@ -372,6 +422,35 @@ says the opposite.
   false one comes back as the string ``"False"`` -- which is not empty, and so
   is true to ``{% if %}``. A comparison that reads as its own opposite is not a
   thing to leave lying in a template.
+
+.. _python-version:
+
+The Python it runs on
+---------------------
+
+``pythonVersion`` is the interpreter a package's scripts run on, in a sandbox
+PartCAD builds for it. It is not the Python PartCAD itself runs on, and need not
+be one that machine has installed: a ``conda`` or ``docker`` sandbox is built at
+the version asked for.
+
+.. code-block:: yaml
+
+  pythonVersion: "3.12"
+
+Every sandbox a part, an assembly or a file type is made in holds the CAD stack
+PartCAD pins -- OCP and build123d, and CadQuery for a script that imports it --
+so a version newer than the newest that stack is built for (Python 3.14 today)
+is held down to that one, with a warning that says so. Nothing is held up to the
+oldest (Python 3.10): a sandbox asked for an older Python has none of the stack,
+and PartCAD warns once, as it creates the sandbox, that what is made in it needs
+3.10 or newer.
+
+A plugin, a simulation and a qualification check are the exception. What they
+answer is data, not a shape, so they get the version they asked for even above
+3.14 -- in a sandbox with **none** of the CAD stack in it, since none of it can be
+installed there. A script in such a sandbox that imports CadQuery or build123d
+fails on the import, and PartCAD says once, as it creates the sandbox, why. From
+3.10 to 3.14 they share a sandbox with everything else, stack and all.
 
 ==========
 Validation
@@ -430,7 +509,7 @@ Here are some examples of a dependency declaration in ``partcad.yaml``:
 |                    |         url: https://github.com/partcad/partcad                                                       |
 |                    |         relPath: examples  # where to "cd"                                                            |
 |                    |         track: devel       # the branch to follow                                                     |
-|                    |         revision: c6b5320d44cdb66269270319a5cd263246cd4429  # written by `pc update`                  |
+|                    |         revision: c6b5320d44cdb66269270319a5cd263246cd4429  # `pc ops deps update`                    |
 +--------------------+-------------------------------------------------------------------------------------------------------+
 | Hosted tar ball    | .. code-block:: yaml                                                                                  |
 | :raw-html:`<br />` |                                                                                                       |
@@ -458,7 +537,7 @@ Pinning git dependencies
 ------------------------
 
 A ``git`` dependency says which branch it follows with ``track:``, and which commit of it the package is built
-against with ``revision:``. ``pc update`` is what connects the two: it asks the repository where the tracked branch
+against with ``revision:``. ``pc ops deps update --all`` is what connects the two: it asks the repository where the tracked branch
 is now, and writes that commit into ``revision:`` -- in your ``partcad.yaml``.
 
 .. code-block:: yaml
@@ -468,38 +547,42 @@ is now, and writes that commit into ``revision:`` -- in your ``partcad.yaml``.
       type: git
       url: https://github.com/partcad/partcad-index.git
       track: main
-      revision: 8c1517c6a65e0316910f5caff64291a56c7fa0c2  # written by `pc update`
+      revision: 8c1517c6a65e0316910f5caff64291a56c7fa0c2  # written by `pc ops deps update --all`
 
-This is the recommended way to declare every ``git`` dependency, and it is what ``pc init`` and ``pc add dep``
+This is the recommended way to declare every ``git`` dependency, and it is what ``pc init`` and ``pc ops deps add``
 write for you:
 
 .. code-block:: shell
 
-  pc add dep sim-mujoco https://github.com/partcad/partcad-sim-mujoco.git   # tracks the default branch, pinned
-  pc add dep pub https://github.com/partcad/partcad-index.git --track main  # tracks the branch you name
-  pc update                                                                # later: move every pin to its branch
+  pc ops deps add sim-mujoco https://github.com/partcad/partcad-sim-mujoco.git    # tracks the default branch, pinned
+  pc ops deps add pub https://github.com/partcad/partcad-index.git --track main   # tracks the branch you name
+  pc ops deps update --all                                                         # later: move every pin to its branch
 
 * **Loading a package never moves a dependency.** A ``git`` dependency is downloaded the first time a package
   needs it and is used exactly as downloaded from then on. PartCAD does not check again whether its branch has
   moved -- not the next day, not ever -- so a package builds the same way until you decide otherwise.
-* ``pc update`` **is how you decide otherwise.** It moves every tracked dependency of your workspace -- the root
+* ``pc ops deps update --all`` **is how you decide otherwise.** It moves every tracked dependency of your workspace -- the root
   package and the ``local`` packages under it -- to the newest commit of its branch, then downloads what the new
   pins name. What changed is a diff in ``partcad.yaml``: review it, commit it, revert it; and every other checkout
   of your package builds against the same commits as soon as it has that commit. Running it again when nothing
-  has moved changes nothing. On disk a tracked dependency is one copy per branch, which ``pc update`` moves from
+  has moved changes nothing. On disk a tracked dependency is one copy per branch, which ``pc ops deps update --all`` moves from
   commit to commit rather than adding a copy for every commit it has been pinned to -- unless another workspace
   open at the same time is built from that copy at another commit, in which case the new pin gets a copy of its
   own and the other workspace's is left where it is.
 * A dependency with ``track:`` and no ``revision:`` yet is downloaded at the newest commit of that branch the first
-  time it is needed, and stays there until ``pc update`` pins it.
-* ``pc update`` never edits a package it imported. The pins in an imported package are its maintainers' to move,
-  and they move for you when you ``pc update`` to a release of that package in which they moved them.
+  time it is needed, and stays there until ``pc ops deps update --all`` pins it.
+* ``pc ops deps update --all`` never edits a package it imported. The pins in an imported package are its maintainers' to move,
+  and they move for you when you ``pc ops deps update --all`` to a release of that package in which they moved them.
+* Only your workspace's own dependencies are fetched again. What they import in turn is loaded when something
+  needs it, the way that release of theirs declares it: a commit it pins is fetched if it is not there yet, and a
+  branch it names without a pin is used as it was downloaded. ``-r`` (``--recursive``) fetches everything below
+  them again as well, all the way down -- for a workspace importing ``//pub``, every package of the public index.
 * A dependency without ``track:`` works as it always did: ``revision:`` names a commit, a tag or a branch, and with
   no ``revision:`` the repository's default branch is used. A branch named that way is not moved by loading
-  either. ``pc update`` still fetches its newest commit, but has nowhere to write it down, so your machine and the
+  either. ``pc ops deps update --all`` still fetches its newest commit, but has nowhere to write it down, so your machine and the
   next one can be building against different commits without anything saying so -- add ``track:`` to fix that.
 
-``pc update`` only rewrites a ``revision:`` it can find unambiguously: one plain line in the dependency's own block
+``pc ops deps update --all`` only rewrites a ``revision:`` it can find unambiguously: one plain line in the dependency's own block
 under the top-level ``dependencies:`` section, or a new line right under its ``track:``. Comments, the order of the
 keys and any Jinja2 around the entry are left exactly as they were. A declaration it cannot edit that way -- one
 written in flow style, one a template produces twice, a revision that is itself a template expression -- is
@@ -516,7 +599,7 @@ changed by it.
 
 That is for trying a package out against whatever its dependencies are about to release. It is not a way to keep a
 package up to date: what it builds against is then a matter of when you happened to run it, and nothing in the
-package records which commits those were. ``pc update`` is.
+package records which commits those were. ``pc ops deps update --all`` is.
 
 How to run a library of packages that other packages pin -- branches, releases, and making a breaking change -- is
 in :doc:`/digital_thread/change_management`.
@@ -577,9 +660,20 @@ part of the cache key of every object the plugin serves: the plugin built those
 objects, or said how to build them, so raising it has every one of them built
 again -- which is the whole of what a plugin has to do when it changes what it
 serves. It defaults to ``0`` when the script names none, and a ``0`` is left out
-of every key. A repository with no script of its own - an ``enrich`` one, which
-rewrites another repository's answers - has no code to version and stays at
-``0``.
+of every key. Beside it every such object is keyed on a number of PartCAD's,
+which PartCAD raises when what it gives a plugin -- the requests, and the modules
+of its own the plugin's code imports -- changes what the plugin builds: the
+plugin's author does not have to notice that.
+
+An ``enrich`` repository has no script of its own: it runs the plugin it
+enriches, in whatever package that is, so its version is that plugin's, and a
+plugin that raises it moves every enrich of it along with itself. What an
+enrich gives that plugin - its ``with:``, and what it enriches - is folded into
+its cache location too, since a package that enriches somebody else's plugin
+(a catalogue naming its own site and its own index) has no version of its own
+to raise: changing its declaration is what has it answered afresh. A catalogue
+that reads a file it publishes - its category tree, at a URL - names that file
+by the commit holding it, so that a new tree is a new declaration.
 
 Every other piece of code PartCAD runs to produce something it caches reports a
 version the same way: a ``partType`` script (see :ref:`part-types`), a custom

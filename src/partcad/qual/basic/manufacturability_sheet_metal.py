@@ -24,20 +24,26 @@ Two questions, and each of them is about one of those:
   says which; so each of them carries an angle, an inner radius and a direction,
   and a line that carries none of that is a bend nobody can make.
 
+A blank is used only to build, so a part that is bought may name neither (see
+`manufacturability_bought`). One bought by its SKU passes: nothing of it is
+bent here. One bought made to order is cut from the manufacturer's own sheet and
+bent on its own brake, from the part's CAD model, and may when the manufacturer
+would make it - the `manufacturability` check's verdict, which this one asks for
+then; what such a part does name is still held to the questions above.
+
 What this does not check is the geometry of the part itself against those
 instructions. Whether the bends produce the shape the part declares is a
 question for the day PartCAD bends the blank itself; until then the part is what
 its own type built, and these are the manufacturing inputs beside it.
 """
 
-import hashlib
 import math
 
-from ... import logging as pc_logging
 from ...part import Part
 from ...part_config import PartConfiguration
 from ...part_config_manufacturing import METHOD_SHEET_METAL
 from ..qualification import BasicQualification, Qualification
+from .manufacturability_bought import stock_left_out
 from .manufacturability_reference import resolve_reference
 
 # The annotation keys a bend line has to carry, and what each has to be.
@@ -49,6 +55,12 @@ from .manufacturability_reference import resolve_reference
 KEY_ANGLE = "angle"
 KEY_RADIUS = "radius"
 KEY_DIRECTION = "direction"
+
+# What a part that is built here and names no blank or no bends is told to do.
+SHEET_METAL_ADVICE = (
+    "Name the blank it is bent from and the bends, or have it bought: by its SKU, or made to order from a "
+    "manufacturer that makes it from its own"
+)
 
 # Which way the metal goes, as the drawing may spell it. Case-insensitive
 # because a layer called 'BEND_UP' and an annotation of 'up' are the same word
@@ -154,69 +166,13 @@ def _describe(annotation: dict) -> str:
 
 class ManufacturabilitySheetMetalTest(BasicQualification):
     WRAPPERS = ("manufacturability.py",)
+    # 3: a part that names neither a blank nor its bends may, when it is bought:
+    #    by its SKU, or made to order (see 'manufacturability_bought').
+    VERSION = 3
+    READS = ("vendor", "sku")
 
     def __init__(self) -> None:
         super().__init__("manufacturability-sheet-metal")
-
-    async def cache_key_suffix(self, ctx, shape) -> str:
-        """What this test reads beyond the part itself, folded into the cache key.
-
-        Everything it reads is somewhere else. The part's own hash covers what
-        the part is built from, and 'manufacturing:' is not that - it is one of
-        the keys a shape's key deliberately leaves out ('_NON_GEOMETRIC_CONFIG_KEYS'
-        in shape.py), because naming a blank does not change the geometry of the
-        part that names it. So without this, correcting a mistyped reference -
-        or editing the bend angles in the drawing the reference points at -
-        would be answered with the cached verdict of the declaration that was
-        replaced, which is the one thing a test must never do.
-
-        Two things go in for each of the two references: the reference as
-        written, which is what changes when the part is re-pointed, and the
-        cache key of what it resolves to, which is what changes when that object
-        does. The second is the whole reason this is asynchronous: a shape has
-        no correct key until the files it is built from are on disk, which is
-        what 'get_cache_key_async()' waits for.
-
-        An object that cannot be resolved, or that is not cached in its own
-        right, contributes its reference and an empty key. That is a verdict
-        this test is about to fail anyway, and failing it is cheaper than
-        deciding here what an unresolvable reference should key as.
-
-        Asked of parts only, exactly as 'test()' below is. An assembly's
-        'manufacturing:' is a different vocabulary in the same spelling - every
-        'type: assy' assembly is given 'method: assy' by AssemblyConfiguration -
-        and reading one with 'PartConfiguration.get_manufacturing_data' reports
-        the assembly's own method as an unknown *part* method. That is an error
-        rather than a warning, so it does not merely read oddly: it fails
-        'pc qual test' for every package that contains an assembly.
-        """
-        if not isinstance(shape, Part):
-            return ""
-
-        manufacturing_data = PartConfiguration.get_manufacturing_data(shape)
-        if manufacturing_data.method != METHOD_SHEET_METAL:
-            # Nothing is read, so nothing is added: a part made some other way
-            # keys exactly as it always has, and the cache entries it already
-            # has stay valid.
-            return ""
-
-        declared = []
-        for kind, reference in (
-            ("part", manufacturing_data.source),
-            ("sketch", manufacturing_data.instructions),
-        ):
-            if not reference:
-                declared.append("%s@" % kind)
-                continue
-            object = await self._resolve(ctx, shape, reference, kind)
-            key = None
-            if object is not None:
-                try:
-                    key = await object.get_cache_key_async()
-                except Exception as e:  # pylint: disable=broad-except
-                    pc_logging.debug("Failed to key '%s' for the sheet metal test: %s" % (reference, e))
-            declared.append("%s:%s@%s" % (kind, reference, key or ""))
-        return ".sheet-metal=" + hashlib.sha256(";".join(declared).encode()).hexdigest()[:16]
 
     def inapplicable(self, shape):
         if not isinstance(shape, Part):
@@ -234,18 +190,22 @@ class ManufacturabilitySheetMetalTest(BasicQualification):
 
         missing = manufacturing_data.missing_fields()
         if missing:
-            return self.failed(
-                shape,
-                "The sheet metal declaration states no %s" % " and no ".join("'%s'" % field for field in missing),
+            verdict = await stock_left_out(
+                self, tests_to_run, ctx, shape, test_ctx, "sheet metal", missing, SHEET_METAL_ADVICE
             )
+            if verdict is not None:
+                return verdict
 
         failed = False
         # Both questions are asked, even when the first of them fails: a package
         # that got the blank and the bend lines wrong should learn both in one
         # run, which is the rule the rest of the manufacturability checks follow.
-        if not await self.blank_is_flat(ctx, shape, manufacturing_data.source):
+        # Of a part bought made to order, only what it names.
+        if manufacturing_data.source and not await self.blank_is_flat(ctx, shape, manufacturing_data.source):
             failed = True
-        if not await self.bends_are_stated(ctx, shape, manufacturing_data.instructions):
+        if manufacturing_data.instructions and not await self.bends_are_stated(
+            ctx, shape, manufacturing_data.instructions
+        ):
             failed = True
 
         if failed:

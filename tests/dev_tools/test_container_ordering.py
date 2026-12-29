@@ -148,10 +148,25 @@ def test_whether_it_publishes_is_the_callers_answer_and_not_a_second_one():
     second chance to build one tag and look for another.
     """
     (job,) = _jobs("container-kicad.yml").values()
-    (step,) = [s for s in job["steps"] if s.get("uses", "").startswith("devcontainers/ci")]
-    push = " ".join(step["with"]["push"].split())
+    (build,) = [s for s in job["steps"] if s.get("uses", "").startswith("devcontainers/ci")]
+    (push,) = [s for s in job["steps"] if "push-image.sh" in s.get("run", "")]
 
-    assert push == "${{ inputs.push && 'always' || 'never' }}"
+    assert "if" not in build
+    assert push["if"] == "${{ inputs.push }}"
+
+
+def test_it_pushes_the_image_it_built():
+    """The build and the push are two steps, so the name is written twice.
+
+    `devcontainers/ci` leaves the image in the local daemon as
+    `<imageName>:<imageTag>`; a push of any other name is a push of nothing.
+    """
+    (job,) = _jobs("container-kicad.yml").values()
+    (build,) = [s for s in job["steps"] if s.get("uses", "").startswith("devcontainers/ci")]
+    (push,) = [s for s in job["steps"] if "push-image.sh" in s.get("run", "")]
+
+    assert push["env"]["IMAGE"] == "%s:%s" % (build["with"]["imageName"], build["with"]["imageTag"])
+    assert job["steps"].index(push) == job["steps"].index(build) + 1
 
 
 def test_the_build_is_in_no_concurrency_group_at_all():
@@ -178,10 +193,10 @@ def test_the_build_is_in_no_concurrency_group_at_all():
 
 
 def test_nothing_else_is_built_alongside_it():
-    """`devcontainers/ci` pushes in its *post-job* step, so the tag appears when
-    the job ends rather than when the build finishes. A second image built in
-    this job would hold the push back by however long that image takes -- which
-    is how a build that finished at 22:37 came to publish at 23:03.
+    """What waits for this image waits for the *job*, so a second image built in
+    it holds everything back by however long that image takes. It used to hold
+    the push back as well, `devcontainers/ci` pushing in its *post-job* step --
+    which is how a build that finished at 22:37 came to publish at 23:03.
     """
     (job,) = _jobs("container-kicad.yml").values()
     builds = [s for s in job["steps"] if "docker build" in s.get("run", "") or "buildx build" in s.get("run", "")]

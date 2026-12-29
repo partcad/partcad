@@ -22,6 +22,7 @@ import re
 import socket
 import tempfile
 import threading
+from typing import Iterable, Optional, Tuple
 
 from . import docker_mount
 from . import logging as pc_logging
@@ -183,7 +184,7 @@ def _probe_answer(client, image: str, key, python: str):
     return answer
 
 
-def client_mounts(sources) -> dict:
+def client_mounts(sources: Optional[Iterable[Tuple[str, str]]]) -> dict:
     """Every directory this process's container has from the daemon, bound where it is here.
 
     All of them, rather than the ones the context at hand asked for. The
@@ -275,7 +276,7 @@ def _probe_mounts(client, image: str, sources=None, python: str = "python3") -> 
     where it runs but would not take the mount - which is the daemon's answer
     after all.
     """
-    import docker
+    import docker.errors
 
     with tempfile.TemporaryDirectory() as probe:
         marker = os.path.join(probe, _PROBE_FILE)

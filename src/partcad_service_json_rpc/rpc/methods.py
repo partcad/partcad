@@ -13,11 +13,12 @@ summary taken from the operation's docstring.
 """
 
 import functools
+from typing import Any, Callable
 
 from partcad_utils import staging
 
 from .. import debugger
-from ..core import operations
+from ..core import operations, ops
 
 # CLI-shaped method name -> operation callable.
 _OPERATIONS = {
@@ -59,6 +60,19 @@ _OPERATIONS = {
     "manufacturing.details": operations.manufacturing_details,
     "manufacturing.plan": operations.manufacturing_plan,
     "supply.quote": operations.supply_quote,
+    # 'pc supply find' and 'pc supply quote': on the daemon because a provider
+    # is a plugin, whose code runs in a sandbox or a container the daemon owns.
+    # 'supply.quote' above is the Buy tab's quote of each line item on its own;
+    # 'supply.quote.cart' puts the whole cart to the suppliers, as ordering it
+    # would.
+    "supply.find": operations.supply_find,
+    # Who would be asked, nobody asked. Not a parameter of the one above, which a
+    # daemon without it would ignore, asking them all.
+    "supply.find.list": operations.supply_find_list,
+    "supply.quote.cart": operations.supply_quote_cart,
+    # 'pc supply open': where a supplier's inventory is. It is the client that
+    # opens it, on its own screen; no method here opens anything.
+    "supply.inventory": operations.supply_inventory,
     "supply.prices": operations.supply_prices,
     # Not a CLI command: what the IDE's CMF tab is drawn from -- an object's
     # colour, material and finish as 'pc info' says them, item by item, and
@@ -68,6 +82,10 @@ _OPERATIONS = {
     # cluster -- what the IDE's 3D view writes when "Materials" is ticked, and
     # what 'pc render --with-materials' writes on a picture.
     "cmf.clusters": operations.cmf_clusters,
+    # Not a CLI command: how far each item of an assembly moves when it is pulled
+    # apart -- what the explode slider of the IDE's 3D view moves the items on
+    # screen by. The assembly drawn that way is 'exploded=true' in any request.
+    "assembly.explode": operations.assembly_explode,
     # What the IDE's Requirements tab is drawn from, and 'pc req list'. Its
     # verdicts are 'pc req test' ('pc qual test --basic -f requirements'), by
     # the same code.
@@ -76,16 +94,25 @@ _OPERATIONS = {
     # requirement of an object, written into its declaration or taken out.
     "requirements.add": operations.requirements_add,
     "requirements.remove": operations.requirements_remove,
-    # What the IDE's Operations tabs are drawn from, and 'pc revisions list',
-    # 'diff', 'uses' and 'used-by' and 'pc used-by': the commits that changed a
-    # package, an object compared with one of them (side by side, and as a
-    # unified diff), and what uses what among what the context has loaded (see
-    # 'partcad.revisions' and 'partcad.usage').
-    "revisions.list": operations.revisions_list,
-    "revisions.compare": operations.revisions_compare,
-    "revisions.uses": operations.revisions_uses,
-    "revisions.used_by": operations.revisions_used_by,
-    "usage.used_by": operations.usage_used_by,
+    # Operations: what the IDE's Operations tabs are drawn from, and every 'pc
+    # ops' command and 'ops_*' MCP tool -- Revisions, Dependencies, Used By and
+    # Impact of a package or of one object, at any state of its repository
+    # (see 'core.ops' and 'partcad_utils.ops_views', which says which kinds of
+    # subject each applies to).
+    "ops.views": ops.views,
+    "ops.rev.list": ops.rev_list,
+    "ops.rev.diff": ops.rev_diff,
+    "ops.rev.status": ops.rev_status,
+    "ops.rev.stage": ops.rev_stage,
+    "ops.rev.new": ops.rev_new,
+    "ops.deps.list": ops.deps_list,
+    "ops.deps.add": ops.deps_add,
+    "ops.deps.remove": ops.deps_remove,
+    "ops.deps.update": ops.deps_update,
+    "ops.used_by": ops.used_by,
+    "ops.impact": ops.impact,
+    # 'pc ops hash': of one object, and no tab's.
+    "ops.hash": ops.object_hash,
     # Not a CLI command: what the IDE's Qualification tabs are drawn from --
     # 'pc qual test <object>', one line per check rather than a log, by the same
     # checks; a tab asks for its own 'subtypes'.
@@ -93,7 +120,20 @@ _OPERATIONS = {
     # 'pc qual add': one entry of an object's 'qual:' section, written.
     "qual.add": operations.qual_add,
     "cae.analyze": operations.cae_analyze,
+    # What a run kept, of one type, byte for byte: 'pc cae export'.
+    "cae.export": operations.cae_export,
+    # A picture of a run's result, drawn from its record: 'pc cae render'.
+    "cae.render": operations.cae_render,
     "cae.defaults": operations.cae_defaults,
+    # 'pc cae info' and 'pc cae params': everything about the implementation an
+    # analysis runs under, and the parameters it declares alone.
+    "cae.info": operations.cae_info,
+    "cae.params": operations.cae_params,
+    # 'pc sim info' and 'pc sim params': the same, for a simulation engine.
+    "sim.info": operations.sim_info,
+    "sim.params": operations.sim_params,
+    # 'pc params': the parameters an object declares.
+    "params.object": operations.params_object,
     # Not a CLI command: the scenarios a part declares for each analysis, read
     # rather than run -- what the IDE's Analysis tabs are enabled by and list.
     "cae.list": operations.cae_list,
@@ -116,11 +156,19 @@ _OPERATIONS = {
     # opened by the client, never here (see 'operations.plugin_login').
     "plugin.login": operations.plugin_login,
     "render.objects": operations.render_objects,
+    # 'pc design export' and 'pc design render': 'render.objects' with the verb
+    # said - or 'render.inline' - under the names of the commands.
+    "design.export": operations.design_export,
+    "design.render": operations.design_render,
     # Not CLI commands: one object to one file, returned as bytes, and the file
     # types a package declares -- the IDE's 2D and Draft tabs, which show a file
     # and save it where the user says rather than into the package.
     "render.inline": operations.render_inline,
     "render.formats": operations.render_formats,
+    "output.formats": operations.output_formats,
+    # The package document 'pc design render' leaves, returned rather than written:
+    # the IDE's Contents tab of a package.
+    "render.readme": operations.render_readme,
     "convert.object": operations.convert_object,
     # 'pc filter': a second object made of some of the links of the first. It
     # writes a declaration, which is what makes it a daemon method like every
@@ -132,14 +180,22 @@ _OPERATIONS = {
     # 'filter.object' is one.
     "copy.object": operations.copy_object,
     "open.tools": operations.open_tools,
+    # 'pc ide open <object>': which object a name is, and the file it is read
+    # from. A question about the package graph; the opening is still the
+    # client's, and there is no method that opens anything.
+    "object.source": operations.object_source,
     "adhoc.convert": operations.adhoc_convert,
     "adhoc.render": operations.adhoc_render,
     # 'pc qual test', of the subtypes asked for.
     "qual.run": operations.qual_run,
     # 'pc qual test --simulation': each simulation run and reported as it ran.
     "qual.simulate": operations.qual_simulate,
+    # What a simulation's run kept, of one type, or its state: 'pc qual sim export'.
+    "qual.sim.export": operations.qual_sim_export,
+    # A simulation's run - its sheet, a frame, its recording - drawn from what it left: 'pc qual sim render'.
+    "qual.sim.render": operations.qual_sim_render,
     # Not a CLI command: what an object declares under 'qual: sim:', read rather
-    # than run -- what the IDE's Simulation tab (Qualification) is enabled by
+    # than run -- what the IDE's Multibody tab (Qualification) is enabled by
     # and lists.
     "qual.simulations": operations.qual_simulations,
     "lint.run": operations.lint_run,
@@ -203,7 +259,7 @@ def _begins_a_command(fn):
 
 def build_registry() -> dict:
     """Return the full method registry, including the meta method ``rpc.discover``."""
-    registry = {name: _begins_a_command(fn) for name, fn in _OPERATIONS.items()}
+    registry: dict[str, Callable[..., Any]] = {name: _begins_a_command(fn) for name, fn in _OPERATIONS.items()}
 
     def discover(session, params):  # pylint: disable=unused-argument
         return {"methods": [{"name": name, "summary": _summary(fn)} for name, fn in sorted(registry.items())]}

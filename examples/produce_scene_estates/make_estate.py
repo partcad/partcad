@@ -6,7 +6,7 @@
 #
 """Writes the package of a historic estate from what was measured of it, 'estate.json'.
 
-    python3 make_estate.py site <estate dir>        # the landscape: fetched, graded, written by gen-landscape
+    python3 make_estate.py site <estate dir>        # the landscape: fetched, graded, written by des-landscape-gen
     python3 make_estate.py package <estate dir>     # the house: its shell, its floors, its rooms, its furniture
 
 'estate.json' is what a person read off the Historic American Buildings Survey's
@@ -19,11 +19,13 @@ edit and one run.
 
 What is written, and why it is the way it is:
 
-  * the ground (the 'landscape' package, by the gen-landscape skill's
+  * the ground (the 'landscape' package, by the des-landscape-gen skill's
     landscape.py): the place's elevation and its OpenStreetMap features, less the
     house's own outline, with a level pad graded where the house stands - so
     that the house stands on the ground a millimetre above it, and nothing of
-    the one is inside the other, on ground that is not level;
+    the one is inside the other, on ground that is not level. Its trees are
+    trunks drawn as NVIDIA's Scarlet Oak ('--all-looks'): the furniture is
+    NVIDIA's already, under the same licence;
   * the house's outside ('shell', from shell_template.py): one solid, every face
     painted, with the house's air taken out of it - the footprint inset by the
     shell's thickness, up to the underside of the roof;
@@ -60,7 +62,7 @@ import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-LANDSCAPE = os.path.join(HERE, "..", "..", "ai-agents", "common", "skills", "gen-landscape", "landscape.py")
+LANDSCAPE = os.path.join(HERE, "..", "..", "ai-agents", "common", "skills", "des-landscape-gen", "landscape.py")
 FURNITURE = os.path.join(HERE, "furniture.json")
 
 # What a surface span of the ground is, and how many of them the graded pad
@@ -1023,7 +1025,9 @@ def site(estate_dir, offline=False):
     }
     with open(raw, "w", encoding="utf-8") as f:
         json.dump(data, f, indent=1)
-    run([sys.executable, LANDSCAPE, "package", raw, "-o", work, "--force", "--site-dir", work])
+    # '--all-looks': the props drawn as NVIDIA's models too - a tree as its
+    # Scarlet Oak - since the furniture is NVIDIA's, under the same licence.
+    run([sys.executable, LANDSCAPE, "package", raw, "-o", work, "--force", "--site-dir", work, "--all-looks"])
     mark_slow(os.path.join(work, "partcad.yaml"))
     print("graded at %s mm; the house stands on it" % fmt(level))
 
@@ -1663,7 +1667,7 @@ def usage_of(m, graded, estate_dir, split=()):
         "%s: %s acres, at %.5f, %.5f (%s)." % (e["name"], fmt(e["acres"]), loc["lat"], loc["lon"], e["acres_source"].split(";")[0].split(" (")[0]),
         "Its house as the Historic American Buildings Survey measured it, everything worked out by",
         "`../make_estate.py` from `estate.json` - what was read off the survey's drawings - and the ground",
-        "around it from the gen-landscape skill.",
+        "around it from the des-landscape-gen skill.",
         "",
         "Its scenes nest, and each is pictured below: %s," % ("`estate`, the whole of it where it stands, then the house" if graded is not None else "the house"),
         "then each storey furnished and the same storey from above (`storey-<n>`, `storey-<n>-above`);",
@@ -1695,7 +1699,7 @@ def usage_of(m, graded, estate_dir, split=()):
     ]
     if graded is not None:
         lines += [
-            "- `landscape` is the ground around it and what OpenStreetMap maps on it (the gen-landscape",
+            "- `landscape` is the ground around it and what OpenStreetMap maps on it (the des-landscape-gen",
             "  skill)%s, less the house's own outline, with a level pad graded under the house at %s mm."
             % (", with what the survey's site plan shows of the grounds" if m.extras else "", fmt(graded)),
             "  The house stands a millimetre above it.",

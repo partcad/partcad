@@ -8,6 +8,7 @@
 
 import asyncio
 import contextlib
+import contextvars
 import copy
 import hashlib
 import os
@@ -15,10 +16,18 @@ import pathlib
 import platform
 import subprocess
 import sys
+import time
+
+from partcad_utils import net_retry
 
 from . import logging as pc_logging
-from . import runtime, sandbox_lock, sandbox_versions, sandbox_zygote, telemetry
-from .process_crash import describe_exit_code, describe_termination, killed_by_signal  # noqa: F401  (re-exported)
+from . import process_crash, runtime, sandbox_coverage, sandbox_lock, sandbox_versions, sandbox_zygote, telemetry
+from .process_crash import (  # noqa: F401  (re-exported)
+    describe_exit_code,
+    describe_termination,
+    faulted_after_answering,
+    killed_by_signal,
+)
 from .process_output import answer as stdout_of
 from .process_output import decode as decode_output
 from .process_output import loggable
@@ -82,6 +91,17 @@ def read_site_dirs(exitcode, stdout, stderr) -> list:
     return site_dirs
 
 
+# How much of what a failed pip said a failure quotes: its last lines, which is
+# where pip says what went wrong ("ERROR: No matching distribution found ...").
+_SAID_LINES = 20
+
+
+def _said_last(stderr) -> str:
+    """The last lines of what a process wrote, without the blank ones: what a failure quotes of it."""
+    lines = [line for line in str(stderr or "").splitlines() if line.strip()]
+    return "\n".join(lines[-_SAID_LINES:])
+
+
 def layer_created(path, exitcode, stderr) -> None:
     """Fail with what went wrong when '-m venv' did not build a layer."""
     if exitcode != 0:
@@ -109,8 +129,9 @@ SANDBOX_LAYOUT = "layered"
 
 def get_local_partcad_pkg(dep: str) -> str:
     """Use local partcad package instead of the deployed one (specifically intended to be used during testing so that tests are applied on the latest changes corresponding to a PR)"""
-    if os.environ.get("PC_PARTCAD_PACKAGE_SUB") is not None:
-        return os.path.normpath(os.environ.get("PC_PARTCAD_PACKAGE_SUB"))
+    sub = os.environ.get("PC_PARTCAD_PACKAGE_SUB")
+    if sub is not None:
+        return os.path.normpath(sub)
     return dep
 
 
@@ -186,6 +207,12 @@ PIP_CONSTRAINTS = [
 # up on. It bounds the client's wait and nothing else: the install itself is
 # deliberately unbounded (see 'run_async_onced').
 INSTALL_WINDOW_SECONDS = 1800.0
+
+# Whether the install running in this context is one of a set said already, in
+# one line, by 'PythonRuntime.installing' -- so that its own window says nothing.
+# A context variable rather than an attribute: two requests of one daemon install
+# into one runtime at once, each in a task (or thread) of its own.
+_INSTALLS_SAID = contextvars.ContextVar("partcad_installs_said", default=False)
 
 
 # pip treats an already-recorded distribution as satisfied and leaves its files
@@ -348,7 +375,16 @@ def base_requirements(version: str) -> list:
     The 'remote' sandbox installs this into its one environment and CadQuery's
     OCP after it when asked; see sandbox_versions.GUARD_INVALIDATED_BY. zstd is
     not here; see 'ensure_zstd_onced_locked'.
+
+    'version' is the one the sandbox was asked for, and above
+    sandbox_versions.MAX_PYTHON_VERSION_CAD the answer is nothing: no wheel of
+    the stack exists there, and only what exchanges no shapes with PartCAD is
+    given such a sandbox (see sandbox_versions.carries_cad_stack). A wrapper
+    still runs in one, because 'ocp_serialize' imports OCP only to read or write
+    a shape.
     """
+    if not sandbox_versions.carries_cad_stack(version):
+        return []
     return [
         sandbox_versions.OCP_TESSELLATE,
         sandbox_versions.NLOPT,
@@ -381,6 +417,18 @@ def provisioning_flags(version: str) -> list:
         # may be ignored.
         has_safe_path = False
     return ["-sOOu"] if has_safe_path else ["-sOOIu"]
+
+
+def _indexes(index_urls) -> dict:
+    """The 'index_urls' a pip command is given: only where there are any, so it is built as it always was otherwise."""
+    urls = list(index_urls or ())
+    return {"index_urls": urls} if urls else {}
+
+
+def _index_argument(session) -> dict:
+    """The 'index_urls' an install into a session's layer is given: only where the session names any."""
+    urls = list(session.get("index_urls") or ())
+    return {"index_urls": urls} if urls else {}
 
 
 class PythonRuntime(runtime.Runtime):
@@ -496,6 +544,11 @@ class PythonRuntime(runtime.Runtime):
         """
         return self.python_provisioning_flags if cmd and cmd[0] == "-m" else self.python_flags
 
+    @property
+    def carries_cad_stack(self) -> bool:
+        """Whether this sandbox holds the CAD stack PartCAD pins (see sandbox_versions.carries_cad_stack)."""
+        return sandbox_versions.carries_cad_stack(self.version)
+
     def interpreter_version(self) -> str:
         """The 'major.minor' of the interpreter this sandbox really runs.
 
@@ -505,9 +558,28 @@ class PythonRuntime(runtime.Runtime):
         no release that installs.
 
         The version asked for, here: 'conda' and 'docker' provision exactly
-        that interpreter. 'venv' cannot, and says what it got instead.
+        that interpreter. 'venv' and 'none' cannot, and answer what they got instead.
         """
         return self.version
+
+    def _probe_version(self, interpreter: str) -> str | None:
+        """Ask 'interpreter' its 'major.minor', or None if it would not say."""
+        try:
+            return (
+                subprocess.run(
+                    [interpreter, "-c", "import sys; print('%d.%d' % sys.version_info[:2])"],
+                    capture_output=True,
+                    text=True,
+                    # Python prints in the locale's encoding, which text mode reads it
+                    # in; a byte that comes out wrong is no reason to fail.
+                    errors="replace",
+                    timeout=60,
+                ).stdout.strip()
+                or None
+            )
+        except Exception as e:
+            pc_logging.debug("Could not ask %s its version: %s" % (interpreter, e))
+            return None
 
     def get_constraints_flags(self):
         """Return the pip flags that apply PIP_CONSTRAINTS to an install.
@@ -563,6 +635,16 @@ class PythonRuntime(runtime.Runtime):
     def provision_layer_onced_locked(self, session) -> None:
         """Build a session's layer if need be, link it to the base and install what it adds."""
         path = session["path"]
+        with self.installing(session["missing"], path, made=self.layer_made(path)):
+            self.provision_layer_onced_locked_said(session)
+
+    def layer_made(self, path):
+        """What 'installing' says is made for a layer at 'path': the layer, if it is not there yet."""
+        return None if os.path.exists(path) else "the layer " + path
+
+    def provision_layer_onced_locked_said(self, session) -> None:
+        """provision_layer_onced_locked(), once what it does has been said."""
+        path = session["path"]
         created = not os.path.exists(path)
         if created:
             with (
@@ -581,12 +663,18 @@ class PythonRuntime(runtime.Runtime):
             exitcode, _, stderr = self.run_onced_locked([*LINK_LAYER_COMMAND, *site_dirs], path=path)
             layer_linked(path, exitcode, stderr)
         for requirement in session["missing"]:
-            self.ensure_onced_locked(requirement, path=path)
+            self.ensure_onced_locked(requirement, path=path, **_index_argument(session))
         if created:
             self.check_deps_onced_locked(path=path)
 
     async def provision_layer_async_onced_locked(self, session) -> None:
         """The asynchronous twin of provision_layer_onced_locked()."""
+        path = session["path"]
+        with self.installing(session["missing"], path, made=self.layer_made(path)):
+            await self.provision_layer_async_onced_locked_said(session)
+
+    async def provision_layer_async_onced_locked_said(self, session) -> None:
+        """The asynchronous twin of provision_layer_onced_locked_said()."""
         path = session["path"]
         created = not os.path.exists(path)
         if created:
@@ -606,7 +694,7 @@ class PythonRuntime(runtime.Runtime):
             exitcode, _, stderr = await self.run_async_onced_locked([*LINK_LAYER_COMMAND, *site_dirs], path=path)
             layer_linked(path, exitcode, stderr)
         for requirement in session["missing"]:
-            await self.ensure_async_onced_locked(requirement, path=path)
+            await self.ensure_async_onced_locked(requirement, path=path, **_index_argument(session))
         if created:
             await self.check_deps_async_onced_locked(path=path)
 
@@ -698,7 +786,7 @@ class PythonRuntime(runtime.Runtime):
         if self.provisioned:
             return
         with self.sync_lock(write=True):
-            with self.sync_lock_install():
+            with self.sync_lock_install(), self.installing(self.base_set(), self.path):
                 self.ensure_zstd_onced_locked()
                 # Asked of the guards every time rather than only of a sandbox
                 # directory that did not exist yet: each is a stat() once it is
@@ -706,7 +794,11 @@ class PythonRuntime(runtime.Runtime):
                 # is completed by the next process to use it -- rather than
                 # left short of part of its base, which every layer over it
                 # would then install a copy of.
-                for requirement in base_requirements(self.interpreter_version()):
+                #
+                # The version asked for, not the interpreter's: whether the
+                # stack belongs here is a question about what runs in this
+                # sandbox (see sandbox_versions.carries_cad_stack).
+                for requirement in self.sandbox_base_requirements(self.version):
                     self.ensure_onced_locked(requirement)
                 self.initialized = True
         self.provisioned = True
@@ -716,12 +808,34 @@ class PythonRuntime(runtime.Runtime):
             return
         async with self.async_lock(write=True):
             async with self.async_lock_install():
-                await self.ensure_zstd_onced_locked_async()
-                # See the note beside the same lines in 'once'.
-                for requirement in base_requirements(self.interpreter_version()):
-                    await self.ensure_async_onced_locked(requirement)
+                with self.installing(self.base_set(), self.path):
+                    await self.ensure_zstd_onced_locked_async()
+                    # See the note beside the same lines in 'once'.
+                    for requirement in self.sandbox_base_requirements(self.version):
+                        await self.ensure_async_onced_locked(requirement)
                 self.initialized = True
         self.provisioned = True
+
+    # What this kind of sandbox holds beyond 'base_requirements', installed with
+    # it. Nothing, unless the sandbox runs in one of PartCAD's own containers.
+    EXTRA_BASE_REQUIREMENTS = ()
+
+    def base_set(self) -> list:
+        """Everything 'once' installs into the sandbox's own environment, in the order it does."""
+        zstd = sandbox_versions.zstd_requirement(self.interpreter_version())
+        return ([zstd] if zstd else []) + list(self.sandbox_base_requirements(self.version))
+
+    def sandbox_base_requirements(self, version: str) -> list:
+        """'base_requirements', and what this kind of sandbox adds to it (EXTRA_BASE_REQUIREMENTS).
+
+        Neither above sandbox_versions.MAX_PYTHON_VERSION_CAD, in a sandbox
+        without the CAD stack: what the extras are for is drawing what the stack
+        made (Pillow decodes a texture), and their pins have no wheel there
+        either (see sandbox_versions.carries_cad_stack).
+        """
+        if not sandbox_versions.carries_cad_stack(version):
+            return []
+        return base_requirements(version) + list(self.EXTRA_BASE_REQUIREMENTS)
 
     def _subprocess_env(self):
         """Environment for a spawned sandbox process, or None to inherit ours.
@@ -732,11 +846,11 @@ class PythonRuntime(runtime.Runtime):
         """
         return None
 
-    def run(self, cmd, stdin="", cwd=None, session=None):
+    def run(self, cmd, stdin: runtime.Stdin = "", cwd=None, session=None):
         self.once()
         return self.run_onced(cmd, stdin=stdin, cwd=cwd, session=session)
 
-    def run_onced(self, cmd, stdin="", cwd=None, session=None, path=None):
+    def run_onced(self, cmd, stdin: runtime.Stdin = "", cwd=None, session=None, path=None):
         # Hold the lock of the environment the run reads -- its layer, or the
         # sandbox's own -- across both provisioning and execution, so that no
         # interpreter starts in a layer while something is being installed into
@@ -758,17 +872,20 @@ class PythonRuntime(runtime.Runtime):
 
             python_path = self.get_venv_python_path(session, path)
             cmd = [python_path, *self.flags_for(cmd), *cmd]
-            pc_logging.debug("Running: %s", cmd)
+            shown = runtime.loggable_command(cmd)
+            pc_logging.debug("Running: %s", shown)
             # pc_logging.debug("stdin: %s", stdin)
             with (
                 sandbox_lock.process_slots.slot(),
                 telemetry.start_as_current_span("PythonRuntime.run_onced.*{subprocess.Popen}") as span,
             ):
                 # Strip user home directory from the path, if any
-                sanitized_cmd = copy.copy(cmd)
+                sanitized_cmd = copy.copy(shown)
                 sanitized_cmd[0] = os.path.join("...", os.path.basename(sanitized_cmd[0]))
                 span.set_attribute("cmd", " ".join(sanitized_cmd))
-                argv, spawn_cwd, spawn_env = self._spawn(cmd, cwd, self._subprocess_env())
+                argv, spawn_cwd, spawn_env = self._spawn(
+                    cmd, cwd, sandbox_coverage.applied(cmd, self._subprocess_env())
+                )
                 # Bytes rather than text, like 'run_async_onced' beside it: the
                 # output is decoded by 'process_output.decode', which replaces a
                 # byte it cannot read instead of raising on it. Asking Popen for
@@ -797,15 +914,16 @@ class PythonRuntime(runtime.Runtime):
             stdout = stdout_of(stdout)
             stderr = decode_output(stderr)
             returncode, stderr = self._ended(p.returncode, stderr)
+            stderr = runtime.loggable_output(cmd, stderr)
 
             if stdout:
-                pc_logging.debug("Output of %s: %s", cmd, loggable(stdout))
+                pc_logging.debug("Output of %s: %s", shown, runtime.loggable_output(cmd, loggable(stdout)))
             if stderr:
                 if returncode == 0:
-                    pc_logging.warning("%s produced stderr: %s" % (cmd, stderr))
+                    pc_logging.warning(process_crash.stderr_said(shown, stderr))
                     stderr = ""
                 else:
-                    pc_logging.error("Error in %s: %s" % (cmd, stderr))
+                    runtime.log_failure_output(shown, stderr, returncode)
 
             # TODO(clairbee): remove the below when a better troubleshooting mechanism is introduced
             # f = open("/tmp/log", "w")
@@ -816,9 +934,9 @@ class PythonRuntime(runtime.Runtime):
             # f.close()
 
             # [Temporary Fix] Ignore exit code 3221226356(0xc0000374) and 3221225477(0xc0000005)
-            # This is a known and open issue on Windows related to the cadquery import
-            # For more information, see: https://github.com/CadQuery/cadquery/issues/1564
-            exitcode = 0 if returncode in [3221226356, 3221225477] else returncode
+            # once the process has answered. This is a known and open issue on Windows related
+            # to the cadquery import: https://github.com/CadQuery/cadquery/issues/1564
+            exitcode = 0 if faulted_after_answering(returncode, stdout) else returncode
 
             if exitcode != 0:
                 # A negative exit code means the interpreter was killed rather
@@ -832,7 +950,7 @@ class PythonRuntime(runtime.Runtime):
                 # fault in the CAD kernel and two incompatible OCP builds are
                 # the two things that produce it.
                 crash = describe_termination(
-                    cmd,
+                    shown,
                     returncode,
                     where=path if path else self.path,
                     silent=not stdout and not stderr,
@@ -842,22 +960,23 @@ class PythonRuntime(runtime.Runtime):
 
             return exitcode, stdout, stderr
 
-    def run_onced_locked(self, cmd, stdin="", cwd=None, session=None, path=None):
+    def run_onced_locked(self, cmd, stdin: runtime.Stdin = "", cwd=None, session=None, path=None):
         if self.session_needs_install(session):
             self.provision_layer_onced_locked(session)
 
         python_path = self.get_venv_python_path(session, path)
         cmd = [python_path, *self.flags_for(cmd), *cmd]
-        pc_logging.debug("Running: %s", cmd)
+        shown = runtime.loggable_command(cmd)
+        pc_logging.debug("Running: %s", shown)
         # pc_logging.debug("stdin: %s", stdin)
         exitcode, stdout, stderr = super().run(cmd, stdin=stdin, cwd=cwd)
         return exitcode, stdout, stderr
 
-    async def run_async(self, cmd, stdin="", cwd=None, session=None, timeout=None):
+    async def run_async(self, cmd, stdin: runtime.Stdin = "", cwd=None, session=None, timeout=None):
         await self.once_async()
         return await self.run_async_onced(cmd, stdin=stdin, cwd=cwd, session=session, timeout=timeout)
 
-    async def run_async_onced(self, cmd, stdin="", cwd=None, session=None, path=None, timeout=None):
+    async def run_async_onced(self, cmd, stdin: runtime.Stdin = "", cwd=None, session=None, path=None, timeout=None):
         # 'timeout' bounds the interpreter run alone, deliberately: everything
         # above it here -- waiting for the environment lock, creating the v-env,
         # installing this session's dependencies -- is provisioning that is
@@ -882,15 +1001,18 @@ class PythonRuntime(runtime.Runtime):
 
             python_path = self.get_venv_python_path(session, path)
             cmd = [python_path, *self.flags_for(cmd), *cmd]
-            pc_logging.debug("Running: %s", cmd)
+            shown = runtime.loggable_command(cmd)
+            pc_logging.debug("Running: %s", shown)
             # pc_logging.debug("stdin: %s", stdin)
             async with sandbox_lock.process_slots.slot_async():
                 with telemetry.start_as_current_span("PythonRuntime.run_async_onced.*{subprocess.Popen}") as span:
                     # Strip user home directory from the path, if any
-                    sanitized_cmd = copy.copy(cmd)
+                    sanitized_cmd = copy.copy(shown)
                     sanitized_cmd[0] = os.path.join("...", os.path.basename(sanitized_cmd[0]))
                     span.set_attribute("cmd", " ".join(sanitized_cmd))
-                    argv, spawn_cwd, spawn_env = self._spawn(cmd, cwd, self._subprocess_env())
+                    argv, spawn_cwd, spawn_env = self._spawn(
+                        cmd, cwd, sandbox_coverage.applied(cmd, self._subprocess_env())
+                    )
                     # See the notes beside the same lines in 'run_onced'.
                     data = runtime.stdin_bytes(stdin)
                     with runtime.output_capture(self.OUTPUT_TO_FILES) as capture:
@@ -919,6 +1041,7 @@ class PythonRuntime(runtime.Runtime):
             stdout = stdout_of(stdout)
             stderr = decode_output(stderr)
             returncode, stderr = await self._ended_async(p.returncode, stderr)
+            stderr = runtime.loggable_output(cmd, stderr)
             if getattr(p, "zygote_lost", False):
                 # Reported as killed, which it was -- by its zygote going, which
                 # it had asked the kernel for, and which is the part worth saying.
@@ -929,13 +1052,13 @@ class PythonRuntime(runtime.Runtime):
                 stderr = note if not stderr else stderr.rstrip() + "\n" + note
 
             if stdout:
-                pc_logging.debug("Output of %s: %s", cmd, loggable(stdout))
+                pc_logging.debug("Output of %s: %s", shown, runtime.loggable_output(cmd, loggable(stdout)))
             if stderr:
                 if returncode == 0:
-                    pc_logging.warning("%s produced stderr: %s" % (cmd, stderr))
+                    pc_logging.warning(process_crash.stderr_said(shown, stderr))
                     stderr = ""
                 else:
-                    pc_logging.error("Error in %s: %s" % (cmd, stderr))
+                    runtime.log_failure_output(shown, stderr, returncode)
 
             # TODO(clairbee): remove the below when a better troubleshooting mechanism is introduced
             # f = open("/tmp/log", "w")
@@ -946,9 +1069,9 @@ class PythonRuntime(runtime.Runtime):
             # f.close()
 
             # [Temporary Fix] Ignore exit code 3221226356(0xc0000374) and 3221225477(0xc0000005)
-            # This is a known and open issue on Windows related to the cadquery import
-            # For more information, see: https://github.com/CadQuery/cadquery/issues/1564
-            exitcode = 0 if returncode in [3221226356, 3221225477] else returncode
+            # once the process has answered. This is a known and open issue on Windows related
+            # to the cadquery import: https://github.com/CadQuery/cadquery/issues/1564
+            exitcode = 0 if faulted_after_answering(returncode, stdout) else returncode
 
             if exitcode != 0:
                 # A negative exit code means the interpreter was killed rather
@@ -962,7 +1085,7 @@ class PythonRuntime(runtime.Runtime):
                 # fault in the CAD kernel and two incompatible OCP builds are
                 # the two things that produce it.
                 crash = describe_termination(
-                    cmd,
+                    shown,
                     returncode,
                     where=path if path else self.path,
                     silent=not stdout and not stderr,
@@ -999,13 +1122,14 @@ class PythonRuntime(runtime.Runtime):
             lock=self.environment_lock(session, path),
         )
 
-    async def run_async_onced_locked(self, cmd, stdin="", cwd=None, session=None, path=None):
+    async def run_async_onced_locked(self, cmd, stdin: runtime.Stdin = "", cwd=None, session=None, path=None):
         if self.session_needs_install(session):
             await self.provision_layer_async_onced_locked(session)
 
         python_path = self.get_venv_python_path(session, path)
         cmd = [python_path, *self.flags_for(cmd), *cmd]
-        pc_logging.debug("Running: %s", cmd)
+        shown = runtime.loggable_command(cmd)
+        pc_logging.debug("Running: %s", shown)
         exitcode, stdout, stderr = await super().run_async(cmd, stdin=stdin, cwd=cwd)
         return exitcode, stdout, stderr
 
@@ -1015,6 +1139,8 @@ class PythonRuntime(runtime.Runtime):
 
     def reconcile_requirement(self, python_package):
         """Hold the CAD stack in a sandbox to the versions PartCAD pins.
+
+        Only in a sandbox that carries that stack (see 'carries_cad_stack').
 
         A part that asks for its own version of cadquery-ocp, build123d,
         cadquery, ocp-tessellate, ocpsvg or nlopt would otherwise get it in a
@@ -1029,6 +1155,12 @@ class PythonRuntime(runtime.Runtime):
         warning - once per runtime, not once per part - says what was overridden
         so a package that genuinely needs another version is not left guessing.
         """
+        if not self.carries_cad_stack:
+            # Nothing to hold it to: a sandbox above the CAD ceiling has no
+            # stack of PartCAD's for a second one to collide with, and the pins
+            # have no wheel there. What runs in it asked for what it needs, at
+            # versions that may well install where PartCAD's do not.
+            return python_package
         python_package, superseded = sandbox_versions.reconcile_requirement(python_package)
         if superseded is not None and superseded not in self.superseded_requirements:
             self.superseded_requirements.add(superseded)
@@ -1070,11 +1202,67 @@ class PythonRuntime(runtime.Runtime):
         item = get_local_partcad_pkg(python_package) if python_package == "partcad" else python_package
         return item if path is None else item + " in " + path
 
+    def say_wait(self, what) -> None:
+        """Say that this sandbox is about to be made or added to: a wait the user should know the reason for.
+
+        A sandbox made or added to is a minute or more of 'pip' saying nothing,
+        which under '--no-ansi' was a minute of nothing at all before the first
+        render in a fresh state directory. So it is said -- under every command,
+        the old names' shims included, since it is a wait and not a result --
+        but once for what is made and once for each set of packages installed
+        together, naming them, and never once per package (review Q7: fifteen
+        lines on a fresh state directory). Inside 'installing' a set has been
+        said already, and nothing more is.
+        """
+        if _INSTALLS_SAID.get():
+            return
+        pc_logging.info("Python %s sandbox: %s, once; later runs use what it installs" % (self.version, what))
+
     def install_window(self, item, reason):
-        """The wait a client allows while this sandbox installs ``item`` (see INSTALL_WINDOW_SECONDS)."""
+        """The wait a client allows while this sandbox installs ``item`` (see INSTALL_WINDOW_SECONDS).
+
+        Said as it starts, too, unless it is part of a set of installs said
+        already (see 'say_wait').
+        """
+        self.say_wait(reason)
         return pc_logging.Timeout(INSTALL_WINDOW_SECONDS, self.version, item, reason=reason)
 
-    def pip_install_command(self, python_package, force):
+    def missing_of(self, requirements, path) -> list:
+        """Those of ``requirements`` that 'path' does not hold yet, as they will be installed."""
+        missing = []
+        for requirement in requirements:
+            requirement = self.reconcile_requirement(requirement)
+            if requirement in missing:
+                continue
+            if not self.installed_onced(requirement, path, needs_reassert(path, requirement)):
+                missing.append(requirement)
+        return missing
+
+    @contextlib.contextmanager
+    def installing(self, requirements, path, made=None):
+        """Say once what a set of installs into 'path' is about to install, and nothing per package inside it.
+
+        ``made`` is what is created before them, if anything (a layer), said in
+        the same line. Nothing is said when nothing is missing and nothing is made.
+        """
+        missing = self.missing_of(requirements, path)
+        if missing or made:
+            what = []
+            if made:
+                what.append("creating " + made)
+            if missing:
+                what.append(
+                    "installing %s into %s"
+                    % (", ".join(self.install_label(requirement, None) for requirement in missing), path)
+                )
+            self.say_wait(" and ".join(what))
+        token = _INSTALLS_SAID.set(True)
+        try:
+            yield missing
+        finally:
+            _INSTALLS_SAID.reset(token)
+
+    def pip_install_command(self, python_package, force, index_urls=()):
         return [
             "-m",
             "pip",
@@ -1083,6 +1271,8 @@ class PythonRuntime(runtime.Runtime):
             *self.pip_install_flags,
             *self.get_constraints_flags(),
             *(FORCE_REINSTALL_FLAGS if force else []),
+            # Besides PyPI, never instead of it: see 'use_index_urls'.
+            *[flag for url in index_urls for flag in ("--extra-index-url", url)],
             python_package,
         ]
 
@@ -1104,28 +1294,62 @@ class PythonRuntime(runtime.Runtime):
         # above are about, one level up. The next wrapper starts a new one.
         sandbox_zygote.retire(path)
 
-    def install_onced_locked(self, python_package, path, force=False):
+    @staticmethod
+    def retried_if_passing(attempt):
+        """Around one run of pip: its failure is no error yet while there is an attempt left to make good on it."""
+        return process_crash.passing_failure_retried() if attempt < net_retry.RETRIES else contextlib.nullcontext()
+
+    @staticmethod
+    def install_patience(label, attempt, exitcode, stderr):
+        """How long to wait before running a pip that failed again; None where it is not to be run again.
+
+        pip asks again for a request that fails, at once and five times over. It
+        does not for a download that stalls once it is under way, which ends it
+        with a traceback, and a server slow for a minute outlasts the five (see
+        'net_retry').
+        """
+        if exitcode == 0 or killed_by_signal(exitcode) or not net_retry.says_passing(stderr):
+            return None
+        return net_retry.again("Installing " + label, attempt, stderr)
+
+    def install_onced_locked(self, python_package, path, force=False, index_urls=()):
         """Install one package. The environment's write lock is already held."""
         if self.installed_onced(python_package, path, force):
             return
         label = self.install_label(python_package, path)
         with pc_logging.Action("PipInst", self.version, label), self.install_window(label, "installing " + label):
-            exitcode, _, stderr = self.run_onced_locked(self.pip_install_command(python_package, force), path=path)
+            command = self.pip_install_command(python_package, force, **_indexes(index_urls))
+            attempt = 0
+            while True:
+                with self.retried_if_passing(attempt):
+                    exitcode, _, stderr = self.run_onced_locked(command, path=path)
+                patience = self.install_patience(label, attempt, exitcode, stderr)
+                if patience is None:
+                    break
+                time.sleep(patience)
+                attempt += 1
         self.record_install_unless_killed(python_package, path, exitcode, stderr)
 
-    async def install_async_onced_locked(self, python_package, path, force=False):
+    async def install_async_onced_locked(self, python_package, path, force=False, index_urls=()):
         """The asynchronous twin of install_onced_locked()."""
         if self.installed_onced(python_package, path, force):
             return
         label = self.install_label(python_package, path)
         with pc_logging.Action("PipInst", self.version, label), self.install_window(label, "installing " + label):
-            exitcode, _, stderr = await self.run_async_onced_locked(
-                self.pip_install_command(python_package, force), path=path
-            )
+            command = self.pip_install_command(python_package, force, **_indexes(index_urls))
+            attempt = 0
+            while True:
+                with self.retried_if_passing(attempt):
+                    exitcode, _, stderr = await self.run_async_onced_locked(command, path=path)
+                patience = self.install_patience(label, attempt, exitcode, stderr)
+                if patience is None:
+                    break
+                await asyncio.sleep(patience)
+                attempt += 1
         self.record_install_unless_killed(python_package, path, exitcode, stderr)
 
     def record_install_unless_killed(self, python_package, path, exitcode, stderr):
-        """Record an install that ran -- unless pip was killed while running it, which is raised instead.
+        """Record an install that finished -- and raise, recording nothing, for one that did not.
 
         A pip the out-of-memory killer took in the middle of an install has left
         the environment half written, and recording the install anyway told
@@ -1135,17 +1359,30 @@ class PythonRuntime(runtime.Runtime):
         the signal (see 'process_crash'), and nothing is recorded -- the next
         run that needs the package installs it afresh.
 
-        A pip that ran to the end and exited with an error is recorded as it
-        always has been; whether it should be is a question of its own.
+        The same holds for a pip that ran to the end and failed: a resolver that
+        found no such version, an index it could not reach, a wheel that would
+        not build. It used to be recorded all the same, so the sandbox was taken
+        for provisioned without the package: the next run died on the import of
+        a module nobody had installed ('zstd is not available here', 'No module
+        named OCP'), far from the install that failed, and nothing tried it
+        again. Now the failure is raised where it happened -- the package, the
+        environment, pip's status and the end of what it said -- and the next run
+        that needs the package installs it again.
         """
         if killed_by_signal(exitcode):
             raise RuntimeError(
                 "Installing '%s' into %s did not finish: %s"
                 % (python_package, path, (stderr or "").strip() or describe_exit_code(exitcode))
             )
+        if exitcode != 0:
+            raise RuntimeError(
+                "Installing '%s' into %s failed (pip exited with %s), so it is not taken for installed and the next run"
+                " installs it again: %s"
+                % (python_package, path, exitcode, _said_last(stderr) or describe_exit_code(exitcode))
+            )
         self.record_install(python_package, path)
 
-    def ensure_onced_locked(self, python_package, session=None, path=None, force=False):
+    def ensure_onced_locked(self, python_package, session=None, path=None, force=False, index_urls=()):
         python_package = self.reconcile_requirement(python_package)
         if path is None:
             path = self.path
@@ -1154,7 +1391,7 @@ class PythonRuntime(runtime.Runtime):
         if session:
             self.ask_of_session(session, python_package, path)
         else:
-            self.install_onced_locked(python_package, path, force)
+            self.install_onced_locked(python_package, path, force, index_urls)
 
     async def ensure_async(self, python_package, session=None, path=None, force=False):
         await self.once_async()
@@ -1175,7 +1412,7 @@ class PythonRuntime(runtime.Runtime):
                 async with self.async_lock_install():
                     await self.install_async_onced_locked(python_package, path, force)
 
-    async def ensure_async_onced_locked(self, python_package, session=None, path=None, force=False):
+    async def ensure_async_onced_locked(self, python_package, session=None, path=None, force=False, index_urls=()):
         python_package = self.reconcile_requirement(python_package)
         if path is None:
             path = self.path
@@ -1186,23 +1423,35 @@ class PythonRuntime(runtime.Runtime):
         if session:
             self.ask_of_session(session, python_package, path)
         else:
-            await self.install_async_onced_locked(python_package, path, force)
+            await self.install_async_onced_locked(python_package, path, force, index_urls)
+
+    def installing_unless_layered(self, requirements, session):
+        """'installing' for a set installed into the sandbox's own environment; nothing for one a layer takes.
+
+        With a session nothing is installed here: what is missing is asked of
+        the session, and its layer says what it installs when it is provisioned.
+        """
+        if session:
+            return contextlib.nullcontext()
+        return self.installing(requirements, self.path)
 
     async def prepare_for_package(self, project, session=None):
         await self.once_async()
 
-        for dep in package_requirements(project):
-            # Use local partcad package instead of the deployed one (specifically intended to be used during testing)
-            if dep == "partcad":
-                dep = get_local_partcad_pkg(dep)
-            await self.ensure_async_onced(dep, session=session)
+        # Use local partcad package instead of the deployed one (specifically intended to be used during testing)
+        deps = [get_local_partcad_pkg(dep) if dep == "partcad" else dep for dep in package_requirements(project)]
+        with self.installing_unless_layered(deps, session):
+            for dep in deps:
+                await self.ensure_async_onced(dep, session=session)
 
     async def prepare_for_shape(self, config, session=None):
         await self.once_async()
 
         # Install dependencies of this part
-        for req in shape_requirements(config):
-            await self.ensure_async_onced(req, session)
+        reqs = list(shape_requirements(config))
+        with self.installing_unless_layered(reqs, session):
+            for req in reqs:
+                await self.ensure_async_onced(req, session)
 
     def get_venv_python_path(self, session=None, path=None):
         use_venv = False
@@ -1291,7 +1540,25 @@ class PythonRuntime(runtime.Runtime):
             "deps": [],
             # What of 'deps' the base does not hold: what the layer adds.
             "missing": [],
+            # Where besides PyPI the layer's requirements may come from: see
+            # 'use_index_urls'.
+            "index_urls": [],
         }
+
+    def use_index_urls(self, session, index_urls) -> None:
+        """Search these package indexes besides PyPI for what a session's layer adds ('pythonIndexUrls').
+
+        Asked before the session's requirements are, so that the layer is named
+        after them from the first (see 'place_session'): a layer resolved
+        against an index is not the one of the same requirements resolved
+        against PyPI alone, and must not be found by a run that named none. The
+        base never is: it is shared by every run of the sandbox, and an index
+        one implementation names is no business of the others'.
+        """
+        urls = [url for url in index_urls or () if url]
+        session["index_urls"] = list(dict.fromkeys(urls))
+        if session["missing"]:
+            self.place_session(session)
 
     def place_session(self, session) -> None:
         """Name the layer a session runs in after what it adds to the base.
@@ -1299,9 +1566,14 @@ class PythonRuntime(runtime.Runtime):
         The name is a digest of those requirements as a set, so every run that
         adds the same ones -- every CadQuery part, whatever its package, and the
         3MF export -- shares one layer, and a package whose parts ask for
-        nothing the base lacks has none.
+        nothing the base lacks has none. And of the indexes it may come from,
+        where there are any (see 'use_index_urls'), so that a layer of
+        PyPI's alone keeps the name it always had.
         """
-        digest = hashlib.sha256("\n".join(sorted(set(session["missing"]))).encode()).hexdigest()[:16]
+        named = "\n".join(sorted(set(session["missing"])))
+        if session.get("index_urls"):
+            named += "\n--extra-index-url\n" + "\n".join(session["index_urls"])
+        digest = hashlib.sha256(named.encode()).hexdigest()[:16]
         session["hash"] = digest
         session["path"] = os.path.join(self.path, VENV_PREFIX + digest)
 

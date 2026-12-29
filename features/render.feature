@@ -133,22 +133,25 @@ Feature: `pc render` command
   # externalizes nothing: an assembly is taken at its word, so the ports being
   # drawn here are the ones inside it (see "Ports and interfaces of an
   # assembly").
+  #
+  # A rendered SVG is a picture, one layer of what is seen (docs/design/
+  # export-and-render.md, 3.1), so an overlay is told apart by the colour it is
+  # drawn in - the ports blue, the interfaces violet - rather than by a layer of
+  # its own, which is what the drawing as data ('pc design export -t svg') keeps.
   @type-image
-  Scenario Outline: `pc render` writes a layer per overlay
+  Scenario Outline: `pc render` draws each overlay asked for, and only that one
     When I run "pc --no-ansi -p $PARTCAD_ROOT/examples render --package //feature_interface -t svg -O ./ -a --with-internals <option> connect-mates"
     Then the command should exit with a status code of "0"
     Then a file named "connect-mates.svg" should be created
     Given a file named "partcad.yaml" does not exist
-    # The layer names of the projection, which is where they appear and the
-    # only place they do: the port names themselves are drawn as line segments.
-    Then a file named "connect-mates.svg" should contain "Visible"
+    Then a file named "connect-mates.svg" should contain "id="Drawing""
     Then a file named "connect-mates.svg" should contain "<present>"
     Then a file named "connect-mates.svg" should not contain "<absent>"
 
     Examples: One overlay at a time
-      |            option |    present |     absent |
-      |      --with-ports |      Ports | Interfaces |
-      | --with-interfaces | Interfaces |      Ports |
+      |            option |               present |                absent |
+      |      --with-ports |  stroke="rgb(32,96,224)" | stroke="rgb(176,48,192)" |
+      | --with-interfaces | stroke="rgb(176,48,192)" |  stroke="rgb(32,96,224)" |
 
   # Two aluminium blocks, one standing on the other: they touch, so they are one
   # cluster of the one material, and the picture names it once, on a layer of
@@ -158,9 +161,10 @@ Feature: `pc render` command
     When I run "pc --no-ansi -p $PARTCAD_ROOT/examples render --package //feature_simulate -t svg -O ./ -S --with-materials stable"
     Then the command should exit with a status code of "0"
     Then a file named "stable.svg" should be created
-    Then a file named "stable.svg" should contain "Visible"
-    Then a file named "stable.svg" should contain "Materials"
-    Then a file named "stable.svg" should not contain "Components"
+    # In its own colour, on the one layer a picture is (see above).
+    Then a file named "stable.svg" should contain "id="Drawing""
+    Then a file named "stable.svg" should contain "stroke="rgb(0,112,96)""
+    Then a file named "stable.svg" should not contain "stroke="rgb(48,48,48)""
 
   # Naming one object renders that object. The package holds four assemblies,
   # three more parts and three sketches, none of which was asked for.

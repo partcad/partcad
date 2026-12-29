@@ -45,7 +45,7 @@ Parameters, on the object:
               minLength: 0.01    # mm; shorter edges, and narrower faces, are slivers
 """
 
-import json
+from typing import Optional
 
 from ... import sandbox_versions, shape_envelope
 from ... import surface as pc_surface
@@ -93,16 +93,10 @@ class DefectsTest(TopologyQualification):
             return DEFAULT_MIN_LENGTH
         return float(value)
 
-    async def cache_key_suffix(self, ctx, shape) -> str:
-        """The parameter, which the shape's hash does not cover."""
-        if self.inapplicable(shape) is not None:
-            return ""
-        return ".defects=%s" % json.dumps(self._min_length(shape))
-
     async def restore_artifact_async(self, ctx, shape, artifact: dict) -> bool:
         return await highlight.restore_async(ctx, artifact)
 
-    async def test(self, tests_to_run: list[Qualification], ctx, shape, test_ctx: dict = None) -> bool:
+    async def test(self, tests_to_run: list[Qualification], ctx, shape, test_ctx: Optional[dict] = None) -> bool:
         if test_ctx is None:
             test_ctx = {}
         reason = self.inapplicable(shape)
@@ -186,7 +180,7 @@ class DefectsTest(TopologyQualification):
                         % (
                             item.get("kind", "face"),
                             int(item.get("index") or 0),
-                            ", ".join(_NAMES.get(name, name) for name in item.get("problems") or []),
+                            ", ".join(_NAMES.get(name) or name for name in item.get("problems") or []),
                         ),
                     }
                     for item in found.get("described") or []

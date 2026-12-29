@@ -22,10 +22,13 @@ speaks framed JSON-RPC and delivers server notifications to an optional callback
 while waiting for the matching response.
 """
 
+import contextlib
 import io
 import logging
 import math
 import os
+import select
+import signal
 import socket
 import subprocess
 import sys
@@ -33,9 +36,20 @@ import threading
 import time
 from typing import Callable, Optional
 
+from partcad_client.daemon import state_dir_flag
 from partcad_utils import staging, timeouts
 from partcad_utils.framing import read_message, write_message
-from partcad_utils.workspace import LIVENESS_TIMEOUT, determine_root_path, pid_path, socket_path
+from partcad_utils.workspace import (
+    ENDPOINT_EXIT_STATUS,
+    LIVENESS_TIMEOUT,
+    EndpointError,
+    determine_root_path,
+    endpoint_problem,
+    peer_problem,
+    pid_path,
+    resolved_state_dir,
+    socket_path,
+)
 
 _logger = logging.getLogger(__name__)
 
@@ -59,6 +73,10 @@ DEFAULT_IDLE_TIMEOUT = 300.0
 # How often the stdio watchdog looks at the clock. Only the coarseness of the
 # bound, not its length -- see '_watch_for_stall'.
 _STALL_POLL_SECONDS = 1.0
+# The notification a request is cancelled with: LSP's, which the service reads
+# ('partcad_service_json_rpc.core.cancellation.CANCEL_METHOD', held to this by a
+# test) and the editor sends as well.
+CANCEL_METHOD = "$/cancelRequest"
 
 # What a Windows named pipe's name starts with, which is how an endpoint says
 # which of the two kinds it is.
@@ -72,6 +90,172 @@ class DaemonError(RuntimeError):
         super().__init__(error.get("message", "service error"))
         self.code = error.get("code")
         self.data = error.get("data")
+
+
+# The signals that end 'pc' and are told to the service first, as Ctrl-C is: a
+# terminal closing (SIGHUP) and a polite kill (SIGTERM). What they would have
+# been cancelled with otherwise is nothing - the service found out only at its
+# next write, which a sandbox working in silence does not make, and went on to
+# write its file for a client that was not there.
+_CANCELLING_SIGNALS = ("SIGTERM", "SIGHUP")
+
+
+class _Signalled(BaseException):
+    """One of '_CANCELLING_SIGNALS' arrived while a request was waiting for its answer."""
+
+    def __init__(self, signum: int) -> None:
+        super().__init__(signum)
+        self.signum = signum
+
+
+class _Signals:
+    """'_CANCELLING_SIGNALS' turned into '_Signalled' while a request waits - and every signal held while a message is written.
+
+    A message is written once, whatever a signal does. A handler that raises
+    can run just after the socket's send returned and before the buffered
+    writer let go of what it sent; the cancel written after it flushed the
+    request again, ahead of itself, and the service was asked the same thing
+    twice under one id ('slow', 'slow', '$/cancelRequest'). So while a message
+    is being written ('writing'), SIGTERM and SIGHUP are noted rather than
+    raised, and so is Ctrl-C, whose default handler would raise
+    KeyboardInterrupt in the same place; each is taken - raised, once - when
+    the message is written whole.
+
+    Handlers are set only from the main thread, which is the only one a
+    handler can be set from, and only for a signal still at its default: one
+    somebody ignores - SIGHUP under 'nohup' - or handles is theirs, and stays
+    theirs.
+    """
+
+    def __init__(self) -> None:
+        self.replaced = {}
+        self.writing = False
+        self.pending = None
+        if threading.current_thread() is not threading.main_thread():
+            return
+        for name in _CANCELLING_SIGNALS:
+            signum = getattr(signal, name, None)
+            if signum is None:
+                continue
+            try:
+                if signal.getsignal(signum) is not signal.SIG_DFL:
+                    continue
+                signal.signal(signum, self._arrived)
+            except (OSError, ValueError):
+                continue
+            self.replaced[signum] = signal.SIG_DFL
+
+    def _arrived(self, signum, _frame) -> None:
+        if self.writing:
+            if self.pending is None:
+                self.pending = signum
+            return
+        raise _Signalled(signum)
+
+    def _interrupted(self, signum, _frame) -> None:
+        # Ctrl-C while a message is written: taken once it is.
+        if self.pending is None:
+            self.pending = signum
+
+    @contextlib.contextmanager
+    def held(self):
+        """Write a message whole: a signal that arrives meanwhile is taken after it, never in the middle."""
+        interrupt = None
+        if threading.current_thread() is threading.main_thread():
+            try:
+                if signal.getsignal(signal.SIGINT) is signal.default_int_handler:
+                    interrupt = signal.signal(signal.SIGINT, self._interrupted)
+            except (OSError, ValueError):
+                interrupt = None
+        self.writing = True
+        try:
+            yield
+        finally:
+            self.writing = False
+            if interrupt is not None:
+                try:
+                    signal.signal(signal.SIGINT, interrupt)
+                except (OSError, ValueError):
+                    pass
+        pending, self.pending = self.pending, None
+        if pending == signal.SIGINT:
+            raise KeyboardInterrupt
+        if pending is not None:
+            raise _Signalled(pending)
+
+    def restore(self) -> None:
+        for signum, previous in self.replaced.items():
+            try:
+                signal.signal(signum, previous)
+            except (OSError, ValueError):
+                pass
+        self.replaced = {}
+
+
+# How long one wait for the service is, in seconds, before Python is given a
+# moment to take a signal (see '_Wakeful').
+_WAIT_SLICE_SECONDS = 0.5
+
+
+class _Wakeful(io.RawIOBase):
+    """What a client reads its service from, waited for a slice at a time, so that no signal is slept through. POSIX only.
+
+    Python's handler of a signal runs between two of its instructions: what the
+    signal itself runs only sets a flag, and interrupts a system call for the
+    flag to be looked at. One that arrives after Python last looked and before
+    the read has gone to sleep in the kernel interrupts nothing, so a first
+    Ctrl-C was now and then slept through until the service next said something
+    - and a silent sandbox says nothing for minutes. Between two slices the flag
+    is looked at, so that such a signal is late by one slice at the most.
+
+    Slices rather than 'signal.set_wakeup_fd()', which would wake the wait at
+    once: that is one descriptor for the whole process, set from its main
+    thread alone, and an event loop of whoever uses this client has its own
+    there. Half a second, because it is waited only by a signal that would have
+    been lost, and costs a waiting client two wake-ups a second.
+
+    'bound' says how long all of it may take, in seconds, 0 for as long as it
+    does: what a timeout of the socket itself said while the read was one call.
+    """
+
+    def __init__(self, stream, raw, bound: Callable[[], float]) -> None:
+        super().__init__()
+        # Kept, since a buffered stream nobody holds closes what it is over.
+        self._stream = stream
+        self._raw = raw
+        self._bound = bound
+
+    def readable(self) -> bool:
+        return True
+
+    def readinto(self, buffer):  # pyright: ignore[reportIncompatibleMethodOverride]
+        bound = self._bound()
+        deadline = time.monotonic() + bound if bound > 0 else None
+        while True:
+            left = _WAIT_SLICE_SECONDS if deadline is None else deadline - time.monotonic()
+            if left <= 0:
+                raise TimeoutError("timed out")
+            if _readable_within(self._raw.fileno(), min(left, _WAIT_SLICE_SECONDS)):
+                return self._raw.readinto(buffer)
+
+
+def _readable_within(descriptor: int, seconds: float) -> bool:
+    """Whether there is something to read - an end of it, or an error, included - within 'seconds'."""
+    if hasattr(select, "poll"):
+        # Not 'select()', which takes no descriptor past 1023.
+        waiting = select.poll()
+        waiting.register(descriptor, select.POLLIN)
+        return bool(waiting.poll(max(1, math.ceil(seconds * 1000))))
+    return bool(select.select([descriptor], [], [], seconds)[0])
+
+
+class DaemonGone(RuntimeError):
+    """The service closed the connection before it answered.
+
+    Its own log says why - a crash, an upgrade, or a connection it dropped -
+    and the sentence names where that log is. A ClickException in the CLI, not
+    a traceback: nothing is wrong with the command that was waiting.
+    """
 
 
 class DaemonStalled(RuntimeError):
@@ -119,7 +303,91 @@ def launcher_argv() -> list:
     return [sys.executable, "-m", "partcad_service_json_rpc"]
 
 
-def start_daemon(cwd: Optional[str] = None, extra_args=(), replace_different: bool = False) -> str:
+def daemon_args(user_config=None) -> list:
+    """Everything a daemon has to be told to serve the way this client is configured, as launcher flags.
+
+    The client's own globals are applied to its `user_config` and stop there,
+    so without this a daemon started by `pc --python-sandbox pypy ...` would
+    serve with whatever sandbox its own defaults chose -- and one started by
+    `pc --internal-state-dir /x ...` would keep its caches, and its socket, in
+    the directory the daemon resolved for itself. They are read back from
+    `user_config` rather than from the command line, so a value set in the
+    configuration file or the environment travels as well as one typed.
+
+    One list, for every way a client starts a service: :func:`connect` (a
+    daemon, or the one-shot stdio service) and `pc daemon start`, which is what
+    the editor extension runs. `tests/partcad_client/test_daemon_args.py` holds
+    it to the service's parser, so that a setting the service gains is not one
+    a client forgets to hand on.
+
+    What has no flag is handed on as the environment instead -- the telemetry a
+    command line asked for (`UserConfig.telemetry_launch_environment`).
+    """
+    if user_config is None:
+        from partcad_utils.user_config import user_config
+
+    args = []
+    if getattr(user_config, "offline", False):
+        args.append("--offline")
+    if getattr(user_config, "force_update", False):
+        args.append("--force-update")
+    if getattr(user_config, "devel_index", False):
+        args.append("--devel-index")
+    state_dir = getattr(user_config, "internal_state_dir", None)
+    if state_dir:
+        args.extend(["--internal-state-dir", state_dir])
+    # Only a sandbox somebody chose. `python_sandbox` always has a value --
+    # conda where the host has it, venv otherwise -- because that is the
+    # fallback; forwarding it made it a *stated* choice on the daemon, and a
+    # stated sandbox is obeyed, so the daemon never got to prefer Docker.
+    if getattr(user_config, "python_sandbox_declared", False):
+        args.extend(["--python-sandbox", user_config.python_sandbox])
+    javascript_sandbox = getattr(user_config, "javascript_sandbox", None)
+    if javascript_sandbox:
+        args.extend(["--javascript-sandbox", javascript_sandbox])
+    level = logging.getLogger("partcad").getEffectiveLevel()
+    if level <= logging.DEBUG:
+        args.append("--verbose")
+    elif level > logging.INFO:
+        args.append("--quiet")
+    return args
+
+
+def launch_environment(user_config=None) -> dict:
+    """The environment a service this client starts runs in: this one, plus what has no flag."""
+    if user_config is None:
+        from partcad_utils.user_config import user_config
+    env = dict(os.environ)
+    launch = getattr(user_config, "telemetry_launch_environment", None)
+    if launch is not None:
+        env.update(launch())
+    return env
+
+
+def _state_dir_of(extra_args) -> Optional[str]:
+    """The ``--internal-state-dir`` among launcher flags, if there is one."""
+    return state_dir_flag(extra_args)
+
+
+def _launch_args(extra_args, state_dir: Optional[str]) -> tuple[list, str]:
+    """``extra_args`` (this client's :func:`daemon_args` when None) and the state directory they name.
+
+    The state directory is always among them: it is what says which daemon a
+    launcher finds or starts, and a launcher left to resolve it for itself can
+    come to another answer than the client looking for the daemon did.
+    """
+    args = daemon_args() if extra_args is None else list(extra_args)
+    named = _state_dir_of(args)
+    if state_dir is None:
+        state_dir = named or resolved_state_dir()
+    if named is None:
+        args.extend(["--internal-state-dir", state_dir])
+    return args, state_dir
+
+
+def start_daemon(
+    cwd: Optional[str] = None, extra_args=None, replace_different: bool = False, state_dir: Optional[str] = None
+) -> str:
     r"""Ensure a daemon serves the workspace at ``cwd``; return its endpoint.
 
     An AF_UNIX socket path on POSIX, a ``\\.\pipe\...`` name on Windows: the
@@ -137,17 +405,40 @@ def start_daemon(cwd: Optional[str] = None, extra_args=(), replace_different: bo
     with the request's flags quietly dropped. Off for :func:`connect`, whose
     caller sends its configuration with every request and is served the same by
     any daemon.
+
+    ``extra_args`` are this client's :func:`daemon_args` when left out, and the
+    launcher is always told the state directory (``state_dir``, else the one
+    they name, else this process's). One no daemon can serve from raises
+    :class:`~partcad_utils.workspace.EndpointError`, whether this process
+    finds that out or the launcher does.
     """
+    extra_args, state_dir = _launch_args(extra_args, state_dir)
+    problem = endpoint_problem(state_dir)
+    if problem is not None:
+        raise EndpointError(problem)
     argv = launcher_argv() + ["--socket", *(["--replace-different"] if replace_different else []), *extra_args]
     # check=False: the returncode is handled below, so that the error can
     # carry what the launcher printed rather than only its exit status.
     #
-    # The launcher is Python, which prints in the locale's encoding - the one
-    # text mode reads it in - and its environment is the daemon's, so it is not
-    # told to print UTF-8. A byte that comes out wrong in a message (a path
-    # under a home directory with a name outside the code page) is no reason
-    # to fail to start it.
-    result = subprocess.run(argv, cwd=cwd, capture_output=True, text=True, errors="replace", check=False)
+    # The launcher writes UTF-8 to a pipe, as 'pc' does, whatever the locale's
+    # encoding (see 'partcad_utils.stdio_encoding'): read as that rather than
+    # in the code page text mode would pick on Windows. And told to, because
+    # it keeps an encoding the user's PYTHONIOENCODING names -- in which a
+    # socket path under a home directory named outside ASCII would come out as
+    # bytes UTF-8 does not read as that path. A byte that comes out wrong in a
+    # message all the same is no reason to fail to start it.
+    result = subprocess.run(
+        argv,
+        cwd=cwd,
+        env={**launch_environment(), "PYTHONIOENCODING": "utf-8"},
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
+    )
+    if result.returncode == ENDPOINT_EXIT_STATUS:
+        raise EndpointError(_launcher_output(result))
     if result.returncode != 0:
         raise RuntimeError(
             "%s exited with status %d:\n%s" % (" ".join(argv), result.returncode, _launcher_output(result))
@@ -196,7 +487,7 @@ def workspace_root(cwd: Optional[str] = None) -> str:
     return determine_root_path(_launcher_start(cwd))
 
 
-def workspace_endpoint(cwd: Optional[str] = None) -> str:
+def workspace_endpoint(cwd: Optional[str] = None, state_dir: Optional[str] = None) -> str:
     r"""Where the daemon serving the workspace at ``cwd`` listens, or would.
 
     The endpoint :func:`start_daemon` prints, without running the launcher: the
@@ -204,15 +495,19 @@ def workspace_endpoint(cwd: Optional[str] = None) -> str:
     the daemon binds it from -- an AF_UNIX socket path on POSIX, a
     ``\\.\pipe\...`` name on Windows. It says nothing about whether anything is
     listening there.
+
+    ``state_dir`` is the internal state directory the daemon belongs to; left
+    out, this process's (see `partcad_utils.workspace`).
     """
     root = workspace_root(cwd)
+    state_dir = state_dir or resolved_state_dir()
     if os.name == "nt":
         # Here rather than at the top: the pipe half of the rendezvous is of
         # no use to a POSIX client.
         from partcad_utils.win_pipe import pipe_name
 
-        return pipe_name(root)
-    return socket_path(root)
+        return pipe_name(root, state_dir)
+    return socket_path(root, state_dir)
 
 
 class DaemonClient:
@@ -230,7 +525,9 @@ class DaemonClient:
     the connector passes ``interrupt``, a way to unblock a read that is never
     going to return, and a watchdog calls it: killing a stdio service ends its
     read with the end of the stream, and cancelling the read of a named pipe
-    ends it with an error. Either way the stall is what is reported.
+    ends it with an error. Either way the stall is what is reported. On POSIX
+    the wait is taken a slice at a time, whichever it is, and keeps the same
+    bound: a signal is not slept through ('_Wakeful').
 
     The bound can move while a request is in flight: an assembly that declares
     a ``timeout:`` is worked on inside a window the service announces, and for
@@ -250,7 +547,7 @@ class DaemonClient:
         interrupt: Optional[Callable[[], None]] = None,
         settimeout: Optional[Callable[[float], None]] = None,
     ):
-        self._read = read_stream
+        self._read = self._wakeful(read_stream)
         self._write = write_stream
         self._closer = closer
         self._next_id = 0
@@ -272,18 +569,50 @@ class DaemonClient:
         self._last_heard = 0.0
         self._stall: Optional[str] = None
 
-    def call(self, method: str, params=None, on_event: Optional[Callable[[str, object], None]] = None):
+    def _wakeful(self, stream):
+        """'stream' read so that a signal is not slept through ('_Wakeful'), or as it is where that cannot be.
+
+        Not on Windows, where a named pipe takes no such wait, nor a stream that
+        is over no descriptor. A socket's bound is kept there, since the wait is
+        what it bounds; a pipe's is its watchdog's ('interrupt').
+        """
+        raw = getattr(stream, "raw", None)
+        if os.name == "nt" or raw is None:
+            return stream
+        try:
+            raw.fileno()
+        except (AttributeError, OSError, ValueError):
+            return stream
+        return io.BufferedReader(_Wakeful(stream, raw, lambda: 0.0 if self._interrupt is not None else self._timeout))
+
+    def call(
+        self,
+        method: str,
+        params=None,
+        on_event: Optional[Callable[[str, object], None]] = None,
+        closing: Optional[Callable[[], Optional[str]]] = None,
+    ):
         """Send a request; forward notifications to ``on_event`` until the response.
 
         A service that answers "not yet -- build these first" is answered in
         kind rather than reported: see :meth:`_call_staging`. Raises
         :class:`DaemonStalled` if the service says nothing for longer than this
         client's timeout, :class:`DaemonError` if it answers with an error, and
-        ``RuntimeError`` if it closes the connection.
-        """
-        return self._call_staging(method, params, on_event, set())
+        :class:`DaemonGone` if it closes the connection. Ctrl-C, SIGTERM and
+        SIGHUP are told to the service as '$/cancelRequest' before they end
+        the process.
 
-    def _call_staging(self, method: str, params, on_event, staged: set):
+        ``closing``, asked when Ctrl-C comes, says what the service closes of
+        the stopped request that is worth waiting for - the video of what ran,
+        for 'pc qual sim render' - or None for nothing. Said, it is waited for,
+        what arrives meanwhile told to ``on_event`` as before, and Ctrl-C is
+        then raised; a second Ctrl-C leaves at once, telling the service to stop
+        closing it (``now``). Review G2 of the D re-check: 'pc' left the moment
+        it was stopped, with a video that said no length.
+        """
+        return self._call_staging(method, params, on_event, set(), closing)
+
+    def _call_staging(self, method: str, params, on_event, staged: set, closing=None):
         """Make one request, building whatever the service says it needs first.
 
         An assembly the service would have to build sub-assemblies for comes
@@ -302,7 +631,7 @@ class DaemonClient:
         """
         while True:
             try:
-                return self._call(method, params, on_event)
+                return self._call(method, params, on_event, closing)
             except DaemonError as e:
                 asked_for = staging.pending_subassemblies(e.code, e.data)
                 if not asked_for:
@@ -333,7 +662,13 @@ class DaemonClient:
                         staged,
                     )
 
-    def _call(self, method: str, params=None, on_event: Optional[Callable[[str, object], None]] = None):
+    def _call(
+        self,
+        method: str,
+        params=None,
+        on_event: Optional[Callable[[str, object], None]] = None,
+        closing: Optional[Callable[[], Optional[str]]] = None,
+    ):
         """One request and its response, with no staging around it."""
         self._next_id += 1
         request_id = self._next_id
@@ -356,18 +691,9 @@ class DaemonClient:
                 target=self._watch_for_stall, args=(method, stop), name="partcad-service-watchdog", daemon=True
             )
             watchdog.start()
-        try:
-            try:
-                # Saying it reads attachments: a file in the answer then comes
-                # as its bytes rather than as base64 (see 'partcad_utils.framing'),
-                # and every caller reads such a field with 'framing.as_bytes'.
-                write_message(self._write, request, accept_attachments=True)
-            except TimeoutError as e:
-                # The service is not reading. Rare -- a request is small enough
-                # to fit in the socket buffer whatever the service is doing --
-                # but it is the same stall seen from the other end.
-                raise self._stalled(method, "sending") from e
 
+        def answer():
+            """Read until the answer to this request: forward what comes before it, and return or raise it."""
             while True:
                 try:
                     message = read_message(self._read)
@@ -387,7 +713,10 @@ class DaemonClient:
                     # service having gone away of its own accord.
                     if self._stall is not None:
                         raise DaemonStalled(self._stall)
-                    raise RuntimeError("the PartCAD service closed the connection")
+                    raise DaemonGone(
+                        "The PartCAD service closed the connection before it answered '%s'; its log says why.\n%s"
+                        % (method, self._where_to_look(stalled=False))
+                    )
                 if message.get("id") == request_id and ("result" in message or "error" in message):
                     if "error" in message:
                         raise DaemonError(message["error"])
@@ -396,10 +725,109 @@ class DaemonClient:
                     self._observe(message["method"], message.get("params"))
                     if on_event is not None:
                         on_event(message["method"], message.get("params"))
+
+        signals = _Signals()
+        try:
+            try:
+                # Saying it reads attachments: a file in the answer then comes
+                # as its bytes rather than as base64 (see 'partcad_utils.framing'),
+                # and every caller reads such a field with 'framing.as_bytes'.
+                # Written whole, whatever a signal does ('_Signals.held').
+                with signals.held():
+                    write_message(self._write, request, accept_attachments=True)
+            except TimeoutError as e:
+                # The service is not reading. Rare -- a request is small enough
+                # to fit in the socket buffer whatever the service is doing --
+                # but it is the same stall seen from the other end.
+                raise self._stalled(method, "sending") from e
+
+            return answer()
+        except KeyboardInterrupt:
+            # Ctrl-C: the service is told it is no longer wanted, as an editor
+            # tells it with the same notification, so that what it is doing for
+            # this request is stopped - a sandbox projecting for minutes is
+            # killed - rather than run to the end and written for nobody. The
+            # service would otherwise find out only at its next write, which a
+            # silent sandbox does not make (see 'core.cancellation').
+            self._cancel(request_id, signals)
+            said = closing() if closing is not None else None
+            if said:
+                self._close(request_id, signals, said, answer)
+            raise
+        except _Signalled as e:
+            # SIGTERM or SIGHUP: told to the service as Ctrl-C is, and then the
+            # signal does what it would have done - the process ends by it.
+            self._cancel(request_id, signals)
+            signals.restore()
+            os.kill(os.getpid(), e.signum)
+            raise
         finally:
+            signals.restore()
             stop.set()
             if watchdog is not None:
                 watchdog.join(timeout=_STALL_POLL_SECONDS * 2)
+
+    def tell_level(self, level: Optional[int] = None) -> None:
+        """Tell the service what this client logs at, for it to log this client's requests at: 'log.mode' with 'level'.
+
+        Review G4 of the D re-check: a daemon logged at the level of whichever
+        client started it, so one started by 'pc --quiet' left every later 'pc'
+        of the workspace with nothing to show. Sent as a notification, which a
+        service from before it reads as nothing to draw - as it is.
+        """
+        if level is None:
+            level = logging.getLogger("partcad").getEffectiveLevel()
+        try:
+            write_message(self._write, {"jsonrpc": "2.0", "method": "log.mode", "params": {"level": int(level)}})
+        except (OSError, ValueError, TimeoutError):
+            pass
+
+    def _close(self, request_id, signals: "_Signals", said: str, answer) -> None:
+        """After a first Ctrl-C: say what is being closed, and wait for it - until the answer, or a second Ctrl-C.
+
+        What arrives meanwhile is told as before ('answer'): the pieces of the
+        video the service closes, which make the file here the one it closed.
+        A second Ctrl-C leaves at once, telling the service to stop closing it;
+        so does an answer of any kind, the stopped request's included.
+        """
+        try:
+            sys.stderr.write("\n%s\n" % said)
+            sys.stderr.flush()
+        except (OSError, ValueError):
+            pass
+        try:
+            answer()
+        except KeyboardInterrupt:
+            self._cancel(request_id, signals, now=True)
+        except _Signalled as e:
+            # SIGTERM or SIGHUP while it waits: nobody is left to keep the
+            # video either, and the signal then does what it would have done.
+            self._cancel(request_id, signals, now=True)
+            signals.restore()
+            os.kill(os.getpid(), e.signum)
+        except (DaemonError, DaemonGone, DaemonStalled, OSError):
+            pass
+
+    def _cancel(self, request_id, signals: Optional["_Signals"] = None, now: bool = False) -> None:
+        """Send '$/cancelRequest' for 'request_id', as best it can: a connection already gone is nothing to tell.
+
+        Written whole too: a second signal while it is written is nothing more
+        to do - the request is being given up already - and is dropped. 'now'
+        asks the service to stop closing what the request made as well ('_close').
+        """
+        params = {"id": request_id, "now": True} if now else {"id": request_id}
+        try:
+            if signals is None:
+                write_message(self._write, {"jsonrpc": "2.0", "method": CANCEL_METHOD, "params": params})
+                return
+            signals.writing = True
+            try:
+                write_message(self._write, {"jsonrpc": "2.0", "method": CANCEL_METHOD, "params": params})
+            finally:
+                signals.writing = False
+                signals.pending = None
+        except Exception:  # pylint: disable=broad-except
+            pass
 
     def _observe(self, method: str, params) -> None:
         """Open or close a timeout window the service announced, if this is one."""
@@ -445,7 +873,8 @@ class DaemonClient:
                 continue
             self._stall = self._stall_report(method, silent_for, "waiting for an answer")
             try:
-                self._interrupt()
+                if self._interrupt is not None:
+                    self._interrupt()
             except Exception:  # pylint: disable=broad-except
                 # Nothing left to try: the read stays blocked and the caller
                 # waits, but the report above has already been made.
@@ -479,10 +908,16 @@ class DaemonClient:
                 summary += " That is how long the service allows for %s." % reason
             else:
                 summary += " That is the 'timeout: %g' %s declares." % (self._timeout, declared_by)
+        elif self._behind():
+            summary += " It was running another command, which this one was waiting for."
         _logger.error("%s\n%s", summary, self._where_to_look())
         return summary
 
-    def _where_to_look(self) -> str:
+    def _behind(self) -> bool:
+        """Whether this request is waiting for another client's, by what the service said last."""
+        return any(reason == timeouts.AHEAD for _, _, reason in self._windows)
+
+    def _where_to_look(self, stalled: bool = True) -> str:
         """Where the stalled service is, and what it left behind.
 
         Its endpoint, its process, and the directory it logs into -- named
@@ -506,7 +941,12 @@ class DaemonClient:
                     pid = ""
                 if pid:
                     lines.append("  process:   %s (its stacks say where it stopped)" % pid)
-        lines.append("  'pc daemon stop' clears it; PC_DAEMON_IDLE_TIMEOUT=<seconds> waits longer, 0 forever.")
+        if stalled:
+            # The command ahead may be well, and somebody else's: only said to end it for whoever knows it is there.
+            ends = ", and ends the command that is running as well" if self._behind() else ""
+            lines.append(
+                "  'pc daemon stop' clears it%s; PC_DAEMON_IDLE_TIMEOUT=<seconds> waits longer, 0 forever." % ends
+            )
         return "\n".join(lines)
 
     def close(self) -> None:
@@ -517,7 +957,7 @@ class DaemonClient:
                 pass
 
 
-def _connect_daemon(cwd: Optional[str], extra_args) -> DaemonClient:
+def _connect_daemon(cwd: Optional[str], extra_args, state_dir: str) -> DaemonClient:
     """The daemon serving the workspace at ``cwd``, started first if none answers.
 
     Connecting straight to whatever answers at :func:`workspace_endpoint` is
@@ -539,11 +979,14 @@ def _connect_daemon(cwd: Optional[str], extra_args) -> DaemonClient:
     so a client either reaches it in time to be served or finds nothing and
     starts its successor.
     """
+    problem = endpoint_problem(state_dir)
+    if problem is not None:
+        raise EndpointError(problem)
     try:
-        return _open_endpoint(workspace_endpoint(cwd))
+        return _open_endpoint(workspace_endpoint(cwd, state_dir))
     except (OSError, ValueError) as e:
         _logger.debug("No PartCAD daemon answered for %s (%s); starting one", cwd or "this directory", e)
-    return _open_endpoint(start_daemon(cwd, extra_args))
+    return _open_endpoint(start_daemon(cwd, extra_args, state_dir=state_dir))
 
 
 def _open_endpoint(path: str) -> DaemonClient:
@@ -556,6 +999,25 @@ def _open_endpoint(path: str) -> DaemonClient:
     return _open_socket(path)
 
 
+def verify_endpoint(path: str) -> None:
+    """Raise :class:`~partcad_utils.workspace.EndpointError` if the daemon at ``path`` is not this user's.
+
+    For a caller that hands the endpoint on rather than connecting to it -- `pc
+    daemon start`, whose output the editor extension connects to, and Node has no
+    way to ask who is at the other end of a socket. It narrows the window rather
+    than closing it: the endpoint is checked here, and connected to there.
+    Nothing to check on a named pipe, on a platform with no AF_UNIX sockets, or
+    on a socket nobody takes the connection on (the caller will find that out
+    for itself).
+    """
+    if path.startswith(_PIPE_PREFIX) or not hasattr(socket, "AF_UNIX"):
+        return
+    try:
+        _open_socket(path).close()
+    except OSError:
+        pass
+
+
 def _open_socket(path: str) -> DaemonClient:
     sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     try:
@@ -564,6 +1026,12 @@ def _open_socket(path: str) -> DaemonClient:
         # replaces, so it is the launcher this client then has to ask.
         sock.settimeout(LIVENESS_TIMEOUT)
         sock.connect(path)
+        # Who answered, not who owned the path when it was checked: between
+        # the two, a directory others can write to can have an entry renamed
+        # and a socket of theirs put in its place. Before anything is sent.
+        problem = peer_problem(sock, path)
+        if problem is not None:
+            raise EndpointError(problem)
         timeout = idle_timeout()
         # 'None', not the 0 that means "no bound" here: 'settimeout(0)' does not
         # make a socket wait forever, it makes it *non-blocking*, and the first
@@ -582,19 +1050,21 @@ def _open_socket(path: str) -> DaemonClient:
     except BaseException:
         sock.close()
         raise
-    stream = sock.makefile("rwb")
+    # One of each rather than a pair, which does not say what it reads from ('_Wakeful').
+    reading, writing = sock.makefile("rb"), sock.makefile("wb")
 
     def closer():
         try:
-            stream.close()
+            writing.close()
         finally:
+            reading.close()
             sock.close()
 
     def settimeout(seconds: float) -> None:
         # The same 'None' for "no bound" as above, and for the same reason.
         sock.settimeout(seconds if seconds > 0 else None)
 
-    return DaemonClient(stream, stream, closer=closer, timeout=timeout, endpoint=path, settimeout=settimeout)
+    return DaemonClient(reading, writing, closer=closer, timeout=timeout, endpoint=path, settimeout=settimeout)
 
 
 def _open_pipe(name: str) -> DaemonClient:
@@ -657,11 +1127,11 @@ def _cancel_pipe_read(raw) -> None:  # pragma: no cover - Windows only
     import msvcrt
     from ctypes import wintypes
 
-    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)  # pyright: ignore[reportAttributeAccessIssue]
     kernel32.CancelIoEx.argtypes = (wintypes.HANDLE, ctypes.c_void_p)
     kernel32.CancelIoEx.restype = wintypes.BOOL
-    if not kernel32.CancelIoEx(msvcrt.get_osfhandle(raw.fileno()), None):
-        raise ctypes.WinError(ctypes.get_last_error())
+    if not kernel32.CancelIoEx(msvcrt.get_osfhandle(raw.fileno()), None):  # pyright: ignore[reportAttributeAccessIssue]
+        raise ctypes.WinError(ctypes.get_last_error())  # pyright: ignore[reportAttributeAccessIssue]
 
 
 def _connect_stdio(cwd: Optional[str], extra_args) -> DaemonClient:
@@ -670,11 +1140,13 @@ def _connect_stdio(cwd: Optional[str], extra_args) -> DaemonClient:
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         cwd=cwd,
+        env=launch_environment(),
     )
 
     def closer():
         try:
-            proc.stdin.close()
+            if proc.stdin is not None:
+                proc.stdin.close()
         except Exception:  # pylint: disable=broad-except
             pass
         try:
@@ -705,7 +1177,7 @@ def _connect_stdio(cwd: Optional[str], extra_args) -> DaemonClient:
     )
 
 
-def connect(cwd: Optional[str] = None, extra_args=()) -> DaemonClient:
+def connect(cwd: Optional[str] = None, extra_args=None, state_dir: Optional[str] = None) -> DaemonClient:
     """Connect to the PartCAD service for this workspace.
 
     The shared per-workspace daemon (a warm context) -- an AF_UNIX socket on
@@ -718,9 +1190,25 @@ def connect(cwd: Optional[str] = None, extra_args=()) -> DaemonClient:
     it -- but nothing here used it, so every command there paid a cold ``import
     partcad``, a package load and empty caches, and shared nothing with the
     editor.
+
+    Whichever it is, it is started with everything :func:`daemon_args` says
+    -- ``extra_args``, when given, instead -- and always with the internal state
+    directory, ``state_dir`` or this process's: that is the directory the
+    daemon is looked for in, and the one every service started here keeps its
+    caches in. When no daemon can serve from it (a socket path too long, a
+    directory another user owns), the one-shot service is used and the reason
+    is said: nothing is started in another directory instead.
     """
+    extra_args, state_dir = _launch_args(extra_args, state_dir)
     try:
-        return _connect_daemon(cwd, extra_args)
+        return _connect_daemon(cwd, extra_args, state_dir)
+    except EndpointError as e:
+        _logger.warning(
+            "No PartCAD daemon can serve from %s: %s. This command runs in a one-shot service instead, which keeps "
+            "nothing warm between commands.",
+            state_dir,
+            e,
+        )
     except Exception:  # pylint: disable=broad-except
         # Said, if only at debug: a command that quietly stopped using the
         # daemon is slower and serves from a configuration of its own, and

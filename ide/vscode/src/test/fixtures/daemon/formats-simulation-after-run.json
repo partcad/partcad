@@ -1,0 +1,291 @@
+{
+ "subject": "simulation",
+ "formats": [
+  {
+   "name": "asf",
+   "type": "asf",
+   "nickname": "ASF video",
+   "desc": "The run's recording, trimmed and encoded again, as a ASF video.",
+   "package": "//builtin/render",
+   "verb": "render",
+   "extension": "asf",
+   "reads": [
+    "background",
+    "credit",
+    "from",
+    "preset",
+    "quality",
+    "size",
+    "to"
+   ],
+   "excluded": false,
+   "kind": "video"
+  },
+  {
+   "name": "avi",
+   "type": "avi",
+   "nickname": "AVI video",
+   "desc": "The run's recording, trimmed and encoded again, as a AVI video.",
+   "package": "//builtin/render",
+   "verb": "render",
+   "extension": "avi",
+   "reads": [
+    "background",
+    "credit",
+    "from",
+    "preset",
+    "quality",
+    "size",
+    "to"
+   ],
+   "excluded": false,
+   "kind": "video"
+  },
+  {
+   "name": "jpeg",
+   "type": "jpeg",
+   "nickname": "JPEG",
+   "desc": "The run's sheet or one frame of it, as 'png' draws it, JPEG-compressed.",
+   "package": "//builtin/render",
+   "verb": "render",
+   "extension": "jpg",
+   "reads": [
+    "at",
+    "background",
+    "credit",
+    "legend",
+    "quality",
+    "size"
+   ],
+   "excluded": false,
+   "kind": "picture"
+  },
+  {
+   "name": "m4v",
+   "type": "m4v",
+   "nickname": "M4V video",
+   "desc": "The run's recording, trimmed and encoded again, as a M4V video.",
+   "package": "//builtin/render",
+   "verb": "render",
+   "extension": "m4v",
+   "reads": [
+    "background",
+    "credit",
+    "from",
+    "preset",
+    "quality",
+    "size",
+    "to"
+   ],
+   "excluded": false,
+   "kind": "video"
+  },
+  {
+   "name": "mkv",
+   "type": "mkv",
+   "nickname": "Matroska video",
+   "desc": "The run's recording, trimmed and encoded again, as a Matroska video.",
+   "package": "//builtin/render",
+   "verb": "render",
+   "extension": "mkv",
+   "reads": [
+    "background",
+    "credit",
+    "from",
+    "preset",
+    "quality",
+    "size",
+    "to"
+   ],
+   "excluded": false,
+   "kind": "video"
+  },
+  {
+   "name": "mov",
+   "type": "mov",
+   "nickname": "QuickTime video",
+   "desc": "The run's recording, trimmed and encoded again, as a QuickTime video.",
+   "package": "//builtin/render",
+   "verb": "render",
+   "extension": "mov",
+   "reads": [
+    "background",
+    "credit",
+    "from",
+    "preset",
+    "quality",
+    "size",
+    "to"
+   ],
+   "excluded": false,
+   "kind": "video"
+  },
+  {
+   "name": "mp4",
+   "type": "mp4",
+   "nickname": "MP4 video",
+   "desc": "The run's recording, trimmed and encoded again, as a MP4 video.",
+   "package": "//builtin/render",
+   "verb": "render",
+   "extension": "mp4",
+   "reads": [
+    "background",
+    "credit",
+    "from",
+    "preset",
+    "quality",
+    "size",
+    "to"
+   ],
+   "excluded": false,
+   "kind": "video"
+  },
+  {
+   "name": "ogv",
+   "type": "ogv",
+   "nickname": "Ogg video",
+   "desc": "The run's recording, trimmed and encoded again, as a Ogg video.",
+   "package": "//builtin/render",
+   "verb": "render",
+   "extension": "ogv",
+   "reads": [
+    "background",
+    "credit",
+    "from",
+    "preset",
+    "quality",
+    "size",
+    "to"
+   ],
+   "excluded": false,
+   "kind": "video"
+  },
+  {
+   "name": "png",
+   "type": "png",
+   "nickname": "PNG",
+   "desc": "The run on one sheet - its description, before and after, and whether its validation held - or one frame of it.",
+   "package": "//builtin/render",
+   "verb": "render",
+   "extension": "png",
+   "reads": [
+    "at",
+    "background",
+    "credit",
+    "legend",
+    "size"
+   ],
+   "excluded": false,
+   "kind": "picture"
+  },
+  {
+   "name": "qt",
+   "type": "qt",
+   "nickname": "QuickTime video, .qt",
+   "desc": "The run's recording, trimmed and encoded again, as a QuickTime video, .qt.",
+   "package": "//builtin/render",
+   "verb": "render",
+   "extension": "qt",
+   "reads": [
+    "background",
+    "credit",
+    "from",
+    "preset",
+    "quality",
+    "size",
+    "to"
+   ],
+   "excluded": false,
+   "kind": "video"
+  },
+  {
+   "name": "webm",
+   "type": "webm",
+   "nickname": "WebM video",
+   "desc": "The run's recording, trimmed and encoded again, as a WebM video.",
+   "package": "//builtin/render",
+   "verb": "render",
+   "extension": "webm",
+   "reads": [
+    "background",
+    "credit",
+    "from",
+    "preset",
+    "quality",
+    "size",
+    "to"
+   ],
+   "excluded": false,
+   "kind": "video"
+  },
+  {
+   "name": "wmv",
+   "type": "wmv",
+   "nickname": "Windows Media video",
+   "desc": "The run's recording, trimmed and encoded again, as a Windows Media video.",
+   "package": "//builtin/render",
+   "verb": "render",
+   "extension": "wmv",
+   "reads": [
+    "background",
+    "credit",
+    "from",
+    "preset",
+    "quality",
+    "size",
+    "to"
+   ],
+   "excluded": false,
+   "kind": "video"
+  }
+ ],
+ "not_loaded": [],
+ "groups": {
+  "camera": [
+   "viewport_origin",
+   "viewport_up",
+   "turn"
+  ],
+  "look": [
+   "style",
+   "background",
+   "visuals"
+  ],
+  "canvas": [
+   "size",
+   "quality",
+   "reproducible",
+   "credit"
+  ],
+  "overlays": [
+   "with_ports",
+   "with_interfaces",
+   "ports",
+   "with_internals",
+   "with_component_names",
+   "with_component_prices",
+   "with_materials",
+   "with_port_names",
+   "with_interface_names"
+  ],
+  "video": [
+   "fps",
+   "duration",
+   "speed",
+   "append",
+   "preset",
+   "from",
+   "to"
+  ],
+  "data": [
+   "legend",
+   "field",
+   "range",
+   "deformation"
+  ],
+  "moment": [
+   "at",
+   "step"
+  ]
+ }
+}

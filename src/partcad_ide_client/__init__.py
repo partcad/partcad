@@ -27,6 +27,7 @@ from .protocol import (
     PARTCAD_IDE_HOST,
     PARTCAD_IDE_PORT,
     VERSION,
+    VIEWER_STUDIES,
     VIEWER_TABS,
     FrameTooLarge,
     ProtocolError,
@@ -37,7 +38,7 @@ from .protocol import (
     viewer_tab_ids,
 )
 
-__version__ = "0.10.37"
+__version__ = "0.10.163"
 
 __all__ = [
     "CONNECT_TIMEOUT",
@@ -50,6 +51,7 @@ __all__ = [
     "STATE_TIMEOUT",
     "StateNotSupported",
     "VERSION",
+    "VIEWER_STUDIES",
     "VIEWER_TABS",
     "ViewerNotAvailable",
     "clear",

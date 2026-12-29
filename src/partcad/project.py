@@ -17,20 +17,29 @@ import io
 import os
 import re
 import shutil
-import tempfile
 import threading
 import typing
+import urllib.parse
 
 # from pprint import pformat
 from pathlib import Path
 from typing import TYPE_CHECKING, List, Optional
 
 import ruamel.yaml
+import ruamel.yaml.comments
 from ruamel.yaml.scalarstring import SingleQuotedScalarString
 
 from partcad_utils import assy_filter, object_names
 from partcad_utils import parameters as pc_parameters
 from partcad_utils import pcignore
+from partcad_utils.utils import (
+    escape_name,
+    format_parameterized_name,
+    normalize_resource_path,
+    parse_parameterized_name,
+    redacted_url,
+    resolve_resource_path,
+)
 
 from . import (
     assembly,
@@ -42,6 +51,9 @@ from . import (
     cmf,
 )
 from . import config as pc_config
+from . import (
+    dependency_location,
+)
 from . import document as pc_document
 from . import (
     edit_lock,
@@ -49,6 +61,7 @@ from . import (
 )
 from . import fast_only as fast_only_mod
 from . import (
+    implicit_parts,
     interface,
     interface_config,
 )
@@ -59,6 +72,7 @@ from . import (
     output,
     package_versions,
     part_config,
+    part_config_manufacturing,
 )
 from . import part_factory_alias as pfa
 from . import (
@@ -67,7 +81,9 @@ from . import (
     plugin_repository,
     privacy,
     project_config,
+    records,
     reference,
+    round_trip_yaml,
     scene,
     scene_config,
 )
@@ -89,18 +105,12 @@ from .config import Configuration
 from .dependency_pin import plain_reads_back
 from .document_pdf import render_pdf_async
 from .enrich import enriched_source_name
-from .exception import EmptyShapesError, NeedsUpdateException, ObjectNameTakenError
+from .exception import AlreadyDeclared, EmptyShapesError, NeedsUpdateException, ObjectNameTakenError
 from .part import Part
+from .part_factory import SOLID_REQUIRED
 from .render import render_cfg_merge
 from .shape_config import NO_DEFAULT
 from .shared_parameters import SharedParameters
-from .utils import (
-    escape_name,
-    format_parameterized_name,
-    normalize_resource_path,
-    parse_parameterized_name,
-    resolve_resource_path,
-)
 
 if TYPE_CHECKING:
     from partcad.context import Context
@@ -202,6 +212,19 @@ ALIAS_TAKES_NO_MAP = (
 )
 
 
+def unless_skipped(factory_name: str, config):
+    """'config', or the reference to its source that a part whose manufacturing is skipped is instead.
+
+    Asked by every path that hands a part's declaration to 'factory.instantiate'
+    -- a name, a parametrized name, an instance the package resolved itself --
+    so that 'top;length=96' is its stock for the same reason 'top' would be. See
+    'part_config_manufacturing.instead_of_skipped'.
+    """
+    if factory_name != "part":
+        return config
+    return part_config_manufacturing.instead_of_skipped(config)
+
+
 def refuse_a_mapped_alias(config) -> None:
     """Raise 'ALIAS_TAKES_NO_MAP' if 'config' is an alias that declares a 'map:'.
 
@@ -265,6 +288,53 @@ def _has_running_loop() -> bool:
     return True
 
 
+# What every refusal to replace a declaration ends with: the one spelling of the
+# option, '--replace', across 'pc add', 'pc import', 'pc ops deps add' and
+# 'pc qual add' (and 'replace' in the daemon's requests, and in the MCP tools').
+# Only a refusal '--replace' gets past ends with it, which is what
+# 'already_declared' tells a replaceable one by.
+REPLACE_HINT = "say '--replace' to replace it"
+
+
+def _written_key(written, section: str, name: str) -> bool:
+    """Whether the document an edit reads has 'name' as a key of its own under 'section'.
+
+    Not a key a template spells, which is a different key until it renders,
+    and not one a YAML merge ('<<: *base') provides -- alone, or beneath a key
+    of the mapping's own that overrides it: taking either out by name would
+    leave the merged declaration where it is written.
+    """
+    keys = written.get(section) if isinstance(written, dict) else None
+    if not isinstance(keys, dict) or name not in keys:
+        return False
+    own = getattr(keys, "non_merged_items", None)
+    if own is not None and not any(key == name for key, _ in own()):
+        return False
+    for merged in getattr(keys, "merge", None) or ():
+        # ruamel's merge is the merged mappings, or (position, mapping) pairs.
+        merged = merged[1] if isinstance(merged, tuple) else merged
+        if isinstance(merged, dict) and name in merged:
+            return False
+    return True
+
+
+def already_declared(conflicts, what: typing.Optional[str] = None) -> typing.Optional[AlreadyDeclared]:
+    """The refusal of 'what' over 'conflicts' (each from 'Project.declared_conflict', or None); None for none.
+
+    One error for every name in the way, so that an import says all of them at
+    once rather than one per attempt. Replaceable only where '--replace' gets
+    past every one of them (see 'REPLACE_HINT').
+    """
+    conflicts = [conflict for conflict in conflicts if conflict]
+    if not conflicts:
+        return None
+    text = "; ".join(conflicts)
+    return AlreadyDeclared(
+        "%s: %s" % (what, text) if what else text,
+        replaceable=all(conflict.endswith(REPLACE_HINT) for conflict in conflicts),
+    )
+
+
 # The file extension each object kind is written to, where it is not the kind's
 # own name. 'None' means the kind is not file-backed at all, so what the user
 # names is the object rather than a path. Lifted out of the 'add_*' methods
@@ -294,6 +364,27 @@ def _one_edit_at_a_time(method):
     return locked
 
 
+class _Restoring:
+    """A 'Project.restored_on_failure' guard: the file as it opened, and what each write under it wrote.
+
+    'overtaken' is that something else changed the file while it was open: a
+    write found the file other than the guard last knew it -- as it opened,
+    or as its last write left it -- and so wrote that change back with its
+    own. Putting the file back as it opened would then lose the change.
+    """
+
+    def __init__(self, before):
+        self.thread = threading.get_ident()
+        self.before = before
+        self.written = []
+        self.overtaken = False
+
+    def replacing(self, found) -> None:
+        """A write under this guard is about to replace 'found', the file as it is now."""
+        if found != (self.written[-1] if self.written else self.before):
+            self.overtaken = True
+
+
 def _as_read(value):
     """A string of a comment, written so that PartCAD reads it back as that string.
 
@@ -314,6 +405,76 @@ def _as_read(value):
     if config_yaml.scalar(value) != value:
         return SingleQuotedScalarString(value)
     return value
+
+
+def _readme_cfg(render_cfg) -> dict:
+    """The package document's own file type configuration: 'readme:' under 'render:', as a mapping."""
+    cfg = (render_cfg or {}).get("readme", {})
+    if isinstance(cfg, str):
+        cfg = {"path": cfg}
+    return cfg if isinstance(cfg, dict) else {}
+
+
+def _readme_image_markup(src, name) -> str:
+    """The '<img>' markup for the projection of the shape called 'name', found at 'src'."""
+    return '<img src="%s" alt="%s" style="%s">' % (src, name, pc_document.MARKDOWN_IMAGE_STYLE)
+
+
+# The pictures a package document can show by linking to them: what a browser
+# draws from a file, by its extension.
+_README_PICTURE_EXTENSIONS = (".svg", ".png", ".jpg", ".jpeg", ".gif", ".webp")
+
+_README_HTML_PICTURE = re.compile(r"""<img\b[^>]*?\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)')""", re.IGNORECASE)
+_README_MARKDOWN_PICTURE = re.compile(r"!\[[^\]]*\]\(\s*<?([^)\s>]+)>?(?:\s+(?:\"[^\"]*\"|'[^']*'))?\s*\)")
+
+
+# A reference definition, '[label]: target' on a line of its own, and a picture
+# that names one: '![alt][label]', '![label][]' or '![label]'.
+_README_REFERENCE_DEFINITION = re.compile(r"^ {0,3}\[([^\]]+)\]:[ \t]*<?([^\s>]+)>?", re.MULTILINE)
+_README_PICTURE_REFERENCE = re.compile(r"!\[([^\]]*)\](?:\[([^\]]*)\]|(?![\[(]))")
+
+
+def _readme_label(label) -> str:
+    """A reference label as markdown matches it: whatever its case and its runs of white space."""
+    return " ".join(label.split()).casefold()
+
+
+def _readme_picture_links(lines) -> list:
+    """Every picture the lines of a package document link to, as the link is written: HTML and markdown alike.
+
+    A reference-style picture is the target of the definition it names, and a
+    definition only a link names is no picture.
+    """
+    text = "\n".join(lines)
+    links = []
+    for match in _README_HTML_PICTURE.finditer(text):
+        links.append(match.group(1) if match.group(1) is not None else match.group(2))
+    links.extend(match.group(1) for match in _README_MARKDOWN_PICTURE.finditer(text))
+    definitions = {}
+    for match in _README_REFERENCE_DEFINITION.finditer(text):
+        # The first definition of a label is the one markdown uses.
+        definitions.setdefault(_readme_label(match.group(1)), match.group(2))
+    for match in _README_PICTURE_REFERENCE.finditer(text):
+        label = match.group(2) if match.group(2) else match.group(1)
+        target = definitions.get(_readme_label(label))
+        if target is not None:
+            links.append(target)
+    return links
+
+
+def _readme_local_picture(link, document_dir):
+    """The file a picture link of a package document names, relative to the document as a browser reads it, or None.
+
+    None for what is not a file next to the document: an address, an absolute
+    link, a fragment, anything but a picture, and a file that is not there.
+    """
+    if not link or re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*:", link) or link.startswith(("/", "\\", "#")):
+        return None
+    relative = urllib.parse.unquote(re.split(r"[?#]", link, maxsplit=1)[0])
+    if not relative or not relative.lower().endswith(_README_PICTURE_EXTENSIONS):
+        return None
+    file = os.path.normpath(os.path.join(document_dir, relative))
+    return file if os.path.isfile(file) else None
 
 
 def _readme_cell(text) -> str:
@@ -471,10 +632,6 @@ def _leaves_out_unfinalized(shape, hint: typing.Optional[str] = None) -> bool:
 
 @telemetry.instrument()
 class Project(project_config.Configuration):
-    sketches: dict[str, sketch.Sketch]
-    parts: dict[str, Part]
-    assemblies: dict[str, assembly.Assembly]
-    scenes: dict[str, scene.Scene]
     providers: dict[str, plugin_provider.Provider]
     repositories: dict[str, plugin_repository.Repository]
     software: dict[str, pc_software.Software]
@@ -484,6 +641,11 @@ class Project(project_config.Configuration):
     # None for every other package, which is read from wherever it is loaded.
     revision_sha: typing.Optional[str] = None
     revision_of: typing.Optional[str] = None
+    # For the package as the git index holds it ('<name>@STAGED'): the tree it
+    # was read out of, which it is answered for while the index still holds it.
+    revision_tree: typing.Optional[str] = None
+    # The 'partcad.yaml' of a package read from a file ('ProjectLocal').
+    config_path: str
 
     class MaterialLock(object):
         """The lock of one CMF declaration ('partcad.cmf'): materials, colours and finishes alike.
@@ -641,6 +803,8 @@ class Project(project_config.Configuration):
 
         # Protect the critical sections from access in different threads
         self.lock = threading.Lock()
+        # The 'restored_on_failure' guards open on this package (see '_Restoring').
+        self._restoring = []
 
         # Objects this package declares but could not instantiate, as
         # {kind: {name: reason}}. They are kept rather than dropped so that the
@@ -715,19 +879,19 @@ class Project(project_config.Configuration):
         # The four lazy kinds (see 'LAZY_OBJECT_KINDS'). Held under private
         # names because the ones the rest of the world reads are properties
         # that fill them first.
-        self._sketches = {}
+        self._sketches: dict[str, sketch.Sketch] = {}
         self.sketch_locks = {}
         self.sketch_locks_lock = threading.Lock()
 
-        self._parts = {}
+        self._parts: dict[str, Part] = {}
         self.part_locks = {}
         self.part_locks_lock = threading.Lock()
 
-        self._assemblies = {}
+        self._assemblies: dict[str, assembly.Assembly] = {}
         self.assembly_locks = {}
         self.assembly_locks_lock = threading.Lock()
 
-        self._scenes = {}
+        self._scenes: dict[str, scene.Scene] = {}
         self.scene_locks = {}
         self.scene_locks_lock = threading.Lock()
 
@@ -791,6 +955,11 @@ class Project(project_config.Configuration):
         # made under a name that is not its own would already be in use. See
         # '_refuse_duplicate_names'.
         self._refused_names: dict[str, dict[str, str]] = {}
+        # What this package's own top-level 'mates:' section asked for and could
+        # not have, as the sentences that said so (see 'init_mates'). Said once,
+        # as the package loads, and kept so that qualifying the package says it
+        # again: a warm daemon loaded it for an earlier command.
+        self.mate_problems: list[str] = []
         self._refuse_duplicate_names()
         # The package-level parameters: one value per name for every object
         # declaring it 'shared: true', and the declarations refused for not
@@ -912,6 +1081,7 @@ class Project(project_config.Configuration):
                 # be the one to lose a name (see '_refuse_duplicate_names').
                 self._refuse_duplicate_names()
                 configs = self._object_configs[kind]
+                assert configs is not None
         return configs
 
     def _normalized(self, kind: str, name: str, config):
@@ -1071,8 +1241,8 @@ class Project(project_config.Configuration):
     def object_names(self, kind: str) -> list:
         return list(self.object_configs(kind).keys())
 
-    def object_descriptions(self, kind: str) -> dict:
-        """What a listing prints beside each declared name, creating nothing.
+    def object_descriptions(self, kind: str, implicit: bool = True, include=None) -> dict:
+        """What a listing prints beside each name, creating nothing.
 
         A listing wants two columns and neither of them needs the object: the
         name is the declaration's, and the description is the declaration's
@@ -1087,6 +1257,14 @@ class Project(project_config.Configuration):
         no longer reports a declaration PartCAD cannot use - it does not look
         closely enough to find out. That is 'pc qual test's question, and it asks it
         of every object.
+
+        The parts include the ones no declaration names - a STEP assembly's
+        components, a URDF's links - unless 'implicit' is false: they are the
+        package's parts as much as the declared ones are, and they are listed
+        from what reading the objects that make them says, which is cached (see
+        'partcad.implicit_parts'). That is the one thing a listing reads a file
+        for. 'include' is asked '(kind, name)' of each such object, and the
+        parts of one it refuses are not listed.
         """
         descriptions = {}
         for name, config in list(self.object_configs(kind).items()):
@@ -1118,7 +1296,25 @@ class Project(project_config.Configuration):
                 # else under that name, and that is what it has.
                 continue
             descriptions[alias] = reference.describe("alias", self.name, self.name + ":" + owner)
+
+        if kind == "part" and implicit:
+            for name, config in self.implicit_parts(include=include).items():
+                if name not in descriptions:
+                    desc = config.get("desc")
+                    descriptions[name] = desc.strip() if isinstance(desc, str) else desc
         return descriptions
+
+    def implicit_parts(self, include=None) -> dict:
+        """'{name: config}' of the parts this package's objects make that it does not declare.
+
+        See 'partcad.implicit_parts', which this is the synchronous accessor
+        of; a coroutine awaits 'implicit_parts_async'.
+        """
+        return implicit_parts.of_project(self, include)
+
+    async def implicit_parts_async(self, include=None) -> dict:
+        """'implicit_parts' for a caller already on a loop."""
+        return await implicit_parts.of_project_async(self, include)
 
     def _reference_source(self, config: dict) -> str:
         """The '<package>:<object>' a reference declaration resolves to.
@@ -1291,7 +1487,10 @@ class Project(project_config.Configuration):
             reason = object_names.message(duplicate)
             refused[duplicate.name] = reason
             if duplicate.alias_of is None:
-                sections[duplicate.kind].pop(duplicate.name, None)
+                # A name is a duplicate only among the kinds listed already.
+                section = sections[duplicate.kind]
+                assert section is not None
+                section.pop(duplicate.name, None)
             self.record_broken_object(duplicate.kind, duplicate.name, reason)
         # Built out of the declarations, and built again without what was just
         # refused the next time a lookup misses (see 'alias_declared_by').
@@ -1341,6 +1540,14 @@ class Project(project_config.Configuration):
         the configuration to look in, which is the file about to be written when
         the caller has it open; the package's own otherwise.
         """
+        claimed = self.claimed_by_another_kind(kind, name, config_obj)
+        if claimed is None:
+            return None
+        other, alias_of = claimed
+        return object_names.message(object_names.Duplicate(kind, name, None, other, alias_of))
+
+    def claimed_by_another_kind(self, kind: str, name: str, config_obj=None) -> typing.Optional[tuple]:
+        """'(kind, alias_of)' of the object of another kind than 'kind' that has 'name' here, or None."""
         if kind not in NAMED_OBJECT_KINDS:
             return None
         if config_obj is None:
@@ -1350,8 +1557,177 @@ class Project(project_config.Configuration):
                 continue
             for claimed, alias_of in object_names.claimed_names(config_obj.get(object_names.SECTIONS[other])):
                 if claimed == name:
-                    return object_names.message(object_names.Duplicate(kind, name, None, other, alias_of))
+                    return other, alias_of
         return None
+
+    def replacing(self, kind: str, name: str, rendered: dict, written) -> tuple:
+        """What replacing whatever has 'name' with the '<kind>' 'name' takes out of 'written'.
+
+        '(taken_out, why)': '(kind, section)' of every declaration of 'name' of
+        another kind than 'kind' -- all of them, so that the package is left with one object of
+        the name however many claimed it -- and why it cannot be replaced, or
+        None. 'rendered' is 'partcad.yaml' as loading reads it, which says what
+        has the name; 'written' is the document an edit is made to, whose keys
+        are what is taken out or written over. A declaration whose key only a
+        template spells is not in 'written' under the name, and editing by the
+        name would leave it there, so it is refused rather than left behind.
+        """
+        own = object_names.SECTIONS.get(kind) or OBJECT_KIND_SECTIONS.get(kind)
+        taken_out = []
+        # Across the kinds that share one namespace; a material, a provider and
+        # the like keep their own, and replacing one touches nothing else.
+        sections = object_names.SECTIONS.items() if kind in NAMED_OBJECT_KINDS else ([(kind, own)] if own else [])
+        for other, section in sections:
+            declared = rendered.get(section) if isinstance(rendered, dict) else None
+            if not any(
+                claimed == name and alias_of is None for claimed, alias_of in object_names.claimed_names(declared)
+            ):
+                continue
+            if not _written_key(written, section, name):
+                return taken_out, (
+                    "'%s' declares %s named '%s' through a template or a YAML merge, which only an edit of "
+                    "'partcad.yaml' can replace" % (self.name, object_names.describe(other), name)
+                )
+            if section != own:
+                taken_out.append((other, section))
+        return taken_out, None
+
+    def config_on_disk(self, strict: bool = False) -> dict:
+        """'partcad.yaml' as it is on disk: what was declared since the package was loaded is there and not in it.
+
+        Rendered as loading the package renders it, so that a path a template
+        spells is the path the package loads ('project_local.render_config').
+        What the commands that add or import ask 'declared_conflict' of before
+        they write anything, under the edit lock where they hold it.
+
+        Where the file cannot be read that way, the package's own configuration
+        -- unless 'strict', which raises ValueError instead. A check of what a
+        write would replace is strict: the configuration loaded before is the
+        one thing it must not be asked of, since the declaration in the way is
+        the one written since, and the write that follows reads the file anew.
+        """
+        from jinja2 import TemplateError
+        from ruamel.yaml.error import YAMLError
+
+        from .project_local import render_config
+
+        try:
+            with open(self.config_path, encoding="utf-8") as f:
+                text = f.read()
+        except FileNotFoundError:
+            # No 'partcad.yaml' declares nothing: there is nothing a write
+            # could replace. Only the file itself: a template it includes that
+            # is not found is a file that cannot be read, below.
+            return {} if strict else self.config_obj
+        except OSError as e:
+            return self._unreadable(e, strict)
+        try:
+            rendered = render_config(
+                text,
+                self.config_dir,
+                getattr(self, "include_paths", None),
+                getattr(self, "render_name", self.name),
+            )
+            return ruamel.yaml.YAML(typ="safe").load(rendered) or {}
+        except (OSError, YAMLError, TemplateError) as e:
+            return self._unreadable(e, strict)
+
+    def _unreadable(self, error: Exception, strict: bool) -> dict:
+        """What 'config_on_disk' answers for a 'partcad.yaml' it cannot read: see there."""
+        if strict:
+            raise ValueError(
+                "'%s' cannot be read as loading the package reads it (%s), so what it declares cannot be "
+                "checked and nothing is written into it" % (self.config_path, error)
+            ) from error
+        return self.config_obj
+
+    def declared_conflict(self, kind: str, name: str, config_obj=None, written=None) -> typing.Optional[str]:
+        """What declaring a new 'kind' called 'name' would replace here, said as a refusal; None if nothing.
+
+        The question every command that adds an object asks before it writes:
+        'pc add', 'pc import', the daemon's 'add.object' and 'import.object'.
+        Each used to replace what was there without a word -- a part declared by
+        hand, an assembly of the same name -- and now refuses unless it is told
+        to replace it ('--replace', 'replace' in a request), which is what the
+        message says. A name another declaration's 'aliases:' asks for cannot be
+        replaced by replacing anything, and the message says that instead (see
+        'name_taken'); neither can one whose key only a template spells, given
+        'written', the document an edit would be made to (see 'replacing').
+
+        'config_obj' is 'partcad.yaml' as loading renders it; by default the
+        file as it is now ('config_on_disk'), with 'written' read beside it, so
+        that what a client is first told -- replaceable or not -- is what
+        replacing would find.
+        """
+        if config_obj is None:
+            config_obj = self.config_on_disk()
+            if written is None:
+                written = self.written_on_disk()
+        conflict = self._declared_conflict(kind, name, config_obj)
+        if conflict is not None and written is not None and conflict.endswith(REPLACE_HINT):
+            _, why = self.replacing(kind, name, config_obj, written)
+            if why is not None:
+                return why
+        return conflict
+
+    def conflict_on_disk(self, kind: str, name: str) -> typing.Optional[str]:
+        """'declared_conflict' of 'partcad.yaml' as it is now, read strictly: refused where it cannot be read.
+
+        The question an import asks before it copies anything: a file that
+        renders but cannot be edited raises here, rather than in the write
+        after the copy.
+        """
+        return self.declared_conflict(kind, name, self.config_on_disk(strict=True), self.written_on_disk(strict=True))
+
+    def written_on_disk(self, strict: bool = False):
+        """'partcad.yaml' as an edit reads it: its keys as written, templates unrendered.
+
+        A file that is not there declares nothing. One that does not parse
+        without rendering -- a '{% if %}' around a section -- cannot be edited
+        by key at all: 'strict', as a write asks before it writes anything, it
+        is refused; otherwise it reads as declaring no key an edit could
+        replace.
+        """
+        try:
+            with open(self.config_path, encoding="utf-8") as fp:
+                return round_trip_yaml.editor(width=4096).load(fp) or {}
+        except FileNotFoundError:
+            return {}
+        except (OSError, ruamel.yaml.YAMLError) as e:
+            if strict:
+                raise ValueError(
+                    "'%s' cannot be read as an edit reads it, without rendering its templates (%s), so nothing "
+                    "is written into it" % (self.config_path, e)
+                )
+            return {}
+
+    def _declared_conflict(self, kind: str, name: str, config_obj) -> typing.Optional[str]:
+        # An alias first, the same kind's included: what replacing takes out is
+        # declarations, and an 'aliases:' asking for the name would be left
+        # claiming it beside the new one, whatever else has it too. Across the
+        # kinds that share one namespace only; a material, a provider and the
+        # like keep their own, where only their own kind's aliases count.
+        section = object_names.SECTIONS.get(kind) or OBJECT_KIND_SECTIONS.get(kind)
+        owners = object_names.SECTIONS.items() if kind in NAMED_OBJECT_KINDS else ([(kind, section)] if section else [])
+        for owner_kind, owner_section in owners:
+            for claimed_name, alias_of in object_names.claimed_names(config_obj.get(owner_section)):
+                if claimed_name == name and alias_of is not None:
+                    return object_names.message(object_names.Duplicate(kind, name, None, owner_kind, alias_of))
+        declared = config_obj.get(section) if section else None
+        if isinstance(declared, dict) and name in declared:
+            return "'%s' already declares the %s '%s': %s" % (self.name, kind, name, REPLACE_HINT)
+        claimed = self.claimed_by_another_kind(kind, name, config_obj)
+        if claimed is None:
+            return None
+        other, alias_of = claimed
+        if alias_of is not None:
+            return self.name_taken(kind, name, config_obj)
+        return "'%s' already declares %s named '%s', and a name means one object of a package whatever its kind: %s" % (
+            self.name,
+            object_names.describe(other),
+            name,
+            REPLACE_HINT,
+        )
 
     # Hooks for plugin-backed packages. Never reached for a local package,
     # whose '_object_configs' are all populated at construction.
@@ -1471,6 +1847,18 @@ class Project(project_config.Configuration):
             if config is not None:
                 configs[name] = config
         return list(configs.items())
+
+    def known_declarations(self, kind: str) -> list:
+        """The '(name, declaration)' of every object of a kind this package is known to declare, as written.
+
+        'known_object_configs' without the objects made so far: a made object
+        reports the configuration it was made from, and for an 'enrich' that is
+        the configuration of what it enriches - its type, and whatever else
+        that says about itself, an 'abstract: true' included. What the package
+        wrote is what is asked here (see 'procurement.loaded_manufacturer_names').
+        Nothing is enumerated or fetched to answer.
+        """
+        return list((self._object_configs.get(kind) or {}).items())
 
     def known_object_count(self, kind: str) -> int:
         """A number that changes whenever 'known_object_configs(kind)' gains an entry, and is cheap to ask."""
@@ -1644,6 +2032,12 @@ class Project(project_config.Configuration):
         return children
 
     def init_mates(self):
+        def report(message: str) -> None:
+            # Logged as it always was, and kept: a mating this package declares
+            # and cannot have keeps it from qualifying ('_run_test_async').
+            self.mate_problems.append(message)
+            pc_logging.error(message)
+
         mates = self.config_obj.get("mates", {})
         for source_interface_name, mate_config in mates.items():
             if ":" not in source_interface_name:
@@ -1657,10 +2051,11 @@ class Project(project_config.Configuration):
             else:
                 source_package = self.ctx.get_project(source_package_name)
 
-            source_interface = source_package.get_interface(short_source_interface_name)
+            # A package that is not found fails here, as it always has.
+            source_interface = typing.cast(Project, source_package).get_interface(short_source_interface_name)
             if source_interface is None:
                 raise Exception("Failed to find the source interface to mate: %s" % source_interface_name)
-            source_interface.add_mates(self, mate_config)
+            source_interface.add_mates(self, mate_config, report=report)
 
     def get_interface_config(self, interface_name):
         return self.object_config("interface", interface_name)
@@ -1989,7 +2384,7 @@ class Project(project_config.Configuration):
         interface_name: str = config["name"]
         self.register_object("interface", interface_name, interface.Interface(interface_name, source_project, config))
 
-    def get_interface(self, interface_name, func_params=None, referrer=None) -> interface.Interface:
+    def get_interface(self, interface_name, func_params=None, referrer=None) -> typing.Optional[interface.Interface]:
         """The interface of this package called 'interface_name', or None.
 
         'referrer' is the package the name was written in, for a reference one
@@ -2015,7 +2410,7 @@ class Project(project_config.Configuration):
             "interface", self._interface_object(interface_name, func_params), referrer, interface_name
         )
 
-    def _interface_object(self, interface_name, func_params=None) -> interface.Interface:
+    def _interface_object(self, interface_name, func_params=None) -> typing.Optional[interface.Interface]:
         """'get_interface', short of whether the one asking may see it."""
         base_name, params = parse_parameterized_name(interface_name)
         if func_params:
@@ -2113,44 +2508,9 @@ class Project(project_config.Configuration):
     def get_sketch_config(self, sketch_name):
         return self.object_config("sketch", sketch_name)
 
-    @_one_edit_at_a_time
     def set_sketch_config(self, sketch_name, sketch_config):
-        """
-        Save the updated sketch configuration to the project configuration file.
-        """
-        self._refuse_if_not_written_to("the sketch '%s'" % sketch_name)
-        if "name" in sketch_config:
-            del sketch_config["name"]
-        if "orig_name" in sketch_config:
-            del sketch_config["orig_name"]
-
-        if "offset" in sketch_config and isinstance(sketch_config["offset"], list):
-            sketch_config["offset"] = ruamel.yaml.comments.CommentedSeq(sketch_config["offset"])
-            sketch_config["offset"].fa.set_flow_style()
-
-        yaml = ruamel.yaml.YAML()
-        yaml.preserve_quotes = True
-
-        with self.lock:
-            try:
-                with open(self.config_path, encoding="utf-8") as fp:
-                    package_config = yaml.load(fp)
-
-                if "sketches" in package_config:
-                    sketches = package_config["sketches"]
-                    sketches[sketch_name] = sketch_config
-                else:
-                    package_config["sketches"] = {sketch_name: sketch_config}
-
-                with open(self.config_path, "w", encoding="utf-8") as fp:
-                    yaml.dump(package_config, fp)
-
-            except (IOError, OSError) as e:
-                pc_logging.error(f"Failed to update sketch configuration: {e}")
-                raise
-            except Exception as e:
-                pc_logging.error(f"Unexpected error updating sketch configuration: {e}")
-                raise
+        """Write 'sketch_config' as the sketch's declaration: see 'replace_object_declaration'."""
+        self.replace_object_declaration("sketch", sketch_name, sketch_config)
 
     def get_part_config(self, part_name):
         return self.object_config("part", part_name)
@@ -2462,7 +2822,7 @@ class Project(project_config.Configuration):
         configs: dict[str, dict[str, typing.Any]],
         config_class,
         alias_class,
-        get_config: callable,
+        get_config: typing.Callable[..., typing.Any],
     ):
         if configs is None:
             return
@@ -2552,7 +2912,7 @@ class Project(project_config.Configuration):
     def init_software_by_config(self, config, source_project=None):
         self.init_object_by_config("software", software_config.SoftwareConfiguration, None, config, source_project)
 
-    def materialize_part_by_config(self, config) -> Optional[Part]:
+    def materialize_part_by_config(self, config, solid_required: bool = False) -> Optional[Part]:
         """The part an assembly materializes, created on first use.
 
         A STEP assembly's components and a URDF's links are parts of this
@@ -2583,12 +2943,19 @@ class Project(project_config.Configuration):
         is a deadlock as soon as two threads resolve parts of one package at
         once. There is only one lock in this now, and it is 'register_object's,
         whose test-and-set under it is what makes this safe at all.
+
+        'solid_required' holds the part to being a solid ('requireSolid', which
+        an 'import:' reader declares for every part it registers). Said here and
+        not of the part handed back, which others can have by then: it is part
+        of what the part is keyed on ('PartFactory.register_built').
         """
         name = config["name"]
         parts = self.objects("part")
         existing = parts.get(name)
         if existing is not None:
             return existing
+        if solid_required:
+            config[SOLID_REQUIRED] = True
         try:
             self.init_part_by_config(config)
         except ObjectNameTakenError:
@@ -2602,6 +2969,7 @@ class Project(project_config.Configuration):
         # names of its own for what that object has are an enrich's to give.
         # Refused here, for every kind of object, so that each caller reports it
         # as the object it is ('record_broken_object').
+        config = unless_skipped(factory_name, config)
         refuse_a_mapped_alias(config)
         factory.instantiate(factory_name, config["type"], self.ctx, source_project, self, config)
 
@@ -2766,7 +3134,9 @@ class Project(project_config.Configuration):
         """
         return None
 
-    async def _warm_object_async(self, kind: str, get_config: callable, object_name: str, func_params=None) -> None:
+    async def _warm_object_async(
+        self, kind: str, get_config: typing.Callable[..., typing.Any], object_name: str, func_params=None
+    ) -> None:
         """Fetch, on the caller's loop, every declaration that looking 'object_name' up will read.
 
         The object's own, which 'get_object' reads to name an instance as well
@@ -2841,6 +3211,11 @@ class Project(project_config.Configuration):
         this change removes.
         """
         if part_name in self.objects("part"):
+            return None
+        if part_name.split(";")[0] in (self._object_configs.get("part") or {}):
+            # Declared by the package: its own declaration makes it, and the
+            # object that would otherwise make it places this one (see
+            # 'AssemblyFactory.declared_part').
             return None
         owner = self._derived_part_owner(part_name)
         if owner is None:
@@ -3072,7 +3447,9 @@ class Project(project_config.Configuration):
             quiet=quiet,
         )
 
-    def _normalized_array_values(self, factory_name: str, get_config: callable, base_object_name: str, params: dict):
+    def _normalized_array_values(
+        self, factory_name: str, get_config: typing.Callable[..., typing.Any], base_object_name: str, params: dict
+    ):
         """'params' with its array values read into lists, by what the object declares.
 
         Read off the declaration before anything is looked up under the name,
@@ -3089,7 +3466,9 @@ class Project(project_config.Configuration):
             declarations.update(declared)
         return pc_config.normalized_array_values(declarations, params, f"{self.name}:{base_object_name}")
 
-    def _instance_of(self, factory_name: str, get_config: callable, object_name: str, func_params=None):
+    def _instance_of(
+        self, factory_name: str, get_config: typing.Callable[..., typing.Any], object_name: str, func_params=None
+    ):
         """(base name, parameter values, instance name) that asking for 'object_name' means.
 
         The instance name is None when no value is given, in the name or in
@@ -3135,6 +3514,7 @@ class Project(project_config.Configuration):
             config["orig_name"] = base_object_name
             if factory_name in LAZY_OBJECT_KINDS and "manufacturable" not in config:
                 config["manufacturable"] = self.is_manufacturable
+            config = unless_skipped(factory_name, config)
             refuse_a_mapped_alias(config)
             factory.instantiate(factory_name, config["type"], self.ctx, self, self, config)
         except Exception as e:
@@ -3150,7 +3530,7 @@ class Project(project_config.Configuration):
         factory_name: str,
         lock_class,
         objects,
-        get_config: callable,
+        get_config: typing.Callable[..., typing.Any],
         config_class,
         alias_class,
         object_name: str,
@@ -3341,7 +3721,15 @@ class Project(project_config.Configuration):
             # As the package declares it, not as making the object without
             # these parameters left it (see '_remember_declared_properties').
             self._restore_declared_properties(factory_name, base_object_name, config)
-            declare_object_type_parameters(factory_name, config, params)
+            # A reference declares no parameters to apply the values to: it hands
+            # them on in 'with' (below), and the object at the end of the chain
+            # declares the object-type ones it is given when it is parametrized
+            # in turn. Declared here instead, a 'material' an enrich of a part is
+            # asked for became a 'parameters:' of the enrich, which it ignores
+            # ('enrich.ENRICH_IGNORED_PROPERTIES'), and never reached the part
+            # that records what it is made of.
+            if config.get("type") not in PARAMETER_PASSING_TYPES:
+                declare_object_type_parameters(factory_name, config, params)
             if ("parameters" not in config or config["parameters"] is None) and (
                 config["type"] not in PARAMETER_PASSING_TYPES
             ):
@@ -3358,8 +3746,13 @@ class Project(project_config.Configuration):
             config = config_class.normalize(result_name, config, full_object_name, self.ctx.user_config)
             config["orig_name"] = base_object_name
 
-            # Fill in the parameter values
-            if "parameters" in config and config["parameters"] is not None:
+            # Fill in the parameter values: a reference's into its 'with', whatever
+            # else it declares, and an object's own into its 'parameters'.
+            if (
+                config["type"] not in PARAMETER_PASSING_TYPES
+                and "parameters" in config
+                and config["parameters"] is not None
+            ):
                 # Filling "parameters"
                 try:
                     pc_config.apply_parameter_values(config["parameters"], params, result_name, package_name=self.name)
@@ -3383,6 +3776,7 @@ class Project(project_config.Configuration):
             #     % pformat(config)
             # )
             try:
+                config = unless_skipped(factory_name, config)
                 refuse_a_mapped_alias(config)
                 factory.instantiate(factory_name, config["type"], self.ctx, self, self, config)
             except Exception as e:
@@ -3434,8 +3828,15 @@ class Project(project_config.Configuration):
 
         self.suppliers = cfg
 
-    def add_import(self, alias, location, track=None) -> bool:
+    def add_import(self, alias, location, track=None, rel_path=None, replace: bool = False) -> bool:
         """Declare a dependency in this package's 'partcad.yaml'.
+
+        What 'location' is -- a path, a git URL, a tarball URL -- is
+        'dependency_location.classify's to say. A path has to be a package
+        already, relative to this package's directory: declaring one that is
+        not would leave every later command in the package failing on it.
+        'rel_path' is the 'relPath:' of a git or tarball dependency, the
+        directory within the repository or archive the package is in.
 
         A git dependency is added pinned: it tracks a branch ('track', or the
         one the remote calls its default) and its 'revision' is the commit that
@@ -3445,25 +3846,56 @@ class Project(project_config.Configuration):
         fails nothing is added, because a declaration without the pin is the
         unpinned one this exists to avoid (the same rule 'pc add part <url>'
         follows for a file's 'fileHash').
+
+        A dependency of that name already declared is refused, unless 'replace'
+        (see 'dependency_conflict'): asked first, before the remote is, and
+        again under the edit lock, before anything is written.
         """
         why = self.not_written_to()
         if why is not None:
             pc_logging.error("Not adding the dependency '%s' to '%s': %s" % (alias, self.name, why))
             return False
-        if ":" in location:
-            location_param = "url"
-            if location.endswith(".tar.gz"):
-                location_type = "tar"
-            else:
-                location_type = "git"
-        else:
-            location_param = "path"
-            location_type = "local"
+        # Of the file as it is now: a dependency taken out since the package was
+        # loaded is not in the way of declaring it again.
+        conflict = self.dependency_conflict(alias)
+        if conflict is not None and (not replace or not conflict.endswith(REPLACE_HINT)):
+            pc_logging.error("Not adding the dependency '%s' to '%s': %s" % (alias, self.name, conflict))
+            return False
+        try:
+            location_type, location_param = dependency_location.classify(location)
+        except dependency_location.UnsupportedLocation as e:
+            pc_logging.error("Not adding %s: %s" % (alias, e))
+            return False
+        if location_type == dependency_location.LOCAL:
+            problem = dependency_location.local_package_problem(self.config_dir, location)
+            if problem is not None:
+                pc_logging.error("Not adding %s: %s" % (alias, problem))
+                return False
+            if rel_path:
+                pc_logging.error(
+                    "Not adding %s: a relPath is a directory within a git repository or a tarball; for a local "
+                    "dependency, name that directory in its path" % alias
+                )
+                return False
+            # The local import reads '/' on every OS ('ProjectFactoryLocal'),
+            # and a '\\' written on Windows is a path nobody else can read.
+            if os.path.sep != "/" and not os.path.isabs(location):
+                location = location.replace(os.path.sep, "/")
+        elif rel_path:
+            problem = dependency_location.rel_path_problem(rel_path)
+            if problem is not None:
+                pc_logging.error("Not adding %s: %s" % (alias, problem))
+                return False
 
         entry = {
             location_param: location,
             "type": location_type,
         }
+        if rel_path:
+            # Quoted where a plain value would not read back as itself, as
+            # 'track' and 'revision' are below: a directory named 'on', say.
+            rel_path = dependency_location.normal_rel_path(rel_path)
+            entry["relPath"] = rel_path if plain_reads_back(rel_path) else SingleQuotedScalarString(rel_path)
         if location_type == "git":
             # Not at the top: 'project_factory_git' imports this module.
             from . import project_factory_git as rfg
@@ -3494,8 +3926,7 @@ class Project(project_config.Configuration):
         # Only now, with the remote asked: the lock is for the read, the change
         # and the write, and a remote can take minutes to answer.
         with self._editing():
-            yaml = ruamel.yaml.YAML()
-            yaml.preserve_quotes = True
+            yaml = round_trip_yaml.editor()
             with open(self.config_path, encoding="utf-8") as fp:
                 config = yaml.load(fp)
                 fp.close()
@@ -3508,10 +3939,73 @@ class Project(project_config.Configuration):
             # a legacy one instead of migrating it).
             if config.get("dependencies") is None:
                 config["dependencies"] = {}
+            # Asked of the file as loading renders it, where a key a template
+            # spells is the name it renders to, and of the document written back.
+            try:
+                rendered = self.config_on_disk(strict=True)
+            except ValueError as e:
+                pc_logging.error("Not adding the dependency '%s' to '%s': %s" % (alias, self.name, e))
+                return False
+            conflict = self.dependency_conflict(alias, rendered, config)
+            if conflict is not None and (not replace or not conflict.endswith(REPLACE_HINT)):
+                pc_logging.error("Not adding the dependency '%s' to '%s': %s" % (alias, self.name, conflict))
+                return False
             config["dependencies"][alias] = entry
             with open(self.config_path, "w", encoding="utf-8") as fp:
                 yaml.dump(config, fp)
                 fp.close()
+        return True
+
+    def dependency_conflict(self, alias, config_obj=None, written=None) -> typing.Optional[str]:
+        """Why declaring the dependency 'alias' would replace one, said as a refusal; None if it would not.
+
+        'config_obj' is 'partcad.yaml' as loading renders it -- the file as it
+        is now by default -- and 'written' the document an edit is made to. A
+        dependency whose key only a template spells is not one an edit by name
+        replaces, and the refusal says so rather than offering '--replace'.
+        """
+        if config_obj is None:
+            config_obj = self.config_on_disk()
+            if written is None:
+                written = self.written_on_disk()
+        declared = config_obj.get("dependencies")
+        if not isinstance(declared, dict) or alias not in declared:
+            return None
+        if written is not None and not _written_key(written, "dependencies", alias):
+            return (
+                "'%s' declares the dependency '%s' through a template or a YAML merge, which only an edit of "
+                "'partcad.yaml' can replace" % (self.name, alias)
+            )
+        existing = declared[alias]
+        where = ""
+        if isinstance(existing, dict):
+            location = existing.get("url") or existing.get("path")
+            if location:
+                where = " (%s)" % redacted_url(str(location))
+        return "'%s' already declares the dependency '%s'%s: %s" % (self.name, alias, where, REPLACE_HINT)
+
+    def remove_import(self, alias) -> bool:
+        """Take the dependency 'alias' out of this package's 'partcad.yaml'; False, said why, where it cannot be."""
+        why = self.not_written_to()
+        if why is not None:
+            pc_logging.error("Not removing the dependency '%s' from '%s': %s" % (alias, self.name, why))
+            return False
+        with self._editing():
+            # A template is refused before anything is read as YAML, and the
+            # file is replaced only once the new one is written in full.
+            try:
+                config, yaml = self._load_to_edit("the removal of the dependency '%s'" % alias)
+            except ValueError as e:
+                pc_logging.error("Not removing the dependency '%s' from '%s': %s" % (alias, self.name, e))
+                return False
+            dependencies = config.get("dependencies")
+            if not dependencies or alias not in dependencies:
+                pc_logging.error("%s declares no dependency '%s'" % (self.name, alias))
+                return False
+            del dependencies[alias]
+            if not dependencies:
+                del config["dependencies"]
+            self._write_edited(config, yaml)
         return True
 
     def rel_path(self, path) -> str:
@@ -3532,7 +4026,7 @@ class Project(project_config.Configuration):
             return os.path.relpath(abs_path, root).replace("\\", "/")
         return abs_path
 
-    def _validate_path(self, path, extension) -> tuple[bool, str, str]:
+    def _validate_path(self, path, extension, quiet: bool = False) -> tuple[bool, str, str]:
         if not os.path.isabs(path):
             path = os.path.abspath(path)
         root = self.config_dir
@@ -3544,8 +4038,10 @@ class Project(project_config.Configuration):
         # '../pkg-other/fw.bin' to be written down as the object's path. This is
         # the test 'rel_path()' above already makes.
         if not (path == root or path.startswith(root + os.sep)):
-            pc_logging.error("Can't add files outside of the package")
-            return False, None, None
+            if not quiet:
+                pc_logging.error("Can't add files outside of the package")
+            # The path and the name are read only where it is valid.
+            return False, None, None  # pyright: ignore[reportReturnType]
 
         path = os.path.relpath(path, root).replace("\\", "/")
         name = path
@@ -3556,14 +4052,26 @@ class Project(project_config.Configuration):
 
         return True, path, name
 
-    def _add_component(
-        self,
-        kind: str,
-        path: str,
-        section: str,
-        ext_by_kind: dict[str, str],
-        component_config,
-    ) -> bool:
+    # The extensions '_add_component' is handed per section: a scene's is never
+    # one of 'SECTION_EXTENSIONS'.
+    def _ext_by_kind(self, section: str) -> dict:
+        return {} if section == "scenes" else SECTION_EXTENSIONS.get(section, {})
+
+    def object_name_for(self, section: str, kind: str, path: str) -> typing.Optional[str]:
+        """The name adding 'path' as an object of 'section' of type 'kind' declares it under; None for no such file.
+
+        What 'pc add' says it added: the path relative to the package without
+        the type's extension ('cad/Bracket_v2' for 'cad/Bracket_v2.STL'), not the
+        file's stem. Software has no extension to strip and is named by its stem.
+        """
+        if section == "software":
+            valid, rel_path, _ = self._validate_path(path, None, quiet=True)
+            return os.path.splitext(os.path.basename(rel_path))[0] if valid else None
+        component = self._component_name(kind, path, section, self._ext_by_kind(section), quiet=True)
+        return component[1] if component is not None else None
+
+    def _component_name(self, kind: str, path: str, section: str, ext_by_kind: dict, quiet: bool = False):
+        """'(path, name, ext)' an object of 'section' of type 'kind' at 'path' is declared with; None outside the package."""
         if kind in ext_by_kind:
             ext = ext_by_kind[kind]
         else:
@@ -3572,9 +4080,9 @@ class Project(project_config.Configuration):
         if ext:
             # This is a file type.
             # Remove the extension from the name.
-            valid, path, name = self._validate_path(path, ext)
+            valid, path, name = self._validate_path(path, ext, quiet=quiet)
             if not valid:
-                return False
+                return None
             if name == path:
                 # Not in the extension the type is named by, but perhaps in
                 # another spelling of it ('plate.igs' for 'iges', 'body.sab' for
@@ -3588,7 +4096,23 @@ class Project(project_config.Configuration):
             # This is not a file type.
             # The user provided value is not a path. It's just the name itself.
             name = path
-            path = None
+            # No file, so no path.
+            path = None  # pyright: ignore[reportAssignmentType]
+        return path, name, ext
+
+    def _add_component(
+        self,
+        kind: str,
+        path: str,
+        section: str,
+        ext_by_kind: dict[str, str],
+        component_config,
+        replace: bool = False,
+    ) -> bool:
+        component = self._component_name(kind, path, section, ext_by_kind)
+        if component is None:
+            return False
+        path, name, ext = component
 
         obj = {"type": kind, **component_config}
         # The path is left out only where it is the one the object would be
@@ -3598,7 +4122,7 @@ class Project(project_config.Configuration):
         if name == path or (path is not None and path != "%s.%s" % (name, ext)):
             obj["path"] = path
 
-        return self.add_object_config(section, name, obj)
+        return self.add_object_config(section, name, obj, replace=replace)
 
     def _part_type_extension(self, section: str, kind: str):
         """The extension a built-in 'partType' declares, for a part of one; None for anything else.
@@ -3655,30 +4179,34 @@ class Project(project_config.Configuration):
         )
 
     @_one_edit_at_a_time
-    def add_object_config(self, section: str, name: str, obj: dict, replace: bool = True) -> bool:
+    def add_object_config(self, section: str, name: str, obj: dict, replace: bool = False) -> bool:
         """Write one object declaration into this package's 'partcad.yaml'.
 
         The one place a declaration is added, so that a locally added file and
         one fetched from a URL land in the file the same way, and so that
         'ruamel' keeps the rest of the document as the author wrote it.
 
-        Refused, with the reason logged and False returned, for a name another
-        kind of object of the package already has (see 'name_taken'), and -- with
-        'replace' off -- for one this section declares already, in the file as it
-        is read here, under the edit lock: a declaration written since the
-        package was loaded is not replaced by one that never saw it.
+        Refused, with the reason logged and False returned, for a name the
+        package already declares, of this kind or another (see
+        'declared_conflict'), in the file as it is read here, under the edit
+        lock: a declaration written since the package was loaded is not replaced
+        by one that never saw it. With 'replace', what has the name is replaced:
+        a declaration of this section is written over, and every one of another
+        kind is taken out, since a name is one object of a package whatever its
+        kind. A name another declaration's 'aliases:' asks for is refused all the
+        same: replacing it would change that other object. So is one whose key
+        only a template spells (see 'replacing'), and anything at all where the
+        file cannot be rendered as loading renders it.
         """
         why = self.not_written_to()
         if why is not None:
             pc_logging.error("Not adding '%s' to '%s': %s" % (name, self.name, why))
             return False
-        yaml = ruamel.yaml.YAML()
-        yaml.preserve_quotes = True
         # Wide enough that nothing here is ever folded onto a second line. The
         # default wraps at about 80 columns, which is narrower than a URL and
         # narrower than a sha256 'fileHash' - and a URL split across two lines is
         # both hard to read and easy to break while editing it by hand.
-        yaml.width = 4096
+        yaml = round_trip_yaml.editor(width=4096)
         with open(self.config_path, encoding="utf-8") as fp:
             config = yaml.load(fp)
             fp.close()
@@ -3688,21 +4216,42 @@ class Project(project_config.Configuration):
             config = {}
 
         kind = next((kind for kind, named in OBJECT_KIND_SECTIONS.items() if named == section), None)
-        taken = self.name_taken(kind, name, config) if kind is not None else None
-        if taken is not None:
-            pc_logging.error("Not adding the %s '%s' to '%s': %s" % (kind, name, self.name, taken))
+        # What has the name is asked of the file as loading renders it, where
+        # a key a template spells is the name it renders to; what is taken out
+        # is taken out of the document written back (see 'replacing').
+        try:
+            rendered = self.config_on_disk(strict=True)
+        except ValueError as e:
+            pc_logging.error("Not adding the %s '%s' to '%s': %s" % (kind or section, name, self.name, e))
             return False
+        conflict = self.declared_conflict(kind or section, name, rendered)
+        if conflict is not None and (not replace or not conflict.endswith(REPLACE_HINT)):
+            # Without 'replace', anything with the name; with it, a name an
+            # alias asks for, which no replacing frees.
+            pc_logging.error("Not adding the %s '%s' to '%s': %s" % (kind or section, name, self.name, conflict))
+            return False
+        if conflict is not None and kind is not None:
+            taken_out, why = self.replacing(kind, name, rendered, config)
+            if why is not None:
+                pc_logging.error("Not adding the %s '%s' to '%s': %s" % (kind, name, self.name, why))
+                return False
+            for other, other_section in taken_out:
+                del config[other_section][name]
+                if not config[other_section]:
+                    del config[other_section]
+                pc_logging.info("Replacing %s '%s' of '%s'" % (object_names.describe(other), name, self.name))
 
         config_section = config.get(section)
         if config_section is None:
             config_section = {}
-        if not replace and name in config_section:
-            pc_logging.error(
-                "Not adding the %s '%s' to '%s': it declares one of that name already"
-                % (kind or section, name, self.name)
-            )
-            return False
-        config_section[name] = obj
+        if name in config_section:
+            pc_logging.info("Replacing the %s '%s' of '%s'" % (kind or section, name, self.name))
+        # A declaration added again is changed into the new one rather than
+        # written over: what it says already stays as it is written, comments
+        # and all (see 'partcad.yaml_edit').
+        from . import yaml_edit
+
+        yaml_edit.replace_entry(config_section, name, obj)
         config[section] = config_section
 
         with open(self.config_path, "w", encoding="utf-8") as fp:
@@ -3740,10 +4289,8 @@ class Project(project_config.Configuration):
         was going to be written, for that message.
         """
         self._refuse_if_not_written_to(what)
-        yaml = ruamel.yaml.YAML()
-        yaml.preserve_quotes = True
         # Wide enough that nothing is folded onto a second line: see 'add_object_config'.
-        yaml.width = 4096
+        yaml = round_trip_yaml.editor(width=4096)
         with open(self.config_path, encoding="utf-8") as fp:
             text = fp.read()
         if any(opening in text for opening in ("{{", "{%", "{#")):
@@ -3763,15 +4310,38 @@ class Project(project_config.Configuration):
         """
         return edit_lock.editing(self.config_path, self.ctx.user_config.internal_state_dir)
 
-    def _write_edited(self, config, yaml, text: typing.Optional[str] = None) -> None:
+    def _write_edited(
+        self, config, yaml, text: typing.Optional[str] = None, only_over: typing.Optional[str] = None
+    ) -> bool:
         """Replace this package's 'partcad.yaml' with 'config', once the new one is written in full beside it.
 
         Opening the file for writing would empty the package's declaration
         before the dump, and a dump that fails then leaves nothing. 'text' is
         'config' dumped already, when the caller has read it back first.
+
+        With 'only_over', the file is replaced only if it still reads as that
+        once the new one is written beside it, and False is returned when it
+        does not: what a file is put back with after a failure is written over
+        the failure's own last write and nothing else (see 'restored_on_failure').
         """
         target = os.path.realpath(self.config_path)
         temporary = "%s.%d.%d.tmp" % (target, os.getpid(), threading.get_ident())
+        noting = [guard for guard in getattr(self, "_restoring", ()) if guard.thread == threading.get_ident()]
+        if text is None and noting:
+            dumped = io.StringIO()
+            yaml.dump(config, dumped)
+            text = dumped.getvalue()
+        if noting:
+            # What this write replaces, which a guard has to have known: what
+            # the read-modify-write read was the file as it is, and a change
+            # saved since the guard last knew it is in what is written now.
+            try:
+                with open(target, encoding="utf-8") as fp:
+                    replaced = fp.read()
+            except OSError:
+                replaced = None
+            for guard in noting:
+                guard.replacing(replaced)
         try:
             with open(temporary, "w", encoding="utf-8") as fp:
                 if text is None:
@@ -3780,11 +4350,23 @@ class Project(project_config.Configuration):
                     fp.write(text)
             with contextlib.suppress(OSError):
                 shutil.copymode(target, temporary)
+            if only_over is not None:
+                try:
+                    with open(target, encoding="utf-8") as fp:
+                        unchanged = fp.read() == only_over
+                except OSError:
+                    unchanged = False
+                if not unchanged:
+                    os.remove(temporary)
+                    return False
             os.replace(temporary, target)
         except BaseException:
             with contextlib.suppress(OSError):
                 os.remove(temporary)
             raise
+        for guard in noting:
+            guard.written.append(text)
+        return True
 
     @_one_edit_at_a_time
     def edit_package_declaration(self, edit, what: str = "the change", keys=None, read_back=None):
@@ -3885,8 +4467,10 @@ class Project(project_config.Configuration):
         """Write one entry of an object's 'qual:' section into this package's 'partcad.yaml'.
 
         '<object>.qual.<subtype>.<name>' becomes 'entry': a plugin's check (with
-        'path:'), a simulation, or the parameters of a built-in check, which is
-        what 'pc qual add' writes (see 'partcad.qual.config'). An entry of that
+        'path:') or the parameters of a built-in check, which is
+        what 'pc qual add' writes (see 'partcad.qual.config'). A 'subtype' of
+        'multibody', or of 'sim', is the object's section of that name, beside
+        'qual:' rather than in it: '<object>.multibody.<name>'. An entry of that
         name is replaced only when 'replace' says so: a test quietly redefined is
         a different qualification. Refused, with the reason logged and False
         returned, for an entry that is there already, for an object the file
@@ -3895,7 +4479,10 @@ class Project(project_config.Configuration):
         """
         from .qual import config as qual_config
 
-        if subtype not in qual_config.SUBTYPES:
+        multibody = subtype in (qual_config.MULTIBODY, qual_config.SIM)
+        if multibody:
+            subtype = qual_config.MULTIBODY
+        if subtype not in qual_config.SUBTYPES and not multibody:
             pc_logging.error("'%s' is not a subtype of qualification (%s)" % (subtype, ", ".join(qual_config.SUBTYPES)))
             return False
         if OBJECT_KIND_SECTIONS.get(kind) is None:
@@ -3913,17 +4500,34 @@ class Project(project_config.Configuration):
             else:
                 yield value
 
-        from .requirements_edit import EditError, refuse_template_text
+        from .requirements_edit import EditError, quoted, refuse_template_text
 
         try:
             for text in strings({name: entry}):
                 refuse_template_text(text)
+            entry = quoted(entry)
         except EditError as e:
             pc_logging.error(str(e))
             return False
 
         def add(declaration):
-            qual = declaration.get(qual_config.SECTION)
+            if multibody:
+                qual = declaration
+                # One stated in an older spelling is moved, not stated twice.
+                section = declaration.get(qual_config.SECTION)
+                for holder, key in ((section, qual_config.SIM), (declaration, qual_config.SIMULATE)):
+                    older = holder.get(key) if isinstance(holder, dict) else None
+                    if not isinstance(older, dict) or name not in older:
+                        continue
+                    if not replace:
+                        raise ValueError("'%s' is declared already: say '--replace' to replace it" % name)
+                    del older[name]
+                    if not older:
+                        del holder[key]
+                if isinstance(section, dict) and not section:
+                    del declaration[qual_config.SECTION]
+            else:
+                qual = declaration.get(qual_config.SECTION)
             if not isinstance(qual, dict):
                 qual = ruamel.yaml.comments.CommentedMap()
                 declaration[qual_config.SECTION] = qual
@@ -3933,13 +4537,21 @@ class Project(project_config.Configuration):
                 qual[subtype] = entries
             if name in entries and not replace:
                 raise ValueError(
-                    "'%s: %s: %s' is declared already: say '--replace' to replace it"
-                    % (qual_config.SECTION, subtype, name)
+                    "'%s%s: %s' is declared already: say '--replace' to replace it"
+                    % ("" if multibody else "%s: " % qual_config.SECTION, subtype, name)
                 )
-            entries[name] = entry
+            # Replaced in place, so that what is said the same way keeps its comments.
+            from . import yaml_edit
+
+            yaml_edit.replace_entry(entries, name, entry)
 
         try:
-            self.edit_object_declaration(kind, object_name, add, "its qualification", keys=(qual_config.SECTION,))
+            keys = (
+                (qual_config.SECTION, qual_config.MULTIBODY, qual_config.SIMULATE)
+                if multibody
+                else (qual_config.SECTION,)
+            )
+            self.edit_object_declaration(kind, object_name, add, "its qualification", keys=keys)
         except ValueError as e:
             pc_logging.error(str(e))
             return False
@@ -4182,7 +4794,7 @@ class Project(project_config.Configuration):
         expanded.update(expand(declaration))
         return expanded
 
-    def add_sketch(self, kind: str, path: str, config={}) -> bool:
+    def add_sketch(self, kind: str, path: str, config={}, replace: bool = False) -> bool:
         pc_logging.info("Adding the sketch %s of type %s" % (self.rel_path(path), kind))
         return self._add_component(
             kind,
@@ -4190,9 +4802,10 @@ class Project(project_config.Configuration):
             "sketches",
             SECTION_EXTENSIONS["sketches"],
             config,
+            replace=replace,
         )
 
-    def add_part(self, kind: str, path: str, config={}) -> bool:
+    def add_part(self, kind: str, path: str, config={}, replace: bool = False) -> bool:
         pc_logging.info("Adding the part %s of type %s" % (self.rel_path(path), kind))
         return self._add_component(
             kind,
@@ -4200,9 +4813,10 @@ class Project(project_config.Configuration):
             "parts",
             SECTION_EXTENSIONS["parts"],
             config,
+            replace=replace,
         )
 
-    def add_software(self, path: str, config={}) -> bool:
+    def add_software(self, path: str, config={}, replace: bool = False) -> bool:
         """Declare a file of this package as software of it.
 
         No 'kind' argument: 'raw' is the only type there is, and the types that
@@ -4224,9 +4838,9 @@ class Project(project_config.Configuration):
             pc_logging.error("Software must be a file: %s" % self.rel_path(path))
             return False
         name = os.path.splitext(os.path.basename(rel_path))[0]
-        return self.add_object_config("software", name, {**config, "path": rel_path})
+        return self.add_object_config("software", name, {**config, "path": rel_path}, replace=replace)
 
-    def add_assembly(self, kind: str, path: str, config={}) -> bool:
+    def add_assembly(self, kind: str, path: str, config={}, replace: bool = False) -> bool:
         pc_logging.info("Adding the assembly %s of type %s" % (self.rel_path(path), kind))
         return self._add_component(
             kind,
@@ -4234,9 +4848,10 @@ class Project(project_config.Configuration):
             "assemblies",
             SECTION_EXTENSIONS["assemblies"],
             config,
+            replace=replace,
         )
 
-    def add_scene(self, kind: str, path: str, config={}) -> bool:
+    def add_scene(self, kind: str, path: str, config={}, replace: bool = False) -> bool:
         pc_logging.info("Adding the scene %s of type %s" % (self.rel_path(path), kind))
         ext_by_kind = {}
         return self._add_component(
@@ -4245,115 +4860,349 @@ class Project(project_config.Configuration):
             "scenes",
             ext_by_kind,
             config,
+            replace=replace,
         )
 
-    @_one_edit_at_a_time
-    def set_part_config(self, part_name, part_config):
-        self._refuse_if_not_written_to("the part '%s'" % part_name)
-        if "name" in part_config:
-            del part_config["name"]
-        if "orig_name" in part_config:
-            del part_config["orig_name"]
+    @contextlib.contextmanager
+    def restored_on_failure(self):
+        """Put this package's 'partcad.yaml' back as it was when what is done inside raises.
 
-        if "offset" in part_config and isinstance(part_config["offset"], list):
-            part_config["offset"] = ruamel.yaml.comments.CommentedSeq(part_config["offset"])
-            part_config["offset"].fa.set_flow_style()
+        What a conversion is done in: it writes the object's declaration more
+        than once on the way (an alias is first made a copy of what it points
+        at), and one that fails half way should not leave the object as neither.
+        The files it wrote beside it are left; nothing reads them.
 
-        yaml = ruamel.yaml.YAML()
-        yaml.preserve_quotes = True
-        with open(self.config_path, encoding="utf-8") as fp:
-            package_config = yaml.load(fp)
-            fp.close()
+        Only what it wrote is taken back. One that fails before writing has
+        nothing to take back, and a file changed by anything else while it ran
+        -- saved from an editor while it rendered -- is left as it is, with a
+        warning saying so: putting the file back as it was would lose that
+        change. That is a change saved since its last write, and also one saved
+        before any of its writes, which read the file as it was then and wrote
+        the change back with its own.
 
-        if "parts" in package_config:
-            parts = package_config["parts"]
-            parts[part_name] = part_config
+        The file is read once more just before it is put back, after what puts
+        it back is written beside it, so a change saved while that is written is
+        left too. One saved between that read and the replace is still lost: no
+        file system PartCAD runs on replaces a file only if it reads as expected,
+        so that window is narrowed, not closed.
+        """
+        try:
+            with open(self.config_path, encoding="utf-8") as fp:
+                before = fp.read()
+        except OSError:
+            before = None
+        guard = _Restoring(before)
+        self._restoring.append(guard)
+        try:
+            yield
+        except BaseException:
+            self._restoring.remove(guard)
+            written = guard.written
+            if before is not None and written:
+                with self._editing():
+                    try:
+                        with open(self.config_path, encoding="utf-8") as fp:
+                            now = fp.read()
+                    except OSError:
+                        now = None
+                    restored = (
+                        now == written[-1] and not guard.overtaken and self._write_edited(None, None, before, now)
+                    )
+                    if not restored and now != before:
+                        pc_logging.warning(
+                            "'%s' changed while a conversion that failed was writing it, so it is left as it is"
+                            " rather than put back as it was before the conversion: check what the conversion left"
+                            " in it" % self.config_path
+                        )
+            raise
         else:
-            package_config["parts"] = {part_name: part_config}
+            self._restoring.remove(guard)
 
-        with open(self.config_path, "w", encoding="utf-8") as fp:
-            yaml.dump(package_config, fp)
-            fp.close()
+    def set_part_config(self, part_name, part_config):
+        """Write 'part_config' as the part's declaration: see 'replace_object_declaration'."""
+        self.replace_object_declaration("part", part_name, part_config)
 
     @_one_edit_at_a_time
     def update_part_config(self, part_name, part_config_update: dict[str, typing.Any]):
-        self._refuse_if_not_written_to("the part '%s'" % part_name)
+        """Set the keys of 'part_config_update' in the part's declaration, and delete those it sets to None.
+
+        Every other key, and every comment, stays as it is written (see
+        'partcad.yaml_edit').
+        """
+        from . import yaml_edit
+
         pc_logging.debug("Updating part config: %s: %s" % (part_name, part_config_update))
-        yaml = ruamel.yaml.YAML()
-        yaml.preserve_quotes = True
-        with open(self.config_path, encoding="utf-8") as fp:
-            config = yaml.load(fp)
-            fp.close()
+        config, yaml = self._load_to_edit("the part '%s'" % part_name)
+        parts = config.get("parts") if isinstance(config, dict) else None
+        declaration = parts.get(part_name) if isinstance(parts, dict) else None
+        if not isinstance(declaration, dict):
+            return
+        self._refuse_shared(config, "part", part_name, declaration, part_config_update)
+        for key, value in part_config_update.items():
+            if value is not None:
+                yaml_edit.set_value(declaration, key, value)
+            elif key in declaration:
+                yaml_edit.delete(declaration, key)
+        self._write_edited(config, yaml)
 
-        if "parts" in config:
-            parts = config["parts"]
-            if part_name in parts:
-                part_config = parts[part_name]
-                for key, value in part_config_update.items():
-                    if value is not None:
-                        part_config[key] = value
-                    else:
-                        if key in part_config:
-                            del part_config[key]
+    def _refuse_shared(self, config, kind: str, object_name: str, declaration, keys) -> None:
+        """Refuse, with ValueError, to change what 'declaration' shares with another one through a YAML anchor."""
+        shared = _shared_by_alias(config, declaration, keys or ())
+        if shared is not None:
+            raise ValueError(
+                "The %s '%s' shares %s with another declaration through a YAML anchor or a merge key, so writing"
+                " it would change both: write it by hand" % (kind, object_name, shared)
+            )
 
-                with open(self.config_path, "w", encoding="utf-8") as fp:
-                    yaml.dump(config, fp)
-                    fp.close()
+    def declared_default(self, kind: str, key: str):
+        """What a declaration of a 'kind' in this package is read as saying of 'key' when it says nothing.
+
+        Only the keys normalizing a declaration adds to it are answered; None
+        for any other. 'manufacturable' is what the package says of what it
+        produces, and a scene is no product unless it says so.
+        """
+        if key == "manufacturable":
+            return False if kind == "scene" else bool(self.is_manufacturable)
+        return None
+
+    def _as_declared(self, kind: str, written, declaration: dict) -> dict:
+        """'declaration', as normalized, in the terms of the declaration 'written' that it replaces.
+
+        What PartCAD derives is left out (the name, the reference an alias
+        resolved to), and so is a value normalizing filled in -- 'manufacturable'
+        as the package says it -- unless 'written' states it. A parameter that
+        means what it was written as is that very value, so it is left as
+        written; any other is written in the shortest form that reads back as
+        it ('serialize.compact_parameter').
+        """
+        from partcad_utils.parameters import normalize_parameters
+
+        from . import serialize, yaml_edit
+
+        written = written if isinstance(written, dict) else {}
+        result = {key: value for key, value in declaration.items() if key not in serialize.DERIVED_KEYS}
+        for key in ("manufacturable",):
+            if key in result and key not in written and yaml_edit.equal(result[key], self.declared_default(kind, key)):
+                del result[key]
+        parameters = result.get("parameters")
+        if isinstance(parameters, dict) and kind != "interface":
+            # What it is declared with, not what this process built it with: an
+            # override from the user's configuration is theirs, not the package's.
+            parameters = pc_parameters.as_declared(parameters)
+            written_parameters = written.get("parameters")
+            old = written_parameters if isinstance(written_parameters, dict) else {}
+            compacted = {}
+            for name, value in parameters.items():
+                if name in old:
+                    probe_old, probe_new = {"p": copy.deepcopy(old[name])}, {"p": copy.deepcopy(value)}
+                    normalize_parameters(probe_old)
+                    normalize_parameters(probe_new)
+                    if yaml_edit.equal(probe_old, probe_new):
+                        compacted[name] = old[name]
+                        continue
+                compacted[name] = serialize.compact_parameter(value)
+            result["parameters"] = compacted
+        if isinstance(result.get("offset"), list):
+            offset = ruamel.yaml.comments.CommentedSeq(result["offset"])
+            offset.fa.set_flow_style()
+            result["offset"] = offset
+        return result
+
+    @_one_edit_at_a_time
+    def replace_object_declaration(self, kind: str, object_name: str, declaration: dict, what=None) -> None:
+        """Make the declaration of the 'kind' 'object_name' in this package's 'partcad.yaml' say 'declaration'.
+
+        What a conversion writes an object's new declaration with. 'declaration'
+        may be a normalized one: what normalizing added is not written
+        ('_as_declared'). The declaration already in the file is changed into it
+        in place rather than written over (see 'partcad.yaml_edit'): a key that
+        says the same is left as written, comments and quoting included, and so
+        is everything else in the file. Refused, with ValueError, for a package
+        that is not written to, a template (see '_load_to_edit'), and a
+        declaration that shares what would change with another one through a
+        YAML anchor.
+        """
+        from . import yaml_edit
+
+        section = OBJECT_KIND_SECTIONS.get(kind)
+        if section is None:
+            raise ValueError("A %s has no declaration of its own to write" % kind)
+        config, yaml = self._load_to_edit(what or "the %s '%s'" % (kind, object_name))
+        declarations = config.get(section)
+        if not isinstance(declarations, dict):
+            declarations = ruamel.yaml.comments.CommentedMap()
+            config[section] = declarations
+        written = declarations.get(object_name)
+        if isinstance(written, dict):
+            self._refuse_shared(config, kind, object_name, written, set(written) | set(declaration))
+        yaml_edit.replace_entry(declarations, object_name, self._as_declared(kind, written, declaration))
+        self._write_edited(config, yaml)
 
     async def _run_test_async(
-        self, ctx, tests: list, use_wrapper: bool = False, fast_only: bool = False, subtypes=None, prefix=None
+        self,
+        ctx,
+        tests: typing.Optional[list],
+        use_wrapper: bool = False,
+        fast_only: bool = False,
+        subtypes=None,
+        prefix=None,
+        test_ctx=None,
+        recorder=None,
     ) -> bool:
         """Qualify every object of this package: the built-in checks 'tests', and what each object declares.
 
         'subtypes' are the subtypes of qualification asked for (all of them for
         none), which is also which of the checks plugins supply that an object
         declares are asked of it ('partcad.qual.registry.for_shape'), and
-        'prefix' the start of the name of the ones asked for ('-f').
+        'prefix' the start of the name of the ones asked for ('-f'), and
+        'test_ctx' what every check of a shape is handed beside it (see
+        'Qualification.IMPL_PARAMS').
+
+        'recorder' is the 'partcad.qual.receipt.Recorder' of a run that leaves a
+        receipt: every verdict reached here is noted on it, with what could not
+        be made and what was wrong with the package as a whole.
+
+        A run that asks the 'requirements' check holds the package to its own
+        'requirements:' as well -- the yes-or-no ones it says of every part it
+        declares -- and records that as the package's own check.
+
+        A package that did not load as it is declared does not qualify, whatever
+        was asked: a declaration it refused or could not make, which nothing was
+        asked of, and a mating its own 'mates:' section asked for and could not
+        have (see '_unmade_objects'). Each is said here as a qualification failure,
+        and again on every run: it was said as the package loaded, and a warm
+        daemon loaded it for an earlier command.
         """
+        from .qual import receipt as qual_receipt
         from .qual import registry as qual_registry
+        from .qual.basic import requirements as requirements_check
+        from .qual.qualification import Qualification
 
         if tests is None:
             tests = qual_registry.select(ctx.get_all_tests(), subtypes, prefix)
 
         tasks = []
+        # Not of a package excluded by 'unless', which serves nothing to hold to them.
+        if qual_registry.asks(tests, requirements_check.NAME) and not self.skipped:
+            tasks.append(asyncio.create_task(self._test_requirements_async(ctx, recorder)))
         test_method = "test_log_wrapper" if use_wrapper else "test_cached"
+        # Declared, and not made when asked for: (kind, name) -> why.
+        unmade = {}
 
-        def get_objects(config_dict, getter):
+        def get_objects(kind, config_dict, getter):
             # Over a copy of the names: asking for an object normalizes its
             # declaration, and one refused there (a default outside its own
             # bounds) is dropped from 'config_dict' as it is asked for.
             for name in list(config_dict):
                 obj = getter(name)
+                if obj is None:
+                    # Nothing can be asked of what was not made. A type PartCAD
+                    # retired is nobody's to fix, and is passed over with the
+                    # warning every command gives it.
+                    if not self.is_retired_object(kind, name):
+                        unmade[(kind, name)] = self.get_broken_object_reason(kind, name) or "it could not be made"
+                    continue
                 # Skip testing objects that are not finalized, and say so (an
                 # interface has no such attribute, and is always tested).
-                if obj and not _leaves_out_unfinalized(obj):
+                if not _leaves_out_unfinalized(obj):
                     if fast_only and fast_only_mod.leaves_out(obj):
                         continue
                     yield obj
 
         # An interface has no geometry for a check to look at: qualifying it is
-        # building it ('Interface.test'), under the same log wrapper as a shape.
-        interface_method = "test_log_wrapper_async" if use_wrapper else "test_async"
-        tasks.extend(
-            asyncio.create_task(getattr(obj, interface_method)(ctx, tests))
-            for obj in get_objects(self.interface_configs, self.get_interface)
-        )
+        # building it ('Interface.test'), which is what the 'cad' check asks of
+        # a shape, and is asked when that check is (see 'asks_interfaces').
+        # Under the same log wrapper as a shape. Looked up either way, so that
+        # one that could not be made is found.
+        interfaces = list(get_objects("interface", self.interface_configs, self.get_interface))
+        if qual_registry.asks_interfaces(tests):
+            interface_method = "test_log_wrapper_async" if use_wrapper else "test_async"
+            tasks.extend(
+                asyncio.create_task(
+                    qual_receipt.recorded_interface_async(recorder, obj, getattr(obj, interface_method)(ctx, tests))
+                )
+                for obj in interfaces
+            )
 
-        for config_dict, getter in [
-            (self.sketch_configs, self.get_sketch),
-            (self.part_configs, self.get_part),
-            (self.assembly_configs, self.get_assembly),
-            (self.scene_configs, self.get_scene),
+        for kind, config_dict, getter in [
+            ("sketch", self.sketch_configs, self.get_sketch),
+            ("part", self.part_configs, self.get_part),
+            ("assembly", self.assembly_configs, self.get_assembly),
+            ("scene", self.scene_configs, self.get_scene),
         ]:
             # Each check is handed the built-in list as what "the suite" is,
             # and is asked of the object beside the checks it declares itself.
             tasks.extend(
-                asyncio.create_task(getattr(t, test_method)(tests, ctx, obj))
-                for obj in get_objects(config_dict, getter)
+                asyncio.create_task(
+                    qual_receipt.recorded_async(recorder, t, obj, getattr(t, test_method)(tests, ctx, obj, shared))
+                )
+                for obj in get_objects(kind, config_dict, getter)
+                for shared in [Qualification.of_one_object({**(test_ctx or {}), Qualification.FAST_ONLY: fast_only})]
                 for t in qual_registry.for_shape(tests, obj, subtypes, prefix)
             )
 
-        return all(await asyncio.gather(*tasks))
+        unmade_objects = self._unmade_objects(unmade)
+        problems = [
+            "%s:%s: the %s was not made, so nothing was asked of it: %s" % (self.name, name, kind, reason)
+            for (kind, name), reason in unmade_objects
+        ] + ["%s: mates: %s" % (self.name, problem) for problem in self.mate_problems]
+        for problem in problems:
+            pc_logging.error("Qualification failed: %s" % problem)
+        if recorder is not None and not self.skipped:
+            # A declaration refused for a name another object of the package
+            # has is not that object: the receipt's entry under the name is the
+            # one the package serves, and the refusal is the package's problem.
+            served = {
+                "interface": self.interface_configs,
+                "sketch": self.sketch_configs,
+                "part": self.part_configs,
+                "assembly": self.assembly_configs,
+                "scene": self.scene_configs,
+            }
+            refused = []
+            for (kind, name), _reason in unmade_objects:
+                # Declared under the name, or claimed by another's 'aliases:'.
+                if any(
+                    name in (configs or {}) or self.alias_declared_by(other, name) is not None
+                    for other, configs in served.items()
+                    if other != kind
+                ):
+                    refused.append("%s: declared again, as a %s, and refused" % (name, kind))
+                else:
+                    recorder.unmade(self, kind, name)
+            # What was wrong with the package as a whole, in words that are the
+            # same wherever it is qualified: a reason an object was not made can
+            # name a file by where it is on this machine, and is not written.
+            recorder.walked(self, refused + ["mates: %s" % problem for problem in self.mate_problems])
+
+        return all(await asyncio.gather(*tasks)) and not problems
+
+    async def _test_requirements_async(self, ctx, recorder=None) -> bool:
+        """The package's own 'requirements:' (see 'qual.basic.requirements.package_report_async'): whether it meets them."""
+        from .qual.basic import requirements as requirements_check
+
+        report = await requirements_check.package_report_async(ctx, self)
+        if report is None:
+            return True
+        if recorder is not None:
+            recorder.record_package(self, requirements_check.NAME, requirements_check.verdict_of(report))
+        return not report.failed
+
+    def _unmade_objects(self, unmade: dict) -> list:
+        """What this package declares and does not serve, as ((kind, name), reason), by name.
+
+        A declaration refused as the package loaded -- a name another kind of
+        object of the package has, parameters that do not hold their own
+        bounds, a shared parameter the package's declarations disagree about --
+        is dropped from what the package serves, so nothing asks for it again,
+        and nothing said so after the load. 'unmade' is what a run asked for and
+        could not have made, as {(kind, name): reason}.
+        """
+        found = dict(unmade)
+        for kind, refused in self._refused_names.items():
+            for name, reason in refused.items():
+                found.setdefault((kind, name), reason)
+        return sorted(found.items(), key=lambda item: (item[0][1], item[0][0]))
 
     async def test_async(self, ctx, tests=None, fast_only: bool = False, subtypes=None, prefix=None) -> bool:
         return await self._run_test_async(
@@ -4364,10 +5213,17 @@ class Project(project_config.Configuration):
         return asyncio.run(self.test_async(ctx, tests, fast_only=fast_only, subtypes=subtypes, prefix=prefix))
 
     async def test_log_wrapper_async(
-        self, ctx, tests=None, fast_only: bool = False, subtypes=None, prefix=None
+        self, ctx, tests=None, fast_only: bool = False, subtypes=None, prefix=None, test_ctx=None, recorder=None
     ) -> bool:
         return await self._run_test_async(
-            ctx, tests, use_wrapper=True, fast_only=fast_only, subtypes=subtypes, prefix=prefix
+            ctx,
+            tests,
+            use_wrapper=True,
+            fast_only=fast_only,
+            subtypes=subtypes,
+            prefix=prefix,
+            test_ctx=test_ctx,
+            recorder=recorder,
         )
 
     def test_log_wrapper(self, ctx, tests=None, fast_only: bool = False, subtypes=None, prefix=None) -> bool:
@@ -4375,7 +5231,7 @@ class Project(project_config.Configuration):
             self.test_log_wrapper_async(ctx, tests, fast_only=fast_only, subtypes=subtypes, prefix=prefix)
         )
 
-    def _output_cfg(self, shape, options_project=None) -> dict:
+    def _output_cfg(self, shape, options_project=None, verb=None) -> dict:
         """Which output file types are configured for a shape, and how.
 
         Used to decide what a package produces, not how: it is the union of the
@@ -4390,12 +5246,19 @@ class Project(project_config.Configuration):
         'render_cfg_merge', not 'output.merge': what this is read for is
         'exclude', and a shape's exclusions have always added to its package's
         rather than replacing them.
+
+        Under a verb, a type that is both ('output.BOTH') is configured by that
+        verb's section alone, 'exclude' included: 'render: dxf: {exclude:
+        [parts]}' says nothing about which objects 'pc design export -t dxf'
+        writes. With no verb both sections are read, as they always were.
         """
         cfg = {}
         for config_obj in [p.config_obj for p in (options_project, self) if p is not None] + [shape.config]:
             for section in output.config_sections(output.EXPORT):
                 section_obj = config_obj.get(section)
                 if isinstance(section_obj, dict):
+                    if verb is not None and section != verb:
+                        section_obj = {name: value for name, value in section_obj.items() if name not in output.BOTH}
                     cfg = render_cfg_merge(cfg, copy.deepcopy(section_obj))
         return cfg
 
@@ -4406,7 +5269,7 @@ class Project(project_config.Configuration):
         parts: Optional[List] = None,
         assemblies: Optional[List] = None,
         format: Optional[str] = None,
-        output_dir: Optional[Path] = None,
+        output_dir: typing.Union[str, Path, None] = None,
         options_package: Optional[str] = None,
         ignore_manufacturability: bool = False,
         scenes: Optional[List] = None,
@@ -4415,6 +5278,10 @@ class Project(project_config.Configuration):
         fast_only: bool = False,
         link_filter=None,
         compound: bool = False,
+        verb: Optional[str] = None,
+        section=None,
+        tally: Optional[output.VerbTally] = None,
+        as_export: bool = False,
     ):
         """Write out the files this package's objects are configured to produce.
 
@@ -4434,6 +5301,32 @@ class Project(project_config.Configuration):
         written to and not the documents: a bill of materials or an instruction
         book is an account of what an assembly is made of, which its compound
         no longer says.
+
+        'verb' is which of the two commands asked, 'export' or 'render'
+        ('pc design export', 'pc design render'), and decides what a run that
+        names no file type writes: the declared file types of that verb
+        ('output.type_section'), and for 'render' the documents too - a
+        README, an instruction book. None is both, which is what 'pc render'
+        and 'pc export' have always written, and still do. A run that names a
+        file type writes it for every object it is a file type of that verb
+        for, which is each object's own layers' to say: a package may declare
+        the 'foo' another package's object writes as an export a render of its
+        own, and only the objects whose 'foo' is of that verb are written.
+
+        'tally', a 'output.VerbTally', is told what was written, with what each
+        file type's script reads, and what was passed over as the other verb's,
+        object by object: whether to refuse a run nothing of was the verb's, and
+        what to say of the rest, is the caller's, who has seen every package.
+
+        'section' cuts every shape by a box before it is written (``pc design
+        render --section``; see 'partcad.shape_section'), as the IDE's 2D tab
+        asks of one. It reaches the files the shapes are written to and not the
+        documents, for the reason 'compound' does not.
+
+        'as_export' is what 'pc export' asks (decided by the owner on
+        2026-12-15): with no verb, so the same objects and file types as
+        'pc render', but each written as the object's data and none with the
+        credit line (see 'Shape.render_async').
 
         Naming objects asks for those objects, and every one of them that ends
         up with no file at all is reported, with the reason: asked for by name,
@@ -4458,6 +5351,14 @@ class Project(project_config.Configuration):
                         "Nothing is written for the %s '%s:%s': its package is excluded by 'unless' (%s)"
                         % (kind, self.name, name, self.skipped_by)
                     )
+                return
+
+            # Nor does a package whose 'partcad.yaml' could not be read - above
+            # all one where there is none: 'pc design render' run in a directory that is
+            # no package wrote a README of nothing there, over whatever README
+            # the directory had. Nothing at all is written for it.
+            if self.broken:
+                pc_logging.error("Nothing is written for '%s': its 'partcad.yaml' could not be read" % self.name)
                 return
 
             options_project = self.ctx.get_project(options_package) if options_package else None
@@ -4526,16 +5427,17 @@ class Project(project_config.Configuration):
             # to look for, and filtering it out is how 'pc export -t
             # sim-gazebo:world' came to succeed while writing nothing.
             named_elsewhere = format is not None and output.split_format(self.name, format)[1] is not None
+            options_layer = [(options_project, options_project.config_obj)] if options_project else []
 
             for shape in shapes:
-                shape_cfg = self._output_cfg(shape, options_project)
+                shape_cfg = self._output_cfg(shape, options_project, verb)
                 configured[(shape.kind, shape.name)] = shape_cfg
                 formats = output_formats + [
                     name
                     for name in output.format_names(shape_cfg)
                     if name not in output_formats and not output.is_document_format(name, shape_cfg)
                 ]
-                if named_elsewhere:
+                if named_elsewhere and format is not None:
                     formats = [format]
 
                 # Every file type of one shape in one call, which writes them
@@ -4546,8 +5448,67 @@ class Project(project_config.Configuration):
                 selected = [
                     format_name
                     for format_name in formats
-                    if named_elsewhere or self._should_render_format(format_name, shape_cfg, format, shape.kind)
+                    if (named_elsewhere or self._should_render_format(format_name, shape_cfg, format, shape.kind))
+                    and not self._excludes(shape, format_name, options_project, verb)
                 ]
+                if verb is not None:
+                    # Only the file types of the verb that asked, by this
+                    # object's own layers ('output.type_section'): 'pc design
+                    # export' writes the STEP a package declares and not its
+                    # PNG, and with '-t' it writes the type for the objects it
+                    # is an export of and passes over the rest.
+                    layers = options_layer + [(self, self.config_obj), (self, shape.config)]
+                    configs = [config for _, config in reversed(layers)]
+                    kept = []
+                    for name in selected:
+                        bare, package_path = output.split_format(self.name, name)
+                        impl_project = self.ctx.get_project(package_path) if package_path else None
+                        if format is None and bare in output.BOTH and not output.declares(configs, bare, verb):
+                            # A type of both verbs is this verb's declared type
+                            # only where it is declared under this verb: an
+                            # object's 'render: svg:' is no export of it.
+                            continue
+                        if output.type_section(self.ctx, bare, configs, impl_project, verb) != verb:
+                            if format is not None and tally is not None:
+                                tally.pass_over(self.name, shape.kind, shape.name, name)
+                            continue
+                        kept.append(name)
+                        if tally is not None:
+                            # What its script reads matters only to a run
+                            # that asked for an option, and is read only then.
+                            reads = None
+                            if tally.asked:
+                                reads = output.declared_reads(
+                                    self.ctx, bare, layers, impl_project, tally.unknown_reads.add, verb
+                                )
+                            tally.write(self.name, shape.kind, shape.name, name, reads)
+                    if format is not None and selected and not kept:
+                        # Passed over, which the caller says once for the
+                        # package rather than as an object nothing is written for.
+                        continue
+                    # The type named, as the package it names implements it:
+                    # '//builtin/draft:svg' is the draft's 'svg', a render, and
+                    # not a type nobody declares (review P4: a sketch the
+                    # package's 'svg' excludes was refused under 'pc design
+                    # render' as "an export type", naming that same command).
+                    named_bare, named_package = output.split_format(self.name, format) if format else (None, None)
+                    named_impl = self.ctx.get_project(named_package) if named_package else None
+                    if (
+                        format is not None
+                        and not selected
+                        and asked
+                        and output.type_section(self.ctx, typing.cast(str, named_bare), configs, named_impl, verb)
+                        != verb
+                    ):
+                        # Named, and no file of it as this verb's type - an
+                        # assembly whose 'render: pdf:' is the instruction
+                        # book, under 'pc design export -t pdf' of a package
+                        # whose 'pdf' is a drawing: passed over too, so that
+                        # the command named is the one that writes it.
+                        if tally is not None:
+                            tally.pass_over(self.name, shape.kind, shape.name, format)
+                        continue
+                    selected = kept
                 if selected:
                     tasks.append(
                         shape.render_async(
@@ -4568,6 +5529,15 @@ class Project(project_config.Configuration):
                             # left to each file type's own 'compound:'
                             # otherwise, for the reason the filter is.
                             compound=compound,
+                            # One run's '--section', if there was one.
+                            section=section,
+                            # Which of the two a type that is both is written
+                            # as ('output.BOTH'): the command's.
+                            verb=verb,
+                            # 'pc export' and the legacy export methods: each
+                            # type as the object's data, with no credit line
+                            # (see 'Shape.render_async').
+                            **({"as_export": True} if as_export else {}),
                             # One run's worth of export parameters (the
                             # viewport of 'pc render --view'), on top of
                             # everything the configuration resolved to.
@@ -4584,16 +5554,27 @@ class Project(project_config.Configuration):
 
             await asyncio.gather(*tasks)
 
+            # An export writes data for the next tool, and a document is for a
+            # person: the README and the instruction book are 'pc design
+            # render's, and a run of 'pc design export' writes none of them. One
+            # naming a document is refused before it gets here, unless a package
+            # writes that type with a script of its own, which the loop above
+            # has written as it writes any other ('output.fixed_section').
+            documents = verb != output.EXPORT
+
             # The package document lists what the package declares; an assembly
             # document lists what that assembly is made of, and the assembly
             # instruction book how to put it together. An assembly gets one of
             # its own when it is the object the document was asked for, or when
             # it asks for one in its own configuration.
-            for document_format in ("readme",) + assembly_guide.GUIDE_FORMATS:
+            for document_format in (("readme",) + assembly_guide.GUIDE_FORMATS) if documents else ():
                 for assembly_name in self._assembly_documents_to_render(
                     shapes, assemblies, format, document_format, render
                 ):
                     documented.add(("assembly", assembly_name))
+                    if tally is not None:
+                        tally.documents += 1
+                        tally.documented(self.name, "assembly", assembly_name)
                     view = await self._document_view_async(
                         shapes, configured, "assembly", assembly_name, document_format, link_filter
                     )
@@ -4613,8 +5594,12 @@ class Project(project_config.Configuration):
             # gets the same document. It never gets an instruction book: an
             # assembly guide is an account of putting something together, and
             # nothing in a scene was put together (see 'partcad.scene').
-            for scene_name in self._assembly_documents_to_render(shapes, scenes, format, "readme", render, "scene"):
+            scene_documents = self._assembly_documents_to_render(shapes, scenes, format, "readme", render, "scene")
+            for scene_name in scene_documents if documents else ():
                 documented.add(("scene", scene_name))
+                if tally is not None:
+                    tally.documents += 1
+                    tally.documented(self.name, "scene", scene_name)
                 await self.render_assembly_readme_async(
                     scene_name,
                     render,
@@ -4627,8 +5612,25 @@ class Project(project_config.Configuration):
 
             # The package document is skipped when specific assemblies or scenes
             # were asked for: their own documents are what was requested.
-            if (format == "readme" and not assemblies and not scenes) or (format is None and "readme" in render):
+            if documents and (
+                (format == "readme" and not assemblies and not scenes) or (format is None and "readme" in render)
+            ):
+                if format == "readme":
+                    # Asked for on its own, so nothing has rendered the pictures
+                    # it lists its objects under: rendered on demand, where 'pc
+                    # render' writes them. A run of every file type has just
+                    # rendered them, and does not render twice what it could not.
+                    await self._render_readme_pictures_async(
+                        render,
+                        output_dir,
+                        output_dir,
+                        fast_only=fast_only,
+                        render_opts=render_opts,
+                        options_package=options_package,
+                    )
                 self.render_readme_async(render, output_dir)
+                if tally is not None:
+                    tally.documents += 1
                 if format == "readme":
                     # The document asked for, and the one a part, a sketch or
                     # an interface has: it is what lists them. Only when it was
@@ -4643,7 +5645,12 @@ class Project(project_config.Configuration):
                 if (shape.kind, shape.name) not in documented:
                     pc_logging.error(
                         "Nothing is written for the %s '%s:%s': %s"
-                        % (shape.kind, self.name, shape.name, self._why_unwritten(shape, shape_cfg, format))
+                        % (
+                            shape.kind,
+                            self.name,
+                            shape.name,
+                            self._why_unwritten(shape, shape_cfg, format, verb, options_project),
+                        )
                     )
             # Not enumerated above at all (see '_enumerate_shapes_async'), so
             # a request for one used to write nothing and say nothing -- unless
@@ -4656,27 +5663,35 @@ class Project(project_config.Configuration):
                     "with no geometry of its own to write" % (self.name, name)
                 )
 
-    def _why_unwritten(self, shape, shape_cfg, format) -> str:
+    def _why_unwritten(self, shape, shape_cfg, format, verb=None, options_project=None) -> str:
         """Why a shape that was asked for by name is written as no file type, in words.
 
         The two ways '_should_render_format' answers no for every file type:
         nothing configured, when no file type was named; and a named one that is
         not a file of this kind of object, either because its configuration
         excludes the kind or because it is a document PartCAD writes of
-        something else (an instruction book is an assembly's).
+        something else (an instruction book is an assembly's). With a 'verb',
+        nothing configured is nothing configured *for that verb*, and the other
+        command is named: what it declares may well be the other kind.
         """
+        if format is None and verb in output.SECTIONS:
+            other = output.RENDER if verb == output.EXPORT else output.EXPORT
+            return (
+                "no file type of '%s:' is declared for it, and 'pc design %s' writes those of '%s:'. "
+                "Name one with '-t'" % (verb, other, other)
+            )
         if format is None:
             return (
                 "no file type it can be written as is declared for it under 'render:' or 'export:'. "
                 "Name one with '-t'"
             )
         plural = OBJECT_KIND_SECTIONS.get(shape.kind, shape.kind)
-        section = shape_cfg.get(format)
-        if isinstance(section, dict) and plural in (section.get("exclude") or []):
+        if self._excludes(shape, format, options_project, verb):
             return "the file type '%s' is configured to exclude %s" % (format, plural)
         if output.is_document_format(format, shape_cfg):
-            return "'%s' is a document PartCAD writes of a package or an assembly, not a file of a %s" % (
+            return "'%s' is a document PartCAD writes of a package or an assembly, not a file of %s %s" % (
                 format,
+                "an" if shape.kind[:1] in "aeiou" else "a",
                 shape.kind,
             )
         return "it is not written as '%s'" % format
@@ -4868,25 +5883,26 @@ class Project(project_config.Configuration):
     def _should_render_format(
         self, format_name: str, shape_cfg: dict, current_format: typing.Optional[str], shape_kind: str
     ) -> bool:
-        """Helper function to determine if a format should be rendered"""
-        plural_shape_kind = {
-            "part": "parts",
-            "assembly": "assemblies",
-            "scene": "scenes",
-            "sketch": "sketches",
-            "interface": "interfaces",
-            "providers": "providers",
-        }
-        if (
-            format_name in shape_cfg
-            and shape_cfg[format_name] is not None
-            and not isinstance(shape_cfg[format_name], str)
-            and plural_shape_kind.get(shape_kind, None) in shape_cfg.get(format_name, {}).get("exclude", [])
-        ):
-            return False
+        """Whether a run asks for 'format_name': the type it named, or one configured when it named none.
+
+        Which objects a type leaves out is '_excludes', asked separately: it
+        depends on which implementation the type has, which this configuration
+        - every layer added together - cannot say.
+        """
         return (current_format is None and format_name in shape_cfg) or (
             current_format is not None and current_format == format_name
         )
+
+    def _excludes(self, shape, format_name: str, options_project=None, verb=None) -> bool:
+        """Whether 'format_name' is configured to leave out objects of the shape's kind ('Shape.output_exclusions')."""
+        plural = OBJECT_KIND_SECTIONS.get(shape.kind, shape.kind)
+        try:
+            return plural in shape.output_exclusions(self.ctx, format_name, self, options_project, verb)
+        except Exception as e:  # pylint: disable=broad-except
+            # A type whose implementation cannot be worked out is reported
+            # where it is written, as what it is; it excludes nothing here.
+            pc_logging.debug("Which objects '%s' leaves out is not known: %s" % (format_name, e))
+            return False
 
     def render(
         self,
@@ -4895,7 +5911,7 @@ class Project(project_config.Configuration):
         parts: Optional[list] = None,
         assemblies: Optional[list] = None,
         format: Optional[str] = None,
-        output_dir: Optional[Path] = None,
+        output_dir: typing.Union[str, Path, None] = None,
         options_package: Optional[str] = None,
         ignore_manufacturability: bool = False,
         scenes: Optional[list] = None,
@@ -4966,14 +5982,6 @@ class Project(project_config.Configuration):
         image_path = output.path_to_link(return_path, prefix, "/".join(output.name_to_segments(name, extension)))
         test_image_path = os.path.join(prefix, output.name_to_path(name, extension))
         return image_path, test_image_path
-
-    def _readme_image(self, name, render_cfg, return_path, config=None):
-        """The '<img>' markup for the projection of the shape called 'name'."""
-        src, test_image_path = self.readme_image_path(name, render_cfg, return_path, config)
-        if src is None:
-            return None, None
-        markup = '<img src="%s" alt="%s" style="%s">' % (src, name, pc_document.MARKDOWN_IMAGE_STYLE)
-        return markup, test_image_path
 
     def _assembly_document_target(
         self, format, extension, assembly_name, render_cfg=None, output_dir=None, kind="assembly", shape=None
@@ -5208,6 +6216,8 @@ class Project(project_config.Configuration):
             build_parts=build_parts,
             choices=choices,
         ) as guide:
+            # A guide carries the plan it was written from.
+            assert guide.plan is not None
             result = {
                 "plan": guide.plan.to_data(),
                 "pages": guide.pages,
@@ -5226,7 +6236,7 @@ class Project(project_config.Configuration):
 
     async def _document_file_async(self, document, format, name, cacheable=True):
         """A document written down in a format, as bytes a client can save."""
-        with tempfile.TemporaryDirectory(prefix="partcad-guide-") as directory:
+        with records.staging("partcad-guide-") as directory:
             # Named the way 'pc render' names this object's files, and then made
             # safe as a whole: a download has no directory to put the declared
             # half of a name in, and 'name_to_segments' leaves that half alone.
@@ -5234,8 +6244,10 @@ class Project(project_config.Configuration):
             filename = "%s.%s" % (re.sub(r"[^A-Za-z0-9_.-]+", "_", stem) or "assembly", format)
             path = os.path.join(directory, filename)
             await self._write_document_async(document, format, path, cacheable=cacheable)
-            with open(path, "rb") as f:
-                content = f.read()
+            # Read back through the directory held ('records.staging').
+            content = records.read_written(path)
+            if content is None:
+                raise RuntimeError("%s was not written as a regular file" % filename)
         return {"filename": filename, "extension": format, "content": content}
 
     async def part_plan_data_async(self, part_name, choices=None, image_bytes=False):
@@ -5249,6 +6261,8 @@ class Project(project_config.Configuration):
         if part is None:
             return None
         async with assembly_guide.part_plan_async(self.ctx, self, part, choices) as guide:
+            # A guide carries the plan it was written from.
+            assert guide.plan is not None
             return {
                 "document": pc_document.to_data(guide.document, embed_images=True, image_bytes=image_bytes),
                 "plan": guide.plan.to_data(),
@@ -5273,21 +6287,263 @@ class Project(project_config.Configuration):
             )
         )
 
+    def readme_path(self, render_cfg, output_dir=None) -> str:
+        """Where the package document is written: 'readme: path:', relative to 'output_dir', or its README.md."""
+        if output_dir is None:
+            output_dir = self.config_dir
+        return os.path.join(output_dir, _readme_cfg(render_cfg).get("path", "README.md"))
+
     def render_readme_async(self, render_cfg, output_dir):
+        """Write the package document - what 'pc design render -t readme' writes - where 'render:' says."""
+        path = self.readme_path(render_cfg, output_dir)
+        lines = self.readme_lines(render_cfg, output_dir)
+
+        lines = map(lambda s: s + "\n", lines)
+
+        f = open(path, "w", encoding="utf-8")
+        f.writelines(lines)
+        f.close()
+
+    # The file types the package document pictures an object with, by the
+    # extension of the file each writes ('readme_image_path').
+    _README_IMAGE_FORMATS = {".svg": "svg", ".png": "png", ".jpg": "jpeg"}
+
+    async def readme_page_async(self, scratch_dir, render_missing=True, checkpoint=None) -> dict:
+        """The package document as 'pc design render' leaves it, for a reader with no file system in reach.
+
+        What the IDE's Contents tab of a package shows: the document
+        'render_readme_async' writes, as the package's own 'render:' section
+        configures it - which objects it lists ('readme: exclude:') and which
+        file type pictures them - but without the "Generated by PartCAD" line,
+        and written nowhere. Returned as::
+
+            {"path": where the document would be written,
+             "lines": its lines of markdown,
+             "images": {each picture's link in it: the file it is},
+             "packages": {each local sub-package's link in it: that package}}
+
+        The pictures are those of the objects listed and those the document's
+        own text links to - a 'docs: intro:' picture, an object's input
+        'images:' - found relative to the document, as a browser finds them. An
+        object's picture is where 'pc design render' writes it, in the package. One
+        that is not there yet - the package has not been rendered since the
+        object was added, or ever - is rendered with 'scratch_dir' as the output
+        directory, with the file type the document asks for, exactly as 'pc
+        render' would render it (its 'prefix' included), so that the page is the
+        one rendering the package leaves rather than one with whatever happens
+        to be on disk; asked again, it comes from the cache. Only what a run over the whole
+        package renders is rendered here: an object that file type excludes, an
+        object that is not finalized ('_unfinalized_reason') and one that says
+        it is slow ('timeout:', which '--fast-only' passes over) are listed
+        where their picture is already there and passed over otherwise, as the
+        document itself passes over an object with no picture. 'render_missing'
+        false renders nothing. 'checkpoint' is called before each file type is
+        rendered: where the daemon stops a request that is no longer wanted.
+        """
+        render_cfg = self.config_obj.get("render") or {}
+        output_dir = self.config_dir
+        if not self.skipped:
+            # Made and prepared, as the render 'pc design render' writes the document
+            # after has prepared them: what an enrich is made with - its source's
+            # parameters, with the values its 'with:' gives them - is in its
+            # configuration once it is, and the document lists those values.
+            # Nothing is built (see 'Shape.prepare_async').
+            shapes = await self._enumerate_shapes_async(None, None, None, None, None)
+            outcomes = await asyncio.gather(
+                *(shape.prepare_async() for shape in shapes if shape is not None), return_exceptions=True
+            )
+            for outcome in outcomes:
+                if isinstance(outcome, Exception):
+                    # Listed as far as it can be: what preparing it would have
+                    # added is what is missing, and rendering it says why.
+                    pc_logging.debug("Could not prepare an object for the package document: %s" % outcome)
+        if render_missing:
+            await self._render_readme_pictures_async(render_cfg, output_dir, scratch_dir, checkpoint=checkpoint)
+
+        # The pictures of the page that is returned, and no others.
+        images = {}
+
+        def located(src, test_path) -> bool:
+            for directory in (output_dir, scratch_dir):
+                file = os.path.join(directory, test_path)
+                if os.path.isfile(file):
+                    images[src] = file
+                    return True
+            return False
+
+        packages = {}
+        lines = self.readme_lines(
+            render_cfg,
+            output_dir,
+            footer=False,
+            image_found=lambda kind, name, src, test_path: located(src, test_path),
+            packages=packages,
+        )
+        # And the pictures the document links to itself, which no render makes:
+        # one a 'desc:' or 'docs: intro:' shows, and an object's input 'images:'.
+        path = self.readme_path(render_cfg)
+        for link in _readme_picture_links(lines):
+            if link not in images:
+                file = _readme_local_picture(link, os.path.dirname(path))
+                if file is not None:
+                    images[link] = file
+        return {"path": path, "lines": lines, "images": images, "packages": packages}
+
+    async def _render_readme_pictures_async(
+        self,
+        render_cfg,
+        output_dir,
+        render_dir,
+        checkpoint=None,
+        fast_only=True,
+        render_opts=None,
+        options_package=None,
+    ) -> None:
+        """Render the pictures the package document needs and does not have yet, into 'render_dir'.
+
+        The document lists an object only under a picture of it, which is where
+        'pc design render' writes it ('readme_image_path', relative to 'output_dir', or
+        to the package when that is None). One that is not in 'output_dir' or
+        'render_dir' is rendered into 'render_dir' with the file type the
+        document asks for, exactly as 'pc design render' would render it - what 'pc
+        render -t readme' does before it writes the document, so that it lists
+        every object rather than only those rendered by an earlier run, and the
+        Contents tab before it shows the document, into a scratch directory.
+
+        Only what a run over the whole package renders is rendered here: an
+        object that file type excludes, one that is not finalized
+        ('_unfinalized_reason') and, with 'fast_only', one that says it is slow
+        ('timeout:', which '--fast-only' passes over) stay without a picture, and
+        so unlisted. 'fast_only' is the command's '--fast-only'; the Contents
+        tab, which asks for no command, keeps it, so that opening a tab never
+        starts a render its package says is slow. 'render_opts' are the
+        command's, the viewport of 'pc design render --view' for one, handed to each
+        picture as 'render_async' hands them to every file it writes; and
+        'options_package' is its '-e', which decides, as it does there, which
+        objects a file type is written for and how.
+        'checkpoint' is called before each file type is rendered: where the
+        daemon stops a request that is no longer wanted.
+        """
+        # What is not there yet, by the file type that writes it and the kind of
+        # object: { format: { kind: [name, ...] } }.
+        missing = {}
+        directories = [output_dir or self.config_dir] + ([render_dir] if render_dir else [])
+
+        def found_or_missing(kind, name, src, test_path) -> bool:
+            if not any(os.path.isfile(os.path.join(directory, test_path)) for directory in directories):
+                fmt = self._README_IMAGE_FORMATS.get(os.path.splitext(test_path)[1].lower())
+                if fmt is not None:
+                    missing.setdefault(fmt, {}).setdefault(kind, []).append(name)
+            return True
+
+        # The lines are not used: this pass only finds out what is missing.
+        self.readme_lines(render_cfg, output_dir, footer=False, image_found=found_or_missing)
+        for fmt, by_kind in missing.items():
+            options_project = self.ctx.get_project(options_package) if options_package else None
+            shapes = await self._readme_shapes_to_render_async(fmt, by_kind, fast_only, options_project)
+            if not shapes:
+                continue
+            if checkpoint is not None:
+                checkpoint()
+            # Each the way 'render_async' writes one, and not through it: this
+            # runs inside it for 'pc design render -t readme', whose package it is.
+            await asyncio.gather(
+                *(
+                    shape.render_async(
+                        ctx=self.ctx,
+                        format_name=[fmt],
+                        project=self,
+                        output_dir=render_dir,
+                        options_package=options_package,
+                        **(render_opts or {}),
+                    )
+                    for shape in shapes
+                )
+            )
+
+    async def _readme_shapes_to_render_async(self, fmt, by_kind, fast_only=True, options_project=None) -> list:
+        """Of the objects whose picture as 'fmt' is missing, the ones a run of 'pc design render' over the package renders."""
+        # A part on this loop: one an assembly materializes is built by its
+        # asynchronous accessor (see 'get_part').
+        getters = {"sketch": self.get_sketch, "assembly": self.get_assembly, "scene": self.get_scene}
+        shapes = []
+        for kind, names in by_kind.items():
+            # An interface is a set of ports, which no file type is written of:
+            # its picture is there or it is not listed.
+            if kind != "part" and kind not in getters:
+                continue
+            for name in names:
+                shape = await self.get_part_async(name) if kind == "part" else getters[kind](name)
+                if shape is None:
+                    continue
+                if not self._should_render_format(fmt, self._output_cfg(shape, options_project), None, kind):
+                    continue
+                if self._excludes(shape, fmt, options_project):
+                    continue
+                if _unfinalized_reason(shape) is not None or (fast_only and fast_only_mod.leaves_out(shape)):
+                    continue
+                shapes.append(shape)
+        return shapes
+
+    def readme_lines(self, render_cfg, output_dir, footer=True, image_found=None, packages=None) -> list:
+        """The package document, as the lines of markdown 'render_readme_async' writes.
+
+        Written of what the package declares, each object listed with the
+        picture of it the package renders ('readme_image_path') - and only where
+        that picture is there to be shown: an object with none is passed over,
+        with a warning. 'image_found' is how that is asked, as
+        ``image_found(kind, name, src, test_path)``: the object's kind and name,
+        the link the document carries and where the file is expected relative to
+        'output_dir'. Left out, the file is looked for there.
+
+        'footer' is the "Generated by PartCAD" line at the bottom, which a
+        reader shown the document as part of PartCAD has no use for (the IDE's
+        Contents tab of a package, see 'readme_page_async'). 'packages', a
+        mapping, is filled with the link each local sub-package is listed under
+        and the package it names, for the same reader: a link to a README.md
+        is how a document on disk reaches another package, and not how
+        anything else does.
+        """
         if output_dir is None:
             output_dir = self.config_dir
 
         if render_cfg is None:
             render_cfg = {}
-        cfg = render_cfg.get("readme", {})
-        if isinstance(cfg, str):
-            cfg = {"path": cfg}
-        if cfg is None:
-            cfg = {}
+        cfg = _readme_cfg(render_cfg)
 
-        path = os.path.join(output_dir, cfg.get("path", "README.md"))
+        path = self.readme_path(render_cfg, output_dir)
         dir_path = os.path.dirname(path)
         return_path = os.path.relpath(output_dir, dir_path)
+
+        def from_document(link):
+            """A link to a file of the package, relative to the package, written from where the document is.
+
+            The same link where the document is written in the package's own
+            directory, which is where it usually is. From a directory inside the
+            package ('readme: path: docs/README.md') the way back up is put in
+            front of it, so that the link reaches the file wherever the document
+            is read - on a forge, or in the IDE's Contents tab. A document
+            written outside the package ('pc design render -O') links as it always has.
+            """
+            document = os.path.normcase(os.path.normpath(dir_path))
+            package = os.path.normcase(os.path.normpath(self.config_dir))
+            if document == package:
+                return link
+            try:
+                inside = os.path.commonpath([document, package]) == package
+            except ValueError:
+                # Another drive.
+                inside = False
+            if not inside:
+                return link
+            return os.path.relpath(os.path.join(self.config_dir, link), dir_path).replace(os.sep, "/")
+
+        if image_found is None:
+
+            def written_here(kind, name, src, test_path):
+                return os.path.exists(os.path.join(output_dir, test_path))
+
+            image_found = written_here
 
         exclude = cfg.get("exclude", [])
         if exclude is None:
@@ -5318,36 +6574,43 @@ class Project(project_config.Configuration):
             lines += [usage]
             lines += [""]
 
-        if self.config_obj.get("dependencies", None) is not None and "packages" not in exclude:
-            dependencies = copy.copy(self.config_obj["dependencies"])
-            child_packages = self.get_child_project_names(absolute=False)
-            display_dependencies = []
-            for alias in child_packages:
-                if alias in dependencies and dependencies[alias].get("onlyInRoot", False) and self.name != "//":
-                    continue
-                display_dependencies.append(alias)
+        if "packages" not in exclude:
+            # Every package this one has as a child: what it declares under
+            # 'dependencies:' and the sub-folders that are packages of their own,
+            # whether or not it declares any. A root's 'onlyInRoot' ones are its
+            # children too ('get_child_project_names' leaves them out of any
+            # other package's). Each declaration is read from the accessor that
+            # listed it: a plugin-backed package's children are its
+            # repository's, and in no 'dependencies:' section on disk.
+            dependencies = copy.copy(self.dependencies())
+            # Once each: a sub-folder declared under 'dependencies:' as well is
+            # listed by both.
+            display_dependencies = list(dict.fromkeys(self.get_child_project_names(absolute=False) or []))
 
             if display_dependencies:
+                from .context import _dependency_package_name
+
                 lines += ["## Sub-Packages"]
                 lines += [""]
                 for alias in display_dependencies:
                     import_config = dependencies.get(alias, {})
                     columns = []
+                    # The package the entry is, by the name the context loads it
+                    # under: what a reader that can open packages (the IDE's
+                    # Contents tab) opens for it, whatever the link is to.
+                    package = _dependency_package_name(self.name, alias, import_config)
 
                     if "type" not in import_config or import_config["type"] == "local":
                         # A link, '/'-separated on every platform, like the
                         # images below: see 'output.path_to_link()'.
-                        lines += [
-                            "### [%s](%s)"
-                            % (
-                                alias,
-                                output.path_to_link(
-                                    return_path,
-                                    import_config.get("path", alias),
-                                    "README.md",
-                                ),
-                            )
-                        ]
+                        link = output.path_to_link(return_path, import_config.get("path", alias), "README.md")
+                        lines += ["### [%s](%s)" % (alias, link)]
+                    elif packages is not None:
+                        # On the page, by its name: unique, where a repository's
+                        # address need not be (two dependencies can be two
+                        # folders of one repository), and what is opened.
+                        link = package
+                        lines += ["### [%s](%s)" % (import_config.get("name", alias), link)]
                     elif import_config["type"] == "git":
                         # 'name' is optional in a dependency and most of them
                         # omit it -- the alias is the name a package gave the
@@ -5355,9 +6618,13 @@ class Project(project_config.Configuration):
                         # git dependency crash 'pc render' with a bare KeyError,
                         # which is why the other two branches below already fall
                         # back to the alias.
-                        lines += ["### [%s](%s)" % (import_config.get("name", alias), import_config["url"])]
+                        link = import_config["url"]
+                        lines += ["### [%s](%s)" % (import_config.get("name", alias), link)]
                     else:
+                        link = None
                         lines += ["### %s" % import_config.get("name", alias)]
+                    if packages is not None and link is not None:
+                        packages[link] = package
 
                     if "desc" in import_config:
                         columns += [import_config["desc"]]
@@ -5405,7 +6672,7 @@ class Project(project_config.Configuration):
                 if objects[name].config.get("orig_name", name) == name and not getattr(objects[name], "artifact", False)
             )
 
-        def add_section(name, display_name, shape, render_cfg):
+        def add_section(kind, name, display_name, shape, render_cfg):
             config = shape.config
 
             if "type" in config and config["type"] == "alias" and "aliases" in exclude:
@@ -5444,32 +6711,38 @@ class Project(project_config.Configuration):
                 path = None
 
             columns = []
-            img_text, test_image_path = self._readme_image(name, render_cfg, return_path, config)
+            src, test_image_path = self.readme_image_path(name, render_cfg, return_path, config)
 
-            if img_text is None or not os.path.exists(os.path.join(output_dir, test_image_path)):
+            if src is None or not image_found(kind, name, src, test_image_path):
                 pc_logging.warn("Skipping rendering of %s: no image found at %s" % (name, test_image_path))
                 return []
+            img_text = _readme_image_markup(src, name)
 
             if path:
-                img_text = '<a href="%s">%s</a>' % (path, img_text)
+                img_text = '<a href="%s">%s</a>' % (from_document(path), img_text)
             columns += [img_text]
 
             if "desc" in config:
                 columns += [config["desc"]]
 
             if "parameters" in config:
+                # The values the picture beside them was made with: an enrich's
+                # 'with:', and what an alias is named with ('cube;width=20'), are
+                # what that object is, whatever the object it points at defaults to.
                 parameters = "Parameters:<br/><ul>\n"
                 for param_name, param in config["parameters"].items():
+                    built_with = pc_parameters.parameter_value(param)
                     if "enum" in param:
                         value = "<ul>\n"
                         for enum_value in param["enum"]:
-                            if enum_value == param["default"]:
+                            # As a value is held to its 'enum': a float's '8.8' is 8.8.
+                            if pc_parameters.enum_lists(param, enum_value, built_with):
                                 value += "<li><b>%s</b></li>\n" % enum_value
                             else:
                                 value += "<li>%s</li>" % enum_value
                         value += "</ul>\n"
                     else:
-                        value = param["default"]
+                        value = built_with
                     parameters += "<li>%s: %s</li>\n" % (param_name, value)
                 parameters += "</ul>\n"
                 columns += [parameters]
@@ -5485,10 +6758,12 @@ class Project(project_config.Configuration):
             if "images" in config:
                 images = "Input images:\n"
                 for image in config["images"]:
+                    # A file of the package, which it is relative to, or an address.
+                    local = not re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*:", str(image)) and not os.path.isabs(str(image))
                     images += (
                         '</br><img src="%s" alt="%s" style="width: auto; height: auto; max-width: 200px; max-height: 200px;" />\n'
                         % (
-                            image,
+                            from_document(str(image)) if local else image,
                             image,
                         )
                     )
@@ -5531,11 +6806,11 @@ class Project(project_config.Configuration):
                 shape = self.assemblies[name]
                 if shape.config["type"] == "alias":
                     source_path = self.normalize(shape.config["source_resolved"])
-                    shape = self.ctx.get_assembly(source_path)
+                    shape = typing.cast(assembly.Assembly, self.ctx.get_assembly(source_path))
                     display_name = name + " (alias to " + shape.name + ")"
                 else:
                     display_name = name
-                lines += add_section(name, display_name, shape, render_cfg)
+                lines += add_section("assembly", name, display_name, shape, render_cfg)
 
         if self.scenes and "scenes" not in exclude:
             # Listed as assemblies are, and only where something came of it, as
@@ -5548,11 +6823,11 @@ class Project(project_config.Configuration):
                 shape = self.scenes[name]
                 if shape.config["type"] == "alias":
                     source_path = self.normalize(shape.config["source_resolved"])
-                    shape = self.ctx.get_scene(source_path)
+                    shape = typing.cast(scene.Scene, self.ctx.get_scene(source_path))
                     display_name = name + " (alias to " + shape.name + ")"
                 else:
                     display_name = name
-                scene_lines += add_section(name, display_name, shape, render_cfg)
+                scene_lines += add_section("scene", name, display_name, shape, render_cfg)
             if scene_lines:
                 lines += ["## Scenes", ""]
                 lines += scene_lines
@@ -5568,11 +6843,11 @@ class Project(project_config.Configuration):
                 shape = self.parts[name]
                 if shape.config["type"] == "alias":
                     source_path = self.normalize(shape.config["source_resolved"])
-                    shape = self.ctx.get_part(source_path)
+                    shape = typing.cast(Part, self.ctx.get_part(source_path))
                     display_name = name + " (alias to " + shape.name + ")"
                 else:
                     display_name = name
-                part_lines += add_section(name, display_name, shape, render_cfg)
+                part_lines += add_section("part", name, display_name, shape, render_cfg)
             if part_lines:
                 lines += ["## Parts", ""]
                 lines += part_lines
@@ -5581,15 +6856,15 @@ class Project(project_config.Configuration):
         # it. A package that pictures none of its sketches - it keeps them to
         # build its parts and scenes from - got a "## Sketches" heading with
         # nothing under it.
-        for kind, heading, objects in (
-            ("interfaces", "## Interfaces", self.interfaces),
-            ("sketches", "## Sketches", self.sketches),
+        for kind, section, heading, objects in (
+            ("interface", "interfaces", "## Interfaces", self.interfaces),
+            ("sketch", "sketches", "## Sketches", self.sketches),
         ):
-            if not objects or kind in exclude:
+            if not objects or section in exclude:
                 continue
             kind_lines = []
             for name in declared(objects):
-                kind_lines += add_section(name, name, objects[name], render_cfg)
+                kind_lines += add_section(kind, name, name, objects[name], render_cfg)
             if kind_lines:
                 lines += [heading, ""]
                 lines += kind_lines
@@ -5610,10 +6885,9 @@ class Project(project_config.Configuration):
                 config = software.config
                 file_text = ""
                 if software.path:
-                    # Relative to the package, the way a part's source file is
-                    # linked above: a generated README lives in the package it
-                    # documents.
-                    file_path = os.path.relpath(software.path, self.config_dir)
+                    # From the document, the way a part's source file is linked
+                    # above.
+                    file_path = from_document(os.path.relpath(software.path, self.config_dir))
                     file_name = os.path.basename(software.path)
                     if software.is_local_file():
                         # The package carries the file, so the README can link
@@ -5644,17 +6918,13 @@ class Project(project_config.Configuration):
                 ]
             lines += [""]
 
-        lines += [
-            "<br/><br/>",
-            "",
-            "*Generated by [PartCAD](https://partcad.org/)*",
-        ]
-
-        lines = map(lambda s: s + "\n", lines)
-
-        f = open(path, "w", encoding="utf-8")
-        f.writelines(lines)
-        f.close()
+        if footer:
+            lines += [
+                "<br/><br/>",
+                "",
+                "*Generated by [PartCAD](https://partcad.org/)*",
+            ]
+        return lines
 
 
 # Filled here rather than in the class body: the lock classes are nested in it,

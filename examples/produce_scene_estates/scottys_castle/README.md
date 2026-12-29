@@ -5,7 +5,7 @@ Scotty's Castle (Death Valley Ranch, Main House) (1778 acres), its house as the 
 Scotty's Castle (Death Valley Ranch, Main House): 1778 acres, at 37.03226, -117.34146 (Wikipedia infobox for Scotty's Castle: historic district 719.57 ha).
 Its house as the Historic American Buildings Survey measured it, everything worked out by
 `../make_estate.py` from `estate.json` - what was read off the survey's drawings - and the ground
-around it from the gen-landscape skill.
+around it from the des-landscape-gen skill.
 
 Its scenes nest, and each is pictured below: `estate`, the whole of it where it stands, then the house,
 then each storey furnished and the same storey from above (`storey-<n>`, `storey-<n>-above`);
@@ -24,7 +24,7 @@ each storey's plan is a sketch, `plan-<n>`.
   `basic` part as large as `pc info` measured it and where it is - what a check collides with and a
   simulation moves - drawn as the model, set against the walls by what each room is for, clear of
   its doors.
-- `landscape` is the ground around it and what OpenStreetMap maps on it (the gen-landscape
+- `landscape` is the ground around it and what OpenStreetMap maps on it (the des-landscape-gen
   skill), less the house's own outline, with a level pad graded under the house at 11832.1 mm.
   The house stands a millimetre above it.
 
@@ -79,6 +79,10 @@ Its frame is this landscape's - X east, Y north, the house's middle at the origi
 - [Coordinates, area, ownership and status](https://en.wikipedia.org/wiki/Scotty%27s_Castle): CC BY-SA
 - [Terrain samples](https://epqs.nationalmap.gov/v1/json): Public domain (USGS 3DEP)
 
+
+## Sub-Packages
+
+### [landscape](./landscape/README.md)
 
 ## Scenes
 

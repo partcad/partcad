@@ -2,7 +2,8 @@
 
 This is the design record for physical simulation in PartCAD: what the pieces are, why they are shaped the way they
 are, what is decided, and what is planned. How to *use* any of it is the user documentation's job
-(`docs/source/simulation.rst` and the configuration reference it links to); this file is for whoever changes it.
+(`docs/source/digital_thread/lifecycle/simulation.rst` and the configuration reference it links to); this file is for
+whoever changes it.
 
 Status words used below: **built** is on `devel` (with the pull request it came in, where that helps); **decided** is agreed
 and not built; **open** is not agreed.
@@ -113,8 +114,8 @@ fallback while simulation has no users to be compatible with.
 ```
 
 **Built.** `src/partcad/simulation.py` holds the declaration, resolution, the run and the validation;
-`src/partcad/wrappers/wrapper_simulate.py` is the sandbox entry point; `pc qual test --simulation` (`partcad_cli/click/commands/sim.py`)
-is the command, and the daemon's `qual.simulate` does the work. `//builtin/scene:subject` is the default scene: an
+`src/partcad/wrappers/wrapper_simulate.py` is the sandbox entry point; `pc qual test --simulation`
+(`partcad_cli/click/commands/qual/test.py`) is the command, and the daemon's `qual.simulate` does the work. `//builtin/scene:subject` is the default scene: an
 empty world holding the subject at its offset.
 
 A simulation is never of an object alone. It is of an object *in a world*, which is why a declaration names a scene
@@ -131,11 +132,11 @@ A named section of a part, an assembly or a scene (section 7). Each entry states
 |---|---|
 | `scene` | The world, by full path. Default `//builtin/scene:subject`. The subject's full path is assigned to the scene's `subject` parameter unconditionally; a scene that declares no such parameter is refused. |
 | `offset` | Where the object's origin goes in the scene's frame: the fact about *this* object (where its origin sits relative to the floor it stands on) that a shared scene cannot know. Handed to the scene as `subject_offset`, seven numbers, because a parameter value has to be spellable in an instance name. |
-| `simulation` | The plugin, by full path. No default: PartCAD implements no simulator. |
+| `path` | The plugin, by full path: the entry of the `simulation:` section of the package that provides it (`//pub/feature/simulate/mujoco:mujoco`). No default: PartCAD implements no simulator. |
 | `params` | Overrides of the plugin's parameters for this run (`duration`, `samples`, `gravity`, ...). |
 | `validation` | A Python expression over `before`, `after` and `result`. Evaluated with a fixed set of builtins and no modules -- not a security boundary (a package can declare a CadQuery part), but what keeps a validation readable as an assertion. |
 | `desc` | For whoever reads the report. |
-| `feature` | The feature (or features) of the object's `requirements:` this simulation demonstrates. Read by nothing that runs it: it is what the IDE's Requirements tab and the `/pc:validate` skill read to say which features a simulation stands behind, and `pc qual test`'s `requirements` check fails a name the requirements do not declare (`partcad/requirements.py`). |
+| `feature` | The feature (or features) of the object's `requirements:` this simulation demonstrates. Read by nothing that runs it: it is what the IDE's Requirements tab and the `/pc:qual-test` skill read to say which features a simulation stands behind, and `pc qual test`'s `requirements` check fails a name the requirements do not declare (`partcad/requirements.py`). |
 
 There is deliberately no unnamed short form: the name is what `-f` selects, what the report prints beside the verdict
 and what names the run directory.
@@ -149,9 +150,32 @@ package first and then in the plugin's own, which is how a plugin implements the
 own means the opposite).
 
 The request carries the plugin's declared parameters, then the declaration's `params`, then `scene_file`,
-`scene_format`, `scene_name`, `subject`, `subject_kind` and `simulation`. The plugin may write artifacts into the run
-directory it is handed. It returns `{success, before, after, ...}`; `wrapper_simulate.py` refuses a success that lacks
-`before` or `after` as objects.
+`scene_format`, `scene_name`, `subject`, `subject_kind`, `simulation` and the run's budget (`timeout`), and -- for a
+scene that states one -- its `world`: the gravity and the medium as the exporter is handed them (4.3). MJCF and SDFormat
+write the world into the file, so their plugins find it there; URDF states neither, so a plugin reading URDF runs under
+the request's, and without it would run every scene under its engine's own Earth in a vacuum
+(`simulation.plugin_request`). A `gravity` in the declaration's `params` is beside it, and wins. It also carries
+`snapshot` -- the two pictures to take, `before` and `after`: `format`, `files` (where each goes in the run directory),
+`width`, `height` and the `viewport_origin`/`viewport_up` they are taken from, which is the scene's `render: png:`
+viewpoint (`simulation.snapshot_request`) -- and, unless `simulation.videoResolution` is `none`, `video`: the run
+recorded as one file (`format`, `file`, `fps`, `width`, `height` and the same viewpoint; `simulation.video_request`).
+The plugin may write artifacts into the run directory it is handed. It returns `{success, before, after, ...}`, and
+`snapshots` (`{"before": <file>, "after": <file>}`) and `video` (`<file>`), each naming a file in the run directory, for
+what it drew (`collect_snapshots`, `collect_video`); `wrapper_simulate.py` refuses a success that lacks `before` or
+`after` as objects.
+
+**A plugin that says `feed: poses` draws nothing (built, export-and-render stage 5).** Its request carries no
+`snapshot` and no `video`, and neither a viewpoint nor a size is in its run's key. It carries `feed` instead -
+`{"spool", "kind": "poses", "rate"}`, 25 frames a second unless asked otherwise - and `feed_spool`, the directory the
+plugin writes into with `feed.Producer` (the sandbox's copy of `partcad_utils.feed`): a `manifest.json` first, naming
+the bodies, what the exporter added (`plane`, `light`, `heightfield`, `sky`), the step, the gravity and the length
+of the run; then each `frame-%08d.json` as the run reaches its instant - its time, each body's `pos` (mm) and `quat`
+(`w x y z`) as `before` and `after` give them, and the joints where the engine has them - each written whole and
+renamed. PartCAD takes each frame while the plugin runs (in `upload` mode by asking the container's service to
+`collect`) and keeps it in the cache under the run's key and its number, then draws the run itself
+(`docs/design/export-and-render.md`, 4.3). A PartCAD from before feeds asks for pictures and a video, and a plugin
+keeps drawing them for it: its own drawing stays as the fallback until its `partcad:` floor passes the release that
+draws.
 
 What is *inside* `before` and `after` is the plugin's vocabulary, and PartCAD neither reads nor validates it. The two
 plugins PartCAD maintains share one, so that a validation reads the same against either:
@@ -196,7 +220,15 @@ exporter writes beside the scene when `formatOptions` asks for it with `names_fi
  "joints": {"<reported joint>": {"path": ["<model>", "<joint>"], "joint": "<PartCAD joint>"}}}
 ```
 
-`<scene file>.names.json`, in the run directory with the meshes (`naming.sidecar_path`). `names` is what the
+`<scene file>.names.json`, in the run directory with the meshes (`naming.sidecar_path`). PartCAD's own URDF export
+writes it too, with `names_file: true`, for an engine that reads URDF; and since a URDF keeps PartCAD's zero of every
+joint (8.13.9, decision 2) and holds a floating joint's child at its zero, it adds what the file cannot say: each
+joint entry's `initial`, the PartCAD value each of its map's coordinates starts at, and each body entry's `pose`, where
+the body starts, and `frame`, the body's frame in its link's (a free root's link frame is the tree's origin), both
+`[[w, x, y, z], [x, y, z]]` in millimetres; and, where PartCAD knows it, `displacement` -- the body's volume and centre
+of volume (`mass_properties.displacement_of()`), which MJCF and SDFormat write into the model and a fluid's lift is
+worked out from. A run sets its engine's joints and free bodies to those before anything
+moves, so the start is carried rather than lost, and the export does not report it lost. `names` is what the
 transcoder did, by kind (`scene`, `body`, `joint`); a `path` is the file's names from the outermost element down --
 one MJCF body, an SDFormat model and its link. An entry is an object so that what a later exporter knows about a body
 or a joint is a key added rather than a shape changed: the joint redesign (8.13.5, decision 6) adds each joint's
@@ -255,7 +287,7 @@ in the body's frame (`kinematics.parts_entry()`) -- and a run reports them as `r
 body, placement}` (`naming.parts_of()`). The body's pose and the placement are where the part is; the loads that act
 *on the part* are those whose `at` is on it -- a joint at one of its ports, a contact on its faces -- and the rest
 reach it through the parts it is welded to, which a rigid simulation does not see. Turning that into the part's
-boundary conditions is a modelling decision, and is the `/pc:sim-assembly-fea` skill's: it adds the part an
+boundary conditions is a modelling decision, and is the `/pc:cae-fea-from-sim` skill's: it adds the part an
 FEA scenario -- one named entry of its `fea:`, beside any it has, named after the simulation and the reading --
 with each load as a force with a direction in the part's frame and `gravity:` as `g - a` there, the two things a
 stress analysis needed and could not say until this (`partcad.cae`, `reads:`).
@@ -1621,11 +1653,14 @@ that runs and reports simulations; both go through one implementation.
 | the run could not be made: plugin or scene not found, a sandbox that will not build, a crash | fail |
 | the run did not finish within its budget, or the plugin crashed or answered with something that is not an answer | fail |
 | the plugin names a `container:` or `dockerImage`, and this machine has no container runtime | skip, with a warning carrying the report |
+| the plugin declares `gpu: true`, and this machine has no NVIDIA GPU (`nvidia-smi` lists none) | skip, with a warning carrying the report |
 | the declaration states no `validation:` | skip in a run over a package or a tree; fail when the object is named |
 
 Not running is a failure, not a skip: a declaration is a question, and a plugin that was asked and delivered nothing
-has failed. The one excuse is the case where the implementation was never given the environment it said it needs --
-it named an image, and there is nowhere for an image to run. An implementation that names no image gets no excuse:
+has failed. The excuses are the cases where the implementation was never given the environment it said it needs --
+it named an image, and there is nowhere for an image to run; or it said it needs a GPU (`gpu: true`), and there is
+none. A machine with a GPU gets no excuse: a driver too old or a container that could not be handed one is a failure
+somebody can fix. An implementation that names no image gets no excuse:
 it said it runs in an ordinary sandbox. The same rule governs the `fea` and `cfd` checks, from one shared base class.
 
 **Claims must be true.** An example's simulation is a test in CI; a claim that passes for the wrong reason, or does
@@ -1659,7 +1694,9 @@ Three kinds of derived data are cached in the existing tiers (`cacheFiles`, memc
 - **Simulation runs**: the plugin's result together with the whole run directory -- the scene file, its meshes,
   whatever the plugin wrote (built, #753). The key is the scene's own key (which covers the subject, a parameter of the
   scene), plus the plugin, its resolved options, its declared environment, the declaration's `params`, the exporter and
-  its options, and the content of both scripts and of PartCAD's wrappers. Only successful runs are stored, since
+  its options, and the content of both scripts and of PartCAD's wrappers -- and the `snapshot` and the `video` the run
+  was asked for (4.2), so that a picture from another side, or a video at another size, runs the physics again (what
+  `docs/design/export-and-render.md` takes out of the key). Only successful runs are stored, since
   installing a missing solver changes no key -- and neither does giving a run longer, so a timeout or a crash is never
   stored either. The budget a run was given is not in the key: it bounds the run and does not change its answer.
 
@@ -1692,7 +1729,11 @@ scene type, the exporter, `pc qual test --simulation` and `pc ide open --with` a
 | Gazebo | `partcad/partcad-sim-gazebo` | SDFormat (`sim-gazebo:world`) | a local `gz`, else the plugin's `dockerImage` |
 
 URDF stays in PartCAD's own `//builtin/import` and `//builtin/export`: it describes a robot rather than any one
-engine's world, and ROS, MuJoCo, PyBullet and Isaac all read it.
+engine's world, and ROS, MuJoCo, PyBullet and Isaac all read it. So an engine that reads URDF needs no exporter of its
+own: its plugin declares `format: urdf` with `formatOptions: {names_file: true}`, reads PartCAD's names, joint maps
+and starting values from the sidecar (4.2), and the scene's gravity and medium from the request's `world`, which a
+URDF cannot hold. What it reads is then the one URDF writer every other reader gets, with the same refusals: a joint
+URDF has no type for is refused at the export, naming the ways on.
 
 Rules for plugins:
 
@@ -1742,13 +1783,22 @@ Rules for plugins:
     the server and its watchers on every way out (sim-gazebo #12).
 - **Plugins document their engine's modelling choices**: contact combination and solver settings, what a medium does,
   what is not modelled, and what is reported in `warnings`.
+- **A plugin that needs a GPU says so** (`gpu: true`): Isaac Sim solves and renders on one and will not start
+  without it. It runs where it can reach one -- a container of its own image handed every GPU through the NVIDIA
+  Container Toolkit (`ContainerSpec.gpus`), or, where the daemon has no toolkit, the plugin names no image of its own
+  (PartCAD's carries no graphics stack) or its container is on another machine, the next best sandbox on the host --
+  and its check is skipped on a machine with no GPU (section 9). A `docker` sandbox somebody chose (`pythonSandbox`,
+  `useDocker`) is not swapped for the host's: the plugin runs in it, handed the GPU where those same conditions allow
+  and otherwise without one, with a warning saying why. A requirement only its publisher's index serves is
+  found through `pythonIndexUrls` (NVIDIA's carries what Isaac Sim depends on), searched besides PyPI and only for
+  that plugin's layer of the sandbox, which is named after them.
 
 ## 12. Robot description formats
 
 ### 12.1 URDF (built)
 
 `type: urdf` reads a URDF as an assembly; `pc export -t urdf` writes one; `pc convert assembly` rewrites the package
-between URDF and ASSY. The reader parses with ROS's `urdf_parser_py` in a sandbox, walks the joint tree -- each joint at its start, which
+between URDF and ASSY. With `names_file: true` the export also writes the names sidecar a simulation reads (4.2). The reader parses with ROS's `urdf_parser_py` in a sandbox, walks the joint tree -- each joint at its start, which
 is zero unless its limits leave zero out, and then the bound nearest it (`import_urdf.start_within`, so that no
 joint starts against its stop; the converter writes the same start as `toParams`) -- and
 builds the same `Assembly`/`AssemblyChild` tree an ASSY file produces: **one flat list** of links at absolute
@@ -1856,7 +1906,7 @@ Each step is useful on its own, which is the test of whether the decomposition i
 | 17 | Named frames (8.10) and named configurations of an assembly | planned |
 | 18 | Closed loops (8.9); a free water surface (6.1); USD export | planned |
 | 19 | Unit-suffixed values through one parser | planned |
-| 20 | Loads in every reading (4.2.1); which body a part is in; directed loads and `gravity:` in `fea:`, read by implementations that say so (`reads:`); analyses on a reference; the `/pc:sim-assembly-fea` skill | built (sim-mujoco, sim-gazebo, partcad-cae-calculix) |
+| 20 | Loads in every reading (4.2.1); which body a part is in; directed loads and `gravity:` in `fea:`, read by implementations that say so (`reads:`); analyses on a reference; the `/pc:cae-fea-from-sim` skill | built (sim-mujoco, sim-gazebo, partcad-cae-calculix) |
 
 ## 14. Open questions
 

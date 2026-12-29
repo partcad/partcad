@@ -11,11 +11,21 @@ and connects. One implementation of "where is the daemon", in
 `partcad_client`, rather than one per language.
 """
 
-import logging
-
 import rich_click as click
 
 from partcad_client import client
+from partcad_utils.workspace import ENDPOINT_EXIT_STATUS, EndpointError
+
+
+class NoDaemonHere(click.ClickException):
+    """No daemon can serve from this internal state directory.
+
+    Exits with the status the launcher uses for the same answer, so that a
+    caller can tell it from a daemon that failed: the editor extension runs a
+    service of its own over stdio on this one, and reports any other.
+    """
+
+    exit_code = ENDPOINT_EXIT_STATUS
 
 
 @click.command(help="Start the PartCAD daemon for this workspace (if needed) and print its endpoint")
@@ -31,37 +41,18 @@ def cli() -> None:
     # particular way -- the extension's settings arrive as these globals and
     # nowhere else -- so one already running some other way is restarted
     # rather than handed back with the flags dropped.
-    click.echo(client.start_daemon(extra_args=daemon_args(), replace_different=True))
-
-
-def daemon_args() -> list:
-    """The global options that change how a *daemon* behaves, as launcher flags.
-
-    The client's own globals are applied to its `user_config` and stop there, so
-    without this a daemon started by `pc --python-sandbox pypy ...` would serve
-    with whatever sandbox its own defaults chose. They are read back from
-    `user_config` rather than from the click parameters, so a value set in the
-    user's configuration file travels as well as one typed on the command line.
-
-    A daemon already serving the workspace with other settings is restarted
-    with these (see `cli` above).
-    """
-    from partcad_utils.user_config import user_config
-
-    args = []
-    if getattr(user_config, "offline", False):
-        args.append("--offline")
-    if getattr(user_config, "force_update", False):
-        args.append("--force-update")
-    # Only a sandbox somebody chose. `python_sandbox` always has a value --
-    # conda where the host has it, venv otherwise -- because that is the
-    # fallback; forwarding it made it a *stated* choice on the daemon, and a
-    # stated sandbox is obeyed, so the daemon never got to prefer Docker.
-    if getattr(user_config, "python_sandbox_declared", False):
-        args.extend(["--python-sandbox", user_config.python_sandbox])
-    level = logging.getLogger("partcad").getEffectiveLevel()
-    if level <= logging.DEBUG:
-        args.append("--verbose")
-    elif level > logging.INFO:
-        args.append("--quiet")
-    return args
+    #
+    # The flags are `client.daemon_args()`, the same ones every other way a
+    # client starts a service uses -- the internal state directory among them.
+    # One no daemon can serve from is an error here, not a fallback: this
+    # command was asked for a daemon, and the caller (the extension) has to
+    # say why there is none -- and, by the exit status, that it is this.
+    #
+    # And the endpoint is checked to be this user's daemon before it is handed
+    # on (`client.verify_endpoint`), since the extension cannot ask that itself.
+    try:
+        endpoint = client.start_daemon(replace_different=True)
+        client.verify_endpoint(endpoint)
+        click.echo(endpoint)
+    except EndpointError as e:
+        raise NoDaemonHere("No PartCAD daemon can be started: %s" % e)

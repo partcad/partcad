@@ -119,6 +119,10 @@ def test_is_at_least(version, minimum, expected):
 @pytest.mark.parametrize(
     "python_version, expected",
     [
+        # Below 3.10 no release of the backport at its floor installs, so it is
+        # not asked for: a 3.9 sandbox failed to provision over it (with a
+        # failed install failing the sandbox), 'python --version' and all.
+        ("3.9", None),
         # Below 3.14 the backport is what provides 'compression.zstd'...
         ("3.10", sandbox_versions.ZSTD),
         ("3.13", sandbox_versions.ZSTD),
@@ -198,6 +202,35 @@ def test_at_most(asked, maximum, expected):
     assert sandbox_versions.at_most(asked, maximum) == expected
 
 
+@pytest.mark.parametrize(
+    "asked, expected",
+    [
+        # Below the floor no wheel of the stack exists either.
+        ("3.9", False),
+        ("3.9.18", False),
+        (sandbox_versions.MIN_PYTHON_VERSION_CAD, True),
+        ("3.10", True),
+        ("3.11", True),
+        (sandbox_versions.MAX_PYTHON_VERSION_CAD, True),
+        # A patch release of the ceiling is the ceiling.
+        (sandbox_versions.MAX_PYTHON_VERSION_CAD + ".2", True),
+        ("3.15", False),
+        ("3.15.1", False),
+        ("4.0", False),
+        # Unreadable: given the stack, as every sandbox was before the ceiling.
+        (">=3.12", True),
+        ("3", True),
+    ],
+)
+def test_carries_cad_stack(asked, expected):
+    assert sandbox_versions.carries_cad_stack(asked) is expected
+
+
+def test_the_default_python_carries_the_cad_stack():
+    """What a package that names no Python renders on cannot be a sandbox without the stack."""
+    assert sandbox_versions.carries_cad_stack(sandbox_versions.DEFAULT_PYTHON_VERSION)
+
+
 def test_the_cad_ceiling_is_above_the_cadquery_floor():
     """The two bounds have to leave a sandbox somewhere to be.
 
@@ -207,6 +240,10 @@ def test_the_cad_ceiling_is_above_the_cadquery_floor():
     """
     assert sandbox_versions.is_at_least(
         sandbox_versions.MAX_PYTHON_VERSION_CAD, sandbox_versions.MIN_PYTHON_VERSION_CADQUERY
+    )
+    # And CadQuery's floor is inside the stack's: a CadQuery sandbox has a stack.
+    assert sandbox_versions.is_at_least(
+        sandbox_versions.MIN_PYTHON_VERSION_CADQUERY, sandbox_versions.MIN_PYTHON_VERSION_CAD
     )
 
 

@@ -87,6 +87,45 @@ def _point(value) -> list:
     return [float(value[0]), float(value[1]), float(value[2]) if len(value) > 2 else 0.0]
 
 
+# What group code 370 -- an entity's or a layer's line weight -- says when it is
+# not a weight: defer to the layer, to the block reference, or to the drawing's
+# default. Spelled out, as 'line_weights' spells them, rather than taken from
+# ezdxf's constants, for the reason '_UNITS' gives.
+_BYLAYER = -1
+_BYBLOCK = -2
+_DEFAULT = -3
+
+
+def layer_lineweight(document, name):
+    """The line weight the layer 'name' states, in hundredths of a millimetre, or None.
+
+    None for a layer that states none -- its weight is the drawing's default --
+    and for one the layer table does not declare.
+    """
+    try:
+        layer = document.layers.get(name)
+    except Exception:
+        return None
+    value = layer.dxf.get("lineweight", _DEFAULT) if layer is not None else _DEFAULT
+    return value if isinstance(value, int) and value >= 0 else None
+
+
+def lineweight_of(entity, document):
+    """The line weight 'entity' is drawn at, in hundredths of a millimetre, or None where none is stated.
+
+    An entity states its own (group code 370), or says 'BYLAYER' -- which is
+    what it says when it says nothing -- and is drawn at its layer's. 'BYBLOCK'
+    is its block reference's, which 'dxf_drawing.explode_blocks' writes onto it
+    as it explodes the reference; one still saying it is outside any block,
+    and has nothing to take a weight from. 'DEFAULT' is no weight: a line drawn
+    at whatever the drawing's default is where it is plotted.
+    """
+    value = entity.dxf.get("lineweight", _BYLAYER)
+    if value == _BYLAYER:
+        return layer_lineweight(document, getattr(entity.dxf, "layer", "") or "")
+    return value if isinstance(value, int) and value >= 0 else None
+
+
 def _tag_value(code: int, value):
     """One XDATA tag's value, as the Python type its group code declares."""
     if code == _STRING:
@@ -207,10 +246,10 @@ def read(path: str, include=None, exclude=None) -> list:
     """
     import ezdxf
 
-    return annotations_of(ezdxf.readfile(path), include, exclude)
+    return annotations_of(ezdxf.readfile(path), include, exclude)  # pyright: ignore[reportPrivateImportUsage]
 
 
-def annotations_of(document, include=None, exclude=None, origins=None) -> list:
+def annotations_of(document, include=None, exclude=None, origins=None, stand_ins=None) -> list:
     """'read()', of a drawing that has already been opened.
 
     Split out so that one pass over the file answers both questions a caller
@@ -229,10 +268,14 @@ def annotations_of(document, include=None, exclude=None, origins=None) -> list:
     include = list(include or [])
     exclude = list(exclude or [])
     origins = origins or {}
+    # A layer read under a stand-in is named by the name the file gave it
+    # ('dxf_drawing.stand_in_layers').
+    stand_ins = stand_ins or {}
 
     annotations = []
     for entity in document.modelspace():
         layer = getattr(entity.dxf, "layer", "")
+        layer = stand_ins.get(layer, layer)
         if not is_included(layer, include, exclude):
             continue
         handle = getattr(entity.dxf, "handle", None)
@@ -244,6 +287,11 @@ def annotations_of(document, include=None, exclude=None, origins=None) -> list:
             "points": _points(entity),
             "metadata": metadata_of(entity),
         }
+        # The weight it is drawn at, in millimetres, where the drawing states
+        # one: what 'line_weights' carries to a renderer, said of the element.
+        weight = lineweight_of(entity, document)
+        if weight is not None:
+            record["lineweight"] = weight / 100.0
         if origin is not None:
             record["handle"] = origin.get("source")
             record["references"] = list(origin.get("references") or [])
@@ -313,10 +361,12 @@ def read_file(path: str, include=None, exclude=None) -> dict:
     """
     import ezdxf
 
-    return read_document(ezdxf.readfile(path), include, exclude)
+    return read_document(ezdxf.readfile(path), include, exclude)  # pyright: ignore[reportPrivateImportUsage]
 
 
-def read_document(document, include=None, exclude=None, origins=None, millimetres_per_unit=None) -> dict:
+def read_document(
+    document, include=None, exclude=None, origins=None, millimetres_per_unit=None, stand_ins=None
+) -> dict:
     """'read_file()', of a drawing that has already been opened -- and perhaps read for a sketch.
 
     The import wrapper hands over the drawing 'dxf_drawing.read' made of the
@@ -325,12 +375,12 @@ def read_document(document, include=None, exclude=None, origins=None, millimetre
     what is described is what is in the sketch: the elements a block reference
     placed rather than the reference, where the sketch has them.
     """
-    described = describe(document, include, exclude)
+    described = describe(document, include, exclude, stand_ins)
     if millimetres_per_unit is not None:
         described["mm per unit"] = millimetres_per_unit
     layers = described.pop("layers", [])
 
-    annotations = annotations_of(document, include, exclude, origins=origins)
+    annotations = annotations_of(document, include, exclude, origins=origins, stand_ins=stand_ins)
 
     metadata = {}
     if described:
@@ -356,7 +406,7 @@ def read_document(document, include=None, exclude=None, origins=None, millimetre
     return {"metadata": metadata, "annotations": annotations}
 
 
-def describe(document, include=None, exclude=None) -> dict:
+def describe(document, include=None, exclude=None, stand_ins=None) -> dict:
     """What the drawing says about itself, rather than about any one element.
 
     Five things, and each of them is a question somebody asks of a DXF before
@@ -376,7 +426,8 @@ def describe(document, include=None, exclude=None) -> dict:
       APPID, so this is the list of names an annotation could have been written
       by, and an empty one is a drawing that carries no XDATA at all.
     * ``layers`` - **every** layer the drawing declares, whether or not this
-      sketch reads it, with how many elements are on each and of which types.
+      sketch reads it, with how many elements are on each and of which types,
+      and the line weight it states (``lineweight``, in millimetres) if any.
       That is the difference between a layer filter that selected nothing and a
       layer that is not in the file - between a typo and an empty layer - which
       is otherwise invisible: both produce a sketch with nothing in it.
@@ -390,19 +441,30 @@ def describe(document, include=None, exclude=None) -> dict:
     include = list(include or [])
     exclude = list(exclude or [])
 
+    # The layers a sketch was read under stand-ins for ('dxf_drawing.stand_in_layers')
+    # are described by the names the file gave them, and the stand-ins are not.
+    stand_ins = stand_ins or {}
     layers = {}
     for name in _declared_layers(document):
+        if name in stand_ins:
+            continue
         layers[name] = {
             "name": name,
             "read": is_included(name, include, exclude),
             "elements": 0,
             "types": {},
         }
+        # In millimetres, and only where the layer states one: most layers
+        # leave it to the drawing's default.
+        weight = layer_lineweight(document, name)
+        if weight is not None:
+            layers[name]["lineweight"] = weight / 100.0
 
     total = 0
     for entity in document.modelspace():
         total += 1
         name = getattr(entity.dxf, "layer", "") or ""
+        name = stand_ins.get(name, name)
         layer = layers.get(name)
         if layer is None:
             # An entity on a layer the table does not declare. DXF allows it and

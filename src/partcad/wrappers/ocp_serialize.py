@@ -77,6 +77,7 @@ license:
 
 import base64
 import hashlib
+import importlib
 import json
 import sys
 from io import BytesIO
@@ -100,16 +101,19 @@ import pyexpat  # noqa: F401
 # partcad' path. 'pyexpat' above stays a module-level import so the expat/VTK
 # ordering is still established before OCP is ever loaded, whichever caller
 # triggers _ensure_ocp() first.
-OCP = None
-downcast_LUT = None
+OCP: Any = None
+downcast_LUT: Any = None
 # The 'BinTools_FormatVersion' payloads are written in, or None where this OCP
 # has no binary writer to ask for one (see 'shape_to_brep()'). Set with OCP.
 _binary_version = None
 
 try:
     # Python 3.14 and newer carry zstd in the standard library. One statement,
-    # so that the branch not taken on this interpreter is a single line.
-    from compression.zstd import compress as _zstd_compress, decompress as _zstd_decompress
+    # so that the branch not taken on this interpreter is a single statement.
+    from compression.zstd import (  # pyright: ignore[reportMissingImports]
+        compress as _zstd_compress,
+        decompress as _zstd_decompress,
+    )
 except ImportError:
     try:
         # Below 3.14, the very same module, backported. PartCAD depends on it
@@ -121,26 +125,29 @@ except ImportError:
         _zstd_decompress = None
 
 
+# What _ensure_ocp() imports of OCP besides the package itself.
+_OCP_SUBMODULES = ("BinTools", "BRep", "BRepTools", "TopAbs", "TopExp", "TopLoc", "TopoDS")
+
+
 def _ensure_ocp():
     """Import OCP and build the downcast table on first use."""
     global OCP, downcast_LUT, _binary_version
     if OCP is not None:
         return
 
+    _OCP: Any  # its submodules, imported by name below, are attributes of it only at runtime
     import OCP as _OCP
 
     # The submodules have to be imported by name. In OCP 7.9 a bare "import OCP"
     # leaves 'OCP.TopoDS' and friends as unpopulated placeholders, so reaching
     # 'OCP.TopoDS.TopoDS.Vertex_s' through the package alone raises AttributeError.
     # Importing each submodule materializes it; the dotted references below then
-    # resolve as they always did.
-    import OCP.BinTools  # noqa: F401
-    import OCP.BRep  # noqa: F401
-    import OCP.BRepTools  # noqa: F401
-    import OCP.TopAbs  # noqa: F401
-    import OCP.TopExp  # noqa: F401
-    import OCP.TopLoc  # noqa: F401
-    import OCP.TopoDS  # noqa: F401
+    # resolve as they always did. Through 'importlib', which binds no name: here,
+    # under 'global OCP', a statement 'import OCP.TopoDS' binds the global 'OCP'
+    # as it runs, and the guard above lets a second thread on to a table that is
+    # not built yet (see below).
+    for submodule in _OCP_SUBMODULES:
+        importlib.import_module("OCP." + submodule)
 
     # Named, never 'BinTools_FormatVersion_CURRENT': see BINARY_FORMAT_VERSION.
     # Absent from an OCCT older than 7.6, which has no versioned binary writer;
@@ -225,10 +232,17 @@ KEY_BREP_REF = "brepRef"
 _REFERENCE_COST = 64 + 16
 # Optional on a shape/assembly object: the placement, as the packed
 # [[tx,ty,tz], [ax,ay,az], angle] form, applied when the object is decoded.
+# It is where the node's frame sits in its parent's, and it *composes* onto
+# whatever location the node's geometry already carries - the root location
+# a payload's shape was written with, which a part script's 'Pos(...) * Box()'
+# or a glTF reader turning Y up to Z up leaves there. So a part sits where its
+# geometry says on its own, and an assembly placing it at the identity leaves
+# it there (see 'placed', the one place the rule is applied).
 KEY_LOCATION = "location"
 # On a shape object of a tree 'decode_tree()' hands back, and never on one that
-# travels: the shape's own geometry, decoded, in its own frame - KEY_LOCATION
-# beside it still says where it sits in its parent. Put there beside KEY_BREP
+# travels: the shape's own geometry, decoded, as its payload has it, its root
+# location included - KEY_LOCATION beside it still says where that sits in its
+# parent ('placed'). Put there beside KEY_BREP
 # rather than in place of it, so what reads a node as an envelope (decoding it
 # again, or keying a mesh by its payload) reads it as it always did.
 KEY_SHAPE = "shape"
@@ -262,6 +276,10 @@ KEY_METADATA = "metadata"
 METADATA_MEASUREMENTS = "measurements"
 METADATA_ANNOTATIONS = "annotations"
 METADATA_SECTIONS = "sections"
+# The ports the source file defines, by name, each with its 'location' in the
+# shape's own frame and what the file says of it: the twin of
+# 'shape_envelope.METADATA_PORTS', which says what reads it.
+METADATA_PORTS = "ports"
 # The twin of 'shape_envelope.METADATA_CMF': the summary of the CMF section a
 # payload carries after its BREP (see 'cmf_section').
 METADATA_CMF = "cmf"
@@ -845,11 +863,49 @@ def toploc_from_packed(packed):
     return TopLoc_Location(trsf)
 
 
-def _apply_location(shape, packed):
-    """Place 'shape' at the packed location, if one is carried; else return it as is."""
+def placed(shape, packed):
+    """'shape' where a node carrying the packed location 'packed' puts it in the node's parent.
+
+    The one rule for what a node's location (KEY_LOCATION) does to its
+    geometry: it is composed onto the location the geometry already has -
+    OCCT's 'Moved', the node's location first, then the shape's own - and never
+    put in place of it. A payload's shape keeps the root location it was
+    written with (a part script's 'Pos(10, 0, 0) * Box(...)', a glTF reader's
+    turn of Y up to Z up and the move of the file's node), so a part drawn on
+    its own and a part placed in an assembly at the identity are where their
+    geometry says, and a part placed anywhere else is moved from there.
+
+    It used to be put in place of it ('Located'), and only here: whatever
+    reads the same tree as data - the IDE, which places a node's glTF by the
+    node's location; the measurements, the weights and the sizes composed down
+    a tree in the core; a section cut; an interference check - composed it. A
+    part with a root location of its own was then one place in a drawing or an
+    export and another in the IDE, and a glTF part placed in an assembly lost
+    its turn to Z up, which none of them could have meant.
+
+    'packed' None is no location: 'shape' as it is. An assembly node's compound
+    has no location of its own, so for one this is its location either way.
+    Every walker that places a node itself rather than decoding it goes through
+    this ('appearance', 'cmf_export', the exporters, the renderers), so that it
+    cannot come to disagree with 'decode_tree'.
+    """
     if packed is None:
         return shape
-    return shape.Located(toploc_from_packed(packed))
+    return shape.Moved(toploc_from_packed(packed))
+
+
+def node_location(node, shape):
+    """The 'TopLoc_Location' a shape node's geometry 'shape' sits at in its parent: 'placed' as a location.
+
+    What a writer that states a placement rather than moving a shape needs
+    (a STEP product placed in an assembly, a part's unplaced faces put back):
+    the node's location composed with the root location of 'shape', or the
+    latter alone where the node has none.
+    """
+    packed = node.get(KEY_LOCATION) if isinstance(node, dict) else None
+    if packed is None:
+        return shape.Location()
+    return toploc_from_packed(packed).Multiplied(shape.Location())
 
 
 def _shared_shape(payload, shared, child=None):
@@ -859,12 +915,13 @@ def _shared_shape(payload, shared, child=None):
     was read into. An assembly is mostly repeats -- the LEGO castle is 731
     placements of 9 bricks -- and a placement was never part of the geometry,
     so every node carrying the same payload gets the same 'TShape' placed
-    where that node says. That is what OCCT's own instancing is: whatever is
-    computed on a shape is computed once per 'TShape', not once per placement,
-    so meshing the castle meshes nine bricks rather than 731, and the
-    hidden-line removal of a render works from nine triangulations. Decoded a
-    node at a time, the castle's drawing took 3.4 GB; shared, 1.4 GB, and the
-    picture is the same picture.
+    where that node says. That is what OCCT's own instancing is: what is kept
+    on a shape is kept once per 'TShape', not once per placement, so the castle
+    holds nine triangulations rather than 731. Decoded a node at a time, the
+    castle's drawing took 3.4 GB; shared, 1.4 GB, and the picture is the same
+    picture. OCCT's mesher does not see the sharing, though - it meshes every
+    placement again, into the one face they share - so whatever meshes a shape
+    goes through 'instances', which meshes each distinct piece once.
 
     Keyed by the payload itself, content and not identity -- the nodes arrive
     as separately parsed JSON, so the same geometry is the same text and never
@@ -915,7 +972,8 @@ def decode_shape(obj):
     TopoDS_Compound of its children (recursively). An optional "location" field
     carried by either kind is applied here - the core builds the assembly tree
     with locations as plain data and never places geometry itself, so this is
-    where a child's placement becomes an actual TopLoc. name/label are metadata.
+    where a child's placement becomes an actual TopLoc, composed onto the root
+    location its geometry was written with ('placed'). name/label are metadata.
 
     Nodes that carry the same payload share one 'TShape' (see '_shared_shape'),
     so an implementation must not modify a shape it is handed in place: with
@@ -927,10 +985,10 @@ def decode_shape(obj):
 
 def _decode_shape(obj, shared):
     if is_shape_object(obj):
-        return _apply_location(_shared_shape(obj[KEY_BREP], shared, obj.get(KEY_CHILD)), obj.get(KEY_LOCATION))
+        return placed(_shared_shape(obj[KEY_BREP], shared, obj.get(KEY_CHILD)), obj.get(KEY_LOCATION))
     if is_assembly_object(obj):
         compound = compound_of(_decode_shape(child, shared) for child in obj[KEY_ASSEMBLY])
-        return _apply_location(compound, obj.get(KEY_LOCATION))
+        return placed(compound, obj.get(KEY_LOCATION))
     raise ValueError("Not a shape or assembly object: %r" % (list(obj) if isinstance(obj, dict) else type(obj)))
 
 
@@ -966,13 +1024,13 @@ def _decode_tree(obj, shared):
         own = _shared_shape(obj[KEY_BREP], shared, obj.get(KEY_CHILD))
         node = dict(obj)
         node[KEY_SHAPE] = own
-        return _apply_location(own, obj.get(KEY_LOCATION)), node
+        return placed(own, obj.get(KEY_LOCATION)), node
     if is_assembly_object(obj):
         decoded = [_decode_tree(child, shared) for child in obj[KEY_ASSEMBLY]]
         node = dict(obj)
         node[KEY_ASSEMBLY] = [child for _shape, child in decoded]
         compound = compound_of(shape for shape, _child in decoded)
-        return _apply_location(compound, obj.get(KEY_LOCATION)), node
+        return placed(compound, obj.get(KEY_LOCATION)), node
     raise ValueError("Not a shape or assembly object: %r" % (list(obj) if isinstance(obj, dict) else type(obj)))
 
 
@@ -1109,7 +1167,7 @@ class Distinct:
         return found
 
 
-def decode(obj, shared=None):
+def decode(obj, shared=None) -> Any:
     """Inverse of 'encode()'.
 
     Every shape found anywhere in 'obj' is decoded as 'decode_shape' decodes a
@@ -1174,7 +1232,7 @@ def _shared_payloads(encoded):
         return encoded
     digests = {payload: payload_digest(payload) for payload in counts}
 
-    def refer(obj):
+    def refer(obj) -> Any:
         if isinstance(obj, dict):
             if isinstance(obj.get(KEY_BREP), (str, bytes)):
                 node = {key: refer(value) for key, value in obj.items() if key != KEY_BREP}

@@ -10,10 +10,21 @@
 
 import itertools
 import typing
+import warnings
 
-from async_lru import alru_cache
+from async_lru import AlruCacheLoopResetWarning, alru_cache
 
 from . import logging as pc_logging
+
+# 'get_caps' below is an 'alru_cache', which belongs to the event loop it was
+# first awaited on, and PartCAD drives its work through many 'asyncio.run()' --
+# so a plugin asked for its capabilities while a cart is routed and again while
+# it is quoted is asked on two loops, and the cache empties itself and says so
+# on stderr each time. Nothing is asked twice for it: the answer itself is kept
+# on the plugin ('Provider.get_caps', 'PluginRepository.get_caps'), and what
+# the cache adds is that callers awaiting it at once on one loop share one
+# question. So the warning describes the design, not a fault.
+warnings.filterwarnings("ignore", category=AlruCacheLoopResetWarning)
 
 # Which command is running. A plugin that blows its deadline is not asked again
 # (see Plugin.deadline_is_current), and this is what bounds that: the latch is
@@ -68,11 +79,11 @@ class LoginUnsupported(Exception):
 class Plugin:
     name: str
     desc: str
-    config: dict[str, typing.Any] = None
+    config: typing.Optional[dict[str, typing.Any]] = None
     path: typing.Optional[str] = None
     url: typing.Optional[str] = None
     errors: list[str]
-    caps: dict[str, typing.Any] = None
+    caps: typing.Optional[dict[str, typing.Any]] = None
     # The reason a query to this plugin blew its deadline, and the command
     # generation it happened in; see plugin_factory_python.query_with_deadline.
     # For the rest of that command the plugin is not asked again, so one runaway
@@ -83,7 +94,9 @@ class Plugin:
     # Set by a factory whose plugins are scripts PartCAD runs - every kind of
     # them, repositories and providers alike - to the coroutine that asks the
     # script its 'login' (see 'login()'). None for a plugin that has no script.
-    query_login = None
+    query_login: typing.Optional[typing.Callable[[dict], typing.Awaitable[typing.Optional[dict]]]] = None
+    # Set by the factory that makes the plugin.
+    info: typing.Callable[..., typing.Any]
 
     def __init__(self, name: str, config: dict[str, typing.Any] = {}, target_project_name=None):
         super().__init__()
@@ -169,6 +182,7 @@ class Plugin:
         return self.deadline_exceeded is not None and self.deadline_generation == command_generation()
 
     def error(self, msg: str):
+        assert self.config is not None
         mute = self.config.get("mute", False)
         if mute:
             self.errors.append(msg)

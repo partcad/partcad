@@ -13,7 +13,9 @@ alive, and the result is handed back on the Qt thread where FreeCAD's document
 API can be touched safely.
 """
 
-from .qt import QtCore, QtWidgets, exec_loop
+from typing import Any
+
+from .qt import QtCore, QtWidgets, exec_loop  # pyright: ignore[reportAttributeAccessIssue]
 
 
 class _Worker(QtCore.QThread):
@@ -24,7 +26,7 @@ class _Worker(QtCore.QThread):
     def __init__(self, function, parent=None):
         super().__init__(parent)
         self._function = function
-        self.result = None
+        self.result: Any = None
         self.error = None
 
     def run(self):  # pragma: no cover - runs on a Qt thread

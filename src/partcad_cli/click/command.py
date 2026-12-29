@@ -13,11 +13,14 @@ import sys
 
 import rich_click as click
 import yaml
+import yaml.parser
+import yaml.scanner
 
 import partcad_utils
 import partcad_utils.logging_remote_client as logging_remote_client
 from partcad_cli.click.cli_context import CliContext
 from partcad_cli.click.loader import Loader
+from partcad_utils import ansi
 from partcad_utils import logging as pc_logging
 from partcad_utils import telemetry as pc_telemetry
 from partcad_utils.parameters import parse_override
@@ -28,7 +31,7 @@ from partcad_utils.user_config import user_config as pc_user_config
 pc_telemetry.init(partcad_utils.__version__)
 
 global cli_span
-cli_span: pc_telemetry.trace.Span = None
+cli_span: pc_telemetry.trace.Span | None = None
 
 try:
     locale.setlocale(locale.LC_ALL, "en_US.UTF-8")
@@ -134,7 +137,8 @@ command_groups = [
     },
     {
         "name": "Package commands",
-        "commands": ["init", "install", "update", "lint"],
+        # 'update' is 'pc ops deps update --all' now, kept for those who know it.
+        "commands": ["init", "install", "lint"],
     },
     {
         # `search` sits beside `list`: both enumerate the objects in a package,
@@ -151,16 +155,26 @@ command_groups = [
             # `qual` asks whether an object is what it claims to be, a subtype
             # at a time: its tests (`pc qual test`), its simulations among them.
             "qual",
+            # Beside `qual`: the engine a simulation of `qual: sim:` runs in --
+            # what it is (`pc sim info`) and what it can be tuned with
+            # (`pc sim params`).
+            "sim",
             "info",
+            # Beside `info`: of everything `info` says about an object, the
+            # parameters it takes, which is what `-p` sets.
+            "params",
             # Beside `info`: what people said about an object, where `info`
             # says what it is (`pc comment list`), and writing one more
             # (`pc comment add`) -- what the 3D view's "Comments" shows.
             "comment",
             # Beside `info`: `info` says what one object is, and `compare`
-            # reads one against another -- the 3D counterpart of the gen-sketch
+            # reads one against another -- the 3D counterpart of the des-sketch-gen
             # skill's `measure.py compare`, which reads two drawings.
             "compare",
             "bom",
+            # Beside `bom`: what is built and what is bought, which decides what
+            # `bom` lists.
+            "bvb",
             "convert",
             # Beside `convert`: both leave the package holding something it did
             # not hold before, made out of an object it did. `convert` rewrites
@@ -170,24 +184,24 @@ command_groups = [
             # Beside `filter`: a second object out of the first, all of it, and
             # written as the context holds it rather than as the file says it.
             "copy",
-            # What has become of an object since it was written -- the IDE's
-            # Operations tabs: the package's history, what changed since a
-            # revision, and what among the loaded packages uses it.
-            "revisions",
-            "used-by",
-            "export",
-            "render",
-            # Beside `render` because `pc render -t pdf` writes the same book:
-            # this is the one that asks which parts of it to write, and that
-            # reads the Build vs Buy choices of this machine.
+            # The IDE's Operations tabs: the revisions of a package or an object,
+            # what it depends on, what uses it, and what a change reaches.
+            "ops",
+            # The IDE's Design tabs: an object written out as data for the next
+            # tool (`pc design export`), as a view for a person (`pc design
+            # render`) and as the program a machine cuts it with (`pc design
+            # cam`). `pc export`, `pc render` and `pc cam` are what the three
+            # were called before, hidden and silent (see `shims.py`), and so in
+            # no panel.
+            "design",
+            # Beside `design` because `pc design render -t pdf` writes the same
+            # book: this is the one that asks which parts of it to write, and
+            # that reads the Build vs Buy choices of this machine.
             "instructions",
-            # Beside `export` and `render` because that is what it is: the third
-            # thing a script produces from a shape, configured in a section of
-            # `partcad.yaml` of the same shape as theirs. `cam` is the fourth,
-            # and sits here for the same reason -- it produces the program a
-            # machine cuts the shape with.
+            # Beside `design` because that is what it is: the third thing a
+            # script produces from a shape, configured in a section of
+            # `partcad.yaml` of the same shape as `export:` and `render:`.
             "cae",
-            "cam",
         ],
     },
     {
@@ -393,7 +407,12 @@ click.rich_click.COMMAND_GROUPS = {
     type=str,
     default=None,
     show_envvar=True,
-    help="Directory to store all temporary files(defaults to '.partcad' folder in home directory)",
+    help=(
+        "Where PartCAD keeps its caches, sandboxes, Build vs Buy choices and daemons. Default: 'internalStateDir' in "
+        "~/.partcad/config.yaml ('pc system set internal-state-dir'), else ~/.partcad. Each directory has daemons "
+        "of its own, with their sockets under DIR/workspaces/, so DIR can be at most about 60 characters long on "
+        "macOS and 65 on Linux for a daemon to serve from it"
+    ),
 )
 @click.option(
     "--force-update",
@@ -539,11 +558,12 @@ def cli(ctx: click.Context, verbose: bool, quiet: bool, no_ansi: bool, path: str
         value = kwargs.get(attrib, None)
         if value is not None:
             if "telemetry" in attrib:
-                attrib = attrib.replace("telemetry_", "telemetry.")
-                attrib = re.sub(r"_([a-z])", lambda x: x.group(1).upper(), attrib)
-                pc_user_config.set(attrib, value)
+                key = re.sub(r"_([a-z])", lambda x: x.group(1).upper(), attrib.replace("telemetry_", ""))
+                pc_user_config.apply_telemetry(key, value)
             else:
-                setattr(pc_user_config, attrib, value)
+                # Through the option, not only the attribute: see
+                # "UserConfig.apply" -- the daemon is handed the options.
+                pc_user_config.apply(attrib, value)
     _bypass_cache(ctx, pc_user_config, kwargs)
 
     # `pc mcp` speaks the Model Context Protocol on stdout, and the ANSI renderer
@@ -551,6 +571,16 @@ def cli(ctx: click.Context, verbose: bool, quiet: bool, no_ansi: bool, path: str
     # its configuration names, and a configuration that forgot `--no-ansi` must
     # not corrupt the protocol with a progress bar, so the choice is not offered.
     if ctx.invoked_subcommand == "mcp":
+        no_ansi = True
+    # Nor may a log line land in the one JSON object `pc ide open --json` writes
+    # there -- neither one the daemon forwards while it runs, nor a warning
+    # released below, before it runs (see 'Loader.stdout_is_a_document').
+    if getattr(ctx.command, "document_on_stdout", False):
+        no_ansi = True
+    # 'NO_COLOR' asks for what '--no-ansi' does ('PC_NO_ANSI' click has read
+    # into 'no_ansi' already): the ANSI renderer is colour and cursor movement,
+    # and has no colourless mode short of the plain one.
+    if ansi.no_color_requested():
         no_ansi = True
 
     # Initialize logging before using telemetry, as telemetry may use logging.
@@ -589,7 +619,7 @@ def cli(ctx: click.Context, verbose: bool, quiet: bool, no_ansi: bool, path: str
     pc_logging.release_held_warnings()
 
     # Start telemetry as soon as the config and logging are initialized
-    flat_params = {k: str(v) for k, v in ctx.params.items()}
+    flat_params: dict[str, str | None] = {k: str(v) for k, v in ctx.params.items()}
     flat_params["args"] = str(ctx.args)
     flat_params["argv"] = str(sys.argv)
     flat_params["command"] = ctx.command.name
@@ -662,11 +692,10 @@ def cli(ctx: click.Context, verbose: bool, quiet: bool, no_ansi: bool, path: str
             value = kwargs.get(attrib, None)
             if value is not None:
                 if "telemetry" in attrib:
-                    attrib = attrib.replace("telemetry_", "telemetry.")
-                    attrib = re.sub(r"_([a-z])", lambda x: x.group(1).upper(), attrib)
-                    pc_user_config.set(attrib, value)
+                    key = re.sub(r"_([a-z])", lambda x: x.group(1).upper(), attrib.replace("telemetry_", ""))
+                    pc_user_config.apply_telemetry(key, value)
                 else:
-                    setattr(pc_user_config, attrib, value)
+                    pc_user_config.apply(attrib, value)
         _bypass_cache(ctx, pc_user_config, kwargs)
 
         # Parameter overrides, onto the ones the user's configuration file
@@ -690,9 +719,13 @@ def cli(ctx: click.Context, verbose: bool, quiet: bool, no_ansi: bool, path: str
             try:
                 return init(path, user_config=pc_user_config)
             except (yaml.parser.ParserError, yaml.scanner.ScannerError) as e:
-                exc = click.BadParameter("Invalid configuration file", ctx=ctx, param=path, param_hint=None)
-                exc.exit_code = 2
-                raise exc from e
+                # Said of the option that named the file, as click says its
+                # other errors of it ("Invalid value for '-p' / '--path'"). It
+                # used to be given the path itself, a 'str', and showing the
+                # error asked that for its hint: AttributeError, and a traceback
+                # where the message should have been.
+                option = next((param for param in ctx.command.params if param.name == "path"), None)
+                raise click.BadParameter("Invalid configuration file", ctx=ctx, param=option) from e
             except Exception as e:
                 pc_logging.error(e)
                 # Keep the traceback for troubleshooting, but do not dump it at

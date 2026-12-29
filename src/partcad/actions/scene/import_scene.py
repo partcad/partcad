@@ -25,7 +25,7 @@ this module never touches a live OCP object and never knows which format it was.
 from pathlib import Path
 
 from ... import logging as pc_logging
-from ...project import Project
+from ...project import Project, already_declared
 
 # What a scene's declaration can carry through to its reader. An import has
 # nowhere to put them yet, but they arrive through 'config' when a caller (the
@@ -35,7 +35,9 @@ from ...project import Project
 READER_OPTIONS = ("desc", "ignoreCollision", "modelPaths", "packagePaths")
 
 
-def import_scene_file_action(project: Project, file_type: str, scene_file: str, config: dict) -> str:
+def import_scene_file_action(
+    project: Project, file_type: str, scene_file: str, config: dict, replace: bool = False
+) -> str:
     """Import an arrangement file as the parts and .assy scene that say the same.
 
     This is the same conversion ``pc convert scene -t assy`` performs on a scene
@@ -44,30 +46,37 @@ def import_scene_file_action(project: Project, file_type: str, scene_file: str, 
     dropped again, leaving only what the conversion produced. Registering it in
     memory rather than writing it to 'partcad.yaml' first is what lets the source
     file live anywhere.
+
+    The scene, each part it is made of and each file it writes are refused
+    where the package has them already, unless 'replace' (see
+    'import_converted'): a refused import changes nothing in the package.
     """
-    from ..assembly.convert import apply_config
+    from ..assembly.convert import import_converted, standing_in
     from .convert import file_to_assy
 
     name = Path(scene_file).stem
-    if project.get_scene_config(name) is not None:
-        raise ValueError("The package already has a scene named '%s'; rename the file or remove it first" % name)
+    what = "'%s'" % Path(scene_file).name
+    # Before the file is read: what reading it writes goes into the package.
+    refused = already_declared([project.conflict_on_disk("scene", name)], "Not importing " + what)
+    if refused is not None and (not replace or not refused.replaceable):
+        raise refused
 
     scene_config = {"type": file_type, "path": str(Path(scene_file).resolve())}
     for key in READER_OPTIONS:
         if config.get(key) is not None:
             scene_config[key] = config[key]
 
-    known = project.object_configs("scene")
-    known[name] = scene_config
-    try:
-        sections = file_to_assy(project, name, scene_config, Path(project.config_dir).resolve())
-    finally:
-        # Whatever happened, the package must not be left declaring a scene that
-        # 'partcad.yaml' knows nothing about.
-        known.pop(name, None)
-        project.scenes.pop(name, None)
-
-    apply_config(project, sections)
+    # Converted into a folder of PartCAD's own, and asked about -- every part
+    # it declares and every file it writes -- before anything reaches the
+    # package ('import_converted'); read as a scene standing in for whatever the
+    # package had under the name ('standing_in').
+    sections = import_converted(
+        project,
+        lambda out_dir: file_to_assy(project, name, scene_config, out_dir),
+        replace,
+        what,
+        stand_in=standing_in(project, "scene", name, scene_config),
+    )
     pc_logging.info("Imported '%s' as %d parts" % (name, len(sections["parts"])))
     return name
 
@@ -76,7 +85,7 @@ def import_scene_file_action(project: Project, file_type: str, scene_file: str, 
 import_world_action = import_scene_file_action
 
 
-def import_scene_action(project: Project, file_type: str, scene_file: str, config: dict) -> str:
+def import_scene_action(project: Project, file_type: str, scene_file: str, config: dict, replace: bool = False) -> str:
     """Import a scene from a file of any format the graph reads as a scene."""
     from .convert import ASSY, scene_format
 
@@ -96,4 +105,4 @@ def import_scene_action(project: Project, file_type: str, scene_file: str, confi
     scene_format(project, file_type, "source")
 
     pc_logging.info("Starting import of scene: %s (Type: %s)" % (project.rel_path(scene_file), file_type))
-    return import_scene_file_action(project, file_type, scene_file, config)
+    return import_scene_file_action(project, file_type, scene_file, config, replace=replace)

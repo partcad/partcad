@@ -402,7 +402,7 @@ def test_an_image_is_laid_at_its_size():
 def test_gltf_reads_an_image_from_its_top():
     import numpy as np
 
-    assert np.allclose(texture_mapping.gltf_texcoords([[0.25, 0.75]]), [[0.25, -0.75]])
+    assert np.allclose(texture_mapping.gltf_texcoords([[0.25, 0.75]]), [[0.25, 0.25]])
 
 
 def test_an_image_repeats_and_is_read_between_its_pixels():
@@ -519,7 +519,8 @@ def test_a_shaded_picture_draws_an_image_on_a_metal_in_the_image_s_own_colours()
     whole, tree = ocp_serialize.decode_tree(_textured_envelope(Section([metal], 0)))
     looks = appearance.split_by_look(tree, whole, finishes=True)
     ((_color, _sided, _shape, texture, finish),) = looks
-    assert texture == wood.texture and finish == pytest.approx((0.3, 1.0), abs=1 / 255)
+    assert texture == wood.texture and finish[:2] == pytest.approx((0.3, 1.0), abs=1 / 255)
+    assert finish[2:] == (None, None, None, None)
     # Asked for no finishes, the same tree splits into the four-tuples every other caller gets.
     assert [len(look) for look in appearance.split_by_look(tree, whole)] == [4]
 

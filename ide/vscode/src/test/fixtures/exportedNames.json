@@ -1,0 +1,430 @@
+{
+  "problem": [
+    {
+      "name": "bracket.fea.loaded.inp",
+      "onePart": true,
+      "problem": null
+    },
+    {
+      "name": "case/system/controlDict",
+      "onePart": false,
+      "problem": null
+    },
+    {
+      "name": "case/system/controlDict",
+      "onePart": true,
+      "problem": "it holds a '/'"
+    },
+    {
+      "name": "",
+      "onePart": false,
+      "problem": "it is empty"
+    },
+    {
+      "name": "/etc/passwd",
+      "onePart": false,
+      "problem": "it is absolute"
+    },
+    {
+      "name": "a/../b",
+      "onePart": false,
+      "problem": "it has a '..' part"
+    },
+    {
+      "name": "a//b",
+      "onePart": false,
+      "problem": "it has an empty part"
+    },
+    {
+      "name": "./a",
+      "onePart": false,
+      "problem": "it has a '.' part"
+    },
+    {
+      "name": "a/",
+      "onePart": false,
+      "problem": "it has an empty part"
+    },
+    {
+      "name": "a\\b",
+      "onePart": false,
+      "problem": "it holds a '\\'"
+    },
+    {
+      "name": "a:b",
+      "onePart": false,
+      "problem": "it holds a ':'"
+    },
+    {
+      "name": "x<y",
+      "onePart": false,
+      "problem": "it holds a '<'"
+    },
+    {
+      "name": "x>y",
+      "onePart": false,
+      "problem": "it holds a '>'"
+    },
+    {
+      "name": "x\"y",
+      "onePart": false,
+      "problem": "it holds a '\"'"
+    },
+    {
+      "name": "x|y",
+      "onePart": false,
+      "problem": "it holds a '|'"
+    },
+    {
+      "name": "x?y",
+      "onePart": false,
+      "problem": "it holds a '?'"
+    },
+    {
+      "name": "x*y",
+      "onePart": false,
+      "problem": "it holds a '*'"
+    },
+    {
+      "name": "line\nbreak",
+      "onePart": false,
+      "problem": "it holds the control character U+000A"
+    },
+    {
+      "name": "tab\there",
+      "onePart": false,
+      "problem": "it holds the control character U+0009"
+    },
+    {
+      "name": "rtl‮exe",
+      "onePart": false,
+      "problem": "it holds the control character U+202E"
+    },
+    {
+      "name": "a b",
+      "onePart": false,
+      "problem": "it holds the control character U+2028"
+    },
+    {
+      "name": "zero​width",
+      "onePart": false,
+      "problem": "it holds the control character U+200B"
+    },
+    {
+      "name": "trailing.",
+      "onePart": false,
+      "problem": "a part of it ends in '.'"
+    },
+    {
+      "name": "trailing ",
+      "onePart": false,
+      "problem": "a part of it ends in ' '"
+    },
+    {
+      "name": "dir./file",
+      "onePart": false,
+      "problem": "a part of it ends in '.'"
+    },
+    {
+      "name": "nul.inp",
+      "onePart": false,
+      "problem": "'nul.inp' is a device on Windows"
+    },
+    {
+      "name": "NUL .inp",
+      "onePart": false,
+      "problem": "'NUL .inp' is a device on Windows"
+    },
+    {
+      "name": "con",
+      "onePart": false,
+      "problem": "'con' is a device on Windows"
+    },
+    {
+      "name": "CONIN$",
+      "onePart": false,
+      "problem": "'CONIN$' is a device on Windows"
+    },
+    {
+      "name": "COM¹.txt",
+      "onePart": false,
+      "problem": "'COM¹.txt' is a device on Windows"
+    },
+    {
+      "name": "lpt9",
+      "onePart": false,
+      "problem": "'lpt9' is a device on Windows"
+    },
+    {
+      "name": "com10",
+      "onePart": false,
+      "problem": null
+    },
+    {
+      "name": "console",
+      "onePart": false,
+      "problem": null
+    },
+    {
+      "name": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+      "onePart": false,
+      "problem": "a part of it is longer than the 255 bytes a file's name may be"
+    },
+    {
+      "name": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééa",
+      "onePart": false,
+      "problem": null
+    },
+    {
+      "name": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+      "onePart": false,
+      "problem": "a part of it is longer than the 255 bytes a file's name may be"
+    },
+    {
+      "name": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀abc",
+      "onePart": false,
+      "problem": null
+    },
+    {
+      "name": 123,
+      "onePart": false,
+      "problem": "it is not text"
+    },
+    {
+      "name": null,
+      "onePart": false,
+      "problem": "it is not text"
+    },
+    {
+      "name": "sp ace.inp",
+      "onePart": false,
+      "problem": null
+    },
+    {
+      "name": "..hidden",
+      "onePart": false,
+      "problem": null
+    },
+    {
+      "name": ".hidden",
+      "onePart": true,
+      "problem": null
+    },
+    {
+      "name": "café.vtu",
+      "onePart": true,
+      "problem": null
+    },
+    {
+      "name": "C:/x",
+      "onePart": false,
+      "problem": "it is absolute"
+    },
+    {
+      "name": "C:x",
+      "onePart": false,
+      "problem": "it holds a ':'"
+    },
+    {
+      "name": "\\\\server\\share",
+      "onePart": false,
+      "problem": "it is absolute"
+    },
+    {
+      "name": "C:\\x",
+      "onePart": false,
+      "problem": "it is absolute"
+    },
+    {
+      "name": "\\x",
+      "onePart": false,
+      "problem": "it is absolute"
+    },
+    {
+      "name": "c:/Windows",
+      "onePart": false,
+      "problem": "it is absolute"
+    }
+  ],
+  "single": [
+    {
+      "stem": "bracket.fea.loaded",
+      "kind": "inp",
+      "name": "job.inp",
+      "written": "bracket.fea.loaded.inp"
+    },
+    {
+      "stem": "s",
+      "kind": "x",
+      "name": "job.inp",
+      "written": "s.x.inp"
+    },
+    {
+      "stem": "s",
+      "kind": "vtu",
+      "name": ".hidden",
+      "written": "s.vtu"
+    },
+    {
+      "stem": "s",
+      "kind": "k",
+      "name": "a.b.c",
+      "written": "s.k.c"
+    },
+    {
+      "stem": "s",
+      "kind": "k",
+      "name": "noext",
+      "written": "s.k"
+    },
+    {
+      "stem": "s",
+      "kind": "gz",
+      "name": "x.tar.gz",
+      "written": "s.gz"
+    },
+    {
+      "stem": "s",
+      "kind": "k",
+      "name": "..x.y",
+      "written": "s.k.y"
+    },
+    {
+      "stem": "s",
+      "kind": "frd",
+      "name": "job.frd",
+      "written": "s.frd"
+    },
+    {
+      "stem": "s",
+      "kind": "png",
+      "name": "frame.0001.png",
+      "written": "s.png"
+    }
+  ],
+  "whole": [
+    {
+      "stem": "s",
+      "kind": "case",
+      "name": "system/controlDict",
+      "written": "s.case/system/controlDict"
+    },
+    {
+      "stem": "bracket.cfd.flow",
+      "kind": "case",
+      "name": "0/U",
+      "written": "bracket.cfd.flow.case/0/U"
+    }
+  ],
+  "kind": [
+    {
+      "kind": "inp",
+      "problem": null
+    },
+    {
+      "kind": "case",
+      "problem": null
+    },
+    {
+      "kind": "draft.svg",
+      "problem": null
+    },
+    {
+      "kind": "../x",
+      "problem": "it holds a '/'"
+    },
+    {
+      "kind": "a b",
+      "problem": "a type is letters, digits, '_', '-' and '.' alone"
+    },
+    {
+      "kind": "x$",
+      "problem": "a type is letters, digits, '_', '-' and '.' alone"
+    },
+    {
+      "kind": "nul",
+      "problem": "'nul' is a device on Windows"
+    },
+    {
+      "kind": "",
+      "problem": "it is empty"
+    },
+    {
+      "kind": ".",
+      "problem": "it has a '.' part"
+    }
+  ],
+  "collision": [
+    {
+      "names": [
+        "bracket.fea.loaded.inp",
+        "bracket.fea.light.inp"
+      ],
+      "problem": null
+    },
+    {
+      "names": [
+        "job.inp",
+        "job.inp"
+      ],
+      "problem": "it names 'job.inp' twice"
+    },
+    {
+      "names": [
+        "job.inp",
+        "Job.inp"
+      ],
+      "problem": "it names 'job.inp' and 'Job.inp', which are one file where case is not told apart"
+    },
+    {
+      "names": [
+        "café.inp",
+        "café.inp"
+      ],
+      "problem": "it names 'café.inp' and 'café.inp', which are one file where case is not told apart"
+    },
+    {
+      "names": [
+        "STRASSE.inp",
+        "straße.inp"
+      ],
+      "problem": "it names 'STRASSE.inp' and 'straße.inp', which are one file where case is not told apart"
+    },
+    {
+      "names": [
+        "ẞ.inp",
+        "ß.inp"
+      ],
+      "problem": "it names 'ẞ.inp' and 'ß.inp', which are one file where case is not told apart"
+    },
+    {
+      "names": [
+        "ẞ.inp",
+        "ss.inp"
+      ],
+      "problem": "it names 'ẞ.inp' and 'ss.inp', which are one file where case is not told apart"
+    },
+    {
+      "names": [
+        "case",
+        "case/system/controlDict"
+      ],
+      "problem": "it names 'case' both as a file and as a directory"
+    },
+    {
+      "names": [
+        "Case/system/controlDict",
+        "case"
+      ],
+      "problem": "it names 'case' both as a file and as a directory"
+    },
+    {
+      "names": [
+        "cube.json",
+        "cube.bin",
+        "cube_meshes/cube.stl"
+      ],
+      "problem": null
+    }
+  ]
+}

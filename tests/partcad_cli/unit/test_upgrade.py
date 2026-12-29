@@ -74,6 +74,20 @@ def recorder(monkeypatch):
     rec = Recorder()
     monkeypatch.setattr(selfupdate, "update", rec.fake_update)
     monkeypatch.setattr(selfupdate, "check", rec.fake_check)
+    # The hook 'pc upgrade' runs once something is installed stops every daemon
+    # in every state directory of this user's - the real ones, beside every
+    # other test and every export in flight, which died with "the PartCAD
+    # service closed the connection". A test may not stop daemons it did not
+    # start: here there are none to find, and a test about stopping them puts
+    # its own in their place.
+    from partcad_client import daemon
+
+    def started_by_nobody_here(*args, **kwargs):
+        raise AssertionError("a test of 'pc upgrade' reached the daemons of this machine")
+
+    monkeypatch.setattr(daemon, "daemon_state_dirs", lambda: [])
+    monkeypatch.setattr(daemon, "live_daemon_dirs", lambda *args, **kwargs: [])
+    monkeypatch.setattr(daemon, "stop_all_daemons", started_by_nobody_here)
     return rec
 
 
@@ -150,9 +164,10 @@ def test_offline_skips_the_version_check(click_runner: Iterator[CliRunner], reco
 # ---------------------------------------------------------------------------
 # The daemon half, which is the command's and not the upgrader's.
 #
-# Every daemon on this machine executes the files `pc upgrade` replaces, so it
-# stops all of them and waits. Doing that from a client is what keeps it simple:
-# one process acting on its own machine, rather than daemons policing each other.
+# Every daemon of this user's executes the files `pc upgrade` replaces, in
+# whichever state directory it was started, so it stops all of them and waits.
+# Doing that from a client is what keeps it simple: one process acting on its
+# own machine, rather than daemons policing each other.
 # ---------------------------------------------------------------------------
 
 
@@ -162,6 +177,7 @@ def test_the_daemons_are_stopped_only_when_something_is_installed(
     from partcad_client import daemon
 
     calls = []
+    monkeypatch.setattr(daemon, "daemon_state_dirs", lambda: ["/tmp/state"])
     monkeypatch.setattr(daemon, "live_daemon_dirs", lambda *a, **kw: ["/tmp/ws-a", "/tmp/ws-b"])
     monkeypatch.setattr(daemon, "stop_all_daemons", lambda *a, **kw: calls.append(True) or ["/tmp/ws-a", "/tmp/ws-b"])
 
@@ -180,6 +196,7 @@ def test_a_daemon_that_will_not_stop_is_reported_not_fatal(
     """Side-by-side install is what makes a survivor survivable; say so and go on."""
     from partcad_client import daemon
 
+    monkeypatch.setattr(daemon, "daemon_state_dirs", lambda: ["/tmp/state"])
     monkeypatch.setattr(daemon, "live_daemon_dirs", lambda *a, **kw: ["/tmp/ws-a", "/tmp/ws-b"])
     monkeypatch.setattr(daemon, "stop_all_daemons", lambda *a, **kw: ["/tmp/ws-a"])
 
@@ -214,11 +231,20 @@ def test_upgrade_installs_only_after_the_real_daemons_are_gone(click_runner: Ite
     # A short HOME under /tmp keeps the AF_UNIX socket path under ~108 chars.
     home = tempfile.mkdtemp(prefix="pch", dir="/tmp")
     monkeypatch.setenv("HOME", home)
-    # Two workspaces, so "all local daemons" is more than "this one".
+    state = os.path.join(home, "state")
+    other = os.path.join(home, "other")
+    # Three workspaces, so "all local daemons" is more than "this one" -- one
+    # in the state directory the command is given, one where a release from
+    # before it was honoured kept its daemons, and one another workload started
+    # under a state directory of its own. Each runs the files being replaced.
     socks = []
     servers = []
-    for name in ("aaaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbbb"):
-        wdir = os.path.join(daemon.workspaces_dir(), name)
+    for parent, name in (
+        (daemon.user_workspaces_dir(state), "aaaaaaaaaaaaaaaa"),
+        (daemon.legacy_workspaces_dir(), "bbbbbbbbbbbbbbbb"),
+        (daemon.user_workspaces_dir(other), "cccccccccccccccc"),
+    ):
+        wdir = os.path.join(parent, name)
         os.makedirs(wdir, exist_ok=True)
         sock = os.path.join(wdir, "socket")
         server = SocketServer(Session(), build_registry())
@@ -229,6 +255,14 @@ def test_upgrade_installs_only_after_the_real_daemons_are_gone(click_runner: Ite
             time.sleep(0.01)
         socks.append(sock)
         servers.append(server)
+
+    class OtherWorkload:
+        info = {"cmdline": ["partcad-json-rpc", "--socket", "--internal-state-dir", other]}
+
+    # The process table, as far as this command is concerned: the real one
+    # holds the daemons of every other test running beside this one, and
+    # stopping them is not this test's business.
+    monkeypatch.setattr(daemon, "_own_processes", lambda: [OtherWorkload()])
 
     observed = {}
 
@@ -243,7 +277,7 @@ def test_upgrade_installs_only_after_the_real_daemons_are_gone(click_runner: Ite
 
     try:
         assert all(daemon.is_alive(s) for s in socks)
-        result = click_runner.invoke(cli, ["--no-ansi", "upgrade"])
+        result = click_runner.invoke(cli, ["--no-ansi", "--internal-state-dir", state, "upgrade"])
         assert result.exit_code == 0, result.output
         assert observed["alive_at_install"] == []
     finally:

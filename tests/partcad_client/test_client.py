@@ -9,11 +9,13 @@ import io
 import logging
 import os
 import pathlib
+import select
 import shutil
 import socket
 import tempfile
 import threading
 import time
+import types
 
 import pytest
 
@@ -22,8 +24,10 @@ from partcad_client.client import DaemonClient, DaemonError, DaemonStalled
 from partcad_service_json_rpc.core import events
 from partcad_service_json_rpc.core.session import Session
 from partcad_service_json_rpc.rpc.dispatcher import JsonRpcError
+from partcad_service_json_rpc.transport import dispatch as dispatching
 from partcad_service_json_rpc.transport.socket_server import SocketServer
 from partcad_utils import staging, timeouts
+from partcad_utils.framing import read_message, write_message
 
 if not hasattr(socket, "AF_UNIX"):
     pytest.skip("AF_UNIX not available on this platform", allow_module_level=True)
@@ -729,6 +733,89 @@ def test_a_window_does_not_outlive_its_request(socket_dir):
         server.stop()
 
 
+# Longer than anything 'ahead' does here.
+TIMEOUT_AHEAD = 30
+
+
+@pytest.mark.parametrize("declares", [True, False])
+def test_a_client_waits_for_the_command_ahead_of_it_as_long_as_that_ones_own_would(socket_dir, monkeypatch, declares):
+    """Behind one that is silent in a window it opened, and behind one that opens none and goes on talking."""
+    # A sign of life arrives well within the wait, whatever a busy runner adds to it.
+    monkeypatch.setattr(dispatching, "PULSE_EVERY", 0.05)
+    running, queued = threading.Event(), threading.Event()
+    joined = dispatching.Queue.joined
+
+    def tells(queue, job):
+        joined(queue, job)
+        if job.request["method"] == "quick":
+            queued.set()
+
+    monkeypatch.setattr(dispatching.Queue, "joined", tells)
+
+    def slow(session, params):
+        if declares:
+            _window(session, timeouts.START, LONG_WINDOW)
+        running.set()
+        # It goes on for QUIET from when the other one is behind it, however late a busy runner gets that one there.
+        assert queued.wait(TIMEOUT_AHEAD)
+        for _ in range(12):
+            time.sleep(QUIET / 12)
+            if not declares:
+                session.emitter.emit("log", {"kind": "log", "levelno": logging.INFO, "message": "still at it"})
+        return "built"
+
+    def quick(session, params):
+        return "quick"
+
+    server, path = _serve(socket_dir, {"slow": slow, "quick": quick})
+    try:
+        client = _windowed_client(path, DEFAULT_WAIT)
+        first = threading.Thread(target=lambda: _client(path).call("slow"), daemon=True)
+        first.start()
+        assert running.wait(TIMEOUT_AHEAD)
+        started = time.monotonic()
+        assert client.call("quick") == "quick"
+        # It did wait, and for longer than it would have on its own.
+        assert time.monotonic() - started > DEFAULT_WAIT
+        client.close()
+        first.join(TIMEOUT_AHEAD)
+    finally:
+        server.stop()
+
+
+def test_a_client_gives_up_on_a_service_that_is_stuck_with_another_command(socket_dir):
+    """One that says nothing and declared nothing: its own client would have given up as well."""
+    running, release = threading.Event(), threading.Event()
+
+    def stuck(session, params):
+        running.set()
+        release.wait(TIMEOUT_AHEAD)
+
+    server, path = _serve(socket_dir, {"stuck": stuck, "quick": lambda s, p: "quick"})
+    try:
+        client = _windowed_client(path, DEFAULT_WAIT)
+        threading.Thread(target=lambda: _client(path).call("stuck"), daemon=True).start()
+        assert running.wait(TIMEOUT_AHEAD)
+        with pytest.raises(DaemonStalled) as caught:
+            client.call("quick")
+        # And it says what stopping the service would do, which is to somebody else.
+        assert "It was running another command" in str(caught.value)
+        assert "ends the command that is running as well" in client._where_to_look()
+        client.close()
+    finally:
+        release.set()
+        server.stop()
+
+
+def test_waiting_behind_another_command_lengthens_no_wait_of_its_own():
+    """However short a wait was asked for: only what the command ahead declares lengthens it."""
+    client = DaemonClient(io.BytesIO(), io.BytesIO(), timeout=0.5)
+    client._observe("log", timeouts.event(timeouts.START, dispatching.BEHIND, None, None, timeouts.AHEAD))
+    assert client._timeout == 0.5 and client._behind()
+    client._observe("log", timeouts.event(timeouts.START, 900.0, None, None, timeouts.AHEAD))
+    assert client._timeout == 900.0
+
+
 def test_overlapping_windows_wait_for_the_longest_open_one():
     client = DaemonClient(io.BytesIO(), io.BytesIO(), timeout=300.0)
     applied = []
@@ -758,3 +845,646 @@ def test_only_timeout_markers_move_the_bound():
     client._observe("log", {"kind": timeouts.START, "seconds": "soon", "package": "//pkg", "item": "a"})
     client._observe("info", timeouts.event(timeouts.START, 900.0, "//pkg", "a"))
     assert client._timeout == 300.0
+
+
+# ---------------------------------------------------------------------------
+# Who answered. The path was checked before connecting, but in a state
+# directory others can write to an entry can be renamed between that check and
+# the connection; the kernel's answer about the connection itself cannot be.
+# ---------------------------------------------------------------------------
+
+
+def _listening(socket_dir):
+    """A socket something listens on, and nothing serves: enough to connect to."""
+    path = str(socket_dir / "socket")
+    server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    server.bind(path)
+    server.listen(4)
+    return server, path
+
+
+def test_a_daemon_of_this_user_s_is_connected_to(socket_dir):
+    server, path = _listening(socket_dir)
+    try:
+        client_module._open_socket(path).close()
+    finally:
+        server.close()
+
+
+def test_a_daemon_another_user_runs_is_refused_before_anything_is_sent(socket_dir, monkeypatch):
+    from partcad_utils import workspace
+    from partcad_utils.workspace import EndpointError
+
+    monkeypatch.setattr(workspace, "peer_uid", lambda sock: os.geteuid() + 1)
+    server, path = _listening(socket_dir)
+    try:
+        with pytest.raises(EndpointError, match="runs as user %d, not as this user" % (os.geteuid() + 1)):
+            client_module._open_socket(path)
+        # Nothing was sent: the connection was closed without a byte on it.
+        peer, _ = server.accept()
+        peer.settimeout(5)
+        assert peer.recv(1) == b""
+        peer.close()
+    finally:
+        server.close()
+
+
+def test_a_daemon_whose_user_cannot_be_told_is_refused(socket_dir, monkeypatch):
+    from partcad_utils import workspace
+    from partcad_utils.workspace import EndpointError
+
+    monkeypatch.setattr(workspace, "peer_uid", lambda sock: None)
+    server, path = _listening(socket_dir)
+    try:
+        with pytest.raises(EndpointError, match="cannot tell which user runs the PartCAD daemon"):
+            client_module._open_socket(path)
+    finally:
+        server.close()
+
+
+def test_verify_endpoint_has_nothing_to_check_without_af_unix(monkeypatch):
+    """Windows' Python has no AF_UNIX: what `pc daemon start` prints there is a pipe, and there is nothing to ask."""
+    monkeypatch.delattr(socket, "AF_UNIX")
+    client_module.verify_endpoint("/run/partcad/socket")
+
+
+def test_connect_runs_a_one_shot_service_rather_than_talk_to_someone_else_s_daemon(monkeypatch, caplog):
+    from partcad_utils.workspace import EndpointError
+
+    def refused(cwd, extra_args, state_dir):
+        raise EndpointError("the PartCAD daemon at /x runs as user 4242, not as this user")
+
+    monkeypatch.setattr(client_module, "_connect_daemon", refused)
+    monkeypatch.setattr(client_module, "_connect_stdio", lambda cwd, extra_args: "one-shot")
+    with caplog.at_level(logging.WARNING, logger="partcad_client.client"):
+        assert client_module.connect(extra_args=["--internal-state-dir", "/s"]) == "one-shot"
+    assert "runs as user 4242" in caplog.text
+
+
+def test_verify_endpoint_refuses_another_user_s_daemon(socket_dir, monkeypatch):
+    from partcad_utils import workspace
+    from partcad_utils.workspace import EndpointError
+
+    server, path = _listening(socket_dir)
+    try:
+        client_module.verify_endpoint(path)  # this user's
+        monkeypatch.setattr(workspace, "peer_uid", lambda sock: os.geteuid() + 1)
+        with pytest.raises(EndpointError):
+            client_module.verify_endpoint(path)
+    finally:
+        server.close()
+
+
+def test_verify_endpoint_leaves_what_it_cannot_check_to_the_caller(socket_dir):
+    # A named pipe has no peer to ask about; a socket nobody takes the
+    # connection on is the caller's to find out about.
+    client_module.verify_endpoint("\\\\.\\pipe\\partcad-0123456789abcdef")
+    client_module.verify_endpoint(str(socket_dir / "nothing-here"))
+
+
+def test_ctrl_c_tells_the_service_to_stop_what_it_was_doing(socket_dir):
+    """Q7: Ctrl-C left the service projecting for minutes, writing the drawing after 'Aborted'.
+
+    The service found out the client had gone only at its next write, which a
+    silent sandbox does not make: the client now says so, with '$/cancelRequest'.
+    """
+    from partcad_utils import interruption
+
+    stopped = threading.Event()
+
+    def slow(session, params):
+        interruption.current().register(stopped.set)
+        session.emitter.emit(events.INFO, "projecting")
+        stopped.wait(30)
+        return "written for nobody"
+
+    server, path = _serve(socket_dir, {"slow": slow})
+    try:
+        client = _client(path)
+
+        def ctrl_c(method, params):
+            raise KeyboardInterrupt
+
+        with pytest.raises(KeyboardInterrupt):
+            client.call("slow", {}, on_event=ctrl_c)
+        assert stopped.wait(10), "the service was not told"
+        client.close()
+    finally:
+        server.stop()
+
+
+def test_the_client_cancels_with_the_notification_the_service_reads():
+    from partcad_client import client
+    from partcad_service_json_rpc.core import cancellation
+
+    assert client.CANCEL_METHOD == cancellation.CANCEL_METHOD
+
+
+def test_a_service_that_closes_the_connection_before_it_answers_is_said_in_a_sentence(socket_dir):
+    """R2: the client of an answer the service dropped got a traceback, "the PartCAD service closed the connection"."""
+    from partcad_client.client import DaemonGone
+
+    path = str(socket_dir / "socket")
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(path)
+    listener.listen(1)
+
+    def accept_and_close():
+        conn, _ = listener.accept()
+        conn.recv(65536)
+        conn.close()
+
+    threading.Thread(target=accept_and_close, daemon=True).start()
+    client = _client(path)
+    try:
+        with pytest.raises(DaemonGone) as gone:
+            client.call("cae.export", {})
+    finally:
+        client.close()
+        listener.close()
+    said = str(gone.value)
+    assert said.startswith(
+        "The PartCAD service closed the connection before it answered 'cae.export'; its log says why."
+    )
+    assert "PC_DAEMON_IDLE_TIMEOUT" not in said
+
+
+def test_the_cli_says_a_closed_connection_in_one_line(monkeypatch):
+    """A ClickException - one line, exit 1 - rather than the traceback a RuntimeError made."""
+    import click
+
+    from partcad_cli.click import service
+
+    class Gone:
+        def call(self, *args, **kwargs):
+            raise client_module.DaemonGone("The PartCAD service closed the connection before it answered 'x'.")
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(service._client, "connect", lambda *args, **kwargs: Gone())
+
+    with pytest.raises(click.ClickException) as said:
+        service.run(None, "x", {})
+
+    assert said.value.message == "The PartCAD service closed the connection before it answered 'x'."
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX signals")
+@pytest.mark.parametrize("name", ["SIGTERM", "SIGHUP"])
+def test_pc_ended_by_a_signal_tells_the_service_first_and_ends_by_it(socket_dir, name):
+    """R4: only Ctrl-C cancelled; SIGTERM and SIGHUP ended 'pc' and left the service working for nobody."""
+    import signal
+    import subprocess
+    import sys
+
+    path = str(socket_dir / "socket")
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(path)
+    listener.listen(1)
+    received = []
+    asked = threading.Event()
+    told = threading.Event()
+
+    def serve():
+        conn, _ = listener.accept()
+        stream = conn.makefile("rwb")
+        try:
+            while True:
+                message = read_message(stream)
+                if message is None:
+                    break
+                received.append(message)
+                if message.get("method") == "slow":
+                    asked.set()
+                if message.get("method") == client_module.CANCEL_METHOD:
+                    told.set()
+        finally:
+            stream.close()
+            conn.close()
+
+    threading.Thread(target=serve, daemon=True).start()
+    script = _CHILD_CHECK + (
+        "import socket, sys\n"
+        "from partcad_client.client import DaemonClient\n"
+        "s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM); s.connect(sys.argv[1])\n"
+        "f = s.makefile('rwb')\n"
+        "DaemonClient(f, f, timeout=0).call('slow', {})\n"
+    )
+    environment, source = _under_test()
+    child = subprocess.Popen([sys.executable, "-c", script, path, source], env=environment)
+    try:
+        assert asked.wait(30)
+        child.send_signal(getattr(signal, name))
+        assert child.wait(30) == -getattr(signal, name)
+        assert told.wait(30)
+    finally:
+        if child.poll() is None:
+            child.kill()
+        listener.close()
+    (cancel,) = [m for m in received if m.get("method") == client_module.CANCEL_METHOD]
+    (slow,) = [m for m in received if m.get("method") == "slow"]
+    assert cancel["params"] == {"id": slow["id"]}
+
+
+def _under_test():
+    """'(environment, directory)' for a child that has to run the 'partcad_client' this test imported, and no other.
+
+    A child started with '-c' finds 'partcad_client' wherever the interpreter's
+    path does - an installation of another checkout, as often as not - and a
+    test of that proves nothing about this one. So it is handed the directory
+    this one was imported from, first on its path, and checks it got it.
+    """
+    source = os.path.dirname(os.path.dirname(os.path.abspath(client_module.__file__)))
+    environment = dict(os.environ)
+    environment["PYTHONPATH"] = os.pathsep.join([source] + [p for p in [environment.get("PYTHONPATH")] if p])
+    return environment, source
+
+
+# The first lines of every child: the 'partcad_client' under test, or exit 3.
+_CHILD_CHECK = (
+    "import os, sys\n"
+    "import partcad_client\n"
+    "if os.path.dirname(os.path.dirname(os.path.abspath(partcad_client.__file__))) != sys.argv[-1]:\n"
+    "    sys.exit(3)\n"
+)
+
+_SIGNALLED_IN_A_WRITE = _CHILD_CHECK + r"""
+import io, os, signal, socket, sys
+from partcad_client.client import DaemonClient
+
+s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+s.connect(sys.argv[1])
+which = getattr(signal, sys.argv[2])
+
+
+class Raw(io.RawIOBase):
+    signalled = False
+
+    def writable(self):
+        return True
+
+    def write(self, data):
+        sent = s.send(bytes(data))
+        if not Raw.signalled:
+            # The bytes have left; the handler runs before this returns, with
+            # the buffered writer still holding them as unsent.
+            Raw.signalled = True
+            os.kill(os.getpid(), which)
+        return sent
+
+
+DaemonClient(s.makefile("rb"), io.BufferedWriter(Raw()), timeout=0).call("slow", {})
+"""
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX signals")
+@pytest.mark.parametrize("name", ["SIGTERM", "SIGHUP", "SIGINT"])
+def test_a_signal_in_the_middle_of_writing_a_request_has_it_sent_once_and_then_cancelled(socket_dir, name):
+    """S2: the handler ran just after the send, the writer kept the request, and the cancel flushed it again.
+
+    The service read ('slow', 'slow', '$/cancelRequest') under one id. Every
+    signal is held while a message is written, and taken once it is whole.
+    """
+    import signal
+    import subprocess
+    import sys
+
+    path = str(socket_dir / "socket")
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(path)
+    listener.listen(1)
+    received = []
+    done = threading.Event()
+
+    def serve():
+        conn, _ = listener.accept()
+        stream = conn.makefile("rwb")
+        try:
+            while True:
+                message = read_message(stream)
+                if message is None:
+                    break
+                received.append(message)
+        finally:
+            stream.close()
+            conn.close()
+            done.set()
+
+    threading.Thread(target=serve, daemon=True).start()
+    environment, source = _under_test()
+    child = subprocess.Popen(
+        [sys.executable, "-c", _SIGNALLED_IN_A_WRITE, path, name, source], stderr=subprocess.PIPE, env=environment
+    )
+    try:
+        _, err = child.communicate(timeout=60)
+        assert done.wait(30)
+    finally:
+        if child.poll() is None:
+            child.kill()
+        listener.close()
+
+    assert [m.get("method") for m in received] == ["slow", client_module.CANCEL_METHOD], err
+    assert received[1]["params"] == {"id": received[0]["id"]}
+    if name == "SIGINT":
+        assert b"KeyboardInterrupt" in err
+    else:
+        assert child.returncode == -getattr(signal, name)
+
+
+_SIGNALLED_ELSEWHERE = _CHILD_CHECK + r"""
+import signal, socket, sys, threading
+from partcad_client.client import DaemonClient
+
+# Taken by this thread, and never by the one that waits: its flag is set, and
+# no system call of the other's is interrupted. That is how a signal leaves it
+# that arrives after Python last looked at the flag and before the read has
+# gone to sleep, which cannot be had on purpose.
+threading.Thread(target=threading.Event().wait, daemon=True).start()
+signal.pthread_sigmask(signal.SIG_BLOCK, [getattr(signal, sys.argv[2])])
+s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+s.connect(sys.argv[1])
+DaemonClient(s.makefile("rb"), s.makefile("wb"), timeout=float(sys.argv[3])).call("slow", {})
+"""
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX signals")
+@pytest.mark.parametrize("name", ["SIGINT", "SIGTERM", "SIGHUP"])
+@pytest.mark.parametrize("bound", ["0", "600"])
+def test_a_signal_that_interrupts_no_read_is_taken_all_the_same(socket_dir, name, bound):
+    """A Ctrl-C sent just as the client went to wait was slept through until the service said something, or a second one.
+
+    With a bound on the wait and without: either is one call into the kernel, which nothing but what it waits for ends.
+    """
+    import signal
+    import subprocess
+    import sys
+
+    path = str(socket_dir / "socket")
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(path)
+    listener.listen(1)
+    received = []
+    asked, done = threading.Event(), threading.Event()
+
+    def serve():
+        conn, _ = listener.accept()
+        stream = conn.makefile("rb")
+        try:
+            while True:
+                message = read_message(stream)
+                if message is None:
+                    break
+                received.append(message)
+                asked.set()
+        finally:
+            stream.close()
+            conn.close()
+            done.set()
+
+    threading.Thread(target=serve, daemon=True).start()
+    environment, source = _under_test()
+    child = subprocess.Popen(
+        [sys.executable, "-c", _SIGNALLED_ELSEWHERE, path, name, bound, source],
+        stderr=subprocess.PIPE,
+        env=environment,
+    )
+    try:
+        assert asked.wait(30)
+        # Asleep in the read by now, which is where it would stay.
+        time.sleep(0.2)
+        child.send_signal(getattr(signal, name))
+        _, err = child.communicate(timeout=30)
+        assert done.wait(30)
+    finally:
+        if child.poll() is None:
+            child.kill()
+        listener.close()
+
+    assert [m.get("method") for m in received] == ["slow", client_module.CANCEL_METHOD], err
+    assert received[1]["params"] == {"id": received[0]["id"]}
+    if name == "SIGINT":
+        assert b"KeyboardInterrupt" in err
+    else:
+        assert child.returncode == -getattr(signal, name)
+
+
+def test_a_bounded_wait_for_a_silent_service_ends_when_its_bound_does():
+    """It is waited for a slice at a time, and all of the slices together are no longer than the bound, nor shorter."""
+    bound = client_module._WAIT_SLICE_SECONDS * 1.5
+    reading, writing = os.pipe()
+    with os.fdopen(reading, "rb") as stream, os.fdopen(writing, "wb", buffering=0) as service:
+        wakeful = client_module._Wakeful(stream, stream.raw, lambda: bound)
+        began = time.monotonic()
+        with pytest.raises(TimeoutError, match="timed out"):
+            wakeful.readinto(bytearray(16))
+        # Not at the end of the first slice. As for how late: the machine is shared with other tests.
+        assert bound <= time.monotonic() - began < bound + 20
+        # Nothing was lost by it: what the service says next is read.
+        service.write(b"at last")
+        buffer = bytearray(16)
+        assert bytes(buffer[: wakeful.readinto(buffer)]) == b"at last"
+
+
+def test_a_wait_is_the_same_where_there_is_no_poll(monkeypatch):
+    """Python has 'select.poll' where the system does: without it the wait is 'select()', for as long as was asked."""
+    # This module's own name for it, and not the module, which other threads of this process may be waiting with.
+    monkeypatch.setattr(client_module, "select", types.SimpleNamespace(select=select.select))
+    reading, writing = os.pipe()
+    try:
+        began = time.monotonic()
+        assert client_module._readable_within(reading, 0.3) is False
+        assert 0.29 <= time.monotonic() - began < 20
+        os.write(writing, b"x")
+        began = time.monotonic()
+        assert client_module._readable_within(reading, 60) is True
+        assert time.monotonic() - began < 30
+        # The end of it is something to read as well, or a service that has gone would be waited for.
+        os.read(reading, 1)
+        os.close(writing)
+        writing = None
+        assert client_module._readable_within(reading, 60) is True
+    finally:
+        os.close(reading)
+        if writing is not None:
+            os.close(writing)
+
+
+class _OverNoDescriptor(io.BytesIO):
+    """A stream with something under it, as a buffered one has, which is no file of the system's."""
+
+    def __init__(self, content, raw):
+        super().__init__(content)
+        self.raw = raw
+
+
+@pytest.mark.parametrize(
+    "raw",
+    # One that has no 'fileno()' at all, one whose 'fileno()' says so (io.UnsupportedOperation), and one that is closed.
+    [object(), io.BytesIO(), io.FileIO(os.devnull)],
+    ids=["none", "unsupported", "closed"],
+)
+def test_a_stream_over_no_descriptor_is_read_as_it_is(raw):
+    if isinstance(raw, io.FileIO):
+        raw.close()
+    answer = io.BytesIO()
+    write_message(answer, {"jsonrpc": "2.0", "id": 1, "result": {"read": True}})
+    stream = _OverNoDescriptor(answer.getvalue(), raw)
+    client = DaemonClient(stream, io.BytesIO())
+    assert client._read is stream
+    assert client.call("anything", {}) == {"read": True}
+
+
+_CLOSING_ON_CTRL_C = _CHILD_CHECK + r"""
+import socket, sys
+from partcad_client.client import DaemonClient
+
+s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+s.connect(sys.argv[1])
+said = None if sys.argv[2] == "-" else sys.argv[2]
+
+
+def on_event(method, params):
+    sys.stdout.write("event %s\n" % params.get("n"))
+    sys.stdout.flush()
+
+
+try:
+    DaemonClient(s.makefile("rb"), s.makefile("wb"), timeout=0).call(
+        "slow", {}, on_event=on_event, closing=lambda: said
+    )
+except KeyboardInterrupt:
+    sys.stdout.write("left\n")
+    sys.stdout.flush()
+    sys.exit(130)
+"""
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX signals")
+def test_a_first_ctrl_c_waits_for_what_is_closed_and_a_second_leaves_telling_the_service_now(socket_dir):
+    """Review G2 of the D re-check: on the first Ctrl-C the client says what is being closed and waits for it.
+
+    What arrives meanwhile is told as before - the pieces of the video being
+    closed - and the second Ctrl-C leaves at once, with a '$/cancelRequest' that
+    says 'now': nobody is left to keep what is being closed.
+    """
+    import signal
+    import subprocess
+    import sys
+
+    path = str(socket_dir / "socket")
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(path)
+    listener.listen(1)
+    received = []
+    asked, told = threading.Event(), threading.Event()
+
+    def serve():
+        conn, _ = listener.accept()
+        stream = conn.makefile("rwb")
+        try:
+            while True:
+                message = read_message(stream)
+                if message is None:
+                    break
+                received.append(message)
+                if message.get("method") == "slow":
+                    asked.set()
+                elif message.get("method") == client_module.CANCEL_METHOD and not told.is_set():
+                    # What closing sends while it closes.
+                    for n in (1, 2):
+                        write_message(stream, {"jsonrpc": "2.0", "method": "log", "params": {"n": n}})
+                    stream.flush()
+                    told.set()
+        finally:
+            stream.close()
+            conn.close()
+
+    threading.Thread(target=serve, daemon=True).start()
+    environment, source = _under_test()
+    child = subprocess.Popen(
+        [sys.executable, "-c", _CLOSING_ON_CTRL_C, path, "Closing the video of what ran.", source],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        env=environment,
+    )
+    lines = []
+
+    def read():
+        for line in child.stdout:
+            lines.append(line)
+
+    reader = threading.Thread(target=read, daemon=True)
+    reader.start()
+    try:
+        assert asked.wait(30)
+        child.send_signal(signal.SIGINT)
+        assert told.wait(30)
+        deadline = time.monotonic() + 30
+        while b"event 2\n" not in lines and time.monotonic() < deadline:
+            time.sleep(0.05)
+        # Waiting: told what came, and still there.
+        assert lines == [b"event 1\n", b"event 2\n"] and child.poll() is None
+        child.send_signal(signal.SIGINT)
+        assert child.wait(30) == 130
+        err = child.stderr.read()
+    finally:
+        if child.poll() is None:
+            child.kill()
+        listener.close()
+    reader.join(5)
+    assert lines[-1] == b"left\n"
+    assert b"Closing the video of what ran." in err
+    cancels = [m["params"] for m in received if m.get("method") == client_module.CANCEL_METHOD]
+    (slow,) = [m for m in received if m.get("method") == "slow"]
+    assert cancels == [{"id": slow["id"]}, {"id": slow["id"], "now": True}]
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX signals")
+def test_a_ctrl_c_with_nothing_being_closed_leaves_at_once_as_before(socket_dir):
+    """Asked, 'closing' says there is nothing to wait for - no video grows - and the client leaves on the first Ctrl-C."""
+    import signal
+    import subprocess
+    import sys
+
+    path = str(socket_dir / "socket")
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(path)
+    listener.listen(1)
+    received = []
+    asked = threading.Event()
+
+    def serve():
+        conn, _ = listener.accept()
+        stream = conn.makefile("rwb")
+        try:
+            while True:
+                message = read_message(stream)
+                if message is None:
+                    break
+                received.append(message)
+                if message.get("method") == "slow":
+                    asked.set()
+        finally:
+            stream.close()
+            conn.close()
+
+    threading.Thread(target=serve, daemon=True).start()
+    environment, source = _under_test()
+    child = subprocess.Popen(
+        [sys.executable, "-c", _CLOSING_ON_CTRL_C, path, "-", source],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        env=environment,
+    )
+    try:
+        assert asked.wait(30)
+        child.send_signal(signal.SIGINT)
+        out, _err = child.communicate(timeout=30)
+    finally:
+        if child.poll() is None:
+            child.kill()
+        listener.close()
+    assert child.returncode == 130 and out == b"left\n"
+    cancels = [m["params"] for m in received if m.get("method") == client_module.CANCEL_METHOD]
+    assert cancels == [{"id": received[0]["id"]}]

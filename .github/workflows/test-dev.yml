@@ -28,13 +28,15 @@ permissions:
   contents: read
 
 env:
-  VERSION: 0.10.37
+  VERSION: 0.10.163
   CONTAINER_REGISTRY: ghcr.io
   IMAGE_NAME: ${{ github.repository }}-devcontainer
   TOTAL_TIMEOUT: 900
   INSTALL_TIMEOUT: 300
   PC_TELEMETRY_ENV: test
   PC_TELEMETRY_PERFORMANCE: false
+  # The public index's "devel", except on "main". See the note in "test.yml".
+  PC_DEVEL_INDEX: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   # What this change can say anything about. Every job below reads it; see
@@ -131,9 +133,10 @@ jobs:
         with:
           # "devcontainer" too, and not only the image outputs: a change to
           # ".devcontainer" alone sets neither of those, and the job below still
-          # runs and still pushes the dev container image ("push: always"). Left
-          # out, a fork's pull request changing only that file would be told
-          # nothing about the publish it cannot do. Caught by CodeRabbit here.
+          # runs and pushes the dev container image wherever "ghcr-write" lets
+          # it. Left out, a fork's pull request changing only that file would be
+          # told nothing about the publish it cannot do. Caught by CodeRabbit
+          # here.
           needs-ghcr: ${{ needs.scope.outputs.devcontainer == 'true'
             || needs.scope.outputs.image-push == 'true'
             || needs.scope.outputs.image-degraded == 'true' }}
@@ -160,7 +163,9 @@ jobs:
     needs: [scope, preflight]
     if: ${{ needs.scope.outputs.devcontainer == 'true' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    # Building and pushing take four to seven minutes; the rest is for a push
+    # that hangs, which "push-image.sh" gives five minutes before the next.
+    timeout-minutes: 25
     permissions:
       # https://docs.github.com/en/actions/security-for-github-actions/security-guides/automatic-token-authentication#permissions-for-the-github_token
       contents: read
@@ -173,7 +178,7 @@ jobs:
         uses: ./.github/actions/setup-devcontainer
 
       - name: Login to GitHub Container Registry
-        uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6  # v4.7.0
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4.8.0
         with:
           registry: ${{ env.CONTAINER_REGISTRY }}
           username: ${{ github.repository_owner }}
@@ -186,7 +191,33 @@ jobs:
           imageName: ${{ env.CONTAINER_REGISTRY }}/${{ env.IMAGE_NAME }}
           imageTag: ${{ steps.setup.outputs.IMAGE_TAG }}
           configFile: .devcontainer/devcontainer-build.json
-          push: always
+          # The step below pushes: the action would try once, with no way to ask
+          # for another attempt.
+          push: never
+
+      # Only where this run's token can write, which a fork's pull request's
+      # never can: GitHub hands it "packages: read" whatever this job asks
+      # for. "always" failed every such pull request at this push -- #691,
+      # #913, #968 and #988, a collaborator's among them -- with "denied:
+      # installation not allowed to Write organization package", and every
+      # job below was skipped with it. "preflight" has already worked out
+      # which case this is and said so in its summary.
+      #
+      # Nothing is lost by not pushing. The jobs below run in the image
+      # ".devcontainer/devcontainer.json" pins -- the release's -- and want
+      # this tag only when that one is missing, where "prepare-devcontainer.sh"
+      # builds what it cannot pull; "cacheFrom" turns a missing tag into a
+      # warning. So the build is the whole of what this job tests on a pull
+      # request, and a fork's still runs it.
+      #
+      # Through a script that tries again, because ghcr.io fails a "docker push"
+      # with "unknown blob" at random; the script says why. The build above left
+      # the image in the local daemon under this name.
+      - name: Push Dev Container
+        if: ${{ needs.preflight.outputs.ghcr-write == 'true' }}
+        env:
+          IMAGE: ${{ env.CONTAINER_REGISTRY }}/${{ env.IMAGE_NAME }}:${{ steps.setup.outputs.IMAGE_TAG }}
+        run: dev-tools/ci/push-image.sh "${IMAGE}"
 
   poetry-install:
     name: "Run: poetry install"
@@ -198,7 +229,9 @@ jobs:
       contents: read
       packages: read
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    # 10 -> 25: enough for "Prepare Dev Container" to give up on a registry that
+    # hangs (seven minutes) and build the dev container itself.
+    timeout-minutes: 25
     steps:
       - name: Checkout (GitHub)
         uses: actions/checkout@v7
@@ -207,7 +240,7 @@ jobs:
         uses: ./.github/actions/setup-devcontainer
 
       - name: Login to GitHub Container Registry
-        uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6  # v4.7.0
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4.8.0
         with:
           registry: ${{ env.CONTAINER_REGISTRY }}
           username: ${{ github.repository_owner }}
@@ -230,6 +263,14 @@ jobs:
           key: devcontainer-poetry-v2-${{ hashFiles('poetry.lock') }}
           restore-keys: |
             devcontainer-poetry-v2-
+
+      # What the step below starts, from wherever it is to be had: neither a
+      # release whose image was never published nor a feature's download that
+      # failed once may fail this job.
+      - name: Prepare Dev Container
+        env:
+          IMAGE: ${{ env.CONTAINER_REGISTRY }}/${{ env.IMAGE_NAME }}:${{ steps.setup.outputs.IMAGE_TAG }}
+        run: dev-tools/ci/prepare-devcontainer.sh "${IMAGE}"
 
       - name: "Run: poetry install"
         uses: devcontainers/ci@v0.3
@@ -295,7 +336,14 @@ jobs:
     runs-on: ubuntu-24.04
     # 30 -> 45: the larger OCP 7.9 / build123d 0.11 install per sandbox, in
     # line with the "Pytest" job in test.yml.
-    timeout-minutes: 45
+    # 45 -> 60: the export-and-render branch's ~2,500 tests (records, renders,
+    # feeds, the built-in drawing) take the suite from ~16,100 tests to ~18,600
+    # and its summed test time up by ~40%. Its runs here took 37 minutes, and
+    # then one on a slower runner (every test ~30% slower, the same count) was
+    # cancelled at 45 minutes with 99% done - the four workers' last tests
+    # still running. A job cancelled at its limit says nothing about the tests
+    # it did not reach, and uploads no results.
+    timeout-minutes: 60
     needs: [scope, poetry-install, container-kicad]
     # The one job in this file that a change to ".devcontainer" alone does not
     # run. What it does is the "Pytest" matrix in "test.yml" over again, on one
@@ -317,7 +365,7 @@ jobs:
         uses: ./.github/actions/setup-devcontainer
 
       - name: Login to GitHub Container Registry
-        uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6  # v4.7.0
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4.8.0
         with:
           registry: ${{ env.CONTAINER_REGISTRY }}
           username: ${{ github.repository_owner }}
@@ -342,6 +390,14 @@ jobs:
           restore-keys: |
             devcontainer-poetry-v2-
 
+      # What the step below starts, from wherever it is to be had: neither a
+      # release whose image was never published nor a feature's download that
+      # failed once may fail this job.
+      - name: Prepare Dev Container
+        env:
+          IMAGE: ${{ env.CONTAINER_REGISTRY }}/${{ env.IMAGE_NAME }}:${{ steps.setup.outputs.IMAGE_TAG }}
+        run: dev-tools/ci/prepare-devcontainer.sh "${IMAGE}"
+
       - name: Run PyTest
         uses: devcontainers/ci@v0.3
         with:
@@ -357,6 +413,7 @@ jobs:
           env: |
             PC_CONTAINER_IMAGE_TAG=${{ needs.scope.outputs.image-override }}
             PC_CONTAINER_IMAGE_OWNER=${{ needs.scope.outputs.image-owner }}
+            PC_DEVEL_INDEX=${{ env.PC_DEVEL_INDEX }}
           # "runCmd" is handed to a shell as one script, so the step's result is
           # the *last* command's unless the script says otherwise. This one used
           # to end with "echo DONE", which meant a failing pytest was reported as
@@ -461,7 +518,7 @@ jobs:
         uses: ./.github/actions/setup-devcontainer
 
       - name: Login to GitHub Container Registry
-        uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6  # v4.7.0
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4.8.0
         with:
           registry: ${{ env.CONTAINER_REGISTRY }}
           username: ${{ github.repository_owner }}
@@ -517,6 +574,14 @@ jobs:
         with:
           ssh-private-key: ${{ secrets.SSH_PRIVATE_KEY_RO }}
 
+      # What the step below starts, from wherever it is to be had: neither a
+      # release whose image was never published nor a feature's download that
+      # failed once may fail this job.
+      - name: Prepare Dev Container
+        env:
+          IMAGE: ${{ env.CONTAINER_REGISTRY }}/${{ env.IMAGE_NAME }}:${{ steps.setup.outputs.IMAGE_TAG }}
+        run: dev-tools/ci/prepare-devcontainer.sh "${IMAGE}"
+
       - name: Run Behave
         uses: devcontainers/ci@v0.3
         with:
@@ -560,6 +625,12 @@ jobs:
             # See "Which images this run uses" on "Scope".
             PC_CONTAINER_IMAGE_TAG=${{ needs.scope.outputs.image-override }}
             PC_CONTAINER_IMAGE_OWNER=${{ needs.scope.outputs.image-owner }}
+            PC_DEVEL_INDEX=${{ env.PC_DEVEL_INDEX }}
+            # Non-empty where "preflight" found no SSH_PRIVATE_KEY_RO -- every
+            # pull request from a fork. "features/environment.py" then skips the
+            # @requires-ssh-key scenarios, and "runCmd" below leaves git's
+            # clones on https. See the same variable on "Behave" in "test.yml".
+            PARTCAD_TEST_NO_SSH_KEY=${{ needs.preflight.outputs.ssh-key != 'true' && '1' || '' }}
             # The conda sandbox, stated, for this job alone, and for its running time:
             # every scenario builds a fresh sandbox under a temporary $HOME, and on the
             # "docker" sandbox that took this suite past the two hours above (~100
@@ -576,7 +647,11 @@ jobs:
           runCmd: |
             set -e
             # TODO-26: PC-186: Allow to configure git clone protocol in settings
-            git config --global url."git@github.com:".insteadOf "https://github.com/"
+            # Only with a key to clone with: without one, every https clone this
+            # rewrites to SSH is one GitHub refuses.
+            if [ -z "${PARTCAD_TEST_NO_SSH_KEY:-}" ]; then
+              git config --global url."git@github.com:".insteadOf "https://github.com/"
+            fi
             git config --global protocol.version 2
             mkdir -pv behave-results
             status=0
@@ -721,7 +796,7 @@ jobs:
         uses: ./.github/actions/setup-devcontainer
 
       - name: Login to GitHub Container Registry
-        uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6  # v4.7.0
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4.8.0
         with:
           registry: ${{ env.CONTAINER_REGISTRY }}
           username: ${{ github.repository_owner }}
@@ -782,6 +857,14 @@ jobs:
           PC_CONTAINER_IMAGE_TAG: ${{ needs.scope.outputs.image-override }}
           PC_CONTAINER_IMAGE_OWNER: ${{ needs.scope.outputs.image-owner }}
 
+      # What the step below starts, from wherever it is to be had: neither a
+      # release whose image was never published nor a feature's download that
+      # failed once may fail this job.
+      - name: Prepare Dev Container
+        env:
+          IMAGE: ${{ env.CONTAINER_REGISTRY }}/${{ env.IMAGE_NAME }}:${{ steps.setup.outputs.IMAGE_TAG }}
+        run: dev-tools/ci/prepare-devcontainer.sh "${IMAGE}"
+
       - name: Run Acceptance Tests
         uses: devcontainers/ci@v0.3
         with:
@@ -797,6 +880,7 @@ jobs:
           env: |
             PC_CONTAINER_IMAGE_TAG=${{ needs.scope.outputs.image-override }}
             PC_CONTAINER_IMAGE_OWNER=${{ needs.scope.outputs.image-owner }}
+            PC_DEVEL_INDEX=${{ env.PC_DEVEL_INDEX }}
           # Same shape as the two jobs above: every "pc" counts, and the report
           # is still written when one of them fails. This job was the only one of
           # the three that ever went red, and only by accident -- the "pc"

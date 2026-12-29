@@ -17,14 +17,14 @@ class PluginFactory(factory.Factory):
     orig_name: str
     # project: Project
     # target_project: Project
-    config: object
+    config: dict
 
     def __init__(
         self,
         ctx,
         source_project: Project,
         target_project: Project,
-        config: object,
+        config: dict,
     ):
         super().__init__()
 

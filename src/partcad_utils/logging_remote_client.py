@@ -22,20 +22,25 @@ progress footer.
 Plain mode has no footer and drops the markers: the daemon logs a ``DONE`` line,
 with its duration, for every process that finishes, and for every action too
 when it runs verbose. It is what a CI log and an agent read, so every line
-carries the UTC time the daemon logged it.
+carries the UTC time the daemon logged it. Progress is the exception: the
+daemon writes no line for it, so the client says it as a ``PROGRESS`` line
+every tenth of the way, as an action in this process would
+(`partcad_utils.logging.default_action_progress`).
 """
 
 import logging
 import sys
 import time
+from typing import cast
 
+from . import ansi
 from . import logging as _pc_logging
-from . import logging_ansi_terminal
+from . import logging_ansi_terminal, output_lost
 from .logging import ops
-from .logging_remote_server import PC_EVENTS
+from .logging_remote_server import PC_EVENTS, PROGRESS
 
 _want_ansi: bool = False
-_plain_handler: logging.Handler = None
+_plain_handler: logging.Handler | None = None
 # The level the ``partcad`` logger had before ``init`` opened it up, which
 # ``fini`` puts back; None while ``init`` has changed nothing. Without it the
 # logger stayed at DEBUG -- or at whatever verbosity the command then chose --
@@ -52,12 +57,58 @@ def plain_formatter() -> logging.Formatter:
     compared against another machine's (the daemon's ``partcad.log``, a runner's
     own timestamps) has to agree on what time it is.
     """
-    formatter = logging.Formatter(
+    formatter = _PlainFormatter(
         "%(asctime)s.%(msecs)03dZ %(levelname)s:%(name)s:%(message)s",
         datefmt="%Y-%m-%dT%H:%M:%S",
     )
     formatter.converter = time.gmtime
     return formatter
+
+
+class _PlainFormatter(logging.Formatter):
+    """A plain line, without the escape codes a message may carry in from elsewhere.
+
+    A line is plain because the reader asked for plain text (``pc --no-ansi``),
+    and a message is whatever its writer put in it: a daemon's forwarded record,
+    a subprocess's output quoted in an error, a traceback rendered by a library
+    that colours its own. Taking them out here is what makes the promise hold
+    for messages nobody here wrote.
+    """
+
+    def format(self, record: logging.LogRecord) -> str:
+        return ansi.strip(super().format(record))
+
+
+class _PlainHandler(logging.StreamHandler):
+    """A ``StreamHandler`` whose failed write ends its output instead of failing every record after it.
+
+    ``StreamHandler`` hands any failure to ``handleError``, which prints a
+    "Logging error" traceback for that record -- and then does it all again for
+    the next one, into the same stream. A record that cannot be *formatted* is
+    still that: the record's fault, and the next one may be fine. A write that
+    fails is the stream's, and is dealt with once (see ``output_lost``).
+    """
+
+    def __init__(self, stream=None):
+        super().__init__(stream)
+        self.lost = None
+
+    def emit(self, record: logging.LogRecord) -> None:
+        if self.lost is not None:
+            return
+        try:
+            message = self.format(record)
+        except Exception:  # noqa: BLE001 -- as StreamHandler does
+            self.handleError(record)
+            return
+        try:
+            self.stream.write(message + self.terminator)
+            self.flush()
+        except RecursionError:
+            raise
+        except Exception as e:  # noqa: BLE001 -- whatever stopped the output, the command goes on
+            self.lost = e
+            output_lost.report(self.stream, e)
 
 
 def init(want_ansi: bool = True, stream=None) -> None:
@@ -81,7 +132,7 @@ def init(want_ansi: bool = True, stream=None) -> None:
         # logging_ansi_terminal.init() guards against a second setup itself.
         logging_ansi_terminal.init(stream=stream or sys.stdout)
     elif _plain_handler is None:
-        _plain_handler = logging.StreamHandler(stream or sys.stderr)
+        _plain_handler = _PlainHandler(stream or sys.stderr)
         _plain_handler.setFormatter(plain_formatter())
         logger.addHandler(_plain_handler)
 
@@ -99,8 +150,21 @@ def handle(event: dict) -> None:
                 _pc_logging.first_error = event.get("message", "")
         _replay(levelno, event.get("message", ""), event.get("created"))
     elif kind in PC_EVENTS:
-        if _want_ansi:
-            getattr(ops, kind)(event.get("op"), event.get("package"), event.get("item"))
+        # As the server's 'record_to_event' says each of these: an op and a package, and how far for progress.
+        op, package, item = cast(str, event.get("op")), cast(str, event.get("package")), event.get("item")
+        fraction = cast(float, event.get(PROGRESS))
+        if not _want_ansi:
+            if kind == "action_progress":
+                _pc_logging.default_action_progress(ops, op, package, item, fraction)
+            elif kind in ("action_start", "action_end"):
+                # At the start too: a report that arrived just after the last
+                # action of this name ended would otherwise mute this one.
+                _pc_logging.forget_progress(op, package, item)
+            return
+        if kind == "action_progress":
+            ops.action_progress(op, package, item, fraction)
+        else:
+            getattr(ops, kind)(op, package, item)
 
 
 def _replay(levelno: int, message: str, created) -> None:
@@ -112,6 +176,10 @@ def _replay(levelno: int, message: str, created) -> None:
     """
     logger = logging.getLogger("partcad")
     if not logger.isEnabledFor(levelno):
+        return
+    if levelno < logging.ERROR and _pc_logging.forwarded_said_already(message, levelno):
+        # Said by this process once already - a bad setting both ends read
+        # (review R6 of the N re-check) - and not said twice.
         return
     # The message is passed as an argument so any '%' in it is never treated as
     # a format specifier.

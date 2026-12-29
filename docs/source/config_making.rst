@@ -2,6 +2,8 @@
 Making and buying
 #################
 
+.. _manufacturing-methods:
+
 =====================
 Manufacturing methods
 =====================
@@ -19,6 +21,12 @@ The ``manufacturing.method`` field says how a part is made:
 |                  | :ref:`forming`                                            |
 +------------------+-----------------------------------------------------------+
 | ``sheet_metal``  | A flat piece bent to shape -- see :ref:`sheet-metal`      |
++------------------+-----------------------------------------------------------+
+| ``engraving``    | Lines cut into stock to a depth: ``subtractive`` on a     |
+|                  | router, said in the words of the process -- see           |
+|                  | :ref:`engraving`                                          |
++------------------+-----------------------------------------------------------+
+| ``etching``      | An engraving 0.001 in deep -- see :ref:`engraving`        |
 +------------------+-----------------------------------------------------------+
 | ``pcbBasic``     | A printed circuit board (**not implemented yet**)         |
 +------------------+-----------------------------------------------------------+
@@ -40,7 +48,7 @@ the part itself follows: a print from the design it is a print of
 (:ref:`additive`), a molding from its mold's cavity (:ref:`forming`), a cut part
 from its stock and the drawing the machine goes round (:ref:`subtractive`). Such a
 part needs no geometry of its own. Leave ``type:`` out and it **is** what the
-machine makes by following its instructions -- the route ``pc cam`` writes for
+machine makes by following its instructions -- the route ``pc design cam`` writes for
 it, followed:
 
 .. code-block:: yaml
@@ -87,7 +95,7 @@ it, followed:
 |                   | (about the part's origin).                                |
 +-------------------+-----------------------------------------------------------+
 
-Until it is written down, PartCAD works it out on demand: the same ``pc cam``
+Until it is written down, PartCAD works it out on demand: the same ``pc design cam``
 implementation that writes the route is asked what following it makes, in a
 sandbox, and the answer is cached like any other part's, under a key that covers
 the design, the stock and every setting of the machine. A print or a molding is
@@ -96,7 +104,7 @@ the design, the stock and every setting of the machine. A print or a molding is
 part. A molding whose mold shrinks it is the exception: its cavity is bigger
 than it by what it shrinks, so it is drawn as itself.
 
-**Materializing it.** ``pc cam --materialize`` (see :ref:`cam`) writes what the
+**Materializing it.** ``pc design cam --materialize`` (see :ref:`cam`) writes what the
 machine makes into the part's own file, and from then on that file is the part:
 read like any other, and not worked out again.
 
@@ -187,7 +195,7 @@ apart from itself, and say how it is filled:
   own -- it is what the printer makes of the design -- so it may leave ``type:``
   out (see :ref:`manufactured-parts`): it is then the print, bead by bead, with
   the walls, the skins and the infill its ``fff:`` section says, and it weighs
-  what the printer deposits. ``pc cam --materialize`` writes it into
+  what the printer deposits. ``pc design cam --materialize`` writes it into
   ``bracket-printed.brep``, or into a ``step`` or ``sdf`` file where ``type:``
   says so. The design may be named with parameters, as any reference may
   (``source: bracket;color=:orange``). A part that does write another ``type:``
@@ -204,11 +212,12 @@ apart from itself, and say how it is filled:
   optional; one left out is the printer's default:
 
   +-------------------+----------------------------------------------+------------------------------+-------------------------------------+
-  | Key               | What it is                                   | In ``pc cam``'s terms        | PrusaSlicer / Cura                  |
+  | Key               | What it is                                   | In ``pc design cam``'s terms | PrusaSlicer / Cura                  |
   +===================+==============================================+==============================+=====================================+
   | ``toolAxis``      | The axis the nozzle comes down along, in the | the same key, the same axis: | the orientation on the bed          |
-  | (or ``along``)    | design's frame: ``-Z`` (the default) prints  | ``pc cam`` orients a print   |                                     |
-  |                   | it as modelled, ``-Y`` on its back           | the way it orients a cut     |                                     |
+  | (or ``along``)    | design's frame: ``-Z`` (the default) prints  | ``pc design cam`` orients a  |                                     |
+  |                   | it as modelled, ``-Y`` on its back           | print the way it orients a   |                                     |
+  |                   |                                              | cut                          |                                     |
   +-------------------+----------------------------------------------+------------------------------+-------------------------------------+
   | ``nozzle``,       | The nozzle's diameter and the filament's: the| a laser's ``kerf``: the      | ``nozzle_diameter``,                |
   | ``filament``      | machine's own                                | machine's own property       | ``filament_diameter``               |
@@ -238,11 +247,52 @@ apart from itself, and say how it is filled:
   Settings are the printer's and are written under it: an ``infill:`` or a
   ``feed:`` directly under ``manufacturing:`` is an error that says where it
   goes, and a cut's keys (``diameter:``, ``cnc:``...) are refused on a printed
-  part as on every method that makes no cut. Speeds other than the feed,
-  temperatures and cooling decide whether a print succeeds rather than what
-  shape it is, and are left to whoever prints it.
+  part as on every method that makes no cut.
 
-  ``pc cam`` writes a printer's route as it writes a router's: ``<part>.nc``, in
+  **What the part is printed at** is the printer's too. It does not change the
+  route; it is written into the program, and it decides how far the print pulls
+  out of shape as it cools, which is what ``pc cae warpage`` works out (see
+  :doc:`/digital_thread/lifecycle/analysis_warpage`):
+
+  .. list-table::
+     :header-rows: 1
+     :widths: 26 52 22
+
+     * - Key
+       - What it is
+       - In the program
+     * - ``nozzleTemperature``
+       - what the filament is laid at: ``210 C`` (a bare number is in Celsius, and
+         ``483 K`` and ``410 F`` are converted). ``nozzle`` is its diameter
+       - ``M109``
+     * - ``bedTemperature``
+       - what the bed is held at while it prints
+       - ``M190``
+     * - ``chamberTemperature``
+       - the air around the print: the room's, for a printer with no chamber
+       - a comment
+     * - ``releaseTemperature``
+       - what the bed has cooled to when the print is taken off it
+       - a comment
+     * - ``fan``
+       - how fast the part cooling fan runs: ``100%`` or ``1.0``
+       - ``M106``
+     * - ``coolingCoefficient``
+       - how readily the print gives its heat to the air, in W/(m²·K), what it
+         radiates included. **Instead of** ``fan``, not beside it
+       - nothing: it is not a fan's speed, and ``pc cam`` says so
+
+  ``fan`` and ``coolingCoefficient`` say one thing in two ways, and stating both is
+  an error. The fan is what a printer is set to; the coefficient is what an
+  analysis is solved with. The coefficient will be calculated from the fan using
+  the printer's properties, which PartCAD does not describe yet: until it does,
+  an analysis that has only ``fan:`` to go by is an error and not an estimate.
+
+  None of them has a default. A program for a part that states none sets no
+  temperature and no fan, and leaves them to whoever prints it, as are speeds
+  other than ``feed`` and ``travel`` (how fast the head moves between lines).
+
+  ``pc design cam`` writes a printer's route as it writes a router's: ``<part>.nc``, in
   G-code with relative extrusion (``M83``), one layer at a time from the bottom.
   Each layer is the design's section half way up it, laid as its walls -- around
   every outline and every hole, outermost first -- then a solid skin wherever a
@@ -250,11 +300,14 @@ apart from itself, and say how it is filled:
   turning a quarter turn every layer. The built-in implementation draws
   ``rectilinear``, ``grid``, ``lines`` and ``concentric`` infill and refuses any
   other pattern rather than drawing a different one; a slicer package named by
-  ``implementation:`` can draw the rest. ``pc cam --json`` reports the layers,
+  ``implementation:`` can draw the rest. ``pc design cam --json`` reports the layers,
   the filament the route feeds, and the volume it deposits -- which, at the
-  material's density, is what the print weighs. A part that names no printer is
-  printed with the usual settings when it is asked for by name (``pc cam -m fff
-  :knob``), and passed over by ``pc cam`` over a package, as a part only a saw
+  material's density, is what the print weighs -- and how long the route takes
+  (``print_time``, in seconds, with the printer limits it was timed by in
+  ``print_time_model``), which ``pc design cam`` also says (``about 1 h 09 min to
+  print``). A part that names no printer is
+  printed with the usual settings when it is asked for by name (``pc design cam -m fff
+  :knob``), and passed over by ``pc design cam`` over a package, as a part only a saw
   cuts is.
 
 **What it is made of is its CMF, not its manufacturing section.** The filament
@@ -275,6 +328,94 @@ and the print settings the part states (``request["cart"]`` item
 ``pc qual test`` checks that the declaration can be read and that the design is a
 closed solid (``manufacturability-additive``), and that a part with a geometry
 of its own is what the printer makes of the design (``materialize``).
+
+**And it says how the print will go** (``pc qual test -f print``), asked of the
+same layers ``pc design cam`` writes the route from, in the orientation ``fff:`` names:
+
+- ``printability`` **fails** a wall thinner than the line its printer lays --
+  the route has nothing to put there, so the feature is missing from the print
+  (``a wall 0.30 mm thick, thinner than the 0.45 mm line its printer lays
+  ('fff: lineWidth'), from z 2.0 to 12.0 mm: nothing is printed there``). It
+  **warns** of what hangs past vertical by more than its material holds up, with
+  a free edge, which needs a support its router does not lay, and of a
+  bridge longer than its material holds up, which sags. Each is drawn on the
+  part in the IDE's Topology tab.
+- ``print-time`` says how long the part's program takes at the speeds its
+  printer states (``prints in about 1 h 09 min on PartCAD's own route, as its
+  printer states it (...)``), and on an assembly how long all of its printed
+  parts take, each as often as it is placed. The program is the one ``pc design cam``
+  writes: PartCAD's own route, or a slicer package's where the part names one
+  (``implementation:``), supports and all (``on its router's program (...)``).
+  It fails only where the part or the assembly says how long it may take.
+
+**Every limit is the part's printer's or its material's; PartCAD assumes none.**
+How thin a wall prints is the line the printer lays; how steep an overhang and
+how long a bridge hold up is what the material does on a printer; how long a
+print takes is how fast the printer moves. A figure built into PartCAD would be
+right for one printer and one material and silently wrong for every other, so
+both checks read them from the declaration, and a part that is to be made and
+leaves one out fails, naming where to state it (``not checked: its printer does
+not say how wide a line it lays ('fff: lineWidth:')``). Neither applies to a
+part that is not to be made -- ``manufacturable: false``, unless an assembly
+that is made holds it -- nor to one that is bought (``vendor:`` and ``sku:``).
+
+The printer states what it lays and how it moves, in its ``fff:`` subsection;
+the material states what it holds up, under its own ``fff:``; and the part may
+state better for itself, under ``qual:``:
+
+.. code-block:: yaml
+
+    materials:
+      pla:
+        fff:
+          maxOverhangAngle: 50     # degrees from vertical it holds up
+          maxBridge: 20            # mm it bridges without sagging
+
+    parts:
+      bracket-printed:
+        properties:
+          material: :pla
+        manufacturing:
+          method: additive
+          source: bracket
+          fff:
+            along: -Y
+            lineWidth: 0.45 mm     # the thinnest wall it prints
+            layerHeight: 0.2 mm
+            feed: 60 mm/s          # how fast it prints
+            travel: 150 mm/s       # how fast it moves between lines
+            acceleration: 1500 mm/s^2
+            jerk: 8 mm/s           # Marlin's classic jerk
+        qual:
+          topology:
+            printability:
+              maxOverhangArea: 20  # mm² allowed to hang, over what its router lays (none)
+              maxBridge: 25        # mm, this part's own, over its material's
+              minWall: 0.4         # mm, over the printer's lineWidth
+          basic:
+            print-time:
+              maxMinutes: 90       # no limit unless stated
+
+A bare number for a speed is millimetres per minute, as for every feed, so write
+the unit. The standard plastics catalogue
+(``//pub/std/manufacturing/material/plastic``) states ``fff:`` for PLA, ABS and
+PETG, with a source for each figure; for a material it states none for, state
+the figures on the part.
+
+**The orientation decides overhangs and bridges.** A T printed stem down hangs its
+plate over air; printed plate down (``fff: along: +Z``), nothing hangs. So the
+first remedy for an overhang is often a different ``along:``, and then a chamfer
+its material holds up under the hanging edge, or a round hole printed on its
+side made a teardrop.
+
+For a part PartCAD routes itself, what either says is about PartCAD's own route:
+a slicer adds supports, brims and seams PartCAD does not see, and its program for
+the same part takes a different time. Set the same way, PrusaSlicer's program for the examples' printed parts
+takes from 1% less to 9% more, laying 1% to 20% more filament; on its stock
+profile for the same printer, which slows each layer to at least 10 s for PLA to
+cool and lays outer walls slower and infill faster, from 8% more on a plate to
+66% more on a small, tall part. PartCAD's route does not slow a layer to cool. A feature thinner than a layer
+along the build direction can fall between two layers and go unseen.
 
 **An analysis of a print is an analysis of its design, at the print's density.**
 The print itself -- tens of thousands of beads that touch without sharing a node
@@ -345,8 +486,13 @@ arrived at is not a subtractive part -- what makes it one is that it is what is
 left of a piece that existed first -- so a declaration naming no stock has not
 said what the method means.
 
-A part genuinely made from no stock is a part made some other way: bought
-(``vendor``/``sku``), ``additive``, or ``forming``.
+A part genuinely made from no stock is a part made some other way:
+``additive``, or ``forming``. And a stock is used only to *build*: a part that
+is bought may leave ``source`` out, whether by its ``vendor``/``sku`` from a
+supplier that carries it, or made to order from a manufacturer that cuts it
+from its own stock (see :ref:`made-to-order`). The check fails a part naming
+none only when it is built here -- marked "build" in Build vs Buy, an SKU no
+supplier carries, or nobody to buy it from at all -- and says which.
 
 .. _subtractive-machines:
 
@@ -392,8 +538,8 @@ other two can, so it is the answer that is never wrong -- and it is what every
 
 **Several may be named, and they are alternatives rather than stages.** A part
 that declares both ``laser:`` and ``cnc:`` is claiming it could be made either
-way, and ``pc qual test`` answers for both claims. ``pc cam`` then has to be told
-which one to write for -- ``pc cam -m laser :gasket`` -- because a default
+way, and ``pc qual test`` answers for both claims. ``pc design cam`` then has to be told
+which one to write for -- ``pc design cam -m laser :gasket`` -- because a default
 nobody picked is a program for the wrong machine; the file it writes is named
 after the machine (``gasket.laser.nc``), so the alternatives land beside each
 other rather than one overwriting the other. A part that really is machined in
@@ -450,8 +596,8 @@ much is enough is a property of the machine and the material rather than of the
 design -- so it is not something PartCAD can answer from the geometry, and a
 check that guessed would refuse parts the shop next door cuts every day.
 
-What ``pc cam`` writes
-^^^^^^^^^^^^^^^^^^^^^^
+What ``pc design cam`` writes
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 The same ``gcode`` file type produces a different program for each machine, and
 which one it writes for is the part's own statement rather than a job parameter
@@ -476,7 +622,7 @@ would be a route written for a machine nobody owns.
 +----------------+------------------------------------------------------------+
 
 A ``cut:`` gets no program: a saw cutting stock to size is told where to cut
-and nothing else, and the part's declaration already says that. ``pc cam``
+and nothing else, and the part's declaration already says that. ``pc design cam``
 passes over a part that is only cut, and refuses ``-m cut``.
 
 ``power`` (a laser's S-word) and ``peck`` (how deep a drill goes before clearing
@@ -488,7 +634,7 @@ route is written, so the program is in the coordinates the part is fixtured in.
 the drawing -- a sketch, or a part -- that the machine goes round instead of the
 part's own geometry, and a part that names one needs no geometry of its own:
 with no ``type:``, it is what the router, the laser or the drill leaves of its
-``source:`` stock along the route ``pc cam`` writes from that drawing (see
+``source:`` stock along the route ``pc design cam`` writes from that drawing (see
 :ref:`manufactured-parts`). A flat drawing is cut through the stock it lies on,
 from its top down, unless ``depth:`` says otherwise:
 
@@ -572,6 +718,131 @@ that takes nothing off the stock is one that misses it -- usually a length
 longer than the board, or an axis pointing the wrong way. Each of the three is a
 failure that says which plane it was about.
 
+.. _manufacturing-skip:
+
+An instance that is its stock
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+A parametric part may have an instance that nothing is done to: a desk top as
+long as the sheet it is cut from is the sheet, and a cut at the end of the sheet
+takes nothing off it. ``skip:`` says so -- ``true``, or a ``%...%`` expression
+over the part's own parameters that comes to it -- and that instance is then
+**its source, as it comes**:
+
+.. code-block:: yaml
+
+  parts:
+    top-strip:                   # the sheet, ripped to the width of the top
+      type: enrich
+      source: //pub/std/imperial/dimensional-lumber:plywood
+      with: {width: 36, length: 96, thickness: 0.75}
+      manufacturing:
+        method: subtractive
+        source: //pub/std/imperial/dimensional-lumber/stock:plywood/3-4x4x8
+        cut: {cuts: [{toolAxis: +X, length: $width in}]}
+        skip: "%width >= 48%"    # as wide as the sheet: the sheet
+
+    top:                         # the strip, cut to the length of the top
+      type: enrich
+      source: //pub/std/imperial/dimensional-lumber:plywood
+      with: {width: 36, length: 72, thickness: 0.75}
+      manufacturing:
+        method: subtractive
+        source: ":top-strip;width=%width%"
+        cut: {cuts: [{toolAxis: +Y, length: $length in}]}
+        skip: "%length >= 96%"   # as long as the strip: the strip
+
+A skipped instance is instantiated as an **alias** of its ``source``. Its
+geometry, its colour, material and finish, its cache entry, and how it is bought
+are all its source's. Where the part gives names or interfaces of its own --
+``map:``, ``implements:``, ``ports:``, which an alias cannot carry -- it is an
+**enrich** of its source instead, which is the alias with those names.
+
+It keeps its description, those names, its analyses, its ``qual:``, its
+``requirements:``, its other names and whether it is private. It leaves behind
+everything it was to be made by: its ``manufacturing:`` (whose cuts would take
+nothing off), its own type and its parameters. An enrich takes its source's
+parameters with everything else, so an interface placed by a parameter is placed
+by the source's value of it -- which is the same value, since the part is its
+source.
+
+``source:`` may say ``%...%`` too, worked out over the part's own parameters
+like ``skip:``, which is what lets a part cut in stages name the instance of
+the stage before it that it needs. So the top above is ripped and cut at most
+widths and lengths, and is the strip at 96 in. long. At 48 in. wide the strip
+it is cut from is the sheet. At 96 by 48 it is the sheet itself, and bought as
+one. For an alias or an enrich, the part's own parameters are the values its
+``with`` hands on.
+
+.. _engraving:
+
+Engraving and etching
+^^^^^^^^^^^^^^^^^^^^^
+
+``engraving`` and ``etching`` are ``subtractive``, said in the words of the
+process. A nameplate is engraved and a serial number is etched, and a part may
+say so rather than spelling out the machine and the operation that do it:
+
+.. code-block:: yaml
+
+  parts:
+    nameplate:
+      manufacturing:
+        method: engraving
+        source: blank             # the stock the lines are engraved into
+        instructions: logo        # a sketch: the lines
+        depth: 0.4 mm             # how deep
+        cnc: {diameter: 0.5 mm}   # the cutter, which is the width of a line
+
+    serial:
+      manufacturing:
+        method: etching           # 0.001 in deep
+        source: blank
+        instructions: serial-number
+        diameter: 0.2 mm
+
+Neither is a method of its own. Each is read as exactly the ``subtractive``
+section it stands for, and everything that reads a subtractive part --
+``pc qual test``, ``pc design cam``, ``pc design cam --materialize``, the bill of materials,
+the CAM tab -- reads it as that section:
+
++----------------+---------------------------------------------------------------+
+| Written        | Read as                                                       |
++================+===============================================================+
+| ``engraving``  | ``method: subtractive``, with ``cnc: {operation: engrave}``   |
++----------------+---------------------------------------------------------------+
+| ``etching``    | ``method: subtractive``, with                                 |
+|                | ``cnc: {operation: engrave, depth: 0.001 in}``                |
++----------------+---------------------------------------------------------------+
+
+So the router is named by the word: it is routed, checked and described like a
+``cnc:`` the part wrote, and what the part does write under ``cnc:`` -- its
+cutter, its feed -- goes beside what the word says. ``operation: engrave``
+follows the drawing's lines themselves, offset by nothing (see :ref:`cam`), so
+the cutter's ``diameter:`` is the width of each line rather than an offset. Like
+any cut part that names its stock and its ``instructions:``, such a part needs
+no ``type:`` of its own: it is the stock with its lines engraved into it (see
+:ref:`manufactured-parts`). The instruction book says it in the part's own
+words: "Engraved into ``blank``, along the lines drawn in ``logo``."
+
+What the word says, the part cannot say otherwise. A section that does is
+refused -- by ``pc qual test``, ``pc design cam`` and ``pc lint`` alike -- rather than
+read one way or the other:
+
+- **An engraving says how deep it goes**, with ``depth:`` under
+  ``manufacturing:`` or under ``cnc:``. Without one it would be cut through its
+  stock, which is a cut and not an engraving.
+- **An etching does not**: its depth is what the word means. One of another
+  depth is an ``engraving``.
+- **A router, and nothing else.** A laser cuts through in one pass and never
+  moves in Z, so it has no depth to engrave to, and a drill and a saw follow no
+  line. ``laser:``, ``drill:`` and ``cut:`` are refused, and so are the keys
+  only they read: ``kerf:``, ``power:`` and ``peck:``.
+- **Along the line.** An ``operation:`` other than ``engrave`` is a pocket or a
+  profile, not an engraving.
+
+A part cut any other way says ``method: subtractive`` and names its machine.
+
 .. _forming:
 
 Forming
@@ -603,7 +874,7 @@ mold that forms it:
   itself, and the part connects where it says rather than where the cavity's
   ports are. A part that names a cavity needs no ``type:`` of its own (see
   :ref:`manufactured-parts`): it is the cavity, shrunk.
-- ``mold`` -- *optional*. The mold. It runs no program, so ``pc cam`` writes
+- ``mold`` -- *optional*. The mold. It runs no program, so ``pc design cam`` writes
   nothing for it and refuses ``-m mold``; what it says is ``shrinkage``, the
   fraction the material shrinks by as it cools (``1.5%`` or ``0.015``, applied
   about the part's origin). A mold that says nothing gives back its cavity as it
@@ -629,14 +900,19 @@ flat piece was put through a brake, so it names two things instead:
         instructions: bends;include=BEND_UP,BEND_DOWN   # the sketch that says how
       tolerance: 0.1
 
-- ``source`` -- **required.** The part that goes into the brake: the flat blank.
+- ``source`` -- **required** of a part built here. A part that is bought may
+  leave it and ``instructions`` out: by its ``vendor``/``sku`` nothing of it is
+  bent here, and made to order the manufacturer cuts and bends it from its own
+  sheet (see :ref:`made-to-order`).
+  The part that goes into the brake: the flat blank.
   It is a reference, resolved against this package like every other reference a
   part makes, and it points at a **part** rather than at a drawing because it is
   one. It has a thickness, a material, a tolerance, and a manufacturing method of
   its own.
 
-- ``instructions`` -- **required.** The sketch that says where the bends are and
-  what each of them is. It is a reference to a :ref:`sketch <sketches>`, so it
+- ``instructions`` -- **required** of a part built here, as ``source`` is. The
+  sketch that says where the bends are and what each of them is. It is a
+  reference to a :ref:`sketch <sketches>`, so it
   may carry parameters: a drawing that holds the outline *and* the bend lines is
   read as bends alone with ``;include=BEND_UP,BEND_DOWN``, which is what the
   DXF layer parameters are for.
@@ -815,7 +1091,8 @@ Parts that are made
 A part with manufacturing instructions -- a ``manufacturing:`` section naming a
 method -- is **made**, and whoever builds the assembly is taken at their word
 that they can make it: PartCAD has the instructions, and for now assumes the
-capabilities to follow them. So nobody is asked to supply such a part. What has
+capabilities to follow them. So nobody is asked to supply such a part, unless a
+manufacturer makes it to order (see :ref:`made-to-order`). What has
 to be procured is what it is made *from*: the ``source:`` of its
 ``manufacturing:`` section, which is procured by the same rule in turn -- a
 bracket bent from a blank that is cut from a sheet is procured as the sheet. A
@@ -844,7 +1121,78 @@ stock (see :ref:`additive`).
 A part that has manufacturing instructions **and** a ``vendor`` and an ``sku``
 can be had either way. It is tried as bought first: ``pc qual test`` asks for a
 supplier, and only if no supplier confirms it does it check that the part can be
-made instead. The bills of materials and the cart list it as bought.
+made instead -- unless it is marked "build" in Build vs Buy (see
+:ref:`dt-manufacturing-bvb`), and then it is tested as made. The bills of
+materials and the cart follow the same choice: bought, it is listed as itself;
+marked "build", as the stock it is made from.
+
+.. _made-to-order:
+
+Made to order
+^^^^^^^^^^^^^
+
+A made part with nothing to order it by can still be bought: **made to order**,
+by a ``manufacturer`` provider that takes its CAD model (see :ref:`providers`).
+It is routed to every manufacturer that makes parts by its manufacturing
+method, works its material, colour and finish, and takes a format PartCAD writes
+(STEP): first those its package names under
+``suppliers:``, in their order, and then every other manufacturer a package the
+context has loaded declares. ``suppliers:`` loads a provider and gives it a
+priority; it does not keep the others out. A provider declared
+``abstract: true`` is one others enrich, and is never routed to itself.
+
+Such a part can be built or bought, and is **bought** until somebody marks it
+"build" in Build vs Buy (see :ref:`dt-manufacturing-bvb`), whose choices every
+command below follows:
+
+- **The bills of materials** and **pc supply** list it as itself, bought from
+  the manufacturer, rather than the stock it is made from; it is not among the
+  parts to manufacture. Marked "build", it is listed as its stock, as a part
+  with an ``sku`` and manufacturing instructions is.
+- **pc qual test** (``-f manufacturability``) asks the manufacturers whether
+  they would make it, by their ``test`` (see :ref:`providers`), in the order a
+  cart asks them. The first that would is the verdict, and the rest are not
+  asked. One that has no ``test`` has nothing against the part, which passes.
+  One that cannot be asked -- unreachable, failing or waiting for a login --
+  fails it: a manufacturability test cannot succeed without the manufacturer's.
+  When none would make it, it fails with what each found, and what they warned
+  of besides -- how it could be made instead -- is said beside it.
+  The part still has to say how precisely it is made (a tolerance); its stock is
+  not procured, since the manufacturer supplies the material. ``pc qual test``
+  reads the Build vs Buy choices saved on the machine it runs on, as
+  ``pc instructions`` does, and a part marked "build" for the object being
+  tested is tested as made here instead.
+- **It may name no stock.** A ``subtractive`` part may leave out its ``source``,
+  and a ``sheet_metal`` part its ``source`` and ``instructions``: the
+  manufacturer cuts and bends it from its own sheet, from the CAD model. The
+  check of its method (``manufacturability-subtractive``,
+  ``manufacturability-sheet-metal``) then *depends on* the ``manufacturability``
+  check: it passes only if that one does -- the manufacturer would make it --
+  and runs it for the part even when ``-f`` did not ask for it, reporting what it
+  found in its own name. What such a part does name is checked as before, and a
+  subtractive part is still held to being a solid. A part made here -- marked
+  "build", or with no manufacturer routed to it -- still fails for naming none:
+  there is nothing to make it from. (A part bought by its ``vendor``/``sku`` may
+  name none either: a stock is used only to build.)
+- A part that says ``private: true`` (see :ref:`private-objects`) is routed
+  only to manufacturers that say ``private: true`` too, and so is a print of a
+  design that says it, since the design is what is sent. Every other
+  manufacturer is passed over, as if it were not there: it is not asked to
+  test, quote or price it, and is sent nothing. With no private manufacturer,
+  the part is made here. Mark the provider
+  ``private: true`` if it may have it -- a shop of one's own, or one trusted as
+  much. Anything that asks a manufacturer that is not private for its CAD model
+  all the same is refused before the model is written.
+
+The `SendCutSend <https://github.com/partcad/partcad-sendcutsend>`_ package is
+such a manufacturer, with a ``test`` of its own: it measures each part's STEP
+model as a sheet -- its thickness, outline, holes and bends -- and holds it to
+the catalogue and specifications SendCutSend publishes.
+
+Which manufacturers are loaded, what the user chose and what a manufacturer
+answers are none of them part of the shape, so a verdict on a part bought made
+to order is not kept in the test cache. A manufacturer's answers are kept for as
+long as it is loaded, as its capabilities are.
 
 Note that ``count_per_sku`` is a property of how the part is packaged for sale,
 not of the CAD model. If the same part is sold by several vendors in different
@@ -984,7 +1332,13 @@ can do applies to it. What it is, is a set of facts about a substance:
       poissonsRatio: <(optional) Poisson's ratio, dimensionless>
       yieldStrength: <(optional) yield strength in Pa>
       thermalConductivity: <(optional) thermal conductivity in W/(m*K)>
+      specificHeat: <(optional) specific heat capacity in J/(kg*K)>
+      thermalExpansion: <(optional) coefficient of linear thermal expansion in 1/K>
+      glassTransition: <(optional) glass transition temperature, e.g. "60 C">
       mu: <(optional) coefficient of sliding friction, dimensionless>
+      fff:                 # (optional) what it does on a filament printer
+        maxOverhangAngle: <(optional) the steepest overhang it holds up, in degrees from vertical>
+        maxBridge: <(optional) the longest bridge it holds up without sagging, in mm>
       tags: <(optional) a list of free-form tags, or a single tag>
 
 A material is one of the three kinds of CMF declaration, and takes the fields they share -- ``display``,
@@ -1018,8 +1372,9 @@ simulation formats a plugin writes. See :ref:`properties` for the order, and
 
 ``mu`` is the coefficient of sliding friction, the same dimensionless number in
 every format a part is written into. A part made of the material has it as its
-``friction`` unless it states one of its own; how an engine combines the two
-coefficients of a contact is in :ref:`sim-engines`.
+``friction`` unless it states one of its own or is given a finish the material
+lists a ``friction:`` for (see :ref:`cmf-friction`); how an engine combines the
+two coefficients of a contact is in :ref:`sim-engines`.
 
 .. warning::
 
@@ -1046,6 +1401,27 @@ the part, the scenario nor the run states it.
 ``W/(m*K)`` near room temperature -- PLA is about ``0.13``, aluminium 6061-T6
 ``167``. It fills a heat conduction analysis's ``conductivity``, which is what
 every thermal implementation in the index calls it, on the same terms.
+
+``specificHeat``, ``thermalExpansion`` and ``glassTransition`` are what else decides
+how a print pulls out of shape as it cools: how much heat it takes to warm the
+substance, how much it shrinks for each degree it cools, and the temperature it
+goes stiff at, below which shrinking puts a stress in it. PLA is about ``1800``
+J/(kg*K), ``6.8e-5`` 1/K and ``60 C``. ``pc cae warpage`` needs all three, with the
+stiffness, the density and the conductivity above, and names the ones that are
+missing (see :doc:`/digital_thread/lifecycle/analysis_warpage`). The glass
+transition is the one figure here that may be written with its unit: a bare
+number is in Celsius, and ``333 K`` is converted.
+
+``fff:`` is what the material does on a filament printer: how steep an overhang
+it holds up with nothing under it (``maxOverhangAngle``, in degrees from
+vertical, below 90) and how long a bridge it spans without sagging
+(``maxBridge``, in mm). They are what ``printability`` judges a part printed in
+it by (see :ref:`the print checks <additive>`), and a printed part to be
+made whose material states neither, and which states neither itself, is not
+checked but failed, naming them: no figure is assumed for a material that does
+not state one. Both depend on the printer's cooling as much as on the
+substance, so give the figure a well-cooled desktop printer holds, with its
+source, and let a part with a printer of its own state better under ``qual:``.
 
 A catalogue states each of these only where it is known for the substance it
 names, and says where the number comes from: a value nobody stated leaves the
@@ -1255,7 +1631,7 @@ hardware only, because nobody sells a firmware image.
 In the package's README
 -----------------------
 
-``pc render -t readme`` lists the software of a package in a table of its own,
+``pc design render -t readme`` lists the software of a package in a table of its own,
 saying which file each one is, the version it declares, and the hash it is
 pinned to. The file is linked where the package carries it; where it is fetched,
 the URL it comes from is shown instead.
@@ -1334,6 +1710,8 @@ Providers are declared in ``partcad.yaml`` using the following syntax:
     <provider name>:
       type: <store|manufacturer|enrich>
       desc: <(optional) textual description>
+      private: <(optional) true for a manufacturer a private part may be sent to>
+      abstract: <(optional) true for a provider only meant to be enriched>
       # ... type-specific options ...
       parameters:  # (optional)
         <param name>:
@@ -1348,6 +1726,12 @@ Providers are declared in ``partcad.yaml`` using the following syntax:
       source: <provider name, or /path/to:provider-name>
       with:
         <param name>: <value>
+
+``private: true`` says that a ``manufacturer`` may be sent the CAD model of a
+part that is ``private: true`` itself, or printed after a design that is: a part
+like that is routed to no manufacturer that does not say so (see
+:ref:`made-to-order`). ``abstract: true`` says that a provider is only
+there to be enriched, and is never routed to itself.
 
 ``enrich`` providers are just references to other providers with some parameters
 modified to specific values. ``with:`` sets any of the parameters the source
@@ -1440,9 +1824,14 @@ more than one currency -- a store in several countries -- says it in every answe
 Store
 -----
 
+A store whose stock is your own -- an inventory system such as InvenTree, ERPNext, Odoo or Zoho Inventory -- is a
+``store`` as well, and PartCAD has a toolkit for writing one: see :doc:`/plugins/inventory`.
+
 ``store`` providers use the following input and output values:
 
 - `request["parameters"]`: The configuration parameters of the provider.
+- `request["plugin"]`: The provider's full name, as its user has it: what ``pc login`` takes. A script that tells
+  the user to log in says this one, since what its package is called is up to whoever imports it.
 - `request["api"]`: The API method called.
 
   - `request["api"] == "caps"`
@@ -1463,6 +1852,13 @@ Store
     - `request["item_in_sku"]`: which item of the SKU this is, where the SKU is
       a set of several kinds of items, or `None`
     - `output["available"]`: boolean, whether it is available in this store
+    - `output["pieces"]`: (optional) how many parts there are, whether or not that is enough, and `0` for none. In
+      parts, not in SKUs: two bags of five are ten. A store that has some of them and says so is given those, and the
+      next supplier is asked for the rest (see :ref:`supply-split`); without it, PartCAD goes by
+      `output["available"]` alone. Say it only where fewer than were asked for can be ordered
+    - `output["part"]`: (optional) what they are counted as, where that is not the `vendor` and `sku` asked about: the
+      name of the box on the shelf. Two lines of a cart with the same are supplied out of one count
+    - `output["reason"]`: (optional) why it is not, in a line for the user: "20 of them are free, not 500"
 
   - `request["api"] == "quote"`
 
@@ -1487,14 +1883,52 @@ Store
     - `output["price"]`: the total price of the cart
     - `output["currency"]`: what the price is in, an ISO 4217 code (see "What a quote is in" above)
     - `output["cartId"]`: the id of the cart (to be used for the order later)
+    - `output["message"]`: (optional) what the price is of, printed beside it -- "the parts alone: shipping and
+      tax are added when it is ordered", say
 
   - `request["api"] == "order"`
 
-    Order the specific quote.
-    Order API does not need to be implemented as there is no infrastructure
-    for payments yet.
+    Order a quote: what ``pc supply order`` asks (see :ref:`supply-order`). It is always asked twice, and the
+    first time orders nothing:
 
-    - `request["cartId"]`: the id of the cart to be purchased
+    - `request["cartId"]`: the id of the cart its `"quote"` answered
+    - `request["dryRun"]`: `true` the first time: work out what ordering the quote would come to *now* --
+      delivered and taxed, everything that would be charged -- order nothing, and answer `output["total"]`.
+      ``pc supply order`` prints it and asks the person whether to order.
+    - `request["maxTotal"]`: set the second time, once they have agreed: the total they agreed to. Order the
+      quote for no more than that; if it would now come to more, order nothing and fail.
+    - `request["currency"]`: set with `maxTotal`: the currency the total was agreed in, an ISO 4217 code. Order
+      nothing and fail if the order would be charged in another.
+    - `output["total"]`: what the order comes to (the dry run) or what it was ordered for. A number, finite and not
+      below zero. Once ordered it is **required**: an order is held to the total agreed, and an answer that does
+      not say what it was ordered for cannot be.
+    - `output["currency"]`: what the total is in, an ISO 4217 code. For a dry run, without it, the provider's
+      ``currency`` parameter; a dry run in neither is not offered to anybody to agree to. Once ordered it is
+      **required**, with nothing to fall back on: the configuration says what a provider quotes in, not what it
+      took an order in.
+    - `output["orderId"]`: (once ordered, **required**) the provider's own id of the order. An answer without
+      one is not reported as an order.
+    - `output["url"]`, `output["message"]`: (optional) where to follow the order, and a line saying what it is
+      -- to where, paid with what -- printed beside the total
+
+    A provider must order nothing when it is handed neither `dryRun` nor `maxTotal`, and fail rather than answer
+    something it cannot stand by. A dry run that fails orders nothing. An order that fails, or answers nothing, or
+    answers without an `orderId`, a `total` or a `currency`, for more than `maxTotal` or in another currency, is
+    reported as one that *may* have been placed, and the person is told to check with the provider before
+    ordering again: ``pc supply order`` cannot know how far the provider got. ``examples/provider_store`` and the `SendCutSend <https://github.com/partcad/partcad-sendcutsend>`_
+    provider implement it.
+
+  - `request["api"] == "open"`
+
+    Where a person looks at the inventory of this store, or at one item of it: what ``pc supply open`` and the
+    editor's **Find in...** ask. Optional: a store with nothing to look at has no `"open"`, and is said to have none.
+    See :ref:`provider-open`.
+
+    - `request["vendor"]`, `request["sku"]`: the item, or both `None` for the inventory itself
+    - `output["url"]`: (optional) the page to open
+    - `output["message"]`: (optional) a line for the user, about the item or the inventory. Without a `url` it is the
+      whole answer, and says where the inventory is: "Drawer 5"
+    - `output["login"]`: (optional) in place of both, when the user has to log in before it can say: what for
 
 Manufacturer
 ------------
@@ -1518,7 +1952,41 @@ Manufacturer
                 "finishes": [{"name": "none"}]
             }
         }
-    - `output["format"]`: the list of supported formats (e.g. `["step"]`)
+    - `output["formats"]`: the list of supported formats (e.g. `["step"]`). A
+      manufacturer is sent the part's CAD model in STEP, so one that does not
+      list `"step"` is not routed anything. (`output["format"]`, which this page
+      used to say, is read too.)
+    - `output["methods"]`: the manufacturing methods it makes parts by (e.g.
+      `["additive"]`, or `["subtractive", "sheet_metal"]`; see
+      :ref:`manufacturing-methods`). A part that declares a method is made to
+      order (see :ref:`made-to-order`) only by a manufacturer that lists it.
+    - `output["apis"]`: (optional) the optional APIs it answers, of which there
+      is one: `"test"`. A manufacturer that does not list it is never asked it.
+
+  - `request["api"] == "test"`
+
+    Whether it would make the parts in the cart: what ``pc qual test -f
+    manufacturability`` asks of every part bought from it (see
+    :ref:`made-to-order`). Optional: only asked of a provider whose capabilities
+    list it under `output["apis"]`, and a provider that does not has nothing
+    against any part.
+
+    - `request`: exactly what `"quote"` is handed, below, the CAD model of the
+      part included -- so that what it checks is what it would be sent to make
+    - `output["passed"]`: whether it would make them. When absent, whether it
+      found no `"error"` below.
+    - `output["findings"]`: (optional) what it found, each
+      `{"severity": "error"|"warning"|"info", "message": "..."}`. Errors are
+      reported as why it would not make the part, and its warnings beside the
+      failure when no manufacturer would. Of a part it would make, a warning
+      makes the test's verdict a warning, and notes alone are reported at the
+      `INFO` level beside a pass.
+    - `output["login"]`: (optional) set instead, to what to do, when it needs a
+      login before it can test anything. The test then fails, as it does when
+      the script fails or cannot reach the manufacturer: a manufacturability
+      test cannot succeed without the manufacturer's.
+
+    Its answers are kept for as long as the provider is loaded, one per request.
 
   - `request["api"] == "quote"`
 
@@ -1529,15 +1997,52 @@ Manufacturer
     - `request["cart"]["parts"]`: the dictionary of parts
     - `request["cart"]["parts"][<id>]["format"]`: the format of the binary (e.g. `"step"`)
     - `request["cart"]["parts"][<id>]["binary"]`: the geometry data
+    - `request["cart"]["parts"][<id>]["material"]`, `["color"]`, `["finish"]`: what it is made of, as the part
+      declares them (references, e.g. `"//pub/std/manufacturing/material/metal:al-6061-t6"`)
+    - `request["cart"]["parts"][<id>]["manufacturing"]`: how it is made, for a part that says (see
+      :ref:`manufacturing-methods`): `{"method": "sheet_metal"}`, and for a printed part how it is printed as well
     - `request["user"]`: the ``user`` section of the user's configuration, with the addresses to ship and bill to
     - `output["price"]`: the total price of the cart
     - `output["currency"]`: what the price is in, an ISO 4217 code (see "What a quote is in" above)
     - `output["cartId"]`: the id of the cart (to be used for the order later)
+    - `output["message"]`: (optional) as a store's
 
   - `request["api"] == "order"`
 
-    Order the specific quote.
-    Order API does not need to be implemented as there is no infrastructure
-    for payments yet.
+    Order a quote, as a store's `"order"` does (above): a dry run first, then for at most the total agreed to.
 
-    - `request["cartId"]`: the id of the cart to be purchased
+  - `request["api"] == "open"`
+
+    Where a person looks at what this manufacturer offers, or at one item of it: as a store's `"open"` (above), and as
+    optional. See :ref:`provider-open`.
+
+.. _provider-open:
+
+Opening the inventory
+---------------------
+
+Some providers have a page to look at: a store's catalogue, an inventory system's own screens. ``"open"`` is where a
+provider, a store or a manufacturer, says which one it is:
+
+.. code-block:: python
+
+  elif __name__ == "open":
+      page = "https://inventory.example.com"
+      if request["sku"]:
+          page += "/search?" + urllib.parse.urlencode({"vendor": request["vendor"], "part": request["sku"]})
+      output = {"url": page}
+
+**The script opens nothing.** It runs in a sandbox, which may be on another machine; ``pc supply open`` opens the page
+on the machine it is run on. It does so in the browser ``pc login`` signs in with, on the same profile, so that a page
+the user signed in to by ``pc login`` is still signed in to (see :ref:`plugin-login`). Only an ``http`` or ``https``
+address is opened, and an answer with any other fails.
+
+An item the provider does not have is better answered with the inventory itself, and a `message` saying so, than with a
+failure: the user asked to look.
+
+A provider that has to be logged in to before it can say where the item is answers ``{"login": "what it wants"}``, or
+raises its toolkit's ``NeedsCredentials`` as its other apis do. The user is told to run ``pc login``, and the editor
+offers to run it. A page that asks for its own sign-in needs none of that: the user signs in there.
+
+A script that knows no `"open"` needs no change. It is taken to have none when it raises ``NotImplementedError``, or an
+exception that says "Unknown API", as the examples do, and when it sets no `output`.

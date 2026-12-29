@@ -8,7 +8,8 @@
 //
 
 import * as vscode from 'vscode';
-import { PartcadBackend, restartBackend, terminalText } from './common/backend';
+import { PartcadBackend, restartBackend, setDefaultStateDir, standAside, terminalText } from './common/backend';
+import { declare } from './common/declare';
 import { registerLogger, traceError, traceInfo, traceLog, traceVerbose } from './common/log/logging';
 import {
     checkIfConfigurationChanged,
@@ -27,18 +28,44 @@ import { getLSClientTraceLevel } from './common/utilities';
 import { createOutputChannel, isVirtualWorkspace, onDidChangeConfiguration, registerCommand } from './common/vscodeapi';
 
 import { PartcadExplorer } from './PartcadExplorer';
-import { PartcadInspector } from './PartcadInspector';
+import { InspectOptions, PartcadInspector } from './PartcadInspector';
 import { PartcadContext } from './PartcadContext';
 import { PartcadLint } from './PartcadLint';
 import { registerSpellingDictionary } from './spelling';
 import { registerWorkbenchRequests } from './workbenchRequest';
+import { changeDataFolder, offerDataFolder } from './dataFolder';
 import { PartcadViewer } from './viewer/PartcadViewer';
+import { isFeedEvent } from './viewer/payloads';
+import { activity } from './common/activity';
+import { ActivityNotifications } from './common/activityNotifications';
 import { PartcadViewerServer } from './viewer/PartcadViewerServer';
 import { ExplorerItemLike, collectIdeState } from './ideState';
 import * as PartcadItem from './PartcadItem';
 import { examples } from './examples';
+import { convertObject } from './convertObject';
+import { findIn } from './findIn';
+import { OFFERED_TARGETS, asConvertible, isConvertKind, whyNotConvertible } from './conversions';
 import { PART_TYPE_CHOICES, partTypeChoice, partTypeDescription, partTypeFilters } from './partTypes';
 import { PartcadTerminals, setTerminalWriter, TERMINAL_PROFILE_ID, writeTerminal } from './terminal';
+import { DoubleClicks, EXPLORER_CLICK, rowKey } from './explorerClicks';
+import {
+    ASSY_SELECTOR,
+    AssyReferenceLinks,
+    EDIT_OBJECT_SOURCE,
+    LinkHost,
+    OPEN_REFERENCE,
+    ObjectLink,
+    SHOW_OBJECT,
+    PACKAGE_CONFIG_SELECTOR,
+    PackageConfigLinks,
+    ReferenceLink,
+    SourceObject,
+    followObjectLink,
+    followReference,
+    followSourceLink,
+    goToDeclaration,
+} from './packageConfigNavigation';
+import { VIEW_IN_DIGITAL_THREAD, ThreadHost, chooseObject, viewInDigitalThread } from './viewInDigitalThread';
 import * as utils from './utils';
 
 let lsClient: PartcadBackend | undefined;
@@ -57,6 +84,93 @@ let currentItemName: string = '//';
 let currentItemPackage: string = '//';
 let currentItemParams: { [id: string]: string } = {};
 let itemToSelectOnRestart: string | undefined = undefined;
+
+/** The clicks on the Explorer's rows, for telling a double-click (see 'explorerClicks.ts'). */
+const explorerClicks = new DoubleClicks();
+
+/** What following a link in a 'partcad.yaml' or an ASSY file needs: the Explorer. */
+const linkHost: LinkHost = {
+    editing: () => partcadExplorer?.editing,
+    packageOfConfig: async (file) => partcadExplorer?.packageOfConfig(file),
+    packageOfFile: async (file) => partcadExplorer?.packageOfFile(file),
+    reveal: async (kind, pkg, name) => partcadExplorer?.reveal(kind, pkg, name),
+    configOf: (pkg) => partcadExplorer?.packageConfigPath(pkg),
+    keepEditor: () => partcadInspector?.keepEditor(),
+};
+
+/** What "View in Digital Thread" on an editor's title bar needs: the Explorer, and the panel. */
+const threadHost: ThreadHost = {
+    editing: linkHost.editing,
+    packageOfConfig: linkHost.packageOfConfig,
+    reveal: linkHost.reveal,
+    objectsReadFrom: async (file) => (await partcadExplorer?.objectsReadFrom(file)) ?? [],
+    choose: chooseObject,
+    showPackage: (name) => partcadViewer?.showPackage(name),
+};
+
+/** Open the 'partcad.yaml' that declares an Explorer row, at its declaration. */
+async function goToRowDeclaration(row: PartcadItem.PartcadItem | undefined): Promise<void> {
+    if (row !== undefined) {
+        // An inspection still on its way -- the first click of a double-click,
+        // or a click just before "Go to Declaration" -- may yet open the
+        // object's source over the declaration this opens.
+        partcadInspector?.keepEditor();
+        await goToDeclaration(row, (pkg) => partcadExplorer?.packageConfigPath(pkg));
+    }
+}
+
+/**
+ * ``options``, saying how many times the editor had been claimed by now if
+ * they do not say already: what an inspect command does first, before anything
+ * it awaits (see `InspectOptions.claims`).
+ */
+function claimsNow(options: InspectOptions | undefined): InspectOptions {
+    return { ...options, claims: options?.claims ?? partcadInspector?.claimsSoFar() };
+}
+
+/**
+ * Run one of the `partcad.add*Real` commands, asking before it replaces a declaration of the same name.
+ *
+ * The service refuses a name the package declares already, and says what has
+ * it (see `common/declare.ts`); this turns that into a modal "Replace?" and
+ * reports any other failure. False when nothing was declared, so the caller
+ * neither opens the file as the new object nor reloads the package. `created`
+ * is a file the caller has just written from a template for the object. When
+ * the object was refused, or the user declined to replace one, it is left where
+ * it is and the user is told so: by then the file is the user's, who may have
+ * opened and saved it while the answer was on screen, and no check before a
+ * delete can rule out a save landing between the two.
+ */
+async function declareObject(
+    command: string,
+    args: { [key: string]: unknown },
+    created?: vscode.Uri,
+): Promise<boolean> {
+    const declared = await declare(
+        (replace) => Promise.resolve(vscode.commands.executeCommand(command, { ...args, replace })),
+        {
+            confirmReplace: async (message) =>
+                (await vscode.window.showWarningMessage(
+                    message.replace(/: say '--replace' to replace it$/, '.'),
+                    {
+                        modal: true,
+                        detail: 'Replacing it changes what its name means for everything that uses it.',
+                    },
+                    'Replace',
+                )) === 'Replace',
+            reportFailure: async (message) => activity.error(message),
+        },
+    );
+    // Said only where nothing was added: a request that got no answer may have
+    // declared the object, whose file it then is.
+    if (declared === 'refused' && created) {
+        activity.info(
+            `${vscode.workspace.asRelativePath(created)} was written from a template for the object that ` +
+                'was not added. It is left where it is: rename it and add it again, or delete it.',
+        );
+    }
+    return declared === 'declared';
+}
 
 // Which packages this workspace has already had installed, keyed by the config
 // file the install ran against, so that opening the same directory again is not
@@ -93,7 +207,15 @@ async function installPackageOnOpen(
     await context.workspaceState.update(INSTALLED_PACKAGES_KEY, [...installed, configPath]);
 }
 
-export async function activate(context: vscode.ExtensionContext): Promise<void> {
+/**
+ * What `activate` hands a test run, and nothing else: the extension's
+ * `exports` there (see `src/test/suite/standIn.ts`).
+ */
+export interface TestingApi {
+    standAside(name: string): vscode.Disposable;
+}
+
+export async function activate(context: vscode.ExtensionContext): Promise<TestingApi | undefined> {
     // A list of words for Code Spell Checker, where it is installed: data, not
     // code, so there is nothing about it that waits for trust.
     registerSpellingDictionary(context);
@@ -105,6 +227,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     // asks for trust (a `viewsWelcome` on `!isWorkspaceTrusted`) and everything
     // below runs once it is granted. See `common/trust.ts`.
     await activateWhenTrusted(context, activateTrusted);
+    return context.extensionMode === vscode.ExtensionMode.Test ? { standAside } : undefined;
 }
 
 async function activateTrusted(context: vscode.ExtensionContext): Promise<void> {
@@ -195,6 +318,8 @@ async function activateTrusted(context: vscode.ExtensionContext): Promise<void> 
         serverName: string,
         outputChannel: vscode.LogOutputChannel,
     ) => {
+        // Whatever the backend being replaced was doing is no longer known.
+        activity.resetDaemon();
         lsClient = await restartBackend(serverId, serverName, outputChannel, context, lsClient).then(
             undefined,
             (err) => {
@@ -203,6 +328,9 @@ async function activateTrusted(context: vscode.ExtensionContext): Promise<void> 
                 return undefined;
             },
         );
+        // Once per installation, where nothing chose where PartCAD's data goes
+        // (see 'dataFolder.ts'). Not awaited: it waits for an answer.
+        void offerDataFolder(context, serverId, () => changeFolder());
         if (lsClient !== undefined) {
             // This backend, not whichever `lsClient` is by the time an event
             // arrives: an event from a backend that has since been replaced is
@@ -298,7 +426,7 @@ async function activateTrusted(context: vscode.ExtensionContext): Promise<void> 
                         }
                     }
 
-                    partcadExplorer?.setRoot(root);
+                    partcadExplorer?.setRoot(root, configPath);
                     // The workspace's own package again, whatever the tree was
                     // listing in its place (see 'partcad.openInExplorer').
                     await vscode.commands.executeCommand('setContext', 'partcad.explorerAway', false);
@@ -377,7 +505,6 @@ async function activateTrusted(context: vscode.ExtensionContext): Promise<void> 
                 }),
                 lsClient.onNotification('?/partcad/exportPartDone', async () => {
                     await vscode.commands.executeCommand('setContext', 'partcad.itemSelected', true);
-                    partcadExplorer?.exportDone();
                 }),
                 // The daemon restarting itself -- it does when the user
                 // configuration changes -- after it has answered everything
@@ -388,12 +515,13 @@ async function activateTrusted(context: vscode.ExtensionContext): Promise<void> 
                 lsClient.onNotification('?/partcad/stats', async ({ stats, version }) => {
                     await partcadContext?.setStats(stats, version);
                 }),
-                // In the terminal as well as in a popup. A popup is dismissed --
-                // or never noticed, with `partcad.showNotifications` turned down
-                // -- and then the only account of why something failed is gone.
-                // The failure this mattered for is activation: the Explorer can
-                // only say that starting PartCAD did not finish, and the reason
-                // it did not arrives here.
+                // In the terminal as well as in the activity model, which says
+                // it as a banner of the Digital Thread or, with that off screen,
+                // a notification - which ages and goes, and then the only account
+                // of why something failed is the terminal's. The failure this
+                // mattered for is activation: the Explorer can only say that
+                // starting PartCAD did not finish, and the reason it did not
+                // arrives here.
                 //
                 // Except when the service is drawing the display: these are
                 // logged on its side too, so echoing them here would print each
@@ -404,16 +532,16 @@ async function activateTrusted(context: vscode.ExtensionContext): Promise<void> 
                     if (!lsClient?.rendersLogs) {
                         showInTerminal(`ERROR: ${message}\r\n`);
                     }
-                    await vscode.window.showErrorMessage(message);
+                    activity.error(`${message}`);
                 }),
                 lsClient.onNotification('?/partcad/warn', async (message) => {
                     if (!lsClient?.rendersLogs) {
                         showInTerminal(`WARNING: ${message}\r\n`);
                     }
-                    await vscode.window.showWarningMessage(message);
+                    activity.warning(`${message}`);
                 }),
                 lsClient.onNotification('?/partcad/info', async (message) => {
-                    await vscode.window.showInformationMessage(message);
+                    activity.info(`${message}`);
                 }),
                 // What the service drew: colours, level prefixes and the
                 // multi-line progress footer, rendered by the same code the CLI
@@ -432,20 +560,27 @@ async function activateTrusted(context: vscode.ExtensionContext): Promise<void> 
                     const drawn = terminalText(message);
                     showInTerminal(drawn.replace(/\r?\n/g, '\r\n'));
                 }),
-                // The JSON-RPC service/daemon backend forwards structured log
-                // events (plain records and process/action markers) instead of
-                // pre-rendered ANSI. Render the log records as level-prefixed
-                // lines in the same terminal; the process/action markers only
-                // drive the CLI's ANSI progress footer, and the meaningful lines
-                // (including "DONE: ...") already arrive as 'log' records.
-                // The fallback, for a service too old to answer `log.mode`: it
-                // forwards structured records and the extension prints them
-                // plainly, without colour and without the progress footer. A
-                // service that renders for us sends `?/partcad/terminal`
-                // instead and never sends these, so this and the handler above
-                // do not both run.
+                // The structured log events: the process/action markers and the
+                // records. Every one goes into the activity model below. And a
+                // service too old to answer `log.mode` sends every record this
+                // way, which is printed plainly, without colour and without the
+                // progress footer; one that renders for us sends the drawing on
+                // `?/partcad/terminal` instead, and here only the markers and the
+                // warnings beside it, which are in the drawing already.
                 lsClient.onNotification('?/partcad/log', async (event: any) => {
-                    if (!event || event.kind !== 'log') {
+                    // A run's feed, which the Digital Thread watches it by - no
+                    // log record, and nothing the activity model reads.
+                    if (isFeedEvent(event)) {
+                        partcadViewer?.feedEvent(event);
+                        return;
+                    }
+                    // What is running, and what went wrong, for the banners of
+                    // the Digital Thread and the notifications: every structured
+                    // event a service sends, whether it also draws the terminal
+                    // (then it sends only the markers and the warnings, beside
+                    // the drawing: `log.mode {"events": true}`) or not.
+                    activity.onDaemonEvent(event);
+                    if (!event || event.kind !== 'log' || lsClient?.rendersLogs) {
                         return;
                     }
 
@@ -469,6 +604,9 @@ async function activateTrusted(context: vscode.ExtensionContext): Promise<void> 
 
     /** Forget everything shown from the backend that is about to be replaced. */
     const resetView = async () => {
+        // What the daemon was doing - its process and actions - is not known any
+        // more either; the extension's own work and messages stand.
+        activity.resetDaemon();
         await vscode.commands.executeCommand('setContext', 'partcad.activated', false);
         await vscode.commands.executeCommand('setContext', 'partcad.installed', false);
         await vscode.commands.executeCommand('setContext', 'partcad.beingInstalled', false);
@@ -581,7 +719,19 @@ async function activateTrusted(context: vscode.ExtensionContext): Promise<void> 
         await handleRestartServer(serverId, serverName, outputChannel);
     };
 
+    /** "PartCAD: Change Data Folder...", and "Choose Folder..." on the notice that offers it. */
+    const changeFolder = () =>
+        changeDataFolder(serverId, {
+            stop: async () => {
+                await resetView();
+                await lsClient?.stop();
+            },
+            set: (directory) => setDefaultStateDir(directory, outputChannel),
+            restart: () => handleRestartServer(serverId, serverName, outputChannel),
+        });
+
     context.subscriptions.push(
+        registerCommand('partcad.changeDataFolder', () => changeFolder()),
         onDidChangeConfiguration(async (e: vscode.ConfigurationChangeEvent) => {
             // Cheap and idempotent, so it is not worth working out which of the
             // settings that decide the directory was the one that changed.
@@ -619,6 +769,11 @@ async function activateTrusted(context: vscode.ExtensionContext): Promise<void> 
             // the extension and the CLI upgrade by the same code. That takes the
             // local daemons down with it, so reconnect afterwards -- to the new
             // executable, which is at a new path once the upgrade installed one.
+            // The daemon is about to go, and with it what it was doing. Clear
+            // that here rather than leave it to `handleRestartServer`: an update
+            // that leaves no executable returns before that runs, and its
+            // process and actions would stay on screen.
+            activity.resetDaemon();
             try {
                 // `pc upgrade` stops every local daemon itself; this covers the
                 // fallback download path, which does not, and this connection
@@ -647,7 +802,7 @@ async function activateTrusted(context: vscode.ExtensionContext): Promise<void> 
                 }
             } catch (e: any) {
                 traceError(`PartCAD update failed: ${e?.stack ?? e}`);
-                vscode.window.showErrorMessage(`Failed to update PartCAD: ${e?.message ?? e}`);
+                activity.error(`Failed to update PartCAD: ${e?.message ?? e}`);
             }
             await vscode.commands.executeCommand('setContext', 'partcad.beingInstalled', false);
             await handleRestartServer(serverId, serverName, outputChannel);
@@ -671,7 +826,7 @@ async function activateTrusted(context: vscode.ExtensionContext): Promise<void> 
                 await vscode.commands.executeCommand('setContext', 'partcad.beingLoaded', false);
                 await vscode.commands.executeCommand('partcad.initPackage', path);
             } else {
-                await vscode.window.showErrorMessage('Failed to locate the default package configuration file.');
+                activity.error('Failed to locate the default package configuration file.');
             }
         }),
         registerCommand(`partcad.promptInitPackageCustom`, async () => {
@@ -716,32 +871,26 @@ async function activateTrusted(context: vscode.ExtensionContext): Promise<void> 
         }),
         // TODO(clairbee): move package specific handlers of the commands to PartCADExplorer
         registerCommand(`partcad.importSketch`, async () => {
-            await vscode.window.showWarningMessage(
+            activity.warning(
                 'Import functionality is not yet implemented in VSCode UI. Please, edit `partcad.yaml` manually.',
             );
         }),
         registerCommand(`partcad.importPart`, async () => {
-            await vscode.window.showWarningMessage(
-                'Import functionality is not yet implemented in VSCode UI. Please, use command line.',
-            );
+            activity.warning('Import functionality is not yet implemented in VSCode UI. Please, use command line.');
         }),
         registerCommand(`partcad.importAssembly`, async () => {
-            await vscode.window.showWarningMessage(
-                'Import functionality is not yet implemented in VSCode UI. Please, use command line.',
-            );
+            activity.warning('Import functionality is not yet implemented in VSCode UI. Please, use command line.');
         }),
         registerCommand(`partcad.importScene`, async () => {
-            await vscode.window.showWarningMessage(
-                'Import functionality is not yet implemented in VSCode UI. Please, use command line.',
-            );
+            activity.warning('Import functionality is not yet implemented in VSCode UI. Please, use command line.');
         }),
         registerCommand(`partcad.addInterface`, async () => {
-            await vscode.window.showWarningMessage(
+            activity.warning(
                 'Adding interface is not yet implemented in VSCode UI. Please, edit `partcad.yaml` manually.',
             );
         }),
         registerCommand(`partcad.addSketch`, async () => {
-            await vscode.window.showWarningMessage(
+            activity.warning(
                 'Adding sketch is not yet implemented in VSCode UI. Please, edit `partcad.yaml` manually.',
             );
         }),
@@ -761,7 +910,7 @@ async function activateTrusted(context: vscode.ExtensionContext): Promise<void> 
                     wsUri = vscode.workspace.workspaceFolders[0].uri;
                 }
                 if (!wsUri) {
-                    await vscode.window.showWarningMessage('Failed to determine the workspace path');
+                    activity.warning('Failed to determine the workspace path');
                     return;
                 }
                 startUri = vscode.Uri.joinPath(wsUri, packagePath);
@@ -780,7 +929,7 @@ async function activateTrusted(context: vscode.ExtensionContext): Promise<void> 
             );
             const choice = picked ? partTypeChoice(picked.label) : undefined;
             if (!choice) {
-                await vscode.window.showWarningMessage('Part type was not selected');
+                activity.warning('Part type was not selected');
                 return;
             }
             const partType = choice.label;
@@ -808,10 +957,11 @@ async function activateTrusted(context: vscode.ExtensionContext): Promise<void> 
                 }
             }
             if (!uri) {
-                await vscode.window.showWarningMessage('File was not selected');
+                activity.warning('File was not selected');
                 return;
             }
 
+            let created: vscode.Uri | undefined = undefined;
             try {
                 await vscode.workspace.fs.stat(uri);
             } catch {
@@ -828,15 +978,24 @@ async function activateTrusted(context: vscode.ExtensionContext): Promise<void> 
 
                     const wsedit = new vscode.WorkspaceEdit();
                     wsedit.createFile(uri, { ignoreIfExists: false, contents: exampleContents });
-                    await vscode.workspace.applyEdit(wsedit);
+                    if (await vscode.workspace.applyEdit(wsedit)) {
+                        created = uri;
+                    }
                 }
             }
 
-            await vscode.commands.executeCommand('partcad.addPartReal', {
-                kind: choice.kind,
-                path: uri.fsPath,
-                packageName: packageName,
-            });
+            const declared = await declareObject(
+                'partcad.addPartReal',
+                {
+                    kind: choice.kind,
+                    path: uri.fsPath,
+                    packageName: packageName,
+                },
+                created,
+            );
+            if (!declared) {
+                return;
+            }
             itemToSelectOnRestart = uri.fsPath;
 
             await vscode.commands.executeCommand('vscode.open', uri);
@@ -858,7 +1017,7 @@ async function activateTrusted(context: vscode.ExtensionContext): Promise<void> 
                     wsUri = vscode.workspace.workspaceFolders[0].uri;
                 }
                 if (!wsUri) {
-                    await vscode.window.showWarningMessage('Failed to determine the package path');
+                    activity.warning('Failed to determine the package path');
                     return;
                 }
                 startUri = vscode.Uri.joinPath(wsUri, packagePath);
@@ -872,7 +1031,7 @@ async function activateTrusted(context: vscode.ExtensionContext): Promise<void> 
                 password: false,
             });
             if (!assyName) {
-                await vscode.window.showWarningMessage('No assembly name provided.');
+                activity.warning('No assembly name provided.');
                 return;
             }
 
@@ -909,13 +1068,21 @@ connect:
 `),
             });
 
-            await vscode.workspace.applyEdit(wsedit);
+            // Only a file this wrote is taken away again if nothing is declared.
+            const created = (await vscode.workspace.applyEdit(wsedit)) ? uri : undefined;
 
-            await vscode.commands.executeCommand('partcad.addAssemblyReal', {
-                kind: 'assy',
-                path: uri.fsPath,
-                packageName: packageName,
-            });
+            const declared = await declareObject(
+                'partcad.addAssemblyReal',
+                {
+                    kind: 'assy',
+                    path: uri.fsPath,
+                    packageName: packageName,
+                },
+                created,
+            );
+            if (!declared) {
+                return;
+            }
             itemToSelectOnRestart = uri.fsPath;
 
             await vscode.commands.executeCommand('vscode.open', uri);
@@ -937,7 +1104,7 @@ connect:
                     wsUri = vscode.workspace.workspaceFolders[0].uri;
                 }
                 if (!wsUri) {
-                    await vscode.window.showWarningMessage('Failed to determine the package path');
+                    activity.warning('Failed to determine the package path');
                     return;
                 }
                 startUri = vscode.Uri.joinPath(wsUri, packagePath);
@@ -951,7 +1118,7 @@ connect:
                 password: false,
             });
             if (!sceneName) {
-                await vscode.window.showWarningMessage('No scene name provided.');
+                activity.warning('No scene name provided.');
                 return;
             }
 
@@ -981,17 +1148,78 @@ location: [[100, 0, 0], [0, 0, 1], 0]
 `),
             });
 
-            await vscode.workspace.applyEdit(wsedit);
+            // Only a file this wrote is taken away again if nothing is declared.
+            const created = (await vscode.workspace.applyEdit(wsedit)) ? uri : undefined;
 
-            await vscode.commands.executeCommand('partcad.addSceneReal', {
-                kind: 'assy',
-                path: uri.fsPath,
-                packageName: packageName,
-            });
+            const declared = await declareObject(
+                'partcad.addSceneReal',
+                {
+                    kind: 'assy',
+                    path: uri.fsPath,
+                    packageName: packageName,
+                },
+                created,
+            );
+            if (!declared) {
+                return;
+            }
             itemToSelectOnRestart = uri.fsPath;
 
             await vscode.commands.executeCommand('vscode.open', uri);
             await vscode.commands.executeCommand('partcad.restart');
+        }),
+        // Every Explorer row runs this with itself when it is clicked: what the
+        // row does (`PartcadItem.open`), or, for the second click of a
+        // double-click, its declaration (see 'explorerClicks.ts').
+        registerCommand(EXPLORER_CLICK, async (row?: PartcadItem.PartcadItem) => {
+            if (row?.open === undefined) {
+                return;
+            }
+            if (explorerClicks.second(row.id ?? rowKey(row))) {
+                // The first click has shown it.
+                await goToRowDeclaration(row);
+                return;
+            }
+            // The claims so far go with the click, taken before anything is
+            // awaited: a second click claims the editor while this one is on
+            // its way to the inspection.
+            const options: InspectOptions = { claims: partcadInspector?.claimsSoFar() };
+            await vscode.commands.executeCommand(row.open.command, ...(row.open.arguments ?? []), false, options);
+        }),
+        registerCommand('partcad.goToDeclaration', (row?: PartcadItem.PartcadItem) => goToRowDeclaration(row)),
+        // A link in a 'partcad.yaml' to the file an object is made from (see
+        // 'PackageConfigLinks'): what "Edit" does on the object's row, and the
+        // row selected.
+        registerCommand(EDIT_OBJECT_SOURCE, async (file?: string, object?: SourceObject) => {
+            if (typeof file === 'string' && file) {
+                await followSourceLink(linkHost, file, object);
+            }
+        }),
+        // A link in a 'partcad.yaml' to an object, on its name or on a reference
+        // to it (see 'PackageConfigLinks'): what a click on the object's row does.
+        registerCommand(SHOW_OBJECT, async (link?: ObjectLink) => {
+            if (link?.config && link.pattern) {
+                await followObjectLink(linkHost, link);
+            }
+        }),
+        // A link in an ASSY file to the object a 'part:', an 'assembly:' or a
+        // 'scene:' places (see 'AssyReferenceLinks'): what a double-click on
+        // the object's row does.
+        registerCommand(OPEN_REFERENCE, async (reference?: ReferenceLink) => {
+            if (reference?.file && reference.value) {
+                await followReference(linkHost, reference);
+            }
+        }),
+        // The editor's title bar, on a 'partcad.yaml' or an ASSY file: what the
+        // file is, shown again in the Digital Thread after the user has moved to
+        // it from another editor (see 'viewInDigitalThread.ts'). A menu hands
+        // the command the editor's file; the Command Palette hands it nothing,
+        // and it is the editor in front then.
+        registerCommand(VIEW_IN_DIGITAL_THREAD, async (resource?: unknown) => {
+            const uri = resource instanceof vscode.Uri ? resource : vscode.window.activeTextEditor?.document.uri;
+            if (uri?.scheme === 'file') {
+                await viewInDigitalThread(threadHost, uri.fsPath);
+            }
         }),
         registerCommand(`partcad.inspectPackage`, async (pkg) => {
             currentItemType = PartcadItem.ITEM_TYPE_PACKAGE;
@@ -1012,6 +1240,30 @@ location: [[100, 0, 0], [0, 0, 1], 0]
             }
             await vscode.commands.executeCommand('partcad.getStats');
         }),
+        registerCommand(`partcad.openPackageFolder`, async (name: string) => {
+            // A package the Digital Thread's Contents tab lists -- a sub-package
+            // or a dependency -- opened as its folder in the Explorer is, by a
+            // click: the row revealed and selected, and what a click on it runs.
+            // Shown in the panel alone where the Explorer does not list it.
+            if (typeof name !== 'string' || !name) {
+                return;
+            }
+            // Not while an object is edited in another application: every
+            // PartCAD command waits for it, and a click on a row would too.
+            const editing = partcadExplorer?.editing;
+            if (editing !== undefined) {
+                activity.warning(`'${editing}' is still being edited in another application. Close it there first.`, {
+                    title: `${name} cannot be opened now`,
+                });
+                return;
+            }
+            const row = await partcadExplorer?.reveal(PartcadItem.ITEM_TYPE_PACKAGE, '', name);
+            if (row?.open !== undefined) {
+                await vscode.commands.executeCommand(row.open.command, ...(row.open.arguments ?? []));
+                return;
+            }
+            partcadViewer?.showPackage(name);
+        }),
         registerCommand(`partcad.openInExplorer`, async (name: string) => {
             // A package listed in place of the workspace's, with a row that goes
             // back (see 'PartcadExplorer.openPackage'): what the Digital Thread's
@@ -1027,7 +1279,8 @@ location: [[100, 0, 0], [0, 0, 1], 0]
             partcadExplorer?.goHome();
             await vscode.commands.executeCommand('setContext', 'partcad.explorerAway', false);
         }),
-        registerCommand(`partcad.inspectSketch`, async (sketch, params, doNotMemorize) => {
+        registerCommand(`partcad.inspectSketch`, async (sketch, params, doNotMemorize, options?: InspectOptions) => {
+            const asked = claimsNow(options);
             if (!doNotMemorize) {
                 currentItemType = PartcadItem.ITEM_TYPE_SKETCH;
                 currentItemName = sketch.name;
@@ -1036,10 +1289,11 @@ location: [[100, 0, 0], [0, 0, 1], 0]
                 itemToSelectOnRestart = sketch.itemPath;
             }
             await vscode.commands.executeCommand('setContext', 'partcad.itemSelected', true);
-            await partcadInspector?.inspectSketch(sketch, params);
+            await partcadInspector?.inspectSketch(sketch, params, asked);
             await vscode.commands.executeCommand('partcad.getStats');
         }),
-        registerCommand(`partcad.inspectInterface`, async (intf, params, doNotMemorize) => {
+        registerCommand(`partcad.inspectInterface`, async (intf, params, doNotMemorize, options?: InspectOptions) => {
+            const asked = claimsNow(options);
             if (!doNotMemorize) {
                 currentItemType = PartcadItem.ITEM_TYPE_INTERFACE;
                 currentItemName = intf.name;
@@ -1048,10 +1302,11 @@ location: [[100, 0, 0], [0, 0, 1], 0]
                 itemToSelectOnRestart = intf.itemPath;
             }
             await vscode.commands.executeCommand('setContext', 'partcad.itemSelected', true);
-            await partcadInspector?.inspectInterface(intf, params);
+            await partcadInspector?.inspectInterface(intf, params, asked);
             await vscode.commands.executeCommand('partcad.getStats');
         }),
-        registerCommand(`partcad.inspectPart`, async (part, params, doNotMemorize) => {
+        registerCommand(`partcad.inspectPart`, async (part, params, doNotMemorize, options?: InspectOptions) => {
+            const asked = claimsNow(options);
             if (!doNotMemorize) {
                 currentItemType = PartcadItem.ITEM_TYPE_PART;
                 currentItemName = part.name;
@@ -1060,10 +1315,49 @@ location: [[100, 0, 0], [0, 0, 1], 0]
                 itemToSelectOnRestart = part.itemPath;
             }
             await vscode.commands.executeCommand('setContext', 'partcad.itemSelected', true);
-            await partcadInspector?.inspectPart(part, params);
+            await partcadInspector?.inspectPart(part, params, asked);
             await vscode.commands.executeCommand('partcad.getStats');
         }),
-        registerCommand(`partcad.inspectAssembly`, async (assy, params, doNotMemorize) => {
+        // An object's type, changed: the user is asked, the object is
+        // converted, and what it is afterwards is returned for the Inspector to
+        // show (see 'convertObject.ts').
+        registerCommand(`partcad.changeType`, async (object, to) =>
+            convertObject(object, to, {
+                editing: () => partcadExplorer?.editing,
+                find: (kind, pkg, name) => partcadExplorer?.findObject(kind, pkg, name),
+                listed: (pkg) => partcadExplorer?.listed(pkg),
+                whyNot: (now) =>
+                    whyNotConvertible(
+                        asConvertible(now.kind, now),
+                        (file) => vscode.workspace.getWorkspaceFolder(vscode.Uri.file(file)) !== undefined,
+                    ),
+            }),
+        ),
+        // The Explorer's "Convert to" menu: one command per type, each shown on
+        // the rows that can become it (see 'PartcadItem'). Through the
+        // Inspector, so that it shows the object again if it is the one on
+        // screen, as it does when the type is changed there.
+        ...OFFERED_TARGETS.map((type) =>
+            registerCommand(`partcad.convertTo.${type}`, async (row?: PartcadItem.PartcadItem) => {
+                if (row === undefined || !isConvertKind(row.itemType)) {
+                    return;
+                }
+                await partcadInspector?.changeType(
+                    row.itemType,
+                    { name: row.name, pkg: row.pkg, config: row.config, itemPath: row.itemPath },
+                    type,
+                );
+            }),
+        ),
+        // The Explorer's "Find in...", on what names a vendor and an SKU: who it
+        // can be looked for at is asked now, for this one object (see 'findIn.ts').
+        registerCommand('partcad.findIn', async (row?: PartcadItem.PartcadItem) => {
+            if (row !== undefined) {
+                await findIn({ name: row.name, pkg: row.pkg, config: row.config, root: lastConfigPath });
+            }
+        }),
+        registerCommand(`partcad.inspectAssembly`, async (assy, params, doNotMemorize, options?: InspectOptions) => {
+            const asked = claimsNow(options);
             if (!doNotMemorize) {
                 currentItemType = PartcadItem.ITEM_TYPE_ASSEMBLY;
                 currentItemName = assy.name;
@@ -1072,10 +1366,11 @@ location: [[100, 0, 0], [0, 0, 1], 0]
                 itemToSelectOnRestart = assy.itemPath;
             }
             await vscode.commands.executeCommand('setContext', 'partcad.itemSelected', true);
-            await partcadInspector?.inspectAssembly(assy, params);
+            await partcadInspector?.inspectAssembly(assy, params, asked);
             await vscode.commands.executeCommand('partcad.getStats');
         }),
-        registerCommand(`partcad.inspectScene`, async (scene, params, doNotMemorize) => {
+        registerCommand(`partcad.inspectScene`, async (scene, params, doNotMemorize, options?: InspectOptions) => {
+            const asked = claimsNow(options);
             if (!doNotMemorize) {
                 currentItemType = PartcadItem.ITEM_TYPE_SCENE;
                 currentItemName = scene.name;
@@ -1084,7 +1379,7 @@ location: [[100, 0, 0], [0, 0, 1], 0]
                 itemToSelectOnRestart = scene.itemPath;
             }
             await vscode.commands.executeCommand('setContext', 'partcad.itemSelected', true);
-            await partcadInspector?.inspectScene(scene, params);
+            await partcadInspector?.inspectScene(scene, params, asked);
             await vscode.commands.executeCommand('partcad.getStats');
         }),
         registerCommand(`partcad.inspectSoftware`, async (software) => {
@@ -1166,7 +1461,14 @@ location: [[100, 0, 0], [0, 0, 1], 0]
      */
     partcadViewer = new PartcadViewer(context.extensionUri);
     partcadViewerServer = new PartcadViewerServer();
+    // What PartCAD is doing, and what went wrong, said in notifications while the
+    // Digital Thread is not on screen - and not while it is, where its banners
+    // say it ('common/activity.ts').
+    const viewer = partcadViewer;
+    const activityNotifications = new ActivityNotifications(activity, () => viewer.threadVisible);
     context.subscriptions.push(
+        activityNotifications,
+        { dispose: viewer.onVisibilityChange(() => activityNotifications.refresh()) },
         partcadViewer,
         partcadViewerServer,
         partcadViewerServer.onMessage((message) => partcadViewer?.handle(message)),
@@ -1200,6 +1502,8 @@ location: [[100, 0, 0], [0, 0, 1], 0]
         treeDataProvider: partcadExplorer,
     });
     context.subscriptions.push(partcadExplorerView);
+    // What a link selects a row in (see 'PartcadExplorer.reveal').
+    partcadExplorer.setView(partcadExplorerView);
 
     /* Instantiate the inspector */
     partcadInspector = new PartcadInspector(context.extensionUri);
@@ -1349,6 +1653,23 @@ location: [[100, 0, 0], [0, 0, 1], 0]
     });
     context.subscriptions.push(completionYaml);
 
+    // A package's 'partcad.yaml' links each declaration to the file its object
+    // is made from, where "Edit" would open one (see 'packageConfigNavigation.ts').
+    context.subscriptions.push(
+        vscode.languages.registerDocumentLinkProvider(
+            PACKAGE_CONFIG_SELECTOR,
+            new PackageConfigLinks({
+                listing: (file) => partcadExplorer?.packageWithConfig(file),
+                packageOf: (file) => partcadExplorer?.nameOfConfig(file),
+            }),
+        ),
+        // And an ASSY file links each object it places to the object.
+        vscode.languages.registerDocumentLinkProvider(
+            ASSY_SELECTOR,
+            new AssyReferenceLinks((file) => partcadExplorer?.declaringPackage(file)),
+        ),
+    );
+
     setImmediate(async () => {
         await runServer();
     });
@@ -1368,7 +1689,7 @@ export async function deactivate(): Promise<void> {
         await clientToStop.stop();
     } catch (error: any) {
         vscode.window.showErrorMessage(`Failed to deactivate extension: ${error}`);
-        // vscode.window.showErrorMessage(`Failed to deactivate extension: ${error.message}`);
+        // activity.error(`Failed to deactivate extension: ${error.message}`);
         throw error;
     }
 }

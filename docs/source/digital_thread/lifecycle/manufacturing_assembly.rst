@@ -38,7 +38,7 @@ On the command line
   pc ide view --manufacturing-assembly :robot       # the tab itself
   pc instructions robot                             # robot.pdf, this assembly's own steps
   pc instructions -t html -r -b -O docs/ robot      # every step, every built part, as HTML
-  pc render -t pdf robot                            # the same book as a rendered file
+  pc design render -t pdf robot                            # the same book as a rendered file
 
 ``-r`` puts in the steps of every sub-assembly that is built, each just before
 the step that adds it, and ``-b`` how to make every part that is built, each
@@ -58,5 +58,10 @@ what reports a step the declaration says nothing about.
 Agent skills
 ============
 
-``/pc:validate``
+``/pc:mfg-assy-instructions``
+  Writes the instructions, reads every page against the bill of materials and
+  the Build vs Buy choices, and fixes the assembly where a step cannot be
+  followed.
+
+``/pc:qual-test``
   Reads the assembly instructions as part of giving a requirement its verdict.

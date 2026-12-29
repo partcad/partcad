@@ -232,6 +232,14 @@ def test_the_service_refuses_a_request_without_the_containers_token(client):
     assert endpoint.run(["python", "-c", "1"])[0] == 0
 
 
+def test_a_command_the_service_runs_does_not_inherit_its_token(client):
+    """code_saturne writes its whole environment into a file it keeps; the key to the service is not in it."""
+    endpoint = containers.acquire(live("token-inherited"), client=client)
+    code, out, _err = endpoint.run(["python", "-c", "import os; print(sorted(k for k in os.environ if 'TOKEN' in k))"])
+    assert code == 0
+    assert out.strip() == "[]"
+
+
 def test_threads_asking_at_once_share_one_container(client):
     spec = live("threads")
     found = []
@@ -273,3 +281,12 @@ def test_processes_asking_at_once_share_one_container(client):
         assert worker.returncode == 0, err.decode()
         found.append(out.decode().strip().splitlines()[-1])
     assert len(set(found)) == 1
+
+
+def test_a_container_handed_the_gpu_sees_it(client):
+    """Where the daemon has the NVIDIA Container Toolkit: the GPU is in the container, driver and all."""
+    if "nvidia" not in (client.info().get("Runtimes") or {}):
+        pytest.skip("this daemon has no NVIDIA Container Toolkit")
+    endpoint = containers.acquire(live("gpu", gpus=True, allowed_commands={"nvidia-smi": None}), client=client)
+    code, stdout, stderr = endpoint.run(["nvidia-smi", "-L"])
+    assert code == 0 and stdout.strip().startswith("GPU 0:"), (code, stdout, stderr)

@@ -176,14 +176,18 @@ def _box(width, depth, height, x=0.0, y=0.0, z=0.0):
 
 
 def _layers(svg):
-    """Every layer of the drawing, as {id: (stroke, its <line>s)}.
+    """Every colour layer of the drawing, as {id: (stroke, its <line>s)}.
 
     A layer is a '<g>' with an 'id', holding what is drawn on it and no group of
     its own; the one '<g>' around them all, which flips the page, has no 'id'
-    and is not matched.
+    and is not matched. These are an export's layers - a render is one layer
+    (see 'render_svg.flattens') - and the export's hidden edges, which are on a
+    layer of their own whatever their colour, are left out.
     """
     layers = {}
     for match in re.finditer(r'<g ([^>]*\bid="[^"]*"[^>]*)>(.*?)</g>', svg, re.DOTALL):
+        if 'id="Hidden"' in match.group(1):
+            continue
         attributes = dict(re.findall(r'([\w-]+)="([^"]*)"', match.group(1)))
         lines = [
             tuple(float(value) for value in line)
@@ -196,7 +200,8 @@ def _layers(svg):
 def _draw(real_svg, tmp_path, tree, reproducible, view="front"):
     """Draw 'tree' as the export wrapper hands it to the renderer: decoded both ways."""
     path = str(tmp_path / "drawing.svg")
-    request = {"wrapped": tree, "shape_kind": "assembly", "reproducible": reproducible}
+    # The drawing as data, which keeps a layer per colour: the picture is one.
+    request = {"wrapped": tree, "shape_kind": "assembly", "reproducible": reproducible, "flatten": False}
     request.update(resolve_viewport(view))
     result = real_svg.process(path, wrapper_export.decode(request))
     assert result["success"], result
@@ -221,7 +226,12 @@ def test_geometry_with_no_tree_is_drawn_in_goldenrod(real_svg, tmp_path, reprodu
     tree = _box(10, 10, 10)
     tree["properties"] = {"color": "#FF0000"}
     path = str(tmp_path / "drawing.svg")
-    request = {"wrapped": ocp_serialize.decode(tree), "shape_kind": "part", "reproducible": reproducible}
+    request = {
+        "wrapped": ocp_serialize.decode(tree),
+        "shape_kind": "part",
+        "reproducible": reproducible,
+        "flatten": False,
+    }
     request.update(resolve_viewport("front"))
     assert real_svg.process(path, request)["success"]
 
@@ -400,7 +410,9 @@ def test_pc_render_draws_each_part_in_its_colour(context, tmp_path, file_type):
     # some pixels of each are its colour itself, which is what is looked for.
     # Padded, they are 85% of one and every pixel of them is blended.
     margin = {"margin": 0} if file_type == "png" else {}
-    assembly.render(context, file_type, filepath=path, reproducible=True, **resolve_viewport("front"), **margin)
+    # The SVG as data, whose layers are what is read below; the PNG as the picture it is.
+    verb = {"verb": "export"} if file_type == "svg" else {}
+    assembly.render(context, file_type, filepath=path, reproducible=True, **resolve_viewport("front"), **margin, **verb)
 
     if file_type == "svg":
         with open(path, encoding="utf-8") as f:

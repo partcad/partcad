@@ -45,6 +45,9 @@ if __name__ == "caps":
             },
         },
         "formats": ["step"],
+        # Milled and bent: every part here is one or the other, and a part
+        # made any other way - printed, say - is not sent here.
+        "methods": ["subtractive", "forming"],
     }
 
 elif __name__ == "quote":

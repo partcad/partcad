@@ -41,12 +41,14 @@ import re
 import threading
 import time
 import traceback
+from typing import Optional
 
 import jinja2
 import jinja2.meta
 from jinja2 import nodes
 from jinja2.compiler import CodeGenerator
-from jinja2.sandbox import SandboxedEnvironment, SecurityError
+from jinja2.exceptions import SecurityError
+from jinja2.sandbox import SandboxedEnvironment
 
 # Private-use characters: nothing a YAML document or a template is going to
 # contain on purpose, and they are gone before anything else sees the text.
@@ -189,7 +191,7 @@ def _generate(template, variables) -> str:
 class RenderError(Exception):
     """Rendering raised. ``line`` is the zero-based source line it raised on, if known."""
 
-    def __init__(self, message: str, line: int = None, missing_template: bool = False):
+    def __init__(self, message: str, line: Optional[int] = None, missing_template: bool = False):
         super().__init__(message)
         self.message = message
         self.line = line
@@ -325,10 +327,12 @@ def referenced_files(source: str, search_path=()) -> tuple:
                 continue
             seen.add(name)
             try:
+                assert environment.loader is not None  # a file system loader, made above
                 included, filename, _ = environment.loader.get_source(environment, name)
             except Exception:  # pylint: disable=broad-except
                 missing.append(name)
                 continue
+            assert filename is not None  # a file system loader's are files
             found.append(os.path.abspath(filename))
             pending.append(included)
     return sorted(found), sorted(missing), dynamic
@@ -474,7 +478,7 @@ class _Instrumenter:
         self.cursor[line] = column + len(piece)
         return column
 
-    def next_construct(self, line: int, opening: str, keyword: str = None) -> tuple:
+    def next_construct(self, line: int, opening: str, keyword: Optional[str] = None) -> tuple:
         """Where the construct a node on ``line`` was written in is, as (line, column, end column).
 
         The first construct not taken yet that opens with ``opening`` (and, for

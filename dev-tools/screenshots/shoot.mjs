@@ -22,10 +22,12 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import {
+    bvbChoose,
     canvas,
     command,
     expand,
     filled,
+    hideSave,
     installExtension,
     launch,
     layout,
@@ -45,6 +47,7 @@ import {
     terminalShows,
     tidy,
     trimmed,
+    videoMetadata,
     viewer,
     viewPanel,
     webviewFrame,
@@ -52,7 +55,10 @@ import {
 } from './vscode.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-const EXAMPLES = path.join(REPO, 'examples');
+// The examples tree, or - for a picture of what only a plugin the index does
+// not have yet can show ('dt-analysis-controls') - a copy of it whose packages
+// name that plugin's checkout (docs/notes/screenshots.md says which, and how).
+const EXAMPLES = process.env.PC_SCREENSHOT_EXAMPLES ?? path.join(REPO, 'examples');
 const OUT = process.env.PC_SCREENSHOT_OUT ?? path.join(REPO, 'docs', 'source', 'images');
 const WORK = process.env.PC_SCREENSHOT_WORK ?? path.join(os.tmpdir(), 'partcad-screenshots');
 
@@ -157,6 +163,94 @@ async function inVSCode(folder, steps) {
 const out = (name) => path.join(OUT, `${name}.png`);
 
 /**
+ * The Build vs Buy choices saved on this machine, file by file: a shot that
+ * makes a choice puts them back with 'garageRestore' when it is done, so that
+ * taking a picture changes nothing about what its taker builds.
+ *
+ * Where they are is PartCAD's to say - its internal state directory, which a
+ * configuration can move - so 'pc config' is asked; under it the layout is
+ * fixed: 'garage/default/bvb', a file per object (see 'partcad_utils.garage').
+ */
+function garageSnapshot() {
+    const config = spawnSync(PC, ['--no-ansi', 'config'], { encoding: 'utf8' });
+    const found = /internal_state_dir: (.+)$/m.exec(`${config.stdout ?? ''}${config.stderr ?? ''}`);
+    if (!found) {
+        throw new Error("'pc config' did not say where PartCAD keeps its state (internal_state_dir)");
+    }
+    const state = found[1].trim();
+    const directory = path.join(state, 'garage', 'default', 'bvb');
+    // The folders a choice would create, deepest first, for 'garageRestore'
+    // to take away again.
+    const absent = [directory, path.dirname(directory), path.dirname(path.dirname(directory))].filter(
+        (folder) => !fs.existsSync(folder),
+    );
+    const files = new Map();
+    for (const name of fs.existsSync(directory) ? fs.readdirSync(directory) : []) {
+        if (name.endsWith('.json')) {
+            files.set(name, fs.readFileSync(path.join(directory, name)));
+        }
+    }
+    return { directory, absent, files };
+}
+
+/**
+ * Put the choices 'garageSnapshot' found back: what a shot added goes, what it
+ * changed is as it was, and a folder it created goes once it is empty again.
+ */
+function garageRestore({ directory, absent, files }) {
+    for (const name of fs.existsSync(directory) ? fs.readdirSync(directory) : []) {
+        if (name.endsWith('.json') && !files.has(name)) {
+            fs.rmSync(path.join(directory, name));
+        }
+    }
+    for (const [name, bytes] of files) {
+        const file = path.join(directory, name);
+        if (!fs.existsSync(file) || !fs.readFileSync(file).equals(bytes)) {
+            fs.writeFileSync(file, bytes);
+        }
+    }
+    for (const folder of absent) {
+        // Its lock file is the one thing a choice leaves besides itself.
+        fs.rmSync(path.join(folder, '.lock'), { force: true });
+        if (fs.existsSync(folder) && fs.readdirSync(folder).length === 0) {
+            fs.rmdirSync(folder);
+        }
+    }
+}
+
+/**
+ * Run 'steps' with no Build vs Buy choice saved for any of 'objects', and the
+ * garage put back afterwards.
+ *
+ * A picture of a Manufacturing tab is of what PartCAD does with nothing chosen:
+ * the choices of whoever takes it are theirs, not PartCAD's, and would be in
+ * the picture otherwise - a cylinder they once switched to Build shown on
+ * Build. An object is named as its package's own (`provider_store:nut`), so
+ * that it is found under whatever package the examples were opened as; its
+ * file is found by the object it says it is for, not by its name, whose
+ * escaping is the extension's to know (see 'partcad_utils.garage').
+ */
+async function withoutChoices(objects, steps) {
+    const garage = garageSnapshot();
+    try {
+        for (const [name, bytes] of garage.files) {
+            let object;
+            try {
+                object = JSON.parse(bytes.toString('utf8')).object;
+            } catch {
+                continue;
+            }
+            if (typeof object === 'string' && objects.some((one) => object === one || object.endsWith(`/${one}`))) {
+                fs.rmSync(path.join(garage.directory, name));
+            }
+        }
+        await steps();
+    } finally {
+        garageRestore(garage);
+    }
+}
+
+/**
  * The Digital Thread panel alone, as a rectangle to cut a screenshot to.
  *
  * The tab strips are above the 3D view and outside '#viewer', so this is the
@@ -179,9 +273,9 @@ async function openViewer(page) {
 
 const FEATURE_INTERFACE = ['feature_interface'];
 
-// The package docs/source/tutorial_printed_stand.rst builds, as it stands at its
-// step 11. Each picture is of a copy of it in the work directory, changed the
-// way the tutorial has changed it by then.
+// The package docs/source/tutorials/printed_stand.rst builds, as it stands at its
+// end. Each picture is of a copy of it in the work directory, wound back to the
+// step the picture is of (see the changes below).
 const TUTORIAL_STAND = path.join(REPO, 'dev-tools', 'screenshots', 'tutorial-stand');
 
 /**
@@ -209,11 +303,43 @@ function tutorialStand(change = (text) => text) {
     return folder;
 }
 
-// Step 9 is the scenario as the skill writes it, which says nothing about how far
-// the stand may move; step 10 adds that by hand.
-const withoutParams = (text) => text.replace(/\n {8}params:\n(?: {10}.*\n)+/, '\n');
-// Step 13: printed denser.
-const denser = (text) => text.replace('infill: 10%', 'infill: 40%');
+/** 'text' with 'old' replaced by 'replacement', which has to be there exactly once: a step that is not undone is a wrong picture. */
+function undo(text, old, replacement) {
+    const at = text.indexOf(old);
+    if (at < 0 || text.indexOf(old, at + 1) >= 0) {
+        throw new Error(`the tutorial's package does not say ${JSON.stringify(old)} exactly once`);
+    }
+    return text.slice(0, at) + replacement + text.slice(at + old.length);
+}
+
+// The tutorial's changes, each undone. Before step 17, the top was 2.8 mm thick.
+const thinTop = (text) =>
+    undo(
+        text,
+        'cuboid: [200, 120, 6]\n    offset: [[0, 0, 59.8], [0, 0, 1], 0]',
+        'cuboid: [200, 120, 2.8]\n    offset: [[0, 0, 61.4], [0, 0, 1], 0]',
+    );
+// Before step 16, nothing limited how far the stand moves.
+const noSagLimit = (text) => undo(text, '        max_displacement: 2\n', '        max_displacement: null\n');
+// Before step 14, it was printed at 10% infill.
+const sparse = (text) => undo(text, 'infill: 50%', 'infill: 10%');
+// Before step 11, it had no 'cae:' section: step 9 is the scenario as the skill writes it.
+const noCae = (text) => {
+    // From its comment to the scenarios' 'fea:', at the stand's own indent: the
+    // 'fea:' inside 'cae:' is indented further, and stays out with it.
+    const at = text.indexOf('\n    # How far the stand may move');
+    const end = text.indexOf('\n    fea:\n', at);
+    if (at < 0 || end < 0) {
+        throw new Error("the tutorial's package has no 'cae:' section to take out");
+    }
+    return text.slice(0, at) + text.slice(end);
+};
+// Steps 2 to 13: the thin top, sparse, asked about its strength alone.
+const early = (text) => sparse(noSagLimit(thinTop(text)));
+// Steps 14 and 15: printed denser.
+const denser = (text) => noSagLimit(thinTop(text));
+// Step 16: held to a 2 mm sag.
+const sagLimited = (text) => thinTop(text);
 
 /** The Digital Thread on 'object' of the tutorial's package, on the tab 'group'/'sub'. */
 async function tutorialObject(page, object, group, sub, { assembly = false, editor = 640 } = {}) {
@@ -228,8 +354,95 @@ async function tutorialObject(page, object, group, sub, { assembly = false, edit
     await layout(page, { sidebar: 300, editor });
     await showStill(page, object, 1);
     if (group) {
-        await tab(page, group, sub, 8000);
+        await tab(page, group, ...way(sub), 8000);
     }
+}
+
+/** The tabs opened on the way to 'sub', a tab of its group's strip or a study of FEA's or CFD's: itself, after what holds it. */
+function way(sub) {
+    const [holder] = /^analysis-(?:fea|cfd)(?=-)/.exec(sub ?? '') ?? [];
+    return [holder, sub].filter(Boolean);
+}
+
+/** An object of one of the simulation examples, on the tab that shows its runs. */
+async function simulated(package_, object, group, sub, steps) {
+    await inVSCode(EXAMPLES, async (page) => {
+        await partcadView(page, ['Explorer']);
+        await expand(page, [package_]);
+        await openViewer(page);
+        await layout(page, { sidebar: 300, editor: 820 });
+        await showStill(page, object, 2);
+        await tab(page, group, ...way(sub), 8000);
+        await steps(page);
+    });
+}
+
+/**
+ * Wait for the run on Analysis -> Multibody to be played: in 3D, held at 'time', in seconds; or - for an engine that
+ * hands over no poses - as its video, once it knows how long it is, which must not do where 'in3d' says so.
+ */
+async function playedAt(page, time, in3d = false) {
+    await filled(page, `.simulation-3d-stage canvas${in3d ? '' : ', .simulation-video-media, .simulation-pictures'}`);
+    if (!in3d && (await (await viewer(page)).locator('.simulation-3d-stage canvas:visible').count()) === 0) {
+        await videoMetadata(page);
+        return;
+    }
+    const frame = await webviewFrame(page, '.simulation-3d-play');
+    await frame.locator('.simulation-3d-play:visible').first().click();
+    await slide(frame, '.simulation-3d-time:visible', time);
+    await sleep(2000);
+}
+
+/** The package 'dt-qualification-multibody-*' are of: a stack that claims to stand, and does not. */
+async function judgedStack(steps) {
+    const folder = path.join(WORK, 'stack');
+    fs.mkdirSync(folder, { recursive: true });
+    const examples = path.join(REPO, 'examples', 'feature_simulate');
+    fs.copyFileSync(path.join(examples, 'unstable.assy'), path.join(folder, 'stack.assy'));
+    fs.copyFileSync(path.join(examples, 'block.py'), path.join(folder, 'block.py'));
+    fs.writeFileSync(
+        path.join(folder, 'partcad.yaml'),
+        [
+            'desc: Two blocks, one on the other',
+            '',
+            'dependencies:',
+            '  pub:',
+            '    type: git',
+            '    url: https://github.com/partcad/partcad-index.git',
+            '    track: devel',
+            '',
+            'materials:',
+            '  aluminium: {formal: Aluminium, density: 2700, mu: 1.0}',
+            '',
+            'parts:',
+            '  block:',
+            '    type: cadquery',
+            '    parameters:',
+            '      material: {type: string, default: ":aluminium"}',
+            '',
+            'scenes:',
+            '  stack:',
+            '    type: assy',
+            '    multibody:',
+            '      stands:',
+            '        desc: Both blocks stay where they were put',
+            '        offset: [[0, 0, 10], [0, 0, 1], 0]',
+            '        validation:',
+            '          bottom-stays: abs(after["bodies"]["bottom"]["pos"][0] - before["bodies"]["bottom"]["pos"][0]) < 5',
+            '          top-stays: before["bodies"]["top"]["pos"][2] - after["bodies"]["top"]["pos"][2] < 1',
+            '',
+        ].join('\n'),
+    );
+    await inVSCode(folder, async (page) => {
+        await partcadView(page, ['Explorer']);
+        await openViewer(page);
+        await layout(page, { sidebar: 300, editor: 820 });
+        await showStill(page, 'stack', 1);
+        await openViewer(page);
+        await tab(page, 'qualification', 'qualification-multibody', 8000);
+        await filled(page, '.state-rows');
+        await steps(page, await webviewFrame(page, '.simulation-judged-tabs'));
+    });
 }
 
 /** Run 'line' in a terminal of its own, maximized, and wait for 'pattern'. */
@@ -247,10 +460,10 @@ async function tutorialTerminal(page, line, pattern) {
     await sleep(2000);
 }
 
-// Where the stand's top is cut to show its inside: 62 mm up its 64, half way
-// through the top's 4 mm, between its solid skins. In the view panel's steps,
-// a thousand from the bottom of the object to its top.
-const THROUGH_THE_TOP = Math.round((62 / 64) * 1000);
+// Where the stand's top is cut to show its inside: 61.4 mm up its 64.8 (the top
+// of the seat), half way through the top's 2.8 mm, between its solid skins. In
+// the view panel's steps, a thousand from the bottom of the object to its top.
+const THROUGH_THE_TOP = Math.round((61.4 / 64.8) * 1000);
 
 /**
  * Cut the shown object with the Z slider of the view panel of 'pane' -- every tab that draws in 3D has a panel of
@@ -260,17 +473,20 @@ async function tutorialSection(page, pane = '3d') {
     await viewPanel(page, true);
     const frame = await viewer(page);
     await slide(frame, `#pane-${pane} input[aria-label="Z to"]`, THROUGH_THE_TOP);
-    // The panel says it is cutting while the daemon works; the preview is up at
-    // once and the cut geometry replaces it when it comes.
+    // The pane holds a '.working' line while the daemon cuts, which a banner
+    // says; the preview is up at once and the cut geometry replaces it when it comes.
     const deadline = Date.now() + 900000;
     for (;;) {
         await sleep(3000);
         const { busy, failed } = await frame.evaluate((id) => {
             const notes = [...document.querySelectorAll(`#pane-${id} .view-note`)];
             const error = notes.find((note) => note.classList.contains('error') && note.textContent.trim());
+            // A cut that failed is said as an error banner over the panel, not
+            // in the pane, which then waits for nothing.
+            const banner = document.querySelector('#activity-banners .activity-banner.error');
             return {
-                busy: notes.some((note) => /cutting|loading/i.test(note.textContent)),
-                failed: error ? error.textContent.trim() : undefined,
+                busy: document.querySelector(`#pane-${id} .working`) !== null,
+                failed: error ? error.textContent.trim() : banner ? banner.textContent.replace(/×$/, '').trim() : undefined,
             };
         }, pane);
         // A cut that failed leaves what was drawn before on the stage: a picture
@@ -287,18 +503,244 @@ async function tutorialSection(page, pane = '3d') {
     }
     await sleep(3000);
     // Looked at more from above and closer, once the cut has arrived (a new
-    // geometry is fitted to the view): a line of infill is a millimetre wide,
-    // and the whole stand is 120.
+    // geometry is fitted to the view): a line of infill is half a millimetre
+    // wide, and the whole stand is 200.
     await orbit(page, { up: 35 });
     await zoom(page, 1.25);
 }
 
+/** Untick the 3D view's port and interface names, where what a picture is about is the shape under them. */
+async function hidePortNames(page) {
+    const frame = await viewer(page);
+    await frame.evaluate(() => {
+        for (const label of document.querySelectorAll('#pane-3d label.control-label')) {
+            const box = label.querySelector('input[type="checkbox"]');
+            if (box?.checked && /^(Port|Interface) names$/.test(label.textContent.trim())) {
+                box.click();
+            }
+        }
+    });
+    await sleep(2000);
+}
+
+/** 'partcad.yaml' of the package as 'change' leaves it, open, with the lines from 'from' to 'until' picked out. */
+async function tutorialYaml(file, change, from, until) {
+    const folder = tutorialStand(change);
+    const yaml = path.join(folder, 'partcad.yaml');
+    await inVSCode(folder, async (page) => {
+        await partcadView(page, ['Explorer']);
+        await openFile(page, yaml);
+        await lineOf(page, yaml, from, until);
+        await tidy(page);
+        await shot(page, out(file), await belowTitle(page));
+    });
+}
+
+/** The FEA tab of the stand as 'change' leaves it, with its finding(s) under the model when 'failed'. */
+async function tutorialFeaShot(file, change, failed) {
+    await inVSCode(tutorialStand(change), async (page) => {
+        await tutorialFea(page);
+        if (failed) {
+            await filled(page, '.cae-finding');
+        }
+        await tidy(page);
+        await shot(page, out(file), await panel(page));
+    });
+}
+
+/**
+ * `pc qual test -f fea :stand` in a terminal, on the package as 'change' leaves it.
+ *
+ * A verdict PartCAD has given before on the same package is said again from its
+ * cache, with "remembered from an earlier run" after it: clear
+ * `~/.partcad/cache/tests` first for the picture of a first run.
+ */
+async function tutorialCheck(file, change) {
+    await inVSCode(tutorialStand(change), async (page) => {
+        await tutorialTerminal(page, 'pc --no-ansi qual test -f fea :stand; echo "exit status $?"', /exit status \d/);
+        await tidy(page);
+        await shot(page, out(file), await belowTitle(page));
+    });
+}
+
 /** The FEA tab of the stand, once it has run its scenario. */
 async function tutorialFea(page) {
-    await tutorialObject(page, 'stand', 'analysis', 'fea');
+    await tutorialObject(page, 'stand', 'analysis', 'analysis-fea-static');
     // Opening the tab runs the scenario: the print first, then the solver.
     await filled(page, '.cae-model canvas');
     await sleep(3000);
+}
+
+/**
+ * A copy of one of the 'wind' tutorials' packages, which are examples, on its own in the work directory, its
+ * 'partcad.yaml' put through 'change'.
+ *
+ * What an example takes from the repository by a path is taken by a whole one. The OpenFOAM that solves a flow around
+ * something is not in the index yet, nor is the MuJoCo that reads one: PC_SCREENSHOT_OPENFOAM and PC_SCREENSHOT_MUJOCO are
+ * checkouts of 'partcad-cae-openfoam' and 'partcad-sim-mujoco' that have them, and the pictures of a flow that was solved
+ * ('solved'), or of something that flew in one ('flown'), cannot be taken without.
+ */
+function windTutorial(example, folderName, change = (text) => text, { solved = false, flown = false } = {}) {
+    const folder = path.join(WORK, folderName);
+    fs.rmSync(folder, { recursive: true, force: true });
+    fs.mkdirSync(folder, { recursive: true });
+    const source = path.join(REPO, 'examples', example);
+    for (const file of fs.readdirSync(source).filter((each) => /\.(assy|py)$/.test(each))) {
+        fs.copyFileSync(path.join(source, file), path.join(folder, file));
+    }
+    let text = fs.readFileSync(path.join(source, 'partcad.yaml'), 'utf8');
+    if (!/^dependencies:$/m.test(text)) {
+        text = undo(text, '\nmaterials:\n', '\ndependencies:\n\nmaterials:\n');
+    }
+    const dependencies = ['dependencies:', '  pub: {type: git, url: "https://github.com/partcad/partcad-index.git"}'];
+    for (const [wanted, name, variable, repository, published] of [
+        [solved, 'openfoam', 'PC_SCREENSHOT_OPENFOAM', 'partcad-cae-openfoam', '//pub/feature/cae/openfoam:'],
+        [flown, 'mujoco', 'PC_SCREENSHOT_MUJOCO', 'partcad-sim-mujoco', '//pub/feature/simulate/mujoco:'],
+    ]) {
+        if (!wanted) {
+            continue;
+        }
+        const checkout = process.env[variable];
+        if (!checkout) {
+            throw new Error(`${variable} has to name a checkout of ${repository}`);
+        }
+        dependencies.push(`  ${name}: {type: local, path: ${JSON.stringify(checkout)}}`);
+        text = text.replaceAll(published, `${name}:`);
+    }
+    text = undo(text, 'dependencies:\n', dependencies.join('\n') + '\n');
+    text = text.replaceAll('path: ../../', `path: ${REPO}/`);
+    fs.writeFileSync(path.join(folder, 'partcad.yaml'), change(text));
+    return folder;
+}
+
+// The chair's steps, each undone. Before step 8 it had no base; before step 6 nobody said what the patio is made of.
+const bareChair = (text) => undo(text, '        default: true\n', '        default: false\n');
+const unknownPatio = (text) => bareChair(undo(text, '      material: ":concrete"\n    parameters:', '    parameters:'));
+
+/** An assembly of a 'wind' tutorial on its CFD tab, its first scenario run and then 'scenario', or on 'group'/'sub'. */
+async function windShot(file, folder, object, { scenario, point, group = 'analysis', sub = 'analysis-cfd-external', wait = '.cae-points' } = {}) {
+    await inVSCode(folder, async (page) => {
+        await tutorialObject(page, object, group, sub, { assembly: true });
+        if (scenario) {
+            // By its name: the points of the first one, once it has run, are rows between the two.
+            const frame = await viewer(page);
+            await filled(page, '.cae-results, .cae-points');
+            await frame.locator('.cae-item:visible').filter({ hasText: new RegExp(`^\\W*${scenario}\\W*$`) }).click();
+            await sleep(2000);
+        }
+        await filled(page, wait);
+        if (point) {
+            // The model is that of the first point until another is asked for.
+            await (await viewer(page)).locator(`.cae-point[data-point="${point}"]`).first().click();
+            await sleep(4000);
+        }
+        if (group === 'analysis') {
+            await filled(page, '.cae-model canvas');
+        }
+        await sleep(3000);
+        await tidy(page);
+        await shot(page, out(file), await panel(page));
+    });
+}
+
+/** An assembly of a 'wind' tutorial on its 3D tab. */
+async function windDesign(file, folder, object) {
+    await inVSCode(folder, async (page) => {
+        await tutorialObject(page, object, null, null, { assembly: true });
+        await tidy(page);
+        await shot(page, out(file), await panel(page));
+    });
+}
+
+/** The pictures of the 'wind' tutorials, and the CFD tab of an assembly the documentation of it shows. */
+function windTutorialShots() {
+    const chair = (change) => windTutorial('wind_garden_chair', 'garden-chair', change);
+    return {
+        async 'tutorial-chair-01-design'() {
+            await windDesign('tutorial-chair-01-design', chair(bareChair), 'chair');
+        },
+        async 'tutorial-chair-02-not-known'() {
+            await windShot('tutorial-chair-02-not-known', chair(unknownPatio), 'chair');
+        },
+        async 'tutorial-chair-03-fails'() {
+            await windShot('tutorial-chair-03-fails', chair(bareChair), 'chair');
+        },
+        async 'dt-analysis-cfd-assembly'() {
+            await windShot('dt-analysis-cfd-assembly', chair(), 'chair', { point: 'yaw=180' });
+        },
+        async 'tutorial-chair-04-ensured'() {
+            await windShot('tutorial-chair-04-ensured', chair(), 'chair', {
+                group: 'requirements',
+                sub: null,
+                wait: '.banner.ensured',
+            });
+        },
+        async 'tutorial-carport-01-look'() {
+            const folder = windTutorial('wind_carport', 'carport', undefined, { solved: true });
+            await windShot('tutorial-carport-01-look', folder, 'carport');
+        },
+        async 'tutorial-carport-02-storm'() {
+            const folder = windTutorial('wind_carport', 'carport', undefined, { solved: true });
+            await windShot('tutorial-carport-02-storm', folder, 'carport', { scenario: 'storm' });
+        },
+        async 'tutorial-carport-03-post'() {
+            // The post's load is of the storm, so that is solved first where no cache has it.
+            await inVSCode(windTutorial('wind_carport', 'carport', undefined, { solved: true }), async (page) => {
+                // Its script opens where the Digital Thread would, as an assembly's file does.
+                await tutorialObject(page, 'post', 'analysis', 'analysis-fea-static', { assembly: true });
+                await filled(page, '.cae-model canvas');
+                await sleep(3000);
+                await tidy(page);
+                await shot(page, out('tutorial-carport-03-post'), await panel(page));
+            });
+        },
+        async 'tutorial-van-01-look'() {
+            const folder = windTutorial('drag_van', 'delivery-van', undefined, { solved: true });
+            await windShot('tutorial-van-01-look', folder, 'van');
+        },
+        async 'tutorial-van-02-flow'() {
+            const folder = windTutorial('drag_van', 'delivery-van', undefined, { solved: true });
+            await windShot('tutorial-van-02-flow', folder, 'van', { scenario: 'motorway', wait: '.cae-results' });
+        },
+        async 'tutorial-quadcopter-01-frame'() {
+            await windDesign('tutorial-quadcopter-01-frame', windTutorial('quadcopter_frame', 'quadcopter'), 'quadcopter');
+        },
+        async 'tutorial-quadcopter-02-hover'() {
+            // Step 3 has the thrust that carries the weight alone, before the solved air adds to it.
+            const folder = windTutorial('quadcopter_frame', 'quadcopter', (text) => undo(text, 'default: 2.53', 'default: 2.33'));
+            await windShot('tutorial-quadcopter-02-hover', folder, 'quadcopter', { wait: '.cae-results' });
+        },
+        async 'tutorial-quadcopter-03-downwash'() {
+            const folder = windTutorial('quadcopter_frame', 'quadcopter', undefined, { solved: true });
+            await windShot('tutorial-quadcopter-03-downwash', folder, 'quadcopter', { scenario: 'downwash', wait: '.cae-results' });
+        },
+        async 'tutorial-glider-01-glider'() {
+            await windDesign('tutorial-glider-01-glider', windTutorial('glider', 'glider'), 'glider');
+        },
+        async 'tutorial-glider-02-pitch'() {
+            await windShot('tutorial-glider-02-pitch', windTutorial('glider', 'glider'), 'glider');
+        },
+        async 'tutorial-glider-03-flight'() {
+            await inVSCode(windTutorial('glider', 'glider', undefined, { flown: true }), async (page) => {
+                await tutorialObject(page, 'glider', 'analysis', 'analysis-multibody', { assembly: true });
+                // The engine hands over no poses, so it is its video that is played.
+                await playedAt(page, 5);
+                await tidy(page);
+                await shot(page, out('tutorial-glider-03-flight'), await panel(page));
+            });
+        },
+        async 'tutorial-boat-01-boat'() {
+            await windDesign('tutorial-boat-01-boat', windTutorial('boat_and_submersible', 'boat'), 'boat');
+        },
+        async 'tutorial-boat-02-afloat'() {
+            const folder = windTutorial('boat_and_submersible', 'boat');
+            await windShot('tutorial-boat-02-afloat', folder, 'boat', { wait: '.cae-results' });
+        },
+        async 'tutorial-boat-03-submersible'() {
+            const folder = windTutorial('boat_and_submersible', 'boat');
+            await windShot('tutorial-boat-03-submersible', folder, 'submersible', { wait: '.cae-results' });
+        },
+    };
 }
 
 function tutorialStandShots() {
@@ -321,7 +763,7 @@ function tutorialStandShots() {
 
         // Step 3: the design, solid, in the 3D view.
         async [name('02-design')]() {
-            await inVSCode(tutorialStand(), async (page) => {
+            await inVSCode(tutorialStand(early), async (page) => {
                 await tutorialObject(page, 'stand-design');
                 await tidy(page);
                 await shot(page, out(name('02-design')), await panel(page));
@@ -331,20 +773,11 @@ function tutorialStandShots() {
         // Step 4: the print, cut through its top: walls, skins and the sparse
         // infill between them.
         async [name('03-print')]() {
-            await inVSCode(tutorialStand(), async (page) => {
+            await inVSCode(tutorialStand(early), async (page) => {
                 await tutorialObject(page, 'stand');
                 // The names of its feet and its pad, which step 2 was about, are
                 // in the way of its inside, which this step is about.
-                const frame = await viewer(page);
-                await frame.evaluate(() => {
-                    for (const label of document.querySelectorAll('#pane-3d label.control-label')) {
-                        const box = label.querySelector('input[type="checkbox"]');
-                        if (box?.checked && /^(Port|Interface) names$/.test(label.textContent.trim())) {
-                            box.click();
-                        }
-                    }
-                });
-                await sleep(2000);
+                await hidePortNames(page);
                 await tutorialSection(page);
                 await tidy(page);
                 await shot(page, out(name('03-print')), await panel(page));
@@ -353,7 +786,7 @@ function tutorialStandShots() {
 
         // Step 6: the block on the stand.
         async [name('04-assembly')]() {
-            await inVSCode(tutorialStand(), async (page) => {
+            await inVSCode(tutorialStand(early), async (page) => {
                 await tutorialObject(page, 'stand-with-block', null, null, { assembly: true });
                 await tidy(page);
                 await shot(page, out(name('04-assembly')), await panel(page));
@@ -362,12 +795,12 @@ function tutorialStandShots() {
 
         // Step 7: the simulation, passed, with what holds the assembly up.
         async [name('05-simulation')]() {
-            await inVSCode(tutorialStand(), async (page) => {
-                await tutorialObject(page, 'stand-with-block', 'qualification', 'simulation', {
+            await inVSCode(tutorialStand(early), async (page) => {
+                await tutorialObject(page, 'stand-with-block', 'analysis', 'analysis-multibody', {
                     assembly: true,
                     editor: 260,
                 });
-                await filled(page, '.simulation-figure, .simulation-video-media, .simulation-pictures');
+                await playedAt(page, 1);
                 const frame = await webviewFrame(page, 'button.simulation-detail-tab[data-detail="after"]');
                 await frame.locator('button.simulation-detail-tab[data-detail="after"]').first().evaluate((b) => b.click());
                 await sleep(1500);
@@ -395,10 +828,10 @@ function tutorialStandShots() {
 
         // Step 8: the same simulation in the terminal, and what it ended in.
         async [name('06-cli-simulation')]() {
-            await inVSCode(tutorialStand(), async (page) => {
+            await inVSCode(tutorialStand(early), async (page) => {
                 await tutorialTerminal(
                     page,
-                    'pc --no-ansi qual test --simulation -a stand-with-block -f stands --after after.yaml 2>&1 | tail -3; cat after.yaml',
+                    'pc --no-ansi cae export --multibody -a stand-with-block -f stands -t yaml --at after 2>&1 | tail -3; cat stand-with-block.stands.after.yaml',
                     /joints:/,
                 );
                 await tidy(page);
@@ -408,56 +841,33 @@ function tutorialStandShots() {
 
         // Step 9: the scenario the skill adds, in the editor.
         async [name('07-scenario')]() {
-            const folder = tutorialStand(withoutParams);
-            await inVSCode(folder, async (page) => {
-                await partcadView(page, ['Explorer']);
-                await openFile(page, path.join(folder, 'partcad.yaml'));
-                await lineOf(page, path.join(folder, 'partcad.yaml'), /^ {4}fea:/, /^ {8}gravity:/);
-                await tidy(page);
-                await shot(page, out(name('07-scenario')), await belowTitle(page));
-            });
+            await tutorialYaml(name('07-scenario'), (text) => noCae(early(text)), /^ {4}fea:/, /^ {8}gravity:/);
         },
 
-        // Step 10: the same, with how far it may move said by hand.
-        async [name('08-yaml')]() {
-            const folder = tutorialStand();
-            await inVSCode(folder, async (page) => {
-                await partcadView(page, ['Explorer']);
-                await openFile(page, path.join(folder, 'partcad.yaml'));
-                await lineOf(page, path.join(folder, 'partcad.yaml'), /^ {8}params:/, /max_displacement:/);
-                await tidy(page);
-                await shot(page, out(name('08-yaml')), await belowTitle(page));
-            });
+        // Step 11: the displacement limit switched off, for the stand.
+        async [name('08-sag-off')]() {
+            await tutorialYaml(name('08-sag-off'), early, /^ {4}# How far the stand may move/, /max_displacement:/);
         },
 
-        // Step 11: the analysis, failed.
-        async [name('09-fea-fails')]() {
-            await inVSCode(tutorialStand(), async (page) => {
-                await tutorialFea(page);
-                await filled(page, '.cae-finding');
-                await tidy(page);
-                await shot(page, out(name('09-fea-fails')), await panel(page));
-            });
+        // Step 12: the analysis, failed on strength.
+        async [name('09-fea-fails-strength')]() {
+            await tutorialFeaShot(name('09-fea-fails-strength'), early, true);
         },
 
-        // Step 12: the check, failed, in the terminal.
-        async [name('10-cli-fails')]() {
-            await inVSCode(tutorialStand(), async (page) => {
-                await tutorialTerminal(page, 'pc --no-ansi qual test -f fea :stand; echo "exit status $?"', /exit status \d/);
-                await tidy(page);
-                await shot(page, out(name('10-cli-fails')), await belowTitle(page));
-            });
+        // Step 13: the check, failed on strength, in the terminal.
+        async [name('10-cli-fails-strength')]() {
+            await tutorialCheck(name('10-cli-fails-strength'), early);
         },
 
-        // Step 13: the CAM tab, the infill raised to 40% and not saved yet, cut
+        // Step 14: the CAM tab, the infill raised to 50% and not saved yet, cut
         // through the top as in step 4.
         async [name('11-cam')]() {
-            await inVSCode(tutorialStand(), async (page) => {
+            await inVSCode(tutorialStand(early), async (page) => {
                 await tutorialObject(page, 'stand', 'design', 'cam');
                 await filled(page, '.cam-field');
                 const frame = await webviewFrame(page, 'input.cam-field[aria-label="Infill"]');
                 await frame.locator('input.cam-field[aria-label="Infill"]').evaluate((input) => {
-                    input.value = '40%';
+                    input.value = '50%';
                     input.dispatchEvent(new Event('input', { bubbles: true }));
                 });
                 // The print is made again with the new infill before anything is cut.
@@ -468,22 +878,57 @@ function tutorialStandShots() {
             });
         },
 
-        // Step 13: the check again, printed denser.
-        async [name('12-cli-passes')]() {
-            await inVSCode(tutorialStand(denser), async (page) => {
-                await tutorialTerminal(page, 'pc --no-ansi qual test -f fea :stand; echo "exit status $?"', /exit status \d/);
+        // Step 14: the check again, printed denser, passed.
+        async [name('12-cli-passes-strength')]() {
+            await tutorialCheck(name('12-cli-passes-strength'), denser);
+        },
+
+        // Step 15: the analysis, passed.
+        async [name('13-fea-passes-strength')]() {
+            await tutorialFeaShot(name('13-fea-passes-strength'), denser, false);
+        },
+
+        // Step 16: held to a 2 mm sag, the analysis failed again, on that alone.
+        async [name('14-fea-fails-sag')]() {
+            await tutorialFeaShot(name('14-fea-fails-sag'), sagLimited, true);
+        },
+
+        // Step 16: the same in the terminal.
+        async [name('15-cli-fails-sag')]() {
+            await tutorialCheck(name('15-cli-fails-sag'), sagLimited);
+        },
+
+        // Step 17: the thicker top, in the editor and in the 3D view beside it.
+        async [name('16-thicker-top')]() {
+            const folder = tutorialStand();
+            const file = path.join(folder, 'partcad.yaml');
+            await inVSCode(folder, async (page) => {
+                await partcadView(page, ['Explorer']);
+                // The file first, so that the Digital Thread opens beside it.
+                await openFile(page, file);
+                await openViewer(page);
+                await layout(page, { sidebar: 300, editor: 760 });
+                await showStill(page, 'stand-design', 1);
+                await hidePortNames(page);
+                // The side bar has done its job: its room goes to the 3D view.
+                await command(page, 'View: Close Primary Side Bar');
+                await sleep(3000);
+                // Back in the file, the lines this step changes picked out.
+                await command(page, 'View: Focus First Editor Group');
+                await lineOf(page, file, /^ {2}top:/, /^ {4}offset:/);
                 await tidy(page);
-                await shot(page, out(name('12-cli-passes')), await belowTitle(page));
+                await shot(page, out(name('16-thicker-top')), await belowTitle(page));
             });
         },
 
-        // Step 14: the analysis, passed.
-        async [name('13-fea-passes')]() {
-            await inVSCode(tutorialStand(denser), async (page) => {
-                await tutorialFea(page);
-                await tidy(page);
-                await shot(page, out(name('13-fea-passes')), await panel(page));
-            });
+        // Step 18: the check, passed, in the terminal.
+        async [name('17-cli-passes')]() {
+            await tutorialCheck(name('17-cli-passes'), (text) => text);
+        },
+
+        // Step 18: the analysis, passed.
+        async [name('18-fea-passes')]() {
+            await tutorialFeaShot(name('18-fea-passes'), (text) => text, false);
         },
     };
 }
@@ -535,6 +980,7 @@ const SHOTS = {
             await openViewer(page);
             await layout(page, { editor: 300 });
             await showStill(page, 'm3', 2);
+            await hideSave(page);
             await tidy(page);
             await shot(page, out('interface-m3'), await trimmed(page, await canvas(page)));
         });
@@ -555,6 +1001,7 @@ const SHOTS = {
             // Seen end on, the motor is a small square in a view framed for
             // all 60 mm of its length.
             await zoom(page, 1.9);
+            await hideSave(page);
             await tidy(page);
             // Both pictures cut to the motor, so that the second one is the
             // first one without it.
@@ -567,7 +1014,7 @@ const SHOTS = {
     },
 
     // Adding the part selected in the Explorer to an ASSY file by completion:
-    // docs/source/tutorial.rst, "Add a part to the assembly".
+    // docs/source/howto/design.rst, "Put parts together in an assembly".
     async 'assy-autocompletion'() {
         const assy = path.join(WORK, 'tutorial.assy');
         fs.writeFileSync(assy, 'links:\n');
@@ -691,20 +1138,45 @@ const SHOTS = {
             await openViewer(page);
             await layout(page, { sidebar: 300, editor: 820 });
             await showStill(page, 'cantilever', 2);
-            await tab(page, 'analysis', 'fea');
+            await tab(page, 'analysis', ...way('analysis-fea-static'));
             await tidy(page);
             await shot(page, out('dt-analysis'), await panel(page));
         });
     },
 
-    // The other three analyses of the same part, each its own question. One
-    // function, three names: what differs is the tab and the output file.
+    // Analysis, as a result handed over as values is drawn: the FEA tab of the
+    // same part with the view panel out, and beside the model what it can be
+    // drawn as - Field, Range, Deformation, Play (10.2) - which a solver that
+    // colours its own model offers none of. Taken from a copy of the examples
+    // whose CalculiX is a release that hands its result over as values
+    // ('PC_SCREENSHOT_EXAMPLES'), until the index pins one.
+    async 'dt-analysis-controls'() {
+        await inVSCode(EXAMPLES, async (page) => {
+            await partcadView(page, ['Explorer']);
+            await expand(page, ['feature_cae']);
+            await openViewer(page);
+            await layout(page, { sidebar: 300, editor: 820 });
+            await showStill(page, 'cantilever', 2);
+            await tab(page, 'analysis', ...way('analysis-fea-static'));
+            await filled(page, '.cae-control-field');
+            await viewPanel(page, true);
+            // The terminal the extension opens takes the bottom of the window,
+            // and the controls under the legend with it: Play was cut in half.
+            await command(page, 'View: Hide Panel');
+            await sleep(1000);
+            await tidy(page);
+            await shot(page, out('dt-analysis-controls'), await panel(page));
+        });
+    },
+
+    // The other analyses, each its own question. One function, three names: what
+    // differs is the study, the part and the output file.
     ...Object.fromEntries(
         [
-            ['dt-analysis-dynamic', 'dynamic', 'cantilever'],
-            ['dt-analysis-thermal', 'thermal', 'cantilever'],
-            ['dt-analysis-cfd', 'cfd', 'pipe'],
-        ].map(([name, id, object]) => [
+            ['dt-analysis-dynamic', 'analysis-fea-dynamic', 'cantilever'],
+            ['dt-analysis-thermal', 'analysis-fea-thermal', 'cantilever'],
+            ['dt-analysis-cfd', 'analysis-cfd-internal', 'pipe'],
+        ].map(([name, study, object]) => [
             name,
             async () => {
                 await inVSCode(EXAMPLES, async (page) => {
@@ -713,7 +1185,7 @@ const SHOTS = {
                     await openViewer(page);
                     await layout(page, { sidebar: 300, editor: 820 });
                     await showStill(page, object, 2);
-                    await tab(page, 'analysis', id);
+                    await tab(page, 'analysis', ...way(study));
                     await filled(page, '.cae-model canvas, .cae-model img, .cae-findings-heading');
                     await tidy(page);
                     await shot(page, out(name), await panel(page));
@@ -724,17 +1196,19 @@ const SHOTS = {
 
     // Manufacturing: Build vs Buy, the choice that decides the other four tabs.
     async 'dt-manufacturing'() {
-        await inVSCode(EXAMPLES, async (page) => {
-            await partcadView(page, ['Explorer']);
-            await expand(page, ['provider_manufacturer']);
-            await openViewer(page);
-            await layout(page, { sidebar: 300, editor: 820 });
-            await showStill(page, 'assembly', 2);
-            await tab(page, 'manufacturing', 'bvb');
-            await filled(page, '.bvb .thumbnail');
-            await tidy(page);
-            await shot(page, out('dt-manufacturing'), await panel(page));
-        });
+        await withoutChoices(['provider_manufacturer:assembly'], () =>
+            inVSCode(EXAMPLES, async (page) => {
+                await partcadView(page, ['Explorer']);
+                await expand(page, ['provider_manufacturer']);
+                await openViewer(page);
+                await layout(page, { sidebar: 300, editor: 820 });
+                await showStill(page, 'assembly', 2);
+                await tab(page, 'manufacturing', 'bvb');
+                await filled(page, '.bvb .thumbnail');
+                await tidy(page);
+                await shot(page, out('dt-manufacturing'), await panel(page));
+            }),
+        );
     },
 
     // Qualification -> Basic: every basic test 'pc qual test' runs, with its verdict. The tests are
@@ -753,95 +1227,146 @@ const SHOTS = {
         });
     },
 
-    // Build: the order to make something in. Nothing here clicks a switch in
-    // Build vs Buy first, so the object has to be one whose lines can only be
-    // built - and a part made *from stock* is not one: its stock is bought, so
-    // its Build tab is disabled until somebody chooses to build it.
-    // 'provider_manufacturer' is made by its provider, so both of its lines say
-    // Build already, which is what 'dt-manufacturing' shows.
+    // Build: the order to make something in, each built part after the step
+    // that makes it. 'provider_manufacturer's cylinder is printed by the
+    // package's own supplier, a manufacturer, so it is bought made to order
+    // unless somebody chooses to build it - which is what 'dt-manufacturing'
+    // shows. So this one chooses to, by its switch in Build vs Buy, as a person
+    // would, and the Build tab then has the step that makes it. The choice is
+    // saved in the garage of whoever takes the picture, so the garage is put
+    // back as it was afterwards (see 'withoutChoices').
     async 'dt-manufacturing-build'() {
-        await inVSCode(EXAMPLES, async (page) => {
-            await partcadView(page, ['Explorer']);
-            await expand(page, ['provider_manufacturer']);
-            await openViewer(page);
-            await layout(page, { sidebar: 300, editor: 820 });
-            await showStill(page, 'assembly', 2);
-            await tab(page, 'manufacturing', 'build');
-            await filled(page, '.build-tree .build-node');
-            await tidy(page);
-            await shot(page, out('dt-manufacturing-build'), await panel(page));
-        });
+        await withoutChoices(['provider_manufacturer:assembly'], () =>
+            inVSCode(EXAMPLES, async (page) => {
+                await partcadView(page, ['Explorer']);
+                await expand(page, ['provider_manufacturer']);
+                await openViewer(page);
+                await layout(page, { sidebar: 300, editor: 820 });
+                await showStill(page, 'assembly', 2);
+                await tab(page, 'manufacturing', 'bvb');
+                await filled(page, '.bvb .thumbnail');
+                await bvbChoose(page, '//pub/examples/partcad/provider_manufacturer:cylinder', true);
+                await tab(page, 'manufacturing', 'build');
+                await filled(page, '.build-tree .build-node');
+                await tidy(page);
+                await shot(page, out('dt-manufacturing-build'), await panel(page));
+            }),
+        );
     },
 
     // Buy: what is bought, from whom, and for how much. It has to be an object
-    // that is *bought*: 'provider_manufacturer's parts are made by their
-    // provider, so both of its lines are built and its Buy tab is disabled.
+    // that is bought by its SKU, so that the quote is a store's:
+    // 'provider_manufacturer's cylinder is bought too, but made to order, by
+    // the example's own G-code writer.
     // 'provider_store:nut' is a gobilda part with a vendor and an SKU, in a
     // package that lists a supplier carrying it, so there is a quote to show.
     async 'dt-manufacturing-buy'() {
-        await inVSCode(EXAMPLES, async (page) => {
-            await partcadView(page, ['Explorer']);
-            await expand(page, ['provider_store']);
-            // Loading what the alias points at goes on for a moment after the
-            // row is there, and a request that arrives while it does can fail.
-            await sleep(10000);
-            await openViewer(page);
-            await layout(page, { sidebar: 330, editor: 820 });
-            await showStill(page, 'nut', 2);
-            await tab(page, 'manufacturing', 'supply');
-            await filled(page, 'table.grid, .option, .placeholder');
-            await tidy(page);
-            await shot(page, out('dt-manufacturing-buy'), await panel(page));
-        });
+        await withoutChoices(['provider_store:nut'], () =>
+            inVSCode(EXAMPLES, async (page) => {
+                await partcadView(page, ['Explorer']);
+                await expand(page, ['provider_store']);
+                // Loading what the alias points at goes on for a moment after the
+                // row is there, and a request that arrives while it does can fail.
+                await sleep(10000);
+                await openViewer(page);
+                await layout(page, { sidebar: 330, editor: 820 });
+                await showStill(page, 'nut', 2);
+                await tab(page, 'manufacturing', 'supply');
+                await filled(page, 'table.grid, .option, .placeholder');
+                await tidy(page);
+                await shot(page, out('dt-manufacturing-buy'), await panel(page));
+            }),
+        );
     },
 
     // Bill of Materials: what has to be procured to have the assembly. An
     // assembly of several *different* things, so that the list is a list:
     // 'connect-mates' is a bracket, a motor and six screws of two sizes.
     async 'dt-manufacturing-bom'() {
-        await inVSCode(EXAMPLES, async (page) => {
-            await partcadView(page, ['Explorer']);
-            await expand(page, FEATURE_INTERFACE);
-            await openViewer(page);
-            await layout(page, { sidebar: 300, editor: 820 });
-            await showStill(page, 'connect-mates', 2);
-            await tab(page, 'manufacturing', 'bom');
-            await filled(page, 'table.grid');
-            await tidy(page);
-            await shot(page, out('dt-manufacturing-bom'), await panel(page));
-        });
+        await withoutChoices(['feature_interface:connect-mates'], () =>
+            inVSCode(EXAMPLES, async (page) => {
+                await partcadView(page, ['Explorer']);
+                await expand(page, FEATURE_INTERFACE);
+                await openViewer(page);
+                await layout(page, { sidebar: 300, editor: 820 });
+                await showStill(page, 'connect-mates', 2);
+                await tab(page, 'manufacturing', 'bom');
+                await filled(page, 'table.grid');
+                await tidy(page);
+                await shot(page, out('dt-manufacturing-bom'), await panel(page));
+            }),
+        );
     },
 
     // Assembly: the instruction book. 'connect-mates' is put together by
     // connections rather than by coordinates, so it has steps to write.
     async 'dt-manufacturing-assembly'() {
-        await inVSCode(EXAMPLES, async (page) => {
-            await partcadView(page, ['Explorer']);
-            await expand(page, FEATURE_INTERFACE);
-            await openViewer(page);
-            await layout(page, { sidebar: 300, editor: 820 });
-            await showStill(page, 'connect-mates', 2);
-            await tab(page, 'manufacturing', 'assembly');
-            await filled(page, '.document-pages canvas, .document-pages img');
-            await tidy(page);
-            await shot(page, out('dt-manufacturing-assembly'), await panel(page));
-        });
+        await withoutChoices(['feature_interface:connect-mates'], () =>
+            inVSCode(EXAMPLES, async (page) => {
+                await partcadView(page, ['Explorer']);
+                await expand(page, FEATURE_INTERFACE);
+                await openViewer(page);
+                await layout(page, { sidebar: 300, editor: 820 });
+                await showStill(page, 'connect-mates', 2);
+                await tab(page, 'manufacturing', 'assembly');
+                await filled(page, '.document-pages canvas, .document-pages img');
+                await tidy(page);
+                await shot(page, out('dt-manufacturing-assembly'), await panel(page));
+            }),
+        );
     },
 
-    // Qualification -> Simulation: a run, played back. Opening the tab runs the
-    // first simulation the scene declares, which for 'stable' is a stack that
-    // stands - the clearest before-and-after there is.
-    async 'dt-validation-simulation'() {
+    // Analysis -> Multibody: a run, played. The top block of 'unstable' on its way
+    // off, held there. Played in 3D, so of a copy of the examples whose engine
+    // hands over its poses ('PC_SCREENSHOT_EXAMPLES'), until the index pins one.
+    async 'dt-analysis-multibody'() {
         await inVSCode(EXAMPLES, async (page) => {
             await partcadView(page, ['Explorer']);
             await expand(page, ['feature_simulate']);
             await openViewer(page);
             await layout(page, { sidebar: 300, editor: 820 });
-            await showStill(page, 'stable', 2);
-            await tab(page, 'qualification', 'simulation', 8000);
-            await filled(page, '.simulation-figure, .simulation-video-media, .simulation-pictures');
+            await showStill(page, 'unstable', 2);
+            await tab(page, 'analysis', 'analysis-multibody', 8000);
+            await playedAt(page, 0.25, true);
             await tidy(page);
-            await shot(page, out('dt-validation-simulation'), await panel(page));
+            await shot(page, out('dt-analysis-multibody'), await panel(page));
+        });
+    },
+
+    // The same tab as the engine the index pins has it: a recording and two
+    // pictures, and no poses - so the run is its video, on its title screen.
+    async 'dt-analysis-multibody-video'() {
+        await inVSCode(EXAMPLES, async (page) => {
+            await partcadView(page, ['Explorer']);
+            await expand(page, ['feature_simulate']);
+            await openViewer(page);
+            await layout(page, { sidebar: 300, editor: 820 });
+            await showStill(page, 'unstable', 2);
+            await tab(page, 'analysis', 'analysis-multibody', 8000);
+            await filled(page, '.simulation-video-media');
+            await videoMetadata(page);
+            await tidy(page);
+            await shot(page, out('dt-analysis-multibody-video'), await panel(page));
+        });
+    },
+
+    // Qualification -> Multibody, its two sub-tabs: a run judged, with a criterion
+    // that holds and one that does not, so that both colours are in the picture.
+    // No example fails, so this is of a package of its own.
+    async 'dt-qualification-multibody-2d'() {
+        await judgedStack(async (page, frame) => {
+            await frame.locator('.state-rows:visible').first().waitFor({ timeout: 60000 });
+            await tidy(page);
+            await shot(page, out('dt-qualification-multibody-2d'), await panel(page));
+        });
+    },
+    async 'dt-qualification-multibody-3d'() {
+        await judgedStack(async (page, frame) => {
+            await frame.locator('.simulation-judged-tabs button[data-show="3d"]:visible').click();
+            await filled(page, '.simulation-3d-stage canvas');
+            await sleep(3000);
+            await tidy(page);
+            await shot(page, out('dt-qualification-multibody-3d'), await panel(page));
         });
     },
 
@@ -858,27 +1383,57 @@ const SHOTS = {
             [
                 'desc: A shelf bracket, with the requirements it was asked to meet',
                 '',
+                'dependencies:',
+                '  pub:',
+                '    type: git',
+                '    url: https://github.com/partcad/partcad-index.git',
+                '    revision: devel',
+                '    onlyInRoot: true',
+                '',
                 'interfaces:',
                 '  mount:',
                 '    desc: Where the bracket bolts to the wall',
                 '    ports:',
                 '      hole: [[0, 0, 2.5], [0, 0, 1], 0]',
+                '  shelf:',
+                '    desc: Where the shelf rests',
+                '    ports:',
+                '      edge:',
                 '',
                 'parts:',
                 '  bracket:',
                 '    type: build123d',
                 '    path: bracket.py',
                 '    desc: An L bracket that carries a shelf',
+                '    parameters:',
+                '      thickness: {type: float, min: 3, max: 8, default: 5}',
                 '    implements:',
                 '      mount: [[-20, 0, 0], [0, 0, 1], 0]',
+                '      shelf: [[25, 0, 0], [0, 0, 1], 0]',
+                '    properties:',
+                '      physics: {density: 1270}',
                 '    requirements:',
                 '      features:',
                 '        mounting: Bolts to the wall through the holes of a 40 mm square, from the front',
-                '        shelf-load: Holds a 2 kg shelf at its free end without visible bending',
+                '        shelf-load:',
+                '          desc: Holds a 2 kg shelf at its free end without visible bending',
+                '          conditions: {kind: fea, fix: mount, load: {shelf: ">=20 N"}}',
+                '          expect: peak_displacement <= 1',
+                '      parameters:',
+                '        thickness:',
+                '          desc: Thick enough to carry the shelf, thin enough to print',
+                '          min: "<=4"',
+                '          max: ">=6"',
                 '      interfaces:',
                 '        mount: null',
                 '      physics:',
                 '        mass: "<0.05"',
+                '    fea:',
+                '      loaded:',
+                '        desc: The shelf on it, and the bolts held',
+                '        feature: shelf-load',
+                '        fix: mount',
+                '        load: {shelf: 25 N}',
                 '',
             ].join('\n'),
         );
@@ -887,8 +1442,10 @@ const SHOTS = {
             [
                 'from build123d import *',
                 '',
+                'thickness = 5',
+                '',
                 'with BuildPart() as bracket:',
-                '    Box(50, 40, 5)',
+                '    Box(50, 40, thickness)',
                 '    with Locations(Plane.XY.offset(0)):',
                 '        with GridLocations(40, 30, 2, 2):',
                 '            Hole(1.6)',
@@ -908,7 +1465,8 @@ const SHOTS = {
             // then not on screen, and not clickable. Ask for it again.
             await openViewer(page);
             await tab(page, 'requirements', 8000);
-            await filled(page, 'table.grid.requirement-features');
+            // The features are drawn before the scenario the second one is held to is run.
+            await filled(page, '.banner.ensured');
             await tidy(page);
             await shot(page, out('dt-requirements'), await panel(page));
         });
@@ -916,35 +1474,35 @@ const SHOTS = {
 
     // --- The simulation examples --------------------------------------------
     //
-    // docs/source/digital_thread/lifecycle/simulation.rst, "Examples". The
-    // first of the three is 'dt-validation-simulation' above, which is that
-    // package's 'stable'.
+    // docs/source/digital_thread/lifecycle/simulation.rst, "Examples": one of
+    // each package, each on another of the views a run has.
+
+    // The stack that stands, played: the two tabs' plainest run.
+    async 'sim-example-stable'() {
+        await simulated('feature_simulate', 'stable', 'analysis', 'analysis-multibody', async (page) => {
+            await playedAt(page, 5);
+            await tidy(page);
+            await shot(page, out('sim-example-stable'), await panel(page));
+        });
+    },
 
     // A mechanism: the pendulum, held to its closed form.
     async 'sim-example-pendulum'() {
-        await inVSCode(EXAMPLES, async (page) => {
-            await partcadView(page, ['Explorer']);
-            await expand(page, ['feature_simulate_joints']);
-            await openViewer(page);
-            await layout(page, { sidebar: 300, editor: 820 });
-            await showStill(page, 'pendulum', 2);
-            await tab(page, 'qualification', 'simulation', 8000);
-            await filled(page, '.simulation-figure, .simulation-video-media, .simulation-pictures');
+        await simulated('feature_simulate_joints', 'pendulum', 'qualification', 'qualification-multibody', async (page) => {
+            await filled(page, '.state-rows');
             await tidy(page);
             await shot(page, out('sim-example-pendulum'), await panel(page));
         });
     },
 
-    // The arm whose simulation an FEA scenario is then written from.
+    // The arm whose simulation an FEA scenario is then written from: the bodies
+    // its criteria are about, where the run left them.
     async 'sim-example-arm'() {
-        await inVSCode(EXAMPLES, async (page) => {
-            await partcadView(page, ['Explorer']);
-            await expand(page, ['feature_simulate_fea']);
-            await openViewer(page);
-            await layout(page, { sidebar: 300, editor: 820 });
-            await showStill(page, 'arm', 2);
-            await tab(page, 'qualification', 'simulation', 8000);
-            await filled(page, '.simulation-figure, .simulation-video-media, .simulation-pictures');
+        await simulated('feature_simulate_fea', 'arm', 'qualification', 'qualification-multibody', async (page) => {
+            const frame = await webviewFrame(page, '.simulation-judged-tabs');
+            await frame.locator('.simulation-judged-tabs button[data-show="3d"]:visible').click();
+            await filled(page, '.simulation-3d-stage canvas');
+            await sleep(3000);
             await tidy(page);
             await shot(page, out('sim-example-arm'), await panel(page));
         });
@@ -987,6 +1545,9 @@ const SHOTS = {
     // The tutorial "A printed stand under load", a picture per step: see
     // TUTORIAL_STAND below.
     ...tutorialStandShots(),
+
+    // The tutorials about wind: docs/source/tutorials/garden_chair.rst and the two after it.
+    ...windTutorialShots(),
 
     async 'vs-code-behave'() {
         await inVSCode(REPO, async (page) => {
@@ -1032,7 +1593,8 @@ async function lineOf(page, file, pattern, until = null) {
 
 const vsix = process.env.PC_SCREENSHOT_VSIX ?? path.join(REPO, 'ide', 'vscode', 'partcad.vsix');
 fs.mkdirSync(WORK, { recursive: true });
-fs.rmSync(EXTENSIONS, { recursive: true, force: true });
+// The editor of the shot before this one may still be letting go of it.
+fs.rmSync(EXTENSIONS, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
 if (vsix !== 'builtin') {
     if (!fs.existsSync(vsix)) {
         throw new Error(`No ${vsix}: run 'npm run vsce-package' in ide/vscode first`);

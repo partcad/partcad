@@ -9,6 +9,10 @@
 
 import asyncio
 import threading
+import typing
+
+from partcad_utils import expression_sites
+from partcad_utils.utils import resolve_resource_path
 
 from . import config as pc_config
 from . import expr, interface_config
@@ -17,7 +21,6 @@ from . import shape_envelope, shape_ports, telemetry
 from .geom import Location
 from .interface_inherit import InterfaceInherits
 from .sketch import Sketch
-from .utils import resolve_resource_path
 
 # OCP is not imported at module scope: this module is on the 'import partcad'
 # path, and only the two viewer/parameter paths below actually need OCCT, which
@@ -71,11 +74,11 @@ class InterfacePort:
     or implicitly (inherited from "inherits:")."""
 
     name: str
-    location: Location = None
+    location: typing.Optional[Location] = None
     source_project_name: str
     source_sketch_name: str
     source_sketch_spec: str
-    sketch: Sketch = None
+    sketch: typing.Optional[Sketch] = None
     # The parameter values this port asks its sketch for, if any. Kept so that
     # 'pc info' reports what the port was built from rather than only the name
     # it resolved to.
@@ -88,18 +91,24 @@ class InterfacePort:
     # copy of the port - into what implements its interface, and out of an
     # assembly that maps it.
     self_screw: bool = False
+    # Which of an assembly's own items this port is on, by its index, for a port
+    # the assembly has from there: mapped, or of an interface instance that is
+    # mapped or placed at such a port. None for one that is the object's own.
+    item: typing.Optional[int] = None
 
     def __init__(
         self,
         name,
         project,
         config: dict = {},
-        sketch: Sketch = None,
-        location: Location = None,
-        sketch_params: dict = None,
-        self_screw: bool = None,
+        sketch: typing.Optional[Sketch] = None,
+        location: typing.Optional[Location] = None,
+        sketch_params: typing.Optional[dict] = None,
+        self_screw: typing.Optional[bool] = None,
+        item: typing.Optional[int] = None,
     ):
         self.name = name
+        self.item = item
         self.sketch_params = dict(sketch_params) if sketch_params else {}
 
         if self_screw is not None:
@@ -224,7 +233,7 @@ class InterfaceParameter:
 
     name: str
     dir: list[float]
-    type: int = PARAM_MOVE
+    type: str = PARAM_MOVE
     min: float
     max: float
     default: float
@@ -337,15 +346,14 @@ class Interface:
     Explicitly contains all inherited ports and instances of sub-interfaces.
     """
 
-    config: str
+    config: dict
     config_section: str
     name: str
     full_name: str  # including project name
-    desc: str
     abstract: bool
-    lead_port: int
+    lead_port: str | None
 
-    ports: dict[str, InterfacePort]  # both own and inherited
+    ports: dict[str, InterfacePort] | None  # both own and inherited; not set until get_ports()
     inherits: dict[str, InterfaceInherits] | None  # not set until instantiate()
     # The ancestor interfaces this one is a drop-in for - same ports, same
     # names - which is what lets a connection made to one of them be made to
@@ -463,6 +471,9 @@ class Interface:
 
         self.ports = None
         self.inherits = None
+        # The port names two interfaces it takes in both give a port ('_claim_port').
+        self._port_claims = None
+        self.shared_ports = {}
         # What its last build logged and passed over ('_build_problem').
         self.build_problems = []
         self._compatible_with = set()
@@ -524,38 +535,10 @@ class Interface:
         if float(param_config.get("default", low)) > low:
             param_config["default"] = param_config["min"]
 
-    # The sections of a declaration that '%...%' expressions are resolved in.
-    #
-    # A list rather than "everything", because '%' is an ordinary character
-    # elsewhere: a percent-encoded URL and a description that mentions a
-    # percentage both contain pairs of them, and neither is an expression. What
-    # is here is what describes the connection - where its ports are, what it is
-    # built out of, what it mates with - which is what a parameter of an
-    # interface has anything to say about.
-    #
-    # 'parameters' is here so that the freedom of movement may be stated in
-    # terms of the values: an M4 screw 12mm long may be driven '%length - 2%'
-    # in. The construction half is exempted inside '_resolve_expressions',
-    # because that half is what the expressions are evaluated over.
-    #
-    # 'physics' is deliberately not here. It is a table of simulation constants
-    # rather than a description of the connection's shape, and every one of its
-    # two dozen numbers would have to accept an expression in the schema for
-    # 'pc lint' to agree with what is accepted here.
-    EXPRESSION_SECTIONS = (
-        "desc",
-        "ports",
-        "inherits",
-        "implements",
-        "mates",
-        interface_config.PARAMETERS,
-        interface_config.ALIAS,
-        "leadPort",
-        "threadStep",
-        "selfScrew",
-        "multiConnect",
-        "motion",
-    )
+    # The sections of a declaration that '%...%' expressions are resolved in,
+    # and why these: see 'partcad_utils.expression_sites', which 'pc lint'
+    # reads too, to work out the same expressions where they are written.
+    EXPRESSION_SECTIONS = expression_sites.INTERFACE_SECTIONS
 
     @property
     def compatible_with(self) -> set[str]:
@@ -628,7 +611,7 @@ class Interface:
         """The freedom-of-movement half of this object's 'parameters:' section."""
         return interface_config.movement_parameters(config.get(interface_config.PARAMETERS))
 
-    def expression_values(self, config: dict = None) -> dict:
+    def expression_values(self, config: typing.Optional[dict] = None) -> dict:
         """The names a '%...%' expression in this declaration may use.
 
         The object's own construction parameters - the same values
@@ -681,7 +664,7 @@ class Interface:
             return True
         return False
 
-    def get_ports(self):
+    def get_ports(self) -> dict[str, InterfacePort]:
         # TODO(clairbee): make interface a Shape and switch to existing sync mechanisms
         with self.lock:
             if self.ports is None:
@@ -693,6 +676,7 @@ class Interface:
                     # sets 'ports' before it reads the declaration.
                     self._forget_build()
                     raise
+            assert self.ports is not None
             return self.ports
 
     def instantiate_ports(self):
@@ -723,6 +707,7 @@ class Interface:
                     port_config = {}
                 elif isinstance(port_config, list):
                     port_config = {"location": port_config}
+                assert self.ports is not None
                 if port_name in self.ports:
                     pc_logging.warning(
                         "%s: the port '%s' is both declared in 'ports:' and produced by 'map:'; "
@@ -852,6 +837,8 @@ class Interface:
         """Back to never having been built: what 'get_ports()' and 'instantiate()' do on a failure."""
         self.ports = None
         self.inherits = None
+        self._port_claims = None
+        self.shared_ports = {}
 
     def _build_problem(self, message):
         """Log a problem with this interface's own declaration, which its build passes over.
@@ -867,6 +854,9 @@ class Interface:
         self.build_problems = []
         self.project.ctx.stats_interfaces_instantiated += 1
         self.inherits = {}
+        # Which interface each inherited port's name came from ('adopt_inherit').
+        self._port_claims = {}
+        self.shared_ports = {}
         if self.ports is None:
             # Make sure self.ports is initialized, without going through
             # 'get_ports()': that calls this method in turn, and the second pass
@@ -964,6 +954,32 @@ class Interface:
 
             self.add_mates(self.project, mates, report=self._build_problem)
 
+    def _claim_port(self, port_name: str, interface_name: str) -> None:
+        """Note that the port 'port_name' of this object comes from 'interface_name'.
+
+        An object keeps one port of a name, so two interfaces it takes in whose
+        ports come out with the same name - each implemented unnamed, each with
+        a port 'p' - leave it one port 'p', at the place of the one adopted last,
+        while what says which interface a port is of names the first
+        ('shape_ports.interface_of_port'). Nothing here changes which wins: it
+        is written down, in 'shared_ports' (port name -> the interfaces, as
+        'get_interfaces' names them), for whoever resolves a name to a port to
+        say so - a boundary condition on one of them was applied at the other's
+        place, silently (review G10 of the D re-check).
+        """
+        if ":" not in interface_name:
+            interface_name = self.project.name + ":" + interface_name
+        if getattr(self, "_port_claims", None) is None:
+            self._port_claims = {}
+            self.shared_ports = {}
+        assert self._port_claims is not None
+        claimed = self._port_claims.get(port_name)
+        if claimed is not None and claimed != interface_name:
+            sharing = self.shared_ports.setdefault(port_name, [claimed])
+            if interface_name not in sharing:
+                sharing.append(interface_name)
+        self._port_claims.setdefault(port_name, interface_name)
+
     def inherited_from_elsewhere(self) -> dict:
         """The interfaces this object gets from somewhere other than its own declaration.
 
@@ -989,6 +1005,7 @@ class Interface:
         under two spellings of one name - merges rather than replaces: the
         instances of both are instances of this object.
         """
+        assert self.inherits is not None
         existing = self.inherits.get(inherit.name)
         if existing is None:
             self.inherits[inherit.name] = inherit
@@ -1003,6 +1020,8 @@ class Interface:
                 existing.instances[instance_name] = instance_location
                 if instance_name in inherit.sketches:
                     existing.sketches[instance_name] = inherit.sketches[instance_name]
+                if instance_name in inherit.items:
+                    existing.items[instance_name] = inherit.items[instance_name]
 
         for instance_name, instance_location in inherit.instances.items():
             for port_name, port in inherit.interface.get_ports().items():
@@ -1037,6 +1056,8 @@ class Interface:
                         restated_port.sketch_params,
                     )
 
+                self._claim_port(inherited_port_name, inherit.name)
+                assert self.ports is not None
                 self.ports[inherited_port_name] = InterfacePort(
                     inherited_port_name,
                     self.project,
@@ -1044,6 +1065,7 @@ class Interface:
                     location=inherited_location,
                     sketch_params=port_sketch_params,
                     self_screw=port.self_screw,
+                    item=inherit.items.get(instance_name),
                 )
 
             # TODO(clairbee): prepend the instance name to the param name
@@ -1155,17 +1177,22 @@ class Interface:
 
     def test(self, ctx=None, tests=None) -> bool:
         """Whether this interface can be built, with the reason logged as a qualification failure when not."""
+        failure = self.qualification_failure()
+        if failure is not None:
+            # What its build passed over was logged as it was found, which was
+            # the first time it was built; said again here, because a warm
+            # daemon does not build it twice.
+            pc_logging.error("Qualification failed: %s: %s" % (self.full_name, failure))
+            return False
+        return True
+
+    def qualification_failure(self) -> typing.Optional[str]:
+        """Why this interface does not qualify, or None when it does: what 'test' says, and the IDE's report shows."""
         try:
             problems = self._qualification_problems()
         except Exception as e:
-            pc_logging.error("Qualification failed: %s: %s" % (self.full_name, e))
-            return False
-        if problems:
-            # Logged as they were found, which was the first time it was built;
-            # said again here, because a warm daemon does not build it twice.
-            pc_logging.error("Qualification failed: %s: %s" % (self.full_name, "; ".join(problems)))
-            return False
-        return True
+            return str(e) or type(e).__name__
+        return "; ".join(problems) if problems else None
 
     def _qualification_problems(self, seen=None) -> list:
         """What building this interface passed over ('build_problems'), and what building the one it is an alias of did.
@@ -1196,7 +1223,7 @@ class Interface:
         return asyncio.run(self.test_log_wrapper_async(ctx, tests))
 
     def info(self):
-        info = {
+        info: dict[str, typing.Any] = {
             "name": self.name,
             "desc": self.desc,
         }
@@ -1266,7 +1293,7 @@ class Interface:
         tree = await port_sketches.attach_async(ctx, await self._tree_async(ctx))
         return await shape_gltf.in_form_async(ctx, tree, form, detail=detail)
 
-    async def _tree_async(self, ctx, seen: set = None):
+    async def _tree_async(self, ctx, seen: typing.Optional[set] = None):
         """The BREP tree of this interface, built once and converted at the top.
 
         'seen' stops an interface that reaches itself through what it inherits.

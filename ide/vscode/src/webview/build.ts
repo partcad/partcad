@@ -29,7 +29,7 @@
 
 import { ObjectUrls } from './blobs';
 import { renderPage } from './document';
-import { el, empty, placeholder } from './dom';
+import { el, empty, placeholder, Waiting, waitingLine, working } from './dom';
 import { PlanData, PlanItem } from './messages';
 
 export interface BuildCallbacks {
@@ -69,13 +69,13 @@ export class BuildView {
         return this.recursiveBox.checked;
     }
 
-    public setBusy(text: string): void {
+    public setBusy(text: Waiting): void {
         this.data = undefined;
         this.urls.revoke();
         this.documentError = undefined;
         empty(this.tree);
         this.recursiveControl.hidden = true;
-        this.showMain(placeholder(text));
+        this.showMain(waitingLine(text));
     }
 
     public showError(message: string): void {
@@ -201,9 +201,7 @@ export class BuildView {
             return;
         }
         if (data.document === undefined || data.pages === undefined) {
-            this.showMain(
-                placeholder('Preparing the instructions… The first time takes a while: every step is drawn.'),
-            );
+            this.showMain(working('Preparing the instructions… The first time takes a while: every step is drawn.'));
             return;
         }
         const index = data.pages[this.selected];

@@ -16,11 +16,61 @@ index's `svc/commerce/partcad.yaml` then pins it beside the other stores (see
 [Into the index](#into-the-index)). Nothing here is built, packaged or tested by
 PartCAD's CI (the linters still read it); each package's tests are run by hand, as below.
 
+## How a print warps
+
+[`partcad-cae-dawn`](partcad-cae-dawn/README.md) runs [Dawn](https://github.com/jjcremmers/dawn),
+which follows a printer's program line by line, as PartCAD's `warpage` analysis. It is what
+`caeWarpageImplementation` names by default, `//pub/feature/cae/dawn:warpage`, so it belongs in the
+index beside the other analyses once it has a repository.
+
+It runs with Dawn 2026.12, and **no print has been measured against it**: its README says what has
+been checked and what has not. Two things are left besides: its image is not published, and Dawn's
+documentation does not say how the program is handed a license key, which its author has to be asked.
+
+```shell
+cd incubator/partcad-cae-dawn && pytest -c /dev/null --rootdir . .
+```
+
+## What flows around an object
+
+Three packages were incubated here and have moved out, with their history. Each answers a `cfd:`
+scenario with `domain: around`, and the index pins them under `//pub/feature/cae`:
+
+| Repository | Answers | By |
+| --- | --- | --- |
+| [partcad/partcad-cae-screening](https://github.com/partcad/partcad-cae-screening) | what a wind pushes a bluff body with (`bluff`), what a rotor takes (`rotor`), where something floats and whether it comes back (`hydrostatics`) | closed forms over exact geometry, in seconds and with no solver |
+| [partcad/partcad-cae-aerosandbox](https://github.com/partcad/partcad-cae-aerosandbox) | how a wing flies | AeroSandbox's vortex lattice, over the wings cut back out of the object's solids |
+| [partcad/partcad-cae-capytaine](https://github.com/partcad/partcad-cae-capytaine) | how something afloat moves in waves | Capytaine's boundary elements |
+
+What each was held to, and what it was not, is in its README. `floating.py` is one file in the first
+and the last, and the last one's tests hold it to the first's where the two are side by side.
+
+## Slicers as a printed part's route
+
+Three `cam:` implementations were incubated here and have moved out, with their history: each
+writes a printed part's route with a slicer rather than with PartCAD's own (`//builtin/cam:gcode`),
+sliced with what the part's printer states (`fff:`) over a profile of the package's own, with
+support wherever the print needs it -- so each declares `maxOverhangArea: .inf`, which PartCAD's
+`printability` check reads, and PartCAD's `print-time` check times the slicer's own program.
+
+| Repository | Slicer | The printer's profile | Runtime image |
+| --- | --- | --- | --- |
+| [partcad/partcad-prusa](https://github.com/partcad/partcad-prusa) | PrusaSlicer | a config exported from PrusaSlicer (`profile:`) | Debian's `prusa-slicer`, every architecture |
+| [partcad/partcad-cura](https://github.com/partcad/partcad-cura) | CuraEngine | one of Cura's printer definitions, or a `.def.json` (`definition:`), and Cura's settings (`settings:`) | Cura's AppImage, amd64 |
+| [partcad/partcad-orca](https://github.com/partcad/partcad-orca) | OrcaSlicer | its machine, process and filament presets, by name or exported (`machinePreset:` ...) | OrcaSlicer's AppImage, amd64 |
+
+Every one of them was run against its real slicer before it moved out: PrusaSlicer 2.7, CuraEngine
+5.8.1 and OrcaSlicer 2.3.1, the last two from the AppImages their images unpack, each held to a
+pinned SHA-256. Each builds and publishes its image from its own repository, under a tag that is a
+digest of what it is built from, which its `partcad.yaml` pins. They share a toolkit
+([`_shared_slicer/slicer.py`](_shared_slicer/README.md)) the way the distributors share theirs:
+the job, the model on the bed, finding and running the slicer, and reading the program back.
+
 ## Distributors as both a store and a catalogue
 
 PartCAD knows a distributor two ways, and few of the ones in the index are both:
 
-* a **store** - a `store` provider, asked `avail` and `quote` for a `vendor` and a `sku`;
+* a **store** - a `store` provider, asked `avail`, `quote` and `open` for a `vendor` and a `sku`;
 * a **catalogue** - a repository plugin serving the distributor's products as parts, with
   their geometry, each saying the `vendor` and `sku` to buy it by and listing the store as its
   supplier.
@@ -158,6 +208,38 @@ Google's is in the package, and its metadata says `"persist": false`, so PartCAD
 what it serves beyond the process that fetched it. The index publishes it as
 `//pub/collection/google-earth`, beside the other collections, once a PartCAD that keeps a
 package's answers for the process only is released.
+
+## A part type: TorchCAD programs
+
+A part type was incubated here and has moved out, with its history, to
+[partcad/partcad-torchcad](https://github.com/partcad/partcad-torchcad): a part is a
+[TorchCAD](https://github.com/IDEALLab/TorchCAD) program, a YAML file of parameters, primitives and
+operations on them, built on the CPU into a solid per body it outputs. The index publishes it as
+`//pub/feature/cad/torchcad`, beside the other CAD programs. Its Linux PyTorch is named by file, a
+line per Python and architecture, because `partTypes:` takes no `pythonIndexUrls` as a simulation
+does; with that it would be one line.
+
+## A render type: MPEG V-DMC of a mesh sequence
+
+[`partcad-render-vdmc`](partcad-render-vdmc/README.md) is incubated here now, and is the first
+package of its kind: a **render type** a package supplies, `vmesh` ("MPEG V-DMC"), for the two
+subjects that have frames of a mesh - a simulation whose plugin hands over a mesh (`feed: mesh`) and
+an analysis's steps or modes. It says `frames: mesh`, so PartCAD hands it the frames rather than
+drawing anything itself, and it encodes them with the MPEG V-DMC reference software
+(MPEGGroup/mpeg-vdmc-tm, BSD, (c) ISO/IEC), which its `Dockerfile` builds at a pinned commit, the
+licences kept beside the binaries. Its geometry and connectivity come back through the reference
+decoder within half a step of the grid it codes positions on; a value or a colour per point does not,
+as the reference encoder carries none. Its README has what the encoder was verified to read, and the
+round trip. Its repository will be `partcad/partcad-render-vdmc`, and its image is published from
+there; nothing here publishes it.
+
+## A part and an assembly type: Claude's 3D Builds
+
+The package that reads Claude's 3D Builds was incubated here and has moved out, to
+[partcad/partcad-3d-builds](https://github.com/partcad/partcad-3d-builds): `type: 3d-build:partdown`
+is a Partdown design (`.part`) as a part, and an assembly of them (`.asm`) as an assembly or as one
+part, built on the user's own machine by [UpPart](https://github.com/pzfreo/uppart) (Apache-2.0),
+an independent compiler. Its place in the index is `//pub/feature/cad/3d-build`, beside csgrs.
 
 ## FieldCraft as a solver
 
@@ -348,12 +430,37 @@ pins it beside the other stores:
 and the same for `octopart`, `mcmaster` (whose repository's name still has a typo to fix
 first: `partcad-svc-commerce-mscmaster-carr`) and `mouser`.
 
+The slicers go in a `feature/cam/partcad.yaml` of their own, beside `feature/render` and the
+rest, under the names their packages declare (`//pub/feature/cam/prusaslicer`, `cura`,
+`orcaslicer`):
+
+```yaml
+dependencies:
+  prusaslicer:
+    desc: G-code sliced by PrusaSlicer, with support wherever the print needs it.
+    type: git
+    url: https://github.com/partcad/partcad-prusa
+    track: main
+    revision: <commit>
+```
+
+The render type goes in a `render/partcad.yaml` of its own, as `//pub/render/vdmc`:
+
+```yaml
+dependencies:
+  vdmc:
+    desc: MPEG V-DMC (ISO/IEC 23090-29) of a mesh sequence - a run's mesh, an analysis's steps or modes.
+    type: git
+    url: https://github.com/partcad/partcad-render-vdmc
+    track: main
+    revision: <commit>
+```
+
 `partcad-cae-fieldcraft` goes beside the other solvers in the index's `feature/cae/partcad.yaml`, as
 `//pub/feature/cae/fieldcraft`, the name its `partcad.yaml` already gives itself:
 
 ```yaml
-  # FieldCraft: stress and buckling, modes, heat and lattice Boltzmann flow, by
-  # its own solvers. Needs no container: it fetches a checksum-pinned release.
+dependencies:
   fieldcraft:
     desc: Static stress and buckling, modal, heat transfer and flow analysis by FieldCraft.
     type: git
@@ -370,8 +477,16 @@ PartCAD's `plugin_models`, which `conftest.py` finds in an installed `partcad` (
 package's own. The toolkit's own tests, and the FieldCraft package's, run here:
 
 ```shell
-cd incubator/_shared && pytest -c /dev/null --rootdir . .
-cd incubator/partcad-cae-fieldcraft && pytest -c /dev/null --rootdir . .
+(cd incubator/_shared && pytest -c /dev/null --rootdir . .)
+(cd incubator/_shared_slicer && pytest -c /dev/null --rootdir . .)
+(cd incubator/partcad-cae-fieldcraft && pytest -c /dev/null --rootdir . .)
+```
+
+and so do the render type's, with PartCAD's sources on the path (its round trip is skipped,
+saying why, unless `PC_VDMC_BIN` names a build of the reference software):
+
+```shell
+(cd incubator/partcad-render-vdmc && PYTHONPATH=$PWD/../../src pytest -c /dev/null --rootdir . tests)
 ```
 
 `-c /dev/null` keeps this repository's own pytest configuration, which is PartCAD's, out of
@@ -381,4 +496,8 @@ checkouts of the packages' repositories beside this one:
 ```shell
 incubator/_shared/copy.sh ../partcad-svc-commerce-digikey ../partcad-svc-commerce-octopart \
   ../partcad-svc-commerce-mscmaster-carr ../partcad-svc-commerce-mouser
+incubator/_shared_slicer/copy.sh ../partcad-prusa ../partcad-cura ../partcad-orca
 ```
+
+A slicer package's image tag is a digest of its `Dockerfile` and its `verify_image.py`, neither
+of which the shared files are part of, so copying them out moves no pin.

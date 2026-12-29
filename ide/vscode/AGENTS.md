@@ -75,10 +75,13 @@ TypeScript, and a second implementation of that footer is a second thing to keep
 runs it -- `partcad_utils.logging_ansi_render.AnsiEventRenderer`, one instance per connection -- and sends what
 it drew.
 
-`JsonRpcBackend` asks for that with `log.mode {"ansi": true, "text": true}` as soon as it connects. The service
-then sends `?/partcad/terminal` (written into the pty verbatim) **instead of** `?/partcad/log`, not as well as:
-the two carry the same information. The `?/partcad/log` handler stays as the fallback for a service too old to
-answer `log.mode`, and `rendersLogs` says which of the two is live. Each piece of the drawing arrives as a JSON
+`JsonRpcBackend` asks for that with `log.mode {"ansi": true, "text": true, "events": true}` as soon as it
+connects. The service then sends `?/partcad/terminal` (written into the pty verbatim) **instead of** the plain
+records on `?/partcad/log`, not as well as: the two carry the same information. What it still sends on
+`?/partcad/log` is what the drawing cannot give back -- the process and action markers and the records of WARNING
+or worse (`events`) -- which go into the activity model (see "Work under way, and what came of it" below) and are
+not printed. The handler printing every record stays as the fallback for a service too old to answer
+`log.mode`, and `rendersLogs` says which of the two is live. Each piece of the drawing arrives as a JSON
 string under `text`; a service from before `"text"` ignores it and sends the base64 of its UTF-8 under `line`
 instead, which is also what the service still sends an extension that did not ask, so `terminalText` reads both
 and the extension and the service can be updated in either order.
@@ -159,6 +162,23 @@ starts decides for itself: `devel` in the dev container, whose PartCAD is an edi
 bundle. `inspect()`, not `get()`, is what tells the two apart, since `get()` hands back the declared `false` for
 a setting nobody set.
 
+**`partcad.internalStateDir` is a flag, and only a flag; everything else about where PartCAD keeps its data is
+PartCAD's.** Set, it is passed as `--internal-state-dir` to every `pc` and `partcad-json-rpc` the extension runs --
+the launch (`serviceArgs`) and, through `CliAccess.globalArgs`, `pc daemon stop`, `pc lint`, `pc init` and `pc ide
+open`, so that a stop reaches the daemon this window connected to rather than one in the default directory -- and as
+`PC_INTERNAL_STATE_DIR` to the terminals of each workspace folder (`workspaceFolderEnv.ts`; it is
+`machine-overridable`, so a folder may give itself storage and a daemon of its own, and it is a
+`restrictedConfiguration`, so an untrusted folder cannot point the user's PartCAD somewhere). A relative value is
+refused and the backend is not started, rather than started somewhere the user did not ask for. Empty, nothing is
+passed, and the extension asks `pc system get internal-state-dir --json` once per backend start where the data is
+(`stateDir.ts`) instead of re-implementing PartCAD's order -- flag, `PC_INTERNAL_STATE_DIR`, `internalStateDir` in
+`config.yaml`, `~/.partcad`. That answer is what the garage is read from and written to
+(`<state dir>/garage/default/bvb/`); a `pc` that cannot answer leaves `~/.partcad`, and says so in the log. When the
+answer's origin is `default` -- nothing chose it -- the extension says once per installation where the data goes and
+how much room is left, and offers another folder (`dataFolder.ts`); choosing one, then or later with "PartCAD: Change
+Data Folder…", runs `pc system set internal-state-dir`, which changes the default for every client of this user
+rather than a setting of this extension's, and starts the backend again.
+
 ### There used to be a second backend
 
 A Python language server under `bundled/tool`, with PartCAD's dependencies vendored into `bundled/libs`,
@@ -185,13 +205,13 @@ send (`PartcadViewer`). `src/webview/` is what runs *inside* that webview: `view
 because the show is what decides which tabs apply, and because two windows sharing the viewer port share it
 by connection. The renderer hands it to the strips as a *request* (`Tabs.request`) before they are rebuilt for
 the object: a request is opened even when the tab is `secondary`, waits through a rebuild that does not offer
-it yet (Build and Buy, until Build vs Buy has answered; Simulation, until `qual.simulations` has; an analysis, until `cae.list` has), and is forgotten once opened or when the next show
+it yet (Build and Buy, until Build vs Buy has answered; Multibody, until `qual.simulations` has; an analysis, until `cae.list` has), and is forgotten once opened or when the next show
 asks for nothing. The user also withdraws it, by clicking a tab or by a change on the tab they are on that
 rebuilds the strip (`keepCurrent`, a Build vs Buy switch): what they did wins over what a command line asked for
 earlier, so a request waiting for Buy does not pull them off the tab they are working in. `TAB_GROUPS` in `src/webview/messages.ts` is the list of what can be asked for, and a Python
 test holds it to `VIEWER_TABS` on the other side.
 
-A show asking for a tab that lists scenarios -- Simulation, or an analysis -- can also say which of them to
+A show asking for a tab that lists scenarios -- an analysis, or Qualification's Multibody -- can also say which of them to
 select (`scenario`, from `pc ide view --scenario`; `KEY_SCENARIO` and `SCENARIO_TABS` on the Python side, forwarded
 by the host as `tab` is). It is handed to the panes (`request` on `SimulationView` and `AnalysisView`) at the top of
 the show, before their lists are asked for, because a list can arrive while the geometry is still loading -- long
@@ -200,22 +220,53 @@ on the first when the object declares no such name, and every show says, so it d
 
 **A package opened from the explorer is shown by the host too** (`PartcadViewer.showPackage`), with `kind:
 'package'` and the package as both the package and the name, for the reason a declaration is: there is no shape.
-It has Requirements -- its own, asked with `kind: 'package'` and always offered, disabled while it states none --
-and Operations. The other kinds have fewer groups than a part as well (`tabsFor`, `designTabsFor`): an interface
+It has Requirements -- its own, asked with `kind: 'package'` and always offered, opening with the sentence that
+says a package's requirements apply to everything in it (`PACKAGE_INTRO`, drawn whatever it requires and while it
+waits) -- then Contents, and Operations. **A package opens on Contents unless the tab last opened is one it has**:
+the strip's ordinary rule (`Tabs.choose`), so a reader on Operations stays on Operations from one package to the
+next, and lands on Contents -- the first tab that is not `secondary`, since Requirements is, as it is for every
+object -- when nothing was opened yet or what was is Design, which a package has none of. Contents is the document `pc render` writes of the package, its README, as its
+`render:` section configures it -- which objects it lists, the file type it pictures them with -- less the
+"Generated by PartCAD" line, asked when the tab is looked at from the daemon's `render.readme` (which renders a
+picture the package has not had rendered yet into a scratch directory, writing nothing into the package) and drawn
+by `src/webview/contents.ts`. Its links go where they go from the README on disk, as near as a panel can take them:
+a web page to the browser; a file of the package to an editor, as the explorer's Edit action opens one
+(`partcad.inspectSource`: the first column, and the object the file defines shown in the panel), resolved by the
+host against the directory the daemon says the document is written in (`src/viewer/links.ts`); and every package
+the document lists -- each sub-package and dependency, which the daemon names by its link (`packages`): a
+sub-folder's README, and any other's name, which the page links it by (the README on disk links a git one's
+repository, which two dependencies can share) -- opened as a click on its folder in the Explorer opens it
+(`partcad.openPackageFolder`: the row revealed, and its own command run; refused, as every PartCAD command is,
+while an object is edited in another application), or with `showPackage` where the Explorer does not list it. A
+link `packages` names is a package before it is anything else (`linkTarget`): a name like `//pkg/dep` is otherwise
+no link at all. The other kinds have fewer groups than a part as well (`tabsFor`, `designTabsFor`): an interface
 is Design with the 3D view alone (one tab, so no strip, and `transient` like a declaration's) and Operations; a
 sketch is Requirements when it declares any, Design with 2D and Draft, and Operations. A sketch's Draft asks for
 one view of its plane (`singleView`, `render.inline`'s `single_view`), which the daemon sends as the viewport
 and as `views` to the drawing implementation.
 
-**Operations is Revisions and Used By** (`revisions.ts`, `usedBy.ts`). Revisions is the Simulation tab's page
-over a list of commits: the list (`ScenarioList`), the selected revision compared with what is on screen, and the
-same folded views along the bottom -- "Uses (Dependencies)" and "Used By" -- each asked for the first time it is
-opened. Its four questions travel as `query` on one tab id; the host keys its in-flight requests by `tab:query`
-so a comparison does not cancel the list it was chosen from, and the renderer matches the answers to a
-comparison or a folded view by token (`revisionQueries`), as it does a simulation run. **Nothing is diffed
-here**: the daemon answers with the rows of a side-by-side view (`revisions.compare`). A dependency or its commit
-opens in the Package Explorer (`partcad.openInExplorer`), which lists that package in place of the workspace's
-with a row going back -- a revision is no child of anything in the tree, so it cannot be revealed where it is.
+**Operations is Revisions, Dependencies, Used By and Impact** (`revisions.ts`, `dependencies.ts`, `usedBy.ts`,
+`impact.ts`, with what they share in `operations.ts`), each drawn from the daemon's `ops.*` methods -- one per
+`pc ops` command, and which kinds of subject each applies to is `partcad_utils.ops_views`, which the daemon refuses
+by: a `software` object has Revisions and Used By, and Dependencies and Impact are shown disabled for it, as a
+strip shows what does not apply. Each tab asks several questions under its one tab id, as `ops` (`OpsQuery`: the
+method, the package at a state -- `at`, which the host makes `<package>@<state>` -- or the package rather than the
+object -- `whole` -- and the parameters), and each question is answered under a token of its own to the callback
+it was asked with (`opsAnswers`); the host keys its in-flight requests by `tab:method`, so a comparison does not
+cancel the list it was chosen from. **A change is not a question**: staging, a new revision and declaring,
+removing or updating a dependency go as `opsWrite`, which the host never cancels -- not on another show, not when
+the tab asks again -- and answers with `opsWritten`. Revisions is the Multibody tabs' page over a list of
+commits (`ScenarioList`), paged (`after`, "Load more"), with WORKTREE and STAGED above them when `ops.rev.status`
+says they apply: the selected row compared side by side with what it changed or with the files on disk since,
+and folded views along the bottom -- what it depended on, what used it, what changing it reached -- each asked
+for the first time it is opened. **Nothing is diffed here**: the daemon answers with the rows of a side-by-side
+view (`ops.rev.diff`). **A new revision is signed here, never by the daemon**: the host reads `git config
+user.name` and `user.email` in the package's repository (`src/viewer/operations.ts`, the twin of
+`partcad_utils.git_identity`) and sends it as `author`; a revision the daemon will not make on those terms comes
+back with its reason (`data.code`: `others-staged`, `warnings`, `checks-failed`, `index-changed`, ...), and the form
+lets the user agree and send it again. A package -- a dependency, a dependent, either at its commit -- opens in the
+Package Explorer (`partcad.openInExplorer`), which lists that package in place of the workspace's with a row going
+back -- a revision is no child of anything in the tree, so it cannot be revealed where it is.
 
 **A colour, a material or a finish opened from the explorer is shown by the host, not by PartCAD**
 (`PartcadViewer.showDeclaration`): there is nothing to draw, so the show is made here with no object in it, and the
@@ -224,20 +275,27 @@ one tab is no choice, so neither strip is drawn. Its strip is rebuilt `transient
 shown next goes back to the Design tab that was open before rather than to CMF. The CMF tab asks `cmf.info` with the
 show's `kind`, which is the one thing that finds a declaration: its name is no object's.
 
-**The panel is a strip of tabs over one object, not a canvas.** 3D first, then FEA, Dynamic FEA, Heat Transfer and
-CFD for a part, then Manufacturing: what is built and what is bought, how to build it, the bill of materials, where
+**The panel is a strip of tabs over one object, not a canvas.** 3D first, then FEA (the static, dynamic and
+thermal scenarios, a group each), CFD, Multibody - the runs of its `multibody:` scenarios, played - and Warpage, then Manufacturing: what is built and what is bought, how to build it, the bill of materials, where
 to buy it and the assembly instructions; then Qualification, a tab per subtype of qualification test: Basic (first)
 and Topology, every test of theirs `pc qual test` runs, test by test, a topology finding with the place on the
-object it is about; Simulation, the simulations the object declares under `qual: sim:`, each run and shown as the
-scene before and after; and Other, the tests plugins supply, with what each tool reported. In
+object it is about; Multibody, those same runs held to their criteria, in the state each ended in and on
+the bodies where it left them; and Other, the tests plugins supply, with what each tool reported. In
 front of all of them, for every part, assembly, scene and sketch, a Requirements tab, always enabled -- an object that
 declares nothing yet is where its first requirement is added -- and `secondary`, so a show still opens on Design:
 asked about on every show (`requirements.check`, a declaration read) and verified when opened, by the same code as
 `pc req test`. Its forms and row buttons are `pc req add` and `pc req remove`: the webview posts `editRequirement`,
 the host runs `partcad.requirementsEdit` (`requirements.add` / `requirements.remove`) and answers
 `requirementEdited`, and the tab then checks the model again. A form's fields are sent as typed (`text: true`) and
-read by the daemon as `partcad.yaml` is read, so no value is parsed in TypeScript; a row is addressed by the
-`address` its check carries, never by parsing its label. The Basic, Topology and Other tabs are `qual.report`, each asking for its own `subtypes` (the
+read by the daemon as `partcad.yaml` is read, so no value is parsed in TypeScript -- prose apart: a feature's sentence
+is sent with `text: false`, and a parameter's `desc` is left as typed by the daemon (`_typed_requirement`) -- and a
+parameter's **Enum** is only split at its commas into the values it lists, each still read by the daemon; a row is
+addressed by the
+`address` its check carries, never by parsing its label. A feature that states `conditions:` shows the verdict the
+daemon gives it (`ensured`) in place of the LLM banner, and a banner of a scenario opens that scenario's tab. Opened, the tab asks in
+steps (`requirementsRun` in `viewer.ts`): everything that takes no run (`mayRun: false`), then a feature at a time
+(`only`), then all of it once more, which is what the daemon records. A feature whose scenario is `slow` is never run
+for the tab being shown: its row has a Run button. The Basic, Topology and Other tabs are `qual.report`, each asking for its own `subtypes` (the
 host's `QUAL_TEST_TABS`), listed and then run by the same tests and cache as `pc qual test`, beside the text of
 `partcad/qual/catalog.py`, which is also what the documentation lists the tests with -- edit a test's text there,
 never in TypeScript. A topology finding's **Show** shows the object the test left behind and, once its show
@@ -358,7 +416,8 @@ mesh per node rather than an `InstancedMesh`.
 [docs/partcad-viewer.md](./docs/partcad-viewer.md)): the orientation gizmo, the axis views, the viewpoint as
 `viewport_origin`/`viewport_up`/target with the projection (Orthographic, Isometric, Perspective) right after its
 title and Fit (the 3D tab only) and Reset beside it, a section slider per axis, and Animate, Auto-fit (the 3D tab
-only) and Opacity, which used to be at the bottom of the 3D view's tree. One widget for every tab; what a tab cannot do with it is disabled and says why
+only) and Opacity, which used to be at the bottom of the 3D view's tree, and the 3D tab's Explode, whose row is
+there for an assembly only (`explode.ts`; "Explode" in the same document). One widget for every tab; what a tab cannot do with it is disabled and says why
 (`capabilitiesOf`), and only `cameraView.ts` crosses between PartCAD's frame and a stage's. A section is cut by
 PartCAD, never by a clipping plane: the exact geometry (`partcad/shape_section.py`), the 3D view by asking the daemon
 to show the object again (`partcad.showSection` -> `inspect.object` with `section`) and the render tabs by sending
@@ -368,7 +427,20 @@ the geometry on the stage clipped to the box - WebGL by the renderer's own plane
 WebGPU by the group the model sits in, which says it is a `ClippingGroup` (three's own is in its WebGPU build only)
 - with what the clip opens drawn as an unlit back face of each mesh's colour, so a part reads as solid; the painter
 cannot clip, and the panel says so. Let go, the daemon is asked as before, and the preview ends when its show is on
-the stage (or the ask fails). A view drawn without perspective is drawn by an orthographic copy of the orbit camera (`matchOrthographic`), never
+the stage (or the ask fails). Let go again before that, and the daemon drops the older ask itself -- answered
+`-32800` while still queued, its cut killed if it is running (`core/lanes.py`) -- which `showSection` answers the
+panel as done rather than as a failure: the panel is waiting for the newer one. What PartCAD could not cut is drawn
+whole and the show says which (`uncut`, `KEY_UNCUT`); the panel says it under the sliders (`uncutNote` in
+`section.ts`), in place of the note that would say nothing. **An analysis tab is the one place a section is not a show again**: its result is the
+solver's mesh, which PartCAD cuts from the cells `cae_support` keeps inside the GLB (`cae.analyze` with `section`
+and `inline`, by the drawing process, `partcad/builtin/render/result_prepare.py`, from a copy of the model the
+daemon holds on disk and never reads), without solving again, by the box the 3D view's cut is made by
+(`partcad/wrappers/section_box.py`); nothing of a cut is kept in the daemon. So `AnalysisView` keeps a section per tab
+and a cut per run and section, `MeshView` in `cae.ts` holds the whole result and the cut side by side and clips the
+whole one (its own `ClippingGroup`, from `surface.ts`) while a slider moves and until the cut comes back, one cut
+of a run out at a time. A result without the cells - an implementation writing its own surface - is cut hollow,
+and previewed and noted so (`CaeData.solid`); a picture, or a model PartCAD cannot read, offers no sliders and
+says why (`uncutReason`). A view drawn without perspective is drawn by an orthographic copy of the orbit camera (`matchOrthographic`), never
 by moving the controls onto another camera: navigation, Fit and the SpaceMouse go on moving and reading the
 perspective one, so nothing about them has two versions. The panel starts folded, and the screenshot script drives
 Animate, Opacity and Reset by the ids the 3D tab's panel keeps (`animate-checkbox`, `opacity-slider`,
@@ -392,8 +464,8 @@ one request the sliders always used (`showSection` -> `partcad.showSection` -> `
 makes is drawn as what it makes (its hidden faces left out) -- at the box's level for a cut or molded part, and at
 the preview's for a print, every face of which is flat -- is `partcad.cam_view.representation`'s to decide: nothing
 here knows what a print is. While a drawing is out the body
-carries `busy` (a progress cursor everywhere) and the host shows a notification (`withProgress`), and an error is
-said in one too and under the sliders. The box starts as the first show of an object says, so a PartCAD that does
+carries `busy` (a progress cursor everywhere), the daemon's `Inspect` process says what is being drawn (see "Work
+under way, and what came of it" below), and an error is said as an error message of the same model. The box starts as the first show of an object says, so a PartCAD that does
 not send `extraDetails` leaves it disabled; it is kept, like the section, across shows of the same object.
 
 **The CAM tab is the 3D view of what a part's machine makes** (`cam.ts`, `CamView`; `docs/source/digital_thread/lifecycle/design_cam.rst`).
@@ -416,31 +488,66 @@ as data rather
 than as a file -- the same rule as everywhere else in this extension: extend the one backend, do not
 reimplement it in TypeScript.
 
-The Analysis tabs -- FEA, Dynamic FEA, Heat Transfer and CFD -- are the ones that *act* rather than ask:
-selecting a scenario runs a solver. Each is named after its analysis on the command line (`fea`, `dynamic`,
-`thermal`, `cfd`), which is the id the host asks `cae.analyze` for; the label a person reads is
-`ANALYSIS_LABELS` in `src/webview/messages.ts`, and it is never derived from the id -- "DYNAMIC" is not what
-anybody calls a modal analysis. A part's section for an analysis is a map of named scenarios, as `qual: sim:` is a
-map of simulations, so each tab is a list of them, laid out and run like the Simulation tab
-(`src/webview/analysis.ts`, `AnalysisView`). What a part declares for all four is asked once per show
-(`partcad.caeList` -> `cae.list`, fetched under the group's own id, `analysis`, beside the `partcad.cae` runs the
-analysis tabs' ids fetch -- the list-then-run split Simulation has with `SIMULATION_RUN`); a tab is enabled only
-when the part declares a scenario for it, or has a section that cannot be read, which the tab then says. Each run
-carries a token of its own (`analysisRuns`), as a simulation's does, and its answer is kept per scenario *and*
-implementation while the object is on screen. A scenario that could not run comes back as that scenario's
-`error`, not as a JSON-RPC error, and is shown where the model would be. Over the model is **the Simulation
-tab's toolbar, not a UX of its own**: "Analysed by" is the package field Draft's "Drawn by" and Simulation's
-"Simulated by" are too (`packagePicker.ts`, below), offering `CAE_IMPLEMENTATIONS` -- the solvers
+**Warpage is the Analysis tab that is not a list of scenarios** (`src/webview/warpage.ts`): it is enabled for a part
+printed on a filament printer, `manufacturing: fff:`, and `cae.list`'s `locked` says why it is not for any other. What
+it lists is the answer -- each face and edge, how far it comes out and its tolerance -- and what the part is printed
+at is a read-only line with an **Edit** that opens the section. Do not give it fields: how a part is made is documented
+in `partcad.yaml`, once. It is not run by being looked at, because a run can take hours: it asks for the last answer
+(`stored`), and only **Analyse** solves. The legend and the controls beside its model are the other tabs' own
+(`CaeResult`), and what they draw is asked with `stored` too (`caeDrawRequest`), so moving one never starts a solver.
+Its models fade all but the face or edge selected, and a model the controls coloured again has no faces to fade: selecting
+one puts the run's own model back, and its controls to how that is drawn (`CaeResult.showOwn`). There is no
+"Save to ..." on it. What follows is about the other two.
+
+The Analysis tabs -- FEA and CFD -- are the ones that *act* rather than ask: selecting a scenario runs a solver.
+What each is asked of is `ANALYSIS_SUBJECTS`, with `ANALYSES`, `STUDY_TABS`, `ANALYSIS_ON` and `STUDY_DOMAINS` this
+side's copy of `partcad_utils.cae_kinds` (`tests/partcad_utils/test_cae_kinds.py` reads both): FEA and Warpage are a part's,
+CFD a part's or an assembly's, and a tab that is not for the object on screen says so (`isAnalysed(message, tab)`,
+`notAskedHint`). **A tab is a discipline, a sub-tab a study, and neither is an analysis.** The Analysis strip is FEA, CFD,
+Multibody and Warpage (`ANALYSIS_TABS`); FEA and CFD hold a strip of studies each (`STUDY_TABS`, a `Tabs` of their own
+inside the pane, `studyTabs` in `viewer.ts`), and every study is a pane that lists the scenarios of one analysis, flat
+(`ANALYSIS_ON`): Static `fea`, Dynamic `dynamic`, Thermal `thermal` -- and Internal and External, both `cfd`, told apart by
+the scenario's `domain:` (`STUDY_DOMAINS`, `analysisTabOf`). A run is asked for, answered and kept by its **analysis**,
+which is the id the host asks `cae.analyze` for, never by the tab it is listed on; the tab it was asked from is kept with
+the run (`analysisRuns`), since the answer goes back there. The sections stay four in `partcad.yaml`, and `pc cae` four
+commands: what an analysis is is what a solver implements. What a study is called on its own is `STUDY_TITLES` ("Static
+FEA", "External CFD"), never derived from an id. The strip of studies remembers what was last opened **per kind of
+object** (`Tabs.setTabs`'s `of`), because an assembly has no static analysis to go back to and the part looked at after
+it has; the other strips keep one choice for all. A part's section for an analysis is a map of named scenarios, as `multibody:` is a map of
+simulations, so each tab is a list of them, laid out and run as the Multibody tabs are -- by one pane for a list of
+runs, `RunsPane` (`src/webview/runsPane.ts`), which `AnalysisView` (`src/webview/analysis.ts`) and `SimulationView`
+both extend. What a part declares for all four is asked once per show (`partcad.caeList` -> `cae.list`,
+fetched under the group's own id, `analysis`, beside the `partcad.cae` runs each analysis's id fetches -- the
+list-then-run split Multibody has with `SIMULATION_RUN`); a tab is enabled only when the part declares a
+scenario it lists, or has a section that cannot be read, which the tab then says. Each run carries a token of its own (`analysisRuns`), as a simulation's does, and its
+answer is kept per scenario *and* implementation while the object is on screen. A scenario that could not run comes back as that scenario's
+`error`, not as a JSON-RPC error, and is shown where the model would be. Over the model is **the Multibody
+tab's toolbar, not a UX of its own**: "Analysed by" is the package field Multibody' "Simulated by" is too
+(`packagePicker.ts`, below), offering `CAE_IMPLEMENTATIONS` -- the solvers
 `//pub/feature/cae` registers per analysis, as `SIMULATION_PLUGINS` lists the simulators -- and filled in with
 the one the scenario runs with unasked (`implementationChoices`, the twin of `pluginChoices`): its own
 `implementation:`, else `cae.defaults` (the user configuration's `cae<Analysis>Implementation`), which the host
-adds to `cae.list`'s answer; "Analyse" runs it afresh. **Neither side sends the one it runs with unasked as `implementation`**,
+adds to `cae.list`'s answer; "Analyse" runs it afresh, and "Save" after it opens "Save to ..." for the scenario
+on screen (below). **Neither side sends the one it runs with unasked as `implementation`**,
 exactly as a simulation's own plugin is not sent: the daemon resolves the scenario's own, then the configured
-one, and either sent as an override would outrank the scenario's.
+one, and either sent as an override would outrank the scenario's. Beside it, **"Remeshed with"** is a box and a
+second `packagePicker.ts` field, enabled while the box is ticked: ticked with the scenario's own `remesh:` (`cae.list`
+lists it, as the remesh plugin's full name with its parameters) or unticked with the first of `REMESH_PLUGINS`
+-- the remesh plugins `//pub/feature/remesh` registers, held to `partcad.cae_remesh.REMESH_PLUGINS` by a Python
+test -- waiting in the field (`remeshChoices`). The same rule holds for it: `remesh` is sent (`fetchTab`, then
+`cae.analyze`) only when the toolbar says otherwise than the scenario, as a plugin's full name, or `false` for
+none; and an answer is kept per scenario, implementation *and* remesh (`RemeshAsk`).
 
-**Every field that names somebody else's package is one widget, `packagePicker.ts`** -- Draft's "Drawn by",
-Simulation's "Simulated by" and each Analysis tab's "Analysed by" -- an editable combo box: always filled in
-with the package that runs unasked, a list of quick choices under it (`quickChoices`, so the three cannot come to
+**A sweep's points are rows under their scenario** (`cfd:` with `domain: around`; `ScenarioRow.under`), once it has
+answered, and rows of the table its results are then drawn as (`caeResults.drawPoints`). A point is part of which run
+it is, as a remesh is: `point` goes with every request about it (`fetchTab`, `cae.analyze`, `cae.render`, "Save to
+..."), and answers are kept by it. But every answer has every point, and only the model is another, so the scenario's
+verdict and its rows stay while a point's model is fetched. What is coloured, cut or saved with no point selected is
+the first's, which is the model on screen (`modelledPoint`).
+
+**Every field that names somebody else's package is one widget, `packagePicker.ts`** -- Multibody'
+"Simulated by" and each Analysis tab's "Analysed by" and "Remeshed with" -- an editable combo box: always filled in
+with the package that runs unasked, a list of quick choices under it (`quickChoices`, so they cannot come to
 disagree about what is offered and marked), and any other name typed into it taken as well. Not a `<select>`,
 which cannot take a name it does not list, and not an `<input list>` with a `<datalist>`: Chromium filters a
 datalist by what the field already says, and this field always says something, so the list would only offer
@@ -449,25 +556,75 @@ it -- never while it is typed -- and the toolbar holding it is made once and kep
 does not take the field from somebody typing in it; the Run-like button next to it is pressed without leaving
 the field, so a name typed and not entered runs once rather than twice.
 
+**Every file the Digital Thread saves goes through "Save to ..." (`common/saveTo.ts`; docs/design/export-and-render.md,
+10.1)**: the 3D and 2D tabs' floating button (`.view-save`; hidden on CAM), Draft's toolbar, which is that button
+alone (decision 22: "Drawn by" and the 2D tab's "Format" list went), the "Save" after "Analyse" and "Simulate", and
+the Explorer's `partcad.exportItem` ("Export...", one entry on an object's menu where the ten `exportToX` commands
+were). A tab posts `saveTo` (`SaveToMessage`) with what it shows; `PartcadViewer.saveTarget` makes the target --
+`designShown` keeps the viewport, section, filter, overlays and callouts a render is drawn with, `recordShown` a
+record's field, range and moment, and an analysis tab names its scenario -- and the Explorer's `saveTarget(item)`
+the same from a row, with the object's parameters. Then `saveTo` asks `output.formats` for the list (`labelOf`:
+`<nickname> (<package>)`, `PartCAD` where no package writes it), takes a typed name as `-t` takes it
+(`chosenFormat`), asks the daemon for the file -- `design.export`, or `design.render` with `inline`, or the record's
+`cae.export|render` and `qual.sim.export|render` -- under a progress notification that cancels, and only then asks
+where. One file goes where the save dialog says; several under the folder chosen, by the names `pc` writes them under
+(`exportedNames.ts`, a TypeScript twin of the client writer's naming rule, held to the Python one by
+`tests/partcad_utils/test_vscode_exported_names.py` over `src/test/fixtures/exportedNames.json`, refusing a name
+that climbs out, is absolute, or that Windows cannot hold). **No path on the daemon's side is ever named, in or out**
+(specification 20): every save goes through `SAVE_REQUEST_COMMAND` (`partcad.saveRequest`), whose
+`checkedSaveRequest` takes only `SAVE_METHODS`, refuses `output_dir`, `path` and `output` in what a webview sends,
+and makes `design.*` inline; the files come back as bytes (`framing.ts`, `bytesOf`) and the extension writes them.
+Every state is said: nothing to save yet (a scenario or a run not on screen), the daemon's sentence for a type that
+cannot be written for this object, and a failure in its words. `saveTo.test.ts` drives the whole dialog through a
+`SaveUi` it replaces.
+
 `analysis.ts` imports no three.js and draws through a `CaeResultView`, which `cae.ts` (`CaeResult`)
 implements -- the split is what lets `viewerAnalysis.test.ts` run the list in the extension host. The model is
 drawn by its extension, because the format is the
-implementation's choice: a mesh gets an orbit camera, a picture pans and zooms. An analysis is added on both
+implementation's choice: a mesh gets an orbit camera, a picture pans and zooms. **What a run worked out is drawn
+above the model as data, for as long as the model is on screen** (`caeResults.ts`, three.js-free and tested in
+`viewerCaeResults.test.ts`): *Key: value unit* from the `results` rows PartCAD works out of the implementation's
+`measurements` (`partcad.cae.results`), never from the sentence the implementation logs (`notes`, `INFO`), which is
+for the log and not shown here. What each member of an assembly bears (a row with `columns`) is a table, a row per member; in
+a sweep it is no column but the drawn point's, under the sweep's table. A label, a unit and which pair is a range are PartCAD's to say, so that every
+client says them alike; this side only formats a number and writes a unit as on paper (`°C`, `m³/s`). An analysis is added on both
 sides of the panel at once -- the renderer's `TAB_GROUPS` (which `ANALYSIS_TABS` is read from) and
 `ANALYSIS_LABELS`, and the host's `TAB_COMMANDS`, `ANALYSIS_TABS` and the pane in its HTML
 (`src/viewer/PartcadViewer.ts`) -- and `viewerHostFilter.test.ts` fails for a renderer tab the host does not
 know. `VIEWER_TABS` in `src/partcad_ide_client/protocol.py` is the third place, held to `TAB_GROUPS` by a test,
-and is what gives `pc ide view` its `--analysis-<id>` flags. See
+and is what gives `pc ide view` its flags: an id that says its group is one as it is, and another is `--<group>-<id>`. See
 [docs/partcad-viewer.md](./docs/partcad-viewer.md).
 
-The Simulation tab acts too. It sits in the Qualification group after Basic and Topology, which are always
-enabled -- every object has tests -- so the group always is, and opens on Basic; Other comes after Simulation, and
+The two Multibody tabs act too, and are one pane in two places: `SimulationView` (`src/webview/simulation.ts`), whose
+third argument says where it is. `analysis-multibody` plays a run and judges nothing: in 3D, else as
+its video, else as its two pictures, with the states Before and After, the engine and Save. `qualification-multibody`,
+labelled "Multibody" as well, judges the same run: the criteria, and what each read, coloured
+in the state (2D) and on the bodies (3D). Ids are one namespace, so an id whose name two groups share says its group.
+Both ask the host the `qual.*`
+methods, not `cae.*`, so a PartCAD from before multibody was an analysis still serves the Qualification one; the
+Analysis one is enabled by `cae.list` saying in `asked` that this PartCAD has the analysis. Each has a `RunsTab` in
+`viewer.ts`, with run tokens of its own, and nothing is asked twice of a simulator: the daemon's cache answers the
+second tab.
+
+**What is coloured is worked out in `src/webview/stateView.ts`**, from the paths a criterion says it `reads`
+(`partcad.validation` writes them, `after.bodies["base/leg.1"].pos[2]`), and nowhere else: `judgeBodies` for the
+bodies of the 3D stage, `judgeMeasured` for the rows of an analysis's results, `stateRows` for the state. Red wins
+over green, a reading of a joint colours the two bodies its `loads` name it on, and a criterion chosen dims the rows it did not read and is the
+only one the bodies are judged by. The stage (`simulation3d.stageBodies3d`) is one glb per run, a node per body named as the state names it
+(`qual.sim.render -t glb --at after`), tinted by name, so choosing a criterion asks for no new model and moves no
+camera.
+
+Qualification's sits in its group after Basic and Topology, which are always
+enabled -- every object has tests -- so the group always is, and opens on Basic; Other comes after Multibody, and
 Process Emulation, last, is a placeholder and always disabled. Its list is `src/webview/scenarioList.ts`, which the Analysis tabs list their
 scenarios with as well: one widget, so that the rows, the verdict marks and the keyboard cannot come to differ
-between them. Three things about Simulation are load-bearing:
+between them. And the pane around the list is one too (`RunsPane`, `src/webview/runsPane.ts`): the field naming who
+runs a row, the button that runs it afresh, Save, and which run an answer is kept as -- the row and who ran it, and
+whatever else a tab says makes a run another one (an analysis's remesh). What a run is, what decides its verdict and
+what its page shows stay with each tab. Three things about the Multibody tabs are load-bearing:
 
-- **Whether Simulation applies is asked on every show.** `qual.simulations` reads the simulations the object
-  declares (`qual: sim:`) and runs nothing, so it is as cheap as `manufacturing.tree`, and it is asked for the same reason:
+- **Whether Multibody applies is asked on every show.** `qual.simulations` reads the simulations the object
+  declares (`multibody:`, `qual: sim:`) and runs nothing, so it is as cheap as `manufacturing.tree`, and it is asked for the same reason:
   the tab is enabled only once the daemon has said there is at least one simulation. When it arrives the
   panel's *own* strip is rebuilt -- without `keepCurrent`, so a reader who was on Qualification for the last
   object lands on it again -- which no other answer does.
@@ -483,8 +640,28 @@ between them. Three things about Simulation are load-bearing:
   because the daemon may be on another machine. Before is always on the left and after on the right, and a
   picture the plugin did not take is said to be missing in its place, so the two never swap sides. A run with
   a video is played in `videoPlayer.ts` (Video.js 10, fed through Media Source Extensions, full screen through
-  Zen Mode), with the two pictures and the arrow as its still; see "Simulation" in `docs/partcad-viewer.md`
+  Zen Mode), with the two pictures and the arrow as its still; see "Multibody" in `docs/partcad-viewer.md`
   for why it is built the way it is. See "The pictures of a run" in `src/partcad/simulation.py`.
+- **A run is the simulation and its plugin, not its viewpoint** (10.2). The view panel's viewpoint draws the
+  pictures again (`simulationDraws`, `partcad.simulateDraw` -> `qual.sim.render -t png --at before|after|<s>`),
+  never runs; it is enabled by what the run's PNG reads (`output.formats`, which takes the camera out of a recorded
+  run's types). The same draw gives the time slider's frame, and with `-t glb` the run played in 3D
+  (`simulation3d.ts`, handed in as `player3d` for the reason `videoPlayer.ts` is). A run is asked for only once
+  what its types read is known: one whose types list a glb and a webm is **watched** (`qual.sim.render -t webm`
+  with `live` and `keep_up`: drawn to keep up with the run, going to the newest frame where it falls a second
+  behind, and then a preview its `feed_end` says `skipped` of; review G3 of the D re-check). One that skipped
+  nothing of a run that stayed in the picture it started in is stored as the run's video - a whole draw is framed
+  the same way wherever the run stays inside it (review H4 of the G re-check). A watch is asked at its
+  pane's size and rate (`watchSize`, `watchRate` in `simulation.ts`: the `.simulation-content` pane's width, sixteen
+  by nine, 320 to 1280 wide; four fifths of what four painting threads draw there, 4 to 25 a second - review H5 of
+  the G re-check), remembered per run (`simulationWatched` in `viewer.ts`); the run's video is asked again
+  (`videoSimulation`) at the same, so that one watched whole is read back from the cache. What a tab plays - a
+  picture, or a video at its pane's size - is asked with `credit: false`. "Save to ..." sends none of that: a video
+  saved from a tab is the type's own file, with no codec, size or rate of the tab's own (`saveRequest`; the review of
+  H6), and its notification says so many of so many frames drawn from the daemon's `Video` action of the object
+  (`framesDrawn`, `Activity.daemonAction`, which reads `action_progress`'s `done` and `of`). Its feed events - `log` notifications of the kinds `feed_*` - go from `extension.ts` to
+  `PartcadViewer.feedEvent` to the panel (`payloads.feedForPanel`: no poses, the video's pieces as bytes), not to
+  the activity model; when the watch is over the run is asked for its verdict, which the cache answers.
 
 Four things about it are load-bearing:
 
@@ -598,9 +775,26 @@ Four things about it are load-bearing:
   it (`releaseTemplate`); `disposeMaterial` leaves a texture marked `cached` alone. A primitive whose CMF set says
   a finish (`extras.partcadFinish`, also written by `_with_looks`) keeps it in `userData` beside its colour, and is
   still drawn with the viewer's Phong material -- set as `finish.ts` says, to agree with a shaded `pc render`'s
-  `finished_light`: shininess `2 / r^4 - 2` (three's 30 at the default 0.5), the specular colour the dielectric's
-  0.04 blended into the colour by the metalness, the diffuse colour times `1 - metallic`, and the room's
-  reflection - the rig's lights evaluated along the mirrored view direction. Not `MeshStandardMaterial`: a different
+  `finished_light`: shininess `2 / r^4 - 2` (three's 30 at the default 0.5), the specular colour what a dielectric
+  reflects head on (`dielectricF0`: `((n - 1) / (n + 1))^2` times the specular strength, the 0.04 of the defaults)
+  blended into the colour by the metalness, three's `specularStrength` the share reflected at a glance
+  (`(1 - metallic) * specular + metallic`), the diffuse colour times `(1 - metallic) * (1 - transmission)`, the
+  emission as three's `emissive` (linear, times its strength), and the room's reflection - the rig's lights
+  evaluated along the mirrored view direction. `extras.partcadFinish` says the roughness and metallic always and the
+  specular, ior, transmission and emission only where they are said; `parseFinish` fills in the defaults, and
+  `finishKey` (`appearance.ts`) adds to a material's key only what differs from them, so a finish that says no more
+  than before shares the material it did. What a face lets through is a blend, not a refraction (`transmissionBlend`):
+  `CustomBlending` with `SrcAlphaFactor` and `ConstantColorFactor`, the constant `(1 - opacity) + opacity *
+  transmission * (1 - metallic) * colour` - not `ConstantAlphaFactor`, which three's WebGPU backend maps to the whole
+  constant colour - and the alpha left alone. Every pane draws its background into the frame, opaque
+  (`Surface.setBackground`, from `look.ts`), rather than leaving the page to show through: the painter multiplies, then
+  adds, over it, since a multiply over a transparent pixel is the tint itself and painted clear glass white; and on
+  WebGPU it is what lets a clear face's light reach the screen at all, since three's output pass unpremultiplies before
+  it tone maps and a pixel of alpha 0 - glass with nothing behind it - came out empty. WebGPU clears to the colour the
+  Neutral tone mapping turns back into the background (`untoneMapped`), WebGL clears to it untouched (its clear colour
+  is not tone mapped), and the browser render test checks both the background and a glow over it. WebGPU blends into a
+  linear target before tone mapping, so what shows through differs from WebGL there, and the finish render test leaves
+  transmission out. Not `MeshStandardMaterial`: a different
   lighting model would make a finished face of the default roughness look unlike an unfinished one beside it. That
   last term is one formula given to each renderer its own way, and **all three have to keep agreeing**: WebGL by a
   shader patch (`ROOM_REFLECTION`, `onBeforeCompile`), WebGPU by a lighting model of its own (`finishNode.ts`, loaded
@@ -608,8 +802,8 @@ Four things about it are load-bearing:
   the extension host's tests cannot load), the painter per triangle (`painter.ts`, `roomFresnel`, `blinnPhong`).
   Under WebGPU a finished material reads its own values through `materialReference`, not uniform nodes made per
   material: three builds one program for every material whose nodes look alike and keeps the first one's nodes, so
-  per-material uniforms drew every finish as the first. Below 100% on the Opacity slider a finish is drawn plain
-  (`setFinishShown`, a change of values and never of program). A primitive with no finish is drawn exactly as
+  per-material uniforms drew every finish as the first. Below 100% on the Opacity slider a finish is drawn plain, with no
+  glow and nothing let through (`setFinishShown`, a change of values and never of program). A primitive with no finish is drawn exactly as
   before. **A set chosen in the CMF tab** ("Show in 3D", `choice.ts`) is drawn as it always is and everything else
   faint, by swapping in a faded material per material (`Geometry.fadedMaterial`) and back; the Opacity slider goes on
   setting the swapped-out ones meanwhile. A set's faces are found by the mesh `extras.partcadSets` PartCAD writes for
@@ -638,7 +832,12 @@ Four things about it are load-bearing:
 - **Nothing is escaped on its way into a pane.** What the tabs display is text out of a package's
   configuration -- a description, a part name, a supplier's answer, the name of a port -- so every pane builds
   its DOM node by node through `src/webview/dom.ts` rather than assigning `innerHTML`. `textContent` cannot be
-  talked into being markup; a template literal can.
+  talked into being markup; a template literal can. The Contents tab is the one pane drawn from markup, a
+  README's markdown with HTML in it, and it keeps the rule too: `marked` turns it into HTML, `DOMParser` into a
+  document of its own that is never shown (nothing in one runs or loads), and `contents.ts` copies that node by
+  node -- an element it lists is made anew with the attributes it lists, what runs, styles, embeds or is a form
+  is dropped with what is in it, and any other element is reduced to its text. The parser is handed to the view
+  rather than imported because `marked` is an ES module, which the suite's CommonJS compilation cannot load.
 - **The webview has one test suite, and it brings its own DOM.** `src/test/suite/viewerTree.test.ts` runs in the
   extension host, which has none, so it installs a stand-in with the handful of methods `dom.ts` asks of an
   element and exercises what the pane lists for a node tree, which of it ends up drawn, what the render tabs'
@@ -663,6 +862,103 @@ is the host's, bound in by `.devcontainer/host-sockets-init.sh`. Every 3D pane a
 Geometry reaches the viewer already tessellated: `partcad` renders to binary glTF in a sandbox and sends it
 as it is, so the extension never needs a CAD library. It used to hand live OCP objects to the third-party
 `OCP CAD Viewer` extension, which is why that dependency is gone.
+
+## Work under way, and what came of it: one model, in the logging layer's terms
+
+**What PartCAD is doing and what went wrong is one model, `src/common/activity.ts`, in the terms of PartCAD's own
+logging layer** (`partcad_utils.logging`): the *process* -- one at a time, never nested ("Inspect //pkg:bracket") --
+the *actions* running inside it ("Render //pkg:bracket"), and messages at the logging levels, ERROR and WARNING
+(and INFO for what is said to the user on purpose). It is what the `PartCAD` terminal view's footer shows, kept for
+the rest of the editor, and it has three sources:
+
+- **the daemon**, through the structured events it forwards beside the terminal drawing
+  (`log.mode {"events": true}`): every process and action marker, and every record of WARNING or worse;
+- **the daemon's explicit `?/partcad/error|warn|info` events**, which used to be popups;
+- **the extension itself**: `activity.process(...)` / `activity.action(...)` for work the daemon does not log --
+  downloading or updating PartCAD (`provision.ts`, with each stage it reports an action: `activity.stages`), a
+  conversion, a CAM Save, a requirement or a comment written, the 3D view reading a model (the webview reports
+  that with a percentage: `{type: 'progress'}`) -- and `activity.error/warning/info(...)` for every message the
+  extension has for the user that asks nothing of them. Work the daemon already logs as a process -- an
+  inspection, an export, a drawing again, every Operations change (`Stage`, `Revision` with its `Lint` and `Qual`
+  actions, `AddDep`, ...) -- is not said again by the extension.
+
+**Two presenters read it, and only one at a time, by whether the Digital Thread is on screen**
+(`PartcadViewer.threadVisible`, which `onDidChangeViewState` keeps current):
+
+- **On screen: one card in the middle of the panel** (`src/webview/banners.ts`, `ActivityBanners`), drawn from the
+  snapshot the host posts (`{type: 'activity'}`, at most every 100 ms; the seconds tick in the webview). It is one
+  notification, not a stack of them: a box per item, each with its own border, shadow and turning icon, was too
+  busy to sit over the drawing it is about. While there is work, a heading -- "Processing…" with VS Code's
+  `loading` codicon, the one thing in the card that turns (inlined as an SVG path: the panel loads nothing it does
+  not carry) -- and under it a thin progress bar: as far as the process is, or a stretch that crosses it where that
+  is not known. Then the process, with how far through the actions it started it is -- `75% (9 of 12)`, the
+  footer's `[ running / total ]` -- and how long it has run; indented under it on a guide, the up to four
+  longest-running actions (`MAX_ACTIONS`), each with how long, and how far where that is known; under a rule, the
+  messages. A card of messages alone has no heading and no bar. A card of work alone fades in after a fifth of a
+  second, so that work over at once flashes nothing; a row already up is kept. Nothing turns or crosses under
+  `prefers-reduced-motion`.
+- **What a message says is drawn with its ANSI codes' colours and weight** (`src/common/ansi.ts`): a solver's or a
+  tool's own output passed on as it was written reads as the terminal view draws it -- bold, dim, italic,
+  underline, strike-through, inverse, the terminal's 16 colours (the theme's `--vscode-terminal-ansi*`), xterm's
+  256, and red, green and blue. Every other escape sequence is dropped, and a notification, which is plain text,
+  shows the words without the codes (`stripAnsi`).
+- **Off screen, or no panel: notifications** (`src/common/activityNotifications.ts`): a progress notification for
+  the process and one for each of the four actions, with the percentage in the bar where it is known and in the
+  words, each opened once the work has run `NOTIFY_AFTER_MS` (a run starts and ends hundreds of actions a second),
+  and one for each message, its bar full. All of them close the moment the Digital Thread is on screen again (or
+  opens: a panel's first show raises no change of view state, so attaching one says so itself), and open again when
+  it is not. `partcad.showNotifications` says how much: `off` none, `onError` the errors, `onWarning` the errors
+  and the warnings, `always` (the default) everything -- work has no level, so only `always` notifies it. The
+  banners do not heed it: they are the panel's own, not notifications.
+
+**Messages are not modal, and age.** Every one -- the daemon's WARNING and ERROR records included -- ages from the
+moment it is received (`MESSAGE_TTL_MS`), whether or not anything shows it; at most `MAX_MESSAGES` are shown at
+once, the next is shown when an earlier one expires or its `×` is pressed (`{type: 'dismissMessage'}`), and one that
+expires while it waits is not shown at all -- the terminal view and the log have it either way. The same message --
+level, title, words and details -- while it still waits or is shown is said once; one reason given for two different
+things is two messages. A failure the panel would report itself, of work that ends after the panel was closed (a
+drawing, a CAM Save), is reported by the host instead. While the comment dialog is up, Tab goes round its controls
+and the banners' `×` too, so a failed post can be dismissed from the keyboard. A VS Code information message cannot be closed by the extension, so a
+message's notification is a progress notification whose task is its life.
+
+**A tab says that an action taken in it failed with `reportMessage({level, title, text, details})`** (`banners.ts`):
+`'error'` for what failed, `'warning'` for what PartCAD would not do as asked (a refused revision: `revisionNotice`,
+whose form keeps only the box to tick). It goes to the host (`{type: 'message'}`) and into the model -- one way in,
+the same two ways out. None of them is said in the tab or under the sliders as well. What a *tab* shows of an object
+-- a list that could not be had, an analysis, a simulation or a check that failed -- is the tab's answer and stays in
+the tab, and so does what an action that worked says beyond "done" (what a Save wrote, the revision made).
+
+**A pane that waits for its answer puts a `working(...)` line where the answer will go** (`src/webview/dom.ts`), and
+never draws it (`.working`): what the user is shown of the wait is the daemon's process and actions above. The line
+is there for what reads the pane instead of looking at it -- `pc ide state`, the tests, `tests/ide`'s probe, the
+screenshot script -- and drawing the answer over it is what ends the wait. Never a `placeholder` with an ellipsis,
+which is for what a pane says when it is *not* waiting ("Select this tab to...", "Nothing to show."); a view's
+`setBusy` takes either (`Waiting`).
+
+**Every source of a notification in this extension was looked at for whether it can go through this model**, and
+what cannot is what asks the user something:
+
+- *Progress*: the inspection (`PartcadInspector`) and the export (`PartcadExplorer.doExportItem`) are the daemon's
+  `Inspect` and `Export` processes and say nothing of their own; downloading and updating PartCAD and a
+  conversion are processes and actions of the extension's. Only "Edit in…" keeps its two `withProgress`
+  notifications -- waiting for the other application, and downloading its container image -- because their Cancel
+  buttons are how the user stops either.
+- *Messages that ask nothing*: every `showErrorMessage`/`showWarningMessage`/`showInformationMessage` with only
+  words (the Explorer, `partcad.yaml` navigation, the data folder, the commands not implemented yet, a failed
+  start or update) is `activity.error/warning/info`; so are the status bar messages there were (a declaration not
+  found, a file saved, text copied).
+- *What asks*: a choice or a modal confirmation stays a VS Code dialog, since a banner has nothing to answer with --
+  downloading PartCAD or finding an installed one, replacing an object that exists, converting, the data folder's
+  Keep / Choose, trusting the workspace, shell integration, installing the OpenSCAD extension, copying the details
+  of a package that would not load, showing or copying the details of an "Edit in…" that failed, picking a directory
+  without the service in it, and the terminal's "Restart PartCAD" / "Show Terminal". So does a failure while the
+  extension deactivates, or before it has activated (`reportTrustedActivationFailure`), when nothing is there to
+  present the model.
+
+What the extension says is not in the terminal view: the service draws that view, and a line written beside its
+drawing desynchronises the footer. The output channel has it. Sending the extension's messages to the daemon's logger
+instead -- one place for every line -- would need a request answered by the reader thread, like `log.mode`, since one
+queued behind the request being served would say an error minutes late.
 
 ## Opening a workspace from the command line
 
@@ -1040,50 +1336,273 @@ npm run pretest && PARTCAD_TEST_WITH_CSPELL=streetsidesoftware.code-spell-checke
 `npm test` runs that test too rather than skipping it. Take it out again with the downloaded editor's
 `bin/code --extensions-dir .vscode-test/extensions --uninstall-extension streetsidesoftware.code-spell-checker`.
 
-## Opening a file in a third-party application
+## From an Explorer row to its declaration, and from `partcad.yaml` and ASSY files to the objects they name
 
-The Explorer's per-item **"Open in > ..."** menu hands the item's file to `partcad.openExternal`, which runs
-`pc --no-ansi ide open --with <tool> [--type <type>] [--use-docker] [--docker-image <image>] <path> --json`. Seven
-applications, each offered for the objects it can actually open:
+A click on a row shows the object; a **double-click** opens the `partcad.yaml` that declares it with the cursor at
+the start of the declaration, and **Go to Declaration** on the row's context menu does the same from the keyboard or
+under `workbench.list.openMode: doubleClick`. A package's row goes to the `partcad.yaml` of the package it is listed
+under, at its key under `dependencies:` -- or, for a subfolder, which nothing declares, to that same parent's file,
+with the cursor left where it was: the parent's file is what the row is listed in, which is what was asked for. In the
+other direction, every `partcad.yaml` links each declaration to the file its object is made from: the `path:` value,
+or the name where the file is `<name>.<extension>`, and doing what **Edit** does on the row; and every other name of
+an object in it -- each object and dependency declared, by its name, and each object a declaration points at -- to
+that object, doing what "Edit" does on its row where it has a file to edit, and otherwise what a click on the row
+does: the object shown, and no file opened. And every ASSY file links
+each `part:`, `assembly:` and `scene:` to the object it places, doing what a double-click on the object's row does:
+the object shown, and its declaration opened. A link is a `DocumentLink`, so it is underlined as links are and
+followed with Ctrl+click, and every kind selects the object's row in the Explorer, as the click it stands for would
+have.
+
+**Which fields of a `partcad.yaml` name an object is `RULES` in `src/configReferences.ts`, kept by hand**: an alias's
+or an enrich's `source:` (with `package:`, as `reference.source_of` puts them together), an extrude's or a scene's
+`sketch:`, `visual:`, a scene's `medium:`, a material's `color:`, the colour, material and finish of `parameters:` and
+`with:`, `implements:` and `inherits:` (and the `sketch:` of an instance of either), an interface's `alias:` -- or the
+interface it is declared as outright -- and its `mates:`, a port's `sketch:`, and at the top level `cover:` and
+`mates:`. A colour, material or finish is a reference only when it has a `:` in it, since `red` and `"#C91A09"` are
+colours of their own (`object_dependencies._package_of`); a key or a value with `{{ }}` or `%...%` in it is no one
+object as written. The schema marks some of these fields (`object-reference`) and not all, and each factory reads its
+own, so there is no PartCAD table to copy: `configReferences.test.ts` holds `RULES` to the schema both ways it can --
+every place the schema uses `object-reference` is mapped to the rule that reads it, so a new one fails until a rule
+does, and every field a rule names is one the schema has. A field that names objects and is not marked is found by
+nobody; mark it in the schema and the test says where the rule goes.
+
+Those links run `partcad.showObject` with the reference and the `partcad.yaml` it is written in, and
+`followObjectLink` resolves it against that file's package and selects the row -- a dependency's or a `cover:`
+package's is a package row (`locatePackage`). A row with a file to edit (`itemPath`) then gets what a link to that file
+gets, `editSource`; a package's file is its `partcad.yaml`, and since the daemon shows nothing for one, the package is
+shown by its row's own command as well. Any other row is shown by its row's own command alone, with nothing to open.
+A reference with parameters selects and shows the
+object, not that instance of it. A name that is also the name of the object's file is the file's link (which shows
+and selects as well); the two never share a span. `configReferences` reads through `outline` (`src/declarations.ts`),
+the one reader of the file's block mappings, which `sectionsOf` is built on too: a key belongs to the nearest one
+above it indented less, a scalar list item is an item of its key, and a `{...}` or `[...]` written whole on one line
+is read as keys or items.
+
+**A tree has no double-click event, so it is told by time** (`src/explorerClicks.ts`). VS Code runs a row's command
+whenever the row is opened -- on the click, and again on the double-click that follows, skipping the second click
+itself -- with the same arguments both times. So every row's `command` is `partcad.explorerClick` with the row, and
+what the row does is its `open` (`PartcadItem.open`): the dispatcher runs `open`, unless the same row was clicked
+within `DOUBLE_CLICK_MS`, and then goes to the declaration instead of showing the object a second time. Read a row's
+action from `open`, never from `command`. The dispatcher is a contributed command, with the same `enablement` as
+every other, because a tree checks the enablement of the command it runs and nothing else: the inspect command it
+forwards to is run through `executeCommand`, which checks none.
+
+The first click's inspection opens a root-package object's source beside the viewer once its render has been asked
+for, which can land after the declaration the second click opened, and would cover it. `PartcadInspector.keepEditor`
+is how every way to a declaration says so -- the double-click and **Go to Declaration** (both `goToRowDeclaration`)
+and an ASSY link (`LinkHost.keepEditor`): an inspection that began before it opens no source. "Began" is when the
+inspection was asked for, not when the inspector got to it: the dispatcher hands the claim count it saw with the
+click (`InspectOptions.claims`), and an inspect command takes it before it awaits anything, so a second click that
+lands while the first is still on its way does not count as earlier.
+
+**Where a declaration is is read off the text** (`src/declarations.ts`), the editor's buffer, saved or not -- never
+asked of the daemon, for the reason `pc lint --file` is not: it is the client's own file, and a place in what the
+user wrote is not a value PartCAD computes. It is a line scanner for block-style YAML with every `{% %}` and `{# #}`
+blanked out, not a parser: a section is a key at column 0, its entries the keys at the indentation of its first line,
+an entry's fields the one-line keys at the indentation of the first line under it. A key a loop makes
+(`bolt_{{ i }}`) is matched as a pattern, the most literal one winning; a name nothing declares lands on its section.
+The section each kind is declared in is `SECTION_OF`, a copy of `partcad_utils.object_names.SECTIONS` and the CMF
+sections of `OBJECT_KIND_SECTIONS`, which `tests/partcad_client/test_vscode_declarations.py` holds to both.
+
+A package's own `partcad.yaml` is in no listing of its own: the Explorer finds it in the listing of the package that
+has it as a child, or, for the workspace's package, from `?/partcad/packageLoaded` (`setRoot`). A package the tree
+lists in place of the workspace's (`openPackage`) has neither until something lists it as a child.
+
+**A link is offered exactly where "Edit" is**, and there is one table of that: `EDITABLE_SOURCES` in
+`PartcadItem.ts`, which `expandItems` decides `itemPath` by and the links decide by too, with the extension each type
+is stored in for the file an undeclared `path:` implies. `packageConfigNavigation.test.ts` holds those extensions to
+`PART_TYPE_CHOICES` and the conversion targets, which are held to PartCAD's tables in turn. The type and the path are
+read from the text, so a link follows an edit before it is saved; the Explorer's listing of the package
+(`packageWithConfig`) answers what the text leaves open -- a type or a path written as an expression, the file of a
+format a plugin implements (`sim-gazebo:world`), whose extension the client cannot know. A provider is asked again
+when the document changes, not when a listing arrives, so a link that needs the listing appears on the next edit.
+A link is offered only to a file that is there.
+
+Its target is `command:partcad.editObjectSource?[file, object]` rather than the file, so that it shows the object as
+**Edit** does (`editSource`, which both call) and selects its row (`object` is its kind, its name and the
+`partcad.yaml`, which says whose). The editor's link opener runs command links with no regard to `enablement`, so
+both link commands refuse themselves while another application has the package (`PartcadExplorer.editing`); what they
+do is `followSourceLink` and `followReference` in `packageConfigNavigation.ts`, against a `LinkHost` that is the
+Explorer, so that they are tested without one.
+
+**An ASSY reference is read off the text and resolved here** (`src/assyReferences.ts`, `src/resourcePaths.ts`). A node
+is a mapping a `- ` starts, or the file's own; its `part:`, `assembly:` or `scene:` and its `package:` are put together
+as `AssyFactory.node_object_name` does, and resolved against the package the file belongs to by a TypeScript twin of
+`resolve_resource_path`. `src/test/fixtures/resourcePaths.json` is a table of references and what they resolve to:
+`assyReferences.test.ts` holds the twin to it and `tests/partcad_client/test_vscode_resource_paths.py` holds PartCAD to
+it, so a change to the rule is a change to the table. What the twin does not do is `Project.relocate`: the client
+does not know the names packages declare, so a vendored copy's reference to its own declared name resolves to that
+name. A value or a `package:` written as an expression is not linked. Every other reference is, whether or not its
+package is listed yet; which object it is, is worked out when the link is followed. The package the file belongs to
+is the one whose listing declares it (`declaringPackage`), or the one whose `partcad.yaml` is nearest above it.
+
+The object is shown with `keepEditor` (an `InspectOptions` the inspect commands take as a fourth argument), since the
+declaration is where the editor goes: the counter `keepEditor()` bumps covers an inspection that began before, as a
+double-click's did, and cannot cover one started and navigated away from in one go.
+
+**Selecting a row may mean listing and expanding every package above it** (`PartcadExplorer.reveal`). `TreeView.reveal`
+needs `getParent`, and finds a row by its `id` (`rowKey`), since the tree makes new rows every time it is asked. A
+broken row's id has the kind it was declared as in it too: one name can be broken as two kinds, and VS Code refuses a
+tree with two rows of one id. The
+parent of a row is the row of the package it is listed under, from the listing that has that package. `getParent` and
+`getChildren` answer only from listings the tree has, so `locate` lists every package on the way first, the way
+PartCAD finds a package by name (`Context.get_project`): from the root one segment at a time, each a subfolder or a
+dependency key -- what a row shows -- with a name under the root's taken from there and any other from `//`. So
+`//pub/std` asked of a workspace called `//pub/examples` is reached through its `pub` dependency, under the name
+PartCAD loaded it as, which is the name the row has. `ensureListed` asks `partcad.loadPackageContents` and relies on
+the listing arriving, as a notification, before the request is answered, which `convertObject` relies on too. A
+`partcad.yaml` no listing names is found by going down into whichever listed package's directory holds it
+(`packageOfConfig`). `reveal` opens the view, as `TreeView.reveal` always does, but leaves the focus in the editor;
+selecting a row runs nothing, so a link shows the object itself.
+
+**Every sketch with a file has Edit**: a DXF and an SVG, which already had an `itemPath` and no menu entry, and a
+CadQuery or build123d script, which had neither. A script sketch keeps `sketchScript` as its context value with an
+`itemPath` too, so the menus that tell a drawing from a script still can.
+
+**"View in Digital Thread" on an editor's title bar goes back from the file to its object**
+(`partcad.viewInDigitalThread`, `src/viewInDigitalThread.ts`), as "Open Preview" does for Markdown. It is on the bar of a
+`partcad.yaml` and of an ASSY file, and shows what the file is as a click on its row would: a `partcad.yaml` its
+package, an ASSY file the scene or the assembly its package declares with it as its `path:`. Opening such a file has
+usually shown that already; what it is for is the user going from editor to editor while the panel stays on whatever
+was shown last. Which object a file is, is looked up in the Explorer's listings (`objectsReadFrom`, the package found
+as an ASSY link finds it), not asked of the daemon: `inspect.file` shows what it finds without selecting the row or
+remembering it as the object on screen, and finds nothing for a `partcad.yaml`. The package is listed again first
+(`ensureListed(pkg, true)`): the tree keeps a listing until the package is reloaded, and the declaration the user is
+looking for may have been added or edited and saved since, which `list.all` reads before it answers. The row's own
+command runs with `keepEditor` (`showRow`), because the file is open already and the inspection would open it again in
+the first column.
+A file several declarations read from -- one ASSY file declared twice, with other parameters -- asks which
+(`chooseObject`), scenes first as `inspect.file` looks; the workspace's own package has no row and is shown in the
+panel alone (`PartcadViewer.showPackage`), as `partcad.openPackageFolder` shows a package the Explorer does not list.
+
+**It is "View", not "Open".** It is the editor's spelling of `pc ide view`, which shows an object in this same panel
+from a terminal; "Edit in..." is the Explorer's submenu that hands an object's file to another application, FreeCAD and
+the rest (`pc adhoc ide open`, "Editing a file in a third-party application" below). One verb for each keeps the two apart.
+
+Its `editor/title` entry is `navigation@-1000`. The `navigation` group is what puts it on the bar as an icon rather
+than under "..."; VS Code sorts that group by order (`order || 0`) and then by title, and the editor's own actions
+there are at 0 or above -- Markdown's preview `@1`, Git's "Open Changes" `@2`, "Split Editor" at 100000, and none of
+the built-in extensions below 0 -- so a negative order is what makes it the leftmost: in the PartCAD IDE, and in VS
+Code wherever no other extension asks for a lower one. The icon is
+`resources/logo.svg`, which the bar draws in its own colours, as it draws any icon given as a file. The entry and the
+Command Palette's share one `when`: `partcad.packageLoaded`, since nothing can be looked up before, and a `file:`
+resource called `partcad.yaml` or ending in `.assy`, whatever language the editor shows it as.
+
+## Changing an object's type: the Inspector's Type list and "Convert to"
+
+A part's, a sketch's or an assembly's **Type** row in the Inspector is a `<select>` of its own type and every type
+`convert.object` converts that kind of object into, and the Explorer's per-item **"Convert to"** menu lists the
+same types. Both end in one sequence. The targets are the CLI's lists (`pc convert part|sketch|assembly -t`),
+copied into `PART_CONVERT_TARGETS`, `SKETCH_CONVERT_TARGETS` and `ASSEMBLY_CONVERT_TARGETS` in
+`src/conversions.ts` with the extension each one is written in. `tests/partcad_client/test_vscode_conversions.py`
+reads that file and fails when a copy disagrees with the CLI, with `object_types.PART_TYPE_EXTENSION`,
+`SKETCH_TYPE_EXTENSION` or `ASSY_EXTENSION`, or when its `MESH_TYPES` are not `PART_TYPE_IS_MESH`'s. A new
+conversion target is a line there, and an entry in `package.json` (below), and nothing else here.
+
+Two conversions the daemon makes are **not offered, by choice**, and `pc convert` still makes both. An ASSY
+assembly is converted into nothing: it is PartCAD's own way of stating an assembly, and every other form holds
+less of it -- so of an assembly's conversions only URDF into ASSY is offered (`ASSEMBLY_SOURCE_TYPES`), and
+`convertObject` refuses any other whoever asks. And an object whose parameters make it what it is -- a script, a
+type a package implements, a `basic` sketch -- is not offered while it declares any (`PARAMETRIC_TYPES`), since
+the conversion would make one fixed shape of their default values. An alias or an enrich declares no parameters
+of its own (it is one instance of what it points at), so it is offered, and warned that it stops following it.
+
+Picking another type asks before anything is done, in a modal dialog whose detail is the **potential issues of that
+pair of types**: `PART_CONVERSION_ISSUES`, `SKETCH_CONVERSION_ISSUES` and `ASSEMBLY_CONVERSION_ISSUES`, hardcoded
+tables in the same file. A row names the source types and the destination types it is about -- a list, `'any'`,
+`{ except: [...] }`, or a predicate (`isPackageDefined`) -- with an optional `when` (the file-left-behind one only
+applies to an object that has one), and every row a pair matches is shown, worst first. They are written per *kind*
+of type (`SCRIPT_TYPES`, `MESH_TYPES`, `REFERENCE_TYPES`, ...) rather than per pair, because a matrix of forty
+source types by eight targets is one nobody keeps up to date. Keep every row something a conversion was seen to do
+or a property of the format: each was run with `pc convert` on a scratch package when the table was written. The
+ones that used to be there and are not any more are worth knowing about, because each went with a fix rather than
+a rewording: an OBJ part is read as a solid (as an STL is), a three.js part loads, the declaration keeps its
+comments (`partcad.yaml_edit`), and no `manufacturable:` the declaration did not state is written into it
+(`Project._as_declared`), so an object the package does not call manufacturable stays that way.
+`conversions.test.ts` checks that every row is reachable and that every placeholder is filled in for every pair.
+
+Which objects get the list is `whyNotConvertible`, and the reason is the row's tooltip for the ones that do not:
+a part with no file (`basic`, `extrude`, ...) is refused by the conversion ("Source file ... does not exist"),
+while a sketch without one is drawn by PartCAD and converted from that drawing; an object whose file is outside
+the workspace belongs to a package the workspace imports, which the daemon would rewrite in place (it refuses only
+a revision); and one with no file at all -- an alias, an enrich, a `basic` sketch -- is offered only in `//`, the
+one package known to be the workspace's without a file to go by.
+
+The menu is one submenu, `partcad.submenu.convert`, with an entry per type something can become
+(`OFFERED_TARGETS`, one `partcad.convertTo.<type>` command each, hidden from the Command Palette, where there is no
+row to convert). A menu is declared once for every row, so what a row can become travels on the row:
+`PartcadItem` appends `;convertTo:<type>` for each of them to its context value (`convertToTokens`), the submenu
+is attached where `viewItem =~ /;convertTo:/`, and each entry shows where its own type is named. Every other clause
+compares the value **before** those tokens -- `viewItem =~ /^part(;|$)/`, never `viewItem == part`, which would
+stop matching a part the moment it could become something. `src/test/suite/convertMenu.test.ts` holds every clause
+in `package.json` to that, and the entries to the commands and the labels.
+
+The sequence is `src/convertObject.ts`: refused while something is edited in another application
+(`PartcadExplorer.editing`), asked, then `partcad.convertObject` under a progress notification, then
+`partcad.loadPackageContents` for the package -- **whether or not the conversion worked**, since one that fails
+part-way may already have rewritten the declaration -- and the object handed back as the Explorer now lists it
+(`PartcadExplorer.findObject`, built by `expandItems` like the row). The Inspector forgets what it is showing and
+inspects that, so the view is drawn again with the new type and the Digital Thread renders the converted file; when
+nothing was converted it posts `typeUnchanged`, naming the object, and the webview puts the list back only if that
+object is still the one shown. The menu reaches the same sequence through `PartcadInspector.changeType`, which
+draws the Inspector again only when the converted object is the one it shows -- the user may have moved on while it
+was converted. `convert.object` reloads the package it wrote itself, as `filter.object` and `copy.object` do, so the
+reload does not depend on a stat noticing a write inside one tick.
+
+## Editing a file in a third-party application
+
+**The menu says "Edit", not "Open".** PartCAD is where an object is opened and viewed -- a click on its row does that --
+and this is for changing it: the editor waits, and what was saved comes back into the object's own file. Whatever the
+user reads says so (the menu, the messages, the documentation). The command IDs (`partcad.openIn*`), the submenu's
+(`partcad.submenu.openWith`) and the settings (`partcad.open.*`) keep the names they had, since keybindings and settings
+files hold those; so does `pc ide open`, which does open a window.
+
+The Explorer's per-item **"Edit in..."** menu hands the item's file to `partcad.openExternal`, which runs
+`pc --no-ansi adhoc ide open --with <tool> [--type <type>] [--use-docker] [--docker-image <image>] <path> --json`.
+A PartCAD from before `pc adhoc ide open` opened a file with `pc ide open` -- which takes an object's name now --
+and says it has no such command before doing anything; `commandUnknown` (`src/common/externalOpen.ts`) tells that
+apart from a failure, and the same options are run again as `pc ide open`. Seven applications, each offered for
+the objects it can actually open:
 
 | Menu entry | Command | Shown for |
 | --- | --- | --- |
 | FreeCAD | `partcad.openInFreeCAD` | parts and assemblies |
 | Blender | `partcad.openInBlender` | parts and assemblies |
-| Gazebo | `partcad.openInGazebo` | scenes of type `world` (`viewItem == sceneWorld`) |
-| MuJoCo | `partcad.openInMuJoCo` | scenes of type `mjcf` (`viewItem == sceneMjcf`) |
-| KiCad | `partcad.openInKiCad` | parts of type `kicad` (`viewItem == partKicad`) |
+| Gazebo | `partcad.openInGazebo` | scenes of type `world` (`sceneWorld`) |
+| MuJoCo | `partcad.openInMuJoCo` | scenes of type `mjcf` (`sceneMjcf`) |
+| KiCad | `partcad.openInKiCad` | parts of type `kicad` (`partKicad`) |
 | SolidCraft | `partcad.openInSolidCraft` | parts and assemblies |
-| CADCraft | `partcad.openInCADCraft` | every sketch with a file -- DXF as it is, SVG and CadQuery/build123d scripts drawn as DXF -- and parts and assemblies of a DWG or DXF type (`viewItem == sketchDrawing`, `sketchWithCode`, `sketchScript`, `partDrawing`, `assemblyDrawing`) |
+| CADCraft | `partcad.openInCADCraft` | every sketch with a file -- DXF as it is, SVG and CadQuery/build123d scripts drawn as DXF -- and parts and assemblies of a DWG or DXF type (`sketchDrawing`, `sketchWithCode`, `sketchScript`, `partDrawing`, `assemblyDrawing`) |
 
 SolidCraft and CADCraft, like Gazebo and MuJoCo, are not PartCAD's own: each one's `open:` entry is declared by
 the plugin package for it ([`partcad-solidcraft`](https://github.com/partcad/partcad-solidcraft),
-[`partcad-cadcraft`](https://github.com/partcad/partcad-cadcraft)), and `pc ide open` finds it only in a
+[`partcad-cadcraft`](https://github.com/partcad/partcad-cadcraft)), and `pc adhoc ide open` finds it only in a
 workspace that imports that package. Elsewhere the entry is still on the menu, and picking it shows
-`pc ide open`'s own answer -- the applications it does know -- rather than the menu guessing at what the
+`pc adhoc ide open`'s own answer -- the applications it does know -- rather than the menu guessing at what the
 workspace imports.
 
 CADCraft is a drafting application, so it is offered where there is a drawing to hand it: every sketch PartCAD
 reads from a file (`CONVERTIBLE_SKETCH_TYPES`, which mirrors `partcad.shape.SKETCH_EXTENSION_MAPPING`), and a
 part or an assembly whose type a plugin implements for DWG or DXF (`cadcraft:dwg`), compared bare like the
 engine scene types (`isDrawing`). A DXF sketch is handed over as it is; an SVG sketch, or a sketch written as a
-CadQuery or build123d script, is drawn as a DXF first -- `pc ide open --kind sketch`, which the extension passes
+CadQuery or build123d script, is drawn as a DXF first -- `pc adhoc ide open --kind sketch`, which the extension passes
 for every sketch, because a `cadquery` type is a part or a sketch depending on where it was declared. An edit to
-an SVG sketch's DXF goes back into the SVG; an edit to a script's is kept beside it. A script sketch has a file
-this tree does not open for editing, so it gets a value of its own (`sketchScript`) rather than `sketchWithCode`.
+an SVG sketch's DXF goes back into the SVG; an edit to a script's is kept beside it. A script sketch gets a value
+of its own (`sketchScript`) rather than `sketchWithCode`, because what is handed over is not its file but a drawing
+of it.
 A solid would have to be drawn first, and an edit to that drawing would have nowhere to go back to, so solid parts
-are not offered; and the applications that open solids are kept off every sketch (`viewItem != sketchDrawing`,
-`sketchWithCode`, `sketchScript`).
+are not offered; and the applications that open solids are kept off every sketch (none of `sketchDrawing`,
+`sketchWithCode` and `sketchScript`).
 
-The narrow ones are why `PartcadItem` gives those objects a context value of their own: `viewItem` is one
-string compared exactly, so "a scene Gazebo can open" and "a part KiCad can open" have to *be* separate
-values. Each is then added back to every other clause that names their kind, because a world scene is a scene
+The narrow ones are why `PartcadItem` gives those objects a context value of their own: a clause compares the
+value a row starts with as a whole (`viewItem =~ /^partKicad(;|$)/`, see the tokens the "Convert to" menu reads
+after it), so "a scene Gazebo can open" and "a part KiCad can open" have to *be* separate values. Each is then added back to every other clause that names their kind, because a world scene is a scene
 everywhere else and a KiCad part is a part. `src/test/suite/openIn.test.ts` holds every clause to that, which is
-how an MJCF scene was found to have no "Open in" menu at all, and so no way to reach MuJoCo.
+how an MJCF scene was found to have no such menu at all, and so no way to reach MuJoCo.
 
-Each engine is offered for its own scene format and not the other's, which is not an oversight: `pc ide open`
+Each engine is offered for its own scene format and not the other's, which is not an oversight: `pc adhoc ide open`
 converts no scene. MJCF and SDFormat are written by the engines' plugin packages, and a file handed to
-`pc ide open` has no package around it to reach either through, so a world sent to MuJoCo is refused with
+`pc adhoc ide open` has no package around it to reach either through, so a world sent to MuJoCo is refused with
 the export that writes MJCF. Offering the entry there would offer a refusal.
 
 **It never reaches the daemon, and there is no RPC method for it** -- a stronger version of the rule
@@ -1092,11 +1611,44 @@ somebody else's screen, on a machine that may have no display at all, and the pa
 client has. So the finding of the application, the container and the X forwarding are `partcad_client.external`
 and nothing here reimplements them; what stays in TypeScript is the menu, the setting, and showing the failure.
 
-The failure is the interesting half. `pc ide open` prints its reason as JSON *and* exits non-zero, so
-`JsonRpcBackend.openExternal` reads the JSON with `allowFailure` and throws the message as it came --
-`PartcadExplorer.openWith` shows it verbatim in the error dialog's detail. That message is the answer the user
+The failure is the interesting half. `pc adhoc ide open` prints its reason as JSON *and* exits non-zero, so
+`JsonRpcBackend.openExternal` reads the JSON with `allowFailure` and throws it as an `OpenFailed`
+(`src/common/externalOpen.ts`) carrying the message as it came and what was being tried when it came: `method`
+(`native`, `docker`, or `null` before either was chosen), `attempted` (the same as a sentence), the command, the
+container, every step, `pc`'s exit status and the end of its standard error. That message is the answer the user
 needs (which X server to install and what to allow, or how to let PartCAD use a container); replacing it with
-"the command failed" would throw away the whole point of the command.
+"the command failed" would throw away the whole point of the command. And the attempt is the other half: the
+reason alone often does not say whether it was the local installation or a container that failed, which is the
+first thing anybody looking into it has to know.
+
+`PartcadExplorer.openWith` puts both **in the notification's text** (`failureReport` in `editingBanner.ts`):
+`Could not edit '<object>' in <application>. <attempted> <reason>`, as one paragraph, with **Show Details** (a
+modal dialog, which keeps line breaks) and **Copy Details** for everything else. Not in a dialog's `detail`: VS
+Code renders `detail` only for a *modal* message, so a notification passing it shows the title and nothing else --
+which is how the reason used to vanish and leave a bare "Could not open" (as it said then). A `pc` that printed no JSON at all is
+reported with its exit status and its standard error rather than as "update PartCAD", which is said only when
+that standard error is click's "No such command".
+
+While the application is open, the banner lists **What PartCAD did**. `pc adhoc ide open --json` writes each progress
+line to standard error as it happens, as `{"step": "..."}` -- standard error, because standard output has to stay
+the one object an older extension parses, and an older extension appends standard error to its log, where a line
+more is harmless -- and `runCliCapturing` hands each line to `stepOf` as it arrives. The banner is a webview, so
+the steps are posted to it, and posted again when it says `ready`, in case one came before it could listen. A `pc`
+from before this says no steps, and the banner then shows only the first one, which the extension writes itself.
+
+The banner and the commands it pauses are released *before* any message is shown, not after: a message with
+buttons stays until somebody answers it, and "Edit in..." refuses a second object while the first is open.
+
+**The download of a container's image has a notification of its own** (`showImageDownload` in
+`editingBanner.ts`). `pc adhoc ide open` fetches the image as a step before anything is started from it
+(`partcad_client.external._fetch_image`, through `partcad_utils.containers.ensure_image`, which watches the pull
+stream rather than calling `images.pull`), and while it downloads writes `{"download": {...}}` lines to standard
+error beside the steps (`downloadOf`). They are drawn as a *second* notification, not as the "Editing" one's bar,
+because a notification's bar cannot go back to spinning once it has been given a percentage, and that one spins
+for as long as somebody is editing; this one fills and goes when the last report says `finished`. Cancelling it
+aborts `pc adhoc ide open` like Stop waiting does, and the message then says the application was never started
+(`stoppedMessage`) rather than that it is still open. Nothing is shown for an image already here: the stream
+reports nothing until it has a layer to fetch.
 
 What is handed over is `config.item_path`, not the item's `itemPath`. The tree sets `itemPath` only for the
 types this editor can *edit* -- the scripts -- so a STEP or BREP part, which is exactly what another CAD
@@ -1109,7 +1661,7 @@ tree contributes. It is there because a file name does not always say what it ho
 script, a build123d one or an SDF one -- and Blender reads meshes and nothing else, so a part that is not
 already one is converted to STL before it is opened. Which types are meshes
 (`partcad_client.object_types`), whether this one needs converting, where the mesh goes and who does the
-converting are all decided by `pc ide open`; nothing here branches on the type, and nothing here knows that
+converting are all decided by `pc adhoc ide open`; nothing here branches on the type, and nothing here knows that
 Blender is the application it matters for.
 
 And no more than that is decided here. A `kicad` part's file is the STEP KiCad's command line writes out of
@@ -1129,9 +1681,9 @@ the `state` message and asks a provider wired in `extension.ts`, which collects 
 Explorer's selection straight off the `TreeView`, the Inspector's object (`PartcadInspector.state`, which asks
 its webview what each field holds *now* and falls back to the applied values when the view cannot answer), and
 the Digital Thread's (`PartcadViewer.state`, which asks its webview). The webview's half is `src/webview/state.ts`
-plus `collectState`/`answerState` in `viewer.ts`: the tab and sub-tab on screen, what every strip offers, each
+plus `collectState`/`answerState` in `viewer.ts`: the tab, the sub-tab and the study on screen, what every strip offers, each
 sub-tab's `pc render --filter` and selections (its tree's rows from `Tree.rows()`, the 2D overlays, every
-control in its pane from `controlValues`, and on Simulation and each analysis tab the entry selected and each
+control in its pane from `controlValues`, and on each analysis tab and Qualification's Multibody the entry selected and each
 entry's verdict), and a screenshot. The screenshot is the pane's DOM drawn through an
 SVG `<foreignObject>` onto a canvas, with each `<canvas>` replaced by an image of itself first -- the 3D view's
 through `scene.screenshot()`, which draws and reads in one task because its WebGL buffer is not preserved. The
@@ -1141,16 +1693,47 @@ photographed. Nothing about any of this is visible to `vscode-test` without a di
 (`explorerEntry`, `inspectorState`, `writeScreenshot`, `Tree.rows`) and the socket round trip are tested in
 `ideState.test.ts` and `viewerTree.test.ts`.
 
-**The editor waits while the application is open** (`src/editingBanner.ts`). `pc ide open` blocks until the
+**The editor waits while the application is open** (`src/editingBanner.ts`). `pc adhoc ide open` blocks until the
 application closes and then brings the edit back into the package, so until it returns the package is in two
 places at once. `openWith` therefore shows a banner over the editor area, sets the `partcad.editingExternally`
 context key, and every command in `package.json` carries `"enablement": "!partcad.editingExternally"` --
 `editingBanner.test.ts` fails for a command added without it. Only one application at a time: a second "Open
 in..." is refused while one is open. "Stop waiting" (in the banner, or Cancel on the progress notification)
-aborts the `pc ide open` child through an `AbortController` and leaves the application running -- it was started
-in a session of its own -- and says that what is saved from then on is not brought back. What `pc ide open --json`
+aborts the `pc adhoc ide open` child through an `AbortController` and leaves the application running -- it was started
+in a session of its own -- and says that what is saved from then on is not brought back. What `pc adhoc ide open --json`
 reports (`changed`, `writtenBack`, `edited`) is turned into one sentence by `outcomeMessage`, which is pure so
 it is tested without a window. There is no timeout on that call, deliberately: somebody may edit for an hour.
+
+## Finding who sells an object: "Find in..."
+
+On the parts and the assemblies that declare a `vendor` **and** an `sku` (`orderedBy` in `src/findIn.ts`), which
+`PartcadItem` marks with `;findIn` after the value the other menus compare, as it marks what an object can be converted
+into. Off the declaration alone: an object bought through an alias, or an alias of one that is sold, says so only once
+the packages naming it are loaded, and drawing a row loads nothing.
+
+**Nothing is asked until the entry is picked, and then about that object alone.** That is why it is a list the editor
+puts up (a quick pick) and not a submenu: VS Code reads a menu's entries from `package.json` once for every row, so a
+submenu could not name one object's suppliers, and working them out for every row of a tree would load the package of
+every store. The list is `supply.find.list` -- `pc supply find --list` -- which names who would be asked and
+runs no provider; closing it before it arrives cancels the request.
+
+**Picking a supplier opens its inventory on the object, and it is `pc` that opens it**: `partcad.supplyOpen` runs
+`pc supply open --json`, for the reason `pc ide open` is run. Which browser that is, on which profile, and what a
+supplier may have opened are decided in `partcad_client.browser`, and nothing of it is repeated here. `pc` rather than a
+request over this connection for a second reason: what `pc login` saves is read by a `pc` that starts after it, while
+the context behind this connection was made before. What it prints is read by `readInventoryAnswer`
+(`common/supplyOpen.ts`), which is pure. A supplier that wants a login gets a **Log In** button, which runs `pc login` as
+a task in a terminal (`common/loginTask.ts`), because it talks to the user the whole time, and then opens the inventory
+once more and no more than that. A page `pc` could not open here is offered as a link, `http(s)` only. A supplier with no
+`open`, and a `pc` from before the command, fall back to `supply.find` with that `provider`, and what it answers is a
+message. That is sent `ignore_missing`, so that "it does not have it" is an answer
+rather than an error the daemon logs, and neither is sent the Build vs Buy choices: the menu asks who sells the object,
+which is the same whatever the user decided to build. The list is a method of its own so that a service from before it
+refuses, which is said with what to do about it: a parameter of `supply.find` it would have ignored, and asked every
+supplier.
+
+`findIn` takes what of the editor it uses as an argument, as `convertObject` does; `src/test/suite/findIn.test.ts` runs
+it that way, and holds the menu entry to the rows it is for.
 
 ## Setup
 
@@ -1220,6 +1803,16 @@ npm run pretest; npx vscode-test --label bundledIde
 The first two are the ones `build-ide-standalone.yml` uses, and neither hardcodes a name it can ask for. The
 first version of that step wrote `Contents/MacOS/VSCodium` and was right about today's bundle and wrong in
 principle; `ide/standalone/AGENTS.md` has which plist field means what.
+
+**In that run the extension connects to the service the IDE carries**, and registers its `partcad.*` server
+commands once it has -- the very names the tests of the Digital Thread's host register stand-ins under, to
+answer its requests themselves. So a test registers a stand-in for a `partcad.*` command with `standIn`
+(`src/test/suite/standIn.ts`), never with `vscode.commands.registerCommand`: in a test run the extension
+offers `standAside` as its exports, and lets go of a name while a stand-in holds it. `mocha.require` in
+`.vscode-test.js` activates the extension before the first suite (`src/test/activateFirst.ts`), so that every
+stand-in is one it knows of whenever its service connects. Registered directly, a stand-in fails with "command
+'partcad.qualReport' already exists" in whichever suites happen to come after the service connected, which is
+how eleven of them failed once the suites before them took longer.
 
 **CI runs this on macOS and Linux only.** The `install` job drops Windows from its matrix -- there is no shell
 installer there, and `install-windows` runs the setup program instead -- so the Windows form above is the one
@@ -1388,7 +1981,7 @@ since the editor lowercases the directory it installs into), `.devcontainer/devc
 `ide/standalone/tests/` asserts on it, and `src/test/suite/extension.test.ts` activates the extension by it.
 `ide/vscode-shim/package.json` depends on it. Those are the places to change together if it ever moves again,
 along with the install instructions in `README.md`, `docs/source/installation.rst` and
-`ai-agents/common/skills/setup/SKILL.md`.
+`ai-agents/common/skills/sys-setup/SKILL.md`.
 
 ## Commit
 

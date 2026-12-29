@@ -278,6 +278,49 @@ def test_what_the_sandbox_writes_is_readable_afterwards(made):
         assert f.read() == "hello"
 
 
+def test_a_run_cancelled_here_is_stopped_over_there(made):
+    """Killing the 'docker exec' client leaves the interpreter it started running in the container.
+
+    Which is what a cut nobody waits for any more is: cancelled, and - until
+    the sandbox stopped it over there too - still cutting, beside the next cut of
+    the same part.
+    """
+    import subprocess
+
+    started = os.path.join(made.ctx.root_path, "started-and-waiting.txt")
+    script = "import os, time; open(%r, 'w').write(str(os.getpid())); time.sleep(300)" % started
+
+    async def run_and_cancel():
+        task = asyncio.ensure_future(made.run_async(["-c", script]))
+        for _ in range(1200):
+            if os.path.exists(started) and open(started).read():
+                break
+            await asyncio.sleep(0.1)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+    asyncio.run(run_and_cancel())
+    with open(started) as f:
+        pid = int(f.read())
+    state = subprocess.run(
+        [
+            "docker",
+            "exec",
+            made.container_name,
+            runtime_python_docker.CONTAINER_PYTHON,
+            "-c",
+            "try:\n    print(open('/proc/%d/stat').read().rsplit(')', 1)[1].split()[0])\n"
+            "except OSError:\n    print('gone')" % pid,
+        ],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert state.returncode == 0, state.stderr
+    assert state.stdout.strip() in ("gone", "Z"), state.stdout
+
+
 # --------------------------------------------------------------------------- #
 # 'upload' mode: nothing mounted, everything sent                              #
 # --------------------------------------------------------------------------- #

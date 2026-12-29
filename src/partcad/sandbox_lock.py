@@ -41,8 +41,9 @@ import time
 
 from filelock import FileLock, Timeout
 
+from partcad_utils.user_config import THREADS_MAX_MINIMUM, default_threads_max, user_config
+
 from . import logging as pc_logging
-from .user_config import THREADS_MAX_MINIMUM, default_threads_max, user_config
 
 # How long a contended acquire waits between attempts. Contention only happens
 # around an install, which takes seconds, so the upper bound costs nothing and

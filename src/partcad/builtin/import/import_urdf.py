@@ -1054,8 +1054,8 @@ def parse_robot(text, path):
     vocabulary and can be treated as one. Gazebo's own vocabulary is open, and
     'gazebo_physics' handles it with its own rule.
     """
-    from urdf_parser_py import xml_reflection
-    from urdf_parser_py.urdf import URDF
+    from urdf_parser_py import xml_reflection  # pyright: ignore[reportMissingImports]
+    from urdf_parser_py.urdf import URDF  # pyright: ignore[reportMissingImports]
 
     unknown = []
     previous = xml_reflection.core.on_error

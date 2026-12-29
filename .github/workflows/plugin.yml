@@ -86,7 +86,7 @@ jobs:
       # A symlink that git did not materialize comes through as a small text
       # file holding its target, and `cp -RL` copies that text file happily. So
       # this checks that every skill arrived as content, not that a path exists:
-      # "skills/init/SKILL.md" being present is what the old workflow asserted,
+      # "skills/sys-init/SKILL.md" being present is what the old workflow asserted,
       # and a 16-byte "../common/skills" would have satisfied it.
       - name: Assert every skill arrived as a real file
         run: |
@@ -216,7 +216,7 @@ jobs:
             exit 1
           fi
           # Each name as a whole token, so that "gen" is not satisfied by
-          # "gen-part" appearing in the inventory.
+          # "des-part-gen" appearing in the inventory.
           for source in ai-agents/common/skills/*/SKILL.md; do
             name="$(basename "$(dirname "${source}")")"
             if ! grep -qE "(^|[ ,])${name}([ ,]|$)" details.txt; then

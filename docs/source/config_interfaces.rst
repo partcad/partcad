@@ -59,6 +59,7 @@ Interfaces are declared in ``partcad.yaml`` using the following syntax:
         # ... and, in the same section, what a connection made through this
         # interface may still do:
         moveX: # (optional) offset along X
+          desc: <(optional) what it is, in words>
           min: <(optional) min value>
           max: <(optional) max value>
           default: <(optional) default value>
@@ -380,7 +381,7 @@ Here is how it will get visualized:
   :align: center
 
 The same two things are drawn on a rendered projection by
-``pc render --with-ports`` and ``--with-interfaces`` (``--with-all`` for both):
+``pc design render --with-ports`` and ``--with-interfaces`` (``--with-all`` for both):
 a marker and a name at each port, and each interface instance named once with a
 line out to every port that belongs to it, over the port boundaries above. An
 assembly or a :ref:`scene <scenes>` is taken at its word -- what is drawn is
@@ -434,12 +435,21 @@ There is a list of predefined parameters that are easy to use:
   - moveX, moveY, moveZ: offset along X, Y, and Z axes
   - turnX, turnY, turnZ: rotation around X, Y, and Z axes
 
+A port's Z points into the part it belongs to, so a positive ``moveZ`` of a
+connection moves the part being added away from the one it is connected to and
+leaves a **gap** between them, and a negative one moves it in, into an
+**overlap**. An overlap is not a part passing through another: it stands for a
+deformation -- a part pressed, bent or squeezed, whose actual state in the
+assembly differs from its designed geometry, which is still what is drawn (see
+``pushForceMin`` in :doc:`assy`).
+
 .. code-block:: yaml
 
   interfaces:
     <interface name>:
       parameters:
         moveX: # (optional) offset along X
+          desc: <(optional) what it is, in words>
           min: <(optional) min value>
           max: <(optional) max value>
           default: <(optional) default value>
@@ -453,6 +463,7 @@ and an arbitrary offset or rotation.
     <interface name>:
       parameters:
         <custom parameter name>:
+          desc: <(optional) what it is: which way it moves, and what a connection setting it means>
           min: ...
           max: ...
           default: ...
@@ -645,6 +656,16 @@ built and any CAD script runs -- so an expression may not call anything else,
 reach into an object, or define one. An expression that cannot be evaluated is
 reported by name and left standing as the text it was written as, so a
 misspelling costs that one value rather than the package.
+
+``pc lint`` (and the editor, as you type) works out every expression of a
+``partcad.yaml`` wherever PartCAD would, with each object's parameters at their
+defaults, and reports the ones that fail -- a name nothing declares, a syntax
+error, a ``pick`` with more values than keys -- on the expression itself, before
+anything loads the package. So it does a field whose expressions all work out
+but come to what the field does not take: a material's density that comes to
+text, or to a number below zero. An expression that comes to nothing (``''``)
+states nothing, and is not reported: that is how a declaration states a field
+for only some of its instances.
 
 Six functions work a value out of a table, which is what a parametric
 declaration of a material or a colour is mostly written with (see

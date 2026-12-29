@@ -4,8 +4,9 @@
 // Licensed under Apache License, Version 2.0.
 //
 // The field every tab that runs somebody else's package names that package in:
-// the Draft tab's "Drawn by", the Simulation tab's "Simulated by", and each
-// Analysis tab's "Analysed by".
+// the Multibody tab's "Simulated by", and each Analysis tab's "Analysed by" (and
+// their "Remeshed with"). The Draft tab's "Drawn by" was one too, until the file
+// a drawing package writes was chosen where it is saved ("Save to ...", 10.1).
 //
 // It is a combo box - an editable one: a text field with a list of quick
 // choices under it. The field is always filled in, with the package that runs
@@ -13,7 +14,7 @@
 // the list offers the packages PartCAD knows of for the job, that one marked;
 // and the field takes any other name too, because a package of the user's own,
 // or one nobody has registered yet, is as good a package as any of those. What
-// is in the field is what 'pc render -e', 'pc qual test --simulation --plugin' and 'pc cae -i'
+// is in the field is what 'pc qual test --simulation --plugin' and 'pc cae -i'
 // would be given.
 //
 // Not a <select>, which cannot take a name it does not list, and not an <input>
@@ -129,7 +130,7 @@ export class PackagePicker {
         this.input = el('input', `render-select render-plugin package-picker-input ${options.className ?? ''}`.trim());
         this.input.type = 'text';
         this.input.spellcheck = false;
-        this.input.title = `${options.title}. Choose one, or type the name of any other, as '<package>:<name>'`;
+        this.retitle(options.title);
         this.input.setAttribute('aria-label', options.label);
         this.input.setAttribute('role', 'combobox');
         this.input.setAttribute('aria-autocomplete', 'list');
@@ -182,6 +183,11 @@ export class PackagePicker {
     public set disabled(disabled: boolean) {
         this.input.disabled = disabled;
         this.toggle.disabled = disabled;
+    }
+
+    /** Say what the field is, when pointed at, afresh: an owner whose field runs more than one thing. */
+    public retitle(title: string): void {
+        this.input.title = `${title}. Choose one, or type the name of any other, as '<package>:<name>'`;
     }
 
     /**

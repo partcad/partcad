@@ -36,9 +36,15 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
 
   The lightweight pieces **every** package shares without a CAD-kernel dependency: logging, telemetry, user
   configuration — and the client/daemon rendezvous, `framing` and `workspace` (which socket serves which
-  workspace, and whether anything is answering on it). The rendezvous lives here precisely because neither end
+  workspace, and whether anything is answering on it). A daemon belongs to a user, an internal state directory and
+  a workspace, and lives in `<state dir>/workspaces/<uid>/<hash>/`; the state directory is an argument of every
+  function there, and a client hands the one it resolved to every service it starts (`--internal-state-dir`), so
+  the two ends cannot come to different answers. The rendezvous lives here precisely because neither end
   owns it: a copy on each side is a copy that can disagree, and a disagreement is a client silently starting a
-  second daemon.
+  second daemon. A state directory can be shared by several users, so a checked path is never trusted for long:
+  one others can write to has to be sticky, the daemon writes its lock, pid file and logs only through a
+  descriptor of its directory it opened without following a link and checked (`open_daemon_dir`), and a client
+  asks the kernel who answered on the socket before it sends anything (`peer_problem`).
 
   `framing` is also how a file crosses: as raw bytes after the message (an *attachment*) to a client that says it
   reads them, and as base64 to any other, under the same key -- so a reader takes both (`framing.as_bytes`). The
@@ -58,17 +64,80 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
   announces (as a pair of `log` markers, like the process and action ones), and the client waits that long
   instead of its default five minutes for as long as it is open. A client reading the markers differently from
   the daemon writing them gives up on exactly the assemblies that said they would be slow. The same key is
-  what `--fast-only` leaves an assembly out for (`partcad.fast_only`). The daemon opens a window of its own,
+  what `--fast-only` leaves an assembly out for (`partcad.fast_only`), and a scenario of any analysis may declare it for
+  itself, to the same two ends. The daemon opens a window of its own,
   with a `reason` and nobody's declaration, around creating a sandbox and every install into one
   (`runtime_python.INSTALL_WINDOW_SECONDS`): `pip` is silent while it downloads, and without it a slow network
   ended in "the service stopped responding" before `pip` could say what was wrong.
 
+  `feed` is the fourth: what a simulation plugin hands over frame by frame so that PartCAD draws the run itself
+  -- a *poses* feed, a time and where each body PartCAD named is -- and how it crosses: a spool directory inside the
+  cache directory, each frame written under its number and atomically, taken out of while the plugin is still
+  running (`partcad.feeds`), and in a container that is sent files the service's `collect` asked the same while
+  `execute` runs. A video PartCAD draws of the run as it lands goes the other way in such a container: the frames
+  that land after its renderer started are sent in (`deliver`) and the growing file is read out by offset (`tail`,
+  `partcad.run_render`; only the file first found, by device and inode, since the closed one is renamed over it) --
+  and, once the renderer is over, every piece the muxer went back over is sent again at its
+  offset, and the end of the feed comes last, so that what the client grew is then the file, byte for byte. A
+  request cancelled stops the run (`interruption.interruptible`; the container's service `stop`s a command by its
+  id) and gives the renderer `feed.CLOSE_SECONDS` to close the video of what ran. Those three reach only what the `execute` declared `live`, under an id its caller drew,
+  held by a descriptor while it runs -- not a running command's other output directories, a record's among them,
+  and nothing of anybody else's command. The plugin's end runs in a sandbox, so `src/partcad/wrappers/feed.py` is a byte-identical copy
+  that a test holds to this one: edit the one here and copy it over. The events a client is told of each frame by
+  travel as the timeout window's markers do, so an older client passes them over. A copy of the spool's layout on
+  each side is a feed one side writes and the other never finds.
+
+  `interruption` is how a request's work is stopped from outside the thread doing it: the daemon serves every
+  request inside a `Scope` and interrupts it on `$/cancelRequest` or when a newer request of the same client
+  supersedes it (`core.lanes`), and PartCAD registers what can be stopped -- the sandbox cutting a section, killed
+  (`partcad.section_cuts`), and the sandbox writing a file, an exact projection running for minutes among them
+  (`interruption.interruptible`, in `Shape._run_together_locked`). `pc` sends `$/cancelRequest` on Ctrl-C
+  (`partcad_client.client`): the daemon otherwise finds out a client has gone only at its next write, which a silent
+  sandbox does not make. What closes what was stopped -- the video of what ran -- is given time, and `pc qual sim
+  render` waits for it; a second Ctrl-C (`"now": true`) or a client gone *abandons* the request (`Scope.abandon`),
+  which stops that too. It is here because the daemon reloads `partcad` in place, modules and all: a context
+  variable kept on PartCAD's side would be a new one after every reload, and nothing would ever be found in it.
+
+  `stdio_encoding` is how both ends set up their standard streams as they start -- `pc` in `Loader.main`, before
+  click parses (`--help` is written while it does), and `partcad-json-rpc` in `main`: a stream that is not a
+  terminal is written as UTF-8, which is what Python's UTF-8 mode does and what Python 3.15 makes the default.
+  On Windows it was otherwise the ANSI code page, which has no code for the banner of `pc --help`, nor for most
+  of what a package can be called: help died with `UnicodeEncodeError`, the ANSI log renderer's thread died on the
+  first such log line and took every later one with it, and `--no-ansi` logs said `\u2192` for an arrow. A
+  terminal, and an encoding `PYTHONIOENCODING` names, keep theirs and write `?` for what they lack. Standard input
+  gets the same answer the other way round: a pipe is read as UTF-8, strictly, so that a requirement piped to
+  `pc req add --stdin` is not stored as mojibake, and a byte that is not UTF-8 is refused where it is read
+  (`not_utf8` is the one wording). It is here because the two ends write one stream between them -- a `--stdio`
+  service's standard error is that of the `pc` that started it.
+
+  `output_lost` is what a log renderer does when a write fails: it stops writing and goes on running, says so
+  once on standard error unless the reader has simply gone (`pc list | head`), points a standard stream that
+  failed at the null device, and `Loader.main` turns the command's successful exit into 1. The ANSI renderer
+  writes from a thread of its own, and nothing caught its failures: its thread died with a traceback, every
+  later line was lost, and the command exited 0.
+
+  `net_retry` is when a download that failed is asked for again (three times, after 5, 15 and 45 seconds): one that was
+  reached and then failed -- "try later" (429, 5xx), a transfer that stopped part of the way -- never an answer
+  about the thing itself, nor a server never reached, which is what no network looks like (a file or a tarball whose
+  connection nobody answered in time is asked for once more). File URLs, tarball
+  imports, image pulls (`containers.pull_image`) and `pip` ask it; git imports have rules and options of their
+  own (`git.clone.retry.*`). A new download asks it too, and logs no error for an attempt that is to be repeated:
+  a logged error fails the command.
+
   `garage` is the one piece here that only *clients* touch: the user's Build vs Buy choices, one file per
-  object under `~/.partcad/garage/default/bvb/`, written by the IDE and read by `pc instructions`, and sent to
+  object under `<internal state dir>/garage/default/bvb/` (the client's state directory, so that a workload
+  given one of its own keeps its choices there too), written by the IDE and read by `pc instructions`, `pc bom` and
+  `pc supply find|quote` (and by the IDE for its Bill of Materials and Buy tabs), written by `pc bvb` as well, and sent to
   the daemon with the request that needs them rather than read by it — a daemon can be remote, and these are
   the decisions of whoever sits at the client. The editor extension has a TypeScript copy of its path and
   escaping (`ide/vscode/src/common/garage.ts`), which is why the escaping is the one both languages have
   built in.
+
+  `bvb` is what such a choice comes to on a line -- followed, or not because the line can only be bought or built --
+  which the daemon procures by and `pc bvb` refuses by; `ide/vscode/src/webview/bvb.ts` has the same rules, for a
+  table that lists less (see `lines`). `pc bvb` reads, changes and saves the choices within `garage.changing_bvb`,
+  and so does any other Python client that changes them. The IDE takes no lock: a click there writes what its tab
+  holds, over whatever was saved since the tab was shown, so show the tab again before choosing in it.
 
   `object_names` is the rule that a name is one object of its package whatever its kind, and the order a bare
   name is looked for in (parts, interfaces, assemblies, sketches, scenes, software). It is here because both
@@ -76,11 +145,20 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
   where it is written -- and a rule with a copy per reader is a rule whose copies disagree about which object a
   name is.
 
+  `cae_kinds` is the one table of the kinds of analysis there are -- each one's name, what it is asked of (a part, or a
+  part or an assembly), who runs it by default and which tab lists it. The CLI builds its options from it, the MCP
+  server its schemas, the daemon and the core refuse by it, and a test holds to it what cannot import it: the schema
+  and the extension's TypeScript. A kind is added there first.
+
   `part_kinds` is the same kind of rule for `pc add part`: the types a part is added from a file as. The CLI
   refuses any other before it starts a daemon, and the daemon's `add.object` refuses it too, because the editor
   extension and an agent's `execute` reach that method without the CLI. Only PartCAD's own factory types are
   listed there; the native formats are its `//builtin/import` `partTypes`, which a client reads from
   `partcad_client.object_types`, and a test holds the two halves together.
+
+  `web_address` is what counts as a page PartCAD opens for a user, an `http` or `https` address and nothing else a
+  system would hand to a program. Both ends hold what a provider's `open` answers to it: the daemon as it reads the
+  plugin's answer, and the client, which opens it, since a daemon can be somebody else's.
 
   `comments` is what a comment is -- the `comments:` threads a package and every declaration in it may carry,
   each comment's `ref`, `name`, `date` and `text` -- because both ends make one: the daemon writes it
@@ -111,14 +189,26 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
   the daemon asks it too, so the editor and `pc lint` cannot disagree) and `template_render` (rendering with
   the way back from each rendered character to the template line and column it came from).
 
+  A rendered `partcad.yaml` still holds `%...%` expressions, which PartCAD works out only as it makes the object
+  they belong to -- a material's density over its parameters, an interface's ports over its size -- and logs, and
+  carries on past, one that fails. `assy_lint.check_expressions` works out every one of them where PartCAD would,
+  with each object's default parameters, and reports what fails, or comes to what its field does not take, on
+  the expression's own line and column. So the evaluator is here too, as `expr` (`partcad.expr` is the same
+  module object, aliased in `partcad/__init__.py`), and so is `expression_sites`, which fields of which kind of
+  declaration PartCAD works expressions out in and over which values: `Interface.EXPRESSION_SECTIONS` and
+  `WithPorts.EXPRESSION_SECTIONS` are its tuples, `VALIDATION_SECTIONS` the scenarios whose criteria hold one, `CONDITION_KEYS` the
+  conditions of a scenario that may (worked out as the scenarios are read, by `partcad.scenario_expressions`), and
+  `tests/partcad/unit/test_expression_sites.py` holds the rest of it to the factories that read those fields.
+
 * [src/partcad_client](./src/partcad_client):
 
   What a **client** does, and a daemon must not: discovering the daemon serving a workspace and connecting to
   it (`daemon`, `client`), replacing this installation of PartCAD (`selfupdate`), opening a file in a
   third-party CAD application on this machine (`external`), putting the PartCAD extension into an editor
   on this machine and opening a workspace in it, in the PartCAD workbench (`ide`: `pc ide install`,
-  `pc ide workspace <directory>`), and serving the Model Context Protocol to an AI agent on this machine
-  (`mcp_server`: `pc mcp`).
+  `pc ide workspace <directory>`), serving the Model Context Protocol to an AI agent on this machine
+  (`mcp_server`: `pc mcp`), and finding PartCAD's own issues on GitHub for that agent with this user's access
+  (`issues`: `pc system issue`).
 
   `mcp_server` is a client like `pc` is: an MCP client starts it as a subprocess, it speaks MCP on stdio (the
   official `mcp` SDK, which is why the wheel and the bundle carry pydantic) and framed JSON-RPC to the
@@ -144,20 +234,27 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
   It also refuses: `pc upgrade` run inside a bundle the editor extension downloaded errors out and says to
   update the extension instead, since the extension owns that bundle.
 
-  `external` is the same rule applied to a window instead of an installation. `pc ide open` (and the VS Code
-  extension's per-part "Open in..." menu, by running it) starts FreeCAD on the screen of whoever ran the
-  command — on this machine, with this machine's file, and never over the wire; there is no RPC method for
-  opening a file and none may be added. A machine with no local installation can run the application in a
+  `external` is the same rule applied to a window instead of an installation. `pc adhoc ide open <file>` (and
+  the VS Code extension's per-part "Edit in..." menu, by running it) and `pc ide open <object>` start FreeCAD on
+  the screen of whoever ran the command — on this machine, and never over the wire; there is no RPC method for
+  opening a file and none may be added. FreeCAD is started with `--disable-addon Start`, which keeps its Start
+  page from coming up over the file, and again without it when it exits at once refusing it (FreeCAD 1.0) — the
+  `optionalArgs` of its `open:` entry. A file name is one argument all the way to the application, spaces and
+  all (`Tool.command_line`). A machine with no local installation can run the application in a
   container its `open:` entry declares, started through `partcad_utils.containers` like every other one
   (`partcad-open-<tool>-...`), with the file mounted at the path it has here — or, under `useDockerRemote`,
   uploaded and sent back — and the host's X display forwarded into it.
 
   Each `open:` entry lists the formats its application opens, best first, and an object in none of them is
   converted to the first one PartCAD can write before it is handed over (a script to STEP for FreeCAD, a solid
-  to STL for Blender). `pc ide open` then **blocks until the application closes**, and an edit to a converted copy
+  to STL for Blender). Both commands then **block until the application closes**, and an edit to a converted copy
   is converted back over the object's source when that source is a file. Converting, either way, is the single
-  thing `pc ide open` asks the daemon for, because a CAD wrapper is what does it; the window still opens here, and
-  the registry still has no `open` method. Which object types are meshes is `object_types`, an inlined copy of PartCAD's own tables (a
+  thing `pc adhoc ide open` asks the daemon for, because a CAD wrapper is what does it. `pc ide open` asks one
+  more question first, which object a name is (`object.source`: its kind, type and file), and opens that file
+  where it is the workspace's own and the application can take it, and otherwise a copy the daemon writes
+  (`render.inline`, the bytes, so a remote daemon works too), an edit to which is kept under a name of its own
+  that no later open writes over. The window still opens
+  here, and the registry still has no `open` method. Which object types are meshes is `object_types`, an inlined copy of PartCAD's own tables (a
   client must stay cheap to import) that a completeness test keeps honest.
 
 * [src/partcad_ide_client](./src/partcad_ide_client/AGENTS.md):
@@ -208,23 +305,79 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
   so that an older `pip install partcad-cli` keeps working. Do not give it modules or entry points — two
   distributions owning one import name or one console script break each other on uninstall, silently.
 
+* [web/](./web/AGENTS.md):
+
+  PartCAD packages on a website: six npm packages, `@partcad/core` and, each a thin adapter over it,
+  `@partcad/react-prerendered`, `@partcad/vue-prerendered`, `@partcad/svelte-prerendered` and `@partcad/elements`
+  (`<partcad-viewer>`, for a page of anything else). The core has `prerender.py`, which walks a package tree with
+  PartCAD in process and writes static files, and the TypeScript that shows them the way the `Digital Thread` does;
+  its views are plain data, so what a visitor sees is changed there, once, and never in an adapter. A website runs no
+  PartCAD, so what would take it (new parameters, other revisions) points at the PartCAD IDE instead. A
+  dependency of `type: external` is described from its declaration and **never opened**: it is a catalogue of any
+  size, and enumerating one is what `Context.get_all_packages()` would do, so the exporter does not call it. The
+  two halves agree on `FORMAT` (in `prerender.py` and `core/src/content.ts`); change them together.
+
+  `@partcad/react-configurator`, on top of the React one, is a page of **one** product: its parameters to choose, its 3D
+  view with nothing around it unless the page asks (`view`), its price, and a Buy button that does what the page's
+  `onBuy` does and is disabled without one. `core/configurator.py` builds every combination of the values it is
+  told to offer, ahead of time. It works out the price as well, and writes only the result: the expression, and `cost`
+  -- what the package's suppliers quote -- must never reach a file that is published. **A price that comes from a
+  browser is never charged**: `core/src/checkout.ts` runs there and sends none, `orderOf` (`core/src/order.ts`) looks
+  it up on the seller's server, and `core/stripe.mjs` (`npx partcad-stripe`) puts it into a Stripe Payment Link for each
+  combination, for a website without a server.
+
+  `.github/workflows/npm.yml` builds, tests and packs them, with no credentials; `publish-npm` in `deploy.yml` puts
+  those same tarballs on npm from `main`, after the PyPI approval, trusted by npm by that workflow's **file name** and
+  the `npm` environment and by no token -- so neither may be renamed, and nothing but npm may be installed in that job.
+  A package npm does not have yet is skipped with a warning: a maintainer publishes its first version by hand
+  ("npm packages" in `docs/source/contributing.rst`).
+
+  [examples/feature_web_react](./examples/feature_web_react/README.md) is a website made with it, showing the
+  packages in `examples/`. It is not a PartCAD package itself, so nothing that walks `examples/` meets it.
+  `.github/workflows/web.yml` tests both, and publishes the website to GitHub Pages from the version bump on
+  `devel` -- once the repository's Pages are set to be published by GitHub Actions.
+
 * [incubator/](./incubator/README.md):
 
   PartCAD *packages* - plugins, not code of the wheel - kept here until they have repositories of their own
   that the public index pins. Each directory is one future repository, named as it will be, and moves out
-  whole. One package is here today, `partcad-cae-fieldcraft`: the four `cae:` analyses (and linear buckling)
-  by FieldCraft, a Rust CAE application with solvers of its own, driven over its MCP interface on PartCAD's own
-  gmsh mesh and fetched as one checksum-pinned executable, so it needs no container; its README has how, and
-  the incubator README what else FieldCraft could do for PartCAD. DigiKey, Octopart, McMaster-Carr and Mouser -- each a store provider and
+  whole. Three are here today. `partcad-cae-fieldcraft` is the `fea`, `dynamic`, `thermal` and `cfd` analyses
+  (and linear buckling) by FieldCraft, a Rust CAE application with solvers of its own, driven over its MCP interface
+  on PartCAD's own gmsh mesh and fetched as one checksum-pinned executable, so it needs no container; its README has
+  how, and the incubator README what else FieldCraft could do for PartCAD. `partcad-render-vdmc` is `vmesh`, a render type a package supplies, which
+  takes a run's or an analysis's mesh frames (`frames: mesh`) and encodes them as MPEG V-DMC with the reference
+  software its `Dockerfile` builds at a pinned commit (BSD, (c) ISO/IEC; the licences kept beside the binaries).
+  `partcad-cae-dawn` is the `warpage` analysis by Dawn, which `caeWarpageImplementation` names by default; it runs
+  with Dawn 2026.12, and no print has been measured against it yet (its README says what has been checked).
+  Three that answer a flow around an object have moved out: `partcad/partcad-cae-screening`, closed forms over exact geometry
+  (`bluff`, `rotor` and `hydrostatics`); `partcad/partcad-cae-aerosandbox`, what flies, by AeroSandbox's vortex lattice; and
+  `partcad/partcad-cae-capytaine`, what floats in waves, by Capytaine's boundary elements, whose `floating.py` is the screening's,
+  byte for byte: change it in both. They are written against `cae_support`, `flow_shape` and `record` in `src/partcad/wrappers`,
+  and each repository's tests run every night against `devel`, so a change to those is held to them there: run them too. With
+  the PartCAD beside them that is `PYTHONPATH=../partcad/src pytest -c /dev/null --rootdir . .`.
+  `partdown`, the part type and the assembly type that read the designs (`.part`) and assemblies (`.asm`) of Claude's 3D
+  Builds with UpPart, has moved out to `partcad/partcad-3d-builds`. DigiKey, Octopart, McMaster-Carr and
+  Mouser -- each a store provider and
   a catalogue (a repository plugin) from one API -- have moved out to `partcad/partcad-svc-commerce-*`. All
   four share a toolkit (`_shared/distributor.py`, which builds on `plugin_models`): `_shared/` is the copy to
   edit, and `_shared/copy.sh` copies it into checkouts of their repositories, each held to it by a digest. The README has the evaluation of the eleven distributors considered. Google Earth,
   a repository plugin serving a place as parts made, when they are built, from Google's data with the user's
   own key, was incubated here too and has moved out to `partcad/partcad-repo-google-earth` -- the one package
-  that says `"persist": false`, so that PartCAD keeps none of what it serves beyond the process. Nothing here is built, packaged or tested
-  by CI (`changed-scopes` counts it as documentation); the linters read it, and each directory's tests run by
-  hand: `cd incubator/_shared && pytest -c /dev/null --rootdir . .`, and the same in
-  `incubator/partcad-cae-fieldcraft`.
+  that says `"persist": false`, so that PartCAD keeps none of what it serves beyond the process. So have the
+  three slicers -- `cam:` implementations that write a printed part's route with PrusaSlicer, CuraEngine or
+  OrcaSlicer, and declare `maxOverhangArea: .inf` -- to `partcad/partcad-prusa`, `partcad-cura` and
+  `partcad-orca`, which share `_shared_slicer/slicer.py` the way the distributors share theirs. And so has
+  the TorchCAD part type -- a part is a TorchCAD program -- to `partcad/partcad-torchcad`. The inventory systems
+  (`partcad/svc-inventory-inventree`, `-erpnext`, `-odoo`, `-zoho`), each two store providers, `stock` and
+  `purchasing`, were never here, and share no copied file: their toolkit is PartCAD's own,
+  `src/partcad/wrappers/plugin_inventory.py`, handed to every plugin as the `partcad_inventory` global
+  (`plugin_callbacks.InventoryCallback`). A change to it changes what an order does in all four, which are tested
+  in their repositories against the PartCAD beside them (`$PARTCAD_WRAPPERS`, or a checkout at `../partcad`): run
+  those too. Nothing here is
+  built, packaged or tested by CI (`changed-scopes` counts it as documentation); the linters read it, and the
+  toolkits' tests run by hand: `cd incubator/_shared && pytest -c /dev/null --rootdir . .`, and the same in
+  `incubator/_shared_slicer`, `incubator/partcad-cae-fieldcraft` and, with PartCAD's `src` on `PYTHONPATH`,
+  `incubator/partcad-render-vdmc` (`tests`).
 
 * [README.md](./README.md) and [docs/source](./docs/source):
 
@@ -264,12 +417,23 @@ first, released, the index's packages migrated through the index's `devel`, the 
 not pin it.
 
 **PartCAD running from its sources reads the index's `devel`, not its `main`.** `develIndex` defaults to on for an
-editable install (`is_editable_install`, so `poetry install`, `pip install -e`, the dev container, CI-Dev, and
-`pytest` everywhere, which puts `src` on the path) and to off for a wheel or a bundle (the `CI` workflow's `pc` jobs
-and every user). That is how a feature and the unreleased packages written for it are developed together;
+editable install (`is_editable_install`, so `poetry install`, `pip install -e`, the dev container, and `pytest`
+everywhere, which puts `src` on the path) and to off for a wheel or a bundle (every user). CI does not leave it to
+that: every workflow that runs `pc` sets `PC_DEVEL_INDEX` at its top, true on everything but `main` -- the wheel and
+bundle jobs included -- and false on `main`, and hands it to each container it runs `pc` in
+(`tests/dev_tools/test_ci_devel_index.py`). A called workflow inherits no `env`, so a new one says it for itself.
+That is how a feature and the unreleased packages written for it are developed together;
 `PC_DEVEL_INDEX=false` shows a checkout what users of `main` get. The VS Code extension's `partcad.develIndex`
 follows suit when no settings file sets it: on for an extension running from its sources, and otherwise passed
 on as nothing, so the PartCAD it starts decides (see "The backend" in `ide/vscode/AGENTS.md`).
+
+**PartCAD running from a source checkout with changes in it counts as the next release** when it checks a
+package's `partcad:` (and answers `partcad_version_at_least()` in a template): files modified locally, or commits
+after the `Version updated` commit that wrote its version, make it the next patch release
+(`partcad_utils.source_version`, asked of git once per process). That is what lets a package written for an
+unmerged feature say `partcad: ">=N"` and be tried against the branch. `pc version` and `__version__` stay the
+version in the sources, and the test suite sees that one too (`partcad_at_its_own_version` in `tests/conftest.py`):
+whether a checkout has changes is a fact about the machine -- CI checks out a merge commit -- not about a test.
 
 ### Where commands run
 
@@ -415,14 +579,22 @@ project commands with `poetry run`.
 
 Pass the global `--no-ansi` flag whenever `pc` is run non-interactively — in scripts, in batch jobs, and
 especially when an LLM agent parses the output. Without it, `pc` draws animated ANSI progress bars whose control
-characters corrupt captured output; with it, output is plain text with `INFO:`/`ERROR:` prefixes, each line led
-by the UTC time the daemon logged it (`2026-10-02T14:31:01.816Z INFO:partcad:...`). Every process ends in a
+characters corrupt captured output; with it (or with `NO_COLOR` set, or `PC_NO_ANSI=1`), nothing `pc` writes
+carries an escape code -- help, usage errors and "Aborted." included -- and output is plain text with
+`INFO:`/`ERROR:` prefixes, each line led by the UTC time the daemon logged it
+(`2026-10-02T14:31:01.816Z INFO:partcad:...`). Every process ends in a
 `DONE: <op>: <package>[: <item>]: <seconds>s` line, in either mode, and with `--verbose` so does every action; a
 recursive `pc qual test` runs each package as an action, so a verbose log of a long run says what each package took.
+An action that says how far it has got (`Action.progress`, or `partcad_utils.logging.progress` for the action open in
+the current context) is drawn as `[42%]` on its line of the ANSI footer, and under `--no-ansi` logs
+`PROGRESS: <op>: <package>[: <item>]: <percent>%` each time it passes another tenth of the way. A process opened
+while another is -- the daemon's, forwarded into a client command that holds one, as `pc ide open` does -- is drawn
+as a line of the outer one's footer, like an action.
 Note that
 `--no-ansi` routes those logs to **stderr** (plain `logging`), whereas the default ANSI renderer writes to
 **stdout** — so capture both streams (`2>&1`) when parsing. The flag is global and goes before the subcommand:
-`poetry run pc --no-ansi info`.
+`poetry run pc --no-ansi info`. Both streams are UTF-8 whenever they are not a terminal, on Windows as well
+(`partcad_utils.stdio_encoding`), so decode what you capture as UTF-8 and pin no `PYTHONIOENCODING` for it.
 
 Note that `poetry.toml` sets `in-project = true`, so the virtualenv lives at `./.venv` inside the bind-mounted
 workspace and is shared between host and container. Running `poetry` on the host after running it in the
@@ -462,6 +634,17 @@ The suites that cannot be parallel run in jobs of their own, one file each and i
 browser drawing the 3D view's finishes; Linux, in the same job) and `tests/partcad/unit/test_docker_sandbox_live.py`
 (`PC_TEST_SANDBOX_IMAGE`). All three skip in the parallel run.
 
+**On Python 3.15 the suite runs with no CAD stack in process**, because build123d, OCP, ocpsvg, usd-core and
+pyclipper have no release for it (`sandbox_versions.MAX_PYTHON_VERSION_CAD` is 3.14; `requirements-dev.in` and the
+Poetry groups install them below 3.15 only). PartCAD itself runs there -- the wheel needs none of them, and its
+sandboxes are built at the pinned versions -- so the `Pytest` job runs on 3.15 and skips what drives the stack in
+process (the hooks at the end of `tests/conftest.py`): a test module, helper, wrapper or `//builtin` script that
+imports it, as it is collected or as it runs, and a test marked `@pytest.mark.cad` -- one that reaches the stack
+through PartCAD, by rendering in the `none` sandbox (the interpreter running the test) or by asking for a live
+build123d object. PartCAD's own modules are not excused: one that cannot be imported without OCP fails there, which
+is the point of running the job. A new test that fails on 3.15 only with `No module named 'OCP'` (or `build123d`)
+reached the stack through PartCAD: mark it `cad`.
+
 **A warm daemon outlives a checkout, and one test says so.** `pc version` reports the version of the
 `partcad` the *daemon* loaded, which is the useful answer and not this process's — so after anything that moves
 the tree across a version bump (a rebase, a branch switch), a daemon still running the old code fails
@@ -477,7 +660,9 @@ which answer two different questions.
 except macOS, and the oldest and newest supported Python only. Both Windows images stay on every tier and
 that is deliberate — Windows is where a path separator written on Linux goes wrong, so it is the platform a
 pull request most needs, not the one to economise on. The merge queue gets `queue`, which is what a pull
-request used to get — every current image, macOS included, and the full Python range — so the coverage a
+request used to get — every current image, macOS included, and every Python in `PYTHONS` (3.10, 3.12, 3.14,
+3.15: both ends of the supported range and every other release between; 3.11 and 3.13 are supported, not
+run, and the `docker` sandbox still has an image of each, `SANDBOX_IMAGE_PYTHONS`) — so the coverage a
 pull request drops is coverage the commit still earns before it lands, once per merge rather than once per
 push. Everything else gets `deep`: the nightly schedule, a manual dispatch, any push, and a pull request
 whose title or description contains `#deepTest`. `#deepTest` runs exactly what it ran before any of this
@@ -508,18 +693,22 @@ is a pull, plus a build for the one caller with no such job to wait for (`Exampl
 images). Both that build and `Build Docker Containers` run `dev-tools/ci/build-sandbox-image.sh` — there is
 one answer to "how is this image built", because two spellings of it do not fail when they drift, they
 disagree: a job testing an image built differently from the one the run published, under a name saying they
-are the same. A change to that script is a container change, like a change to a Dockerfile. And **the branch
-tags are cleaned up**: `CI` deletes the Python ones when its test jobs finish (it is their only consumer),
+are the same. A change to that script is a container change, like a change to a Dockerfile. The KiCad image and
+the dev container are built by `devcontainers/ci` instead, always with `push: never`, and pushed by
+`dev-tools/ci/push-image.sh`, which tries again: `docker push` gives up on the first 404 ghcr.io answers about a
+layer it has just accepted (`unknown blob`), or hangs once every layer has arrived, and a release whose one push failed has no image. And **the branch
+tags are cleaned up**: `CI` deletes the Python ones once its test jobs have passed (it is their only consumer; a red run
+keeps them, because "Re-run failed jobs" builds no images and would find none),
 and `prune-container-images.yml` sweeps nightly for the rest — the KiCad tag, which `CI` must not delete
-because `CI-Dev` reads it too, whatever a cancelled run left, and the `partcad-devcontainer` tags
+because `CI-Dev` reads it too, whatever a failed or cancelled run left, and the `partcad-devcontainer` tags
 `setup-devcontainer` has published on every non-bump run since long before any of this. The sweep keeps
 anything that is not `<release>-<not py<N>>` and anything under a month old, so the release tags and the
 moving `py<N>-<arch>` tags are out of its reach by construction.
 
 `.github/actions/changed-scopes` answers **which jobs at all**, by sorting the changed files into buckets: a
 documentation-only change runs the documentation build and nothing else, an `ai-agents/` change runs the
-Claude Code plugin, a `.devcontainer/` change runs the container's behave and `pc` jobs but not its pytest.
-It is fail-safe — a path it does not recognise counts as both source and a dependency, so it runs everything a source change runs, the standalone bundles included. It does not turn on the four subjects that only their own directory turns on (the documentation, the extension, the IDE, the plugin), and that is not a gap: each is built from one fixed directory, so a path outside them cannot change what they contain —
+Claude Code plugin, a `.devcontainer/` change runs the container's behave and `pc` jobs but not its pytest, a `web/` change runs `Web`.
+It is fail-safe — a path it does not recognise counts as both source and a dependency, so it runs everything a source change runs, the standalone bundles included. It does not turn on the five subjects that only their own directories turn on (the documentation, the extension, the IDE, the plugin, the website), and that is not a gap: each is built from fixed directories, so a path outside them cannot change what they contain —
 and it is a job condition rather than a `paths:` filter, because `merge_group` supports no `paths:` filter
 (so a trigger-level list is one the merge queue ignores, which is how a README typo used to freeze four
 standalone bundles in the queue) and because a workflow skipped by `paths:` never creates the check run a
@@ -543,6 +732,17 @@ merge had just replaced. Neither carries a `paths:` filter on its push trigger a
 decides and a filter in front of it could only ever hide it — a bump touches `pyproject.toml` and
 `ide/vscode/package.json` today, and the day `dev-tools/bumpversion.toml` stops naming such a file nothing would ever
 be built on `devel` again, with nothing to say so.
+
+**A burst of merges gets one version bump, not one each.** `dev-tools/ci/bump-version.sh` waits until `devel` has been
+quiet for ten minutes (half an hour at most), moves the largest part any commit since the last bump asked for, and does
+nothing when there is no such commit. A bump is some 200 jobs, and several at once only slow each other down.
+
+**A release's dev container image is published by one job of one run, so nothing may depend on it being there.** The
+`CI-Dev` run of the bump is what pushes `partcad-devcontainer:<release>`; when that job failed (0.10.142, 0.10.151),
+every job that starts the dev container failed on every branch at that version. So each of them runs
+`dev-tools/ci/prepare-devcontainer.sh` first, which puts the image this run built, or one it builds there and then, under
+the pinned name when the pinned one is missing. It also builds the features, retrying:
+they download, and `devcontainers/ci` tries once. A new job that uses `.devcontainer/devcontainer.json` needs that step.
 
 **Neither gate trusts pytest's exit code.** On Windows it disagrees with the run in both directions — exit `0`
 with a test having failed (which is what #444 was written for), and exit `127` after a session where every test
@@ -580,13 +780,16 @@ one mount set. A sandbox container is named after its image **and** its mount se
 ordinary host too: named after the image alone, any process needing other mounts (another dev container on the
 same machine, a package outside the home directory) replaced the shared container, and whoever had started it
 went on running commands by name in a container without its files. Where the host's socket is not the container user's
-to write (GitHub's runners), `.devcontainer/docker-socket-start.sh` proxies it with `socat`, and that proxy needs
-`-t`: with socat's default half-second half-close timeout, `docker exec -i` returned exit 0 the moment its stdin
-closed while the command went on running, which is what failed every dev-container CI job on the `docker` sandbox
-(#727). A `DOCKER_HOST` on another machine has no such answer and still falls
-back to conda; when a package's own `dockerImage` is skipped for any such reason, PartCAD warns once and repeats
-the reason in the failure. It is one probe per process; see the docstring for what a wrong answer costs in each
-direction.
+to write (GitHub's runners, and a Linux host whose socket belongs to a `docker` group),
+`.devcontainer/docker-socket-start.sh` proxies it with `socat`, and that proxy needs `-t`: with socat's default
+half-second half-close timeout, `docker exec -i` returned exit 0 the moment its stdin closed while the command went on
+running, which is what failed every dev-container CI job on the `docker` sandbox (#727). It also needs `setsid`: the VS
+Code extension runs `postStartCommand` on a pseudo-terminal, whose hangup when the script exits killed a `nohup`ed socat
+(socat replaces the ignored SIGHUP with a handler of its own) and with it `/var/run/docker.sock` -- in every container
+started from the editor, while `devcontainer up` and CI, which use no terminal, kept theirs. A `DOCKER_HOST` on another
+machine has no such answer and still falls back to conda; when a package's own `dockerImage` is skipped for any such
+reason, PartCAD warns once and repeats the reason in the failure. It is one probe per process; see the docstring for
+what a wrong answer costs in each direction.
 
 **Every container PartCAD starts goes through `partcad_utils.containers`, and nothing else may start one.**
 That is the `docker` Python sandbox, KiCad, a plugin's `container:`, the `partcad-service-remote-docker`
@@ -598,7 +801,11 @@ allowlist, user and the service's own source); a container answering to the name
 running an image its tag no longer resolves to, is replaced. Every one runs `partcad_utils.container_service`
 -- stdlib only, copied in before the container starts -- so the protocol spoken is always this release's.
 `tools/containers/_common/pc-container-json-rpc.py` is a byte-identical copy for images that bake it, and a
-test fails if the two differ: edit the one in `src/` and copy it over.
+test fails if the two differ: edit the one in `src/` and copy it over. Its `PC_CONTAINER_TOKEN` is for keeping others
+off its port, and is no secret from what the container runs: a command it starts is inside that container already, and
+the service's initial environment is in `/proc/<pid>/environ`, which taking the token out of `os.environ` does not
+clear - so the service makes itself undumpable as it starts (`not_dumpable`, `prctl(PR_SET_DUMPABLE, 0)` where Linux
+has it), which leaves that file and `mem` to root.
 
 Files reach a container two ways, and **both have to work for every caller**: `mount` (the default) binds
 directories at the paths they have here; `upload` (`useDockerRemote: true`, `PC_USE_DOCKER_REMOTE=true`)
@@ -628,13 +835,14 @@ A new wrapper whose request names a file uses this rather than a positional argu
 files deleted first.
 
 The packages under `examples/` are a third suite. The images and `README.md` files there are what
-`cd examples && pc render -r` produces, and they are checked in so that a change in how PartCAD renders is a
+`cd examples && pc design render -r` produces (CI runs `pc render -r`, the name it had before, which writes the
+`export:` types besides), and they are checked in so that a change in how PartCAD renders is a
 diff someone has to look at rather than something a reader of the README discovers. If a change affects a
 projection or a generated document, re-render and commit the result. The `example-images` `pre-commit` hook
 catches the cheap half of this instantly (a README pointing at an image that is not checked in); the
 `Examples (PartCAD)` job in `test.yml` renders everything and fails if the tree changed, on one cell of the
 matrix because what is checked in is one rendering. "Everything" short of what declares a `timeout:`: every
-recursive run over `//pub` in CI says `--fast-only`, which passes over an assembly or a scene whose package says
+recursive run over `//pub` in CI says `--fast-only`, which passes over a scenario, an assembly or a scene whose package says
 it is slow (`partcad.fast_only`), so an example like that is re-rendered locally and nowhere else.
 
 **Every drawing under `examples/` is rendered with `reproducible: true`, and a new one has to say so too.**
@@ -683,6 +891,16 @@ everything it had measured is absent from the merge rather than partially in it 
 that would have been, which is not always one (an example sweep writes a `.coverage.<n>` per `coverage run`
 before combining them). The merge takes that in its stride and produces the report over what did arrive.
 
+**What runs in a sandbox is measured through `PC_SANDBOX_COVERAGE`**, because nothing else reaches it: a wrapper's
+interpreter has no coverage.py, `python_env` sweeps `PYTHONPATH`, and `docker exec` inherits nothing. The variable
+names a directory `dev-tools/ci/sandbox_coverage.py prepare` makes -- a `sitecustomize.py`
+(`dev-tools/coverage-sandbox/`), a configuration derived from `coverage.rc`, coverage.py per interpreter -- which
+`partcad.sandbox_coverage` puts on the `PYTHONPATH` of wrappers and of nothing else, so nothing is installed into the
+environment under test. `collect` combines the result into `.coverage.sandbox`, which the upload's glob matches. A new
+way of launching a wrapper has to apply `sandbox_coverage` too, or what it runs reads as uncovered. On in the `Pytest`
+and `Behave` jobs on Linux with the oldest Python; not measured: JavaScript, a killed wrapper, `upload` mode and the
+`remote` sandbox.
+
 The merge also **records every in-scope file no job imported, at nought percent**, before writing any report:
 coverage.py reports the files it saw, so without that a brand-new module with no test at all is absent from
 the data rather than zero in it, and the gate finds nothing to hold it to.
@@ -724,7 +942,8 @@ Until then, do not "fix" a finding in those two trees as part of unrelated work.
 
 A fourth job, `Lint (pre-commit)`, runs the hooks that have no job of their own — `shellcheck`, `hadolint`, the
 YAML and workflow schema checks, the whitespace fixers, and the "a README's images are checked in" check. It
-skips the three above (two red checks for one problem is noise) and `pytest`/`behave` (their own jobs).
+skips the three above and `pyright` (two red checks for one problem is noise) and `pytest`/`behave` (their own
+jobs).
 
 Four things about the configuration are load-bearing, and each of them was once silently not:
 
@@ -744,15 +963,37 @@ Four things about the configuration are load-bearing, and each of them was once 
   anything named on its command line regardless. That last one is why the `flake8` hook in
   `dev-tools/pre-commit-config.yaml` carries an `exclude:` of its own: `pre-commit` passes staged files by name.
 
-`pyright` is configured under `[tool.pyright]` and read by Pylance, which `.devcontainer/devcontainer.json`
-recommends. It gates nothing: there is no type checker in any dependency group, and adopting one is a decision
-of its own.
+**`pyright` gates too**, as a `pre-commit` hook and the `Lint (pyright)` job, both at the version the `dev` group
+pins exactly (a pyright release adds checks, so moving it is a change of its own):
 
-None of the four jobs is gated on `.github/actions/changed-scopes`, deliberately. They read the whole
+```bash
+poetry run pyright
+```
+
+It is configured under `[tool.pyright]`, which is also what Pylance reads -- so the editor and the gate agree, and
+that table is the one place a mode or a rule is changed: once it exists, Pylance applies none of the editor's
+`python.analysis.*` overrides. Three things set it apart from the three linters:
+
+* **It needs the environment.** pyright resolves every import, so a package that is not installed is an error at
+  each import of it and an unknown type wherever it is used. Run it with the project's interpreter (`poetry run`
+  does; a bare `pyright` on a `PATH` without the venv finds the system Python and reports some 1,700 missing
+  imports). The job installs the Poetry environment on the oldest supported Python, which `pythonVersion` states
+  as well, so that the answer does not depend on who asks.
+* **Its scope is `include` in the table, not the linters' scope.** `tests/` is held out until its own errors are
+  fixed -- some 6,600, most of them a test using what it just fetched without saying it is not `None` -- and
+  `incubator/` because its packages' dependencies are not installed here.
+* **What it cannot see is said for it, not waived.** The modules `partcad/__init__.py` aliases from
+  `partcad_utils` are imported again under `TYPE_CHECKING`; a wrapper and each `//builtin` directory is an
+  execution environment, because they import their siblings as top-level modules in the sandbox; and OCP, one
+  compiled module, is read from `cadquery-ocp-stubs`, pinned to the `cadquery-ocp-novtk` build123d resolves to. An
+  error that really cannot be typed gets `# pyright: ignore[<rule>]` on its line, naming the rule; never a bare
+  ignore, a file-wide one, or a rule turned down in the table to make a change pass.
+
+None of the five jobs is gated on `.github/actions/changed-scopes`, deliberately. They read the whole
 repository, and several of the trees that covers sit in buckets that leave `pytest` false —
 `ide/standalone/tests/*.py` is `ide`, `docs/*.py` and every `AGENTS.md` are `docs`, `dev-tools/pyinstaller` is
 `packaging`. Gated, a change to any of those would skip the linters altogether. Each job is seconds on one
-runner. They do keep `needs: set-matrix`, which is what makes the "a push to `devel` runs nothing unless the
+runner, `Lint (pyright)` a few minutes, most of them installing what it resolves imports against. They do keep `needs: set-matrix`, which is what makes the "a push to `devel` runs nothing unless the
 commit is a version bump" rule apply to them as well.
 
 **A `Lint (...)` job is only a gate once branch protection requires it.** A job added to `test.yml` does not
@@ -764,11 +1005,11 @@ and not in this tree.
 
 ### Packaging
 
-Seven artifacts ship from this repo: **one Python wheel** (`partcad`, carrying all six packages and all four entry
+Eight artifacts ship from this repo: **one Python wheel** (`partcad`, carrying all six packages and all four entry
 points, with a `partcad-cli` shim published beside it from `dev-tools/shim/` so the older install instruction keeps
 working), the standalone PyInstaller bundles for users who have no Python, the PartCAD IDE, which carries those
 bundles inside it, the VS Code extension's `.vsix` (with the `ide/vscode-shim` `.vsix` published beside it, for the
-same reason the wheel has one), the `pc` plugin for Claude Code, the snap, which wraps the Linux bundle and is
+same reason the wheel has one), the npm packages in `web/`, the `pc` plugin for Claude Code, the snap, which wraps the Linux bundle and is
 built but not published yet, and the **PartCAD image**, `ghcr.io/partcad/partcad` (`tools/containers/partcad`).
 
 **The PartCAD image is PartCAD itself, for whoever would rather `docker run` it**, and not one of the

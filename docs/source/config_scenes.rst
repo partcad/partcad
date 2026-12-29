@@ -27,7 +27,7 @@ shows it.
 What separates the two is intent, and one rule follows from it. An assembly is a
 *product*: it says what it is made of and, through the ``how:`` section of each
 ``connect:``, how it is put together, which is what the
-assembly instruction book (``pc render -t pdf``) is generated from. A scene
+assembly instruction book (``pc design render -t pdf``) is generated from. A scene
 states only an end state. Nothing in it was assembled, so there is nothing to
 say about the assembling, and ``how:`` is rejected rather than ignored (see
 :doc:`/assy`).
@@ -59,6 +59,29 @@ Declare scenes
       manufacturable: <(optional) false by default; a scene is not a product to be made>
       gravity: <(optional) [x, y, z] in m/s^2; the engine's own, Earth's along -Z, by default>
       medium: <(optional) the material the scene is filled with; a vacuum by default>
+      # or:
+      medium:
+        material: <the material>
+        velocity: <(optional) [x, y, z] in m/s; at rest by default>
+      surface: # (optional) where the medium ends; everywhere by default
+        height: <in mm, along the world's up>
+        above: <(optional) the material above it; a vacuum by default>
+      ground: # (optional) the floor; none by default
+        height: <in mm, along the world's up>
+        material: <(optional) what it is made of>
+      background: <(optional) the colour it is seen against; the editor's '#1F1F1F' by default>
+      lighting:  # (optional) what lights it; PartCAD's own lights by default (see "Background and lighting")
+        studio: <(optional) how strongly PartCAD's own lights light it: 1 by default, 0 (or false) for none>
+        ambient: <(optional) light falling on every face alike, as a colour; none ('#000000') by default>
+        lights:  # (optional) lights of its own
+          - type: <(optional) directional|point|spot; point by default>
+            color: <(optional) '#FFFFFF' by default>
+            intensity: <(optional) 1 by default: a face turned squarely to it is drawn in its own colour>
+            position: <(point and spot) [x, y, z] in mm>
+            direction: <(directional and spot, optional) [x, y, z]; straight down, [0, 0, -1], by default>
+            range: <(point and spot, optional) how far it reaches, in mm; unlimited by default>
+            angle: <(spot, optional) the cone, in degrees from its axis to its edge; 45 by default>
+            penumbra: <(spot, optional) how much of the cone its light fades over, 0 to 1; 0 by default>
       qual:  # (optional) how the scene is qualified, as any object is; see "Simulating a scene" below
         sim: <(optional) what the scene is supposed to do once the world is switched on>
 
@@ -102,9 +125,9 @@ the rule.
 
 Gravity, and the fluid a scene is filled with
 =============================================
-A scene is a world as well as an arrangement, and may say two things about that
-world which an assembly cannot: the gravity in it, and the fluid it is filled
-with.
+A scene is a world as well as an arrangement, and may say things about that
+world which an assembly cannot: the gravity in it, the fluid it is filled
+with, and where that fluid ends and the floor is.
 
 .. code-block:: yaml
 
@@ -133,9 +156,189 @@ assumes. A medium naming a material nothing answers to is an error rather than a
 vacuum, and one whose material states neither a density nor a viscosity is
 reported.
 
+A medium that moves -- a wind, a current -- is a mapping, of the ``material`` and
+its ``velocity``, a vector in **m/s** in the scene's own frame. A scene may also
+say where the medium ends and where the floor is:
+
+.. code-block:: yaml
+
+  scenes:
+    harbour:
+      type: assy
+      gravity: [0, 0, -9.81]
+      medium:
+        material: //pub/std/manufacturing/material/fluid:seawater
+        velocity: [0.5, 0, 0]       # m/s: a current
+      surface:
+        height: 0                   # mm: seawater below, air above
+        above: //pub/std/manufacturing/material/fluid:air
+      ground:
+        height: -4000               # mm
+        material: :seabed           # whose 'mu' is what friction is taken against
+
+``surface:`` is a free surface: the medium is below its ``height``, and what is
+``above`` it is another fluid, or a vacuum where it says nothing. ``ground:`` is a
+floor, level and without an end, at a ``height`` and of a ``material``. Both
+heights are in millimetres along the world's **up**, which is the opposite of its
+gravity: Z where the scene states none, and in most that do.
+
+.. _scene-wind-profile:
+
+A wind is slower near the ground, which matters to whatever is not as tall as the
+place its speed was measured at. ``profile:`` says by how much:
+
+.. code-block:: yaml
+
+  scenes:
+    field:
+      type: assy
+      gravity: [0, 0, -9.81]
+      medium:
+        material: //pub/std/manufacturing/material/fluid:air
+        velocity: [20, 0, 0]
+        profile:
+          height: 10000             # mm: the 20 m/s are at 10 m, as a weather report's are
+          roughness: 50             # mm: grass, with scattered obstacles
+      ground: {height: 0}
+
+``height:`` is how far over the ground it goes at the speed that is stated, and
+beside it is one of two:
+
+- ``roughness:``, the roughness length of the ground, for the logarithmic law
+  ``V(z) = V ln((z + z0) / z0) / ln((height + z0) / z0)`` [#richards]_. The lengths of
+  EN 1991-1-4:2005, table 4.1, are 3 mm for the sea, 10 for flat ground with nothing on it,
+  50 for grass and scattered obstacles, 300 for a village or a forest and 1000 for a town.
+- ``exponent:``, for the power law ``V(z) = V (z / height)^exponent``: 0.154 (1/6.5) over open
+  ground and 0.25 over a built-up one, for an hour's mean wind [#asce]_.
+
+Under a ``minimum:`` height, in mm, the wind is no slower than it is there. Near the ground the
+mean wind is little and its gusts are not, so a code holds whatever is low to the wind at that
+height. With a ``roughness:`` it is what EN 1991-1-4's table 4.1 has for that ground unless
+you say otherwise: 1 m up to 10 mm, 2 m up to 50, 5 m up to 300, and 10 m over rougher
+ground. With an ``exponent:``, which names no ground, it has to be stated: ASCE 7 has 4572 mm (15 ft).
+``minimum: 0`` is either law all the way down, and too little wind for a chair.
+
+The code's own logarithm is ``ln(z / z0)``, with nothing under its minimum height; ``ln((z + z0) / z0)``
+goes on down to the ground. Over ``roughness: 50`` the two are both 1 at 10 m, and at 1 m,
+which is held to 2 m, 0.700 here and 0.696 there.
+
+It needs a ``ground:`` to be over. It is the wind of a level country: what a house or a hedge
+upwind does to it is not in it, and stands in the scene if it matters. Which wind and which
+ground a design is held to is a code's to say, or its author's.
+
+Not every engine and not every solver reads all of that. One says what it does
+under ``reads:`` in its package -- ``wind``, ``profile``, ``surface``, ``ground`` -- and a run is
+**refused** by one that does not list what the scene states, before anything is
+started: it would answer as if the wind had dropped, or the sea were everywhere,
+and nothing in the answer would say so. A scene that states none of it is run as
+it always was. A scene exported to a file, by contrast, says in the file what the
+format can hold.
+
+Plain worlds to put anything in come with PartCAD, in ``//builtin/scene``, each filled with a
+fluid at 15 °C and with whatever is asked about standing in it: ``air``, ``ground-air`` (air over
+a level floor at ``z = 0``), ``road`` (the same, for what is driven along it), ``water`` (deep and
+fresh) and ``sea`` (seawater up to ``z = 0``). A flow names one as its ``scene:``, and so may a
+simulation. None of their floors says what it is made of, so whether something slides is asked in
+a scene of your own, whose ``ground:`` names a ``material:``.
+
 ``pc info`` reports the world a scene resolved to. What each engine makes of
 either key, and what it does not model, is in :ref:`sim-scenes` and
 :ref:`sim-engines`.
+
+.. _scenes-look:
+
+Background and lighting
+=======================
+A scene is also seen: a workcell against the wall of the factory it stands in,
+lit by the lamps over its bench. It may say both, the way SDFormat's ``<scene>``
+and ``<light>`` and MuJoCo's ``<light>`` and headlight do, under the names those
+formats use:
+
+.. code-block:: yaml
+
+  scenes:
+    workcell:
+      type: assy
+      background: "#20232A"
+      lighting:
+        studio: 0.3
+        ambient: "#202020"
+        lights:
+          - type: spot
+            position: [0, 0, 2500]
+            direction: [0, 0, -1]
+            angle: 35
+            penumbra: 0.3
+            intensity: 2
+          - type: directional
+            direction: [-1, 1, -2]
+            color: "#FFF4E0"
+            intensity: 0.6
+
+``background:`` is a colour: any CSS colour (``"#20232A"``, ``slategray``,
+``"rgb(32 35 42)"``), a colour a package catalogues (``:wall``, see :ref:`cmf-declarations`),
+or ``[red, green, blue]`` from 0 to 1, as SDFormat and MuJoCo write one. It is
+opaque: what would show through it is not the scene's to say.
+
+``lighting:`` says what lights it. ``studio`` is how strongly PartCAD's own
+lights light it -- the rig the 3D view has always been lit with, placed from the
+size of what it shows, which is what MuJoCo's headlight is to a MuJoCo model: 1
+as always, 0 or ``false`` off, anything else scales all of it. ``ambient`` is
+light that falls on every face from everywhere alike, as a colour (SDFormat's
+``<ambient>``). ``lights`` are the scene's own, each a ``directional`` light
+shining along its ``direction`` from infinitely far, a ``point`` light shining
+every way from its ``position``, or a ``spot`` shining from its ``position``
+along its ``direction`` in a cone. Positions are millimetres in the scene's own
+frame, as every placement in it is, and angles degrees. A light's ``intensity``
+of 1 draws a face turned squarely to it in that face's own colour, and it does
+not dim with distance short of its ``range``: a scene is drawn at every scale,
+and a light that faded with the square of the distance would light a 10 mm part
+and a 10 m hall alike in no way anybody declares.
+
+What a scene leaves unsaid is **PartCAD's defaults**, which are also how
+anything that is not a scene is seen: the editor's own background in the PartCAD
+IDE, ``#1F1F1F``, lit by the studio alone, with no ambient light and no lights
+of its own. A user may say otherwise for everything at once, in the ``look:``
+section of the PartCAD configuration (``~/.partcad/config.yaml``), written as a
+scene's look is but placing no lights -- a light stands somewhere in a scene, and
+the configuration is about everything:
+
+.. code-block:: yaml
+
+  # ~/.partcad/config.yaml
+  look:
+    background: "#FFFFFF"      # PC_LOOK_BACKGROUND
+    lighting:
+      studio: 0.8              # PC_LOOK_LIGHTING_STUDIO
+      ambient: "#202020"       # PC_LOOK_LIGHTING_AMBIENT
+
+It is what the Digital Thread's 3D view and a shaded picture or a video
+``pc design render`` draws are both seen as, so that the two draw one object one way.
+Nearer words stand over it: in the 3D view, the VS Code extension's settings
+(``partcad.viewer.background``, ``.studioLighting`` and ``.ambientLight``, see
+:doc:`/tools_vscode`); in a render, the file type's own ``background`` and
+``lighting`` (see :ref:`shaded-pictures`); and in both, a scene that states one.
+Each field is looked up on its own -- a scene that states only ``studio`` keeps
+the ``ambient`` the configuration or a setting says. A field of the
+configuration that cannot be made sense of is said once and left to PartCAD.
+
+A scene that is an ``alias`` or an ``enrich`` of another is seen as that one is,
+under whichever of the two keys it states itself -- a ``lighting:`` of its own
+replaces the other's whole. A colour either names by reference is the one its
+own package catalogues: ``:wall`` in the scene being referred to is that
+package's ``wall``, whichever package refers to it.
+
+The Digital Thread's 3D view draws all of it, on every graphics backend, and so
+does ``pc design render``: a shaded PNG or JPEG of the scene and its videos are drawn on
+its background and lit by its lighting -- the studio scaled, the ambient colour,
+its own lights in their colours -- as the 3D view lights them, unless the file
+type's own ``background`` or ``lighting`` -- the package's, the shape's or
+``--background`` -- says otherwise. A drawing of lines keeps its white paper and
+is lit by nothing. Neither key is geometry, so changing either rebuilds nothing,
+and ``pc info`` reports both.
+A ``background`` or a light that cannot be made sense of is an error naming the
+scene: a picture is refused rather than drawn on a colour nobody asked for, and
+the 3D view says so and shows the scene as it would any other.
 
 .. _scenes-walls:
 
@@ -193,7 +396,7 @@ A room's walls are ``//builtin/building:wall`` unless the scene says otherwise
 checks, a simulation collides with and an export writes -- whose
 :ref:`visual <part-visual>` is the one-sided surface of its face, seen from the
 room. So a picture of the room taken from outside, in the 3D view or by
-``pc render``, is taken *through* the walls nearest the camera, and shows the far
+``pc design render``, is taken *through* the walls nearest the camera, and shows the far
 walls from the inside, the way a dollhouse or a sales brochure shows a flat; from
 straight above, every wall is seen edge-on, and the drawing is the plan. What
 stands in the room -- the walls around its closed spaces, and its standalone
@@ -308,14 +511,14 @@ Simulating a scene
 ==================
 A scene can be the thing a claim is about, not only the world another object is
 tested in: a stack of blocks that stands, a pile that does not slide. It
-declares ``qual: sim:`` exactly as a part or an assembly does, and ``pc qual test --simulation`` and
+declares ``multibody:`` exactly as a part or an assembly does, and ``pc cae multibody`` and
 ``pc qual test`` hold it to it. See
 :ref:`Simulating a scene <qualifying-a-scene>` in the Qualification phase.
 
 Agent skills
 ============
 
-``/pc:gen-scene``
+``/pc:des-scene-gen``
   Lays out a scene from a description. Every object is a basic part (see
   :ref:`basic_parts`) unless it needs more detail, is placed with ``location:``
   and is ``fixed: true`` unless it is mobile. The scene stands on a bottom
@@ -325,3 +528,12 @@ Agent skills
   places them with the floor and the furnishing. A building whose outside is
   modelled too gets solid walls instead, extruded from elevation sketches with
   the doors and windows cut out of them. See :doc:`/ai_agents/skills`.
+
+.. rubric:: Sources
+
+.. [#richards] P. J. Richards and R. P. Hoxey, "Appropriate boundary conditions for computational wind engineering
+   models using the k-ε turbulence model", *Computational Wind Engineering 1*, 1993, pp. 145-153,
+   `doi:10.1016/B978-0-444-81688-7.50018-8 <https://doi.org/10.1016/B978-0-444-81688-7.50018-8>`_. The lengths are from
+   `EN 1991-1-4:2005 <https://structuraldynamics.ulb.be/DOS/en.1991.1.4.2005.pdf>`_, table 4.1.
+.. [#asce] The exponents of ASCE 7 for a mean hourly wind, as
+   `Zhou and Kareem <https://nathaz.nd.edu/journals/(2003)ClosuretoDefinitionofWindProfilesinASCE7.pdf>`_ set them out.

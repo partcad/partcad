@@ -92,7 +92,9 @@ import zipfile
 # model site is usually the customizable source of the STLs beside it, and may
 # 'use <>' files that do not come with it.
 #
-# IGES is an exact format too, after STEP and BREP. Measured data comes after
+# IGES is an exact format too, after STEP and BREP, and so is IFC, which a
+# manufacturer of building products publishes them in - with the ports a pipe
+# fitting or a valve is connected by. Measured data comes after
 # the meshes: a voxel model, a point cloud, a height map or an elevation model,
 # each made a solid by a type of its own ('//builtin/import'), which a site
 # that has a mesh of the same thing - a scan's, a voxel model's export - is
@@ -106,6 +108,7 @@ FORMATS = (
     ("step", "step", ("step", "stp")),
     ("brep", "brep", ("brep", "brp")),
     ("iges", "iges", ("iges", "igs")),
+    ("ifc", "ifc", ("ifc",)),
     ("3mf", "3mf", ("3mf",)),
     ("stl", "stl", ("stl",)),
     ("obj", "obj", ("obj",)),
@@ -399,6 +402,7 @@ class Http:
             except Exception as e:  # a timeout, a reset, a name that did not resolve
                 last = Response(0, {}, str(e).encode("utf-8"), url)
             time.sleep(delay)
+        assert last is not None
         return last
 
     def checked(self, response, what):
@@ -553,7 +557,7 @@ def _said(response):
         if isinstance(errors, list):
             messages = [e.get("message") for e in errors if isinstance(e, dict) and isinstance(e.get("message"), str)]
             if messages:
-                return "; ".join(messages)[:200]
+                return "; ".join(messages)[:200]  # pyright: ignore[reportCallIssue, reportArgumentType]
     return ""
 
 
@@ -655,7 +659,8 @@ def file_path(model, file):
 class Site:
     """A model site, as a plugin serves it. Each plugin's script makes one."""
 
-    NAME = None  # 'thingiverse': its cache directory, its User-Agent, its messages
+    # 'thingiverse': its cache directory, its User-Agent, its messages. Every site says it.
+    NAME: str = None  # pyright: ignore[reportAssignmentType]
     TITLE = None  # 'Thingiverse'
     URL = None
     DESC = None
@@ -673,7 +678,7 @@ class Site:
     # For whoever logs in with nobody at the screen ('pc login --agent'): any
     # other way in than signing in with a browser - an API key and the page
     # that makes one - and what can be had without logging in at all.
-    LOGIN_INSTRUCTIONS = None
+    LOGIN_INSTRUCTIONS: str | None = None
 
     def __init__(self, request=None):
         self.request = request or {}
@@ -1138,16 +1143,49 @@ def login(site, partcad_login):
         raise RuntimeError(str(e)) from None
 
 
+# What the last 'serve' said went wrong, until the next one: see 'refusal'.
+_refusal = None
+
+
+def refusal():
+    """What the last 'serve' said went wrong, as {'kind': ..., 'message': ...}, or None.
+
+    PartCAD's plugin wrapper reads it once the plugin has answered, and hands it
+    back beside an answer of nothing as 'error' - so that a file that did not
+    come is reported with the site's reason, where it used to be reported as
+    "the plugin did not provide the file" with the reason only in a warning
+    some lines before it. 'kind' is the class of the error: 'NeedsCredentials',
+    'Refused', 'NotFound', another 'SiteError', or 'unexpected'.
+    """
+    return _refusal
+
+
+def _kind(error):
+    for kind in (NeedsCredentials, Refused, NotFound):
+        if isinstance(error, kind):
+            return kind.__name__
+    return "SiteError"
+
+
 def serve(site, key):
-    """'site.get(key)', with what went wrong said on stderr rather than raised."""
+    """'site.get(key)', with what went wrong said on stderr rather than raised, and kept for 'refusal'."""
+    global _refusal
+    _refusal = None
     try:
         return site.get(key)
     except SiteError as e:
+        _refusal = {"kind": _kind(e), "message": str(e)}
         warn(str(e))
     except Exception as e:  # a site changed under us: say what, and where
         frame = traceback.extract_tb(e.__traceback__)[-1]
-        warn(
-            "%s: unexpected %s answering '%s': %s (%s:%d)"
-            % (site.NAME, type(e).__name__, key, e, os.path.basename(frame.filename), frame.lineno)
+        message = "%s: unexpected %s answering '%s': %s (%s:%d)" % (
+            site.NAME,
+            type(e).__name__,
+            key,
+            e,
+            os.path.basename(frame.filename),
+            frame.lineno,
         )
+        _refusal = {"kind": "unexpected", "message": message}
+        warn(message)
     return None

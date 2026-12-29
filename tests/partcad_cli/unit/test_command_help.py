@@ -50,7 +50,11 @@ EXPECTED_PATHS = [
     "pc supply quote",
     "pc system set telemetry env",
     "pc ide open",
+    "pc adhoc ide open",
     "pc ide view",
+    "pc design export",
+    "pc design render",
+    "pc design cam",
 ]
 
 

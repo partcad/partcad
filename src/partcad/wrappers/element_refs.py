@@ -41,6 +41,7 @@
 # view's node draws the shape in.
 
 import time
+from typing import Any
 
 
 def _elements(shape, element):
@@ -92,7 +93,7 @@ def _edge_middle(edge):
     from OCP.TopExp import TopExp
     from OCP.TopoDS import TopoDS
 
-    edge = TopoDS.Edge_s(edge)
+    edge = TopoDS.Edge_s(edge)  # pyright: ignore[reportAttributeAccessIssue]
     if BRep_Tool.Degenerated_s(edge):
         # A degenerate edge is a point - a cone's apex - and has no curve.
         return _xyz(BRep_Tool.Pnt_s(TopExp.FirstVertex_s(edge)))
@@ -106,12 +107,127 @@ def _face_point(face):
     from OCP.GProp import GProp_GProps
     from OCP.TopoDS import TopoDS
 
-    face = TopoDS.Face_s(face)
+    face = TopoDS.Face_s(face)  # pyright: ignore[reportAttributeAccessIssue]
     props = GProp_GProps()
     BRepGProp.SurfaceProperties_s(face, props)
     centre = props.CentreOfMass()
     nearest = _nearest_on(_vertex(_xyz(centre)), face)
     return _xyz(nearest[1]) if nearest is not None else _xyz(centre)
+
+
+# How far from the part's surface a point may be, as a share of its diagonal, for
+# 'inward' to say which face it is on: on it, give or take. A port is on a face of
+# the part, by its sketch or its frame; at 5 % a port 5 mm into the fluid of a pipe
+# was given the normal of whichever wall was nearest, across the pipe (review G7
+# of the D re-check).
+INWARD_REACH = 0.001
+
+# How much nearer one face must be than the next, as a share of the diagonal, to
+# be the one a point is on: a point on the edge between two faces is on both, and
+# which of their normals it means would be a guess.
+INWARD_TIE = 1e-6
+
+
+def inward(shape, points):
+    """The inward normal of the surface of 'shape' at each point, as a unit '[x, y, z]', or None where there is none.
+
+    What a boundary condition given as a magnitude is drawn along where it
+    pushes into the part - a flow's drive on its inlet (review D7): the face
+    nearest the point (a port is on a face of the part, by its sketch or its
+    frame), its normal at the point of it nearest the point, turned into the
+    solid. Turned by asking the solid which side is in - a point a little way
+    along it - rather than believed from the face's orientation, which a part
+    made by joining shells need not have consistent; a face that is no boundary
+    of a solid answers its normal reversed from its orientation's.
+
+    In the shape's own frame, as the points are; None for a point no face is
+    near - further from the surface than 'INWARD_REACH' of the part's diagonal,
+    where which face it means would be a guess - for one two faces are as near
+    as each other ('INWARD_TIE': an edge between them) that do not face the same
+    way, and for one whose face has no normal there.
+    """
+    from OCP.BRep import BRep_Tool
+    from OCP.BRepClass3d import BRepClass3d_SolidClassifier
+    from OCP.BRepLProp import BRepLProp_SLProps
+    from OCP.BRepAdaptor import BRepAdaptor_Surface
+    from OCP.ShapeAnalysis import ShapeAnalysis_Surface
+    from OCP.TopAbs import TopAbs_IN, TopAbs_REVERSED, TopAbs_SOLID
+    from OCP.TopExp import TopExp_Explorer
+    from OCP.TopoDS import TopoDS
+    from OCP.gp import gp_Pnt
+
+    faces = [TopoDS.Face_s(face) for face in _elements(shape, "face")]  # pyright: ignore[reportAttributeAccessIssue]
+    box = _box(shape)
+    diagonal = box.SquareExtent() ** 0.5 if box is not None and not box.IsVoid() else 1.0
+    step = max(diagonal, 1e-9) * 1e-3
+    solids = TopExp_Explorer(shape, TopAbs_SOLID).More()
+    answers = []
+    for point in points or []:
+        try:
+            at = [float(value) for value in point]
+        except (TypeError, ValueError):
+            answers.append(None)
+            continue
+        vertex = _vertex(at)
+        found = []
+        for face in faces:
+            near = _nearest_on(vertex, face)
+            if near is not None:
+                found.append((near[0], near[1], face))
+        found.sort(key=lambda each: each[0])
+        if not found or found[0][0] > INWARD_REACH * diagonal:
+            answers.append(None)
+            continue
+        directions = []
+        for distance, on, face in found:
+            if distance > found[0][0] + INWARD_TIE * diagonal:
+                break
+            directions.append(_inward_at(shape, face, on, step, solids))
+        first = directions[0]
+        if first is None or any(other is None or _apart(first, other) for other in directions[1:]):
+            # On an edge between faces that do not face the same way: which is meant is a guess.
+            answers.append(None)
+            continue
+        answers.append(first)
+    return answers
+
+
+def _apart(one, other) -> bool:
+    """Whether two unit directions are not the same one, to within a degree."""
+    return sum(a * b for a, b in zip(one, other)) < 0.99985
+
+
+def _inward_at(shape, face, on, step, solids):
+    """The unit normal of 'face' at its point 'on', turned into 'shape' where it is a solid; None where it has none."""
+    from OCP.BRep import BRep_Tool
+    from OCP.BRepClass3d import BRepClass3d_SolidClassifier
+    from OCP.BRepLProp import BRepLProp_SLProps
+    from OCP.BRepAdaptor import BRepAdaptor_Surface
+    from OCP.ShapeAnalysis import ShapeAnalysis_Surface
+    from OCP.TopAbs import TopAbs_IN, TopAbs_REVERSED
+    from OCP.gp import gp_Pnt
+
+    surface = BRep_Tool.Surface_s(face)
+    uv = ShapeAnalysis_Surface(surface).ValueOfUV(on, 1e-7)
+    props = BRepLProp_SLProps(BRepAdaptor_Surface(face), uv.X(), uv.Y(), 1, 1e-9)
+    if not props.IsNormalDefined():
+        return None
+    normal = props.Normal()
+    outward = [normal.X(), normal.Y(), normal.Z()]
+    if face.Orientation() == TopAbs_REVERSED:
+        outward = [-value for value in outward]
+    direction = [-value for value in outward]
+    if solids:
+        # Which side is in is the solid's to say: a little way along each.
+        ahead = gp_Pnt(*[on.Coord(k + 1) + direction[k] * step for k in range(3)])
+        behind = gp_Pnt(*[on.Coord(k + 1) - direction[k] * step for k in range(3)])
+        into = BRepClass3d_SolidClassifier(shape, ahead, step * 1e-2).State() == TopAbs_IN
+        back = BRepClass3d_SolidClassifier(shape, behind, step * 1e-2).State() == TopAbs_IN
+        if back and not into:
+            direction = [-value for value in direction]
+    length = sum(value * value for value in direction) ** 0.5
+    # '+ 0.0' so that no nought is written as '-0.0'.
+    return [round(value / length, 9) + 0.0 for value in direction] if length > 0 else None
 
 
 def anchors(shape, refs):
@@ -238,7 +354,7 @@ def counts(shape):
 # -- Selections -------------------------------------------------------------------
 
 
-def _wrapped(value) -> list:
+def _wrapped(value: Any) -> list:
     """The OCCT shapes a selection came to: a Workplane's values, a ShapeList, a group, one shape."""
     vals = getattr(value, "vals", None)
     if callable(vals):
@@ -270,7 +386,7 @@ def select(shape, ref) -> list:
         raise ValueError("'%s' is not a selection: %s" % (ref, problem or "it is not written as one"))
     code = compile(ref.strip(), "<comment ref>", "eval")
     if style == selector_refs.CADQUERY:
-        import cadquery as cq
+        import cadquery as cq  # pyright: ignore[reportMissingImports]
 
         workplane = cq.Workplane().add(cq.Shape.cast(shape))
         names = {name: getattr(workplane, name) for name in selector_refs.KINDS}
@@ -297,7 +413,7 @@ def _anchor_of(piece):
     if kind == TopAbs_EDGE:
         return _edge_middle(piece)
     if kind == TopAbs_VERTEX:
-        return _xyz(BRep_Tool.Pnt_s(TopoDS.Vertex_s(piece)))
+        return _xyz(BRep_Tool.Pnt_s(TopoDS.Vertex_s(piece)))  # pyright: ignore[reportAttributeAccessIssue]
     props = GProp_GProps()
     BRepGProp.LinearProperties_s(piece, props)
     centre = props.CentreOfMass()
@@ -349,7 +465,7 @@ def _direction(shape, target):
 
     direction = None
     if target.ShapeType() == TopAbs_FACE:
-        face = TopoDS.Face_s(target)
+        face = TopoDS.Face_s(target)  # pyright: ignore[reportAttributeAccessIssue]
         surface = BRepAdaptor_Surface(face)
         if surface.GetType() == GeomAbs_Plane:
             normal = surface.Plane().Axis().Direction()
@@ -381,7 +497,7 @@ class _CadQuery:
     """How CadQuery narrows a list of faces or edges: a string selector, chained as 'faces(...).faces(...)'."""
 
     def __init__(self, shape, kind, target):
-        import cadquery as cq
+        import cadquery as cq  # pyright: ignore[reportMissingImports]
 
         self.cq = cq
         self.kind = kind
@@ -453,7 +569,9 @@ class _Build123d:
             yield from self._ends("Axis.%s" % axis, getattr(bd.Axis, axis), current)
         if self.type is not None:
             name = getattr(self.type, "name", str(self.type))
-            yield "filter_by(GeomType.%s)" % name, self._try(lambda: current.filter_by(self.type))
+            yield "filter_by(GeomType.%s)" % name, self._try(
+                lambda: current.filter_by(self.type)  # pyright: ignore[reportArgumentType]
+            )
         size = bd.SortBy.AREA if self.kind == "faces" else bd.SortBy.LENGTH
         yield from self._ends("SortBy.%s" % size.name, size, current, middle=False)
         for axis in _AXES:

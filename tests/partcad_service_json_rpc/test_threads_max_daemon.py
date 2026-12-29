@@ -41,6 +41,9 @@ def daemon(tmp_path, monkeypatch):
     session.partcad = importlib.import_module("partcad")
     sandbox_lock = session.partcad.sandbox_lock
     monkeypatch.setattr(sandbox_lock, "process_slots", sandbox_lock.ProcessSlots(5))
+    # The sample a file's fingerprint reads is the process's as well, and is
+    # moved by the same requests.
+    monkeypatch.setattr(session.partcad.cache_hash, "_sample_size", session.partcad.cache_hash._sample_size)
     return session, Path(package).as_uri()
 
 
@@ -78,3 +81,16 @@ def test_the_next_operation_is_served_with_its_own_context_s_slots(daemon, partc
     operations._ctx(session, {"context": context})
 
     assert slots(session) == 6
+
+
+def test_a_client_s_fingerprint_sample_reaches_a_daemon_started_without_it(daemon):
+    """'fileFingerprintSampleSize' is the process's too, and is moved by each request the same way."""
+    session, url = daemon
+    cache_hash = session.partcad.cache_hash
+    context = operations.context_create(session, {"url": url, "userConfig": {"fileFingerprintSampleSize": 1024}})
+    assert cache_hash.fingerprint_sample_size() == 1024
+
+    cache_hash.follow(session.partcad.UserConfig.from_dict({"fileFingerprintSampleSize": 4096}))
+    operations._ctx(session, {"context": context["context"]})
+
+    assert cache_hash.fingerprint_sample_size() == 1024

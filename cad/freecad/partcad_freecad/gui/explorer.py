@@ -14,7 +14,7 @@ what opens the parameter dialog and, on confirmation, imports the object.
 """
 
 from .. import log, model
-from .qt import QtCore, QtGui, QtWidgets, exec_menu
+from .qt import QtCore, QtGui, QtWidgets, exec_menu  # pyright: ignore[reportAttributeAccessIssue]
 
 _ITEM_ROLE = QtCore.Qt.UserRole
 _PLACEHOLDER = "__partcad_placeholder__"

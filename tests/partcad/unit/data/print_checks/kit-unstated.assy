@@ -1,0 +1,5 @@
+links:
+  - part: block
+    location: [[0, 0, 0], [0, 0, 1], 0]
+  - part: block-unstated
+    location: [[20, 0, 0], [0, 0, 1], 0]

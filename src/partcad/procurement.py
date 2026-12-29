@@ -29,12 +29,26 @@ manufacturability test.
   too, and it is not stock: it is the *design* the print is a print of, and
   nothing of it goes into the printer but the material (see
   'part_config_manufacturing.ADDITIVE_REQUIRED').
+* Unless a manufacturer makes it: a part with manufacturing instructions and
+  nothing to buy it by can be **bought made to order**, as itself, from a
+  'manufacturer' provider that takes its CAD model (see 'manufacturers_async').
+  Which ones it is routed to is the suppliers its package names, in their
+  order, and after them every other manufacturer declared in a package the
+  context has loaded -- 'suppliers:' loads a provider and gives it a priority,
+  and any provider whose capabilities match may be chosen. A manufacturer has
+  the part when it names its manufacturing method among its 'methods', works
+  its material, colour and finish, and takes a format PartCAD writes; asking
+  that runs the provider's 'caps', once per provider.
 * A part that says neither is procured as itself, so that whatever is asked of
   it afterwards fails where it can be seen rather than being dropped here.
 
-A part that can be both bought and made is procured as bought. Whether anybody
-actually has it is the market's question, which the manufacturability test asks
-and falls back from; a bill of materials is answered offline.
+A part that can be both bought and made is procured as bought -- by its SKU, or
+made to order -- unless the user chose to build it (see
+'partcad.build_plan.chosen_builds', which is how their Build vs Buy choices
+reach 'procured_as' and every walk built on it). Whether anybody actually has
+it is the market's question, which the manufacturability test asks and falls
+back from; a bill of materials is answered offline, except for which
+manufacturers say they work a part's material.
 
 One piece of stock is counted per part made from it. Cutting several parts out
 of one board is a question of layout, which PartCAD does not answer yet, so the
@@ -42,13 +56,16 @@ count is what buying for each part separately would take -- an upper bound, and
 never short.
 """
 
+import contextlib
+import contextvars
 import threading
+
+from partcad_utils.utils import resolve_resource_path
 
 from . import logging as pc_logging
 from .part_config import PartConfiguration
-from .part_config_manufacturing import METHOD_ADDITIVE, METHOD_FORMING
+from .part_config_manufacturing import METHOD_ADDITIVE, METHOD_FORMING, SKIPPED_MARK, method_name
 from .shape_config_store import STORE_PROPERTIES, ShapeConfigStore
-from .utils import resolve_resource_path
 
 # How many stock references are followed before giving up on a cycle -- a part
 # whose stock is, eventually, itself.
@@ -67,14 +84,16 @@ def is_bought(part, ctx=None) -> bool:
     return bool(offers(part, ctx))
 
 
-def offers(part, ctx=None) -> list:
+def offers(part, ctx=None, _depth=0) -> list:
     """The ways to order one 'part', as '(name, ShapeConfigStore)' pairs, fewest items per SKU first.
 
     The part's own record when it has one, and nothing else: what a part says
     it is bought as is what it is bought as. Otherwise every alias of it that
     is loaded and names a vendor and an SKU of its own (see 'alias_offers'),
-    each with its own pack size; [] when there is none, and the part is not
-    bought.
+    each with its own pack size. And where there is none and the part is itself
+    a plain alias -- the object it names under another name, a part whose
+    manufacturing is skipped among them ('named_by_alias') -- the ways to order
+    what it names. [] when there is none of these, and the part is not bought.
     """
     name = "%s:%s" % (part.project_name, part.name)
     own = part.get_store_data()
@@ -82,10 +101,48 @@ def offers(part, ctx=None) -> list:
         return [(name, own)]
     if ctx is None or not hasattr(ctx, "projects"):
         return []
-    return alias_offers(ctx, name)
+    found = alias_offers(ctx, name)
+    if not found and _depth < MAX_ALIAS_DEPTH:
+        named = named_by_alias(part, ctx)
+        if named is not None:
+            found = offers(named, ctx, _depth + 1)
+    return found
 
 
-def alternatives(part, ctx=None) -> list:
+def named_by_alias(part, ctx):
+    """The part a plain alias names, or None for any other part.
+
+    An alias is the object it names under another name, so what orders that
+    object orders it: a sheet ripped to the width of the sheet is the sheet
+    ('manufacturing: skip'), and is bought as the stores sell the sheet. So is
+    the enrich a skipped part is where it keeps names of its own. Not an alias
+    that moves or scales what it names, which is then another object.
+    Looked up quietly: one whose source cannot be found is not bought by it.
+    """
+    config = getattr(part, "config", None)
+    if not isinstance(config, dict):
+        return None
+    # An enrich gives what it names names of its own, and is another object:
+    # unless it is a part whose manufacturing is skipped, which is its source
+    # with the names it keeps.
+    skipped = config.get("type") == "enrich" and config.get(SKIPPED_MARK)
+    if config.get("type") != "alias" and not skipped:
+        return None
+    if any(key in config for key in ("offset", "scale")):
+        return None
+    source = config.get("source_resolved") or config.get("source")
+    if not isinstance(source, str) or not source or ctx is None:
+        return None
+    try:
+        package, object_name = resolve_resource_path(part.project_name, source)
+        project = ctx.get_project(package)
+        return project.get_part(object_name, quiet=True) if project is not None else None
+    except Exception as e:  # pylint: disable=broad-except
+        pc_logging.debug("The source '%s' of the alias '%s' is not found: %s" % (source, part.name, e))
+        return None
+
+
+def alternatives(part, ctx=None, _depth=0) -> list:
     """Every way to order 'part' a supplier may take: its own record, if it has one, then each loaded alias of it.
 
     What 'offers' answers is what the part is bought as when nobody has been
@@ -101,7 +158,25 @@ def alternatives(part, ctx=None) -> list:
     found = [(name, own)] if own.is_purchasable else []
     if ctx is not None and hasattr(ctx, "projects"):
         found += [offer for offer in alias_offers(ctx, name) if offer[0] != name]
+        if _depth < MAX_ALIAS_DEPTH and not any(key in (part.config or {}) for key in STORE_PROPERTIES):
+            # A plain alias that names no SKU of its own is what it names, and
+            # is ordered every way that is (see 'offers'): its source's own
+            # record and every alias of that, as well as any record it is lent
+            # and any alias of itself -- each once, by what it orders. One that
+            # names its own SKU, a store's product, is ordered as it says.
+            named = named_by_alias(part, ctx)
+            if named is not None:
+                seen = {_ordered_as(record) for _name, record in found}
+                for offer in alternatives(named, ctx, _depth + 1):
+                    if _ordered_as(offer[1]) not in seen:
+                        seen.add(_ordered_as(offer[1]))
+                        found.append(offer)
     return found
+
+
+def _ordered_as(record) -> tuple:
+    """What a store record orders: the same vendor, SKU and pack under two names is one way to order a part."""
+    return (record.vendor, record.sku, record.count_per_sku)
 
 
 def by_count(offers_: list, count=1) -> list:
@@ -225,8 +300,9 @@ def _alias_source(ctx, project, name: str, config: dict):
     resolved = config.get("source_resolved")
     if resolved:
         return resolved
+    from partcad_utils.utils import format_parameterized_name
+
     from . import cmf, reference
-    from .utils import format_parameterized_name
 
     try:
         declaration = config if "name" in config else dict(config, name=name)
@@ -272,18 +348,26 @@ async def get_part_async(ctx, name: str):
     return await project.get_part_async(object_name, quiet=True)
 
 
-async def procured_as(ctx, part) -> list:
+async def procured_as(ctx, part, build=frozenset()) -> list:
     """The fully qualified names one instance of 'part' is procured as.
 
+    'build' is the names the user chose to build although they can be bought
+    (see 'partcad.build_plan.chosen_builds'): such a part, and such a piece of
+    stock further down, is procured as what it is made from, like a part that
+    nobody sells.
+
     Usually one name, and never more than one per level: [the part] when it is
-    bought or is neither bought nor made, [the stock, followed] when it is made
-    from stock, and [] when it is made from nothing it names. A stock reference
+    bought - by its SKU, or made to order by a manufacturer - or is neither
+    bought nor made, [the stock, followed] when it is made from stock, and []
+    when it is made from nothing it names. A stock reference
     that resolves to nothing is kept as the name it was written as, so that the
     cart and the test say it is missing rather than the part being dropped.
     """
     name = "%s:%s" % (part.project_name, part.name)
     for _ in range(MAX_STOCK_DEPTH):
-        if is_bought(part, ctx) or not is_made(part):
+        if not is_made(part) or (
+            name not in build and (is_bought(part, ctx) or await is_made_to_order_async(ctx, part))
+        ):
             return [name]
         stock = stock_name(part)
         if stock is None:
@@ -297,3 +381,239 @@ async def procured_as(ctx, part) -> list:
     # not resolve.
     pc_logging.error("'%s' is made from stock that is, eventually, itself" % name)
     return [name]
+
+
+#
+# Made to order
+#
+
+# The type of a provider that makes what it is sent the CAD model of (see
+# "Providers" in the documentation): it sells no SKUs, and has a part when it
+# works its material and takes a format PartCAD writes.
+MANUFACTURER = "manufacturer"
+
+# The formats PartCAD sends a manufacturer the CAD model in, of those its
+# capabilities list (see 'PluginFactoryProviderManufacturer.load').
+CAD_FORMATS = ("step",)
+
+
+def is_manufacturer(provider) -> bool:
+    """Whether 'provider' is a manufacturer: one declared as such, or an enrich of one."""
+    config = getattr(provider, "config", None)
+    return isinstance(config, dict) and config.get("type") == MANUFACTURER
+
+
+def caps_formats(caps) -> list:
+    """The formats a manufacturer's capabilities say it takes, in lower case.
+
+    'formats' is what PartCAD has always read. The documentation spelled it
+    'format' until it was corrected, and a provider written from it says that,
+    so it is read too.
+    """
+    if not isinstance(caps, dict):
+        return []
+    formats = caps.get("formats", caps.get("format"))
+    if isinstance(formats, str):
+        formats = [formats]
+    if not isinstance(formats, (list, tuple)):
+        return []
+    return [str(found).lower() for found in formats]
+
+
+def accepts_cad(caps) -> bool:
+    """Whether a manufacturer takes the CAD model of a part in a format PartCAD writes."""
+    return any(found in CAD_FORMATS for found in caps_formats(caps))
+
+
+# The key of a manufacturer's capabilities that lists the manufacturing methods
+# it makes parts by ('additive', 'subtractive', 'sheet_metal', ...: see
+# 'part_config_manufacturing').
+METHODS_CAPABILITY = "methods"
+
+
+def caps_methods(caps) -> list:
+    """The manufacturing methods a manufacturer's capabilities say it makes parts by, in lower case."""
+    if not isinstance(caps, dict):
+        return []
+    methods = caps.get(METHODS_CAPABILITY)
+    if isinstance(methods, str):
+        methods = [methods]
+    if not isinstance(methods, (list, tuple)):
+        return []
+    return [str(found).lower() for found in methods]
+
+
+def manufacturing_method(obj) -> str | None:
+    """The name of the manufacturing method 'obj' declares, or None: for a part that says none, and for anything not a part."""
+    from .part import Part
+
+    if not isinstance(obj, Part):
+        return None
+    return method_name(PartConfiguration.get_manufacturing_data(obj).method)
+
+
+def makes_by(caps, method) -> bool:
+    """Whether a manufacturer makes parts by 'method', as its capabilities say ('methods').
+
+    A part that declares no method is not one this is asked about: what makes
+    it is not said, so any manufacturer may. One that declares a method is made
+    to order only by a manufacturer that names it -- one that names none says
+    nothing about how it makes anything, and a printer sent a part to be milled
+    is a quote for the wrong thing.
+    """
+    if not method:
+        return True
+    return str(method).lower() in caps_methods(caps)
+
+
+def loaded_manufacturer_names(ctx) -> list:
+    """Every provider a loaded package declares that may be a manufacturer, by its full name.
+
+    A 'manufacturer', and an 'enrich', which is one when what it enriches is
+    (known only once it is made). Not one that says 'abstract: true': that is a
+    declaration other providers enrich, and is never asked itself. Read off the
+    declarations the context has loaded so far, so nothing is loaded, fetched
+    or run to answer -- cheap enough to key a cached verdict on (see
+    'ManufacturabilityTest.cache_key_suffix').
+    """
+    names = []
+    for project in list(getattr(ctx, "projects", {}).values()):
+        known = getattr(project, "known_declarations", None)
+        if known is None:
+            continue
+        for name, config in known("provider"):
+            if not isinstance(config, dict) or config.get("abstract") is True:
+                continue
+            if config.get("type") in (MANUFACTURER, "enrich"):
+                names.append("%s:%s" % (project.name, name))
+    return sorted(names)
+
+
+def declared_abstract(ctx, name: str) -> bool:
+    """Whether the provider declaration 'name' names says 'abstract: true': one others enrich, never asked itself.
+
+    Read off the declaration the name names, and not off the provider it makes:
+    an 'enrich' of an abstract declaration carries that declaration's
+    configuration, and is a provider all the same.
+    """
+    package_name, provider_name = resolve_resource_path(getattr(ctx, "current_project_path", "//"), name)
+    # An instance named with parameters ('shop;methods=additive') is made of
+    # the declaration its name starts with.
+    provider_name = provider_name.split(";", 1)[0]
+    project = getattr(ctx, "projects", {}).get(package_name)
+    known = getattr(project, "known_declarations", None)
+    if known is None:
+        return False
+    for declared, config in known("provider"):
+        if declared == provider_name:
+            return isinstance(config, dict) and config.get("abstract") is True
+    return False
+
+
+async def manufacturer_candidates(ctx, part, suppliers=None) -> dict:
+    """Who 'part' may be routed to as its CAD model, '{provider: extra}', in the order they are asked.
+
+    'suppliers' first - those of what the part is procured for, as a cart hands
+    them down - then the suppliers its own package names, and then every other
+    manufacturer a loaded package declares. 'suppliers:' loads a provider and
+    gives it a priority; it does not keep the others out. Stores among them are
+    left in: they are not manufacturers, which is found out once each is made,
+    and they are skipped then (see 'manufacturers_async').
+    """
+    candidates = dict(suppliers or {})
+    project = ctx.get_project(part.project_name)
+    if project is not None:
+        for supplier, extra in (await project.get_suppliers_async()).items():
+            candidates.setdefault(supplier, extra)
+    load_suppliers(ctx, candidates)
+    for name in loaded_manufacturer_names(ctx):
+        candidates.setdefault(name, {})
+    return candidates
+
+
+def can_be_made_to_order(part, ctx=None) -> bool:
+    """Whether 'part' is one a manufacturer could be sent the CAD model of: made, and not bought by an SKU."""
+    from .part import Part
+
+    return isinstance(part, Part) and is_made(part) and not is_bought(part, ctx)
+
+
+# Whether nobody may be asked anything: see 'asking_nobody'.
+_ASKING_NOBODY: contextvars.ContextVar = contextvars.ContextVar("partcad_asking_nobody", default=False)
+
+
+@contextlib.contextmanager
+def asking_nobody():
+    """Work out what is procured, and from whom, without asking a provider anything while this is open.
+
+    Whether a part that is made can be bought made to order is a question for
+    the manufacturers, and answering it runs each one's 'caps' (see
+    'manufacturers_async'). 'pc supply find --list' names who would be asked and
+    asks nobody, so for it every manufacturer that would be asked counts as one
+    that makes the part: the part is a line of its own, with those
+    manufacturers to ask about it, and not the stock it would be made from if
+    each of them turned it down.
+    """
+    token = _ASKING_NOBODY.set(True)
+    try:
+        yield
+    finally:
+        _ASKING_NOBODY.reset(token)
+
+
+async def manufacturers_async(ctx, part, suppliers=None) -> list:
+    """The manufacturers 'part' is routed to as its CAD model, as providers, in the order a cart asks them.
+
+    [] for a part that is not made, or that is bought by an SKU, and for one
+    no manufacturer has. A manufacturer has it when it makes parts by the
+    part's manufacturing method, works its material, colour and finish, and
+    takes a format PartCAD writes (see
+    'PluginFactoryProviderManufacturer.is_part_available'). Asking that runs
+    the provider's 'caps', which each provider answers once (see
+    'Plugin.get_caps'); the part's material is read only once there is a
+    manufacturer to ask. Inside 'asking_nobody', every one that would be asked.
+    """
+    if not can_be_made_to_order(part, ctx):
+        return []
+    manufacturers = []
+    for name, extra in (await manufacturer_candidates(ctx, part, suppliers)).items():
+        if declared_abstract(ctx, name):
+            # Named under 'suppliers:' all the same: it is still not asked.
+            continue
+        try:
+            provider = ctx.get_provider(name, extra)
+        except Exception as e:  # pylint: disable=broad-except
+            pc_logging.debug("Not routing to '%s': %s" % (name, e))
+            continue
+        if provider is None or not is_manufacturer(provider):
+            continue
+        if any(other.name == provider.name for other in manufacturers):
+            continue
+        manufacturers.append(provider)
+    if not manufacturers or _ASKING_NOBODY.get():
+        return manufacturers
+
+    from .plugin_provider_data_cart import ProviderCartItem
+
+    item = ProviderCartItem()
+    # Quietly: a part with no material is asked about here wherever it is
+    # listed, and the cart that buys it says so when it is bought.
+    await item.set_spec(ctx, "%s:%s" % (part.project_name, part.name), warn=False)
+    item.suppliers = dict(suppliers or {})
+    available = []
+    for provider in manufacturers:
+        # Each asked on its own: one whose sandbox will not start is one not
+        # routed to, not the end of routing to the ones after it.
+        try:
+            if await provider.is_part_available(item):
+                available.append(provider)
+        except Exception as e:  # pylint: disable=broad-except
+            pc_logging.debug("Not routing to '%s': %s" % (provider.name, e))
+    return available
+
+
+async def is_made_to_order_async(ctx, part, suppliers=None) -> bool:
+    """Whether 'part' can be bought made to order: whether a manufacturer is routed to it."""
+    if ctx is None or not can_be_made_to_order(part, ctx):
+        return False
+    return bool(await manufacturers_async(ctx, part, suppliers))

@@ -66,6 +66,7 @@ CREATE_DMG=0
 CREATE_INSTALLER=1
 INSTALL_EXTENSIONS=1
 BRAND_ICONS=1
+PREBUILT_ICONS=""
 RECORD_PIN=0
 
 usage() {
@@ -86,6 +87,10 @@ Options:
                            none).
   --no-extensions          Skip installing extensions. For iterating on the
                            branding; the result is not shippable.
+  --icons <dir>            Take the icons `tools/make_icons.py` left in this
+                           directory, on any machine, instead of rendering them
+                           here. They are the same on every platform, and a
+                           machine without cairo cannot render them.
   --no-icons               Keep VSCodium's icons.
   --no-archive             Stop after the application, skip the archive.
   --no-installer           Skip the Windows installer (Windows only). Without
@@ -132,6 +137,16 @@ while [ $# -gt 0 ]; do
   --no-extensions)
     INSTALL_EXTENSIONS=0
     shift
+    ;;
+  --icons)
+    require_value "$1" "${2:-}"
+    PREBUILT_ICONS="$2"
+    # Now, and not after the editor has been downloaded and patched.
+    for icon in partcad-ide.png partcad-ide.ico partcad-ide.icns; do
+      [ -s "${PREBUILT_ICONS}/${icon}" ] || fail "--icons ${PREBUILT_ICONS}: there is no ${icon} in it"
+    done
+    PREBUILT_ICONS="$(cd "${PREBUILT_ICONS}" && pwd)"
+    shift 2
     ;;
   --no-icons)
     BRAND_ICONS=0
@@ -354,7 +369,12 @@ zip)
     # is made of; `ditto` is what Apple ships for exactly this.
     ditto -x -k "${VSCODIUM_ARCHIVE}" "${STAGE_DIR}"
   else
-    unzip -q "${VSCODIUM_ARCHIVE}" -d "${STAGE_DIR}"
+    # Python's own zipfile rather than `unzip`, which the Windows runner
+    # image's Git Bash stopped carrying (20261207) -- the same answer as the
+    # workflow's "Unpack the command line tools". This script needs Python
+    # anyway, and only the Windows build is a .zip here: Windows keeps no
+    # executable bits for `unzip` to have restored.
+    "${PYTHON}" -m zipfile -e "${VSCODIUM_ARCHIVE}" "${STAGE_DIR}"
   fi
   ;;
 esac
@@ -493,6 +513,13 @@ if [ "${INSTALL_EXTENSIONS}" = "1" ]; then
   # whitespace delimiters together, which silently shifts every field after an
   # empty one -- and `url` and `path` are empty for most entries.
   while IFS=$'\x1f' read -r identifier source url path required version; do
+    # Python on Windows ends each line it prints with "\r\n", and Git Bash's
+    # `read` leaves the "\r" on the last field. That field was `required` once,
+    # so a required extension that failed only warned on Windows; then it became
+    # `version`, every unversioned gallery id was asked for as `<id>@`, and the
+    # Windows IDE was built without any of them, with nothing but a warning to
+    # say so. Git Bash's `$(...)` strips the "\r"; its `read` does not.
+    version="${version%$'\r'}"
     case "${source}" in
     # A version held in extensions.json is asked for by name: the editor's own
     # `<id>@<version>`, resolved against the gallery like any other.
@@ -530,12 +557,22 @@ for entry in plan['install']:
   fi
 
   log "==> Moving the extensions into the application"
+  # What the editor lists as installed, not every directory in the staging one:
+  # installing a held version over one a dependency brought in (as
+  # `ms-python.black-formatter` brings in the newest `ms-python.python`) leaves
+  # the replaced version's directory behind until the editor next starts, and
+  # copying that shipped the very version the hold keeps out. See the tool.
+  INSTALLED_LISTING="${WORK_DIR}/installed-extensions.txt"
+  run_vscodium --list-extensions --show-versions >"${INSTALLED_LISTING}"
+  INSTALLED_DIRECTORIES="$("${PYTHON}" "${SCRIPT_DIR}/tools/installed_extensions.py" \
+    --extensions "${STAGING_EXTENSIONS}" --listed "${INSTALLED_LISTING}")"
   mkdir -p "${BUILTIN_EXTENSIONS_DIR}"
-  for extension in "${STAGING_EXTENSIONS}"/*/; do
-    [ -f "${extension}package.json" ] || continue
-    rm -rf "${BUILTIN_EXTENSIONS_DIR:?}/$(basename "${extension}")"
-    cp -R "${extension%/}" "${BUILTIN_EXTENSIONS_DIR}/"
-  done
+  while IFS= read -r extension; do
+    extension="${extension%$'\r'}"
+    [ -n "${extension}" ] || continue
+    rm -rf "${BUILTIN_EXTENSIONS_DIR:?}/${extension}"
+    cp -R "${STAGING_EXTENSIONS}/${extension}" "${BUILTIN_EXTENSIONS_DIR}/"
+  done <<<"${INSTALLED_DIRECTORIES}"
 fi
 
 ###############################################  BRANDING  ###################################################
@@ -628,7 +665,11 @@ log "==> Putting the PartCAD workbench first on the activity bar, in colour"
 
 ICON_DIR="${WORK_DIR}/icons"
 ICONS_BUILT=0
-if [ "${BRAND_ICONS}" = "1" ]; then
+if [ "${BRAND_ICONS}" = "1" ] && [ -n "${PREBUILT_ICONS}" ]; then
+  ICON_DIR="${PREBUILT_ICONS}"
+  ICONS_BUILT=1
+  log "    using the icons in ${ICON_DIR}"
+elif [ "${BRAND_ICONS}" = "1" ]; then
   if "${PYTHON}" "${SCRIPT_DIR}/tools/make_icons.py" \
     --svg "${REPO_ROOT}/ide/vscode/resources/logo.svg" \
     --output-dir "${ICON_DIR}"; then
@@ -770,7 +811,27 @@ else
 fi
 
 rm -rf "${OUTPUT_DIR:?}/${APP_NAME}"
-mv "${APP_ROOT}" "${OUTPUT_DIR}/${APP_NAME}"
+# Windows will not rename a directory while anything holds a file inside it
+# open, and for a few seconds after the extensions are installed and copied in,
+# something does: this `mv` failed with "Permission denied" on seven of twelve
+# Windows builds that reached it within four seconds of the last install, and on
+# none of those that reached it after six or more. A failed rename moves nothing,
+# so it is safe to try again; what is running out of the directory is shown each
+# time, so that the next failure names what held it.
+attempt=1
+until mv "${APP_ROOT}" "${OUTPUT_DIR}/${APP_NAME}"; do
+  [ "${OS_NAME}" = "windows" ] || fail "could not move ${APP_ROOT} to ${OUTPUT_DIR}/${APP_NAME}"
+  warn "could not move ${APP_ROOT} (attempt ${attempt}); running out of it:"
+  # The `$` in there are PowerShell's, and the path reaches it through the
+  # environment rather than spliced into the source, like the `python -c` above.
+  # shellcheck disable=SC2016
+  APP_ROOT_WINDOWS="$(cygpath -w "${APP_ROOT}")" powershell.exe -NoProfile -Command '
+    Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith($env:APP_ROOT_WINDOWS, [StringComparison]::OrdinalIgnoreCase) } |
+      Format-Table -AutoSize Id, ProcessName, StartTime, Path | Out-String -Width 400' >&2 || true
+  [ "${attempt}" -lt 6 ] || fail "could not move ${APP_ROOT} to ${OUTPUT_DIR}/${APP_NAME}; see above"
+  sleep $((attempt * 2))
+  attempt=$((attempt + 1))
+done
 APP_ROOT="${OUTPUT_DIR}/${APP_NAME}"
 if [ "${OS_NAME}" = "macos" ]; then
   RESOURCES_DIR="${APP_ROOT}/Contents/Resources"

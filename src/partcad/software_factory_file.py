@@ -38,7 +38,8 @@ class SoftwareFactoryFile(SoftwareFactory):
     """
 
     extension: str
-    fileFactory: FileFactory = None
+    path: str
+    fileFactory: FileFactory | None = None
 
     def __init__(self, ctx, source_project, target_project, config, extension="", can_create=False):
         super().__init__(ctx, source_project, target_project, config)

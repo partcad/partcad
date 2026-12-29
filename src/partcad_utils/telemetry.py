@@ -179,6 +179,7 @@ def flush(timeout: float) -> None:
 @asynccontextmanager
 async def start_as_current_span_async(name, **kwargs):
     once()
+    assert tracer is not None  # 'once()' set it
 
     with tracer.start_as_current_span(name, **kwargs) as span:
         yield span
@@ -187,6 +188,7 @@ async def start_as_current_span_async(name, **kwargs):
 @contextmanager
 def start_as_current_span(name: str, **kwargs):
     once()
+    assert tracer is not None  # 'once()' set it
 
     with tracer.start_as_current_span(name, **kwargs) as span:
         yield span
@@ -249,6 +251,7 @@ def instrument_span(name, category: str = ""):
             tag = name if not category else f"{category}.{name}"
             if getattr(parent, "tag", "") == tag:
                 return func(*args, **kwargs)
+            assert tracer is not None  # 'once()' set it
             with tracer.start_as_current_span(tag) as span:
                 for k, v in attr_getter(*args, **kwargs).items():
                     span.set_attribute(k, v)

@@ -30,9 +30,11 @@ declares is checked masked rather than rendered (see 'assy_lint.validate_source'
 
 import copy
 import os
+from typing import Optional
 
 from . import __version__, assy_lint, config_template, config_yaml, pcignore, template_render
-from .parameters import array_item_type, coerce_parameter_value, normalize_parameters
+from .parameters import array_item_type, coerce_parameter_value, normalize_parameters, parameter_value
+from .source_version import compatibility_version
 
 # How far up from the file the search for a package declaring it goes. A
 # package's own directory is where it is normally declared; an ancestor package
@@ -73,7 +75,7 @@ class FileContext:
         self.manufacturable = manufacturable
         self.inherited_manufacturable = inherited_manufacturable
 
-    def check(self, text: str, schema: dict) -> list:
+    def check(self, text: str, schema: Optional[dict]) -> list:
         """Check ``text`` against ``schema`` with everything this context knows."""
         return assy_lint.validate_source(
             text,
@@ -116,7 +118,7 @@ def _describe(target: str, package_name: str, include_paths: list, parameter_ove
         return FileContext(
             renders=[
                 assy_lint.Render(
-                    config_template.render_context(package_name, __version__),
+                    config_template.render_context(package_name, compatibility_version(__version__)),
                     _search_path(directory, above) + include_paths,
                 )
             ],
@@ -202,7 +204,7 @@ def _exploded(declaration: dict, params: dict) -> bool:
     return value is True
 
 
-def _template_params(name: str, declaration: dict, overrides: dict = None) -> dict:
+def _template_params(name: str, declaration: dict, overrides: Optional[dict] = None) -> dict:
     """What PartCAD renders a declared file with: see 'AssemblyFactoryFile.template_params'.
 
     Each declared default, replaced by ``overrides`` where it names the
@@ -217,7 +219,7 @@ def _template_params(name: str, declaration: dict, overrides: dict = None) -> di
         declared = normalize_parameters(declared)
         for param_name, param in declared.items():
             if isinstance(param, dict):
-                params["param_" + str(param_name)] = param.get("default")
+                params["param_" + str(param_name)] = parameter_value(param)
         for param_name, value in (overrides or {}).items():
             param = declared.get(param_name)
             if not isinstance(param, dict):
@@ -276,7 +278,7 @@ def _declared_path(package_dir: str, name: str, declaration: dict):
     return os.path.abspath(os.path.join(package_dir, declared))
 
 
-def _marked(configs) -> bool:
+def _marked(configs) -> Optional[bool]:
     """What the nearest of ``configs`` that says anything marks its objects, or None."""
     for _, config in configs:
         mark = config.get("manufacturable")
@@ -350,7 +352,9 @@ def _load(config_path: str, search_path):
     except (OSError, UnicodeDecodeError):
         return None
     try:
-        rendered = template_render.render_plain(text, config_template.render_context("", __version__), search_path)
+        rendered = template_render.render_plain(
+            text, config_template.render_context("", compatibility_version(__version__)), search_path
+        )
     except template_render.RenderError:
         # Not knowing what it renders to is not a reason to know nothing: most
         # of a package that will not render is still plain YAML.

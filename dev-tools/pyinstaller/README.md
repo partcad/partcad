@@ -9,7 +9,7 @@ with [`install.sh`](../../install.sh) and never see Python.
 | --- | --- | --- |
 | Install | `pip install -U partcad` | `curl -fsSL .../install.sh \| sh` |
 | Upgrade | `pc upgrade` (runs `pip`) | `pc upgrade` (fetches the release archive) |
-| Needs Python | yes, 3.10-3.14 | no |
+| Needs Python | yes, 3.10-3.15 | no |
 | Size | ~15MB plus whatever pip resolves | ~200MB unpacked, ~63MB compressed (Linux x86_64, OpenSCAD and conda included) |
 | Optional extras (`lint`, `memcache`, `aws`) | installed on demand | always included |
 | Importable as a library | yes | no, it is only the CLI |
@@ -230,10 +230,12 @@ extension is TypeScript. `install.sh` is the fourth and the reference implementa
 manifest with `awk`, and applies the same policy from `uname`, `/etc/os-release` and `sw_vers`.
 
 The bundle embeds the interpreter it was built with, so `PYTHON` decides the Python version users end up
-running. CI builds with 3.14, the newest version PartCAD supports (`requires-python = ">=3.10,<3.15"`) and
-deliberately ahead of the 3.13 the wheels publish from: a standalone user cannot change the interpreter after
+running. CI builds with 3.14, the newest version PartCAD supports but one (`requires-python = ">=3.10,<3.16"`)
+and deliberately ahead of the 3.13 the wheels publish from: a standalone user cannot change the interpreter after
 the fact the way someone installing the wheels can, so shipping the oldest supported one would leave them on it
-for the life of the bundle. Nothing older is exercised. The floor used to be documented as 3.11 because
+for the life of the bundle. It is not 3.15 yet only because what every user runs should not be the first place
+an interpreter is exercised; the bundle carries no CAD library, so the stack having no 3.15 wheels does not hold
+it back. Nothing older is exercised. The floor used to be documented as 3.11 because
 `ocp_vscode` (what `pc ide view` used to hand shapes to) required it; `pc ide view` now talks to the PartCAD IDE
 over a socket instead, and `partcad_ide_client` is bundled (it ships inside the `partcad` wheel itself) and is
 pure standard library, so it adds no version floor of its own. A dependency that cannot be imported cannot be

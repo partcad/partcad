@@ -1,7 +1,7 @@
 # Landscapes
 
 How a piece of the real world becomes a PartCAD scene to test objects in: what other tools do, which formats and
-public data there are, what may and may not be taken from Google, what `/pc:gen-landscape` does about it today, and
+public data there are, what may and may not be taken from Google, what `/pc:des-landscape-gen` does about it today, and
 what the core could do next. Researched in November 2026; every source is linked where it is used.
 
 ## What other tools do
@@ -45,12 +45,12 @@ a closed solid is then the grid's surface, four walls and a base.
 
 | Source | Licence | Key | Notes |
 | --- | --- | --- | --- |
-| [AWS Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) | attribution per source dataset ([list](https://github.com/tilezen/joerd/blob/master/docs/attribution.md)) | no | `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png`, zoom 0-15 (about 4.8 m a pixel at the equator): SRTM, GMTED, ETOPO1, NED/3DEP, EU-DEM, UK LIDAR and others merged by Mapzen. What `/pc:gen-landscape` reads by default. |
+| [AWS Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) | attribution per source dataset ([list](https://github.com/tilezen/joerd/blob/master/docs/attribution.md)) | no | `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png`, zoom 0-15 (about 4.8 m a pixel at the equator): SRTM, GMTED, ETOPO1, NED/3DEP, EU-DEM, UK LIDAR and others merged by Mapzen. What `/pc:des-landscape-gen` reads by default. |
 | [Copernicus GLO-30/90](https://registry.opendata.aws/copernicus-dem/) | free, with a notice (© DLR / Airbus, under Copernicus) ([licence](https://documentation.dataspace.copernicus.eu/APIs/SentinelHub/Data/DEM/resources/license/License-COPDEM-30.pdf)) | no | COG on S3, `copernicus-dem-30m/Copernicus_DSM_COG_10_N47_00_E008_00_DEM/...tif`. A surface model: it has the buildings and the trees in it. |
 | SRTM GL1, NASADEM, ASTER GDEM v3 | public domain / no restrictions | Earthdata login | 30 m |
 | ALOS AW3D30, FABDEM | JAXA's terms; FABDEM CC BY-NC-SA | account | FABDEM is bare earth, non-commercial |
 | [USGS 3DEP](https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer) | public domain | no | down to 1 m lidar in the USA: `exportImage?bbox=W,S,E,N&bboxSR=4326&size=W,H&format=tiff&pixelType=F32&f=image` (float32 TIFF), and a point query at `epqs.nationalmap.gov/v1/json` |
-| [Open Topo Data](https://www.opentopodata.org) | per dataset | no | `api.opentopodata.org/v1/{dataset}?locations=lat,lon|...`, 100 points a request, 1 a second, 1000 a day: `ned10m`, `eudem25m`, `srtm30m`, `aster30m`, `mapzen`, ... `/pc:gen-landscape --dem opentopodata:<dataset>`. |
+| [Open Topo Data](https://www.opentopodata.org) | per dataset | no | `api.opentopodata.org/v1/{dataset}?locations=lat,lon|...`, 100 points a request, 1 a second, 1000 a day: `ned10m`, `eudem25m`, `srtm30m`, `aster30m`, `mapzen`, ... `/pc:des-landscape-gen --dem opentopodata:<dataset>`. |
 | [OpenTopography](https://opentopography.org/developers) | per dataset | yes, not to be shared or embedded | SRTM, AW3D30, NASADEM, COP30; 50 calls a day |
 | National lidar: UK EA, France RGE ALTI, Netherlands AHN4 | OGL-like, Etalab 2.0, CC0 | no | 0.5-1 m; national projections, downloaded by area |
 | Mapbox Terrain-RGB, MapTiler | their terms | token | |
@@ -94,9 +94,9 @@ below, the surface on top, as the `heightmap` type builds one - so it is rendere
 other part, and `surface` is drawn with Google Earth's own mesh as its `visual:`. Whether a particular use is within
 Google's terms is for the person whose key it is. (A reading of the terms, not legal advice.)
 
-## What `/pc:gen-landscape` does
+## What `/pc:des-landscape-gen` does
 
-`ai-agents/common/skills/gen-landscape/`: a skill and its helper, `landscape.py`, standard-library Python with no GDAL
+`ai-agents/common/skills/des-landscape-gen/`: a skill and its helper, `landscape.py`, standard-library Python with no GDAL
 and no PartCAD. `fetch` geocodes an address with Nominatim (or takes a point or two corners), samples the AWS
 Terrain Tiles (or Open Topo Data), asks Overpass for the map, and writes `site.json` in the scene's frame - mm, X
 east, Y north, the origin at the centre, the lowest ground 1000 mm above z = 0. `package` writes a package of its
@@ -129,15 +129,32 @@ Four decisions made it fast and exact:
   it, a roof - a riser stands wherever two pieces differ, and it is all sewn into one solid: 5 654 faces for the San
   Francisco block, built in 31 s, valid, each face painted as its layer, and a prop checked against it in 4 s.
 - **A prop is the solid a check sees, drawn as a catalog model.** A tree is its trunk, a `basic` cylinder with a
-  `height` parameter; its `visual:` is an alias of `//pub/collection/printables/models:556482`, offset so that its
-  base's centre is the origin and scaled by `"%height / 20.513%"`, which works because a visual is asked for with the
-  values of every parameter it shares with its part.
+  `height` parameter; its `visual:` is an alias of NVIDIA's `Scarlet_Oak`'s trunk and limbs
+  (`//pub/collection/openusd/nvidia/assets/vegetation:Scarlet_Oak;prim=/Root/Scarlet_Oak_trunk`), offset so that the
+  base of its trunk is the origin and scaled by `"%height / 9673.763%"`, which works because a visual is asked for
+  with the values of every parameter it shares with its part. A look stands on the centre of its bounding box's
+  bottom unless it says otherwise (`base`): the oak's limbs are not centred over its trunk, and its roots reach 34 cm
+  below where it meets the ground.
+- **A tree in leaf is too heavy to draw a landscape of.** NVIDIA's trees place a few leafy branches many times with a
+  point instancer, and PartCAD builds every placement: `Scarlet_Oak` is 2.2 million triangles (its trunk and limbs
+  8 757), and the shaded renderer takes about 3 KB a triangle - 7 GB for that one tree, and the 58 of Gunston Hall's
+  avenue were killed for memory on a 15 GB machine. The 44 trees of the pack are 0.1 to 36 million triangles each,
+  and no other NVIDIA pack has a tree. So a landscape draws the oak as it stands in winter; `--look` draws it in
+  leaf, for a landscape of a few trees. Drawing a forest in leaf would take a renderer that draws an instance
+  without a copy of it.
+- **A look is never built by a run over the whole package.** The alias says `finalized: false`, so `pc qual test -r`
+  and `pc render -r` leave it out and only a picture of the prop fetches it. That was learnt on 2026-12-08, when
+  Printables began asking anybody not signed in for a human check before a download: the examples' landscapes
+  declared the tree's look as a part, every `pc qual test -r` of them built it, and the exception it raised ended
+  every other check of the run. The tree was drawn as its trunk until NVIDIA's Vegetation pack was served
+  (2026-12-09); with a Printables login, `--look tree=//pub/collection/printables/models:556482` draws it as before.
 
 What the `//pub` collections offered, measured with `pc info`:
 
 | Wanted | Found | Verdict |
 | --- | --- | --- |
-| tree | Printables 556482, a low-poly tree, 20.5 mm, standing on Z, CC-BY-SA | the default |
+| tree | NVIDIA Vegetation `Scarlet_Oak` (and 43 more trees: `Douglas_Fir`, `Red_Ash`, ...), USD, 12.2 m, 2.2 million triangles in leaf, 8 757 its trunk and limbs | the tree's trunk and limbs, under `--all-looks`: the same licence as the cone |
+| tree | Printables 556482, a low-poly tree, 20.5 mm, standing on Z, CC-BY-SA | the tree until Printables took a login for every file (2026-12-08) |
 | traffic cone | NVIDIA SimReady `trafficcone_a01` (and 15 more cones), USD | good, but the NVIDIA Omniverse licence is not an open one: `--all-looks` |
 | bollard, path lights, planters, benches, outdoor furniture | NVIDIA ArchVis residential (`CircularBollard`, `SquareBollard`, `Outdoors/Planters/*`, `Furniture/Outdoors/*`), commercial (`WaitingBench`, `WillowBench`) | the same licence |
 | plants | NVIDIA ArchVis `Plants/*` (pot plants, a yucca) | indoor scale |
@@ -147,8 +164,8 @@ What the `//pub` collections offered, measured with `pc info`:
 | lamp post, park bench | Printables 868119, 251988 | the best file is one print piece laid flat (an arm, a seat) |
 | boulder | Printables 443887 (a scanned rock), 1672830 | took longer than five minutes to build |
 
-So the tree is drawn as a model by default, the cone and the bollard under `--all-looks`, and the rest as their
-`basic` solids until somebody finds a model that is one file, standing up, openly licensed - the skill says how to
+So the tree, the cone and the bollard are drawn as models under `--all-looks`, and the rest as their `basic`
+solids until somebody finds a model that is one file, standing up, openly licensed - the skill says how to
 look. Fences, walls and hedges are not catalog objects at all: they follow the ground along their line, which a
 straight panel cannot.
 

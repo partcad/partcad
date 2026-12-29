@@ -20,6 +20,7 @@ around it. So none of this needs a CAD sandbox, or KiCad.
 
 import asyncio
 import logging
+import os
 
 import pytest
 
@@ -134,25 +135,32 @@ def test_an_instruction_book_of_a_part_is_an_error(tmp_path, rendered, caplog):
 
 
 def test_the_package_document_asked_for_is_what_was_written(tmp_path, rendered, caplog):
-    """'pc render -t readme cube' writes the package README, which is what lists the part."""
+    """'pc render -t readme cube' writes the package README, which is what lists the part.
+
+    Under a picture of it, rendered on demand: the one picture the README lists it under. The kicad
+    board is not finalized, which a run over the package leaves out, and the interface is no shape.
+    """
     out = tmp_path / "out"
     out.mkdir()
 
     errors = _render(_context(tmp_path), caplog, parts=["cube"], format="readme", output_dir=str(out))
 
-    assert rendered == []
+    assert rendered == [("cube", ["svg"])]
     assert errors == []
     assert (out / "README.md").exists()
 
 
 def test_the_package_document_asked_for_of_an_interface_is_what_was_written(tmp_path, rendered, caplog):
-    """'pc render -t readme -i mount' asks for the package README, which is written: nothing is missing."""
+    """'pc render -t readme -i mount' asks for the package README, which is written: nothing is missing.
+
+    The interface is listed under no picture, and the part's is rendered on demand, as for any README.
+    """
     out = tmp_path / "out"
     out.mkdir()
 
     errors = _render(_context(tmp_path), caplog, interfaces=["mount"], format="readme", output_dir=str(out))
 
-    assert rendered == []
+    assert rendered == [("cube", ["svg"])]
     assert errors == []
     assert (out / "README.md").exists()
 
@@ -215,3 +223,16 @@ def test_qualifying_the_whole_package_leaves_it_out_and_says_so(tmp_path, caplog
 
     assert any("Skipping the part '//:board'" in r.getMessage() for r in caplog.records)
     assert not any("'//:cube'" in r.getMessage() for r in caplog.records if "Skipping" in r.getMessage())
+
+
+@pytest.mark.parametrize("format", ["readme", None], ids=["readme", "everything"])
+def test_nothing_is_written_where_there_is_no_package(tmp_path, rendered, caplog, format):
+    """'pc render' in a directory with no 'partcad.yaml' writes nothing: no README over the one already there."""
+    (tmp_path / "README.md").write_text("# Mine\n")
+
+    errors = _render(pc.Context(str(tmp_path)), caplog, format=format)
+
+    assert rendered == []
+    assert sorted(os.listdir(tmp_path)) == ["README.md"]
+    assert (tmp_path / "README.md").read_text() == "# Mine\n"
+    assert "Nothing is written for '//': its 'partcad.yaml' could not be read" in errors

@@ -29,16 +29,16 @@ The agents are not all given the same thing:
   * **Claude Code** gets the *plugin*, written into `.claude/skills/pc/` as a
     manifest plus the skills under it. A directory there holding a
     `.claude-plugin/plugin.json` is loaded as a plugin, which is what puts every
-    skill in one namespace: `/pc:init`, not `/init`. The name comes from the
+    skill in one namespace: `/pc:sys-init`, not `/init`. The name comes from the
     manifest, so it is the same `pc` a marketplace install produces, and a
     project that has both does not end up with two spellings of one skill.
 
   * **Cursor** has no plugin to namespace anything, so a skill is whatever its
     directory is called. `init`, `gen`, `render`, `search`, `export` -- shipped
     as they are, PartCAD would be claiming five of the most generic names in a
-    user's `.cursor/skills`. They are installed prefixed instead, as `pc-init`
+    user's `.cursor/skills`. They are installed prefixed instead, as `pc-sys-init`
     and its siblings, and the `pc:<skill>` cross-references in the text are
-    rewritten to match: a skill that tells the agent to run `/pc:setup` in an
+    rewritten to match: a skill that tells the agent to run `/pc:sys-setup` in an
     editor where that resolves to nothing is worse than one that says nothing.
 
   * **Every other agent** -- GitHub Copilot, Codex, Gemini CLI, Zed, OpenCode,
@@ -62,8 +62,9 @@ import json
 import os
 import re
 import shutil
+import textwrap
 from dataclasses import dataclass
-from typing import Optional
+from typing import Optional, Union, cast
 
 from partcad_utils import agent_config, agent_skills, app_image
 from partcad_utils.pcignore import PACKAGE_FILE
@@ -106,8 +107,8 @@ CLAUDE_PLUGIN_DIR = ".claude-plugin"
 
 # What a skill of ours is called by every agent but Claude Code, and what the
 # plugin calls it. The prefix is the plugin's name because they are the same
-# skill: `/pc:init` in Claude Code is `pc-init` in Cursor, in GitHub Copilot and
-# the rest, and the `pc-init` prompt of `pc mcp`. The name is historical; the
+# skill: `/pc:sys-init` in Claude Code is `pc-sys-init` in Cursor, in GitHub Copilot and
+# the rest, and the `pc-sys-init` prompt of `pc mcp`. The name is historical; the
 # value is `partcad_utils.agent_skills.PREFIX`, which `pc mcp` reads too.
 CURSOR_PREFIX = agent_skills.PREFIX
 
@@ -452,7 +453,7 @@ class McpConfig:
 
     path: str
     # The key holding the servers, or the path of keys to it.
-    key: object = "mcpServers"
+    key: Union[str, tuple[str, ...]] = "mcpServers"
     project: Optional[str] = None
     extra: tuple = ()
     toml: bool = False
@@ -830,7 +831,10 @@ def install_mcp_config(agent: str, folder: str, served: str, via: str = MCP_VIA_
     what = "the PartCAD MCP server for '%s'" % relative
     entry = mcp_server_entry(agent, folder, root, via)
     if config.toml:
-        return _install_toml_server(path, config.key, entry, lambda servers: _plan(servers, folder, root), what)
+        # A TOML configuration (Codex's) names its servers' table with one key.
+        return _install_toml_server(
+            path, cast(str, config.key), entry, lambda servers: _plan(servers, folder, root), what
+        )
 
     def add(document: dict) -> Optional[str]:
         if not document:
@@ -854,6 +858,7 @@ def install_mcp_config(agent: str, folder: str, served: str, via: str = MCP_VIA_
         for old in removed:
             del servers[old]
         for old in moved:
+            assert legacy is not None  # 'moved' is only ever found in a 'legacy' mapping
             del legacy[old]
         if servers.get(name) == entry and not removed and not moved:
             return ""
@@ -920,7 +925,7 @@ def _toml_key_path(header: str) -> list[str]:
 def _toml_loads(text: str):
     """Parse TOML with whichever parser this Python has, or None when it has none (3.10, without `tomli`)."""
     try:
-        import tomllib  # pylint: disable=import-outside-toplevel
+        import tomllib  # pyright: ignore[reportMissingImports]  # pylint: disable=import-outside-toplevel
     except ImportError:  # pragma: no cover - Python 3.10
         try:
             import tomli as tomllib  # pylint: disable=import-outside-toplevel
@@ -1057,7 +1062,7 @@ def _install_toml_server(path: str, key: str, entry: dict, plan, what: str) -> b
         )
         return False
     touched = [name, *removed]
-    if parsed is not None and _others(before, key, touched) != _others(parsed, key, touched):
+    if parsed is not None and before is not None and _others(before, key, touched) != _others(parsed, key, touched):
         pc_logging.warning(
             "Not adding %s to '%s': editing it would change more than PartCAD's own tables; add it by hand"
             % (what, path)
@@ -1268,7 +1273,9 @@ def instructions_section(root: str, package_dir: str) -> str:
         "- To create or change an object, edit `partcad.yaml` and the object's script with your own file tools.",
         "- Check every change. `pc qual test <object>` builds an object and holds it to its declared requirements,",
         "  but it cannot say whether the shape is the one that was asked for: render it from more than one angle",
-        "  (`pc render -t png --view iso <object>`, then `front`, `top`, `right`) and look at the pictures.",
+        "  (`pc design render -t png --view iso <object>`, then `front`, `top`, `right`) and look at the pictures.",
+        *_bullet(agent_skills.requirements_instruction()),
+        *_bullet(agent_skills.issues_instruction()),
         "- Before generating, validating, rendering, exporting or converting, read PartCAD's skill for that kind of",
         "  work and follow it. `pc mcp` serves every one of them, as its `pc-<skill>` prompts and through its",
         "  `skill` tool; `/pc:<skill>` and `pc-<skill>` name the same skill.%s" % _where_the_skills_are(root),
@@ -1284,6 +1291,10 @@ def instructions_section(root: str, package_dir: str) -> str:
         lines.append("  - `%s%s`: %s" % (agent_skills.PREFIX, skill, description))
     lines += ["", _SECTION_END]
     return "\n".join(lines) + "\n"
+
+
+def _bullet(text: str) -> list:
+    return textwrap.wrap(text, width=112, initial_indent="- ", subsequent_indent="  ", break_on_hyphens=False)
 
 
 def _where_the_skills_are(root: str) -> str:

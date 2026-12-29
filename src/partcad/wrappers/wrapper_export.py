@@ -45,13 +45,21 @@ under that analysis's own keys ('fix' and 'load', 'temperature', ...), and
 'partcad.cae'). Before it runs, 'cae_support.prepare()' imprints every port's
 sketch on the part and puts on each boundary record the faces it covers, so
 the 'wrapped' an implementation is handed is the part with its ports drawn on
-it. It answers with the same dict plus one key of its own:
+it. It answers with the same dict plus two keys of its own:
 
-    output = {"success": True, "findings": [...]}   # wrote the model, and found this
+    output = {"success": True, "findings": [...],    # wrote the model, and found this
+              "measurements": {...}}                 # and these are the numbers
 
 'findings' is a JSON array - strings or objects with a 'message' and, optionally,
-a 'severity' and a 'where'. An empty one means the analysis found nothing to
-report, which is what "pc qual test" requires of a part.
+a 'severity', a 'where' and a 'limit': the parameter whose threshold decided it
+('max_displacement'), on a finding made by one. An empty one means the analysis
+found nothing to report, which is what "pc qual test" requires of a part that
+states no 'validation:'. 'measurements' maps a name to the number the analysis
+arrived at - for FEA, 'peak_von_mises' in MPa, 'peak_displacement' in mm and
+'reaction' in N; the other analyses' are in 'partcad.cae.MEASUREMENTS' - and is
+what a scenario's 'validation:' is evaluated over. A part that states one is
+judged by it in place of every finding that names a 'limit', and by every other
+finding still.
 
 A 'cam:' implementation is run through here as well, and is handed the job the
 object declared merged with the file type's own parameters - the tool, the
@@ -160,6 +168,7 @@ import sys
 sys.path.append(os.path.dirname(__file__))
 import kinematics
 import ocp_serialize
+import mesh_frames
 import wrapper_common
 
 # What this wrapper reports for what it produces (see 'partcad.code_version'):
@@ -319,6 +328,11 @@ RESULT_KEY = "result"
 TESSELLATION_NAME = "TESSELLATION"
 
 
+# The request's key naming the file an exact projection makes as it begins: the
+# same key as 'output.PROJECTING_KEY', which this cannot import.
+PROJECTING_KEY = "projecting"
+
+
 def properties_index(request):
     """Full name -> what that shape reports about itself, over the whole request.
 
@@ -406,7 +420,15 @@ def properties_index(request):
     return index
 
 
-def _failed(exception):
+def _failed(exception, script=None):
+    """A failure answered: its message, and - where the script raised it - the line it was raised on.
+
+    The line goes in the answer (review P10): written to standard error as
+    well, the core warned of it with the sandbox's whole command line, and the
+    message the core reports as the failure was said twice.
+    """
+    if script is not None:
+        return wrapper_common.failure(exception, script)
     return {"success": False, "exception": wrapper_common.exception_to_str(exception)}
 
 
@@ -424,8 +446,7 @@ def process(script, path, request):
             run_name="__partcad_export__",
         )
     except Exception as e:
-        wrapper_common.handle_exception(e, script)
-        return _failed(e)
+        return _failed(e, script)
 
     output = result.get("output")
     if output is None:
@@ -435,10 +456,12 @@ def process(script, path, request):
                 Exception("%s: neither set 'output' nor defined 'process(path, request)'" % os.path.basename(script))
             )
         try:
-            output = entry_point(path, request)
+            # A type that takes mesh frames, asked of an analysis's result: its
+            # frames made here first, by the reader of results ('mesh_frames').
+            with mesh_frames.prepared(request):
+                output = entry_point(path, request)
         except Exception as e:
-            wrapper_common.handle_exception(e, script)
-            return _failed(e)
+            return _failed(e, script)
 
     if not isinstance(output, dict):
         return _failed(Exception("%s: produced %s, expected a dict" % (os.path.basename(script), type(output))))
@@ -448,6 +471,9 @@ def process(script, path, request):
     # consistent shapes.
     exception = wrapper_common.exception_to_str(output.get("exception"))
     result = {"success": bool(output.get("success")) and exception is None, "exception": exception}
+    if exception is not None and output.get("where"):
+        # Where a script that answered its own failure raised it ('wrapper_common.failure').
+        result["where"] = str(output["where"])
     # What the implementation could not represent in the target format, which is
     # not a failure: the file is correct, it just says less than the package
     # does. Reported by 'Shape._render_one_async()'.
@@ -458,6 +484,9 @@ def process(script, path, request):
     # verdict and two files would let them disagree - and because the IDE's FEA
     # tab is a webview with no file system, so a finding has to arrive as data.
     # Meaningless for an export or a render implementation, which never set it.
+    # 'measurements' rides with it: the numbers the analysis arrived at, by
+    # name, which a scenario's 'validation:' is judged over (see
+    # 'partcad.cae.validate').
     #
     # 'stats' is the same arrangement for a 'cam:' implementation: what it
     # counted about the route it wrote - how many passes, how far the tool
@@ -478,7 +507,55 @@ def process(script, path, request):
     # shape. Encoded on the way out like any shape in an answer.
     # With it, as 'product_step' and 'sdf_script', the same product as text in
     # the format the part keeps it in.
-    for key in ("warnings", "unsupported", "findings", "stats", "viewport", "product", "product_step", "sdf_script"):
+    #
+    # 'notes' is what an implementation says about a run that is neither a
+    # problem nor a finding -- a summary of the numbers an analysis that found
+    # nothing worth reporting arrived at -- and is logged as INFO where
+    # 'warnings' is logged as WARNING (see 'output.report_messages').
+    #
+    # 'units' is a 'cae:' implementation's, beside 'measurements': the unit of
+    # each measurement of its own, which PartCAD shows beside the number (see
+    # 'partcad.cae.UNITS_KEY'). 'quality', beside them, says how good they are:
+    # the cells of the mesh, how far the residual fell ('partcad.cae.QUALITY').
+    #
+    # 'video', 'glb', 'drawn' and 'run_error' are a record's render's
+    # ('render_run.py'): what a video or a 3D video of a run came to - how many
+    # frames, how long - where the sheet put each thing it says, and how the run
+    # a video was drawn beside ended, which the daemon reports a video of a
+    # failed run with.
+    #
+    # 'printability' is a printer's route's, asked for by name: where the
+    # print hangs over air, spans a gap or is thinner than a line, with the
+    # regions as shapes (see 'Shape.printability_async').
+    #
+    # 'prepared' is what a drawing process answers of a result it read
+    # ('result_prepare.py', review K1): the scale a legend is composed from, what
+    # of the result was left out, or why it cannot be read or drawn - the only
+    # thing of a result the daemon is handed.
+    #
+    # 'unbounded' is a drawing's, where its address space could not be bounded
+    # ('draw_bound.configure'): why, which the daemon says once.
+    for key in (
+        "warnings",
+        "notes",
+        "unsupported",
+        "findings",
+        "measurements",
+        "units",
+        "quality",
+        "stats",
+        "viewport",
+        "product",
+        "product_step",
+        "sdf_script",
+        "video",
+        "glb",
+        "drawn",
+        "run_error",
+        "printability",
+        "prepared",
+        "unbounded",
+    ):
         if output.get(key):
             result[key] = output[key]
     # Passed on when it is a list at all, empty included: see FILES_KEY. A value
@@ -527,6 +604,8 @@ def run(script, path, request, shared=None, decoded=None):
     # look it up in. A format that declares no 'properties: true' never asked
     # for either.
     request.pop(PHYSICS_KEY, None)
+    # Decoding loads OCP, which 'handle_input' had OCCT quietened for as it
+    # loads ('wrapper_common.quiet_occt_when_loaded').
     request = decode(request, shared)
     if decoded is not None:
         decoded()
@@ -536,21 +615,46 @@ def run(script, path, request, shared=None, decoded=None):
     # the records then carry no faces, which an implementation already copes
     # with.
     prepared = []
+    unasked = None
     if request.get("analysis") and request.get("boundary"):
-        try:
-            import cae_support
+        import cae_support
 
+        try:
             prepared = cae_support.prepare(request)
+        except cae_support.ToolFailed as e:
+            # There is nothing to ask about: a cavity that is none.
+            unasked = cae_support.failed(e)
         except Exception as e:
             for record in request.get("boundary") or []:
                 record.pop("sketch", None)
             prepared = ["The ports could not be turned into surfaces: %s" % wrapper_common.exception_to_str(e)]
-    if script is None:
+    # Where an exact projection says it has begun ('projection._begun'), for
+    # this file and no other: several written together each name their own, or
+    # none.
+    wrapper_common.projecting = request.get(PROJECTING_KEY)
+    # A drawing PartCAD hands its bounds to ('draw_limits') runs under the
+    # address-space limit its own drawings set themselves, whoever wrote it:
+    # a type a package supplies, handed a run's frames, and every program it
+    # starts - which inherit the limit - fail past it rather than take the
+    # machine (review V4 of stage 9: 'vmesh' and its encoder held 2.6 GB under
+    # a bound of 1 MB). Set here, in the process PartCAD started, in a
+    # container as on this machine; where the platform has none, said.
+    unbounded = None
+    if isinstance(request.get("draw_limits"), dict):
+        import draw_bound
+
+        draw_bound.configure(request["draw_limits"], address_limit=True)
+        unbounded = draw_bound.unbounded
+    if unasked is not None:
+        result = unasked
+    elif script is None:
         result = _failed(Exception("No implementation script was passed to the export wrapper"))
     else:
         result = process(script, path, request)
     if prepared:
         result["warnings"] = prepared + list(result.get("warnings") or [])
+    if unbounded and isinstance(result, dict) and not result.get("unbounded"):
+        result["unbounded"] = unbounded
     return result
 
 
@@ -607,7 +711,8 @@ def declared_tessellation(script):
         if not any(isinstance(target, ast.Name) and target.id == TESSELLATION_NAME for target in targets):
             continue
         try:
-            value = ast.literal_eval(node.value)
+            # An annotation with no value is None here, which is the ValueError below.
+            value = ast.literal_eval(node.value)  # pyright: ignore[reportArgumentType]
         except (ValueError, TypeError, SyntaxError):
             value = None
         if isinstance(value, (tuple, list)) and value and all(isinstance(item, str) for item in value):
@@ -651,12 +756,22 @@ def carries_mesh(shapes):
     for shape in shapes:
         explorer = TopExp_Explorer(shape, TopAbs_ShapeEnum.TopAbs_FACE)
         while explorer.More():
-            if BRep_Tool.Triangulation_s(TopoDS.Face_s(explorer.Current()), TopLoc_Location()) is not None:
+            if (
+                BRep_Tool.Triangulation_s(
+                    TopoDS.Face_s(explorer.Current()), TopLoc_Location()  # pyright: ignore[reportAttributeAccessIssue]
+                )
+                is not None
+            ):
                 return True
             explorer.Next()
         explorer = TopExp_Explorer(shape, TopAbs_ShapeEnum.TopAbs_EDGE)
         while explorer.More():
-            if BRep_Tool.Polygon3D_s(TopoDS.Edge_s(explorer.Current()), TopLoc_Location()) is not None:
+            if (
+                BRep_Tool.Polygon3D_s(
+                    TopoDS.Edge_s(explorer.Current()), TopLoc_Location()  # pyright: ignore[reportAttributeAccessIssue]
+                )
+                is not None
+            ):
                 return True
             explorer.Next()
     return False
@@ -768,11 +883,14 @@ def run_together(outputs, document):
 
 
 if __name__ == "__main__":
-    # The packages first: what is left of the arguments is then the triples.
-    packages = package_dirs(sys.argv)
     # Read raw and decoded below rather than on the way in, because the
     # properties index is read off the envelopes, and decoding consumes them.
+    # First, because the paths the request names - an analysis's record - are
+    # the last thing on the command line ('partcad.request_paths.carry'), after
+    # the packages.
     path, request = wrapper_common.handle_input(decode=False)
+    # The packages next: what is left of the arguments is then the triples.
+    packages = package_dirs(sys.argv)
     outputs = arguments(sys.argv)
     if len(outputs) > 1:
         entries = request.get(OUTPUTS_KEY) if isinstance(request, dict) else None

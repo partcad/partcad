@@ -72,13 +72,15 @@ import pyexpat  # noqa: F401
 
 sys.path.append(os.path.dirname(__file__))
 import ocp_serialize
-import wrapper_common
+import section_box
 import wrapper_section
 
 # What this wrapper reports for what it produces (see 'partcad.code_version'):
-# raise it with any change that changes that, and everything it produced
-# before is produced again.
-CACHE_VERSION = 1
+# raise it with any change that changes that. Nothing it produces is kept on
+# disk - the daemon keeps an object's last few cuts in memory
+# ('partcad.section_cuts') - but every wrapper PartCAD runs states one.
+# 2: answers as every cut wrapper does ('section_box.answer'): the tree is 'cut'.
+CACHE_VERSION = 2
 
 # How many points of the grid a layer is sampled at, at most: the cell grows past
 # half a layer's height where a print is so large that a finer one would be more.
@@ -130,7 +132,7 @@ def _solids(shape):
     from OCP.TopAbs import TopAbs_SOLID
     from OCP.TopoDS import TopoDS
 
-    return list(_explore(shape, TopAbs_SOLID, TopoDS.Solid_s))
+    return list(_explore(shape, TopAbs_SOLID, TopoDS.Solid_s))  # pyright: ignore[reportAttributeAccessIssue]
 
 
 def _wire_points(wire, face):
@@ -154,7 +156,11 @@ def _wires(face):
     from OCP.TopoDS import TopoDS
 
     outer = BRepTools.OuterWire_s(face)
-    return [outer] + [wire for wire in _explore(face, TopAbs_WIRE, TopoDS.Wire_s) if not wire.IsSame(outer)]
+    return [outer] + [
+        wire
+        for wire in _explore(face, TopAbs_WIRE, TopoDS.Wire_s)  # pyright: ignore[reportAttributeAccessIssue]
+        if not wire.IsSame(outer)
+    ]
 
 
 class _Prism:
@@ -202,7 +208,7 @@ def _foot(face, z0):
     from OCP.TopoDS import TopoDS
 
     corners = set()
-    for vertex in _explore(face, TopAbs_VERTEX, TopoDS.Vertex_s):
+    for vertex in _explore(face, TopAbs_VERTEX, TopoDS.Vertex_s):  # pyright: ignore[reportAttributeAccessIssue]
         point = BRep_Tool.Pnt_s(vertex)
         if round(point.Z() / _Z_QUANTUM) == z0:
             corners.add(_corner(point.X(), point.Y()))
@@ -216,7 +222,7 @@ def prism_of(solid, index):
 
     prism = _Prism(solid, index)
     tops, bottoms = set(), set()
-    for face in _explore(solid, TopAbs_FACE, TopoDS.Face_s):
+    for face in _explore(solid, TopAbs_FACE, TopoDS.Face_s):  # pyright: ignore[reportAttributeAccessIssue]
         plane = _plane(face)
         if plane is None:
             return None
@@ -462,7 +468,7 @@ class _Layer:
         # deposited - in pieces, each one a node of 'spaces': its number there
         # at each of its points, and 0 where a point is not open.
         opened = ndimage.binary_erosion(self.label == 0, structure=_EIGHT, iterations=OPENING_CELLS, border_value=1)
-        pieces, count = ndimage.label(opened, structure=_EIGHT)
+        pieces, count = ndimage.label(opened, structure=_EIGHT)  # pyright: ignore[reportGeneralTypeIssues]
         base = spaces.add(count)
         self.piece = np.where(pieces > 0, pieces + base, 0)
         # The space round the deposit - what reaches the edge of the grid - is
@@ -558,7 +564,7 @@ def visible(prisms, loose=(), report=None):
 
     kept = []
     for solid in loose:
-        faces = list(_explore(solid, TopAbs_FACE, TopoDS.Face_s))
+        faces = list(_explore(solid, TopAbs_FACE, TopoDS.Face_s))  # pyright: ignore[reportAttributeAccessIssue]
         kept.extend(faces)
         count("whole", faces)
     if not prisms:
@@ -676,7 +682,7 @@ def visible_tree(tree, section, errors, counts):
     """
     if not isinstance(tree, dict):
         return tree
-    return _walk(tree, None, wrapper_section.limits(section), errors, counts)
+    return _walk(tree, None, section_box.limits(section), errors, counts)
 
 
 def _walk(node, parent, slabs, errors, counts):
@@ -701,7 +707,7 @@ def _walk(node, parent, slabs, errors, counts):
                 prisms = deposit_of(shape)
                 if prisms is not None:
                     loose = []
-                    if wrapper_section.cuts_anything(slabs):
+                    if section_box.cuts_anything(slabs):
                         prisms, loose = cut_deposit(prisms, placement, slabs)
                     if prisms or loose:
                         compound, kept, dropped = visible(prisms, loose)
@@ -729,7 +735,7 @@ def _walk(node, parent, slabs, errors, counts):
 
 def _cut_node(brep, shape, placement, slabs):
     """A node's payload cut by the section, as 'wrapper_section' cuts it: its CMF carried; None where nothing is left."""
-    if not wrapper_section.cuts_anything(slabs):
+    if not section_box.cuts_anything(slabs):
         return brep
     history = []
     result = wrapper_section._cut(shape, placement, slabs, history)
@@ -744,30 +750,19 @@ def _cut_node(brep, shape, placement, slabs):
 
 
 def process(request):
+    """What can be seen of the tree 'request' carries: '{"cut": tree, "errors": [...], ...}' (see 'section_box.answer').
+
+    'kept' and 'dropped' add up the faces of prints drawn and left out.
+    """
     tree = request.get("tree")
     if not isinstance(tree, dict):
         raise Exception("No shape tree to look at")
     errors = []
     counts = [0, 0]
     result = visible_tree(tree, request.get("section"), errors, counts)
-    return {
-        "success": True,
-        "exception": None,
-        "tree": result,
-        "errors": errors,
-        "kept": counts[0],
-        "dropped": counts[1],
-    }
+    return {"cut": result, "errors": errors, "kept": counts[0], "dropped": counts[1]}
 
 
 if __name__ == "__main__":
     # The tree arrives undecoded, for the reason it does in 'wrapper_section.py'.
-    # argv[1] is required by handle_input() and unused: the answer comes back
-    # over the pipe, and the caller passes the operation name there.
-    _, request = wrapper_common.handle_input(decode=False)
-    try:
-        model = process(request)
-    except Exception as e:
-        wrapper_common.handle_exception(e)
-        model = {"success": False, "exception": str(e), "tree": None, "errors": []}
-    wrapper_common.handle_output(model)
+    section_box.serve(process)

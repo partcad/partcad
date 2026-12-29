@@ -40,15 +40,14 @@ more concrete thing: run the post-processor, and see if a program comes out.
 
 import hashlib
 import json
-import shutil
-import tempfile
+from typing import Optional
 
 from ... import cam as pc_cam
-from ... import output
+from ... import output, records
 from ... import runtime as pc_runtime
 from ...part import Part
 from ...sketch import Sketch
-from ..qualification import BasicQualification, Qualification
+from ..qualification import BasicQualification, Qualification, implementation_key
 
 
 class CamTest(BasicQualification):
@@ -104,10 +103,10 @@ class CamTest(BasicQualification):
         return choices if len(choices) > 1 else [None]
 
     async def cache_key_suffix(self, ctx, shape) -> str:
-        """What this test reads beyond the shape, folded into the cache key.
+        """What this test reads beyond the shape, folded into the test's hash.
 
-        Four things, none of which moves `shape.hash`. The first three are what
-        `CaeTest` folds in, for the same reasons:
+        Five things. The first four are what `CaeTest` folds in, for the same
+        reasons:
 
         * the job, because an object whose tool has just been halved must not be
           answered with the verdict on the old one;
@@ -115,15 +114,14 @@ class CamTest(BasicQualification):
         * the implementation's own configuration as `cam_getopts()` resolves it
           -- the whole layering, not the object's own section alone, because the
           implementing package's defaults are most of what the run is told and a
-          package that re-tunes one of them has changed the question.
+          package that re-tunes one of them has changed the question;
+        * and its code.
 
-        And the fourth is the machine, which `_route_machine_data` puts into the
-        request and which therefore decides what is produced -- a laser program
-        rather than a router one, or the same program cut from the other side.
-        It comes from `manufacturing:`, which is one of the keys a shape's hash
-        deliberately leaves out, so without it here a part moved from CNC to
-        laser is handed the pass its router route earned and the laser route is
-        never produced at all.
+        And the fifth is the machine as `_route_machine_data` puts it into the
+        request -- the defaults filled in, which `manufacturing:`, and so the
+        shape's hash, says nothing of -- since it decides what is produced: a
+        laser program rather than a router one, or the same program cut from the
+        other side.
         """
         try:
             config = self._config(shape)
@@ -150,7 +148,8 @@ class CamTest(BasicQualification):
             opts, _output_dir = shape._output_getopts(
                 ctx, format_name, output.CAM, ctx.get_project(shape.project_name), options_project
             )
-            parts.append(json.dumps(opts, sort_keys=True, default=str))
+            parts.append(json.dumps(output.keyed_options(output.CAM, format_name, opts), sort_keys=True, default=str))
+            parts.append(implementation_key(ctx, output.CAM, format_name, opts, options_project))
         except Exception as e:
             # The implementation could not be resolved -- not installed, not a
             # dependency, misspelt. Its own question and its own answer, so it
@@ -159,7 +158,7 @@ class CamTest(BasicQualification):
             parts.append("unresolved:%s" % e)
         return ".cam=" + hashlib.md5("\n".join(parts).encode()).hexdigest()
 
-    async def test(self, tests_to_run: list[Qualification], ctx, shape, test_ctx: dict = None) -> bool:
+    async def test(self, tests_to_run: list[Qualification], ctx, shape, test_ctx: Optional[dict] = None) -> bool:
         """Produce the route, and pass the object only if one came back.
 
         **There is one way to pass: a route was written.** Everything else is a
@@ -219,7 +218,9 @@ class CamTest(BasicQualification):
         # Into a directory of this check's own, removed whatever happens. A
         # route left beside the package would be the file `pc cam` writes, with
         # nothing to say it came from a test -- see the module docstring.
-        output_dir = tempfile.mkdtemp(prefix="partcad-cam-test-")
+        # Held through its descriptor ('records.staging'): what the route is
+        # read back as is what was written into the directory made.
+        output_dir = records.make_staging("partcad-cam-test-")
         try:
             for machine in self._machines(shape):
                 result = await shape.route_async(ctx, output_dir=output_dir, machine=machine)
@@ -261,7 +262,7 @@ class CamTest(BasicQualification):
             )
             return self.failed(shape, "%s", report)
         finally:
-            shutil.rmtree(output_dir, ignore_errors=True)
+            records.remove_staging(output_dir)
 
         # `route_async` already refuses a path that was not written, so reaching
         # here means there is a file. What is worth saying is how big the job

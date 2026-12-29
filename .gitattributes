@@ -71,6 +71,10 @@
 # loads the directories unpacked, as they are checked out. A pointer file there
 # is an extension the browser refuses to load, for an icon it cannot decode.
 #
+# `/web/testing/site/**` is the same rule yet again: a package `prerender.py`
+# exported, which the npm packages of "web/" are shown with in a browser. A
+# pointer file there is a page whose pictures do not load.
+#
 # `.svg` is here for the same reason the `.png`s are, and with the same
 # exceptions for the same reason. Nearly every SVG in this tree is a *drawing* --
 # `pc render` writes one per object of every example package, some of them
@@ -123,6 +127,7 @@
 * text=auto eol=lf
 *.step binary
 *.stl binary
+*.glb binary
 *.3mf binary
 *.FCStd binary
 *.f3d binary
@@ -136,6 +141,7 @@
 /ide/vscode/resources/logo_128x128.png -filter binary
 /ai-agents/claude/.claude-plugin/icon.png -filter binary
 /browsers/*/icons/*.png -filter binary
+/web/testing/site/**/*.svg -filter binary
 /ide/vscode/resources/**/*.svg -filter binary
 /cad/freecad/resources/icons/*.svg -filter binary
 /apache20.svg -filter binary

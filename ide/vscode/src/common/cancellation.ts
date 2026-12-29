@@ -80,6 +80,15 @@ export class InFlight {
         this.byKey.get(key)?.cancel();
     }
 
+    /** Cancel what is in flight under every key that begins with 'prefix': a tab's drawings, say. */
+    cancelMatching(prefix: string): void {
+        for (const [key, source] of this.byKey) {
+            if (key.startsWith(prefix)) {
+                source.cancel();
+            }
+        }
+    }
+
     /** Cancel everything in flight. */
     cancelAll(): void {
         for (const source of this.sources) {

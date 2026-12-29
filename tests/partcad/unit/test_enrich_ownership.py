@@ -141,7 +141,7 @@ def build(shape):
 
 
 def width_of(shape):
-    return shape.config["parameters"]["width"]["default"]
+    return shape.config["parameters"]["width"]["value"]
 
 
 def assemble(assembly):
@@ -640,7 +640,7 @@ def test_an_alias_to_an_enrich_is_the_enriched_part(tmp_path):
 
     # An alias reports its own configuration, so what it resolves to is read
     # the way anything reads through a reference.
-    assert referred.get_final_config()["parameters"]["width"]["default"] == 7.0
+    assert referred.get_final_config()["parameters"]["width"]["value"] == 7.0
     assert width_of(project.parts["widget"]) == 3.0
     assert "widget;width=7.0" in project.parts
 

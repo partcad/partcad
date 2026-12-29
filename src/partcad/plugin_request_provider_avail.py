@@ -8,19 +8,30 @@
 # Licensed under Apache License, Version 2.0.
 #
 
+import typing
+
 from .plugin_request_provider import PluginRequestProvider
 
 
 class ProviderRequestAvail(PluginRequestProvider):
     name: str
-    vendor: str
-    sku: str
+    # None for an item with no offer, which a store is asked about all the same.
+    vendor: typing.Optional[str]
+    sku: typing.Optional[str]
     count_per_sku: int
     count: int
 
-    item_in_sku: str = None
+    item_in_sku: typing.Optional[str] = None
 
-    def __init__(self, name: str, vendor: str, sku: str, count_per_sku: int, count: int, item_in_sku: str = None):
+    def __init__(
+        self,
+        name: str,
+        vendor: typing.Optional[str],
+        sku: typing.Optional[str],
+        count_per_sku: int,
+        count: int,
+        item_in_sku: typing.Optional[str] = None,
+    ):
         super().__init__()
         self.item_in_sku = item_in_sku
         self.name = name

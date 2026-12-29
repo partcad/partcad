@@ -85,7 +85,11 @@ def _explore(shape, kind):
     from OCP.TopExp import TopExp_Explorer
     from OCP.TopoDS import TopoDS
 
-    cast = {"face": TopoDS.Face_s, "wire": TopoDS.Wire_s, "edge": TopoDS.Edge_s}[kind]
+    cast = {
+        "face": TopoDS.Face_s,  # pyright: ignore[reportAttributeAccessIssue]
+        "wire": TopoDS.Wire_s,  # pyright: ignore[reportAttributeAccessIssue]
+        "edge": TopoDS.Edge_s,  # pyright: ignore[reportAttributeAccessIssue]
+    }[kind]
     found = []
     explorer = TopExp_Explorer(shape, {"face": TopAbs_FACE, "wire": TopAbs_WIRE, "edge": TopAbs_EDGE}[kind])
     while explorer.More():
@@ -337,7 +341,7 @@ def oriented(face, radius):
     if normal.Dot(wanted) < 0.0:
         from OCP.TopoDS import TopoDS
 
-        return TopoDS.Face_s(face.Reversed())
+        return TopoDS.Face_s(face.Reversed())  # pyright: ignore[reportAttributeAccessIssue]
     return face
 
 
@@ -461,7 +465,12 @@ def build(
         # Stood up: the drawing's Y becomes the wall's Z, and its X stays where it is.
         turn = gp_Trsf()
         turn.SetRotation(gp_Ax1(gp_Pnt(0.0, 0.0, 0.0), gp_Dir(1.0, 0.0, 0.0)), math.pi / 2.0)
-        faces = [TopoDS.Face_s(BRepBuilderAPI_Transform(face, turn, True).Shape()) for face in faces]
+        faces = [
+            TopoDS.Face_s(  # pyright: ignore[reportAttributeAccessIssue]
+                BRepBuilderAPI_Transform(face, turn, True).Shape()
+            )
+            for face in faces
+        ]
     else:
         # Built bending to the left (towards +Y), and mirrored across the X axis
         # where it bends to the right - which a positive radius does, towards the
@@ -478,7 +487,12 @@ def build(
         if radius > 0.0:
             mirror = gp_Trsf()
             mirror.SetMirror(gp_Ax2(gp_Pnt(0.0, 0.0, 0.0), gp_Dir(0.0, 1.0, 0.0)))
-            faces = [TopoDS.Face_s(BRepBuilderAPI_Transform(face, mirror, True).Shape()) for face in faces]
+            faces = [
+                TopoDS.Face_s(  # pyright: ignore[reportAttributeAccessIssue]
+                    BRepBuilderAPI_Transform(face, mirror, True).Shape()
+                )
+                for face in faces
+            ]
 
     faces = [oriented(face, radius) for face in faces]
     if thickness > 0.0:

@@ -144,10 +144,8 @@ class _Part(Shape):
 
 class _Assembly(Assembly):
     def __init__(self, name, location=None):
-        config = {"name": name}
-        if location is not None:
-            config["location"] = location
-        super().__init__("pkg", config)
+        super().__init__("pkg", {"name": name})
+        self.location = location
         self.name = name
         self.hash.add_string("identical-geometry")
 

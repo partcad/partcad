@@ -6,7 +6,7 @@
 // The Build vs Buy table's lines: which are needed, how many of each, and what
 // each switch shows - given an object's tree and what the user chose.
 //
-// The rule is shared with the daemon's build plan ('partcad.build_plan'), which
+// The rule is shared with the daemon's build plan ('partcad_utils.bvb'), which
 // orders the steps of what this table says is built; the two disagreeing would
 // be a Build tab listing a part this table says is bought.
 //
@@ -23,6 +23,7 @@ import {
     computeRows,
     effectiveChoice,
     isMissing,
+    lockReason,
     massOf,
     offersLine,
     pruneChoices,
@@ -233,8 +234,6 @@ suite('The Build vs Buy table', () => {
             visibleRows(bought).map((row) => row.name),
             [':robot', ':gearbox'],
         );
-        // The choice under it is not kept: it is a decision nobody can see.
-        assert.deepStrictEqual(pruneChoices(bought, { ':gear': 'build' }), {});
 
         const built = computeRows(tree, { ':gearbox': 'build', ':gear': 'build' });
         assert.deepStrictEqual(lines(built.rows), [
@@ -247,10 +246,46 @@ suite('The Build vs Buy table', () => {
             visibleRows(built).map((row) => row.name),
             [':robot', ':gearbox', ':gear', ':shaft'],
         );
-        assert.deepStrictEqual(pruneChoices(built, { ':gearbox': 'build', ':gear': 'build' }), {
+        assert.deepStrictEqual(pruneChoices(bought, built, { ':gearbox': 'build', ':gear': 'build' }), {
             ':gearbox': 'build',
             ':gear': 'build',
         });
+        // Buying it again forgets the choice under it: it is a decision nobody can see.
+        assert.deepStrictEqual(pruneChoices(built, bought, { ':gearbox': 'buy', ':gear': 'build' }), {
+            ':gearbox': 'buy',
+        });
+    });
+
+    test('a click forgets only what it made pointless, not what the table does not show', () => {
+        // Made with 'pc bvb', which lists what is in the object while it is bought.
+        const unit = assembly(':unit', [part(':plate', { buy: true, build: true })], { buy: true });
+        const saved: Choices = { ':plate': 'build' };
+        const bought = computeRows(unit, saved);
+        const built = computeRows(unit, { ...saved, ':unit': 'build' });
+        assert.deepStrictEqual(pruneChoices(bought, built, { ...saved, ':unit': 'build' }), {
+            ':plate': 'build',
+            ':unit': 'build',
+        });
+
+        // One that cannot be followed at the moment, and may be again.
+        const broken = assembly(':robot', [
+            { ...part(':panel', { buy: true }), problems: ['no thickness'] },
+            part(':cover', { buy: true, build: true }),
+        ]);
+        const choices: Choices = { ':panel': 'build', ':cover': 'build' };
+        assert.deepStrictEqual(
+            pruneChoices(computeRows(broken, { ':panel': 'build' }), computeRows(broken, choices), choices),
+            choices,
+        );
+    });
+
+    test('a line is what it is where it is needed, not where it is met first', () => {
+        const plate = (manufacturable: boolean) => ({ ...part(':plate', { buy: true, build: true }), manufacturable });
+        const tree = assembly(':robot', [assembly(':unit', [plate(true)], { buy: true }), plate(false)]);
+
+        const [row] = computeRows(tree, {}).rows.filter((each) => each.name === ':plate');
+        assert.strictEqual(row.count, 1);
+        assert.strictEqual(row.node.manufacturable, false);
     });
 
     test('a part used in several sub-assemblies is one line, counting only where it is needed', () => {
@@ -299,5 +334,25 @@ suite('The Build vs Buy table', () => {
         assert.strictEqual(massOf(robot, details), 615);
         details.set(':eye', { name: ':eye', mass: null });
         assert.strictEqual(massOf(robot, details), undefined);
+    });
+
+    test('a part a manufacturer makes to order can be bought or built, and is bought until it is switched', () => {
+        const knob = { ...part(':knob', { buy: true, build: true }), manufacturers: ['//shops:printer'] };
+        const rows = computeRows(assembly(':kit', [knob]), {} as Choices).rows;
+        const line = rows.find((row) => row.name === ':knob');
+
+        assert.ok(line);
+        assert.strictEqual(line.choice, 'buy');
+        assert.strictEqual(line.locked, undefined);
+        assert.strictEqual(lockReason(knob), undefined);
+    });
+
+    test('a part only built says nobody makes it to order either', () => {
+        const reason = lockReason(part(':bracket', { build: true }));
+
+        assert.ok(reason?.startsWith('Built: '));
+        assert.ok(reason?.endsWith('and no manufacturer makes it to order.'));
+        // An assembly is put together, never made to order: it says nothing of manufacturers.
+        assert.ok(!lockReason(assembly(':kit', [part(':bracket', { build: true })]))?.includes('manufacturer'));
     });
 });

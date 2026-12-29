@@ -63,7 +63,8 @@ export function detailsBytes(items: unknown): void {
  * The render tabs carry the file, an analysis carries the model of each
  * scenario (and of the only one, where a client from before scenarios reads
  * it), a run of a simulation its pictures and its video, and the Assembly and
- * Build tabs the pictures of their pages. The Assembly tab's file is not here:
+ * Build tabs the pictures of their pages, and a package's Contents tab the
+ * pictures of its document. The Assembly tab's file is not here:
  * it stays in the extension host, where Save copies it from, and is written
  * down with `bytesOf` there.
  */
@@ -80,12 +81,20 @@ export function filesAsBytes(tab: string, data: unknown): unknown {
         case 'dynamic':
         case 'thermal':
         case 'cfd':
+        case 'warpage':
             inBytes(data, 'content');
             for (const entry of records(data.analyses)) {
                 inBytes(entry, 'content');
             }
+            // A run drawn again by the tab's controls ('cae.render').
+            for (const drawn of records(data.exports)) {
+                for (const file of records(drawn.files)) {
+                    inBytes(file, 'content');
+                }
+            }
             break;
-        case 'simulation':
+        case 'analysis-multibody':
+        case 'qualification-multibody':
             for (const run of records(data.simulations)) {
                 for (const image of Object.values(isRecord(run.images) ? run.images : {})) {
                     if (isRecord(image)) {
@@ -96,11 +105,80 @@ export function filesAsBytes(tab: string, data: unknown): unknown {
                     inBytes(run.recording, 'content');
                 }
             }
+            // A picture of a run drawn from another viewpoint ('qual.sim.render').
+            for (const drawn of records(data.exports)) {
+                for (const file of records(drawn.files)) {
+                    inBytes(file, 'content');
+                }
+            }
             break;
         case 'assembly':
         case 'build':
             documentBytes(data);
             break;
+        case 'contents':
+            for (const image of records(data.images)) {
+                inBytes(image, 'content');
+            }
+            break;
     }
     return data;
+}
+
+/** The kinds of a run's feed events ('partcad_utils.feed'), which travel as 'log' events do. */
+const FEED_KINDS = new Set(['feed_start', 'feed_frame', 'feed_video', 'feed_end']);
+
+/** Whether a daemon's 'log' event is one of a run's feed events rather than a log record or a marker. */
+export function isFeedEvent(event: unknown): boolean {
+    return isRecord(event) && typeof event.kind === 'string' && FEED_KINDS.has(event.kind);
+}
+
+/**
+ * A run's feed event as the Digital Thread is handed it ('FeedMessage'), or
+ * undefined for one it has no use for. A frame's poses are left out - nothing
+ * in the panel draws them, and a run hands over thousands - and so is the
+ * manifest but for the run's length; a piece of the video is made bytes, from
+ * the base64 it travels as.
+ */
+export function feedForPanel(event: unknown): Fields | undefined {
+    if (!isFeedEvent(event) || !isRecord(event) || typeof event.simulation !== 'string') {
+        return undefined;
+    }
+    const simulation = event.simulation;
+    switch (event.kind) {
+        case 'feed_start': {
+            // How long the run is to last, as its producer said it ('duration',
+            // seconds): read as 'length', which no producer writes, the watch
+            // never said the run's length (review D5).
+            const duration = isRecord(event.manifest) ? event.manifest.duration : undefined;
+            return {
+                kind: 'feed_start',
+                simulation,
+                manifest: typeof duration === 'number' && Number.isFinite(duration) ? { duration } : {},
+            };
+        }
+        case 'feed_frame':
+            return { kind: 'feed_frame', simulation, index: event.index, time: event.time };
+        case 'feed_video': {
+            const data = bytesOf(event.data);
+            if (data === undefined || typeof event.offset !== 'number') {
+                return undefined;
+            }
+            return { kind: 'feed_video', simulation, name: event.name, offset: event.offset, data };
+        }
+        default:
+            return {
+                kind: 'feed_end',
+                simulation,
+                frames: event.frames,
+                error: event.error ?? null,
+                name: event.name,
+                // eslint-disable-next-line @typescript-eslint/naming-convention
+                video_size: event.video_size,
+                // A preview: the frames a watch passed over to keep up with the run (review G3).
+                ...(typeof event.skipped === 'number' && Number.isInteger(event.skipped) && event.skipped > 0
+                    ? { skipped: event.skipped }
+                    : {}),
+            };
+    }
 }

@@ -40,13 +40,17 @@ import typing
 
 from . import config as qual_config
 from . import registry
-from .qualification import Qualification, _report
-
-PASSED = "passed"
-FAILED = "failed"
-WARNED = "warned"
-SKIPPED = "skipped"
-NOT_APPLICABLE = "not-applicable"
+from .qualification import (  # noqa: F401 -- the verdicts, named here as they always were
+    FAILED,
+    NOT_APPLICABLE,
+    PASSED,
+    SKIPPED,
+    WARNED,
+    Qualification,
+    _report,
+    status_of,
+    status_of_levels,
+)
 
 # What each note a check makes becomes in a report: the levels a finding is
 # shown at. A pass that says something about itself ("3 requirements met") is
@@ -85,6 +89,9 @@ class Result:
         self.status = status
         self.findings = findings if findings is not None else []
         self.artifacts = artifacts if artifacts is not None else []
+        # What the 'requirements' check found of each feature a scenario is to
+        # ensure, for the receipt alone; None from every other check.
+        self.features: typing.Optional[dict] = None
 
     @classmethod
     def of(cls, test: Qualification, verdict: bool, notes: list) -> "Result":
@@ -100,23 +107,15 @@ class Result:
                 if said not in result.reports:
                     result.reports.append(said)
                 continue
+            if level == "features":
+                result.features = said
+                continue
             levels.add(level)
             if said:
                 finding = {"level": _LEVELS.get(level, "info"), "text": said}
                 if finding not in result.findings:
                     result.findings.append(finding)
-        if not verdict:
-            # Anything but a pass is a failure, as it is to `pc qual test`, which
-            # takes 'all()' of the verdicts.
-            result.status = FAILED
-        elif "skipped" in levels:
-            result.status = SKIPPED
-        elif "warning" in levels:
-            result.status = WARNED
-        elif "not-applicable" in levels:
-            result.status = NOT_APPLICABLE
-        else:
-            result.status = PASSED
+        result.status = status_of_levels(verdict, levels)
         return result
 
     def to_dict(self) -> dict:
@@ -150,12 +149,22 @@ async def _run_one(test: Qualification, tests: list, ctx, shape, test_ctx: dict)
 def _is_testable(shape) -> bool:
     """Whether the checks are asked of 'shape' at all: a part, an assembly, a scene or a sketch.
 
-    An interface is not a shape: `pc qual test -i` resolves its ports and asks none
-    of these, so for one every check is listed as not applying to it.
+    An interface is not a shape: `pc qual test -i` builds it -- its ports, and
+    everything it inherits, implements or mates with -- which is the one
+    question of the 'cad' check it can be asked ('registry.INTERFACE_CHECK'),
+    and every other check is listed as not applying to it.
     """
     from ..shape import Shape
 
     return isinstance(shape, Shape)
+
+
+def _interface_result(test: Qualification, interface) -> Result:
+    """The verdict of 'registry.INTERFACE_CHECK' on an interface: whether it builds, and why not."""
+    failure = interface.qualification_failure()
+    if failure is None:
+        return Result(test.name, PASSED, subtype=test.SUBTYPE, doc=test.doc())
+    return Result(test.name, FAILED, [{"level": "error", "text": failure}], subtype=test.SUBTYPE, doc=test.doc())
 
 
 async def run_async(ctx, shape, tests: typing.Optional[list] = None, verify: bool = True, subtypes=None) -> list:
@@ -182,8 +191,18 @@ async def run_async(ctx, shape, tests: typing.Optional[list] = None, verify: boo
     running = []
     testable = _is_testable(shape)
     for index, test in enumerate(tests):
+        if not testable and test.name == registry.INTERFACE_CHECK:
+            # Built here, not through 'test_cached': an interface has no hash
+            # to keep a verdict under, and building one is cheap.
+            if verify:
+                results[index] = _interface_result(test, shape)
+            else:
+                results[index] = Result(test.name, subtype=test.SUBTYPE, doc=test.doc())
+            continue
         if not testable:
-            reason = "an interface is tested by resolving its ports ('pc qual test -i'); this check is not asked of one"
+            reason = "an interface is tested by building it ('pc qual test -i'), which is the '%s' check" % (
+                registry.INTERFACE_CHECK
+            )
         else:
             reason = test.inapplicable(shape)
         if reason is not None:
@@ -200,7 +219,7 @@ async def run_async(ctx, shape, tests: typing.Optional[list] = None, verify: boo
             running.append(index)
 
     if running:
-        test_ctx = {Qualification.NAMED: True}
+        test_ctx = Qualification.of_one_object({Qualification.NAMED: True})
         # Each check is handed the built-in list as what "the suite" is: a check
         # that runs the others over what the object is made of (manufacturability)
         # runs those, and not the checks this object declares for itself.

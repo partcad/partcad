@@ -10,13 +10,16 @@ ghcr.io/partcad/partcad-container-python:<release>-py<version>-<arch>    # immut
 ghcr.io/partcad/partcad-container-python:py<version>-<arch>              # moving, test against this
 ```
 
-`<version>` is 3.10 through 3.14, `<arch>` is `amd64` or `arm64`. PartCAD appends the architecture itself
-(see `docker_image.candidates`), so a package names the tag without one and gets whichever it needs.
+`<version>` is 3.10 through 3.15, `<arch>` is `amd64` or `arm64`. PartCAD appends the architecture itself
+(see `docker_image.candidates`), so a package names the tag without one and gets whichever it needs. The 3.15
+image is only ever a sandbox for what needs no CAD stack -- a plugin, a simulation, a qualification check --
+because the stack PartCAD pins has no wheels for it (`sandbox_versions.MAX_PYTHON_VERSION_CAD`).
 
 ## What is in it, and what is not
 
 An interpreter, the JSON-RPC service that runs commands in it, and the shared libraries an OpenCASCADE wheel
-`dlopen()`s. That is all.
+`dlopen()`s -- with two wheels pip finds in `/opt/pc-wheels` rather than builds or downloads, `pycairo` and
+Pillow (see "The base image also carries" in `tools/containers/README.md`). That is all.
 
 **The CAD stack is not baked in**, and that is the design rather than an omission. PartCAD creates a virtual
 environment in a directory it mounts into the container and installs into that, so a package renders against

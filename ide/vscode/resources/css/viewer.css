@@ -83,7 +83,8 @@ body {
 }
 
 /* Design, Analysis and Manufacturing are each a strip of their own over
-   panes of their own, laid out the way the panel lays out the outer ones. Their
+   panes of their own, laid out the way the panel lays out the outer ones, and so
+   are FEA and CFD inside Analysis, over a pane per study. Their
    tabs are a step quieter than the panel's, so that the two strips read as one
    inside the other rather than as two rows of equals. */
 .pane-group {
@@ -130,6 +131,14 @@ body {
 
 .render-label {
     color: var(--vscode-descriptionForeground);
+}
+
+/* "Remeshed with" on an analysis tab's toolbar: the box and its words, one label to click. */
+.cae-remesh-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    cursor: pointer;
 }
 
 .render-select {
@@ -260,6 +269,18 @@ body {
     cursor: pointer;
 }
 
+/* The button that runs and Save after it, wrapped as one when the toolbar is narrow. */
+.render-actions {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.render-actions .render-save {
+    margin-left: 0;
+}
+
 .render-save:hover:enabled {
     background: var(--vscode-button-hoverBackground, var(--vscode-button-background));
 }
@@ -267,6 +288,30 @@ body {
 .render-save:disabled {
     opacity: 0.5;
     cursor: default;
+}
+
+/*
+ * "Save to ..." floating in the top right corner of a view with no toolbar of
+ * its own (docs/design/export-and-render.md, 10.1): the 3D view's, over its
+ * canvas, and the 2D tab's, over its picture - clear of the CMF chip and a
+ * finding's card at the top left, and of the software-drawing notice at the
+ * bottom right.
+ */
+.render-main-floating {
+    position: relative;
+}
+
+.view-save {
+    position: absolute;
+    top: 0.5rem;
+    right: 0.5rem;
+    z-index: 2;
+    margin-left: 0;
+    box-shadow: 0 1px 4px var(--vscode-widget-shadow, rgba(0, 0, 0, 0.3));
+}
+
+.view-save[hidden] {
+    display: none;
 }
 
 .render-body {
@@ -281,6 +326,18 @@ body {
    drawing nobody can read. */
 .render-body.image-host {
     background: #fff;
+}
+
+/* What the implementation said beside the file - a drawing's sizes of hole it
+   does not dimension - between the bar and the file. */
+.render-notes {
+    flex: 0 0 auto;
+    padding: 0.25rem 1rem;
+}
+
+.render-notes > .warning {
+    margin: 0.25rem 0;
+    color: var(--vscode-editorWarning-foreground, inherit);
 }
 
 .render-body > .placeholder,
@@ -617,6 +674,290 @@ body {
 .cmf-show-column {
     width: 1%;
     text-align: right;
+}
+
+/*
+ * What PartCAD is doing, and what went wrong ('banners.ts'): one card in the
+ * middle of the panel, drawn as one notification rather than a stack of them.
+ * A heading, "Processing…", with VS Code's turning 'loading' codicon - the one
+ * thing in it that turns - and a thin progress bar under it; the process and,
+ * indented under it, the up to four longest-running actions; and under a rule
+ * the messages - errors, warnings and what is said on purpose - each with its
+ * level's codicon and a '×'. Above everything the panel draws, the comment
+ * dialog and a video filling the panel included, and never in the way: the
+ * pointer goes through the card, but for a message's '×' and words, which can be
+ * selected. A card of work alone fades in a moment after it is put up, so that
+ * work that is over at once flashes nothing.
+ *
+ * What a pane waits for is kept in it as a 'working' line, which is never drawn.
+ */
+.working {
+    display: none !important;
+}
+
+.activity-banners {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 1100;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    box-sizing: border-box;
+    /* A width of its own, rather than its text's: a card that grew and shrank
+       with every action's name would move under the eye as it is read. */
+    width: min(30rem, calc(100vw - 2rem));
+    max-height: calc(100vh - 2rem);
+    padding: 16px 20px;
+    /* Scrolled by a wheel over a message, which takes the pointer: a card
+       taller than the panel loses nothing off its ends. */
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    color: var(--vscode-notifications-foreground, var(--vscode-foreground));
+    background: var(--vscode-notifications-background, var(--vscode-editorWidget-background));
+    border: 1px solid var(--vscode-notifications-border, var(--vscode-widget-border, transparent));
+    border-radius: 6px;
+    box-shadow: 0 0 8px 2px var(--vscode-widget-shadow, rgba(0, 0, 0, 0.36));
+    font-family: var(--vscode-font-family);
+    font-size: var(--vscode-font-size);
+    line-height: 1.4;
+    pointer-events: none;
+    animation: activity-banner-in 0.15s ease-out both;
+}
+
+.activity-banners[data-state='working'] {
+    animation-delay: 0.2s;
+}
+
+/* 'hidden' on the card and on each part of it: a 'display' of their own
+   would otherwise win over it. */
+.activity-banners[hidden],
+.activity-banners [hidden] {
+    display: none !important;
+}
+
+.activity-heading {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 600;
+}
+
+.activity-heading-icon {
+    flex: none;
+    width: 16px;
+    height: 16px;
+}
+
+/* VS Code's own 'codicon-loading codicon-modifier-spin': the same turn, at the same pace. */
+.activity-heading-icon.spinning {
+    fill: var(--vscode-progressBar-background, currentColor);
+    animation: codicon-spin 1s cubic-bezier(0.53, 0.21, 0.29, 0.67) infinite;
+}
+
+/* How far the process is: VS Code's progress bar, two pixels on a faint track. */
+.activity-progress {
+    position: relative;
+    height: 2px;
+    margin-top: -6px;
+    overflow: hidden;
+    border-radius: 1px;
+    background: color-mix(in srgb, var(--vscode-progressBar-background, #0e70c0) 18%, transparent);
+}
+
+.activity-progress-bar {
+    height: 100%;
+    background: var(--vscode-progressBar-background, #0e70c0);
+    transition: width 0.3s ease-out;
+}
+
+/* Not known how far: a stretch of the bar crosses it, as VS Code's does. */
+.activity-progress[data-mode='indeterminate'] .activity-progress-bar {
+    width: 30%;
+    transition: none;
+    animation: activity-progress-cross 1.6s ease-in-out infinite;
+}
+
+.activity-work {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.activity-banner {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    min-width: 0;
+}
+
+.activity-banner-text {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    white-space: pre-line;
+}
+
+.activity-banner-meta {
+    flex: none;
+    color: var(--vscode-descriptionForeground);
+    font-variant-numeric: tabular-nums;
+}
+
+/* The actions are steps of the process: indented under it on a guide, and said a little quieter. */
+.activity-banner.action {
+    margin-left: 4px;
+    padding-left: 12px;
+    border-left: 1px solid var(--vscode-tree-indentGuidesStroke, rgba(128, 128, 128, 0.4));
+    color: var(--vscode-descriptionForeground);
+    font-size: calc(var(--vscode-font-size) * 0.92);
+}
+
+.activity-messages {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    pointer-events: auto;
+}
+
+/* Under the work, when there is any, a rule between the two. */
+.activity-work:not([hidden]) ~ .activity-messages {
+    padding-top: 12px;
+    border-top: 1px solid var(--vscode-notifications-border, var(--vscode-widget-border, rgba(128, 128, 128, 0.35)));
+}
+
+.activity-banner.message {
+    align-items: flex-start;
+    /* A message's level is a class of its row ('error', 'warning'), and the
+       panel's own '.error' - a pane's refusal - pads and colours whatever has
+       it: here the icon says the level, and the words are the card's colour. */
+    padding: 0;
+    color: inherit;
+    white-space: normal;
+}
+
+.activity-banner-icon {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    margin-top: 2px;
+    fill: currentColor;
+}
+
+.activity-banner.error .activity-banner-icon {
+    fill: var(--vscode-notificationsErrorIcon-foreground, var(--vscode-errorForeground, #f14c4c));
+}
+
+.activity-banner.warning .activity-banner-icon {
+    fill: var(--vscode-notificationsWarningIcon-foreground, var(--vscode-editorWarning-foreground, #cca700));
+}
+
+.activity-banner.info .activity-banner-icon {
+    fill: var(--vscode-notificationsInfoIcon-foreground, var(--vscode-editorInfo-foreground, #3794ff));
+}
+
+.activity-banner-body {
+    flex: 1 1 auto;
+    min-width: 0;
+    /* A failure with many lines of detail scrolls inside its row, its '×' in reach. */
+    max-height: 30vh;
+    overflow-y: auto;
+    overflow-wrap: anywhere;
+    user-select: text;
+}
+
+.activity-banner-title {
+    font-weight: 600;
+}
+
+/* No bullets: a line says what it is itself ('✗ lint: bad'). */
+.activity-banner-details {
+    margin: 4px 0 0;
+    padding-left: 0.4em;
+    list-style: none;
+    white-space: pre-line;
+}
+
+.activity-banner-close {
+    flex: none;
+    align-self: flex-start;
+    padding: 0 4px;
+    color: inherit;
+    background: none;
+    border: none;
+    border-radius: 3px;
+    font-size: 1.2em;
+    line-height: 1;
+    cursor: pointer;
+    opacity: 0.8;
+}
+
+.activity-banner-close:hover {
+    opacity: 1;
+    background: var(--vscode-toolbar-hoverBackground, rgba(90, 93, 94, 0.31));
+}
+
+.activity-banner-close:focus-visible {
+    outline: 1px solid var(--vscode-focusBorder);
+}
+
+/* What a message's ANSI codes ask for ('src/common/ansi.ts'); its colours are set on the span itself. */
+.ansi-bold {
+    font-weight: bold;
+}
+
+.ansi-dim {
+    opacity: 0.7;
+}
+
+.ansi-italic {
+    font-style: italic;
+}
+
+.ansi-underline {
+    text-decoration: underline;
+}
+
+.ansi-strike {
+    text-decoration: line-through;
+}
+
+.ansi-underline.ansi-strike {
+    text-decoration: underline line-through;
+}
+
+@keyframes codicon-spin {
+    100% {
+        transform: rotate(360deg);
+    }
+}
+
+@keyframes activity-progress-cross {
+    from {
+        transform: translateX(-100%);
+    }
+    to {
+        transform: translateX(340%);
+    }
+}
+
+@keyframes activity-banner-in {
+    from {
+        opacity: 0;
+    }
+    to {
+        opacity: 1;
+    }
+}
+
+/* Nothing turns or crosses for whoever asked for less motion: the bar still says how far, and the words what.
+   The card's fade stays: it moves nothing, and its delay is what keeps work over at once from flashing. */
+@media (prefers-reduced-motion: reduce) {
+    .activity-heading-icon.spinning,
+    .activity-progress[data-mode='indeterminate'] .activity-progress-bar {
+        animation: none;
+    }
 }
 
 /* The loading readout, centered over the canvas the way drei's <Html center> is. */
@@ -1277,6 +1618,22 @@ table.grid .numeric {
     width: 18%;
 }
 
+/* When a feature has to hold, and what to expect then, under its sentence. */
+.requirement-condition,
+.requirement-why {
+    margin-top: 0.2em;
+    font-size: 0.9em;
+}
+
+.requirement-criterion {
+    display: block;
+}
+
+.requirement-condition-name,
+.requirement-why {
+    color: var(--vscode-descriptionForeground);
+}
+
 .requirement-checks th:nth-child(3) {
     width: 32%;
 }
@@ -1314,6 +1671,12 @@ table.grid .numeric {
     white-space: pre-wrap;
 }
 
+/* What a required parameter is for, in words, under its name. */
+.requirements .requirement-desc {
+    color: var(--vscode-descriptionForeground);
+    font-size: 0.9em;
+}
+
 .requirements .banner {
     display: inline-block;
     margin: 0 0.35em 0.2em 0;
@@ -1333,6 +1696,34 @@ table.grid .numeric {
     color: var(--vscode-button-foreground, var(--vscode-badge-foreground));
 }
 
+/* One that opens its scenario's tab. */
+.requirements button.banner {
+    border: 0;
+    font-family: inherit;
+    cursor: pointer;
+}
+
+.requirements button.banner:hover {
+    text-decoration: underline;
+}
+
+.requirements button.banner:focus-visible {
+    outline: 1px solid var(--vscode-focusBorder);
+    outline-offset: 1px;
+}
+
+/* Whether a feature that says when it has to hold is ensured: the row's verdict. */
+.requirements .banner.ensured {
+    background: var(--vscode-testing-iconPassed, #2ea043);
+    color: var(--vscode-editor-background);
+}
+
+.requirements .banner.not-ensured {
+    background: var(--vscode-testing-iconFailed, #e5534b);
+    color: var(--vscode-editor-background);
+}
+
+.requirements .banner.pending,
 .requirements .banner.llm {
     background: transparent;
     border: 1px solid var(--vscode-badge-background, currentColor);
@@ -1405,6 +1796,102 @@ table.grid .numeric {
 
 .requirements td.actions .requirements-button + .requirements-button {
     margin-left: 0.3rem;
+}
+
+.requirements-intro {
+    margin: 0 0 0.6em 0;
+}
+
+/*
+ * A package's Contents tab: the README 'pc render' writes of it, drawn as a
+ * markdown preview draws one -- its own headings, its tables of pictures, and
+ * its links in the editor's link colour, whether they open a web page, a file
+ * or another package.
+ */
+
+.contents-page {
+    max-width: 60rem;
+    line-height: 1.45;
+    overflow-wrap: break-word;
+}
+
+.contents-page h3 {
+    margin: 1.2em 0 0.4em 0;
+    font-size: 1rem;
+    font-weight: 600;
+}
+
+.contents-page table {
+    border-collapse: collapse;
+    margin: 0.4em 0 0.8em 0;
+}
+
+.contents-page th,
+.contents-page td {
+    padding: 0.3em 0.6em;
+    text-align: left;
+}
+
+/* A table the markdown made (the software list) is ruled; one the HTML of the
+   README made (an object beside its picture) is a layout and is not. */
+.contents-page thead th {
+    border-bottom: 1px solid var(--vscode-panel-border, currentColor);
+}
+
+.contents-page tbody tr + tr td {
+    border-top: 1px solid var(--vscode-panel-border, transparent);
+}
+
+.contents-page img {
+    max-width: 100%;
+    vertical-align: top;
+}
+
+.contents-page a {
+    color: var(--vscode-textLink-foreground);
+}
+
+.contents-page code {
+    font-family: var(--vscode-editor-font-family, monospace);
+}
+
+.contents-page pre {
+    padding: 0.5em 0.75em;
+    overflow-x: auto;
+    background: var(--vscode-textCodeBlock-background, transparent);
+}
+
+.contents-page blockquote {
+    margin: 0.4em 0;
+    padding: 0 0.8em;
+    border-left: 2px solid var(--vscode-textBlockQuote-border, var(--vscode-panel-border, currentColor));
+}
+
+.contents-link {
+    padding: 0;
+    border: none;
+    background: none;
+    font: inherit;
+    color: var(--vscode-textLink-foreground);
+    text-align: left;
+    cursor: pointer;
+}
+
+.contents-link:hover {
+    color: var(--vscode-textLink-activeForeground, var(--vscode-textLink-foreground));
+    text-decoration: underline;
+}
+
+.contents-link:focus-visible {
+    outline: 1px solid var(--vscode-focusBorder);
+    outline-offset: 1px;
+}
+
+.contents-image-missing {
+    display: inline-block;
+    padding: 0.2em 0.4em;
+    border: 1px dashed var(--vscode-panel-border, currentColor);
+    color: var(--vscode-descriptionForeground);
 }
 
 .requirements-note {
@@ -1902,15 +2389,16 @@ a {
 }
 
 /*
- * The analysis panes: FEA, Dynamic FEA, Heat Transfer and CFD.
+ * The analysis panes: FEA, CFD and Warpage.
  *
- * The Simulation tab's layout: the part's scenarios down the left, in the Build
- * tab's list (see below, where the Simulation tab's is too), and the selected
- * one beside it under the Simulation tab's toolbar - the Draft tab's
+ * The Multibody tab's layout: the part's scenarios down the left, in the Build
+ * tab's list (see below, where the Multibody tab's is too), and the selected
+ * one beside it under the Multibody tab's toolbar - the Draft tab's
  * '.render-header', with nothing of its own - and what the scenario says it is.
- * Under those, the model takes what is left, and the findings the bottom fifth;
- * they are not there at all when the analysis found nothing - a pass should
- * hand the model the whole pane rather than a strip of white space saying
+ * Under those, what the run worked out ('Key: value unit', 'caeResults.ts') in
+ * a band of its own height, the model in what is left, and the findings in the
+ * bottom fifth; neither band is there at all when it has nothing to say - a pass
+ * should hand the model the whole pane rather than a strip of white space saying
  * "none".
  */
 .cae-main {
@@ -1923,18 +2411,405 @@ a {
 
 .cae-body {
     position: relative;
+    display: flex;
     flex: 1 1 auto;
+    flex-direction: column;
     min-height: 0;
 }
 
 .cae-model {
     position: relative;
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: row;
     width: 100%;
-    /* Height is set by the pane itself: the whole of it, or all but the findings
-       band. A percentage rather than a flex ratio because the 20% is a promise
-       about the pane and not about whatever the findings happen to fill. */
+    /* What the results band and the findings band leave: the findings' basis is
+       a fifth of the pane, a promise about the pane and not about whatever the
+       findings happen to fill (see 'showFindings'). */
+    min-height: 0;
+    overflow: hidden;
+}
+
+/* The model itself, and beside it on the right what it is drawn with: the
+   conditions drawn on it - a column there only while there is something to say. */
+.cae-stage {
+    position: relative;
+    flex: 1 1 auto;
+    min-width: 0;
     height: 100%;
     overflow: hidden;
+}
+
+.cae-side {
+    flex: 0 0 auto;
+    width: 16rem;
+    max-width: 40%;
+    overflow-y: auto;
+    padding: 0.5rem 0.75rem;
+    border-left: 1px solid var(--vscode-panel-border, transparent);
+    box-sizing: border-box;
+}
+
+.cae-side[hidden] {
+    display: none;
+}
+
+.cae-side-heading {
+    margin: 0.6em 0 0.3em 0;
+    color: var(--vscode-descriptionForeground);
+    font-weight: 600;
+}
+
+/* The legend of 5.1: the rows a picture of the run says, then its colour bar. */
+.cae-legend {
+    margin-bottom: 0.6rem;
+}
+
+.cae-legend-row {
+    padding: 0.1em 0;
+    overflow-wrap: anywhere;
+}
+
+.cae-legend-title {
+    font-weight: 600;
+}
+
+.cae-legend-subtitle,
+.cae-legend-note {
+    color: var(--vscode-descriptionForeground);
+}
+
+.cae-legend-passed {
+    color: var(--vscode-testing-iconPassed, var(--vscode-foreground));
+    font-weight: 600;
+}
+
+.cae-legend-failed {
+    color: var(--vscode-errorForeground, var(--vscode-foreground));
+    font-weight: 600;
+}
+
+.cae-legend-bar {
+    position: relative;
+    height: 0.9rem;
+    margin-top: 0.4rem;
+    border: 1px solid var(--vscode-panel-border, transparent);
+}
+
+/* The limit, across the bar where it falls. */
+.cae-legend-mark {
+    position: absolute;
+    top: -0.2rem;
+    bottom: -0.2rem;
+    width: 2px;
+    margin-left: -1px;
+    background: var(--vscode-foreground);
+}
+
+.cae-legend-ends {
+    display: flex;
+    justify-content: space-between;
+    color: var(--vscode-descriptionForeground);
+    font-variant-numeric: tabular-nums;
+}
+
+/*
+ * What of the result to draw ('caeControls.ts'): a line per control - its
+ * words, then the control, which takes what width is left - and Play under
+ * them, in the editor's own colours, as the toolbar's fields are.
+ */
+.cae-controls[hidden] {
+    display: none;
+}
+
+.cae-control {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.3em 0.4em;
+    margin: 0.25em 0;
+}
+
+.cae-control[hidden] {
+    display: none;
+}
+
+.cae-control-label {
+    flex: 0 0 6.5em;
+    color: var(--vscode-descriptionForeground);
+}
+
+.cae-control select,
+.cae-control input {
+    flex: 1 1 4em;
+    min-width: 0;
+    padding: 0.15em 0.3em;
+    border: 1px solid var(--vscode-dropdown-border, var(--vscode-panel-border, transparent));
+    border-radius: 2px;
+    background: var(--vscode-dropdown-background);
+    color: var(--vscode-dropdown-foreground);
+    font-family: inherit;
+    font-size: inherit;
+}
+
+.cae-control input {
+    border-color: var(--vscode-input-border, var(--vscode-panel-border, transparent));
+    background: var(--vscode-input-background);
+    color: var(--vscode-input-foreground);
+}
+
+.cae-control input[hidden] {
+    display: none;
+}
+
+/*
+ * A list is as wide as what it says, and wraps to a line of its own where the
+ * panel is narrower than that, never narrower than its text: shrunk with the
+ * inputs, the Field list read "von Mises stress (MF" with no arrow (review G9
+ * of the D re-check).
+ */
+.cae-control select {
+    flex: 1 1 auto;
+    min-width: auto;
+    max-width: 100%;
+}
+
+.cae-control select:disabled,
+.cae-control input:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+/* Play is a button of the toolbar's kind ('render-save'), on a line of its own. */
+.cae-control-play {
+    display: block;
+    margin: 0.4em 0 0.2em 0;
+}
+
+.cae-control-note {
+    margin-bottom: 0.3em;
+    color: var(--vscode-descriptionForeground);
+    font-size: 0.9em;
+}
+
+.cae-control-note[hidden] {
+    display: none;
+}
+
+.cae-marks-toggle {
+    display: block;
+    color: var(--vscode-descriptionForeground);
+}
+
+.cae-conditions {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.cae-condition {
+    display: flex;
+    gap: 0.5em;
+    align-items: baseline;
+    padding: 0.1em 0;
+}
+
+.cae-swatch {
+    flex: 0 0 auto;
+    width: 0.75em;
+    height: 0.75em;
+    border-radius: 2px;
+}
+
+.cae-condition-label {
+    overflow-wrap: anywhere;
+}
+
+/* A finding pinned on the model: its number, in the pin's colour. */
+.cae-pin {
+    flex: 0 0 auto;
+    min-width: 1.4em;
+    padding: 0 0.25em;
+    border-radius: 0.7em;
+    color: #000;
+    font-size: 0.8em;
+    font-weight: 600;
+    text-align: center;
+}
+
+/* The Warpage tab's 'Process' line: how the part is printed, a figure each, and
+   the button that opens where it is stated ('warpage.ts'). Read, not filled in,
+   so nothing in it looks like a field. */
+.cae-process {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.3rem 1.25rem;
+    padding: 0.4rem 1rem;
+    border-bottom: 1px solid var(--vscode-panel-border, transparent);
+}
+
+.cae-process[hidden] {
+    display: none;
+}
+
+.cae-process-figure {
+    display: flex;
+    gap: 0.4em;
+    align-items: baseline;
+}
+
+.cae-process-label {
+    color: var(--vscode-descriptionForeground);
+}
+
+.cae-process-value {
+    font-variant-numeric: tabular-nums;
+}
+
+.cae-process-missing {
+    color: var(--vscode-list-warningForeground, var(--vscode-editorWarning-foreground));
+    font-style: italic;
+}
+
+/* The numbers after a face's or an edge's name: '0.26 / 0.20', in columns. */
+.cae-chips .scenario-chip {
+    font-variant-numeric: tabular-nums;
+}
+
+/* What the run worked out: 'Key: value unit', a row per number, wrapped into as
+   few lines as the pane's width allows, above the model they explain. */
+.cae-results {
+    flex: none;
+    /* Its own height for a few numbers; a long list - many natural
+       frequencies, an implementation's own numbers - scrolls rather than
+       leaving the model no room. */
+    max-height: 30%;
+    overflow: auto;
+    padding: 0.5rem 1rem;
+    border-bottom: 1px solid var(--vscode-panel-border, transparent);
+}
+
+.cae-results[hidden] {
+    display: none;
+}
+
+.cae-results-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem 1.75rem;
+    margin: 0;
+}
+
+.cae-result {
+    display: flex;
+    gap: 0.4em;
+    align-items: baseline;
+    min-width: 0;
+}
+
+.cae-result-label {
+    color: var(--vscode-descriptionForeground);
+}
+
+.cae-result-value {
+    margin: 0;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+}
+
+/* A number the scenario's criteria read: whether they hold. */
+.cae-result-holds .cae-result-value {
+    color: var(--vscode-testing-iconPassed, #2ea043);
+}
+
+.cae-result-fails .cae-result-value {
+    color: var(--vscode-testing-iconFailed, #e5534b);
+}
+
+/* A sweep: a row per point, and a column per thing measured. Wider than the
+   band, it scrolls under its first column, which says which point a row is. */
+.cae-points {
+    border-collapse: collapse;
+    font-variant-numeric: tabular-nums;
+}
+
+.cae-points th,
+.cae-points td {
+    padding: 0.15rem 0.75rem;
+    text-align: right;
+    white-space: nowrap;
+}
+
+.cae-points th {
+    color: var(--vscode-descriptionForeground);
+    font-weight: normal;
+}
+
+.cae-points th:first-child {
+    position: sticky;
+    left: -1rem;
+    text-align: left;
+    background: var(--vscode-editor-background);
+}
+
+.cae-points th.cae-result-holds {
+    color: var(--vscode-testing-iconPassed, #2ea043);
+}
+
+.cae-points th.cae-result-fails {
+    color: var(--vscode-testing-iconFailed, #e5534b);
+}
+
+/* What each member of an assembly bears: a row per member, on a line of its own
+   under its label. */
+.cae-result-members {
+    flex: 1 0 100%;
+    flex-direction: column;
+    gap: 0;
+}
+
+.cae-members {
+    border-collapse: collapse;
+}
+
+.cae-members th,
+.cae-members td {
+    padding: 0.1rem 1.25rem 0.1rem 0;
+    text-align: left;
+    vertical-align: baseline;
+}
+
+.cae-members th {
+    white-space: nowrap;
+    color: var(--vscode-descriptionForeground);
+    font-weight: normal;
+}
+
+.cae-point {
+    cursor: pointer;
+}
+
+.cae-point:hover {
+    background: var(--vscode-list-hoverBackground);
+}
+
+.cae-point.selected,
+.cae-point.selected th {
+    background: var(--vscode-list-inactiveSelectionBackground);
+}
+
+/* What says whether the numbers can be trusted, quieter than they are. */
+.cae-quality {
+    margin-top: 0.3rem;
+    font-size: 0.9em;
+}
+
+.cae-quality .cae-result-value {
+    color: var(--vscode-descriptionForeground);
+    font-weight: normal;
 }
 
 /* The two model viewers both fill the band and never scroll: the picture is
@@ -1986,6 +2861,7 @@ a {
 }
 
 .cae-findings {
+    min-height: 0;
     overflow: auto;
     border-top: 1px solid var(--vscode-panel-border, transparent);
     padding: 0.4rem 1rem 0.6rem 1rem;
@@ -2201,7 +3077,7 @@ input.switch:focus-visible {
 
 /*
  * Build: the list of steps on the left, the selected one on the right. The
- * Simulation tab and the Analysis tabs are the same pane over different lists --
+ * Multibody tab and the Analysis tabs are the same pane over different lists --
  * the simulations an object declares, the scenarios a part declares for an
  * analysis -- so they share these rules rather than having a look of their own.
  */
@@ -2384,7 +3260,8 @@ input.switch:focus-visible {
 
 .simulation-running,
 .simulation-ran,
-.cae-running {
+.cae-running,
+.cae-ran {
     color: var(--vscode-descriptionForeground);
 }
 
@@ -2410,12 +3287,222 @@ input.switch:focus-visible {
     margin: 0;
 }
 
+/* A picture's band, which the picture is zoomed and moved inside ('ImageView'):
+   it takes the room the figure has, so that the picture is as large as it fits. */
 .simulation-image {
+    flex: 1 1 0;
+    width: 100%;
+    height: auto;
     min-height: 0;
-    max-width: 100%;
-    max-height: 100%;
     border: 1px solid var(--vscode-panel-border, transparent);
-    object-fit: contain;
+}
+
+/* A run played in 3D: its stage, and under it play and pause and the time. */
+.simulation-3d {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 0.5rem;
+    min-height: 0;
+}
+
+/* The stage, and beside it on the right the scale a mesh run's colours are on,
+   as the Analysis tab's legend stands beside a result (review V8 of stage 9). */
+.simulation-3d-view {
+    display: flex;
+    flex: 1 1 auto;
+    min-height: 0;
+}
+
+.simulation-3d-stage {
+    position: relative;
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+    border: 1px solid var(--vscode-panel-border, transparent);
+}
+
+/* As large as the stage, whatever it has in pixels: a canvas with no size of its
+   own is shown a pixel of it to a pixel of the page, twice the stage's size on a
+   screen of two to one, with the middle of the run in the stage's corner. Out of
+   the flow, so that it is the stage that sizes it and not the other way round. */
+.simulation-3d-stage canvas {
+    position: absolute;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+
+.simulation-3d-play {
+    min-width: 4.5rem;
+}
+
+/* The pictures of a run, and the time slider under them. */
+.simulation-timed {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 0.5rem;
+    min-height: 0;
+}
+
+.simulation-time {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 0.6rem;
+}
+
+.simulation-time-slider {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.simulation-time-label,
+.simulation-time-value,
+.simulation-note {
+    color: var(--vscode-descriptionForeground);
+}
+
+.simulation-time-value {
+    min-width: 9rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.simulation-note {
+    flex: 0 0 auto;
+    margin: 0 0 0.5rem;
+}
+
+/* Qualification's Multibody tab judges a run and sets nothing about it: who runs
+   it is the Analysis tab's. */
+.simulation-qualification .simulation-toolbar .render-label,
+.simulation-qualification .simulation-toolbar [hidden] {
+    display: none;
+}
+
+/* Its two sub-tabs, and what they hold: the criteria, and what they decided by. */
+.simulation-qualification .simulation-body {
+    overflow: auto;
+}
+
+.simulation-judged-tabs {
+    flex: 0 0 auto;
+    margin-bottom: 0.5rem;
+}
+
+.simulation-after {
+    /* Beside the state it is of, not over all of the pane. */
+    flex: 0 0 auto;
+    height: clamp(8rem, 34vh, 24rem);
+}
+
+.criteria {
+    display: flex;
+    flex: 0 0 auto;
+    flex-direction: column;
+    gap: 1px;
+    margin: 0.5rem 0;
+}
+
+.criterion {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.15rem 0.6rem;
+    padding: 0.2rem 0.5rem;
+    border: 1px solid transparent;
+    border-radius: 2px;
+    background: transparent;
+    color: var(--vscode-foreground);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.criterion:hover {
+    background: var(--vscode-list-hoverBackground);
+}
+
+.criterion.current {
+    border-color: var(--vscode-focusBorder);
+    background: var(--vscode-list-inactiveSelectionBackground);
+}
+
+.criterion:focus-visible {
+    outline: 1px solid var(--vscode-focusBorder);
+    outline-offset: -1px;
+}
+
+.criterion-mark {
+    font-weight: bold;
+}
+
+.criterion-holds .criterion-mark,
+.state-holds > .state-text {
+    color: var(--vscode-testing-iconPassed, #2ea043);
+}
+
+.criterion-fails .criterion-mark,
+.state-fails > .state-text {
+    color: var(--vscode-testing-iconFailed, #e5534b);
+}
+
+.criterion-name {
+    font-weight: bold;
+}
+
+.criterion-text {
+    min-width: 0;
+    /* A long one with no name still starts beside its mark. */
+    max-width: calc(100% - 1.6rem);
+    overflow-wrap: anywhere;
+}
+
+.criterion-written {
+    color: var(--vscode-descriptionForeground);
+}
+
+.criterion-problem {
+    flex-basis: 100%;
+    color: var(--vscode-errorForeground);
+}
+
+/* The state a run ended in, a line of its JSON a row. */
+.state-rows {
+    flex: 0 0 auto;
+    padding: 0.5rem 0.25rem;
+    border-top: 1px solid var(--vscode-panel-border);
+    font-family: var(--vscode-editor-font-family, monospace);
+    font-size: var(--vscode-editor-font-size, 12px);
+}
+
+.state-row {
+    position: relative;
+    padding-left: calc(1.4rem + var(--depth, 0) * 1.25rem);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.state-faded {
+    opacity: 0.35;
+}
+
+.state-fold {
+    position: absolute;
+    left: calc(0.1rem + var(--depth, 0) * 1.25rem);
+    padding: 0 0.2rem;
+    border: none;
+    background: transparent;
+    color: var(--vscode-foreground);
+    font: inherit;
+    cursor: pointer;
+}
+
+.state-fold:focus-visible {
+    outline: 1px solid var(--vscode-focusBorder);
 }
 
 .simulation-figure figcaption {
@@ -2590,7 +3677,7 @@ input.switch:focus-visible {
 }
 
 .simulation-video-rate::after {
-    content: attr(data-rate) "\00D7";
+    content: attr(data-rate) '\00D7';
 }
 
 .simulation-video-fullscreen .show-fullscreen,
@@ -3138,6 +4225,79 @@ input.switch:focus-visible {
     border-color: var(--vscode-inputValidation-errorBorder, var(--vscode-errorForeground));
 }
 
+/*
+ * The picture options of the 2D tab ('picture.ts'): Style, Background, Size and
+ * Turn, each a label and then its controls on one line.
+ */
+.view-picture-row {
+    grid-template-columns: 4.6rem 1fr;
+}
+
+.view-picture-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem;
+    min-width: 0;
+}
+
+.view-picture-row select,
+.view-picture-typed,
+.view-picture-degrees {
+    min-width: 0;
+    padding: 0.15em 0.3em;
+    border: 1px solid var(--vscode-input-border, var(--vscode-panel-border, transparent));
+    border-radius: 2px;
+    background: var(--vscode-input-background);
+    color: var(--vscode-input-foreground);
+    font-size: 0.9em;
+}
+
+.view-picture-row select {
+    flex: 1 1 auto;
+    background: var(--vscode-dropdown-background, var(--vscode-input-background));
+    color: var(--vscode-dropdown-foreground, var(--vscode-input-foreground));
+}
+
+.view-picture-typed {
+    width: 6.5rem;
+    font-family: var(--vscode-editor-font-family, monospace);
+}
+
+.view-picture-degrees {
+    width: 3.4rem;
+    font-family: var(--vscode-editor-font-family, monospace);
+}
+
+.view-picture-typed.invalid,
+.view-picture-degrees.invalid {
+    border-color: var(--vscode-inputValidation-errorBorder, var(--vscode-errorForeground));
+}
+
+.view-picture-swatch {
+    width: 2rem;
+    height: 1.4rem;
+    padding: 0;
+    border: 1px solid var(--vscode-input-border, var(--vscode-panel-border, transparent));
+    background: none;
+}
+
+.view-picture-said {
+    flex: 1 1 auto;
+    color: var(--vscode-descriptionForeground);
+    font-family: var(--vscode-editor-font-family, monospace);
+    font-size: 0.85em;
+}
+
+.view-picture-axis {
+    font-weight: 600;
+    color: var(--vscode-descriptionForeground);
+}
+
+.view-picture-row.disabled {
+    opacity: 0.5;
+}
+
 .view-display {
     gap: 0.4rem;
 }
@@ -3145,7 +4305,7 @@ input.switch:focus-visible {
 /*
  * While PartCAD is asked to draw the object again - a section let go, the "Extra
  * details" box changed, a setting tried on the CAM tab - the cursor says so over
- * the whole panel, and the host says it in a notification (see 'redraw' in
+ * the whole panel, and the daemon's Inspect process is shown over it (see 'redraw' in
  * 'viewer.ts'). Everywhere, including over a control that would otherwise show a
  * pointer: the answer is what is awaited, wherever the cursor is.
  */
@@ -3284,14 +4444,21 @@ body.busy * {
 }
 
 /*
- * Revisions: the commits that changed the package down the left, the selected
- * one compared with what is on screen on the right, and what the package used
- * and was used by at it folded away under that - the Simulation tab's page, over
- * a list of commits (see 'revisions.ts').
+ * Revisions: the revisions down the left - and above them WORKTREE and STAGED
+ * when they apply - the selected row compared with another state on the right,
+ * and what it depended on, what used it and what changing it reached folded
+ * away under that: the Multibody tab's page, over a list of commits (see
+ * 'revisions.ts').
  */
 
 .revisions-list {
-    flex-basis: 10rem;
+    flex-basis: 14rem;
+}
+
+/* A row's chips - how a commit changed an object - go under its id when the
+   column is too narrow for both. */
+.revisions-item {
+    flex-wrap: wrap;
 }
 
 .revisions-item .build-title {
@@ -3308,6 +4475,36 @@ body.busy * {
     box-shadow: none;
 }
 
+/* WORKTREE and STAGED, in the colours the editor's Source Control marks a
+   modified file and a staged one with. The list's marks say how a run went on
+   the other tabs, and which state a row is here. */
+.revisions-running {
+    color: var(--vscode-gitDecoration-modifiedResourceForeground, var(--vscode-charts-yellow, currentColor));
+    box-shadow: none;
+}
+
+.revisions-passed {
+    color: var(--vscode-gitDecoration-addedResourceForeground, var(--vscode-charts-green, currentColor));
+    box-shadow: none;
+}
+
+.revisions-footer {
+    flex: 0 0 auto;
+    padding: 0.4rem 0.6rem;
+    border-top: 1px solid var(--vscode-panel-border, transparent);
+}
+
+.revisions-footer:empty {
+    display: none;
+}
+
+.revisions-footer > .placeholder,
+.revisions-footer > .error {
+    margin: 0.2rem 0;
+    padding: 0;
+    font-size: 0.9em;
+}
+
 .revisions-main {
     position: relative;
     display: flex;
@@ -3319,6 +4516,11 @@ body.busy * {
 
 .revisions-toolbar {
     justify-content: flex-start;
+}
+
+/* "This change" and "Since then", at the far end of the toolbar. */
+.revisions-mode {
+    margin-left: auto;
 }
 
 .revisions-sha {
@@ -3339,12 +4541,50 @@ body.busy * {
 }
 
 .revisions-content > .placeholder,
-.revisions-content > .error {
+.revisions-content > .error,
+.revisions-comparison > .placeholder,
+.revisions-comparison > .error {
     padding: 1rem;
 }
 
 .revisions-compare > .placeholder {
     margin: 0.5rem 1rem;
+}
+
+/* What the page says over the comparison - a change made, a warning, the advice
+   for an agent, the New revision form - set in from the edges as the
+   placeholders are. */
+.revisions-content > .requirements-note,
+.revisions-content > .requirements-form {
+    margin: 0.5rem 1rem;
+}
+
+.revisions-advice-text {
+    margin: 0 0 0.4rem;
+}
+
+.revisions-warning {
+    color: var(--vscode-editorWarning-foreground, var(--vscode-descriptionForeground));
+}
+
+.revisions-message {
+    width: 100%;
+    box-sizing: border-box;
+    margin-bottom: 0.4rem;
+}
+
+.revisions-refusal {
+    margin: 0.4rem 0;
+}
+
+/* A package's comparison: the objects and the files that changed, over its
+   'partcad.yaml'. */
+.revisions-changes {
+    margin: 0.5rem 1rem 0.75rem;
+}
+
+.revisions-changes table.grid + table.grid {
+    margin-top: 0.5rem;
 }
 
 /* The two sides, a line of each per row, in the colours the editor's own diff
@@ -3444,4 +4684,208 @@ body.busy * {
 .usedby-note {
     margin-top: 0.8em;
     font-size: 0.9em;
+}
+
+/*
+ * What the Operations tabs share (see 'operations.ts'): chips beside a name,
+ * sections that fold under a title saying how many they hold, a checkbox in a
+ * form, a pair of buttons that is one choice, and how bad a finding is.
+ */
+.pane.deps {
+    overflow: auto;
+    padding: 0.75rem 1rem 1.5rem 1rem;
+}
+
+.ops-chips,
+.scenario-chips {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+}
+
+.ops-chip,
+.scenario-chip {
+    padding: 0 0.4em;
+    border: 1px solid var(--vscode-panel-border, currentColor);
+    border-radius: 3px;
+    color: var(--vscode-descriptionForeground);
+    font-size: 0.85em;
+    white-space: nowrap;
+}
+
+.build-item.selected .scenario-chip {
+    color: inherit;
+}
+
+/* A point of a sweep, under its scenario. */
+.build-item.scenario-under {
+    padding-left: calc(0.4rem + 1.4em);
+}
+
+.ops-section {
+    margin-top: 0.8rem;
+}
+
+.ops-section-title {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.2rem 0;
+    border: none;
+    background: none;
+    color: var(--vscode-foreground);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.ops-section-title:focus-visible {
+    outline: 1px solid var(--vscode-focusBorder);
+    outline-offset: 1px;
+}
+
+.ops-section-chevron {
+    flex: 0 0 1em;
+    color: var(--vscode-descriptionForeground);
+}
+
+.ops-section-body {
+    padding: 0.2rem 0 0 1.35rem;
+}
+
+.ops-subtitle {
+    margin: 1rem 0 0.3rem;
+    font-weight: 600;
+}
+
+.ops-check {
+    display: block;
+    margin: 0.2rem 0;
+    cursor: pointer;
+}
+
+.ops-toggle {
+    display: inline-flex;
+    gap: 1px;
+}
+
+.ops-toggle .requirements-button[aria-pressed='true'] {
+    cursor: default;
+}
+
+.ops-severity {
+    padding: 0 0.4em;
+    border-radius: 3px;
+    font-size: 0.85em;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.ops-severity-breaking {
+    color: var(--vscode-errorForeground, currentColor);
+}
+
+.ops-severity-changed {
+    color: var(--vscode-editorWarning-foreground, var(--vscode-charts-yellow, currentColor));
+}
+
+.ops-severity-verify {
+    color: var(--vscode-charts-blue, currentColor);
+}
+
+.ops-severity-info,
+.ops-severity.none {
+    color: var(--vscode-descriptionForeground);
+    font-weight: normal;
+}
+
+/* Dependencies: the declared ones with Update and Remove, the form, and what is
+   used but not declared. */
+.deps td {
+    overflow-wrap: anywhere;
+}
+
+.deps td.actions {
+    white-space: nowrap;
+    text-align: right;
+}
+
+.deps td.actions .requirements-button + .requirements-button {
+    margin-left: 0.3rem;
+}
+
+.deps-from .deps-sha {
+    margin-left: 0.4em;
+}
+
+.deps-users > div + div {
+    margin-top: 0.15rem;
+}
+
+/* Impact: the selector along the top, and what the change reaches under it. */
+.pane.impact {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.impact-toolbar {
+    justify-content: flex-start;
+}
+
+.impact-toolbar .render-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+.impact-revision {
+    width: 16rem;
+}
+
+.impact-content {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+    padding: 0.75rem 1rem 1.5rem 1rem;
+}
+
+.impact-summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.6rem;
+    margin: 0 0 0.6rem;
+}
+
+.impact-finding + .impact-finding {
+    margin-top: 0.3rem;
+}
+
+.impact-finding-text {
+    margin-left: 0.4em;
+}
+
+.impact-measured,
+.impact-tested {
+    margin-left: 1rem;
+    font-size: 0.9em;
+}
+
+.impact-via {
+    color: var(--vscode-descriptionForeground);
+    overflow-wrap: anywhere;
+}
+
+/* Said in place of the player's controls when the editor cannot play the video (review D12). */
+.simulation-video-unplayable {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    margin: 0;
+    padding: 6px 12px;
+    background: rgba(0, 0, 0, 0.65);
+    color: #fff;
+    text-align: center;
 }

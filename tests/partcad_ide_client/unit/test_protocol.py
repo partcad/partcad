@@ -333,12 +333,23 @@ def test_the_tabs_a_scenario_is_selected_on_are_the_ones_the_extension_lists_the
     """'pc ide view --scenario' is refused on any other tab, so the two lists have to agree."""
     with open(_MESSAGES_TS, encoding="utf-8") as f:
         source = f.read()
-    body = re.search(r"export const SCENARIO_TABS: TabId\[\] = \[([^\]]*)\]", source).group(1)
-    tabs = []
-    for item in [part.strip() for part in body.split(",") if part.strip()]:
-        # '...ANALYSIS_TABS' spreads the Analysis strip, which is VIEWER_TABS' own.
-        tabs.extend(protocol.VIEWER_TABS["analysis"] if item == "...ANALYSIS_TABS" else re.findall(r"'([^']+)'", item))
-    assert tuple(tabs) == protocol.SCENARIO_TABS
+    studies = {
+        tab: re.findall(r"'([^']+)'", listed)
+        for tab, listed in re.findall(
+            r"^\s*'([\w-]+)': \[([^\]]*)\],$",
+            re.search(r"export const STUDY_TABS = \{(.*?)\n\}", source, re.S).group(1),
+            re.M,
+        )
+    }
+    run_tabs = re.findall(r"'([^']+)'", re.search(r"export const RUN_TABS = \[([^\]]*)\]", source).group(1))
+    # Written there as those two tables, which is what they are.
+    assert re.search(
+        r"export const SCENARIO_TABS: TabId\[\] = \[\s*\.\.\.DISCIPLINE_TABS\.flatMap\(\(tab\): TabId\[\] => "
+        r"\[tab, \.\.\.STUDY_TABS\[tab\]\]\),\s*\.\.\.RUN_TABS,\s*\]",
+        source,
+    )
+    assert {tab: tuple(listed) for tab, listed in studies.items()} == protocol.VIEWER_STUDIES
+    assert protocol.SCENARIO_TABS == (*(each for tab in studies for each in (tab, *studies[tab])), *run_tabs)
 
 
 # ---- the extension's half --------------------------------------------------

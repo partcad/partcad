@@ -46,7 +46,7 @@ class PartFactory3mf(BinarySourceFile, PartFactoryFile):  # a 3MF file is a zip 
 
             wrapper_path = wrapper.get("import_mesh.py")
 
-            request = {"fallback_import_stl": False}
+            request: dict = {"fallback_import_stl": False}
             request["name"] = "%s:%s" % (part.project_name, part.name)
             request["label"] = part.name
             # Validated and moved by the wrapper, while the shape is live (see 'Shape.finish_request').
@@ -60,6 +60,9 @@ class PartFactory3mf(BinarySourceFile, PartFactoryFile):  # a 3MF file is a zip 
             # The OCP build the sandbox's own environment holds: what
             # build123d depends on, and all this wrapper needs.
             await self.runtime.ensure_async(sandbox_versions.OCP)
+            # What decodes the images of a texture group's metallic-roughness
+            # display properties, to put them back into one ('cmf_3mf.read').
+            await self.runtime.ensure_async(sandbox_versions.PILLOW)
 
             command = [
                 wrapper_path,
@@ -85,6 +88,9 @@ class PartFactory3mf(BinarySourceFile, PartFactoryFile):  # a 3MF file is a zip 
                 raise Exception(result["exception"])
 
             shape = result["shape"]
+            # What of the file was not read: an image, for want of Pillow in the sandbox.
+            for warning in result.get("warnings") or []:
+                pc_logging.warning("%s:%s: %s" % (part.project_name, part.name, warning))
 
             self.ctx.stats_parts_instantiated += 1
 

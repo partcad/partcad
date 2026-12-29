@@ -1,0 +1,240 @@
+desc: >
+  Parts that are made and have nothing to order them by, bought made to order
+  from the manufacturers that take their CAD model - and what those
+  manufacturers answer when asked whether they would make them.
+
+# Asked first. The others below are asked too, after it: 'suppliers:' gives a
+# provider a priority, it does not keep the others out.
+suppliers:
+  printer:
+
+providers:
+  # One script for every manufacturer here, told by its parameters what it
+  # makes and how it answers (see 'shop.py').
+  shop:
+    type: manufacturer
+    abstract: true
+    path: shop.py
+    parameters:
+      methods:
+        type: string
+        default: additive
+      formats:
+        type: string
+        default: step
+      apis:
+        type: string
+        default: test
+      picky:
+        type: string
+        default: "no"
+  printer:
+    type: enrich
+    source: shop
+    with:
+      methods: additive
+      picky: "yes"
+  farm:
+    type: enrich
+    source: shop
+    with:
+      methods: additive
+  router:
+    desc: Cuts, and has no 'test'
+    type: enrich
+    source: shop
+    with:
+      methods: subtractive
+      apis: ""
+  meshes:
+    desc: Takes nothing but STL, so it is never sent a CAD model
+    type: enrich
+    source: shop
+    with:
+      methods: additive,subtractive,forming
+      formats: stl
+  vault:
+    desc: A shop of one's own, trusted with what is private
+    type: enrich
+    source: shop
+    private: true
+    with:
+      methods: additive
+
+sketches:
+  circle:
+    type: basic
+    circle: 5.0
+
+parts:
+  knob:
+    desc: Printed, and every printer here would print it
+    type: extrude
+    sketch: circle
+    depth: 5
+    parameters:
+      tolerance:
+        type: float
+        default: 0.1
+    manufacturing:
+      method: additive
+  odd:
+    desc: Printed, and the first printer asked would not
+    type: extrude
+    sketch: circle
+    depth: 5
+    parameters:
+      tolerance:
+        type: float
+        default: 0.1
+    manufacturing:
+      method: additive
+  rejected:
+    desc: Printed, and no printer would
+    type: extrude
+    sketch: circle
+    depth: 5
+    parameters:
+      tolerance:
+        type: float
+        default: 0.1
+    manufacturing:
+      method: additive
+  warned:
+    desc: Printed, with a word of warning
+    type: extrude
+    sketch: circle
+    depth: 5
+    parameters:
+      tolerance:
+        type: float
+        default: 0.1
+    manufacturing:
+      method: additive
+  noted:
+    desc: Printed, with a note on how
+    type: extrude
+    sketch: circle
+    depth: 5
+    parameters:
+      tolerance:
+        type: float
+        default: 0.1
+    manufacturing:
+      method: additive
+  needs_login:
+    desc: Printed by a printer that wants a login first
+    type: extrude
+    sketch: circle
+    depth: 5
+    parameters:
+      tolerance:
+        type: float
+        default: 0.1
+    manufacturing:
+      method: additive
+  unreachable:
+    desc: Printed by a printer that cannot be reached
+    type: extrude
+    sketch: circle
+    depth: 5
+    parameters:
+      tolerance:
+        type: float
+        default: 0.1
+    manufacturing:
+      method: additive
+  loose:
+    desc: Printed, and says nothing about how precisely
+    type: extrude
+    sketch: circle
+    depth: 5
+    manufacturing:
+      method: additive
+  secret:
+    desc: Printed, and private
+    type: extrude
+    sketch: circle
+    depth: 5
+    private: true
+    parameters:
+      tolerance:
+        type: float
+        default: 0.1
+    manufacturing:
+      method: additive
+  print_of_secret:
+    desc: Not private itself, and printed after a design that is
+    type: extrude
+    sketch: circle
+    depth: 5
+    parameters:
+      tolerance:
+        type: float
+        default: 0.1
+    manufacturing:
+      method: additive
+      source: secret
+  trimmed:
+    desc: Cut from a spacer, which is bought by its SKU unless it is marked "build"
+    type: extrude
+    sketch: circle
+    depth: 4
+    parameters:
+      tolerance:
+        type: float
+        default: 0.1
+    manufacturing:
+      method: subtractive
+      source: spacer
+  sheet:
+    desc: Sold
+    type: extrude
+    sketch: circle
+    depth: 1
+    vendor: acme
+    sku: SHEET-1
+  panel:
+    desc: Cut from the sheet, and cut to order by the router
+    type: extrude
+    sketch: circle
+    depth: 1
+    parameters:
+      tolerance:
+        type: float
+        default: 0.1
+    manufacturing:
+      method: subtractive
+      source: sheet
+  bent:
+    desc: Formed, which nobody here does to order
+    type: extrude
+    sketch: circle
+    depth: 1
+    parameters:
+      tolerance:
+        type: float
+        default: 0.1
+    manufacturing:
+      method: forming
+  spacer:
+    desc: Sold, and could be printed
+    type: extrude
+    sketch: circle
+    depth: 5
+    vendor: acme
+    sku: SPACER-1
+    parameters:
+      tolerance:
+        type: float
+        default: 0.1
+    manufacturing:
+      method: additive
+
+assemblies:
+  kit:
+    type: assy
+    desc: A knob, a panel and a bent part
+  rack:
+    type: assy
+    desc: A spacer, bought by its SKU unless marked "build" - so its verdict turns on what the user chose

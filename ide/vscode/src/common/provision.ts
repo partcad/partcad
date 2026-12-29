@@ -20,11 +20,14 @@ import * as path from 'path';
 import * as tls from 'tls';
 import * as vscode from 'vscode';
 
+import { activity } from './activity';
+
 // HTTP header names are not camelCase; that is not a code-style choice.
 /* eslint-disable @typescript-eslint/naming-convention */
 
 import { traceError, traceInfo } from './log/logging';
 import { getServiceDownloadRepositoryFromSetting, getServicePathFromSetting } from './settings';
+import { utf8Env } from './utf8Env';
 
 const EXE = process.platform === 'win32' ? 'partcad-json-rpc.exe' : 'partcad-json-rpc';
 
@@ -584,18 +587,21 @@ export async function ensureServiceExecutable(
         return { kind: 'none' };
     }
 
-    const downloaded = await vscode.window.withProgress(
-        { location: vscode.ProgressLocation.Notification, title: 'Downloading PartCAD', cancellable: false },
-        async (progress) => {
-            try {
-                return await downloadAndExtract(context, serverId, progress);
-            } catch (e: any) {
-                traceError(`PartCAD service download failed: ${e?.stack ?? e}`);
-                vscode.window.showErrorMessage(`Failed to download PartCAD: ${e?.message ?? e}`);
-                return undefined;
-            }
-        },
-    );
+    // A process of the extension's own, each stage it reports an action in it
+    // ('common/activity.ts'): a notification while the Digital Thread is not on
+    // screen, which it is not yet, with no PartCAD to show anything.
+    const downloaded = await activity.process('Download', 'PartCAD', async () => {
+        const stages = activity.stages('PartCAD');
+        try {
+            return await downloadAndExtract(context, serverId, stages);
+        } catch (e: any) {
+            traceError(`PartCAD service download failed: ${e?.stack ?? e}`);
+            activity.error(`Failed to download PartCAD: ${e?.message ?? e}`);
+            return undefined;
+        } finally {
+            stages.end();
+        }
+    });
     return downloaded ? { kind: 'ready', execPath: downloaded } : { kind: 'none' };
 }
 
@@ -635,7 +641,10 @@ export async function updateServiceBundle(
 
     const cli = cliBeside(execPath);
     if (cli) {
-        const env = { ...process.env };
+        // The `pc` this runs is the one installed, which is older than whatever
+        // it is about to install and may be older than the `pc` that writes
+        // UTF-8 to a pipe by itself (see `utf8Env`).
+        const env = utf8Env();
         const repo = getServiceDownloadRepositoryFromSetting(serverId);
         if (repo) {
             // The same override install.sh and `pc upgrade` read.
@@ -647,9 +656,8 @@ export async function updateServiceBundle(
         // while the one holding these files stays up.
         const cwd = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? process.cwd();
         try {
-            await vscode.window.withProgress(
-                { location: vscode.ProgressLocation.Notification, title: 'Updating PartCAD', cancellable: false },
-                async () => runStreaming(cli, ['--no-ansi', 'upgrade'], outputChannel, { cwd, env }),
+            await activity.process('Update', 'PartCAD', () =>
+                runStreaming(cli, ['--no-ansi', 'upgrade'], outputChannel, { cwd, env }),
             );
             // Whether anything was installed is a question about the filesystem,
             // not about the command's output: an update lands in a directory
@@ -674,18 +682,18 @@ export async function updateServiceBundle(
 
 /** Download and install the latest release, without asking first. */
 function downloadLatest(context: vscode.ExtensionContext, serverId: string): Thenable<string | undefined> {
-    return vscode.window.withProgress(
-        { location: vscode.ProgressLocation.Notification, title: 'Updating PartCAD', cancellable: false },
-        async (progress) => {
-            try {
-                return await downloadAndExtract(context, serverId, progress);
-            } catch (e: any) {
-                traceError(`PartCAD service download failed: ${e?.stack ?? e}`);
-                vscode.window.showErrorMessage(`Failed to update PartCAD: ${e?.message ?? e}`);
-                return undefined;
-            }
-        },
-    );
+    return activity.process('Update', 'PartCAD', async () => {
+        const stages = activity.stages('PartCAD');
+        try {
+            return await downloadAndExtract(context, serverId, stages);
+        } catch (e: any) {
+            traceError(`PartCAD service download failed: ${e?.stack ?? e}`);
+            activity.error(`Failed to update PartCAD: ${e?.message ?? e}`);
+            return undefined;
+        } finally {
+            stages.end();
+        }
+    });
 }
 
 /** Run a command, streaming both its streams to the channel, and return stdout. */
@@ -699,11 +707,16 @@ function runStreaming(
         outputChannel.appendLine(`> ${cmd} ${args.join(' ')}`);
         const proc = cp.spawn(cmd, args, options ?? {});
         let stdout = '';
-        proc.stdout?.on('data', (d: Buffer) => {
-            stdout += d.toString();
-            outputChannel.append(d.toString());
+        // Decoded as a stream rather than chunk by chunk: a character UTF-8 writes
+        // as several bytes can be split between two chunks, and each half decoded
+        // on its own is a replacement character.
+        proc.stdout?.setEncoding('utf8');
+        proc.stderr?.setEncoding('utf8');
+        proc.stdout?.on('data', (d: string) => {
+            stdout += d;
+            outputChannel.append(d);
         });
-        proc.stderr?.on('data', (d: Buffer) => outputChannel.append(d.toString()));
+        proc.stderr?.on('data', (d: string) => outputChannel.append(d));
         proc.on('error', reject);
         proc.on('close', (code) =>
             code === 0 ? resolve(stdout) : reject(new Error(`${path.basename(cmd)} exited with ${code}`)),

@@ -11,11 +11,12 @@ here, and kept out of both so that the answer cannot come out differently for a
 part and for a sketch.
 """
 
+from partcad_utils.utils import format_parameterized_name
+
 from . import logging as pc_logging
 from . import reference
 from .config import parameter_overrides
 from .shape_config_store import STORE_PROPERTIES, resolve_store_properties
-from .utils import format_parameterized_name
 
 # The properties of an 'enrich' declaration that describe the reference itself
 # rather than the object it resolves to: which object is being enriched, which
@@ -105,6 +106,7 @@ ENRICH_IGNORED_PROPERTIES = frozenset(
         "exclude",
         "flip-y",
         "ignore-visibility",
+        "origin",
         # Two different things under one name: how a sketch merges its edges
         # into wires, and how precisely a 'step' part has to be made. An enrich
         # answers for neither - what it points at is what gets built, and what

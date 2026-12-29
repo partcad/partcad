@@ -7,6 +7,8 @@
 # Licensed under Apache License, Version 2.0.
 
 import asyncio
+import contextlib
+import contextvars
 import copy
 import os
 import socket
@@ -14,9 +16,11 @@ import sys
 import threading
 import time
 import urllib.parse
-from typing import Any, Optional
+from typing import Any, Optional, Union, cast
 
 from partcad_utils import pcignore, process_role
+from partcad_utils.user_config import UserConfig
+from partcad_utils.utils import *
 
 from . import consts
 from . import logging as pc_logging
@@ -25,11 +29,11 @@ from . import project_factory_external as rfe
 from . import project_factory_git as rfg
 from . import project_factory_local as rfl
 from . import project_factory_tar as rft
-from . import runtime, runtime_javascript_all, runtime_python_all, sandbox_versions
+from . import runtime, runtime_javascript_all, runtime_python_all, sandbox_versions, stale_objects, supply_split
 from . import tags as pc_tags
 from . import telemetry
 from .cache import Cache
-from .cache_hash import file_stat
+from .cache_hash import fingerprint_changed
 from .cache_shape import ShapeCache
 from .mating import Mating
 from .part import Part
@@ -38,8 +42,37 @@ from .plugin_request_provider_quote import ProviderRequestQuote
 from .project import Project
 from .qual.registry import builtin as all_tests
 from .sync_threads import threadpool_manager
-from .user_config import UserConfig
-from .utils import *
+
+# The packages a request asked for that would have had to be fetched, while it
+# runs 'without_fetching()'; None outside one.
+_NOT_FETCHED: contextvars.ContextVar = contextvars.ContextVar("partcad_not_fetched", default=None)
+
+# The import types read from this machine: a folder, by its 'partcad.yaml'.
+# Everything else - 'git', 'tar', 'external' (a repository plugin) - is
+# fetched, or runs something, to be loaded.
+LOCAL_IMPORT_TYPES = frozenset({None, "local"})
+
+
+@contextlib.contextmanager
+def without_fetching():
+    """Within it, a package is had only if it is loaded, or is a folder on this machine: nothing is fetched or run.
+
+    What a question about declarations asks under - 'output.formats', which
+    "Save to ..." asks every time the dialog opens (docs/design/export-and-
+    render.md, section 9): it reads what the context has, and a package it
+    would have to clone, download or ask a repository plugin for is not loaded
+    but named, in the list this yields, each time it is asked for. Everything that
+    resolves a package goes through 'Context.import_project', which is where it
+    is held, so no caller can fetch past it. Per request (a context variable),
+    so that another request of the same daemon loads what it needs meanwhile.
+    """
+    refused: list = []
+    token = _NOT_FETCHED.set(refused)
+    try:
+        yield refused
+    finally:
+        _NOT_FETCHED.reset(token)
+
 
 # What makes a package worth listing to a user interface: the kinds of object it
 # would have something to show for. Named once because two things read it and
@@ -61,6 +94,17 @@ def _is_within(name: str, parent_name: Optional[str]) -> bool:
     if parent_name is None:
         return True
     return name == parent_name or name.startswith(parent_name.rstrip("/") + "/")
+
+
+def _leads_into(name: str, parent_name: Optional[str]) -> bool:
+    """Whether a walk of 'parent_name' and what is below it has any reason to import the package 'name'.
+
+    It does where the package is in that subtree, and where it is above it: a
+    package above declares its children by paths of any depth, so it can be the
+    one declaring something below 'parent_name'. Anything else can only bring in
+    packages the walk was not asked about.
+    """
+    return _is_within(name, parent_name) or (parent_name is not None and _is_within(parent_name, name))
 
 
 def is_excluded(name: str, exclude) -> bool:
@@ -85,6 +129,13 @@ def _dependency_package_name(parent: str, dependency: str, config) -> str:
         return "//" + dependency
     if dependency.startswith("//"):
         return dependency
+    return get_child_project_path(parent, dependency)
+
+
+def dependency_path(parent: str, dependency: str, config) -> str:
+    """The package path the traversal imports a declared dependency at (see '_import_all_recursive')."""
+    if isinstance(config, dict) and config.get("onlyInRoot", False):
+        return "//" + dependency
     return get_child_project_path(parent, dependency)
 
 
@@ -117,6 +168,14 @@ PROBE_TIMEOUT = 5.0
 # spend wrongly offline are 300 seconds of every request that needs the network.
 # Nobody is watching a prompt for it either.
 DAEMON_PROBE_TIMEOUT = 10.0
+
+# How many more times a machine that was online is asked before it is called
+# offline, and how long before each, in seconds. One lost answer half way through
+# an hour's run on a macOS CI runner, between two clones that worked, cost every
+# package not fetched yet. A machine that has not been online is asked once: that
+# is what having no network looks like, and every command would wait for it.
+PROBE_RETRIES = 2
+PROBE_PATIENCE = 5.0
 
 
 def probe_timeout() -> float:
@@ -309,14 +368,18 @@ class Context:
 
     def _check_connectivity(self):
         host, port = connectivity_probe()
-        try:
-            # Closed rather than left to the garbage collector: this runs every
-            # 60 seconds while online, from a long-lived process.
-            with socket.create_connection((host, port), timeout=probe_timeout()):
-                return True
-        except OSError:
-            pc_logging.warning("No internet connection. Running in offline mode")
-            return False
+        was_online = bool(self.connection_status and self.connection_status["is_connected"])
+        for left in range(PROBE_RETRIES if was_online else 0, -1, -1):
+            try:
+                # Closed rather than left to the garbage collector: this runs every
+                # 60 seconds while online, from a long-lived process.
+                with socket.create_connection((host, port), timeout=probe_timeout()):
+                    return True
+            except OSError:
+                if left:
+                    time.sleep(PROBE_PATIENCE)
+        pc_logging.warning("No internet connection. Running in offline mode")
+        return False
 
     def is_connected(self):
         if self.user_config.offline:
@@ -379,6 +442,9 @@ class Context:
         # Python versions already reported as held down to MAX_PYTHON_VERSION_CAD,
         # so the warning is said once rather than once per part.
         self.python_versions_held = set()
+        # And those reported as given a sandbox with no CAD stack in it, above
+        # MAX_PYTHON_VERSION_CAD, for the same reason.
+        self.python_versions_bare = set()
         # Whether the 'useDockerPython' deprecation has been said, so that a
         # command over a tree of parts says it once rather than per part.
         self.use_docker_python_warned = False
@@ -389,6 +455,8 @@ class Context:
         self.docker_images_available = {}
         self.docker_sandbox_fallback_warned = False
         self.docker_image_fallback_warned = set()
+        # (image, reason) of every GPU sandbox decision said already (see '_gpu_sandbox').
+        self.gpu_sandbox_warned = set()
         # Why a package's own image was not used, by image (see
         # 'docker_image_note'), for the error of whatever then failed without it.
         self.docker_image_notes = {}
@@ -566,13 +634,14 @@ class Context:
         return sum(project.object_count_known(kind) for project in list(self.projects.values()))
 
     def reload_changed_packages(self, packages=None, recursive=False) -> list[str]:
-        """Reload the packages whose 'partcad.yaml' changed since it was read.
+        """Reload the packages whose 'partcad.yaml', or a file their objects were made from, changed since.
 
         A context reads each package's configuration once and keeps it, with
-        every object created from it, for as long as it lives - which is the
-        whole of one command for most contexts, and indefinitely for the ones a
-        daemon keeps warm between commands. The daemon calls this as a command
-        comes in, so that an edited configuration is what that command sees.
+        every object created from it and whatever it worked out of them, for as
+        long as it lives - which is the whole of one command for most contexts,
+        and indefinitely for the ones a daemon keeps warm between commands. The
+        daemon calls this as a command comes in, so that an edited configuration,
+        or an edited part, is what that command sees.
 
         Which packages are checked: 'packages', the ones the command is about,
         and every package they declare as a dependency, transitively - with
@@ -580,14 +649,23 @@ class Context:
         of them. A package something reaches without declaring it is not
         checked, and may be answered from the configuration read before.
 
-        Whether a configuration changed is its modification time and size: a stat, no
-        read. The packages in 'packages' are stated every time: a file edited a moment
+        A package is checked by its 'partcad.yaml', and by the files every object
+        it has made something of was made from ('partcad.stale_objects'), each
+        compared by its 'file_fingerprint' - the content of a small file, a sample
+        and the status of a big one. An object made out of others is stale with
+        them, in whichever package they are, and so is one made out of an object
+        of a package being reloaded; a package holding a stale object is reloaded
+        as if its configuration had changed. An object nothing was made of yet is
+        not looked at: it holds nothing to be stale.
+
+        The packages in 'packages' are checked every time: a file edited a moment
         ago is what the next command about that package has to see, and an editor or an
         agent runs that command within seconds of saving - inside any interval, which
         then answered silently from the file as it was. What they declare, and with
-        'recursive' everything underneath them, is stated at most once per
+        'recursive' everything underneath them, is checked at most once per
         'CONFIG_CHECK_INTERVAL' seconds per package, so that a burst of commands over a
-        large tree does not stat the same files over and over. A changed package is
+        large tree does not read the same files over and over - except for what an
+        object checked was made out of, which is checked with it. A changed package is
         dropped together with every package underneath it, and is loaded again from disk
         the next time something asks for it. Nothing else is: the packages beside it,
         the sandboxes, and whatever the other packages have built stay as they are. The
@@ -602,15 +680,17 @@ class Context:
             targets = set() if packages is None else set(packages)
             now = time.monotonic()
             changed = []
+            checked = []
             for name in names:
                 project = self.projects.get(name)
-                if project is None or not hasattr(project, "config_stat"):
+                if project is None or not hasattr(project, "config_fingerprint"):
                     continue
                 checked_at = self._config_checked_at.get(name)
                 if name not in targets and checked_at is not None and now - checked_at < CONFIG_CHECK_INTERVAL:
                     continue
                 self._config_checked_at[name] = now
-                if file_stat(project.config_path) != project.config_stat:
+                checked.append(name)
+                if fingerprint_changed(project.config_path, project.config_fingerprint):
                     changed.append(name)
 
             # A root that is not loaded - the last reload of it failed, and
@@ -619,21 +699,34 @@ class Context:
             root_changed = self.root is None or self.root.name not in self.projects
             if root_changed:
                 changed.append(consts.ROOT if self.root is None else self.root.name)
-            elif self.root.name in changed:
+            elif self.root is not None and self.root.name in changed:
                 root_changed = True
-            if not changed:
+
+            # What the objects of the packages checked were made of. Not when
+            # the root is reloaded, which reloads every package anyway.
+            stale = [] if root_changed else stale_objects.stale_packages(self.projects, checked, changed, _is_within)
+            if self.root is not None and self.root.name in stale:
+                root_changed = True
+            if not changed and not stale:
                 return []
 
-            dropped = self._drop_packages(changed, root_changed)
+            dropped = self._drop_packages(changed + stale, root_changed)
 
-        pc_logging.info("Reloaded the packages whose configuration changed: %s" % ", ".join(sorted(changed)))
+        if changed:
+            pc_logging.info("Reloaded the packages whose configuration changed: %s" % ", ".join(sorted(changed)))
+        if stale:
+            # A file one of their objects was made from, or an object of a
+            # package reloaded above: see 'stale_objects'.
+            pc_logging.info(
+                "Reloaded the packages whose objects were made from what has changed: %s" % ", ".join(stale)
+            )
         return dropped
 
     def reload_all_packages(self) -> list[str]:
         """Forget every loaded package, and load the root again from disk.
 
-        'reload_changed_packages' for a caller that knows better than a stat
-        whether anything changed, and that needs every import resolved anew
+        'reload_changed_packages' for a caller that knows better than a
+        fingerprint whether anything changed, and that needs every import resolved anew
         rather than only the ones below a changed file: 'pc update', which has
         just rewritten the pins in some 'partcad.yaml' files and then has every
         dependency fetched again - including those a warm context loaded long
@@ -645,15 +738,19 @@ class Context:
             return self._drop_packages([consts.ROOT if self.root is None else self.root.name], True)
 
     def reload_packages(self, packages: list[str]) -> list[str]:
-        """Forget 'packages' and everything under them, to be loaded again from disk, whatever a stat says.
+        """Forget 'packages' and everything under them, to be loaded again from disk, whatever a fingerprint says.
 
         'reload_changed_packages' for a caller that has just written those
-        packages' 'partcad.yaml' itself, and so knows they changed: a stat may
-        not. A file's time moves in ticks -- about 16 ms on Windows -- so two
-        writes of one size inside a tick leave it looking exactly as it did
-        after the first: the CAM tab's Save and the declaration it puts back
-        when making the part fails, which left the package reading what was
-        refused. A root among them is loaded again at once, as there.
+        packages' 'partcad.yaml' itself, and so knows they changed: a
+        fingerprint may not. A file's time moves in ticks -- about 16 ms on
+        Windows -- so two writes of one size inside a tick leave its status
+        exactly as it was after the first: the CAM tab's Save and the
+        declaration it puts back when making the part fails, which left the
+        package reading what was refused. A 'partcad.yaml' is compared by its
+        content now, which sees that, but one over twice the sample size
+        ('fileFingerprintSampleSize') by its status and its two ends, which an
+        edit in the middle can leave as they were. A root among them is loaded
+        again at once, as there.
 
         Returns the names of the packages dropped.
         """
@@ -673,7 +770,9 @@ class Context:
                 dropped = [name for name in self.projects if any(_is_within(name, top) for top in changed)]
 
             for name in dropped:
-                self.projects.pop(name, None)
+                # Whatever was made out of its objects, in a package that is
+                # not reloaded with it, is stale now (see 'stale_objects').
+                stale_objects.supersede(self.projects.pop(name, None))
                 self._config_checked_at.pop(name, None)
             # And the other names they answered to.
             for alias, target in list(self.project_aliases.items()):
@@ -724,7 +823,7 @@ class Context:
                 continue
             seen.add(name)
             project = self.projects.get(name)
-            if project is None or not hasattr(project, "config_stat"):
+            if project is None or not hasattr(project, "config_fingerprint"):
                 # Not loaded, so it will be read from disk when it is - or not
                 # read from a file at all: a plugin-backed package, whose
                 # repository reports its children, and which is not asked here
@@ -794,6 +893,14 @@ class Context:
 
     def _import_project_locked(self, parent, project_import_config, name):
         """The body of 'import_project', with the package marked as loading."""
+
+        refused = _NOT_FETCHED.get()
+        if refused is not None and project_import_config.get("type") not in LOCAL_IMPORT_TYPES:
+            # Asked under 'without_fetching()': named rather than fetched - each
+            # time, so that a caller can tell that its own lookup was the one.
+            refused.append(name)
+            pc_logging.debug("Not fetching %s: the request reads only what is loaded" % name)
+            return None
 
         # Depending on the project type, use different factories
         if "type" not in project_import_config or project_import_config["type"] == "local":
@@ -958,7 +1065,17 @@ class Context:
             else:
                 import_list = project_path.split("/")
 
-            return self._get_project_recursive(project, import_list)
+            refused = _NOT_FETCHED.get()
+            before = len(refused) if refused is not None else 0
+            found = self._get_project_recursive(project, import_list)
+            if found is None and refused is not None and len(refused) > before:
+                # Under 'without_fetching()': the package that waits is the one
+                # asked for, which is what a caller can name to the user - not
+                # the index's root, '//pub', that would be fetched on the way to
+                # it (review T15 of stage 8 part B1).
+                del refused[before:]
+                refused.append(self.get_project_abs_path(rel_project_path))
+            return found
 
     def _registered_project(self, name: str) -> Optional[Project]:
         """The package loaded as 'name', or that 'name' is another name of; None if neither.
@@ -992,15 +1109,52 @@ class Context:
         a revision of its own in turn ('//pkg@<sha>/dep@v1').
         """
         with self.lock:
-            found = self._registered_project(project_path)
-            if found is not None:
-                return found
-            base, revisions = package_versions.split(project_path)
+            # Except for a name of the staged state, which moves with the index:
+            # looked up again each time, and loaded again once it has moved
+            # (see '_load_staged').
+            if not package_versions.names_staged(project_path):
+                found = self._registered_project(project_path)
+                if found is not None:
+                    return found
+            # Asked only of a path that names a revision ('get_project').
+            base, revisions = cast(tuple, package_versions.split(project_path))
             current = self.get_project(base)
             if current is None:
-                pc_logging.error("%s: there is no package %s" % (project_path, base))
-                return None
+                # Gone from the files on disk, as a package being deleted is:
+                # at a revision it is still there, below the nearest package
+                # that is ('//lib@HEAD' is '//@HEAD/lib').
+                found = self._below_an_ancestor(project_path, base, revisions)
+                if found is None:
+                    pc_logging.error("%s: there is no package %s" % (project_path, base))
+                return found
             return self._at_revision(project_path, current, revisions)
+
+    def _below_an_ancestor(self, asked: str, base: str, selector: str) -> Optional[Project]:
+        """'base' at the revision 'selector' names, read below the nearest package above it in a git repository."""
+        if not base.startswith("//") or base == "//":
+            return None
+        parts = base[2:].rstrip("/").split("/")
+        for depth in range(len(parts) - 1, -1, -1):
+            ancestor_name = "//" + "/".join(parts[:depth])
+            ancestor = self.get_project(ancestor_name) if depth else self.get_project("//")
+            if ancestor is None or package_versions.repository_of(ancestor.config_dir) is None:
+                continue
+            # Its revision -- the longest that names one, as a branch may hold
+            # a '/' -- and then the path below it, 'base' and what follows.
+            # Not found below this one, it may be below one further up: a
+            # dependency can point elsewhere on disk than it did then.
+            for revision, rest in package_versions.selector_candidates(selector):
+                try:
+                    loaded = self._load_revision(ancestor.name, revision)
+                except ValueError:
+                    continue
+                if loaded is not None:
+                    below = "/".join(parts[depth:]) + ("/" + rest if rest else "")
+                    found = self._below(asked, loaded, below)
+                    if found is not None:
+                        return found
+                break
+        return None
 
     def _at_revision(self, asked: str, project: Project, selector: str) -> Optional[Project]:
         """'project' at the revision 'selector' starts with, and the packages the rest of 'selector' names below it.
@@ -1043,6 +1197,13 @@ class Context:
         current = self.get_project(base)
         if current is None:
             raise ValueError("there is no package %s" % base)
+        if revision == package_versions.WORKTREE:
+            # The files on disk: the package without a revision, by another
+            # name -- read again if its 'partcad.yaml' changed since (a stat
+            # when it did not), as 'changes.package_at' reads it.
+            if self.reload_changed_packages([base]):
+                current = self.get_project(base)
+            return current
         repository = package_versions.repository_of(current.config_dir)
         if repository is None and package_versions.exported_sha(current.config_dir) is not None:
             # A sub-folder of a revision is part of that commit: another
@@ -1053,6 +1214,8 @@ class Context:
             )
         if repository is None:
             raise ValueError("%s is not in a git repository, so it has no revisions" % base)
+        if revision == package_versions.STAGED:
+            return self._load_staged(base, current, repository)
         downloaded = self.is_downloaded(current)
         sha = package_versions.resolve(repository, revision, fetch=downloaded, user_config=self.user_config)
         name = package_versions.versioned_name(base, sha)
@@ -1065,20 +1228,8 @@ class Context:
         project = self._registered_project(name)
         if project is None:
             root = package_versions.export(repository, sha, os.path.join(self.user_config.internal_state_dir, "git"))
-            path = os.path.join(root, *repository.relpath.split("/")) if repository.relpath else root
-            import_config = {"name": name, "type": "local", "path": path}
-            include_paths = getattr(current, "include_paths", None)
-            if include_paths:
-                import_config["includePaths"] = list(include_paths)
-            # What the package inherits from the one it is under, as the
-            # package without a revision does (see 'ImportConfiguration').
-            head = base.rstrip("/").rpartition("/")[0]
-            parent_name = "//" if head == "/" else head
-            parent = self.projects.get(parent_name) if base not in ("//", self.name) and head else None
-            if parent is not None:
-                import_config["inheritedConfig"] = {"manufacturable": parent.is_manufacturable}
             with pc_logging.Action("Revision", base, package_versions.short(sha)):
-                project = self.import_project(None, import_config)
+                project = self._import_revision(base, current, repository, root, name)
             if project is None:
                 return None
             project.revision_sha = sha
@@ -1090,6 +1241,46 @@ class Context:
         # commit is still loaded once, under its id.
         if revision != sha and package_versions.names_a_commit(repository, revision, sha):
             self.project_aliases[package_versions.versioned_name(base, revision)] = project.name
+        return project
+
+    def _import_revision(self, base: str, current: Project, repository, root: str, name: str) -> Optional[Project]:
+        """The package 'base' read out of 'root', where a revision of its repository is written out, as 'name'."""
+        path = os.path.join(root, *repository.relpath.split("/")) if repository.relpath else root
+        import_config: dict[str, Any] = {"name": name, "type": "local", "path": path}
+        include_paths = getattr(current, "include_paths", None)
+        if include_paths:
+            import_config["includePaths"] = list(include_paths)
+        # What the package inherits from the one it is under, as the
+        # package without a revision does (see 'ImportConfiguration').
+        head = base.rstrip("/").rpartition("/")[0]
+        parent_name = "//" if head == "/" else head
+        parent = self.projects.get(parent_name) if base not in ("//", self.name) and head else None
+        if parent is not None:
+            import_config["inheritedConfig"] = {"manufacturable": parent.is_manufacturable}
+        return self.import_project(None, import_config)
+
+    def _load_staged(self, base: str, current: Project, repository) -> Optional[Project]:
+        """The package 'base' as the git index holds it: '<base>@STAGED', what a new revision would be made of.
+
+        Read out of the tree the index holds, written out like a commit's (see
+        'package_versions.index_tree'), and kept while the index holds that
+        tree: two reads of an unchanged index are one package, and an index that
+        has moved is read again under the same name.
+        """
+        tree = package_versions.index_tree(repository)
+        name = package_versions.versioned_name(base, package_versions.STAGED)
+        project = self._registered_project(name)
+        if project is not None and getattr(project, "revision_tree", None) == tree:
+            return project
+        if project is not None:
+            self._drop_packages([name], False)
+        root = package_versions.export_tree(repository, tree, os.path.join(self.user_config.internal_state_dir, "git"))
+        with pc_logging.Action("Revision", base, package_versions.STAGED):
+            project = self._import_revision(base, current, repository, root, name)
+        if project is None:
+            return None
+        project.revision_tree = tree
+        project.revision_of = base
         return project
 
     def get_project_from(self, project, rel_project_path: str) -> Optional[Project]:
@@ -1213,33 +1404,100 @@ class Context:
         a plugin-backed hierarchy that is every round trip its children would
         have cost. Something else may still load it - an assembly naming one of
         its parts does - and 'get_packages' leaves it out of the walk then too.
+
+        Nor is anything beside the subtree 'parent_name' names. The root of a
+        workspace is often itself a package of the public index ('//pub/...')
+        that declares the index as an 'onlyInRoot' dependency, so following
+        every dependency of it loaded the whole index - some nine hundred
+        packages, most of them a round trip or two to a repository plugin - to
+        list the few dozen below it. With no 'parent_name' the walk starts from
+        the root and follows every dependency: everything the workspace reaches
+        is what was asked for.
+
+        So a package below 'parent_name' that only a package beside that
+        subtree declares, by a name leading back into it ('../a/extra' in
+        '//tools', for '//a/extra'), is not found: finding it would take loading
+        everything beside the subtree.
         """
-        if parent_name is None:
-            parent_name = self.name
-        asyncio.run(self._import_all_wrapper(self.projects[parent_name], exclude))
+        start = self.name if parent_name is None else parent_name
+        asyncio.run(self._import_all_wrapper(self.projects[start], exclude, within=parent_name))
 
-    async def _import_all_wrapper(self, project, exclude=()):
-        iterate_tasks = []
-        import_tasks = []
+    def import_dependencies(self, declarations, recursive: bool = False) -> list[Project]:
+        """Load the dependencies 'declarations' lists, all at once; with 'recursive', everything below them too.
 
-        iterate_tasks.append(asyncio.create_task(self._import_all_recursive(project, exclude)))
+        Each declaration is '(package, name, config)': a package that is loaded,
+        the name it declares a dependency under, and the declaration itself, as
+        'dependencies()' returns it. They are imported side by side, on the pool
+        the traversal imports on, and -- with 'recursive' -- each is walked as
+        'import_all' walks a package as soon as it has loaded, rather than once
+        all of them have. Without it, nothing below them is imported: what they
+        depend on in turn loads when something asks for it, as it always does.
 
-        while iterate_tasks or import_tasks:
-            if iterate_tasks:
-                iterate_done, iterate_tasks_set = await asyncio.tasks.wait(iterate_tasks)
-                iterate_tasks = list(iterate_tasks_set)
-                for iterate_task in iterate_done:
-                    new_import_tasks = iterate_task.result()
-                    import_tasks.extend(new_import_tasks)
+        Returns the packages that loaded, each once; one that did not has said
+        why.
+        """
+        located = [
+            (project, _located(config, dependency_path(project.name, name, config)))
+            for project, name, config in declarations
+        ]
+        # Not the root itself, which a dependency may name ('..' from a package
+        # below it) and the traversal leaves out for the same reason.
+        located = [(project, config) for project, config in located if config["name"] != self.name]
 
-            if import_tasks:
-                import_done, import_tasks_set = await asyncio.tasks.wait(import_tasks)
-                import_tasks = list(import_tasks_set)
-                for import_task in import_done:
-                    next_project = import_task.result()
-                    iterate_tasks.append(asyncio.create_task(self._import_all_recursive(next_project, exclude)))
+        async def walk():
+            imports = [
+                asyncio.create_task(threadpool_manager.run(self.import_project, project, config))
+                for project, config in located
+            ]
+            imported = await self._traverse([], imports, descend=recursive)
+            # Once each: the walk reaches a package again by every way there is
+            # to it (see '_import_all_recursive').
+            return list({project.name: project for project in imported}.values())
 
-    async def _import_all_recursive(self, project, exclude=()):
+        return asyncio.run(walk())
+
+    async def _import_all_wrapper(self, project, exclude=(), within=None):
+        start = asyncio.create_task(self._import_all_recursive(project, exclude, within=within))
+        await self._traverse([start], [], exclude, within=within)
+
+    async def _traverse(
+        self, iterate_tasks, import_tasks, exclude=(), descend: bool = True, within=None
+    ) -> list[Project]:
+        """Drive the traversal until there is nothing left to import, and return what was imported.
+
+        An iterate task ('_import_all_recursive') looks at a package that has
+        loaded and answers the import tasks of the packages below it; an import
+        task answers the package it loaded, which is iterated in turn. Each task
+        is followed up the moment it is done, never once the rest of its kind
+        are: a level at a time, one slow clone held back every package below
+        all of the others until it had finished. With 'descend' false, a package
+        imported here is enumerated but nothing below it is imported. With
+        'within', a package name, only what leads into that package's subtree is
+        (see 'import_all').
+        """
+        imports = set(import_tasks)
+        pending = set(iterate_tasks) | imports
+        imported = []
+        while pending:
+            done, pending = await asyncio.wait(pending, return_when=asyncio.FIRST_COMPLETED)
+            for task in done:
+                if task not in imports:
+                    found = task.result()
+                    imports.update(found)
+                    pending.update(found)
+                    continue
+                imports.discard(task)
+                project = task.result()
+                if project is None:
+                    # 'import_project' has said why.
+                    continue
+                imported.append(project)
+                pending.add(
+                    asyncio.create_task(self._import_all_recursive(project, exclude, descend=descend, within=within))
+                )
+        return imported
+
+    async def _import_all_recursive(self, project, exclude=(), descend: bool = True, within=None):
         tasks = []
 
         if is_excluded(project.name, exclude):
@@ -1261,8 +1519,9 @@ class Context:
         # already said why, once, when it was loaded. Checked after the
         # enumeration above rather than before it, because that is where a
         # plugin-backed package's 'unless' arrives from: its configuration comes
-        # over the wire, not from a file the constructor could read.
-        if project.skipped:
+        # over the wire, not from a file the constructor could read. Nor under
+        # a package the walk is not to go below (see 'import_dependencies').
+        if project.skipped or not descend:
             return []
 
         # First, iterate all explicitly mentioned "dependencies"s.
@@ -1284,16 +1543,16 @@ class Context:
                 prj_conf = all_dependencies[prj_name]
                 pc_logging.debug("Checking the dependency: %s...." % prj_name)
 
-                if prj_conf.get("onlyInRoot", False):
-                    next_project_path = "//" + prj_name
-                else:
-                    next_project_path = get_child_project_path(project.name, prj_name)
+                next_project_path = dependency_path(project.name, prj_name, prj_conf)
                 if next_project_path == self.name:
                     # Avoid circular dependencies of the root package
                     # TODO(clairbee): fix circular dependencies in general
                     continue
                 if is_excluded(next_project_path, exclude):
                     pc_logging.debug("Not importing the excluded package: %s" % next_project_path)
+                    continue
+                if within is not None and not _leads_into(next_project_path, within):
+                    pc_logging.debug("Not importing a package outside of %s: %s" % (within, next_project_path))
                     continue
                 pc_logging.debug("Importing: %s..." % next_project_path)
 
@@ -1316,6 +1575,9 @@ class Context:
                 if is_excluded(next_project_path, exclude):
                     pc_logging.debug("Not importing the excluded package: %s" % next_project_path)
                     continue
+                if within is not None and not _leads_into(next_project_path, within):
+                    pc_logging.debug("Not importing a package outside of %s: %s" % (within, next_project_path))
+                    continue
 
                 # Here, we do not jump over the projects that are already imported,
                 # because we want to import all sub-folders, even if their parent
@@ -1337,7 +1599,9 @@ class Context:
 
         'exclude' is package names, each of which takes everything below it
         along: the walk does not import them, and the result does not list them
-        even when something else has loaded them in the meantime.
+        even when something else has loaded them in the meantime. A package
+        below 'parent_name' that only one beside it declares is not looked for
+        (see 'import_all').
         """
         # TODO(clairbee): leverage root_project.get_child_project_names()
         self.import_all(parent_name, exclude)
@@ -1382,7 +1646,9 @@ class Context:
         # ran its own 'asyncio.run', so there is no loop to nest inside.
         asyncio.run(prefetch())
 
-    def get_packages(self, parent_name: str = None, has_stuff: bool = True, exclude=()) -> list[dict[str, str]]:
+    def get_packages(
+        self, parent_name: Optional[str] = None, has_stuff: bool = True, exclude=()
+    ) -> list[dict[str, str]]:
         """Every loaded package, or only those with something to look at in them.
 
         'has_stuff' is what makes it the second: a package is kept only if it
@@ -1473,7 +1739,9 @@ class Context:
             [
                 compatible_interface
                 for interface in source_interfaces
-                for compatible_interface in self.get_interface(interface).compatible_with
+                for compatible_interface in self.get_interface(
+                    interface
+                ).compatible_with  # pyright: ignore[reportOptionalMemberAccess]
             ]
         )
 
@@ -1484,7 +1752,9 @@ class Context:
         # compatible interface.
         real_source_interfaces = {interface: set([interface]) for interface in source_interfaces}
         for interface in source_interfaces:
-            for compatible_interface in self.get_interface(interface).compatible_with:
+            for compatible_interface in self.get_interface(
+                interface
+            ).compatible_with:  # pyright: ignore[reportOptionalMemberAccess]
                 if compatible_interface not in real_source_interfaces:
                     real_source_interfaces[compatible_interface] = set()
                 real_source_interfaces[compatible_interface].add(interface)
@@ -1500,12 +1770,16 @@ class Context:
             [
                 compatible_interface
                 for interface in target_interfaces
-                for compatible_interface in self.get_interface(interface).compatible_with
+                for compatible_interface in self.get_interface(
+                    interface
+                ).compatible_with  # pyright: ignore[reportOptionalMemberAccess]
             ]
         )
         real_target_interfaces = {interface: set([interface]) for interface in target_interfaces}
         for interface in target_interfaces:
-            for compatible_interface in self.get_interface(interface).compatible_with:
+            for compatible_interface in self.get_interface(
+                interface
+            ).compatible_with:  # pyright: ignore[reportOptionalMemberAccess]
                 if compatible_interface not in real_target_interfaces:
                     real_target_interfaces[compatible_interface] = set()
                 real_target_interfaces[compatible_interface].add(interface)
@@ -1569,14 +1843,20 @@ class Context:
         return self._get_sketch(sketch_spec, params, referrer=referrer)
 
     def get_sketch_shape(self, sketch_spec, params=None):
-        return asyncio.run(self._get_sketch(sketch_spec, params).get_wrapped(self))
+        return asyncio.run(
+            self._get_sketch(sketch_spec, params).get_wrapped(self)  # pyright: ignore[reportOptionalMemberAccess]
+        )
 
     def convert_sketch(self, sketch_spec, part_type, params=None, **kwargs):
         """Convert the sketch to 'part_type' and return the result in memory.
 
         See 'Shape.convert()' for the supported part types and return types.
         """
-        return asyncio.run(self._get_sketch(sketch_spec, params).convert(part_type, self, **kwargs))
+        return asyncio.run(
+            self._get_sketch(sketch_spec, params).convert(  # pyright: ignore[reportOptionalMemberAccess]
+                part_type, self, **kwargs
+            )
+        )
 
     def get_sketch_cadquery(self, sketch_spec, params=None):
         """Thin alias for convert_sketch(sketch_spec, "cadquery", params)."""
@@ -1643,9 +1923,6 @@ class Context:
         """
         return self._get_interface(interface_spec, params, referrer=referrer)
 
-    def get_interface_shape(self, interface_spec, params=None):
-        return asyncio.run(self._get_interface(interface_spec, params).get_wrapped(self))
-
     async def find_suppliers(self, cart: ProviderCart) -> dict[str, list[str]]:
         """Find suppliers for each of the parts in the cart.
 
@@ -1660,7 +1937,14 @@ class Context:
             if not suppliers_per_part:
                 # What a quote may go without - what a scene holds, or anything
                 # with '--ignore-missing' - is said, and is no failure.
-                if getattr(part_spec, "optional", False):
+                optional = getattr(part_spec, "optional", False)
+                some = supply_split.some_of(part_spec)
+                if sum(count for _name, count in some) >= part_spec.count:
+                    pc_logging.debug(f"No one supplier has all of {part_spec}: {supply_split.in_words(some)}")
+                elif some:
+                    say = pc_logging.info if optional else pc_logging.error
+                    say(f"Not enough of {name}, {part_spec.count} needed: {supply_split.in_words(some)}")
+                elif optional:
                     pc_logging.info(f"No supplier found for {name}: it is left out")
                 else:
                     pc_logging.error(f"No supplier found for {name}")
@@ -1670,18 +1954,16 @@ class Context:
         # TODO(clairbee): calculate the recommended suppliers and reorder the results accordingly
         return suppliers
 
-    async def find_part_suppliers(self, part_item: ProviderCartItem, cart: ProviderCart = None) -> dict[str, list[str]]:
+    async def find_part_suppliers(
+        self, part_item: ProviderCartItem, cart: Optional[ProviderCart] = None
+    ) -> Union[list[str], dict]:
         """Find suppliers for a specific part. Optionally, use a cart for requirements and preferences.
 
         Args:
             part_spec (ProviderCartItem): The part to find suppliers for.
             cart (ProviderCart, optional): Use this cart for requirements and preferences. Defaults to None.
 
-        The candidates are the suppliers of the package of the assembly the
-        item was procured for, first, then those of the packages of the
-        aliases the item can be ordered as (see 'procurement.alternatives'),
-        and then those of the package the item itself is declared in (see
-        'ProviderCartItem.suppliers'), each asked once.
+        The candidates are '_supplier_candidates()', each asked once.
 
         A supplier is asked about each way the item can be ordered, its own SKU
         first and then each alias's, and has it if it has any of them: the
@@ -1690,13 +1972,108 @@ class Context:
         way each supplier has it is priced, each supplier is handed its
         cheapest, and the suppliers come cheapest first.
 
+        A supplier that has some of it and says how many is not among them: what
+        each has is recorded in 'ProviderCartItem.stock_by_provider', in the
+        order they were asked - or cheapest first, by the piece - which is what
+        a line is split between suppliers by (see 'supply_split').
+
         Returns:
-            list[str]: list of provider names that can supply the part, a
-            supplier named with parameters by the name of that instance.
+            list[str]: list of provider names that can supply the part, all of
+            it, a supplier named with parameters by the name of that instance.
         """
         providers = []
+        part_item.stock_by_provider = {}
 
-        project_name, part_name = resolve_resource_path(
+        part_suppliers = await self._supplier_candidates(part_item)
+        if part_suppliers is None:
+            return {}
+        if len(part_suppliers) == 0:
+            project_name, part_name = resolve_resource_path(self.current_project_path, part_item.name)
+            if getattr(part_item, "optional", False):
+                pc_logging.debug("No suppliers found for %s in %s" % (part_name, project_name))
+            else:
+                pc_logging.error("No suppliers found for %s in %s" % (part_name, project_name))
+            return {}
+        else:
+            pc_logging.debug("Part suppliers: %s" % str(part_suppliers))
+
+        pc_logging.debug("Part: %s" % str(part_item))
+        cheapest = bool(cart is not None and getattr(cart, "cheapest", False))
+        prices = {}
+        for provider in self._providers_to_ask(part_suppliers, cart):
+            try:
+                found = await self.offer_at(provider, part_item, cart, price=cheapest)
+            except Exception as e:  # pylint: disable=broad-except
+                # One whose sandbox will not start, or whose capabilities it
+                # cannot read, is one not asked - not the end of asking the
+                # others. A cancelled request is no Exception, and still ends it.
+                pc_logging.debug("Not asking %s about %s: %s" % (provider.name, part_item.name, e))
+                continue
+            if found is None:
+                continue
+
+            # The name of the instance that was asked: a supplier named with
+            # parameters ('currency: EUR') is an instance of its own, and the
+            # carts and quotes made from this ask 'get_provider' for it by
+            # name. Its bare name would be the provider with its defaults.
+            providers.append(provider.name)
+            prices[provider.name] = found[1]
+
+        if cheapest:
+            # Cheapest first, which is the one 'select_preferred_supplier'
+            # takes; a supplier that would not say what it wants comes last.
+            providers.sort(key=lambda name: (prices[name] is None, prices[name] or 0.0))
+
+            # And by the piece, for a line that is split - as far as they are in
+            # one currency: the ones quoting in another come after those.
+            asked_in = part_item.currency_by_provider
+            currencies = [asked_in.get(name) for name in providers + list(part_item.stock_by_provider)]
+
+            def by_the_piece(name):
+                price, has = part_item.price_by_provider.get(name), part_item.stock_by_provider[name]
+                pieces = part_item.count if has.all else has.pieces or 1
+                return (price is None, currencies.index(asked_in.get(name)), (price or 0.0) / pieces)
+
+            part_item.stock_by_provider = {
+                name: part_item.stock_by_provider[name]
+                for name in sorted(part_item.stock_by_provider, key=by_the_piece)
+            }
+        await supply_split.ask_for_the_rest_async(self, part_item, cart)
+        return providers
+
+    def suppliers_to_ask(self, part_item: ProviderCartItem, cart: Optional[ProviderCart] = None) -> list[str]:
+        """'suppliers_to_ask_async()', for a caller with no loop running."""
+        return asyncio.run(self.suppliers_to_ask_async(part_item, cart))
+
+    async def suppliers_to_ask_async(
+        self, part_item: ProviderCartItem, cart: Optional[ProviderCart] = None
+    ) -> list[str]:
+        """The names of the providers 'find_part_suppliers()' would ask about 'part_item', none of them asked.
+
+        In the order it asks them, and by the names it returns the ones that
+        have the item by, so that one of these can be asked on its own. Empty
+        when there is nobody to ask, which is an answer here and not an error:
+        'pc supply find --list' is asked who there is, not to find one.
+        """
+        candidates = await self._supplier_candidates(part_item)
+        return list(dict.fromkeys(provider.name for provider in self._providers_to_ask(candidates or {}, cart)))
+
+    async def _supplier_candidates(self, part_item: ProviderCartItem) -> Optional[dict]:
+        """Who to ask about 'part_item', as '{provider: extra config}', in the order they are asked.
+
+        The suppliers of the package of the assembly the item was procured for,
+        first, then those of the packages of the aliases the item can be
+        ordered as (see 'procurement.alternatives'), and then those of the
+        package the item itself is declared in (see
+        'ProviderCartItem.suppliers'). An item with nothing to order it by that
+        can be made to order goes to every loaded manufacturer after those.
+
+        The packages those suppliers are in are loaded, since the aliases they
+        publish count, and the item's offers are refreshed with them; no
+        supplier is asked anything. None when the item's package is not found,
+        having said so.
+        """
+        project_name, _part_name = resolve_resource_path(
             self.current_project_path,
             part_item.name,
         )
@@ -1704,7 +2081,7 @@ class Context:
         if prj is None:
             pc_logging.error("Package %s not found" % project_name)
             pc_logging.error("Packages found: %s" % str(self.projects))
-            return {}
+            return None
         pc_logging.debug("Retrieving suppliers from %s" % project_name)
 
         part_suppliers = dict(getattr(part_item, "suppliers", None) or {})
@@ -1729,19 +2106,20 @@ class Context:
                     part_suppliers.setdefault(supplier, extra)
         for supplier, extra in own_suppliers.items():
             part_suppliers.setdefault(supplier, extra)
-        if len(part_suppliers) == 0:
-            if getattr(part_item, "optional", False):
-                pc_logging.debug("No suppliers found for %s in %s" % (part_name, project_name))
-            else:
-                pc_logging.error("No suppliers found for %s in %s" % (part_name, project_name))
-            return {}
-        else:
-            pc_logging.debug("Part suppliers: %s" % str(part_suppliers))
+        if not getattr(part_item, "offers", None):
+            # Nothing to order it by: a part that is made can be made to order,
+            # by any manufacturer a loaded package declares, after the ones
+            # named above. 'suppliers:' gives a provider its priority; it does
+            # not keep the others out (see 'procurement.manufacturer_candidates').
+            obj = resolve_cart_object(self, part_item.name)
+            if procurement.can_be_made_to_order(obj, self):
+                for supplier in procurement.loaded_manufacturer_names(self):
+                    part_suppliers.setdefault(supplier, {})
+        return part_suppliers
 
-        pc_logging.debug("Part: %s" % str(part_item))
-        cheapest = bool(cart is not None and getattr(cart, "cheapest", False))
-        prices = {}
-        for provider_name, provider_extra_config in part_suppliers.items():
+    def _providers_to_ask(self, candidates: dict, cart: Optional[ProviderCart] = None):
+        """The providers of 'candidates' ('_supplier_candidates()') there are to ask, each made as it is reached."""
+        for provider_name, provider_extra_config in candidates.items():
             provider = self.get_provider(provider_name, provider_extra_config)
             if provider is None:
                 # A store named where it cannot be loaded - a package used
@@ -1750,22 +2128,7 @@ class Context:
                 continue
             if cart and cart.qos is not None and not provider.is_qos_available(cart.qos):
                 continue
-            found = await self.offer_at(provider, part_item, cart, price=cheapest)
-            if found is None:
-                continue
-
-            # The name of the instance that was asked: a supplier named with
-            # parameters ('currency: EUR') is an instance of its own, and the
-            # carts and quotes made from this ask 'get_provider' for it by
-            # name. Its bare name would be the provider with its defaults.
-            providers.append(provider.name)
-            prices[provider.name] = found[1]
-
-        if cheapest:
-            # Cheapest first, which is the one 'select_preferred_supplier'
-            # takes; a supplier that would not say what it wants comes last.
-            providers.sort(key=lambda name: (prices[name] is None, prices[name] or 0.0))
-        return providers
+            yield provider
 
     async def offer_at(self, provider, part_item, cart=None, price: bool = False):
         """Which way of ordering 'part_item' 'provider' has, as '(offer name, price)'; None if it has none.
@@ -1781,37 +2144,59 @@ class Context:
         What is found is recorded on the item, by provider, so that the cart
         this supplier is handed orders the item the same way (see
         'prepare_supplier_carts').
+
+        A supplier that has some of it and says how many has none of its offers
+        in full, so the answer is None; the offer it has the most of is recorded
+        the same way, and how many in 'ProviderCartItem.stock_by_provider', for
+        a line that is split (see 'supply_split'). Its price is of those.
         """
         candidates = part_item.candidates() if hasattr(part_item, "candidates") else []
-        if not candidates:
-            if not await provider.is_part_available(part_item):
-                return None
-            return (None, await self._price_at(provider, part_item, cart) if price else None)
-
-        available = []
-        for offer_name, _record in candidates:
-            trial = copy.deepcopy(part_item)
-            trial.use_offer(offer_name)
-            if await provider.is_part_available(trial):
-                available.append((offer_name, trial))
+        available: list = []
+        some: list = []
+        none = True
+        for offer_name, _record in candidates or [(None, None)]:
+            trial = part_item
+            if offer_name is not None:
+                trial = copy.deepcopy(part_item)
+                trial.use_offer(offer_name)
+            has = await supply_split.stock_of_async(provider, trial)
+            if has.all:
+                available.append((offer_name, trial, has))
                 if not price:
                     break
-        if not available:
+            elif has.pieces:
+                some.append((offer_name, trial, has))
+            none = none and has.pieces == 0
+
+        cost = currency = None
+        if available:
+            chosen, _trial, has = available[0]
+            if price:
+                priced = [
+                    (*await self.price_at_async(provider, trial, cart), name, has) for name, trial, has in available
+                ]
+                known = [one for one in priced if one[0] is not None]
+                cost, currency, chosen, has = min(known, key=lambda one: cast(float, one[0])) if known else priced[0]
+        elif some:
+            chosen, trial, has = max(some, key=lambda one: one[2].pieces)
+            if price:
+                trial = copy.copy(trial)
+                trial.count = has.pieces
+                cost, currency = await self.price_at_async(provider, trial, cart)
+        else:
+            # None at all, or it does not say (see 'supply_split.ask_for_the_rest_async').
+            part_item.stock_by_provider[provider.name] = supply_split.Stock(False, 0 if none else None)
             return None
 
-        priced = [(name, None) for name, _trial in available]
-        if price:
-            priced = [(name, await self._price_at(provider, trial, cart)) for name, trial in available]
-            with_price = [pair for pair in priced if pair[1] is not None]
-            if with_price:
-                priced = sorted(with_price, key=lambda pair: pair[1])
-        chosen, cost = priced[0]
-        part_item.offer_by_provider[provider.name] = chosen
+        part_item.stock_by_provider[provider.name] = has
         part_item.price_by_provider[provider.name] = cost
-        return chosen, cost
+        part_item.currency_by_provider[provider.name] = currency
+        if chosen is not None:
+            part_item.offer_by_provider[provider.name] = chosen
+        return (chosen, cost) if available else None
 
-    async def _price_at(self, provider, part_item, cart=None):
-        """What 'provider' quotes for 'part_item' alone, or None when it will not say."""
+    async def price_at_async(self, provider, part_item, cart=None) -> tuple[Optional[float], Optional[str]]:
+        """What 'provider' quotes for 'part_item' alone, as '(price, currency)'; '(None, None)' when it will not say."""
         one = ProviderCart(qos=getattr(cart, "qos", None))
         item = one.add_item(part_item)
         try:
@@ -1820,12 +2205,12 @@ class Context:
             result = await provider.query_quote(request)
         except Exception as e:  # pylint: disable=broad-except
             pc_logging.debug("No price from %s for %s as %s: %s" % (provider.name, part_item.name, part_item.sku, e))
-            return None
+            return None, None
         value = result.get("price") if isinstance(result, dict) else None
         try:
-            return float(value) if value is not None else None
+            return (float(value), result.get("currency")) if value is not None else (None, None)
         except (TypeError, ValueError):
-            return None
+            return None, None
 
     def select_preferred_supplier(self, suppliers: list[str]):
         """From a list of suppliers, select the preferred one, or '' if there is none.
@@ -1846,7 +2231,7 @@ class Context:
 
         return preferred_suppliers
 
-    async def select_supplier(self, provider, cart: ProviderCart) -> dict[str, str]:
+    async def select_supplier(self, provider, cart: ProviderCart) -> Optional[dict[str, str]]:
         """Given a specific provider, confirm it can provide all the parts.
 
         Each part in whichever way the provider has it: its own SKU, or an
@@ -1870,10 +2255,14 @@ class Context:
 
         async def _set_supplier(name, cart_item):
             if await self.offer_at(provider, cart_item, cart, price=bool(getattr(cart, "cheapest", False))) is None:
+                some = supply_split.some_of(cart_item)
+                what = "Part %s is not available from %s" % (name, provider.name)
+                if some:
+                    what = "%s has only %d of the %d %s" % (provider.name, some[0][1], cart_item.count, name)
                 if getattr(cart_item, "optional", False):
-                    pc_logging.info("Part %s is not available from %s: it is left out" % (name, provider.name))
+                    pc_logging.info(what + (": the rest is left out" if some else ": it is left out"))
                 else:
-                    pc_logging.error("Part %s is not available from %s" % (name, provider.name))
+                    pc_logging.error(what)
                 suppliers[str(cart_item)] = ""
             else:
                 pc_logging.debug("Cart item: %s" % str(cart_item))
@@ -1885,25 +2274,29 @@ class Context:
 
         return suppliers
 
-    def drop_unsupplied_optional(self, cart: ProviderCart, preferred_suppliers: dict[str, str]):
+    def drop_unsupplied_optional(self, cart: ProviderCart, preferred_suppliers: dict[str, supply_split.Supplier]):
         """'(preferred_suppliers, left_out)': the optional items nobody supplies taken out, and their names.
 
         An optional item (see 'ProviderCartItem.optional') that no supplier has
         is not quoted at all - not even under "no provider" - so that a scene's
         walls, or anything '--ignore-missing' covers, leave the quote for the
         rest of it whole. 'left_out' is what the caller says it went without.
+        Of one that is split (see 'supply_split'), the part nobody has goes.
         """
         optional = {str(item): name for name, item in cart.parts.items() if getattr(item, "optional", False)}
         kept, left_out = {}, []
         for spec, supplier in preferred_suppliers.items():
             if not supplier and spec in optional:
                 left_out.append(optional[spec])
+            elif spec in optional and not isinstance(supplier, str) and not all(name for name, _count in supplier):
+                kept[spec] = [(name, count) for name, count in supplier if name]
+                left_out.append(optional[spec])
             else:
                 kept[spec] = supplier
         return kept, sorted(left_out)
 
     async def prepare_supplier_carts(
-        self, preferred_suppliers: dict[str, str], cart: ProviderCart = None
+        self, preferred_suppliers: dict[str, supply_split.Supplier], cart: Optional[ProviderCart] = None
     ) -> dict[str, ProviderCart]:
         """Given the list of preferred suppliers, prepare the supplier carts.
 
@@ -1911,32 +2304,33 @@ class Context:
         'select_supplier()' and 'select_preferred_suppliers()' return it.
         'cart' is the cart those were chosen for: each item is then ordered
         from its supplier the way that supplier was found to have it, which a
-        spec alone does not say (see 'offer_at').
+        spec alone does not say (see 'offer_at'). An item that is split between
+        suppliers ('supply_split.split_lines_async()') is in the cart of each, for as
+        many as that one supplies.
         """
         originals = {str(item): item for item in cart.parts.values()} if cart is not None else {}
         supplier_carts: dict[str, ProviderCart] = {}
 
-        # Create a supplier cart for each supplier
-        provider_names = set(preferred_suppliers.values())
-        for provider_name in provider_names:
-            supplier_carts[provider_name] = ProviderCart()
+        # Place each part in the cart of each of its suppliers
+        for part_spec, supplier in preferred_suppliers.items():
+            name, whole = resolve_cart_item(part_spec)
+            for provider_name, count in supply_split.shares_of(supplier, whole):
+                supplier_cart = supplier_carts.setdefault(provider_name, ProviderCart())
+                # The spec as it was given where it is not split: it may name no count.
+                spec = part_spec if count == whole else "%s#%d" % (name, count)
+                cart_item = await supplier_cart.add_part_spec(self, spec)
+                # '' means no provider found
+                if not provider_name:
+                    continue
+                provider = self.get_provider(provider_name)
+                original = originals.get(part_spec)
+                if original is not None:
+                    cart_item.offer_by_provider = dict(getattr(original, "offer_by_provider", None) or {})
+                    cart_item.use_offer_of(provider_name)
 
-        # Place each part in the corresponding supplier cart
-        for part_spec, provider_name in preferred_suppliers.items():
-            if provider_name not in supplier_carts:
-                supplier_carts[provider_name] = ProviderCart()
-            cart_item = await supplier_carts[provider_name].add_part_spec(self, part_spec)
-            original = originals.get(part_spec)
-            if original is not None and provider_name:
-                cart_item.offer_by_provider = dict(getattr(original, "offer_by_provider", None) or {})
-                cart_item.use_offer_of(provider_name)
-
-            # If it's not 'None' which means no provider found
-            if provider_name:
                 # Load the provider-supported CAD mode.
                 # This is what makes it a 'supplier cart' instead of a regular cart.
-                provider = self.get_provider(provider_name)
-                await provider.load(cart_item)
+                await provider.load(cart_item)  # pyright: ignore[reportOptionalMemberAccess]
 
         return supplier_carts
 
@@ -1955,7 +2349,7 @@ class Context:
             if provider_name:
                 # If it's not 'None' which means no provider found
                 provider = self.get_provider(provider_name)
-                quote_result = await provider.query_quote(quote)
+                quote_result = await provider.query_quote(quote)  # pyright: ignore[reportOptionalMemberAccess]
                 quote.set_result(quote_result)
             quotes[provider_name] = quote
         return quotes
@@ -2063,14 +2457,20 @@ class Context:
         return await self._get_part_async(part_spec, params, referrer=referrer)
 
     def get_part_shape(self, part_spec, params=None):
-        return asyncio.run(self._get_part(part_spec, params).get_wrapped(self))
+        return asyncio.run(
+            self._get_part(part_spec, params).get_wrapped(self)  # pyright: ignore[reportOptionalMemberAccess]
+        )
 
     def convert_part(self, part_spec, part_type, params=None, **kwargs):
         """Convert the part to 'part_type' and return the result in memory.
 
         See 'Shape.convert()' for the supported part types and return types.
         """
-        return asyncio.run(self._get_part(part_spec, params).convert(part_type, self, **kwargs))
+        return asyncio.run(
+            self._get_part(part_spec, params).convert(  # pyright: ignore[reportOptionalMemberAccess]
+                part_type, self, **kwargs
+            )
+        )
 
     def get_part_cadquery(self, part_spec, params=None):
         """Thin alias for convert_part(part_spec, "cadquery", params)."""
@@ -2082,7 +2482,9 @@ class Context:
 
     def get_part_sdf(self, part_spec, params=None):
         """Return the SDF part's mesh (normalized in the sandbox at build time)."""
-        return asyncio.run(self._get_part(part_spec, params).get_wrapped(self))
+        return asyncio.run(
+            self._get_part(part_spec, params).get_wrapped(self)  # pyright: ignore[reportOptionalMemberAccess]
+        )
 
     def _get_assembly(self, assembly_spec, params=None, referrer=None):
         project_name, assembly_name = resolve_resource_path(
@@ -2116,14 +2518,20 @@ class Context:
         return await prj.get_assembly_async(assembly_name, params, referrer=referrer)
 
     def get_assembly_shape(self, assembly_spec, params=None):
-        return asyncio.run(self._get_assembly(assembly_spec, params).get_wrapped(self))
+        return asyncio.run(
+            self._get_assembly(assembly_spec, params).get_wrapped(self)  # pyright: ignore[reportOptionalMemberAccess]
+        )
 
     def convert_assembly(self, assembly_spec, part_type, params=None, **kwargs):
         """Convert the assembly to 'part_type' and return the result in memory.
 
         See 'Shape.convert()' for the supported part types and return types.
         """
-        return asyncio.run(self._get_assembly(assembly_spec, params).convert(part_type, self, **kwargs))
+        return asyncio.run(
+            self._get_assembly(assembly_spec, params).convert(  # pyright: ignore[reportOptionalMemberAccess]
+                part_type, self, **kwargs
+            )
+        )
 
     def _get_scene(self, scene_spec, params=None, referrer=None):
         project_name, scene_name = resolve_resource_path(
@@ -2142,14 +2550,20 @@ class Context:
         return self._get_scene(scene_spec, params, referrer=referrer)
 
     def get_scene_shape(self, scene_spec, params=None):
-        return asyncio.run(self._get_scene(scene_spec, params).get_wrapped(self))
+        return asyncio.run(
+            self._get_scene(scene_spec, params).get_wrapped(self)  # pyright: ignore[reportOptionalMemberAccess]
+        )
 
     def convert_scene(self, scene_spec, part_type, params=None, **kwargs):
         """Convert the scene to 'part_type' and return the result in memory.
 
         See 'Shape.convert()' for the supported part types and return types.
         """
-        return asyncio.run(self._get_scene(scene_spec, params).convert(part_type, self, **kwargs))
+        return asyncio.run(
+            self._get_scene(scene_spec, params).convert(  # pyright: ignore[reportOptionalMemberAccess]
+                part_type, self, **kwargs
+            )
+        )
 
     def get_scene_cadquery(self, scene_spec, params=None):
         """Thin alias for convert_scene(scene_spec, "cadquery", params)."""
@@ -2178,12 +2592,16 @@ class Context:
         render_opts=None,
         fast_only=False,
         compound=False,
+        verb=None,
+        section=None,
+        tally=None,
+        as_export=False,
     ):
         if project_path is None:
             project_path = self.get_current_project_path()
         pc_logging.debug("Rendering all objects in %s..." % project_path)
         project = self.get_project(project_path)
-        await project.render_async(
+        await project.render_async(  # pyright: ignore[reportOptionalMemberAccess]
             format=format,
             output_dir=output_dir,
             options_package=options_package,
@@ -2192,6 +2610,10 @@ class Context:
             render_opts=render_opts,
             fast_only=fast_only,
             compound=compound,
+            verb=verb,
+            section=section,
+            tally=tally,
+            **cast("dict[str, Any]", {"as_export": True} if as_export else {}),
         )
 
     def render(
@@ -2210,7 +2632,7 @@ class Context:
             project_path = self.get_current_project_path()
         pc_logging.debug("Rendering all objects in %s..." % project_path)
         project = self.get_project(project_path)
-        project.render(
+        project.render(  # pyright: ignore[reportOptionalMemberAccess]
             format=format,
             output_dir=output_dir,
             options_package=options_package,
@@ -2389,7 +2811,20 @@ class Context:
         """Why ``image``, named by a package, was not used here; ``None`` if it was or was never asked for."""
         return self.docker_image_notes.get(image) if image else None
 
-    def get_python_runtime(self, version=None, python_runtime=None, image=None):
+    def get_python_runtime(self, version=None, python_runtime=None, image=None, cad=True, gpu=False):
+        """The Python sandbox of 'version' this machine uses, created on first use.
+
+        'cad' says whether what runs in it exchanges shapes with PartCAD, and so
+        needs the CAD stack PartCAD pins. Only a plugin, a simulation and a
+        qualification check say False: their wrappers import no OCP, so they get
+        the Python they asked for even above
+        sandbox_versions.MAX_PYTHON_VERSION_CAD, in a sandbox with none of the
+        stack (see sandbox_versions.carries_cad_stack). At or below it they share
+        the sandbox everything else renders in, stack and all, as they always did.
+
+        'gpu' is an implementation that needs an NVIDIA GPU ('gpu: true'), and
+        is run where it can reach one: see '_gpu_sandbox'.
+        """
         with self.runtimes_python_lock:
             if version is None:
                 version = sandbox_versions.DEFAULT_PYTHON_VERSION
@@ -2397,7 +2832,7 @@ class Context:
             # string so the runtime name below can be built by concatenation.
             version = str(version)
 
-            # Every Python sandbox is given the CAD stack (see
+            # Every Python sandbox up to the ceiling is given the CAD stack (see
             # runtime_python.once), so the ceiling belongs here rather than in
             # the handful of factories that happen to render with it: above it,
             # pip finds no wheel for anything the sandbox is preloaded with and
@@ -2406,12 +2841,21 @@ class Context:
             # asking for a Python newer than these pins is asking for something
             # reasonable that PartCAD cannot supply yet, and the pins move.
             #
+            # Only for what needs the stack ('cad'), and for any version that
+            # would be given it anyway: a "3.14.1" asked for by a plugin is a
+            # sandbox with the stack in it (sandbox_versions.carries_cad_stack),
+            # and is held to "3.14" as it always was. The rest -- above the
+            # ceiling, and needing no stack -- is given the version it asked
+            # for, in a sandbox without the stack, so the two never meet in one
+            # environment.
+            #
             # Only the ceiling. The floor is CadQuery's alone and stays with the
             # factories that need CadQuery: a 3.10 sandbox is a perfectly good
             # place to convert an STL.
             requested = version
             try:
-                version = sandbox_versions.at_most(version, sandbox_versions.MAX_PYTHON_VERSION_CAD)
+                if cad or sandbox_versions.carries_cad_stack(version):
+                    version = sandbox_versions.at_most(version, sandbox_versions.MAX_PYTHON_VERSION_CAD)
             except ValueError:
                 # The schema's 'pythonVersion' pattern permits a leading ">=",
                 # and 'pc init' writes ">=<the host's version>" into every new
@@ -2428,6 +2872,28 @@ class Context:
                     "Python %s was asked for, but the CAD packages PartCAD pins are built for %s at the newest;"
                     " using %s instead" % (requested, sandbox_versions.MAX_PYTHON_VERSION_CAD, version)
                 )
+            if not sandbox_versions.carries_cad_stack(version) and version not in self.python_versions_bare:
+                # Said, because what fails without it is a script's own import of
+                # cadquery or build123d, and that names neither the version nor
+                # the reason. Not a warning above the ceiling, where only what
+                # needs no stack arrives: asking for it is not a mistake. Below
+                # the floor (sandbox_versions.MIN_PYTHON_VERSION_CAD) nothing is
+                # held up, so what renders arrives too, and for that it is one.
+                self.python_versions_bare.add(version)
+                if sandbox_versions.is_at_least(version, sandbox_versions.MIN_PYTHON_VERSION_CAD):
+                    pc_logging.info(
+                        "Python %s sandbox: the CAD packages PartCAD pins are built for %s at the newest, so it has"
+                        " none of them (OCP, build123d, CadQuery); a script that imports them needs pythonVersion %s"
+                        " or older"
+                        % (version, sandbox_versions.MAX_PYTHON_VERSION_CAD, sandbox_versions.MAX_PYTHON_VERSION_CAD)
+                    )
+                else:
+                    (pc_logging.warning if cad else pc_logging.info)(
+                        "Python %s sandbox: the CAD packages PartCAD pins are built for %s at the oldest, so it has"
+                        " none of them (OCP, build123d, CadQuery); a script that imports them needs pythonVersion %s"
+                        " or newer"
+                        % (version, sandbox_versions.MIN_PYTHON_VERSION_CAD, sandbox_versions.MIN_PYTHON_VERSION_CAD)
+                    )
 
             requested = python_runtime is not None
             if python_runtime is None:
@@ -2452,6 +2918,10 @@ class Context:
                 )
                 image = None
 
+            gpus = False
+            if gpu and python_runtime == "docker":
+                python_runtime, image, gpus = self._gpu_sandbox(version, image, requested)
+
             # The image is part of a sandbox's identity, not just of how it is
             # reached: what pip resolves and what it compiles against depend on
             # the native libraries beneath, and two images do not have the same
@@ -2463,12 +2933,70 @@ class Context:
                 if image:
                     self._note_image_skipped(image, self._why_not_docker(python_runtime, version, requested))
                 image = None
-            runtime_name = python_runtime + "-" + version + ("@" + image if image else "")
+            runtime_name = python_runtime + "-" + version + ("@" + image if image else "") + ("+gpu" if gpus else "")
             if runtime_name not in self.runtimes_python:
+                # 'gpus' only where it is asked for, so that a sandbox is asked
+                # for as it always was otherwise.
                 self.runtimes_python[runtime_name] = runtime_python_all.create(
-                    self, version, python_runtime, image=image
+                    self, version, python_runtime, image=image, **({"gpus": True} if gpus else {})
                 )
             return self.runtimes_python[runtime_name]
+
+    def _gpu_sandbox(self, version: str, image, requested: bool):
+        """Where an implementation that needs a GPU runs, when the sandbox would be 'docker': (sandbox, image, gpus).
+
+        A container reaches this machine's GPU only when the daemon has the
+        NVIDIA Container Toolkit, and then only to the driver: the graphics
+        stack a renderer needs on top of it (Vulkan's loader, its libraries)
+        is the image's to carry. So:
+
+          * an implementation that names its own image runs in a container
+            of it handed the GPU, where the toolkit is there to hand it one;
+          * one that names none would run in PartCAD's own image, which
+            carries no graphics stack, and one whose container is on another
+            machine ('useDockerRemote') cannot be handed this one's: each runs
+            in the next best sandbox instead -- conda, or a virtual
+            environment -- on the host, whose GPU and driver it reaches as any
+            program here does, as a package's image it cannot get is passed
+            over for PartCAD's own;
+          * a 'docker' sandbox that somebody chose -- 'pythonSandbox', or the
+            caller -- is obeyed, handed the GPU where it can be and otherwise
+            not, and said, since the run is then likely to fail on it.
+        """
+        from partcad_utils import containers
+
+        from . import runtime as pc_runtime
+
+        reason = None
+        if not image:
+            reason = "PartCAD's own image carries no graphics stack for a GPU"
+        elif containers.transfer_mode(self.user_config) == containers.UPLOAD:
+            reason = "with 'useDockerRemote' its container is on another machine, whose GPU is not this one's"
+        else:
+            available, why = pc_runtime.docker_gpus_available()
+            if not available:
+                reason = why
+        if reason is None:
+            return "docker", image, True
+        fallback = self.user_config.python_sandbox
+        key = (image, reason)
+        if requested or self._sandbox_was_declared() or fallback == "docker":
+            if key not in self.gpu_sandbox_warned:
+                self.gpu_sandbox_warned.add(key)
+                pc_logging.warning(
+                    "An implementation that needs a GPU runs in the 'docker' sandbox, as it was asked to, and is not"
+                    " handed one there: %s" % reason
+                )
+            return "docker", image, False
+        if key not in self.gpu_sandbox_warned:
+            self.gpu_sandbox_warned.add(key)
+            pc_logging.info(
+                "An implementation that needs a GPU runs in the '%s' sandbox, on this machine's own GPU, rather than in"
+                " a container: %s" % (fallback, reason)
+            )
+        if image:
+            self._note_image_skipped(image, "it needs a GPU, and %s" % reason)
+        return fallback, None, False
 
     async def get_container_runtime(self, container: dict):
         """The container an implementation declared, started or reused.

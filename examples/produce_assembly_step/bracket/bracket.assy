@@ -1,0 +1,15 @@
+name: bracket
+description: 'Bracket assembly: a plate and the two cap screws that hold it'
+links:
+  - type: part
+    name: plate
+    part: bracket/plate
+    location: [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], 0.0]
+  - type: part
+    name: bolt_left
+    part: bracket/bolt_left
+    location: [[-20.0, 0.0, 0.0], [1.0, 0.0, 0.0], 0.0]
+  - type: part
+    name: bolt_right
+    part: bracket/bolt_left
+    location: [[20.0, 0.0, 0.0], [1.0, 0.0, 0.0], 0.0]

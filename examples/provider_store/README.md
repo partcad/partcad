@@ -25,7 +25,7 @@ Ask for too much (26 parts while the store has only 25 in stock) and find nothin
 ```shell
 $ pc supply find --provider myGarage //pub/robotics/parts/gobilda:hardware/nut_m4_0_7mm#26
 ...
-ERROR: Provider //pub/examples/partcad/provider_store:myGarage cannot provide //pub/robotics/parts/gobilda:hardware/nut_m4_0_7mm.
+ERROR: Provider //pub/examples/partcad/provider_store:myGarage cannot provide //pub/robotics/parts/gobilda:hardware/nut_m4_0_7mm: it has 25 of the 26.
 ...
 ```
 
@@ -34,7 +34,7 @@ Get a quote for a minimum order to get 1 part:
 $ pc supply quote --provider myGarage //pub/robotics/parts/gobilda:hardware/nut_m4_0_7mm#1
 ...
 INFO:  The following quotes are received:
-INFO:  		//pub/examples/partcad/provider_store:myGarage: 123456: $0.01
+INFO:  		//pub/examples/partcad/provider_store:myGarage: gobilda:2811-0004-0007:1: $0.01
 INFO:  			//pub/robotics/parts/gobilda:hardware/nut_m4_0_7mm#1
 ...
 ```
@@ -44,15 +44,32 @@ Confirm it works for aliases just fine:
 $ pc supply quote nut#2
 ...`
 
+See the store's inventory for yourself, on the page it is at, or on the
+line of an item it has. It opens in the browser 'pc login' signs in with;
+'--no-browser' prints the address instead:
+```shell
+$ pc supply open --provider myGarage nut
+Opened https://github.com/partcad/partcad/blob/main/examples/provider_store/stock.csv#L2 in Google Chrome
+gobilda 2811-0004-0007: 1 on the shelf
+```
+
 Use the quote in a script:
 ```shell
 $ pc -q supply quote --provider myGarage --json //pub/robotics/parts/gobilda:hardware/nut_m4_0_7mm#1 | jq '.[] | .result | .price' -
 0.01
 ```
 
-Make an order (assuming the cart id is '123456') before the quote expires:
+Order that quote: the store says what it comes to now, and is asked to
+order it for no more than that once you say yes ('--yes' says it for you,
+'--dry-run' only asks). The cart id this store answers is what to order:
 ```shell
-$ pc supply order 123456
+$ pc supply order --provider myGarage gobilda:2811-0004-0007:1
+...
+INFO:  //pub/examples/partcad/provider_store:myGarage would order gobilda:2811-0004-0007:1 for $0.01
+INFO:  	1 of gobilda 2811-0004-0007, picked up from the garage
+Order it, for $0.01? [y/N]: y
+INFO:  //pub/examples/partcad/provider_store:myGarage: ordered as garage-20261206232341, for $0.01
+...
 ```
 
 
@@ -74,6 +91,12 @@ $ pc supply order 123456
 <table><tr>
 <td valign=top><img src="././nut.svg" alt="nut" style="width: auto; height: auto; max-width: 200px; max-height: 200px;"></td>
 <td valign=top>2811 Series Zinc-Plated Steel Hex Nut (M4 x 0.7mm, 7mm Hex) - 25 Pack</td>
+<td valign=top>Parameters:<br/><ul>
+<li>material: :1018 Steel</li>
+<li>color: :Zinc-Plated</li>
+<li>finish: :Zinc-Plated</li>
+</ul>
+</td>
 </tr></table>
 
 ### screw_m3_6mm (alias to socket-head-m3-screw-6mm)

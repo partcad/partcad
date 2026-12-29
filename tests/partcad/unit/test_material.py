@@ -291,3 +291,43 @@ def test_resolving_a_material_needs_a_context_and_a_reference(ctx, root):
     # than an error, because both are ordinary.
     assert _shape(root.name, {"material": ":pla"}).get_material(None) is None
     assert _shape(root.name).get_material(ctx) is None
+
+
+#
+# What a reader is told a material is called
+#
+
+
+def test_a_material_is_named_to_a_reader_by_its_full_name_then_its_formal_one_then_its_own(root):
+    """M8: one name for a drawing's title block and a result's legend - not the key it is declared under."""
+    named = {name: pc_material.name_of(root.materials[name]) for name in ("pla", "abs", "nylon", "mystery")}
+    assert named == {
+        "pla": "Polylactic Acid",
+        "abs": "Acrylonitrile Butadiene Styrene",
+        "nylon": "Nylon",
+        "mystery": "mystery",
+    }
+    assert pc_material.name_of(None) is None
+    formal_only = type("M", (), {"full": None, "formal": "AlMg3", "name": "almg3"})()
+    assert pc_material.name_of(formal_only) == "AlMg3"
+
+
+def test_the_title_block_and_the_legend_ask_one_function(ctx, root):
+    """M8: 'Shape.material_name' is what both print; where nothing answers, the reference as written."""
+    from types import SimpleNamespace
+
+    found = root.materials["pla"]
+    made_of = SimpleNamespace(
+        project_name="//", name="bracket", material_reference=lambda: "//:pla", get_material=lambda ctx: found
+    )
+    assert Shape.material_name(made_of, ctx) == "Polylactic Acid"
+    lost = SimpleNamespace(
+        project_name="//", name="bracket", material_reference=lambda: "//std:aluminium", get_material=lambda ctx: None
+    )
+    assert Shape.material_name(lost, ctx) == "aluminium"
+    # The legend's row is built from the same answer (operations._limit_row).
+    import inspect
+
+    from partcad_service_json_rpc.core import operations
+
+    assert "shape.material_name(ctx)" in inspect.getsource(operations._limit_row)

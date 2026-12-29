@@ -54,6 +54,7 @@ Nothing here imports OCP.
 import math
 import os
 import sys
+import typing
 
 from . import motion as pc_motion
 from .geom import Location
@@ -114,7 +115,7 @@ class FixedStep:
 
     free = False
 
-    def __init__(self, location: Location, role: str, source: str = None):
+    def __init__(self, location: Location, role: typing.Optional[str], source: typing.Optional[str] = None):
         self.location = location
         self.role = role
         # For an adjustment: the parameter it is, as 'side:parameter'.
@@ -207,7 +208,7 @@ class Composition:
         self.steps = []
         self.outer = None
 
-    def location(self, values: dict = None) -> Location:
+    def location(self, values: typing.Optional[dict] = None) -> Location:
         """The product of the steps, at their own values or at the ones 'values' gives.
 
         'values' maps an index into 'steps' to a value for that free step. The
@@ -427,7 +428,7 @@ def _kinematics():
     wrappers = os.path.join(os.path.dirname(__file__), "wrappers")
     if wrappers not in sys.path:
         sys.path.append(wrappers)
-    import kinematics
+    import kinematics  # pyright: ignore[reportMissingImports]
 
     return kinematics
 
@@ -454,7 +455,8 @@ def describe_source(source: dict) -> str:
         # A freedom a reader of another format stated: no interface had it,
         # the file did ('Joint.from_envelope').
         return "'%s', free by %s" % (source.get("parameter"), source.get("by"))
-    side = {TO: "the target's", WITH: "the connected object's"}.get(source.get("side"), "a")
+    sides: dict = {TO: "the target's", WITH: "the connected object's"}
+    side = sides.get(source.get("side"), "a")
     interface = source.get("interface")
     owner = ("%s interface %s" % (side, interface)) if interface else ("%s side" % side)
     what = "'%s'" % source.get("parameter")
@@ -462,7 +464,8 @@ def describe_source(source: dict) -> str:
         what += " (no such parameter is declared; implied)"
     reason = source.get("by")
     level = source.get("level")
-    where = {CONNECTION: "the connection's", MATING: "the mating's", INTERFACE: "its"}.get(level, "its")
+    levels: dict = {CONNECTION: "the connection's", MATING: "the mating's", INTERFACE: "its"}
+    where = levels.get(level, "its")
     return "%s of %s, free by %s %s" % (what, owner, where, reason)
 
 
@@ -499,11 +502,18 @@ class Side:
     could not be found, which is how it has always been.
     """
 
-    def __init__(self, name, interface, values, active):
+    def __init__(self, name, interface, values, active, by_ports=False):
         self.name = name
         self.interface = interface
         self.values = dict(values or {})
         self.active = active
+        # A connection by ports alone ('connectPorts:') has no interface on
+        # either side to declare the parameters its 'toParams'/'withParams'
+        # set, so the six predefined ones are its: 'turnZ' turns about the
+        # ports' common axis and 'moveZ' moves along it, in the contact frame,
+        # with no bounds - they position, and keep no freedom.
+        self.by_ports = by_ports
+        self._predefined = {}
         # Parameters this connection brought in because a 'motion:' implied a
         # degree of freedom no declared parameter is along. Addressable from
         # 'values' like a declared one, which is the point of having them.
@@ -524,13 +534,38 @@ class Side:
         params = getattr(self.interface, "params", None)
         return dict(params) if isinstance(params, dict) else {}
 
-    def parameter(self, name):
+    def known(self, name):
+        """The parameter 'name' this side's interface declares or this connection brought along, or None."""
         declared = self.declared().get(name)
         return declared if declared is not None else self.synthesized.get(name)
 
+    def parameter(self, name):
+        """The parameter 'name' sets on this side: 'known()', or for a connection by ports a predefined one.
+
+        A connection by ports may still have an interface on a side - the one
+        a part whose ports are all an interface's is taken to connect by - and
+        what that interface declares wins; a predefined name it does not
+        declare is still the connection's to set.
+        """
+        found = self.known(name)
+        if found is None and self.by_ports and name in pc_motion.PREDEFINED:
+            return self.predefined(name)
+        return found
+
+    def predefined(self, name):
+        """The predefined parameter 'name' ('moveX' to 'turnZ'), unbounded, as a connection by ports sets it."""
+        if name not in self._predefined:
+            kind, axis = pc_motion.PREDEFINED[name]
+            parameter = InterfaceParameter(
+                {"name": name, "type": kind, "dir": list(axis), "min": None, "max": None, "default": 0.0}
+            )
+            parameter.unbounded = True
+            self._predefined[name] = parameter
+        return self._predefined[name]
+
     def unique_name(self, base: str) -> str:
         name, suffix = base, 2
-        while self.parameter(name) is not None:
+        while self.known(name) is not None:
             name = "%s-%d" % (base, suffix)
             suffix += 1
         return name
@@ -545,7 +580,7 @@ class Side:
         which are the names the URDF converter writes.
         """
         name, sign = pc_motion.principal_name(kind, direction)
-        if name is not None and self.parameter(name) is None:
+        if name is not None and self.known(name) is None:
             axis = pc_motion.PREDEFINED[name][1]
         else:
             name = self.unique_name("angle" if kind == PARAM_TURN else "offset")
@@ -815,7 +850,7 @@ class Resolution:
         if self.connect.get("motion") is not None:
             levels.append((CONNECTION, pc_motion.Motion(self.connect.get("motion"), where="connect: motion"), None))
         mating_motion = getattr(self.mating, "motion", None)
-        if mating_motion is not None:
+        if mating_motion is not None and self.mating is not None:
             where = "the mating of %s and %s: motion" % (
                 getattr(self.mating.source, "full_name", "?"),
                 getattr(self.mating.target, "full_name", "?"),
@@ -915,7 +950,7 @@ class Resolution:
         """
         if motion.dof is not None:
             for name in motion.dof:
-                if name in pc_motion.PREDEFINED and all(side.parameter(name) is None for side in sides):
+                if name in pc_motion.PREDEFINED and all(side.known(name) is None for side in sides):
                     kind, axis = pc_motion.PREDEFINED[name]
                     parameter = InterfaceParameter(
                         {"name": name, "type": kind, "dir": list(axis), "min": None, "max": None, "default": 0.0}

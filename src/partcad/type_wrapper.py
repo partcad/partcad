@@ -45,15 +45,22 @@ since they describe a sandbox it does not run in.
 import base64
 import os
 import tempfile
+import typing
+
+from partcad_utils.parameters import parameter_value
+from partcad_utils.utils import resolve_resource_path
 
 from . import code_version, discovered_dependencies
 from . import logging as pc_logging
 from . import output, request_paths, sandbox_versions, shape_envelope, wrapper, wrapper_container
-from .cache_hash import CacheHash
+from .cache_hash import CacheHash, fingerprint_changed
 from .process_crash import describe_exit_code
 from .runtime import SandboxUnavailable
-from .runtime_python import environment_requirements
-from .utils import resolve_resource_path
+from .runtime_python import PythonRuntime, environment_requirements
+
+if typing.TYPE_CHECKING:
+    from .file_factory import FileFactory
+    from .project import Project
 
 # The wrapper that runs a type's script, for parts and sketches alike: what it
 # hands back differs by 'request["kind"]', how the script is run does not.
@@ -78,6 +85,17 @@ class TypeWrapperFactory:
     # The kind of object built from it, as the type's script is told in
     # 'request["kind"]' and as the wrapper shapes its answer.
     OBJECT_KIND: str = ""
+
+    # What the factory it is mixed into has (see 'ShapeFactory').
+    ctx: typing.Any
+    project: "Project"
+    target_project: "Project"
+    config: dict
+    orig_name: str
+    fileFactory: typing.Optional["FileFactory"]
+    code_versions: typing.Callable[[], typing.Optional[str]]
+    # The Python sandbox, once it is made (see '_python_sandbox').
+    runtime: typing.Optional[PythonRuntime]
 
     # ------------------------------------------------------------------ #
     # What a subclass says                                               #
@@ -149,6 +167,8 @@ class TypeWrapperFactory:
         # is kept under, and what the key with them continues (see
         # 'partcad.discovered_dependencies'). Set as the object is prepared.
         self._declared_key = None
+        # What the type adds to the environment, once its package is resolved.
+        self._from_type = []
 
         # The image is the implementing package's, as it is for an output
         # implementation (see 'Implementation.docker_image'): which environment
@@ -190,7 +210,9 @@ class TypeWrapperFactory:
     def _python_sandbox(self):
         """The Python sandbox this type's script runs in, made the first time it is asked for."""
         if self.runtime is None:
-            self.runtime = self.ctx.get_python_runtime(self._python_version(), image=self.docker_image)
+            self.runtime = typing.cast(
+                PythonRuntime, self.ctx.get_python_runtime(self._python_version(), image=self.docker_image)
+            )
             self.session = self.runtime.get_session(self.project.name)
         return self.runtime
 
@@ -251,12 +273,10 @@ class TypeWrapperFactory:
     def environment_cache_key(self) -> str | None:
         """The interpreter and the dependency versions this object renders with.
 
-        Deliberately partial: the type's own 'pythonRequirements' come from a
-        package that is only resolved when the object is instantiated, so they
-        cannot be read here. The interpreter and the pinned stack can be, and
-        they are what a stack upgrade moves, so keying on them is worth having
-        even though a type changing its own requirements does not move the key
-        - no more than a type changing its wrapper script does today.
+        What the type and its package require is in it once the object is
+        prepared, which is when its package is resolved ('_type_requirements'),
+        and it is only then that the object is keyed on it (see
+        'apply_environment_cache_key').
 
         A type that runs in a container is keyed on the image it named and what
         it runs there (see 'wrapper_container.cache_key'), and not on any
@@ -268,7 +288,7 @@ class TypeWrapperFactory:
             "python",
             # The version asked for, where the sandbox could not be made here.
             self.runtime.version if self.runtime is not None else self._python_version(),
-            environment_requirements(self.project, self.config),
+            environment_requirements(self.project, self.config) + self._from_type,
             # What the package declared, never what this machine's sandbox was
             # built in: every sandbox type is expected to produce the same shape,
             # so a key that named the image a 'docker' or 'remote' sandbox ran
@@ -281,6 +301,19 @@ class TypeWrapperFactory:
     # ------------------------------------------------------------------ #
     # Keying                                                             #
     # ------------------------------------------------------------------ #
+
+    def apply_environment_cache_key(self, shape) -> None:
+        """The versions of the code, as for any object; the environment is only said, and not keyed on yet.
+
+        The rest of it is the type's to say, whose package may not be loaded as
+        the object is created: 'prepare_type_async' keys the object on all of it
+        at once, so that a requirement is one part of one environment whichever
+        of the two declares it.
+        """
+        shape.environment_cache_key = self.environment_cache_key()
+        versions = self.code_versions()
+        if versions is not None:
+            shape.add_code_versions(versions)
 
     async def prepare_type_async(self, shape) -> None:
         """Key the object on its file, its type's code and what its script reported reading.
@@ -296,14 +329,14 @@ class TypeWrapperFactory:
         own (a part's 'requireSolid') before '_key_on_reported_async', last.
         """
         # A type that runs in a container and could not be resolved when the
-        # object was created was keyed as a sandboxed one; it is keyed on its
-        # image here, before the cache is read, so that an object built by one
-        # image is never served for another.
+        # object was created is keyed on its image here, before the cache is
+        # read, so that an object built by one image is never served for another.
         if self.container is None:
-            container = self._type_container()
-            if container is not None:
-                self.container = container
-                shape.hash.add_string(wrapper_container.cache_key(container))
+            self.container = self._type_container()
+        self._from_type, conflicting = self._type_requirements()
+        shape.set_environment_cache_key(self.environment_cache_key())
+        if conflicting:
+            shape.hash.add_string("type requirements:" + ";".join(conflicting))
         self._resolve_late_path(shape)
         # The file has to be on disk before the cache key means anything: the
         # key hashes its content (see 'PartFactoryFile.prepare_async').
@@ -311,6 +344,31 @@ class TypeWrapperFactory:
         versions = self._type_versions()
         if versions is not None:
             shape.add_code_versions(versions)
+
+    def _type_requirements(self) -> tuple:
+        """What the type's script is given on top of what the object's own environment has: '(added, conflicting)'.
+
+        The type's package's requirements and the type's, held to the stack
+        PartCAD pins as the installer holds them ('_prepare_sandbox_async'), and
+        less what the object's package or the object asks for already.
+        'conflicting' are those of a distribution the object asks for another
+        version of: the type's is installed last, so which of the two said which
+        decides what is there, and one list of both would not say. None of
+        either for a type that runs in a container, which is given nothing.
+        """
+        if self.container is not None:
+            return [], []
+        type_project = self.ctx.get_project(self.type_package)
+        type_config = self._type_config(type_project, self.type_name) if type_project is not None else None
+        if type_config is None:
+            return [], []  # 'instantiate()' says so, where it can fail the object
+        given = set(environment_requirements(self.project, self.config))
+        named = {sandbox_versions.distribution_name(requirement) for requirement in given}
+        added, conflicting = [], []
+        for requirement in sorted(set(environment_requirements(type_project, type_config)) - given):
+            clashes = sandbox_versions.distribution_name(requirement) in named
+            (conflicting if clashes else added).append(requirement)
+        return added, conflicting
 
     async def _key_on_reported_async(self, shape) -> None:
         """Key 'shape' on the files its script reported reading, for a type that reports them.
@@ -320,7 +378,7 @@ class TypeWrapperFactory:
         reports = self._type_flag(output.REPORTS_DEPENDENCIES_KEY)
         if reports is None:
             shape.cacheable = False
-        elif reports and shape.get_cacheable():
+        elif reports:
             # Keyed on the type reporting them as well: an entry built before
             # it did has no list kept beside it, and served from under the
             # same key it would never come to have one.
@@ -355,34 +413,71 @@ class TypeWrapperFactory:
             return
         found = await self.ctx.cache_shapes.read_data_async(self._declared_key, [discovered_dependencies.KEY])
         listed = discovered_dependencies.parse(found.get(discovered_dependencies.KEY))
-        if listed:
+        if listed is None:
+            shape.build_to_hash = lambda: shape.get_wrapped(self.ctx)
+        elif listed:
+            previous = shape.hash
             shape.hash = discovered_dependencies.keyed_on(self._declared_key, listed, self._discovered_base_dir())
+            shape.hash.inherit_files(previous)
 
     async def _record_discovered(self, shape, reported) -> None:
         """Keep the files a build of 'shape' reported reading, and key it on them from now on.
 
         Kept under the declared key, where the next lookup finds them, and the
         object is keyed on them at once, so that the entry this build writes is
-        the one that lookup asks for.
+        the one that lookup asks for. The object first, since keeping the list
+        may fail: what it was made of is known all the same, and its hash is not
+        the one without those files.
         """
+        assert self._declared_key is not None  # asked only where there is one ('record_reported_async')
         base_dir = self._discovered_base_dir()
         listed = discovered_dependencies.normalized(reported, base_dir, own=self.path)
+        # A file the key had before the build - the object's own, and those the
+        # last build reported ('_key_on_discovered') - is remembered as it was
+        # then ('inherit_files'). One it did not have is noted now, after the
+        # build read it: nobody knew of it before, and an edit landing during
+        # the build is missed until the next one, exactly as the key misses it.
+        previous = shape.hash
+        shape.hash = discovered_dependencies.keyed_on(self._declared_key, listed, base_dir)
+        shape.hash.inherit_files(previous)
+        shape.build_to_hash = None
+        # And one of those edited since the build began was read by it in one
+        # state and is keyed on in the other: kept, what was built from the
+        # file before the edit would be served for the file after it. It is
+        # not kept, then; and it is stale, so the next command builds it again.
+        # Checked after the key is worked out, so that an edit between the two
+        # is not missed either.
+        if any(fingerprint_changed(path, previous.files[path]) for path in shape.hash.files if path in previous.files):
+            pc_logging.info(
+                "%s: a file it is made from changed while it was being built, so it is not cached" % shape.name
+            )
+            shape.hash = CacheHash(shape.hash.name, files=shape.hash.files)
         await self.ctx.cache_shapes.write_data_async(
             self._declared_key, {discovered_dependencies.KEY: discovered_dependencies.serialize(listed)}
         )
-        shape.hash = discovered_dependencies.keyed_on(self._declared_key, listed, base_dir)
 
     def _type_versions(self):
+        """The versions of the type's code: its plugin's, else its script's - and PartCAD's own for such code.
+
+        PartCAD's ('code_version.PACKAGE_CODE_VERSION') is in the key already
+        for an object a plugin serves ('ShapeFactory.code_versions'), and is
+        not added a second time.
+        """
         type_project = self.ctx.get_project(self.type_package)
         if type_project is None:
             return None  # 'instantiate()' says so, where it can fail the object
+        served = getattr(self.project, "plugin_ref", None) is not None
+
+        def key(versions):
+            return code_version.key(versions) if served else code_version.package_code_key(versions)
+
         plugin_version = getattr(type_project, "plugin_cache_version", 0)
         if plugin_version:
             # Already in the key when the object is served by the same plugin -
             # an LDraw part and the partType that builds it are.
             if getattr(self.project, "plugin_ref", None) == type_project.plugin_ref:
                 return None
-            return code_version.key([(type_project.plugin_ref, plugin_version)])
+            return key([(type_project.plugin_ref, plugin_version)])
         type_config = self._type_config(type_project, self.type_name)
         if type_config is None:
             return None
@@ -390,7 +485,7 @@ class TypeWrapperFactory:
             script = self._script_path(type_project, type_config.get("path", self.type_name + ".py"))
         except ValueError:
             return None  # 'instantiate()' says so, where it can fail the object
-        return code_version.key([(self.type_ref, code_version.declared(script))])
+        return key([(self.type_ref, code_version.declared(script))])
 
     def _script_path(self, type_project, script_rel) -> str:
         """The absolute path of the type's script, or ValueError if it is outside the type's package.
@@ -486,7 +581,7 @@ class TypeWrapperFactory:
         if self.path:
             request["path"] = os.path.abspath(self.path)
         for param_name, param in (self.config.get("parameters") or {}).items():
-            request["parameters"][param_name] = param.get("default") if isinstance(param, dict) else param
+            request["parameters"][param_name] = parameter_value(param)
         return request
 
     async def run_type_async(self, shape, type_project, type_config):
@@ -551,6 +646,7 @@ class TypeWrapperFactory:
                 shape.error("%s '%s': %s" % (self.TYPE_KIND, self.type_name, e))
                 return None
         else:
+            assert self.runtime is not None  # made above, as there is no container
             exitcode, response_serialized, errors = await self.runtime.run_async(
                 command,
                 shape_envelope.serialize(request),
@@ -591,6 +687,7 @@ class TypeWrapperFactory:
         """Install what the type's script imports into the Python sandbox it runs in."""
         # Prepare the sandbox: the type's package dependencies, then whatever
         # the type itself declares, then the geometry stack.
+        assert self.runtime is not None  # made by '_python_sandbox' first
         await self.runtime.prepare_for_package(type_project, session=self.session)
         await self.runtime.prepare_for_shape(self.config, session=self.session)
         for req in type_config.get("pythonRequirements", []) or []:
@@ -621,6 +718,6 @@ class TypeWrapperFactory:
             # key that leaves those files out would be served after one of them
             # changed. Not cached, then, and so built again.
             pc_logging.warning("%s: what it is read from could not be told, so it is not cached" % shape.name)
-            shape.hash = CacheHash(shape.hash.name)
+            shape.hash = CacheHash(shape.hash.name, files=shape.hash.files)
         else:
             await self._record_discovered(shape, response.get("dependencies") or [])

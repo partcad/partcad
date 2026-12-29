@@ -46,6 +46,7 @@ def cli(
     options_package,
     params,
     reproducible,
+    no_credit,
     view,
     viewport_origin,
     viewport_up,
@@ -68,7 +69,14 @@ def cli(
             "input_filename": os.path.abspath(input_filename),
             "output_filename": os.path.abspath(output_filename) if output_filename else None,
             **render_options.adhoc_params(
-                output_type, RENDER_TYPES, output_dir, options_package, params, reproducible, output_filename
+                output_type,
+                RENDER_TYPES,
+                output_dir,
+                options_package,
+                params,
+                reproducible,
+                output_filename,
+                no_credit=no_credit,
             ),
             **viewport_params(view, viewport_origin, viewport_up, turn),
             **picture_params(style, size, background, quality),

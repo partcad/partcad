@@ -6,6 +6,13 @@
 # to keep the import graph shallow. 'from ...assembly import import_assy_action'
 # resolves through the module __getattr__ below.
 
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    # What '__getattr__' below loads on first use, said where a type checker can read it.
+    from .convert import convert_assembly_action
+    from .import_assy import import_assy_action, import_urdf_action
+
 __all__ = [
     "convert_assembly_action",
     "import_assy_action",

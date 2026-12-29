@@ -1,0 +1,5 @@
+# Tunes 'svg' only.
+render:
+  svg:
+    line_weight: 5
+    prefix: styled/

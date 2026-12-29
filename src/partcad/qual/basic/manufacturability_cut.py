@@ -28,12 +28,10 @@ Applies only to a part that names `cut:`, like the laser and drill checks, and
 for the same reason.
 """
 
-import hashlib
-
 from ...part_config import PartConfiguration
 from ...part_config_manufacturing import MACHINE_CUT
 from .manufacturability_machine import ManufacturabilityMachineTest
-from .manufacturability_reference import reference_key, resolve_reference
+from .manufacturability_reference import resolve_reference
 
 # How much the part and the cut stock may differ and still be the same solid,
 # as a fraction of the part's volume. The same allowance, for the same reason,
@@ -50,24 +48,6 @@ class ManufacturabilityCutTest(ManufacturabilityMachineTest):
     def __init__(self) -> None:
         """Registered under the name '-f manufacturability-cut' selects."""
         super().__init__("manufacturability-cut")
-
-    async def cache_key_suffix(self, ctx, shape) -> str:
-        """The cuts, and the stock they are made in.
-
-        Both are read out of `manufacturing:`, which a shape's hash leaves out,
-        and the stock is another object whose own hash is what says it changed.
-        A cut moved by an inch has to re-run, and so does a board that got
-        longer.
-        """
-        machine = self._machine_of(shape)
-        if machine is None:
-            return ""
-        manufacturing_data = PartConfiguration.get_manufacturing_data(shape)
-        declared = [
-            "%s:%s" % (machine.kind, machine.key()),
-            "source:" + await reference_key(ctx, shape, manufacturing_data.source, "part"),
-        ]
-        return ".%s=" % self.machine + hashlib.sha256(";".join(declared).encode()).hexdigest()[:16]
 
     async def test(self, tests_to_run, ctx, shape, test_ctx: dict = {}) -> bool:
         """Cut the stock where the part says, and compare what is left with it."""

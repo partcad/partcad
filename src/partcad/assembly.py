@@ -25,6 +25,10 @@ from .shape import Shape
 from .shape_config import final_config as _final_config
 from .sync_threads import threadpool_manager
 
+if typing.TYPE_CHECKING:
+    from .assembly_factory_imported import AssemblyFactoryImported
+    from .assembly_factory_step import AssemblyFactoryStep
+
 # This module needs no CAD library at all: an assembly is built as a nested
 # BREP-envelope object with child placements carried as plain data, and the
 # geometry is only realized (with OCP) later, inside a sandbox wrapper.
@@ -132,6 +136,7 @@ class AssemblyChild:
         if self.comment is not None:
             info["comment"] = self.comment
         if has_how:
+            assert self.how is not None
             info["how"] = self.how.info()
         if self.also:
             info["also"] = [
@@ -156,11 +161,25 @@ async def _recorded_box(ctx, item):
 
 class Assembly(Shape):
     path: typing.Optional[str] = None
+    # Set by the factory that made it (see 'AssemblyFactory._create' and the
+    # factories of each type), and absent until then.
+    instantiate: typing.Callable[["Assembly"], typing.Any]
+    info: typing.Callable[[], typing.Any]
+    implicit_parts_inputs_async: typing.Callable[[], typing.Awaitable[typing.Optional[dict]]]
+    find_ports_source: typing.Callable[[], typing.Any]
+    rendered_source: typing.Callable[[], str]
+    import_factory: "AssemblyFactoryImported"
+    step_factory: "AssemblyFactoryStep"
 
     def __init__(self, project_name: str, config: dict = {}):
         super().__init__(project_name, config)
 
-        self.location = config.get("location")
+        self.location = None
+        if "location" in config:
+            pc_logging.warning(
+                "%s: 'location:' is not a key of an assembly's declaration and is ignored; "
+                "to move everything an ASSY file holds, put 'location:' at its top" % self.name
+            )
         self.kind = "assembly"
 
         # self.children contains all child parts and assemblies before they turn into 'self.shape'
@@ -170,10 +189,14 @@ class Assembly(Shape):
         # this one is built out of, without building any of them. None for an
         # assembly nobody declared - one put together in Python with 'add()' -
         # which has no declaration to read them out of.
-        self._subassemblies = None
+        self._subassemblies: typing.Optional[typing.Callable[["Assembly"], typing.Awaitable[list]]] = None
+        # Set by the factory too: the parts this object makes of its own source
+        # file, which no declaration names (see 'implicit_parts_async'). None
+        # for an assembly nobody declared, which makes nothing of its own.
+        self._implicit_parts: typing.Optional[typing.Callable[[], typing.Awaitable[dict]]] = None
 
         # How far an exploded view moves each child, once it has been measured,
-        # with the children it was measured for (see 'exploded_offsets_async').
+        # with the children it was measured for (see 'explosion_async').
         self._explode_offsets = None
 
     @property
@@ -233,6 +256,24 @@ class Assembly(Shape):
         if self._subassemblies is None:
             return []
         return await self._subassemblies(self)
+
+    async def implicit_parts_async(self) -> dict:
+        """The parts this object makes of its own source file, without building it: '{name: config}'.
+
+        A STEP assembly's components, a URDF's links, a glTF's meshes, an IFC
+        model's elements: parts of the package that nothing in 'partcad.yaml'
+        declares, because the file is what says they exist (see
+        'partcad.implicit_parts'). Each config is the one the part is
+        registered with when the object is built, short of the 'path' its
+        geometry is written to, so a listing and a build cannot disagree about
+        what a part is called or what it is.
+
+        Empty for every format that places other objects rather than making
+        its own: an ASSY file, an alias, an enrich.
+        """
+        if self._implicit_parts is None:
+            return {}
+        return await self._implicit_parts()
 
     async def get_uncached_subassemblies_async(self, ctx) -> list["Assembly"]:
         """The distinct assemblies this one places that would have to be built.
@@ -296,6 +337,10 @@ class Assembly(Shape):
                 if len(self.children) != 0:
                     return
                 self._wrapped = None  # Invalidate if any
+                # The children are kept, read out of the assembly's file: what
+                # that file is goes on record before it is read, as it does for
+                # a build (see 'CacheHash.note_file').
+                self.hash.note_dependencies()
                 # Detached, not constrained: an assembly does not compute
                 # anything itself, and the constrained pool's slots are for what
                 # does. Assemblies waiting in that pool for the parts they are
@@ -439,6 +484,22 @@ class Assembly(Shape):
         """
         if not self.exploded:
             return None
+        return await self.explosion_async(ctx)
+
+    def _drawn_exploded(self, ctx) -> bool:
+        from . import assembly_explode
+
+        return assembly_explode.drawn_exploded(ctx, self)
+
+    async def explosion_async(self, ctx) -> list:
+        """How far an exploded view of this assembly moves each child, in order, whether or not it is drawn as one.
+
+        What 'exploded_offsets_async' answers of an exploded assembly, asked of
+        one that is not: the IDE's 3D view moves the items it has already drawn
+        by a share of these (see 'assembly_explode.view_async'), so that its
+        slider at the far end is what 'exploded: true' draws. Nothing about the
+        assembly changes.
+        """
         await self.do_instantiate()
         children = tuple(id(child) for child in self.children)
         if self._explode_offsets is None or self._explode_offsets[0] != children:
@@ -448,13 +509,14 @@ class Assembly(Shape):
     async def _exploded(self, ctx, children: list) -> list:
         """The placed 'children' of this assembly, each moved by its exploded view."""
         offsets = await self.exploded_offsets_async(ctx)
+        assert offsets is not None
         moved = []
         for node, offset in zip(children, offsets):
             if any(offset):
                 node = dict(node)
-                node[shape_envelope.KEY_LOCATION] = assembly_explode.moved(
-                    node.get(shape_envelope.KEY_LOCATION), offset
-                ).as_packed()
+                location = assembly_explode.moved(node.get(shape_envelope.KEY_LOCATION), offset)
+                assert location is not None
+                node[shape_envelope.KEY_LOCATION] = location.as_packed()
             moved.append(node)
         return moved
 
@@ -473,7 +535,7 @@ class Assembly(Shape):
         ones.
         """
         name = ("%s:%s" % (self.project_name, self.name)) if self.name else self.project_name
-        metadata = {"name": name, "label": self.name}
+        metadata: dict[str, typing.Any] = {"name": name, "label": self.name}
         # What this is, which a reader of the tree cannot tell from its shape:
         # an assembly and a scene are the same tree, and what decides whether
         # its children are one body or bodies of their own is which of the two
@@ -901,7 +963,7 @@ class Assembly(Shape):
             return False
         return self.get_store_data().is_purchasable
 
-    async def get_supply_bom(self, ctx=None):
+    async def get_supply_bom(self, ctx=None, build=frozenset()):
         """The bill of materials to procure this assembly from.
 
         Same shape of result as 'get_bom()', but the walk stops at every
@@ -914,22 +976,28 @@ class Assembly(Shape):
 
         Given 'ctx', a part is listed as what it is *procured* as (see
         'partcad.procurement'): a part that is made is replaced by the stock it
-        is made from, one piece per part, so this is what has to be bought.
+        is made from, one piece per part, so this is what has to be bought --
+        unless a manufacturer makes it to order, and then it is bought as
+        itself, from them (see 'procurement.manufacturers_async'). Which
+        manufacturers are loaded is the one thing in this answer that is not
+        read off the declarations: each is asked for its 'caps', once.
         Without one, every part is listed as itself -- which is the list of
         what has to be *had*, bought or made, and is what the manufacturability
         test walks, because a made part is something it has to test too.
+
+        'build' is the names the user chose to build although they can be
+        bought (see 'partcad.build_plan.chosen_builds'): a sub-assembly in it
+        is procured as what it is made of, and a part in it as its stock.
         """
         async with self.lock:
             async with self.get_async_lock():
                 await self.do_instantiate()
-                if hasattr(self, "project_name"):
-                    # This is the top level assembly
-                    with pc_logging.Action("SupplyBoM", self.project_name, self.name):
-                        return await self._get_supply_bom_real(ctx)
-                else:
-                    return await self._get_supply_bom_real(ctx)
+                # Every assembly has a package to name, an embedded one its
+                # parent's ('Assembly.__init__'), so there is no other case.
+                with pc_logging.Action("SupplyBoM", self.project_name, self.name):
+                    return await self._get_supply_bom_real(ctx, build)
 
-    async def _get_supply_bom_real(self, ctx=None):
+    async def _get_supply_bom_real(self, ctx=None, build=frozenset()):
         from . import procurement
 
         bom = {}
@@ -942,19 +1010,20 @@ class Assembly(Shape):
 
         for child in self.children:
             item = child.item
-            if isinstance(item, Assembly) and not item.is_declared_purchasable():
-                # Nobody sells it assembled: procure whatever it is made of
-                for child_name, child_count in (await item.get_supply_bom(ctx)).items():
+            if isinstance(item, Assembly) and not _bought_whole(item, build):
+                # Nobody sells it assembled, or the user builds it: procure
+                # whatever it is made of
+                for child_name, child_count in (await item.get_supply_bom(ctx, build)).items():
                     account_for(child_name, child_count)
             elif ctx is not None and not isinstance(item, Assembly):
-                for name in await procurement.procured_as(ctx, item):
+                for name in await procurement.procured_as(ctx, item, build):
                     account_for(name, 1)
             else:
                 account_for(item.project_name + ":" + item.name, 1)
 
         return bom
 
-    async def get_bom_grouped_async(self, ctx=None):
+    async def get_bom_grouped_async(self, ctx=None, build=None):
         """The recursive contents of this assembly, grouped by package.
 
         Unlike 'get_bom()', which flattens the whole tree into a map of part
@@ -977,20 +1046,29 @@ class Assembly(Shape):
         reference needs 'ctx', because the software may well come from another
         package; without one the software section comes back empty rather than
         half-filled with names nothing was read from.
+
+        'build' is what an instruction book passes: the names the user chose
+        to build although they can be bought (see
+        'partcad.build_plan.chosen_builds'). Given it, 'manufactured' and
+        'stock' are what the book's build plan makes: a part in it is made, and
+        nothing inside a sub-assembly that is bought whole is - its parts are
+        still listed, since they are what it is, but nobody makes them or buys
+        their stock. Left out, every part that is made and nobody sells is
+        listed as made, wherever it is.
         """
         with pc_logging.Action("BoMGrouped", self.project_name, self.name):
-            return await self._get_bom_grouped_locked(ctx)
+            return await self._get_bom_grouped_locked(ctx, build)
 
-    def get_bom_grouped(self, ctx=None):
-        return asyncio.run(self.get_bom_grouped_async(ctx))
+    def get_bom_grouped(self, ctx=None, build=None):
+        return asyncio.run(self.get_bom_grouped_async(ctx, build))
 
-    async def _get_bom_grouped_locked(self, ctx=None):
+    async def _get_bom_grouped_locked(self, ctx=None, build=None, bought=False):
         async with self.lock:
             async with self.get_async_lock():
                 await self.do_instantiate()
-                return await self._get_bom_grouped_real(ctx)
+                return await self._get_bom_grouped_real(ctx, build, bought)
 
-    async def _get_bom_grouped_real(self, ctx):
+    async def _get_bom_grouped_real(self, ctx, build=None, bought=False):
         grouped = {"parts": {}, "assemblies": {}, "software": {}, "stock": {}, "manufactured": {}}
         # This assembly's own software first: an assembly that ships a firmware
         # image ships it whether or not any of its parts say so.
@@ -1000,14 +1078,16 @@ class Assembly(Shape):
             if isinstance(item, Assembly):
                 if not item.config.get("child", False):
                     _bom_grouped_add(grouped["assemblies"], item)
-                _bom_grouped_merge(grouped, await item._get_bom_grouped_locked(ctx))
+                inside_bought = bought or (build is not None and _bought_whole(item, build))
+                _bom_grouped_merge(grouped, await item._get_bom_grouped_locked(ctx, build, inside_bought))
             else:
                 _bom_grouped_add(grouped["parts"], item)
                 _bom_grouped_add_software(grouped["software"], ctx, item)
-                await _bom_grouped_add_manufactured(grouped, ctx, item)
+                if not bought:
+                    await _bom_grouped_add_manufactured(grouped, ctx, item, build or frozenset())
         return grouped
 
-    async def get_bom_detailed_async(self, ctx=None, stop_at_purchasable: bool = False):
+    async def get_bom_detailed_async(self, ctx=None, stop_at_purchasable: bool = False, build=frozenset()):
         """The flattened BoM of this assembly, one entry per line item.
 
         Like 'get_bom()', the tree is flattened into a map keyed by the object's
@@ -1048,24 +1128,31 @@ class Assembly(Shape):
         three of anything else is. A part listed as its stock still ships its
         software; an assembly ordered whole comes with its own already on it.
 
+        'build' is the names the user chose to build although they can be
+        bought (see 'partcad.build_plan.chosen_builds'), which is how their
+        Build vs Buy choices reach the bill of materials: a sub-assembly in it
+        is expanded rather than ordered whole, and a part in it is listed as
+        its stock. Everything else follows the rules above, which are what
+        nobody having chosen anything means.
+
         'stop_at_purchasable' is accepted and changes nothing. It used to be
         what made a sub-assembly with a vendor and an SKU a line item, and then
         only one a supplier reported in stock; every sub-assembly that declares
         both is one now.
         """
         with pc_logging.Action("BoMDetailed", self.project_name, self.name):
-            return await self._get_bom_detailed_locked(ctx)
+            return await self._get_bom_detailed_locked(ctx, build)
 
-    def get_bom_detailed(self, ctx=None, stop_at_purchasable: bool = False):
-        return asyncio.run(self.get_bom_detailed_async(ctx, stop_at_purchasable))
+    def get_bom_detailed(self, ctx=None, stop_at_purchasable: bool = False, build=frozenset()):
+        return asyncio.run(self.get_bom_detailed_async(ctx, stop_at_purchasable, build))
 
-    async def _get_bom_detailed_locked(self, ctx):
+    async def _get_bom_detailed_locked(self, ctx, build=frozenset()):
         async with self.lock:
             async with self.get_async_lock():
                 await self.do_instantiate()
-                return await self._get_bom_detailed_real(ctx)
+                return await self._get_bom_detailed_real(ctx, build)
 
-    async def _get_bom_detailed_real(self, ctx):
+    async def _get_bom_detailed_real(self, ctx, build=frozenset()):
         bom = {}
         _bom_detailed_add_software(bom, ctx, self)
         for child in self.children:
@@ -1075,17 +1162,29 @@ class Assembly(Shape):
                 # package, so there is no name to order it by; it is always
                 # expanded, exactly as the grouped BoM treats it. That rule is
                 # part of 'is_declared_purchasable()'.
-                if item.is_declared_purchasable():
+                if _bought_whole(item, build):
                     # Bought whole, and so is whatever is inside it - the
                     # firmware its boards run comes flashed, and is no more a
                     # line item here than its screws are.
                     _bom_detailed_add(bom, item, "assembly", ctx)
                     continue
-                _bom_detailed_merge(bom, await item._get_bom_detailed_locked(ctx))
+                _bom_detailed_merge(bom, await item._get_bom_detailed_locked(ctx, build))
             else:
-                await _bom_detailed_add_part(bom, ctx, item)
+                await _bom_detailed_add_part(bom, ctx, item, build)
                 _bom_detailed_add_software(bom, ctx, item)
         return bom
+
+
+def _bought_whole(assembly, build=frozenset()) -> bool:
+    """Whether a sub-assembly is ordered as one item: declared so, and not chosen to be built.
+
+    'build' is the names the user chose to build (see
+    'partcad.build_plan.chosen_builds'); one in it is put together from what it
+    is made of, like an assembly nobody sells.
+    """
+    if not assembly.is_declared_purchasable():
+        return False
+    return "%s:%s" % (assembly.project_name, assembly.name) not in build
 
 
 def _bom_grouped_add(section: dict, item):
@@ -1095,7 +1194,7 @@ def _bom_grouped_add(section: dict, item):
     entry["count"] += 1
 
 
-async def _bom_grouped_add_manufactured(grouped: dict, ctx, item):
+async def _bom_grouped_add_manufactured(grouped: dict, ctx, item, build=frozenset()):
     """Account for a part that is made rather than bought, and for its stock.
 
     Two sections. 'manufactured' lists the parts to be made, each with the
@@ -1106,14 +1205,18 @@ async def _bom_grouped_add_manufactured(grouped: dict, ctx, item):
     """
     from . import procurement
 
-    if ctx is None or procurement.is_bought(item, ctx) or not procurement.is_made(item):
+    made = "%s:%s" % (item.project_name, item.name)
+    if ctx is None or not procurement.is_made(item) or (made not in build and procurement.is_bought(item, ctx)):
+        return
+    if await procurement.is_made_to_order_async(ctx, item):
+        # Bought, from the manufacturer that makes it: nothing to make here.
         return
     stock = procurement.stock_name(item)
     entries = grouped["manufactured"].setdefault(item.project_name, {})
     entry = entries.setdefault(item.name, {"count": 0, "desc": getattr(item, "desc", None), "stock": stock})
     entry["count"] += 1
 
-    for name in await procurement.procured_as(ctx, item):
+    for name in await procurement.procured_as(ctx, item, build):
         package_name, _, object_name = name.partition(":")
         stock_entries = grouped["stock"].setdefault(package_name, {})
         stock_entry = stock_entries.get(object_name)
@@ -1125,7 +1228,6 @@ async def _bom_grouped_add_manufactured(grouped: dict, ctx, item):
                 "for": [],
             }
         stock_entry["count"] += 1
-        made = "%s:%s" % (item.project_name, item.name)
         if made not in stock_entry["for"]:
             stock_entry["for"].append(made)
 
@@ -1215,7 +1317,7 @@ def _bom_detailed_add(bom: dict, item, kind: str, ctx=None):
     entry["count"] += 1
 
 
-async def _bom_detailed_add_part(bom: dict, ctx, part):
+async def _bom_detailed_add_part(bom: dict, ctx, part, build=frozenset()):
     """Account for one more instance of a part: what it is procured as.
 
     Itself when it is bought, or says neither how it is bought nor how it is
@@ -1230,7 +1332,7 @@ async def _bom_detailed_add_part(bom: dict, ctx, part):
         _bom_detailed_add(bom, part, "part")
         return
     own = "%s:%s" % (part.project_name, part.name)
-    for name in await procurement.procured_as(ctx, part):
+    for name in await procurement.procured_as(ctx, part, build):
         if name == own:
             _bom_detailed_add(bom, part, "part", ctx)
         else:
@@ -1263,7 +1365,7 @@ async def _bom_detailed_add_stock_piece(bom: dict, ctx, name: str):
     entry["count"] += 1
 
 
-async def part_bom_detailed_async(ctx, part) -> dict:
+async def part_bom_detailed_async(ctx, part, build=frozenset()) -> dict:
     """The detailed BoM of one part: what one of it is procured as.
 
     The same rule an assembly's BoM applies to each of its parts, and the same
@@ -1278,11 +1380,13 @@ async def part_bom_detailed_async(ctx, part) -> dict:
       procured, and its bill of materials is empty.
 
     The software it ships with is listed as well, as an assembly lists that of
-    each of its parts.
+    each of its parts. 'build' is the names the user chose to build (see
+    'Assembly.get_bom_detailed_async()'): the part itself among them is made
+    from its stock although it can be bought.
     """
     bom = {}
     with pc_logging.Action("BoMDetailed", part.project_name, part.name):
-        await _bom_detailed_add_part(bom, ctx, part)
+        await _bom_detailed_add_part(bom, ctx, part, build)
         _bom_detailed_add_software(bom, ctx, part)
     return bom
 

@@ -144,7 +144,7 @@ class _Body:
 class RuntimeJsonRpcClient:
     """JSON-RPC client for the service inside a container PartCAD started."""
 
-    def __init__(self, host: str = "localhost", port: int = 5000, token: str = None, scheme: str = "http"):
+    def __init__(self, host: str = "localhost", port: int = 5000, token: Optional[str] = None, scheme: str = "http"):
         """Who to talk to.
 
         Args:
@@ -244,7 +244,7 @@ class RuntimeJsonRpcClient:
             raise requests.exceptions.ConnectionError(e, response=response)
         return response.status_code, response.headers.get("Content-Type", ""), body
 
-    def call(self, method: str, params: Dict[str, Any], timeout: float = None) -> Optional[Dict]:
+    def call(self, method: str, params: Dict[str, Any], timeout: Optional[float] = None) -> Optional[Dict]:
         """One JSON-RPC call in the frame dialect: the response object, or None if none arrived.
 
         Every bytes value of ``params`` travels as it is, and every bytes value
@@ -273,7 +273,7 @@ class RuntimeJsonRpcClient:
         self,
         command: list,
         request: "container_files.Request",
-        timeout: float = None,
+        timeout: Optional[float] = None,
         route: Optional[dict] = None,
     ) -> Optional[Dict]:
         """`execute` ``command`` in the frame dialect, sending only what the server lacks (see `container_files`)."""
@@ -282,7 +282,9 @@ class RuntimeJsonRpcClient:
 
     # ------------------------------------------------------------------ JSON --
 
-    def execute(self, command: list, params: Dict[str, Any] = None, timeout: float = None) -> Union[Dict, None]:
+    def execute(
+        self, command: list, params: Optional[Dict[str, Any]] = None, timeout: Optional[float] = None
+    ) -> Union[Dict, None]:
         """Run `command` on the server, in the JSON dialect.
 
         Returns the JSON-RPC response object -- `result` or `error` -- or None if
@@ -322,7 +324,7 @@ class RuntimeJsonRpcClient:
         return answer.get("result") if isinstance(answer, dict) else None
 
     async def execute_async(
-        self, command: list, params: Dict[str, Any] = None, timeout: float = None
+        self, command: list, params: Optional[Dict[str, Any]] = None, timeout: Optional[float] = None
     ) -> Union[Dict, None]:
         """`execute`, without holding up the event loop while the command runs.
 

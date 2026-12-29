@@ -8,21 +8,63 @@
 #
 
 import asyncio
+import copy
 import json
 import threading
 import typing
 import urllib.parse
 
+from partcad_utils.config_report import is_credential_parameter
+from partcad_utils.utils import parse_parameterized_name
+
+from . import analysis_section
 from . import logging as pc_logging
 from . import tags as pc_tags
 from .cache_hash import CacheHash
 from .config import parameter_overrides
 from .project_plugin import ProjectPlugin
 from .sync_threads import threadpool_manager
-from .utils import parse_parameterized_name
 
 # Distinguishes "no cached value" from a cached value of None.
 _MISSING = object()
+
+# What a credential among the overrides of a plugin's parameters is keyed as,
+# once it is set (see '_plugin_overrides').
+_CREDENTIAL_SET = "<set>"
+
+
+def _credentials_as_set(values: dict) -> dict:
+    """'values' with each credential in it, at any depth, as whether it is set.
+
+    One that is set to nothing is left out, as if it were not overridden: an
+    empty token is the plugin's own default, and asks as nobody. The name is
+    asked before anything in the value is read: a session a plugin keeps as a
+    mapping is set or not as a whole, and what is in it is no more part of the
+    key than a token's value is. Below a parameter that is not one, names are
+    asked in lists as well as in mappings, as 'pc config' asks them
+    ('config_report._parameter_value'): an account kept as '{name, token}' in
+    an array parameter keys on its name and on whether its token is set.
+    """
+    keyed = {}
+    for name, value in values.items():
+        if is_credential_parameter(name):
+            if value in (None, ""):
+                continue
+            value = _CREDENTIAL_SET
+        else:
+            value = _credentials_in(value)
+        keyed[name] = value
+    return keyed
+
+
+def _credentials_in(value):
+    """A value that is not a credential, with the credentials in it as whether they are set."""
+    if isinstance(value, dict):
+        return _credentials_as_set(value)
+    if isinstance(value, (list, tuple)):
+        return [_credentials_in(item) for item in value]
+    return value
+
 
 # What a package's metadata calls the list of object kinds it holds. See
 # '_served_kinds()'.
@@ -76,7 +118,7 @@ def query_of(key: str) -> dict:
     head, _, rest = path.partition("/")
     if head == SEARCH_KEY and rest:
         arguments = urllib.parse.parse_qs(query_string, keep_blank_values=True)
-        query = {"what": "search", "kind": rest, "text": (arguments.get("q") or [""])[0]}
+        query: dict[str, typing.Any] = {"what": "search", "kind": rest, "text": (arguments.get("q") or [""])[0]}
         try:
             limit = int((arguments.get("limit") or [""])[0])
         except ValueError:
@@ -161,7 +203,7 @@ class ProjectExternalRepository(ProjectPlugin):
         ctx,
         name,
         path,
-        plugin_ref: str = None,
+        plugin_ref: typing.Optional[str] = None,
         subfolder: str = "",
         repository=None,
         cache=None,
@@ -187,7 +229,7 @@ class ProjectExternalRepository(ProjectPlugin):
         self.plugin_cache_version = cache_version
         self._repository = repository
         self._cache = cache
-        self._request_cache: dict[str, object] = {}
+        self._request_cache: dict[str, typing.Any] = {}
         self._request_lock = threading.Lock()
         # The parsed 'objectKinds', once the metadata has arrived. Kept apart
         # from the metadata memo so that parsing happens once per package
@@ -252,7 +294,7 @@ class ProjectExternalRepository(ProjectPlugin):
         return self._repository
 
     @property
-    def plugin_ref(self) -> str:
+    def plugin_ref(self) -> typing.Optional[str]:
         """The '<package>:<repository>' reference to the plugin serving this package."""
         return self._plugin_ref
 
@@ -318,6 +360,21 @@ class ProjectExternalRepository(ProjectPlugin):
                 with self._request_lock:
                     return self._request_cache.setdefault(scoped, cached)
         return _MISSING
+
+    def refusal(self, key: str) -> typing.Optional[str]:
+        """Why the plugin answered 'key' with nothing in this process, as the plugin said it, or None.
+
+        A model site that refused a file, or wants a login, says so through its
+        toolkit ('plugin_models.serve'), and the plugin hands that back beside
+        its answer: this is it, for whoever reports the nothing (see
+        'FileFactoryPlugin'). None where the plugin said nothing, or was not
+        asked here.
+        """
+        refusal = getattr(self._repository, "refusal", None)
+        if not callable(refusal):
+            return None
+        said = refusal(self._scope(key))
+        return said.get("message") if isinstance(said, dict) else None
 
     def _repository_for(self, scoped: str):
         """The repository to ask for 'scoped', or None, having said why.
@@ -409,7 +466,7 @@ class ProjectExternalRepository(ProjectPlugin):
         meta = self._peek_data("meta")
         return not (isinstance(meta, dict) and meta.get("persist") is False)
 
-    def _served_kinds(self):
+    def _served_kinds(self) -> typing.Optional[frozenset]:
         """The object kinds this package holds, or None if it does not say.
 
         A package has a dozen kinds of object (see 'Project.OBJECT_KINDS') and a
@@ -445,7 +502,7 @@ class ProjectExternalRepository(ProjectPlugin):
             return None
         if self._served_kinds_parsed is _UNPARSED:
             self._served_kinds_parsed = self._parse_served_kinds(meta)
-        return self._served_kinds_parsed
+        return typing.cast(typing.Optional[frozenset], self._served_kinds_parsed)
 
     def _peek_data(self, key: str):
         """The memoized value for 'key', or _MISSING - never a fetch."""
@@ -567,7 +624,7 @@ class ProjectExternalRepository(ProjectPlugin):
             limit = None
         if limit is not None and limit < 1:
             limit = None
-        query = {"q": text or ""}
+        query: dict[str, typing.Any] = {"q": text or ""}
         if limit:
             query["limit"] = limit
         scoped = self._scope("%s/%s?%s" % (SEARCH_KEY, kind, urllib.parse.urlencode(query)))
@@ -664,7 +721,27 @@ class ProjectExternalRepository(ProjectPlugin):
         overrides = self._plugin_overrides()
         if overrides:
             h.add_string(overrides)
+        told = self._user_info()
+        if told:
+            h.add_string(told)
         return h
+
+    def _user_info(self) -> str:
+        """What the plugin is told about the user, as text, or '' when it is told nothing.
+
+        Part of every cache key, because a plugin answers with what it is told:
+        every plugin is handed 'request["userInfo"]' ('UserConfig.user_info' -
+        the country, state and city, the language and the currency), and a
+        catalogue that serves its country's range answers a user in the United
+        States differently from one in Latvia. Keyed without it, the answers
+        given for one country would be served in another, until 'pc update'.
+        It is the user's configuration, the same on every run, so it costs a
+        fetch only when the user changes it.
+        """
+        user_config = getattr(self.ctx, "user_config", None)
+        user_info = getattr(user_config, "user_info", None)
+        info = user_info() if callable(user_info) else None
+        return json.dumps(info, sort_keys=True) if info else ""
 
     def _plugin_overrides(self) -> str:
         """The user's overrides of the plugin's parameters, as text, or '' when there are none.
@@ -674,11 +751,22 @@ class ProjectExternalRepository(ProjectPlugin):
         a model available, and a preference ('formats', 'source') picks another
         one outright. Keyed on the scoped key alone, an answer given before the
         user logged in, or changed their mind, would be served forever after.
-        Hashed with the rest, so no credential is written anywhere by it.
+
+        A credential counts by whether it is set, and not by what it is
+        ('config_report.is_credential_parameter'). It is what lets the plugin
+        ask, and not what it is answered: the file a model site hands over is
+        the same whichever token it was asked with. And a token can be renewed
+        every few minutes (Printables'), so keyed on its value, every 'pc
+        login' would have PartCAD fetch again everything it had fetched with
+        the one before. Nothing the plugin answers with nothing is kept
+        ('_fetch_async'), so a refusal under an expired token is not served
+        under the next one either.
 
         The overrides only, and not the plugin's declared parameters: those
         are what the package declares, which changes with the package and its
-        plugin's cache version. And read off the context's configuration
+        plugin's cache version - and an 'enrich' repository's, which has no
+        version of its own, name its whole cache namespace
+        ('project_factory_external.repository_hash'). And read off the context's configuration
         rather than the plugin's, which would take resolving the plugin - and
         this is asked where nothing may be resolved (see 'get_data').
         """
@@ -699,14 +787,21 @@ class ProjectExternalRepository(ProjectPlugin):
         shared = getattr(package, "shared_parameters", None)
         if shared is not None:
             for name, value in shared.values_for(repository_name).items():
+                if is_credential_parameter(name) and value == (shared.holder(name) or {}).get("default"):
+                    # The package's own default for a credential, which is
+                    # nobody's login: as if it were not set.
+                    values.pop(name, None)
+                    continue
                 values[name] = value
         elif overrides.get(package_name):
             # Not loaded: what is set for the package as a whole, at least.
             values[""] = overrides[package_name]
+        values = _credentials_as_set(values)
         return json.dumps(values, sort_keys=True, default=str) if values else ""
 
     async def _read_cache(self, scoped_key: str):
         try:
+            assert self._cache is not None
             got = await self._cache.read_data_async(self._cache_hash(scoped_key), ["data"])
             raw = got.get("data")
             if raw is None:
@@ -718,11 +813,12 @@ class ProjectExternalRepository(ProjectPlugin):
 
     async def _write_cache(self, scoped_key: str, value):
         try:
+            assert self._cache is not None
             await self._cache.write_data_async(self._cache_hash(scoped_key), {"data": json.dumps(value).encode()})
         except Exception as e:
             pc_logging.debug("%s: cache write failed for '%s': %s" % (self.name, scoped_key, e))
 
-    def get_data(self, key: str):
+    def get_data(self, key: str) -> typing.Any:
         """Synchronous fetch, for accessors reached outside an event loop.
 
         Returns the cached value if present (so this never blocks once the async
@@ -865,6 +961,9 @@ class ProjectExternalRepository(ProjectPlugin):
         # package was loaded. Child packages come from the 'deps' key, not from
         # any 'dependencies' the metadata might carry.
         protected = {"name", "type", "isRoot", "importUrl", "dependencies"}
+        # As a package read from a file is: who runs its analyses, however it spells that.
+        meta = copy.copy(meta)
+        analysis_section.normalize_package(meta, self.name, False)
         for key, value in meta.items():
             if key not in protected:
                 self.config_obj[key] = value
@@ -928,6 +1027,9 @@ class ProjectExternalRepository(ProjectPlugin):
         if isinstance(config, dict) and "path" in config and "fileFrom" not in config:
             config = dict(config)
             config["fileFrom"] = "plugin"
+        if isinstance(config, dict) and analysis_section.SECTION in config:
+            config = dict(config)
+            analysis_section.normalize(config, self.name)
         return config
 
     def _enumerate_object_configs(self, kind):

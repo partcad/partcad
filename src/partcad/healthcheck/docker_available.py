@@ -29,8 +29,8 @@ other than the one the user's parts render on.
 """
 
 from partcad import runtime as pc_runtime
-from partcad.user_config import user_config
 from partcad_utils import app_image
+from partcad_utils.user_config import user_config
 
 from .tests import SEVERITY_WARNING, HealthCheckReport, HealthCheckTest
 

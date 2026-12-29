@@ -19,7 +19,7 @@ from ..service import run
         "Write the assembly instructions of an assembly, as PDF or HTML. "
         "The steps follow the assembly's links in order; -r adds the steps of every sub-assembly that is built "
         "and -b the making of every part that is built, each where it is first needed, as the IDE's Build tab "
-        "lists them. What is built and what is bought is what was chosen in the IDE's Build vs Buy tab, saved "
+        "lists them. What is built and what is bought is what was chosen with 'pc bvb' or in the IDE's Build vs Buy tab, saved "
         "on this machine"
     ),
 )
@@ -108,5 +108,7 @@ def cli(cli_ctx, fmt, recursive, build_parts, output_dir, package, ignore_manufa
     path = os.path.join(directory, os.path.basename(file["filename"]))
     with open(path, "wb") as f:
         # Its bytes, or base64 from a daemon that sends no attachments.
-        f.write(framing.as_bytes(file["content"]))
+        content = framing.as_bytes(file["content"])
+        assert content is not None
+        f.write(content)
     click.echo(path)

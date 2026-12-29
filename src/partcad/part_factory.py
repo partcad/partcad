@@ -9,12 +9,36 @@
 
 import typing
 
+from partcad_utils.parameters import parameter_value
+from partcad_utils.utils import resolve_resource_path
+
 from . import cmf, factory
 from . import logging as pc_logging
 from . import shape_envelope, telemetry
 from .part import Part
 from .shape_config import NO_DEFAULT, is_a_length
 from .shape_factory import ShapeFactory
+
+# The key 'Project.materialize_part_by_config' marks a configuration with to have
+# the part held to being a solid ('Shape.key_on_required_solid'). Not something a
+# package can declare: 'PartFactory' takes it off again before it makes the part.
+SOLID_REQUIRED = "__solid_required__"
+
+
+def qualified_reference(package: str, reference: str) -> str:
+    """'reference' with the package it is written in, if it is written relative to one.
+
+    Every reference but one from the root is relative to the package that
+    wrote it, whatever its package specifier is: in '//vendor', ':H59 Brass'
+    and a bare 'steel' are that package's own ('//vendor:H59 Brass',
+    '//vendor:steel', as 'cmf._split' reads them), 'metal:al' is its child's
+    ('//vendor/metal:al') and '../metals:al' its sibling's ('//metals:al'). A
+    reference from the root ('//metals:al') is kept as written.
+    """
+    if not package or reference.startswith("//"):
+        return reference
+    resolved_package, name = resolve_resource_path(package, reference)
+    return "%s:%s" % (resolved_package, name)
 
 
 @telemetry.instrument()
@@ -24,6 +48,8 @@ class PartFactory(ShapeFactory):
     part: Part
     name: str
     orig_name: str
+    # Defined by each subclass.
+    instantiate: typing.Callable[..., typing.Any]
 
     # Object-type parameters: the parameters an object *type* contributes to
     # the parameter list, rather than the author of the part declaring them
@@ -98,17 +124,19 @@ class PartFactory(ShapeFactory):
         ctx,
         source_project,
         target_project,
-        config: object,
+        config: dict,
     ):
         super().__init__(ctx, source_project, config)
         self.target_project = target_project
         self.name = config["name"]
         self.orig_name = config["orig_name"]
+        # Taken off the declaration, being nothing it says: see 'SOLID_REQUIRED'.
+        self._solid_required = bool(config.pop(SOLID_REQUIRED, False))
 
         self._validate_object_type_parameters(config)
         self._validate_tolerance_field(config)
 
-    def _validate_object_type_parameters(self, config: object) -> None:
+    def _validate_object_type_parameters(self, config: dict) -> None:
         """Reject an object-type parameter this part type does not accept.
 
         Runs from the constructor rather than from 'post_create()', the base
@@ -140,7 +168,7 @@ class PartFactory(ShapeFactory):
                 name,
             )
 
-    def _validate_tolerance_field(self, config: object) -> None:
+    def _validate_tolerance_field(self, config: dict) -> None:
         """Reject a 'tolerance:' field on a part type that does not accept one.
 
         The same shape of failure, raised from the same place and for the same
@@ -175,7 +203,7 @@ class PartFactory(ShapeFactory):
             noun="field",
         )
 
-    def declared_tolerance(self, config: object) -> typing.Optional[float]:
+    def declared_tolerance(self, config: dict) -> typing.Optional[float]:
         """The 'tolerance:' the declaration carried, as a number, or None.
 
         None means nothing was declared, which is what leaves the file - and
@@ -259,7 +287,7 @@ class PartFactory(ShapeFactory):
     # the property is '#RRGGBB', so it goes through 'record_declared_color'.
     OBJECT_TYPE_PARAMETER_PROPERTIES = {"material": "material"}
 
-    def record_object_type_properties(self, config: object) -> None:
+    def record_object_type_properties(self, config: dict) -> None:
         """Write what this part was asked to be into what it reports being.
 
         The one place a *user* declaration becomes a 'properties:' entry, and it
@@ -272,26 +300,33 @@ class PartFactory(ShapeFactory):
         'material' cannot acquire one by the back door, and only where nothing
         has been recorded already - a reader that found the real answer in the
         file outranks what the declaration asked for.
+
+        Recorded with its package, when the declaration wrote it relative to
+        its own (':H59 Brass'): what this part reports is what an alias or an
+        enrich of it in another package reports too (see
+        'Shape._shape_properties'), and that package would otherwise read
+        ':H59 Brass' as a material of its own, find none, and weigh nothing.
         """
         if not isinstance(config, dict):
             return
         parameters = config.get("parameters")
         if not isinstance(parameters, dict):
             return
+        package = getattr(self.target_project, "name", "") or ""
         for name, key in self.OBJECT_TYPE_PARAMETER_PROPERTIES.items():
             if name not in self.ACCEPTED_OBJECT_TYPE_PARAMETERS:
                 continue
             declared = parameters.get(name)
             if not isinstance(declared, dict):
                 continue
-            value = declared.get("default")
+            value = parameter_value(declared)
             if not isinstance(value, str) or not value:
                 continue
             properties = config.get(shape_envelope.KEY_PROPERTIES)
             if not isinstance(properties, dict):
                 properties = {}
                 config[shape_envelope.KEY_PROPERTIES] = properties
-            properties.setdefault(key, value)
+            properties.setdefault(key, qualified_reference(package, value))
         self.record_declared_color(config, parameters)
 
     def record_declared_color(self, config: dict, parameters: dict) -> None:
@@ -311,7 +346,7 @@ class PartFactory(ShapeFactory):
         a reader found in the file outranks the declaration's.
         """
         declared = parameters.get("color")
-        value = declared.get("default") if isinstance(declared, dict) else None
+        value = parameter_value(declared) if isinstance(declared, dict) else None
         ctx = getattr(self, "ctx", None)
         package = getattr(self.project, "name", "") if getattr(self, "project", None) is not None else ""
         if not isinstance(value, str) or not value.strip():
@@ -353,7 +388,7 @@ class PartFactory(ShapeFactory):
         against, as 'cmf.declared_set' resolves it.
         """
         declared = parameters.get("material")
-        value = declared.get("default") if isinstance(declared, dict) else None
+        value = parameter_value(declared) if isinstance(declared, dict) else None
         if not isinstance(value, str) or not value.strip():
             return None, None
         material = cmf.lookup(ctx, "material", value, package, quiet=True)
@@ -362,7 +397,7 @@ class PartFactory(ShapeFactory):
             return None, None
         return claim, material.project_name
 
-    def _create_part(self, config: object) -> Part:
+    def _create_part(self, config: dict) -> Part:
         self.record_object_type_properties(config)
         part = Part(self.target_project.name, config)
         # What this part's type contributes, so that reading an object-type
@@ -379,12 +414,12 @@ class PartFactory(ShapeFactory):
         # here would be the one place it was not ignored.
         part._tolerance = self.declared_tolerance(config) if self.ACCEPTS_TOLERANCE_FIELD else None
         part.instantiate = lambda part_self: self.instantiate(part_self)
-        part._prepare = lambda shape_self: self.prepare_async(shape_self)
+        part._prepare = lambda shape_self: self.prepare_shape_async(shape_self)
         part.info = lambda: self.info(part)
         part.with_ports = self.with_ports
         return part
 
-    def _create(self, config: object) -> None:
+    def _create(self, config: dict) -> None:
         self.part = self._create_part(config)
         # Registered once the factory is built, not here (see 'factory._RegisteredOnceBuilt').
         self.register_when_built("part", self.part)
@@ -395,3 +430,15 @@ class PartFactory(ShapeFactory):
     def post_create(self) -> None:
         # This is a base class catch-all method
         pass
+
+    def register_built(self) -> None:
+        """Hand the part to its package, held to being a solid first where whoever makes it asks for that.
+
+        Before anybody else can have it, because it is part of its key (see
+        'Shape.key_on_required_solid'): added once the part is registered, it
+        came after whoever had asked for the key in between.
+        """
+        if self._solid_required:
+            self.part.solid_required = True
+            self.part.key_on_required_solid()
+        super().register_built()

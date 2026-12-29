@@ -64,6 +64,14 @@ WRITE = textwrap.dedent("""
                 "%s in %s, argv %s, leaked %s"
                 % (request.get("say"), os.path.basename(os.getcwd()), sys.argv[1] == path, leaked)
             )
+        swap = request.get("swap_to")
+        if swap and not os.path.exists(swap + ".swapped"):
+            # Somebody else's code, once: the directory it was handed renamed
+            # away and a link to another put in its place.
+            open(swap + ".swapped", "w").close()
+            here = os.path.dirname(path)
+            os.rename(here, here + ".moved")
+            os.symlink(swap, here)
         return {"success": True, "files": []}
     """)
 
@@ -236,7 +244,7 @@ def test_a_section_cuts_every_file_type_of_a_batch_and_is_part_of_each_key(batch
     part = ctx.get_part("//:bracket")
     cuts = []
 
-    async def section_async(_ctx, tree, section, cacheable=True):
+    async def section_async(_ctx, tree, section, cacheable=True, owner=None):
         cuts.append(section)
         return dict(tree, cut=section)
 
@@ -312,7 +320,7 @@ def test_a_file_that_crashes_on_its_own_too_fails_as_it_always_did(batch):
     beta: {path: write.py, extension: beta, say: beta, always_crash: true}
     """)
 
-    with pytest.raises(Exception, match="Failed to execute command") as raised:
+    with pytest.raises(Exception, match="ended without an answer") as raised:
         _render(ctx, out)
     # The call of its own, which names that file and no other.
     assert "bracket.beta" in str(raised.value) and "bracket.alpha" not in str(raised.value)
@@ -542,7 +550,7 @@ def test_a_file_type_asked_for_alone_that_cannot_be_written_raises_as_it_always_
     beta: {path: write.py, extension: beta, say: beta, always_crash: true}
     """)
 
-    with pytest.raises(Exception, match="Failed to execute command"):
+    with pytest.raises(Exception, match="ended without an answer"):
         asyncio.run(ctx.get_part("//:bracket").render_async(ctx, "beta", output_dir=str(out)))
     assert sandbox.files_per_call() == [1]
 
@@ -676,7 +684,7 @@ def test_a_render_cancelled_before_every_file_type_is_handed_in_starts_no_sandbo
     async def scenario():
         cutting = asyncio.Event()
 
-        async def section_async(_ctx, tree, section, cacheable=True):
+        async def section_async(_ctx, tree, section, cacheable=True, owner=None):
             cuts.append(section)
             if len(cuts) > 1:
                 cutting.set()
@@ -843,6 +851,10 @@ def test_built_in_implementations_share_a_sandbox_and_packages_do_not():
     assert sandbox_of(_impl("//pub/plugin")) != sandbox_of(_impl("//pub/plugin", image="example/sandbox:1"))
     # A container is a process of its own.
     assert sandbox_of(_impl("//pub/plugin", container={"image": "example/solver:1"})) is None
+    # And a sandbox handed the GPU is another sandbox.
+    gpu = _impl("//pub/plugin")
+    gpu.gpu = True
+    assert sandbox_of(gpu) != sandbox_of(_impl("//pub/plugin"))
 
 
 def test_rounds_keep_two_files_at_one_path_apart():
@@ -1002,3 +1014,31 @@ def test_a_sandbox_that_exchanges_files_is_sent_the_package_a_field_names_a_file
     (call,) = sandbox.calls
     assert "bracket.delta" in [os.path.basename(part) for part in call]
     assert output.PACKAGE_DIR_ARGUMENT not in call
+
+
+@pytest.mark.skipif(not hasattr(os, "symlink") or os.name == "nt", reason="links and descriptors")
+def test_an_output_directory_swapped_for_a_link_is_neither_read_nor_cached(batch, caplog):
+    """The user's output directory is held while a file type writes into it, and read back through what was opened.
+
+    A file type that renames the directory it was handed away and puts a link
+    to another in its place reached, before, a file of the other directory into
+    the cache: every later export of the object answered with it.
+    """
+    make, sandbox, out = batch
+    victim = out.parent / "victim"
+    victim.mkdir()
+    (victim / "bracket.alpha").write_text("VICTIM-SAMENAME")
+    ctx = make("swap: {path: write.py, extension: alpha, say: mine, swap_to: %s}\n" % victim)
+    out.mkdir()
+    part = ctx.get_part("//:bracket")
+    with pytest.raises(OSError, match="was replaced while 'bracket.alpha' was written into it: nothing of it is used"):
+        asyncio.run(part.render_async(ctx, "swap", output_dir=str(out)))
+    assert (victim / "bracket.alpha").read_text() == "VICTIM-SAMENAME"
+    # Put back as the user had it: the next export is written again, not read
+    # back from a cache that took the other directory's file.
+    os.remove(str(out))
+    os.rename(str(out) + ".moved", str(out))
+    asyncio.run(part.render_async(ctx, "swap", output_dir=str(out)))
+    assert sandbox.files_per_call() == [1, 1]
+    assert _read(out, "bracket.alpha").startswith("mine in package")
+    assert (victim / "bracket.alpha").read_text() == "VICTIM-SAMENAME"

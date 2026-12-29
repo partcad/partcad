@@ -4,7 +4,7 @@ import sys
 from typing import Iterable
 import numpy as np
 
-import sdf
+import sdf  # pyright: ignore[reportMissingImports]
 from OCP.gp import gp_Pnt
 from OCP.TColgp import TColgp_Array1OfPnt
 from OCP.Poly import Poly_Triangle, Poly_Array1OfTriangle, Poly_Triangulation
@@ -15,7 +15,7 @@ sys.path.append(os.path.dirname(__file__))
 import wrapper_common
 import custom_cqgi
 import py_stubs.ocp_vscode  # Make 'sys.modules["py_stubs.ocp_vscode"]' available
-from ocp_tessellate.ocp_utils import is_vector, vertex
+from ocp_tessellate.ocp_utils import is_vector, vertex  # pyright: ignore[reportMissingImports]
 
 # What this wrapper reports for what it produces (see 'partcad.code_version'):
 # raise it with any change that changes that, and everything it produced

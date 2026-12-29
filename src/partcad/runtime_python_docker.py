@@ -40,20 +40,25 @@ module is only how commands reach it, and that depends on the transfer mode:
   by the same code, without the hop.
 """
 
+import asyncio
+import contextvars
 import hashlib
 import os
 import socket  # noqa: F401 - the tests patch its 'gethostname' through this module
+import subprocess
 import tempfile
 import threading
+import uuid
 from typing import Optional
 
 import docker
+import docker.errors
 
-from partcad_utils import container_image, containers
+from partcad_utils import container_image, containers, docker_mount
 
-from . import container_mounts, docker_image, docker_mount
+from . import container_mounts, docker_image
 from . import logging as pc_logging
-from . import runtime, runtime_python, runtime_python_remote, telemetry
+from . import runtime, runtime_python, runtime_python_remote, sandbox_coverage, telemetry
 
 # The images PartCAD publishes to run its own sandboxes in, one per supported
 # Python version and architecture. The tag is completed by the release and the
@@ -66,6 +71,60 @@ BASE_IMAGE = "ghcr.io/partcad/partcad-container-python"
 # which this sandbox does not use. A name rather than a path, so an image is
 # free to put its interpreter wherever it likes as long as it is on PATH.
 CONTAINER_PYTHON = "python3"
+
+# The variable every interpreter this sandbox starts is marked with, a value of
+# its own each time, and that whatever it starts inherits: what finds them in
+# the container when a run is stopped from here (see '_stop_runs_async').
+RUN_MARK = "PC_SANDBOX_RUN"
+
+# How long stopping a run in the container may take, from asking to seeing it gone.
+STOP_TIMEOUT = 30
+
+# Run in the container with a mark: every process carrying it is killed, and
+# looked for again - what one started while it was being killed carries it too -
+# until none runs, for up to ten seconds; one still running then is named on
+# stderr, and the script fails. Linux's '/proc', which is what every container
+# this sandbox runs is.
+_STOP_SCRIPT = r"""
+import os, signal, sys, time
+mark = ("%s=" + sys.argv[1]).encode()
+me = os.getpid()
+def running(pid):
+    try:
+        with open("/proc/%%d/stat" %% pid, "rb") as f:
+            return f.read().rsplit(b")", 1)[1].split()[0] != b"Z"
+    except (OSError, IndexError):
+        return False
+def marked():
+    found = []
+    for name in os.listdir("/proc"):
+        if name.isdigit() and int(name) != me:
+            try:
+                with open("/proc/%%s/environ" %% name, "rb") as f:
+                    if mark in f.read().split(b"\0"):
+                        found.append(int(name))
+            except OSError:
+                pass
+    return [pid for pid in found if running(pid)]
+deadline = time.monotonic() + 10
+while True:
+    left = marked()
+    if not left:
+        break
+    if time.monotonic() >= deadline:
+        sys.stderr.write("still running ten seconds after SIGKILL: %%s\n" %% " ".join(map(str, left)))
+        sys.exit(1)
+    for pid in left:
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except OSError:
+            pass
+    time.sleep(0.05)
+""" % RUN_MARK
+
+# The interpreters this task's run has started, as (container, mark): what a
+# run that is stopped from here stops over there. Set by 'run_async_onced'.
+_runs: contextvars.ContextVar = contextvars.ContextVar("partcad_docker_sandbox_runs", default=None)
 
 # Where PartCAD's own files are, on the host. The sandbox interpreter is handed
 # the wrappers by path -- 'wrapper.get()' -- and the packages PartCAD ships
@@ -134,7 +193,7 @@ def resolve_image(client, image: str, version: str = "") -> str:
     for name in names:
         try:
             with pc_logging.Action("Pull", version or "sandbox", name):
-                client.images.pull(name)
+                containers.pull_image(client, name)
             return name
         except Exception as e:
             errors.append("%s: %s" % (name, e))
@@ -293,13 +352,16 @@ def exec_status(returncode):
     return returncode
 
 
-def sandbox_spec(image: str, mounts) -> containers.ContainerSpec:
+def sandbox_spec(image: str, mounts, gpus: bool = False) -> containers.ContainerSpec:
     """The container a ``mount``-mode sandbox for ``image`` with ``mounts`` runs in.
 
     One per image and mount set, as ever: processes needing the same mounts see
     the same files and may share a container, and processes needing different
     ones each get their own (see 'client_mounts' for why a dev container asks
     for one set). The name is derived from this by 'containers.container_name'.
+    'gpus' hands it this machine's GPUs, for an implementation that declares
+    'gpu: true' (see 'containers.ContainerSpec.gpus'), and is a container of
+    its own.
     """
     return containers.ContainerSpec(
         role="sandbox",
@@ -308,10 +370,80 @@ def sandbox_spec(image: str, mounts) -> containers.ContainerSpec:
         mounts=dict(mounts),
         user=container_mounts.host_user(),
         allowed_commands={CONTAINER_PYTHON: None},
+        gpus=gpus,
     )
 
 
+async def _stop_runs_async(runs) -> bool:
+    """Kill what each run - (container, mark) - started in its container, and wait until it has gone.
+
+    Whether every one of them is known to have gone. Never raises, and never
+    waits longer than 'STOP_TIMEOUT' a run: what cannot be stopped in that time
+    - a daemon that does not answer, a process that SIGKILL has not ended yet -
+    is said as a warning, since whatever waited for it (the next cut of a part)
+    may then run beside it; and is still bounded by its wrapper. Waiting for
+    longer would hold up the next cut for as long as the daemon is unreachable.
+    """
+    stopped = True
+    for container, mark in runs:
+        try:
+            p = await asyncio.create_subprocess_exec(
+                "docker",
+                "exec",
+                container,
+                CONTAINER_PYTHON,
+                "-c",
+                _STOP_SCRIPT,
+                mark,
+                stdin=subprocess.PIPE,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.PIPE,
+            )
+            _, stderr = await runtime.communicate(p, b"", STOP_TIMEOUT)
+            if p.returncode != 0:
+                stopped = False
+                _not_stopped(container, (stderr or b"").decode("utf-8", "replace").strip() or p.returncode)
+        except Exception as e:  # pylint: disable=broad-except
+            stopped = False
+            _not_stopped(container, e)
+    return stopped
+
+
+def _not_stopped(container, why) -> None:
+    pc_logging.warning(
+        "A run stopped here may go on in the '%s' sandbox container, beside what runs next: %s" % (container, why)
+    )
+
+
+async def _stopped_to_the_end(runs):
+    """'_stop_runs_async', awaited to its end even when what awaits it is cancelled meanwhile.
+
+    The stop is bounded ('STOP_TIMEOUT'), and a run left going because a second
+    cancellation came while the first was being carried out is the run this is
+    for. That cancellation is returned, to be raised once the stop is over.
+    """
+    stopping = asyncio.ensure_future(_stop_runs_async(runs))
+    cancelled = None
+    while True:
+        try:
+            await asyncio.shield(stopping)
+            return cancelled
+        except asyncio.CancelledError as e:
+            if stopping.done():
+                return cancelled or e
+            cancelled = e
+
+
 @telemetry.instrument()
+def _mount_set(paths) -> list:
+    """What a container started for ``paths`` mounts: the host directories 'docker_mount.mounts' binds, sorted.
+
+    A path nested in one of them is no other mount, so a list that grew by such
+    a path is the same container.
+    """
+    return sorted(docker_mount.mounts(paths))
+
+
 class DockerPythonRuntime(runtime_python.PythonRuntime):
     # What runs here is a 'docker exec' client, and Docker's daemon stops
     # waiting for it two seconds after the command exits: an answer PartCAD has
@@ -322,7 +454,11 @@ class DockerPythonRuntime(runtime_python.PythonRuntime):
     # wrapper from (see 'sandbox_zygote').
     FORK_WRAPPERS = False
 
-    def __init__(self, ctx, version=None, image=None):
+    # Pillow, as every sandbox in a container has it (see the same line in
+    # 'runtime_python_remote.RemotePythonRuntime').
+    EXTRA_BASE_REQUIREMENTS = runtime_python_remote.RemotePythonRuntime.EXTRA_BASE_REQUIREMENTS
+
+    def __init__(self, ctx, version=None, image=None, gpus=False):
         own_image = image is None
         if own_image:
             image = image_for(version or runtime_python.sandbox_versions.DEFAULT_PYTHON_VERSION)
@@ -331,16 +467,24 @@ class DockerPythonRuntime(runtime_python.PythonRuntime):
         # native libraries underneath, and two images do not have the same ones
         # -- so two images at one Python version are two sandboxes, and sharing
         # a directory between them would mean each finding the other's builds.
-        super().__init__(ctx, "docker-" + _short(image), version)
+        # A container handed the GPU is a sandbox of its own too: it is another
+        # container, and its environments are not built under the same locks as
+        # the one beside it of the same image.
+        super().__init__(ctx, "docker-" + _short(image) + ("-gpu" if gpus else ""), version)
 
         self.image = image
+        self.gpus = bool(gpus)
         # Named after the image and the mounts -- see 'sandbox_spec'. Worked
         # out here for an ordinary host, where it is final; '_start' works it
         # out again from what the daemon really sees, which differs only in a
         # dev container. It outlives the process that started it, so the next
         # 'pc' command with the same mounts finds it warm.
-        self.container_name = containers.container_name(sandbox_spec(image, docker_mount.mounts(self._mounted)))
+        self.container_name = containers.container_name(
+            sandbox_spec(image, docker_mount.mounts(self._mounted), gpus=self.gpus)
+        )
         self._container = None
+        # The directories '_container' was started with (see '_start').
+        self._started_with = None
         # One start at a time per sandbox. Across sandboxes and processes the
         # name is the lock; see 'containers.acquire'.
         self._start_guard = threading.Lock()
@@ -390,32 +534,23 @@ class DockerPythonRuntime(runtime_python.PythonRuntime):
         trade this makes on purpose: the isolation worth having is the
         container, and the mounts are a stopgap for the paths a wrapper is
         handed. See 'docker_mount.mounts'.
-        """
-        paths = []
-        home = os.path.expanduser("~")
-        # Not the filesystem root, which is what a broken or absent '~' expands
-        # to and is not a thing to bind-mount.
-        if home and os.path.isdir(home) and home.rstrip("/\\"):
-            paths.append(home)
-        # The temporary directory, because a fixed mount is simpler than
-        # arranging for nothing to be temporary. Plenty of things land there
-        # without asking -- an ad-hoc command's generated package, a factory's
-        # intermediate, a caller's own 'mkstemp' -- and each one that a
-        # container cannot open is the same bug found again somewhere new. One
-        # mount ends the category. It is under the home directory on Windows,
-        # where 'mounts' drops it as nested and this costs nothing.
-        paths.append(tempfile.gettempdir())
-        paths += [self.ctx.user_config.internal_state_dir, INSTALL_DIR]
-        root = getattr(self.ctx, "root_path", None)
-        if root:
-            paths.append(root)
-        # What the context asked for on top: a file an ad-hoc command was
-        # pointed at, which lives wherever the user keeps it rather than inside
-        # the generated package. See 'Context.sandbox_paths'.
-        paths += [p for p in getattr(self.ctx, "sandbox_paths", ()) or () if p]
-        return paths
 
-    def _mounts(self, sources) -> dict:
+        The temporary directory, because a fixed mount is simpler than
+        arranging for nothing to be temporary: an ad-hoc command's generated
+        package, a factory's intermediate, a caller's own 'mkstemp' all land
+        there without asking. Every package the context loaded from this
+        machine's files, because a 'type: local' dependency is wherever its
+        'path:' says ('container_mounts.package_paths'). And what the context
+        asked for on top: a file an ad-hoc command was pointed at, wherever the
+        user keeps it ('Context.sandbox_paths').
+
+        One answer with KiCad's and a plugin's containers: this is
+        'container_mounts.standard_paths', and a copy of that list here is how
+        the two came to disagree.
+        """
+        return container_mounts.standard_paths(self.ctx)
+
+    def _mounts(self, sources, paths=None) -> dict:
         """The binds for '_mounted', from where the daemon has them (see 'mount_sources').
 
         With ``sources``, a directory the daemon does not have cannot be bound.
@@ -429,7 +564,8 @@ class DockerPythonRuntime(runtime_python.PythonRuntime):
         but every directory mount of the container this process runs in -- see
         'client_mounts' -- under a name that says whose they are.
         """
-        paths = self._mounted
+        if paths is None:
+            paths = self._mounted
         if sources is not None:
             home = os.path.expanduser("~")
             missing = unbacked([p for p in paths if p != home], sources)
@@ -451,7 +587,7 @@ class DockerPythonRuntime(runtime_python.PythonRuntime):
         # from it rather than only what this context asked for -- see
         # 'client_mounts'. Either way the container is named after the result.
         mounts = docker_mount.mounts(paths) if sources is None else client_mounts(sources)
-        self.container_name = containers.container_name(sandbox_spec(self.image, mounts))
+        self.container_name = containers.container_name(sandbox_spec(self.image, mounts, gpus=self.gpus))
         return mounts
 
     @property
@@ -497,7 +633,14 @@ class DockerPythonRuntime(runtime_python.PythonRuntime):
         name stands for, starting it and racing other processes for it are all
         'containers.acquire'.
         """
-        if self._container is not None:
+        # The directories it has to see, read again every time: a context loads
+        # packages as it is asked for them, and a 'type: local' one outside
+        # every other mount is one more directory to bind. A set that grew is a
+        # container of its own, under a name of its own -- the one started
+        # before goes on serving whoever else uses it, and is not replaced.
+        # Compared by what it mounts, not by what was listed: a package nested
+        # in a directory already bound changes the list and not the container.
+        if self._container is not None and _mount_set(self._mounted) == self._started_with:
             return self._container
 
         if not runtime.docker_available():
@@ -530,7 +673,8 @@ class DockerPythonRuntime(runtime_python.PythonRuntime):
                 "sandbox that stays here with 'pythonSandbox' -- 'conda' and 'venv' both work."
             )
 
-        mounts = self._mounts(sources)
+        paths = self._mounted
+        mounts = self._mounts(sources, paths)
         # Made here, before the container binds them: a directory the daemon
         # creates for a bind is root's, and nothing written later can fix that.
         os.makedirs(self._container_home, exist_ok=True)
@@ -541,10 +685,11 @@ class DockerPythonRuntime(runtime_python.PythonRuntime):
             pc_logging.debug("Sandbox mount: %s -> %s" % (host, spec["bind"]))
 
         with self._start_guard:
-            if self._container is None:
-                endpoint = container_mounts.acquire(sandbox_spec(self.image, mounts), client=client)
+            if self._container is None or self._started_with != _mount_set(paths):
+                endpoint = container_mounts.acquire(sandbox_spec(self.image, mounts, gpus=self.gpus), client=client)
                 self.container_name = endpoint.name
                 self._container = endpoint.container
+                self._started_with = _mount_set(paths)
         return self._container
 
     # ----------------------------------------------------------- execution --
@@ -635,9 +780,47 @@ class DockerPythonRuntime(runtime_python.PythonRuntime):
         'cwd' becomes '-w' inside the container and must not also be applied to
         the 'docker' process itself, which runs wherever PartCAD does. 'env' is
         dropped for the same reason: it would put variables on the client rather
-        than on the interpreter, which is the opposite of the intent.
+        than on the interpreter, which is the opposite of the intent. What the
+        interpreter is to have is said to 'docker exec' instead, and that is
+        only what measures it ('sandbox_coverage').
+
+        Inside 'run_async_onced' the interpreter is marked ('RUN_MARK'), so that
+        a run stopped from here can be stopped over there too.
         """
-        return self._exec(cmd, cwd), None, None
+        argv = self._exec(cmd, cwd)
+        for name, value in sandbox_coverage.variables(cmd).items():
+            argv[3:3] = ["-e", "%s=%s" % (name, docker_mount.rewrite(value, self._mounted))]
+        runs = _runs.get()
+        if runs is not None:
+            mark = uuid.uuid4().hex
+            # Right after 'docker exec -i': an option of the exec, not of the command.
+            argv[3:3] = ["-e", "%s=%s" % (RUN_MARK, mark)]
+            runs.append((self.container_name, mark))
+        return argv, None, None
+
+    async def run_async_onced(self, cmd, stdin: runtime.Stdin = "", cwd=None, session=None, path=None, timeout=None):
+        """The base runtime's run, and, when it is cancelled or runs out of time, its interpreter stopped.
+
+        Cancelled -- a cut nobody waits for any more, a Ctrl-C -- or bounded,
+        the base runtime kills the process it started, which here is the
+        'docker exec' client: the interpreter that client started goes on in
+        the container, holding a CPU and the memory of whatever it was doing,
+        until it finishes or its wrapper's own bound stops it. So it is stopped
+        over there as well (`_stop_runs_async`), and this returns only once it
+        is - so that a cut of a part, which waits for this before the next cut
+        of the part starts (`section_cuts`), is not running beside it.
+        """
+        runs = []
+        token = _runs.set(runs)
+        try:
+            return await super().run_async_onced(cmd, stdin, cwd, session=session, path=path, timeout=timeout)
+        except (asyncio.CancelledError, asyncio.TimeoutError):
+            cancelled = await _stopped_to_the_end(runs)
+            if cancelled is not None:
+                raise cancelled
+            raise
+        finally:
+            _runs.reset(token)
 
     # -------------------------------------------------------- provisioning --
 
@@ -761,7 +944,7 @@ def _local_service():
 
 
 class _InProcessService:
-    """`partcad-service-remote-docker`'s ``execute`` and ``missing``, called here rather than over HTTP.
+    """`partcad-service-remote-docker`'s ``execute``, ``missing``, ``collect``, ``deliver``, ``tail`` and ``stop``, here, not over HTTP.
 
     The same functions, so a sandbox in ``upload`` mode provisions its
     environment, prepends its interpreter and moves its files exactly as a
@@ -783,6 +966,32 @@ class _InProcessService:
         try:
             if method == "missing":
                 result = {"missing": remote_sandbox.missing(pool, params["image"], params["digests"], timeout=timeout)}
+            elif method == "collect":
+                result = {
+                    "files": remote_sandbox.collect(
+                        str(params.get("directory") or ""), params.get("live"), timeout=timeout
+                    )
+                }
+            elif method == "deliver":
+                written = remote_sandbox.deliver(
+                    str(params.get("directory") or ""), params.get("files") or {}, params.get("live"), timeout=timeout
+                )
+                if written is None:
+                    return {
+                        "error": {"code": -32602, "message": "No command running reads %s" % params.get("directory")}
+                    }
+                result = {"written": written}
+            elif method == "stop":
+                if not remote_sandbox.stop(params.get("live"), timeout=timeout):
+                    return {"error": {"code": -32602, "message": "No command running was given that id"}}
+                result = {"stopped": True}
+            elif method == "tail":
+                found = remote_sandbox.tail(
+                    str(params.get("file") or ""), int(params.get("offset") or 0), params.get("live"), timeout=timeout
+                )
+                if found is None:
+                    return {"error": {"code": -32602, "message": "No command running writes %s" % params.get("file")}}
+                result = {"data": found[0], "size": found[1], "file": found[2]}
             else:
                 result = remote_sandbox.execute(pool, environments, params, timeout=timeout, frames=True)
         except remote_sandbox.ContainerError as e:

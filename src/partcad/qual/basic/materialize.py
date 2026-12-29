@@ -6,10 +6,10 @@
 """Is this part what its machine makes by following its instructions?
 
 A part made by `additive`, `subtractive` or `forming` says what it is made from
-and how; `pc cam` works out what the machine makes by following that (see
+and how; `pc design cam` works out what the machine makes by following that (see
 'Shape.materialize_async') -- a print's deposit, a cut's remainder of its stock,
 a molding's shrunk cavity. A part that also has a geometry of its own -- a file
-written by `pc cam --materialize`, an as-printed scan, a model somebody drew --
+written by `pc design cam --materialize`, an as-printed scan, a model somebody drew --
 claims to be that product, and this is where the claim is held to it.
 
 **Only where there is a claim**: a part with no geometry of its own *is* the
@@ -49,7 +49,7 @@ from ...part_config_manufacturing import (
     ROUTED_MACHINES,
     says_how_it_is_cut,
 )
-from ..qualification import BasicQualification, Qualification
+from ..qualification import BasicQualification, NoTestHash, Qualification
 
 # What the part is compared at when it states no tolerance, in mm.
 DEFAULT_TOLERANCE = 0.1
@@ -125,7 +125,7 @@ def _mismatch(own, made, tolerance):
     if max(off) > tolerance + 1e-6:
         return (
             "It is not the size its machine makes it: its extent differs by %.3f mm, beyond its %.3f mm tolerance "
-            "(run 'pc cam --materialize' to write what the machine makes)" % (max(off), tolerance)
+            "(run 'pc design cam --materialize' to write what the machine makes)" % (max(off), tolerance)
         )
 
     allowed = tolerance * _box_surface(own_box) + 1e-6
@@ -137,7 +137,7 @@ def _mismatch(own, made, tolerance):
     if abs(closest - own_volume) > allowed:
         return (
             "It is not what its machine makes: it is %.1f mm3 and the machine makes %.1f mm3, more than its "
-            "tolerance allows (%.1f mm3); run 'pc cam --materialize' to write what the machine makes"
+            "tolerance allows (%.1f mm3); run 'pc design cam --materialize' to write what the machine makes"
             % (own_volume, made_volume, allowed)
         )
     return None
@@ -166,7 +166,7 @@ async def _shape_mismatch(ctx, own, made, tolerance):
     return (
         "It is not the shape its machine makes: "
         + what
-        + ", at least %.3f mm deep where its tolerance is %.3f mm (run 'pc cam --materialize' to write what the"
+        + ", at least %.3f mm deep where its tolerance is %.3f mm (run 'pc design cam --materialize' to write what the"
         " machine makes)"
     ) % (
         deepest["volume"],
@@ -197,14 +197,15 @@ class MaterializeTest(BasicQualification):
         return reason
 
     async def cache_key_suffix(self, ctx, shape) -> str:
-        """What the product is made from and how, which the part's own key leaves out."""
+        """What makes the product and with which options, which the part's own hash leaves out."""
         if self.inapplicable(shape) is not None:
             return ""
         from ...part_factory_manufactured import product_key_async
 
-        # None where something it is made from keeps no key: 'test' then says
-        # its verdict is not to be kept, so nothing is ever read back from here.
-        return ".materialize=" + (await product_key_async(ctx, shape) or "unkept")
+        product = await product_key_async(ctx, shape, kept=False)
+        if product is None:
+            raise NoTestHash("what it is made from has no hash")
+        return product
 
     async def test(self, tests_to_run: list[Qualification], ctx, shape, test_ctx: dict = {}) -> bool:
         reason = self.inapplicable(shape)
@@ -213,8 +214,9 @@ class MaterializeTest(BasicQualification):
         from ...part_factory_manufactured import product_key_async
 
         if await product_key_async(ctx, shape) is None:
-            # Made from something that keeps no key ('cache: false'): an edit of
-            # it would leave the key as it is, so the verdict must not be kept.
+            # Made from something that keeps no key ('cache: false'): nothing
+            # vouches for its hash to tell an edit of it, so the verdict must
+            # not be kept.
             test_ctx[self.NOT_CACHEABLE] = True
 
         own = await shape.get_wrapped(ctx)

@@ -133,7 +133,7 @@ def step_impl(context, filename, name):
 
     commands = {entry.get("name"): entry for entry in configuration.get("configurations", [])}
     assert name in commands, f"'{name}' is not among {sorted(commands)}"
-    assert commands[name]["command"] == "pc render", f"'{name}' runs {commands[name].get('command')!r}"
+    assert commands[name]["command"] == "pc design render", f"'{name}' runs {commands[name].get('command')!r}"
 
 
 @then("the package should be marked as private")

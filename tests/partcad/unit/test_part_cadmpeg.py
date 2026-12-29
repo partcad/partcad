@@ -57,7 +57,8 @@ NATIVE_PART_TYPES = {
 # produce changes with it: a pin moved without raising them would go on serving
 # the parts the last release read.
 CADMPEG_KEYED_FOR = "0.6.7"
-KEYED_FOR = {"part_fcstd.py": 2, "part_cadmpeg.py": 1, "import_cadmpeg.py": 1}
+# 'import_cadmpeg.py' is at 2 since a body that is a closed shell is placed as every other body is.
+KEYED_FOR = {"part_fcstd.py": 2, "part_cadmpeg.py": 1, "import_cadmpeg.py": 2}
 
 
 def _module(script):
@@ -81,12 +82,14 @@ def builtin():
 def test_every_format_cadmpeg_reads_into_solids_is_a_builtin_part_type(builtin):
     declared = {name: config["extension"] for name, config in builtin["partTypes"].items()}
     # OpenUSD is a built-in part type too, and cadmpeg reads it, but into
-    # meshes rather than solids ('test_part_usd.py'); and the measured data
-    # types read no CAD format at all ('test_part_measured.py').
+    # meshes rather than solids ('test_part_usd.py'); IFC is read with
+    # IfcOpenShell ('test_part_ifc.py'); and the measured data types read no
+    # CAD format at all ('test_part_measured.py').
     assert declared == {
         **NATIVE_PART_TYPES,
         "iges": "iges",
         "usd": "usd",
+        "ifc": "ifc",
         "heightmap": "asc",
         "dem": "hgt",
         "pointcloud": "las",
@@ -107,8 +110,9 @@ def test_every_one_of_them_fails_a_part_that_is_not_a_solid(builtin):
         "voxels": "part_voxels.py",
     }
     for name, config in builtin["partTypes"].items():
-        if name == "usd":
-            # What a renderer draws need not close (see 'test_part_usd.py').
+        if name in ("usd", "ifc"):
+            # What a renderer draws need not close (see 'test_part_usd.py'),
+            # and a building holds surfaces on purpose ('test_part_ifc.py').
             assert not config.get("requireSolid")
             continue
         assert config.get("requireSolid") is True, name

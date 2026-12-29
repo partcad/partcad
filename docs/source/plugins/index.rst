@@ -16,6 +16,7 @@ Plugins
    simulations.rst
    applications.rst
    repositories.rst
+   inventory.rst
    login.rst
 
 
@@ -57,10 +58,10 @@ has a chapter below.
    * - ``render:`` / ``export:``
      - how to write an output file type
      - :doc:`/plugins/output`
-   * - ``cae:`` / ``cam:``
+   * - ``analysis:`` / ``cam:``
      - which analysis or toolpath implementation runs
      - :doc:`/plugins/analyses`
-   * - ``simulation:``
+   * - ``analysis:``, ``kind: multibody``
      - which simulator runs a scene
      - :doc:`/plugins/simulations`
    * - ``open:``
@@ -70,8 +71,12 @@ has a chapter below.
      - where a package's objects come from, when not a file
      - :doc:`/plugins/repositories`
 
-They are not eight unrelated mechanisms. Five of them -- ``render:``, ``export:``, ``cae:``, ``cam:`` and
-``simulation:`` -- are **the same declaration with a different name**: a ``path`` to a script, the sandbox
+Who sells a part, and who makes it, is a script too: a ``providers:`` entry, described with the rest of
+procurement in :ref:`providers`. What is on your own shelves is one of those, and has a chapter here:
+:doc:`/plugins/inventory`.
+
+They are not eight unrelated mechanisms. Four of the sections -- ``render:``, ``export:``, ``analysis:`` and
+``cam:`` -- are **the same declaration with a different name**: a ``path`` to a script, the sandbox
 that script needs, and the parameters it is handed. ``partTypes:``, ``sketchTypes:`` and ``import:`` are that
 declaration again, pointed at building a part, at building a sketch and at reading a file. So learning one is most of learning the rest, and
 the chapters say where each differs rather than repeating the shape.
@@ -112,9 +117,12 @@ cannot install names a ``dockerImage`` or a ``container:`` instead, and is hande
 ``dockerImage`` is the image the ``docker`` sandbox is *built from*, a preference that a machine on another
 sandbox ignores, installing ``pythonRequirements`` instead; ``container:`` runs the script in that image *as
 it is*, with nothing installed, and fails where there is no container runtime. An output implementation
-(``export:``, ``render:``, ``cae:``, ``cam:``) and a part type (``partTypes:``) can each declare either, and
+(``export:``, ``render:``, ``analysis:``, ``cam:``) and a part type (``partTypes:``) can each declare either, and
 where both are declared ``container:`` wins.
 
 **What a plugin produces is cached like everything else**, keyed on the object's configuration and on the
 environment that produced it. A script whose behaviour changes says so with a module-level
-``CACHE_VERSION``, read without running the script.
+``CACHE_VERSION``, read without running the script. What a part type, a sketch type or a repository plugin builds
+is keyed on a number of PartCAD's beside it, which PartCAD raises when what it gives such code -- the request, and
+the modules of its own a script imports -- changes what the code builds. A repository plugin's cached answers are
+kept under both numbers too, so raising either asks the plugin again.

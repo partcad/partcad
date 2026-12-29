@@ -13,6 +13,7 @@
 import locale
 import os
 import sys
+from typing import Any
 
 import ocp_serialize
 
@@ -38,6 +39,11 @@ _answer_framed = False
 # argument they follow: see 'adopt_paths()'. Twins of 'partcad.request_paths'
 # KEY and ARGUMENT.
 PATHS_KEY = "__paths__"
+
+# The file an exact projection of the file being written makes as it begins, if
+# its request names one: set by 'wrapper_export.run' for each file, made and
+# cleared by 'projection._begun'.
+projecting = None
 PATHS_ARGUMENT = "--request-paths"
 
 # Each path the request carried that is somewhere else here, as '(here, there)':
@@ -81,6 +87,77 @@ def protect_response_channel():
         _response_fd = None
 
 
+def quiet_occt():
+    """Let only OCCT's failures through to the console, and none of its chatter.
+
+    OCCT reports through one messenger shared by the whole process, and its
+    default printer writes everything it is sent: a STEP writer's "Statistics on
+    Transfer" banner and "Write Done" on every file, a reader's per-entity
+    notes. In a wrapper that lands on standard error (see
+    'protect_response_channel()'), and the runtime reports anything a wrapper
+    that succeeded wrote there as a warning, with the wrapper's command line -
+    so every STEP file a part or an assembly import wrote put a screenful of
+    banners in front of the user, as a warning, about nothing. Whether a
+    transfer worked is what its return value says, and every caller checks it.
+
+    'handle_input()' has it done for every wrapper the moment OCP is loaded,
+    by whatever loads it ('quiet_occt_when_loaded()'); a wrapper calling it
+    again beside a reader or a writer does no harm. Idempotent and cheap; a
+    sandbox without OCP has nothing to quieten.
+    """
+    try:
+        from OCP.Message import Message, Message_Gravity
+    except ImportError:
+        return
+    for printer in Message.DefaultMessenger_s().Printers():
+        printer.SetTraceLevel(Message_Gravity.Message_Fail)
+
+
+class _QuietWhenOcctLoads:
+    """A finder on 'sys.meta_path' that quietens OCCT as OCP is first imported, by whoever imports it.
+
+    Most wrappers load OCP only as they decode their request, or as the script
+    they run imports a CAD library, after 'handle_input()' could look for it:
+    one call there saw nothing to quieten, and a call of its own in one wrapper
+    left the other twenty saying OCCT's banners (review T8 of stage 8 B1). So
+    the loader of OCP is wrapped, once, to quieten OCCT when it is done, and
+    the finder takes itself off the path then.
+    """
+
+    def find_spec(self, fullname, path=None, target=None):
+        if fullname != "OCP":
+            return None
+        for finder in list(sys.meta_path):
+            if finder is self or not hasattr(finder, "find_spec"):
+                continue
+            spec = finder.find_spec(fullname, path, target)
+            if spec is not None:
+                break
+        else:
+            return None
+        loader = spec.loader
+        if loader is None or not hasattr(loader, "exec_module"):
+            return spec
+        exec_module = loader.exec_module
+
+        def exec_and_quiet(module):
+            exec_module(module)
+            if self in sys.meta_path:
+                sys.meta_path.remove(self)
+            quiet_occt()
+
+        loader.exec_module = exec_and_quiet
+        return spec
+
+
+def quiet_occt_when_loaded():
+    """Quieten OCCT now if OCP is loaded, or the moment it is: the one place every wrapper passes through."""
+    if "OCP" in sys.modules:
+        quiet_occt()
+    elif not any(isinstance(finder, _QuietWhenOcctLoads) for finder in sys.meta_path):
+        sys.meta_path.insert(0, _QuietWhenOcctLoads())
+
+
 def handle_input(decode=True):
     """Read the (path, request) pair a wrapper is invoked with.
 
@@ -98,6 +175,8 @@ def handle_input(decode=True):
 
     # Before the script runs, and before anything it imports can print.
     protect_response_channel()
+    # Before the request is decoded, which is what loads OCP for most.
+    quiet_occt_when_loaded()
 
     try:
         locale.setlocale(locale.LC_ALL, "en_US.UTF-8")
@@ -189,6 +268,7 @@ def adopt_paths(request, here):
         if index is None:
             request[key] = local
         else:
+            assert value is not None
             value[index] = local
         if local == there:
             continue
@@ -370,7 +450,7 @@ def handle_output(model, end=""):
             view = view[os.write(_response_fd, view) :]
 
 
-def solidify(shape):
+def solidify(shape) -> Any:
     """Replace every closed shell in 'shape' with the solid it already bounds.
 
     A shell is a skin: faces joined along their edges, with nothing said about
@@ -492,7 +572,7 @@ def solid_problems(shape):
         edges = OCP.TopTools.TopTools_IndexedDataMapOfShapeListOfShape()
         OCP.TopExp.TopExp.MapShapesAndAncestors_s(solid, OCP.TopAbs.TopAbs_EDGE, OCP.TopAbs.TopAbs_FACE, edges)
         for i in range(1, edges.Extent() + 1):
-            edge = OCP.TopoDS.TopoDS.Edge_s(edges.FindKey(i))
+            edge = OCP.TopoDS.TopoDS.Edge_s(edges.FindKey(i))  # pyright: ignore[reportAttributeAccessIssue]
             if (
                 edges.FindFromIndex(i).Extent() == 1
                 and not OCP.BRep.BRep_Tool.Degenerated_s(edge)
@@ -533,26 +613,36 @@ def _shell_to_solid(shell):
     and cannot be oriented here. The shell is then kept as it is, which is the
     same answer an unclosed one gets and for the same reason: the solid that
     would be returned is exactly the one this is written to avoid making.
+
+    The solid is placed where the shell was, and the shell sits in it as it
+    sits in its own definition: a solid found in a placed shape says where it is
+    by its 'Location()', and so does this one. Left on the shell inside, the
+    placement would be where nothing asks - a STEP assembly places each body by
+    where it is in its component ('wrapper_import_assy._within'), and a body
+    that said it was nowhere would be written with its component's placement
+    in its file, a file per placement.
     """
     import OCP.BRep  # noqa: F401
     import OCP.BRepCheck  # noqa: F401
     import OCP.BRepLib  # noqa: F401
+    import OCP.TopLoc  # noqa: F401
     import OCP.TopoDS  # noqa: F401
 
     try:
-        shell = OCP.TopoDS.TopoDS.Shell_s(shell)
+        shell = OCP.TopoDS.TopoDS.Shell_s(shell)  # pyright: ignore[reportAttributeAccessIssue]
         if OCP.BRepCheck.BRepCheck_Shell(shell).Closed() != OCP.BRepCheck.BRepCheck_Status.BRepCheck_NoError:
             return None
 
+        location = shell.Location()
         builder = OCP.BRep.BRep_Builder()
         solid = OCP.TopoDS.TopoDS_Solid()
         builder.MakeSolid(solid)
-        builder.Add(solid, shell)
+        builder.Add(solid, shell.Located(OCP.TopLoc.TopLoc_Location()))
         if not OCP.BRepLib.BRepLib.OrientClosedSolid_s(solid):
             return None
         if solid.IsNull():
             return None
-        return solid
+        return solid.Located(location)
     except Exception as e:
         # Whatever it was, the shell is still a usable answer; say so where it
         # can be read rather than failing the part over an improvement.
@@ -632,12 +722,65 @@ def carried_cmf(section, before, after):
     if _count(before, TopAbs_FACE) != _count(after, TopAbs_FACE):
         sys.stderr.write("The colours and materials the source stated are dropped: finishing rebuilt its faces\n")
         return None
+    if section.uvs:
+        section = _moved_uvs(section, before, after)
     if section.solids and _count(before, TopAbs_SOLID) != _count(after, TopAbs_SOLID):
         import cmf_section
 
         sys.stderr.write("The materials the source stated per solid are dropped: finishing rebuilt its solids\n")
-        return cmf_section.Section(section.sets, section.default, [], section.faces).compacted()
+        return cmf_section.Section(section.sets, section.default, [], section.faces, section.uvs).compacted()
     return section
+
+
+def _vertex_points(shape):
+    """The points of the vertices of 'shape', in 'TopExp::MapShapes' order, as a list of '(x, y, z)'."""
+    from OCP.BRep import BRep_Tool
+    from OCP.TopAbs import TopAbs_VERTEX
+    from OCP.TopExp import TopExp
+    from OCP.TopoDS import TopoDS
+    from OCP.TopTools import TopTools_IndexedMapOfShape
+
+    found = TopTools_IndexedMapOfShape()
+    TopExp.MapShapes_s(shape, TopAbs_VERTEX, found)
+    points = []
+    for index in range(1, found.Extent() + 1):
+        point = BRep_Tool.Pnt_s(TopoDS.Vertex_s(found.FindKey(index)))  # pyright: ignore[reportAttributeAccessIssue]
+        points.append((point.X(), point.Y(), point.Z()))
+    return points
+
+
+def _moved_uvs(section, before, after):
+    """'section' with the corners of its faces' 'UvMap's where finishing moved them, from 'before' to 'after'.
+
+    Finishing may move or scale the geometry it was handed, baked into it
+    ('offset', 'scale'), and a face's map is in the frame its face was in. Its
+    corners are corners of the face - the polygon it was read from - so each is
+    found among the vertices of 'before' and put where that vertex is in
+    'after', which has them in the same order: whatever finishing did, a face
+    is laid where it was laid. A map whose corners are not all vertices is
+    dropped, and its face laid by the box.
+    """
+    import cmf_section
+    from OCP.TopLoc import TopLoc_Location
+
+    # In the frame a map is in: the geometry's own, its root's location left out.
+    old = _vertex_points(before.Located(TopLoc_Location()))
+    new = _vertex_points(after.Located(TopLoc_Location()))
+    if old == new:
+        return section
+    if len(old) != len(new):
+        return cmf_section.Section(section.sets, section.default, section.solids, section.faces)
+    where = {}
+    for index, point in enumerate(old):
+        where.setdefault(tuple(round(value, 9) for value in point), index)
+    moved = []
+    for uv_map in section.uvs:
+        if uv_map is None:
+            moved.append(None)
+            continue
+        found: list[Any] = [where.get(tuple(round(value, 9) for value in point)) for point in uv_map.points]
+        moved.append(None if None in found else cmf_section.UvMap([new[index] for index in found], uv_map.uvs))
+    return cmf_section.Section(section.sets, section.default, section.solids, section.faces, moved)
 
 
 def _finished_live(shape, metadata=None):
@@ -897,39 +1040,163 @@ def exception_to_str(exc):
     """
     if exc is None:
         return None
+    if isinstance(exc, ModuleNotFoundError) and exc.name:
+        # Never the whole message: "No module named 'reportlab'" says neither
+        # whose script wanted it nor what to do. A script's imports are
+        # installed from the 'pythonRequirements' of the package it is in, and
+        # of the file type that runs it (see 'output.Implementation').
+        return (
+            "%s: the script needs the Python package that provides '%s', and its sandbox does not have it. "
+            "Name it in 'pythonRequirements' - of the file type, or of the package the script is in"
+            % (exc, exc.name.split(".")[0])
+        )
     return str(exc)
+
+
+def _raised_at(exc, cqscript=None):
+    """'(file, line number, line)' of the code 'exc' was raised from, one frame below the one that caught it; or a reason."""
+    tb = exc.__traceback__
+    if tb is None:
+        return None, None, "No traceback available"
+    # Try to move one level down if available
+    if tb.tb_next is not None:
+        tb = tb.tb_next
+    # Check if tb is still valid
+    try:
+        fname = tb.tb_frame.f_code.co_filename
+        if cqscript is not None and fname == "<cqscript>":
+            fname = cqscript
+
+        # Attempt to read the file and print the specific line
+        try:
+            with open(fname, "r", encoding="utf-8", errors="replace") as fp:
+                lines = fp.read().split("\n")
+                if tb.tb_lineno - 1 < len(lines):
+                    return fname, tb.tb_lineno, lines[tb.tb_lineno - 1].strip()
+                return fname, tb.tb_lineno, "Line number out of range"
+        except Exception as read_err:
+            return fname, tb.tb_lineno, f"Failed to read file {fname}: {read_err}"
+    except AttributeError:
+        return None, None, "No traceback details available"
+
+
+def where(exc, cqscript=None) -> str:
+    """The line of code 'exc' was raised from, as written: what 'handle_exception' writes after the message."""
+    return _raised_at(exc, cqscript)[2]
+
+
+def failure(exc, cqscript=None) -> dict:
+    """A failure answered, and said nowhere else: its message, and the line it was raised on for '--verbose'.
+
+    What a script that catches its own exception answers instead of writing
+    it to standard error as well (review P10): there the core warned of it
+    again, and the one failure was said two and three times.
+    """
+    fname, lineno, line = _raised_at(exc, cqscript)
+    answer = {"success": False, "exception": exception_to_str(exc)}
+    answer["where"] = "%s, line %s: %s" % (os.path.basename(fname), lineno, line) if fname else line
+    return answer
 
 
 def handle_exception(exc, cqscript=None):
     sys.stderr.write("Error: [")
     sys.stderr.write(str(exc).strip())
     sys.stderr.write("] on the line: [")
-
-    tb = exc.__traceback__
-    if tb is None:
-        sys.stderr.write("No traceback available")
-    else:
-        # Try to move one level down if available
-        if tb.tb_next is not None:
-            tb = tb.tb_next
-        # Check if tb is still valid
-        try:
-            fname = tb.tb_frame.f_code.co_filename
-            if cqscript is not None and fname == "<cqscript>":
-                fname = cqscript
-
-            # Attempt to read the file and print the specific line
-            try:
-                with open(fname, "r", encoding="utf-8", errors="replace") as fp:
-                    lines = fp.read().split("\n")
-                    if tb.tb_lineno - 1 < len(lines):
-                        line = lines[tb.tb_lineno - 1]
-                        sys.stderr.write(line.strip())
-                    else:
-                        sys.stderr.write("Line number out of range")
-            except Exception as read_err:
-                sys.stderr.write(f"Failed to read file {fname}: {read_err}")
-        except AttributeError:
-            sys.stderr.write("No traceback details available")
+    sys.stderr.write(where(exc, cqscript))
     sys.stderr.write("]\n")
     sys.stderr.flush()
+
+
+# --------------------------------------------------------------------------- #
+# "Rendered by PartCAD"                                                       #
+# --------------------------------------------------------------------------- #
+#
+# What a render script draws the credit line with (see 'credit' and
+# 'partcad.output.CREDIT_KEY'): PartCAD's own, and a package's own render type
+# alike, so that the line looks the same whoever drew the picture and means the
+# same thing. PartCAD stamps no file somebody else drew - a script that does not
+# call these writes no line - so these are the whole of how a package gives its
+# pictures one.
+
+
+def credit_wanted(request) -> bool:
+    """Whether the file 'request' asks for carries the credit line: its 'credit', which PartCAD always sets."""
+    return bool(request.get("credit", False))
+
+
+def draw_credit_svg(path) -> bool:
+    """Draw the credit line into the SVG at 'path', in a strip added under the drawing (see 'credit.with_strip')."""
+    import credit
+
+    return credit.add_to_svg(path)
+
+
+def draw_credit_dxf(document, extents, layer="0") -> bool:
+    """Draw the credit line into an ezdxf document, in a strip under '(xmin, ymin, xmax, ymax)'."""
+    import credit
+
+    return credit.add_to_dxf(document, extents, layer)
+
+
+def credit_on_sheet(left, bottom, width, height, room, cap=None):
+    """The credit line on a sheet of paper whose size is fixed: '(polylines, stroke width)' in its bottom margin.
+
+    For a drawing sheet - '//builtin/draft''s - which keeps the paper's size and
+    draws the line in the margin outside its frame rather than in a strip added
+    under it (see 'credit.on_sheet'). The polylines are y upwards, in the
+    sheet's units; the line is drawn in 'credit.COLOR_HEX'.
+    """
+    import credit
+
+    return credit.on_sheet(left, bottom, width, height, room, cap)
+
+
+def draw_credit_image(image, background=None):
+    """Draw the credit line into a Pillow image, in place, and hand it back.
+
+    In its bottom left corner, smaller where the picture is small, and not at
+    all where it is too small ('credit_left_out' says which, for a note).
+    'background' is what the picture was drawn on, '(r, g, b)', which the line
+    is read against (see 'credit.draw_on_image'); None to take it from the
+    picture.
+    """
+    import credit
+
+    credit.draw_on_image(image, background)
+    return image
+
+
+def credit_drawer(background=None):
+    """'draw_credit_image' against 'background', as a function of the image alone: what renderPM's hook takes."""
+    return lambda image: draw_credit_image(image, background)
+
+
+def credit_left_out(width, height):
+    """What to note when a raster 'width' by 'height' pixels is too small for the credit line, or None.
+
+    A render script that draws the line into a raster puts it in its result's
+    'notes', which PartCAD says at INFO, once for the file.
+    """
+    import credit
+
+    return credit.left_out(width, height)
+
+
+def credit_corner(width, height):
+    """'(w, h)' of a raster's bottom left corner the credit line takes, margin included; None where it is left out."""
+    import credit
+
+    return credit.raster_corner(width, height)
+
+
+def credit_frame_drawer(width, height, background=None):
+    """A function that draws the credit line into an RGB numpy frame 'width' by 'height', in place.
+
+    It leaves frames too small for the line as they are ('credit_left_out').
+    'background' is what the frames are drawn on, '(r, g, b)': the one look of
+    the whole video is decided against it (see 'credit.frame_drawer').
+    """
+    import credit
+
+    drawer = credit.frame_drawer(width, height, background)
+    return drawer if drawer is not None else (lambda frame: frame)

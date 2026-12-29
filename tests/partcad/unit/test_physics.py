@@ -150,7 +150,8 @@ def test_a_shape_that_encloses_nothing_gets_only_what_is_stated_and_lent(root):
 #
 
 
-def _leaf(name, material=None, physics_=None, volume=True, location=None):
+def _leaf(name, material=None, physics_=None, volume=True, location=None, source=None):
+    """A part's envelope as a tree carries it; 'source' is the CMF summary recorded with its geometry."""
     properties = {}
     if material:
         properties["material"] = material
@@ -161,9 +162,22 @@ def _leaf(name, material=None, physics_=None, volume=True, location=None):
         node["properties"] = properties
     if volume:
         node["metadata"] = {"measurements": dict(BOX)}
+    if source is not None:
+        node.setdefault("metadata", {})["cmf"] = source
     if location:
         node["location"] = location
     return node
+
+
+def _made_of(*materials, unspecified=None, solids=1):
+    """The CMF summary of a part whose source makes 'solids' solids of each of 'materials' (None for nothing)."""
+    sets = [{"material": material, "faces": 6 * solids, "solids": solids} for material in materials if material]
+    # A colour said of its faces alone says nothing of what any solid is made of.
+    sets.append({"color": "//builtin/color:rgba;color=FF0000FF", "faces": 6, "solids": 0})
+    found = {"sets": sets, "unspecified": {}}
+    if unspecified:
+        found["unspecified"]["material"] = unspecified
+    return found
 
 
 def test_an_export_is_handed_every_shape_resolved_by_its_own_name(ctx, root):
@@ -326,6 +340,83 @@ def test_a_stated_tensor_replaces_the_derived_one(ctx, root):
     assert sources["inertia"] == sources["inertiaOrientation"] == "stated"
 
 
+#
+# What a part's source makes it of
+#
+
+
+def test_a_part_s_source_material_is_the_one_every_solid_is_made_of():
+    assert physics.source_material(_made_of("//pkg:pla")) == ("//pkg:pla", None)
+    assert physics.source_material(_made_of("//pkg:pla", solids=3)) == ("//pkg:pla", None)
+    # A section that addresses no solid one by one says it of all of them.
+    whole = {"sets": [{"material": "//pkg:pla", "faces": "all", "solids": "all"}], "unspecified": {}}
+    assert physics.source_material(whole) == ("//pkg:pla", None)
+
+
+def test_a_source_that_says_nothing_of_what_a_part_is_made_of_names_no_material():
+    assert physics.source_material(None) == (None, None)
+    assert physics.source_material({"sets": [], "unspecified": {"material": "all"}}) == (None, None)
+    assert physics.source_material(_made_of(unspecified=1)) == (None, None)
+    # A material said of faces alone is not what a solid is made of.
+    faces_only = {"sets": [{"material": "//pkg:pla", "faces": 6, "solids": 0}], "unspecified": {"material": 1}}
+    assert physics.source_material(faces_only) == (None, None)
+
+
+def test_a_source_of_several_materials_or_of_one_for_some_solids_is_not_weighed_and_says_why():
+    material, why = physics.source_material(_made_of("//pkg:pla", "//pkg:abs"))
+    assert material is None
+    assert why == "its source makes its solids of 2 materials (//pkg:pla, //pkg:abs), and a part is weighed at one"
+    material, why = physics.source_material(_made_of("//pkg:pla", unspecified=2))
+    assert material is None
+    assert why == "its source says some of its solids are //pkg:pla and not what the rest are"
+    assert physics._no_mass_reason(None, None, None, why) == (
+        "not known: the part names no material, and its source says some of its solids are //pkg:pla and not what "
+        "the rest are"
+    )
+
+
+def test_a_part_that_names_no_material_is_weighed_at_the_one_its_source_makes_it_of(ctx, root):
+    pla = "%s:pla" % root.name
+    part = "%s:printed" % root.name
+    request = {"wrapped": _leaf(part, source=_made_of(pla)), "properties": True}
+
+    facts = physics.physics_by_shape(ctx, request, physics.export_fallback(request))
+
+    # PLA's density and its mu, not the export's fallback of 2700 kg/m^3.
+    assert facts[part]["mass"] == pytest.approx(1320.0 * VOLUME_M3)
+    assert facts[part]["friction"] == pytest.approx(0.35)
+
+    resolved, sources, _volume, parts, unweighed = asyncio.run(
+        physics._tree_async(_tree(_leaf(part, source=_made_of(pla))), physics._Materials(ctx))
+    )
+    assert resolved["mass"] == pytest.approx(1320.0 * VOLUME_M3) and (parts, unweighed) == (1, [])
+    stated, material, name, _measurements, _finish, origin = physics._node_inputs(
+        _leaf(part, source=_made_of(pla)), physics._Materials(ctx)
+    )
+    assert (material.name, name, origin) == ("pla", pla, physics.FROM_SOURCE)
+    _physics, said = physics._declared(stated, material, name, None, None, origin)
+    assert said["density"] == "the material %s, which its source makes every solid of" % pla
+
+
+def test_what_a_part_declares_it_is_made_of_beats_what_its_source_says(ctx, root):
+    part = "%s:printed" % root.name
+    leaf = _leaf(part, ":abs", source=_made_of("%s:pla" % root.name))
+
+    resolved, sources = physics._of_node(leaf, physics._Materials(ctx))
+
+    assert resolved["density"] == pytest.approx(1070.0)
+    assert sources["density"] == "the material %s:abs" % root.name
+
+
+def test_a_part_of_several_materials_is_weighed_as_one_of_none(ctx, root):
+    part = "%s:mixed" % root.name
+    leaf = _leaf(part, source=_made_of("%s:pla" % root.name, "%s:abs" % root.name))
+
+    resolved, _sources = physics._of_node(leaf, physics._Materials(ctx))
+
+    assert "mass" not in resolved and "density" not in resolved
+
+
 def test_a_part_whose_material_is_not_found_is_told_so():
     assert physics._no_mass_reason(None, None, ":alumnium") == (
         "not known: the material :alumnium the part names is not found"
@@ -360,3 +451,67 @@ def test_noise_where_the_answer_is_nought_is_shown_as_nought():
     )
     assert report["centerOfMass"]["value"] == [0.0, 0.0, 10.0]
     assert report["inertia"]["value"]["ixy"] == 0.0
+
+
+#
+# A part a part type builds, weighed by what its source makes it of
+#
+
+MADE_OF = """
+from build123d import Box, Compound, Pos
+
+if __name__ == "__partcad_part__":
+    two = Compound([Box(10, 10, 10), Pos(20, 0, 0) * Box(10, 10, 10)])
+    made_of = request["config"].get("madeOf") or [":pla", ":pla"]
+    output = {"shape": two.wrapped, "cmf": {"solids": [{"material": m} for m in made_of]}}
+"""
+
+
+def _made_of_package(tmp_path):
+    import yaml
+
+    root = tmp_path / "pkg"
+    root.mkdir()
+    config = {
+        "name": "//src",
+        "materials": {"pla": {"density": 1320, "mu": 0.35}, "abs": {"density": 1070}},
+        "partTypes": {"made": {"kind": "wrapper", "path": "made.py"}},
+        "parts": {
+            "printed": {"type": ":made"},
+            "mixed": {"type": ":made", "madeOf": [":pla", ":abs"]},
+            "declared": {"type": ":made", "parameters": {"material": {"type": "string", "default": ":abs"}}},
+        },
+    }
+    (root / "partcad.yaml").write_text(yaml.safe_dump(config, sort_keys=False))
+    (root / "made.py").write_text(MADE_OF)
+    return pc.Context(str(root))
+
+
+def test_a_part_type_s_part_is_weighed_by_the_material_its_script_makes_every_solid_of(tmp_path):
+    """What 'pc info' says such a part weighs: its two 1000 mm^3 solids, at PLA's density."""
+    pytest.importorskip("build123d")
+    ctx = _made_of_package(tmp_path)
+
+    report = asyncio.run(physics.mass_properties_async(ctx, ctx.get_part("//src:printed")))
+
+    assert report["volume"]["value"] == pytest.approx(2000.0)
+    assert report["mass"]["value"] == pytest.approx(1320.0 * 2e-6)
+    assert report["density"]["source"] == "the material //src:pla, which its source makes every solid of"
+    # The rest of what the material lends comes with it.
+    physics_, sources, unknown = asyncio.run(physics.resolved_async(ctx, ctx.get_part("//src:printed")))
+    assert physics_["friction"] == pytest.approx(0.35) and unknown is None
+
+    # Its 'material' parameter is what a part declares itself made of, and wins.
+    declared = asyncio.run(physics.mass_properties_async(ctx, ctx.get_part("//src:declared")))
+    assert declared["mass"]["value"] == pytest.approx(1070.0 * 2e-6)
+    assert declared["density"]["source"] == "the material //src:abs"
+
+    # Two materials: not weighed, and 'pc info' says why.
+    mixed = asyncio.run(physics.mass_properties_async(ctx, ctx.get_part("//src:mixed")))
+    assert mixed["mass"]["value"] is None
+    assert mixed["mass"]["source"] == (
+        "not known: the part names no material, and its source makes its solids of 2 materials (//src:pla, "
+        "//src:abs), and a part is weighed at one"
+    )
+    amounts = asyncio.run(physics.amounts_async(ctx, ctx.get_part("//src:mixed")))
+    assert amounts["mass"] is None and amounts["unknown"].startswith("the part names no material")

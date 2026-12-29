@@ -23,15 +23,26 @@ imported, which has to be imported again rather than adjusted in place.
 daemon in a configuration a request carries, and by the CLI's own
 '--threads-max'.
 
-The last, 'close_container_connections', is here because the servers it answers
-for are started by the tests of three packages -- the container service, the
-remote Docker service, and PartCAD's sandboxes speaking to both.
+'close_container_connections' is here because the servers it answers for are
+started by the tests of three packages -- the container service, the remote
+Docker service, and PartCAD's sandboxes speaking to both.
+
+The hooks at the end are here because every package's tests can need the CAD
+stack in process, and on a Python it has no wheels for (3.15 today) none of it
+can be installed. What drives it there is skipped rather than failed: a test
+module or helper importing it, as it is collected or as it runs, and a test
+marked 'cad' (one that renders on this interpreter, in the 'none' sandbox, or
+asks PartCAD for a live build123d object). PartCAD's own modules are not
+excused: one that cannot be imported without OCP fails, as the defect it is.
 """
 
 import collections
 import importlib
+import importlib.util
 import logging
 import os
+import pathlib
+import sys
 import threading
 import traceback
 from unittest import mock
@@ -217,6 +228,8 @@ def partcad_warnings(monkeypatch):
     """
     monkeypatch.setattr(pc_logging, "_said_once", set())
     monkeypatch.setattr(pc_logging, "_held", {})
+    monkeypatch.setattr(pc_logging, "_said_texts", set())
+    monkeypatch.setattr(pc_logging, "_heard_texts", set())
     messages = []
 
     class Collect(logging.Handler):
@@ -228,6 +241,32 @@ def partcad_warnings(monkeypatch):
     logger.addHandler(handler)
     yield messages
     logger.removeHandler(handler)
+
+
+@pytest.fixture(autouse=True, scope="session")
+def partcad_at_its_own_version():
+    """Every test sees PartCAD as the version its sources declare.
+
+    Running from a source checkout with changes in it, PartCAD checks a package's
+    'partcad:' against the next release (see 'partcad_utils.source_version') --
+    and whether a checkout has changes is a fact about the machine, not about the
+    test: CI checks out a merge commit, which is past the version bump. A test
+    that wants that behaviour asks 'source_version' for it directly
+    ('tests/partcad_utils/test_source_version.py'), and one that patches
+    'checkout_changes' itself gets this back when it ends.
+
+    Once per session, not per test. allure-pytest writes two files into
+    'allure-results/' for every function-scoped fixture of every test, and that
+    directory is already some sixty thousand files after a whole run: an autouse
+    fixture per test added thirty thousand more, and the 'Pytest' jobs' cache step,
+    whose 'hashFiles' walks the workspace, failed with "Maximum call stack size
+    exceeded" listing it -- after every test had passed.
+    """
+    from partcad_utils import source_version
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(source_version, "checkout_changes", lambda: None)
+        yield
 
 
 @pytest.fixture(autouse=True)
@@ -244,3 +283,158 @@ def close_container_connections():
     """
     yield
     json_rpc_client.close_sessions()
+
+
+# --------------------------------------------------------------------------- #
+# The CAD stack in process, on an interpreter that cannot have it             #
+# --------------------------------------------------------------------------- #
+
+_REPO = pathlib.Path(__file__).resolve().parents[1]
+
+
+def _newest_python_with_a_cad_stack() -> tuple:
+    """'sandbox_versions.MAX_PYTHON_VERSION_CAD', read without importing 'partcad'.
+
+    Importing the package here would import PartCAD before any test asked for
+    it, and some tests ask precisely what importing it does. The module itself
+    is the standard library and nothing else, so it is loaded on its own.
+    """
+    spec = importlib.util.spec_from_file_location(
+        "_sandbox_versions_for_conftest", _REPO / "src" / "partcad" / "sandbox_versions.py"
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.major_minor_tuple(module.MAX_PYTHON_VERSION_CAD)
+
+
+#: The newest Python the CAD stack PartCAD pins has wheels for. Above it --
+#: on 3.15 today -- requirements-dev.in installs none of it, so what drives it
+#: in process cannot run, and is skipped rather than failed.
+NEWEST_PYTHON_WITH_A_CAD_STACK = _newest_python_with_a_cad_stack()
+CAD_STACK_HERE = sys.version_info[:2] <= NEWEST_PYTHON_WITH_A_CAD_STACK
+
+#: What that stack is imported as: what requirements-dev.in installs only
+#: where it has wheels, and the CAD libraries the sandboxes install besides.
+CAD_STACK_MODULES = frozenset(
+    {"OCP", "build123d", "cadquery", "ocpsvg", "ocp_gordon", "ocp_tessellate", "nlopt", "pxr", "pyclipper", "lib3mf"}
+)
+
+_WITHOUT_A_CAD_STACK = "needs the CAD stack in process, which has no release for Python %d.%d (the newest is %d.%d)" % (
+    sys.version_info[:2] + NEWEST_PYTHON_WITH_A_CAD_STACK
+)
+
+
+def _own_import_of_the_cad_stack(error) -> str | None:
+    """The CAD library 'error' says is missing, if a test's own code asked for it.
+
+    "Own" is a test module or helper, or what PartCAD runs in a sandbox and a
+    test loads in process (a wrapper, a '//builtin' script): each imports the
+    stack because that is its subject. PartCAD's own modules are not: one that
+    cannot be imported without OCP is a PartCAD that does not work on this
+    Python, and is left to fail as the defect it is.
+    """
+    if not isinstance(error, ModuleNotFoundError) or not error.name:
+        return None
+    if error.name.partition(".")[0] not in CAD_STACK_MODULES:
+        return None
+    frames = [
+        frame
+        for frame in traceback.extract_tb(error.__traceback__)
+        if not frame.filename.startswith("<frozen ") and os.sep + "importlib" + os.sep not in frame.filename
+    ]
+    if not frames:
+        return None
+    where = pathlib.Path(frames[-1].filename).resolve()
+    for own in (_REPO / "tests", _REPO / "src" / "partcad" / "wrappers", _REPO / "src" / "partcad" / "builtin"):
+        if where.is_relative_to(own):
+            return error.name
+    return None
+
+
+class _ModuleWithoutCadStack(pytest.Module):
+    """A test module that is skipped, not failed, where an import it makes of the CAD stack cannot be met."""
+
+    def _getobj(self):
+        try:
+            return super()._getobj()
+        except self.CollectError as error:
+            if _own_import_of_the_cad_stack(error.__cause__) is None:
+                raise
+            # Named, because a skip raised here is reported at this line rather than the module's.
+            raise pytest.skip.Exception(
+                "%s: %s: %s" % (self.path.name, error.__cause__, _WITHOUT_A_CAD_STACK), allow_module_level=True
+            )
+
+
+def pytest_pycollect_makemodule(module_path, parent):
+    if CAD_STACK_HERE:
+        return None
+    return _ModuleWithoutCadStack.from_parent(parent, path=module_path)
+
+
+def pytest_collection_modifyitems(config, items):
+    """Skip what is marked 'cad' -- a test that renders on this interpreter, say -- where there is no stack."""
+    if CAD_STACK_HERE:
+        return
+    skip = pytest.mark.skip(reason=_WITHOUT_A_CAD_STACK)
+    for item in items:
+        if item.get_closest_marker("cad") is not None:
+            item.add_marker(skip)
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_makereport(item, call):
+    """A test, or its fixture, importing the stack itself as it runs: skipped there too."""
+    report = yield
+    if CAD_STACK_HERE or not report.failed or call.excinfo is None:
+        return report
+    missing = _own_import_of_the_cad_stack(call.excinfo.value)
+    if missing is not None:
+        report.outcome = "skipped"
+        report.longrepr = (
+            str(item.path),
+            (item.location[1] or 0) + 1,
+            "Skipped: No module named %r: %s" % (missing, _WITHOUT_A_CAD_STACK),
+        )
+    return report
+
+
+try:
+    import resource as _resource
+except ImportError:  # Windows
+    _resource = None
+# The address space this worker started with. A drawing script called in
+# process - 'render_result.process', 'result_prepare.process' - limits the
+# address space of the process it runs in, as it should in the sandbox it is
+# written for ('draw_bound.configure', review N2); in a worker, the limit would
+# stay for every test after it.
+_ADDRESS_SPACE = (
+    _resource.getrlimit(_resource.RLIMIT_AS) if _resource is not None and hasattr(_resource, "RLIMIT_AS") else None
+)
+
+
+def pytest_runtest_teardown(item, nextitem):
+    """Give the worker back the address space it started with, if the test limited it, and the drawing bounds.
+
+    A drawing script called in process takes the bounds its request says
+    ('draw_bound.configure': 'drawMaxTriangles', 'drawMaxWork' ...) for the
+    process, which is its own in the sandbox; in a worker, a test asking for a
+    hundred triangles left every result drawn after it refused at a hundred
+    (stage 9's 'test_run_mesh'). They go back to their defaults.
+
+    A hook rather than an autouse fixture: a fixture per test is two files per
+    test in the allure results (see 'partcad_at_its_own_version').
+    """
+    for name in ("draw_bound", "partcad.wrappers.draw_bound"):
+        bound = sys.modules.get(name)
+        if bound is not None and getattr(bound, "limits", None) != getattr(bound, "DEFAULTS", None):
+            bound.limits.clear()
+            bound.limits.update(bound.DEFAULTS)
+            bound.unbounded = None
+    if _ADDRESS_SPACE is None:
+        return
+    if _resource.getrlimit(_resource.RLIMIT_AS) != _ADDRESS_SPACE:
+        try:
+            _resource.setrlimit(_resource.RLIMIT_AS, _ADDRESS_SPACE)
+        except (ValueError, OSError):
+            pass

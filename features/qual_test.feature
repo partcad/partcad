@@ -88,8 +88,8 @@ Feature: `pc qual test` command
 
   @success @pc-qual-test @pc-qual-test-sim
   Scenario: A part that claims something no simulator can run fails `pc qual test`
-    # The claim is written first, which is the point of the 'sim' check: a
-    # 'qual: sim:' is held to by every test run. This one names a plugin the
+    # The claim is written first, which is the point of the 'multibody' check: a
+    # 'multibody:' is held to by every test run. This one names a plugin the
     # package does not declare, so it fails before anything is built -- no
     # geometry, no scene, no sandbox -- and fails on any machine: a name that
     # resolves to nothing is not excused by what the machine has installed.
@@ -99,11 +99,10 @@ Feature: `pc qual test` command
         block:
           type: step
           path: block.step
-          qual:
-            sim:
-              stands:
-                path: :nosuch
-                validation: after["bodies"]["block"]["pos"][2] > 5.0
+          multibody:
+            stands:
+              implementation: :nosuch
+              validation: after["bodies"]["block"]["pos"][2] > 5.0
       """
     And a file named "block.step" with content:
       """
@@ -114,16 +113,17 @@ Feature: `pc qual test` command
       ENDSEC;
       END-ISO-10303-21;
       """
-    When I run "pc qual test -f sim block"
+    When I run "pc qual test -f multibody block"
     Then the command should exit with a status code of "1"
-    And STDOUT should contain "//:block: sim: the simulation 'stands' could not be run"
+    And STDOUT should contain "//:block: multibody: the simulation 'stands' could not be run"
     And STDOUT should contain "declares no simulation 'nosuch'"
 
   @success @pc-qual-test @pc-qual-test-sim
   Scenario: A scene that claims something is held to it like a part
     # A stack of blocks is an arrangement, not a product, so it is a scene --
     # and it claims to stand like anything else. The same check, the same
-    # verdict; and it is named with '-S', as a scene is everywhere else.
+    # verdict; and it is named with '-S', as a scene is everywhere else. It is
+    # declared and filtered here as both were before a simulation was an analysis.
     Given a file named "partcad.yaml" with content:
       """
       parts:
@@ -159,7 +159,7 @@ Feature: `pc qual test` command
       """
     When I run "pc qual test -S -f sim stack"
     Then the command should exit with a status code of "1"
-    And STDOUT should contain "//:stack: sim: the simulation 'stands' could not be run"
+    And STDOUT should contain "//:stack: multibody: the simulation 'stands' could not be run"
     And STDOUT should contain "declares no simulation 'nosuch'"
 
   @success @pc-qual-test @pc-qual-test-sim
@@ -834,6 +834,40 @@ Feature: `pc qual test` command
     Then the command should exit with a status code of "1"
     And STDOUT should contain "Qualification failed: //:broken"
     And STDOUT should not contain "Qualification failed: //:mount"
+    # Building it is the 'cad' check's question, and a run that does not ask
+    # that asks nothing of an interface: 'pc req test' is '-f requirements'.
+    When I run "pc req test"
+    Then the command should exit with a status code of "0"
+    And STDOUT should not contain "Qualification failed"
+    When I run "pc qual test --topology -i broken"
+    Then the command should exit with a status code of "0"
+    And STDOUT should not contain "Qualification failed"
+
+  @success @pc-qual-test @pc-qual-test-refused
+  Scenario: A package that refused a declaration does not qualify, on the first run or the next
+    # The refusal was said as the package loaded, and the run passed over what
+    # it refused: so a daemon that had loaded the package for an earlier
+    # command passed it without a word.
+    Given a file named "partcad.yaml" with content:
+      """
+      sketches:
+        disc:
+          type: basic
+          circle: 5
+        mount:
+          type: basic
+          circle: 3
+      interfaces:
+        mount:
+          ports:
+            top:
+      """
+    When I run "pc qual test -f cad"
+    Then the command should exit with a status code of "1"
+    And STDOUT should contain "Qualification failed: //:mount: the sketch was not made"
+    When I run "pc qual test -f cad"
+    Then the command should exit with a status code of "1"
+    And STDOUT should contain "Qualification failed: //:mount: the sketch was not made"
 
   @wip
   Scenario: Test with invalid configuration

@@ -97,7 +97,7 @@ def _free_edges(shape):
         edges = TopTools_IndexedDataMapOfShapeListOfShape()
         TopExp.MapShapesAndAncestors_s(explorer.Current(), TopAbs_EDGE, TopAbs_FACE, edges)
         for index in range(1, edges.Extent() + 1):
-            edge = TopoDS.Edge_s(edges.FindKey(index))
+            edge = TopoDS.Edge_s(edges.FindKey(index))  # pyright: ignore[reportAttributeAccessIssue]
             # Read as 'wrapper_common.solid_problems' reads an open solid: one
             # face, not degenerated, and not an edge a face carries inside
             # itself (INTERNAL), which is no hole.

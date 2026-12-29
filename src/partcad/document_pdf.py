@@ -21,7 +21,7 @@ import os
 from . import cache_artifacts
 from . import document as pc_document
 from . import logging as pc_logging
-from . import sandbox_versions, shape_envelope, wrapper
+from . import records, sandbox_versions, shape_envelope, wrapper
 from .process_crash import command_failure
 
 # The paper the instruction book is printed on. A4 is the ISO default and what
@@ -116,40 +116,48 @@ async def render_pdf_async(
         python_version=_PYTHON_VERSION,
         question={"page_size": page_size, "reproducible": bool(reproducible)},
     )
-    pdf = {"pdf": path}
-    if await cache_artifacts.restore_async(cache, artifact, files=pdf) is not None:
+    # The directory the book is written into - the caller's, the user's own
+    # among them - held from before anything is put into it until it is
+    # stored: what is read back of it is read through what was opened
+    # ('records.held_output'), and a book whose directory something else took
+    # the place of is neither handed out nor cached.
+    with records.held_output(os.path.dirname(path)) as held:
+        pdf = {"pdf": path}
+        if await cache_artifacts.restore_async(cache, artifact, files=pdf) is not None:
+            return path
+
+        request_serialized = shape_envelope.serialize(request)
+
+        runtime = ctx.get_python_runtime(version=_PYTHON_VERSION)
+        # Neither is in the sandbox's own environment, so the PDF is composed in a
+        # layer over it (see 'runtime_python.base_requirements').
+        session = runtime.get_session("pdf")
+        for dependency in _DEPENDENCIES:
+            await runtime.ensure_async(dependency, session=session)
+
+        before = _identity(path)
+        command = [wrapper.get("render_pdf.py"), path]
+        exitcode, response_serialized, errors = await runtime.run_async(command, request_serialized, session=session)
+        if exitcode != 0 and len(errors) == 0:
+            errors = command_failure(command, exitcode)
+        if errors:
+            pc_logging.error(errors)
+            raise Exception(errors)
+
+        if not response_serialized or not response_serialized.strip():
+            raise Exception("Empty response from wrapper: %s" % command[0])
+        result = shape_envelope.deserialize(response_serialized)
+
+        if not result.get("success", False):
+            raise Exception("Failed to generate the PDF document: %s" % result.get("exception", "Unknown error"))
+
+        if not held.still_there():
+            raise records.replaced(held, "the PDF document")
+        after = _identity(path)
+        if after is not None and after != before:
+            # Only a book this run wrote is remembered as its answer.
+            await cache_artifacts.store_async(cache, artifact, {"success": True}, files=pdf)
         return path
-
-    request_serialized = shape_envelope.serialize(request)
-
-    runtime = ctx.get_python_runtime(version=_PYTHON_VERSION)
-    # Neither is in the sandbox's own environment, so the PDF is composed in a
-    # layer over it (see 'runtime_python.base_requirements').
-    session = runtime.get_session("pdf")
-    for dependency in _DEPENDENCIES:
-        await runtime.ensure_async(dependency, session=session)
-
-    before = _identity(path)
-    command = [wrapper.get("render_pdf.py"), path]
-    exitcode, response_serialized, errors = await runtime.run_async(command, request_serialized, session=session)
-    if exitcode != 0 and len(errors) == 0:
-        errors = command_failure(command, exitcode)
-    if errors:
-        pc_logging.error(errors)
-        raise Exception(errors)
-
-    if not response_serialized or not response_serialized.strip():
-        raise Exception("Empty response from wrapper: %s" % command[0])
-    result = shape_envelope.deserialize(response_serialized)
-
-    if not result.get("success", False):
-        raise Exception("Failed to generate the PDF document: %s" % result.get("exception", "Unknown error"))
-
-    after = _identity(path)
-    if after is not None and after != before:
-        # Only a book this run wrote is remembered as its answer.
-        await cache_artifacts.store_async(cache, artifact, {"success": True}, files=pdf)
-    return path
 
 
 def render_pdf(

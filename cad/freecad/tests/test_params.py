@@ -28,6 +28,15 @@ def test_parameters_keep_their_declaration_order():
     assert [spec.name for spec in specs] == ["width", "count", "label", "hollow", "finish", "offsets"]
 
 
+def test_a_parameter_is_offered_with_the_value_it_is_built_with():
+    """An override from the user's configuration is the 'value' beside the declared 'default'."""
+    config = {"parameters": {"width": {"type": "float", "default": 10.0, "value": 12.5}, "count": {"default": 3}}}
+
+    specs = params.parse_parameters(config)
+
+    assert [spec.default for spec in specs] == [12.5, 3]
+
+
 def test_an_undeclared_type_defaults_to_float():
     spec = params.parse_parameters({"parameters": {"height": {"default": 4}}})[0]
 

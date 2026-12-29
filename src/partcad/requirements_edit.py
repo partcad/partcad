@@ -9,11 +9,13 @@
 one is changed without changing anything else it means. Each requirement is
 addressed the way 'pc qual test' reports it, by kind and name:
 
-    feature     'features: <name>: <sentence>'
+    feature     'features: <name>: <sentence>', or 'desc', 'conditions' and 'expect' of it
+    param       'parameters: <name>: <desc, type, min, max, default, enum, value>'
     port        'ports: <name>: <location, sketch>'
     interface   'interfaces: <interface>: ...', or one instance of it
     physics     'physics: <field>', or 'physics: inertia: ixx' as 'inertia.ixx'
     match       'match: <object>: <amount>: <percent>', one amount or all of them
+    price       'price: <currency>: <value>', the currency's ISO 4217 code ('USD')
     has         'has_<name>: true|false'
 
 What is written is a value as the section holds it -- the same YAML a person
@@ -54,10 +56,12 @@ from .simulation import declared_features
 # 'requirements:' each lives in ('has' is a key of the section itself).
 KINDS = {
     "feature": req.FEATURES,
+    "param": req.PARAMETERS,
     "port": req.PORTS,
     "interface": req.INTERFACES,
     "physics": req.PHYSICS,
     "match": req.MATCH,
+    "price": req.PRICE,
     "has": req.HAS,
 }
 
@@ -194,9 +198,21 @@ def _text(value):
         read = config_yaml.load(value)
     except Exception:  # pylint: disable=broad-except
         read = None
-    if isinstance(read, str) and read == value:
+    # ':bracket' reads as itself on a line of its own and not at all inside
+    # '{...}', where YAML 1.1 has the colon for a separator - and a section may
+    # be written either way.
+    if isinstance(read, str) and read == value and not value.startswith(":"):
         return value
     return SingleQuotedScalarString(value)
+
+
+def quoted(value):
+    """'value' with every string in it, keys among them, as '_text' writes one."""
+    if isinstance(value, dict):
+        return {_text(key): quoted(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [quoted(item) for item in value]
+    return _text(value)
 
 
 def _written(value):
@@ -215,9 +231,9 @@ def _written(value):
     return _text(value)
 
 
-def _schema_errors(section) -> list:
+def _schema_errors(section, package: bool = False) -> list:
     """What the schema says of 'section' as a 'requirements:' section: [message], each with where."""
-    import jsonschema
+    import jsonschema.validators
 
     from partcad_utils import assy_lint
 
@@ -225,12 +241,13 @@ def _schema_errors(section) -> list:
     definitions = schema["definitions"]
     validator_class = jsonschema.validators.validator_for(schema)
     data = _plain(section)
-    target = {"$ref": "#/definitions/requirements"}
+    definition = "package-requirements" if package else "requirements"
+    target = {"$ref": "#/definitions/%s" % definition}
     if isinstance(data, dict):
         # Against the mapping's own branch of the section's 'oneOf', which
         # reports each entry that is wrong; the 'oneOf' itself would report one
         # of them, and an edit would be compared against whichever that was.
-        for branch in definitions["requirements"].get("oneOf", []):
+        for branch in definitions[definition].get("oneOf", []):
             if branch.get("type") == "object":
                 target = branch
     validator = validator_class({**target, "definitions": definitions})
@@ -242,18 +259,19 @@ def _schema_errors(section) -> list:
     return messages
 
 
-def _problems(section) -> list:
-    declaration = req.parse(_plain(section))
+def _problems(section, package: bool = False) -> list:
+    declaration = (req.parse_package if package else req.parse)(_plain(section))
     if declaration is None:
         return []
     return ["%s: %s" % (problem.name, problem.detail) for problem in declaration.problems]
 
 
-def _check(before, after) -> None:
+def _check(before, after, package: bool = False) -> None:
     """Refuse an edit that leaves the section reading worse than it did: a problem, or a schema error, it lacked."""
-    new = [problem for problem in _problems(after) if problem not in _problems(before)]
+    new = [problem for problem in _problems(after, package) if problem not in _problems(before, package)]
     if after is not None:
-        new += [error for error in _schema_errors(after) if before is None or error not in _schema_errors(before)]
+        known = [] if before is None else _schema_errors(before, package)
+        new += [error for error in _schema_errors(after, package) if error not in known]
     if new:
         raise EditError("Nothing was written, because the requirements would not read: %s" % "; ".join(new))
 
@@ -297,14 +315,23 @@ def _exists(what: str) -> EditError:
 # --- adding --------------------------------------------------------------------
 
 
-def add(declaration: dict, kind: str, name: str, value=None, instances=None, replace: bool = False) -> str:
+def add(
+    declaration: dict, kind: str, name: str, value=None, instances=None, replace: bool = False, package: bool = False
+) -> str:
     """Write one requirement into 'declaration' (the object's own), and say what was written.
 
     'value' is what the requirement's place in the section holds, as YAML holds
-    it: a feature's sentence, a port's location (or None), an interface's
+    it: a feature's sentence (or a mapping of its 'desc', 'conditions' and
+    'expect'), a parameter's declaration as far as it is required
+    (or None), a port's location (or None), an interface's
     requirement -- or, with 'instances', where each of those instances has to be
     -- a physical property's value (three of them for a vector), the percentages
     of a match by amount, a yes-or-no requirement's boolean.
+
+    A feature that replaces one keeps what is not said of it: a sentence alone
+    changes the sentence, and a mapping what it has a key for, which takes it out
+    where its value is empty. 'package' is whether the requirements are a
+    package's own, which some of what an object's may say is refused in.
     """
     if kind not in KINDS:
         raise EditError("'%s' is not a kind of requirement: it is one of %s" % (kind, ", ".join(KINDS)))
@@ -315,7 +342,7 @@ def add(declaration: dict, kind: str, name: str, value=None, instances=None, rep
     def edit(target: dict) -> str:
         section, before = _section_of(target)
         said = globals()["_add_" + kind](section, target, name, copy.deepcopy(value), instances, replace)
-        _check(before, section)
+        _check(before, section, package)
         _store(target, section)
         return said
 
@@ -334,21 +361,46 @@ def _all_or_nothing(declaration: dict, edit) -> str:
     return edit(declaration)
 
 
+def _is_heading(section, name: str) -> bool:
+    """Whether 'name' is a heading of the free-form shape in 'section': a feature by that name.
+
+    Any key that is not a kind's section or a yes-or-no requirement -- and
+    'parameters:' and 'price:' too, where one holds a sentence, as it could
+    before it was a kind of its own (see 'requirements.parse').
+    """
+    if name not in section or name in req.HAS_KEYS:
+        return False
+    if name == req.PARAMETERS:
+        return req._legacy_paragraph(section.get(name))
+    if name == req.PRICE:
+        return isinstance(section.get(name), str)
+    return name not in KINDS.values()
+
+
 def _add_feature(section, like, name, value, _instances, replace) -> str:
-    if not isinstance(value, str) or not value.strip():
+    features = _plain(section.get(req.FEATURES)) if isinstance(section, dict) else None
+    replaced = features.get(name) if isinstance(features, dict) else None
+    if replace and isinstance(replaced, dict):
+        value = {**replaced, **(value if isinstance(value, dict) else {req.DESC: value})}
+    if isinstance(value, dict):
+        # When it has to hold, and what to expect then, beside the sentence.
+        value = {key: item for key, item in value.items() if item not in (None, "", {}, [])}
+        if set(value) <= {req.DESC}:
+            value = value.get(req.DESC)
+    if not isinstance(value, dict) and (not isinstance(value, str) or not value.strip()):
         raise EditError("The feature '%s' needs a sentence saying what it is" % name)
     features = _sub(section, req.FEATURES, like)
     # A heading of the free-form shape is a feature by that name too.
-    heading = name in section and name not in KINDS.values() and name not in req.HAS_KEYS
+    heading = _is_heading(section, name)
     if (name in features or heading) and not replace:
         raise _exists("The feature '%s'" % name)
     if heading:
         del section[name]
-    features[_text(name)] = _text(value.strip())
+    features[_text(name)] = _written(value) if isinstance(value, dict) else _text(value.strip())
     return "the feature '%s'" % name
 
 
-def _location(value, keys=LOCATION_KEYS, what="a location"):
+def _location(value, keys=LOCATION_KEYS, what="a location") -> typing.Optional[CommentedMap]:
     """A location requirement as a mapping of its keys, the ones that are null left out; None when all are."""
     if value is None:
         return None
@@ -363,7 +415,8 @@ def _location(value, keys=LOCATION_KEYS, what="a location"):
             % (", ".join("'%s'" % key for key in unknown), what, ", ".join(keys))
         )
     kept = {key: value[key] for key in keys if value.get(key) is not None}
-    return _written(kept) if kept else None
+    # A mapping is written as a CommentedMap.
+    return typing.cast(CommentedMap, _written(kept)) if kept else None
 
 
 def _add_port(section, like, name, value, _instances, replace) -> str:
@@ -372,6 +425,55 @@ def _add_port(section, like, name, value, _instances, replace) -> str:
         raise _exists("The port '%s'" % name)
     ports[_text(name)] = _location(value, PORT_KEYS, "a port requirement")
     return "the port '%s'" % name
+
+
+def _names_of(section, key: str, what: str, like=None):
+    """'section[key]' as a mapping of names, made from the name or the list of names it may be written as.
+
+    Written back into 'section' when it was one of those, so that an edit
+    leaves the mapping it reads as. None when 'section' holds nothing there.
+    """
+    value = section.get(key)
+    if isinstance(value, str):
+        value = {value: None}
+        section[key] = value
+    elif isinstance(value, list):
+        value = _names(value, what)
+        section[key] = value
+    return value
+
+
+def _add_param(section, like, name, value, _instances, replace) -> str:
+    if value is not None and not isinstance(value, dict):
+        raise EditError(
+            "'%s' is not a parameter requirement: it is a mapping of %s, or nothing to require only that the design "
+            "declares and uses it" % (value, ", ".join(req.PARAMETER_KEYS))
+        )
+    unknown = [str(key) for key in (value or {}) if key not in req.PARAMETER_KEYS]
+    if unknown:
+        raise EditError(
+            "%s is not a part of a parameter requirement, which is %s"
+            % (", ".join("'%s'" % key for key in unknown), ", ".join(req.PARAMETER_KEYS))
+        )
+    current = section.get(req.PARAMETERS)
+    if isinstance(current, str) and req._legacy_paragraph(current):
+        raise EditError(
+            "'%s: %s' is a sentence, which is read as the feature '%s': move it under '%s:' by hand first"
+            % (req.SECTION, req.PARAMETERS, req.PARAMETERS, req.FEATURES)
+        )
+    parameters = _names_of(section, req.PARAMETERS, "%s: %s" % (req.SECTION, req.PARAMETERS), like)
+    if parameters is None:
+        parameters = _sub(section, req.PARAMETERS, like)
+    if not isinstance(parameters, dict):
+        raise EditError("'%s: %s' is not a mapping: rewrite it by hand first" % (req.SECTION, req.PARAMETERS))
+    if name in parameters and not replace:
+        raise _exists("The parameter '%s'" % name)
+    # In the order a declaration writes them, the ones left null left out.
+    kept = {key: value[key] for key in req.PARAMETER_KEYS if value and value.get(key) is not None}
+    if isinstance(kept.get("desc"), str):
+        kept["desc"] = kept["desc"].strip()
+    parameters[_text(name)] = _written(kept) if kept else None
+    return "the parameter '%s'" % name
 
 
 def _instance_map(current, like):
@@ -490,6 +592,33 @@ def _add_match(section, like, name, value, _instances, replace) -> str:
     return "matching the %s of '%s'" % (" and ".join(asked), name)
 
 
+def currency_code(name: str) -> str:
+    """The code a price is written under, from how it was typed: 'usd' is 'USD'."""
+    code = str(name or "").strip().upper()
+    if not req._CURRENCY.match(code):
+        raise EditError(
+            "'%s' is not a currency: a price is said under the three letters of its ISO 4217 code, as in 'USD' or "
+            "'EUR'" % name
+        )
+    return code
+
+
+def _add_price(section, like, name, value, _instances, replace) -> str:
+    code = currency_code(name)
+    if value is None or isinstance(value, (list, tuple, dict)):
+        raise EditError("Say what buying one may cost in %s: a number, or comparisons ('<=25')" % code)
+    if isinstance(section.get(req.PRICE), str):
+        raise EditError(
+            "'%s: %s' is a sentence, which is read as the feature '%s': move it under '%s:' by hand first"
+            % (req.SECTION, req.PRICE, req.PRICE, req.FEATURES)
+        )
+    price = _sub(section, req.PRICE, like)
+    if code in price and not replace:
+        raise _exists("The price in %s" % code)
+    price[code] = _written(value)
+    return "the price in %s" % code
+
+
 def _add_has(section, _like, name, value, _instances, replace) -> str:
     key = has_key(name)
     if not isinstance(value, bool):
@@ -506,18 +635,45 @@ def _add_has(section, _like, name, value, _instances, replace) -> str:
 # --- taking out ----------------------------------------------------------------
 
 
+def _scenarios(declaration: dict, analysis: str) -> list:
+    """[(name, entry)] of an analysis's section as it is written: its scenarios, or -- 'warpage', which has none -- itself."""
+    section = declaration.get(analysis)
+    if not isinstance(section, dict):
+        return []
+    entries = [(cae.LEGACY_SCENARIO, section)] if analysis == cae.WARPAGE else section.items()
+    return [(name, entry) for name, entry in entries if isinstance(entry, dict)]
+
+
+def _plugin_checks(declaration: dict) -> list:
+    """[(subtype, name, entry)] of the checks plugins supply that the object declares under 'qual:'."""
+    qual = declaration.get(qual_config.SECTION)
+    found = []
+    if not isinstance(qual, dict):
+        return found
+    for subtype in qual_config.PLUGIN_SUBTYPES:
+        entries = qual.get(subtype)
+        found.extend(
+            (subtype, name, entry)
+            for name, entry in (entries.items() if isinstance(entries, dict) else ())
+            if isinstance(entry, dict) and qual_config.PATH in entry
+        )
+    return found
+
+
 def references(declaration: dict, feature: str) -> list:
-    """What in 'declaration' names the feature: [(section, entry)] -- a 'qual: sim:' entry or an analysis scenario."""
+    """What in 'declaration' names the feature: [(section, entry)] -- a scenario of any kind, or a plugin's check."""
     found = []
     qual = declaration.get(qual_config.SECTION)
     sims = qual.get(qual_config.SIM) if isinstance(qual, dict) else None
     for name, entry in (sims or {}).items() if isinstance(sims, dict) else []:
         if isinstance(entry, dict) and feature in declared_features(entry.get(SIM_FEATURE)):
             found.append(("%s: %s" % (qual_config.SECTION, qual_config.SIM), name))
+    for subtype, name, entry in _plugin_checks(declaration):
+        if feature in declared_features(entry.get(cae.FEATURE)):
+            found.append(("%s: %s" % (qual_config.SECTION, subtype), name))
     for analysis in cae.ANALYSES:
-        scenarios = declaration.get(analysis)
-        for name, entry in scenarios.items() if isinstance(scenarios, dict) else []:
-            if isinstance(entry, dict) and feature in declared_features(entry.get(cae.FEATURE)):
+        for name, entry in _scenarios(declaration, analysis):
+            if feature in declared_features(entry.get(cae.FEATURE)):
                 found.append((analysis, name))
     return found
 
@@ -529,10 +685,9 @@ def _unname(declaration: dict, feature: str) -> None:
     sims = qual.get(qual_config.SIM) if isinstance(qual, dict) else None
     if isinstance(sims, dict):
         holders.extend((entry, SIM_FEATURE) for entry in sims.values() if isinstance(entry, dict))
+    holders.extend((entry, cae.FEATURE) for _subtype, _name, entry in _plugin_checks(declaration))
     for analysis in cae.ANALYSES:
-        scenarios = declaration.get(analysis)
-        if isinstance(scenarios, dict):
-            holders.extend((entry, cae.FEATURE) for entry in scenarios.values() if isinstance(entry, dict))
+        holders.extend((entry, cae.FEATURE) for _name, entry in _scenarios(declaration, analysis))
     for entry, key in holders:
         named = entry.get(key)
         if isinstance(named, str) and named == feature:
@@ -582,7 +737,7 @@ def _missing(what: str) -> EditError:
 
 def _remove_feature(section, declaration, name, _instances, _amounts, with_references) -> str:
     features = section.get(req.FEATURES)
-    heading = name in section and name not in KINDS.values() and name not in req.HAS_KEYS
+    heading = _is_heading(section, name)
     if not heading and not (isinstance(features, dict) and name in features):
         raise _missing("The feature '%s'" % name)
     named_by = references(declaration, name)
@@ -615,6 +770,17 @@ def _names(listed, what: str) -> dict:
     if not all(isinstance(item, str) for item in listed):
         raise EditError("'%s' is not a list of names: rewrite it by hand first" % what)
     return {item: None for item in listed}
+
+
+def _remove_param(section, _declaration, name, *_rest) -> str:
+    current = section.get(req.PARAMETERS)
+    if isinstance(current, str) and req._legacy_paragraph(current):
+        raise _missing("The parameter '%s'" % name)
+    parameters = _names_of(section, req.PARAMETERS, "%s: %s" % (req.SECTION, req.PARAMETERS))
+    if not isinstance(parameters, dict) or name not in parameters:
+        raise _missing("The parameter '%s'" % name)
+    del parameters[name]
+    return "the parameter '%s'" % name
 
 
 def _remove_port(section, _declaration, name, *_rest) -> str:
@@ -711,6 +877,15 @@ def _remove_match(section, _declaration, name, _instances, amounts, _with) -> st
     return "matching the %s of '%s'" % (" and ".join(taken), name)
 
 
+def _remove_price(section, _declaration, name, *_rest) -> str:
+    code = currency_code(name)
+    price = section.get(req.PRICE)
+    if not isinstance(price, dict) or code not in price:
+        raise _missing("The price in %s" % code)
+    del price[code]
+    return "the price in %s" % code
+
+
 def _remove_has(section, _declaration, name, *_rest) -> str:
     key = has_key(name)
     present = [spelling for spelling in _has_spellings(key) if spelling in section]
@@ -741,6 +916,8 @@ def _entry(section, kind: str, name: str, instances=None):
         if member:
             value = value.get(member, _MISSING) if isinstance(value, dict) else _MISSING
         return value
+    if kind == "price":
+        name = str(name or "").strip().upper()
     sub = section.get(KINDS[kind])
     value = sub.get(name, _MISSING) if isinstance(sub, dict) else _MISSING
     if kind == "interface" and instances and isinstance(value, dict):

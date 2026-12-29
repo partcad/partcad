@@ -319,7 +319,7 @@ def volume_of(parts):
     counted = 0
     for physics, _location in parts:
         try:
-            volume = float((physics or {}).get(VOLUME_KEY))
+            volume = float((physics or {}).get(VOLUME_KEY))  # pyright: ignore[reportArgumentType]
         except (TypeError, ValueError):
             return None
         if not math.isfinite(volume) or volume <= 0.0:

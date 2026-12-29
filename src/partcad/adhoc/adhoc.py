@@ -17,11 +17,13 @@ built cannot mean one thing for a conversion and another for a projection.
 
 import asyncio
 import json
+import os
 import re
 import shutil
 import stat
 import tempfile
 from pathlib import Path
+from typing import Optional
 
 from .. import consts
 from .. import logging as pc_logging
@@ -197,8 +199,9 @@ def generate_partcad_config(
     input_type: str,
     temp_input_path: Path,
     kind: str = "part",
-    parameters: dict = None,
-    dependencies: dict = None,
+    parameters: Optional[dict] = None,
+    dependencies: Optional[dict] = None,
+    declared: Optional[dict] = None,
 ) -> None:
     """
     Generate a temporary partcad.yaml configuration for processing.
@@ -212,6 +215,9 @@ def generate_partcad_config(
             declared with the type it is written in (see 'declare_parameter').
         dependencies (dict): Packages to import, by name: what '-e' reads its
             file type from.
+        declared (dict): Keys the input is declared with besides its type and
+            path, as its own package declares them: a sketch's 'origin', which
+            says where an SVG's (0, 0) is.
     """
     section, name = KINDS[kind]
 
@@ -228,6 +234,8 @@ def generate_partcad_config(
         lines.append("dependencies:")
         lines.extend("  %s: %s" % (key, json.dumps(value)) for key, value in dependencies.items())
     lines.extend(["%s:" % section, "  %s:" % name, "    type: %s" % input_type, "    path: '%s'" % quoted_path])
+    # JSON, as the dependencies are: a value is written as it is, whatever it has in it.
+    lines.extend("    %s: %s" % (json.dumps(key), json.dumps(value)) for key, value in (declared or {}).items())
     if parameters:
         lines.append("    parameters:")
         lines.extend(
@@ -249,7 +257,9 @@ PACKAGE_ONLY_TYPES = {
 }
 
 
-def reject_package_only(input_type: str, output_type: str = None, verb: str = "convert", advice: str = None) -> None:
+def reject_package_only(
+    input_type: Optional[str], output_type: Optional[str] = None, verb: str = "convert", advice: Optional[str] = None
+) -> None:
     """Refuse the formats that only mean something inside a package.
 
     'verb' and 'advice' are what the caller is doing and what it should do
@@ -267,7 +277,7 @@ def reject_package_only(input_type: str, output_type: str = None, verb: str = "c
             )
 
 
-def default_output_name(input_path, parameters: dict = None, extension: str = "") -> str:
+def default_output_name(input_path, parameters: Optional[dict] = None, extension: str = "") -> str:
     """The file an ad-hoc output is written to when none is named: the input's, with its values and new extension.
 
     The values go into the name the way 'pc render' writes them into an
@@ -277,7 +287,7 @@ def default_output_name(input_path, parameters: dict = None, extension: str = ""
     return Path(input_path).stem + output.values_in_file_name(parameters) + extension
 
 
-def deliver(staging: Path, destination: Path, object_name: str, input_path, parameters: dict = None):
+def deliver(staging: Path, destination: Path, object_name: str, input_path, parameters: Optional[dict] = None):
     """Move what an output wrote into 'staging' to 'destination', and return the path of the file it was for.
 
     That file is the one named after the object at the top of 'staging' -- which
@@ -304,17 +314,31 @@ def deliver(staging: Path, destination: Path, object_name: str, input_path, para
     return str(target)
 
 
+def _state_of(path):
+    """What is at 'path' now, to tell a file written from one left as it was: None where nothing is."""
+    if path is None:
+        return None
+    try:
+        status = os.stat(path)
+    except OSError:
+        return None
+    return (status.st_ino, status.st_size, status.st_mtime_ns)
+
+
 def write_output_file(
     input_filename: str,
     input_type: str,
-    output_filename: str,
+    output_filename: Optional[str],
     output_type: str,
     kind: str = "part",
     verb: str = "Convert",
-    parameters: dict = None,
-    options_package: str = None,
-    output_dir: str = None,
+    parameters: Optional[dict] = None,
+    options_package: Optional[str] = None,
+    output_dir: Optional[str] = None,
     compound: bool = False,
+    *,
+    written_as: str,
+    declared: Optional[dict] = None,
     **options,
 ) -> str:
     """Produce one output file from a CAD file that belongs to no package.
@@ -329,6 +353,15 @@ def write_output_file(
         kind: "part", "sketch" or "scene", which decides how the input is
             declared and which section of the throwaway package declares it.
         verb: What is being done, for the progress label and the error message.
+            Only that: which of the two a drawing is written as is 'written_as'.
+        written_as: 'output.EXPORT' or 'output.RENDER' - whether the file is
+            the object's data or a picture of it (see 'output.BOTH'). Said by
+            every caller, because an SVG or a DXF is either: a conversion asks
+            for the export, whose layers and size read back as the object, and
+            a render for the picture, whose credit line read back would be
+            geometry.
+        declared: Keys the input is declared with besides its type and path
+            (see 'generate_partcad_config'): a sketch's 'origin'.
         parameters: Parameter values of the input, by name (see
             'generate_partcad_config').
         options_package: A package to read the file type from: one in the
@@ -373,6 +406,7 @@ def write_output_file(
             kind=kind,
             parameters=parameters,
             dependencies=dict([dependency]) if dependency else None,
+            declared=declared,
         )
 
         ctx = Context(root_path=temp_dir, search_root=False)
@@ -409,15 +443,15 @@ def write_output_file(
                 options_project = ctx.get_project(options_name)
                 if options_project is None:
                     raise AdhocUsageError("The package %s could not be read" % options_package)
-                declared = set()
+                file_types = set()
                 for section in output.SECTIONS:
-                    declared.update(output.format_names(options_project.config_obj.get(section)))
-                if output_type not in declared and output_type not in output.all_formats(ctx):
+                    file_types.update(output.format_names(options_project.config_obj.get(section)))
+                if output_type not in file_types and output_type not in output.all_formats(ctx):
                     # What is wrong first, and the path after it: an error box
                     # wraps a long line, and the path is as long as it is.
                     raise AdhocUsageError(
                         "No '%s' file type is declared by %s. It declares: %s"
-                        % (output_type, options_package, ", ".join(sorted(declared)) or "none")
+                        % (output_type, options_package, ", ".join(sorted(file_types)) or "none")
                     )
 
             # Looked up by name and fetched one at a time: a dictionary of bound
@@ -460,6 +494,10 @@ def write_output_file(
             staging = temp_dir / "output" if output_filename is None else None
             if staging is not None:
                 staging.mkdir()
+            # What is at the file asked for before it is written: a conversion
+            # written back over its source finds the source there, and a render
+            # that failed leaves it as it was - which is no conversion at all.
+            before = _state_of(output_filename)
             obj.render(
                 ctx=ctx,
                 format_name=output_type,
@@ -468,9 +506,17 @@ def write_output_file(
                 output_dir=str(staging) if staging is not None else None,
                 options_package=options_name,
                 options_project=options_project,
+                # What the caller said the file is: the object's data or a
+                # picture of it (see 'written_as').
+                verb=written_as,
                 **options,
             )
             if staging is None:
+                assert output_filename is not None  # 'staging' is only made where no file is named
+                if _state_of(output_filename) in (None, before):
+                    raise RuntimeError(
+                        "no %s file was written to %s; the log says why" % (output_type, output_filename)
+                    )
                 return str(Path(output_filename))
             delivered = deliver(staging, destination, object_name, input_path, parameters)
             if delivered is None:

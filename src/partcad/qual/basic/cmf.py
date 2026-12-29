@@ -21,6 +21,8 @@ Introduced as a warning: what it finds is said and does not fail the run,
 unless the object, or its package, says 'cmf: {require: true}'.
 """
 
+import json
+
 from ... import cmf as pc_cmf
 from ...assembly import Assembly
 from ...sketch import Sketch
@@ -124,10 +126,16 @@ class CmfTest(BasicQualification):
     def __init__(self) -> None:
         super().__init__("cmf")
 
+    # What it states of its CMF, and whether it is bought in whatever it comes in.
+    READS = ("properties", "sku", "vendor")
+
     async def cache_key_suffix(self, ctx, shape) -> str:
-        # 'require' is read from the object's 'qual:', which is outside the
-        # shape's hash, and from its package, which always was.
-        return ",require=%d" % int(_required(ctx, shape))
+        """Whether its package requires it, and what the colour, material and finish it names are declared as."""
+        described = pc_cmf.key_of(ctx, shape) if not isinstance(shape, Sketch) else {}
+        return "require=%d;cmf=%s" % (
+            int(_required(ctx, shape)),
+            json.dumps(described, sort_keys=True, default=str),
+        )
 
     def inapplicable(self, shape, forced=False, ctx=None):
         """Why this check has nothing to say of 'shape', or None.

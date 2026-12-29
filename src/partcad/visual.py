@@ -85,13 +85,14 @@ what the printer deposits ('substitute_async(outsides=True)', 'outside_of_async'
 
 import typing
 
+from partcad_utils.utils import format_parameterized_name, parse_parameterized_name
+
 from . import cmf
 from . import config as pc_config
 from . import expr
 from . import logging as pc_logging
 from . import shape_envelope
 from .shape_config import transform_of
-from .utils import format_parameterized_name, parse_parameterized_name
 
 # The key, on a part's declaration.
 VISUAL_KEY = "visual"
@@ -159,7 +160,13 @@ def design(config) -> typing.Optional[str]:
     section = config.get("manufacturing")
     if not isinstance(section, dict) or section.get("method") not in ("additive", "forming"):
         return None
-    value = section.get("source")
+    # With its '%...%' worked out over the part's own parameters, as every
+    # reader of the section works it out ('part_config_manufacturing').
+    from . import part_config_manufacturing
+
+    value = part_config_manufacturing.resolved_source(
+        section, part_config_manufacturing.parameter_values(config), str(config.get("name") or "")
+    )
     if not isinstance(value, str) or not value.strip():
         return None
     if section.get("method") == "forming":

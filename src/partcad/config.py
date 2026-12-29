@@ -1,15 +1,20 @@
+import typing
+
 from partcad_utils.parameters import (  # noqa: F401
+    VALUE,
     array_item_type,
     coerce_parameter_value,
     declaration_problems,
+    has_value,
     is_shared,
     normalize_parameters,
+    parameter_value,
     value_problem,
 )
+from partcad_utils.user_config import user_config as process_user_config
 
 from . import expr
 from . import logging as pc_logging
-from .user_config import user_config as process_user_config
 
 
 class ParameterValueError(ValueError):
@@ -43,7 +48,12 @@ def parameter_overrides(user_config=None) -> dict:
 def apply_user_parameter_overrides(
     config: dict, object_name: str, section: str = "parameters", user_config=None
 ) -> dict:
-    """Let the user's own configuration override the defaults this object declares.
+    """Let the user's own configuration set the values this object is built with.
+
+    Each sets a parameter's 'value' and leaves its 'default' as the package
+    declares it (see 'partcad_utils.parameters.VALUE'): what the object is
+    required to default to is checked against the declaration, not against
+    whatever this user builds it with.
 
     A name the object does not declare is reported rather than raised on: an
     interface's 'parameters:' holds two kinds and only the construction half is
@@ -54,7 +64,7 @@ def apply_user_parameter_overrides(
     into an object's name is ('desk;length=60', see 'apply_parameter_values'):
     '--extra-param' hands over text, and '60' used to reach a template as the
     string '60', which multiplies into '606060'. One that cannot be read as its
-    type is an error, and the declared default stands.
+    type is an error, and the value stays what it was.
 
     'user_config' is the configuration of the context the object belongs to
     (see 'parameter_overrides').
@@ -87,10 +97,10 @@ def apply_user_parameter_overrides(
                 outside = value_problem(declared, value, param_name, object_name)
                 if outside is not None:
                     # Like a value that is not of the declared type: said, and
-                    # the declared default stands.
+                    # the value stays what it was.
                     pc_logging.error("The override of the parameter '%s' is not used: %s" % (param_name, outside))
                     continue
-                declared["default"] = value
+                declared[VALUE] = value
             else:
                 pc_logging.debug(
                     "The configured parameter '%s' is not declared in '%s' of '%s'" % (param_name, section, object_name)
@@ -99,8 +109,7 @@ def apply_user_parameter_overrides(
 
 
 class Configuration:
-    def __init__(self, name, config) -> None:
-        super().__init__(name, config)
+    """What normalizing a declaration of any kind does, for the kinds' own normalizations: nothing constructs one."""
 
     @staticmethod
     def normalize(name, config, object_name, user_config=None):
@@ -142,8 +151,10 @@ def check_parameter_declarations(parameters, object_name: str) -> None:
         raise ParameterValueError("; ".join(problems))
 
 
-def apply_parameter_values(parameters: dict, values: dict, object_name: str, package_name: str = None) -> dict:
-    """Set the defaults of a parameter section from the values a reference names.
+def apply_parameter_values(
+    parameters: dict, values: dict, object_name: str, package_name: typing.Optional[str] = None
+) -> dict:
+    """Set the values of a parameter section from the ones a reference names: each a 'value', never a 'default'.
 
     Shared by every parametrizable kind: a part, a sketch and an assembly
     parametrized through 'Project.get_object', and an interface through
@@ -174,7 +185,7 @@ def apply_parameter_values(parameters: dict, values: dict, object_name: str, pac
         outside = value_problem(declared, value, param_name, object_name)
         if outside is not None:
             raise ParameterValueError(outside)
-        declared["default"] = value
+        declared[VALUE] = value
     return parameters
 
 
@@ -274,18 +285,12 @@ def normalized_array_values(declarations: dict, values: dict, object_name: str) 
     return normalized
 
 
-def parameter_values(parameters: dict) -> dict:
-    """The current value of every parameter in a declaration section."""
+def parameter_values(parameters: typing.Optional[dict]) -> dict:
+    """The value every parameter in a declaration section is built with (see 'parameter_value').
+
+    A parameter with no value at all -- an object-type one nothing gave one --
+    is left out.
+    """
     if not parameters:
         return {}
-    values = {}
-    for param_name, declared in parameters.items():
-        if isinstance(declared, dict):
-            if "default" in declared:
-                values[param_name] = declared["default"]
-        else:
-            # A section that was never normalized (a configuration built in
-            # code rather than read from 'partcad.yaml'): the declaration is
-            # the value.
-            values[param_name] = declared
-    return values
+    return {param_name: parameter_value(declared) for param_name, declared in parameters.items() if has_value(declared)}

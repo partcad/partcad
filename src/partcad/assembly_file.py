@@ -23,6 +23,10 @@ about themselves:
   * **glTF** - a scene that places more than one mesh: a node that draws one,
     counted once per GPU instance of it. That is what the 'gltf' assembly type
     makes a part of each (see 'builtin/import/import_gltf.py').
+  * **IFC** - a model of more than one element with a shape: a wall and a slab,
+    a pipe and the valve on it. That is what the 'ifc' assembly type makes a
+    part of each (see 'builtin/import/import_ifc.py'); one element - a
+    product a manufacturer publishes - is a part.
 
 Anything else is a part, and so is a file that cannot be read here: the part
 type's own reader is what says what is wrong with it.
@@ -33,6 +37,7 @@ to find a second component.
 
 import gzip
 import json
+import re
 import struct
 import typing
 from pathlib import Path
@@ -59,12 +64,14 @@ _GLB_JSON = 0x4E4F534A
 
 def _step_components(path: Path, enough: int) -> int:
     """How many components the STEP file at 'path' places, counted up to 'enough'."""
-    with open(path, "rb") as raw:
+    from . import records
+
+    with records.open_back(path) as raw:
         gzipped = raw.read(2) == b"\x1f\x8b"
-    opener = gzip.open if gzipped else open
     found = 0
     tail = b""
-    with opener(path, "rb") as f:
+    with records.open_back(path) as raw:
+        f = gzip.GzipFile(fileobj=raw) if gzipped else raw
         while found < enough:
             chunk = f.read(_CHUNK)
             if not chunk:
@@ -79,7 +86,9 @@ def _step_components(path: Path, enough: int) -> int:
 
 def _gltf_document(path: Path) -> typing.Optional[dict]:
     """The JSON of a '.gltf', or of the first chunk of a '.glb'; None if it is neither."""
-    with open(path, "rb") as f:
+    from . import records
+
+    with records.open_back(path) as f:
         head = f.read(12)
         if head[:4] == _GLB_MAGIC:
             chunk = f.read(8)
@@ -130,6 +139,154 @@ def _gltf_meshes(path: Path, enough: int) -> int:
     return found
 
 
+# The IFC entities that have a shape and are not an element with one of its own
+# (see 'builtin/import/ifc_model.physical_elements'): where things are (the
+# spatial structure, a grid, an alignment), what is cut into or added onto an
+# element and built with it, what bounds a space, a point of connection, a
+# drawing's annotation, and what a structural analysis is made of.
+_IFC_NOT_ELEMENTS = frozenset(
+    {
+        "IFCPROJECT",
+        "IFCSITE",
+        "IFCBUILDING",
+        "IFCBUILDINGSTOREY",
+        "IFCSPACE",
+        "IFCSPATIALZONE",
+        "IFCEXTERNALSPATIALELEMENT",
+        "IFCFACILITY",
+        "IFCFACILITYPART",
+        "IFCFACILITYPARTCOMMON",
+        "IFCBRIDGE",
+        "IFCBRIDGEPART",
+        "IFCROAD",
+        "IFCROADPART",
+        "IFCRAILWAY",
+        "IFCRAILWAYPART",
+        "IFCMARINEFACILITY",
+        "IFCMARINEPART",
+        "IFCOPENINGELEMENT",
+        "IFCOPENINGSTANDARDCASE",
+        "IFCVOIDINGFEATURE",
+        "IFCPROJECTIONELEMENT",
+        "IFCSURFACEFEATURE",
+        "IFCEARTHWORKSCUT",
+        "IFCVIRTUALELEMENT",
+        "IFCDISTRIBUTIONPORT",
+        "IFCPORT",
+        "IFCANNOTATION",
+        "IFCGRID",
+        "IFCPROXY",
+        "IFCREFERENT",
+        "IFCLINEARPOSITIONINGELEMENT",
+        "IFCPOSITIONINGELEMENT",
+    }
+)
+_IFC_NOT_ELEMENT_PREFIXES = ("IFCALIGNMENT", "IFCSTRUCTURAL")
+# Where a record of an entity starts: '#<id>=<ENTITY>('.
+_IFC_RECORD = re.compile(rb"#(\d+)\s*=\s*(IFC[A-Z0-9_]+)\s*\(")
+
+
+def _ifc_arguments(text: bytes, start: int, wanted: int):
+    """The first 'wanted' top-level arguments of the record whose list opens at 'start', as bytes; fewer if it has fewer."""
+    arguments, depth, quoted, begin = [], 0, False, start
+    index = start
+    while index < len(text):
+        char = text[index : index + 1]
+        if quoted:
+            if char == b"'":
+                if text[index + 1 : index + 2] == b"'":
+                    index += 1
+                else:
+                    quoted = False
+        elif char == b"'":
+            quoted = True
+        elif char == b"(":
+            depth += 1
+        elif char == b")":
+            if depth == 0:
+                arguments.append(text[begin:index].strip())
+                return arguments
+            depth -= 1
+        elif char == b"," and depth == 0:
+            arguments.append(text[begin:index].strip())
+            if len(arguments) >= wanted:
+                return arguments
+            begin = index + 1
+        index += 1
+    return arguments
+
+
+# The most of an IFC file kept from one piece to the next while no record has
+# ended in it ('_ifc_elements'): past it, what is held is cut at its last ';'.
+_IFC_HELD = 16 * _CHUNK
+
+
+def _ifc_elements(path: Path, enough: int) -> int:
+    """How many elements with a shape of their own the IFC file at 'path' holds, counted up to 'enough'.
+
+    An element is an entity whose first argument is its GlobalId and whose
+    seventh is its representation - an 'IFCPRODUCTDEFINITIONSHAPE' - which is
+    what every IFC product with a shape states, read straight out of the text;
+    what is not an element of its own ('_IFC_NOT_ELEMENTS') is not counted.
+
+    Read as its STEP and glTF neighbours are (review K7): through the directory
+    held that it is in ('records.open_back') - a link left at its name is not
+    followed, nor a named pipe waited on - and a piece at a time, each cut
+    where a record ends a line, so that the whole file is never held at once.
+    """
+    from . import records
+
+    shapes = set()
+    candidates = []
+
+    def scan(text):
+        for match in _IFC_RECORD.finditer(text):
+            entity = match.group(2)
+            if entity == b"IFCPRODUCTDEFINITIONSHAPE":
+                shapes.add(match.group(1))
+                continue
+            name = entity.decode("ascii")
+            if name in _IFC_NOT_ELEMENTS or name.startswith(_IFC_NOT_ELEMENT_PREFIXES):
+                continue
+            # Only what has a GlobalId - an 'IfcRoot' - can be a product: one
+            # quick look before the arguments are read, past the spaces and line
+            # breaks Part 21 allows between tokens.
+            first = match.end()
+            while text[first : first + 1] in (b" ", b"\t", b"\r", b"\n"):
+                first += 1
+            if text[first : first + 1] != b"'":
+                continue
+            arguments = _ifc_arguments(text, match.end(), 7)
+            if len(arguments) == 7 and arguments[6].startswith(b"#"):
+                candidates.append(arguments[6][1:].strip())
+
+    def found():
+        return sum(1 for representation in candidates if representation in shapes)
+
+    held = b""
+    with records.open_back(path) as f:
+        while True:
+            chunk = f.read(_CHUNK)
+            text = held + chunk
+            if not chunk:
+                scan(text)
+                break
+            # Where the last whole record of this piece ends: a ';' that ends a
+            # line, as every IFC writer ends one - or, past _IFC_HELD with none,
+            # any ';' at all.
+            cut = max(text.rfind(b";\n"), text.rfind(b";\r\n"))
+            if cut < 0 and len(text) > _IFC_HELD:
+                cut = text.rfind(b";")
+            if cut < 0:
+                held = text[-_IFC_HELD:]
+                continue
+            scan(text[: cut + 1])
+            held = text[cut + 1 :]
+            if found() >= enough:
+                break
+    return min(found(), enough)
+
+
 def assembly_in(path, file_type: str) -> typing.Optional[str]:
     """What makes the file at 'path', read as 'file_type', an assembly - in words - or None for a part."""
     file_type = (file_type or "").lower()
@@ -143,6 +300,9 @@ def assembly_in(path, file_type: str) -> typing.Optional[str]:
         elif file_type == "gltf":
             if _gltf_meshes(path, 2) >= 2:
                 return "its scene places several meshes"
+        elif file_type == "ifc":
+            if _ifc_elements(path, 2) >= 2:
+                return "its model holds several elements"
     except Exception:  # pylint: disable=broad-except
         # Whatever this cannot make sense of - a file it cannot read, a glTF
         # whose structure is not the one the format names, a gzip stream cut

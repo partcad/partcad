@@ -184,7 +184,7 @@ def test_one_set_of_layers_is_one_instance_however_it_is_handed_over(tmp_path, v
 
     assert handed_over is by_name
     assert by_name.name == "panel;include=BEND_UP,BEND_DOWN"
-    assert by_name.config["parameters"]["include"]["default"] == ["BEND_UP", "BEND_DOWN"]
+    assert by_name.config["parameters"]["include"]["value"] == ["BEND_UP", "BEND_DOWN"]
     assert _layers(by_name, "include") == ["BEND_UP", "BEND_DOWN"]
     path = by_name._output_filepath({}, str(tmp_path), ".svg")
     assert os.path.basename(path) == "panel_include_BEND_UP_BEND_DOWN.svg"
@@ -213,7 +213,7 @@ def test_an_array_is_read_as_the_items_of_its_declared_default_are(tmp_path, val
     sketch = ctx.get_sketch("//test:plate", {"holes": value})
 
     assert sketch.name == "plate;holes=30,40"
-    assert sketch.config["parameters"]["holes"]["default"] == [30, 40]
+    assert sketch.config["parameters"]["holes"]["value"] == [30, 40]
 
 
 def test_an_array_in_a_name_is_read_as_its_declaration_says(tmp_path):
@@ -222,7 +222,7 @@ def test_an_array_in_a_name_is_read_as_its_declaration_says(tmp_path):
     sketch = ctx.get_sketch("//test:plate;holes=40,30")
 
     assert sketch.name == "plate;holes=40,30"
-    assert sketch.config["parameters"]["holes"]["default"] == [40, 30]
+    assert sketch.config["parameters"]["holes"]["value"] == [40, 30]
 
 
 def test_a_reference_outranks_the_declared_default(tmp_path):

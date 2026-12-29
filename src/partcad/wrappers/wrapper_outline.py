@@ -78,7 +78,11 @@ def _explore(shape, kind, avoid=None):
     from OCP.TopoDS import TopoDS
 
     types = {"face": TopAbs_FACE, "wire": TopAbs_WIRE, "edge": TopAbs_EDGE}
-    cast = {"face": TopoDS.Face_s, "wire": TopoDS.Wire_s, "edge": TopoDS.Edge_s}[kind]
+    cast = {
+        "face": TopoDS.Face_s,  # pyright: ignore[reportAttributeAccessIssue]
+        "wire": TopoDS.Wire_s,  # pyright: ignore[reportAttributeAccessIssue]
+        "edge": TopoDS.Edge_s,  # pyright: ignore[reportAttributeAccessIssue]
+    }[kind]
     found = []
     explorer = TopExp_Explorer(shape, types[kind], types[avoid] if avoid else TopAbs_SHAPE)
     while explorer.More():
@@ -106,7 +110,10 @@ def _wires_of(sketch):
             sequence.Append(edge)
         joined = TopTools_HSequenceOfShape()
         ShapeAnalysis_FreeBounds.ConnectEdgesToWires_s(sequence, TOLERANCE, False, joined)
-        wires += [TopoDS.Wire_s(joined.Value(index)) for index in range(1, joined.Length() + 1)]
+        wires += [
+            TopoDS.Wire_s(joined.Value(index))  # pyright: ignore[reportAttributeAccessIssue]
+            for index in range(1, joined.Length() + 1)
+        ]
     return faces, wires
 
 

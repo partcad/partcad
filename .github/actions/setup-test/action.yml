@@ -85,14 +85,46 @@ runs:
     # encoding and appending they cover is measured nowhere. One OS is enough:
     # the coverage merge is a union. The list is the 'gstreamer' target's in
     # 'tools/containers/python/Dockerfile', which says what each package is for.
+    #
+    # Installed with apt, not restored by 'awalsh128/cache-apt-pkgs-action' as
+    # the other lists of this file are: its entry for this list held the
+    # manifests and none of the packages ("Restoring 0 packages from cache"),
+    # under a key made of the packages' versions, so every run was a cache hit
+    # that installed nothing, and every test of a video said "gstreamer is not
+    # installed here" and skipped - on every runner, for as long as Ubuntu kept
+    # those versions. And then checked, by the elements the image is checked
+    # for: a runner without one is this step failing, not a suite of skips
+    # that looks like a pass.
     - name: Install GStreamer (Linux)
       if: runner.os == 'Linux' && inputs.job == 'pytest'
-      uses: awalsh128/cache-apt-pkgs-action@latest
-      with:
-        packages: >-
-          fonts-dejavu-core gstreamer1.0-libav gstreamer1.0-plugins-bad gstreamer1.0-plugins-base
+      shell: bash
+      run: |
+        packages="fonts-dejavu-core gstreamer1.0-libav gstreamer1.0-plugins-bad gstreamer1.0-plugins-base
           gstreamer1.0-plugins-base-apps gstreamer1.0-plugins-good gstreamer1.0-plugins-ugly
-          gstreamer1.0-tools gstreamer1.0-x
+          gstreamer1.0-tools gstreamer1.0-x"
+        installed=false
+        for attempt in 1 2 3; do
+          # shellcheck disable=SC2086 # the list is split into its packages on purpose
+          if sudo apt-get update -q \
+            && sudo DEBIAN_FRONTEND=noninteractive apt-get install --yes -q --no-install-recommends \
+              -o Acquire::Retries=3 $packages; then
+            installed=true
+            break
+          fi
+          echo "::warning::installing GStreamer failed (attempt ${attempt} of 3); trying again"
+          sleep $((attempt * 20))
+        done
+        if [ "${installed}" != true ]; then
+          echo "::error::GStreamer could not be installed"
+          exit 1
+        fi
+        gst-launch-1.0 --version
+        command -v gst-discoverer-1.0
+        for element in x264enc vp8enc vp9enc theoraenc avenc_wmv2 avenc_aac opusenc vorbisenc lamemp3enc \
+            mp4mux qtmux matroskamux webmmux avimux asfmux oggmux \
+            textoverlay gdkpixbufoverlay subparse rawvideoparse tcpclientsrc concat taginject; do
+          gst-inspect-1.0 --exists "${element}" || { echo "::error::missing GStreamer element: ${element}"; exit 1; }
+        done
 
     - name: Run Healthcheck
       shell: bash -el {0}

@@ -88,13 +88,55 @@ def test_a_joint_through_a_mapped_port_names_the_part_that_provides_it():
 
 
 def test_interferes_keeps_the_pair_of_subtrees_it_names():
+    # The frame is connected to the floor, and fitting it drives it into the
+    # battery beside it as well: a third party, which is what 'interferes' is for.
     battery = _assembly("battery", [_link("box", _part("box"))])
     frame = _assembly("frame", [_link("rail", _part("rail"))])
     tub = _assembly(
         "tub",
-        [_link("battery", battery), _link("frame", frame, _joint("battery", interferes=["battery"]))],
+        [
+            _link("floor", _part("floor")),
+            _link("battery", battery),
+            _link("frame", frame, _joint("floor", interferes=["battery"])),
+        ],
     )
-    assert _plan(tub).expected == {("frame", "battery")}
+    plan = _plan(tub)
+    assert plan.expected == {("frame", "battery")}
+    assert plan.misdeclared == []
+
+
+def test_interferes_naming_the_link_it_is_connected_to_is_honoured_and_said():
+    # The two ends of the joint are the joint's to speak for ('selfScrew',
+    # 'snapIn'); 'interferes' names the links beyond them. Written the other
+    # way by packages in the index, so it still excuses the pair, and is said.
+    asm = _assembly(
+        "asm",
+        [
+            _link("worm", _part("worm")),
+            _link("set-screw", _part("set-screw"), _joint("worm", interferes=["worm"])),
+        ],
+    )
+    plan = _plan(asm)
+    assert plan.expected == {("set-screw", "worm")}
+    assert plan.problems == []
+    assert len(plan.misdeclared) == 1
+    assert plan.misdeclared[0].startswith("'set-screw' names 'worm' in 'interferes:', the link it is connected to")
+
+
+def test_interferes_naming_a_part_inside_the_link_it_is_connected_to_is_not_said():
+    # Into a housing, and through the insert inside it: the insert is not the
+    # housing, so naming it is what 'interferes' is for.
+    housing = _assembly("housing", [_link("insert", _part("insert"))], container=True)
+    asm = _assembly(
+        "asm",
+        [
+            _link("housing", housing),
+            _link("screw", _part("screw"), _joint("housing", interferes=["housing/insert"])),
+        ],
+    )
+    plan = _plan(asm)
+    assert plan.expected == {("screw", "housing/insert")}
+    assert plan.misdeclared == []
 
 
 def test_interferes_reaches_a_link_inside_a_named_container():
@@ -167,6 +209,31 @@ def test_a_declared_subassembly_answers_for_its_own_inside_once_however_often_it
     car.get_interference_async = nothing
     assert asyncio.run(InterferenceTest().test([], None, car, {})) is False
     assert asked == ["sidepod"]
+
+
+def test_interferes_naming_the_link_it_is_connected_to_warns_and_does_not_fail(monkeypatch):
+    asm = _assembly(
+        "asm",
+        [
+            _link("worm", _part("worm")),
+            _link("set-screw", _part("set-screw"), _joint("worm", interferes=["worm"])),
+        ],
+    )
+
+    async def overlapping(ctx, *args, **kwargs):
+        # what the geometry reports: the very pair the declaration excuses
+        return {
+            "overlaps": [{"a": "set-screw", "b": "worm", "volume": 3.0}],
+            "unchecked": [],
+            "indeterminate": [],
+            "parts": 2,
+        }
+
+    asm.get_interference_async = overlapping
+    said = []
+    monkeypatch.setattr(InterferenceTest, "warned", lambda self, shape, *args: said.append(args[0] % args[1:]) or True)
+    assert asyncio.run(InterferenceTest().test([], None, asm, {})) is True
+    assert len(said) == 1 and "the link it is connected to" in said[0]
 
 
 # --- an assembly's own box -------------------------------------------------

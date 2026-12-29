@@ -12,11 +12,14 @@ each point where it does not.
 
 import gzip
 import json
+import os
 import struct
+import sys
 from pathlib import Path
 
 import pytest
 
+import partcad
 from partcad import assembly_file
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -167,3 +170,51 @@ def test_other_formats_are_parts(tmp_path):
     path.write_bytes(b"solid plate\nendsolid plate\n")
 
     assert assembly_file.assembly_in(path, "stl") is None
+
+
+_ASKED_OF_A_PIPE = """
+import os, sys
+from partcad import assembly_file
+from partcad import records
+path = sys.argv[1]
+os.mkfifo(path)
+said = assembly_file.assembly_in(path, sys.argv[2])
+try:
+    records.open_back(path)
+    opened = "opened"
+except FileNotFoundError as e:
+    opened = "refused: %s" % e.strerror
+print(repr(said), records.read_back(path), opened)
+"""
+
+
+@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="a named pipe in a directory is a POSIX thing")
+@pytest.mark.parametrize("kind", ["ifc", "step", "gltf"])
+def test_a_named_pipe_at_the_file_s_name_is_answered_at_once_and_never_waited_on(tmp_path, kind):
+    """Review N14: a FIFO 'b.ifc' in an ordinary directory held 'pc add part' for good - opened to read, it waited for
+    a writer - where the copy into the directory held refused it at once. Asked in a process of its own, so that a
+    wait is a failure rather than a worker that never comes back."""
+    import subprocess
+
+    src = os.path.dirname(os.path.dirname(os.path.abspath(partcad.__file__)))
+    completed = subprocess.run(
+        [sys.executable, "-c", _ASKED_OF_A_PIPE, str(tmp_path / ("b." + kind)), kind],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        env=dict(os.environ, PYTHONPATH=src, PC_TELEMETRY_TYPE="none"),
+    )
+    assert completed.returncode == 0, completed.stderr[-3000:]
+    assert completed.stdout.strip() == "None None refused: %s is not a regular file" % (tmp_path / ("b." + kind))
+
+
+def test_a_link_in_a_user_s_directory_is_followed_to_the_file_it_names(tmp_path):
+    """The user's to make: only what it reaches has to be a regular file."""
+    from partcad import records
+
+    (tmp_path / "real.step").write_bytes(b"ISO-10303-21;")
+    (tmp_path / "linked.step").symlink_to(tmp_path / "real.step")
+    with records.open_back(str(tmp_path / "linked.step")) as f:
+        assert f.read() == b"ISO-10303-21;"
+    assert records.read_back(str(tmp_path / "linked.step")) == b"ISO-10303-21;"
+    assert records.read_back(str(tmp_path)) is None

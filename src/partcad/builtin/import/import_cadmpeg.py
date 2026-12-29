@@ -42,8 +42,10 @@ import tempfile
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
 # Raise with any change to what this produces (see 'partcad.code_version'),
-# which includes every change of the cadmpeg 'cadmpeg_tool' pins.
-CACHE_VERSION = 1
+# which includes every change of the cadmpeg 'cadmpeg_tool' pins. 2: a body
+# that is a closed shell is placed where its component's definition has it,
+# as every other body is, rather than written with its component's placement.
+CACHE_VERSION = 2
 
 # How many digits a placement is rounded to: a micrometre at millimetre scale,
 # as the STEP assembly type rounds.

@@ -34,6 +34,7 @@ import {
     sub,
     toTurntable,
 } from './viewpoint';
+import { Bounds } from './section';
 
 /**
  * How a stage's coordinates relate to PartCAD's: 'stage = rotate(point) * size
@@ -70,6 +71,55 @@ export function toStage(point: Vec3, frame: SceneFrame): Vec3 {
 /** A point of the stage, in PartCAD's frame. */
 export function fromStage(point: Vec3, frame: SceneFrame): Vec3 {
     return unturn(scale(sub(point, frame.offset), 1 / frame.size), frame);
+}
+
+/**
+ * The planes that keep what lies inside 'box' - PartCAD's frame, millimetres -
+ * on a stage in 'frame': two per axis, one at each end that is finite. Three
+ * keeps what lies on the side a plane's normal points to.
+ */
+export function clippingPlanes(box: Bounds, frame: SceneFrame): THREE.Plane[] {
+    const origin = new THREE.Vector3(...toStage([0, 0, 0], frame));
+    const planes: THREE.Plane[] = [];
+    for (let axis = 0; axis < 3; axis++) {
+        const along: Vec3 = [0, 0, 0];
+        along[axis] = 1;
+        // A unit along the axis on the stage: the turn and the scale of the frame, and not its offset.
+        const normal = new THREE.Vector3(...toStage(along, frame)).sub(origin).normalize();
+        if (Number.isFinite(box.min[axis])) {
+            const low: Vec3 = [0, 0, 0];
+            low[axis] = box.min[axis];
+            planes.push(
+                new THREE.Plane().setFromNormalAndCoplanarPoint(normal, new THREE.Vector3(...toStage(low, frame))),
+            );
+        }
+        if (Number.isFinite(box.max[axis])) {
+            const high: Vec3 = [0, 0, 0];
+            high[axis] = box.max[axis];
+            planes.push(
+                new THREE.Plane().setFromNormalAndCoplanarPoint(
+                    normal.clone().negate(),
+                    new THREE.Vector3(...toStage(high, frame)),
+                ),
+            );
+        }
+    }
+    return planes;
+}
+
+/** A box of the stage, as the box in PartCAD's frame that holds it; undefined for an empty one. */
+export function boundsFromStage(box: THREE.Box3, frame: SceneFrame): Bounds | undefined {
+    if (box.isEmpty()) {
+        return undefined;
+    }
+    // A turn swaps and negates axes, so each corner is read back and the box
+    // made again of what they say.
+    const a = fromStage([box.min.x, box.min.y, box.min.z], frame);
+    const b = fromStage([box.max.x, box.max.y, box.max.z], frame);
+    return {
+        min: [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.min(a[2], b[2])],
+        max: [Math.max(a[0], b[0]), Math.max(a[1], b[1]), Math.max(a[2], b[2])],
+    };
 }
 
 /** A direction or a displacement of the stage, in PartCAD's frame: turned and scaled, never moved. */

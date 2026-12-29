@@ -13,13 +13,16 @@ What is printed is the object's `requirements:` section as PartCAD reads it --
 an alias's being its source's, which `from:` then names -- in the shape it is
 written in, so it can be read back: `pc req add <kind> --stdin` takes any part
 of it. `--verify` adds `checks:`, each requirement with whether the model meets
-it, as `pc req test` checks it. Daemon work (`requirements.check`).
+it, as `pc req test` checks it, and `--no-run` with it checks what takes no
+run of a scenario alone. Daemon work (`requirements.check`).
 """
 
 import json
 
 import rich_click as click
 import yaml
+
+from partcad_utils.parameters import is_prose
 
 from ... import object_kind
 from ...parameters import param_option, param_params
@@ -29,10 +32,12 @@ from ...service import run
 # The kinds of requirement, as '--kind' names them, and the key of the section each is under.
 KINDS = {
     "feature": "features",
+    "param": "parameters",
     "port": "ports",
     "interface": "interfaces",
     "physics": "physics",
     "match": "match",
+    "price": "price",
     # The yes-or-no requirements, each a key of the section itself.
     "has": "has_",
 }
@@ -51,13 +56,23 @@ _Dumper.add_representer(list, _represent_list)
 
 
 def _only(section, kinds):
-    """The parts of 'section' the kinds asked for name, in the order it holds them."""
+    """The parts of 'section' the kinds asked for name, in the order it holds them.
+
+    A sentence under 'parameters:' is the feature 'parameters', as it was before
+    that section named parameters (see 'partcad_utils.parameters.is_prose'): a
+    feature, and not a parameter. So is a sentence under 'price:', which is
+    said under a currency when it is a price.
+    """
     if not kinds or not isinstance(section, dict):
         return section
     keys = [KINDS[kind] for kind in kinds]
-    return {
-        key: item for key, item in section.items() if key in keys or ("has_" in keys and str(key).startswith("has_"))
-    }
+
+    def wanted(key, item) -> bool:
+        if (key == "parameters" and is_prose(item)) or (key == "price" and isinstance(item, str)):
+            return "features" in keys
+        return key in keys or ("has_" in keys and str(key).startswith("has_"))
+
+    return {key: item for key, item in section.items() if wanted(key, item)}
 
 
 def listing(result: dict, kinds=(), verify: bool = False) -> dict:
@@ -69,6 +84,10 @@ def listing(result: dict, kinds=(), verify: bool = False) -> dict:
         document["from"] = result["source"]
     document["requirements"] = _only(declared, kinds) or {}
     if verify:
+        counts = result.get("feature_counts")
+        if counts and any(counts.values()) and (not kinds or "feature" in kinds):
+            # Which features PartCAD has a verdict on, and how many are left to a reader.
+            document["features"] = dict(counts)
         sections = set()
         for kind in kinds:
             sections.add("has" if kind == "has" else KINDS[kind])
@@ -77,6 +96,8 @@ def listing(result: dict, kinds=(), verify: bool = False) -> dict:
             for check in result.get("requirements") or []
             if not sections or check.get("section") in sections
         ]
+        if result.get("warnings") and not kinds:
+            document["warnings"] = list(result["warnings"])
     return document
 
 
@@ -101,13 +122,23 @@ def listing(result: dict, kinds=(), verify: bool = False) -> dict:
     is_flag=True,
     help="Also check the model against each requirement, as 'pc req test' does, and print the verdicts",
 )
+@click.option(
+    "--no-run",
+    is_flag=True,
+    help="With '--verify', run no scenario to check a feature that states conditions: one that nothing is known of "
+    "yet is listed with no verdict",
+)
 @param_option
 @click.argument("object", type=str)
 @click.pass_obj
-def cli(cli_ctx, package, assembly, scene, sketch, kinds, output, verify, params, object):
+def cli(cli_ctx, package, assembly, scene, sketch, kinds, output, verify, no_run, params, object):
+    if no_run and not verify:
+        raise click.UsageError("'--no-run' says how to '--verify', and nothing is run without it")
     # '-p' says which instance is checked with '--verify'; what is required is
     # the declaration's, which every instance of the object shares.
     request = {**object_params(package, assembly, scene, sketch, object), "verify": verify, **param_params(params)}
+    if no_run:
+        request["run"] = False
     result = run(cli_ctx, "requirements.check", request, needs_context=True)
     if result is None:
         # The package did not load; the daemon has already said so.

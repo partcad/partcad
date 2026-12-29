@@ -7,6 +7,7 @@
 #
 # Licensed under Apache License, Version 2.0.
 
+import hashlib
 import importlib._bootstrap
 import importlib._bootstrap_external
 import importlib.machinery
@@ -17,9 +18,11 @@ import math
 import os
 import shutil
 from pathlib import Path
+from typing import Optional, cast
 
 import vyper
 
+from . import cae_kinds
 from . import conda as pc_conda
 from . import logging as pc_logging
 from . import user_locale
@@ -39,8 +42,8 @@ class BaseConfig(dict):
         self._path = path
 
     @property
-    def _config(self):
-        return self._v.get(self._path) or {}
+    def _config(self) -> dict:
+        return cast(dict, self._v.get(self._path) or {})
 
     def __getitem__(self, key):
         return self._config.get(key)
@@ -306,6 +309,56 @@ class TelemetryConfig(dict):
                 properties.append((name, val.__get__(self, TelemetryConfig)))
         return str({k: v for k, v in properties})
 
+    def summary(self) -> dict:
+        """The telemetry this configuration asks for, as a client sends it to a daemon.
+
+        Telemetry is set up once per process (`partcad_utils.telemetry`), so a
+        daemon reports with the settings it was started with, whoever it then
+        serves. A client sends this with `context.create`, and a daemon whose own
+        summary differs says so (`TELEMETRY_KEYS`). The DSN goes as a digest:
+        equality is all that is compared, and the value is nobody else's business.
+        """
+        return {
+            "type": str(self.type),
+            "detail": str(self.detail),
+            "env": str(self.env),
+            "performance": bool(to_bool(self.performance)),
+            "failures": bool(to_bool(self.failures)),
+            "debug": bool(to_bool(self.debug)),
+            "sentryDsn": hashlib.sha256(str(self.sentry_dsn).encode("utf-8")).hexdigest()[:16],
+            "sentryAttachStacktrace": bool(to_bool(self.sentry_attach_stacktrace)),
+            "sentryTracesSampleRate": float(self.sentry_traces_sample_rate),
+            "sentryShutdownTimeout": float(self.sentry_shutdown_timeout),
+        }
+
+
+# The telemetry settings, by the name the configuration file and `summary` give
+# them, with the environment variable that sets each: what a client hands a
+# daemon it starts, since a daemon has no command line flags for them.
+TELEMETRY_KEYS = {
+    "type": "PC_TELEMETRY_TYPE",
+    "detail": "PC_TELEMETRY_DETAIL",
+    "env": "PC_TELEMETRY_ENV",
+    "performance": "PC_TELEMETRY_PERFORMANCE",
+    "failures": "PC_TELEMETRY_FAILURES",
+    "debug": "PC_TELEMETRY_DEBUG",
+    "sentryDsn": "PC_TELEMETRY_SENTRY_DSN",
+    "sentryShutdownTimeout": "PC_TELEMETRY_SENTRY_SHUTDOWN_TIMEOUT",
+    "sentryAttachStacktrace": "PC_TELEMETRY_SENTRY_ATTACH_STACKTRACE",
+    "sentryTracesSampleRate": "PC_TELEMETRY_SENTRY_TRACES_SAMPLE_RATE",
+}
+
+
+def telemetry_differences(ours: dict, theirs: dict) -> list:
+    """The keys on which two telemetry summaries disagree, in `TELEMETRY_KEYS` order.
+
+    A key only one of them has is not a difference: a client from another
+    release may send fewer, or more.
+    """
+    if not isinstance(ours, dict) or not isinstance(theirs, dict):
+        return []
+    return [key for key in TELEMETRY_KEYS if key in ours and key in theirs and ours[key] != theirs[key]]
+
 
 def read_config_text(path) -> str:
     """The text of a configuration file PartCAD keeps for the user, which it writes as UTF-8.
@@ -323,7 +376,34 @@ def read_config_text(path) -> str:
     try:
         return data.decode("utf-8")
     except UnicodeDecodeError:
-        return data.decode(locale.getpreferredencoding(False))
+        return data.decode(locale_encoding())
+
+
+def locale_encoding() -> str:
+    """The encoding of the locale itself, which is what older versions wrote files in.
+
+    Not 'locale.getpreferredencoding()': in Python's UTF-8 mode that answers
+    "utf-8" whatever the locale is, and from Python 3.15 UTF-8 mode is on by
+    default (PEP 686). Asked there, the fallback above would decode as UTF-8 a
+    second time and fail on exactly the files it exists for. 'getencoding()'
+    ignores UTF-8 mode. It arrived in 3.11; below that UTF-8 mode is off unless
+    somebody turned it on, so 'getpreferredencoding()' still means the locale.
+    """
+    getencoding = getattr(locale, "getencoding", None)
+    if getencoding is not None:
+        return getencoding()
+    return locale.getpreferredencoding(False)
+
+
+def _positive_count(value):
+    """'value' as a positive whole number, or None: text that is one counts, a boolean does not."""
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        number = int(str(value).strip())
+    except (TypeError, ValueError):
+        return None
+    return number if number > 0 else None
 
 
 def _positive_seconds(value):
@@ -339,6 +419,19 @@ def _positive_seconds(value):
     except (TypeError, ValueError):
         return None
     return value if math.isfinite(value) and value > 0 else None
+
+
+AGENT_ISSUES_POLICIES = ("auto", "ask", "off")
+
+
+def agent_issues_policy(value) -> str:
+    """'agentIssues' as one of AGENT_ISSUES_POLICIES. YAML reads a bare 'off' as False."""
+    if value is False:
+        return "off"
+    text = str(value).strip().lower() if value is not None else ""
+    if text in ("false", "no", "0"):
+        return "off"
+    return text if text in AGENT_ISSUES_POLICIES else "auto"
 
 
 def _length_or(value, default):
@@ -364,6 +457,88 @@ def _seconds_or(value, default):
     except (TypeError, ValueError):
         return default
     return value if math.isfinite(value) and value >= 0 else default
+
+
+# The 'look' section and the variables that set each of its fields, by the
+# field's path in it. Read by hand rather than bound with vyper: binding a
+# variable to a key two levels down makes vyper raise KeyError on reading it
+# whenever the configuration file has the section without that key (see
+# SECTION_PATHS), which is the ordinary way to write one.
+LOOK_OPTION = "look"
+LOOK_ENVIRONMENT = (
+    (("background",), "PC_LOOK_BACKGROUND"),
+    (("lighting", "studio"), "PC_LOOK_LIGHTING_STUDIO"),
+    (("lighting", "ambient"), "PC_LOOK_LIGHTING_AMBIENT"),
+)
+
+
+def look_section(section, environ=None):
+    """The 'look' section as this machine says it: the file's, with each 'PC_LOOK_*' variable set over it.
+
+    A copy, and None where neither says anything. What is not a mapping is kept
+    as it is, for 'partcad.scene_look.configured' to say what is wrong with it;
+    so is every value, the text of a variable included - that is where the
+    grammar is (a scene's own look's).
+    """
+    environ = os.environ if environ is None else environ
+    if section is not None and not isinstance(section, dict):
+        if hasattr(section, "to_dict"):
+            section = section.to_dict()
+        elif not hasattr(section, "items"):
+            return section
+    look = {key: (dict(value) if hasattr(value, "items") else value) for key, value in (section or {}).items()}
+    for path, variable in LOOK_ENVIRONMENT:
+        text = environ.get(variable)
+        if text is None or not text.strip():
+            continue
+        where = look
+        for key in path[:-1]:
+            if not isinstance(where.get(key), dict):
+                where[key] = {}
+            where = where[key]
+        where[path[-1]] = text.strip()
+    return look or None
+
+
+def absolute_state_dir(value, base: Optional[str] = None) -> str:
+    """An internal state directory as the absolute path every process means by it.
+
+    '~' is expanded, and a relative path is joined to ``base`` -- the working
+    directory when none is given. The directory is handed from a client to the
+    daemon it starts, and the daemon serves from '/', so a relative path is one
+    that two processes would read as two directories: the daemon's files
+    (see 'partcad_utils.workspace') in one and the client looking for them in
+    the other.
+    """
+    value = os.path.expanduser(str(value))
+    if not os.path.isabs(value):
+        value = os.path.join(base or os.getcwd(), value)
+    return os.path.normpath(value)
+
+
+# The attributes a command line sets ('pc --offline', '--internal-state-dir',
+# ...), and the option each is read from. Setting the attribute alone changed
+# this process and nothing else: 'to_dict' reads the options, so the daemon
+# doing the work was handed the configuration file's value and never the flag's.
+# 'UserConfig.apply' sets both. 'python_sandbox' and 'threads_max' are absent
+# because they are properties that 'to_dict' reads already.
+ATTRIBUTE_OPTIONS = {
+    "cache": "cacheFiles",
+    "cache_dependencies_ignore": "cacheDependenciesIgnore",
+    "cache_max_entry_size": "cacheFilesMaxEntrySize",
+    "cache_memory": "cacheMem",
+    "cache_memory_double_cache_max_entry_size": "cacheMemoryDoubleCacheMaxEntrySize",
+    "cache_memory_max_entry_size": "cacheMemoryMaxEntrySize",
+    "cache_min_entry_size": "cacheFilesMinEntrySize",
+    "cache_remote": "cacheRemote",
+    "cache_remote_server": "cacheRemoteServer",
+    "devel_index": "develIndex",
+    "force_update": "forceUpdate",
+    "ignore_bundled_openscad": "ignoreBundledOpenscad",
+    "internal_state_dir": "internalStateDir",
+    "javascript_sandbox": "javascriptSandbox",
+    "offline": "offline",
+}
 
 
 # The options a user configuration resolves to, by their configuration-file
@@ -396,6 +571,14 @@ OPTION_KEYS = (
     "cacheS3MinBuildTime",
     "cacheDependenciesIgnore",
     "cacheBypass",
+    "exportMaxSize",
+    "resultMaxSize",
+    "drawMaxMemory",
+    "drawMaxTriangles",
+    "drawMaxSize",
+    "drawMaxOverdraw",
+    "drawMaxWork",
+    "fileFingerprintSampleSize",
     "pythonSandbox",
     "pythonSandboxZygote",
     "remoteSandbox",
@@ -415,15 +598,14 @@ OPTION_KEYS = (
     "git.clone.retry.patience",
     "plugin.query.timeout",
     "simulation.timeout",
+    "simulation.maxFrames",
     "simulation.videoResolution",
     "useDocker",
     "useDockerPython",
     "useDockerKicad",
     "useDockerRemote",
-    "caeFeaImplementation",
-    "caeDynamicImplementation",
-    "caeThermalImplementation",
-    "caeCfdImplementation",
+    # 'caeFeaImplementation' and the rest: one per kind of analysis.
+    *(kind.option for kind in cae_kinds.KINDS),
     "camImplementation",
     "materialClusterDistance",
     "tags",
@@ -452,30 +634,26 @@ OPTION_KEYS = (
 # of an environment-bound key. 'git.clone.timeout' and the 'git.clone.retry.*'
 # pair hang off 'git', which is why 'git' is never read whole -- only
 # 'git.config' and 'git.auth' are.
+#
+# 'look' is here although variables set its fields: they are read by hand
+# rather than bound (see 'look_section'), so nothing makes vyper merge them, and
+# what travels is the section as this process resolved it, variables and all.
 SECTION_PATHS = (
     "git.config",
     "git.auth",
     "parameters",
     "user",
+    LOOK_OPTION,
 )
 
 
 # Which implementation each CAE analysis is run by when nothing says otherwise.
 # A package path and a file type in it, exactly as a user would write one, and
-# both live in the public PartCAD index. They are not built into 'partcad': a
+# each lives in the public PartCAD index. They are not built into 'partcad': a
 # solver is a large third-party program, and which one to run is the user's
-# decision (see the 'caeFeaImplementation' option below).
-#
-# Each is the implementation whose answer to `examples/feature_cae` was measured
-# against the closed form: CalculiX for a static stress analysis; Elmer for the
-# two it is alone in covering with FEA as well, dynamic and thermal; OpenFOAM for
-# a flow, which is the one CalculiX's own CFD solver diverges on.
-DEFAULT_CAE_IMPLEMENTATIONS = {
-    "fea": "//pub/feature/cae/calculix:fea",
-    "dynamic": "//pub/feature/cae/elmer:dynamic",
-    "thermal": "//pub/feature/cae/elmer:thermal",
-    "cfd": "//pub/feature/cae/openfoam:cfd",
-}
+# decision (see the 'caeFeaImplementation' option below). What each is, and why
+# that one, is said where the kinds of analysis are: 'partcad_utils.cae_kinds'.
+DEFAULT_CAE_IMPLEMENTATIONS = {kind.name: kind.implementation for kind in cae_kinds.KINDS}
 
 # How close two surfaces of one material are for the "Materials" callout to
 # count them as one cluster, in millimetres: see 'materialClusterDistance'.
@@ -516,6 +694,92 @@ DEFAULT_CAM_IMPLEMENTATION = "//builtin/cam:gcode"
 # raised all the same: the floor is about how much PartCAD does at once, not
 # about whether it finishes.
 THREADS_MAX_MINIMUM = 4
+
+# How many bytes from each end of a file are read to tell whether it changed,
+# and half of the largest file read whole for it ('fileFingerprintSampleSize',
+# read by 'partcad.cache_hash.file_fingerprint').
+FILE_FINGERPRINT_SAMPLE_SIZE = 64 * 1024
+
+
+# The default of 'exportMaxSize'.
+EXPORT_MAX_SIZE = 2 * 1024 * 1024 * 1024
+
+# The default of 'resultMaxSize': a million points with ten steps of three
+# fields, as CalculiX writes one, is some 400 MB.
+RESULT_MAX_SIZE = 1024 * 1024 * 1024
+
+# The defaults of what a process drawing a result may hold, make and write
+# ('drawMaxMemory', 'drawMaxTriangles', 'drawMaxSize'): the twins of
+# 'draw_bound.SETTINGS' in the wrappers, which a test holds to these. They
+# agree: a drawing inside the triangle bound is drawn inside the memory bound -
+# 19.96 million triangles, its model in 2.3 GB and its picture in 2.4 GB, as
+# measured and written beside 'draw_bound.SETTINGS'.
+DRAW_MAX_MEMORY = 4 * 1024 * 1024 * 1024
+DRAW_MAX_TRIANGLES = 20_000_000
+DRAW_MAX_SIZE = 1024 * 1024 * 1024
+DRAW_MAX_OVERDRAW = 64
+# What a video of a result may draw: frames times their triangles and pixels,
+# and the surfaces coloured afresh ('draw_bound.work_of_video'), or the numbers
+# planning one reads. A four-second video of an honest million-point result is
+# some 300 million; this is some eight minutes of drawing.
+DRAW_MAX_WORK = 2_000_000_000
+
+
+def positive_int_or(value, default):
+    """'value' as a whole number above nought, or 'default' if it is not one.
+
+    Read the way '_positive_seconds' reads a duration: text from the
+    environment that is a number is one, and a boolean is not, although Python
+    would count it as one. A fraction is not a count of bytes either.
+    """
+    if value is None or isinstance(value, bool):
+        return default
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return default
+    if not math.isfinite(number) or number < 1 or number != int(number):
+        return default
+    return int(number)
+
+
+# The most any setting of a size or a count may be: past what a machine can
+# hold or address, a number is no bound at all (review N6: 'PC_DRAW_MAX_MEMORY=1e30'
+# reached 'setrlimit' and stopped the drawing with an OverflowError).
+MOST_SETTING = 1 << 50
+
+
+def setting_int(value, default, name, variable):
+    """'value' of the setting 'name' ('variable' in the environment) as a whole number above nought.
+
+    Nothing said is 'default', silently. What cannot be one - not a number, a
+    fraction, nought or less - is 'default' too, and what is past
+    'MOST_SETTING' is that; either is said once per process for each value,
+    naming the setting, rather than taken in silence ('positive_int_or').
+    """
+    if value is None:
+        return default
+    number = positive_int_or(value, None)
+    if number is None:
+        pc_logging.warning_once(
+            (name, repr(value)),
+            "The '%s' setting (%s) is %r, which is no whole number above nought; %s is used instead"
+            % (name, variable, value, _said_number(default)),
+        )
+        return default
+    if number > MOST_SETTING:
+        pc_logging.warning_once(
+            (name, number),
+            "The '%s' setting (%s) is %s, more than PartCAD can use; %s is used instead"
+            % (name, variable, _said_number(number), _said_number(MOST_SETTING)),
+        )
+        return MOST_SETTING
+    return number
+
+
+def _said_number(number):
+    """A number as a warning says it: in full where it is short, and as a power of ten where it is not."""
+    return "%d" % number if number < 10**15 else "%.3g" % number
 
 
 def cpu_cores() -> int:
@@ -561,7 +825,7 @@ def default_threads_max() -> int:
     return max(THREADS_MAX_MINIMUM, cores)
 
 
-def threads_max_at_least_minimum(value, origin: str = None):
+def threads_max_at_least_minimum(value, origin: Optional[str] = None):
     """'value' as a 'threadsMax': a whole number no lower than the minimum, or None.
 
     None stays None: nothing was said, and what PartCAD picks then is
@@ -601,7 +865,7 @@ class UserConfig(vyper.Vyper):
     # '__init__'; they exist as class attributes so that the property below
     # answers on a half-built object, which 'vyper.Vyper.__init__' can reach
     # through '__setattr__' before ours has run.
-    _python_sandbox = None
+    _python_sandbox: Optional[str] = None
     _python_sandbox_declared = False
     # The same, for 'threads_max'.
     _threads_max = None
@@ -620,7 +884,7 @@ class UserConfig(vyper.Vyper):
     def threads_max(self, value):
         self._apply_threads_max(value)
 
-    def _apply_threads_max(self, value, origin: str = None):
+    def _apply_threads_max(self, value, origin: Optional[str] = None):
         self._threads_max = threads_max_at_least_minimum(value, origin)
         # Into the settings as well as the attribute, so that the two cannot
         # disagree about what stands. What travels to the daemon is read off the
@@ -639,7 +903,7 @@ class UserConfig(vyper.Vyper):
         return UserConfig.get_config_path()
 
     @property
-    def python_sandbox(self):
+    def python_sandbox(self) -> str:
         """Which sandbox to build Python environments in.
 
         A property so that setting it counts as a decision. '--python-sandbox'
@@ -648,7 +912,7 @@ class UserConfig(vyper.Vyper):
         obeyed rather than second-guessed by the container-runtime check in
         'Context.get_python_runtime'.
         """
-        return self._python_sandbox
+        return cast(str, self._python_sandbox)
 
     @python_sandbox.setter
     def python_sandbox(self, value):
@@ -659,6 +923,38 @@ class UserConfig(vyper.Vyper):
     def python_sandbox_declared(self) -> bool:
         """Whether the sandbox above was asked for rather than picked."""
         return self._python_sandbox_declared
+
+    def apply(self, attribute: str, value) -> None:
+        """Set an option the way a command line does: for this process and for the daemon it asks.
+
+        See 'ATTRIBUTE_OPTIONS'. A state directory is made absolute here, where
+        the working directory it is relative to is still the one it was typed in.
+        """
+        if attribute == "internal_state_dir" and value is not None:
+            value = absolute_state_dir(value)
+        setattr(self, attribute, value)
+        option = ATTRIBUTE_OPTIONS.get(attribute)
+        if option is not None:
+            self.set(option, value)
+
+    def apply_telemetry(self, key: str, value) -> None:
+        """Set one telemetry option the way a command line flag does, and remember it.
+
+        Remembered for :meth:`telemetry_launch_environment`: a daemon is its own
+        process, set up its telemetry when it started, and has no flags for it --
+        the environment is how a client starting one hands its flags on. What the
+        configuration file or the environment says needs no handing on: a local
+        daemon reads the same file, and inherits the same environment.
+        """
+        self.set("telemetry." + key, value)
+        if not hasattr(self, "telemetry_flags"):
+            self.telemetry_flags = {}
+        self.telemetry_flags[key] = value
+
+    def telemetry_launch_environment(self) -> dict:
+        """The `PC_TELEMETRY_*` variables a daemon started for this process has to be given."""
+        flags = getattr(self, "telemetry_flags", {})
+        return {TELEMETRY_KEYS[key]: str(value) for key, value in flags.items() if key in TELEMETRY_KEYS}
 
     def get_bool(self, key):
         """Read a boolean option, believing "0", "no" and "off".
@@ -697,10 +993,6 @@ class UserConfig(vyper.Vyper):
         somebody is using it to find out why an option did not take.
         """
         return os.path.join(UserConfig.get_config_dir(), "config.yaml")
-
-    @staticmethod
-    def get_cache_dir():
-        return os.path.join(Path.home(), ".cache", "partcad")
 
     @staticmethod
     def get_generated_id_path():
@@ -799,7 +1091,7 @@ class UserConfig(vyper.Vyper):
         """Rebuild a configuration from what :meth:`to_dict` produced."""
         return cls(settings=data)
 
-    def __init__(self, settings: dict = None):
+    def __init__(self, settings: Optional[dict] = None):
         """Resolve the configuration: the file, the `PC_*` environment, `settings`.
 
         Each option below is read once and kept as an attribute, so that a
@@ -864,6 +1156,15 @@ class UserConfig(vyper.Vyper):
         # again from its sub-assemblies on every run.
         self.set_default("cacheFilesMaxEntrySize", 50 * 1024 * 1024)
         self.set_default("cacheFilesMinEntrySize", 100)
+        # What one 'pc cae export' or 'pc qual sim export' may hand out, in
+        # bytes: the daemon reads the files into its memory to send them.
+        self.set_default("exportMaxSize", EXPORT_MAX_SIZE)
+        self.set_default("resultMaxSize", RESULT_MAX_SIZE)
+        self.set_default("drawMaxMemory", DRAW_MAX_MEMORY)
+        self.set_default("drawMaxTriangles", DRAW_MAX_TRIANGLES)
+        self.set_default("drawMaxSize", DRAW_MAX_SIZE)
+        self.set_default("drawMaxOverdraw", DRAW_MAX_OVERDRAW)
+        self.set_default("drawMaxWork", DRAW_MAX_WORK)
         # How long a shape has to have taken to build before a tier keeps it,
         # in seconds (see 'Shape.get_wrapped', 'CacheBackend.min_build_seconds').
         # Below it, reading the entry back costs about what building it again
@@ -892,6 +1193,7 @@ class UserConfig(vyper.Vyper):
         self.set_default("cacheS3MinBuildTime", 0.05)
         self.set_default("cacheDependenciesIgnore", False)
         self.set_default("cacheBypass", False)
+        self.set_default("fileFingerprintSampleSize", FILE_FINGERPRINT_SAMPLE_SIZE)
 
         # Whether the *user* said which sandbox to use, as opposed to PartCAD
         # picking one below. Captured before the default is set, because
@@ -1047,11 +1349,101 @@ class UserConfig(vyper.Vyper):
         self.cache = self.get_bool("cacheFiles")
 
         # option: cacheFilesMaxEntrySize
-        # description: the maximum size of a single file cache entry in bytes
+        # description: the maximum size of a single file cache entry in bytes,
+        #              as it is stored: an answer whose files are larger is
+        #              packed to see whether it fits, and one whose files are
+        #              more than eight times it is not cached and not packed
+        #              (no real model or result packs that small)
         # values: >0
         # default: 50*1024*1024 (50MB)
         self.bind_env("cacheFilesMaxEntrySize", "PC_CACHE_FILES_MAX_ENTRY_SIZE")
         self.cache_max_entry_size = self.get_int("cacheFilesMaxEntrySize")
+
+        # option: exportMaxSize
+        # description: the most one request hands out, in bytes, all its files
+        #              together: an export ('pc cae export', 'pc qual sim
+        #              export', 'pc design export'), a render ('pc cae render',
+        #              'pc qual sim render', a picture the IDE shows) and the
+        #              pictures and video of 'pc qual test --simulation'. The
+        #              daemon reads them into its memory to send them, so a
+        #              request over it is refused, with its size, before any of
+        #              it is read.
+        # values: >0
+        # default: 2*1024*1024*1024 (2GB)
+        self.bind_env("exportMaxSize", "PC_EXPORT_MAX_SIZE")
+        self.export_max_size = setting_int(
+            self.get("exportMaxSize"), EXPORT_MAX_SIZE, "exportMaxSize", "PC_EXPORT_MAX_SIZE"
+        )
+
+        # option: resultMaxSize
+        # description: the largest an analysis's result ('result.glb' in its
+        #              record) may be, in bytes. A solver's run whose result is
+        #              larger is not lost: its record is kept with what else it
+        #              kept and its findings, and the result is said once with
+        #              its size and this limit; it is not read or drawn.
+        # values: >0
+        # default: 1024*1024*1024 (1GB)
+        self.bind_env("resultMaxSize", "PC_RESULT_MAX_SIZE")
+        self.result_max_size = setting_int(
+            self.get("resultMaxSize"), RESULT_MAX_SIZE, "resultMaxSize", "PC_RESULT_MAX_SIZE"
+        )
+
+        # option: drawMaxMemory
+        # description: the most a process drawing an analysis's result may hold,
+        #              in bytes, over what it held as it started (the
+        #              interpreter and NumPy) - the process that reads it, colours it, cuts it
+        #              and writes its picture, model or VTU, which is never the
+        #              daemon. Past it, the drawing stops and says so in one
+        #              sentence naming this setting.
+        # values: >0
+        # default: 4*1024*1024*1024 (4GB)
+        self.bind_env("drawMaxMemory", "PC_DRAW_MAX_MEMORY")
+        self.draw_max_memory = setting_int(
+            self.get("drawMaxMemory"), DRAW_MAX_MEMORY, "drawMaxMemory", "PC_DRAW_MAX_MEMORY"
+        )
+
+        # option: drawMaxTriangles
+        # description: the most triangles a drawing of an analysis's result may
+        #              make, its triangles cut at the colour scale's stops.
+        # values: >0
+        # default: 20000000
+        self.bind_env("drawMaxTriangles", "PC_DRAW_MAX_TRIANGLES")
+        self.draw_max_triangles = setting_int(
+            self.get("drawMaxTriangles"), DRAW_MAX_TRIANGLES, "drawMaxTriangles", "PC_DRAW_MAX_TRIANGLES"
+        )
+
+        # option: drawMaxSize
+        # description: the most bytes a drawing of an analysis's result may
+        #              write: the coloured model, the VTU.
+        # values: >0
+        # default: 1024*1024*1024 (1GB)
+        self.bind_env("drawMaxSize", "PC_DRAW_MAX_SIZE")
+        self.draw_max_size = setting_int(self.get("drawMaxSize"), DRAW_MAX_SIZE, "drawMaxSize", "PC_DRAW_MAX_SIZE")
+
+        # option: drawMaxOverdraw
+        # description: the most layers of triangles a picture of an analysis's
+        #              result may draw over its pixels on average: the
+        #              samples drawn, counted as they are drawn, against this
+        #              many times the picture's pixels. A surface is two or three deep wherever it is
+        #              looked at; a result whose triangles pile up over the
+        #              picture is refused in one sentence rather than drawn for
+        #              minutes.
+        # values: >0
+        # default: 64
+        self.bind_env("drawMaxOverdraw", "PC_DRAW_MAX_OVERDRAW")
+        self.draw_max_overdraw = setting_int(
+            self.get("drawMaxOverdraw"), DRAW_MAX_OVERDRAW, "drawMaxOverdraw", "PC_DRAW_MAX_OVERDRAW"
+        )
+
+        # option: drawMaxWork
+        # description: the most a video of an analysis's result may draw - its
+        #              frames times their triangles and pixels, and every surface
+        #              coloured afresh - or planning one may read: said before
+        #              any frame is drawn, naming --fps, --duration and --size.
+        # values: >0
+        # default: 2000000000
+        self.bind_env("drawMaxWork", "PC_DRAW_MAX_WORK")
+        self.draw_max_work = setting_int(self.get("drawMaxWork"), DRAW_MAX_WORK, "drawMaxWork", "PC_DRAW_MAX_WORK")
 
         # option: cacheFilesMinEntrySize
         # description: the minimum size of a single file cache entry (except test results) in bytes
@@ -1221,6 +1613,30 @@ class UserConfig(vyper.Vyper):
         self.bind_env("cacheBypass", "PC_CACHE_BYPASS")
         self.cache_bypass = self.get_bool("cacheBypass")
 
+        # option: fileFingerprintSampleSize
+        # description: how a file PartCAD has read something from is compared,
+        #              before each command a daemon serves, with what it was:
+        #              a file of up to twice this many bytes by a digest of all
+        #              of it, a bigger one by its size, its times and a digest
+        #              of this many bytes from its start and from its end
+        #              (partcad.cache_hash.file_fingerprint). Larger costs more
+        #              reading per command and sees more of an edit that keeps
+        #              a big file's size, inside one tick of the file system's
+        #              clock; it is not what a cache key is worked out from,
+        #              which is always the whole content.
+        # values: >=1 bytes; anything else is the default
+        # default: 64*1024 (64KiB, so files of up to 128KiB are read whole)
+        self.bind_env("fileFingerprintSampleSize", "PC_FILE_FINGERPRINT_SAMPLE_SIZE")
+        sample = self.get("fileFingerprintSampleSize")
+        self.file_fingerprint_sample_size = positive_int_or(sample, None)
+        if self.file_fingerprint_sample_size is None:
+            pc_logging.warning_once(
+                ("fileFingerprintSampleSize", repr(sample)),
+                "fileFingerprintSampleSize %r is not a whole number of bytes above nought; using %d instead"
+                % (sample, FILE_FINGERPRINT_SAMPLE_SIZE),
+            )
+            self.file_fingerprint_sample_size = FILE_FINGERPRINT_SAMPLE_SIZE
+
         # option: pythonSandbox
         # description: sandboxing environment for invoking python scripts
         # values: [docker | none | venv | pypy | conda | remote]
@@ -1296,11 +1712,28 @@ class UserConfig(vyper.Vyper):
         self.ignore_bundled_openscad = self.get_bool("ignoreBundledOpenscad")
 
         # option: internalStateDir
-        # description: folder to store all temporary files
-        # values: <path>
+        # description: folder to store everything PartCAD keeps that can grow:
+        #              sandboxes, caches, git and tar clones, the Build vs Buy
+        #              choices, and the daemons serving each workspace (under
+        #              'workspaces/'). Not this file, nor the telemetry id.
+        # values: <absolute path>; '~' is expanded, and a relative path is
+        #         taken relative to this file's folder
         # default: '.partcad' folder in the home directory
+        # Set with `pc system set internal-state-dir`, which is what the
+        # installers run. Overridden by PC_INTERNAL_STATE_DIR, and by the
+        # command line's --internal-state-dir (which is how the IDE's
+        # 'partcad.internalStateDir' arrives).
         self.bind_env("internalStateDir", "PC_INTERNAL_STATE_DIR")
-        self.internal_state_dir = self.get_string("internalStateDir")
+        raw_state_dir = self.get_string("internalStateDir")
+        # Relative to the working directory when the environment or a caller
+        # said it, and to the folder of the file that said it otherwise: a
+        # path in a configuration file read by processes started from anywhere
+        # has nothing else it could be relative to.
+        said_by_file = not os.environ.get("PC_INTERNAL_STATE_DIR") and not (settings and "internalStateDir" in settings)
+        self.internal_state_dir = absolute_state_dir(raw_state_dir, cfg_dir if said_by_file else None)
+        if self.internal_state_dir != raw_state_dir:
+            # So that 'to_dict' hands the daemon the path this process means.
+            self.set("internalStateDir", self.internal_state_dir)
 
         # option: logLevel
         # description: verbosity of the daemon's persistent rotating log file,
@@ -1377,6 +1810,20 @@ class UserConfig(vyper.Vyper):
         self.bind_env("simulation.timeout", "PC_SIMULATION_TIMEOUT")
         self.simulation_timeout = _positive_seconds(self.get("simulation.timeout"))
 
+        # option: simulation.maxFrames
+        # description: how many frames of its poses one simulation run hands
+        #              over, at most - 25 a second of simulated time, so the
+        #              default is an hour of it. A plugin that writes a feed is
+        #              told the bound and stops there; frames past it are not
+        #              kept, and the run says the time it reached. Each frame
+        #              is a cache entry: this is what bounds a run's share of
+        #              the cache. Zero, a negative number or anything that is
+        #              not a whole number is no setting at all.
+        # values: <int>
+        # default: 90000
+        self.bind_env("simulation.maxFrames", "PC_SIMULATION_MAX_FRAMES")
+        self.simulation_max_frames = _positive_count(self.get("simulation.maxFrames")) or 90000
+
         # option: simulation.videoResolution
         # description: the size of the video every simulation run is asked to
         #              record, beside its before and after pictures: a name --
@@ -1392,6 +1839,42 @@ class UserConfig(vyper.Vyper):
         # default: hd
         self.bind_env("simulation.videoResolution", "PC_SIMULATION_VIDEO_RESOLUTION")
         self.simulation_video_resolution = self.get("simulation.videoResolution")
+
+        # option: look
+        # description: how what PartCAD draws shaded is seen where nothing
+        #              nearer says: the colour it stands against and what
+        #              lights it, written as a scene writes its own (see
+        #              'partcad.scene_look'):
+        #                look:
+        #                  background: "#FFFFFF"   # any CSS colour, or [r, g, b]
+        #                  lighting:
+        #                    studio: 0.8           # PartCAD's own lights, scaled
+        #                    ambient: "#202020"    # light from everywhere alike
+        #              It is the Digital Thread's 3D view's and a shaded
+        #              picture's or a video's alike ('pc render'), so that the
+        #              two draw one thing one way. Under what is nearer: a
+        #              scene's own look over it everywhere, the 3D view's
+        #              settings ('partcad.viewer.*') over it in the IDE, and a
+        #              file type's own 'background' and 'lighting' (a package's
+        #              'render:', a shape's, '--background') over all of it in
+        #              a render. Each field left unsaid is PartCAD's default
+        #              for what is drawn: the editor's '#1F1F1F' behind the 3D
+        #              view and a video, white behind a picture, the studio at
+        #              1 and no ambient light. A drawing of lines keeps its
+        #              white paper. 'PC_LOOK_BACKGROUND',
+        #              'PC_LOOK_LIGHTING_STUDIO' and 'PC_LOOK_LIGHTING_AMBIENT'
+        #              set a field each over the file. What cannot be made
+        #              sense of is said and left to PartCAD.
+        # values: <dict>
+        # default: unset
+        handed = settings.get(LOOK_OPTION) if settings else None
+        # A caller's section as it resolved it, and not this process's
+        # variables over it: see 'settings' above.
+        self.look = look_section(
+            handed if handed is not None else self.get(LOOK_OPTION), {} if handed is not None else None
+        )
+        if self.look is not None:
+            self.set(LOOK_OPTION, self.look)
 
         # option: telemetry
         # description: Telemetry configuration
@@ -1518,6 +2001,15 @@ class UserConfig(vyper.Vyper):
         self.bind_env("offline", "PC_OFFLINE")
         self.offline = self.get_bool("offline")
 
+        # option: agentIssues
+        # description: whether an AI agent may search, upvote and file PartCAD issues on GitHub under the
+        #              user's account (partcad_client.issues); 'ask' has it ask first
+        # values: [auto | ask | off]
+        # default: auto
+        self.set_default("agentIssues", "auto")
+        self.bind_env("agentIssues", "PC_AGENT_ISSUES")
+        self.agent_issues = agent_issues_policy(self.get("agentIssues"))
+
         # option: useDocker
         # description: whether PartCAD may use Docker at all. The master switch
         #              over every "useDocker*" option below: turning this off
@@ -1618,8 +2110,21 @@ class UserConfig(vyper.Vyper):
         # values: <string>
         # default: //pub/feature/cae/openfoam:cfd
         #
+        # option: caeMultibodyImplementation
+        # description: which engine runs "pc cae multibody" and every other run
+        #              of a 'multibody:' scenario that names none, as
+        #              "<package>:<file type>"
+        # values: <string>
+        # default: //pub/feature/simulate/mujoco:mujoco
+        #
+        # option: caeWarpageImplementation
+        # description: which implementation runs "pc cae warpage", as
+        #              "<package>:<file type>"
+        # values: <string>
+        # default: //pub/feature/cae/dawn:warpage
+        #
         # PartCAD ships no solver, so unlike every export and render format
-        # there is no built-in implementation for these four to fall back on -
+        # there is no built-in implementation for these six to fall back on -
         # the default is a package in the public index, and this is where it is
         # named. It is user configuration rather than a constant because the
         # answer is a property of the machine and the person: which solver is
@@ -1644,7 +2149,16 @@ class UserConfig(vyper.Vyper):
             # The 'or' still stands: a configuration file may carry the key
             # with nothing under it, and an analysis with no implementation at
             # all is a worse answer than the default one.
-            setattr(self, "cae_%s_implementation" % analysis, self.get_string(option) or default)
+            attribute = "cae_%s_implementation" % analysis
+            setattr(self, attribute, self.get_string(option) or default)
+            # The attribute's spelling in the file configures nothing. Said
+            # rather than ignored, because it is the spelling a report printed
+            # for a long time (see 'config_report.REPORTED_AS').
+            if self.get(attribute) is not None:
+                pc_logging.warning(
+                    "The user configuration sets '%s', which is not an option: the option is '%s' (or %s)"
+                    % (attribute, option, "PC_CAE_%s_IMPLEMENTATION" % analysis.upper())
+                )
 
         # option: camImplementation
         # description: which implementation produces a route for "pc cam", as
@@ -1701,7 +2215,7 @@ CONFIG_LOCK_TIMEOUT = 60
 
 
 def save_parameter_overrides(
-    object_name: str, values: dict, path: str = None, package_name: str = None, shared=()
+    object_name: str, values: dict, path: Optional[str] = None, package_name: Optional[str] = None, shared=()
 ) -> str:
     """Write 'values' into the user's configuration file as overrides of the parameters of 'object_name'.
 

@@ -8,6 +8,9 @@
 #
 
 import os
+import typing
+
+from partcad_utils.parameters import parameter_value
 
 from . import logging as pc_logging
 from . import sandbox_versions, shape_envelope, telemetry, wrapper
@@ -52,10 +55,10 @@ class SketchFactoryBuild123d(SketchFactoryPython):
             wrapper_path = wrapper.get("build123d.py")
 
             # Build the request
-            request = {"build_parameters": {}}
+            request: dict[str, typing.Any] = {"build_parameters": {}}
             if "parameters" in self.config:
                 for param_name, param in self.config["parameters"].items():
-                    request["build_parameters"][param_name] = param["default"]
+                    request["build_parameters"][param_name] = parameter_value(param)
             patch = {}
             if "show" in self.config:
                 patch["\\Z"] = "\nshow(%s)\n" % self.config["show"]

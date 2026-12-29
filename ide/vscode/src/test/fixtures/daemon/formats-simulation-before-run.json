@@ -1,0 +1,95 @@
+{
+ "subject": "simulation",
+ "formats": [
+  {
+   "name": "jpeg",
+   "type": "jpeg",
+   "nickname": "JPEG",
+   "desc": "The run's sheet or one frame of it, as 'png' draws it, JPEG-compressed.",
+   "package": "//builtin/render",
+   "verb": "render",
+   "extension": "jpg",
+   "reads": [
+    "camera",
+    "at",
+    "background",
+    "credit",
+    "legend",
+    "quality",
+    "size"
+   ],
+   "excluded": false,
+   "kind": "picture"
+  },
+  {
+   "name": "png",
+   "type": "png",
+   "nickname": "PNG",
+   "desc": "The run on one sheet - its description, before and after, and whether its validation held - or one frame of it.",
+   "package": "//builtin/render",
+   "verb": "render",
+   "extension": "png",
+   "reads": [
+    "camera",
+    "at",
+    "background",
+    "credit",
+    "legend",
+    "size"
+   ],
+   "excluded": false,
+   "kind": "picture"
+  }
+ ],
+ "not_loaded": [
+  "//pub/feature/simulate/mujoco"
+ ],
+ "groups": {
+  "camera": [
+   "viewport_origin",
+   "viewport_up",
+   "turn"
+  ],
+  "look": [
+   "style",
+   "background",
+   "visuals"
+  ],
+  "canvas": [
+   "size",
+   "quality",
+   "reproducible",
+   "credit"
+  ],
+  "overlays": [
+   "with_ports",
+   "with_interfaces",
+   "ports",
+   "with_internals",
+   "with_component_names",
+   "with_component_prices",
+   "with_materials",
+   "with_port_names",
+   "with_interface_names"
+  ],
+  "video": [
+   "fps",
+   "duration",
+   "speed",
+   "append",
+   "preset",
+   "from",
+   "to"
+  ],
+  "data": [
+   "legend",
+   "field",
+   "range",
+   "deformation"
+  ],
+  "moment": [
+   "at",
+   "step"
+  ]
+ }
+}

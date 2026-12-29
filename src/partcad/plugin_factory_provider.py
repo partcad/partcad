@@ -11,6 +11,7 @@
 from . import telemetry
 from .plugin_factory_python import PluginFactoryPython
 from .plugin_provider import Provider
+from .plugin_request_provider_open import ProviderRequestOpen
 
 
 @telemetry.instrument()
@@ -22,11 +23,11 @@ class PluginFactoryProvider(PluginFactoryPython):
         ctx,
         source_project,
         target_project,
-        config: object,
+        config: dict,
     ):
         super().__init__(ctx, source_project, target_project, config)
 
-    def _create_provider(self, config: object) -> Provider:
+    def _create_provider(self, config: dict) -> Provider:
         # 'Plugin.__init__()' qualifies the name with 'target_project_name',
         # so pass the bare name here to avoid prefixing it twice.
         plugin = Provider(
@@ -38,13 +39,18 @@ class PluginFactoryProvider(PluginFactoryPython):
         plugin.info = lambda: self.info(plugin)
         return plugin
 
-    def _create(self, config: object):
+    def _create(self, config: dict):
         self.plugin = self._create_provider(config)
         if hasattr(self, "path"):
             self.plugin.path = self.path
         self.attach_login(self.plugin)
+        # An api any provider may answer, a store and a manufacturer alike.
+        self.plugin.query_open = self.query_open
 
         # Registered once the factory is built, not here (see 'factory._RegisteredOnceBuilt').
         self.register_when_built("provider", self.plugin)
         self.ctx.stats_plugins += 1
         self.ctx.stats_providers += 1
+
+    async def query_open(self, request: ProviderRequestOpen):
+        return await self.query_script(self.plugin, "open", request.compose())

@@ -261,7 +261,7 @@ class FakeDaemon:
     """Containers and images, as the SDK presents them, and a record of what was asked."""
 
     def __init__(self, base_url="http+docker://localhost", image_env=None):
-        self.api = types.SimpleNamespace(base_url=base_url)
+        self.api = types.SimpleNamespace(base_url=base_url, pull=self._api_pull)
         self.store = {}
         self.created = []
         self.order = []
@@ -277,7 +277,7 @@ class FakeDaemon:
             attrs={"Config": {"Env": image_env or []}},
         )
         self.containers = types.SimpleNamespace(get=self._get, create=self._create)
-        self.images = types.SimpleNamespace(get=self._image_get, pull=self._image_pull)
+        self.images = types.SimpleNamespace(get=self._image_get)
         self.local_images = {IMAGE}
 
     def _image_get(self, name):
@@ -285,9 +285,11 @@ class FakeDaemon:
             return self.image
         raise docker.errors.ImageNotFound(name)
 
-    def _image_pull(self, name):
+    def _api_pull(self, name, stream=False, decode=False):
+        assert stream and decode
         self.pulled.append(name)
-        return self.image
+        self.local_images.add(name)
+        return iter(())
 
     def _get(self, name):
         if self.invisible_lookups > 0:
@@ -630,10 +632,10 @@ def test_an_image_nobody_can_get_names_every_name_it_tried(daemon):
     """Naming every candidate is the only clue to which tag needs publishing."""
     daemon.local_images = set()
 
-    def refuse(name):
+    def refuse(name, stream=False, decode=False):
         raise docker.errors.NotFound("no such image: %s" % name)
 
-    daemon.images.pull = refuse
+    daemon.api.pull = refuse
     with pytest.raises(containers.ContainerUnavailable) as failed:
         containers.acquire(spec(), client=daemon, ping=ready)
     from partcad_utils import docker_image
@@ -661,6 +663,235 @@ def test_a_container_whose_log_cannot_be_read_still_reports_why_it_failed(daemon
 def test_an_image_this_machine_lacks_is_pulled_arch_suffix_first(daemon):
     daemon.local_images = set()
     containers.acquire(spec(), client=daemon, ping=ready)
+    from partcad_utils import docker_image
+
+    assert daemon.pulled == [docker_image.candidates(IMAGE)[0]]
+
+
+# --------------------------------------------------------------------------- #
+# Watching a pull                                                              #
+# --------------------------------------------------------------------------- #
+
+
+def _layer(layer_id, status, current=None, total=None):
+    event = {"status": status, "id": layer_id, "progressDetail": {}}
+    if total is not None:
+        event["progressDetail"] = {"current": current, "total": total}
+    return event
+
+
+# A pull as the daemon streams it: one layer already here, one small and one
+# large to fetch -- the large one waiting, so its size is not known at first.
+PULL = [
+    {"status": "Pulling from partcad/partcad-container-kicad", "id": "0.8.160"},
+    _layer("base", "Already exists"),
+    _layer("small", "Pulling fs layer"),
+    _layer("large", "Pulling fs layer"),
+    _layer("large", "Waiting"),
+    _layer("small", "Downloading", 50, 100),
+    _layer("small", "Download complete"),
+    _layer("large", "Downloading", 100, 900),
+    _layer("large", "Downloading", 900, 900),
+    _layer("large", "Download complete"),
+    _layer("small", "Extracting", 100, 100),
+    _layer("small", "Pull complete"),
+    _layer("large", "Extracting", 450, 900),
+    _layer("large", "Pull complete"),
+    {"status": "Digest: sha256:0123"},
+    {"status": "Status: Downloaded newer image for %s" % IMAGE},
+]
+
+
+def test_a_pull_is_folded_into_how_far_it_has_got():
+    tracker = containers._PullTracker(IMAGE)
+    fractions = []
+    for event in PULL:
+        tracker.feed(event)
+        fractions.append(tracker.status.fraction)
+    status = tracker.status
+    # The layer the daemon already had is nothing to wait for.
+    assert (status.layers, status.layers_done) == (2, 2)
+    assert (status.downloaded, status.total) == (1000, 1000)
+    assert fractions[-1] == pytest.approx(1.0)
+    # Never back, though the large layer turned out large only once it started.
+    assert fractions == sorted(fractions)
+    # And extracting is part of the way: downloaded is not done.
+    assert tracker.status.fraction > 0
+    downloaded = containers._PullTracker(IMAGE)
+    for event in PULL[: PULL.index(_layer("large", "Download complete")) + 1]:
+        downloaded.feed(event)
+    assert 0.5 < downloaded.status.fraction < 1.0
+
+
+def test_only_layer_events_are_counted():
+    tracker = containers._PullTracker(IMAGE)
+    assert tracker.feed(PULL[0]) is False
+    assert tracker.feed({"status": "Digest: sha256:0123"}) is False
+    assert tracker.feed(_layer("small", "Pulling fs layer")) is True
+
+
+def _streaming(daemon, events):
+    pulled = []
+
+    def pull(name, stream=False, decode=False):
+        assert stream and decode
+        pulled.append(name)
+        daemon.local_images.add(name)
+        return iter(events)
+
+    daemon.api.pull = pull
+    return pulled
+
+
+def test_a_watched_pull_says_how_far_it_has_got_and_then_that_it_is_done(daemon, monkeypatch):
+    daemon.local_images = set()
+    pulled = _streaming(daemon, PULL)
+    monkeypatch.setattr(containers, "PULL_REPORT_SECONDS", 0.0)
+    seen = []
+    from partcad_utils import docker_image
+
+    reference = containers.ensure_image(IMAGE, client=daemon, progress=seen.append)
+
+    assert reference == docker_image.candidates(IMAGE)[0] == pulled[0]
+    assert seen[-1].finished and seen[-1].fraction == 1.0
+    assert not any(status.finished for status in seen[:-1])
+    assert all(status.image == reference for status in seen)
+    assert [status.fraction for status in seen] == sorted(status.fraction for status in seen)
+
+
+def test_reports_are_spaced_out_but_the_end_is_always_said(daemon):
+    """A pull streams an event per chunk; an editor wants a bar, not a flood.
+
+    On a clock of the test's own, so that a worker paused between two events
+    cannot make it report one more time than the spacing says.
+    """
+    daemon.local_images = set()
+    _streaming(daemon, PULL)
+    # One reading per event about a layer to fetch, of which PULL has twelve.
+    readings = iter([0.0, 0.1, 0.2, 0.49, 0.5, 0.6, 0.99, 1.0, 1.2, 1.4, 1.5, 1.6])
+    now = [None]
+
+    def clock():
+        now[0] = next(readings)
+        return now[0]
+
+    reported_at = []
+    containers._pull_reporting(
+        daemon, IMAGE, lambda status: reported_at.append("end" if status.finished else now[0]), clock=clock
+    )
+    # The first, then each reading at or past half a second since the last one
+    # reported -- 0.49 is not, 0.5 is -- and the end. Which readings, and not
+    # only how many: a spacing of 0.49 would give as many reports, at others.
+    assert reported_at == [0.0, 0.5, 1.0, 1.5, "end"]
+
+
+def test_a_pull_that_stops_part_of_the_way_ends_its_reports_without_calling_them_done(daemon, monkeypatch):
+    """The next name tried may report nothing at all, which would leave the first one's download showing."""
+    daemon.local_images = set()
+    # Two names to try whatever this machine is: the one with an architecture first.
+    monkeypatch.setattr(containers.docker_image, "candidates", lambda image, machine=None: [image + "-amd64", image])
+
+    def pull(name, stream=False, decode=False):
+        if name != IMAGE:
+            yield _layer("small", "Pulling fs layer")
+            yield _layer("small", "Downloading", 10, 100)
+            raise RuntimeError("the disk is full")
+        daemon.local_images.add(name)
+        yield _layer("small", "Already exists")
+
+    daemon.api.pull = pull
+    seen = []
+
+    reference = containers.ensure_image(IMAGE, client=daemon, progress=seen.append)
+
+    assert reference == IMAGE
+    assert seen[-1].failed and not seen[-1].finished
+    assert seen[-1].image == IMAGE + "-amd64"
+    assert not any(status.finished for status in seen)
+
+
+def test_an_image_already_here_is_not_reported_as_a_download(daemon):
+    seen = []
+    assert containers.ensure_image(IMAGE, client=daemon, progress=seen.append) == IMAGE
+    assert seen == []
+
+
+def test_a_pull_with_nothing_to_fetch_is_not_reported_either(daemon):
+    daemon.local_images = set()
+    _streaming(daemon, [_layer("base", "Already exists"), {"status": "Status: Image is up to date"}])
+    seen = []
+    containers.ensure_image(IMAGE, client=daemon, progress=seen.append)
+    assert seen == []
+
+
+def test_the_registry_s_own_reason_survives_a_watched_pull(daemon):
+    """`images.pull` read the stream to the end and dropped its error; the reason is the useful part."""
+    daemon.local_images = set()
+
+    def pull(name, stream=False, decode=False):
+        return iter([{"error": "pull access denied for %s, repository does not exist" % name}])
+
+    daemon.api.pull = pull
+    with pytest.raises(containers.ContainerUnavailable, match="pull access denied"):
+        containers.ensure_image(IMAGE, client=daemon, progress=lambda status: None)
+
+
+@pytest.mark.parametrize("watched", [False, True])
+@pytest.mark.parametrize("raised", [False, True], ids=["said in the stream", "raised"])
+def test_a_pull_the_registry_dropped_is_asked_for_again(daemon, monkeypatch, watched, raised):
+    """One dropped connection to ghcr.io was an image that "is not available", and an analysis run without its solver."""
+    monkeypatch.setattr(containers.net_retry, "PATIENCE", 0)
+    daemon.local_images = set()
+    dropped = 'failed to copy: httpReadSeeker: failed open: failed to do request: Get "https://ghcr.io/v2/x": EOF'
+    asked = []
+
+    def pull(name, stream=False, decode=False):
+        asked.append(name)
+        if len(asked) < 3:
+            if raised:
+                raise docker.errors.APIError("500 Server Error", explanation=dropped)
+            return iter([_layer("small", "Downloading", 10, 100), {"error": dropped}])
+        daemon.local_images.add(name)
+        return iter(PULL)
+
+    daemon.api.pull = pull
+    reference = containers.ensure_image(IMAGE, client=daemon, progress=(lambda status: None) if watched else None)
+    assert asked == [reference] * 3
+
+
+def test_a_pull_that_goes_on_failing_is_given_up_on(daemon, monkeypatch):
+    monkeypatch.setattr(containers.net_retry, "PATIENCE", 0)
+    monkeypatch.setattr(containers.docker_image, "candidates", lambda image, machine=None: [image])
+    daemon.local_images = set()
+    asked = []
+
+    def pull(name, stream=False, decode=False):
+        asked.append(name)
+        raise RuntimeError("unexpected EOF")
+
+    daemon.api.pull = pull
+    with pytest.raises(containers.ContainerUnavailable, match="unexpected EOF"):
+        containers.resolve_image(daemon, IMAGE)
+    assert len(asked) == 1 + containers.net_retry.RETRIES
+
+
+def test_a_daemon_s_500_is_judged_by_the_reason_it_carries(daemon, monkeypatch):
+    """The daemon answers 500 to a refusal as well, which another attempt changes nothing about."""
+    monkeypatch.setattr(containers.time, "sleep", lambda seconds: pytest.fail("asked for again"))
+    daemon.local_images = set()
+    response = types.SimpleNamespace(status_code=500, url="http+docker://localhost", reason="Internal Server Error")
+
+    def pull(name, stream=False, decode=False):
+        raise docker.errors.APIError("refused", response=response, explanation="unauthorized: authentication required")
+
+    daemon.api.pull = pull
+    with pytest.raises(containers.ContainerUnavailable, match="unauthorized"):
+        containers.resolve_image(daemon, IMAGE)
+
+
+def test_an_unwatched_pull_is_the_one_it_always_was(daemon):
+    daemon.local_images = set()
+    containers.resolve_image(daemon, IMAGE)
     from partcad_utils import docker_image
 
     assert daemon.pulled == [docker_image.candidates(IMAGE)[0]]
@@ -842,3 +1073,53 @@ def test_extra_hosts_reach_the_container(daemon):
 def test_display_plumbing_and_hosts_are_identity():
     assert containers.identity(spec()) != containers.identity(spec(extra_hosts={"h": "a"}))
     assert containers.identity(spec()) != containers.identity(spec(local_binds={"/x": {"bind": "/x", "mode": "rw"}}))
+
+
+def test_a_reporter_that_fails_is_its_own_error_and_not_the_pulls(daemon, monkeypatch):
+    """Taken for the pull's, it sent PartCAD on to the next name -- a second download -- and blamed the registry."""
+    daemon.local_images = set()
+    monkeypatch.setattr(containers.docker_image, "candidates", lambda image, machine=None: [image + "-amd64", image])
+    pulled = _streaming(daemon, PULL)
+
+    def broken(status):
+        raise BrokenPipeError("the reader went away")
+
+    with pytest.raises(BrokenPipeError, match="the reader went away"):
+        containers.ensure_image(IMAGE, client=daemon, progress=broken)
+    assert pulled == [IMAGE + "-amd64"]
+
+
+# --------------------------------------------------------------------------- #
+# A container handed the GPU                                                   #
+# --------------------------------------------------------------------------- #
+
+
+def test_a_container_handed_the_gpu_is_another_container_and_every_other_keeps_its_name():
+    assert containers.identity(spec(gpus=True)) != containers.identity(spec())
+    # The identity of one never handed a GPU is what it was before there was a
+    # way to ask for one: no running container is replaced by this.
+    assert "gpus" not in json.dumps({"described": containers.identity(spec())}) and containers.identity(
+        spec()
+    ) == containers.identity(spec(gpus=False))
+
+
+def test_a_container_handed_the_gpu_asks_the_daemon_for_every_gpu_and_every_driver_capability(daemon):
+    containers.acquire(spec(gpus=True), client=daemon, ping=ready)
+    created = daemon.created[0][1]
+    (request,) = created["device_requests"]
+    assert request["Count"] == -1 and request["Capabilities"] == [["gpu"]]
+    assert created["environment"]["NVIDIA_DRIVER_CAPABILITIES"] == containers.GPU_CAPABILITIES
+
+
+def test_a_container_not_handed_the_gpu_asks_for_none(daemon):
+    containers.acquire(spec(), client=daemon, ping=ready)
+    created = daemon.created[0][1]
+    assert created.get("device_requests") is None
+    assert "NVIDIA_DRIVER_CAPABILITIES" not in created["environment"]
+
+
+def test_a_spec_that_states_its_own_driver_capabilities_keeps_them(daemon):
+    containers.acquire(
+        spec(gpus=True, environment={"NVIDIA_DRIVER_CAPABILITIES": "compute"}), client=daemon, ping=ready
+    )
+    assert daemon.created[0][1]["environment"]["NVIDIA_DRIVER_CAPABILITIES"] == "compute"

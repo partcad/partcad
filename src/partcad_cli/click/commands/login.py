@@ -5,6 +5,8 @@
 #
 """'pc login': sign in to what a plugin is a client of, and keep the credentials."""
 
+from typing import cast
+
 import rich_click as click
 
 from ..service import run
@@ -125,6 +127,15 @@ def cli(
     def open_browser(url, spec):
         if chosen is None:
             return None
+        if pc_browser.in_use(chosen):
+            # One that 'pc supply open' left open, on the profile a login needs to itself.
+            asked = pc_browser.how_to_free(chosen)
+            click.echo(
+                "To log in, %s. Signing in opens it again, with PartCAD's extension in it. Waiting for it to close..."
+                % asked
+            )
+            if not pc_browser.wait_until_free(chosen):
+                raise RuntimeError("%s, and run 'pc login %s' again: it is still open" % (asked, plugin))
         try:
             opened = pc_browser.open_browser(url, chosen)
         except OSError as e:
@@ -153,7 +164,7 @@ def cli(
 
         click.echo(pc_login.instructions_text(name, answer.get("spec") or {}, hand_over))
         # Not logged in, and not a failure either: something is to be done first.
-        click.get_current_context().exit(INSTRUCTIONS_EXIT_CODE)
+        cast(click.Context, click.get_current_context()).exit(INSTRUCTIONS_EXIT_CODE)
 
     parameters = answer.get("parameters") or {}
     if parameters and not check:

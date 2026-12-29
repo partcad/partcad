@@ -62,6 +62,7 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+from typing import Optional
 
 from coverage.sqldata import CoverageData
 
@@ -301,7 +302,7 @@ def package_of(path):
 
 def package_summaries(report):
     """Per-package statement totals, in the order `PACKAGES` lists them."""
-    totals = {package: {"covered": 0, "statements": 0} for package in PACKAGES}
+    totals: dict[Optional[str], dict[str, int]] = {package: {"covered": 0, "statements": 0} for package in PACKAGES}
     other = {"covered": 0, "statements": 0}
     for path, measured in report["files"].items():
         bucket = totals.get(package_of(path), other)
@@ -496,6 +497,7 @@ def verdict_lines(summary, args):
     met, floor, patch, reason = evaluate(summary, args)
     if met is None:
         return [f"ℹ️ {reason}", ""]
+    assert patch is not None  # there is a verdict, so there is a patch it is on
     mark = "✅" if met else "❌"
     return [
         f"{mark} Patch coverage {rate(patch['rate'])} against a required {rate(floor)} "
@@ -547,7 +549,7 @@ def compress(numbers):
     """`[1, 2, 3, 7]` as `1-3, 7`, the way coverage.py's own reports read."""
     ranges, start, previous = [], None, None
     for number in numbers:
-        if start is None:
+        if start is None or previous is None:
             start = previous = number
         elif number == previous + 1:
             previous = number
@@ -590,6 +592,7 @@ def check(args):
     if met is None:
         print(f"::notice title=Coverage::{reason}")
         return 0
+    assert patch is not None  # there is a verdict, so there is a patch it is on
     if met:
         print(f"::notice title=Coverage::patch coverage {rate(patch['rate'])} meets the required {rate(floor)}")
         return 0
@@ -603,6 +606,7 @@ def check(args):
 
 def main(argv=None):
     """The three subcommands, which are the "Coverage" job's three steps."""
+    assert __doc__ is not None
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="command", required=True)
 

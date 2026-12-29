@@ -44,7 +44,9 @@ import wrapper_common
 # What this wrapper reports for what it produces (see 'partcad.code_version'):
 # raise it with any change that changes that, and everything it produced
 # before is produced again.
-CACHE_VERSION = 2
+# 3: a node's location composes onto its geometry's root location rather
+# than replacing it ('ocp_serialize.placed').
+CACHE_VERSION = 3
 
 OPERATIONS = ("and", "or", "xor")
 
@@ -74,8 +76,8 @@ class Operand:
         self.face_map, self.solid_map = TopTools_IndexedMapOfShape(), TopTools_IndexedMapOfShape()
         TopExp.MapShapes_s(self.shape, TopAbs_FACE, self.face_map)
         TopExp.MapShapes_s(self.shape, TopAbs_SOLID, self.solid_map)
-        self.face_sets = [None] * self.face_map.Extent()
-        self.solid_sets = [None] * self.solid_map.Extent()
+        self.face_sets: list[cmf_section.CmfSet | None] = [None] * self.face_map.Extent()
+        self.solid_sets: list[cmf_section.CmfSet | None] = [None] * self.solid_map.Extent()
         self._parents = None
         section = self._section(envelope)
         if section is None or section.is_empty():

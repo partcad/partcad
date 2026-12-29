@@ -8,11 +8,14 @@
 #
 
 import json
+import typing
+
+from partcad_utils.utils import total_size
 
 try:
     # As in 'shape_envelope': the standard library from 3.14, its backport below.
-    from compression.zstd import ZstdDecompressor as _ZstdDecompressor
-    from compression.zstd import compress as _zstd_compress
+    from compression.zstd import ZstdDecompressor as _ZstdDecompressor  # pyright: ignore[reportMissingImports]
+    from compression.zstd import compress as _zstd_compress  # pyright: ignore[reportMissingImports]
 except ImportError:  # pragma: no cover - exercised on the other interpreter
     try:
         from backports.zstd import ZstdDecompressor as _ZstdDecompressor
@@ -25,7 +28,6 @@ from . import shape_envelope, telemetry
 from .cache import Cache
 from .cache_backend import PROPERTIES_SUFFIX
 from .cache_hash import CacheHash
-from .utils import total_size
 
 # The on-disk shape cache used to be pickled. That worked only because the
 # wrapper protocol installed OCP 'copyreg' handlers as a global side effect -
@@ -163,8 +165,9 @@ def _serialize(value, beside=None) -> bytes:
     payload = geometry
     if metadata:
         # An assembly or a component list: a tree, whose header is JSON, so the
-        # metadata is one more key in it rather than a frame of its own.
-        payload = dict(payload)
+        # metadata is one more key in it rather than a frame of its own. Only a
+        # dict carries metadata.
+        payload = dict(typing.cast(dict, payload))
         payload[shape_envelope.KEY_METADATA] = metadata
     if shape_envelope.is_assembly_object(payload):
         return _serialize_tree(payload)
@@ -424,7 +427,7 @@ class ShapeCache(Cache):
         return _sizes_naming({key: _named_by(data) for key, data in entries.items()}, entries)
 
     async def write_async(
-        self, hash: CacheHash, items: dict[str, object], build_seconds: float = None
+        self, hash: CacheHash, items: dict[str, typing.Any], build_seconds: typing.Optional[float] = None
     ) -> dict[str, bool]:
         """Store a shape's entries, and say which of them to keep in this process's memory too.
 
@@ -469,7 +472,7 @@ class ShapeCache(Cache):
         return results
 
     async def read_async(
-        self, hash: CacheHash, keys: list[str], metadata: dict = None
+        self, hash: CacheHash, keys: list[str], metadata: typing.Optional[dict] = None
     ) -> tuple[dict[str, object], dict[str, bool]]:
         """Read the cached payloads and materialize them as the caller's own objects.
 

@@ -18,9 +18,9 @@ Claude Code
   /plugin marketplace add partcad/partcad@plugin-dist
   /plugin install pc@partcad
 
-Then ``/pc:setup`` puts ``pc`` on this machine -- and, when it is run from a Visual Studio Code or VSCodium
-terminal, :ref:`the extension <vscode-extension>` into that editor -- ``/pc:init`` starts a package, and
-``/pc:gen a mounting bracket with four M4 holes`` writes the CAD script, renders several views of what came
+Then ``/pc:sys-setup`` puts ``pc`` on this machine -- and, when it is run from a Visual Studio Code or VSCodium
+terminal, :ref:`the extension <vscode-extension>` into that editor -- ``/pc:sys-init`` starts a package, and
+``/pc:des-gen a mounting bracket with four M4 holes`` writes the CAD script, renders several views of what came
 out and checks them against what was asked.
 
 .. note::
@@ -56,7 +56,7 @@ from the latest release, and updating it follows the releases:
 It carries every skill, as ``pc-<name>``; the MCP server, ``pc mcp``, for the workspace Gemini CLI is working
 in; and a short ``GEMINI.md`` that tells the model what PartCAD is and that the skills exist. The extension is
 versioned with the release, like the Claude plugin. It needs ``pc`` on ``PATH`` for its server -- the
-``pc-setup`` skill installs it.
+``pc-sys-setup`` skill installs it.
 
 The ``plugin-dist`` branch holds the same extension at its root, beside the Claude Code marketplace, and
 ``--ref plugin-dist`` installs it from there instead. Gemini CLI looks for a *release* of that name first, and

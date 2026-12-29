@@ -140,6 +140,7 @@ import hashlib
 import json
 import struct
 import zlib
+from typing import Optional
 
 MAGIC = b"PCAD"
 VERSION = 1
@@ -301,19 +302,19 @@ KEY_PACKAGE = "package"
 # 'shape_envelope.KEY_METADATA', carried through the tessellation untouched.
 KEY_METADATA = "metadata"
 # On a show message: the tab of the Digital Thread to open on, or absent to
-# stay on whichever one is open. One of the leaf ids in VIEWER_TABS -- what
-# 'pc ide view --design-2d' and its siblings ask for. It travels *with* the show
+# stay on whichever one is open. One of the ids in VIEWER_TABS and
+# VIEWER_STUDIES -- what 'pc ide view --design-2d' and its siblings ask for. It travels *with* the show
 # rather than as a message of its own because the show is what decides which
 # tabs apply (an assembly has no FEA tab), and because two IDE windows sharing
 # the port share it by load-balancing connections: a second message could reach
 # the other window. A tab that does not apply to the object is not opened, and
 # the viewer stays where it was.
 KEY_TAB = "tab"
-# On a show message that carries a KEY_TAB naming a tab that lists scenarios --
-# the Simulation tab, and each analysis tab: which of them to select, by the
-# name the object declares it under ('pc ide view --analysis-fea --scenario
-# loaded'). Absent selects the first, as opening the tab by hand does. One the
-# object does not declare selects nothing new, and the tab stays on its first.
+# On a show message that carries a KEY_TAB naming a tab that lists scenarios
+# (SCENARIO_TABS) -- which of them to select, by the name the object declares it
+# under ('pc ide view --analysis-fea-static --scenario loaded'). Absent selects
+# the first, as opening the tab by hand does. One the object does not declare
+# selects nothing new, and the tab stays on its first.
 KEY_SCENARIO = "scenario"
 # On a show message: the cross-section the object was cut to before it was
 # tessellated, as PartCAD normalized it -- '{"x": [lo, hi], "z": [lo, hi]}', in
@@ -325,6 +326,12 @@ KEY_SCENARIO = "scenario"
 # daemon to show the object again with one ('inspect.object' with 'section'),
 # and this is how it learns what the geometry on screen was cut to.
 KEY_SECTION = "section"
+# On a show message whose object was cut by a KEY_SECTION: what of it is drawn
+# whole because it could not be cut -- a sentence for each node the cut could not
+# be made in, or one for the whole object when the cut itself failed. Absent when
+# everything was cut. The section is still the one asked for: the viewer keeps
+# its sliders where they are, and says this beside them rather than asking again.
+KEY_UNCUT = "uncut"
 # On a show message: whether the object was drawn with the 3D view's "Extra
 # details" box ticked -- as it is, finely, rather than each part drawn as its
 # visual (see 'partcad.cam_view.representation'). Sent by a PartCAD that knows
@@ -333,32 +340,80 @@ KEY_SECTION = "section"
 # so. Absent from an older PartCAD, which always drew visuals; the viewer then
 # offers the box disabled.
 KEY_EXTRA_DETAILS = "extraDetails"
+# On a show message, and only when it is so: that the object is an assembly drawn
+# exploded ('exploded: true', under its own name or a reference's), whose items are
+# apart already. The viewer then offers its Explode slider disabled, rather than ask
+# 'assembly.explode', which refuses such an assembly by the same rule
+# ('partcad.assembly_explode.drawn_exploded').
+KEY_EXPLODED = "exploded"
 # On a show message: that what is drawn is what a part's machine makes, not the
 # part -- the CAM tab's drawing -- as the request that asked for it said it:
 # '{"machine": "fff", "settings": {"infill": "40%"}}', the machine and the
 # settings tried in place of what the part states. Absent from every other show.
 KEY_CAM = "cam"
-
-# The tabs whose pane is a list of what the object declares, one of which is
-# selected and run: its simulations, and its scenarios of each analysis.
-SCENARIO_TABS = ("fea", "dynamic", "thermal", "cfd", "simulation")
+# On a show message: how the object says it is seen -- what a scene says it
+# stands against and what lights it, as 'partcad.scene_look.facts()' resolved
+# it: '{"background": "#20232A", "lighting": {"studio": 0, "ambient":
+# "#404040", "lights": [...]}}', each key only when the scene states it.
+# Absent for an object that says nothing about it, which is everything but such
+# a scene: the viewer then sees it as its own settings say, and where they say
+# nothing as PartCAD's defaults ('scene_look.defaults()') do. A viewer that does
+# not know the key draws as it always did.
+KEY_LOOK = "look"
+# On a show message: how the configuration of the PartCAD that showed it says
+# everything is seen -- its 'look' section, as 'partcad.scene_look.configured()'
+# read it: '{"background": "#FFFFFF", "lighting": {"studio": 0.8, "ambient":
+# "#202020"}}', each key only when it is set, and never any lights. The farthest
+# layer but PartCAD's defaults: the viewer lays its own settings over it and the
+# object's 'look' over those. Absent when nothing is configured, which the
+# viewer takes as just that: it keeps the most recent show's, since it is about
+# every pane and not about the object. A viewer that does not know the key draws
+# as it always did.
+KEY_CONFIGURED_LOOK = "configuredLook"
 
 # The viewer's tabs, by the group whose strip holds them, in the order they are
 # shown. 'ide/vscode/src/webview/messages.ts' ('TabId', 'TAB_GROUPS') is the
 # other copy, and 'tests/partcad_ide_client/unit/test_protocol.py' holds the two
-# to each other. 'supply' is the tab labelled "Buy". Qualification is a tab per
-# subtype of qualification test ('partcad.qual'); its Process Emulation is not
-# here: it holds nothing yet and is always disabled, so a flag for it could
-# never open it. Operations is what has become of the object since it was
-# written: its package's revisions, each compared with what is on screen, and
-# what among the loaded packages uses it ('usedby').
+# to each other. 'supply' is the tab labelled "Buy".
+#
+# An id is one namespace over every strip, so a tab whose name another group has
+# too says its group: Analysis > Multibody, which plays what the object does in a
+# world, and Qualification > Multibody, which judges the same runs. Analysis is a
+# tab per discipline ('partcad_utils.cae_kinds.DISCIPLINES'), of which FEA and CFD
+# hold a strip of studies (VIEWER_STUDIES). Qualification is a tab per subtype of
+# qualification test ('partcad.qual'); its Process Emulation is not here: it holds
+# nothing yet and is always disabled, so a flag for it could never open it.
+# Operations is the object's -- or the package's -- record: its revisions and what
+# is staged, what it depends on, what among the loaded packages uses it
+# ('usedby'), and what a change reaches ('impact').
 VIEWER_TABS = {
     "design": ("3d", "2d", "draft", "cmf", "cam"),
-    "analysis": ("fea", "dynamic", "thermal", "cfd"),
+    "analysis": ("analysis-fea", "analysis-cfd", "analysis-multibody", "analysis-warpage"),
     "manufacturing": ("bvb", "build", "supply", "bom", "assembly"),
-    "qualification": ("basic", "topology", "simulation", "other"),
-    "operations": ("revisions", "usedby"),
+    "qualification": ("basic", "topology", "qualification-multibody", "other"),
+    "operations": ("revisions", "dependencies", "usedby", "impact"),
 }
+
+# The tabs that hold a strip of their own, and what is on it, in order: the
+# studies of a discipline. Naming the tab itself opens the first of its studies
+# that the object declares scenarios of. 'STUDY_TABS' in 'messages.ts' is the
+# other copy, and both are 'cae_kinds' said again ('tests/partcad_utils/test_cae_kinds.py').
+VIEWER_STUDIES = {
+    "analysis-fea": ("analysis-fea-static", "analysis-fea-dynamic", "analysis-fea-thermal"),
+    "analysis-cfd": ("analysis-cfd-internal", "analysis-cfd-external"),
+}
+
+# What a show's KEY_TAB can select a scenario on: every tab that lists an
+# object's scenarios -- and FEA and CFD, whose studies do: the first study that
+# has one of that name. Not Warpage, which has none.
+SCENARIO_TABS = (
+    "analysis-fea",
+    *VIEWER_STUDIES["analysis-fea"],
+    "analysis-cfd",
+    *VIEWER_STUDIES["analysis-cfd"],
+    "analysis-multibody",
+    "qualification-multibody",
+)
 
 
 class ProtocolError(Exception):
@@ -445,7 +500,7 @@ def is_node(obj) -> bool:
     return isinstance(obj, dict) and (KEY_GLTF in obj or KEY_GLTF_REF in obj or KEY_ASSEMBLY in obj)
 
 
-def make_node(glb: bytes = None, name=None, label=None, children=None) -> dict:
+def make_node(glb: Optional[bytes] = None, name=None, label=None, children=None) -> dict:
     """Build a node from an already-tessellated GLB buffer and what is inside it."""
     node = {KEY_NAME: name, KEY_LABEL: label}
     if glb is not None:
@@ -645,5 +700,5 @@ def _decode_json(payload: bytes) -> dict:
 
 
 def viewer_tab_ids() -> tuple:
-    """Every leaf tab of the viewer, group by group: what KEY_TAB may name."""
-    return tuple(tab for tabs in VIEWER_TABS.values() for tab in tabs)
+    """Every tab of the viewer, group by group, and after a tab that holds a strip of studies, each of them."""
+    return tuple(each for tabs in VIEWER_TABS.values() for tab in tabs for each in (tab, *VIEWER_STUDIES.get(tab, ())))

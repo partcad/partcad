@@ -7,10 +7,13 @@
 # Licensed under Apache License, Version 2.0.
 #
 
+import typing
+
+from partcad_utils.utils import format_parameterized_name, parse_parameterized_name
+
 from . import logging as pc_logging
 from . import telemetry
 from .geom import Location
-from .utils import format_parameterized_name, parse_parameterized_name
 
 
 @telemetry.instrument()
@@ -32,15 +35,19 @@ class InterfaceInherits:
     # nearly all of them. Only ever read from an interface's 'inherits:'; see
     # 'sketch:' below for why 'implements:' does not restate one.
     sketches: dict[str, str]
+    # The item of the assembly an instance is on ('InterfacePort.item'), for
+    # one its 'map:' externalizes or that is placed at a port it does. Keyed by
+    # instance name, and absent for every other.
+    items: dict[str, int]
 
     def __init__(
         self,
         name,
         project,
-        config: dict = {},
-        ports: dict = None,
+        config: typing.Union[dict, list, str, None] = {},
+        ports: typing.Optional[dict] = None,
         section: str = "inherits",
-        owner: str = None,
+        owner: typing.Optional[str] = None,
     ):
         """Resolve the interface 'name' and read its instances from 'config'.
 
@@ -54,6 +61,7 @@ class InterfaceInherits:
         """
         self.instances = {}
         self.sketches = {}
+        self.items = {}
         # The ports of the object doing the inheriting, where it has any yet.
         # An instance may place itself at one of them ('port:') instead of
         # spelling out a location, which is how an assembly puts an interface
@@ -146,6 +154,8 @@ class InterfaceInherits:
                         # origin of the object that declares it, which is what
                         # the 'is None' branch below reads it as.
                         instance_location_config = port.location
+                        if port.item is not None:
+                            self.items[instance_name] = port.item
 
                 # 'sketch:' restates the boundary of the ports this instance
                 # brings in. The same opening drawn differently: a slotted hole

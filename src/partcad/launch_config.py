@@ -39,7 +39,14 @@ from . import logging as pc_logging
 CONFIGURATION_NAME = "Render"
 
 # What it runs, in the package's directory.
-RENDER_COMMAND = "pc render"
+RENDER_COMMAND = "pc design render"
+
+# Every command that is this one, newest first: what it was written as before
+# `pc design` existed is what every `launch.json` written until then holds, and
+# still runs (it is a hidden, silent shim). Recognised by each spelling, so that
+# `pc init` run again finds the command it wrote then rather than adding a
+# second "Render" beside it - and leaves it as it is.
+RENDER_COMMANDS = (RENDER_COMMAND, "pc render")
 
 # The folder holding the `launch.json`, as the editor spells it.
 WORKSPACE_FOLDER = "${workspaceFolder}"
@@ -112,6 +119,34 @@ def _is_inside(path: str, folder: str) -> bool:
         return False
 
 
+def _spelled_like(package_dir: str, folder: str) -> Optional[str]:
+    """`folder`, spelled through the same symbolic links as `package_dir`, if the package is inside it at all.
+
+    The editor names the folder it has open the way it was opened, and a
+    process's working directory is the resolved one: on macOS `/tmp` is
+    `/private/tmp`, and a folder opened through a link to another disk is that
+    disk. Both name one directory, but every path written for the editor is
+    `package_dir` relative to the folder, which only comes out right when the
+    two are spelled alike -- so this returns the ancestor of `package_dir` that
+    *is* `folder`, rather than `folder` as it was given.
+
+    Found by asking each ancestor in turn rather than by counting levels: a link
+    inside the package's path (`hw` -> `hardware/revA`) makes its resolved path
+    deeper or shallower than the spelled one.
+    """
+    candidate = os.path.abspath(package_dir)
+    while True:
+        try:
+            if os.path.samefile(candidate, folder):
+                return candidate
+        except OSError:
+            pass
+        parent = os.path.dirname(candidate)
+        if parent == candidate:
+            return None
+        candidate = parent
+
+
 def choose_editor_folder(package_dir: str, explicit: Optional[str] = None, advertised: Optional[str] = None) -> str:
     """The folder `pc init` writes the editor's files into, for the package in `package_dir`.
 
@@ -134,8 +169,12 @@ def choose_editor_folder(package_dir: str, explicit: Optional[str] = None, adver
     if explicit:
         return os.path.abspath(explicit)
     if advertised:
-        if os.path.isdir(advertised) and _is_inside(package_dir, advertised):
-            return os.path.abspath(advertised)
+        if os.path.isdir(advertised):
+            if _is_inside(package_dir, advertised):
+                return os.path.abspath(advertised)
+            same = _spelled_like(package_dir, advertised)
+            if same:
+                return same
         pc_logging.info(
             "Not writing the editor's files into '%s', the folder the editor has open: '%s' is not inside it"
             % (advertised, os.path.abspath(package_dir))
@@ -192,14 +231,18 @@ def _is_render_for(item: Any, cwd: str) -> bool:
     Recognised by what it runs and where rather than by its name, because there
     is one per package: a second package in the same folder gets a command of
     its own beside the first rather than finding the name taken and getting
-    none. What it runs is `pc render`, options and all; a launch merely named
-    "Render ..." that runs something else is somebody else's. A command with no
-    `cwd` runs in `${workspaceFolder}`.
+    none. What it runs is `pc design render`, or `pc render` as it was written
+    before (`RENDER_COMMANDS`), options and all; a launch merely named "Render
+    ..." that runs something else is somebody else's. A command with no `cwd`
+    runs in `${workspaceFolder}`.
     """
     if not isinstance(item, dict):
         return False
     command = item.get("command")
-    if not isinstance(command, str) or command.split()[:2] != RENDER_COMMAND.split():
+    if not isinstance(command, str):
+        return False
+    words = command.split()
+    if not any(words[: len(spelling.split())] == spelling.split() for spelling in RENDER_COMMANDS):
         return False
     return str(item.get("cwd") or WORKSPACE_FOLDER).rstrip("/") == cwd
 

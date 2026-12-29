@@ -43,13 +43,19 @@ neither implies the other.
 
 import asyncio
 import hashlib
+import json
 import os
+import threading
+import typing
+
+from partcad_utils.parameters import parameter_value
 
 from . import joint as pc_joint
 from . import logging as pc_logging
-from . import output, request_paths, shape_envelope, telemetry, wrapper
+from . import output, records, request_paths, shape_envelope, source_key, telemetry, wrapper
 from .assembly import AssemblyChild
 from .assembly_factory_file import AssemblyFactoryFile
+from .cache_hash import file_digest
 from .file_source import BinarySourceFile
 from .geom import Location
 from .part_config import PartConfiguration
@@ -66,6 +72,43 @@ NODE_PROPERTIES = ("physics", "material", "color")
 def node_properties(node):
     """The 'properties:' section for one node of the reader's tree."""
     return {key: node[key] for key in NODE_PROPERTIES if node.get(key)}
+
+
+def node_ports(node) -> dict:
+    """The 'ports:' section for one part node of the reader's tree: '{name: [[x, y, z], [ax, ay, az], angle]}'.
+
+    A reader states the ports of the part a node becomes, in the part's own
+    frame, under 'ports'. One whose location is not three entries is not one.
+    """
+    ports = node.get("ports")
+    if not isinstance(ports, dict):
+        return {}
+    return {
+        str(name): [list(location[0]), list(location[1]), location[2]]
+        for name, location in ports.items()
+        if isinstance(location, (list, tuple)) and len(location) == 3
+    }
+
+
+def _part_nodes(nodes):
+    """Every part node under 'nodes', depth first, in the order 'handle_node' reaches them.
+
+    A function rather than a method: 'telemetry.instrument' wraps every method
+    of the factory, and a generator is no span.
+    """
+    for node in nodes or []:
+        if node.get("type") == "assembly":
+            yield from _part_nodes(node.get("links"))
+        else:
+            yield node
+
+
+def _files_exist(root) -> bool:
+    """Whether every file the reader's tree names - what it places and what it does not - is still on disk."""
+    if not isinstance(root, dict):
+        return True
+    nodes = list(_part_nodes(root.get("links"))) + list(root.get("parts") or [])
+    return all(not node.get("part_file") or os.path.exists(node["part_file"]) for node in nodes)
 
 
 class ImportedTypeError(Exception):
@@ -86,6 +129,81 @@ class ImportedKindError(ImportedTypeError):
     """
 
 
+async def run_reader_async(ctx, impl, request: dict, noun: typing.Optional[str] = None) -> dict:
+    """Run the 'import:' reader 'impl' in its sandbox on 'request', and return what it answered.
+
+    'request' is what the reader is handed (see 'wrappers/wrapper_import.py'):
+    the file, the directory it was declared in, the folder to write into, and
+    the reader's parameters. The script and the reader's package's cache
+    directory are added here. Raises when the reader fails; 'noun' is what the
+    message calls what it was reading.
+    """
+    noun = noun or impl.config.get("noun") or impl.format_name
+    script = await output.materialize_script(ctx, impl)
+    request = dict(request)
+    request[output.SCRIPT_KEY] = os.path.abspath(script)
+    # Where the reader's package keeps what it fetches for itself, as a
+    # partType's script and an output implementation are told (see
+    # 'output.package_cache_dir'): a reader that converts through a program
+    # pip cannot install downloads it once, not once per object.
+    request.setdefault("cache_dir", output.package_cache_dir(ctx, impl.project))
+    request.setdefault("search_paths", [])
+    # The object's own parameters, which a file read with no object of its own
+    # behind it ('pc import') has none of: every reader finds the key.
+    request.setdefault(output.IMPORT_PARAMETERS_KEY, {})
+
+    # The sandbox image is the implementing package's too, for the reason it
+    # is an output implementation's: what a reader needs to run is known to
+    # whoever wrote it, and the package declaring the object never heard of it.
+    runtime = ctx.get_python_runtime(
+        version=impl.python_version(), image=impl.docker_image, **output.gpu_argument(impl)
+    )
+    # In a layer over the sandbox's own environment, as an output
+    # implementation's are (see 'Shape._run_implementation_locked').
+    session = runtime.get_session("%s:%s" % (impl.section, impl.format_name))
+    output.use_index_urls(runtime, session, impl.python_index_urls)
+    await runtime.prepare_for_package(impl.project, session=session)
+    # Installed one at a time, not with asyncio.gather(): the order a
+    # package declares its requirements in is part of what it declared.
+    for dep in impl.python_requirements:
+        await runtime.ensure_async(dep, session=session)
+
+    # Every path the request names goes on the command line too, which is
+    # what a sandbox that is sent files rather than sharing them sends and
+    # rewrites; the request it cannot rewrite (see 'request_paths'). The
+    # primitives a reader writes come back from the folder it writes them
+    # into, which the tree then names.
+    command = request_paths.carry(
+        [wrapper.get("import.py"), os.path.abspath(impl.project.config_dir)],
+        request,
+        ("source_file", "base_dir", "output_folder", "search_paths", output.SCRIPT_KEY),
+    )
+    # Held while the reader writes into it ('records.held_output'): the
+    # reader is somebody else's code, and what the tree names in a folder
+    # something else took the place of is no primitive of this file's.
+    with records.held_output(request["output_folder"]) as held:
+        exitcode, response_serialized, errors = await runtime.run_async(
+            command,
+            shape_envelope.serialize(request),
+            session=session,
+            **request_paths.written(runtime, request["output_folder"]),
+        )
+        if not held.still_there():
+            raise records.replaced(held, "what the %s's reader generated" % noun)
+    # Only on a non-zero exit; see the note in 'partcad.simulation'. The
+    # runtime clears stderr for a run it forgave, but decides that before
+    # normalizing the Windows fault codes, so stderr alone is not a failure.
+    if exitcode != 0:
+        errors = errors or "reading the %s failed: %s" % (noun, describe_exit_code(exitcode))
+        pc_logging.error(errors)
+        raise Exception(errors)
+
+    result = shape_envelope.deserialize(response_serialized)
+    if not result.get("success", False):
+        raise Exception(result.get("exception") or "reading the %s failed" % noun)
+    return result
+
+
 @telemetry.instrument()
 class AssemblyFactoryImported(AssemblyFactoryFile):
     # 'OBJECT_KIND' - 'assembly' here, 'scene' under the mixin below - is
@@ -93,6 +211,8 @@ class AssemblyFactoryImported(AssemblyFactoryFile):
     # produces and which kind the declaration has to say it can produce.
 
     WRAPPERS = ("import.py",)
+    # Set below, once the binary variant exists.
+    BINARY_VARIANT: typing.ClassVar[type["AssemblyFactoryImported"]]
 
     @classmethod
     def create(cls, ctx, source_project, target_project, config):
@@ -114,11 +234,12 @@ class AssemblyFactoryImported(AssemblyFactoryFile):
         return factory_class(ctx, source_project, target_project, config, impl=impl)
 
     def __init__(self, ctx, source_project, target_project, config, impl=None):
-        self.impl = impl if impl is not None else output.import_declaration(ctx, target_project, config.get("type"))
-        if self.impl is None:
+        impl = impl if impl is not None else output.import_declaration(ctx, target_project, config.get("type"))
+        if impl is None:
             raise ImportedTypeError(
                 "no 'import:' section declares the object type '%s'" % config.get("type"),
             )
+        self.impl = impl
         kinds = output.import_kinds(self.impl)
         if self.OBJECT_KIND not in kinds:
             raise ImportedKindError(
@@ -166,6 +287,12 @@ class AssemblyFactoryImported(AssemblyFactoryFile):
             # What the last read found: 'pc info' reports it and 'pc convert'
             # builds the ASSY file out of it.
             self.import_info = {}
+            # What the last read of the file answered, with what it was read
+            # from, so that listing the package and building the object read an
+            # unchanged file once between them (see '_read_once_async').
+            self._read = None
+            self._read_lock = threading.Lock()
+            self._reading = None
 
     def instantiate(self, assembly):
         asyncio.run(self.instantiate_async(assembly))
@@ -174,7 +301,7 @@ class AssemblyFactoryImported(AssemblyFactoryFile):
         await super().instantiate(assembly)
 
         with pc_logging.Action(self.impl.format_name.upper(), assembly.project_name, assembly.name):
-            result = await self._read_async()
+            result = await self._read_once_async()
             self._report(result)
 
             root = result["root"]
@@ -185,6 +312,7 @@ class AssemblyFactoryImported(AssemblyFactoryFile):
             # are just not part of this static configuration.
             for node in root.get("parts") or []:
                 self.part_for(node)
+            self.report_components(part.name for part in self._parts.values())
 
             if not assembly.children:
                 pc_logging.warning("%s is empty" % self.OBJECT_KIND.capitalize())
@@ -197,9 +325,126 @@ class AssemblyFactoryImported(AssemblyFactoryFile):
         Public because ``pc convert`` needs the whole tree, not just the
         children the object is built from.
         """
-        result = await self._read_async()
+        result = await self._read_once_async()
         self._report(result)
         return result
+
+    def _read_key(self) -> tuple:
+        """What a read of the file is a read of: the file as the reader is handed it, and what the object adds.
+
+        The rendered source by content, the declared dependencies by content,
+        the reader parameters the object gives, the object's own parameters
+        (which a file that is no template does not change with), and PartCAD's
+        own wrappers by source: a process lives on while a checkout's wrappers
+        are edited, and what they would read now is not what they read then.
+        """
+        files = [self.rendered_source()] + [
+            os.path.join(self.project.config_dir, dep) for dep in self.config.get("dependencies") or []
+        ]
+        digests = tuple(file_digest(path) if os.path.exists(path) else None for path in files)
+        return digests + (
+            repr(sorted(self._declared_parameters().items())),
+            json.dumps(self._parameter_values(), sort_keys=True, default=str),
+            source_key.wrappers_key(),
+        )
+
+    async def _read_once_async(self):
+        """'_read_async', once for as long as what it reads is unchanged.
+
+        For the reasons 'AssemblyFactoryStep._read_once_async' gives: a listing
+        and a build are often one after the other in one process, and two at
+        once would have the reader rewriting files the other is reading. A
+        failed read is the failure of whoever was waiting on it for the same
+        question too.
+        """
+        await self.download_file_async(self.assembly)
+        # The reader too, by content: a package's own reader edited under a
+        # process that lives on reads something else.
+        script = await output.materialize_script(self.ctx, self.impl)
+        while True:
+            key = self._read_key() + (file_digest(script) if os.path.exists(script) else None,)
+            with self._read_lock:
+                # Reused only while the files it names are there: a state
+                # directory can be cleared under a process that lives on.
+                if self._read is not None and self._read[0] == key and _files_exist(self._read[1].get("root")):
+                    return self._read[1]
+                reading = self._reading
+                if reading is None:
+                    # This read writes over the files the last one named, and
+                    # may fail part way through doing it: what the last one
+                    # found is not to be used again, from now on.
+                    self._read = None
+                    self._reading = done = threading.Event()
+                    done.key = key  # pyright: ignore[reportAttributeAccessIssue]
+            if reading is not None:
+                while not reading.is_set():
+                    await asyncio.sleep(0.01)
+                # A read of the same question that failed failed for whoever was
+                # waiting on it too. One of another question - a reader edited
+                # while it ran - is not this one's.
+                if getattr(reading, "error", None) is not None and getattr(reading, "key", None) == key:
+                    raise reading.error  # pyright: ignore[reportAttributeAccessIssue]
+                continue
+            try:
+                found = await self._read_async()
+                with self._read_lock:
+                    self._read = (key, found)
+                return found
+            except Exception as e:
+                done.error = e  # pyright: ignore[reportAttributeAccessIssue]
+                raise
+            finally:
+                with self._read_lock:
+                    self._reading = None
+                done.set()
+
+    async def implicit_parts_async(self) -> dict:
+        """'{name: config}' of the part each node of the reader's tree becomes (see 'AssemblyFactory').
+
+        From the tree a build registers them from: what it places, then the
+        geometry it does not place ('parts'), each named and described by its
+        first node, as 'part_for' keys them.
+        """
+        root = (await self._read_once_async()).get("root") or {}
+        parts = {}
+        seen = set()
+        for node in list(_part_nodes(root.get("links"))) + list(root.get("parts") or []):
+            if node.get("name") in seen or not node.get("part_file"):
+                continue
+            seen.add(node.get("name"))
+            config = self._part_config(node)
+            parts[config["name"]] = config
+        return parts
+
+    async def implicit_parts_inputs_async(self):
+        """The file as the reader is handed it, what the object declares it depends on, and the reader.
+
+        The reader script by content and by the version it reports, its
+        declaration (which says what its parameters default to and what it is
+        allowed to produce), the reader parameters this object gives it and the
+        object's own parameters, where it has any. The files a reader opens
+        beside its source - the meshes a URDF names, the buffers of a '.gltf' -
+        are not keyed: what a part is called is in the source, and a mesh that
+        changed changes the part, not its name.
+        """
+        script = await output.materialize_script(self.ctx, self.impl)
+        return {
+            "files": [self.rendered_source()]
+            + [os.path.join(self.project.config_dir, dep) for dep in self.config.get("dependencies") or []],
+            "scripts": [os.path.abspath(script), wrapper.get("import.py"), __file__],
+            "question": {
+                "reader": "%s:%s" % (self.impl.project.name if self.impl.project else "", self.impl.format_name),
+                "declaration": {
+                    key: value for key, value in (self.impl.config or {}).items() if key not in ("desc", "docs")
+                },
+                "parameters": self._declared_parameters(),
+                **self._parameters_question(),
+                "kind": self.OBJECT_KIND,
+                # PartCAD's own wrappers by source, as a wrapper run is keyed:
+                # the reader runs under 'wrapper_import', which imports them.
+                "wrappers": source_key.wrappers_key(),
+            },
+        }
 
     def link_item(self, link_name):
         """What one element of the source resolved to: a part, or a sub-assembly.
@@ -212,8 +457,6 @@ class AssemblyFactoryImported(AssemblyFactoryFile):
 
     async def _read_async(self):
         """Run the reader in a sandbox and return its data tree."""
-        script = await output.materialize_script(self.ctx, self.impl)
-
         request = {
             # The file an object is declared by is a Jinja2 template like every
             # other, so what is parsed is the *rendered* file - which is the
@@ -232,54 +475,11 @@ class AssemblyFactoryImported(AssemblyFactoryFile):
         # 'strict', an 'ignoreCollision') the same way it tunes an exporter.
         request.update(self.impl.parameters)
         request.update(self._declared_parameters())
-        request[output.SCRIPT_KEY] = os.path.abspath(script)
-        # Where the reader's package keeps what it fetches for itself, as a
-        # partType's script and an output implementation are told (see
-        # 'output.package_cache_dir'): a reader that converts through a program
-        # pip cannot install downloads it once, not once per object.
-        request.setdefault("cache_dir", output.package_cache_dir(self.ctx, self.impl.project))
-
-        # The sandbox image is the implementing package's too, for the reason it
-        # is an output implementation's: what a reader needs to run is known to
-        # whoever wrote it, and the package declaring the object never heard of it.
-        runtime = self.ctx.get_python_runtime(version=self.impl.python_version(), image=self.impl.docker_image)
-        # In a layer over the sandbox's own environment, as an output
-        # implementation's are (see 'Shape._run_implementation_locked').
-        session = runtime.get_session("%s:%s" % (self.impl.section, self.impl.format_name))
-        await runtime.prepare_for_package(self.impl.project, session=session)
-        # Installed one at a time, not with asyncio.gather(): the order a
-        # package declares its requirements in is part of what it declared.
-        for dep in self.impl.python_requirements:
-            await runtime.ensure_async(dep, session=session)
-
-        # Every path the request names goes on the command line too, which is
-        # what a sandbox that is sent files rather than sharing them sends and
-        # rewrites; the request it cannot rewrite (see 'request_paths'). The
-        # primitives a reader writes come back from the folder it writes them
-        # into, which the tree then names.
-        command = request_paths.carry(
-            [wrapper.get("import.py"), os.path.abspath(self.impl.project.config_dir)],
-            request,
-            ("source_file", "base_dir", "output_folder", "search_paths", output.SCRIPT_KEY),
-        )
-        exitcode, response_serialized, errors = await runtime.run_async(
-            command,
-            shape_envelope.serialize(request),
-            session=session,
-            **request_paths.written(runtime, request["output_folder"]),
-        )
-        # Only on a non-zero exit; see the note in 'partcad.simulation'. The
-        # runtime clears stderr for a run it forgave, but decides that before
-        # normalizing the Windows fault codes, so stderr alone is not a failure.
-        if exitcode != 0:
-            errors = errors or "reading the %s failed: %s" % (self.noun, describe_exit_code(exitcode))
-            pc_logging.error(errors)
-            raise Exception(errors)
-
-        result = shape_envelope.deserialize(response_serialized)
-        if not result.get("success", False):
-            raise Exception(result.get("exception") or "reading the %s failed" % self.noun)
-        return result
+        # And the object's own parameters, at the values it is built with: what
+        # a reader of a format that is no template - a script a program runs,
+        # a file it fills in - sets them with.
+        request[output.IMPORT_PARAMETERS_KEY] = self._parameter_values()
+        return await run_reader_async(self.ctx, self.impl, request, self.noun)
 
     # What an object may call the extra roots it wants references resolved
     # against. One meaning, three spellings: 'package://' is what a URDF says
@@ -311,6 +511,28 @@ class AssemblyFactoryImported(AssemblyFactoryFile):
         """
         return {key: self.config[key] for key in self.impl.parameters if key in self.config}
 
+    def _parameter_values(self) -> dict:
+        """'{name: value}' of the object's own parameters: what its reader is handed as 'request["parameters"]'.
+
+        What a partType's script is handed under the same key (see
+        'TypeWrapperFactory.type_request'): every parameter the object
+        declares, at the value it is built with -- its default, overridden by
+        the configuration, by '--extra_param' and by the values its name gives
+        ('//package:assembly;length=96'). A template is rendered with the same
+        values ('template_params'); a reader of a file that is none, a binary
+        one above all, has no other way to them.
+        """
+        return {name: parameter_value(param) for name, param in (self.config.get("parameters") or {}).items()}
+
+    def _parameters_question(self) -> dict:
+        """What a key of what is read from the file adds for the object's own parameters: nothing, without any.
+
+        Not in a key at all when there are none, so that a declaration without
+        parameters is keyed as it was before readers were handed them.
+        """
+        values = self._parameter_values()
+        return {"objectParameters": values} if values else {}
+
     def _generated_dir(self):
         """Where geometry generated for a primitive is written.
 
@@ -319,8 +541,25 @@ class AssemblyFactoryImported(AssemblyFactoryFile):
         object should not drop files into the user's source tree. ``pc convert
         -t assy`` is the command that deliberately materializes them into the
         package.
+
+        One directory per declaration, and per instance of one: the file, what
+        its template is rendered with (the object's name and parameters), the
+        reader parameters it gives, and the object's parameters, which its
+        reader is handed whether the file is a template or not. A reader names
+        what it writes after the file's elements, not after its parameters, so
+        two declarations of one URDF, one of them 'ignoreCollision', would
+        otherwise write the same paths with different geometry - and each would
+        go on reading what the other wrote. Not one per content: a file that is edited is read into the
+        directory it was read into before, not into one more.
         """
-        digest = hashlib.sha256(os.path.abspath(self.path).encode()).hexdigest()[:16]
+        question = {
+            "source": os.path.abspath(self.path),
+            "reader": self._declared_parameters(),
+            **self._parameters_question(),
+        }
+        if self.TEMPLATE:
+            question["template"] = self.template_params()
+        digest = hashlib.sha256(json.dumps(question, sort_keys=True, default=str).encode()).hexdigest()[:16]
         return os.path.join(self.ctx.user_config.internal_state_dir, self.impl.format_name, digest)
 
     def info(self, shape):
@@ -375,7 +614,7 @@ class AssemblyFactoryImported(AssemblyFactoryFile):
         describing it, so it is logged and the rest of the info still shows.
         """
         try:
-            self._report(asyncio.run(self._read_async()))
+            self._report(asyncio.run(self._read_once_async()))
         except Exception as e:  # pylint: disable=broad-except
             pc_logging.error("%s: could not read the %s: %s" % (self.name, self.noun, e))
 
@@ -430,6 +669,12 @@ class AssemblyFactoryImported(AssemblyFactoryFile):
             await self.handle_node_list(item, node.get("links") or [])
             if not item.children:
                 return None
+            # A sub-assembly the reader says is one part as well (an IFC
+            # element of several bodies, see 'import_ifc.py'): registered under
+            # its own name for the few that are wanted whole, placed nowhere
+            # and listed nowhere.
+            if node.get("part_file"):
+                self.part_for(dict(node, type="part"))
         else:
             item = self.part_for(node)
             if item is None:
@@ -472,15 +717,18 @@ class AssemblyFactoryImported(AssemblyFactoryFile):
         """
         return "%s/%s" % (self.name, node_name)
 
-    def part_for(self, node):
-        """The Part for one node, registering it on first use."""
-        node_name = node["name"]
-        if node_name in self._parts:
-            return self._parts[node_name]
+    def _part_config(self, node) -> dict:
+        """The declaration of the part one node becomes, as it is registered.
 
+        Shared by the build ('part_for') and the listing
+        ('implicit_parts_async'), so that what a package lists is what it then
+        makes.
+        """
+        node_name = node["name"]
         part_name = self.part_name(node_name)
         part_file = os.path.abspath(node["part_file"])
         scale = float(node.get("scale") or 1.0)
+        noun = node.get("element_noun") or "Element"
         config = {
             "type": node["part_type"],
             "name": part_name,
@@ -488,13 +736,23 @@ class AssemblyFactoryImported(AssemblyFactoryFile):
             "path": part_file,
             "desc": "%s '%s' of the %s %s '%s'"
             % (
-                (node.get("element_noun") or "Element").capitalize(),
+                noun[:1].upper() + noun[1:],
                 node.get("link") or node.get("body") or node_name,
                 self.impl.format_name.upper(),
                 self.OBJECT_KIND,
                 self.name,
             ),
         }
+        # What the file says the element is, where the reader says so
+        # ('part_desc'): that describes the part better than where it is.
+        if isinstance(node.get("part_desc"), str) and node["part_desc"].strip():
+            config["desc"] = node["part_desc"].strip()
+        # The ports the file gives the element, in the part's own frame, as a
+        # part declares them: a format that connects its elements through named
+        # points (IFC's ports) states them on the node.
+        ports = node_ports(node)
+        if ports:
+            config["ports"] = ports
         # A format that states mesh coordinates in anything but millimetres has
         # the reader reduce its own units and the asset's own scale to a single
         # factor, which is 1.0 for the millimetre meshes PartCAD writes.
@@ -503,11 +761,32 @@ class AssemblyFactoryImported(AssemblyFactoryFile):
         properties = node_properties(node)
         if properties:
             config[shape_envelope.KEY_PROPERTIES] = properties
+        # Which of what the file holds the part is, where one file is several
+        # parts (an IFC element's bodies, see 'import_ifc.py'): the values the
+        # part type is built with, declared as a part declares them.
+        parameters = node.get("part_parameters")
+        if isinstance(parameters, dict) and parameters:
+            config["parameters"] = parameters
+        return self.with_components(config)
 
+    def part_for(self, node):
+        """The Part for one node, registering it on first use."""
+        node_name = node["name"]
+        if node_name in self._parts:
+            return self._parts[node_name]
+
+        config = self._part_config(node)
+        part_name = config["name"]
+        part_file = config["path"]
         full_name = "%s:%s" % (self.project.name, part_name)
         config = PartConfiguration.normalize(part_name, config, full_name, self.ctx.user_config)
         try:
-            part = self.project.materialize_part_by_config(config)
+            # A part the package declares itself is its own declaration's to hold to
+            # being a solid, not this reader's: it can be had without this object,
+            # and is one part, under one key, either way.
+            part = self.declared_part(part_name) or self.project.materialize_part_by_config(
+                config, solid_required=self.solid_required
+            )
         except Exception as e:  # pylint: disable=broad-except
             pc_logging.error("%s: failed to add the part '%s': %s" % (self.name, part_name, e))
             return None
@@ -515,10 +794,11 @@ class AssemblyFactoryImported(AssemblyFactoryFile):
         if part is None:
             pc_logging.error("%s: the part '%s' failed to instantiate" % (self.name, part_name))
             return None
-        if self.solid_required:
-            part.solid_required = True
-            part.key_on_required_solid()
-        self.assembly.cache_dependencies.append(part_file)
+        # On a list of its own, and not on the one the assembly's key takes its
+        # files from: this is a build, and it may come before the key is asked
+        # for as well as after. The part files are made out of the assembly's
+        # own, which is in the key already.
+        self.assembly.cache_dependencies = [*self.assembly.cache_dependencies, part_file]
         self._parts[node_name] = part
         return part
 

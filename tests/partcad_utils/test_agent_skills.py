@@ -26,7 +26,7 @@ def test_it_finds_the_skills_partcad_installs():
 
     assert os.path.realpath(agent_skills.SKILLS_DIR) == os.path.realpath(ai_agents.SKILLS_DIR)
     assert agent_skills.available_skills() == ai_agents.available_skills()
-    assert "gen-part" in agent_skills.available_skills()
+    assert "des-part-gen" in agent_skills.available_skills()
 
 
 def test_reading_the_skills_does_not_import_partcad():
@@ -47,9 +47,9 @@ def test_body_is_what_follows_the_front_matter():
 
 
 def test_references_into_the_plugin_namespace_are_renamed_and_nothing_else():
-    text = "Run /pc:gen-sketch first, then `pc render` and pc:unknown."
-    assert agent_skills.rename_references(text, ["gen-sketch", "gen"]) == (
-        "Run /pc-gen-sketch first, then `pc render` and pc:unknown."
+    text = "Run /pc:des-sketch-gen first, then `pc render` and pc:unknown."
+    assert agent_skills.rename_references(text, ["des-sketch-gen", "gen"]) == (
+        "Run /pc-des-sketch-gen first, then `pc render` and pc:unknown."
     )
 
 

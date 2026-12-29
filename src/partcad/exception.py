@@ -99,3 +99,20 @@ class PartIsEmptyOrFailed(PartFactoryError):
     """Exception for when a part is empty or failed to initialize."""
 
     pass
+
+
+class AlreadyDeclared(ValueError):
+    """Nothing was declared, because the package declares the name already.
+
+    What 'pc add', 'pc import' and their daemon methods raise instead of
+    replacing a declaration without a word (see 'Project.declared_conflict').
+    'replaceable' says whether '--replace' would get past it: false where the
+    name is one another declaration's 'aliases:' asks for, which no replacing
+    frees. The daemon answers a replaceable one with 'data.code: "exists"', the
+    refusal a client may ask the user about and send again with 'replace'. A
+    ValueError, as these refusals were before they had a type of their own.
+    """
+
+    def __init__(self, message: str, replaceable: bool = True):
+        super().__init__(message)
+        self.replaceable = replaceable

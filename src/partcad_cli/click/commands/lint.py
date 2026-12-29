@@ -139,14 +139,17 @@ def cli(
 def _read_stdin() -> str:
     """The buffer on standard input, decoded as UTF-8.
 
-    Decoded here rather than by ``sys.stdin``, which uses the locale encoding:
-    UTF-8 on Linux and macOS, but the ANSI code page on Windows. What arrives is
-    an editor's unsaved file -- the VS Code extension writes the buffer as UTF-8
-    and reads this command's JSON back the same way -- so on Windows a
-    description with an umlaut in it came out as mojibake, and a byte the code
-    page has no character for killed the decoder and took the findings with it.
-    The extension pins ``PYTHONIOENCODING`` for the same reason; this makes the
-    command right on its own, whoever runs it.
+    Decoded here rather than by ``sys.stdin``, which used to be in the locale
+    encoding: UTF-8 on Linux and macOS, but the ANSI code page on Windows. What
+    arrives is an editor's unsaved file -- the VS Code extension writes the
+    buffer as UTF-8 and reads this command's JSON back the same way -- so on
+    Windows a description with an umlaut in it came out as mojibake, and a byte
+    the code page has no character for killed the decoder and took the findings
+    with it. A pipe is UTF-8 now (``partcad_utils.stdio_encoding``), but
+    ``PYTHONIOENCODING`` can still name another encoding for it, and an editor's
+    buffer is UTF-8 whatever the user's shell is set to. The extension pins
+    ``PYTHONIOENCODING`` for the same reason; this makes the command right on
+    its own, whoever runs it.
 
     ``utf-8-sig`` because a file piped in on Windows may still carry a byte
     order mark, which is not part of the text and is not what column 1 of line 1

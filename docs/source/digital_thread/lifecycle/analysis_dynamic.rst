@@ -26,7 +26,7 @@ One condition:
 There is no load. A modal analysis asks what the part does when nothing drives
 it, so ``load:`` is refused here rather than ignored -- it would read as a
 boundary condition and not be one. How many modes are reported is the
-implementation's parameter (``modes``), stated in the package's ``cae:``
+implementation's parameter (``modes``), stated in the package's ``analysis:``
 section or per scenario in ``params:``.
 
 .. code-block:: yaml
@@ -44,22 +44,24 @@ section or per scenario in ``params:``.
 In the UI
 =========
 
-The scenarios are listed down the left with the first selected, each marked
+The scenarios are listed on **FEA** > **Dynamic**, each marked
 with how its last run went, and selecting one runs it. What is shown is the
 model the implementation produced -- the mode shapes, drawn as geometry to turn
 and zoom -- with the frequencies and any findings under it.
 
 **Analysed by** names the solver and takes another; **Analyse** runs the
-scenario again. Both work exactly as they do on the
+scenario again; **Save** saves what it kept or a picture of it. All three work
+exactly as they do on the
 :doc:`FEA tab </digital_thread/lifecycle/analysis_fea>`.
 
 .. image:: /images/dt-analysis-dynamic.png
   :width: 100%
   :align: center
-  :alt: The Analysis group's Dynamic FEA tab: the scenario list and the mode shape
+  :alt: The FEA tab's Dynamic study: the scenario list and the mode shape
 
-The tab is enabled for a part that declares ``dynamic:``, and disabled -- with
-the reason on hover -- for everything else.
+**Dynamic** is enabled for a part that declares ``dynamic:``; a part that declares
+none of ``fea:``, ``dynamic:`` and ``thermal:`` has the whole tab disabled, with the
+reason on hover. ``pc ide view --analysis-fea-dynamic`` opens it.
 
 On the command line
 ===================
@@ -68,7 +70,7 @@ On the command line
 
   pc cae dynamic :bracket                                     # every scenario
   pc cae dynamic -f bolted-down :bracket                      # one of them
-  pc ide view --analysis-dynamic :bracket                     # shown in the panel
+  pc ide view --analysis-fea-dynamic :bracket                 # shown in the panel
   pc qual test -f dynamic :bracket                                 # as the check pc qual test runs
 
 Who runs it
@@ -93,9 +95,15 @@ first torsion mode and the second bending pair.
 Agent skills
 ============
 
-``/pc:validate``
+``/pc:qual-test``
   Runs every scenario as part of giving each requirement a verdict, and reports
   one that names a ``feature:`` as evidence for that feature.
 
-As with FEA, nothing writes a ``dynamic:`` section from a description: what
-holds the part is a judgement about the real assembly.
+``/pc:cae-add``
+  Writes a ``dynamic:`` scenario from the conditions you state -- what holds the
+  part, and the frequencies it must stay clear of -- runs it, and reads the
+  result against its limits. It asks for each condition it is not given rather
+  than guessing one.
+
+What holds the part is a judgement about the real assembly, which is why it is
+yours to state.

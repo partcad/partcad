@@ -20,6 +20,8 @@ throwaway package (`partcad.adhoc.adhoc`), so a shape that will not load fails
 identically for either, and what differs is only the verb in the message.
 """
 
+import os
+
 import pytest
 
 from partcad.adhoc import adhoc as adhoc_base
@@ -40,8 +42,15 @@ class _FakeObject:
     async def get_wrapped(self, ctx):
         return self._shape
 
-    def render(self, **kwargs):
+    def render(self, filepath=None, output_dir=None, format_name=None, **kwargs):
+        # A render writes the file it was asked for: where 'filepath' says, or
+        # into 'output_dir' under a name of its own. One that writes nothing is
+        # a failure the ad-hoc commands say (see 'write_output_file').
         self.rendered = True
+        if filepath is None:
+            filepath = os.path.join(output_dir, "object.%s" % format_name)
+        with open(filepath, "w") as f:
+            f.write("written")
 
 
 class _FakeProject:

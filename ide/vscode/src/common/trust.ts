@@ -118,7 +118,10 @@ export function registerUntrustedTerminalProfiles(
 export async function reportTrustedActivationFailure(error: unknown): Promise<void> {
     traceError(`PartCAD failed to start after the folder was trusted: ${error}`);
     await vscode.commands.executeCommand('setContext', 'partcad.failed', true);
-    vscode.window.showErrorMessage(`PartCAD failed to start: ${error}`);
+    // A VS Code error, not one of the activity model's: activation stopped, and
+    // may have stopped before anything that presents the model was made - its
+    // message would wait in a queue nobody reads, and expire.
+    void vscode.window.showErrorMessage(`PartCAD failed to start: ${error}`);
 }
 
 export interface TrustOptions {

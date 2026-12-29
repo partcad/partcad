@@ -34,6 +34,7 @@ import {
     summaryOf,
 } from '../../webview/test';
 import { PartcadViewer } from '../../viewer/PartcadViewer';
+import { standIn } from './standIn';
 
 /** Just enough of an element for 'dom.ts' and the Qualification tabs. */
 class FakeElement {
@@ -385,7 +386,11 @@ suite('The Qualification tabs', () => {
 
         view.show(data(true), true);
         view.select('cad');
-        assert.ok(find(root, 'test-page')[0].text.includes('Running…'));
+        // Said by a banner, as the list says it: one run, one banner.
+        const running = find(find(root, 'test-page')[0], 'working');
+        assert.strictEqual(running.length, 1);
+        assert.ok(running[0].text.startsWith('Running 2 of 3 checks…'), running[0].text);
+        assert.strictEqual(find(find(root, 'test-list')[0], 'working')[0].text, running[0].text);
         assert.strictEqual((find(root, 'test-run')[0] as FakeElement).disabled, true);
 
         view.show(data(), false);
@@ -437,7 +442,7 @@ suite('The Digital Thread host, asked for a Qualification tab', () => {
     let registration: vscode.Disposable | undefined;
 
     suiteSetup(() => {
-        registration = vscode.commands.registerCommand('partcad.qualReport', (args: Record<string, unknown>) => {
+        registration = standIn('partcad.qualReport', (args: Record<string, unknown>) => {
             sent.push(args);
             return { object: '//pkg:gearbox', kind: 'assembly', verified: args.verify, tests: [] };
         });
