@@ -387,9 +387,9 @@ export function takeTool(object: string, shop: string, stateDir?: string): void 
  * The default tool of each type, `{type: object}`, or none.
  *
  * What a request about how something is made is sent (`partcad_utils.shops.
- * default_tools`): what a step is done with, where it says no more than the type.
- * A list that cannot be read is one with no tools, as a file of choices that
- * cannot be is.
+ * default_tools`): a printed part is routed, analysed and checked as its
+ * printer prints it. A list that cannot be read is one with no tools, as a file
+ * of choices that cannot be is.
  */
 export function readDefaultTools(stateDir?: string): Record<string, string> {
     return Object.fromEntries(
@@ -403,7 +403,19 @@ export function readDefaultTools(stateDir?: string): Record<string, string> {
  * The methods that work with the shop: the ones that make something, or say
  * how it is made ('_in_workshop' in the daemon's `core/operations.py`).
  */
-export const WORKSHOP_METHODS: ReadonlySet<string> = new Set(['assembly.guide', 'manufacturing.plan']);
+export const WORKSHOP_METHODS: ReadonlySet<string> = new Set([
+    'assembly.guide',
+    'cae.analyze',
+    'cae.export',
+    'cae.render',
+    'cam.settings',
+    'inspect.object',
+    'manufacturing.plan',
+    'qual.report',
+    'qual.sim.export',
+    'qual.sim.render',
+    'qual.simulate',
+]);
 
 /**
  * `params` as `method` is asked with them: with every object's choices and the

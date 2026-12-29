@@ -124,7 +124,7 @@ from . import feeds as pc_feeds
 from . import logging as pc_logging
 from . import object_hash, output
 from . import physics as pc_physics
-from . import records, request_paths
+from . import printers, records, request_paths
 from . import runtime as pc_runtime
 from . import scene_world, shape_envelope, source_key, subject_facts
 from . import validation as pc_validation
@@ -1230,7 +1230,7 @@ async def run_async(
             run_params = {}
             if impl_params:
                 run_params = params_given(ctx, shape, declaration, impl_params)
-            scene = _resolve_scene_of(ctx, shape, kind, declaration)
+            scene = await _scene_as_made_async(ctx, shape, kind, declaration)
             # The gravity the scene states and the fluid it is filled with,
             # worked out before anything is exported: a medium nothing answers
             # to is a mistake in the declaration, and saying so here says it
@@ -1690,6 +1690,17 @@ def _resolve_scene_of(ctx, shape, kind: str, declaration: SimulationDeclaration)
     return scene
 
 
+async def _scene_as_made_async(ctx, shape, kind: str, declaration: SimulationDeclaration):
+    """'_resolve_scene_of', with the prints in it as they are printed, where whoever asks says on what.
+
+    By the choices made for the object, and not for the scene it is placed in
+    ('partcad.printers'). What a print weighs and where its weight is are what
+    its printer laid.
+    """
+    scene = _resolve_scene_of(ctx, shape, kind, declaration)
+    return await printers.as_made_async(ctx, scene, "%s:%s" % (shape.project_name, shape.name))
+
+
 def plugin_key(ctx, shape, declaration: SimulationDeclaration) -> str:
     """The hash of the simulator 'declaration' names: how it is declared, its code and what it runs on."""
     impl = _resolve_plugin_of(ctx, shape, declaration)
@@ -1723,7 +1734,7 @@ async def question_key_async(ctx, shape, kind: str, declaration: SimulationDecla
     object_name = "%s:%s" % (shape.project_name, shape.name)
     try:
         impl = _resolve_plugin_of(ctx, shape, declaration)
-        scene = _resolve_scene_of(ctx, shape, kind, declaration)
+        scene = await _scene_as_made_async(ctx, shape, kind, declaration)
         # The scene's world is part of what 'run_async' keys a run on, so it is
         # part of this key too; a world that cannot be made sense of is a run
         # that will fail, and nothing is remembered about one.

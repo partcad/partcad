@@ -26,7 +26,11 @@ export const TOOL_KINDS: readonly ToolKind[] = [
     { name: 'laser', label: 'Laser cutter', use: 'what is laser-cut is made on it' },
     { name: 'drill', label: 'Drill', use: 'what is drilled is made with it' },
     { name: 'saw', label: 'Saw', use: 'stock is cut to length with it' },
-    { name: '3d-printer', label: '3D printer', use: 'what is printed is made on it' },
+    {
+        name: '3d-printer',
+        label: '3D printer',
+        use: 'printed parts that you build are routed, checked and analysed as it prints them',
+    },
     { name: 'driver', label: 'Driver', use: 'instructions that ask for a driver mean it' },
     { name: 'holder', label: 'Holder', use: 'instructions that ask for a holder mean it' },
 ];

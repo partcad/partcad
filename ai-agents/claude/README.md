@@ -26,7 +26,8 @@ It brings PartCAD's skills and one MCP server.
   `/pc:cae-multibody-add` a simulation that shows a behaviour, and
   `/pc:cae-fea-from-sim` turns a simulation into a stress analysis of one part.
 - `/pc:mfg-add` says how a part is made; `/pc:mfg-bvb` helps decide what to build
-  and what to buy; `/pc:mfg-tools` records the tools you have; `/pc:mfg-buy` lists what to procure and gets quotes, and
+  and what to buy; `/pc:mfg-tools` records the printer and the other tools you
+  have; `/pc:mfg-buy` lists what to procure and gets quotes, and
   `/pc:mfg-buy-order` lays out the order for you to place;
   `/pc:mfg-assy-instructions` writes and checks the assembly instructions.
 - `/pc:ops-comments` acts on review comments and answers them; `/pc:ops-impact`

@@ -7,6 +7,7 @@
 # Licensed under Apache License, Version 2.0.
 #
 
+import threading
 import typing
 
 from . import telemetry
@@ -28,6 +29,10 @@ class Part(Shape):
 
         self.kind = "part"
         self._wrapped = shape
+        # This part as each printer it was asked for on prints it, by what that
+        # printer is ('printers.printed_on'). Kept here, so that they go when it does.
+        self.printed: dict = {}
+        self.printed_lock = threading.RLock()
 
         self.url = None
         if "url" in config:

@@ -1,10 +1,11 @@
 # //pub/examples/partcad/feature_tools
 
-Tools - a screwdriver and a vise - and an assembly that says which of its steps is done with them.
+Tools - a printer, a screwdriver and a vise - and an assembly made and put together with them.
 
 A tool is a part or an assembly like any other, with a `tool:` section that says what kind of tool it is and which
 of its own interfaces that kind works with and is held by. `vise` below is one, a `holder` that holds with its two
-jaws, and `//builtin/tools:screwdriver`, which PartCAD comes with, is another, a `driver`.
+jaws; `//builtin/tools:screwdriver`, which PartCAD comes with, is a `driver`; and `desktop-printer` is a
+`3d-printer`.
 
 `screw-in-block` is put together in one step: a screw is driven into the threaded hole of a printed block. The
 connection of the screw says what with, beside which way it turns and how tight:
@@ -21,6 +22,28 @@ how:
 A tool is named by its path, or by its type. The tool of a type is the default one in your **shop**, the list of
 the tools you have, which is kept on your machine and in no package.
 
+A **3D printer** says as well how it prints: its nozzle, its speeds, what it heats each material to, what it cannot
+do, and what its programs start and end with. So the program of a printed part is written for a printer that
+exists, and so is everything that is worked out from it: how long the print takes, how much it warps, whether it
+holds. Which printer that is depends on who prints the part:
+
+- bought, as `block` is here: the printer of the service, which its package describes the same way and its provider
+  names under `tools:`. `print-service` below runs the program it is sent, so what is delivered is what was
+  analysed;
+- built: the default `3d-printer` of your shop.
+
+`desktop-printer` has a **slicer of its own**, `desktop-slicer`. It is a page of Python (`slicer.py`) that tells
+[PrusaSlicer](https://www.prusa3d.com/prusaslicer/) about the printer and lets it slice:
+
+```yaml
+cam:
+  desktop-slicer:
+    path: slicer.py
+    proxy: //pub/feature/cam/prusaslicer:gcode
+```
+
+With Docker, PrusaSlicer comes in the image that package names. Without it, install PrusaSlicer.
+
 
 ## Usage
 ```shell
@@ -33,6 +56,14 @@ pc instructions screw-in-block
 
 # Whether the screw goes in, and what it is said to go in with is a tool
 pc qual test -a screw-in-block
+
+# The program the block is printed by, on the printer of the service
+pc design cam block
+
+# Print it yourself rather than buy it: the program is another, by the slicer of your printer
+pc manuf tools add desktop-printer
+pc manuf bvb --build block block
+pc design cam block
 ```
 
 
@@ -68,10 +99,22 @@ pc qual test -a screw-in-block
 </td>
 </tr></table>
 
+### desktop-printer
+<table><tr>
+<td valign=top><a href="printer.py"><img src="././desktop-printer.svg" alt="desktop-printer" style="width: auto; height: auto; max-width: 200px; max-height: 200px;"></a></td>
+<td valign=top>A desktop filament printer, made up for this example</td>
+</tr></table>
+
 ### screw
 <table><tr>
 <td valign=top><a href="screw.py"><img src="././screw.svg" alt="screw" style="width: auto; height: auto; max-width: 200px; max-height: 200px;"></a></td>
 <td valign=top>An M3 x 8 mm pan head screw with a No. 2 Phillips recess</td>
+</tr></table>
+
+### service-printer
+<table><tr>
+<td valign=top><a href="printer.py"><img src="././service-printer.svg" alt="service-printer" style="width: auto; height: auto; max-width: 200px; max-height: 200px;"></a></td>
+<td valign=top>The printer of the print service</td>
 </tr></table>
 
 ### vise

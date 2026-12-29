@@ -384,6 +384,175 @@ def finish(program, request):
         program.comment("take the print off the bed at %g C" % release)
 
 
+# How far the head goes between two paths before the filament is drawn back, in
+# mm: less, and it oozes less on the way than drawing it back leaves behind.
+RETRACT_OVER = 2.0
+
+# How far above the bed the head comes to the first path, in mm, on a printer
+# that does not lift.
+APPROACH = 1.0
+
+
+class Bed:
+    """The printer a print is laid on, where it is one that exists: what the request says of it ('printer:').
+
+    Where the print goes on its bed, what its program starts and ends with, and
+    how its head gets from one path to the next. The route itself -- `paths`, and
+    all that is made and judged from them -- stays where the design is: only the
+    program is written where the printer has its bed, the print in the middle
+    and its first layer on it.
+    """
+
+    def __init__(self, request, settings, paths, heights):
+        printer = request["printer"]
+        self.request = request
+        self.settings = settings
+        self.name = printer.get("name")
+        self.start = printer.get("start") or []
+        self.end = printer.get("end") or []
+        self.retraction = printer.get("retraction") or {}
+        self.travel = float(request["travel"])
+        self.volume = [float(length) for length in printer["volume"]]
+        half = settings.line_width / 2.0
+        xs = [point[0] for path in paths for point in path.points]
+        ys = [point[1] for path in paths for point in path.points]
+        low = (min(xs) - half, min(ys) - half)
+        high = (max(xs) + half, max(ys) + half)
+        top = max(path.z for path in paths) + settings.layer_height / 2.0
+        bottom = heights[0] - settings.layer_height / 2.0
+        size = (high[0] - low[0], high[1] - low[1], top - bottom)
+        if any(length > space + 1e-6 for length, space in zip(size, self.volume)):
+            raise Exception(
+                "it is %g x %g x %g mm as it is laid, and %s prints within %g x %g x %g mm: turn it "
+                "('manufacturing: fff: toolAxis:'), or print it on another printer"
+                % (tuple(round(length, 3) for length in size) + (self.name,) + tuple(self.volume))
+            )
+        middle = (0.0, 0.0) if printer.get("origin") == "center" else (self.volume[0] / 2.0, self.volume[1] / 2.0)
+        self.dx = middle[0] - (low[0] + high[0]) / 2.0
+        self.dy = middle[1] - (low[1] + high[1]) / 2.0
+        self.dz = -bottom
+        fan = _said(request, "fan")
+        self.values = {
+            "minX": low[0] + self.dx,
+            "minY": low[1] + self.dy,
+            "maxX": high[0] + self.dx,
+            "maxY": high[1] + self.dy,
+            "maxZ": size[2],
+            "volumeX": self.volume[0],
+            "volumeY": self.volume[1],
+            "volumeZ": self.volume[2],
+            "layerHeight": settings.layer_height,
+            "lineWidth": settings.line_width,
+            "filament": settings.filament,
+            "nozzle": _said(request, "nozzle"),
+            "nozzleTemperature": _said(request, "nozzleTemperature"),
+            "bedTemperature": _said(request, "bedTemperature"),
+            "chamberTemperature": _said(request, "chamberTemperature"),
+            "fan": None if fan is None else fan * 100.0,
+        }
+
+    def place(self, point):
+        return (point[0] + self.dx, point[1] + self.dy)
+
+    def written(self, program, template, what):
+        """Write a template of the printer's: its text, and the values it names, as PartCAD split them ('partcad.tool')."""
+        text = []
+        for kind, piece in template:
+            if kind == "text":
+                text.append(piece)
+                continue
+            value = self.values.get(piece)
+            if value is None:
+                raise Exception(
+                    "the '%s' of %s names '{%s}', which neither the part nor the printer states"
+                    % (what, self.name, piece)
+                )
+            text.append(("%.3f" % value).rstrip("0").rstrip("."))
+        for line in "".join(text).splitlines():
+            if line.strip():
+                program.code(line.rstrip())
+
+    def begin(self, program):
+        """Start the printer as it says it starts, and say again how a program of this kind is read.
+
+        A start may change the units and the modes, and may heat the printer by
+        a macro of its own: what it is to be at is said once more, without
+        waiting, so that the program says it wherever the printer's macro does not.
+        """
+        program.comment("printer: %s" % self.name)
+        chamber = _said(self.request, "chamberTemperature")
+        if chamber is not None:
+            program.comment("chamber: %g C" % chamber)
+        self.written(program, self.start, "tool: gcode: start:")
+        for word in ("G21", "G90", "M83"):
+            program.code(word)
+        bed, nozzle = _said(self.request, "bedTemperature"), _said(self.request, "nozzleTemperature")
+        fan = _said(self.request, "fan")
+        warnings = []
+        if not self.start:
+            # Said in the program as well: the file outlives whatever wrote it.
+            program.comment("NOT READY TO PRINT: %s states no 'tool: gcode: start:'" % self.name)
+            warnings.append(
+                "%s does not say how a program for it starts ('tool: gcode: start:'), so this one does not home it, nor "
+                "wait for it to be hot: do not run it as it is" % self.name
+            )
+        if bed is not None:
+            program.code("M140 S%g" % bed)
+        if nozzle is not None:
+            program.code("M104 S%g" % nozzle)
+        if fan is not None:
+            program.code("M106 S%d" % round(fan * 255.0))
+        elif _said(self.request, "coolingCoefficient") is not None:
+            warnings.append(
+                "'fff: coolingCoefficient:' says how the print is cooled and not how fast a fan runs, so the program "
+                "sets no fan: state 'fff: fan:' on the part or on the printer, and what the fan gives in the "
+                "printer's 'tool: cooling:'"
+            )
+        return warnings
+
+    def finish(self, program):
+        """End as the printer says it ends, the filament drawn back; the fan and the heaters are off whatever it says."""
+        if self.retraction:
+            program.code("G1 E-%.5f F%s" % (self.retraction["length"], program.feed(self.retraction["speed"])))
+        self.written(program, self.end, "tool: gcode: end:")
+        for word in ("M107", "M104 S0", "M140 S0"):
+            program.code(word)
+        release = _said(self.request, "releaseTemperature")
+        if release is not None:
+            program.comment("take the print off the bed at %g C" % release)
+
+    def go(self, program, before, point, z, new_layer):
+        """To where a path starts, at the height it is laid at: the filament drawn back and the head lifted for a long way.
+
+        At the travel speed, said on every such move: 'G0' on most printers goes
+        at whatever feed was said last, which is the one it prints at.
+        """
+        travel = program.feed(self.travel)
+        x, y = self.place(point)
+        z = z + self.dz
+        move = "G0 X%s Y%s F%s" % (program.number(x), program.number(y), travel)
+        if before is None:
+            program.code("G0 Z%s F%s" % (program.number(z + (self.retraction.get("lift") or APPROACH)), travel))
+            program.code(move)
+            program.code("G0 Z%s F%s" % (program.number(z), travel))
+            return
+        far = math.hypot(point[0] - before[0], point[1] - before[1]) > RETRACT_OVER
+        length, lift = self.retraction.get("length"), self.retraction.get("lift")
+        if not far or not length:
+            if new_layer:
+                program.code("G0 Z%s F%s" % (program.number(z), travel))
+            program.code(move)
+            return
+        speed = program.feed(self.retraction["speed"])
+        program.code("G1 E-%.5f F%s" % (length, speed))
+        if new_layer or lift:
+            program.code("G0 Z%s F%s" % (program.number(z + (lift or 0.0)), travel))
+        program.code(move)
+        if lift:
+            program.code("G0 Z%s F%s" % (program.number(z), travel))
+        program.code("G1 E%.5f F%s" % (length, speed))
+
+
 def route(request, obj, units, helpers):
     """The program a filament printer runs, and the paths it was written from.
 
@@ -398,11 +567,20 @@ def route(request, obj, units, helpers):
     if not paths:
         raise Exception("This object has no section to print at any layer")
     paths = in_order(paths)
+    bed = Bed(request, settings, paths, heights) if request.get("printer") else None
+    if bed is not None:
+        # What every printer's firmware reads, whatever the package writes a router's program in.
+        units = "mm"
 
     feed = float(request.get("feed") or 1800.0)
     per_mm = settings.bead_area / (math.pi * (settings.filament / 2.0) ** 2)
     comments = request.get("comments")
-    program = helpers.Program(units, request.get("precision") or 3, True if comments is None else bool(comments))
+    program = helpers.Program(
+        units,
+        request.get("precision") or 3,
+        True if comments is None else bool(comments),
+        semicolons=bed is not None,
+    )
     program.comment("PartCAD route")
     name = request.get("shape_name")
     package = request.get("package_name")
@@ -424,17 +602,24 @@ def route(request, obj, units, helpers):
     program.code("G21" if units == "mm" else "G20")
     program.code("G90")
     program.code("M83")
-    warnings = prepare(program, request)
+    warnings = prepare(program, request) if bed is None else bed.begin(program)
 
     extruded = 0.0
     layer = None
+    before = None
     for path in paths:
-        if path.layer != layer:
-            layer = path.layer
-            # The nozzle sits on top of the bead it lays.
-            program.rapid_z(path.z + settings.layer_height / 2.0)
         points = path.polyline()
-        program.rapid_xy(points[0])
+        # The nozzle sits on top of the bead it lays.
+        z = path.z + settings.layer_height / 2.0
+        if bed is not None:
+            bed.go(program, before, points[0], z, path.layer != layer)
+            before = points[-1]
+            layer = path.layer
+        else:
+            if path.layer != layer:
+                layer = path.layer
+                program.rapid_z(z)
+            program.rapid_xy(points[0])
         first = True
         for a, b in zip(points, points[1:]):
             length = math.hypot(b[0] - a[0], b[1] - a[1])
@@ -442,14 +627,20 @@ def route(request, obj, units, helpers):
                 continue
             e = length * per_mm
             extruded += e
+            if bed is not None:
+                b = bed.place(b)
             program.code(
                 "G1 X%s Y%s E%.5f%s"
                 % (program.number(b[0]), program.number(b[1]), e, " F%s" % program.feed(feed) if first else "")
             )
             program.cut_length += length
             first = False
-    finish(program, request)
-    program.code("M30")
+    if bed is not None:
+        # No 'M30': it ends a router's program, and is how Marlin is told to delete a file.
+        bed.finish(program)
+    else:
+        finish(program, request)
+        program.code("M30")
 
     volume = sum(path.length for path in paths) * settings.bead_area
     stats = {
@@ -465,6 +656,9 @@ def route(request, obj, units, helpers):
         "volume": volume,
         "solid_volume": sum(area(region) for region in sections) * settings.layer_height,
     }
+    if bed is not None:
+        # Whose program this is, which is what says it was written for that printer ('Shape._route_run_locked').
+        stats["printer"] = bed.name
     return program, warnings, stats, paths, heights, sections
 
 

@@ -70,6 +70,12 @@ nothing is built only to be listed ('object_hash.uses_async'). Not PartCAD's own
 '//builtin' packages, which are PartCAD rather than something a package depends
 on, as 'partcad.object_dependencies' counts them too.
 
+**What it was asked of** is said where it was not the object as it is declared:
+'printer', the printer a printed part was taken as printed on -- the one of the
+shop of whoever ran it, or of whoever they buy it from ('partcad.printers') --
+or the printers of the prints in an assembly. The object's hash is the declared
+one all the same, and the printer is part of the test's.
+
 **What a verdict is.** One of the five a report has ('partcad.qual.report'):
 'passed', 'failed', 'warned', 'skipped' or 'not-applicable', for every check
 the run asked of the object, read the way the IDE's Qualification tabs read
@@ -165,7 +171,7 @@ UNREAD_KEYS = frozenset({"comments", "desc", "docs"})
 _RECORDED_KINDS = ("sketch", "interface", "part", "assembly", "scene")
 
 # The keys of one verdict of a check or of a simulation, in the order written.
-_VERDICT_KEYS = ("verdict", "version", "plugin", "hash")
+_VERDICT_KEYS = ("verdict", "version", "plugin", "printer", "hash")
 
 # The sections of an object's entry that hold verdicts.
 _VERDICT_SECTIONS = ("tests", "simulations")

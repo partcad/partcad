@@ -180,6 +180,10 @@ async def _shape_mismatch(ctx, own, made, tolerance):
 class MaterializeTest(BasicQualification):
     WRAPPERS = ("manufacturability.py",)
 
+    # Of the part as it is declared: it is about the file that is checked in,
+    # which is that part's, and not about how anybody's printer prints it.
+    AS_MADE = ()
+
     def __init__(self) -> None:
         super().__init__("materialize")
 

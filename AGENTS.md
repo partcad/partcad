@@ -137,14 +137,15 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
   is one question with one answer, `shops.current()`: the user configuration's `shop` (`PC_SHOP`), else `default` ("My
   garage"), which is always there and keeps its alias; the IDE is told it by `pc system get internal-state-dir --json`
   rather than working it out, unless its workspace chose one (`partcad.shop`, kept in the workspace's settings by the
-  My Shops view), which its terminals and its MCP server are then given as `PC_SHOP`. A request that depends on how
-  something is made carries both, the choices as `bvb` and the default tool of each type as `tools` (`shops.workshop`;
-  `withWorkshop` in the extension, `_with_workshop` in `mcp_server`): a client that sends no `tools` is answered as if
-  there were none, so a new method that reads them (`_in_workshop` in the daemon) belongs in those lists.
+  My Shops view), which its terminals and its MCP server are then given as `PC_SHOP`. A request that builds, checks,
+  routes or analyses anything carries both, the choices as `bvb` and the default tool of each type as `tools`
+  (`shops.workshop`; `withWorkshop` in the extension, `_with_workshop` in `mcp_server`): a client that sends no
+  `tools` gets every printed part as it is declared, so a new method that analyses belongs in those lists.
 
   `tool_kinds` is the table of the kinds of tool there are -- a part's or an assembly's `tool: type:` -- with the
-  interfaces each has to name and may. The client keeps tools by kind and the daemon reads their sections, and a test
-  holds the schema and the extension to it: a kind is added there first.
+  interfaces each has to name and may, and what a print service does with what it is sent (`TAKES`). The client keeps
+  tools by kind and the daemon reads their sections, and a test holds the schema and the
+  extension to it: a kind is added there first.
 
   `bvb` is what such a choice comes to on a line -- followed, or not because the line can only be bought or built --
   which the daemon procures by and `pc manuf bvb` refuses by; `ide/vscode/src/webview/bvb.ts` has the same rules, for a

@@ -101,9 +101,16 @@ parts:
 `fff:` also takes `nozzle`, `filament`, `lineWidth`, `feed`, and how the printer
 moves: `travel` (its speed between lines), `acceleration` (`1500 mm/s^2`) and
 `jerk` (`8 mm/s`). The built-in route draws `rectilinear`, `grid`, `lines` and
-`concentric` infill and refuses any other pattern. Temperatures and cooling have
-no key: they are left to whoever prints it, so tell the user rather than invent
-one.
+`concentric` infill and refuses any other pattern. What it is printed at
+(`nozzleTemperature`, `bedTemperature`, `chamberTemperature`,
+`releaseTemperature`, and `fan` or `coolingCoefficient`) has no default: tell the
+user rather than invent one.
+
+**State what the print is to be, and leave the machine to the printer.** Walls,
+layers, infill and which way up are the part's. The nozzle, the speeds and the
+temperatures are the printer's, and a printer in the user's shop
+(`/pc:mfg-tools`), or the one of the service the part is bought from, says them.
+`pc design cam` logs which printer it wrote for.
 
 **The print checks judge a part by its own printer and material, and assume
 neither.** `printability` reads the thinnest wall from `lineWidth:` and how much
@@ -221,12 +228,16 @@ and for a print the filament length, the volume it deposits, how long the route
 takes (`print_time`, seconds) and warnings. At the material's density, that
 volume is what the print weighs.
 
-**A printer's route is PartCAD's model of the print, not a file for a
-printer.** It has no homing, no heating, no start or end G-code, and its Z is
-the design's own (negative for a part centred on the origin). For a real print,
+**A printer's route is a file for a printer only when it was written for one.**
+With the user's printer in their shop, or a service's when the part is bought,
+the log says `is printed on <printer>` and the file is `<part>.gcode`: it homes and
+heats as that printer says, on its bed, at its speeds. With none it is PartCAD's
+model of the print, `<part>.nc`: no homing, no heating, no start or end G-code, and
+its Z is the design's own. Then put the printer in the shop (`/pc:mfg-tools`), or
 export the design (`/pc:des-export`, STL or 3MF) and slice it with the settings
-declared here. A router's or a laser's program is a 2.5D route: before it goes
-near a machine, the user checks the units, the zero and `safe_z`.
+declared here. PartCAD's own route lays no supports either way. A router's or a
+laser's program is a 2.5D route: before it goes near a machine, the user checks
+the units, the zero and `safe_z`.
 
 `pc design cam --materialize <part>` also writes what the machine makes into the
 part's own file (its `path:`, else `<part>.brep`; `.step` for `type: step`,

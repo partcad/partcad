@@ -72,6 +72,10 @@ suite('The CAM tab: what it says', () => {
     test('how a part is made: by what, on what, after what', () => {
         assert.strictEqual(makingOf(PRINT), "Printed on a filament printer ('fff'), after its design 'block'.");
         assert.strictEqual(
+            makingOf({ ...PRINT, printer: '//shop:mini' }),
+            "Printed on //shop:mini, which sets what the part does not, after its design 'block'.",
+        );
+        assert.strictEqual(
             makingOf({ ...PRINT, declared: false }),
             "Printed on a filament printer ('fff'), its usual settings, since the part names none, after its design 'block'.",
         );

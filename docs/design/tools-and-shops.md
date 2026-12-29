@@ -177,6 +177,6 @@ assembly from being built. (`test_connect_tools.py`.)
 | Shops and tools shown and edited in the IDE | built |
 | `//builtin/tools:screwdriver` | built |
 | `how: tool:`, checked, and shown in the instructions | built |
-| What a `3d-printer` prints at, and a print routed and analysed for it | next: a change of its own |
+| What a `3d-printer` prints at, and a print routed and analysed for it ([printer-tools.md](printer-tools.md)) | built |
 | Whether a tool reaches what it drives, and what it is held by | open |
 | `laser` and `cnc` tools with settings: kerf and who offsets it, bed, spindle speeds; a cut routed for its machine | proposed |

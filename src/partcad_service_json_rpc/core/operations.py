@@ -1834,9 +1834,11 @@ def tool_info(session, params):
     Takes ``object``, ``package`` and ``params``, as every method naming one
     object does, and answers its full name as ``object``, its ``kind``, the
     ``type`` of tool it is, what that ``does``, its ``desc`` -- as a tool, or as
-    the object it is -- the type it is ``declared`` with ('step') and its
-    ``interfaces``, by what each is for: the interface, the instance and its ports
-    of each ('partcad.tool').
+    the object it is -- the type it is ``declared`` with ('step'), its ``interfaces``
+    -- by what each is for, the interface, the instance and its ports of each --
+    and, for a '3d-printer', everything it says of how it prints as ``printer``
+    ('partcad.tool'). ``problem`` is why programs written for that printer would
+    not run on it, and None.
 
     A ``USAGE_ERROR`` is an object that is not there, that is no part and no
     assembly, that says nothing of being a tool, or whose section cannot be
@@ -1879,6 +1881,7 @@ def tool_info(session, params):
         "desc": str(found.desc or config.get("desc") or "").strip(),
         "declared": config.get("type"),
         "interfaces": interfaces,
+        "problem": found.printer.no_program() if found.printer is not None else None,
     }
 
 
@@ -2376,10 +2379,11 @@ def _in_workshop(method):
     """A method that works with the shop of whoever asks: their Build vs Buy choices, and their tools.
 
     ``bvb`` is every object's choices and ``tools`` the shop's default tool of
-    each type, as ``partcad_utils.shops.workshop()`` gives the two: a step of an
-    assembly that says to use a driver is done with the default one of the shop
-    ('partcad.workshop'). A client that sends no ``tools`` knows of none, and is
-    told the type. For this request alone, and every task it starts.
+    each type, as ``partcad_utils.shops.workshop()`` gives the two. Which printer
+    a printed part is printed on follows from them ('partcad.printers'): what is
+    analysed, checked and routed is the part as that printer makes it. A client
+    that sends no ``tools`` knows of no printer, and is answered of the part as it
+    is declared. For this request alone, and every task it starts.
     """
 
     @functools.wraps(method)
@@ -2409,7 +2413,9 @@ def qual_run(session, params):
     ``bvb`` is the user's Build vs Buy choices, every object's (see
     'partcad_utils.shops'): which of the parts a manufacturer makes to order
     are bought from it, and so tested by it (see 'ManufacturabilityTest'). A
-    client that sends none has every such part bought, the default.
+    client that sends none has every such part bought, the default. ``tools`` is
+    the default tool of each type in the user's shop: a printed part is
+    checked as its printer prints it (see '_in_workshop').
 
     Answers the verdict, read from the results: ``ok``, and ``failed``, what
     did not pass by name (see '_test_async'). A client fails on it whether or
@@ -2725,6 +2731,7 @@ _MULTIBODY = "multibody"
 _SIMULATED = ("part", "assembly", "scene")
 
 
+@_in_workshop
 def qual_simulate(session, params):
     """Run the simulations a part, an assembly or a scene declares, and validate them.
 
@@ -2965,6 +2972,7 @@ def _answering_said(method):
     return answering
 
 
+@_in_workshop
 @_answering_said
 def qual_sim_export(session, params):
     """Hand out what a simulation's run kept, of one type: ``pc qual sim export``.
@@ -3658,6 +3666,7 @@ def daemon_set_telemetry(session, params):
     return None
 
 
+@_in_workshop
 def inspect_object(session, params):
     """Inspect an object: show it in the CAD viewer, or return a verbal summary.
 
@@ -5033,6 +5042,16 @@ def _bom_table(items: list) -> str:
         line += "  " + desc.replace("\n", "\n" + " " * indent)
         output += line.rstrip() + "\n"
     return output
+
+
+def _as_made(ctx, shape, path):
+    """'shape' as it is really made ('printers.as_made_async'); a USAGE_ERROR where its printer cannot be read."""
+    from partcad import printers
+
+    try:
+        return asyncio.run(printers.as_made_async(ctx, shape, path))
+    except ValueError as e:
+        raise JsonRpcError(USAGE_ERROR, str(e)) from e
 
 
 def _choices(params, path) -> dict:
@@ -6428,6 +6447,7 @@ def _package_of_request(ctx, pc, params):
     return project
 
 
+@_in_workshop
 def qual_report(session, params):
     """Every check ``pc qual test <object>`` runs on one object and, with ``verify``, its verdict.
 
@@ -6603,6 +6623,7 @@ def qual_add(session, params):
     return {"object": _qualified(package, object_name), "kind": kind, "subtype": subtype, "name": name, "entry": entry}
 
 
+@_in_workshop
 def cae_analyze(session, params):
     """Run the scenarios of one CAE analysis a part declares, and return each one's model and findings.
 
@@ -6729,6 +6750,8 @@ def cae_analyze(session, params):
         # "it has no scenario of that name" are all answers, and all are what
         # the command prints.
         raise JsonRpcError(USAGE_ERROR, str(e)) from e
+    # What it declares is asked of it as it is really made.
+    shape = _as_made(ctx, shape, path)
 
     # '--impl-param': which of them are for this analysis, as written. Whether
     # each is one the implementation declares is asked of each scenario's, since
@@ -7078,6 +7101,9 @@ def _cae_run_key(ctx, path, analysis, scenario, params):
         json.dumps(params.get("remesh"), sort_keys=True, default=str) if params.get("remesh") is not None else None,
         # The point of a sweep whose model it is: each is another run's.
         params.get("point") or None,
+        # What it is made on, and what of it is bought: a print is another
+        # shape on another printer (see '_in_workshop').
+        json.dumps([params.get("tools"), params.get("bvb")], sort_keys=True, default=str),
     )
 
 
@@ -7811,6 +7837,7 @@ def _requested_analyses(pc, shape, path, params, doing="export") -> list:
     return asked
 
 
+@_in_workshop
 @_answering_said
 def cae_export(session, params):
     """Hand out the files an analysis's run kept, of one type, byte for byte: ``pc cae export``.
@@ -7970,6 +7997,8 @@ def _cae_runs(ctx, pc, params, doing="export", unloaded=None):
             USAGE_ERROR,
             "%s declares no scenario '%s' in %s" % (path, params.get("scenario"), ", ".join(analyses)),
         )
+    if doing != "list":
+        shape = _as_made(ctx, shape, path)
 
     # Before anything runs: who answers each run, and the parameters '-I' gives it.
     found = []
@@ -8785,6 +8814,7 @@ def _implementation_label(pc, project, format_name, section) -> str:
     return "%s (%s)" % (nickname, who) if nickname else who
 
 
+@_in_workshop
 @_answering_said
 def cae_render(session, params):
     """Draw an analysis's result from its record: ``pc cae render``.
@@ -9413,6 +9443,7 @@ def _draw_fed_run(
 _RUN_VIEWPOINT = ("--view", "--viewport-origin", "--viewport-up", "--turn")
 
 
+@_in_workshop
 @_answering_said
 def qual_sim_render(session, params):
     """Draw a simulation's run from what it left: ``pc qual sim render``.
@@ -9830,6 +9861,7 @@ def cae_list(session, params):
     }
 
 
+@_in_workshop
 def cam_route(session, params):
     """Produce the route files of the objects that declare one, and say where they went.
 
@@ -10030,6 +10062,7 @@ async def _route_packages_async(
     """
     import asyncio
 
+    from partcad import printers
     from partcad.sandbox_lock import process_slots
 
     # The packages PartCAD ships inside itself are loaded on demand, by the
@@ -10121,6 +10154,12 @@ async def _route_packages_async(
                     "stats": made.get("stats") or {},
                     "warnings": [],
                 }
+            try:
+                # For the printer it is printed on, where the shop or the
+                # service it is bought from says which ('partcad.printers').
+                shape = await printers.as_made_async(ctx, shape)
+            except ValueError as e:
+                raise pc.cam.CamConfigError("%s:%s: %s" % (shape.project_name, shape.name, e)) from e
             return await shape.route_async(ctx, implementation=implementation, output_dir=output_dir, machine=machine)
 
     produced = await asyncio.gather(*[route(shape) for shape in shapes], return_exceptions=True)
@@ -10185,6 +10224,7 @@ def _cam_part(ctx, pc, params):
     return part, path
 
 
+@_in_workshop
 def cam_settings(session, params):
     """What the Digital Thread's CAM tab shows of a part: how it is made, and every setting of its machine.
 
@@ -10201,10 +10241,12 @@ def cam_settings(session, params):
     ``minimum``/``maximum``, ``description``, the ``value`` the part states as
     it is written, and the ``default`` taken where it states none -- and
     ``materialized`` is ``{path, exists}`` for a part whose geometry is what its
-    machine makes. For a part that is not made by following a route the answer
+    machine makes. ``printer`` names the printer a printed part is printed on,
+    where the shop or whoever it is bought from has one, and the defaults are
+    that printer's. For a part that is not made by following a route the answer
     is ``{object, method, description, refused}``, ``refused`` saying why.
     """
-    from partcad import cam_view
+    from partcad import cam_view, printers
 
     ctx = _ctx(session, params)
     if ctx is None:
@@ -10212,6 +10254,11 @@ def cam_settings(session, params):
     part, _ = _cam_part(ctx, session.partcad, params)
     if part is None:
         return None
+    try:
+        part = asyncio.run(printers.as_made_async(ctx, part))
+    except ValueError as e:
+        # Its settings are shown all the same, and why nothing is made with them.
+        return {**cam_view.settings(ctx, part), "error": str(e)}
     return cam_view.settings(ctx, part)
 
 

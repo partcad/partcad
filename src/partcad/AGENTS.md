@@ -1382,7 +1382,9 @@ at all).
   footprints stroked at the line spacing, extruded per layer, a compound never fused), `cam_product.removal`
   (stock minus the swept tool, keeping what lies inside the outline by bounding box), `drilled`, `sawn`,
   `molded` -- in the part's frame. `type: sdf` asks for `sdf_script` instead, a script whose field is the
-  route's beads, meshed by `PartFactoryManufacturedSdf` (a `PartFactorySdf`) at half a layer. The part's
+  route's beads, meshed by `PartFactoryManufacturedSdf` (a `PartFactorySdf`) at half a layer. An implementation that
+  answers with its route alone, as a slicer's does, is asked nothing more: `Shape._read_off_program_async` hands its
+  program to `//builtin/cam:gcode`, and `cam_program.py` lays the beads its moves feed. The part's
   hash has its `manufacturing:` section and its references' hashes in it as every part's does, plus the format asked
   for, and it borrows the design's or the stock's CMF (`LENT_CMF`) where it states none.
   `pc cam --materialize` (`cam.route` with `materialize`) writes the product into the file; the `materialize`
@@ -1419,6 +1421,30 @@ at all).
   it is made with (`how: tool:`, `assembly_connect.ConnectHow.tools`), by type or by path, and `tool.wanted` is the one
   answer to which tool that is - the instructions draw it, and the `connect` check fails what is none. A tool is never
   part of the assembly: it is in no bill of materials, and one that cannot be found keeps nothing from being built.
+
+- **A print is asked about as it is made on a printer that exists** (`printers.py`, `tool.Printer`; design record
+  `docs/design/printer-tools.md`): a `3d-printer` tool states its nozzle, speeds, temperatures and volume or is refused --
+  nothing usual stands in. `printers.choose_async` picks one from the Build vs Buy choice of the request: built is the
+  shop's default, made to order is what the first manufacturer's `tools:` names, and bought by an SKU is none.
+  **`printers.as_made_async` is the only way to a part as it is printed**, and whatever judges, routes or analyses a
+  print starts with it: the answer is a *second* `Part`, made by the part's own factory from its declaration with the
+  hidden `printedOn` key (a `printers.Spec`, which no YAML can write), kept in `part.printed` and registered in no
+  project. The declared part keeps its hash, its file and its receipt, which must not depend on whose shop it is.
+  `printers.merged` is where the two declarations meet, called where `fff:` is read, so everything downstream --
+  `printability`, `print-time`, the deposit, `warpage`, `cae_material` -- reads the merged settings and needs to know of
+  no printer. An assembly is a view of itself with its prints replaced. What the part is asked of other than as made
+  (its hash, a BOM line, a drawing) takes the declared one.
+  **`cam: <type>: proxy: <package>:<type>`** is a script that hands its requests on to another package's
+  (`output.PROXY_KEY`, `Implementation.proxied`/`handed_on`): both run in the one process, through the `proxy(path,
+  request)` `wrapper_export._proxy` gives the first (the second script and its package's directory travel on the command
+  line, `--proxy`), so what the proxied one says of where it runs and of itself is the proxy's where it says nothing.
+  Whatever is asked of an implementation and may be the proxied one's belongs in `Implementation`, not in a caller.
+
+  A route implementation is handed the printer as `request["printer"]` (`printers.request_data`: its name, volume,
+  origin, retraction, and its `start` and `end` split into text and placeholders by `tool.pieces`, so that no two
+  implementations read a brace differently) and says it wrote for it with `stats["printer"]`; one that does not is
+  warned about. The program goes to a service only where its provider's `takes:` is `program`, and it is then
+  `printers.program_async`'s, the bytes the analysis read, never written again.
 
 - **Build vs Buy decides the build plan, and the plan decides the instruction book** (`build_plan.py`): the
   tree of an object's line items says what each can be (bought, built, both, neither); `effective_choice` is

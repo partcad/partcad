@@ -86,6 +86,8 @@ class ImplementationTest(BasicQualification):
     check found, and not by another run.
     """
 
+    AS_MADE = ("part", "assembly", "scene")
+
     # A key 'ask_async' sets on 'test_ctx': only what is known, and never a run.
     STORED = "stored"
 

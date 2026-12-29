@@ -33,6 +33,9 @@ Where it lives, one file per object the tab was opened on:
   `//pkg:arm` on its own.
 - `default` is the shop every user has. One who keeps several (`pc manuf shops
   list`) chooses in the one in use, or in another with `--shop <alias>`.
+- It decides more than what is ordered: a printed part that is built is routed and
+  analysed for the default printer of the shop (`/pc:mfg-tools`), and one that is
+  bought for the printer of the service that makes it.
 - **Read by:** the IDE, which reads the file each time its Build vs Buy tab is
   shown and rewrites the whole file on every switch; `pc manuf bvb`; `pc bom`,
   `pc supply find` and `pc supply quote`, which list and quote what a built line

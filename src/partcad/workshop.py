@@ -17,10 +17,15 @@ import typing
 
 
 class Workshop:
-    """What a request says of how things are made: the shop's default tools."""
+    """What a request says of how things are made: the shop's default tools, and what it has been told since."""
 
     def __init__(self, tools: typing.Optional[dict]) -> None:
         self.tools = {str(kind): str(name) for kind, name in (tools or {}).items() if name}
+        # What was logged of this request already, and what was worked out in it ('partcad.printers').
+        self.said: set = set()
+        self.chosen: dict = {}
+        # The assemblies looked at, as they are printed: one of each, for every check of it to share.
+        self.views: dict = {}
 
 
 _workshop: contextvars.ContextVar = contextvars.ContextVar("partcad_workshop", default=None)
@@ -31,7 +36,8 @@ def using_tools(tools: typing.Optional[dict]):
     """Work with these tools, '{type: object}', for what runs in here; None is a caller that said nothing of any.
 
     For one request, as the Build vs Buy choices are ('build_plan.use_choices').
-    A caller that says nothing is one that does not know of shops.
+    A caller that says nothing is one that does not know of shops, and has every
+    part as it is declared.
     """
     token = _workshop.set(None if tools is None else Workshop(tools))
     try:

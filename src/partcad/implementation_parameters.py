@@ -163,6 +163,11 @@ def declarations(project, format_name: str, section: str = output.CAE) -> dict:
         if not isinstance(value, dict):
             declaration[INFERRED] = True
         result[name] = declaration
+    for name, declaration in _proxied_declarations(project, format_name, section, config).items():
+        # A value of its own is another default of the same parameter.
+        own = result.get(name)
+        if own is None or own.get(INFERRED):
+            result[name] = {**declaration, "default": own["default"]} if own else declaration
     for name, declaration in PARTCAD_PARAMETERS.items():
         result.setdefault(name, {**declaration, PARTCAD: True})
     if section == output.CAE and config.get(output.RESULT_DECLARED_KEY) == output.RESULT_VALUES:
@@ -171,6 +176,20 @@ def declarations(project, format_name: str, section: str = output.CAE) -> dict:
         # the model is drawn over - 'range: allowable' - never by the solver.
         result.setdefault(SCALE_TO_ALLOWABLE, {**SCALE_TO_ALLOWABLE_DECLARATION, PARTCAD: True})
     return result
+
+
+def _proxied_declarations(project, format_name: str, section: str, config: dict) -> dict:
+    """The parameters of the route implementation this one hands its requests on to ('output.PROXY_KEY'), if it does."""
+    try:
+        proxied = output.Implementation(section, format_name, config, project=project).proxied
+    except ValueError as e:
+        # Running it is what fails; what it says itself can be read all the same.
+        pc_logging.warning("%s:%s: %s" % (project.name, format_name, e))
+        return {}
+    if proxied is None:
+        return {}
+    declared = declarations(proxied.project, proxied.format_name, section)
+    return {name: declaration for name, declaration in declared.items() if not declaration.get(PARTCAD)}
 
 
 _TRUE = {"true", "yes", "on", "1"}

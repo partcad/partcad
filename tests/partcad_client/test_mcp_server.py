@@ -369,8 +369,8 @@ def test_execute_sends_the_choices_with_the_methods_that_take_them(tmp_path, mon
     assert request["bvb"] == {"//pkg:robot": {"//pkg:arm": "build"}}
 
 
-def test_every_client_sends_the_shop_to_what_works_in_it():
-    """A client that leaves the tools out is answered without them, and nothing says so.
+def test_every_client_sends_the_shop_to_what_asks_of_a_print():
+    """A client that leaves the tools out gets the part as it is declared, and nothing says so.
 
     So every method the daemon answers in the workshop of whoever asks
     ('operations._in_workshop') is one the MCP server sends the shop with, and
@@ -381,13 +381,13 @@ def test_every_client_sends_the_shop_to_what_works_in_it():
 
     working = operations._in_workshop(lambda session, params: None).__code__
     asked = {name for name, method in methods._OPERATIONS.items() if method.__code__ is working}
-    assert "assembly.guide" in asked and "qual.run" in asked
+    assert "cam.route" in asked and "qual.run" in asked
     assert asked <= mcp_server._TAKES_WORKSHOP
 
     source = Path(__file__).parents[2] / "ide" / "vscode" / "src" / "common" / "shops.ts"
     listed = re.search(r"WORKSHOP_METHODS.*?\(\[(.*?)\]\)", source.read_text(encoding="utf-8"), re.DOTALL)
-    # But for 'pc qual test', which it runs as a command.
-    assert set(re.findall(r"'([\w.]+)'", listed.group(1))) == asked - {"qual.run"}
+    # 'pc design cam', which the extension does not run, and 'pc qual test', which it runs as a command.
+    assert set(re.findall(r"'([\w.]+)'", listed.group(1))) == asked - {"cam.route", "qual.run"}
 
 
 @pytest.mark.parametrize("method", ["supply.find", "supply.quote.cart", "qual.run"])

@@ -66,6 +66,11 @@ that can only be one of the two is that one, whatever a file says: a choice
 saved for a line that has since lost its vendor, or whose steps no longer say
 how it goes together, is not followed.
 
+A printed part you build is printed on **your** printer, the default ``3d-printer``
+of your shop, and one you buy on the service's: which of the two it is decides
+what ``pc design cam`` writes and what ``pc cae`` and ``pc qual`` analyse (see
+:ref:`tools-which`).
+
 The choices are those of the object whose table they were made in: choosing
 to build a part inside ``robot``'s table changes ``pc bom robot`` and not
 ``pc bom arm``, though ``arm`` uses the same part. And they are read by the

@@ -241,10 +241,10 @@ def test_a_figure_the_material_does_not_state_is_named(tmp_path):
 
 
 def test_a_fan_is_not_converted_and_says_what_to_state_instead(tmp_path):
-    """The coefficient is to be worked out from the printer's properties, which PartCAD does not describe yet."""
+    """The coefficient is to be worked out from it takes the printer it is printed on, which says what its fan gives."""
     ctx = _context(tmp_path, _printer(fan="100%", coolingCoefficient=None))
     (said,) = warpage.inputs(ctx, _part(ctx, "printed")).missing
-    assert "the printer's properties, which PartCAD does not describe yet" in said
+    assert "it takes the printer it is printed on, which says what its fan gives" in said
     assert "'fff: coolingCoefficient:'" in said
     with pytest.raises(cae.CaeConfigError, match="100%"):
         warpage.cooling_coefficient({"fan": 1.0})
@@ -699,4 +699,14 @@ def test_a_print_with_something_unstated_is_not_solved(tmp_path, monkeypatch):
     with pytest.raises(cae.CaeConfigError) as refused:
         asyncio.run(_part(ctx, "printed").analyze_async(ctx, cae.WARPAGE))
     assert "'fff: releaseTemperature:'" in str(refused.value)
-    assert "PartCAD does not describe yet" in str(refused.value)
+    assert "which says what its fan gives" in str(refused.value)
+
+
+def test_a_fan_is_what_the_printer_it_is_printed_on_says_it_gives():
+    """A figure of a printer that exists, on the line between its fan stopped and at full speed."""
+    printer = {"printer": "//shop:mini", "cooling": {"stopped": 10.0, "full": 60.0}}
+    assert warpage.cooling_coefficient({"fan": 0.4}, printer) == pytest.approx(30.0)
+    # What the part states outright is what it is analysed with, whatever prints it.
+    assert warpage.cooling_coefficient({"coolingCoefficient": 25}, printer) == 25.0
+    with pytest.raises(cae.CaeConfigError, match=r"//shop:mini runs its fan at 40%.*stopped: \.\.\., full: "):
+        warpage.cooling_coefficient({"fan": 0.4}, {"printer": "//shop:mini"})
