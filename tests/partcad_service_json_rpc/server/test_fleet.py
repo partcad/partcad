@@ -42,6 +42,14 @@ def _fleet(entry, **more):
     }
 
 
+def _moved_to(directory, name, text):
+    """Whether the file is there with ``text``: git takes a file away before it writes the one that replaces it."""
+    try:
+        return _read(directory, name) == text
+    except FileNotFoundError:
+        return False
+
+
 def _read(directory, name):
     with open(os.path.join(directory, name), encoding="utf-8") as f:
         return f.read()
@@ -146,12 +154,12 @@ def test_a_workspace_nobody_writes_into_is_moved_between_two_requests(serving, c
                 go.set()
                 assert (await client.answer(asked))["result"] == "looked"
                 # And with the client there still.
-                await until(lambda: _read(workspace.directory, "arm.py") == "2\n")
+                await until(lambda: _moved_to(workspace.directory, "arm.py", "2\n"))
                 # What a script left behind keeps it at no commit for ever.
                 with open(os.path.join(workspace.directory, "left.txt"), "w", encoding="utf-8") as f:
                     f.write("by a script")
                 upstream.push(arm_py="3\n")
-                await until(lambda: _read(workspace.directory, "arm.py") == "3\n")
+                await until(lambda: _moved_to(workspace.directory, "arm.py", "3\n"))
                 assert not os.path.exists(os.path.join(workspace.directory, "left.txt"))
                 assert (await client.call("bom"))["result"] == "served"
 
@@ -183,11 +191,11 @@ def test_one_that_waits_for_its_turn_holds_up_no_other(serving, connected, upstr
                 await until(begun.is_set)
                 robot.refresh = arm.refresh = 0.05
                 upstream.push(arm_py="2\n")
-                await until(lambda: _read(arm.directory, "arm.py") == "2\n")
+                await until(lambda: _moved_to(arm.directory, "arm.py", "2\n"))
                 assert _read(robot.directory, "arm.py") == "1\n"
                 go.set()
                 await client.answer(asked)
-                await until(lambda: _read(robot.directory, "arm.py") == "2\n")
+                await until(lambda: _moved_to(robot.directory, "arm.py", "2\n"))
 
     try:
         asyncio.run(run())

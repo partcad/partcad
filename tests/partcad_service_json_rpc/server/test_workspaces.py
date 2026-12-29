@@ -75,6 +75,18 @@ def _read(directory, name):
         return f.read()
 
 
+def _moved_to(directory, name, text):
+    """Whether the file is there with ``text``, asked while the server may be moving the tree.
+
+    git takes a file away before it writes the one that replaces it, so one read at
+    that moment is of no file: not yet, rather than a failure.
+    """
+    try:
+        return _read(directory, name) == text
+    except FileNotFoundError:
+        return False
+
+
 def _write(directory, name, text):
     with open(os.path.join(directory, name), "w", encoding="utf-8") as f:
         f.write(text)
@@ -608,7 +620,7 @@ def test_a_workspace_nobody_is_on_is_refreshed(serving, connected, upstream, sta
                 await asyncio.sleep(0.5)
                 # Not under somebody who is working with it.
                 assert _read(directory, "arm.py") == "1\n"
-            await until(lambda: _read(directory, "arm.py") == "2\n")
+            await until(lambda: _moved_to(directory, "arm.py", "2\n"))
             _write(directory, "arm.svg", "mine")
             upstream.push(arm_py="3\n")
             await asyncio.sleep(0.5)
