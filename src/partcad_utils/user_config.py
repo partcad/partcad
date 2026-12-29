@@ -370,13 +370,19 @@ def read_config_text(path) -> str:
     decode as UTF-8, and refusing it would throw away the user's settings over
     a change they did not make. So it is read in the locale's encoding as it
     was written, and the next save writes it as UTF-8.
+
+    Its lines end as a file read as text has them, with "\n", however the file
+    ends them. A comment kept the "\r" of a file from Windows otherwise, and
+    writing the file back as text there made "\r\r\n" of it: a blank line
+    after every comment, and another with each change.
     """
     with open(path, "rb") as f:
         data = f.read()
     try:
-        return data.decode("utf-8")
+        text = data.decode("utf-8")
     except UnicodeDecodeError:
-        return data.decode(locale_encoding())
+        text = data.decode(locale_encoding())
+    return text.replace("\r\n", "\n").replace("\r", "\n")
 
 
 def locale_encoding() -> str:
