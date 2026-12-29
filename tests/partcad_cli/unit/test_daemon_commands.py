@@ -97,6 +97,8 @@ def test_start_that_fails_otherwise_is_an_ordinary_failure(monkeypatch):
 @pytest.mark.parametrize("os_name", ["posix", "nt"])
 def test_stop_reports_whether_one_was_running(monkeypatch, os_name):
     monkeypatch.setattr(os, "name", os_name)
+    # As in the test of 'start' above: read from this machine's files, the way this machine does.
+    monkeypatch.setattr(stop_command.client, "selected_remote", lambda *_, **__: None)
 
     monkeypatch.setattr(stop_command.daemon, "stop_daemon", lambda: True)
     stopped = CliRunner().invoke(stop_command.cli, [])
