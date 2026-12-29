@@ -31,11 +31,11 @@ from ....workshop import named, refusals, shop_option
 def cli(cli_ctx, shop, default, tool):
     into = named(shop)
     with refusals():
-        name = find(shops.load_tools(into), tool, into)
+        with shops.changing_tools(into) as tools:
+            name = find(tools, tool, into)
     kind = described(cli_ctx, None, name, {})["type"]
     with refusals(lambda: shops.tools_path(into)):
-        with shops.changing_tools(into):
-            tools = shops.load_tools(into)
+        with shops.changing_tools(into) as tools:
             if not any(one["object"] == name for one in tools):
                 raise click.ClickException("'%s' is no longer in the shop %s" % (name, shops.label(into)))
             tools = shops.with_tool(tools, name, kind, default)

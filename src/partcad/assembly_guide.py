@@ -1477,7 +1477,7 @@ async def _title_page(project, assembly, images, sections, ctx=None):
     # Every step that is done, which counts a section that is made twice twice:
     # the number of the steps written down is not what anybody does.
     properties.append(("Steps", str(sum(len(section.steps) * section.count for section in sections))))
-    tools = _tools_of(ctx, [step for section in sections for step in section.steps])
+    tools = await _tools_of(ctx, [step for section in sections for step in section.steps])
     if tools:
         # By name, so that whoever has another like it knows what it stands in for.
         named = [tool.words() + (" (%s)" % tool.name if tool.name is not None else "") for tool in tools]
@@ -1820,7 +1820,7 @@ async def _step_page(section: GuideSection, step: GuideStep, images: ImageSource
     return doc.Page(title="%s: step %d" % (_label(section.name), step.number), blocks=blocks)
 
 
-def _tools_of(ctx, steps) -> list:
+async def _tools_of(ctx, steps) -> list:
     """What the steps are done with, as their connections name it ('how: tool:'), each once, in the order needed."""
     if ctx is None:
         # No package to look a tool up in: a book written of a bare model.
@@ -1830,7 +1830,7 @@ def _tools_of(ctx, steps) -> list:
         for how in [step.how] + [fastener.how for fastener in step.fasteners]:
             said += [name for name in getattr(how, "tools", None) or () if name not in said]
     found = []
-    for tool in [pc_tool.wanted(ctx, name) for name in said]:
+    for tool in [await pc_tool.wanted_async(ctx, name) for name in said]:
         if tool.name is None or tool.name not in [other.name for other in found]:
             found.append(tool)
     return found
@@ -1840,21 +1840,29 @@ async def _tool_blocks(section: GuideSection, step: GuideStep, images: ImageSour
     """A box with the tools of a step in it, as its parts are in theirs, and a sentence for a tool nobody has named.
 
     A tool that is known only by its type - one the user keeps none of in
-    their shop - has nothing to draw.
+    their shop - has nothing to draw, and one whose picture could not be made
+    is named all the same.
     """
-    tools = _tools_of(section.ctx, [step])
+    tools = await _tools_of(section.ctx, [step])
     pictures = await asyncio.gather(
         *[
-            images.shape_image_async(tool.obj, alt=tool.words(), caption=tool.words())
+            (
+                images.shape_image_async(tool.obj, alt=tool.words(), caption=tool.words())
+                if tool.obj is not None
+                else _nothing()
+            )
             for tool in tools
-            if tool.obj is not None
         ]
     )
     drawn = [picture for picture in pictures if picture is not None]
     blocks: list[doc.Block] = []
     if drawn:
         blocks.append(doc.ImageRow(drawn, height=0.09, boxed=True, title="Tools for this step"))
-    unseen = [tool.words() for tool in tools if tool.obj is None]
+    unseen = [
+        tool.words() if tool.obj is None else "the %s" % tool.words()
+        for tool, picture in zip(tools, pictures)
+        if picture is None
+    ]
     if unseen:
         blocks.append(doc.Paragraph("Use %s." % " and ".join(unseen)))
     return blocks

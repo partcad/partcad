@@ -21,13 +21,17 @@ from partcad_utils.user_config import user_config
 from partcad_utils.workspace import endpoint_problem
 
 
-def _shop() -> str:
-    """The shop in use there, for the editor extension, which reads and writes it too (see 'partcad_utils.shops')."""
+def _shop() -> dict:
+    """The shop in use there, for the editor extension, which reads and writes it too (see 'partcad_utils.shops').
+
+    And what is wrong with the one that was named, where no shop can have that
+    alias: every command that uses one ends with it, and the extension says it
+    and works in the default one, as it does with its own setting.
+    """
     try:
-        return shops.current()
-    except shops.ShopError:
-        # A name no shop can have: every command that uses one says so.
-        return shops.DEFAULT_SHOP
+        return {"shop": shops.current(), "shopProblem": None}
+    except shops.ShopError as e:
+        return {"shop": shops.DEFAULT_SHOP, "shopProblem": str(e)}
 
 
 @click.command(help="Print the internal state directory that applies, and with --json where it came from")
@@ -36,9 +40,9 @@ def _shop() -> str:
     "as_json",
     is_flag=True,
     help=(
-        "Print {path, origin, configured, freeBytes, daemonProblem, shop}: origin is 'flag', 'env', 'config' or "
-        "'default', configured is what the configuration file says (or null), and shop is which of the shops "
-        "kept there is in use"
+        "Print {path, origin, configured, freeBytes, daemonProblem, shop, shopProblem}: origin is 'flag', 'env', "
+        "'config' or 'default', configured is what the configuration file says (or null), shop is which of the "
+        "shops kept there is in use, and shopProblem is why the one that was named cannot be (or null)"
     ),
 )
 def cli(as_json: bool) -> None:
@@ -56,7 +60,7 @@ def cli(as_json: bool) -> None:
                 "configured": state_dir.configured(),
                 "freeBytes": state_dir.free_bytes(path),
                 "daemonProblem": endpoint_problem(path),
-                "shop": _shop(),
+                **_shop(),
             },
             indent=2,
         )

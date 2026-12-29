@@ -16,7 +16,7 @@ from ....workshop import named, refusals, shop_option
 @click.command(
     help=(
         "Put a tool in a shop. OBJECT is a part or an assembly with a 'tool:' section, which says what type of tool "
-        "it is, and is kept by its full path. The first tool of a type is the default of that type unless "
+        "it is, and is kept by its full path. A tool of a type that has no default becomes it unless "
         "'--no-default' says otherwise"
     )
 )
@@ -38,8 +38,7 @@ def cli(cli_ctx, shop, package, default, params, object):
     tool = described(cli_ctx, package, object, param_params(params))
     name = tool["object"]
     with refusals(lambda: shops.tools_path(into)):
-        with shops.changing_tools(into):
-            tools = shops.load_tools(into)
+        with shops.changing_tools(into) as tools:
             if any(one["object"] == name for one in tools):
                 raise click.ClickException(
                     "'%s' is in the shop %s already: 'pc manuf tools update' changes it" % (name, shops.label(into))

@@ -414,6 +414,16 @@
       },
       "required": ["type"],
       "additionalProperties": false,
+      "allOf": [
+        {
+          "if": { "properties": { "type": { "const": "driver" } }, "required": ["type"] },
+          "then": { "required": ["interfaces"], "properties": { "interfaces": { "required": ["tip"] } } }
+        },
+        {
+          "if": { "properties": { "type": { "const": "holder" } }, "required": ["type"] },
+          "then": { "required": ["interfaces"], "properties": { "interfaces": { "required": ["hold"] } } }
+        }
+      ],
       "if": { "properties": { "type": { "const": "3d-printer" } } },
       "then": { "required": ["fff", "volume"] },
       "else": {

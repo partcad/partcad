@@ -399,15 +399,22 @@ def load_tools(shop: str = DEFAULT_SHOP) -> list:
     one type: whoever asks which driver to use gets one answer, or none.
     """
     try:
-        with open(tools_path(shop), encoding="utf-8") as f:
-            data = json.load(f)
+        return _tools_in(tools_path(shop))
     except (OSError, ValueError):
         return []
-    entries = data.get("tools") if isinstance(data, dict) else None
+
+
+def _tools_in(path: str) -> list:
+    """The tools a file lists. Raises 'OSError' or 'ValueError' where it is no list of tools."""
+    with open(path, encoding="utf-8") as f:
+        data = json.load(f)
+    entries = data.get("tools", []) if isinstance(data, dict) else None
+    if not isinstance(entries, list):
+        raise ValueError("it does not have a list of 'tools'")
     found: list = []
     seen = set()
     defaults = set()
-    for entry in entries if isinstance(entries, list) else []:
+    for entry in entries:
         if not isinstance(entry, dict):
             continue
         name, kind = entry.get("object"), entry.get("type")
@@ -423,12 +430,28 @@ def load_tools(shop: str = DEFAULT_SHOP) -> list:
 
 @contextlib.contextmanager
 def changing_tools(shop: str = DEFAULT_SHOP):
-    """Hold a shop's list of tools for the body, which reads it, changes it and saves it."""
+    """Hold a shop's list of tools for the body, which is given it, changes it and saves it.
+
+    Raises:
+        ShopError: there is a list and it cannot be read. 'load_tools' takes it
+            for one with no tools, and saving that would be the end of the tools
+            in it: whoever broke the file by hand can still mend it.
+    """
     from filelock import FileLock
 
     os.makedirs(shop_dir(shop), exist_ok=True)
     with FileLock(os.path.join(shop_dir(shop), ".tools.lock"), timeout=LOCK_TIMEOUT):
-        yield
+        path = tools_path(shop)
+        try:
+            tools = _tools_in(path)
+        except FileNotFoundError:
+            tools = []
+        except (OSError, ValueError) as e:
+            raise ShopError(
+                "The tools of the shop %s cannot be read, and are left as they are. Mend '%s', or remove it: %s"
+                % (label(shop), path, e)
+            ) from e
+        yield tools
 
 
 def save_tools(tools: list, shop: str = DEFAULT_SHOP) -> str:

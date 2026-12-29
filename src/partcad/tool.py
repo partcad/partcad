@@ -210,7 +210,7 @@ class Tool:
         kind = section.get("type")
         if kind is None:
             raise ToolError("%s does not say what 'type:' of tool it is: %s" % (what, ", ".join(tool_kinds.NAMES)))
-        if kind not in tool_kinds.BY_NAME:
+        if not isinstance(kind, str) or kind not in tool_kinds.BY_NAME:
             raise ToolError("%s: %s" % (what, tool_kinds.not_a_kind(kind)))
         self.kind: tool_kinds.Kind = tool_kinds.BY_NAME[kind]
         self.desc = section.get("desc")
@@ -622,22 +622,26 @@ class Wanted(typing.NamedTuple):
         return self.obj.name.partition(";")[0].replace("-", " ").replace("_", " ")
 
 
-def wanted(ctx, said: str) -> Wanted:
+async def wanted_async(ctx, said: str) -> Wanted:
     """The tool that 'said' names, a type or an object's full name, loaded if it is an object.
 
     What is wrong with it is said and not raised: what a joint is made with is
     advice to whoever makes it, and an assembly is put together without it.
+
+    Awaited, because a tool may be a part that only exists once the assembly it
+    is in has been read, which is not done from under a running loop.
     """
     from . import workshop
 
     kind = tool_kinds.BY_NAME.get(said)
     if kind is not None:
         name = workshop.default_tool(said)
-        found = None if name is None else wanted(ctx, name)
+        found = None if name is None else await wanted_async(ctx, name)
         # A shop's own tool that is not there, or is another kind by now, is not the assembly's problem.
         return Wanted(said, kind, None if found is None or found.kind is not kind else found.obj)
     what = ctx.get_object_kind(said, ("part", "assembly"))
-    obj = {"part": ctx.get_part, "assembly": ctx.get_assembly}[what](said) if what is not None else None
+    getters = {"part": ctx.get_part_async, "assembly": ctx.get_assembly_async}
+    obj = await getters[what](said) if what is not None else None
     if obj is None:
         return Wanted(said, None, None, "'how.tool' is '%s', and there is no such part or assembly" % said)
     try:
@@ -657,6 +661,32 @@ def wanted(ctx, said: str) -> Wanted:
             % (said, tool.kind.name, ", ".join(tool_kinds.ASSEMBLES)),
         )
     return Wanted(said, tool.kind, obj)
+
+
+async def problem_async(ctx, said: str) -> typing.Optional[str]:
+    """Why what 'said' names cannot be what a joint is made with, or None: 'wanted_async', and the interfaces it names.
+
+    A tip the object does not have is not one that goes into a screw. Looked at
+    here and not each time the tool is asked for, since what an alias implements
+    is known only once its source is. A type is never wrong: what is wrong with
+    the user's own tool of it is not wrong with the assembly.
+    """
+    found = await wanted_async(ctx, said)
+    if found.problem is not None or found.obj is None or said in tool_kinds.BY_NAME:
+        return found.problem
+    tool = of_shape(found.obj)
+    assert tool is not None
+    try:
+        interfaces_of(tool, found.obj)
+        return None
+    except ToolError:
+        # An alias has its source's, and this is what finds out which those are.
+        await found.obj.prepare_async(wait=True)
+    try:
+        interfaces_of(tool, found.obj)
+        return None
+    except ToolError as e:
+        return "'how.tool' is '%s', which does not have what it says it works with: %s" % (said, e)
 
 
 def declared(ctx) -> list:

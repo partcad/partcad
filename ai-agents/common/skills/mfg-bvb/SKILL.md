@@ -32,7 +32,10 @@ Where it lives, one file per object the tab was opened on:
   saved for `//pkg:robot` do not apply to a book written for its sub-assembly
   `//pkg:arm` on its own.
 - `default` is the shop every user has. One who keeps several (`pc manuf shops
-  list`) chooses in the one in use, or in another with `--shop <alias>`.
+  list`) chooses in the one in use. To work in another, put `PC_SHOP=<alias>` before
+  **every** command below, `tools list`, `bom`, `supply` and `instructions` included:
+  `--shop` is an option of `pc manuf bvb` and `pc manuf tools` alone, and moves only
+  the one command it is given to.
 - It decides more than what is ordered: a printed part that is built is routed and
   analysed for the default printer of the shop (`/pc:mfg-tools`), and one that is
   bought for the printer of the service that makes it.

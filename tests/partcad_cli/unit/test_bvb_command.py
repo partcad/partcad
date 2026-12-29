@@ -9,11 +9,13 @@ On 'examples/feature_bvb', whose bracket can be bought and can be built.
 """
 
 import json
+import os
 
 import pytest
 
 from partcad_cli.click.command import cli
 from partcad_utils import shops
+from partcad_utils.user_config import user_config
 
 PACKAGE = "//pub/examples/partcad/feature_bvb"
 FRAME = PACKAGE + ":frame"
@@ -23,7 +25,8 @@ BRACKET = PACKAGE + ":bracket"
 @pytest.fixture
 def pc(click_runner, monkeypatch, tmp_path):
     """Runs `pc` on the example, with a shop of the test's own: the user's is not a test's to write."""
-    monkeypatch.setattr(shops, "bvb_dir", lambda *args, **kwargs: str(tmp_path / "bvb"))
+    monkeypatch.setattr(shops, "shops_root", lambda *args, **kwargs: str(tmp_path / "shops"))
+    monkeypatch.setattr(user_config, "shop", shops.DEFAULT_SHOP)
 
     def invoke(*args, path="examples/feature_bvb"):
         return click_runner.invoke(cli, ["--no-ansi", "--path", str(path), *args])
@@ -201,6 +204,7 @@ def test_what_a_line_is_anyway_may_be_asked_for(pc, shelf):
 
 
 def test_choices_that_cannot_be_kept_are_an_error_with_the_file(pc):
+    os.makedirs(shops.shop_dir())
     with open(shops.bvb_dir(), "w") as f:
         f.write("not a directory")
 
