@@ -204,6 +204,34 @@ def test_a_look_at_a_tool_that_fails_is_no_pass(package, monkeypatch):
         asyncio.run(ConnectTest().test([], ctx, assembly))
 
 
+def test_a_tool_another_package_keeps_to_itself_is_refused(package, step_page, tmp_path):
+    (tmp_path / "bench").mkdir()
+    (tmp_path / "bench/any.py").write_text("# Never run\n")
+    (tmp_path / "bench/partcad.yaml").write_text("""
+interfaces:
+  tip: {ports: {end: }}
+parts:
+  jig:
+    type: cadquery
+    path: any.py
+    private: true
+    implements: {tip: [[0, 0, 0], [0, 0, 1], 0]}
+    tool: {type: driver, interfaces: {tip: tip}}
+  own: {type: alias, source: jig}
+""")
+    ctx, assembly = package(["//bench:jig", "//bench:own"])
+    ((name, problem),) = asyncio.run(assembly.get_connect_problems(ctx))
+    assert name == "screw"
+    assert "//bench:jig' is private to //bench, and a reference written in // cannot name it" in problem
+    # It is not drawn either, and what the package publishes of it is.
+    _, page = step_page(ctx, assembly)
+    boxes = [block for block in page.blocks if isinstance(block, document.ImageRow) and block.title]
+    assert [image.caption for image in boxes[-1].images] == ["own"]
+    # A shop holds what its owner put in it: that is no reference of a package.
+    with workshop.using_tools({"driver": "//bench:jig"}):
+        assert asyncio.run(tool.wanted_async(ctx, "driver", "//")).name == "//bench:jig"
+
+
 def test_a_type_is_the_default_tool_of_the_shop(package):
     ctx, _ = package("driver")
 

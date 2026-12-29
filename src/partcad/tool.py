@@ -35,6 +35,7 @@ from partcad_utils import tool_kinds
 from partcad_utils.utils import resolve_resource_path
 
 from . import cam as pc_cam
+from . import privacy
 
 # Where an object says it is a tool.
 SECTION = "tool"
@@ -622,8 +623,12 @@ class Wanted(typing.NamedTuple):
         return self.obj.name.partition(";")[0].replace("-", " ").replace("_", " ")
 
 
-async def wanted_async(ctx, said: str) -> Wanted:
+async def wanted_async(ctx, said: str, referrer: typing.Optional[str] = None) -> Wanted:
     """The tool that 'said' names, a type or an object's full name, loaded if it is an object.
+
+    'referrer' is the package whose connection names it, which another package's
+    private object is refused to. The user's own tool of a type is named by
+    them, in their shop, and by no package.
 
     What is wrong with it is said and not raised: what a joint is made with is
     advice to whoever makes it, and an assembly is put together without it.
@@ -642,8 +647,13 @@ async def wanted_async(ctx, said: str) -> Wanted:
     what = ctx.get_object_kind(said, ("part", "assembly"))
     getters = {"part": ctx.get_part_async, "assembly": ctx.get_assembly_async}
     obj = await getters[what](said) if what is not None else None
-    if obj is None:
+    if what is None or obj is None:
         return Wanted(said, None, None, "'how.tool' is '%s', and there is no such part or assembly" % said)
+    # Asked here and not of the lookup, which logs a refusal, and that fails the
+    # command: this one is said as any other problem of a tool is.
+    refusal = privacy.refusal(what, obj.project_name, obj.name, referrer) if privacy.is_private(obj) else None
+    if refusal is not None:
+        return Wanted(said, None, None, "'how.tool' is '%s'. %s" % (said, refusal))
     try:
         tool = of_shape(obj)
     except ToolError as e:
@@ -663,7 +673,7 @@ async def wanted_async(ctx, said: str) -> Wanted:
     return Wanted(said, tool.kind, obj)
 
 
-async def problem_async(ctx, said: str) -> typing.Optional[str]:
+async def problem_async(ctx, said: str, referrer: typing.Optional[str] = None) -> typing.Optional[str]:
     """Why what 'said' names cannot be what a joint is made with, or None: 'wanted_async', and the interfaces it names.
 
     A tip the object does not have is not one that goes into a screw. Looked at
@@ -671,7 +681,7 @@ async def problem_async(ctx, said: str) -> typing.Optional[str]:
     is known only once its source is. A type is never wrong: what is wrong with
     the user's own tool of it is not wrong with the assembly.
     """
-    found = await wanted_async(ctx, said)
+    found = await wanted_async(ctx, said, referrer)
     if found.problem is not None or found.obj is None or said in tool_kinds.BY_NAME:
         return found.problem
     tool = of_shape(found.obj)

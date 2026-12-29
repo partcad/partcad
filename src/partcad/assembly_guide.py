@@ -1828,12 +1828,15 @@ async def _tools_of(ctx, steps) -> list:
     said = []
     for step in steps:
         for how in [step.how] + [fastener.how for fastener in step.fasteners]:
-            said += [name for name in getattr(how, "tools", None) or () if name not in said]
-    found = []
-    for tool in [await pc_tool.wanted_async(ctx, name) for name in said]:
-        if tool.name is None or tool.name not in [other.name for other in found]:
-            found.append(tool)
-    return found
+            for name in getattr(how, "tools", None) or ():
+                if (name, how.package) not in said:
+                    said.append((name, how.package))
+    # By what each turns out to be, since a type and an object can be one tool.
+    found = {}
+    for name, package in said:
+        tool = await pc_tool.wanted_async(ctx, name, package)
+        found.setdefault(tool.name or tool.said, tool)
+    return list(found.values())
 
 
 async def _tool_blocks(section: GuideSection, step: GuideStep, images: ImageSource) -> list:
