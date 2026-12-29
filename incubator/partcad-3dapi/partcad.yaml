@@ -1,0 +1,201 @@
+# 3DAPI, as a PartCAD manufacturer of printed parts.
+#
+# The first PartCAD where a provider says what it prints on ('tools:').
+partcad: ">=0.10.164"
+
+desc: >-
+  3DAPI (dapi.digital) as a PartCAD manufacturer: parts printed in PLA or PETG
+  on Bambu Lab P1S printers, near where they go, from a project that holds the
+  settings they were analysed with. 'pc supply quote' checks the file 3DAPI
+  says it will print against them, and 'pc supply order' pays from your 3DAPI
+  wallet. Needs an integrator account, which 3DAPI approves.
+
+docs:
+  usage: |
+    Check that 3DAPI would print the bracket below:
+    ```shell
+    pc qual test -f manufacturability bracket
+    ```
+
+    Hand over an API key of your 3DAPI account, quote it, and order the quote -
+    which shows the total and asks before anything is ordered:
+    ```shell
+    pc login 3dapi
+    pc supply quote -p 3dapi bracket#2
+    pc supply order -p 3dapi <the quote's id>
+    ```
+
+# Asked first for every part here.
+suppliers:
+  3dapi:
+
+providers:
+  3dapi:
+    type: manufacturer
+    desc: >-
+      3DAPI: filament printed on Bambu Lab P1S printers around the world.
+      'quote' has 3DAPI slice and price a project with the part's own walls,
+      layers and infill, and refuses one it would print otherwise; 'order' pays
+      from the wallet of your account.
+    # The one address of 3DAPI's that PartCAD reads as one: it takes no domain
+    # ending of over six letters.
+    url: https://public-api.dapi.digital/docs
+    path: threedapi.py
+    tools:
+      - object: p1s
+        takes: project
+    parameters:
+      apiKey:
+        type: string
+        desc: >-
+          An API key of your 3DAPI integrator account, kept by 'pc login', with
+          the scopes quotes:read, quotes:write, orders:read and orders:write
+        default: ""
+      defaultColor:
+        type: string
+        desc: What a part that says no colour is printed in
+        default: Black
+      acceptChanges:
+        type: bool
+        desc: >-
+          Whether to quote a part 3DAPI would print with other walls, layers or
+          infill than it was analysed with, saying which, rather than refuse it
+        default: false
+      apiUrl:
+        type: string
+        desc: Where 3DAPI's API is
+        default: https://public-api.dapi.digital
+
+colors:
+  # What 3DAPI has ('GET /v2/materials'), for a part to name: 'color: 3dapi:red'
+  # where the package is imported as '3dapi'. The values are 3DAPI's.
+  black:
+    desc: Black, as 3DAPI stocks it in PLA and PETG
+    display: "#000000"
+  blue:
+    desc: Blue, as 3DAPI stocks it in PLA and PETG
+    display: "#0A2989"
+  brown:
+    desc: Brown, as 3DAPI stocks it in PLA
+    display: "#9D432C"
+  clear:
+    desc: Clear, as 3DAPI stocks it in PLA and PETG
+    display: {color: "#FFFFFF", transmission: 0.8}
+  gray:
+    desc: Gray, as 3DAPI stocks it in PLA and PETG
+    display: "#8E9089"
+  green:
+    desc: Green, as 3DAPI stocks it in PLA and PETG
+    display: "#00AE42"
+  orange:
+    desc: Orange, as 3DAPI stocks it in PLA and PETG
+    display: "#FF6A13"
+  pink:
+    desc: Pink, as 3DAPI stocks it in PLA and PETG
+    display: "#F55A74"
+  purple:
+    desc: Purple, as 3DAPI stocks it in PLA and PETG
+    display: "#5E43B7"
+  red:
+    desc: Red, as 3DAPI stocks it in PLA and PETG
+    display: "#C12E1F"
+  white:
+    desc: White, as 3DAPI stocks it in PLA and PETG
+    display: "#FFFFFF"
+  yellow:
+    desc: Yellow, as 3DAPI stocks it in PLA and PETG
+    display: "#F4EE2A"
+
+parts:
+  # What 3DAPI prints on: "Bambu Lab P1S printers with a 0.4 mm nozzle", layers
+  # of 0.2 mm (https://public-api.dapi.digital/docs/guides/file-requirements).
+  # The rest is what OrcaSlicer publishes for that printer, which is what the
+  # project sent to 3DAPI is made over ("0.20mm Standard @BBL X1C", which is
+  # the P1S's as well, and its generic filaments; the outer walls' width, speed
+  # and acceleration for the one there is of each here). The pattern of the
+  # infill is a grid rather than that profile's "crosshatch", which PartCAD's
+  # own route does not draw: it goes into the project like the rest.
+  p1s:
+    type: basic
+    desc: The Bambu Lab P1S 3DAPI prints on, as the space it prints within
+    cuboid: [256, 256, 250]
+    offset: [[128, 128, 125], [0, 0, 1], 0]
+    manufacturable: false
+    tool:
+      type: 3d-printer
+      desc: 3DAPI's printer
+      volume: [256 mm, 256 mm, 250 mm]
+      fff:
+        nozzle: 0.4 mm
+        filament: 1.75 mm
+        layerHeight: 0.2 mm
+        lineWidth: 0.42 mm
+        walls: 2
+        topLayers: 5
+        bottomLayers: 3
+        infill: 15%
+        infillPattern: grid
+        feed: 200 mm/s
+        travel: 500 mm/s
+        acceleration: 5000 mm/s^2
+        jerk: 9 mm/s
+      materials:
+        //pub/std/manufacturing/material/plastic:pla:
+          nozzleTemperature: 220 C
+          bedTemperature: 55 C
+          fan: 1.0
+        //pub/std/manufacturing/material/plastic:petg:
+          nozzleTemperature: 255 C
+          bedTemperature: 70 C
+          fan: 0.9
+      limits:
+        layerHeight: [0.08 mm, 0.28 mm]
+        nozzleTemperature: 300 C
+        bedTemperature: 100 C
+
+  bracket-design:
+    type: extrude
+    desc: A 60 x 40 mm plate with a hole near each corner, 6 mm thick
+    sketch: bracket-outline
+    depth: 6
+    manufacturable: false # What is made is the print of it
+    parameters:
+      material:
+        type: string
+        default: //pub/std/manufacturing/material/plastic:petg
+      color:
+        type: string
+        default: :black
+      tolerance:
+        type: float
+        default: 0.2
+
+  bracket:
+    desc: The plate, printed by 3DAPI unless it is marked "build" in Build vs Buy
+    manufacturing:
+      method: additive
+      source: bracket-design
+      fff:
+        walls: 4
+        infill: 40%
+
+sketches:
+  bracket-outline:
+    type: basic
+    desc: The plate, from above
+    rectangle:
+      side-x: 60
+      side-y: 40
+    inner:
+      circles:
+        - {x: -24, y: -14, radius: 2.2}
+        - {x: 24, y: -14, radius: 2.2}
+        - {x: -24, y: 14, radius: 2.2}
+        - {x: 24, y: 14, radius: 2.2}
+
+dependencies:
+  pub:
+    onlyInRoot: true
+    type: git
+    url: https://github.com/partcad/partcad-index.git
+    track: main

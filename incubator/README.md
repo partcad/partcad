@@ -66,6 +66,23 @@ digest of what it is built from, which its `partcad.yaml` pins. They share a too
 ([`_shared_slicer/slicer.py`](_shared_slicer/README.md)) the way the distributors share theirs:
 the job, the model on the bed, finding and running the slicer, and reading the program back.
 
+## Print services as manufacturers
+
+Two services that print what they are sent, each a `manufacturer` provider that says what it prints on (`tools:`), so
+that PartCAD plans, checks and analyses a part for that printer:
+
+| Package | Service | It is sent | So its print is |
+| --- | --- | --- | --- |
+| [`partcad-3dapi`](partcad-3dapi/README.md) | [3DAPI](https://dapi.digital): PLA and PETG on a Bambu Lab P1S | a slicer's project, with the walls, layers and infill the part was analysed with (`takes: project`) | sliced by 3DAPI with those settings: the file it says it will print is read back and compared, and refused where it differs |
+| [`partcad-x3d`](partcad-x3d/README.md) | [X3D Studios](https://x3dstudios.com): five plastics on a Bambu Lab H2S or P2S | a mesh, and the settings it has a field for (`takes: model`) | sliced by X3D its own way: the analysis is what to expect of it |
+
+Both were written from the services' documentation and are tested against made-up ones: **nothing has been sent to
+either service**, so neither belongs in the index before somebody with an account has quoted and ordered its `bracket`.
+The project the first one writes was sliced by OrcaSlicer 2.3.1, which kept every setting it was given. They share a
+toolkit ([`_shared_print/printing.py`](_shared_print/README.md)): the model as a mesh, the way up it is printed; the
+part's settings and colour; the calls, the money and the quote; and what an order keeps to. Both need PartCAD 0.10.164,
+the first with `tools:` in a provider.
+
 ## Distributors as both a store and a catalogue
 
 PartCAD knows a distributor two ways, and few of the ones in the index are both:
@@ -274,6 +291,25 @@ dependencies:
     revision: <commit>
 ```
 
+The print services go in `svc/manufacturing/partcad.yaml`, beside SendCutSend:
+
+```yaml
+  # 3DAPI: prints PLA and PETG from a project with the part's own settings. Needs an integrator account.
+  3dapi:
+    desc: 3DAPI, prints on Bambu Lab P1S printers with the settings a part was analysed with.
+    type: git
+    url: https://github.com/partcad/partcad-3dapi
+    track: main
+    revision: <commit>
+  # X3D Studios: prints PLA, PETG, ABS, ASA and TPU, sliced its own way. Needs an account.
+  x3d:
+    desc: X3D Studios, prints in five plastics and ships to 25 countries.
+    type: git
+    url: https://github.com/partcad/partcad-x3d
+    track: main
+    revision: <commit>
+```
+
 The render type goes in a `render/partcad.yaml` of its own, as `//pub/render/vdmc`:
 
 ```yaml
@@ -298,6 +334,14 @@ package's own. The toolkit's own tests run here:
 (cd incubator/_shared_slicer && pytest -c /dev/null --rootdir . .)
 ```
 
+So do the print services', which need no PartCAD, and the CAD kernel (`cadquery-ocp-novtk`) for the tests of a model:
+
+```shell
+(cd incubator/_shared_print && pytest -c /dev/null --rootdir . .)
+(cd incubator/partcad-x3d && pytest -c /dev/null --rootdir . .)
+(cd incubator/partcad-3dapi && pytest -c /dev/null --rootdir . .)
+```
+
 and so do the render type's, with PartCAD's sources on the path (its round trip is skipped,
 saying why, unless `PC_VDMC_BIN` names a build of the reference software):
 
@@ -313,6 +357,7 @@ checkouts of the packages' repositories beside this one:
 incubator/_shared/copy.sh ../partcad-svc-commerce-digikey ../partcad-svc-commerce-octopart \
   ../partcad-svc-commerce-mscmaster-carr ../partcad-svc-commerce-mouser
 incubator/_shared_slicer/copy.sh ../partcad-prusa ../partcad-cura ../partcad-orca
+incubator/_shared_print/copy.sh   # into partcad-x3d and partcad-3dapi beside it, or into checkouts named here
 ```
 
 A slicer package's image tag is a digest of its `Dockerfile` and its `verify_image.py`, neither

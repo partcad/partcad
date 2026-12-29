@@ -355,11 +355,14 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
 
   PartCAD *packages* - plugins, not code of the wheel - kept here until they have repositories of their own
   that the public index pins. Each directory is one future repository, named as it will be, and moves out
-  whole. Two are here today. `partcad-render-vdmc` is `vmesh`, a render type a package supplies, which
+  whole. Four are here today. `partcad-render-vdmc` is `vmesh`, a render type a package supplies, which
   takes a run's or an analysis's mesh frames (`frames: mesh`) and encodes them as MPEG V-DMC with the reference
   software its `Dockerfile` builds at a pinned commit (BSD, (c) ISO/IEC; the licences kept beside the binaries).
   `partcad-cae-dawn` is the `warpage` analysis by Dawn, which `caeWarpageImplementation` names by default; it runs
   with Dawn 2026.12, and no print has been measured against it yet (its README says what has been checked).
+  `partcad-3dapi` and `partcad-x3d` are print services as manufacturers that say what they print on (`tools:`), written from
+  their documentation and tested against made-up services alone; they share `_shared_print/printing.py`, copied into each by
+  `_shared_print/copy.sh` and held to a digest.
   Three that answer a flow around an object have moved out: `partcad/partcad-cae-screening`, closed forms over exact geometry
   (`bluff`, `rotor` and `hydrostatics`); `partcad/partcad-cae-aerosandbox`, what flies, by AeroSandbox's vortex lattice; and
   `partcad/partcad-cae-capytaine`, what floats in waves, by Capytaine's boundary elements, whose `floating.py` is the screening's,
@@ -387,7 +390,8 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
   those too. Nothing here is
   built, packaged or tested by CI (`changed-scopes` counts it as documentation); the linters read it, and the
   toolkits' tests run by hand: `cd incubator/_shared && pytest -c /dev/null --rootdir . .`, and the same in
-  `incubator/_shared_slicer` and, with PartCAD's `src` on `PYTHONPATH`, `incubator/partcad-render-vdmc` (`tests`).
+  `incubator/_shared_slicer`, `incubator/_shared_print` and the two packages that carry it, and, with PartCAD's `src` on
+  `PYTHONPATH`, `incubator/partcad-render-vdmc` (`tests`).
 
 * [README.md](./README.md) and [docs/source](./docs/source):
 
