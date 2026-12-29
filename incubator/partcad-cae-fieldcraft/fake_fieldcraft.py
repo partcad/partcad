@@ -185,6 +185,8 @@ class Model:
         self.nodes, self.volumes, self.sets = {}, {}, {}
         self.names = {"material": set(), "boundary_condition": set(), "load": set(), "step": {}, "surface": set()}
         self.solved = set()
+        self.loads = {}
+        self.frequencies = []
 
     def execute(self, command, params):
         handler = getattr(self, command.replace(".", "_"), None)
@@ -235,6 +237,7 @@ class Model:
         if params.get("type") != "gravity":
             self._set((params.get("target") or {}).get("set") or params.get("set"))
         self.names["load"].add(params["name"])
+        self.loads[params["name"]] = params
         return {"name": params["name"]}
 
     def model_step_create(self, params):
@@ -242,7 +245,7 @@ class Model:
             for name in params.get(key) or []:
                 if name not in self.names[kind]:
                     raise Refused("step `%s` names no %s `%s`" % (params["name"], kind, name))
-        self.names["step"][params["name"]] = params["procedure"]
+        self.names["step"][params["name"]] = dict(params["procedure"], _loads=list(params.get("loads") or []))
         return {"name": params["name"]}
 
     def _solve(self, params, kind):
@@ -253,10 +256,19 @@ class Model:
 
     def solve_static(self, params):
         self._solve(params, "static")
+        applied = [0.0, 0.0, 0.0]
+        for name in self.names["step"][params["step"]].get("_loads", []):
+            load = self.loads.get(name) or {}
+            if load.get("type") == "force":
+                applied = [a + float(v) for a, v in zip(applied, load["vector"])]
         return {
             "step": params["step"],
+            "dofs": 3 * len(self.nodes),
+            "equations": 3 * len(self.nodes) - 30,
             "max_von_mises": {"node": 1, "value": 6.0e7},
             "max_displacement": {"node": 1, "value": 2.0e-4},
+            "applied_total": applied,
+            "reaction_total": [-a for a in applied],
         }
 
     def solve_buckle(self, params):
@@ -266,9 +278,16 @@ class Model:
     def solve_frequency(self, params):
         self._solve(params, "frequency")
         modes = self.names["step"][params["step"]].get("modes", 6)
+        # Coarser meshes are stiffer, as a real one would be: the mode a mesh
+        # study compares moves a little with the element count.
+        stiffer = 1.0 + 1.0 / max(len(self.volumes), 1)
+        self.frequencies = [(800.0 + 100.0 * k) * stiffer for k in range(1, modes + 1)]
         return {
             "step": params["step"],
-            "modes": [{"mode": k, "frequency": 800.0 + 100.0 * k} for k in range(1, modes + 1)],
+            "dofs": 3 * len(self.nodes),
+            "equations": 3 * len(self.nodes) - 30,
+            "cumulative_mass_fraction": [62.0, 61.0, 0.0, 0.0, 0.0, 30.0],
+            "modes": [{"mode": k + 1, "frequency": f} for k, f in enumerate(self.frequencies)],
         }
 
     def solve_heat(self, params):
@@ -281,8 +300,52 @@ class Model:
             raise Refused("step `%s` is not solved" % step)
         kind = self.names["step"][step]["type"]
         path = self._path(params)
-        write_vtu(path, self.nodes, self.volumes, kind)
+        if path.endswith(".pvd"):
+            if kind != "frequency":
+                raise Refused("this stand-in writes a collection of modes only")
+            stem = os.path.splitext(path)[0]
+            files = []
+            for k, frequency in enumerate(self.frequencies):
+                files.append("%s_%04d.vtu" % (stem, k))
+                write_vtu(files[-1], self.nodes, self.volumes, kind, frequency=frequency, mode=k + 1)
+            with open(path, "w") as f:
+                f.write("<VTKFile type='Collection'/>\n")
+            return {"files": [path] + files, "points": len(self.nodes), "cells": len(self.volumes)}
+        if not path.endswith(".vtu"):
+            raise Refused("`path` must end in .vtu or .pvd")
+        frequency = self.frequencies[int(params.get("mode", 1)) - 1] if kind == "frequency" else None
+        write_vtu(path, self.nodes, self.volumes, kind, frequency=frequency, mode=params.get("mode"))
         return {"files": [path], "points": len(self.nodes), "cells": len(self.volumes)}
+
+    def file_save_as(self, params):
+        path = self._path(params)
+        if not path.endswith(".fc"):
+            raise Refused("a model is saved as .fc")
+        with open(path, "w") as f:
+            f.write("fieldcraft/8\n")
+        return {"path": path}
+
+    def deck_write(self, params):
+        path = self._path(params)
+        if params.get("format") not in ("abaqus", "nastran", "lsdyna"):
+            raise Refused("no deck format `%s`" % params.get("format"))
+        for step in params.get("steps") or []:
+            kind = self.names["step"].get(step, {}).get("type")
+            if kind is None:
+                raise Refused("no step `%s`" % step)
+            if kind == "heat_transfer" and params["format"] == "nastran":
+                # What a real format cannot say is refused, naming it.
+                raise Refused("nastran cannot express heat transfer step `%s`" % step)
+        with open(path, "w") as f:
+            f.write("** %s deck\n" % params["format"])
+        return {"path": path}
+
+    def deck_openfoam(self, params):
+        path = self._path(params)
+        os.makedirs(os.path.join(path, "system"), exist_ok=True)
+        with open(os.path.join(path, "system", "controlDict"), "w") as f:
+            f.write("application pimpleFoam;\n")
+        return {"path": path}
 
     def geometry_import_mesh(self, params):
         name = os.path.basename(self._path(params))
@@ -297,17 +360,40 @@ class Model:
             cells = (params["max"][axis] - params["min"][axis]) / params["spacing"]
             if abs(cells - round(cells)) > 1e-6:
                 raise Refused("every extent must be a whole number of spacings")
+        for face, condition in (params.get("faces") or {}).items():
+            if condition.get("type") == "velocity":
+                velocity = condition.get("velocity")
+                if not (isinstance(velocity, list) and len(velocity) == 3):
+                    raise Refused("face `%s`: a velocity is [u, v, w]" % face)
+            elif condition.get("type") == "pressure":
+                if not isinstance(condition.get("pressure"), (int, float)):
+                    raise Refused("face `%s`: a pressure face takes `pressure`" % face)
+            else:
+                raise Refused("face `%s`: no condition `%s` here" % (face, condition.get("type")))
         self.domain = params
         return {"name": params["name"]}
 
     def solve_fluid(self, params):
         self._solve(params, "fluid")
         faces = []
+        # Finer cells let a little more through, as a real lattice would: what
+        # a mesh study compares moves a little with the spacing.
+        rate = 1.5e-6 * (1.0 - self.domain["spacing"])
         for face, condition in self.domain["faces"].items():
-            out = 1.5e-6 if condition.get("pressure", 0) == 0 else 0.0
-            faces.append({"face": face, "inflow": {"volume_flow": 1.5e-6 - out}, "outflow": {"volume_flow": out}})
+            leaving = condition.get("type") == "pressure" and condition.get("pressure", 0) == 0
+            mean = 0.0 if leaving else float(condition.get("pressure", 63.66))
+            faces.append(
+                {
+                    "face": face,
+                    "inflow": {"volume_flow": 0.0 if leaving else rate},
+                    "outflow": {"volume_flow": rate if leaving else 0.0},
+                    "area_mean": {"pressure": mean},
+                }
+            )
         return {
             "execution": "completed",
+            "mach": 0.05,
+            "steps": 1200,
             "max_speed": 0.04,
             "final_max_speed": 0.04,
             "stop": {"reason": "steady"},
@@ -324,7 +410,7 @@ class Model:
         }
 
 
-def write_vtu(path, nodes, volumes, kind):
+def write_vtu(path, nodes, volumes, kind, frequency=None, mode=None):
     labels = sorted(nodes)
     index = {label: k for k, label in enumerate(labels)}
     xmin = min(nodes[label][0] for label in labels)
@@ -343,16 +429,24 @@ def write_vtu(path, nodes, volumes, kind):
     if kind == "static":
         arrays.append(("displacement", 3, " ".join("0 0 %r" % (-2e-4 * a) for a in along)))
         arrays.append(("von_mises", 1, " ".join("%r" % (6e7 * (1 - a)) for a in along)))
+        arrays.append(("stress", 6, " ".join("%r 0 0 0 0 %r" % (6e7 * (1 - a), 1e6 * a) for a in along)))
     elif kind == "frequency":
         arrays.append(("mode_shape", 3, " ".join("0 0 %r" % a for a in along)))
     elif kind == "heat_transfer":
         arrays.append(("temperature", 1, " ".join("%r" % (20 + 20 * a) for a in along)))
+        arrays.append(("heat_flux", 3, " ".join("-1e4 0 0" for _ in along)))
     arrays.append(("has_result", 1, " ".join("1" for _ in labels)))
     point_data = "".join(
         '<DataArray type="Float64" Name="%s" NumberOfComponents="%d" format="ascii">%s</DataArray>' % array
         for array in arrays
     )
-    field = '<FieldData><DataArray type="Float64" Name="frequency" NumberOfTuples="1" format="ascii">900</DataArray></FieldData>'
+    field = ""
+    if frequency is not None:
+        field = (
+            '<FieldData><DataArray type="Float64" Name="frequency" NumberOfTuples="1" format="ascii">%r</DataArray>'
+            '<DataArray type="Int32" Name="mode" NumberOfTuples="1" format="ascii">%d</DataArray></FieldData>'
+            % (float(frequency), int(mode or 1))
+        )
     with open(path, "w") as f:
         f.write(
             '<?xml version="1.0"?>\n<VTKFile type="UnstructuredGrid" version="1.0" byte_order="LittleEndian" '
@@ -363,7 +457,7 @@ def write_vtu(path, nodes, volumes, kind):
             '<DataArray type="UInt8" Name="types" format="ascii">%s</DataArray></Cells></Piece>'
             "</UnstructuredGrid></VTKFile>\n"
             % (
-                field if kind == "frequency" else "",
+                field,
                 len(labels),
                 len(types),
                 point_data,
@@ -389,7 +483,10 @@ def main(argv=None):
             continue
         method, params = message.get("method"), message.get("params") or {}
         if method == "initialize":
-            result = {"protocolVersion": params.get("protocolVersion"), "serverInfo": {"name": "fieldcraft"}}
+            result = {
+                "protocolVersion": params.get("protocolVersion"),
+                "serverInfo": {"name": "fieldcraft", "version": "0.11.0"},
+            }
         elif method == "tools/call" and params.get("name") == "batch":
             commands = params["arguments"]["commands"]
             done = []

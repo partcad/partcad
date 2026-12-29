@@ -40,6 +40,16 @@ made as MSH 4.1 (the helper writes 2.2, which FieldCraft refuses).
 **Units.** Every model is `m-kg-s-N-Pa` with temperatures in Celsius: the mesh is
 in metres, as `cae_support.mesh()` scales it, and the material constants are SI,
 as PartCAD hands them over.
+
+**What a run hands back** (PartCAD's analysis framework, 0.10.157 and later): its
+numbers as `measurements`, by PartCAD's names and in its units; its result as
+values into the run's record (`cae_support.Record`, `result: values` on each
+type), which PartCAD colours; and the files it wrote, kept in that record for
+`pc cae export` (`keeps:`) -- the mesh FieldCraft was handed, the commands it was
+sent, the VTU it wrote, and, each asked for in a batch of its own so that one
+FieldCraft cannot write costs no other, FieldCraft's own model of the run
+(`.fc`) and decks for Abaqus, Nastran and LS-DYNA. `mesh_study` solves the
+same question again on a mesh twice as coarse and says how far the answer moved.
 """
 
 import hashlib
@@ -73,7 +83,7 @@ CACHE_ENV = "PARTCAD_FIELDCRAFT_CACHE"
 
 # The release this package was written against and is tested with. A newer
 # FieldCraft found on this machine is used as it is; one fetched is always this.
-FIELDCRAFT_VERSION = "0.8.1"
+FIELDCRAFT_VERSION = "0.11.0"
 RELEASES = "https://github.com/tangency-labs/fieldcraft/releases/download/v%s/" % FIELDCRAFT_VERSION
 
 # What to fetch on each platform FieldCraft publishes a command line for, and
@@ -82,15 +92,15 @@ RELEASES = "https://github.com/tangency-labs/fieldcraft/releases/download/v%s/" 
 DOWNLOADS = {
     ("Linux", "x86_64"): (
         "fieldcraft-%s-linux-x86_64.tar.gz" % FIELDCRAFT_VERSION,
-        "987be64ed96f168d6e7224a8b3ddcac02aa3c17f448f6490c88b3868378e1708",
+        "1bb1dfed520cdeea4b0bc69121ba64ccb369cd9f63c56d6610a5814104ed50dc",
     ),
     ("Darwin", "arm64"): (
         "fieldcraft-cli-%s-macos-aarch64.zip" % FIELDCRAFT_VERSION,
-        "cfd560b544137e9ad706c7581bedf29c1514ac08282ee5baec7f4d157b223a40",
+        "b8a7a7ab05bd8b9e077d6c69a9396694f591bf4910e375903f4ddb2ed02eb884",
     ),
     ("Windows", "AMD64"): (
         "fieldcraft-%s-windows-x64.zip" % FIELDCRAFT_VERSION,
-        "c30910c67ba0d91477829c187583a9d7add5ede04391505ee531fb6ea3eac323",
+        "ff8038721a124679d6cac27f620bcc2be1914ebafa2a44bb4a2d7deb3852ed26",
     ),
 }
 
@@ -283,6 +293,7 @@ class Session:
         self._id = 0
         self._process = None
         self._lines = queue.Queue()
+        self.version = ""
         # Every command sent, as the script `fieldcraft-cli run` reads, kept in
         # the case directory: what to replay, or to draw with `fieldcraft-cli
         # snapshot`, when a case kept with PARTCAD_FIELDCRAFT_CASE is debugged.
@@ -313,7 +324,11 @@ class Session:
         self._reader = threading.Thread(target=self._read, args=(self._process.stdout,), daemon=True)
         self._reader.start()
         try:
-            self.request("initialize", {"protocolVersion": self.PROTOCOL, "capabilities": {}, "clientInfo": _client()})
+            started = self.request(
+                "initialize", {"protocolVersion": self.PROTOCOL, "capabilities": {}, "clientInfo": _client()}
+            )
+            # Which FieldCraft answered: what a run's quality says it was solved by.
+            self.version = str(((started or {}).get("serverInfo") or {}).get("version") or "")
             self._send({"jsonrpc": "2.0", "method": "notifications/initialized"})
         except BaseException:
             # A context manager whose __enter__ raises is never exited.
@@ -439,9 +454,14 @@ def run(work, commands, request=None, session=None):
 # --------------------------------------------------------------------------- #
 
 
-def mesh_part(request, groups, work, order=2, rest=None):
-    """Mesh the part with gmsh and write it as FieldCraft reads it; return the mesh and the file's path."""
-    mesh = support.mesh(request, groups, size=float(request.get("mesh_size", 0.05)), order=order, rest=rest)
+def mesh_part(request, groups, work, order=2, rest=None, coarser=1.0):
+    """Mesh the part with gmsh and write it as FieldCraft reads it; return the mesh and the file's path.
+
+    'coarser' scales `mesh_size`: 2 is the mesh a mesh study compares with.
+    """
+    size = float(request.get("mesh_size", 0.05)) * coarser
+    mesh = support.mesh(request, groups, size=size, order=order, rest=rest)
+    os.makedirs(work, exist_ok=True)
     path = os.path.join(work, "part.msh")
     write_msh(path, mesh)
     return mesh, path
@@ -640,15 +660,10 @@ def with_result(fields):
 
 
 def nothing_covered(record):
-    """The finding for a condition whose port covers no surface of the part."""
-    return {
-        "severity": WARNING,
-        "message": (
-            "The port covers no surface of the part, so the condition on it did nothing. Place the port on "
-            "the face it means, or draw its interface with a sketch that lies on one."
-        ),
-        "where": record.get("port") or record.get("interface_label") or "a port",
-    }
+    """The finding for a condition whose port covers no surface of the part: PartCAD's sentence, this package's advice."""
+    return support.nothing_covered(
+        record, "Place the port on the face it means, or draw its interface with a sketch that lies on one."
+    )
 
 
 def flag(value, default=False):
@@ -663,6 +678,179 @@ def case_dir(work):
         os.makedirs(kept, exist_ok=True)
         return kept
     return work
+
+
+# --------------------------------------------------------------------------- #
+# What a run keeps, and hands back                                            #
+# --------------------------------------------------------------------------- #
+
+# The types of file a run keeps in its record, as `keeps:` declares them.
+MSH = "msh"
+CASE_SCRIPT = "script"
+VTU = "vtu"
+FC = "fc"
+STL = "stl"
+OPENFOAM = "openfoam"
+
+# The solver decks FieldCraft writes (`deck.write`), by the format it is asked
+# for: the type each is kept as, its extension, and what it is called in a note.
+DECKS = {
+    "abaqus": ("inp", ".inp", "Abaqus"),
+    "nastran": ("bdf", ".bdf", "Nastran"),
+    "lsdyna": ("k", ".k", "LS-DYNA"),
+}
+
+# How far a mesh twice as coarse may move the answer, as a share of it, before
+# the answer is not to be trusted ('mesh_sensitivity'): what OpenFOAM's package
+# allows too.
+MESH_SENSITIVITY = 0.10
+
+
+def reply_of(commands, replies, name):
+    """The reply to the first command called 'name' in a batch, or None where there was none."""
+    names = [command["command"] for command in commands]
+    if name not in names:
+        return None
+    index = names.index(name)
+    return replies[index] if index < len(replies) else None
+
+
+def quality_of(found, method, reply):
+    """How good a mesh-based answer is: what solved it, the mesh, and the size of the system FieldCraft solved."""
+    quality = {
+        "method": method,
+        "solver": ("FieldCraft %s" % found.get("version")).strip() if found.get("version") else "FieldCraft",
+        "elements": int(found["elements"]),
+        "nodes": len(found["points"]),
+    }
+    for key in ("dofs", "equations", "factor_entries", "lanczos_vectors"):
+        value = (reply or {}).get(key)
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            quality[key] = value
+    return quality
+
+
+def first_line(error):
+    """The first line of what went wrong: enough for a note, where the whole is a log."""
+    text = str(error).strip()
+    return text.splitlines()[0] if text else "no reason given"
+
+
+def record_of(request):
+    """The run's record, which a result as values is written into; refused where PartCAD handed none."""
+    kept = support.Record(request)
+    if not kept:
+        raise support.ToolFailed(
+            "PartCAD handed this run no record to write its result into: this package needs a PartCAD that "
+            "colours a result itself, 0.10.157 or later (see 'partcad:' in its partcad.yaml)"
+        )
+    return kept
+
+
+def decks_of(request):
+    """The solver decks asked for ('decks'): a list of DECKS' names, or one, or none."""
+    asked = request.get("decks", list(DECKS))
+    if asked is None or asked is False:
+        return []
+    if isinstance(asked, str):
+        asked = [part.strip() for part in asked.split(",") if part.strip()]
+    if not isinstance(asked, (list, tuple)):
+        raise support.Misconfigured("'decks' is a list of %s, not %r" % (", ".join(DECKS), asked))
+    unknown = [str(each) for each in asked if each not in DECKS]
+    if unknown:
+        raise support.Misconfigured(
+            "'decks' names %s, which FieldCraft does not write: it writes %s"
+            % (", ".join("'%s'" % each for each in unknown), ", ".join(DECKS))
+        )
+    return list(asked)
+
+
+def extras(session, request, work, steps):
+    """The files a person takes a solved run elsewhere in: FieldCraft's own model, and solver decks.
+
+    Each asked for in a batch of its own, after the solve, so that a format
+    that cannot say what this analysis is (a deck with no heat transfer in it)
+    costs neither the answer nor the other files. Returns '(files, notes)':
+    '(type, path)' for each written, and a sentence for each that was not.
+    """
+    files, notes = [], []
+    if flag(request.get("save_model"), True):
+        path = os.path.join(work, "model.fc")
+        try:
+            session.batch([{"command": "file.save_as", "params": {"path": path, "results": True}}])
+            files.append((FC, path))
+        except support.ToolFailed as e:
+            notes.append("FieldCraft's own model of this run was not kept: %s" % first_line(e))
+    for name in decks_of(request):
+        kind, extension, label = DECKS[name]
+        path = os.path.join(work, "part" + extension)
+        params = {"format": name, "path": path, "steps": list(steps), "units": "m-kg-s-N-Pa"}
+        try:
+            session.batch([{"command": "deck.write", "params": params}])
+            files.append((kind, path))
+        except support.ToolFailed as e:
+            notes.append("No %s deck of this analysis was kept: %s" % (label, first_line(e)))
+    return files, notes
+
+
+def keep(kept, files):
+    """Keep each '(type, path)' that was written, in the record, before the case directory goes."""
+    for kind, path in files:
+        if path and os.path.exists(path):
+            kept.keep(kind, path)
+
+
+def result_from(kept, points, cells):
+    """The result of a run on a mesh FieldCraft wrote: its outer surface, and its volume where it is one kind of cell.
+
+    'points' in metres, as the VTU has them; 'cells' as 'read_vtu' gives them.
+    The volume is what PartCAD cuts a section of the result from.
+    """
+    triangles = surface(points, cells)
+    if len(cells) == 1:
+        corners, volume = next(iter(cells.items()))
+        return kept.result(points, triangles, cells=volume, corners=corners)
+    return kept.result(points, triangles)
+
+
+def peak_at(points, values):
+    """Where the largest of 'values' is, in the part's millimetres; None for none."""
+    if not values:
+        return None
+    k = max(range(len(values)), key=values.__getitem__)
+    return [float(c) * MM_PER_M for c in points[k]]
+
+
+def mesh_study(request):
+    """Whether this run is solved on a mesh twice as coarse as well (`mesh_study`, on unless a scenario says not)."""
+    return flag(request.get("mesh_study"), True)
+
+
+def sensitivity_finding(change, request, what):
+    """The finding for an answer that moved more with the mesh than 'mesh_sensitivity' allows, or None.
+
+    With no `limit`: an answer that depends on the mesh is one no `validation:`
+    can stand in for, and PartCAD fails the scenario over it whatever it says.
+    """
+    most = float(request.get("mesh_sensitivity", MESH_SENSITIVITY))
+    if change is None or change <= most:
+        return None
+    return support.verdict(
+        support.ERROR,
+        "The answer depends on the mesh: a mesh twice as coarse gives a %s %s %% from this one's, with %s %% "
+        "allowed ('mesh_sensitivity'). Refine it ('mesh_size') until it stops moving"
+        % (what, support.figures(100.0 * change), support.figures(100.0 * most)),
+        kind="mesh_sensitivity",
+    )
+
+
+def coarser_failed(error):
+    """The finding for a mesh study whose coarser mesh could not be solved: what it would say is not known."""
+    return support.verdict(
+        support.WARNING,
+        "What another mesh would answer is not known: twice as coarse, it could not be solved: %s" % first_line(error),
+        kind="mesh_sensitivity",
+    )
 
 
 if __name__ == "__main__":  # pragma: no cover - a convenience for fetching by hand

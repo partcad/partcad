@@ -29,8 +29,19 @@ refused, saying so, rather than approximated.
 The run goes until the flow and the outlets' flow rate stop changing
 (FieldCraft's `steady` rule) or `end_time` of flow time has passed, on the CPU
 backend so that it gives the same digits on every machine. The flow rate is what
-FieldCraft measured through the outlet faces; the model is the part's surface
-coloured by the pressure in the fluid just inside it.
+FieldCraft measured through the outlet faces.
+
+An inlet may say how much comes in rather than what pushes it -- `flow:` or
+`speed:`, which PartCAD hands over as both, over the area the port covers -- and
+is then a FieldCraft `velocity` face at that speed. `domain: inside`, the cavity
+the members of an assembly enclose, is solved as `self` is: PartCAD makes the
+cavity and hands it over as the part that is the fluid.
+
+What comes back: `measurements` (`flow_rate`, `peak_speed`, `mean_speed`,
+`pressure_drop`, `reynolds`); the result as values, the part's surface with the
+pressure in the fluid just inside each triangle of it; `quality` (the cells,
+their size, the Mach number, why the run stopped); and the files kept for `pc
+cae export`.
 """
 
 import math
@@ -40,30 +51,38 @@ import tempfile
 
 sys.path.append(os.path.dirname(__file__))
 import fieldcraft_common as fc  # noqa: E402
-from fieldcraft_common import WARNING, support  # noqa: E402
+from fieldcraft_common import support  # noqa: E402
 
 STEP = "Flow"
 DOMAIN = "Flow"
-TURBULENT_REYNOLDS = 2300.0
 AXES = "xyz"
 
 
 def process(path, request):
     try:
         return _analyse(path, request)
-    except (support.ToolMissing, support.ToolFailed) as e:
+    except (support.ToolMissing, support.ToolFailed, support.Misconfigured) as e:
         return support.failed(e)
 
 
+# What a flow that did not settle is told to do ('cae_support.flow_not_settled').
+NOT_SETTLED = "Raise 'end_time', or lower 'steady_tolerance'."
+
+
 def _analyse(path, request):
+    request = support.numbers(request, optional=("max_velocity", "min_flow_rate"))
     findings = []
     density = float(request.get("density", 1.204))
     viscosity = float(request.get("viscosity", 1.82e-5))
     _inlets, inlet_records, inlet_empty = support.condition_groups(request, "load", "inlet")
+    _fed, fed_records, fed_empty = support.condition_groups(request, "flow", "fed")
     _outlets, outlet_records, outlet_empty = support.condition_groups(request, "outlet", "outlet")
-    findings.extend(fc.nothing_covered(record) for record in inlet_empty + outlet_empty)
-    if not inlet_records:
-        raise support.ToolFailed("'cfd:' drives nothing: name an inlet under 'load:', on a port that covers a surface")
+    findings.extend(fc.nothing_covered(record) for record in inlet_empty + fed_empty + outlet_empty)
+    if not inlet_records and not fed_records:
+        raise support.ToolFailed(
+            "'cfd:' drives nothing: name an inlet under 'load:', with the force behind the flow, or under 'flow:', "
+            "with how much of it comes in, on a port that covers a surface"
+        )
     if not outlet_records:
         raise support.ToolFailed(
             "'cfd:' names no outlet, so the flow has nowhere to go and the problem has no downstream pressure "
@@ -75,111 +94,252 @@ def _analyse(path, request):
 
     low, high = bounding_box(shape)
     inlets = [(box_face(record, low, high), record) for record in inlet_records]
+    fed = [(box_face(record, low, high), record) for record in fed_records]
     outlets = [(box_face(record, low, high), record) for record in outlet_records]
-    faces = [face for face, _record in inlets + outlets]
+    faces = [face for face, _record in inlets + fed + outlets]
     if len(set(faces)) != len(faces):
         raise support.ToolFailed(
             "Two ports lie on the same face of the part's bounding box (%s): FieldCraft holds a whole box face at "
             "one condition, so they cannot be told apart" % ", ".join(sorted({f for f in faces if faces.count(f) > 1}))
         )
     pressures = {face: float(r["load"]) / (float(r["area"]) * fc.M2_PER_MM2) for face, r in inlets}
+    speeds = {face: inlet_speed(r) for face, r in fed}
+    asked = {
+        "shape": shape,
+        "low": low,
+        "high": high,
+        "records": inlet_records + fed_records + outlet_records,
+        "faces": faces,
+        "pressures": pressures,
+        "speeds": speeds,
+        "outlets": outlets,
+        "density": density,
+        "viscosity": viscosity,
+        "timing": timing_of(request, inlets + fed, outlets, pressures, density, viscosity, low, high, speeds),
+    }
+    kept = fc.record_of(request)
 
-    spacing = cell_size(request, low, high, inlet_records + outlet_records, faces)
+    with tempfile.TemporaryDirectory() as work:
+        work = fc.case_dir(work)
+        coarser = None
+        if fc.mesh_study(request):
+            try:
+                coarser = solve(request, asked, os.path.join(work, "coarser"), coarser=2.0)
+            except support.ToolFailed as e:
+                findings.append(fc.coarser_failed(e))
+        found = solve(request, asked, work, keep=True)
+        fc.keep(kept, found["files"])
+    findings.extend(found["findings"])
+
+    solved = found["solved"]
+    stop = (solved.get("stop") or {}).get("reason")
+    settled = support.flow_not_settled(stop in (None, "steady"), advice=NOT_SETTLED)
+    if settled is not None:
+        findings.append(settled)
+
+    outlet_faces = [face for face, _record in outlets]
+    flow = outflow(solved, outlet_faces)
+    outlet_area = sum(float(record["area"]) for _face, record in outlets) * fc.M2_PER_MM2
+    peak_speed = float(solved.get("final_max_speed") or solved.get("max_speed") or 0.0)
+    measured = measurements(solved, flow, peak_speed, outlet_area, density, viscosity, pressures, outlet_faces)
+
+    if not request.get("turbulence"):
+        turbulent = support.turbulent(measured.get("reynolds"), rate_reported=True)
+        if turbulent is not None:
+            findings.append(turbulent)
+    for finding in (
+        support.velocity(peak_speed, request.get("max_velocity")),
+        support.flow_rate(flow, request.get("min_flow_rate")),
+    ):
+        if finding is not None:
+            findings.append(finding)
+
+    quality = flow_quality(found, stop)
+    if coarser is not None:
+        then = outflow(coarser["solved"], outlet_faces)
+        change = abs(flow - then) / max(abs(flow), 1e-30)
+        quality["mesh_sensitivity"] = 100.0 * change
+        late = fc.sensitivity_finding(change, request, "flow rate")
+        if late is not None:
+            findings.append(late)
+
+    _hand_over(kept, found, request, peak_speed, flow)
+    driven = ["%s Pa" % support.figures(value, 4) for value in pressures.values()]
+    driven += ["%s m/s let in" % support.figures(value, 4) for value in speeds.values()]
+    notes = [
+        "Flow rate %s m^3/s (%s L/min), mean outlet speed %s m/s, peak speed %s m/s, Reynolds number %s, driven by %s, "
+        "over %d cells of %s mm"
+        % (
+            support.figures(flow, 4),
+            support.figures(flow * 60000.0, 4),
+            support.figures(measured.get("mean_speed", 0.0), 4),
+            support.figures(peak_speed, 4),
+            support.figures(measured.get("reynolds", 0.0)),
+            ", ".join(driven),
+            found["cells"],
+            support.figures(found["spacing"]),
+        )
+    ]
+    notes.extend(found["notes"])
+    return {"success": True, "findings": findings, "measurements": measured, "quality": quality, "notes": notes}
+
+
+def inlet_speed(record):
+    """How fast the fluid comes in at an inlet that says how much does, m/s: its `speed`, or its `flow` over its area."""
+    speed = record.get("speed")
+    if isinstance(speed, (int, float)) and not isinstance(speed, bool) and speed:
+        return float(speed)
+    return float(record["flow"]) / (float(record["area"]) * fc.M2_PER_MM2)
+
+
+def solve(request, asked, work, coarser=1.0, keep=False):
+    """One lattice Boltzmann run of the part: the box, the obstacle, the solve and the pressure at the walls.
+
+    'coarser' scales the cells (2 is a mesh study's); 'keep' asks for the files
+    a person takes the run elsewhere in as well.
+    """
+    os.makedirs(work, exist_ok=True)
+    shape, low, high, faces = asked["shape"], asked["low"], asked["high"], asked["faces"]
+    spacing = cell_size(request, low, high, asked["records"], faces, coarser=coarser)
     box_low, box_high, counts = domain(low, high, spacing, faces)
     cells = counts[0] * counts[1] * counts[2]
     limit = int(float(request.get("max_cells", 4.0e6)))
     if cells > limit:
         raise support.ToolFailed(
-            "The flow would take %d cells of %.3g mm, past 'max_cells' (%d): raise 'mesh_size' or lower "
-            "'cells_across'" % (cells, spacing, limit)
+            "The flow would take %d cells of %s mm, past 'max_cells' (%d): raise 'mesh_size' or lower "
+            "'cells_across'" % (cells, support.figures(spacing), limit)
         )
-
-    timing = timing_of(request, inlets, outlets, pressures, density, viscosity, low, high)
-    with tempfile.TemporaryDirectory() as work:
-        work = fc.case_dir(work)
-        obstacle = os.path.join(work, "obstacle.stl")
-        write_obstacle(shape, box_low, box_high, spacing, obstacle)
-        samples, triangles, points = wall_samples(shape, spacing, int(request.get("max_samples", 4000)))
-        with fc.Session(work, request) as session:
-            imported = session.batch(
-                [fc.UNITS, {"command": "geometry.import.mesh", "params": {"path": obstacle, "unit": "mm"}}]
-            )
-            surface = surface_name(imported[-1])
-            solved = session.batch(
-                commands_for(
-                    request, surface, box_low, box_high, spacing, pressures, outlets, density, viscosity, timing
-                )
-            )[-1]
-            pressure = probe_pressure(session, samples, findings)
-
-    execution = solved.get("execution")
-    stop = (solved.get("stop") or {}).get("reason")
-    if execution == "diverged" or stop == "diverged":
-        raise support.ToolFailed(
-            "FieldCraft's flow diverged: lower 'mesh_size' (more cells), or the inlet pressure. Its report: %s"
-            % _brief(solved)
+    obstacle = os.path.join(work, "obstacle.stl")
+    write_obstacle(shape, box_low, box_high, spacing, obstacle)
+    samples, triangles, points = wall_samples(shape, spacing, int(request.get("max_samples", 4000)))
+    findings, files, notes = [], [], []
+    with fc.Session(work, request) as session:
+        imported = session.batch(
+            [fc.UNITS, {"command": "geometry.import.mesh", "params": {"path": obstacle, "unit": "mm"}}]
         )
-    if stop is not None and stop != "steady":
-        findings.append(
-            {
-                "severity": WARNING,
-                "message": "The flow did not settle within %.3g s of flow time: these numbers are not a steady "
-                "state. Raise 'end_time'." % timing["end_time"],
-            }
-        )
-
-    flow = outflow(solved, [face for face, _record in outlets])
-    outlet_area = sum(float(record["area"]) for _face, record in outlets) * fc.M2_PER_MM2
-    mean_speed = flow / outlet_area if outlet_area else 0.0
-    peak_speed = float(solved.get("final_max_speed") or solved.get("max_speed") or 0.0)
-    reynolds = density * abs(mean_speed) * math.sqrt(4.0 * outlet_area / math.pi) / viscosity
-
-    support.write_glb(path, points, triangles, pressure)
-
-    if reynolds > TURBULENT_REYNOLDS and not request.get("turbulence"):
-        findings.append(
-            {
-                "severity": WARNING,
-                "message": "The flow is likely turbulent (Reynolds number about %.0f, past %.0f), and this analysis "
-                "is laminar: set 'turbulence' to model it." % (reynolds, TURBULENT_REYNOLDS),
-            }
-        )
-    limit = request.get("max_velocity")
-    if limit is not None and peak_speed > float(limit):
-        findings.append(
-            {
-                "severity": WARNING,
-                "message": "The flow reaches %.3g m/s, past the %.3g m/s it is allowed." % (peak_speed, float(limit)),
-                "where": "peak speed",
-            }
-        )
-    minimum = request.get("min_flow_rate")
-    if minimum is not None and flow < float(minimum):
-        findings.append(
-            {
-                "severity": WARNING,
-                "message": "The part passes %.4g m^3/s, short of the %.4g m^3/s it has to." % (flow, float(minimum)),
-                "where": "flow rate",
-            }
-        )
-    return {
-        "success": True,
-        "findings": findings,
-        "warnings": [
-            "Flow rate %.4g m^3/s (%.4g L/min), mean outlet speed %.4g m/s, peak speed %.4g m/s, Reynolds number "
-            "%.3g, driven by %s, over %d cells of %.3g mm"
-            % (
-                flow,
-                flow * 60000.0,
-                mean_speed,
-                peak_speed,
-                reynolds,
-                ", ".join("%.4g Pa" % value for value in pressures.values()),
-                cells,
+        surface = surface_name(imported[-1])
+        solved = session.batch(
+            commands_for(
+                request,
+                surface,
+                box_low,
+                box_high,
                 spacing,
+                asked["pressures"],
+                asked["outlets"],
+                asked["density"],
+                asked["viscosity"],
+                asked["timing"],
+                asked["speeds"],
             )
-        ],
+        )[-1]
+        execution = solved.get("execution")
+        if execution == "diverged" or (solved.get("stop") or {}).get("reason") == "diverged":
+            raise support.ToolFailed(
+                "FieldCraft's flow diverged: lower 'mesh_size' (more cells), or the inlet pressure. Its report: %s"
+                % _brief(solved)
+            )
+        pressure = probe_pressure(session, samples, findings) if keep else None
+        if keep:
+            # No solver deck is of a lattice: the model, and the OpenFOAM case FieldCraft writes of it.
+            extra, notes = fc.extras(session, dict(request, decks=[]), work, [STEP])
+            files = [(fc.CASE_SCRIPT, os.path.join(work, fc.SCRIPT)), (fc.STL, obstacle)] + extra
+            case = os.path.join(work, "openfoam")
+            try:
+                session.batch([{"command": "deck.openfoam", "params": {"path": case, "step": STEP}}])
+                files.append((fc.OPENFOAM, case))
+            except support.ToolFailed as e:
+                notes.append("No OpenFOAM case of this flow was kept: %s" % fc.first_line(e))
+        version = session.version
+    return {
+        "solved": solved,
+        "pressure": pressure,
+        "points": points,
+        "triangles": triangles,
+        "cells": cells,
+        "spacing": spacing,
+        "findings": findings,
+        "files": files,
+        "notes": notes,
+        "version": version,
     }
+
+
+def measurements(solved, flow, peak_speed, outlet_area, density, viscosity, pressures, outlet_faces):
+    """The numbers of a run, by the names PartCAD reads them under, in SI: a name with nothing behind it is left out."""
+    measured = {"flow_rate": float(flow), "peak_speed": float(peak_speed)}
+    if outlet_area > 0:
+        mean_speed = flow / outlet_area
+        measured["mean_speed"] = float(mean_speed)
+        # The one formula every PartCAD flow implementation states it by.
+        measured["reynolds"] = float(density * abs(mean_speed) * math.sqrt(4.0 * outlet_area / math.pi) / viscosity)
+    drop = pressure_drop(solved, outlet_faces)
+    if drop is None and pressures:
+        # What the inlets were held at, over the outlets' nought.
+        drop = max(pressures.values())
+    if drop is not None:
+        measured["pressure_drop"] = float(drop)
+    return measured
+
+
+def pressure_drop(reply, outlet_faces):
+    """The static pressure from the inlets to the outlets, Pa: FieldCraft's mean over each open box face, or None."""
+    inside, outside = [], []
+    for port in ((reply or {}).get("ports") or {}).get("faces") or []:
+        mean = (port.get("area_mean") or {}).get("pressure")
+        if not isinstance(mean, (int, float)) or isinstance(mean, bool):
+            continue
+        (outside if port.get("face") in outlet_faces else inside).append(float(mean))
+    if not inside or not outside:
+        return None
+    return sum(inside) / len(inside) - sum(outside) / len(outside)
+
+
+def flow_quality(found, stop):
+    """How good a lattice answer is: the cells, their size, the Mach number, the steps, and why it stopped."""
+    solved = found["solved"]
+    quality = {
+        "method": "lattice Boltzmann, D3Q19",
+        "solver": ("FieldCraft %s" % found["version"]).strip() if found["version"] else "FieldCraft",
+        "cells": int(found["cells"]),
+        "cell_size": float(found["spacing"]),
+    }
+    for key in ("mach", "max_mach", "steps", "time_step", "relaxation_time"):
+        value = solved.get(key)
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            quality[key] = value
+    if stop:
+        quality["stopped"] = str(stop)
+    return quality
+
+
+def _hand_over(kept, found, request, peak_speed, flow):
+    """The result as values: the part's surface, with the pressure in the fluid just inside each triangle of it."""
+    result = kept.result(found["points"], found["triangles"])
+    if found["pressure"]:
+        result.field(
+            "pressure",
+            found["pressure"],
+            unit="Pa",
+            location="face",
+            quantity="gauge pressure in the fluid beside the wall",
+        )
+        result.default("pressure")
+    limit = request.get("max_velocity")
+    if limit is not None:
+        result.limit(None, threshold=limit, peak=peak_speed, unit="m/s", quantity="peak speed", name="speed allowed")
+    minimum = request.get("min_flow_rate")
+    if minimum is not None:
+        result.limit(
+            None,
+            threshold=minimum,
+            peak=flow,
+            unit="m^3/s",
+            quantity="flow rate",
+            name="lowest flow rate allowed",
+            bound="lower",
+        )
+    kept.write()
 
 
 # --------------------------------------------------------------------------- #
@@ -233,14 +393,18 @@ def box_face(record, low, high):
     return found.pop()
 
 
-def cell_size(request, low, high, records, faces):
-    """The cells' edge, millimetres: fine enough for the narrowest port, and a whole number along any axis with a port at each end."""
+def cell_size(request, low, high, records, faces, coarser=1.0):
+    """The cells' edge, millimetres: fine enough for the narrowest port, and a whole number along any axis with a port at each end.
+
+    'coarser' scales it before it is made whole: 2 is the cells a mesh study compares with.
+    """
     extent = max(h - lo for lo, h in zip(low, high))
     size = float(request.get("mesh_size", 0.02)) * extent
     across = float(request.get("cells_across", 8))
     for record in records:
         diameter = 2.0 * math.sqrt(float(record["area"]) / math.pi)
         size = min(size, diameter / across)
+    size *= coarser
     exact = [axis for axis in range(3) if "%s_min" % AXES[axis] in faces and "%s_max" % AXES[axis] in faces]
     if exact:
         length = high[exact[0]] - low[exact[0]]
@@ -314,7 +478,7 @@ def surface_name(reply):
 # --------------------------------------------------------------------------- #
 
 
-def timing_of(request, inlets, outlets, pressures, density, viscosity, low, high):
+def timing_of(request, inlets, outlets, pressures, density, viscosity, low, high, speeds=None):
     """How long a flow is run, and over which window it is watched for settling, in seconds of flow time.
 
     A pressure-driven flow settles in the shorter of the time momentum takes to
@@ -332,6 +496,9 @@ def timing_of(request, inlets, outlets, pressures, density, viscosity, low, high
     )
     drop = max(pressures.values()) if pressures else 0.0
     speed = min(drop * radius * radius / (8.0 * viscosity * length), math.sqrt(2.0 * abs(drop) / density))
+    if speeds:
+        # An inlet that says how fast the fluid comes in says it outright.
+        speed = max(speed, max(abs(value) for value in speeds.values()))
     viscous = radius * radius / nu
     through = length / speed if speed > 0 else viscous
     settle = min(viscous, 5.0 * through)
@@ -345,8 +512,12 @@ def _centre(record):
     return [sum(float(f["centroid"][k]) * float(f["area"]) for f in faces) / area for k in range(3)]
 
 
-def commands_for(request, surface, box_low, box_high, spacing, pressures, outlets, density, viscosity, timing):
+def commands_for(
+    request, surface, box_low, box_high, spacing, pressures, outlets, density, viscosity, timing, speeds=None
+):
     faces = {face: {"type": "pressure", "pressure": value} for face, value in pressures.items()}
+    for face, speed in (speeds or {}).items():
+        faces[face] = {"type": "velocity", "velocity": inward(face, speed), "profile": "uniform"}
     for face, _record in outlets:
         faces[face] = {"type": "pressure", "pressure": 0.0, "outflow": request.get("outflow", "uniform")}
     procedure = {
@@ -388,6 +559,14 @@ def commands_for(request, surface, box_low, box_high, spacing, pressures, outlet
     ]
 
 
+def inward(face, speed):
+    """A velocity of 'speed' into the box through 'face' ('x_min' is along +X), as FieldCraft takes one."""
+    axis, side = face.split("_")
+    velocity = [0.0, 0.0, 0.0]
+    velocity[AXES.index(axis)] = float(speed) if side == "min" else -float(speed)
+    return velocity
+
+
 def outflow(reply, outlet_faces):
     """The volume flow out through the outlets, m^3/s, as FieldCraft measured it on the box faces."""
     total = 0.0
@@ -421,7 +600,7 @@ def wall_samples(shape, spacing, limit):
     Returns '(samples, triangles, points)': 'samples' in metres, one per
     triangle, three-quarters of a cell in from it along its inward normal (where
     the fluid next to the wall is); 'points' in metres, three per triangle so
-    that each is drawn in its own sample's colour; 'triangles' their indices.
+    that each triangle is a face of its own; 'triangles' their indices.
     """
     from OCP.BRep import BRep_Tool
     from OCP.BRepMesh import BRepMesh_IncrementalMesh
@@ -470,18 +649,24 @@ def wall_samples(shape, spacing, limit):
 
 
 def probe_pressure(session, samples, findings):
-    """The gauge pressure in the fluid at each sample, three values per sample (one per drawn corner)."""
+    """The gauge pressure in the fluid at each sample, one per triangle; None where nothing could be probed.
+
+    A sample that lands in no fluid cell takes the mean of those that did:
+    every value of a result is a finite number.
+    """
     values = []
     try:
         reply = session.batch([{"command": "solve.probe", "params": {"step": STEP, "points": samples}}])[-1]
         values = _pressures(reply, len(samples))
     except support.ToolFailed as e:
-        findings.append({"severity": "info", "message": "The surface is drawn uncoloured: %s" % e})
+        findings.append(
+            support.verdict(support.INFO, "The surface is drawn uncoloured: %s" % fc.first_line(e), kind="drawing")
+        )
     known = [v for v in values if v is not None]
-    fill = sum(known) / len(known) if known else 0.0
-    if len(values) != len(samples):
-        values = [None] * len(samples)
-    return [v if v is not None else fill for v in values for _corner in range(3)]
+    if len(values) != len(samples) or not known:
+        return None
+    fill = sum(known) / len(known)
+    return [v if v is not None else fill for v in values]
 
 
 def _pressures(reply, count):

@@ -255,10 +255,55 @@ def test_buckling_findings():
         1.5,
         4.0,
     ]
-    assert fea_fieldcraft._buckling_verdict([0.5], {})[0]["severity"] == fc.ERROR
-    assert fea_fieldcraft._buckling_verdict([2.0], {"min_buckling_factor": 3})[0]["severity"] == fc.WARNING
-    assert fea_fieldcraft._buckling_verdict([4.0], {"min_buckling_factor": 3}) == []
-    assert "no load factor" in fea_fieldcraft._buckling_verdict([], {})[0]["message"]
+    under = fea_fieldcraft.buckling_verdict([0.5], {})[0]
+    assert under["severity"] == fc.ERROR and under["limit"] == "min_buckling_factor" and under["peak"] == 0.5
+    short = fea_fieldcraft.buckling_verdict([2.0], {"min_buckling_factor": 3})[0]
+    assert short["severity"] == fc.WARNING and short["threshold"] == 3.0
+    assert fea_fieldcraft.buckling_verdict([4.0], {"min_buckling_factor": 3}) == []
+    assert "no positive load factor" in fea_fieldcraft.buckling_verdict([-1.0], {})[0]["message"]
+
+
+def test_the_reaction_is_the_size_of_the_total():
+    assert fea_fieldcraft.reaction_of({"reaction_total": [3, 0, -4]}) == pytest.approx(5.0)
+    assert fea_fieldcraft.reaction_of({}) is None
+
+
+def test_the_decks_asked_for_are_ones_fieldcraft_writes():
+    assert fc.decks_of({}) == ["abaqus", "nastran", "lsdyna"]
+    assert fc.decks_of({"decks": "abaqus, lsdyna"}) == ["abaqus", "lsdyna"]
+    assert fc.decks_of({"decks": []}) == [] and fc.decks_of({"decks": None}) == []
+    with pytest.raises(support.Misconfigured, match="'ansys'"):
+        fc.decks_of({"decks": ["ansys"]})
+
+
+def test_the_share_of_mass_the_modes_move_is_quality():
+    reply = {"cumulative_mass_fraction": [91.5, 90.2, 0.4, 1, 2, 3]}
+    assert dynamic_fieldcraft.mass_fractions(reply) == {
+        "mass_fraction_x": 91.5,
+        "mass_fraction_y": 90.2,
+        "mass_fraction_z": 0.4,
+    }
+    assert dynamic_fieldcraft.mass_fractions({}) == {}
+
+
+def test_a_flow_is_driven_through_the_face_its_inlet_is_on():
+    assert cfd_fieldcraft.inward("x_min", 2.0) == [2.0, 0.0, 0.0]
+    assert cfd_fieldcraft.inward("z_max", 2.0) == [0.0, 0.0, -2.0]
+    ports = {
+        "faces": [
+            {"face": "z_min", "area_mean": {"pressure": 70.0}},
+            {"face": "z_max", "area_mean": {"pressure": 5.0}},
+        ]
+    }
+    assert cfd_fieldcraft.pressure_drop({"ports": ports}, ["z_max"]) == pytest.approx(65.0)
+    assert cfd_fieldcraft.pressure_drop({}, ["z_max"]) is None
+
+
+def test_a_mesh_study_is_judged_against_its_share():
+    assert fc.sensitivity_finding(0.05, {}, "flow rate") is None
+    found = fc.sensitivity_finding(0.2, {}, "flow rate")
+    assert found["severity"] == "error" and "20 %" in found["message"] and "limit" not in found
+    assert fc.sensitivity_finding(0.2, {"mesh_sensitivity": 0.5}, "flow rate") is None
 
 
 def test_heat_is_a_flux_over_the_port_area_and_convection_a_film():
@@ -378,43 +423,121 @@ def test_binary_and_ascii_vtu_read_alike(tmp_path):
 # --------------------------------------------------------------------------- #
 
 
+def _manifest(record):
+    return json.loads(_text(os.path.join(record, "record.json")))
+
+
+def _result_extras(record):
+    """What the record's result says of itself: its fields, steps and limits ('extras.partcad.result')."""
+    import struct
+
+    data = _text(os.path.join(record, "result.glb"), "rb")
+    assert data[:4] == b"glTF"
+    length = struct.unpack_from("<I", data, 12)[0]
+    document = json.loads(data[20 : 20 + length])
+    return document["meshes"][0]["primitives"][0]["extras"]["partcad"]["result"]
+
+
 def test_fea_end_to_end(fake, tmp_path):
-    out = tmp_path / "c.fea.glb"
-    result = fea_fieldcraft.process(str(out), _cantilever("fea", buckling=True))
+    record = str(tmp_path / "record")
+    result = fea_fieldcraft.process(
+        str(tmp_path / "c.glb"), _cantilever("fea", buckling=True, min_buckling_factor=3.0, record=record)
+    )
     assert result["success"], result.get("exception")
-    assert out.stat().st_size > 0 and out.read_bytes()[:4] == b"glTF"
-    assert "Peak von Mises stress 60 MPa" in result["warnings"][0]
-    assert "peak displacement 0.2 mm" in result["warnings"][0]
-    assert result["warnings"][1] == "Buckling load factors 2.5, 9"
-    # 2.5 times the load, under the 3 the part is held to.
-    assert [f["where"] for f in result["findings"]] == ["buckling"]
+    measured = result["measurements"]
+    assert measured["peak_von_mises"] == pytest.approx(60.0)
+    assert measured["peak_displacement"] == pytest.approx(0.2)
+    # What the fixtures hold the part with: the 100 N it carries.
+    assert measured["reaction"] == pytest.approx(100.0)
+    assert measured["buckling_factor"] == 2.5 and measured["load_factors"] == [2.5, 9.0]
+    assert "Peak von Mises stress 60 MPa" in result["notes"][0]
+    assert result["notes"][1] == "Buckling load factors 2.5, 9"
+    assert "warnings" not in result
+    # 2.5 times the load, under the 3 the part is held to: a finding that names its limit.
+    assert [(f["where"], f["limit"]) for f in result["findings"]] == [("buckling", "min_buckling_factor")]
+    quality = result["quality"]
+    assert quality["solver"] == "FieldCraft 0.11.0" and quality["elements"] > 0 and quality["dofs"] > 0
+    assert quality["mesh_sensitivity"] == pytest.approx(0.0)
     names = [c["command"] for c in _sent(fake)]
-    assert names[:2] == ["model.units", "mesh.import.orphan"] and names[-1] == "solve.buckle"
+    assert names[:2] == ["model.units", "mesh.import.orphan"]
+    assert "solve.buckle" in names and names.count("deck.write") == 3 and "file.save_as" in names
+    kept = _manifest(record)
+    assert kept["result"] == "result.glb"
+    assert set(kept["kept"]) == {"msh", "script", "vtu", "fc", "inp", "bdf", "k"}
+    said = _result_extras(record)
+    assert {f["name"] for f in said["fields"]} == {"von_mises", "displacement", "stress"}
+    assert said["default"]["field"] == "von_mises"
+    limits = {(each.get("field") or each.get("quantity")): each for each in said["limits"]}
+    assert limits["von_mises"]["peak"] == pytest.approx(60.0) and limits["von_mises"]["held"] is True
+    # No buckling limit: PartCAD has no category to pair one with its finding.
+    assert set(limits) == {"von_mises"}
+
+
+def test_a_mesh_study_that_moves_too_much_fails_the_scenario(fake, tmp_path):
+    record = str(tmp_path / "record")
+    request = _cantilever("dynamic", record=record, mesh_sensitivity=1e-9)
+    result = dynamic_fieldcraft.process(str(tmp_path / "c.glb"), request)
+    assert result["success"], result.get("exception")
+    assert result["quality"]["mesh_sensitivity"] > 0
+    late = [f for f in result["findings"] if f.get("kind") == "mesh_sensitivity"]
+    # An answer that depends on the mesh names no limit: no criterion stands in for it.
+    assert late and late[0]["severity"] == "error" and "limit" not in late[0]
+
+
+def test_no_mesh_study_when_a_scenario_says_not(fake, tmp_path):
+    request = _cantilever("fea", record=str(tmp_path / "record"), mesh_study=False)
+    result = fea_fieldcraft.process(str(tmp_path / "c.glb"), request)
+    assert result["success"], result.get("exception")
+    assert "mesh_sensitivity" not in result["quality"]
+    assert not (fake / "coarser").exists()
 
 
 def test_dynamic_end_to_end(fake, tmp_path):
-    out = tmp_path / "c.dynamic.glb"
-    result = dynamic_fieldcraft.process(str(out), _cantilever("dynamic", min_frequency=1000))
+    record = str(tmp_path / "record")
+    result = dynamic_fieldcraft.process(
+        str(tmp_path / "c.glb"), _cantilever("dynamic", min_frequency=1000, record=record)
+    )
     assert result["success"], result.get("exception")
-    assert result["warnings"][0].startswith("Natural frequencies 900, 1000, 1100")
-    assert result["findings"][0]["where"] == "first mode"
-    assert out.read_bytes()[:4] == b"glTF"
+    measured = result["measurements"]
+    assert len(measured["frequencies"]) == 6 and measured["first_frequency"] == measured["frequencies"][0]
+    assert measured["first_frequency"] == pytest.approx(900.0, rel=0.02)
+    assert result["findings"][0]["limit"] == "min_frequency"
+    assert result["quality"]["mass_fraction_x"] == 62.0 and "mass_fraction_z" in result["quality"]
+    said = _result_extras(record)
+    assert [step.get("mode") for step in said["steps"]] == [1, 2, 3, 4, 5, 6]
+    assert said["steps"][0]["frequency"] == pytest.approx(measured["first_frequency"])
+    assert set(_manifest(record)["kept"]["vtu"]) == {"modes.pvd"} | {"modes_%04d.vtu" % k for k in range(6)}
 
 
 def test_thermal_end_to_end(fake, tmp_path):
-    out = tmp_path / "c.thermal.glb"
-    result = thermal_fieldcraft.process(str(out), _cantilever("thermal", max_temperature=30))
+    record = str(tmp_path / "record")
+    result = thermal_fieldcraft.process(
+        str(tmp_path / "c.glb"), _cantilever("thermal", max_temperature=30, record=record)
+    )
     assert result["success"], result.get("exception")
-    assert result["warnings"][0].startswith("Temperature from 20 C to 40 C, 1 W put in")
+    assert result["measurements"] == {"peak_temperature": 40.0, "min_temperature": 20.0, "heat_input": 1.0}
+    assert result["units"] == {"heat_input": "W"}
+    assert result["notes"][0].startswith("Temperature from 20 C to 40 C, 1 W put in")
     assert result["findings"][0]["where"] == "hottest point"
+    # A deck FieldCraft cannot write of a heat step is a note, and costs neither the answer nor the others.
+    assert any(note.startswith("No Nastran deck of this analysis was kept") for note in result["notes"])
+    kept = _manifest(record)["kept"]
+    assert "bdf" not in kept and {"inp", "k", "fc"} <= set(kept)
+    assert {f["name"] for f in _result_extras(record)["fields"]} == {"temperature", "heat_flux"}
 
 
 def test_cfd_end_to_end(fake, tmp_path):
-    out = tmp_path / "p.cfd.glb"
-    result = cfd_fieldcraft.process(str(out), _pipe())
+    record = str(tmp_path / "record")
+    result = cfd_fieldcraft.process(str(tmp_path / "p.glb"), _pipe(record=record))
     assert result["success"], result.get("exception")
-    assert result["warnings"][0].startswith("Flow rate 1.5e-06 m^3/s")
-    assert out.read_bytes()[:4] == b"glTF"
+    measured = result["measurements"]
+    assert measured["flow_rate"] == pytest.approx(1.5e-6, rel=1e-2)
+    assert measured["pressure_drop"] == pytest.approx(63.66, rel=1e-3)
+    assert measured["reynolds"] == pytest.approx(1.72, rel=0.02)
+    assert result["notes"][0].startswith("Flow rate 1.499e-06 m^3/s")
+    quality = result["quality"]
+    assert quality["cells"] == 13 * 13 * 125 and quality["cell_size"] == pytest.approx(0.8)
+    assert quality["stopped"] == "steady" and "mesh_sensitivity" in quality
     sent = _sent(fake)
     domain = _by(sent, "model.fluid_domain.create")[0]
     # The pipe runs along Z: its ends are the box's Z faces, 5 mN over the bore is 63.66 Pa.
@@ -424,6 +547,28 @@ def test_cfd_end_to_end(fake, tmp_path):
     assert domain["min"][2] == pytest.approx(-0.05) and domain["max"][2] == pytest.approx(0.05)
     assert domain["obstacles"] == ["obstacle.stl"]
     assert _by(sent, "solve.fluid")[0]["backend"] == "cpu"
+    assert set(_manifest(record)["kept"]) == {"script", "stl", "fc", "openfoam"}
+    said = _result_extras(record)
+    assert [f["name"] for f in said["fields"]] == ["pressure"] and said["fields"][0]["location"] == "face"
+
+
+def test_an_inlet_that_says_how_much_comes_in_is_a_velocity_face(fake, tmp_path):
+    record = str(tmp_path / "record")
+    request = _pipe(record=record, mesh_study=False)
+    inlet = request["boundary"][0]
+    # As PartCAD hands it over: both, of whichever was stated.
+    inlet.update(load=0.0, flow=1.5625e-6, speed=1.5625e-6 / (math.pi * 25e-6))
+    result = cfd_fieldcraft.process(str(tmp_path / "p.glb"), request)
+    assert result["success"], result.get("exception")
+    face = _by(_sent(fake), "model.fluid_domain.create")[0]["faces"]["z_min"]
+    assert face["type"] == "velocity" and face["velocity"][:2] == [0.0, 0.0]
+    assert face["velocity"][2] == pytest.approx(0.0199, rel=1e-2)
+    assert "m/s let in" in result["notes"][0]
+
+
+def test_a_run_outside_partcad_has_no_record_to_write_into(fake, tmp_path):
+    result = fea_fieldcraft.process(str(tmp_path / "c.glb"), _cantilever("fea"))
+    assert result["success"] is False and "no record" in result["exception"]
 
 
 # --------------------------------------------------------------------------- #
@@ -535,7 +680,7 @@ def test_a_machine_with_no_fieldcraft_and_no_download_is_told_what_to_do(tmp_pat
 
 
 def _release(member):
-    data = b"#!/bin/sh\necho fieldcraft-cli 0.8.1\n"
+    data = b"#!/bin/sh\necho fieldcraft-cli 0.11.0\n"
     buffer = io.BytesIO()
     with tarfile.open(fileobj=buffer, mode="w:gz") as t:
         info = tarfile.TarInfo(member)
@@ -545,7 +690,7 @@ def _release(member):
 
 
 def test_a_release_is_fetched_checked_and_unpacked(tmp_path, monkeypatch):
-    archive = _release("fieldcraft-0.8.1-linux-x86_64/bin/fieldcraft-cli")
+    archive = _release("fieldcraft-0.11.0-linux-x86_64/bin/fieldcraft-cli")
     import hashlib
 
     monkeypatch.setenv(fc.CACHE_ENV, str(tmp_path))
@@ -582,15 +727,26 @@ def test_the_pins_are_for_one_version_and_look_like_sha256():
         assert len(digest) == 64 and int(digest, 16) >= 0
 
 
+def test_the_image_pins_the_release_the_package_fetches():
+    """Two spellings of one pin: the Dockerfile's and fieldcraft_common's, held together."""
+    dockerfile = _text(os.path.join(HERE, "Dockerfile"))
+    assert "ARG FIELDCRAFT_VERSION=%s\n" % fc.FIELDCRAFT_VERSION in dockerfile
+    assert "ARG FIELDCRAFT_SHA256=%s\n" % fc.DOWNLOADS[("Linux", "x86_64")][1] in dockerfile
+
+
 def test_the_package_declares_every_analysis_with_its_script():
     import yaml
 
     config = yaml.safe_load(_text(os.path.join(HERE, "partcad.yaml")))
+    assert config["partcad"] == ">=0.10.157" and "cae" not in config
     for analysis in ("fea", "dynamic", "thermal", "cfd"):
-        declared = config["cae"][analysis]
+        declared = config["analysis"][analysis]
         assert os.path.isfile(os.path.join(HERE, declared["path"]))
-        assert declared["extension"] == "glb"
-    assert config["cae"]["fea"]["reads"] == ["force", "gravity"]
+        assert declared["extension"] == "glb" and declared["result"] == "values"
+        assert declared["mesh_study"] is True and declared["keeps"] and declared["measures"]
+        assert "scale_to_allowable" not in declared
+    assert config["analysis"]["fea"]["reads"] == ["force", "gravity"]
+    assert config["analysis"]["cfd"]["reads"] == ["domain.inside", "flow"]
 
 
 # --------------------------------------------------------------------------- #
@@ -612,40 +768,39 @@ def _fieldcraft_here():
 needs_fieldcraft = pytest.mark.skipif(not _fieldcraft_here(), reason="needs fieldcraft-cli")
 
 
-def _measured(result, label):
+def _measured(result, name):
     assert result["success"], result.get("exception")
-    return float(result["warnings"][0].split(label)[1].split()[0].rstrip(","))
+    return result["measurements"][name]
 
 
 @needs_fieldcraft
 def test_the_cantilever_deflects_as_a_beam(tmp_path):
     """100 N on a 100x10x10 mm steel bar: PL^3/3EI = 0.2000 mm, 0.2016 mm with shear."""
-    request = _cantilever("fea", mesh_size=0.03, download=True)
+    request = _cantilever("fea", mesh_size=0.03, download=True, record=str(tmp_path / "record"))
     result = fea_fieldcraft.process(str(tmp_path / "c.glb"), request)
-    assert _measured(result, "peak displacement") == pytest.approx(0.2016, rel=0.01)
+    assert _measured(result, "peak_displacement") == pytest.approx(0.2016, rel=0.01)
+    assert _measured(result, "reaction") == pytest.approx(100.0, rel=1e-6)
 
 
 @needs_fieldcraft
 def test_the_cantilever_rings_as_a_beam(tmp_path):
     """The first bending frequency: (1.875^2 / 2 pi L^2) sqrt(EI / rho A) = 815.4 Hz."""
-    request = _cantilever("dynamic", mesh_size=0.03, download=True)
+    request = _cantilever("dynamic", mesh_size=0.03, download=True, record=str(tmp_path / "record"))
     result = dynamic_fieldcraft.process(str(tmp_path / "c.glb"), request)
     expected = 1.875104**2 / (2 * math.pi * 0.1**2) * math.sqrt(2.0e11 * 0.01**4 / 12 / (7850 * 1e-4))
-    assert _measured(result, "Natural frequencies") == pytest.approx(expected, rel=0.01)
+    assert _measured(result, "first_frequency") == pytest.approx(expected, rel=0.01)
 
 
 @needs_fieldcraft
 def test_the_cantilever_warms_as_a_rod(tmp_path):
     """1 W through a 10x10 mm steel bar 100 mm long: P L / k A = 20 K over the root."""
-    result = thermal_fieldcraft.process(str(tmp_path / "c.glb"), _cantilever("thermal", download=True))
-    assert result["success"], result.get("exception")
-    hottest = float(result["warnings"][0].split(" C to ")[1].split(" C")[0])
-    assert hottest == pytest.approx(40.0, rel=1e-3)
+    request = _cantilever("thermal", download=True, record=str(tmp_path / "record"))
+    result = thermal_fieldcraft.process(str(tmp_path / "c.glb"), request)
+    assert _measured(result, "peak_temperature") == pytest.approx(40.0, rel=1e-3)
 
 
 @needs_fieldcraft
 def test_oil_flows_through_the_pipe_as_poiseuille_says(tmp_path):
     """Hagen-Poiseuille: Q = pi R^4 dp / 8 mu L = 1.5625 mL/s."""
-    result = cfd_fieldcraft.process(str(tmp_path / "p.glb"), _pipe(download=True))
-    flow = _measured(result, "Flow rate")
-    assert flow == pytest.approx(1.5625e-6, rel=0.05)
+    result = cfd_fieldcraft.process(str(tmp_path / "p.glb"), _pipe(download=True, record=str(tmp_path / "record")))
+    assert _measured(result, "flow_rate") == pytest.approx(1.5625e-6, rel=0.05)

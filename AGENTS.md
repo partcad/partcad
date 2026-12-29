@@ -343,8 +343,10 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
   that the public index pins. Each directory is one future repository, named as it will be, and moves out
   whole. Three are here today. `partcad-cae-fieldcraft` is the `fea`, `dynamic`, `thermal` and `cfd` analyses
   (and linear buckling) by FieldCraft, a Rust CAE application with solvers of its own, driven over its MCP interface
-  on PartCAD's own gmsh mesh and fetched as one checksum-pinned executable, so it needs no container; its README has
-  how, and the incubator README what else FieldCraft could do for PartCAD. `partcad-render-vdmc` is `vmesh`, a render type a package supplies, which
+  on PartCAD's own gmsh mesh and fetched as one checksum-pinned executable, so it needs no container. It is on the
+  analysis framework (`measurements`, `result: values`, `keeps:`, `mesh_study`) and written against `cae_support` and
+  `record` in `src/partcad/wrappers`, so a change to those is run against its tests too; its README has how, and the
+  incubator README what else FieldCraft could do for PartCAD. `partcad-render-vdmc` is `vmesh`, a render type a package supplies, which
   takes a run's or an analysis's mesh frames (`frames: mesh`) and encodes them as MPEG V-DMC with the reference
   software its `Dockerfile` builds at a pinned commit (BSD, (c) ISO/IEC; the licences kept beside the binaries).
   `partcad-cae-dawn` is the `warpage` analysis by Dawn, which `caeWarpageImplementation` names by default; it runs

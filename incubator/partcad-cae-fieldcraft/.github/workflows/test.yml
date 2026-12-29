@@ -1,6 +1,8 @@
 # The analyses against the FieldCraft release this package pins, solved for real.
 #
-# The tests that need FieldCraft fetch it (PARTCAD_FIELDCRAFT_TEST_DOWNLOAD=1),
+# Against PartCAD's `devel`, whose sandbox helpers the scripts import, every
+# night as well as on every change. The tests that need FieldCraft fetch it
+# (PARTCAD_FIELDCRAFT_TEST_DOWNLOAD=1),
 # exactly as an analysis would on a user's machine, so this is also the test of
 # the fetch and of the pinned checksums -- on each platform FieldCraft
 # publishes a command line for.
@@ -35,19 +37,31 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
+      # PartCAD's sandbox helpers ('cae_support', 'record') from its 'devel',
+      # which is what the scripts are written against: 0.10.157, the first
+      # release with the analysis framework this package asks for, is not on
+      # PyPI yet. A hidden directory, so that pytest collects none of its tests.
+      - uses: actions/checkout@v5
+        with:
+          repository: partcad/partcad
+          ref: devel
+          path: .partcad-src
+          sparse-checkout: src/partcad/wrappers
       - uses: actions/setup-python@v6
         with:
           python-version: "3.11"
-      - name: Install PartCAD and what the scripts import
-        run: python -m pip install partcad gmsh numpy build123d pytest pyyaml
+      - name: Install what the scripts import
+        run: python -m pip install gmsh numpy build123d pytest pyyaml
       - name: The release answers its own oracle case
         if: runner.os == 'Linux'
         run: |
-          WRAPPERS=$(python -c "import os, partcad; print(os.path.join(os.path.dirname(partcad.__file__), 'wrappers'))")
-          CLI=$(PYTHONPATH="${WRAPPERS}:." python -c "import fieldcraft_common as fc; print(fc.download())")
+          CLI=$(PYTHONPATH="${PARTCAD_WRAPPERS}:." python -c "import fieldcraft_common as fc; print(fc.download())")
           python verify_image.py "${CLI}"
+        env:
+          PARTCAD_WRAPPERS: ${{ github.workspace }}/.partcad-src/src/partcad/wrappers
       - name: pytest
         run: python -m pytest -c /dev/null --rootdir . . -v -rs
         env:
+          PARTCAD_WRAPPERS: ${{ github.workspace }}/.partcad-src/src/partcad/wrappers
           PARTCAD_FIELDCRAFT_TEST_DOWNLOAD: "1"
           FIELDCRAFT_GPU: cpu

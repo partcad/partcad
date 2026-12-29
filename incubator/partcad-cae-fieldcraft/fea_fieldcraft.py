@@ -17,11 +17,19 @@ named, and solved by FieldCraft's own linear solver (`solve.static`).
 
 With `buckling` on, the same loads are also a preload for a linear buckling
 step (`solve.buckle`): the lowest load factor is how many times the loads the
-part carries before it buckles, and one under `min_buckling_factor` is a
-finding. It is the one question FieldCraft answers here that no other PartCAD
-implementation does.
+part carries before it buckles, measured as `buckling_factor`, which a
+criterion holds (`buckling_factor >= 3`); `min_buckling_factor` says the same
+for every scenario of a package.
+
+What comes back, as PartCAD's analysis framework reads it: `measurements`
+(`peak_von_mises` in MPa, `peak_displacement` in mm, `reaction` in N, and
+`buckling_factor` and `load_factors` of this package's own); the result as
+values -- von Mises stress, displacement and the stress tensor at every node,
+and the limits they were judged against -- which PartCAD colours; `quality`;
+and the files kept for `pc cae export` (see `fieldcraft_common`).
 """
 
+import math
 import os
 import sys
 import tempfile
@@ -34,16 +42,22 @@ from fieldcraft_common import ERROR, WARNING, support  # noqa: E402
 
 STEP = "Load"
 BUCKLE = "Buckle"
+PA_PER_MPA = 1.0e6
 
 
 def process(path, request):
     try:
         return _analyse(path, request)
-    except (support.ToolMissing, support.ToolFailed) as e:
+    except (support.ToolMissing, support.ToolFailed, support.Misconfigured) as e:
         return support.failed(e)
 
 
 def _analyse(path, request):
+    request = support.numbers(
+        request,
+        required=(("yield_strength", 2.5e8), ("safety_factor", 1.5)),
+        optional=("max_displacement", "min_buckling_factor"),
+    )
     findings = []
     fixed, fixed_records, fixed_empty = support.condition_groups(request, "fix", "fix")
     loaded, loaded_records, loaded_empty = support.condition_groups(request, "load", "load")
@@ -55,29 +69,150 @@ def _analyse(path, request):
             "'fea:' holds nothing, so the part is free to float: name at least one interface under 'fix:', "
             "on a port that covers a surface of the part"
         )
+    asked = (fixed, loaded, loaded_records)
+    kept = fc.record_of(request)
 
     with tempfile.TemporaryDirectory() as work:
         work = fc.case_dir(work)
-        mesh, msh = fc.mesh_part(request, {**fixed, **loaded}, work, int(request.get("mesh_order", 2)))
-        commands, buckling = commands_for(request, msh, fixed, loaded, loaded_records, work)
-        replies = fc.run(work, commands, request)
-        points, cells, fields, _data = fc.read_vtu(os.path.join(work, "result.vtu"))
+        coarser = None
+        if fc.mesh_study(request):
+            try:
+                coarser = solve(request, asked, os.path.join(work, "coarser"), coarser=2.0)
+            except support.ToolFailed as e:
+                findings.append(fc.coarser_failed(e))
+        found = solve(request, asked, work, keep=True)
+        fc.keep(kept, found["files"])
 
+    points, fields = found["points"], found["fields"]
     displacement = fc.magnitude(fields.get("displacement", []))
     stress = fc.scalar(fields.get("von_mises", []))
     if not displacement or not stress:
         raise support.ToolFailed("FieldCraft wrote no displacements or no von Mises stresses")
-    support.write_glb(path, points, fc.surface(points, cells), stress, low=0.0, high=_top(request))
-
     peak_stress = max(stress)
     peak_displacement = max(displacement) * fc.MM_PER_M
-    findings.extend(_verdict(peak_stress, peak_displacement, request))
-    warnings = [_summary(peak_stress, peak_displacement, mesh.element_count, request)]
-    if buckling:
-        factors = load_factors(replies[-1])
-        findings.extend(_buckling_verdict(factors, request))
-        warnings.append(_buckling_summary(factors))
-    return {"success": True, "findings": findings, "warnings": warnings}
+    stress_at = fc.peak_at(points, stress)
+    moved_at = fc.peak_at(points, displacement)
+
+    measured = {
+        "peak_von_mises": peak_stress / PA_PER_MPA,
+        "peak_displacement": peak_displacement,
+    }
+    reaction = reaction_of(found["static"])
+    if reaction is not None:
+        measured["reaction"] = reaction
+    factors = load_factors(found["buckle"]) if found["buckle"] is not None else None
+    lowest = None
+    if factors is not None:
+        measured["load_factors"] = factors
+        positive = [factor for factor in factors if factor > 0]
+        if positive:
+            lowest = positive[0]
+            measured["buckling_factor"] = lowest
+
+    findings.extend(support.stress(peak_stress, request["yield_strength"], request["safety_factor"], at=stress_at))
+    moved = support.displacement(peak_displacement, request.get("max_displacement"), at=moved_at)
+    if moved is not None:
+        findings.append(moved)
+    if factors is not None:
+        findings.extend(buckling_verdict(factors, request))
+
+    quality = fc.quality_of(found, "linear static", found["static"])
+    if coarser is not None:
+        then = max(fc.magnitude(coarser["fields"].get("displacement", [])) or [0.0]) * fc.MM_PER_M
+        change = abs(peak_displacement - then) / max(peak_displacement, 1e-12)
+        quality["mesh_sensitivity"] = 100.0 * change
+        late = fc.sensitivity_finding(change, request, "peak displacement")
+        if late is not None:
+            findings.append(late)
+
+    _hand_over(kept, found, stress, request, peak_stress, peak_displacement, stress_at, moved_at)
+
+    notes = [summary(peak_stress, peak_displacement, found["elements"], request)]
+    if factors is not None:
+        notes.append(buckling_summary(factors))
+    notes.extend(found["notes"])
+    return {"success": True, "findings": findings, "measurements": measured, "quality": quality, "notes": notes}
+
+
+def solve(request, asked, work, coarser=1.0, keep=False):
+    """Mesh, define and solve one static step (and its buckling); what it wrote and answered.
+
+    'coarser' scales the mesh (2 is a mesh study's); 'keep' asks for the files a
+    person takes the run elsewhere in as well, which only the run handed back
+    needs.
+    """
+    fixed, loaded, loaded_records = asked
+    mesh, msh = fc.mesh_part(request, {**fixed, **loaded}, work, int(request.get("mesh_order", 2)), coarser=coarser)
+    commands, buckling = commands_for(request, msh, fixed, loaded, loaded_records, work)
+    vtu = os.path.join(work, "result.vtu")
+    with fc.Session(work, request) as session:
+        replies = session.batch(commands)
+        files, notes = [], []
+        if keep:
+            extra, notes = fc.extras(session, request, work, [STEP])
+            files = [(fc.MSH, msh), (fc.CASE_SCRIPT, os.path.join(work, fc.SCRIPT)), (fc.VTU, vtu)] + extra
+        version = session.version
+    points, cells, fields, _data = fc.read_vtu(vtu)
+    return {
+        "points": points,
+        "cells": cells,
+        "fields": fields,
+        "elements": mesh.element_count,
+        "static": fc.reply_of(commands, replies, "solve.static"),
+        "buckle": fc.reply_of(commands, replies, "solve.buckle") if buckling else None,
+        "files": files,
+        "notes": notes,
+        "version": version,
+    }
+
+
+def _hand_over(kept, found, stress, request, peak_stress, peak_displacement, stress_at, moved_at):
+    """The result as values, into the run's record: the fields at every node, and what each was judged against."""
+    points, fields = found["points"], found["fields"]
+    result = fc.result_from(kept, points, found["cells"])
+    result.field("von_mises", [value / PA_PER_MPA for value in stress], unit="MPa", quantity="von Mises stress")
+    result.field(
+        "displacement",
+        [[component * fc.MM_PER_M for component in vector] for vector in fields["displacement"]],
+        unit="mm",
+        kind="vector",
+    )
+    if fields.get("stress"):
+        # VTK's order, XX YY ZZ XY YZ XZ, is the record's: XZ is ZX.
+        result.field(
+            "stress",
+            [[component / PA_PER_MPA for component in tensor] for tensor in fields["stress"]],
+            unit="MPa",
+            kind="tensor",
+            quantity="stress",
+        )
+    allowable = support.allowable(request["yield_strength"], request["safety_factor"])
+    result.limit(
+        "von_mises",
+        threshold=allowable / PA_PER_MPA,
+        peak=peak_stress / PA_PER_MPA,
+        unit="MPa",
+        name="yield strength over a safety factor of %s" % support.figures(request["safety_factor"]),
+        at=stress_at,
+    )
+    limit = request.get("max_displacement")
+    if limit is not None:
+        result.limit(
+            "displacement",
+            threshold=limit,
+            peak=peak_displacement,
+            unit="mm",
+            quantity="displacement",
+            name="displacement allowed",
+            at=moved_at,
+        )
+    # No limit for buckling: PartCAD pairs a limit with the finding of its
+    # category ('partcad.cae.FINDING_CATEGORIES'), which has none for it, and
+    # would say of every buckling limit not held that nothing reported it. The
+    # finding carries the load factor and its threshold, and the measurement
+    # is what a criterion reads.
+    result.default("von_mises")
+    kept.write()
 
 
 def commands_for(request, msh, fixed, loaded, loaded_records, work):
@@ -210,108 +345,77 @@ def load_factors(reply):
     return sorted(found, key=abs)
 
 
-def _buckling_verdict(factors, request):
-    limit = float(request.get("min_buckling_factor", 3.0))
+def reaction_of(reply):
+    """The total force the fixtures hold the part with, N: the magnitude of the solve's `reaction_total`."""
+    total = (reply or {}).get("reaction_total")
+    if isinstance(total, (list, tuple)) and len(total) == 3:
+        try:
+            return math.sqrt(sum(float(component) ** 2 for component in total))
+        except (TypeError, ValueError):
+            return None
+    return None
+
+
+def buckling_verdict(factors, request):
+    """What the load factors mean, as findings: buckling under the load itself, or under `min_buckling_factor` times it."""
     positive = [factor for factor in factors if factor > 0]
-    if not factors:
+    if not positive:
         return [
-            {
-                "severity": WARNING,
-                "message": "FieldCraft's buckling solve reported no load factor, so buckling was not checked.",
-                "where": "buckling",
-            }
+            support.verdict(
+                WARNING,
+                "FieldCraft's buckling solve found no positive load factor, so buckling was not checked.",
+                "buckling",
+                kind="buckling",
+            )
         ]
-    if positive and positive[0] < 1.0:
+    lowest = positive[0]
+    minimum = request.get("min_buckling_factor")
+    fields = dict(kind="buckling", quantity="buckling load factor", peak=lowest, unit="")
+    if lowest < 1.0:
         return [
-            {
-                "severity": ERROR,
-                "message": "The part buckles under this load: the lowest load factor is %.3g." % positive[0],
-                "where": "buckling",
-            }
+            support.verdict(
+                ERROR,
+                "The part buckles under this load: the lowest load factor is %s." % support.figures(lowest),
+                "buckling",
+                "min_buckling_factor",
+                threshold=1.0,
+                **fields,
+            )
         ]
-    if positive and positive[0] < limit:
+    if minimum is not None and lowest < float(minimum):
         return [
-            {
-                "severity": WARNING,
-                "message": "The part buckles at %.3g times this load, under the %.3g it is held to."
-                % (positive[0], limit),
-                "where": "buckling",
-            }
+            support.verdict(
+                WARNING,
+                "The part buckles at %s times this load, under the %s it is held to."
+                % (support.figures(lowest), support.figures(minimum)),
+                "buckling",
+                "min_buckling_factor",
+                threshold=float(minimum),
+                **fields,
+            )
         ]
     return []
 
 
-def _buckling_summary(factors):
+def buckling_summary(factors):
     if not factors:
         return "Buckling: no load factor was reported"
-    return "Buckling load factors %s" % ", ".join("%.4g" % factor for factor in factors)
+    return "Buckling load factors %s" % ", ".join(support.figures(factor, 4) for factor in factors)
 
 
-def _summary(peak_stress, peak_displacement, elements, request):
+def summary(peak_stress, peak_displacement, elements, request):
     """The one line said of every run: its peaks, and the peak stress as a share of what the part is held to."""
-    allowable = _allowable(request)
-    if allowable > 0:
-        share = "%.0f%% of the allowable %.3g MPa" % (100.0 * peak_stress / allowable, allowable / 1e6)
-    else:
-        share = "no allowable stress: 'yield_strength' is not positive"
-    return "Peak von Mises stress %.4g MPa (%s), peak displacement %.4g mm, over %d elements" % (
-        peak_stress / 1e6,
+    allowable = support.allowable(request["yield_strength"], request["safety_factor"])
+    share = "%s%% of the allowable %s MPa" % (
+        support.figures(100.0 * peak_stress / allowable),
+        support.figures(allowable / PA_PER_MPA),
+    )
+    return "Peak von Mises stress %s MPa (%s), peak displacement %s mm, over %d elements" % (
+        support.figures(peak_stress / PA_PER_MPA, 4),
         share,
-        peak_displacement,
+        support.figures(peak_displacement, 4),
         elements,
     )
-
-
-def _allowable(request):
-    """The stress a part is held to: its yield strength over the safety factor, in Pa."""
-    yield_strength = float(request.get("yield_strength", 2.5e8))
-    safety_factor = float(request.get("safety_factor", 1.5))
-    return yield_strength / max(safety_factor, 1e-9)
-
-
-def _top(request):
-    """The stress the top of the colour ramp stands for: the allowable one, or None for this run's own peak."""
-    if not fc.flag(request.get("scale_to_allowable"), False):
-        return None
-    allowable = _allowable(request)
-    return allowable if allowable > 0 else None
-
-
-def _verdict(peak_stress, peak_displacement, request):
-    """What the numbers mean, as findings: the thresholds the package configured."""
-    findings = []
-    yield_strength = float(request.get("yield_strength", 2.5e8))
-    safety_factor = float(request.get("safety_factor", 1.5))
-    allowable = _allowable(request)
-    if peak_stress > yield_strength:
-        findings.append(
-            {
-                "severity": ERROR,
-                "message": "The part yields under this load: peak stress %.3g MPa against a yield strength of %.3g MPa."
-                % (peak_stress / 1e6, yield_strength / 1e6),
-                "where": "peak von Mises stress",
-            }
-        )
-    elif peak_stress > allowable:
-        findings.append(
-            {
-                "severity": WARNING,
-                "message": "The part does not reach the safety factor of %.2f: peak stress %.3g MPa against an "
-                "allowable %.3g MPa." % (safety_factor, peak_stress / 1e6, allowable / 1e6),
-                "where": "peak von Mises stress",
-            }
-        )
-    limit = request.get("max_displacement")
-    if limit is not None and peak_displacement > float(limit):
-        findings.append(
-            {
-                "severity": WARNING,
-                "message": "The part moves %.3g mm under this load, past the %.3g mm it is allowed."
-                % (peak_displacement, float(limit)),
-                "where": "peak displacement",
-            }
-        )
-    return findings
 
 
 # Importable as a module by its tests, and executed by PartCAD's meta-wrapper

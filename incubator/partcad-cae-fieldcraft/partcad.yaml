@@ -2,10 +2,13 @@
 #
 # The structure is identical to `//builtin/export` and `//builtin/render` -- see
 # `docs/source/config_output.rst` in the `partcad` repository for what each field
-# means. What makes these analyses is the section they are declared in: `cae:`.
-# Each writes binary glTF, the result being a 3D field the Digital Thread turns
-# and zooms, and answers with `findings` beside it: an empty list is a pass, and
-# is what `pc qual test` requires.
+# means. What makes these analyses is the section they are declared in,
+# `analysis:` (`cae:` before 0.10.157, still read as the same). Each hands back
+# its numbers as `measurements`, which a scenario's `validation:` and a
+# requirement's `expect:` read; its result as values in the run's record
+# (`result: values`), which PartCAD colours; the files it wrote, for
+# `pc cae export` (`keeps:`); and `findings`: an empty list is a pass, and is
+# what `pc qual test` requires.
 #
 # FieldCraft (https://github.com/tangency-labs/fieldcraft) is a clean-room CAE
 # application in Rust with solvers of its own: linear static, buckling, modal
@@ -24,8 +27,15 @@ desc: |
   covers named -- and hands the mesh to FieldCraft over its MCP interface, which
   solves it and writes the fields back. The flow analysis poses the part to
   FieldCraft's lattice Boltzmann solver inside out: the part's bounding box, with
-  everything that is not the part as an obstacle. The answer is a coloured model
-  and measurements, and findings when a threshold is crossed.
+  everything that is not the part as an obstacle. The answer is measurements, a
+  result PartCAD colours, the solver's own files, and findings when a threshold
+  is crossed.
+
+# The first PartCAD that reads `analysis:`, and whose sandbox has what the
+# scripts import from it: the record a result is written into
+# ('cae_support.Record'), the shared verdicts, `measurements`, `quality` and a
+# mesh study's `mesh_sensitivity`.
+partcad: ">=0.10.157"
 
 # What the scripts import. FieldCraft itself is a native executable, not a
 # Python package: on PATH, named by PARTCAD_FIELDCRAFT_BIN, or fetched (see
@@ -36,21 +46,42 @@ pythonRequirements:
   - gmsh; platform_machine != "aarch64"
   - numpy
 
-cae:
+analysis:
   fea:
-    desc: A linear static stress analysis (and, optionally, linear buckling), as a glTF coloured by von Mises stress plus findings.
+    desc: A linear static stress analysis (and, optionally, linear buckling), by FieldCraft, plus findings.
+    nickname: FieldCraft
     path: fea_fieldcraft.py
     extension: glb
+    result: values
     # What this implementation reads of a part's 'fea:' beyond where each
     # condition lands and how big it is: a load's direction ('force', a load
     # written as [x, y, z] in the part's frame) and the part's own 'gravity:'.
     reads: [force, gravity]
+    measures:
+      peak_von_mises:
+      peak_displacement:
+      reaction:
+      buckling_factor: {unit: "", desc: "how many times this load the part carries before it buckles: the lowest positive load factor, with 'buckling' on"}
+      load_factors: {unit: "", desc: "every load factor the buckling solve found, lowest first, with 'buckling' on"}
+    keeps:
+      msh: {desc: "The tetrahedral mesh gmsh made of the part, each condition's faces a physical group, as FieldCraft read it (MSH 4.1)"}
+      script: {desc: "Every engine command FieldCraft was sent, as the script 'fieldcraft-cli run' replays"}
+      vtu: {desc: "The solved step as FieldCraft wrote it: displacement, stress and von Mises stress at every node"}
+      fc: {desc: "FieldCraft's own model of the run, solved, which its desktop app opens"}
+      inp: {desc: "The analysis as an Abaqus input deck, written by FieldCraft"}
+      bdf: {desc: "The analysis as Nastran bulk data, written by FieldCraft"}
+      k: {desc: "The analysis as an LS-DYNA keyword file, written by FieldCraft"}
 
     # The mesh: the largest tetrahedron as a fraction of the part's largest
     # dimension, and quadratic elements -- linear ones are far too stiff in
     # bending, which is the loading almost every bracket sees.
     mesh_size: 0.05
     mesh_order: 2
+    # Solve again on a mesh twice as coarse, and say how far the peak
+    # displacement moved ('quality: mesh_sensitivity'); past this share of it
+    # the answer is not to be trusted, which fails the scenario.
+    mesh_study: true
+    mesh_sensitivity: 0.10
 
     # The material, when the package says nothing else: steel. Pascals, and
     # kg/m^3. Note the signed exponents: YAML 1.1 reads `2.1e11` as a string.
@@ -63,15 +94,12 @@ cae:
     yield_strength: 2.5e+8
     density: 7850
 
-    # What counts as a finding: a stress past the yield strength divided by
-    # `safety_factor`, and a displacement past `max_displacement` (mm).
-    # FieldCraft judges no allowable itself; these are PartCAD's.
+    # What counts as a finding where a scenario states no `validation:` of its
+    # own: a stress past the yield strength divided by `safety_factor`, and a
+    # displacement past `max_displacement` (mm). FieldCraft judges no
+    # allowable itself; these are PartCAD's verdicts.
     safety_factor: 1.5
     max_displacement: 1.0
-
-    # Off, blue is no stress and red is this run's own peak; on, red is the
-    # allowable stress, and anything past it stays red.
-    scale_to_allowable: false
 
     # Whether the part's own weight acts on it too: 9.81 m/s^2 along -Z, unless
     # the part states 'gravity:' in its 'fea:', which replaces this.
@@ -79,11 +107,17 @@ cae:
 
     # Linear buckling under the same loads (FieldCraft's `solve.buckle`): the
     # lowest load factor is how many times this load the part carries before
-    # it buckles. Under 1 is an error; under `min_buckling_factor` a warning.
-    # Off by default, since it costs a second eigensolve.
+    # it buckles, measured as `buckling_factor`. Under 1 is an error; under
+    # `min_buckling_factor` a warning. Off by default, since it costs a second
+    # eigensolve.
     buckling: false
     buckling_modes: 3
     min_buckling_factor: 3.0
+
+    # What FieldCraft writes for a person to take the run elsewhere: its own
+    # model, and solver decks. One it cannot write is a note, not a failure.
+    save_model: true
+    decks: [abaqus, nastran, lsdyna]
 
     # Whether FieldCraft may be fetched from its GitHub releases when this
     # machine has none (checked against the SHA-256 pinned in
@@ -92,11 +126,24 @@ cae:
     solve_timeout: 3600
 
   dynamic:
-    desc: The natural frequencies of the part as it is held, as a glTF of its first mode shape plus findings.
+    desc: The natural frequencies and mode shapes of the part as it is held, by FieldCraft, plus findings.
+    nickname: FieldCraft
     path: dynamic_fieldcraft.py
     extension: glb
+    result: values
+    measures: [first_frequency, frequencies]
+    keeps:
+      msh: {desc: "The tetrahedral mesh gmsh made of the part, as FieldCraft read it (MSH 4.1)"}
+      script: {desc: "Every engine command FieldCraft was sent, as the script 'fieldcraft-cli run' replays"}
+      vtu: {desc: "Every mode as FieldCraft wrote it: a collection ('modes.pvd') and a file per mode"}
+      fc: {desc: "FieldCraft's own model of the run, solved, which its desktop app opens"}
+      inp: {desc: "The analysis as an Abaqus input deck, written by FieldCraft"}
+      bdf: {desc: "The analysis as Nastran bulk data, written by FieldCraft"}
+      k: {desc: "The analysis as an LS-DYNA keyword file, written by FieldCraft"}
     mesh_size: 0.05
     mesh_order: 2
+    mesh_study: true
+    mesh_sensitivity: 0.10
     youngs_modulus: 2.1e+11
     poissons_ratio: 0.30
     density: 7850
@@ -105,15 +152,33 @@ cae:
     # A first natural frequency under this (Hz) is a finding. Unset by
     # default -- what is too low depends on what the part is bolted to.
     # min_frequency: 100
+    save_model: true
+    decks: [abaqus, nastran, lsdyna]
     download: true
     solve_timeout: 3600
 
   thermal:
-    desc: Steady heat conduction through the part, as a glTF coloured by temperature plus findings.
+    desc: Steady heat conduction through the part, by FieldCraft, plus findings.
+    nickname: FieldCraft
     path: thermal_fieldcraft.py
     extension: glb
+    result: values
+    measures:
+      peak_temperature:
+      min_temperature:
+      heat_input: {unit: W, desc: "the power put in through the ports 'heat:' names"}
+    keeps:
+      msh: {desc: "The tetrahedral mesh gmsh made of the part, as FieldCraft read it (MSH 4.1)"}
+      script: {desc: "Every engine command FieldCraft was sent, as the script 'fieldcraft-cli run' replays"}
+      vtu: {desc: "The solved step as FieldCraft wrote it: the temperature and the heat flux at every node"}
+      fc: {desc: "FieldCraft's own model of the run, solved, which its desktop app opens"}
+      inp: {desc: "The analysis as an Abaqus input deck, where FieldCraft can write one"}
+      bdf: {desc: "The analysis as Nastran bulk data, where FieldCraft can write one"}
+      k: {desc: "The analysis as an LS-DYNA keyword file, where FieldCraft can write one"}
     mesh_size: 0.05
     mesh_order: 2
+    mesh_study: true
+    mesh_sensitivity: 0.10
     # W/(m*K) -- steel -- and the temperature (Celsius) `convection:` cools
     # towards. A part whose `material` states a `thermalConductivity` is solved
     # with that instead, unless the package, the part or the run re-tunes it.
@@ -121,13 +186,27 @@ cae:
     ambient_temperature: 20.0
     # A part hotter than this anywhere (Celsius) is a finding. Unset by default.
     # max_temperature: 85
+    save_model: true
+    decks: [abaqus, nastran, lsdyna]
     download: true
     solve_timeout: 3600
 
   cfd:
-    desc: Incompressible flow through the part by the lattice Boltzmann method, as a glTF of its walls coloured by pressure plus findings.
+    desc: Incompressible flow through the part, or through the cavity an assembly encloses, by FieldCraft's lattice Boltzmann solver, plus findings.
+    nickname: FieldCraft
     path: cfd_fieldcraft.py
     extension: glb
+    result: values
+    # 'domain.inside': the cavity PartCAD makes of what an assembly's members
+    # enclose, handed over as the part that is the fluid; 'flow': an inlet that
+    # says how much comes in ('flow:' or 'speed:') rather than what pushes it.
+    reads: [domain.inside, flow]
+    measures: [flow_rate, peak_speed, mean_speed, pressure_drop, reynolds]
+    keeps:
+      script: {desc: "Every engine command FieldCraft was sent, as the script 'fieldcraft-cli run' replays"}
+      stl: {desc: "What FieldCraft was handed as the obstacle: the box around the part with the part cut out of it"}
+      fc: {desc: "FieldCraft's own model of the run, solved, which its desktop app opens"}
+      openfoam: {directory: true, desc: "The same flow as an OpenFOAM case, written by FieldCraft, for running it in OpenFOAM"}
     # How long a solve may be silent before PartCAD's client gives up on it, in
     # seconds: a flow is the slowest analysis there is, and the client's default
     # is five minutes. PartCAD announces this window while the analysis runs.
@@ -139,6 +218,10 @@ cae:
     mesh_size: 0.02
     cells_across: 8
     max_cells: 4000000
+    # The same flow again in cells twice as large, and how far the flow rate
+    # moved ('quality: mesh_sensitivity'); past this share it is not trusted.
+    mesh_study: true
+    mesh_sensitivity: 0.10
     # The fluid: air at 20 degrees. kg/m^3, and the dynamic viscosity in Pa*s.
     # A part made of a fluid material is solved as that fluid instead.
     density: 1.204
@@ -154,8 +237,10 @@ cae:
     # A turbulence model, for a flow past laminar: smagorinsky, vreman or
     # spalart_allmaras, or a map of FieldCraft's own settings. Unset: laminar.
     # turbulence: smagorinsky
-    # What counts as a finding: a speed past this (m/s), and, when set, a flow
-    # rate short of `min_flow_rate` (m^3/s).
+    # What counts as a finding where a scenario states no `validation:` of its
+    # own: a speed past this (m/s), and, when set, a flow rate short of
+    # `min_flow_rate` (m^3/s).
     max_velocity: 50.0
     # min_flow_rate: 1.0e-6
+    save_model: true
     download: true

@@ -27,8 +27,8 @@ USER root
 
 # The release `fieldcraft_common.FIELDCRAFT_VERSION` pins, checked against the
 # SHA-256 its `SHA256SUMS.txt` states. It links only glibc (2.35 or later).
-ARG FIELDCRAFT_VERSION=0.8.1
-ARG FIELDCRAFT_SHA256=987be64ed96f168d6e7224a8b3ddcac02aa3c17f448f6490c88b3868378e1708
+ARG FIELDCRAFT_VERSION=0.11.0
+ARG FIELDCRAFT_SHA256=1bb1dfed520cdeea4b0bc69121ba64ccb369cd9f63c56d6610a5814104ed50dc
 RUN set -eu; \
     archive="fieldcraft-${FIELDCRAFT_VERSION}-linux-x86_64.tar.gz"; \
     python3 -c "import sys, urllib.request; urllib.request.urlretrieve(sys.argv[1], sys.argv[2])" \

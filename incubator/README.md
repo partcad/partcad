@@ -63,52 +63,52 @@ What decides how PartCAD can use it, as of 0.11.0:
 * **It judges little of its own.** A material may state its strengths (`model.material.strength`, 0.11.0), which
   gives a `safety_factor` field and the static check of a fatigue assessment; no allowable decides anything.
 
-### What was built, and where it stands against the framework
+### What was built
 
 [`partcad-cae-fieldcraft`](partcad-cae-fieldcraft/README.md) implements `fea` (with optional linear
-buckling), `dynamic`, `thermal` and `cfd` with `domain: self`. PartCAD imprints the ports and gmsh meshes the
-part, as for every other implementation; the mesh goes to `fieldcraft-cli mcp --headless` as MSH 4.1, with
-one `batch` of engine commands; the fields come back as VTU. It needs no container and no installation: with
-no `fieldcraft-cli` on the machine it fetches the release it pins (0.8.1) and checks the SHA-256 the release
-states. Unlike the other directories here it carries what its repository needs (`LICENSE.txt`, `.gitignore`,
-a `Test` workflow against the real release on all three platforms, an `Image` workflow).
+buckling), `dynamic`, `thermal` and `cfd` (`domain: self` and `inside`, an inlet driven by `load:` or let in
+by `flow:`/`speed:`), on PartCAD's analysis framework
+([`docs/design/analysis-framework.md`](../docs/design/analysis-framework.md); `analysis:`, `partcad:
+">=0.10.157"`). PartCAD imprints the ports and gmsh meshes the part, as for every other implementation; the
+mesh goes to `fieldcraft-cli mcp --headless` as MSH 4.1, with one `batch` of engine commands; the fields come
+back as VTU. What it hands back is what the framework reads:
 
-It was written against PartCAD 0.10.37, before the analysis framework of
-[`docs/design/analysis-framework.md`](../docs/design/analysis-framework.md), and **it still runs on 0.10.163
-unchanged**: its 30 tests pass against the current `cae_support`, and `pc cae fea` on the conformance
-cantilever goes end to end through the current PartCAD against `fake_fieldcraft.py`, the stand-in that speaks
-FieldCraft's protocol and holds the mesh to its MSH reader's rules. Nothing it sends or reads has changed in
-FieldCraft between 0.8.1 and `develop` either. But PartCAD reads it as a package from before results, and
-what that costs shows on the same run: a scenario with `validation: [peak_von_mises <= 100]` fails,
-"//fieldcraft:fea did not measure: it reported no measurements at all". Everything new in the framework that
-reads an answer -- criteria, a requirement's `expect:`, the Analysis tab's results, `pc cae --json`, a
-condition read `from:` another scenario -- reads `measurements`, and the package has none. **It has not been
-run against a real `fieldcraft-cli`.**
+* **`measurements`** by PartCAD's names and units -- `peak_von_mises`, `peak_displacement`, `reaction`;
+  `first_frequency`, `frequencies`; `peak_temperature`, `min_temperature`; `flow_rate`, `peak_speed`,
+  `mean_speed`, `pressure_drop`, `reynolds` -- and `buckling_factor`, `load_factors` and `heat_input` of its
+  own, each declared under `measures:`, so that criteria and a requirement's `expect:` read them;
+* **the result as values** (`result: values`): the fields at every node, a step per mode with its frequency,
+  the stress tensor, the heat flux, and the limits judged, which PartCAD colours;
+* **the files it wrote**, for `pc cae export` (`keeps:`): the mesh, the commands as a script `fieldcraft-cli
+  run` replays, the VTU, FieldCraft's own solved model (`.fc`), and Abaqus, Nastran and LS-DYNA decks -- each
+  extra asked for in a batch of its own, so a format that cannot say what an analysis is costs nothing else;
+* **PartCAD's shared verdicts** as its findings, **`quality`** (what solved it, the mesh, the system's size,
+  the modes' mass participation, a flow's Mach number and why it stopped) and a **mesh study**, on by
+  default, with `mesh_sensitivity` past which the answer fails the scenario.
 
-What it would take, none of it needing anything from PartCAD:
+It needs no container and no installation: with no `fieldcraft-cli` on the machine it fetches the release it
+pins (0.11.0) and checks the SHA-256 the release states. Unlike the other directories here it carries what its
+repository needs (`LICENSE.txt`, `.gitignore`, a `Test` workflow against the real release on all three
+platforms, an `Image` workflow).
 
-| The framework has | The package does | To do |
-| --- | --- | --- |
-| `analysis:`, read from 0.10.157 (`cae:` stays a silent alias) | says `cae:`, asks for no release | say `analysis:` and `partcad: ">=0.10.157"`, as `partcad-cae-dawn` does |
-| `measurements` by PartCAD's names and units (`partcad.cae.MEASUREMENTS`) | puts its numbers in a sentence | `peak_von_mises` (MPa: FieldCraft answers in Pa), `peak_displacement`, `reaction` (the solve's `reaction_total`); `first_frequency`, `frequencies`; `peak_temperature`, `min_temperature`; `flow_rate`, `peak_speed`, `mean_speed`, `pressure_drop`, `reynolds`; and of its own, with `units`, `buckling_factor`, `load_factors` and the modes' `effective_mass_fraction` (0.10.0 reports it) |
-| `measures:`, so that a criterion over a name it does not report is refused before the solve | declares none | list them on each type |
-| `notes` for a summary | says it as a `warning`, logged on every run that passed | move the sentence |
-| `quality` | says nothing of how good the answer is | elements, nodes and the solve's `dofs`, `equations` and `factor_entries`; for a flow `cells`, `cell_size`, the Mach number, the steps, why it stopped, and FieldCraft's `provenance` (version, commit, backend) |
-| `mesh_study`, on by default for a solver that meshes | takes no such parameter | solve again on a mesh twice as coarse (one more gmsh mesh, one more batch) and report `mesh_sensitivity` |
-| the shared verdicts of `cae_support` (`stress`, `displacement`, `temperature`, `frequency`, `velocity`, `flow_rate`, `turbulent`, `flow_not_settled`, ...), which carry the numbers a legend reads | has its own copies, which carry none | call them |
-| `result: values` through `Record.result`, which PartCAD colours, re-colours (`pc cae render --field --range --step`) and gives a legend with numbers | draws its own glTF | hand over the VTU's `von_mises`, `displacement` (a vector), `stress` (a tensor: FieldCraft writes all six components), each mode's `mode_shape` with its frequency, each buckling mode with its load factor (0.10.0 exports it), `temperature` and `heat_flux`, and the limits judged |
-| `keeps:` and `pc cae export`, byte for byte | keeps nothing | keep `msh` (what FieldCraft was handed), `script` (`case.json`, which `fieldcraft-cli run` replays), `vtu`, and -- one command each in the same batch -- `fc` (`file.save_as`: a model the app opens ready to solve; `.fc` since 0.11.0) and `inp`, `bdf`, `k` (`deck.write`: Abaqus, Nastran, LS-DYNA) |
-| criteria in the scenario, `%...%` over the part's parameters | holds thresholds as parameters of its own (`safety_factor`, `max_displacement`, `min_buckling_factor`, ...) | keep them, since a package may set them, and let the measurements carry what a criterion reads: `buckling_factor >= 3` says per scenario what `min_buckling_factor` said per package |
-| `domain: inside`, the cavity PartCAD makes and hands over as `wrapped` | reads `self` only | say `reads: [domain.inside]`: the cavity is solved as a part that is the fluid is |
-| `flow:` and `speed:`, how much comes in | drives an inlet by its force only | a FieldCraft `velocity` face, at `flow` over the port's area or at `speed`, and `reads: [flow]` |
-| a scenario's `timeout:`, past which the run is stopped and nothing of it kept (D20) | lets FieldCraft run until it settles | hand the lattice solver `max_seconds` a margin short of it (on `develop`): it stops itself with a partial answer, `execution: stopped`, which is reported as not settled rather than lost |
-| -- | pins 0.8.1 | pin 0.11.0: the version and three digests of its `SHA256SUMS.txt`; the asset names and the archive's layout are the same |
+### Status
 
-The second row is most of it; all of it is a day's work and a run against the real release. One restriction
-stays whatever is done here: an inlet or an outlet of `self` or `inside` has to lie flat on a face of the fluid's
-bounding box, because FieldCraft's lattice lets a fluid in and out through the faces of its box only. Its new
-finite volume solver takes an inflow on any named face, but only of a hexahedral or prism mesh, isothermal,
-and not yet coupled to the lattice.
+Run end to end through PartCAD 0.10.163 against `fake_fieldcraft.py`, the stand-in that speaks FieldCraft's
+protocol, holds the mesh to the rules of its MSH reader and refuses what a real one would: `pc cae
+fea|dynamic|thermal|cfd` on the conformance cantilever and pipe, every scenario with criteria over the
+measurements, which held; a flow let in by `flow:`; `pc cae export` of a kept Abaqus deck; and `pc qual test`,
+whose analysis checks pass on their criteria. Nothing it sends or reads changed in FieldCraft between 0.8.1
+and `develop`. It asks for PartCAD 0.10.157, which is not on PyPI yet (0.10.152 is): like `partcad-cae-dawn`,
+it runs with PartCAD from its sources until then, and its `Test` workflow checks out `devel` for the helpers. **It has not been run against a real `fieldcraft-cli`**: `PARTCAD_FIELDCRAFT_TEST_DOWNLOAD=1
+pytest` in the package does, and its numbers belong in the table in `examples/feature_cae/README.md`. Of the
+four, the flow is the least certain.
+
+Two things are left out on purpose. A scenario's `timeout:` (D20) stops a run and keeps nothing of it, and
+FieldCraft's lattice could stop itself short of it with a partial answer (`max_seconds`) -- but only on its
+`develop`, which no release has yet. And one restriction stays whatever is done here: an inlet or an outlet of
+`self` or `inside` has to lie flat on a face of the fluid's bounding box, because FieldCraft's lattice lets a
+fluid in and out through the faces of its box only. Its new finite volume solver takes an inflow on any named
+face, but only of a hexahedral or prism mesh, isothermal, and not yet coupled to the lattice.
 
 ### What else FieldCraft could do for PartCAD
 
@@ -120,7 +120,7 @@ it does well.
 
 | | what | kind | needs from PartCAD | effort |
 | --- | --- | --- | --- | --- |
-| 1 | The package on the framework | the table above | nothing | small |
+| 1 | The package on the framework | done: "What was built" above | nothing | -- |
 | 2 | **Cooling of an enclosure** | `cfd` of an assembly, `domain: inside`, with heat | heat as a condition of a flow, `disk:` and gravity inside, what each member reaches | large, and the most valuable |
 | 3 | A slow flow around an object | `cfd` reading `domain.around`, in the regime FieldCraft verified | nothing | medium |
 | 4 | FieldCraft's own meshers, and its meshless solver | a parameter of the package | nothing | medium |
@@ -232,7 +232,7 @@ the memory a run takes.
 between bodies, meshes several bodies conformally and puts contact between them, and PartCAD knows where every
 member touches the next -- but D6 settles it: FEA is a part's, since a load on a whole assembly says nothing
 about which member bears it. What the framework does instead, a member's `fea:` taking what a flow found it
-bears through `from:`, works with FieldCraft at both ends once 1 and 3 are done. **Nor yet electromagnetics**,
+bears through `from:`, works with FieldCraft at both ends once 3 is done. **Nor yet electromagnetics**,
 which FieldCraft has begun (cavities, driven ports and S-parameters, 2D magnetostatics) and PartCAD has no
 discipline for.
 
@@ -240,6 +240,12 @@ discipline for.
 
 * **`cae_support.mesh()` writes MSH 2.2 only**, which FieldCraft refuses; the package writes 4.1 itself from
   the `Mesh` object. An `msh_version` argument (gmsh writes 4.1 natively) would remove some 80 lines from it.
+* **A result's limit is paired with a finding by category** (`partcad.cae.FINDING_CATEGORIES`: stress,
+  displacement, temperature, frequency, velocity, pressure, flow, deviation), and a limit of no category that
+  is not held is always "reported by no finding" -- whatever finding the run made of it. So a buckling load
+  factor cannot be a limit of a result, and the package leaves it to its finding and its measurement. A
+  `kind` on a limit, matched to the finding's `kind`, would let an implementation say which finding a limit
+  of its own is.
 * **Two packages read VTU**, Elmer's and this one, each with a reader of its own, and both then hand the same
   arrays on. A `Record.result` that takes a VTU file -- points, cells and point data, ASCII and base64 -- would
   be one reader for every solver that writes VTK, which is most of them.
@@ -273,13 +279,13 @@ can be trusted at, which is what 3 above has to state.
 
 1. Run the package's tests with `PARTCAD_FIELDCRAFT_TEST_DOWNLOAD=1` against the real release, and fix what the
    real solver disagrees with.
-2. Item 1: the package on the framework, with 0.11.0 pinned.
-3. Move it out to `partcad/partcad-cae-fieldcraft`, then the index and the solver tables in
+2. Move it out to `partcad/partcad-cae-fieldcraft`, then the index and the solver tables in
    `docs/source/digital_thread/lifecycle/analysis.rst`, `docs/source/plugins/analyses.rst` and
    `examples/feature_cae/README.md`.
-4. Propose the heat of item 2, and item 5, in PartCAD; then build item 2 in the package.
-5. Items 4 and 3, in that order: the first makes the package better at what it does, the second is new and
+3. Propose the heat of item 2, and item 5, in PartCAD; then build item 2 in the package.
+4. Items 4 and 3, in that order: the first makes the package better at what it does, the second is new and
    narrow until FieldCraft's turbulence work lands.
+5. `max_seconds` under a scenario's `timeout:`, once a FieldCraft release has it.
 
 ## What flows around an object
 
