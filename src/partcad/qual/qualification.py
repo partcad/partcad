@@ -374,13 +374,15 @@ class Qualification(ABC):
 
         return await printers.as_made_async(ctx, shape, (test_ctx or {}).get(self.BVB_ROOT))
 
-    async def turns_on_async(self, ctx, shape, test_ctx: typing.Optional[dict] = None):
-        """What has the prints the verdict on 'shape' turns on: 'shape', as it is made ('as_made_async').
+    async def printed_async(self, ctx, shape, test_ctx: typing.Optional[dict] = None) -> typing.Optional[dict]:
+        """What the verdict on 'shape', as it is made ('as_made_async'), is printed on: see 'printers.printed_said'.
 
-        For a check that is asked of an object as it is declared, and takes in
-        the checks of what it is made of ('ManufacturabilityTest').
+        More than that of a check that takes in the checks of what the object is
+        made of ('ManufacturabilityTest').
         """
-        return shape
+        from .. import printers
+
+        return printers.printed_said(shape)
 
     async def implementation_async(self, ctx, shape) -> dict:
         """What decides the verdict, as a receipt says it: '{'version': N}' for a built-in check (see 'VERSION').
@@ -404,7 +406,6 @@ class Qualification(ABC):
         a qualification receipt records beside it. 'hash' is None where what the
         check reads cannot be told, and nothing can be compared then.
         """
-        from .. import printers
         from ..shape_config import final_config
 
         test_ctx = test_ctx or {}
@@ -414,7 +415,7 @@ class Qualification(ABC):
             # it: the object's hash is of the part as it is declared, the same on
             # every machine, and this one says what it was looked at as.
             shape = await self.as_made_async(ctx, shape, test_ctx)
-            printed = printers.printed_said(await self.turns_on_async(ctx, shape, test_ctx))
+            printed = await self.printed_async(ctx, shape, test_ctx)
             said = await self.implementation_async(ctx, shape)
             config = final_config(shape)
             config = config if isinstance(config, dict) else {}
