@@ -84,6 +84,11 @@ class _Asked:
         return required_role(self.method, self.params) != VIEWER
 
 
+# How long, in seconds, a message that could not be sent waits for the reader of its
+# tunnel to say why: longer than a tunnel takes to close (10 seconds, 'tunnel').
+_WHY_SECONDS = 15.0
+
+
 class _Held:
     """A tunnel, and what is on its way over it in each direction."""
 
@@ -216,6 +221,12 @@ class Line:
         except OSError:
             # Its reader finds out why, and what is to become of this.
             if held.restarting is None and not self._closing(held):
+                # And has found out before the client is told that it could not be sent:
+                # what it is told then is why ('over'). An 'ssh' that could not connect has
+                # ended before the first message is written to it, and which of the two
+                # notices first, the writer or the reader, is a matter of timing.
+                if held.reading is not None:
+                    await asyncio.wait([held.reading], timeout=_WHY_SECONDS)
                 raise
 
     def _idle_but_for(self, asked: _Asked) -> bool:
