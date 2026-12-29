@@ -1126,10 +1126,21 @@ Four things about it are load-bearing:
   close a dialog shown in it, unanswered.
 - **`PARTCAD_EXTENSION_NO_PROMPTS=1` skips it**, as it skips the download dialog: the test run is a window nobody
   answers.
+- **A remote window asks nothing on its own** (`vscode.env.remoteName`: Remote-SSH, WSL, a dev container). Its
+  extension host, and the `pc` it runs, are on the workspace's machine, so the question would be about a computer
+  the user is not sitting at, and a dev container rebuilt from nothing would ask it every time. The form still
+  opens from the command and saves into *that* machine's configuration, which is the one PartCAD there reads; it
+  says so, and it never asks that machine's location service -- a server's or a container's location is not the
+  user's. Answering for the user's own computer from a remote window would take a component on the local side,
+  which this extension does not have.
 
 With `locationAccess` on, a window asks the location service again once a day (`refreshDue`, timed in
-`globalState`) with `pc system locale locate --save`, which writes only when the computer has moved further than
-the service says it can be off by (`partcad_utils.user_locale.moved`). That is not a nicety: no two answers of a
+`globalState`) with `pc system locale locate --save --if-allowed`, which writes only when the computer has moved
+further than the service says it can be off by (`partcad_utils.user_locale.moved`), and only while the file still
+says `locationAccess: true`. Both are decided against the file under its lock as it is written
+(`partcad_utils.user_config.save_located`), so access turned off in the form while a refresh waited for the
+location service wins. The form, in turn, saves only the fields changed in it (`setArguments` with what it showed
+when it opened), so a form left open does not write back a location the refresh has moved since. That is not a nicety: no two answers of a
 location service are the same -- GeoClue blurs a neighbourhood-level one by kilometres on purpose -- and every write
 of the file restarts the daemon that read it.
 

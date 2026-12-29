@@ -259,3 +259,71 @@ def test_what_the_editor_s_form_sends_is_what_set_takes(home):
     result = _pc("set", "--manufacturing-orders", "none", "--json")
     assert result.exit_code == 0, result.output
     assert json.loads(result.stdout)["manufacturingOrders"] == []
+
+
+# ---- what the review of #1140 found, pinned -----------------------------------
+
+
+def _found(monkeypatch, latitude=52.373091, longitude=4.892341, accuracy=30):
+    monkeypatch.setattr(
+        pc_location, "locate", lambda timeout: pc_location.Located(latitude, longitude, accuracy, "fake")
+    )
+
+
+def test_locate_prints_no_more_than_a_kilometre_anywhere(home, monkeypatch):
+    """The top-level fields too: they used to be what the system said, to the metre."""
+    _found(monkeypatch)
+    answer = json.loads(_pc("locate", "--json").stdout)
+    assert (answer["latitude"], answer["longitude"]) == (52.37, 4.89)
+    assert answer["location"] == {"latitude": 52.37, "longitude": 4.89}
+
+    result = _pc("locate")
+    assert result.exit_code == 0 and result.stdout.strip() == "52.37, 4.89"
+
+
+def test_save_compares_with_the_file_not_with_pc_location(home, monkeypatch):
+    """PC_LOCATION overrides what PartCAD resolves, and says nothing about what the file holds."""
+    (home / ".partcad").mkdir()
+    (home / ".partcad" / "config.yaml").write_text("location: '40.71,-74.01'\n")
+    monkeypatch.setenv("PC_LOCATION", "52.37,4.89")
+    _found(monkeypatch)
+    result = _pc("locate", "--save")
+    assert result.exit_code == 0, result.output
+    assert "Saved to" in result.stdout
+    assert _file(home) == {"location": {"latitude": 52.37, "longitude": 4.89}}
+
+
+def test_the_daily_refresh_writes_nothing_once_access_is_off(home, monkeypatch):
+    """Turned off in the form while the refresh waited for the location service: off wins."""
+    _pc("set", "--no-location-access", "--location", "")
+    _found(monkeypatch)
+    result = _pc("locate", "--save", "--if-allowed", "--json")
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout)["notAllowed"] is True
+    assert _file(home) == {"locationAccess": False}
+    assert "Not saved" in _pc("locate", "--save", "--if-allowed").stdout
+
+    _pc("set", "--location-access")
+    answer = json.loads(_pc("locate", "--save", "--if-allowed", "--json").stdout)
+    assert "saved" in answer
+    assert _file(home) == {"locationAccess": True, "location": {"latitude": 52.37, "longitude": 4.89}}
+
+
+def test_show_says_where_a_value_it_did_not_write_came_from(home, monkeypatch):
+    monkeypatch.setenv("PC_COUNTRY", "DE")
+    monkeypatch.setenv("LANG", "C")
+    printed = _pc("show").stdout
+    assert "Country: DE (from the environment or the address)" in printed
+    assert "Language: not set" in printed
+
+
+def test_show_tells_the_form_each_country_s_currency(home):
+    assert _show()["currencyOfCountry"]["US"] == "USD"
+
+
+def test_a_configuration_file_that_cannot_be_read_is_said_so(home):
+    (home / ".partcad").mkdir()
+    (home / ".partcad" / "config.yaml").write_text("country: [unclosed\n")
+    result = _pc("show")
+    assert result.exit_code != 0
+    assert "cannot be read" in result.output

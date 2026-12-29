@@ -397,7 +397,8 @@ Host commands
     computer's configuration says, and what PartCAD works out where it says nothing; ``set`` writes any of them
     (an empty value removes one) together with ``--manufacturing-orders`` and ``--location-access``; ``locate``
     asks this computer's location service -- Windows' location service, Core Location, GeoClue -- and with
-    ``--save`` keeps the answer, rounded to about a kilometre; ``settings`` opens the system's location privacy
+    ``--save`` keeps the answer, rounded to about a kilometre (``--if-allowed`` keeps it only while the configuration
+    says ``locationAccess: true``, which is how the IDE's daily refresh runs it); ``settings`` opens the system's location privacy
     settings. Each takes ``--json``, which is how the PartCAD IDE and the VS Code extension run them.
   - ``pc system telemetry`` — Inspect or clear locally stored telemetry data (``info``, ``clear``).
 

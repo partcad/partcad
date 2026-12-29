@@ -247,3 +247,192 @@ def test_a_linux_desktop_without_gnome_s_settings_is_told_so(monkeypatch):
     monkeypatch.setattr(pc_location.shutil, "which", lambda name: None)
     opened, detail = pc_location.open_settings()
     assert not opened and "no location settings" in detail
+
+
+# ---- running a helper, and reading what it printed -----------------------------
+
+
+def test_a_helper_s_two_streams_are_both_read(monkeypatch):
+    import sys
+
+    status, output = pc_location._run(
+        [sys.executable, "-c", "import sys; print('out'); print('err', file=sys.stderr)"], 30
+    )
+    assert status == 0
+    assert "out" in output and "err" in output
+
+
+@pytest.mark.parametrize("printed", ["[1, 2]", '{"latitude": 1.5, "longitude": 2.5, "accuracy": "far"}'])
+def test_a_line_that_is_not_an_answer_or_an_accuracy_that_is_not_a_number_is_passed_over(printed):
+    located = pc_location._answer(printed, "geoclue")
+    if printed.startswith("["):
+        assert not located.found
+    else:
+        assert located.found and located.accuracy is None
+
+
+def test_anything_a_locator_raises_is_a_failure_with_its_reason(monkeypatch):
+    def broken(timeout):
+        raise RuntimeError("no such interface")
+
+    monkeypatch.setattr(pc_location, "_locator", lambda: broken)
+    located = pc_location.locate(3)
+    assert located.reason == pc_location.FAILED and "no such interface" in located.detail
+
+
+# ---- macOS: a fix from before the computer moved is not where it is -------------
+
+
+def test_core_location_passes_over_a_cached_fix(monkeypatch, ran):
+    calls, answer = ran
+    monkeypatch.setattr(pc_location.sys, "platform", "darwin")
+    monkeypatch.setattr(pc_location.shutil, "which", lambda name: "/usr/bin/osascript" if name == "osascript" else None)
+    monkeypatch.setattr(pc_location.os.path, "isfile", lambda path: True)
+    answer["output"] = '{"reason": "timeout"}'
+    pc_location.locate(5)
+    assert "timeIntervalSinceNow > -%d" % pc_location.FRESH_SECONDS in calls[0]["input"]
+
+
+def test_macos_without_osascript_has_no_service(monkeypatch, ran):
+    monkeypatch.setattr(pc_location.sys, "platform", "darwin")
+    monkeypatch.setattr(pc_location.shutil, "which", lambda name: None)
+    monkeypatch.setattr(pc_location.os.path, "isfile", lambda path: False)
+    assert pc_location.locate(5).reason == pc_location.UNAVAILABLE
+    assert pc_location.service() == "corelocation"
+
+
+def test_windows_finds_its_own_powershell(monkeypatch):
+    monkeypatch.setattr(pc_location.sys, "platform", "win32")
+    monkeypatch.setenv("SystemRoot", r"C:\Windows")
+    monkeypatch.setattr(pc_location.os.path, "isfile", lambda path: True)
+    assert pc_location._windows_powershell().endswith("powershell.exe")
+    assert pc_location.service() == "windows"
+
+
+# ---- Linux: GeoClue's own library, faked -----------------------------------------
+
+
+class _Function:
+    """A C function of a fake library: takes restype and argtypes as ctypes would, and runs 'body'."""
+
+    def __init__(self, body):
+        self.body = body
+        self.restype = self.argtypes = None
+
+    def __call__(self, *args):
+        return self.body(*args)
+
+
+class _Library:
+    def __init__(self, **functions):
+        for name, body in functions.items():
+            setattr(self, name, _Function(body))
+
+
+def _geoclue(new_sync, location=1, latitude=52.373, longitude=4.892, accuracy=3050.0, cancelled=None):
+    freed = []
+    geoclue = _Library(
+        gclue_simple_new_sync=new_sync,
+        gclue_simple_get_location=lambda simple: location,
+        gclue_location_get_latitude=lambda at: latitude,
+        gclue_location_get_longitude=lambda at: longitude,
+        gclue_location_get_accuracy=lambda at: accuracy,
+    )
+    gio = _Library(
+        g_cancellable_new=lambda: 7,
+        g_cancellable_cancel=lambda cancellable: cancelled and cancelled.set(),
+    )
+    gobject = _Library(g_object_unref=lambda thing: freed.append(thing))
+    glib = _Library(g_error_free=lambda error: freed.append("error"))
+    return (geoclue, gio, gobject, glib), freed
+
+
+def test_geoclue_s_answer_is_read_through_its_library():
+    library, freed = _geoclue(lambda desktop_id, level, cancellable, error: 99)
+    located = pc_location._locate_geoclue(5, library)
+    assert (located.latitude, located.longitude, located.accuracy, located.method) == (52.373, 4.892, 3050.0, "geoclue")
+    # The client it made, and the cancellable, are both let go of.
+    assert sorted(freed) == [7, 99]
+
+
+def test_geoclue_s_error_is_read_as_its_reason():
+    def refused(desktop_id, level, cancellable, error):
+        # What GeoClue does with the GError** it is handed: point it at one.
+        pointer = error._obj
+        message = pointer._type_()
+        message.message = b"Agent rejected 'partcad' for user '1000'"
+        refused.kept = message  # alive for as long as the caller reads it
+        pointer.contents = message
+        return 0
+
+    library, freed = _geoclue(refused)
+    located = pc_location._locate_geoclue(5, library)
+    assert located.reason == pc_location.DENIED and "rejected" in located.detail
+    assert "error" in freed
+
+
+def test_geoclue_with_no_location_to_give_is_a_failure():
+    library, _freed = _geoclue(lambda desktop_id, level, cancellable, error: 99, location=0)
+    assert pc_location._locate_geoclue(5, library).reason == pc_location.FAILED
+
+
+def test_geoclue_that_never_answers_is_cancelled_when_the_time_is_up():
+    import threading
+
+    cancelled = threading.Event()
+
+    def waits(desktop_id, level, cancellable, error):
+        # The synchronous call returns only once its cancellable is cancelled.
+        cancelled.wait(30)
+        return 0
+
+    library, _freed = _geoclue(waits, cancelled=cancelled)
+    located = pc_location._locate_geoclue(0.2, library)
+    assert cancelled.is_set()
+    assert not located.found
+
+
+def test_geoclue_s_library_is_none_where_it_is_not_installed(monkeypatch):
+    import ctypes
+
+    def missing(name):
+        raise OSError("%s: cannot open shared object file" % name)
+
+    monkeypatch.setattr(ctypes, "CDLL", missing)
+    assert pc_location._geoclue_library() is None
+    assert pc_location._locate_geoclue(1) is None
+
+    monkeypatch.setattr(ctypes, "CDLL", lambda name: name)
+    assert pc_location._geoclue_library() == (
+        "libgeoclue-2.so.0",
+        "libgio-2.0.so.0",
+        "libgobject-2.0.so.0",
+        "libglib-2.0.so.0",
+    )
+
+
+@pytest.mark.parametrize(
+    "error, reason",
+    [
+        (subprocess.TimeoutExpired("where-am-i", 1), pc_location.TIMEOUT),
+        (PermissionError("no"), pc_location.UNAVAILABLE),
+    ],
+)
+def test_geoclue_s_demo_that_hangs_or_will_not_start_is_an_answer(monkeypatch, ran, error, reason):
+    _calls, answer = ran
+    answer["raise"] = error
+    monkeypatch.setattr(pc_location.sys, "platform", "linux")
+    monkeypatch.setattr(pc_location, "_geoclue_library", lambda: None)
+    monkeypatch.setattr(pc_location.os, "access", lambda path, mode: path == pc_location._WHERE_AM_I[0])
+    assert pc_location.locate(3).reason == reason
+
+
+def test_settings_that_will_not_open_say_why(monkeypatch):
+    monkeypatch.setattr(pc_location.sys, "platform", "darwin")
+
+    def refuses(command, **options):
+        raise FileNotFoundError("open")
+
+    monkeypatch.setattr(pc_location.subprocess, "Popen", refuses)
+    opened, detail = pc_location.open_settings()
+    assert not opened and "Could not run open" in detail

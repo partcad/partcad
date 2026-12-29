@@ -386,3 +386,45 @@ def test_the_distance_is_the_one_partcad_chooses_shops_by():
 
     assert locality.distance_km is user_locale.distance_km
     assert user_locale.distance_km((52.37, 4.89), (53.22, 6.57)) == pytest.approx(146, abs=3)
+
+
+def test_an_accuracy_that_is_not_a_number_counts_for_nothing():
+    amsterdam = {"latitude": 52.37, "longitude": 4.89}
+    assert not user_locale.moved(amsterdam, {"latitude": 52.38, "longitude": 4.89}, "about a mile")
+    assert user_locale.moved(amsterdam, {"latitude": 52.40, "longitude": 4.89}, "about a mile")
+
+
+def test_save_located_decides_against_the_file_under_its_lock(home, monkeypatch):
+    import yaml
+
+    from partcad_utils.user_config import LOCATION_NOT_ALLOWED, LOCATION_SAVED, LOCATION_UNCHANGED, save_located
+
+    path = home / ".partcad" / "config.yaml"
+    _write_config(home, "# mine\nlocationAccess: false\nuser:\n  location: [52.37, 4.89]\n  city: Amsterdam\n")
+    before = path.read_text()
+
+    # Access is off in the file: the daily refresh writes nothing at all.
+    assert save_located({"latitude": 51.0, "longitude": 4.0}, only_if_allowed=True)[0] == LOCATION_NOT_ALLOWED
+    # The same place, within what the service says it can be off by.
+    assert save_located({"latitude": 52.38, "longitude": 4.89}, 3050)[0] == LOCATION_UNCHANGED
+    assert path.read_text() == before
+
+    # Somewhere else, asked for: written, and the 'user' section's copy goes.
+    monkeypatch.setenv("PC_LOCATION", "51.0,4.0")
+    outcome, written = save_located({"latitude": 51.0, "longitude": 4.0})
+    assert (outcome, written) == (LOCATION_SAVED, str(path))
+    text = path.read_text()
+    assert "# mine" in text
+    assert yaml.safe_load(text) == {
+        "locationAccess": False,
+        "user": {"city": "Amsterdam"},
+        "location": {"latitude": 51.0, "longitude": 4.0},
+    }
+
+
+def test_a_user_section_that_is_not_a_mapping_is_not_written_into(home):
+    from partcad_utils.user_config import save_options
+
+    _write_config(home, "user: 5\n")
+    with pytest.raises(ValueError, match="'user' in .* is not a mapping"):
+        save_options(user={"city": "Amsterdam"})

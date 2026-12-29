@@ -229,7 +229,13 @@ to tell which shop is nearest, and not enough to find a front door. With
 ``locationAccess`` on, the IDE asks again once a day, when it starts, and writes
 the ``location`` only when it has moved further than the service says its answer
 can be off by -- a location service never gives the same answer twice, and
-rewriting the file restarts the daemon that read it.
+rewriting the file restarts the daemon that read it -- and only while the file
+still says ``locationAccess: true`` when it is written.
+
+A remote window -- Remote-SSH, WSL, a dev container -- runs PartCAD on the
+workspace's machine, so it does not ask the question on its own, and its form
+saves into that machine's configuration and never asks that machine where it
+is.
 
 The PartCAD IDE and the VS Code extension ask all of this the first time they
 start on a computer whose configuration has no ``manufacturingOrders``: a dialog
@@ -253,4 +259,3 @@ The same, from a terminal:
 
 Every one of them runs on the computer it is typed on and never asks a daemon:
 the configuration file, the location service and the user are all here.
-

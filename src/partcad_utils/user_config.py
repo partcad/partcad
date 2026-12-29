@@ -2304,7 +2304,7 @@ def save_parameter_overrides(
     return update_config_file(merge, path)
 
 
-def save_options(options: dict = None, user: dict = None, path: str = None) -> str:
+def save_options(options: Optional[dict] = None, user: Optional[dict] = None, path: Optional[str] = None) -> str:
     """Set or remove top-level options, and fields of the 'user' section, in the user's configuration file.
 
     ``options`` maps option names ('country', 'locationAccess', ...) to their
@@ -2351,13 +2351,66 @@ def save_options(options: dict = None, user: dict = None, path: str = None) -> s
     return update_config_file(merge, path)
 
 
-def update_config_file(change, path: str = None) -> str:
+# What 'save_located' did, as 'pc system locale locate --save --json' reports it.
+LOCATION_SAVED = "saved"
+LOCATION_UNCHANGED = "unchanged"
+LOCATION_NOT_ALLOWED = "not allowed"
+
+
+def save_located(found: dict, accuracy_m=None, only_if_allowed: bool = False, path: Optional[str] = None):
+    """Write a location a location service gave as 'location', when it is somewhere else than the one saved.
+
+    Decided under the configuration file's lock, against what the file holds
+    when it is written: its own 'location' (or the 'user' section's), not the
+    one PartCAD resolved, which 'PC_LOCATION' can override and which says
+    nothing about the file. Deciding outside the lock let a refresh that had
+    been waiting for the location service write back a location the user had
+    just cleared.
+
+    'only_if_allowed' is the IDE's daily refresh: it writes nothing unless the
+    file says 'locationAccess: true' at that moment, so that turning access off
+    in the form wins over a refresh already under way. Somebody running
+    'pc system locale locate --save' asked, and is not held to it.
+
+    Returns what happened - LOCATION_SAVED, LOCATION_UNCHANGED or
+    LOCATION_NOT_ALLOWED - and the path of the file.
+    """
+    outcome = {}
+
+    def change(document):
+        raw_user = document.get("user")
+        user = raw_user if isinstance(raw_user, dict) else {}
+        if only_if_allowed and not user_locale.location_access(document.get("locationAccess")):
+            outcome["result"] = LOCATION_NOT_ALLOWED
+            return False
+        stored = user_locale.location(document.get("location")) or user_locale.location(user.get("location"))
+        if not user_locale.moved(stored, found, accuracy_m):
+            outcome["result"] = LOCATION_UNCHANGED
+            return False
+        place = user_locale.location(found) or {}
+        document["location"] = {"latitude": place.get("latitude"), "longitude": place.get("longitude")}
+        # The other place a location is read from: left there, it would be the
+        # location again the moment this one was removed.
+        if isinstance(raw_user, dict) and "location" in raw_user:
+            del raw_user["location"]
+            if not raw_user:
+                del document["user"]
+        outcome["result"] = LOCATION_SAVED
+        return True
+
+    path = update_config_file(change, path)
+    return outcome.get("result", LOCATION_UNCHANGED), path
+
+
+def update_config_file(change, path: Optional[str] = None) -> str:
     """Change the user's configuration file in place: read it, hand it to 'change', and replace it.
 
     'change' is given the file's content as a mapping it may alter - read and
     written back with ruamel, so the comments, the order and the quoting of
     everything it does not touch survive - and an empty one when there is no
-    file yet.
+    file yet. A 'change' that returns False changed nothing, and the file is
+    left as it was rather than written again: a write restarts the daemon that
+    read the file.
 
     Two writers can finish at once -- two 'pc login's, an agent's parallel
     'login' calls through 'pc mcp', the IDE saving where the user is while a
@@ -2394,7 +2447,8 @@ def _rewrite_config_file(path: str, change) -> None:
         document = CommentedMap()
     if not isinstance(document, dict):
         raise ValueError("%s is not a mapping, so there is nowhere to put an option in it" % path)
-    change(document)
+    if change(document) is False:
+        return
 
     temporary = "%s.%d.tmp" % (path, os.getpid())
     descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)

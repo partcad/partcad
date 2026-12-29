@@ -13,6 +13,7 @@ underscore keeps it out of the command list.
 """
 
 import os
+from typing import Optional
 
 import click
 
@@ -35,12 +36,13 @@ def _file(path):
     return document if isinstance(document, dict) else {}
 
 
-def state(config: UserConfig = None) -> dict:
+def state(config: Optional[UserConfig] = None) -> dict:
     """Everything `show` reports, as plain data."""
     config = config or UserConfig()
     path = UserConfig.get_config_path()
     document = _file(path)
-    user = document.get("user") if isinstance(document.get("user"), dict) else {}
+    raw_user = document.get("user")
+    user = raw_user if isinstance(raw_user, dict) else {}
 
     orders = user_locale.manufacturing_orders(document.get("manufacturingOrders"))
     configured_location = user_locale.location(document.get("location")) or user_locale.location(user.get("location"))
@@ -71,6 +73,9 @@ def state(config: UserConfig = None) -> dict:
             "language": detected_language,
             "currency": user_locale.currency_of(detected_country),
         },
+        # What the form's blank currency says for the country chosen in it:
+        # the currency PartCAD would work out for that country.
+        "currencyOfCountry": dict(user_locale.CURRENCY_OF_COUNTRY),
         "locationService": pc_location.service(),
         "settings": pc_location.settings_command() is not None,
     }

@@ -48,12 +48,15 @@ import subprocess
 import sys
 import threading
 from dataclasses import asdict, dataclass
-from typing import Callable, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 # How long the service is given to answer, in seconds. A first answer can take
 # a while - a Wi-Fi scan, a network lookup, a permission question the user has
 # to read - and an answer that never comes has to end somewhere.
 DEFAULT_TIMEOUT = 30.0
+
+# How old a fix may be and still be where the computer is, in seconds (macOS).
+FRESH_SECONDS = 120
 
 # Why nothing was found, as the JSON reports it.
 DENIED = "denied"  # the user, or a policy, said no
@@ -146,9 +149,11 @@ def _last_line(text: str) -> str:
     return lines[-1][:200] if lines else ""
 
 
-def _run(command: List[str], timeout: float, input_text: str = None, env: dict = None) -> Tuple[int, str]:
+def _run(
+    command: List[str], timeout: float, input_text: Optional[str] = None, env: Optional[dict] = None
+) -> Tuple[int, str]:
     """Run a helper, and return its exit status and what it printed - both streams, as text."""
-    options = {}
+    options: Dict[str, Any] = {}
     if sys.platform == "win32":
         options["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     completed = subprocess.run(
@@ -165,7 +170,9 @@ def _run(command: List[str], timeout: float, input_text: str = None, env: dict =
     return completed.returncode, (completed.stdout or "") + "\n" + (completed.stderr or "")
 
 
-def _helper(command: List[str], method: str, timeout: float, input_text: str = None, env: dict = None) -> Located:
+def _helper(
+    command: List[str], method: str, timeout: float, input_text: Optional[str] = None, env: Optional[dict] = None
+) -> Located:
     """Ask a helper, which is given a few seconds beyond the service's own timeout to say so itself."""
     try:
         _status, output = _run(command, timeout + 15, input_text, env)
@@ -230,7 +237,10 @@ def _locate_windows(timeout: float) -> Located:
 
 # Core Location from JavaScript for Automation. The location manager answers
 # on the run loop, so the script turns it until there is an answer, a refusal
-# or no time left. A kilometre is all that is asked for.
+# or no time left. A kilometre is all that is asked for. A fix older than
+# FRESH_SECONDS is passed over: 'location' can be the last one Core Location
+# had, from before the computer moved, and is that until a current one comes
+# (Apple says to look at its timestamp).
 _MACOS_SCRIPT = r"""
 ObjC.import('CoreLocation');
 ObjC.import('Foundation');
@@ -247,7 +257,7 @@ function run() {
     var status = $.CLLocationManager.authorizationStatus;
     if (status == 1 || status == 2) { manager.stopUpdatingLocation; return JSON.stringify({reason: 'denied'}); }
     var at = manager.location;
-    if (at && !at.isNil()) {
+    if (at && !at.isNil() && at.timestamp.timeIntervalSinceNow > -%(fresh)d) {
       var coordinate = at.coordinate;
       manager.stopUpdatingLocation;
       return JSON.stringify({latitude: coordinate.latitude, longitude: coordinate.longitude,
@@ -269,7 +279,8 @@ def _locate_macos(timeout: float) -> Located:
     osascript = shutil.which("osascript") or "/usr/bin/osascript"
     if not os.path.isfile(osascript):
         return Located(method="corelocation", reason=UNAVAILABLE, detail="osascript was not found")
-    return _helper([osascript, "-l", "JavaScript", "-"], "corelocation", timeout, _MACOS_SCRIPT % {"timeout": timeout})
+    script = _MACOS_SCRIPT % {"timeout": timeout, "fresh": FRESH_SECONDS}
+    return _helper([osascript, "-l", "JavaScript", "-"], "corelocation", timeout, script)
 
 
 # ---- Linux --------------------------------------------------------------------
@@ -379,6 +390,9 @@ def _locate_geoclue(timeout: float, library=None) -> Optional[Located]:
     timer.start()
     worker.join(timeout + 5)
     timer.cancel()
+    # A timer already past its wait goes on to cancel; it has to be done before
+    # the cancellable is let go of below.
+    timer.join()
     if worker.is_alive():
         # Still inside GeoClue, cancelled or not. A daemon thread does not keep
         # the process alive, and the cancellable it holds is left to it.
@@ -489,7 +503,7 @@ def open_settings() -> Tuple[bool, str]:
     command = settings_command()
     if command is None:
         return False, "This system has no location settings PartCAD knows how to open."
-    options = {"stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
+    options: Dict[str, Any] = {"stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
     if sys.platform == "win32":
         options["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     else:

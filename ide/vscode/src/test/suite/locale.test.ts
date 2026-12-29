@@ -73,6 +73,12 @@ suite('Where the user is', () => {
         assert.strictEqual(shouldAsk(undefined, false, false), false);
     });
 
+    test("a remote window asks nothing on its own: the machine it runs PartCAD on is not the user's", () => {
+        // Remote-SSH, WSL, a dev container: the extension host is there.
+        assert.strictEqual(shouldAsk(state(), false, false, true), false);
+        assert.strictEqual(refreshDue(state({ asked: true, locationAccess: true }), undefined, 10 * DAY, true), false);
+    });
+
     test('the location is asked of this machine once a day, and only when the user allowed it', () => {
         const now = 10 * DAY;
         const allowed = state({ asked: true, locationAccess: true });
@@ -143,6 +149,43 @@ suite('Where the user is', () => {
         const blank = setArguments(BLANK);
         assert.deepStrictEqual(blank.slice(3, 5), ['--manufacturing-orders', 'none']);
         assert.ok(blank.includes('--no-location-access'));
+    });
+
+    test('a form saves only what was changed in it, besides the answer', () => {
+        // Opened on a saved location; the daily refresh may have moved it
+        // since, and a form that wrote back what it showed would undo that.
+        const initial: LocaleAnswers = {
+            ...BLANK,
+            orders: ['place'],
+            country: 'NL',
+            location: '52.37, 4.89',
+            locationAccess: true,
+            address: { ...BLANK.address, city: 'Amsterdam' },
+        };
+        const answers: LocaleAnswers = {
+            ...initial,
+            location: '52.37,4.89',
+            address: { ...initial.address, city: 'Utrecht', zipCode: ' 3511 ' },
+        };
+        assert.deepStrictEqual(setArguments(answers, initial), [
+            'system',
+            'locale',
+            'set',
+            '--manufacturing-orders',
+            'place',
+            '--city',
+            'Utrecht',
+            '--zip-code',
+            '3511',
+            '--json',
+        ]);
+        // Emptying a field is a change, and so is turning access off.
+        assert.deepStrictEqual(setArguments({ ...initial, location: '', locationAccess: false }, initial).slice(5), [
+            '--location',
+            '',
+            '--no-location-access',
+            '--json',
+        ]);
     });
 
     test("the form's script is a script", () => {

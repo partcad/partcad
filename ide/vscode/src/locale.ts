@@ -80,9 +80,11 @@ export interface LocaleState {
     detected: { country: string | null; language: string | null; currency: string | null };
     locationService: string | null;
     settings: boolean;
+    /** The currency PartCAD works out for a country, by its code. */
+    currencyOfCountry?: Record<string, string>;
 }
 
-/** What the form hands back. Every field is sent: an empty one is "leave it blank". */
+/** What the form hands back. An empty field is "leave it blank". */
 export interface LocaleAnswers {
     orders: string[];
     country: string;
@@ -123,14 +125,38 @@ export function parseState(stdout: string): LocaleState | undefined {
     return parsed as LocaleState;
 }
 
-/** Whether this window asks the first-run question. */
-export function shouldAsk(state: LocaleState | undefined, dismissed: boolean, noPrompts: boolean): boolean {
-    return !noPrompts && !dismissed && state !== undefined && !state.asked;
+/**
+ * Whether this window asks the first-run question.
+ *
+ * Never in a remote window -- Remote-SSH, WSL, a dev container -- whose
+ * extension host, and the `pc` it runs, are on the workspace's machine: the
+ * question would be about a computer the user is not sitting at, and a dev
+ * container rebuilt from nothing would ask it again every time. The form is
+ * still there, from the command, and says which machine it saves on.
+ */
+export function shouldAsk(
+    state: LocaleState | undefined,
+    dismissed: boolean,
+    noPrompts: boolean,
+    remote = false,
+): boolean {
+    return !noPrompts && !remote && !dismissed && state !== undefined && !state.asked;
 }
 
-/** Whether the location is due to be asked of this machine again. */
-export function refreshDue(state: LocaleState | undefined, lastRefresh: number | undefined, now: number): boolean {
-    if (!state || !state.locationAccess || !state.locationService) {
+/**
+ * Whether the location is due to be asked of this machine again.
+ *
+ * Never in a remote window, for the reason above and a stronger one: the
+ * location service there is a server's, or a container's, and not where the
+ * user is.
+ */
+export function refreshDue(
+    state: LocaleState | undefined,
+    lastRefresh: number | undefined,
+    now: number,
+    remote = false,
+): boolean {
+    if (remote || !state || !state.locationAccess || !state.locationService) {
         return false;
     }
     return lastRefresh === undefined || now - lastRefresh >= REFRESH_INTERVAL_MS;
@@ -141,40 +167,54 @@ export function leaveBlankArguments(): string[] {
     return ['system', 'locale', 'set', '--manufacturing-orders', 'none', '--json'];
 }
 
-/** `pc` arguments that write everything the form says, a blank field as a removal. */
-export function setArguments(answers: LocaleAnswers): string[] {
-    const orders = ORDERS.filter((order) => answers.orders.includes(order));
-    const address = answers.address;
-    return [
-        'system',
-        'locale',
-        'set',
-        '--manufacturing-orders',
-        orders.length ? orders.join(',') : 'none',
-        '--country',
-        answers.country.trim(),
-        '--language',
-        answers.language.trim(),
-        '--currency',
-        answers.currency.trim(),
-        '--location',
-        answers.location.trim(),
-        answers.locationAccess ? '--location-access' : '--no-location-access',
-        '--line1',
-        address.line1.trim(),
-        '--line2',
-        address.line2.trim(),
-        '--city',
-        address.city.trim(),
-        '--state-code',
-        address.stateCode.trim(),
-        '--zip-code',
-        address.zipCode.trim(),
-        '--address-country',
-        address.countryCode.trim(),
-        '--json',
-    ];
+/** A location as typed, the same however it was spaced. */
+function sameLocation(a: string, b: string): boolean {
+    return a.replace(/\s+/g, '') === b.replace(/\s+/g, '');
 }
+
+/**
+ * `pc` arguments that write what the form says, a blank field as a removal.
+ *
+ * With `initial` -- what the form showed when it opened -- only the fields the
+ * user changed are written, besides the answer itself. A form left open while
+ * the daily refresh saved a new location, or while a terminal set something,
+ * would otherwise write back what it showed over what is there now.
+ */
+export function setArguments(answers: LocaleAnswers, initial?: LocaleAnswers): string[] {
+    const orders = ORDERS.filter((order) => answers.orders.includes(order));
+    const args = ['system', 'locale', 'set', '--manufacturing-orders', orders.length ? orders.join(',') : 'none'];
+    const text = (
+        option: string,
+        value: string,
+        before: string | undefined,
+        same = (a: string, b: string) => a === b,
+    ) => {
+        if (before === undefined || !same(value.trim(), before.trim())) {
+            args.push(option, value.trim());
+        }
+    };
+    text('--country', answers.country, initial?.country);
+    text('--language', answers.language, initial?.language);
+    text('--currency', answers.currency, initial?.currency);
+    text('--location', answers.location, initial?.location, sameLocation);
+    if (initial === undefined || answers.locationAccess !== initial.locationAccess) {
+        args.push(answers.locationAccess ? '--location-access' : '--no-location-access');
+    }
+    const address = answers.address;
+    const before = initial?.address;
+    text('--line1', address.line1, before?.line1);
+    text('--line2', address.line2, before?.line2);
+    text('--city', address.city, before?.city);
+    text('--state-code', address.stateCode, before?.stateCode);
+    text('--zip-code', address.zipCode, before?.zipCode);
+    text('--address-country', address.countryCode, before?.countryCode);
+    args.push('--json');
+    return args;
+}
+
+/** What a remote window says instead of asking a location service. */
+const REMOTE_LOCATION =
+    'This window runs PartCAD on another machine, whose location is not yours. Type your location in.';
 
 /** What the first-run dialog's buttons answer. */
 const ORDER_BUTTON = 'Order Manufacturing';
@@ -251,11 +291,12 @@ export class LocaleSetup implements vscode.Disposable {
         if (process.env[NO_PROMPTS_ENV] === '1') {
             return;
         }
+        const remote = vscode.env.remoteName !== undefined;
         const state = await this.state();
-        if (refreshDue(state, this.context.globalState.get<number>(REFRESHED_KEY), Date.now())) {
+        if (refreshDue(state, this.context.globalState.get<number>(REFRESHED_KEY), Date.now(), remote)) {
             void this.refreshLocation();
         }
-        if (!shouldAsk(state, this.context.globalState.get<boolean>(DISMISSED_KEY, false), false)) {
+        if (!shouldAsk(state, this.context.globalState.get<boolean>(DISMISSED_KEY, false), false, remote)) {
             return;
         }
         await this.ask();
@@ -298,12 +339,23 @@ export class LocaleSetup implements vscode.Disposable {
         await this.context.globalState.update(REFRESHED_KEY, Date.now());
         try {
             const answer = await this.pc(
-                ['system', 'locale', 'locate', '--save', '--json', '--timeout', String(LOCATE_TIMEOUT_SECONDS)],
+                // `--if-allowed`: the file is read again as the location is
+                // written, so that access turned off in the meantime wins.
+                [
+                    'system',
+                    'locale',
+                    'locate',
+                    '--save',
+                    '--if-allowed',
+                    '--json',
+                    '--timeout',
+                    String(LOCATE_TIMEOUT_SECONDS),
+                ],
                 true,
             );
             traceInfo(
                 answer?.found
-                    ? `PartCAD: location ${answer.saved ? 'updated' : 'unchanged'} (${answer.method})`
+                    ? `PartCAD: location ${answer.saved ? 'updated' : answer.notAllowed ? 'not saved: access is off' : 'unchanged'} (${answer.method})`
                     : `PartCAD: the location service did not answer: ${answer?.message ?? answer?.reason}`,
             );
         } catch (e) {
@@ -363,11 +415,18 @@ export class LocaleSetup implements vscode.Disposable {
                         post({ type: 'error', message: 'This PartCAD cannot ask where you are; update PartCAD.' });
                         return;
                     }
-                    post({ type: 'state', state, orders: state.asked ? undefined : orders });
+                    post({
+                        type: 'state',
+                        state,
+                        orders: state.asked ? undefined : orders,
+                        remote: vscode.env.remoteName,
+                    });
                     return;
                 }
                 case 'save': {
-                    const state = parseState(JSON.stringify(await this.pc(setArguments(message.answers))));
+                    const state = parseState(
+                        JSON.stringify(await this.pc(setArguments(message.answers, message.initial))),
+                    );
                     this.saved = true;
                     post({ type: 'saved', state });
                     vscode.window.showInformationMessage(`Saved to ${state?.configFile ?? '~/.partcad/config.yaml'}.`);
@@ -375,6 +434,12 @@ export class LocaleSetup implements vscode.Disposable {
                     return;
                 }
                 case 'locate': {
+                    if (vscode.env.remoteName !== undefined) {
+                        // The form disables the button; this is the same rule
+                        // for a message that arrives anyway.
+                        post({ type: 'located', answer: { found: false, message: REMOTE_LOCATION } });
+                        return;
+                    }
                     const answer = await this.pc(
                         ['system', 'locale', 'locate', '--json', '--timeout', String(LOCATE_TIMEOUT_SECONDS)],
                         true,
@@ -506,7 +571,7 @@ find the shops nearest to you.</p>
   <button class="secondary" id="clear">Clear all</button>
 </div>
 <p class="status" id="status"></p>
-<p class="footnote">Saved in <code id="file">~/.partcad/config.yaml</code>, on this computer. Stores are told your
+<p class="footnote">Saved in <code id="file">~/.partcad/config.yaml</code>, <span id="where">on this computer</span>. Stores are told your
 country, state, city, language and currency; only a manufacturer is given your address.</p>
 
 <script nonce="${scriptNonce}">
@@ -588,13 +653,29 @@ country, state, city, language and currency; only a manufacturer is given your a
     $(id).classList.toggle('error', !!error);
   }
   let hasService = false;
+  // What the form showed when it opened: Save writes only what changed since.
+  let initial = undefined;
+  let currencyOf = {};
+  let automaticCurrencyLabel = '';
+  // The blank currency says what it stands for: the currency of the country
+  // chosen above, or what PartCAD works out when that is blank too.
+  function updateCurrencyLabel() {
+    const country = $('country').value;
+    const blank = $('currency').options[0];
+    if (!blank) return;
+    if (!country) { blank.textContent = automaticCurrencyLabel; return; }
+    const currency = currencyOf[country];
+    blank.textContent = currency ? 'From the country: ' + label(currencies, currency)
+      : 'Not set (no currency known for ' + label(countries, country) + ')';
+  }
   function busy(on) {
     for (const id of ['save', 'clear', 'settings']) $(id).disabled = on;
     $('locate').disabled = on || !hasService;
   }
 
-  function show(state, orders) {
+  function show(state, orders, remote) {
     const configured = state.configured, resolved = state.resolved, detected = state.detected;
+    currencyOf = state.currencyOfCountry || {};
     const ticked = orders || state.manufacturingOrders || [];
     $('place').checked = ticked.includes('place');
     $('handle').checked = ticked.includes('handle');
@@ -603,8 +684,10 @@ country, state, city, language and currency; only a manufacturer is given your a
     const automaticCurrency = configured.currency ? detected.currency : resolved.currency || detected.currency;
     fill($('country'), countries, automatic(countries, automaticCountry, 'none known'), configured.country);
     fill($('language'), languages, automatic(languages, automaticLanguage, 'none known'), configured.language);
-    fill($('currency'), currencies, automaticCurrency ? 'From the country: ' + label(currencies, automaticCurrency)
-      : 'Not set (from the country)', configured.currency);
+    automaticCurrencyLabel = automaticCurrency ? 'From the country: ' + label(currencies, automaticCurrency)
+      : 'Not set (from the country)';
+    fill($('currency'), currencies, automaticCurrencyLabel, configured.currency);
+    updateCurrencyLabel();
     const address = configured.address || {};
     for (const field of ['line1', 'line2', 'city', 'stateCode', 'zipCode']) $(field).value = address[field] || '';
     fill($('countryCode'), countries, 'Not set', address.countryCode);
@@ -612,12 +695,15 @@ country, state, city, language and currency; only a manufacturer is given your a
     $('location').value = location ? location.latitude + ', ' + location.longitude : '';
     $('locationAccess').checked = !!state.locationAccess;
     $('service').textContent = SERVICES[state.locationService] || '';
-    hasService = !!state.locationService;
-    $('locationAccess').disabled = !state.locationService && !state.locationAccess;
-    if (!state.locationService) setStatus('locateStatus', 'This computer has no location service PartCAD can ask; type the location in.');
-    $('settings').style.display = state.settings ? '' : 'none';
+    hasService = !!state.locationService && !remote;
+    $('locationAccess').disabled = remote || (!state.locationService && !state.locationAccess);
+    if (remote) setStatus('locateStatus', 'This window runs PartCAD on another machine (' + remote + '), whose location is not yours: type yours in.');
+    else if (!state.locationService) setStatus('locateStatus', 'This computer has no location service PartCAD can ask; type the location in.');
+    $('settings').style.display = state.settings && !remote ? '' : 'none';
     $('file').textContent = state.configFile;
+    $('where').textContent = remote ? 'on the machine this window runs PartCAD on (' + remote + ')' : 'on this computer';
     updateIntent();
+    initial = answers();
   }
 
   function answers() {
@@ -630,12 +716,15 @@ country, state, city, language and currency; only a manufacturer is given your a
     };
   }
 
+  $('country').addEventListener('change', updateCurrencyLabel);
   $('place').addEventListener('change', updateIntent);
   $('handle').addEventListener('change', updateIntent);
   $('clear').addEventListener('click', () => {
     for (const id of ['country', 'language', 'currency', 'countryCode']) $(id).value = '';
     for (const id of ['line1', 'line2', 'city', 'stateCode', 'zipCode', 'location']) $(id).value = '';
-    $('locationAccess').checked = false;
+    // Not a box the user cannot change: Save would write it.
+    if (!$('locationAccess').disabled) $('locationAccess').checked = false;
+    updateCurrencyLabel();
     setStatus('status', 'Cleared. Save to leave everything blank.');
   });
   $('save').addEventListener('click', () => {
@@ -645,7 +734,7 @@ country, state, city, language and currency; only a manufacturer is given your a
       return;
     }
     busy(true); setStatus('status', 'Saving...');
-    vscode.postMessage({ type: 'save', answers: answers() });
+    vscode.postMessage({ type: 'save', answers: answers(), initial: initial });
   });
   $('locate').addEventListener('click', () => {
     busy(true); setStatus('locateStatus', 'Asking this computer where it is...');
@@ -655,7 +744,7 @@ country, state, city, language and currency; only a manufacturer is given your a
 
   window.addEventListener('message', (event) => {
     const message = event.data;
-    if (message.type === 'state') { show(message.state, message.orders); busy(false); }
+    if (message.type === 'state') { show(message.state, message.orders, message.remote); busy(false); }
     else if (message.type === 'located') {
       busy(false);
       const answer = message.answer || {};

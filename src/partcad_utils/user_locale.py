@@ -215,6 +215,8 @@ def _os_locale_name():
 
 
 def _windows_locale_name():  # pragma: no cover - Windows only
+    if sys.platform != "win32":
+        return ""
     import ctypes
 
     kernel32 = ctypes.windll.kernel32
