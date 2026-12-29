@@ -327,3 +327,19 @@ def test_a_configuration_file_that_cannot_be_read_is_said_so(home):
     result = _pc("show")
     assert result.exit_code != 0
     assert "cannot be read" in result.output
+
+
+def test_a_configuration_an_older_partcad_wrote_in_a_code_page_is_read_and_saved(home, monkeypatch):
+    """What 'UserConfig' reads, 'show' reads too, and 'set' writes it back as UTF-8."""
+    from partcad_utils import user_config as pc_user_config
+
+    monkeypatch.setattr(pc_user_config, "locale_encoding", lambda: "cp1252")
+    (home / ".partcad").mkdir()
+    (home / ".partcad" / "config.yaml").write_bytes("user:\n  firstName: André\n  city: Liège\n".encode("cp1252"))
+
+    assert _show()["configured"]["address"] == {"city": "Liège"}
+    result = _pc("set", "--zip-code", "4000")
+    assert result.exit_code == 0, result.output
+    assert yaml.safe_load((home / ".partcad" / "config.yaml").read_text(encoding="utf-8")) == {
+        "user": {"firstName": "André", "city": "Liège", "zipCode": "4000"}
+    }

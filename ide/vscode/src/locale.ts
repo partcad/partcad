@@ -656,19 +656,34 @@ country, state, city, language and currency; only a manufacturer is given your a
   // What the form showed when it opened: Save writes only what changed since.
   let initial = undefined;
   let currencyOf = {};
-  let automaticCurrencyLabel = '';
+  let detectedCountry = null;
   // The blank currency says what it stands for: the currency of the country
   // chosen above, or what PartCAD works out when that is blank too.
   function updateCurrencyLabel() {
     const country = $('country').value;
     const blank = $('currency').options[0];
     if (!blank) return;
-    if (!country) { blank.textContent = automaticCurrencyLabel; return; }
-    const currency = currencyOf[country];
+    // A blank country is the address's country, else this computer's: what
+    // PartCAD works the currency out from when the form is saved like this.
+    const from = country || $('countryCode').value || detectedCountry;
+    const currency = from ? currencyOf[from] : undefined;
     blank.textContent = currency ? 'From the country: ' + label(currencies, currency)
-      : 'Not set (no currency known for ' + label(countries, country) + ')';
+      : from ? 'Not set (no currency known for ' + label(countries, from) + ')' : 'Not set (from the country)';
   }
+  // Every field is held while a save or a lookup runs: an edit made then
+  // would not be in what is being saved, and the form closes once it is. What
+  // each field was before is kept, so the restrictions of a remote window, or
+  // of a computer with no location service, come back with it.
+  let held = null;
   function busy(on) {
+    const fields = Array.from(document.querySelectorAll('input, select'));
+    if (on && !held) {
+      held = new Map(fields.map((field) => [field, field.disabled]));
+      fields.forEach((field) => { field.disabled = true; });
+    } else if (!on && held) {
+      held.forEach((disabled, field) => { field.disabled = disabled; });
+      held = null;
+    }
     for (const id of ['save', 'clear', 'settings']) $(id).disabled = on;
     $('locate').disabled = on || !hasService;
   }
@@ -684,9 +699,9 @@ country, state, city, language and currency; only a manufacturer is given your a
     const automaticCurrency = configured.currency ? detected.currency : resolved.currency || detected.currency;
     fill($('country'), countries, automatic(countries, automaticCountry, 'none known'), configured.country);
     fill($('language'), languages, automatic(languages, automaticLanguage, 'none known'), configured.language);
-    automaticCurrencyLabel = automaticCurrency ? 'From the country: ' + label(currencies, automaticCurrency)
-      : 'Not set (from the country)';
-    fill($('currency'), currencies, automaticCurrencyLabel, configured.currency);
+    detectedCountry = detected.country;
+    fill($('currency'), currencies, automaticCurrency ? 'From the country: ' + label(currencies, automaticCurrency)
+      : 'Not set (from the country)', configured.currency);
     updateCurrencyLabel();
     const address = configured.address || {};
     for (const field of ['line1', 'line2', 'city', 'stateCode', 'zipCode']) $(field).value = address[field] || '';
@@ -717,6 +732,7 @@ country, state, city, language and currency; only a manufacturer is given your a
   }
 
   $('country').addEventListener('change', updateCurrencyLabel);
+  $('countryCode').addEventListener('change', updateCurrencyLabel);
   $('place').addEventListener('change', updateIntent);
   $('handle').addEventListener('change', updateIntent);
   $('clear').addEventListener('click', () => {
@@ -744,7 +760,9 @@ country, state, city, language and currency; only a manufacturer is given your a
 
   window.addEventListener('message', (event) => {
     const message = event.data;
-    if (message.type === 'state') { show(message.state, message.orders, message.remote); busy(false); }
+    // Released before 'show', which sets what each field may be: the release
+    // would otherwise put back what they were before the state arrived.
+    if (message.type === 'state') { busy(false); show(message.state, message.orders, message.remote); busy(false); }
     else if (message.type === 'located') {
       busy(false);
       const answer = message.answer || {};

@@ -2441,8 +2441,10 @@ def _rewrite_config_file(path: str, change) -> None:
     yaml.preserve_quotes = True
     document = None
     if os.path.exists(path):
-        with open(path, "r", encoding="utf-8") as f:
-            document = yaml.load(f)
+        # Read as the configuration is read ('read_config_text'), and written
+        # back as UTF-8: a file an older PartCAD wrote in the locale's code
+        # page is not a reason to refuse a save.
+        document = yaml.load(read_config_text(path))
     if document is None:
         document = CommentedMap()
     if not isinstance(document, dict):

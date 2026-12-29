@@ -19,7 +19,7 @@ import click
 
 from partcad_client import location as pc_location
 from partcad_utils import user_locale
-from partcad_utils.user_config import ADDRESS_FIELDS, UserConfig
+from partcad_utils.user_config import ADDRESS_FIELDS, UserConfig, read_config_text
 
 
 def _file(path):
@@ -29,8 +29,9 @@ def _file(path):
     from ruamel.yaml import YAML
 
     try:
-        with open(path, "r", encoding="utf-8") as f:
-            document = YAML(typ="safe").load(f)
+        # Read as 'UserConfig' reads it: a file an older PartCAD wrote in the
+        # locale's code page is still the user's file.
+        document = YAML(typ="safe").load(read_config_text(path))
     except Exception as e:  # pylint: disable=broad-except
         raise click.ClickException("%s cannot be read: %s" % (path, e))
     return document if isinstance(document, dict) else {}
