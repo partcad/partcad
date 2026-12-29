@@ -69,8 +69,9 @@ coloured by it.
 | --- | --- | --- |
 | `position_bits` | 16 | the grid: 2^bits - 1 steps along the longest side of the box of every frame (8 to 20). 16 is 1.5 um on a 100 mm part |
 
-A package that wants another sets it in its own `simulation: render: vmesh:` (or `cae: render:`)
-section, which is layered over this one for its objects, or for any object with `-e <that package>`.
+A package that wants another sets it in its own `analysis:` section, under `render: vmesh:`
+for a result and `multibody: render: vmesh:` for a run, which is layered over this one for its
+objects, or for any object with `-e <that package>`.
 
 ## Limits of the reference software at v14.0
 

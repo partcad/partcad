@@ -1,6 +1,6 @@
 {
   "name": "PartCAD Development Environment",
-  "image": "ghcr.io/partcad/partcad-devcontainer:0.10.160",
+  "image": "ghcr.io/partcad/partcad-devcontainer:0.10.163",
   "remoteEnv": {
     // TODO: @alexanderilyin do not patch PATH here but make `mamba` discoverable.
     // ~/.local/bin is where "Graphify" below puts its command.
