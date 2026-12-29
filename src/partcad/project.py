@@ -79,6 +79,7 @@ from . import (
     plugin_config,
     plugin_provider,
     plugin_repository,
+    printers,
     privacy,
     project_config,
     records,
@@ -2809,6 +2810,10 @@ class Project(project_config.Configuration):
         enriches with the same parameters share one instance instead of
         colliding here.
         """
+        if printers.spec_of(getattr(obj, "config", None)) is not None:
+            # An object already here, as somebody's printer prints it: kept by
+            # that object, and in the package under no name ('printers.printed_on').
+            return
         with self.lock:
             objects = self.objects(kind)
             existing = objects.get(name)

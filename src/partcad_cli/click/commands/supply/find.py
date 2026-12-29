@@ -9,8 +9,7 @@ from typing import List
 
 import rich_click as click
 
-from partcad_utils import garage
-
+from ... import workshop
 from ...cli_context import CliContext
 from ...service import run
 
@@ -18,7 +17,7 @@ from ...service import run
 @click.command(
     help=(
         "Find suppliers of what an object is procured as. What is built is looked for as what it is made of "
-        "rather than as itself, as chosen with 'pc bvb' or in the IDE's Build vs Buy tab"
+        "rather than as itself, as chosen with 'pc manuf bvb' or in the IDE's Build vs Buy tab"
     )
 )
 @click.option(
@@ -92,7 +91,7 @@ def cli(
         # The Build vs Buy choices saved on this machine, every object's,
         # for the daemon to pick each object's (see 'partcad_utils.garage'):
         # what the user builds is not looked for.
-        "bvb": garage.load_all_bvb(),
+        **workshop.params(),
     }
     if list_only:
         # Who would be asked, and nobody asked: a method of its own, which a

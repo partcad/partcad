@@ -17,8 +17,22 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 
-import { bvbPath, escapeName, readAllChoices, readChoices, writeChoices } from '../../common/garage';
-import { fallbackStateDir, partcadHome, resolvedStateDir, setStateDirResolution } from '../../common/stateDir';
+import {
+    bvbPath,
+    escapeName,
+    readAllChoices,
+    readChoices,
+    readDefaultTools,
+    withWorkshop,
+    writeChoices,
+} from '../../common/garage';
+import {
+    currentGarage,
+    fallbackStateDir,
+    partcadHome,
+    resolvedStateDir,
+    setStateDirResolution,
+} from '../../common/stateDir';
 
 suite('The garage', () => {
     // An internal state directory, as the backend reports one.
@@ -103,6 +117,74 @@ suite('The garage', () => {
         assert.deepStrictEqual(readAllChoices(home), {
             '//pkg:arm': { '//pkg:bracket': 'build' },
             '//pkg:leg': { '//pkg:motor': 'buy' },
+        });
+    });
+
+    test('another garage than the default one is read and written where PartCAD says it is in use', async () => {
+        setStateDirResolution(Promise.resolve({ path: home, origin: 'default', garage: 'shop' }));
+        try {
+            await resolvedStateDir();
+            assert.strictEqual(currentGarage(), 'shop');
+            writeChoices('//pkg:arm', { '//pkg:bracket': 'build' });
+            assert.ok(fs.existsSync(path.join(home, 'garage', 'shop', 'bvb', '%2F%2Fpkg%3Aarm.json')));
+            assert.ok(!fs.existsSync(path.join(home, 'garage', 'default')));
+        } finally {
+            setStateDirResolution(undefined);
+        }
+        assert.strictEqual(currentGarage(), 'default');
+    });
+
+    suite('Its tools', () => {
+        // As 'pc manuf tools add' writes them.
+        function keep(content: string): void {
+            const garage = path.join(home, 'garage', 'default');
+            fs.mkdirSync(garage, { recursive: true });
+            fs.writeFileSync(path.join(garage, 'tools.json'), content);
+        }
+
+        const TOOLS = JSON.stringify({
+            tools: [
+                { object: '//shop:old', type: '3d-printer' },
+                { object: '//shop:mini', type: '3d-printer', default: true },
+                { object: '//shop:ph2', type: 'driver', default: true },
+                { object: '//shop:vise', type: 'holder', default: false },
+            ],
+        });
+
+        test('are read as the default of each type', () => {
+            keep(TOOLS);
+            assert.deepStrictEqual(readDefaultTools(home), { '3d-printer': '//shop:mini', driver: '//shop:ph2' });
+        });
+
+        test('are none where there is no list, or none that can be read', () => {
+            assert.deepStrictEqual(readDefaultTools(home), {});
+            for (const broken of ['{', '[]', 'null', '{"tools": 3}', '{"tools": [null, {"default": true}]}']) {
+                keep(broken);
+                assert.deepStrictEqual(readDefaultTools(home), {}, broken);
+            }
+        });
+
+        test('are sent, with the choices, to what makes something or judges how it is made', () => {
+            keep(TOOLS);
+            writeChoices('//pkg:arm', { '//pkg:bracket': 'build' }, home);
+            assert.deepStrictEqual(withWorkshop('cam.settings', { object: 'arm' }, home), {
+                object: 'arm',
+                bvb: { '//pkg:arm': { '//pkg:bracket': 'build' } },
+                tools: { '3d-printer': '//shop:mini', driver: '//shop:ph2' },
+            });
+        });
+
+        test('are sent as none, and not left out, by a garage that has none', () => {
+            // Left out, they say that whoever asks knows of no printers.
+            assert.deepStrictEqual(withWorkshop('qual.report', {}, home), { bvb: {}, tools: {} });
+        });
+
+        test('are not sent over what a request says itself, nor to anything else', () => {
+            keep(TOOLS);
+            const said = { bvb: {}, tools: { '3d-printer': '//shop:old' } };
+            assert.deepStrictEqual(withWorkshop('cae.analyze', said, home), said);
+            const params = { package: '//pkg' };
+            assert.strictEqual(withWorkshop('list.parts', params, home), params);
         });
     });
 });

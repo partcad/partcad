@@ -42,7 +42,7 @@ from . import logging as pc_logging
 from . import material as pc_material
 from . import output
 from . import physics as pc_physics
-from . import records, render_overlay, request_paths
+from . import printers, records, render_overlay, request_paths
 from . import runtime as pc_runtime
 from . import sandbox_versions, scene_look, scene_world, shape_ports, shape_section, source_key
 from . import subject_facts as pc_subject_facts
@@ -288,6 +288,9 @@ _NON_GEOMETRIC_CONFIG_KEYS = frozenset(
         # judges ('QualPlugin.cache_key_suffix') - keys on them itself.
         "export",
         "render",
+        # What the object is used for, not what it is: the printer it is, and
+        # what its nozzle is, are how *other* objects are made (see 'partcad.tool').
+        "tool",
         # Outputs, not inputs. A part that gains a material has not become a
         # different shape (see test_shape_properties.py).
         "properties",
@@ -6625,6 +6628,18 @@ class Shape(ShapeConfiguration):
         """
         return pc_cam.CamConfigError("%s:%s: %s" % (self.project_name, self.name, error))
 
+    def _writes_for(self, ctx, printer: dict, options_project, format_name: str) -> bool:
+        """Whether this implementation is the one the printer names as its own ('tool: fff: implementation:')."""
+        declared = (printer.get("settings") or {}).get("implementation")
+        if not declared:
+            return False
+        try:
+            project, name = self._route_implementation(ctx, None, declared=declared)
+        except Exception as e:  # pylint: disable=broad-except
+            pc_logging.debug("%s: its own implementation is not there: %s" % (printer.get("printer"), e))
+            return False
+        return (project.name, name) == (options_project.name, format_name)
+
     async def _route_run_async(
         self,
         ctx: Context,
@@ -6701,6 +6716,16 @@ class Shape(ShapeConfiguration):
             # first before writing itself, and the run reports two.
             root, extension = os.path.splitext(final_filepath)
             final_filepath = "%s.%s%s" % (root, machine, extension)
+        if filepath is None or os.path.isdir(filepath):
+            # What the printer reads its programs from, where it says. Most read
+            # '.gcode', and none reads the '.nc' of a machine tool.
+            printer = printers.of_part(self)
+            if printer is not None:
+                root, extension = os.path.splitext(final_filepath)
+                extension = (printer.get("gcode") or {}).get("extension") or (
+                    "gcode" if extension == ".nc" else extension.lstrip(".")
+                )
+                final_filepath = "%s.%s" % (root, extension)
         final_filepath = os.path.abspath(final_filepath)
 
         # Clearing the path, writing it and checking it afterwards are one
@@ -6755,6 +6780,10 @@ class Shape(ShapeConfiguration):
             # a route written for a laser by a section that said 'machine'
             # would be a program for a machine nobody owns.
             request.update(self._route_machine_data(machine))
+            printer = printers.of_part(self) if request.get("printer") else None
+            if printer is not None and self._writes_for(ctx, printer, options_project, format_name):
+                # What the printer tells its own slicer, and no other one.
+                request.update(printer["params"])
             # And then every layer of it converted together. The object's
             # own values are already numbers; the ones the package and
             # '//builtin/cam' contributed have never been near a parser, and
@@ -6846,17 +6875,33 @@ class Shape(ShapeConfiguration):
             raise Exception("The route for %s:%s was not written: %s" % (self.project_name, self.name, final_filepath))
         output.report_messages(result, "%s:%s" % (self.project_name, self.name))
 
+        stats = result.get("stats") or {}
+        warnings = list(result.get("warnings") or [])
+        asked = (request.get("printer") or {}).get("name")
+        if (
+            asked
+            and stats.get("printer") != asked
+            and not self._writes_for(ctx, printers.of_part(self) or {}, options_project, format_name)
+        ):
+            # Written by an implementation that was told of the printer, did not
+            # say it wrote for it, and is not the one the printer names.
+            warnings.append(
+                "'%s:%s' does not say it wrote this for %s, so how that printer starts and ends a program may not be in "
+                "it: name an implementation that does, or the printer's own slicer in its 'tool: fff: implementation:'"
+                % (options_project.name, format_name, asked)
+            )
         return {
             "object": "%s:%s" % (self.project_name, self.name),
             "implementation": "%s:%s" % (options_project.name, format_name),
+            **({"printer": asked} if asked else {}),
             "filepath": final_filepath,
             "extension": os.path.splitext(final_filepath)[1].lstrip("."),
             # Whatever the implementation counted. Reported rather than
             # interpreted: what is worth knowing about a route differs between a
             # router and a wire EDM, and a fixed set of keys here would be
             # PartCAD deciding that on their behalf (see 'cam.route_report').
-            "stats": result.get("stats") or {},
-            "warnings": list(result.get("warnings") or []),
+            "stats": stats,
+            "warnings": warnings,
             "notes": output.messages(result, output.NOTES_KEY),
             # What the machine makes by following the route, where it was
             # asked for (see 'materialize_async'), and where a print hangs over

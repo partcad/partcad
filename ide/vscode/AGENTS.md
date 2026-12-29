@@ -173,7 +173,9 @@ refused and the backend is not started, rather than started somewhere the user d
 passed, and the extension asks `pc system get internal-state-dir --json` once per backend start where the data is
 (`stateDir.ts`) instead of re-implementing PartCAD's order -- flag, `PC_INTERNAL_STATE_DIR`, `internalStateDir` in
 `config.yaml`, `~/.partcad`. That answer is what the garage is read from and written to
-(`<state dir>/garage/default/bvb/`); a `pc` that cannot answer leaves `~/.partcad`, and says so in the log. When the
+(`<state dir>/garage/<garage>/bvb/`, and `tools.json` beside it, whose default tools `backend.send` adds to every
+request in `garage.ts`'s `WORKSHOP_METHODS`, so that the CAM and Analysis tabs ask of the print the user's printer
+makes); the same answer says which garage is in use. A `pc` that cannot answer leaves `~/.partcad`, and says so in the log. When the
 answer's origin is `default` -- nothing chose it -- the extension says once per installation where the data goes and
 how much room is left, and offers another folder (`dataFolder.ts`); choosing one, then or later with "PartCAD: Change
 Data Folder…", runs `pc system set internal-state-dir`, which changes the default for every client of this user

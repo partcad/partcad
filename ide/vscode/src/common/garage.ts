@@ -3,16 +3,22 @@
 //
 // Licensed under Apache License, Version 2.0.
 //
-// The garage: what this user decided about the objects they build, kept on this
-// machine.
+// The garage: what this user decided about the objects they build, and the tools
+// they build them with, kept on this machine.
 //
-// So far that is one decision - which lines of an object's Build vs Buy table
-// are built and which are bought - in one file per object, in PartCAD's
-// internal state directory (`~/.partcad` unless something says otherwise; see
-// `stateDir.ts`):
+// The decision is which lines of an object's Build vs Buy table are built and
+// which are bought - in one file per object, in PartCAD's internal state
+// directory (`~/.partcad` unless something says otherwise; see `stateDir.ts`):
 //
-//     <internal state dir>/garage/default/bvb/<escaped object name>.json
+//     <internal state dir>/garage/<garage>/bvb/<escaped object name>.json
 //     {"object": "//package:name", "choices": {"//package:part": "build", ...}}
+//
+// The tools are one list, each a part or an assembly that says what type of tool
+// it is, at most one of each type its default. `pc manuf tools` writes it, and
+// this only reads it:
+//
+//     <internal state dir>/garage/<garage>/tools.json
+//     {"tools": [{"object": "//package:printer", "type": "3d-printer", "default": true}, ...]}
 //
 // Every function below takes that directory, and defaults to the one the
 // running backend reported. A caller that may run before the backend has said
@@ -27,20 +33,77 @@
 // than private to the extension: the escaping below has to produce the file name
 // Python's `urllib.parse.quote(name, safe="")` does, byte for byte.
 //
-// `default` is the garage: one, for now, and named so that a second - a work
-// shop beside a home one - is a directory rather than a migration.
+// `default` is the garage there always is, and `pc manuf garage` makes others: a
+// workshop beside a home one. Which one is read is PartCAD's `garage` option,
+// which the backend reports beside the directory (`currentGarage`).
 //
 
 import * as fs from 'fs';
 import * as path from 'path';
 
-import { internalStateDir } from './stateDir';
+import { currentGarage, internalStateDir } from './stateDir';
 
 export type Choices = Record<string, 'build' | 'buy'>;
 
+/** The directory of the garage in use, in an internal state directory. */
+function garageDirectory(stateDir: string = internalStateDir()): string {
+    return path.join(stateDir, 'garage', currentGarage());
+}
+
 /** The directory the Build vs Buy choices are kept in, in an internal state directory. */
-export function bvbDirectory(stateDir: string = internalStateDir()): string {
-    return path.join(stateDir, 'garage', 'default', 'bvb');
+export function bvbDirectory(stateDir?: string): string {
+    return path.join(garageDirectory(stateDir), 'bvb');
+}
+
+/**
+ * The default tool of each type, `{type: object}`, or none.
+ *
+ * What a request about how something is made is sent (`partcad_utils.garage.
+ * default_tools`): a printed part is routed, analysed and checked as its
+ * printer prints it. A list that cannot be read is one with no tools, as a file
+ * of choices that cannot be is.
+ */
+export function readDefaultTools(stateDir?: string): Record<string, string> {
+    const tools: Record<string, string> = {};
+    try {
+        const file = path.join(garageDirectory(stateDir), 'tools.json');
+        const listed = (JSON.parse(fs.readFileSync(file, 'utf8')) as { tools?: unknown })?.tools;
+        for (const tool of Array.isArray(listed) ? (listed as Record<string, unknown>[]) : []) {
+            if (tool?.default === true && typeof tool.type === 'string' && typeof tool.object === 'string') {
+                tools[tool.type] ??= tool.object;
+            }
+        }
+    } catch {
+        // No tools: every part is made as it says it is.
+    }
+    return tools;
+}
+
+/**
+ * The methods that work with the garage: the ones that make something, or say
+ * how it is made ('_in_workshop' in the daemon's `core/operations.py`).
+ */
+export const WORKSHOP_METHODS: ReadonlySet<string> = new Set([
+    'cae.analyze',
+    'cae.export',
+    'cae.render',
+    'cam.settings',
+    'inspect.object',
+    'qual.report',
+    'qual.sim.export',
+    'qual.sim.render',
+    'qual.simulate',
+]);
+
+/**
+ * `params` as `method` is asked with them: with every object's choices and the
+ * default tools, for a method that works with them and was given none.
+ */
+export function withWorkshop(method: string, params: any, stateDir?: string): any {
+    if (!WORKSHOP_METHODS.has(method)) {
+        return params;
+    }
+    return { bvb: readAllChoices(stateDir), tools: readDefaultTools(stateDir), ...params };
 }
 
 /**

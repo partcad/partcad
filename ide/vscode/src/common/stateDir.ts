@@ -31,6 +31,9 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 
+/** The garage that is always there, as `partcad_utils.garage` names it. */
+export const DEFAULT_GARAGE = 'default';
+
 /** The variable a terminal's `pc` reads, as `partcad_utils.user_config` names it. */
 export const STATE_DIR_ENV = 'PC_INTERNAL_STATE_DIR';
 
@@ -46,6 +49,12 @@ export type StateDirOrigin = 'flag' | 'env' | 'config' | 'default' | 'fallback';
 export interface ResolvedStateDir {
     path: string;
     origin: StateDirOrigin;
+    /**
+     * The garage the commands that build something read, of the ones in that
+     * directory: PartCAD's `garage` option. Left out by a `pc` from before
+     * there was more than one, which reads `default`.
+     */
+    garage?: string;
 }
 
 /**
@@ -132,7 +141,7 @@ export function parseStateDirReport(stdout: string): ResolvedStateDir | undefine
 }
 
 function stateDirIn(text: string): ResolvedStateDir | undefined {
-    let parsed: { path?: unknown; origin?: unknown };
+    let parsed: { path?: unknown; origin?: unknown; garage?: unknown };
     try {
         parsed = JSON.parse(text);
     } catch {
@@ -142,7 +151,11 @@ function stateDirIn(text: string): ResolvedStateDir | undefined {
         return undefined;
     }
     const origin = typeof parsed.origin === 'string' && ORIGINS.includes(parsed.origin) ? parsed.origin : 'config';
-    return { path: parsed.path, origin: origin as StateDirOrigin };
+    return {
+        path: parsed.path,
+        origin: origin as StateDirOrigin,
+        ...(typeof parsed.garage === 'string' ? { garage: parsed.garage } : {}),
+    };
 }
 
 /** What the extension falls back to when there is no `pc` to ask. */
@@ -174,6 +187,11 @@ export function setStateDirResolution(resolution: Promise<ResolvedStateDir> | un
 /** The internal state directory, once the backend has said; `~/.partcad` until then. */
 export function internalStateDir(): string {
     return (known ?? fallbackStateDir()).path;
+}
+
+/** The garage in use, once the backend has said; `default`, which there always is, until then. */
+export function currentGarage(): string {
+    return known?.garage ?? DEFAULT_GARAGE;
 }
 
 /**

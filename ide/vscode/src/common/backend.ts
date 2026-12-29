@@ -39,6 +39,7 @@ import {
     stepOf,
 } from './externalOpen';
 import { AttachmentMessageReader, AttachmentMessageWriter } from './framing';
+import { withWorkshop, WORKSHOP_METHODS } from './garage';
 import { traceError, traceInfo } from './log/logging';
 import { runAsTask } from './loginTask';
 import { identity, INSTANTIATE_METHOD, pendingSubassemblies, requestParams } from './staging';
@@ -53,6 +54,7 @@ import {
     fallbackStateDir,
     parseStateDirReport,
     ResolvedStateDir,
+    resolvedStateDir,
     setStateDirResolution,
     StateDirNotAbsolute,
     stateDirArgs,
@@ -741,7 +743,12 @@ class JsonRpcBackend implements PartcadBackend {
      * (see `cancellation.ts`): the request is then cancelled on the service, and
      * no further step of staging it is asked for.
      */
-    private send(method: string, params: any, token?: vscode.CancellationToken): Promise<any> {
+    private async send(method: string, params: any, token?: vscode.CancellationToken): Promise<any> {
+        if (WORKSHOP_METHODS.has(method)) {
+            // Whose tools it is made with, and what is bought: kept on this
+            // machine, and sent with what depends on them (see 'garage.ts').
+            params = withWorkshop(method, params, (await resolvedStateDir()).path);
+        }
         return this.sendStaged(method, params, new Set<string>(), token);
     }
 
@@ -2119,7 +2126,8 @@ let localCli: { cliPath: string | undefined; cwd: string } | undefined;
  * Where the backend that is starting keeps its data (see `stateDir.ts`).
  *
  * The setting, when there is one: it is passed as `--internal-state-dir`, which
- * outranks everything else, so there is nothing to ask. Otherwise `pc` says,
+ * outranks everything else, and what is asked is which garage there is in use.
+ * Otherwise `pc` says,
  * with the environment the service starts with -- a `PC_INTERNAL_STATE_DIR`
  * VS Code inherited is one the daemon inherits too. Only a `pc` that cannot
  * answer (none beside the service, or one from before the question existed)
@@ -2132,13 +2140,11 @@ async function askStateDir(
     env: NodeJS.ProcessEnv,
     outputChannel: vscode.LogOutputChannel,
 ): Promise<ResolvedStateDir> {
-    if (stated) {
-        return { path: stated, origin: 'flag' };
-    }
+    const said: ResolvedStateDir | undefined = stated ? { path: stated, origin: 'flag' } : undefined;
     try {
         const stdout = await runCli(
             cliPath,
-            ['system', 'get', 'internal-state-dir', '--json'],
+            [...stateDirArgs(stated), 'system', 'get', 'internal-state-dir', '--json'],
             cwd,
             outputChannel,
             env,
@@ -2146,10 +2152,14 @@ async function askStateDir(
         const answer = parseStateDirReport(stdout);
         if (answer) {
             traceInfo(`PartCAD keeps its data in ${answer.path} (${answer.origin})`);
-            return answer;
+            // Where the setting says, whatever 'pc' makes of it; which garage there is 'pc''s to say.
+            return said ? { ...said, ...(answer.garage ? { garage: answer.garage } : {}) } : answer;
         }
         throw new Error(`it printed ${JSON.stringify(stdout.trim())}`);
     } catch (e) {
+        if (said) {
+            return said;
+        }
         const fallback = fallbackStateDir();
         traceError(`PartCAD: could not ask \`pc\` where its data is (${e}); using ${fallback.path}`);
         return fallback;

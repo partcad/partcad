@@ -104,6 +104,8 @@ class RequirementsTest(BasicQualification):
         super().__init__(NAME)
 
     READS = ("count_per_sku", "properties", "requirements", "sku", "vendor")
+    # The scenarios that ensure a feature are run on it as it is made (see 'implementation').
+    AS_MADE = ("part", "assembly", "scene")
 
     async def cache_key_suffix(self, ctx, shape) -> str:
         """What the requirements are held to that is not the object: what it implements, matches and is made of.

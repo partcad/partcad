@@ -157,8 +157,11 @@ thing or one with no counterpart in a cut:
 | `infillPattern` | `operation`: `concentric` *is* a pocket's rings; `rectilinear`, `grid`, `gyroid`... are lines | job |
 | `topLayers`, `bottomLayers` | nothing: a cut never asks what is above it | job |
 
-Speeds other than the feed, temperatures and cooling decide whether a print succeeds rather than what shape it is, and
-are the printer's. `implementation:` - who writes the route - is taken on `fff:` as on a router: `//builtin/cam:gcode`
+Speeds other than the feed, temperatures and cooling decide whether a print succeeds rather than what shape it is. They
+are the printer's, and since there are printers to say them - a `3d-printer` tool in the user's garage, or the one of
+the service the part is bought from - a part need state none of them: what it states is merged with what the printer
+does, by the rules of [`tools-and-garages.md`](tools-and-garages.md#6-the-part-and-the-part-as-it-is-printed).
+`implementation:` - who writes the route - is taken on `fff:` as on a router: `//builtin/cam:gcode`
 unless said, and the key a slicer package is named by.
 
 **What `//builtin/cam` already has, and what a printer's route still needs.** `cam_gcode.py` is a 2.5D router program
@@ -429,8 +432,9 @@ of a laser. The instruction book's layer drawings (`cam_preview`) are not built.
 
 - **Clipper** is added to `//builtin/cam`'s `pythonRequirements` (`pyclipper`, MIT): it runs in the sandbox, so nothing
   is added to the wheel or the bundles. The section and the polylines stay `pc cam`'s own.
-- **What it is not.** It is a route PartCAD can reason about - every move known, nothing hidden - not a production
-  slicer: no supports, no bridges, no seams, no variable-width (Arachne) walls, no travel optimisation. A shop that needs
+- **What it is not.** It is a route PartCAD can reason about - every move known, nothing hidden - and, for a part whose
+  printer is known, a program that printer runs: laid on its bed, with its start and its end
+  ([tools-and-garages.md, 7](tools-and-garages.md#7-the-program)). It is still not a production slicer: no supports, no bridges, no seams, no variable-width (Arachne) walls, no travel optimisation. A shop that needs
   those names a slicer as the route's `implementation:` - a package of its own running an unmodified PrusaSlicer or
   CuraEngine in a container through `partcad_utils.containers` (AGPL, so never imported), translating `fff:` by the table
   in [section 12.5](#125-vocabulary), and handing back its G-code. Either way the print is derived from the route, so a
@@ -644,12 +648,15 @@ its stock's) material and tolerance where it states none.
 | `print-time`: the route timed by a firmware-like planner; an assembly's printed parts summed | built |
 | Suggest the orientation that needs the least support: route the six axes, cached like any route | proposed |
 | The printer's motion (`travel:`, `acceleration:`, `jerk:`) stated in `fff:` and read by `print-time`; the material's `fff: maxOverhangAngle:`/`maxBridge:` read by `printability`; nothing assumed ([9.3](#93-the-print-is-the-part)) | built |
+| The printer a print is routed, checked and analysed for: the garage's, or the one of the service it is bought from; a program that printer starts and ends ([`tools-and-garages.md`](tools-and-garages.md)) | built |
 | Per-axis top speeds and accelerations, and a separate travel acceleration, stated in `fff:` | proposed |
-| A slicer's route timed, and its own estimate compared, where a slicer writes the part's route | proposed |
+| A slicer's route timed ([9.3](#93-the-print-is-the-part)) | built |
+| The slicer's own estimate compared with it | proposed |
 | A print kept as an SDF (`type: sdf`) ([9.4](#94-where-sdf-parts-fit)) | built |
 | SDF sections and details of a print; gyroid infill as a field | proposed |
 | `pc import` of G-code as a print; 3MF Slice export ([9.5](#95-pc-export-and-pc-import)) | proposed |
-| A slicer package as a route `implementation:` (PrusaSlicer/CuraEngine in a container) | proposed |
+| A slicer package as a route `implementation:` (`partcad/partcad-prusa`, `partcad-cura`, `partcad-orca`) | built, in their repositories |
+| Those packages told of the printer, with its own profile | decided ([`tools-and-garages.md`](tools-and-garages.md#12-roadmap)) |
 | Cart CMF references and `ids`; physics per solid material | proposed |
 | Resin and powder printers | open |
 
@@ -800,3 +807,6 @@ material and finish (Craftcloud's published structure: material group, material,
 ([API](https://developers.shapeways.com/docs)); Xometry offers infill as three grades on its web quote
 ([Xometry](https://www.xometry.com/resources/3d-printing/comparing-infill-options-for-fdm-1/)); JLC3DP's API is gated.
 None takes a filament as a process setting - which is the line [section 6](#6-cmf-and-the-manufacturing-section) draws.
+
+What a service does with a print's route, and so how much an analysis of it is worth, was surveyed again in December
+2026: [tools-and-garages.md, 9](tools-and-garages.md#9-the-services-there-are-held-to-this).

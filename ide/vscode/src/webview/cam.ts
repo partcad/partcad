@@ -90,6 +90,10 @@ export function makingOf(data: CamSettingsData): string {
     const on = MACHINE_NAMES[machine] ? `${MACHINE_NAMES[machine]} ('${machine}')` : `'${machine}'`;
     const declared = data.declared === false ? ', its usual settings, since the part names none' : '';
     if (data.method === 'additive') {
+        if (data.printer) {
+            const design = data.design ? `'${data.design}'` : '(none named)';
+            return `Printed on ${data.printer}, which sets what the part does not, after its design ${design}.`;
+        }
         return `Printed on ${on}${declared}, after its design ${data.design ? `'${data.design}'` : '(none named)'}.`;
     }
     if (data.method === 'forming') {

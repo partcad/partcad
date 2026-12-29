@@ -68,17 +68,41 @@ In the IDE
 On the command line
   .. code-block:: shell
 
-    pc bvb :robot                    # each line: built or bought, and why where it is fixed
-    pc bvb --build bracket :robot    # choose; '--buy' and '--reset' are the other two
-    pc bom robot                     # what is in it, as a list
-    pc supply find robot             # what of it can be bought, and from whom
-    pc design cam --json :bracket-printed   # what making a part takes
+    pc manuf bvb :robot                  # each line: built or bought, and why where it is fixed
+    pc manuf bvb --build bracket :robot  # choose; '--buy' and '--reset' are the other two
+    pc bom robot                         # what is in it, as a list
+    pc supply find robot                 # what of it can be bought, and from whom
+    pc design cam --json :bracket-printed    # what making a part takes
 
-  ``pc bvb`` and the IDE make the same choices. ``pc bom``, ``pc supply`` and ``pc instructions`` follow them.
+  ``pc manuf bvb`` and the IDE make the same choices. ``pc bom``, ``pc supply`` and ``pc instructions`` follow them.
 
 With an agent
   ``/pc:mfg-bvb`` works out what can be bought and what can be made, weighs the two for each line, and records the
   choices where the IDE and ``pc instructions`` read them.
+
+.. _howto-tools:
+
+=========================
+Say what you make it with
+=========================
+
+What a printed part comes to -- how long it takes, how far it warps, whether it holds -- depends on what prints it.
+Put your printer in your **garage**, and every part you build is routed, checked and analysed for that printer. A part
+you buy from a print service is routed for the service's.
+
+On the command line
+  .. code-block:: shell
+
+    pc manuf tools add //our/workshop:mini         # the first printer is the default one
+    pc manuf tools list
+    pc design cam :bracket-printed                 # the program for that printer
+    pc cae warpage :bracket-printed                # and how far it warps there
+
+  A printer is a part or an assembly with a ``tool:`` section, which says how it prints: see :ref:`tools-printer` to
+  describe one nobody has yet.
+
+With an agent
+  ``/pc:mfg-tools`` finds or writes the description of a printer or another tool you have, and puts it in the garage.
 
 .. _howto-buy:
 

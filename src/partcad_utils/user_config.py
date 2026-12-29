@@ -655,6 +655,10 @@ SECTION_PATHS = (
 # that one, is said where the kinds of analysis are: 'partcad_utils.cae_kinds'.
 DEFAULT_CAE_IMPLEMENTATIONS = {kind.name: kind.implementation for kind in cae_kinds.KINDS}
 
+# Which garage is read where nothing says otherwise: 'partcad_utils.garage.DEFAULT_GARAGE',
+# whose module reads this one.
+DEFAULT_GARAGE = "default"
+
 # How close two surfaces of one material are for the "Materials" callout to
 # count them as one cluster, in millimetres: see 'materialClusterDistance'.
 DEFAULT_MATERIAL_CLUSTER_DISTANCE = 10.0
@@ -2176,6 +2180,21 @@ class UserConfig(vyper.Vyper):
         self.set_default("camImplementation", DEFAULT_CAM_IMPLEMENTATION)
         self.bind_env("camImplementation", "PC_CAM_IMPLEMENTATION")
         self.cam_implementation = self.get_string("camImplementation") or DEFAULT_CAM_IMPLEMENTATION
+
+        # option: garage
+        # description: which of this machine's garages the commands that build
+        #              or analyse something read: its Build vs Buy choices and
+        #              its tools (see 'partcad_utils.garage')
+        # values: <string>
+        # default: default
+        #
+        # A client's, and not in 'OPTION_KEYS': a garage is kept on the client's
+        # machine, and what is in it is sent with the request that needs it. A
+        # daemon that was told its name could do nothing with it but make the
+        # package again, since a context is made for one configuration.
+        self.set_default("garage", DEFAULT_GARAGE)
+        self.bind_env("garage", "PC_GARAGE")
+        self.garage = self.get_string("garage") or DEFAULT_GARAGE
 
         # option: materialClusterDistance
         # description: how far apart, in millimetres, two surfaces of one

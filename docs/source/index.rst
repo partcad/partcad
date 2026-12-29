@@ -50,6 +50,7 @@ product development process.**
    config_assemblies.rst
    config_scenes.rst
    config_making.rst
+   config_tools.rst
    config_bom.rst
    config_output.rst
    plugins/index.rst

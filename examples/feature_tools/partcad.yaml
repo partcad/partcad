@@ -1,0 +1,228 @@
+desc: Tools - a printer, a screwdriver and a vise - and a printed part that is analysed as the printer makes it.
+manufacturable: true # Objects in this package are manufacturable
+
+docs:
+  intro: |
+    A tool is a part or an assembly like any other, with a `tool:` section that says what kind of tool it is and which
+    of its own interfaces that kind works with and is held by. The ones a user has are kept in their **garage**, on
+    their own machine, where one tool of each type is the default.
+
+    A **3D printer** says as well how it prints: its nozzle, its speeds, what it heats each material to, what it cannot
+    do, and what its programs start and end with. So the program of a printed part is written for a printer that
+    exists, and so is everything that is worked out from it - how long the print takes, how much it warps, whether it
+    holds.
+
+    Which printer that is depends on who prints the part:
+
+    - built: the default `3d-printer` of the garage;
+    - bought: the one the service prints on, which its package describes the same way and its provider names under
+      `tools:`. `print-service` below runs the program it is sent, so what is delivered is what was analysed.
+  usage: |
+    ```shell
+    # Put the printer and the screwdriver in the garage
+    pc manuf tools add desktop-printer
+    pc manuf tools add screwdriver
+    pc manuf tools list
+
+    # The program that prints the bracket, for whoever prints it
+    pc design cam bracket
+
+    # Print it yourself rather than buy it, and write the program again
+    pc manuf bvb --build bracket bracket
+    pc design cam bracket
+    ```
+
+# The bracket is bought here, unless its Build vs Buy choice says otherwise.
+suppliers:
+  print-service:
+
+interfaces:
+  ph2:
+    desc: The tip of a No. 2 Phillips screwdriver, which goes into the recess of the screw
+    ports:
+      tip:
+  fingertip:
+    desc: Where a finger, of a hand or of a robot, presses on what it holds
+    ports:
+      pad:
+  jaw:
+    desc: The face of a vise that what it holds is pressed against
+    ports:
+      face:
+  print-bed:
+    desc: The plate that a print is laid on
+    ports:
+      center:
+
+parts:
+  bracket-design:
+    desc: A flat bracket with two holes for M3 screws, 30 x 12 x 2 mm
+    type: build123d
+    path: bracket.py
+    manufacturable: false # What is made is the print of it
+    parameters:
+      material:
+        type: string
+        default: //pub/std/manufacturing/material/plastic:petg
+      tolerance:
+        type: float
+        default: 0.2
+
+  # No 'type:': it is the design, printed.
+  bracket:
+    desc: The bracket, printed
+    manufacturing:
+      method: additive
+      source: bracket-design
+      fff:
+        # What the print is to be. What prints it says the rest.
+        layerHeight: 0.2 mm
+        walls: 3
+        infill: 25%
+
+  desktop-printer:
+    desc: A desktop filament printer, made up for this example
+    type: build123d
+    path: printer.py
+    manufacturable: false
+    implements:
+      print-bed: [[0, 0, 40], [0, 0, 1], 0]
+    tool:
+      type: 3d-printer
+      desc: What prints here
+      interfaces:
+        bed: print-bed
+      volume: [220 mm, 220 mm, 250 mm]
+      fff:
+        nozzle: 0.4 mm
+        filament: 1.75 mm
+        layerHeight: 0.2 mm
+        lineWidth: 0.45 mm
+        feed: 60 mm/s
+        travel: 150 mm/s
+        acceleration: 1500 mm/s^2
+        jerk: 8 mm/s
+      materials:
+        //pub/std/manufacturing/material/plastic:pla:
+          nozzleTemperature: 210 C
+          bedTemperature: 60 C
+          fan: 1.0
+        //pub/std/manufacturing/material/plastic:petg:
+          nozzleTemperature: 240 C
+          bedTemperature: 80 C
+          fan: 0.4
+      limits:
+        layerHeight: [0.1 mm, 0.3 mm]
+        nozzleTemperature: 260 C
+        bedTemperature: 100 C
+      cooling: # W/(m^2*K), with the fan stopped and at full speed
+        stopped: 10
+        full: 60
+      gcode:
+        retraction: {length: 0.8 mm, speed: 35 mm/s, lift: 0.2 mm}
+        start: |
+          M140 S{bedTemperature}
+          M104 S{nozzleTemperature}
+          G28
+          M190 S{bedTemperature}
+          M109 S{nozzleTemperature}
+          G92 E0
+        end: |
+          M104 S0
+          M140 S0
+          M107
+          G91
+          G1 Z5 F600
+          G90
+          M84
+
+  # Not a printer anybody has here: it describes what 'print-service' prints on.
+  service-printer:
+    desc: The printer of the print service
+    type: enrich
+    source: desktop-printer
+    tool:
+      type: 3d-printer
+      volume: [256 mm, 256 mm, 250 mm]
+      fff:
+        nozzle: 0.4 mm
+        filament: 1.75 mm
+        layerHeight: 0.2 mm
+        lineWidth: 0.42 mm
+        feed: 150 mm/s
+        travel: 400 mm/s
+        acceleration: 6000 mm/s^2
+        jerk: 9 mm/s
+        nozzleTemperature: 245 C
+        bedTemperature: 70 C
+        fan: 0.6
+      limits:
+        layerHeight: [0.08 mm, 0.28 mm]
+        nozzleTemperature: 300 C
+        bedTemperature: 110 C
+      cooling:
+        stopped: 10
+        full: 80
+      gcode:
+        retraction: {length: 0.8 mm, speed: 30 mm/s, lift: 0.4 mm}
+        start: |
+          M140 S{bedTemperature}
+          M104 S{nozzleTemperature}
+          G28
+          M190 S{bedTemperature}
+          M109 S{nozzleTemperature}
+          G92 E0
+        end: |
+          M104 S0
+          M140 S0
+          M107
+          G28 X
+          M84
+
+  screwdriver:
+    desc: A No. 2 Phillips screwdriver
+    type: build123d
+    path: screwdriver.py
+    manufacturable: false
+    implements:
+      ph2: [[0, 0, 0], [0, 0, 1], 0]
+      fingertip:
+        thumb: [[12, 0, 140], [0, 1, 0], -90]
+        index: [[-12, 0, 140], [0, 1, 0], 90]
+    tool:
+      type: driver
+      interfaces:
+        tip: ph2
+        grip: [thumb, index]
+
+  vise:
+    desc: A small bench vise
+    type: build123d
+    path: vise.py
+    manufacturable: false
+    implements:
+      jaw:
+        fixed: [[0, -15, 45], [1, 0, 0], -90]
+        moving: [[0, 15, 45], [1, 0, 0], 90]
+    tool:
+      type: holder
+      interfaces:
+        hold: jaw # Both of its jaws
+
+providers:
+  print-service:
+    type: manufacturer
+    desc: A print service that runs the program it is sent
+    path: service.py
+    tools:
+      - object: service-printer
+        takes: program
+
+render:
+  readme:
+    exclude:
+      - sketches
+      - interfaces
+      - providers
+  svg:
+    reproducible: true

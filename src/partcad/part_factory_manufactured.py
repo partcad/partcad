@@ -40,7 +40,7 @@ from partcad_utils.utils import format_parameterized_name, parse_parameterized_n
 from . import cmf
 from . import logging as pc_logging
 from . import part_factory as pf
-from . import telemetry
+from . import printers, telemetry
 from .part_config_manufacturing import (
     IMPLIED_TYPE_KEY,
     MACHINE_MOLD,
@@ -91,7 +91,9 @@ def create(ctx, source_project, target_project, config):
     _lend_cmf(ctx, source_project, config)
     fmt = materialized_format(config)
     path = materialized_path(source_project, config)
-    if os.path.isfile(path):
+    # The file is the part as it is declared, and not as a printer of
+    # somebody's prints it ('partcad.printers').
+    if printers.spec_of(config) is None and os.path.isfile(path):
         # Materialized, or written by hand: the file is what the part is, and
         # the type that reads it is the one it says.
         config["type"] = fmt
@@ -465,8 +467,15 @@ class PartFactoryManufacturedSdf(PartFactorySdf):
         # Relative to the package, as a declared 'path:' is: the declaration is
         # part of the key, and the package's own '.cache' is where it is
         # wherever the package is.
+        printer = printers.spec_of(config)
         config["path"] = os.path.relpath(
-            os.path.join(cache, (config.get("orig_name") or config["name"]) + ".py"), source_project.config_dir
+            os.path.join(
+                cache,
+                (config.get("orig_name") or config["name"])
+                + (".%s" % printer.digest() if printer is not None else "")
+                + ".py",
+            ),
+            source_project.config_dir,
         )
         super().__init__(ctx, source_project, target_project, config, can_create=True)
         script = os.path.abspath(self.path)

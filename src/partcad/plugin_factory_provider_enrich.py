@@ -7,7 +7,7 @@
 # Licensed under Apache License, Version 2.0.
 #
 
-from . import telemetry
+from . import printers, telemetry
 from .plugin_factory_enrich import PluginFactoryEnrich
 
 
@@ -28,4 +28,6 @@ class PluginFactoryProviderEnrich(PluginFactoryEnrich):
     def get_source_config(self, source_plugin_name: str, source_project=None):
         if source_project is None:
             source_project = self.project
-        return source_project.get_provider_config(source_plugin_name)
+        # What it makes parts with is named from where it is declared, which an
+        # enrich in another package is not.
+        return printers.absolute_tools(source_project.get_provider_config(source_plugin_name), source_project.name)

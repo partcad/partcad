@@ -115,14 +115,26 @@ _CONTEXT_FREE = {
 _PATH_PARAMS = ("path", "output_dir", "source", "input_filename", "output_filename", "url", "attachments")
 
 
-# The daemon methods that take the user's Build vs Buy choices, which `execute`
-# sends with them as `pc` and the tools here do: they are kept on this machine,
-# where the daemon does not look, and without them it answers for the defaults.
-_TAKES_CHOICES = {
+# The daemon methods that work with the user's garage -- their Build vs Buy
+# choices and their tools -- which is sent with them as `pc` sends it, whichever
+# tool asks ('call'): it is kept on this machine, where the daemon does not look,
+# and without it a method answers for the defaults, and of a printed part as it is
+# declared.
+_TAKES_WORKSHOP = {
     "assembly.guide",
     "bom",
+    "cae.analyze",
+    "cae.export",
+    "cae.render",
+    "cam.route",
+    "cam.settings",
+    "inspect.object",
     "manufacturing.plan",
+    "qual.report",
     "qual.run",
+    "qual.sim.export",
+    "qual.sim.render",
+    "qual.simulate",
     "supply.find",
     "supply.quote",
     "supply.quote.cart",
@@ -131,6 +143,19 @@ _TAKES_CHOICES = {
 # Those that are about one object, and take its choices alone as 'choices' too.
 # The others do not read that key.
 _READS_ONE_OBJECTS_CHOICES = {"assembly.guide", "bom", "manufacturing.plan", "supply.quote"}
+
+
+def _with_workshop(method: str, request: dict) -> dict:
+    """``request`` with this machine's garage, for a method that works with it and was not given it."""
+    if method not in _TAKES_WORKSHOP:
+        return request
+    try:
+        shop = garage.workshop()
+    except garage.GarageError as e:
+        raise CallFailed(str(e), Outcome(method)) from e
+    if method in _READS_ONE_OBJECTS_CHOICES and "choices" in request:
+        shop.pop("bvb")
+    return {**shop, **request}
 
 
 def _names_not_a_file(method: str, request: dict) -> bool:
@@ -725,6 +750,7 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
             except Exception:  # pylint: disable=broad-except
                 pass  # a client that went away mid-call is not this call's failure
 
+        params = _with_workshop(method, params)
         return await anyio.to_thread.run_sync(lambda: bridge.call(method, params, needs_context, on_progress))
 
     async def design_inline(ctx: Context, verb: str, request: dict) -> Outcome:
@@ -1519,9 +1545,6 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
             request["subtypes"] = list(subtypes)
         if filter:
             request["filter"] = filter
-        # As 'pc qual test' sends them: which parts a manufacturer makes to
-        # order are bought from it, and tested by it.
-        request["bvb"] = garage.load_all_bvb()
         try:
             outcome = await call(ctx, "qual.run", request)
         except CallFailed as e:
@@ -1855,11 +1878,9 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
     ) -> CallToolResult:
         """What has to be bought or made to build a part, an assembly or a scene.
 
-        `pc bom --json`. It follows the user's Build vs Buy choices, which `pc bvb` lists and changes.
+        `pc bom --json`. It follows the user's Build vs Buy choices, which `pc manuf bvb` lists and changes.
         """
         request = {"package": package, "object": object, "params": _assignments(params), "json": True}
-        # As 'pc bom' sends them: what the user builds is listed as what it is made of.
-        request["bvb"] = garage.load_all_bvb()
         return await run(ctx, "bom", request)
 
     @server.tool(title="Search objects", annotations=_READS)
@@ -2038,7 +2059,7 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
 
         `pc instructions`, as data. The user's Build vs Buy choices on this machine are applied.
         """
-        request = {"package": package, "object": object, "subassemblies": subassemblies, "bvb": garage.load_all_bvb()}
+        request = {"package": package, "object": object, "subassemblies": subassemblies}
         if params:
             request["params"] = _assignments(params)
         return await run(ctx, "assembly.guide", request)
@@ -2524,9 +2545,6 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
             # Signed here, with the user's git name, as `pc comment add` signs:
             # the daemon may be on another machine, and refuses an unsigned one.
             request["name"] = comments.author(bridge.root)
-        given = "bvb" in request or (method in _READS_ONE_OBJECTS_CHOICES and "choices" in request)
-        if method in _TAKES_CHOICES and not given:
-            request["bvb"] = garage.load_all_bvb()
         try:
             for key in _PATH_PARAMS:
                 if key == "path" and _names_not_a_file(method, request):

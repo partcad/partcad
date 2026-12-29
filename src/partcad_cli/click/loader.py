@@ -42,15 +42,21 @@ def plain_output_requested(args) -> bool:
 
 
 # The commands 'stdout_is_a_document' is about, and the options that ask each for one.
-_DOCUMENT_OPTIONS = {"open": {"--json", "-j"}, "bvb": {"--json", "-j"}}
+_DOCUMENT_OPTIONS = {
+    "open": {"--json", "-j"},
+    # 'pc manuf bvb', 'pc manuf garage list' and 'pc manuf tools list'.
+    "bvb": {"--json", "-j"},
+    "garage": {"--json", "-j"},
+    "tools": {"--json", "-j"},
+}
 
 
 def stdout_is_a_document(args) -> bool:
     """Whether this command line writes one document to standard output, which no log line may land in.
 
     ``pc ide open --json`` and ``pc adhoc ide open --json``, ``pc open --json``
-    by its old name, ``pc supply open --json`` and ``pc bvb --json`` (either also
-    as ``-j``): standard output is one JSON object. The ANSI renderer draws on standard output, and what the root
+    by its old name, ``pc supply open --json``, ``pc manuf bvb --json`` and the
+    lists of ``pc manuf garage`` and ``pc manuf tools`` (any of them also as ``-j``): standard output is one JSON object. The ANSI renderer draws on standard output, and what the root
     callback says before the subcommand runs -- the warnings held until there
     is a renderer -- comes before the subcommand could say otherwise. So it is
     read off the arguments as given, like 'plain_output_requested', and the

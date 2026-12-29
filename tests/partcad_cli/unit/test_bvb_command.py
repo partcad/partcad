@@ -3,7 +3,7 @@
 #
 # Licensed under Apache License, Version 2.0.
 #
-"""`pc bvb`: the choices it saves are the ones `pc bom` follows, against a real daemon.
+"""`pc manuf bvb`: the choices it saves are the ones `pc bom` follows, against a real daemon.
 
 On 'examples/feature_bvb', whose bracket can be bought and can be built.
 """

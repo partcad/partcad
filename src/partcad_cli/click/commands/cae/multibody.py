@@ -22,6 +22,7 @@ import json
 
 import rich_click as click
 
+from ... import workshop
 from ...analysis import analysis_options, subject_options, subject_param
 from ...impl_params import impl_param_params
 from ...parameters import param_params
@@ -59,6 +60,7 @@ def cli(cli_ctx, package, filter_name, implementation, as_json, params, impl_par
             "scenario": filter_name,
             **subject_param(("multibody",), assembly, scene),
             **param_params(params),
+            **workshop.params(),
             **impl_param_params(impl_params),
             "implementation": implementation,
             "json": as_json,

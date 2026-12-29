@@ -3223,6 +3223,8 @@ export interface CamSettingsData {
     machine?: string;
     machines?: string[];
     declared?: boolean;
+    /** The printer a printed part is printed on: the garage's, or that of whoever it is bought from. */
+    printer?: string | null;
     design?: string | null;
     instructions?: string | null;
     /** What is wrong with the machine as the part declares it, where something is. */

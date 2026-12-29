@@ -280,7 +280,7 @@
             { "type": "number", "minimum": 0, "maximum": 1 },
             { "type": "string", "pattern": "^\\s*[0-9]+(\\.[0-9]+)?\\s*%\\s*$" }
           ],
-          "description": "How fast the part cooling fan runs, as a share of all it has: '100%', or 1.0. Written into the program 'pc cam' makes. Or say 'coolingCoefficient:', which is what the 'warpage' analysis needs: what a fan gives is to be worked out from the printer's properties, which PartCAD does not describe yet, so the analysis of a part that says only 'fan:' is refused"
+          "description": "How fast the part cooling fan runs, as a share of all it has: '100%', or 1.0. Written into the program 'pc cam' makes. Or say 'coolingCoefficient:', which is what the 'warpage' analysis needs: what a fan gives is the printer's to say ('tool: cooling:'), so the analysis of a part that says only 'fan:' is refused unless it is printed on a printer that says it: the default one of the garage, or the one of the service it is bought from"
         },
         "coolingCoefficient": {
           "oneOf": [{ "type": "number", "minimum": 0 }, { "type": "string", "minLength": 1 }],
@@ -291,6 +291,166 @@
       },
       "not": { "anyOf": [{ "required": ["toolAxis", "along"] }, { "required": ["fan", "coolingCoefficient"] }] },
       "additionalProperties": false
+    },
+    "tool-interface": {
+      "description": "One of the object's own interfaces: the name of an instance of it, or of an interface the object implements, which is every instance of it; or both, '{interface: ..., instance: ...}', where one name is not enough.",
+      "oneOf": [
+        { "type": "string", "minLength": 1 },
+        {
+          "type": "object",
+          "properties": {
+            "interface": { "type": "string", "minLength": 1 },
+            "instance": { "type": "string" }
+          },
+          "required": ["interface"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "tool-interfaces": {
+      "oneOf": [
+        { "$ref": "#/definitions/tool-interface" },
+        { "type": "array", "minItems": 1, "items": { "$ref": "#/definitions/tool-interface" } }
+      ]
+    },
+    "tool-printer-settings": {
+      "description": "The settings of a printer, by the keys and with the units of a part's own 'manufacturing: fff:', but for 'toolAxis:' and 'along:': which way up a part is printed is the part's.",
+      "allOf": [
+        { "$ref": "#/definitions/additive-fff" },
+        { "not": { "anyOf": [{ "required": ["toolAxis"] }, { "required": ["along"] }] } }
+      ]
+    },
+    "tool-coefficient": {
+      "oneOf": [{ "type": "number", "minimum": 0 }, { "type": "string", "minLength": 1 }]
+    },
+    "tool": {
+      "description": "What the object is as a tool: which kind, and which of its own interfaces are what that kind works with and is held by. A tool is put into a garage with 'pc manuf tools add', which keeps one default of each type; the default '3d-printer' is the printer the user's printed parts are routed for and analysed as printed on.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": ["cnc", "laser", "drill", "saw", "3d-printer", "driver", "holder"],
+          "description": "What it is: a tool that takes material away ('cnc', 'laser', 'drill', 'saw'), one that adds it ('3d-printer'), one that screws or pushes things together ('driver'), or one that holds the parts or other tools meanwhile ('holder')"
+        },
+        "desc": { "type": "string", "maxLength": 1000 },
+        "interfaces": {
+          "description": "Which of the object's own interfaces are what, by the names the type gives them: 'spindle' and 'bed' of a 'cnc' and a 'drill', 'head' and 'bed' of a 'laser' and a '3d-printer', 'blade' and 'bed' of a 'saw', 'tip' (required) and 'grip' of a 'driver', 'hold' (required) and 'grip' of a 'holder'.",
+          "type": "object",
+          "additionalProperties": { "$ref": "#/definitions/tool-interfaces" }
+        },
+        "fff": {
+          "$ref": "#/definitions/tool-printer-settings",
+          "description": "How a '3d-printer' prints. It has to state its 'nozzle', 'filament', 'layerHeight', 'lineWidth', 'feed', 'travel', 'acceleration' and 'jerk', and its 'nozzleTemperature' and 'bedTemperature' here or for every one of its 'materials:'. A part's own section is read over it, except for what is the machine's: 'travel', 'acceleration' and 'jerk'. 'implementation' is the slicer it is sliced with, '//builtin/cam:gcode' unless said"
+        },
+        "params": {
+          "type": "object",
+          "description": "What the '3d-printer''s own 'fff: implementation:' is handed besides the settings: the name of a profile of that slicer's, for one. No other implementation is handed it"
+        },
+        "volume": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "items": { "$ref": "#/definitions/cam-length" },
+          "description": "The space a '3d-printer' prints in, along X, Y and Z. A print that does not fit in it is refused"
+        },
+        "origin": {
+          "type": "string",
+          "enum": ["corner", "center"],
+          "default": "corner",
+          "description": "Where on its bed the X0 Y0 of a '3d-printer' is"
+        },
+        "materials": {
+          "type": "object",
+          "additionalProperties": { "$ref": "#/definitions/tool-printer-settings" },
+          "description": "What of 'fff:' is different for a material, by the material's name ('//pub/std/manufacturing/material/plastic:pla'). The temperatures and the cooling stated here are the ones this printer was tuned to for that material, and stand over a part's own"
+        },
+        "limits": {
+          "type": "object",
+          "properties": {
+            "layerHeight": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "items": { "$ref": "#/definitions/cam-length" },
+              "description": "The thinnest and the thickest layer it lays"
+            },
+            "nozzleTemperature": { "$ref": "#/definitions/print-temperature" },
+            "bedTemperature": { "$ref": "#/definitions/print-temperature" },
+            "chamberTemperature": { "$ref": "#/definitions/print-temperature" }
+          },
+          "additionalProperties": false,
+          "description": "What a '3d-printer' cannot go beyond. A part that asks for more is refused, naming what"
+        },
+        "cooling": {
+          "type": "object",
+          "properties": {
+            "stopped": { "$ref": "#/definitions/tool-coefficient", "description": "With the fan stopped" },
+            "full": { "$ref": "#/definitions/tool-coefficient", "description": "With the fan at full speed" }
+          },
+          "required": ["stopped", "full"],
+          "additionalProperties": false,
+          "description": "How readily a print gives its heat to the air on a '3d-printer', in W/(m^2*K), what it radiates included: what the 'warpage' analysis reads a 'fan:' as, on the straight line between the two"
+        },
+        "gcode": {
+          "type": "object",
+          "properties": {
+            "start": { "type": "string", "description": "What the program starts with: homing, heating, the first line of filament. A value between braces is written in as a number -- '{nozzleTemperature}', '{bedTemperature}', '{minX}' -- and '{{' and '}}' are a brace" },
+            "end": { "type": "string", "description": "What the program ends with, in the same terms" },
+            "extension": { "type": "string", "minLength": 1, "description": "The extension of the program's file: 'gcode', to most" },
+            "retraction": {
+              "type": "object",
+              "properties": {
+                "length": { "$ref": "#/definitions/cam-length", "description": "How much filament is drawn back before the head goes over nothing" },
+                "speed": { "$ref": "#/definitions/cam-feed", "description": "How fast it is drawn back" },
+                "lift": { "$ref": "#/definitions/cam-length", "description": "How far the head is lifted meanwhile" }
+              },
+              "required": ["length", "speed"],
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false,
+          "description": "How a program for a '3d-printer' is written, by '//builtin/cam:gcode'. A slicer named by 'fff: implementation:' has a profile that says it instead. PartCAD writes no homing or heating of its own for a printer that says nothing: every machine's is different"
+        }
+      },
+      "required": ["type"],
+      "additionalProperties": false,
+      "if": { "properties": { "type": { "const": "3d-printer" } } },
+      "then": { "required": ["fff", "volume"] },
+      "else": {
+        "not": {
+          "anyOf": [
+            { "required": ["fff"] },
+            { "required": ["params"] },
+            { "required": ["volume"] },
+            { "required": ["origin"] },
+            { "required": ["materials"] },
+            { "required": ["limits"] },
+            { "required": ["cooling"] },
+            { "required": ["gcode"] }
+          ]
+        }
+      }
+    },
+    "provider-tool": {
+      "description": "One tool a provider makes parts with: a part or an assembly with a 'tool:' section, by its name in the provider's package or a full one.",
+      "oneOf": [
+        { "type": "string", "minLength": 1 },
+        {
+          "type": "object",
+          "properties": {
+            "object": { "type": "string", "minLength": 1 },
+            "default": { "type": "boolean", "default": false, "description": "Whether a part bought from the provider is taken as made on this one of its type. The first one listed where none says so" },
+            "takes": {
+              "type": "string",
+              "enum": ["program", "project", "model"],
+              "default": "model",
+              "description": "What the provider does with what it is sent of a part. 'program': it runs the program PartCAD routed, so that what was analysed is what is delivered. 'project': it slices a project itself, with the settings that came in it. 'model': it slices the model itself, with settings of its own. For the last two PartCAD's route is what to expect of the print, and not the print"
+            }
+          },
+          "required": ["object"],
+          "additionalProperties": false
+        }
+      ]
     },
     "forming-mold": {
       "description": "A mold: what a 'forming' part is made in. It runs no program -- it gives back its cavity, which is the part's 'source:' -- shrunk as the material cools.",
@@ -3437,6 +3597,7 @@
                   "type": "string",
                   "minLength": 1
                 },
+                "tool": { "$ref": "#/definitions/tool" },
                 "manufacturing": {
                   "type": "object",
                   "properties": {
@@ -3726,6 +3887,7 @@
                   "default": false,
                   "description": "Fail on a Gazebo setting that has no PartCAD property, instead of reporting it. URDF outside Gazebo's extension blocks always fails, whatever this says ('urdf' type only)"
                 },
+                "tool": { "$ref": "#/definitions/tool" },
                 "manufacturing": {
                   "type": "object",
                   "properties": {
@@ -4310,6 +4472,11 @@
               ]
             },
             "abstract": { "type": "boolean", "default": false },
+            "tools": {
+              "type": "array",
+              "items": { "$ref": "#/definitions/provider-tool" },
+              "description": "The tools a 'manufacturer' makes parts with, as a garage lists its own: virtual ones, that stand for what the service has. A printed part that is bought from it is routed for the '3d-printer' among them, and analysed as printed on it"
+            },
             "unless": { "$ref": "#/definitions/unless" },
             "parameters": { "$ref": "#/definitions/shape-parameter"}
           },

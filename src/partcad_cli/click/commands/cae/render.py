@@ -21,6 +21,7 @@ import os
 
 import rich_click as click
 
+from ... import workshop
 from ...analysis import chosen_kinds, kind_options, subject_options, subject_param
 from ...canvas import NO_CREDIT, QUALITY, SIZE, credit_params
 from ...cut import cut_options, cut_params
@@ -145,6 +146,7 @@ def cli(cli_ctx, package, filter_name, point, implementation, format_name, outpu
         **result_video_params(kwargs),
         **credit_params(kwargs.pop("no_credit")),
         **param_params(params),
+        **workshop.params(),
         **impl_param_params(impl_params),
     }
     for key in ("style", "background", "size", "quality"):

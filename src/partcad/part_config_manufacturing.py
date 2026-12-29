@@ -16,7 +16,7 @@ from partcad_utils.parameters import parameter_value, value_as_written
 
 from . import cam as pc_cam
 from . import logging as pc_logging
-from . import privacy
+from . import printers, privacy
 
 METHOD_NONE: None = None
 # Note: The assigned numbers are used in APIs and must never change unless the old method is deprecated.
@@ -227,9 +227,10 @@ PRINT_MOTION_KEYS = PRINT_FEED_KEYS + ("acceleration",)
 # 'COOLING_KEYS'). The fan is what a user sets and what the program says; the
 # coefficient is what an analysis is solved with. What coefficient a fan gives
 # depends on the fan, its duct and how far it stands from the bead -- properties
-# of the printer, which PartCAD does not describe yet -- so it is not worked out,
-# and an analysis of a part that states only its fan is refused rather than run
-# at a figure nobody stated ('partcad.warpage.cooling_coefficient').
+# of the printer, which says it where it is one that is known ('tool: cooling:',
+# see 'partcad.printers'). For a print on no printer it is not worked out, and an
+# analysis of a part that states only its fan is refused rather than run at a
+# figure nobody stated ('partcad.warpage.cooling_coefficient').
 #
 # The temperatures and the fan are written into the program 'pc cam' makes, so
 # that what is analysed is what is printed. None has a default, for the reason
@@ -815,6 +816,9 @@ class MachineConfig:
         """
         self.kind = kind
         self.declared = declared
+        # The printer these are the settings of, where it is one that exists
+        # ('printers.Spec'), and None for a printer the part only describes.
+        self.printer: dict | None = None
         self.options = dict(config or {})
         # The cuts a saw makes, for a cut and for nothing else.
         self.cuts: list = []
@@ -922,6 +926,10 @@ class MachineConfig:
         data = {"machine": self.kind, "tool_axis": self.tool_axis, "tool_axis_vector": list(self.vector)}
         own = MACHINE_OWN_KEYS[self.kind]
         data.update({key: value for key, value in self.options.items() if key in own and value is not None})
+        if self.printer is not None:
+            # What its program starts and ends with, and where on its bed the
+            # print goes: what a route is written for besides its settings.
+            data["printer"] = printers.request_data(self.printer)
         return data
 
     def __str__(self) -> str:
@@ -1231,6 +1239,11 @@ class PartConfigManufacturing:
         # chain of parts, each naming the previous one as its `source`, because
         # each stage has its own geometry and its own stock.
         self.machines: dict[str, MachineConfig] = {}
+        # The printer the part is taken as printed on, where whoever asked has
+        # one (see 'partcad.printers'): what it does is read beneath and beside
+        # what the part's own subsection states ('_read_machine'). None for the
+        # part as it is declared, which is every part a package holds.
+        self.printed_on = printers.spec_of(final_config)
         # What was written directly under `manufacturing:`, shared by all of
         # them. Raw: the machine that reads a key is what parses it, so a key
         # here is parsed once per machine it reaches rather than once for a
@@ -1297,6 +1310,9 @@ class PartConfigManufacturing:
             self.machine_error = "'source:' is not a reference to a part: %r" % (self.source,)
             return
         named = [kind for kind in kinds if kind in manufacturing_config]
+        if not named and self.printed_on is not None and kinds is PRINTERS:
+            # It names no printer, and is printed on one all the same.
+            named = [MACHINE_FFF]
         if not named:
             # The usual machine, standing in where the part names none, as the
             # router does for a cut: a printer with the usual settings, a mold
@@ -1342,13 +1358,16 @@ class PartConfigManufacturing:
             data["design"] = self.design
         declared = {kind: machine for kind, machine in self.machines.items() if machine.declared}
         if declared:
-            printers = {}
+            said_of = {}
             for kind, machine in sorted(declared.items()):
                 said = {key: value for key, value in machine.options.items() if key != "desc" and value is not None}
                 if machine.tool_axis != DEFAULT_TOOL_AXIS:
                     said["toolAxis"] = machine.tool_axis
-                printers[kind] = said
-            data["machines"] = printers
+                said_of[kind] = said
+            data["machines"] = said_of
+        if self.printed_on is not None:
+            # Whose settings those are, all of them: the service's own printer.
+            data["printer"] = self.printed_on["printer"]
         return data
 
     def _read_machines(self, manufacturing_config: dict) -> None:
@@ -1435,6 +1454,13 @@ class PartConfigManufacturing:
             )
             return None
         try:
+            if kind == MACHINE_FFF and self.printed_on is not None:
+                machine = MachineConfig(kind, printers.merged(self.printed_on, config), parameters=self.parameters)
+                problem = printers.beyond(self.printed_on, machine.options)
+                if problem:
+                    raise ValueError(problem)
+                machine.printer = self.printed_on
+                return machine
             return MachineConfig(kind, config, declared=declared, parameters=self.parameters)
         except ValueError as e:
             # Every message out of 'MachineConfig' already names the machine and

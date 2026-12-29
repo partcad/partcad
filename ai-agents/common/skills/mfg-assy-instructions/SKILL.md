@@ -36,7 +36,7 @@ and ask.
   then for a model.
 - Which parts and sub-assemblies the user builds decides what goes in the book
   beyond its own steps. That is the Build vs Buy choice (`/pc:mfg-bvb`). Read it
-  with `pc --no-ansi bvb <assembly> 2>&1`.
+  with `pc --no-ansi manuf bvb <assembly> 2>&1`.
 
 ## 2. Make sure PartCAD is available
 

@@ -11,7 +11,7 @@ built, both or neither. What was chosen is kept by 'partcad_utils.garage'.
 
 It is here because both ends decide with it. The daemon works out what is
 procured and what the instructions say ('partcad.build_plan' takes
-'is_missing' and 'effective_choice' from here), and `pc bvb` says what each
+'is_missing' and 'effective_choice' from here), and `pc manuf bvb` says what each
 line is and refuses a choice that would not be followed. The editor extension
 has the same rules in TypeScript ('ide/vscode/src/webview/bvb.ts'), because it
 recounts on every toggle without a round trip: change 'is_missing',

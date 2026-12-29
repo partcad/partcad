@@ -480,8 +480,11 @@ class Program:
     come out with its depths in millimetres and its moves in inches.
     """
 
-    def __init__(self, units, precision, comments):
+    def __init__(self, units, precision, comments, semicolons=False):
         self.lines = []
+        # A printer's firmware reads a comment from a ';' on, and most of them
+        # take a '(' for a command they do not know.
+        self.semicolons = bool(semicolons)
         self.scale = 1.0 / MM_PER_INCH if units == "in" else 1.0
         self.precision = int(precision)
         self.comments = bool(comments)
@@ -505,7 +508,9 @@ class Program:
         return text[:-2] if text.endswith(".0") else text
 
     def comment(self, text):
-        if self.comments:
+        if self.comments and self.semicolons:
+            self.lines.append("; %s" % " ".join(text.split()))
+        elif self.comments:
             # Parentheses are RS-274's own comment, and the one every controller
             # reads. A ')' inside would end it early, so it cannot travel.
             self.lines.append("(%s)" % text.replace("(", "[").replace(")", "]"))

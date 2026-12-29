@@ -16,9 +16,18 @@ from typing import cast
 import rich_click as click
 from click.core import ParameterSource
 
-from partcad_utils import state_dir
+from partcad_utils import garage, state_dir
 from partcad_utils.user_config import user_config
 from partcad_utils.workspace import endpoint_problem
+
+
+def _garage() -> str:
+    """The garage in use there, for the editor extension, which reads and writes it too (see 'partcad_utils.garage')."""
+    try:
+        return garage.current()
+    except garage.GarageError:
+        # A name no garage can have: every command that uses one says so.
+        return garage.DEFAULT_GARAGE
 
 
 @click.command(help="Print the internal state directory that applies, and with --json where it came from")
@@ -27,8 +36,9 @@ from partcad_utils.workspace import endpoint_problem
     "as_json",
     is_flag=True,
     help=(
-        "Print {path, origin, configured, freeBytes, daemonProblem}: origin is 'flag', 'env', 'config' or "
-        "'default', configured is what the configuration file says (or null)"
+        "Print {path, origin, configured, freeBytes, daemonProblem, garage}: origin is 'flag', 'env', 'config' or "
+        "'default', configured is what the configuration file says (or null), and garage is which of the garages "
+        "kept there is in use"
     ),
 )
 def cli(as_json: bool) -> None:
@@ -46,6 +56,7 @@ def cli(as_json: bool) -> None:
                 "configured": state_dir.configured(),
                 "freeBytes": state_dir.free_bytes(path),
                 "daemonProblem": endpoint_problem(path),
+                "garage": _garage(),
             },
             indent=2,
         )

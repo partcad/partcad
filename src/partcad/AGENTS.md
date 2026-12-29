@@ -1410,6 +1410,26 @@ at all).
   material by its factory (`_lend_cmf`); the manufacturer provider is sent the design's STEP, not the part's own
   geometry.
 
+- **A print is asked about as it is made on a printer that exists** (`printers.py`, `tool.py`; design record
+  `docs/design/tools-and-garages.md`): a tool is a part or an assembly with a `tool:` section (`tool.Tool`), and a
+  `3d-printer` one is a `tool.Printer`, which states its nozzle, speeds, temperatures and volume or is refused --
+  nothing usual stands in. `printers.choose_async` picks one from the Build vs Buy choice of the request: built is the
+  garage's default (`printers.using_tools`, which the daemon sets beside `build_plan.use_choices` in `_in_workshop`),
+  made to order is what the first manufacturer's `tools:` names, and bought by an SKU is none.
+  **`printers.as_made_async` is the only way to a part as it is printed**, and whatever judges, routes or analyses a
+  print starts with it: the answer is a *second* `Part`, made by the part's own factory from its declaration with the
+  hidden `printedOn` key (a `printers.Spec`, which no YAML can write), kept in `part.printed` and registered in no
+  project. The declared part keeps its hash, its file and its receipt, which must not depend on whose garage it is.
+  `printers.merged` is where the two declarations meet, called where `fff:` is read, so everything downstream --
+  `printability`, `print-time`, the deposit, `warpage`, `cae_material` -- reads the merged settings and needs to know of
+  no printer. An assembly is a view of itself with its prints replaced. What the part is asked of other than as made
+  (its hash, a BOM line, a drawing) takes the declared one.
+  A route implementation is handed the printer as `request["printer"]` (`printers.request_data`: its name, volume,
+  origin, retraction, and its `start` and `end` split into text and placeholders by `tool.pieces`, so that no two
+  implementations read a brace differently) and says it wrote for it with `stats["printer"]`; one that does not is
+  warned about. The program goes to a service only where its provider's `takes:` is `program`, and it is then
+  `printers.program_async`'s, the bytes the analysis read, never written again.
+
 - **Build vs Buy decides the build plan, and the plan decides the instruction book** (`build_plan.py`): the
   tree of an object's line items says what each can be (bought, built, both, neither); `effective_choice` is
   the user's choice where both are possible and "buy" until they make one, the same default `procurement`

@@ -41,7 +41,7 @@ def _declared_parameter(object, name: str):
     return parameter_value(parameter) if isinstance(parameter, dict) else None
 
 
-def _print_data(object) -> dict | None:
+def print_data_of(object) -> dict | None:
     """What a manufacturer is told about making 'object' ('manufacturing' in a cart), or None for what is not made.
 
     For a printed part, how it is printed (see 'PartConfigManufacturing.print_data').
@@ -115,6 +115,10 @@ class ProviderCartItem:
     # printed. Beside the material rather than in it: the filament is the
     # part's CMF, and the walls and the infill are the process'.
     manufacturing: typing.Optional[dict] = None
+
+    # The program it is printed by, for a manufacturer that runs one ('takes:
+    # program' of its printer), as '{"format": <file extension>, "binary": <bytes>}'.
+    program: typing.Optional[dict] = None
 
     format: typing.Optional[str] = None
     binary: typing.Optional[bytes] = None
@@ -296,7 +300,7 @@ class ProviderCartItem:
         self.material = await object.get_mcft("material", warn=warn)
         self.color = await object.get_mcft("color", warn=warn)
         self.finish = await object.get_mcft("finish", warn=warn)
-        self.manufacturing = _print_data(object)
+        self.manufacturing = print_data_of(object)
 
     def compose(self):
         result = {
@@ -309,6 +313,8 @@ class ProviderCartItem:
         }
         if getattr(self, "manufacturing", None):
             result["manufacturing"] = self.manufacturing
+        if getattr(self, "program", None):
+            result["program"] = self.program
         if self.binary:
             result["binary"] = self.binary
         if self.vendor and self.sku:

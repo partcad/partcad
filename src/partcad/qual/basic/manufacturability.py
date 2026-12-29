@@ -347,11 +347,10 @@ class ManufacturabilityTest(BasicQualification):
     # of the package of the object that is to be made, as 'Project.get_suppliers'
     # gives them, and as a cart carries them ('ProviderCartItem.suppliers').
     SUPPLIERS = "suppliers"
-    # And the object whose Build vs Buy choices decide what is bought: the one
-    # the run started from, the assembly being tested, which is whose tree the
-    # user chose in (see 'build_plan.choice_for'). A part asked about on its
-    # own is its own.
-    BVB_ROOT = "bvb_root"
+    # And, as 'BVB_ROOT', the object whose Build vs Buy choices decide what is
+    # bought: the one the run started from, the assembly being tested, which is
+    # whose tree the user chose in (see 'build_plan.choice_for'). A part asked
+    # about on its own is its own.
 
     async def supply_failure(self, ctx, shape, suppliers=None) -> str | None:
         """Why this object cannot be supplied, or None if it can.

@@ -181,23 +181,38 @@ def of_shape(shape, config) -> list:
 # --------------------------------------------------------------------------- #
 
 
-def cooling_coefficient(stated: dict) -> typing.Optional[float]:
+def cooling_coefficient(stated: dict, printer: typing.Optional[dict] = None) -> typing.Optional[float]:
     """How readily the print gives its heat to the air, in W/(m^2*K), or None where its printer says nothing of it.
 
+    'printer' is the printer the part is printed on, where it is one that exists
+    ('printers.Spec'): what its fan gives is its own to state ('tool: cooling:').
+
     Raises:
-        CaeConfigError: the printer states its fan. What a fan gives is to be
-            worked out from the printer's properties -- the fan, its duct, how far
-            it stands from the bead -- and PartCAD does not describe a printer's
-            properties yet. A figure made up instead would decide the answer.
+        CaeConfigError: the part states how fast the fan runs, and nothing says
+            what that fan gives: that takes the fan, its duct and how far it
+            stands from the bead, which are a printer's. A figure made up
+            instead would decide the answer.
     """
     if stated.get("coolingCoefficient") is not None:
         return float(stated["coolingCoefficient"])
     if stated.get("fan") is None:
         return None
+    from . import printers
+
+    fan = float(stated["fan"])
+    given = printers.cooling_of(printer, fan)
+    if given is not None:
+        return given
+    if printer is not None:
+        raise pc_cae.CaeConfigError(
+            "%s runs its fan at %g%%, and does not say how well that cools a print: state 'tool: cooling: {stopped: ..., "
+            "full: ...}' there, in W/(m^2*K)" % (printer["printer"], fan * 100.0)
+        )
     raise pc_cae.CaeConfigError(
         "its printer states its fan ('fff: fan:', %g%%), and how well that cools a print cannot be worked out: it "
-        "takes the printer's properties, which PartCAD does not describe yet. State 'fff: coolingCoefficient:', in "
-        "W/(m^2*K), instead of 'fan:'" % (float(stated["fan"]) * 100.0)
+        "takes the printer it is printed on, which says what its fan gives ('tool: cooling:'). Put that printer in "
+        "the garage ('pc manuf tools add'), or state 'fff: coolingCoefficient:', in W/(m^2*K), instead of 'fan:'"
+        % (fan * 100.0)
     )
 
 
@@ -220,7 +235,7 @@ def inputs(ctx, shape) -> Inputs:
     chosen = print_limits.printer(shape)
     stated = dict(chosen.options) if chosen is not None and chosen.declared else {}
     try:
-        cooling = cooling_coefficient(stated)
+        cooling = cooling_coefficient(stated, chosen.printer if chosen is not None else None)
     except pc_cae.CaeConfigError as e:
         result.missing.append(str(e))
     else:

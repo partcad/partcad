@@ -46,11 +46,12 @@ import threading
 import typing
 
 from . import logging as pc_logging
-from . import shape_envelope, shape_gltf
+from . import printers, shape_envelope, shape_gltf
 from .part_config_manufacturing import (
     FORMERS,
     IMPLIED_TYPE_KEY,
     MACHINE_CNC,
+    MACHINE_FFF,
     MATERIALIZED_METHODS,
     PRINT_DEFAULTS,
     PRINTERS,
@@ -250,7 +251,9 @@ def settings(ctx, part) -> dict:
     description, controls, materialized, refused}' - 'controls' one per setting
     the machine takes, each with what the part states ('value', as written),
     what is taken where it states nothing ('default', for a printer), and how it
-    is edited ('type', 'choices', 'description'). 'refused' says why there is
+    is edited ('type', 'choices', 'description'). A part taken as printed on a
+    printer ('printers.as_made_async') names it, as 'printer', and what it does
+    is what is taken. 'refused' says why there is
     no tab, for a part that is not made by following a route; the rest is
     absent then.
     """
@@ -279,6 +282,9 @@ def settings(ctx, part) -> dict:
         # What an engraving or an etching tells its router without the part
         # writing it: taken where the part states nothing, like a printer's.
         defaults.update(SHORTHAND_METHODS[data.shorthand])
+    printer = printers.of_part(part) if kind == MACHINE_FFF else None
+    if printer is not None:
+        defaults.update(printer["settings"])
     controls = []
     for control in machine_controls(kind):
         key = control["key"]
@@ -295,6 +301,7 @@ def settings(ctx, part) -> dict:
             "design": data.source,
             "instructions": data.instructions,
             "error": data.machine_error,
+            **({"printer": printer["printer"]} if printer is not None else {}),
             "controls": controls,
             "materialized": _materialized(ctx, part),
         }
@@ -413,6 +420,10 @@ async def product_async(ctx, part, machine=None, values=None) -> dict:
     """
     from . import cam as pc_cam
 
+    try:
+        part = await printers.as_made_async(ctx, part)
+    except ValueError as e:
+        raise pc_cam.CamConfigError("%s:%s: %s" % (part.project_name, part.name, e)) from e
     kind = _machine_of(part, machine)
     values = {key: value for key, value in (values or {}).items()}
     subject = part

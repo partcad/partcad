@@ -1213,19 +1213,57 @@ Object commands
   checks -- ``pc req add match <current> <reference> --mass 5 --volume 10`` writes one (see :ref:`pc-req` and
   :ref:`requirements`).
 
+.. _pc-manuf:
+
+``pc manuf``
+  What you make things with, and what you make rather than buy: ``pc manuf garage``, ``pc manuf tools`` and
+  ``pc manuf bvb``. All three are about your own machine, in its internal state directory, and change no package.
+
+.. _pc-manuf-garage:
+
+``pc manuf garage``
+  List, make, rename and remove your garages: where your tools and your Build vs Buy choices are kept (see
+  :ref:`tools-garage`).
+
+  .. code-block:: shell
+
+    pc manuf garage list                         # '*' marks the one in use; '-j' for JSON
+    pc manuf garage add shop --desc "At work"    # an empty one
+    pc manuf garage update shop --name workshop  # rename it, or '--desc' to say what it is
+    pc manuf garage remove workshop              # '--force' removes what it holds as well
+
+  ``default`` is always there: it is neither removed nor renamed. Which garage is in use is the ``garage`` option of
+  the user configuration, or ``PC_GARAGE``.
+
+.. _pc-manuf-tools:
+
+``pc manuf tools``
+  List, add, change and remove the tools in a garage: ``--garage <name>``, or the one in use (see :ref:`tools-list`).
+
+  .. code-block:: shell
+
+    pc manuf tools list                                # '-t 3d-printer' for one type, '-j' for JSON
+    pc manuf tools add :desktop-printer                # the first of its type is the default of it
+    pc manuf tools add --default //our/tools:large     # and so is one that is said to be
+    pc manuf tools update --no-default :desktop-printer
+    pc manuf tools remove :desktop-printer             # the object it is stays where it is
+
+  A tool is a part or an assembly with a ``tool:`` section. ``add`` asks the daemon what it says, keeps its full path
+  and its type, and refuses one that is no tool. ``update`` reads the type again.
+
 .. _pc-bvb:
 
-``pc bvb``
+``pc manuf bvb``
   Show what of a part or an assembly is built and what is bought, and choose. Every line is an object it is made
   of -- a part, a stock or a sub-assembly -- with how many are needed, whether it is built or bought, and, where
   only one of the two is possible, why.
 
   .. code-block:: shell
 
-    pc bvb :frame                              # show the lines
-    pc bvb --build bracket :frame              # build the brackets rather than buy them
-    pc bvb --buy bracket --build panel :frame  # several at once
-    pc bvb --reset bracket :frame              # forget what was chosen; '--reset-all' forgets everything
+    pc manuf bvb :frame                              # show the lines
+    pc manuf bvb --build bracket :frame              # build the brackets rather than buy them
+    pc manuf bvb --buy bracket --build panel :frame  # several at once
+    pc manuf bvb --reset bracket :frame              # forget what was chosen; '--reset-all' forgets everything
 
   These are the choices of the IDE's **Build vs Buy** tab (see :ref:`dt-manufacturing-bvb`): kept on this machine,
   for this object and no other, and followed by ``pc bom``, ``pc supply find|quote``, ``pc instructions`` and ``pc
@@ -1241,7 +1279,8 @@ Object commands
   An assembly that is sold itself is a line of its own table. Until ``--build`` is given for it, ``pc supply`` buys
   it whole, whatever is chosen for what it is made of, and the table says so; ``pc bom`` and ``pc instructions``
   are always about what it is made of. Use ``-P`` to name the package, ``-p <name>=<value>`` to set parameters, and
-  ``-j``/``--json`` for JSON on standard output.
+  ``-j``/``--json`` for JSON on standard output. ``--garage <name>`` makes the choices in another garage than the one
+  in use. ``pc bvb`` is this command under the name it had first, and still works.
 
 ``pc bom``
   Print the bill of materials of a part, an assembly or a scene: what has to be procured to have it, with how
@@ -1255,7 +1294,7 @@ Object commands
     contents are left out. Any other sub-assembly is expanded into its own bill of materials, by these same
     rules.
 
-  What is built and what is bought is also what was chosen with ``pc bvb``, or in the IDE's **Build vs Buy** tab,
+  What is built and what is bought is also what was chosen with ``pc manuf bvb``, or in the IDE's **Build vs Buy** tab,
   for this object, kept on this machine under ``~/.partcad/garage/default/bvb/`` and sent with the request, as ``pc
   instructions`` sends it: a part chosen to be built is listed as its stock although it declares an ``sku``,
   and a sub-assembly chosen to be built as what it is made of although it is sold assembled. Where nothing was
@@ -1982,6 +2021,12 @@ Object commands
   A printer's route is written like a router's (see :ref:`additive`); ``-m fff`` routes a printed part that
   names no printer, with the usual settings.
 
+  **A printed part is routed for the printer it is printed on**, where there is one: the default ``3d-printer`` of your
+  garage for a part you build, and the printer of the service for one you buy (see :ref:`tools-which`). The log says
+  which. The program is then that printer's own -- ``<part>.gcode``, starting and ending as the printer says, at its
+  speeds and temperatures, with the print in the middle of its bed -- and ``pc cae`` and ``pc qual test`` ask what they
+  ask of that same route. ``-i`` still names another implementation to write it.
+
   Unlike the analyses, the check does **not** keep what it produced. An analysis writes its model beside the
   package because the model is the answer somebody asked for; a route produced by a check is a by-product, and
   one left beside the package would be indistinguishable from the one this command writes -- checked in by
@@ -2645,7 +2690,7 @@ Object commands
     needs it. Primitive for now: the manufacturing instructions written out, and the route drawn where a part
     declares one.
 
-  What is built and what is bought is what was chosen for this assembly with ``pc bvb``, or in the IDE's **Build vs
+  What is built and what is bought is what was chosen for this assembly with ``pc manuf bvb``, or in the IDE's **Build vs
   Buy** tab. The choices are kept on the machine they were made on, in
   ``~/.partcad/garage/default/bvb/<assembly, escaped>.json``. Where nothing was chosen, a line item that can be
   either is bought, as ``pc bom`` assumes too. The book's own bill of materials follows the same choices: its
@@ -3028,7 +3073,7 @@ Workflow commands
   sub-assembly is ordered as one item instead of being taken apart. Pass ``--recursive`` (``-r``) to walk all
   the way down to the parts regardless, and order those.
 
-  Neither looks for or quotes what the user chose to build for the object asked about, with ``pc bvb`` or in the
+  Neither looks for or quotes what the user chose to build for the object asked about, with ``pc manuf bvb`` or in the
   IDE's **Build vs Buy** tab (kept on this machine and sent with the request, as ``pc bom`` and ``pc instructions`` send it): a part
   chosen to be built is procured as the stock it is made from, and an assembly chosen to be built as what it is
   made of, even when it is sold assembled. Both run on the daemon, like ``pc bom``: a provider is a plugin, and
