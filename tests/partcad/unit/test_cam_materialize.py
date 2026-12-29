@@ -275,6 +275,25 @@ def test_an_sdf_print_has_every_bead_as_wide_and_as_tall_as_it_is_laid(gcode):
     assert bounds.center[2] + bounds.size[2] / 2 > 0.4 and bounds.center[2] - bounds.size[2] / 2 < 0
 
 
+def test_a_tall_layer_of_an_sdf_print_holds_nothing_away_from_its_beads(gcode):
+    """Beside a layer of wide and flat beads, whose middles are of no other layer."""
+    sys.path.insert(0, CAM_DIR)
+    try:
+        import cam_fff
+        import cam_program
+    finally:
+        sys.path.remove(CAM_DIR)
+
+    beads = []
+    for z, height, width in ((0.05, 0.1, 1.0), (0.3, 0.4, 0.5)):
+        made = cam_program.Bead(z, [(0.0, 0.0), (10.0, 0.0)], width)
+        made.height = height
+        beads.append(made)
+    distance, _bounds = _run_sdf_script(cam_fff.sdf_script(beads, cam_fff.Settings({}), "steps"))
+    assert min(distance([[5.0, y / 20, z / 20] for y in range(13, 28) for z in range(0, 14)])) > 0
+    assert max(distance([[5.0, 0.0, 0.05], [5.0, 0.0, 0.3]])) < 0
+
+
 def test_a_product_kept_as_step_is_step(gcode, tmp_path):
     result = _make(gcode, tmp_path, "fff", b3d.Box(4, 4, 1, align=BOTTOM), infill=0.2, representation="step")
     assert result["product_step"].startswith("ISO-10303-21")

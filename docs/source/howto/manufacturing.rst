@@ -95,7 +95,7 @@ step that says it is done with "a driver" or "a holder".
 On the command line
   .. code-block:: shell
 
-    pc manuf tools add //our/workshop:mini         # the first printer is the default one
+    pc manuf tools add //our/workshop:mini         # the first printer is the default one, a later one with '--default'
     pc manuf tools find                            # the tools there are to add
     pc manuf tools list
     pc manuf bvb --build bracket-printed :bracket-printed   # you print it, and do not have it printed

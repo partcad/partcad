@@ -99,7 +99,10 @@ whether the user has the machine, the stock line's price, and what `pc design ca
 says: the filament length, the passes and the cut length. Its log names the printer
 the route is for. A line nobody chose is bought, so that may be a service's printer,
 whose route is no evidence for printing it here: say so, and offer to choose `build`
-for that line and route it again. Do not record it without a yes. A part that has a
+and route it again. `pc design cam <part>` reads the choice made for the part itself,
+and not one made for it in an assembly's table, so that is the one to record
+(`pc manuf bvb --build <part> <part>`), beside the assembly's. Do not record either
+without a yes. A part that has a
 problem (its `reason`, or a failing `pc qual test -f manufacturability`) cannot
 really be built until `/pc:mfg-add` fixes it.
 

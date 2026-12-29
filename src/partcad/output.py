@@ -1259,6 +1259,10 @@ class Implementation:
         self.config = config
         self.project = project
         self._proxied: Optional[Implementation] = None
+        # The package that declares it, where another one was asked for it by
+        # name ('proxied_implementation'): 'project' is whose script it runs,
+        # which need not be the same one.
+        self.declared_in: Optional[str] = None
         # The verb that asked for it, None for a caller from before there were
         # two: what a type that is both is read as (see 'config_sections').
         self.verb = verb
@@ -1705,11 +1709,13 @@ class Implementation:
         plain HTTP anybody between here and there could serve it. Anything
         else is reported and left out, so the install fails on the requirement
         it cannot find rather than finding it somewhere nobody vouched for.
+        Those of the one it hands its requests on to come first, as its
+        requirements do (PROXY_KEY): the two are installed in one layer.
         """
-        declared = self._declared("pythonIndexUrls")
+        declared = declared_by(self.project, self.section, self._declared_name(), "pythonIndexUrls", verb=self.verb)
         if isinstance(declared, str):
             declared = [declared]
-        urls = []
+        urls = [] if self.proxied is None else self.proxied.python_index_urls
         for url in declared or ():
             if isinstance(url, str) and url.startswith("https://") and len(url) > len("https://"):
                 if url not in urls:
@@ -1857,15 +1863,18 @@ def proxied_implementation(project, said: str, seen: Optional[set] = None) -> Im
             % (PROXY_KEY, said, project.name, found.name)
         )
     config = stamp(config, found.name)
+    declaring = found
     if config["package"] != found.name:
         # Another package's script, under parameters of its own.
         found = project.ctx.get_project(config["package"])
         if found is None:
             raise ValueError("The package implementing '%s' is not found: %s" % (named, config["package"]))
     impl = Implementation(CAM, format_name, config, project=found)
+    impl.declared_in = declaring.name
     if config.get(PROXY_KEY):
+        # By a name of the package that wrote it, whoever's script it runs.
         impl._proxied = proxied_implementation(
-            found, str(config[PROXY_KEY]), (seen or set()) | {(package, format_name)}
+            declaring, str(config[PROXY_KEY]), (seen or set()) | {(package, format_name)}
         )
     return impl
 

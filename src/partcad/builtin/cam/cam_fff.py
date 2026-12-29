@@ -799,7 +799,6 @@ HS = np.array([tall for _z, tall, _paths in LAYERS])
 # distance that overstated it would drop the beads across an infill gap - or,
 # where the layers are of different heights, a thin one two layers away.
 REACH = W / 2.0 + 2.0 * G
-FAR = REACH - max((width - tall) / 2.0 for _z, tall, paths in LAYERS for _closed, width, _flat in paths)
 MOST = REACH if HS.max() - HS.min() < 1e-6 else min(REACH, HS.min())
 
 
@@ -822,7 +821,8 @@ def _splat(field, a, b, middle):
 
 FIELDS = []
 for _z, tall, paths in LAYERS:
-    field = np.full((NY, NX), FAR)
+    # Of this layer's own beads: its profile takes half of its own height off it.
+    field = np.full((NY, NX), REACH - max((width - tall) / 2.0 for _closed, width, _flat in paths))
     for closed, width, flat in paths:
         points = list(zip(flat[0::2], flat[1::2]))
         if closed:
