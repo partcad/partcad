@@ -4116,7 +4116,7 @@ function onChoicesChanged(choices: Choices): void {
     saveChoices({ type: 'saveChoices', object: manufacturing.data.object, choices });
     // The bill of materials and the quote follow the choices too: what is built
     // is listed and quoted as what it is made of. The host reads them from the
-    // garage, which the save above has written by the time either is asked.
+    // shop, which the save above has written by the time either is asked.
     // One still being answered is for the old choices, and is stopped rather
     // than left to keep the daemon from the next request.
     for (const tab of ['build', 'assembly', ...DATA_TABS] as TabId[]) {

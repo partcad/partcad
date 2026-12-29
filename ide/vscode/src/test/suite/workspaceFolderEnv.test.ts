@@ -6,7 +6,7 @@
 // The folder each terminal's window has open, as `pc init` is told it: one value
 // per workspace folder, in a collection scoped to that folder, and taken away
 // with the folder. And `partcad.internalStateDir`, as every `pc` in that folder's
-// terminals is told it, the same way.
+// terminals is told it, the same way, and `partcad.shop`.
 //
 
 import * as assert from 'assert';
@@ -65,12 +65,14 @@ function advertise(
     added: vscode.WorkspaceFolder[],
     removed: vscode.WorkspaceFolder[] = [],
     stateDirOf: (folder: vscode.WorkspaceFolder) => string = () => '',
+    shopOf: (folder: vscode.WorkspaceFolder) => string | undefined = () => undefined,
 ) {
     advertiseWorkspaceFolders(
         collection as unknown as vscode.GlobalEnvironmentVariableCollection,
         added,
         removed,
         stateDirOf,
+        shopOf,
     );
 }
 
@@ -92,10 +94,12 @@ suite('Workspace folder for pc init', () => {
         assert.deepStrictEqual(collection.scopes.get('robot')!.calls, [
             `replace PARTCAD_WORKSPACE_FOLDER=${robot.uri.fsPath}`,
             'delete PC_INTERNAL_STATE_DIR',
+            'delete PC_SHOP',
         ]);
         assert.deepStrictEqual(collection.scopes.get('jigs')!.calls, [
             `replace PARTCAD_WORKSPACE_FOLDER=${jigs.uri.fsPath}`,
             'delete PC_INTERNAL_STATE_DIR',
+            'delete PC_SHOP',
         ]);
         // Never the window-wide collection: one value there would be wrong for
         // every folder but one.
@@ -110,7 +114,7 @@ suite('Workspace folder for pc init', () => {
         advertise(collection, [], [jigs]);
 
         assert.deepStrictEqual(collection.scopes.get('jigs')!.calls.slice(-1), ['clear']);
-        assert.strictEqual(collection.scopes.get('robot')!.calls.length, 2);
+        assert.strictEqual(collection.scopes.get('robot')!.calls.length, 3);
     });
 
     test('a folder that is not on disk is told nothing', () => {
@@ -123,6 +127,7 @@ suite('Workspace folder for pc init', () => {
         assert.deepStrictEqual(collection.scopes.get('remote')!.calls, [
             'delete PARTCAD_WORKSPACE_FOLDER',
             'delete PC_INTERNAL_STATE_DIR',
+            'delete PC_SHOP',
         ]);
     });
 
@@ -135,17 +140,24 @@ suite('Workspace folder for pc init', () => {
         assert.deepStrictEqual(collection.scopes.get('robot')!.calls, [
             `replace PARTCAD_WORKSPACE_FOLDER=${robot.uri.fsPath}`,
             `replace PC_INTERNAL_STATE_DIR=${robotData}`,
+            'delete PC_SHOP',
         ]);
         assert.strictEqual(collection.scopes.get('robot')!.options[1]?.applyAtProcessCreation, true);
         assert.match(`${collection.scopes.get('robot')!.description}`, /PartCAD's data/);
         // Nothing set is nothing said: that terminal's `pc` uses PartCAD's
         // default, as the editor's backend does.
-        assert.deepStrictEqual(collection.scopes.get('jigs')!.calls.slice(-1), ['delete PC_INTERNAL_STATE_DIR']);
+        assert.deepStrictEqual(collection.scopes.get('jigs')!.calls.slice(-2), [
+            'delete PC_INTERNAL_STATE_DIR',
+            'delete PC_SHOP',
+        ]);
         assert.deepStrictEqual(collection.globalCalls, []);
 
         // The setting cleared: the value goes with it.
         advertise(collection, [robot], [], () => '');
-        assert.deepStrictEqual(collection.scopes.get('robot')!.calls.slice(-1), ['delete PC_INTERNAL_STATE_DIR']);
+        assert.deepStrictEqual(collection.scopes.get('robot')!.calls.slice(-2), [
+            'delete PC_INTERNAL_STATE_DIR',
+            'delete PC_SHOP',
+        ]);
     });
 
     test('a relative data folder is not passed to a terminal', () => {
@@ -153,7 +165,20 @@ suite('Workspace folder for pc init', () => {
 
         advertise(collection, [robot], [], () => 'data');
 
-        assert.deepStrictEqual(collection.scopes.get('robot')!.calls.slice(-1), ['delete PC_INTERNAL_STATE_DIR']);
+        assert.deepStrictEqual(collection.scopes.get('robot')!.calls.slice(-2), [
+            'delete PC_INTERNAL_STATE_DIR',
+            'delete PC_SHOP',
+        ]);
+    });
+
+    test("a folder's terminals work in the shop its window does, where one is chosen", () => {
+        const collection = new ScopingCollection();
+
+        advertise(collection, [robot, jigs], [], undefined, (folder) => (folder.name === 'robot' ? 'lab' : undefined));
+
+        assert.deepStrictEqual(collection.scopes.get('robot')!.calls.slice(-1), ['replace PC_SHOP=lab']);
+        assert.match(`${collection.scopes.get('robot')!.description}`, /in the shop 'lab'/);
+        assert.deepStrictEqual(collection.scopes.get('jigs')!.calls.slice(-1), ['delete PC_SHOP']);
     });
 
     test('the daemon is told the folder a new package is in, and nothing for one outside every folder', () => {

@@ -288,6 +288,8 @@ _NON_GEOMETRIC_CONFIG_KEYS = frozenset(
         # judges ('QualPlugin.cache_key_suffix') - keys on them itself.
         "export",
         "render",
+        # What the object is used for, not what it is (see 'partcad.tool').
+        "tool",
         # Outputs, not inputs. A part that gains a material has not become a
         # different shape (see test_shape_properties.py).
         "properties",

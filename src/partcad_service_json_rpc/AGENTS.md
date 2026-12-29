@@ -464,7 +464,7 @@ Method names mirror `partcad-cli` subcommands: `inspect.part|sketch|interface|as
   at a time and a table of forty rows asked row by row would queue every other tab behind it; the thumbnails are
   kept in PartCAD's cache under the shape's key and the size (`partcad/thumbnail.py`). The plan is what has to be
   done, in order, given the user's Build vs Buy choices -- which the client sends with every request, since they
-  are kept on the client's machine (`partcad_utils/garage.py`) and never read from disk here. With `document`
+  are kept on the client's machine (`partcad_utils/shops.py`) and never read from disk here. With `document`
   it also carries the pages that explain each item, which for an assembly is the very instruction book
   `assembly.guide` writes, and `pages` maps each item to its page, so the step on screen and the page of the
   book are one. `assembly.guide` returns the plan and the pages too, takes `subassemblies` (`pc instructions -r`; `recursive`
@@ -578,7 +578,7 @@ for its items, a cart per supplier, as ordering it would, and its `--json` has a
 It and `supply.find` are daemon methods because a provider is a plugin -- asking one runs its code in a sandbox or
 a container the daemon owns, and a manufacturer is handed a model a CAD wrapper exports. All three take the
 client's Build vs Buy choices (`bvb`, or the Buy tab's `choices`) and fill the cart with them, so that what the user
-builds is not quoted (see `partcad_utils.garage`). The two CLI ones do their work inside a waiting window of
+builds is not quoted (see `partcad_utils.shops`). The two CLI ones do their work inside a waiting window of
 `SUPPLY_WINDOW_SECONDS` with a `reason` (see `timeouts` in the root `AGENTS.md`): a supplier's first request can be
 minutes of silence starting its sandbox, and the client's default five minutes gave up on exactly that on Windows.
 

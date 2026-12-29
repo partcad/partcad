@@ -100,6 +100,13 @@
           "description": "Whether this joint is made by pushing one part past a feature on the other that springs back behind it - a clip, a barb, a detent. Getting past means the two solids pass through each other, and a model that holds no springs holds them overlapping, so the interference is expected rather than reported. Turned or not, but never alongside 'selfScrew': a joint is snapped together or threaded into place, not both.",
           "type": "boolean"
         },
+        "tool": {
+          "description": "What this step is done with, one tool or a list of them. Each is the path of a part or an assembly that is a tool ('//builtin/tools:screwdriver'), or a type of tool, 'driver' or 'holder', which is the default one of that type in the shop of whoever puts the assembly together.",
+          "anyOf": [
+            { "type": "string", "minLength": 1 },
+            { "type": "array", "items": { "type": "string", "minLength": 1 }, "minItems": 1 }
+          ]
+        },
         "holdWith": { "$ref": "#/definitions/holdInterfaces" },
         "holdWithInstance": { "$ref": "#/definitions/holdInterfaces" },
         "holdWithForce": { "$ref": "#/definitions/force" },

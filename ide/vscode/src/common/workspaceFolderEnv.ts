@@ -34,16 +34,19 @@
 // `partcad.internalStateDir` is set, for the same reason and per folder for the
 // same reason again: the setting may be given per workspace folder, and a `pc`
 // typed into a folder's terminal has to reach the daemon, the caches and the
-// garage the editor uses for that folder. Nothing is set where the setting is
+// shop the editor uses for that folder. Nothing is set where the setting is
 // empty, which leaves the terminal's `pc` to PartCAD's own default -- the one
-// the editor's backend gets too.
+// the editor's backend gets too. And `PC_SHOP`, where `partcad.shop` says which
+// shop this window works in ("My Shops" sets it): what is chosen there is what
+// `pc manuf`, `pc cae` and `pc design cam` in its terminals work with as well.
 //
 
 import * as path from 'path';
 import * as vscode from 'vscode';
 
-import { getInternalStateDirFromSetting } from './settings';
-import { STATE_DIR_ENV, stateDirEnvValue } from './stateDir';
+import { getInternalStateDirFromSetting, getShopFromSetting } from './settings';
+import { aliasProblem } from './shops';
+import { SHOP_ENV, STATE_DIR_ENV, stateDirEnvValue } from './stateDir';
 
 /**
  * The variable. Kept in step with `WORKSPACE_FOLDER_ENV` in
@@ -61,6 +64,12 @@ export function stateDirSettingOf(folder: vscode.WorkspaceFolder): string {
     return getInternalStateDirFromSetting('partcad', folder.uri);
 }
 
+/** `partcad.shop` as a folder's terminals read it: an alias a shop can have, or nothing. */
+export function shopSettingOf(folder: vscode.WorkspaceFolder): string | undefined {
+    const alias = getShopFromSetting('partcad', folder.uri);
+    return alias === undefined || aliasProblem(alias) ? undefined : alias;
+}
+
 /**
  * Set the variables on the terminals of each folder in `added`, and take them
  * off those of each folder in `removed`.
@@ -70,14 +79,15 @@ export function stateDirSettingOf(folder: vscode.WorkspaceFolder): string {
  * scope it empties every scope, which is why `refreshToolsPath` deletes the
  * variables it owns instead.
  *
- * `stateDirOf` is `stateDirSettingOf`, a parameter so that a test need not
- * write settings.
+ * `stateDirOf` and `shopOf` are `stateDirSettingOf` and `shopSettingOf`,
+ * parameters so that a test need not write settings.
  */
 export function advertiseWorkspaceFolders(
     collection: vscode.GlobalEnvironmentVariableCollection,
     added: readonly vscode.WorkspaceFolder[],
     removed: readonly vscode.WorkspaceFolder[] = [],
     stateDirOf: (folder: vscode.WorkspaceFolder) => string = stateDirSettingOf,
+    shopOf: (folder: vscode.WorkspaceFolder) => string | undefined = shopSettingOf,
 ): void {
     for (const folder of removed) {
         collection.getScoped({ workspaceFolder: folder }).clear();
@@ -99,17 +109,24 @@ export function advertiseWorkspaceFolders(
         } else {
             scoped.replace(STATE_DIR_ENV, stateDir, { applyAtProcessCreation: true });
         }
+        const shop = shopOf(folder);
+        if (shop === undefined) {
+            scoped.delete(SHOP_ENV);
+        } else {
+            scoped.replace(SHOP_ENV, shop, { applyAtProcessCreation: true });
+        }
         scoped.description =
             [
                 ...(value === undefined ? [] : ['Tells `pc init` which folder this window has open']),
                 ...(stateDir === undefined ? [] : [`Tells \`pc\` to keep PartCAD's data in ${stateDir}`]),
+                ...(shop === undefined ? [] : [`Tells \`pc\` to work in the shop '${shop}'`]),
             ].join('; ') || undefined;
     }
 }
 
 /**
  * Advertise every workspace folder now, each one added or removed later, and
- * all of them again when `partcad.internalStateDir` changes.
+ * all of them again when `partcad.internalStateDir` or `partcad.shop` changes.
  */
 export function registerWorkspaceFolderVariable(context: vscode.ExtensionContext): void {
     const collection = context.environmentVariableCollection;
@@ -119,7 +136,7 @@ export function registerWorkspaceFolderVariable(context: vscode.ExtensionContext
             advertiseWorkspaceFolders(collection, event.added, event.removed),
         ),
         vscode.workspace.onDidChangeConfiguration((event) => {
-            if (event.affectsConfiguration('partcad.internalStateDir')) {
+            if (event.affectsConfiguration('partcad.internalStateDir') || event.affectsConfiguration('partcad.shop')) {
                 advertiseWorkspaceFolders(collection, vscode.workspace.workspaceFolders ?? []);
             }
         }),

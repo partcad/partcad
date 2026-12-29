@@ -909,6 +909,7 @@ class AssemblyFactoryAssy(AssemblyFactoryFile):
                 name or node.get("part", None) or node.get("assembly", None),
                 connect.get("name", None),
             ),
+            package=self.project.name,
         )
 
     async def handle_node(self, assembly, node, link_name=None):

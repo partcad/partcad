@@ -6,7 +6,7 @@ A `frame` is a beam with a `bracket` screwed to each end. The bracket is the
 interesting part: it has an SKU of its own, so it can be bought assembled,
 and it can be put together from two plates and four screws, each of which
 has an SKU too. Which of the two *you* do is your choice, made with
-`pc bvb` or in the IDE's Build vs Buy tab, and kept on your machine rather
+`pc manuf bvb` or in the IDE's Build vs Buy tab, and kept on your machine rather
 than in the package.
 
 | `pc bom :frame` | Bracket bought (the default) | Bracket built |
@@ -23,7 +23,7 @@ than in the package.
 - A sub-assembly can only be built when every step says what it is joined to
   and how, as [bracket.assy](./bracket.assy) does with `connectPorts` and
   `how`. One whose parts are placed by `location:` is always bought whole,
-  and `pc bvb` says why.
+  and `pc manuf bvb` says why.
 - The bracket is joined to the beam by ports of the plates in it, which it
   gives names of its own with `map:`.
 - The package has to say `manufacturable: true` here, because the examples
@@ -36,7 +36,7 @@ What is sold comes from the CSV file of [provider_store](../provider_store/).
 ## Usage
 What the frame is made of, and what of it can be built or bought:
 ```shell
-pc bvb :frame
+pc manuf bvb :frame
 ```
 
 What has to be bought, with nothing chosen yet:
@@ -47,7 +47,7 @@ pc supply quote :frame     # $34.00
 
 Choose to build the brackets:
 ```shell
-pc bvb --build bracket :frame
+pc manuf bvb --build bracket :frame
 ```
 
 The same two commands now list and quote what the brackets are made of:
@@ -58,7 +58,7 @@ pc supply quote :frame     # $22.00
 
 Go back to buying them:
 ```shell
-pc bvb --reset bracket :frame
+pc manuf bvb --reset bracket :frame
 ```
 
 

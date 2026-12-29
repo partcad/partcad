@@ -28,6 +28,7 @@ import { getLSClientTraceLevel } from './common/utilities';
 import { createOutputChannel, isVirtualWorkspace, onDidChangeConfiguration, registerCommand } from './common/vscodeapi';
 
 import { PartcadExplorer } from './PartcadExplorer';
+import { PartcadShops } from './PartcadShops';
 import { InspectOptions, PartcadInspector } from './PartcadInspector';
 import { PartcadContext } from './PartcadContext';
 import { PartcadLint } from './PartcadLint';
@@ -1504,6 +1505,13 @@ location: [[100, 0, 0], [0, 0, 1], 0]
     context.subscriptions.push(partcadExplorerView);
     // What a link selects a row in (see 'PartcadExplorer.reveal').
     partcadExplorer.setView(partcadExplorerView);
+
+    /* And the shops things are made in, beneath it. What the Digital Thread says of
+       an object's making is asked again when the shop in use changes. */
+    new PartcadShops(serverId, {
+        shopChanged: () => partcadViewer?.shopChanged(),
+        reveal: async (kind, pkg, name) => await partcadExplorer?.reveal(kind, pkg, name),
+    }).register(context);
 
     /* Instantiate the inspector */
     partcadInspector = new PartcadInspector(context.extensionUri);

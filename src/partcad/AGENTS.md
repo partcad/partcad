@@ -723,10 +723,10 @@ at all).
   of such a part is also the one lookup in `Project._enumerate_shapes_async()` that has to be awaited
   (`get_part_async`): the part does not exist until the object that produces it has been built.
 
-- **Built-in packages** (`./src/partcad/builtin`): PartCAD ships eight packages inside itself, reachable from
+- **Built-in packages** (`./src/partcad/builtin`): PartCAD ships ten packages inside itself, reachable from
   every context as `//builtin/export`, `//builtin/render`, `//builtin/import`, `//builtin/open`,
-  `//builtin/cam`, `//builtin/scene`, `//builtin/color` and `//builtin/building` (loaded
-  on demand by `Context.get_project`, see `output.py`). All but the last three declare implementations — the file
+  `//builtin/cam`, `//builtin/draft`, `//builtin/scene`, `//builtin/color`, `//builtin/building` and `//builtin/tools`
+  (loaded on demand by `Context.get_project`, see `output.py`). All but the last four declare implementations — the file
   types `pc export`, `pc render`, `pc import`, `pc ide open` and `pc cam` write — in
   exactly the form a user's package declares one: a `path` to a script, its `pythonRequirements`, and the
   parameters. So adding a
@@ -1410,6 +1410,16 @@ at all).
   material by its factory (`_lend_cmf`); the manufacturer provider is sent the design's STEP, not the part's own
   geometry.
 
+- **A tool is a part or an assembly with a `tool:` section** (`tool.py`, `partcad_utils/tool_kinds.py`; design record
+  `docs/design/tools-and-shops.md`): what kind of tool it is, and which of its own interfaces that kind works with and is
+  held by. `tool.of_shape` reads the section and `tool.interfaces_of` resolves its roles against the object once it is
+  made. The tools a request is made with arrive with it (`tools`, the default of each type in the client's shop), are
+  kept for the length of that request in `workshop.using_tools`, which the daemon sets beside `build_plan.use_choices` in
+  `_in_workshop`, and are asked for by `workshop.default_tool(kind)`; nothing here reads a shop. A connection names what
+  it is made with (`how: tool:`, `assembly_connect.ConnectHow.tools`), by type or by path, and `tool.wanted` is the one
+  answer to which tool that is - the instructions draw it, and the `connect` check fails what is none. A tool is never
+  part of the assembly: it is in no bill of materials, and one that cannot be found keeps nothing from being built.
+
 - **Build vs Buy decides the build plan, and the plan decides the instruction book** (`build_plan.py`): the
   tree of an object's line items says what each can be (bought, built, both, neither); `effective_choice` is
   the user's choice where both are possible and "buy" until they make one, the same default `procurement`
@@ -1418,7 +1428,7 @@ at all).
   once, in the lowest-level assembly holding all of them. `assembly_guide.build_guide_async` writes its pages in
   exactly that order and returns which page is which item's; the IDE's Build tab lists the same plan, so the two
   cannot disagree. The IDE recounts the Build vs Buy rows itself (`ide/vscode/src/webview/bvb.ts`), so the
-  effective-choice rule is written there too. The choices are kept by clients only (`partcad_utils/garage.py`).
+  effective-choice rule is written there too. The choices are kept by clients only (`partcad_utils/shops.py`).
   "Can be built" in that tree is what `pc qual test -f manufacturability` would accept without geometry or a
   supplier: instructions that are complete, a tolerance, a pinned file, an ASSY file for an assembly (the
   `problems` of a node, worded as the test words them; `test/manufacturability.tolerance_failure` is shared).
@@ -1787,7 +1797,8 @@ at all).
   (`linked_item`), alias and enrich sources (parts, sketches, assemblies, scenes), the sketch of an extrusion, a
   sweep, a wall's openings, a `walls` scene's outline, an interface's sketch, a part's `visual:`, and the
   software an object ships with (`software.lookup(referrer=)`: the package that wrote the list travels with
-  it as `software_resolved_by`, since an alias hands the list on). Nothing else does, and a lookup with no referrer is never refused: a command (`pc`, the IDE, MCP) names an object to
+  it as `software_resolved_by`, since an alias hands the list on), and the tool a connection is made with
+  (`ConnectHow.package`, asked in `tool.wanted_async`). Nothing else does, and a lookup with no referrer is never refused: a command (`pc`, the IDE, MCP) names an object to
   look at it, which is how its own package develops it and what `pc qual test -r` and `pc render -r` need. A new
   place that resolves a reference a package wrote passes the package that wrote it. Instances and `aliases:`
   names of a private object are private; an alias the package declares under a name of its own is not. Not the
@@ -1811,6 +1822,10 @@ at all).
   display-only `rgba` (`//builtin/color:rgba;color=C91A09FF`, `manufacturable: false`). It is PartCAD's because
   PartCAD writes references to it (`cmf.RGBA`) - for a hex or CSS colour, and for a source's colour nothing
   claims - and a reference it writes has to resolve in any context, with or without the public index.
+
+  `//builtin/tools` is objects and nothing else: `screwdriver`, a No. 2 Phillips one read from a STEP file, with the
+  interfaces of its tip and of where it is held. It is what a `connect:` names under `how: tool:` where a package has no
+  tool of its own, so it depends on no other package and is there without a network.
 
   `//builtin/building` declares objects too: `wall`, a `type: wall` part whose `length`, `height`, `radius`,
   `openings` and `thickness` (114.3 mm, 4.5 in -- a 2x4 stud and two half-inch drywall boards -- by default) are `%...%` expressions over parameters of the same names -- a

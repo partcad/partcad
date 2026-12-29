@@ -55,9 +55,9 @@ pc supply quote :frame
 
 The same with the brackets put together rather than bought:
 ```shell
-pc bvb --build bracket :frame
+pc manuf bvb --build bracket :frame
 pc supply quote :frame
-pc bvb --reset bracket :frame
+pc manuf bvb --reset bracket :frame
 ```
 
 Any number of one part:
