@@ -239,7 +239,7 @@ def _read_tools(value, package):
     whichever of that type the user keeps in their shop, or an object, by its
     path as any other is named: one of 'package' where it says no package. The
     objects come back under their full names. Whether each is the tool it is
-    taken for is not looked at here ('tool.wanted'): that takes the package it
+    taken for is not looked at here ('tool.wanted_async'): that takes the package it
     is in, which nothing else about putting the assembly together needs.
     """
     tools = []
@@ -355,6 +355,8 @@ class ConnectHow:
         # values: string or list of strings
         # default: none
         self.tools, self._tool_problems = _read_tools(config.get("tool", None), package)
+        # Who names them: a tool may be its own package's alone (see 'partcad.privacy').
+        self.package = package
 
         # 'threadStep' is inherited from the interfaces being connected when the
         # ASSY file does not give one: see 'resolve()'.

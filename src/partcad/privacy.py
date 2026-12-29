@@ -27,7 +27,7 @@ What is checked is a *reference*: a name written in a package, by an object of
 it, that PartCAD resolves on that object's behalf - an ASSY link, an alias or
 an enrich's 'source:', the sketch an extrusion, a sweep, a wall or an interface
 names, the wall a 'walls' scene stands up, a part's 'visual:', the software an
-object ships with. Whoever resolves
+object ships with, the tool a connection is made with. Whoever resolves
 one says which package wrote it, as the 'referrer' of the lookup
 ('Project.get_part', 'Context.get_part' and their siblings), and the lookup
 refuses the object there.
