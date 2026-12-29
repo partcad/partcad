@@ -37,6 +37,10 @@ ENDPOINTS = {
 def test_start_prints_the_endpoint_it_was_given(monkeypatch, os_name):
     monkeypatch.setattr(os, "name", os_name)
     monkeypatch.setattr(start_command.client, "start_daemon", lambda **_: ENDPOINTS[os_name])
+    # Which remote serves this workspace is read from the files of this machine, the way
+    # this machine reads them: not as the platform this test only says it is on.
+    monkeypatch.setattr(start_command.client, "selected_remote", lambda *_, **__: None)
+    monkeypatch.setattr(start_command.client, "repository_notice", lambda *_, **__: None)
 
     result = CliRunner().invoke(start_command.cli, [])
 
