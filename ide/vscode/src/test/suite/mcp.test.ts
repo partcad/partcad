@@ -32,8 +32,13 @@ suite('MCP servers', () => {
     test('a package folder gets `pc -p <folder> mcp`, started in that folder', () => {
         const folder = { name: 'widget', fsPath: '/work/widget', isPackage: true };
         assert.deepStrictEqual(mcpServerCommands(PC, [folder]), [
-            { label: 'PartCAD', command: PC, args: ['-p', '/work/widget', 'mcp'], cwd: '/work/widget' },
+            { label: 'PartCAD', command: PC, args: ['-p', '/work/widget', 'mcp'], cwd: '/work/widget', env: {} },
         ]);
+    });
+
+    test('a server works in the shop this window does, where one is chosen', () => {
+        const folder = { name: 'widget', fsPath: '/work/widget', isPackage: true };
+        assert.deepStrictEqual(mcpServerCommands(PC, [folder], 'lab')[0].env, { ['PC_SHOP']: 'lab' });
     });
 
     test('a folder that is not a package gets none', () => {

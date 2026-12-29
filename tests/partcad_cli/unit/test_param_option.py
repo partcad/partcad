@@ -65,7 +65,9 @@ COMMANDS = [
     ("commands.instructions", "assembly.guide", ["instructions"]),
     ("commands.info", "info.object", ["info"]),
     ("commands.bom", "bom", ["bom"]),
-    ("commands.bvb", "manufacturing.tree", ["bvb"]),
+    ("commands.manuf.bvb", "manufacturing.tree", ["manuf", "bvb"]),
+    # 'pc bvb' is 'pc manuf bvb' under its old name, and sends from there.
+    ("commands.manuf.bvb", "manufacturing.tree", ["bvb"]),
     ("commands.ide.view", "inspect.object", ["ide", "view"]),
     ("analysis", "cae.analyze", ["cae", "fea"]),
     ("analysis", "cae.analyze", ["cae", "cfd"]),

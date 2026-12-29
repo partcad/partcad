@@ -238,6 +238,16 @@ The `manufacturing:` section, what is bought and what is made, and the routes of
   material by its factory (`_lend_cmf`); the manufacturer provider is sent the design's STEP, not the part's own
   geometry.
 
+- **A tool is a part or an assembly with a `tool:` section** (`tool.py`, `partcad_utils/tool_kinds.py`; design record
+  `docs/design/tools-and-shops.md`): what kind of tool it is, and which of its own interfaces that kind works with and is
+  held by. `tool.of_shape` reads the section and `tool.interfaces_of` resolves its roles against the object once it is
+  made. The tools a request is made with arrive with it (`tools`, the default of each type in the client's shop), are
+  kept for the length of that request in `workshop.using_tools`, which the daemon sets beside `build_plan.use_choices` in
+  `_in_workshop`, and are asked for by `workshop.default_tool(kind)`; nothing here reads a shop. A connection names what
+  it is made with (`how: tool:`, `assembly_connect.ConnectHow.tools`), by type or by path, and `tool.wanted` is the one
+  answer to which tool that is - the instructions draw it, and the `connect` check fails what is none. A tool is never
+  part of the assembly: it is in no bill of materials, and one that cannot be found keeps nothing from being built.
+
 - **Build vs Buy decides the build plan, and the plan decides the instruction book** (`build_plan.py`): the
   tree of an object's line items says what each can be (bought, built, both, neither); `effective_choice` is
   the user's choice where both are possible and "buy" until they make one, the same default `procurement`
@@ -246,7 +256,7 @@ The `manufacturing:` section, what is bought and what is made, and the routes of
   once, in the lowest-level assembly holding all of them. `assembly_guide.build_guide_async` writes its pages in
   exactly that order and returns which page is which item's; the IDE's Build tab lists the same plan, so the two
   cannot disagree. The IDE recounts the Build vs Buy rows itself (`ide/vscode/src/webview/bvb.ts`), so the
-  effective-choice rule is written there too. The choices are kept by clients only (`partcad_utils/garage.py`).
+  effective-choice rule is written there too. The choices are kept by clients only (`partcad_utils/shops.py`).
   "Can be built" in that tree is what `pc qual test -f manufacturability` would accept without geometry or a
   supplier: instructions that are complete, a tolerance, a pinned file, an ASSY file for an assembly (the
   `problems` of a node, worded as the test words them; `test/manufacturability.tolerance_failure` is shared).

@@ -128,7 +128,7 @@ CHANGES_NO_DECLARATION = {
     "des-search": "reads the package and the public index",
     "mfg-buy": "reads the bill of materials and asks suppliers for quotes; it writes nothing",
     "mfg-buy-order": "lays out an order for the user to place; it writes nothing",
-    "mfg-bvb": "records Build vs Buy choices under ~/.partcad/garage, never in partcad.yaml",
+    "mfg-bvb": "records Build vs Buy choices under ~/.partcad/shop, never in partcad.yaml",
     "sys-healthcheck": "repairs the machine and the daemon; nothing it runs changes partcad.yaml",
     "sys-init": "runs `pc init`, which creates a package with no objects in it",
     "sys-setup": "installs PartCAD",

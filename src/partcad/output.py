@@ -247,6 +247,10 @@ BUILTIN_BUILDING_PACKAGE = "//builtin/building"
 # '//builtin/render' those names are the projections, and this one is reached
 # only by naming it (docs/design/export-and-render.md, 6.1).
 BUILTIN_DRAFT_PACKAGE = "//builtin/draft"
+# And what things are put together with, for a package or a shop that has no
+# tools of its own: a screwdriver, today. It is no more than files and depends on
+# no other package, so an assembly can name what drives its screws anywhere.
+BUILTIN_TOOLS_PACKAGE = "//builtin/tools"
 BUILTIN_ROOT_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "builtin")
 BUILTIN_PATHS = {
     BUILTIN_ROOT_PACKAGE: BUILTIN_ROOT_PATH,
@@ -259,6 +263,7 @@ BUILTIN_PATHS = {
     BUILTIN_COLOR_PACKAGE: os.path.join(BUILTIN_ROOT_PATH, "color"),
     BUILTIN_BUILDING_PACKAGE: os.path.join(BUILTIN_ROOT_PATH, "building"),
     BUILTIN_DRAFT_PACKAGE: os.path.join(BUILTIN_ROOT_PATH, "draft"),
+    BUILTIN_TOOLS_PACKAGE: os.path.join(BUILTIN_ROOT_PATH, "tools"),
 }
 
 # File types declared in a 'render:' section like any other, but which no

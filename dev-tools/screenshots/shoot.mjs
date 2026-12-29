@@ -34,6 +34,7 @@ import {
     openFile,
     orbit,
     paneHeight,
+    part,
     partcadView,
     rowAction,
     select,
@@ -141,11 +142,20 @@ const SETTINGS = {
  *
  * The workspace's PartCAD daemon is stopped first, so that the one the extension
  * starts is a child of this VS Code: it inherits PARTCAD_IDE_PORT from it, which
- * is what sends what it shows to this window.
+ * is what sends what it shows to this window. It works in the default shop,
+ * whichever one its taker does: that is the one 'shopRestore' puts back.
  */
-async function inVSCode(folder, steps) {
-    spawnSync(PC, ['--no-ansi', 'daemon', 'stop'], { cwd: folder, stdio: 'ignore' });
-    const vscode = await launch({ code: CODE, profile: PROFILE, extensions: EXTENSIONS, settings: SETTINGS, folder });
+async function inVSCode(folder, steps, more = {}) {
+    const env = { PC_SHOP: 'default', ...more };
+    spawnSync(PC, ['--no-ansi', 'daemon', 'stop'], { cwd: folder, stdio: 'ignore', env: { ...process.env, ...env } });
+    const vscode = await launch({
+        code: CODE,
+        profile: PROFILE,
+        extensions: EXTENSIONS,
+        settings: SETTINGS,
+        folder,
+        env,
+    });
     try {
         // The extension's own terminals, its first load of the package.
         await sleep(15000);
@@ -163,23 +173,61 @@ async function inVSCode(folder, steps) {
 const out = (name) => path.join(OUT, `${name}.png`);
 
 /**
+ * An internal state directory of this run's own with two shops in it, made by
+ * the commands a user makes them with: what a picture shows is not what its
+ * taker has, and taking it changes nothing of theirs.
+ */
+function scratchShops(folder) {
+    const state = path.join(WORK, 'shops-state');
+    fs.rmSync(path.join(state, 'shops'), { recursive: true, force: true });
+    const env = { PC_INTERNAL_STATE_DIR: state, PC_SHOP: 'default' };
+    const pc = (...args) => {
+        const ran = spawnSync(PC, ['--no-ansi', 'manuf', ...args], {
+            cwd: folder,
+            encoding: 'utf8',
+            env: { ...process.env, ...env },
+        });
+        if (ran.status !== 0) {
+            throw new Error(`pc manuf ${args.join(' ')}: ${ran.stdout}${ran.stderr}`);
+        }
+    };
+    pc('tools', 'add', '//builtin/tools:screwdriver');
+    pc('tools', 'add', 'vise');
+    pc('shops', 'add', 'lab', '--name', 'The lab at work');
+    pc('tools', 'add', '--shop', 'lab', '//builtin/tools:screwdriver');
+    return env;
+}
+
+/**
  * The Build vs Buy choices saved on this machine, file by file: a shot that
- * makes a choice puts them back with 'garageRestore' when it is done, so that
+ * makes a choice puts them back with 'shopRestore' when it is done, so that
  * taking a picture changes nothing about what its taker builds.
  *
  * Where they are is PartCAD's to say - its internal state directory, which a
  * configuration can move - so 'pc config' is asked; under it the layout is
- * fixed: 'garage/default/bvb', a file per object (see 'partcad_utils.garage').
+ * fixed: 'shops/default/bvb', a file per object (see 'partcad_utils.shops').
+ * Listing the shops is what gives a directory of an earlier PartCAD, 'garage',
+ * that name: the editor would, and choices found there only after the shot
+ * would be taken for the shot's own.
  */
-function garageSnapshot() {
+function shopSnapshot() {
+    const listed = spawnSync(PC, ['--no-ansi', 'manuf', 'shops', 'list'], { encoding: 'utf8' });
+    if (listed.status !== 0) {
+        throw new Error(`pc manuf shops list: ${listed.stdout}${listed.stderr}`);
+    }
     const config = spawnSync(PC, ['--no-ansi', 'config'], { encoding: 'utf8' });
     const found = /internal_state_dir: (.+)$/m.exec(`${config.stdout ?? ''}${config.stderr ?? ''}`);
     if (!found) {
         throw new Error("'pc config' did not say where PartCAD keeps its state (internal_state_dir)");
     }
     const state = found[1].trim();
-    const directory = path.join(state, 'garage', 'default', 'bvb');
-    // The folders a choice would create, deepest first, for 'garageRestore'
+    // Where it could not be given that name, it is used where it is until it
+    // can be, which may be in the middle of the shot.
+    if (!fs.existsSync(path.join(state, 'shops')) && fs.existsSync(path.join(state, 'garage'))) {
+        throw new Error(`'${path.join(state, 'garage')}' has to be renamed to 'shops' first, and PartCAD could not`);
+    }
+    const directory = path.join(state, 'shops', 'default', 'bvb');
+    // The folders a choice would create, deepest first, for 'shopRestore'
     // to take away again.
     const absent = [directory, path.dirname(directory), path.dirname(path.dirname(directory))].filter(
         (folder) => !fs.existsSync(folder),
@@ -194,10 +242,10 @@ function garageSnapshot() {
 }
 
 /**
- * Put the choices 'garageSnapshot' found back: what a shot added goes, what it
+ * Put the choices 'shopSnapshot' found back: what a shot added goes, what it
  * changed is as it was, and a folder it created goes once it is empty again.
  */
-function garageRestore({ directory, absent, files }) {
+function shopRestore({ directory, absent, files }) {
     for (const name of fs.existsSync(directory) ? fs.readdirSync(directory) : []) {
         if (name.endsWith('.json') && !files.has(name)) {
             fs.rmSync(path.join(directory, name));
@@ -220,7 +268,7 @@ function garageRestore({ directory, absent, files }) {
 
 /**
  * Run 'steps' with no Build vs Buy choice saved for any of 'objects', and the
- * garage put back afterwards.
+ * shop put back afterwards.
  *
  * A picture of a Manufacturing tab is of what PartCAD does with nothing chosen:
  * the choices of whoever takes it are theirs, not PartCAD's, and would be in
@@ -228,12 +276,12 @@ function garageRestore({ directory, absent, files }) {
  * Build. An object is named as its package's own (`provider_store:nut`), so
  * that it is found under whatever package the examples were opened as; its
  * file is found by the object it says it is for, not by its name, whose
- * escaping is the extension's to know (see 'partcad_utils.garage').
+ * escaping is the extension's to know (see 'partcad_utils.shops').
  */
 async function withoutChoices(objects, steps) {
-    const garage = garageSnapshot();
+    const shop = shopSnapshot();
     try {
-        for (const [name, bytes] of garage.files) {
+        for (const [name, bytes] of shop.files) {
             let object;
             try {
                 object = JSON.parse(bytes.toString('utf8')).object;
@@ -241,12 +289,12 @@ async function withoutChoices(objects, steps) {
                 continue;
             }
             if (typeof object === 'string' && objects.some((one) => object === one || object.endsWith(`/${one}`))) {
-                fs.rmSync(path.join(garage.directory, name));
+                fs.rmSync(path.join(shop.directory, name));
             }
         }
         await steps();
     } finally {
-        garageRestore(garage);
+        shopRestore(shop);
     }
 }
 
@@ -971,6 +1019,34 @@ const SHOTS = {
         });
     },
 
+    // My Shops, with a tool of it in the Digital Thread: docs/source/config_tools.rst.
+    async 'vscode-shops'() {
+        const folder = path.join(EXAMPLES, 'feature_tools');
+        const env = scratchShops(folder);
+        await inVSCode(
+            folder,
+            async (page) => {
+                await partcadView(page, ['Explorer', 'My Shops', 'Inspector']);
+                await openViewer(page);
+                await layout(page, { sidebar: 420 });
+                await command(page, 'View: Close Panel').catch(() => {});
+                await paneHeight(page, 'Inspector', 170);
+                await page.locator('.pane-body .monaco-list-row', { hasText: 'screwdriver' }).first().click();
+                await sleep(15000);
+                await tidy(page);
+                const side = await part(page, 'sidebar');
+                const view = await canvas(page);
+                await shot(page, out('vscode-shops'), {
+                    x: side.x,
+                    y: side.y,
+                    width: view.x + view.width - side.x,
+                    height: side.height,
+                });
+            },
+            env,
+        );
+    },
+
     // A port, and the sketch that is its boundary, as the Digital Thread draws
     // them: docs/source/config_interfaces.rst, "Port boundary".
     async 'interface-m3'() {
@@ -1233,7 +1309,7 @@ const SHOTS = {
     // unless somebody chooses to build it - which is what 'dt-manufacturing'
     // shows. So this one chooses to, by its switch in Build vs Buy, as a person
     // would, and the Build tab then has the step that makes it. The choice is
-    // saved in the garage of whoever takes the picture, so the garage is put
+    // saved in the shop of whoever takes the picture, so the shop is put
     // back as it was afterwards (see 'withoutChoices').
     async 'dt-manufacturing-build'() {
         await withoutChoices(['provider_manufacturer:assembly'], () =>

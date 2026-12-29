@@ -10,8 +10,7 @@ import typing
 
 import rich_click as click
 
-from partcad_utils import garage
-
+from .. import workshop
 from ..parameters import param_option, param_params
 from ..service import run
 
@@ -22,7 +21,7 @@ if typing.TYPE_CHECKING:
 @click.command(
     help=(
         "Print the bill of materials of a part, an assembly or a scene: what has to be procured to have it. "
-        "What is built is listed as what it is made of, and what is bought as itself, as chosen with 'pc bvb' or "
+        "What is built is listed as what it is made of, and what is bought as itself, as chosen with 'pc manuf bvb' or "
         "in the IDE's Build vs Buy tab and saved on this machine; a line nobody chose for is bought where it can be"
     )
 )
@@ -68,10 +67,10 @@ def cli(
             "stop_at_purchasable": stop_at_purchasable,
             "json": api,
             # The Build vs Buy choices, as 'pc instructions' sends them: saved
-            # by the client on this machine (see 'partcad_utils.garage'), and
+            # by the client on this machine (see 'partcad_utils.shops'), and
             # keyed by the fully qualified name only the daemon resolves
             # 'object' to - so all of them go, and the daemon picks.
-            "bvb": garage.load_all_bvb(),
+            **workshop.params(),
         },
         needs_context=True,
     )

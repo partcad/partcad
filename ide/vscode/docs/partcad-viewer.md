@@ -14,7 +14,7 @@ The panel is a strip of tabs over one object, not a canvas:
 | **CFD** | parts and assemblies that declare `cfd:` scenarios | the daemon's `cae.list` and `cae.analyze` (what `pc cae cfd -f <name>` runs) |
 | **Multibody** (Analysis, id `multibody`) | parts, assemblies, scenes that declare `multibody:` (or `qual: sim:`) | the daemon's `cae.list` (that this PartCAD has the analysis), `qual.simulations` (what the object declares), `qual.simulate` (what `pc cae multibody -f <name>` runs) and `qual.sim.render` (the run in 3D, its video, a picture at a time) |
 | **Warpage** | parts printed on a filament printer (`manufacturing: fff:`) | the daemon's `cae.list` (whether it applies, or why not, and what the part is printed at) and `cae.analyze` (what `pc cae warpage` runs), asked for what it last answered (`stored`) until **Analyse** is pressed |
-| **Build vs Buy** | parts, assemblies | the daemon's `manufacturing.tree` and `manufacturing.details`, and the user's choices from `~/.partcad/garage`; the Color, Material and Finish columns from each node's `cmf` |
+| **Build vs Buy** | parts, assemblies | the daemon's `manufacturing.tree` and `manufacturing.details`, and the user's choices from `~/.partcad/shops/<shop>/bvb/`; the Color, Material and Finish columns from each node's `cmf` |
 | **Build** | whatever is built | the daemon's `manufacturing.plan` (the order `pc instructions` writes its pages in) |
 | **Buy** | whatever is bought | the daemon's `supply.quote` (the cart `pc supply quote` fills) |
 | **Bill of Materials** | parts, assemblies | the daemon's `bom` (what `pc bom` prints), with each line's `cmf` as Color, Material and Finish columns |
@@ -553,7 +553,7 @@ the protocol has no authentication.
 | `src/partcad/qual/report.py` | One object's `pc qual test` as a list of verdicts, for the Basic, Topology and Other tabs |
 | `src/partcad/qual/catalog.py` | What each check is and what to do when it fails, for this tab and for the documentation |
 | `src/partcad/requirements.py` | What a requirement means and whether the model meets it, for this tab and for `pc qual test` |
-| `src/common/garage.ts` | Where the Build vs Buy choices are kept, on this machine |
+| `src/common/shops.ts` | The shops of this machine: their tools, and the Build vs Buy choices made in each |
 | `src/webview/runsPane.ts` | One pane for a list of runs, which the Analysis tabs and both Multibody tabs are: the list, the toolbar (the field naming who runs a row, the button that runs it, Save), which run each answer is kept as, and when a row is run |
 | `src/webview/analysis.ts` | The studies of the FEA and CFD tabs: which apply, the scenarios declared, "Remeshed with", what each run answered, its cuts, and what its controls draw |
 | `src/webview/warpage.ts` | The Warpage tab: the process line, the faces and edges of a print with how far each comes out, and when it is run |
@@ -937,7 +937,7 @@ that can only be bought, only be built, or both is; that what a line is made of 
 built — is the same one `partcad.build_plan` orders the Build tab by, and the two have to agree. The thumbnails
 and measurements (`manufacturing.details`) come a few lines at a time, so that the table fills in and other tabs
 get a turn; the daemon caches each thumbnail under the shape's hash *and* its size. What the user chose is kept
-by the extension host, in `~/.partcad/garage/default/bvb/<object>.json` — never by the daemon, which may be
+by the extension host, in `~/.partcad/shops/<shop>/bvb/<object>.json` — never by the daemon, which may be
 somebody else's — and sent with every Build and Assembly request.
 
 **Build** is the build plan (`manufacturing.plan`) on the left and a page of the instruction book on the right.

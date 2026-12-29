@@ -9,8 +9,9 @@ import typing
 
 import rich_click as click
 
-from partcad_utils import framing, garage
+from partcad_utils import framing
 
+from .. import workshop
 from ..parameters import param_option, param_params
 from ..service import run
 
@@ -23,7 +24,7 @@ if typing.TYPE_CHECKING:
         "Write the assembly instructions of an assembly, as PDF or HTML. "
         "The steps follow the assembly's links in order; -r adds the steps of every sub-assembly that is built "
         "and -b the making of every part that is built, each where it is first needed, as the IDE's Build tab "
-        "lists them. What is built and what is bought is what was chosen with 'pc bvb' or in the IDE's Build vs Buy tab, saved "
+        "lists them. What is built and what is bought is what was chosen with 'pc manuf bvb' or in the IDE's Build vs Buy tab, saved "
         "on this machine"
     ),
 )
@@ -93,10 +94,10 @@ def cli(
             "build_parts": build_parts,
             "ignore_manufacturability": ignore_manufacturability,
             # The Build vs Buy choices are saved by the client that made them,
-            # on this machine (see 'partcad_utils.garage'), and keyed by the
+            # on this machine (see 'partcad_utils.shops'), and keyed by the
             # fully qualified name only the daemon resolves 'object' to - so
             # all of them go, and the daemon picks.
-            "bvb": garage.load_all_bvb(),
+            **workshop.params(),
             # Only the file is kept here, and the model would be every
             # illustration sent a second time beside the copy inside it.
             "document": False,

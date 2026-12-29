@@ -39,9 +39,7 @@ import typing
 
 import rich_click as click
 
-from partcad_utils import garage
-
-from ... import fast_only, object_kind
+from ... import fast_only, object_kind, workshop
 from ...exclude import exclude_option, exclude_params
 from ...impl_params import impl_param_option, impl_param_params
 from ...parameters import param_option, param_params
@@ -215,6 +213,7 @@ def cli(
                 # the daemon may be on another machine (see 'simulation_output').
                 "inline": bool(video_path),
                 **param_params(params),
+                **workshop.params(),
                 **(impl_param_params(impl_params) if impl_params else {}),
                 **exclude_params(exclude),
             },
@@ -247,10 +246,10 @@ def cli(
             # The Build vs Buy choices, which decide whether a part a
             # manufacturer makes to order is tested as bought from it: saved
             # by the client that made them, on this machine (see
-            # 'partcad_utils.garage'), and keyed by the fully qualified names
+            # 'partcad_utils.shops'), and keyed by the fully qualified names
             # only the daemon resolves - so all of them go, as 'pc instructions'
             # sends them.
-            "bvb": garage.load_all_bvb(),
+            **workshop.params(),
             **param_params(params),
             **impl_param_params(impl_params),
             **exclude_params(exclude),

@@ -73,7 +73,7 @@ which of its rules hold something else up.
 | `qual/`, `requirements*`, `compare` | [qualification](../../docs/notes/core/qualification.md) |
 | `cae*`, `validation`, `warpage`, `implementation*`, `flow_*` | [analysis](../../docs/notes/core/analysis.md) |
 | `simulation`, `physics`, `scene*`, a `walls` scene | [simulation](../../docs/notes/core/simulation.md) |
-| `part_config_manufacturing`, `cam*`, `procurement`, `supply_split`, `build_plan`, `manufacturability*` | [manufacturing](../../docs/notes/core/manufacturing.md) |
+| `part_config_manufacturing`, `cam*`, `procurement`, `supply_split`, `build_plan`, `tool`, `workshop`, `manufacturability*` | [manufacturing](../../docs/notes/core/manufacturing.md) |
 | `output`, `builtin/`, an `export:`, `render:`, `import:`, `open:` or `cam:` section, a file's name | [file-types](../../docs/notes/core/file-types.md) |
 | reading STEP, glTF, IFC or DXF: `step_*`, `import_*`, `gltf_document`, `ifc_model`, `implicit_parts` | [reading-files](../../docs/notes/core/reading-files.md) |
 | `basic_shapes`, `brep_*`, `surface`, `shape_measure`, whether a part is a solid | [geometry](../../docs/notes/core/geometry.md) |

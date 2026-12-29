@@ -1,0 +1,65 @@
+# Tools to put things together with, for a package that has none of its own.
+#
+# A tool is a part or an assembly with a 'tool:' section (see `partcad.tool`),
+# and PartCAD needs very little here to be useful: something for a `connect:`
+# to name under `how: tool:`, and for a shop to have in it, before anybody has
+# modelled the tools they own. So what is here is of no brand and claims no
+# maker's dimensions, and it depends on no other package: `//builtin` is what
+# is there without a network.
+#
+# The interfaces are declared here for the same reason. The tip of a driver is
+# a frame at its very end, with Z along the driver and away from what it
+# drives: a recess is described the same way in the head of a screw, Z out of
+# it, so that the two meet when their frames do.
+
+name: //builtin/tools
+desc: |
+  Tools to put things together with, for a package or a shop that has none of
+  its own yet: `screwdriver`, a No. 2 Phillips one. A `connect:` names it under
+  `how: tool:`, and `pc manuf tools add //builtin/tools:screwdriver` puts it in
+  a shop.
+
+# What things are made with rather than things to make.
+manufacturable: false
+
+# What the files are drawn in, so that a picture of a tool has the colours its
+# file says. Only pictures: nobody makes these.
+colors:
+  steel:
+    desc: The bright steel a blade is drawn in
+    display: "#C2C7CC"
+    manufacturable: false
+    ids: {step: "#C2C7CC"}
+  handle-red:
+    desc: The red a handle is drawn in
+    display: "#CC291C"
+    manufacturable: false
+    ids: {step: "#CC291C"}
+
+interfaces:
+  phillips-2-tip:
+    desc: The tip of a No. 2 Phillips driver, which goes into the recess of a screw
+    ports:
+      tip:
+  fingertip:
+    desc: Where a finger, of a hand or of a robot, presses on what it holds
+    ports:
+      pad: # Z is the way the finger presses
+
+parts:
+  screwdriver:
+    type: step
+    desc: |
+      A No. 2 Phillips screwdriver with a 100 mm blade, for M3 to M5 screws.
+      Its tip is at the origin and its handle up along +Z.
+    implements:
+      phillips-2-tip: [[0, 0, 0], [0, 0, 1], 0]
+      # On either side of the waist of the handle.
+      fingertip:
+        thumb: [[8.6, 0, 110], [0, 1, 0], -90]
+        index: [[-8.6, 0, 110], [0, 1, 0], 90]
+    tool:
+      type: driver
+      interfaces:
+        tip: phillips-2-tip
+        grip: [thumb, index]

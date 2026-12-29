@@ -47,7 +47,7 @@ and on the first that does otherwise.
 | **Design → Draft** | For a part, an assembly or a sketch: `//builtin/draft`'s dimensioned sheet, as `pc design render -t //builtin/draft:svg` draws it, and a toolbar of **Save** alone. Another drawing package's sheet - `//pub/feature/render/draftwright`'s, `//pub/feature/cad/solidcraft`'s, `//pub/feature/cad/cadcraft`'s - is saved through **Save to ...** by its type (`//pub/feature/render/draftwright:pdf`). |
 | **Analysis → FEA**, **CFD** | For a part that declares scenarios (`fea:`, `dynamic:`, `thermal:`, `cfd:`): the scenarios, listed on the left with the first one selected, each name led by a mark saying how its last run went (a green ✓ passed, a red ✗ failed, a red ! could not run). **FEA** lists the part's static, dynamic and thermal scenarios as a tree, under a **Static**, a **Dynamic** and a **Thermal** group that each fold away; **CFD** lists its flow scenarios. Selecting one runs it - `pc cae fea -f <name>`, `pc cae dynamic`, `pc cae thermal` or `pc cae cfd` - and shows the model it produced - stress, natural frequencies and mode shapes, temperatures, flow - and what it found, or why it could not run. A scenario that states a `validation:` is marked by it. Over the model is a toolbar: **Analysed by** names the solver - filled in with the scenario's own or the configured one, offering the others PartCAD knows of for its analysis, and taking any other name typed into it; another runs it with that one - **Remeshed with** says whether the part is remade by a remesh plugin before it is meshed, and with which - ticked with the scenario's own `remesh:`, or unticked with QuadWild with Bi-MDF waiting in its field, which is enabled while it is ticked - **Analyse** runs it again, and **Save** saves what it kept (`pc cae export`) or a picture of its result (`pc cae render`), as the tab shows it. Beside a 3D result are its legend - what it is of, and a colour bar with its numbers and the limit marked - its conditions, drawn on the model where its ports land (a fixture in blue, a load as a red arrow), and the findings that say where they are, pinned there and numbered as they are listed; under them **Field**, **Step**, **Range** and **Deformation** colour the model again from what the run kept (`pc cae render -t glb`, never solving it again), and **Play** draws it as a video (`-t webm`), each enabled by what its file type reads. A tab is disabled for a part that declares nothing it lists. |
 | **Analysis → Warpage** | For a part printed on a filament printer (`manufacturing: fff:`): how far each of its faces and edges comes out from the design once the print has cooled and is off the bed, the furthest first, each over the design's tolerance with a ✓ or a ✗ - `pc cae warpage`. Selecting one shows where it is, by fading the rest of the model, which is coloured by how much of the tolerance is used up. It shows the last answer and runs only when **Analyse** is pressed, since a run can take hours. **Process** says what the part is printed at and in, and **Edit** opens it in `partcad.yaml`. For any other part the tab is disabled, saying why. |
-| **Manufacturing → Build vs Buy** | For a part or an assembly: every part, piece of stock and sub-assembly it is made of, with a picture, a count, its size, weight and material, and a **Build**/**Buy** switch on each. A line that can only be bought or only be built has its switch fixed, saying why; a line that can be neither is marked **Incomplete**; building a line brings in what it is made of, buying it hides that. The choices are kept on this machine, in `~/.partcad/garage/default/bvb/`, and `pc instructions` reads them too. |
+| **Manufacturing → Build vs Buy** | For a part or an assembly: every part, piece of stock and sub-assembly it is made of, with a picture, a count, its size, weight and material, and a **Build**/**Buy** switch on each. A line that can only be bought or only be built has its switch fixed, saying why; a line that can be neither is marked **Incomplete**; building a line brings in what it is made of, buying it hides that. The choices are kept on this machine, in `~/.partcad/shops/<shop>/bvb/`, in the shop this workspace uses, and `pc instructions` reads them too. |
 | **Manufacturing → Build** | For whatever is built: the order to make it in - a part's stock first and the part last; an assembly's links, each built part preceded by the step that makes it, and with **Recursively** each built sub-assembly before the link that adds it. Selecting a step shows its page of the instructions: how to make a part (and its CAM toolpath, where it is cut), or the step that adds a link. |
 | **Manufacturing → Buy** | For whatever is bought: where it can be bought, and a quote per supplier. |
 | **Manufacturing → Bill of Materials** | For a part or an assembly: what has to be procured to have it, as `pc bom` lists it - a made part as the stock it is made from, a sub-assembly with a vendor and an SKU as one item ordered whole. |
@@ -285,6 +285,24 @@ can be looked for at. The list is worked out when you ask, for that object alone
 `pc login` signs in with (it is `pc supply open`). If the supplier wants you to log in first, **Log In** runs `pc login`
 in a terminal and the inventory opens afterwards. A supplier with no inventory to open is asked whether it has the
 object instead. What it costs is in the Digital Thread's **Buy** tab.
+
+## Your shops and your tools
+
+**My Shops**, between the PartCAD Explorer and the PartCAD Inspector, is what you make things with: your shops, each
+with a list of tools - printers, routers, screwdrivers, vises - and with the Build vs Buy choices made in it. They are
+kept on this machine, not in any package.
+
+- There is always one shop, *My garage* until you call it something else. **+** at the top of the view makes another.
+- **+** on a shop adds a tool to it: any part or assembly of the workspace with a `tool:` section, or one PartCAD comes
+  with, such as `//builtin/tools:screwdriver`. The first of a type is the default of that type, marked with a star.
+- The shop with the check mark is the one this workspace works with. **Use in This Workspace** on another one
+  changes that, and is kept in the workspace's settings as `partcad.shop`. The `PartCAD` terminals and the MCP server
+  of this window use the same one.
+- Click a tool to see it in the Digital Thread.
+
+![My Shops](https://github.com/partcad/partcad/blob/main/docs/source/images/vscode-shops.png?raw=true)
+
+The same is done on the command line with `pc manuf shops` and `pc manuf tools`.
 
 ## Inspecting published PartCAD packages
 

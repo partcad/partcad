@@ -11,8 +11,9 @@ up to date.
 
 | File | What it shows | Used in | Taken by |
 | --- | --- | --- | --- |
-| `vscode1.png` | VS Code with the extension: the PartCAD side bar, `examples/wormgear.assy` from `//pub/robotics/parts/gobilda` in the editor, the assembly in the Digital Thread, PartCAD's log in the terminal. Retake after **View in Digital Thread** was added: the title bar of the ASSY file in the editor has no PartCAD icon at its left. Retake after **Save to ...** was added: the 3D view in it has no **Save** at its top right (not retaken under Xvfb as root, where the window's title says `[Superuser]`) | `README.md`, `docs/source/index.rst`, `ide/vscode/README.md` (the Marketplace page) | `shoot.mjs vscode1` |
-| `vscode2.png` | The same for `feature_interface:connect-mates`, an assembly with parameters, which the Inspector lists. Retake after **View in Digital Thread** was added: the title bar of the ASSY file in the editor has no PartCAD icon at its left. Retake after **Save to ...** was added: the 3D view in it has no **Save** at its top right, as `vscode1.png` | `ide/vscode/README.md` | `shoot.mjs vscode2` |
+| `vscode1.png` | VS Code with the extension: the PartCAD side bar, `examples/wormgear.assy` from `//pub/robotics/parts/gobilda` in the editor, the assembly in the Digital Thread, PartCAD's log in the terminal. Retake after **View in Digital Thread** was added: the title bar of the ASSY file in the editor has no PartCAD icon at its left. Retake after **Save to ...** was added: the 3D view in it has no **Save** at its top right (not retaken under Xvfb as root, where the window's title says `[Superuser]`). Retake after **My Shops** was added: the side bar in it has no such view between the Explorer and the Inspector | `README.md`, `docs/source/index.rst`, `ide/vscode/README.md` (the Marketplace page) | `shoot.mjs vscode1` |
+| `vscode2.png` | The same for `feature_interface:connect-mates`, an assembly with parameters, which the Inspector lists. Retake after **View in Digital Thread** was added: the title bar of the ASSY file in the editor has no PartCAD icon at its left. Retake after **Save to ...** was added: the 3D view in it has no **Save** at its top right, as `vscode1.png`. Retake after **My Shops** was added: the side bar in it has no such view between the Explorer and the Inspector | `ide/vscode/README.md` | `shoot.mjs vscode2` |
+| `vscode-shops.png` | **My Shops** in the side bar, with two shops made for the picture, and the screwdriver of one of them in the Digital Thread | `docs/source/config_tools.rst`, `ide/vscode/README.md` | `shoot.mjs vscode-shops` |
 | `interface-m3.png` | The interface `m3`: a port drawn as its axes and its boundary sketch | `docs/source/config_interfaces.rst` | `shoot.mjs interface-m3` |
 | `interface-orientation.png` | `example-motor` seen from above, its four NEMA-17 mounting ports each pointing its X axis at the next one | `docs/source/config_interfaces.rst` | `shoot.mjs interface-orientation` |
 | `interface-orientation-2.png` | The same view with the motor faded out, so only the ports are left | `docs/source/config_interfaces.rst` | taken with the one above |
@@ -189,7 +190,7 @@ The point is that a retake differs from the last take only in what changed in Pa
   settings, with the extension installed from the `.vsix`. Nothing your own VS Code has - its theme, its other
   extensions, a panel you resized - gets into a picture, and nothing one screenshot leaves open gets into the
   next one. Nor does a Build vs Buy choice you saved: a shot of a Manufacturing tab is taken with none saved for
-  the object it shows, and your garage is put back afterwards (`withoutChoices`). It is a VS Code downloaded for
+  the object it shows, and your shop is put back afterwards (`withoutChoices`). It is a VS Code downloaded for
   testing, started with `--no-sandbox` because such a download has no setuid sandbox helper (the extension's own
   test runner does the same).
 * **Its own Digital Thread port.** PartCAD sends what it shows to TCP port 9137 on the loopback interface, and
@@ -263,6 +264,13 @@ assembly rather than an example made for the purpose.
 The same layout - with the Inspector 260 pixels high rather than 200 - with `feature_interface` expanded and
 `connect-mates` opened and selected instead. It is there for the Inspector: `connect-mates` takes two parameters, and the Inspector lists them with their values and the
 Update button.
+
+### `vscode-shops.png`
+
+`examples/feature_tools` opened as the workspace, with an internal state directory of the run's own (`scratchShops`):
+two shops, made with `pc manuf`, so that the picture shows neither the taker's shops nor changes them. The first
+`screwdriver` row of My Shops is clicked, which shows it in the Digital Thread, and the picture is cut to the side bar
+and the panel. The Inspector pane is 170 pixels high, the side bar 420 wide.
 
 ### `interface-m3.png`
 
@@ -344,12 +352,12 @@ would (`bvbChoose`), so that the Build tab has the step that makes it before the
 so it is bought by its SKU.
 
 **What a person chose is not in these pictures.** Every Manufacturing shot is of what PartCAD does with nothing
-chosen, so each starts with no choice saved for the object it shows, and ends with the garage as it found it,
+chosen, so each starts with no choice saved for the object it shows, and ends with the shop as it found it,
 the choice `dt-manufacturing-build` makes taken away too (`withoutChoices`). Without that, a cylinder its taker
-once switched to Build would be on Build in `dt-manufacturing`. The shot copies the garage's choices first --
+once switched to Build would be on Build in `dt-manufacturing`. The shot copies the shop's choices first --
 where they are is `pc config`'s `internal_state_dir` -- sets aside the files of the objects it shows (found by
 the object each file says it is for, not by its escaped name), and puts every file back as it was afterwards,
-taking away any folder it created (`garageSnapshot`, `garageRestore`). A shot killed outright does not get to
+taking away any folder it created (`shopSnapshot`, `shopRestore`). A shot killed outright does not get to
 put them back: the choices it set aside were only ever for these examples.
 
 A part made *from stock* is not the example to reach for here, which cost a run to find:

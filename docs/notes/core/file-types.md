@@ -32,10 +32,10 @@ How a file type is declared and found: `export:`, `render:`, `import:`, `open:` 
   of such a part is also the one lookup in `Project._enumerate_shapes_async()` that has to be awaited
   (`get_part_async`): the part does not exist until the object that produces it has been built.
 
-- **Built-in packages** (`./src/partcad/builtin`): PartCAD ships eight packages inside itself, reachable from
+- **Built-in packages** (`./src/partcad/builtin`): PartCAD ships ten packages inside itself, reachable from
   every context as `//builtin/export`, `//builtin/render`, `//builtin/import`, `//builtin/open`,
-  `//builtin/cam`, `//builtin/scene`, `//builtin/color` and `//builtin/building` (loaded
-  on demand by `Context.get_project`, see `output.py`). All but the last three declare implementations — the file
+  `//builtin/cam`, `//builtin/draft`, `//builtin/scene`, `//builtin/color`, `//builtin/building` and `//builtin/tools`
+  (loaded on demand by `Context.get_project`, see `output.py`). All but the last four declare implementations — the file
   types `pc export`, `pc render`, `pc import`, `pc ide open` and `pc cam` write — in
   exactly the form a user's package declares one: a `path` to a script, its `pythonRequirements`, and the
   parameters. So adding a
@@ -70,6 +70,10 @@ How a file type is declared and found: `export:`, `render:`, `import:`, `open:` 
   display-only `rgba` (`//builtin/color:rgba;color=C91A09FF`, `manufacturable: false`). It is PartCAD's because
   PartCAD writes references to it (`cmf.RGBA`) - for a hex or CSS colour, and for a source's colour nothing
   claims - and a reference it writes has to resolve in any context, with or without the public index.
+
+  `//builtin/tools` is objects and nothing else: `screwdriver`, a No. 2 Phillips one read from a STEP file, with the
+  interfaces of its tip and of where it is held. It is what a `connect:` names under `how: tool:` where a package has no
+  tool of its own, so it depends on no other package and is there without a network.
 
   `//builtin/building` declares objects too: `wall`, a `type: wall` part whose `length`, `height`, `radius`,
   `openings` and `thickness` (114.3 mm, 4.5 in -- a 2x4 stud and two half-inch drywall boards -- by default) are `%...%` expressions over parameters of the same names -- a

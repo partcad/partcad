@@ -48,7 +48,7 @@ The plan of a part is a list: the part last, and before it the stock it is made
 from - and that stock's stock - as far back as the first one that is bought.
 
 The names of the user's choices and the escaping of the file they are saved in
-are 'partcad_utils.garage', and what a choice comes to on a line is
+are 'partcad_utils.shops', and what a choice comes to on a line is
 'partcad_utils.bvb', which says where else that rule is written.
 """
 
@@ -58,7 +58,7 @@ from dataclasses import dataclass, field
 from typing import Optional, cast
 
 from partcad_utils.bvb import effective_choice, is_missing  # noqa: F401 - 'is_missing' is read from here
-from partcad_utils.garage import BUILD, CHOICES
+from partcad_utils.shops import BUILD, CHOICES
 
 from . import cmf, procurement
 from .assembly import Assembly
@@ -394,10 +394,10 @@ async def _part_node_async(ctx: "Context", part: "Shape", node_id, link, index, 
 #
 
 # The Build vs Buy choices of whoever asked for the work in progress, as
-# 'partcad_utils.garage.load_all_bvb' gives them: '{object: {line item:
+# 'partcad_utils.shops.load_all_bvb' gives them: '{object: {line item:
 # choice}}', one entry per object they browsed. A client sends them with the
 # request that needs them, because a daemon can be somebody else's (see
-# 'partcad_utils.garage'), and the daemon sets them here for that request
+# 'partcad_utils.shops'), and the daemon sets them here for that request
 # alone ('use_choices'): a context variable, so that no other request sees
 # them, and every task the request starts does.
 _choices: contextvars.ContextVar = contextvars.ContextVar("partcad_build_plan_choices", default=None)
@@ -417,7 +417,7 @@ def choice_for(root: str, name: str) -> Optional[str]:
 
     'root' is the object they browsed - the assembly being tested, or the part
     on its own - since a choice is made for one object's tree (see
-    'partcad_utils.garage'): a bracket can be built for one assembly and
+    'partcad_utils.shops'): a bracket can be built for one assembly and
     bought for another.
     """
     choices = (_choices.get() or {}).get(root)
