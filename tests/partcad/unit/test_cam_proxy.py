@@ -218,6 +218,12 @@ def test_the_answer_is_keyed_on_the_slicers_code_and_defaults(package):
     (package / "slicing" / "helper.py").write_text('WHOSE = "another"\n')
     code = keys()
     assert code[0] != before[0] and code[1:] == before[1:]
+    # Another of the slicer's scripts, neither of them edited.
+    (package / "slicing" / "other.py").write_text(textwrap.dedent(SLICE))
+    code = keys()
+    text = (package / "slicing" / "partcad.yaml").read_text()
+    (package / "slicing" / "partcad.yaml").write_text(text.replace("slice.py", "other.py"))
+    assert keys()[0] != code[0] and keys()[1:] == code[1:]
     text = (package / "slicing" / "partcad.yaml").read_text()
     (package / "slicing" / "partcad.yaml").write_text(text.replace("gyroid", "lines"))
     assert keys()[1] != before[1]
@@ -267,7 +273,9 @@ def test_what_a_slicers_program_makes_is_read_off_it(ctx, sliced):
     made = asyncio.run(part.materialize_async(ctx))
     assert made["product"] == "what it lays"
     assert made["stats"] == {"layers": 12}, "what is said of the route is its slicer's"
-    (_slicer, _asked), (reader, said) = asked
+    (_slicer, first), (reader, said) = asked
+    # A part that names no printer is printed on one only when it is asked for: to read its program as to write it.
+    assert said["machine"] == first["machine"] == "fff"
     assert reader == "//builtin/cam:gcode" and said["pinned"] and said["materialize"]
     assert not os.path.exists(said["output_dir"]), "it is written nowhere: the route is the slicer's"
 
@@ -306,14 +314,42 @@ def _run(package, tmp_path, request, *groups):
 
 
 @pytest.mark.cad
-def test_the_script_asks_the_slicer_and_finishes_its_program(package, tmp_path):
+@pytest.mark.parametrize("packaged", [False, True])
+def test_the_script_asks_the_slicer_and_finishes_its_program(package, tmp_path, packaged):
     slicing = package / "slicing"
+    if packaged:
+        for directory in (package, slicing):
+            (directory / "helper").mkdir()
+            (directory / "helper.py").rename(directory / "helper" / "__init__.py")
     answer, program = _run(package, tmp_path, {"walls": 3}, (slicing, slicing / "slice.py"))
     assert answer["success"], answer
     assert program == "own start\nslicer sliced 4 walls in slicing\nown end in package"
     # What the slicer counted, and each found the helper beside it.
     assert answer["stats"] == {"layers": 12, "helpers": ["own", "own"], "walls": 3}
     assert answer["warnings"] == ["thin"]
+
+
+@pytest.mark.cad
+def test_what_the_slicer_makes_of_its_request_is_its_own(package, tmp_path):
+    """The caller goes on with what it asked, and not with what the slicer turned it into."""
+    slicing = package / "slicing"
+    (package / "own.py").write_text(
+        "def process(path, request):\n"
+        "    result = proxy(path, request)\n"
+        "    result['stats'] = {'printer': request['printer']}\n"
+        "    return result\n"
+    )
+    (slicing / "slice.py").write_text(
+        "def process(path, request):\n"
+        "    request['printer']['name'] = 'mine'\n"
+        "    request['printer']['volume'].append(4)\n"
+        "    open(path, 'w').close()\n"
+        "    return {'success': True, 'exception': None}\n"
+    )
+    printer = {"name": "//shop:mini", "volume": [1, 2, 3]}
+    answer, _program = _run(package, tmp_path, {"printer": printer}, (slicing, slicing / "slice.py"))
+    assert answer["success"], answer
+    assert answer["stats"] == {"printer": printer}
 
 
 @pytest.mark.cad

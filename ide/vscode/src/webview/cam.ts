@@ -84,6 +84,14 @@ export function editsOf(controls: CamControl[], entered: Record<string, string>)
     return edits;
 }
 
+/** What a printer does instead of what the part states of a setting, as a line under its field; null where nothing. */
+export function printedOf(control: CamControl, printer: string | null | undefined): string | null {
+    if (control.printed === undefined || control.printed === null || !printer) {
+        return null;
+    }
+    return `${control.printed} on ${printer}, whatever is stated here`;
+}
+
 /** How a part is made, as one sentence: by what, on what, from what. */
 export function makingOf(data: CamSettingsData): string {
     const machine = data.machine ?? '';
@@ -374,6 +382,10 @@ export class CamView {
         field.setAttribute('aria-label', labelOf(control.key));
         this.fields.set(control.key, field);
         row.append(name, field);
+        const instead = printedOf(control, this.data?.printer);
+        if (instead !== null) {
+            row.append(el('span', 'cam-printed', instead));
+        }
         return row;
     }
 

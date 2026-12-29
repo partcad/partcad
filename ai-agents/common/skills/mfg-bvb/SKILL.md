@@ -38,7 +38,8 @@ Where it lives, one file per object the tab was opened on:
   the one command it is given to.
 - It decides more than what is ordered: a printed part that is built is routed and
   analysed for the default printer of the shop (`/pc:mfg-tools`), and one that is
-  bought for the printer of the service that makes it.
+  made to order for the printer of the first service that would make it, where that
+  service names one. One bought by its vendor and SKU is taken as it is declared.
 - **Read by:** the IDE, which reads the file each time its Build vs Buy tab is
   shown and rewrites the whole file on every switch; `pc manuf bvb`; `pc bom`,
   `pc supply find` and `pc supply quote`, which list and quote what a built line
@@ -95,7 +96,10 @@ pc --no-ansi design cam --json -O <scratch dir> <part> 2>&1      # what building
 `<count>` is the count per product times the number of products. Quoting
 follows `/pc:mfg-buy` (what a quote sends, and to whom). For building, weigh
 whether the user has the machine, the stock line's price, and what `pc design cam`
-says: the filament length, the passes and the cut length. A part that has a
+says: the filament length, the passes and the cut length. Its log names the printer
+the route is for. A line nobody chose is bought, so that may be a service's printer,
+whose route is no evidence for printing it here: say so, and offer to choose `build`
+for that line and route it again. Do not record it without a yes. A part that has a
 problem (its `reason`, or a failing `pc qual test -f manufacturability`) cannot
 really be built until `/pc:mfg-add` fixes it.
 

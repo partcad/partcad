@@ -92,6 +92,50 @@ def test_what_is_not_the_part_is_left_out(gcode, tmp_path, said):  # noqa: F811
     assert result["stats"]["volume"] == pytest.approx(60, rel=1e-3)
 
 
+def test_a_layer_is_as_tall_as_the_slicer_says(gcode, tmp_path):  # noqa: F811
+    """And not down to the part's layer under it, where only support is laid between them; nor as tall as a bridge."""
+    lines = ["M83", ";TYPE:Perimeter", ";HEIGHT:0.2"]
+    for layer in range(1, 6):
+        lines += [";TYPE:Support material", ";HEIGHT:0.1", "G0 X160 Y20 Z%.2f" % (layer * HEIGHT - 0.1), "G1 X90 E1"]
+        lines += [";TYPE:Bridge infill", ";HEIGHT:0.4"] + _lines(layer * HEIGHT, relative=True)[0][:3]
+        lines += [";TYPE:Perimeter", ";HEIGHT:0.2"] + _lines(layer * HEIGHT, relative=True)[0][3:]
+    result = _read(gcode, tmp_path, lines)
+    assert result["stats"]["volume"] == pytest.approx(60, rel=1e-3)
+    assert _volume(result["product"]) == pytest.approx(60, rel=0.05)
+
+
+@pytest.mark.parametrize("said", [";HEIGHT:0.2", "; LAYER_HEIGHT: 0.2", None])
+def test_nothing_is_laid_where_the_part_has_a_gap(gcode, tmp_path, said):  # noqa: F811
+    """0.4 mm with only support in it, which the layer over it does not reach down through."""
+    lines = ["M83", ";TYPE:Perimeter"] + ([said] if said else [])
+    for layer in (1, 2, 5):
+        lines += _lines(layer * HEIGHT, relative=True)[0]
+        if layer == 2:
+            lines += [";TYPE:Support", "G0 X160 Y20 Z0.6", "G1 X90 E1", "G1 Z0.8", "G1 X160 E1", ";TYPE:Perimeter"]
+    result = _read(gcode, tmp_path, lines)
+    assert result["stats"]["layers"] == 3
+    assert result["stats"]["volume"] == pytest.approx(36, rel=1e-3)
+    # A layer reaching down through the gap would be a third as wide, and leave its lines apart.
+    assert _volume(result["product"]) == pytest.approx(36, rel=0.05)
+
+
+def test_counting_from_elsewhere_does_not_move_the_head(gcode, tmp_path):  # noqa: F811
+    """'G92 X0' after a move along X says where the head is, and the next move goes on from there."""
+    lines = _program(True)
+    turned = []
+    for line in lines:
+        if line.startswith("G1 X"):
+            # The same 10 mm, in two halves counted from where each starts.
+            fed = float(line.split("E")[1].split()[0]) / 2
+            turned += ["G92 X0", "G1 X5 E%.6f" % fed, "G92 X0", "G1 X5 E%.6f" % fed, "G92 X110"]
+        else:
+            turned.append(line)
+    result = _read(gcode, tmp_path, turned)
+    assert result["stats"]["volume"] == pytest.approx(60, rel=1e-3)
+    box = _bbox(result["product"])
+    assert (box.min.X, box.max.X) == pytest.approx((-40, -30), abs=0.3)
+
+
 @pytest.mark.parametrize("last", [0.5, 0.6, 0.77])
 def test_a_raft_is_under_the_part_and_not_in_it(gcode, tmp_path, last):  # noqa: F811
     """With a gap over it, and with the support beside the part laid at heights of its own."""

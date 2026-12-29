@@ -95,7 +95,7 @@ class PartFactoryAlias(pf.PartFactory):
 
             # pc_logging.debug("Initialized an alias to %s" % self.source)
 
-    async def source_async(self):
+    async def source_part_async(self):
         """What this points at, or None: as the printer prints it where this is taken as printed on one.
 
         A reference is its source under another name, so on a printer it is
@@ -105,7 +105,7 @@ class PartFactoryAlias(pf.PartFactory):
         return printers.carried(self.ctx, source, self.config)
 
     def source_part(self):
-        """'source_async' for whoever cannot wait for it."""
+        """'source_part_async' for whoever cannot wait for it."""
         source = self.ctx._get_part(self.source, referrer=self.project.name)
         return printers.carried(self.ctx, source, self.config)
 
@@ -115,7 +115,7 @@ class PartFactoryAlias(pf.PartFactory):
         Resolving is the point: the source may live in another package, and
         asking the context for it loads - and so downloads - that package.
         """
-        source = await self.source_async()
+        source = await self.source_part_async()
         if not source:
             raise Exception(f"The alias source {self.source} is not found")
         await source.prepare_async()
@@ -139,7 +139,7 @@ class PartFactoryAlias(pf.PartFactory):
     async def instantiate(self, obj):
         with pc_logging.Action("Alias", obj.project_name, f"{obj.name}:{self.source_part_name}"):
 
-            source = await self.source_async()
+            source = await self.source_part_async()
             if not source:
                 pc_logging.error(f"The alias source {self.source} is not found")
                 return None
@@ -218,7 +218,7 @@ class PartFactoryAlias(pf.PartFactory):
         None, which the manufacturability test reads as a part type that cannot
         say, and failed.
         """
-        source = await self.source_async()
+        source = await self.source_part_async()
         if not source:
             return None
         return await source.get_tolerance()

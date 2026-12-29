@@ -25,6 +25,7 @@ and the bed at the design's bottom. A print that is not the size of its design i
 refused, since then one of them is not what it was taken for.
 """
 
+import bisect
 import math
 import re
 from typing import TYPE_CHECKING, Any
@@ -40,6 +41,8 @@ else:
 COMMAND = re.compile(r"^(?:N\d+\s*)?([GM])(\d+)(?![\d.])")
 WORD = re.compile(r"([A-Z])\s*([-+]?(?:\d+\.?\d*|\.\d+))")
 KIND = re.compile(r"^;\s*(?:TYPE|FEATURE)\s*:\s*(.*?)\s*$", re.IGNORECASE)
+# How tall it lays what follows (`;HEIGHT:0.2`, as PrusaSlicer and OrcaSlicer do; `; LAYER_HEIGHT: 0.2`, as Bambu Studio).
+TALL = re.compile(r"^;\s*(?:LAYER_)?HEIGHT\s*:\s*(\d+\.?\d*|\.\d+)\s*$", re.IGNORECASE)
 
 # How a slicer's name of what is not the part starts, in small letters.
 NOT_THE_PART = ("skirt", "brim", "raft", "support", "prime", "wipe", "custom")
@@ -54,7 +57,10 @@ ARC_TOLERANCE = 0.01
 
 
 class Bead(cam_fff.Path):
-    """A path with what is laid along it: how wide, and how tall its layer is."""
+    """A path with what is laid along it: how wide, and how tall its layer is.
+
+    As wide as a rectangle of that height holding what is fed: the widest it is, round at its sides, is 'across'.
+    """
 
     __slots__ = ("width", "height")
 
@@ -63,6 +69,11 @@ class Bead(cam_fff.Path):
         self.width = width
         # Told in 'read', once every layer is known.
         self.height = 0.0
+
+    @property
+    def across(self):
+        """How wide the stadium is that holds what is fed ('cam_fff.Settings.bead_area')."""
+        return self.width + self.height * (1.0 - math.pi / 4.0)
 
 
 def _arc(here, end, words, scale, clockwise):
@@ -94,19 +105,27 @@ def _arc(here, end, words, scale, clockwise):
 
 
 def moves(text):
-    """Every move of a program that lays material: '(kind, z, points, fed)', the points where it goes from and through.
+    """Every move of a program that lays material: '(kind, z, points, fed, tall)', the points where it goes from and through.
 
     'kind' is what the slicer says is laid, in small letters, or None before it
-    has said; 'fed' the filament fed on the way, in mm of it.
+    has said; 'fed' the filament fed on the way, in mm of it; 'tall' how tall
+    the slicer says it is laid, or None before it has said.
     """
+    # Where the head is as the program counts it, and where that count starts:
+    # 'G92' says the head is somewhere else, and does not move it.
     at = {"X": 0.0, "Y": 0.0, "Z": 0.0, "E": 0.0}
+    zero = dict(at)
     absolute, absolute_e, scale = True, True, 1.0
-    kind = None
+    kind, tall = None, None
     for raw in text.splitlines():
         line = raw.strip()
         said = KIND.match(line)
         if said:
             kind = said.group(1).lower()
+            continue
+        said = TALL.match(line)
+        if said:
+            tall = float(said.group(1)) or None
             continue
         line = line.partition(";")[0].upper()
         command = COMMAND.match(line)
@@ -125,9 +144,14 @@ def moves(text):
         elif code in ("G90", "G91"):
             absolute = absolute_e = code == "G90"
         elif code == "G92":
-            at.update({axis: words[axis] * scale for axis in at if axis in words})
+            for axis in at:
+                if axis in words:
+                    zero[axis] += at[axis] - words[axis] * scale
+                    at[axis] = words[axis] * scale
         elif code == "G28":
-            at.update({axis: 0.0 for axis in ("X", "Y", "Z") if axis in words or not {"X", "Y", "Z"} & set(words)})
+            homed = [axis for axis in ("X", "Y", "Z") if axis in words] or ["X", "Y", "Z"]
+            for axis in homed:
+                at[axis] = zero[axis] = 0.0
         elif code in ("G0", "G1", "G2", "G3"):
             before = dict(at)
             for axis in at:
@@ -135,13 +159,51 @@ def moves(text):
                     onwards = 0.0 if (absolute_e if axis == "E" else absolute) else at[axis]
                     at[axis] = onwards + words[axis] * scale
             fed = at["E"] - before["E"]
-            here, end = (before["X"], before["Y"]), (at["X"], at["Y"])
+            here = before["X"] + zero["X"], before["Y"] + zero["Y"]
+            end, z = (at["X"] + zero["X"], at["Y"] + zero["Y"]), at["Z"] + zero["Z"]
             if fed <= 0:
                 continue
             if code in ("G2", "G3"):
-                yield kind, at["Z"], [here] + _arc(here, end, words, scale, code == "G2"), fed
+                yield kind, z, [here] + _arc(here, end, words, scale, code == "G2"), fed, tall
             elif here != end:
-                yield kind, at["Z"], [here, end], fed
+                yield kind, z, [here, end], fed, tall
+
+
+def _heights(part, laid):
+    """How tall each layer of the part is, by the height it is laid at, lowest first.
+
+    As the slicer says ('TALL'), of what it lays lowest there: a bridge is a
+    round thread, taller than its layer. No taller than what is under it
+    leaves, and that where the slicer says nothing: down to whatever is laid
+    under it, the part or not, since a layer with only support in it is one the
+    part's next layer is not laid down to.
+    """
+    levels = sorted({round(z, 4) for _kind, z, _points, _fed, _tall in part})
+    said = {}
+    for _kind, z, _points, _fed, tall in part:
+        if tall is not None:
+            level = round(z, 4)
+            said[level] = min(said.get(level, tall), round(tall, 4))
+    # Everything the slicer laid. What the printer's own start and end lay is in no layer.
+    around = {round(z, 4) for kind, z, _p, _f, _t in laid if kind is not None and not kind.startswith("custom")}
+    around = sorted(around) or levels
+    heights = {}
+    for number, level in enumerate(levels):
+        under = bisect.bisect_left(around, level - 1e-4)
+        if number:
+            gap = level - (levels[number - 1] if level in said else around[under - 1])
+        elif not under:
+            # On the bed.
+            gap = level
+        elif level in said:
+            gap = said[level]
+        elif len(levels) > 1:
+            # On a raft with a gap over it, whose height the program does not say: as tall as the next.
+            gap = levels[1] - level
+        else:
+            gap = level - around[under - 1]
+        heights[level] = min(gap, said.get(level, gap))
+    return heights
 
 
 def read(text, filament):
@@ -151,30 +213,24 @@ def read(text, filament):
         Exception: the program lays nothing, or not in layers.
     """
     laid = [move for move in moves(text)]
-    if any(kind is not None for kind, _z, _points, _fed in laid):
+    if any(move[0] is not None for move in laid):
         part = [move for move in laid if move[0] is not None and not move[0].startswith(NOT_THE_PART)]
     else:
         part = laid
     if not part:
         raise Exception("The program lays nothing: it is not the G-code of a print")
 
-    levels = sorted({round(z, 4) for _kind, z, _points, _fed in part})
-    # What the first layer lies on: the bed, or a raft with a gap over it, whose
-    # height the program does not say. There the layer is as tall as the next.
-    floor = 0.0
-    if any(z < levels[0] - 1e-4 for _kind, z, _points, _fed in laid):
-        floor = (
-            2 * levels[0] - levels[1] if len(levels) > 1 else max(z for _k, z, _p, _f in laid if z < levels[0] - 1e-4)
-        )
-    bottoms = [floor] + levels[:-1]
-    height = {level: level - bottom for level, bottom in zip(levels, bottoms)}
-    index = {level: number for number, level in enumerate(levels)}
-    if levels[0] <= floor:
+    height = _heights(part, laid)
+    index = {level: number for number, level in enumerate(height)}
+    lowest = next(iter(height))
+    # What the first layer lies on: the bed, or the gap over a raft.
+    floor = lowest - height[lowest]
+    if height[lowest] <= 0:
         raise Exception("The program lays material at the height of the bed, and not in layers over it")
 
     area = math.pi * (filament / 2.0) ** 2
     beads = []
-    for _kind, z, points, fed in part:
+    for _kind, z, points, fed, _tall in part:
         level = round(z, 4)
         length = sum(math.dist(a, b) for a, b in zip(points, points[1:]))
         if length < 1e-6:

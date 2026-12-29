@@ -1384,7 +1384,9 @@ at all).
   `molded` -- in the part's frame. `type: sdf` asks for `sdf_script` instead, a script whose field is the
   route's beads, meshed by `PartFactoryManufacturedSdf` (a `PartFactorySdf`) at half a layer. An implementation that
   answers with its route alone, as a slicer's does, is asked nothing more: `Shape._read_off_program_async` hands its
-  program to `//builtin/cam:gcode`, and `cam_program.py` lays the beads its moves feed. The part's
+  program to `//builtin/cam:gcode`, and `cam_program.py` lays the beads its moves feed, each layer as tall as the
+  program says it is (`;HEIGHT:`) and no taller than what lies under it leaves. The file is the part's on every
+  machine, so it is made of the part as it is declared and never as a shop's printer prints it. The part's
   hash has its `manufacturing:` section and its references' hashes in it as every part's does, plus the format asked
   for, and it borrows the design's or the stock's CMF (`LENT_CMF`) where it states none.
   `pc cam --materialize` (`cam.route` with `materialize`) writes the product into the file; the `materialize`

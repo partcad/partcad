@@ -9,7 +9,8 @@ if __name__ == "caps":
                 "finishes": [{"name": "none"}],
             },
         },
-        "formats": ["step"],
+        # It runs programs, and slices no model.
+        "formats": ["gcode"],
         "methods": ["additive"],
     }
 

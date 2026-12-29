@@ -171,6 +171,7 @@ TESSELLATION_NAME).
 import ast
 import contextlib
 import gc
+import glob
 import hashlib
 import json
 import os
@@ -468,6 +469,8 @@ def _in_place_of(path, directory, script):
     """
     beside = os.path.dirname(os.path.abspath(script))
     names = {name[:-3] for name in os.listdir(beside) if name.endswith(".py")}
+    # And the packages: a directory with Python in it is imported by its name as well.
+    names |= {name for name in os.listdir(beside) if glob.glob(os.path.join(glob.escape(beside), name, "*.py"))}
 
     def taken():
         """The modules loaded under a name something beside 'script' has."""
@@ -489,6 +492,15 @@ def _in_place_of(path, directory, script):
         sys.modules.update(kept[3])
 
 
+def _own(value):
+    """'value' as it can be changed with nobody else seeing it: its lists and mappings copied, and geometry shared."""
+    if type(value) is dict:
+        return {key: _own(each) for key, each in value.items()}
+    if type(value) in (list, tuple):
+        return type(value)(_own(each) for each in value)
+    return value
+
+
 def _proxy(handed_on):
     """The 'proxy(path, request)' of a script whose file type says 'proxy:', or nothing for any other.
 
@@ -506,7 +518,7 @@ def _proxy(handed_on):
         this one; the caller's is left as it is.
         """
         with _in_place_of(path, directory, script):
-            return process(script, path, dict(request), rest)
+            return process(script, path, _own(request), rest)
 
     return {"proxy": proxy}
 

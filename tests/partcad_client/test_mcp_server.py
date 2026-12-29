@@ -414,6 +414,18 @@ def test_execute_leaves_the_choices_it_was_given_alone(tmp_path, monkeypatch):
     assert "bvb" not in info
 
 
+def test_execute_needs_no_shop_for_what_it_was_given(tmp_path, monkeypatch):
+    """A shop that cannot be read is no reason to refuse a request that says everything it would have been read for."""
+
+    def unreadable():
+        raise mcp_server.shops.ShopError("there is no shop 'gone'")
+
+    monkeypatch.setattr(mcp_server.shops, "workshop", unreadable)
+    daemon, server = serve(tmp_path, {"bom": lambda params, emit: {}})
+    call(server, "execute", {"method": "bom", "params": {"object": "robot", "bvb": {}, "tools": {}}})
+    assert requests(daemon, "bom")[0]["tools"] == {}
+
+
 # --- Results -----------------------------------------------------------------
 
 

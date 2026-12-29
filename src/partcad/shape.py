@@ -6913,7 +6913,7 @@ class Shape(ShapeConfiguration):
         output.report_messages(result, "%s:%s" % (self.project_name, self.name))
 
         stats = result.get("stats") or {}
-        warnings = list(result.get("warnings") or [])
+        warnings = output.messages(result, output.WARNINGS_KEY)
         asked = (request.get("printer") or {}).get("name")
         if (
             asked
@@ -7237,17 +7237,20 @@ class Shape(ShapeConfiguration):
             output_dir = scratch
         try:
             if chosen.kind in ROUTED_MACHINES:
+                # By name where it was asked for or has to be: a printer the part
+                # does not name is printed on only when it is asked for.
+                asked = chosen.kind if (machine or len(data.machines) > 1 or not chosen.declared) else None
                 result = await self.route_async(
                     ctx,
                     implementation=implementation,
                     output_dir=output_dir,
-                    machine=chosen.kind if (machine or len(data.machines) > 1 or not chosen.declared) else None,
+                    machine=asked,
                     own_directory=scratch is not None,
                     purpose="materialize",
                     **extra,
                 )
                 if chosen.kind == MACHINE_FFF and not any(result.get(key) for key in pc_cam.PRODUCT_KEYS):
-                    result.update(await self._read_off_program_async(ctx, result, machine, extra))
+                    result.update(await self._read_off_program_async(ctx, result, asked, extra))
             else:
                 result = await self._product_run_async(
                     ctx, chosen, implementation, extra, output_dir, own_directory=scratch is not None

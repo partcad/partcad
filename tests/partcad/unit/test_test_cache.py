@@ -542,3 +542,18 @@ def test_the_cad_check_fails_a_shape_that_will_not_build_and_says_why(caplog):
     assert asyncio.run(CadTest().test([], _FakeCtx(), _Unbuildable(True), test_ctx)) == Qualification.TEST_FAILED
     assert test_ctx[Qualification.NOT_CACHEABLE] is True
     assert "printables: a login" in caplog.text
+
+
+class _UnreadPrinterTest(_PassTest):
+    async def as_made_async(self, ctx, shape, test_ctx=None):
+        raise ValueError("'//shop:gone' is not found")
+
+
+def test_a_check_of_a_print_nobody_can_print_is_said_not_to_be_kept():
+    """So that an assembly, whose verdict rests on its parts', does not keep its own."""
+    ctx = _FakeCtx()
+    ctx.cache_tests = _RecordingCache()
+    not_kept = []
+    asked = _UnreadPrinterTest("cad").test_cached([], ctx, _FakeShape(True), {Qualification.NOT_KEPT: not_kept})
+    assert asyncio.run(asked) == Qualification.TEST_FAILED
+    assert not_kept == ["pkg:part"] and ctx.cache_tests.writes == []

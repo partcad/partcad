@@ -14,8 +14,9 @@ package, so nothing here is committed unless a new tool had to be described.
 
 What it changes: a printed part the user **builds** is routed for the default
 `3d-printer` of the shop, and `pc design cam`, `pc cae`, `pc qual test` and the
-IDE all ask of that route. One they **buy** is routed for the printer of the
-service that makes it, whatever is in the shop.
+IDE all ask of that route. One made to order is routed for the printer of the
+service that would make it, where that service names one, whatever is in the shop.
+One bought by its vendor and SKU has no printer: it is taken as it is declared.
 
 ## The requirements are not yours to change
 
