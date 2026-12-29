@@ -25,9 +25,12 @@ def default_roles() -> Roles:
 
     The user the server runs as, who can do all of it without asking, and the token
     'default', which only that user has seen: the smallest deployment works, and
-    whoever else is let in holds nothing until somebody says so.
+    whoever else is let in holds nothing until somebody says so. On Windows it is the
+    token alone: nobody is told apart by a unix socket there.
     """
-    return {ADMINISTRATOR: (own_principal(), "token:%s" % DEFAULT_NAME)}
+    own = own_principal()
+    token = "token:%s" % DEFAULT_NAME
+    return {ADMINISTRATOR: (token,) if own is None else (own, token)}
 
 
 def _named(principal: Principal, subjects: Iterable[str]) -> bool:

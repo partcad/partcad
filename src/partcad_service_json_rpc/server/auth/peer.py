@@ -24,8 +24,10 @@ def user_name(uid: int) -> str:
         return str(uid)
 
 
-def own_principal() -> str:
-    """The user this server runs as, as a principal."""
+def own_principal() -> Optional[str]:
+    """The user this server runs as, as a principal: None on Windows, where no caller is recognised as one."""
+    if not hasattr(os, "geteuid"):
+        return None
     return "user:%s" % user_name(os.geteuid())
 
 

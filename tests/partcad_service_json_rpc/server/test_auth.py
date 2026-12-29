@@ -253,6 +253,13 @@ def test_with_no_roles_said_nobody_but_the_server_s_own_holds_one():
     assert roles.role_in(_principal("token:ci"), held) is None
 
 
+def test_where_no_user_has_a_number_it_is_the_token_alone(monkeypatch):
+    """Windows: the configuration of a server is read and its roles are asked for there, though none runs."""
+    monkeypatch.delattr(os, "geteuid", raising=False)
+    assert own_principal() is None
+    assert roles.default_roles() == {ADMINISTRATOR: ("token:default",)}
+
+
 # ---- guessing
 
 
