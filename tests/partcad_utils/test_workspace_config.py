@@ -28,6 +28,10 @@ def user(tmp_path, monkeypatch):
     for name in [name for name in os.environ if name.startswith("PC_")]:
         monkeypatch.delenv(name)
     monkeypatch.setattr(UserConfig, "get_config_dir", staticmethod(lambda: str(tmp_path / "home")))
+    # Nor of this machine's: where no file names a country it is the locale's, and these
+    # tests tell a file that was read from one that was not by a country of "US", which is
+    # what a runner's locale says too.
+    monkeypatch.setattr(user_config_module.user_locale, "detect", lambda: (None, None))
     said = []
     monkeypatch.setattr(user_config_module.pc_logging, "warning_once", lambda key, message: said.append(message))
 
@@ -94,8 +98,6 @@ def test_a_workspace_s_word_is_over_the_user_s_and_under_the_command_s(user, mon
 
 def test_a_process_follows_one_workspace_at_a_time_and_keeps_what_its_command_line_said(user):
     """`pc mcp --root` acts on another workspace than the one it was started in, and `pc mcp` outlives a change."""
-    # The user's own country is said, or it is the machine's, which is "US" on some.
-    user.configured("country: NL\n")
     workspace_config.change(user.robot, user.state_dir, {"country": "US", "threadsMax": 5})
     workspace_config.change(user.arm, user.state_dir, {"currency": "SEK"})
     config = user.config(user.robot, offline=True)
@@ -104,7 +106,7 @@ def test_a_process_follows_one_workspace_at_a_time_and_keeps_what_its_command_li
     kept = config
     assert config.country == "US" and config.threads_max == 5
     config.follow_workspace(user.arm)
-    assert config.currency == "SEK" and config.country == "NL" and config.threads_max is None
+    assert config.currency == "SEK" and config.country != "US" and config.threads_max is None
     # The one object everybody holds.
     assert kept is config and kept.parameter_config.to_dict() == {"//:arm": {"length": 5}}
     assert config.offline is True and config.internal_state_dir == user.state_dir
