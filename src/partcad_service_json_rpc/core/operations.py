@@ -1947,6 +1947,82 @@ def open_tools(session, params):
 # what an application on the client's machine is handed.
 _OPENABLE = ("part", "assembly", "scene", "sketch")
 
+# And what may say that it is a tool ('partcad.tool').
+_TOOLS = ("part", "assembly")
+
+
+def tool_info(session, params):
+    """What a part or an assembly says it is as a tool ('tool:'): for ``pc manuf tools``, which keeps a shop's.
+
+    The shop is the client's, on its own machine, and this neither reads nor
+    writes one: it is asked what an object is before the client writes it down.
+    Takes ``object``, ``package`` and ``params``, as every method naming one
+    object does, and answers its full name as ``object``, its ``kind``, the
+    ``type`` of tool it is, what that ``does``, its ``desc`` -- as a tool, or as
+    the object it is -- the type it is ``declared`` with ('step') and its
+    ``interfaces``, by what each is for: the interface, the instance and its ports
+    of each ('partcad.tool').
+
+    A ``USAGE_ERROR`` is an object that is not there, that is no part and no
+    assembly, that says nothing of being a tool, or whose section cannot be
+    read or names an interface it does not have.
+    """
+    from partcad import tool as pc_tool
+    from partcad.shape_config import final_config
+
+    ctx = _ctx(session, params)
+    if ctx is None:
+        return None
+    pc = session.partcad
+
+    refusal = "Only a part or an assembly is a tool; '%s' is neither"
+    _refuse_said_kind(params, _TOOLS, refusal)
+    resolved = _resolve_object(ctx, pc, params)
+    if resolved is None:
+        return None
+    package, name = resolved
+    kind = _resolve_kind(ctx, params, package, name, _TOOLS, refusal)
+    qualified = _qualified(package, name)
+    obj = _getter(ctx, kind)(qualified)
+    if obj is None:
+        raise JsonRpcError(USAGE_ERROR, "%s %s is not found" % (kind.capitalize(), qualified))
+    try:
+        found = pc_tool.of_shape(obj)
+        if found is None:
+            raise pc_tool.ToolError("it is no tool: it has no '%s:' section" % pc_tool.SECTION)
+        # What its declaration names is what it has once it is made: an alias's
+        # interfaces are its source's.
+        asyncio.run(obj.prepare_async())
+        interfaces = pc_tool.interfaces_of(found, obj)
+    except pc_tool.ToolError as e:
+        raise JsonRpcError(USAGE_ERROR, "%s: %s" % (qualified, e)) from e
+    config = final_config(obj)
+    return {
+        **found.to_data(),
+        "object": qualified,
+        "kind": kind,
+        "desc": str(found.desc or config.get("desc") or "").strip(),
+        "declared": config.get("type"),
+        "interfaces": interfaces,
+    }
+
+
+def tool_find(session, params):
+    """The tools there are to put in a shop: for ``pc manuf tools find``, and for the editor to offer.
+
+    ``{"tools": [{"object", "kind", "type", "desc"}]}``: what the packages of
+    the workspace declare with a ``tool:`` section, those of any other package
+    the context has loaded by now, and ``//builtin/tools`` ('partcad.tool.declared').
+    Nothing is downloaded or built to answer. Which of them are in a shop is the
+    client's to know.
+    """
+    from partcad import tool as pc_tool
+
+    ctx = _ctx(session, params)
+    if ctx is None:
+        return None
+    return {"tools": pc_tool.declared(ctx)}
+
 
 def object_source(session, params):
     """Which object a name is, and the file it is read from: for `pc ide open <object>`.
@@ -2421,6 +2497,34 @@ def _subtypes(params):
         raise JsonRpcError(USAGE_ERROR, str(e))
 
 
+def _in_workshop(method):
+    """A method that works with the shop of whoever asks: their Build vs Buy choices, and their tools.
+
+    ``bvb`` is every object's choices and ``tools`` the shop's default tool of
+    each type, as ``partcad_utils.shops.workshop()`` gives the two: a step of an
+    assembly that says to use a driver is done with the default one of the shop
+    ('partcad.workshop'). A client that sends no ``tools`` knows of none, and is
+    told the type. For this request alone, and every task it starts.
+    """
+
+    @functools.wraps(method)
+    def working(session, params):
+        from partcad import build_plan, workshop
+
+        tools = params.get("tools") if isinstance(params, dict) else None
+        if tools is not None and not isinstance(tools, dict):
+            raise JsonRpcError(INVALID_PARAMS, "'tools' is the default tool of each type, by its full name: %r" % tools)
+        token = build_plan.use_choices(params.get("bvb") if isinstance(params, dict) else None)
+        try:
+            with workshop.using_tools(tools):
+                return method(session, params)
+        finally:
+            build_plan.reset_choices(token)
+
+    return working
+
+
+@_in_workshop
 def qual_run(session, params):
     """Qualify a part/assembly/sketch/interface or a whole package: `pc qual test` and `pc qual test`.
 
@@ -2428,7 +2532,7 @@ def qual_run(session, params):
     (``basic``, ``topology``, ``sim``, ``other``), all of them when absent.
 
     ``bvb`` is the user's Build vs Buy choices, every object's (see
-    'partcad_utils.garage'): which of the parts a manufacturer makes to order
+    'partcad_utils.shops'): which of the parts a manufacturer makes to order
     are bought from it, and so tested by it (see 'ManufacturabilityTest'). A
     client that sends none has every such part bought, the default.
 
@@ -2448,7 +2552,6 @@ def qual_run(session, params):
     """
     import asyncio
 
-    from partcad import build_plan
     from partcad.qual import receipt as qual_receipt
 
     ctx = _ctx(session, params)
@@ -2505,12 +2608,7 @@ def qual_run(session, params):
             # made of is read off the shapes the checks prepared.
             return failed, await qual_receipt.write_async(ctx, recorder)
 
-        # For this request alone, and every task it starts (see 'build_plan.use_choices').
-        token = build_plan.use_choices(params.get("bvb"))
-        try:
-            failed, receipts = asyncio.run(qualify_async())
-        finally:
-            build_plan.reset_choices(token)
+        failed, receipts = asyncio.run(qualify_async())
     return _verdict(failed, receipts)
 
 
@@ -4283,7 +4381,7 @@ def activate(session, params):
             session.load_partcad()
         else:
             session.ensure_partcad()
-        if session.partcad.__version__ not in SpecifierSet(">=0.10.163"):
+        if session.partcad.__version__ not in SpecifierSet(">=0.10.164"):
             session.emitter.error("Failed to activate PartCAD: PartCAD Python module is not up-to-date.")
             session.emitter.signal(events.ACTIVATE_FAILED)
             return None
@@ -5157,7 +5255,7 @@ def _choices(params, path) -> dict:
     """The user's Build vs Buy choices for the object at 'path'.
 
     They are the client's, never this daemon's to read from disk (see
-    'partcad_utils.garage'): the IDE sends the ones it holds as ``choices``,
+    'partcad_utils.shops'): the IDE sends the ones it holds as ``choices``,
     and the CLI - which does not know the fully qualified name the user's
     'OBJECT' resolves to - sends every object's as ``bvb``, for this to pick
     from once it does.
@@ -5201,6 +5299,7 @@ def _flag(params, name, default):
     return default if value is None else bool(value)
 
 
+@_in_workshop
 def assembly_guide(session, params):
     """Return the assembly instruction book of an assembly as plain data.
 
@@ -5422,6 +5521,7 @@ def manufacturing_details(session, params):
     return {"items": items}
 
 
+@_in_workshop
 def manufacturing_plan(session, params):
     """What has to be done to build a part or an assembly, in order.
 
@@ -11019,7 +11119,7 @@ async def _supply_cart_async(pc, ctx, params, cheapest=False):
     assembly down to its parts (``-r``: not ``recursive``, which on a request
     is a walk over the packages below one); ``ignore_missing`` lets a quote go without what
     nobody supplies. ``bvb`` is every object's Build vs Buy choices, as the
-    client read them on its own machine (see 'partcad_utils.garage'): the cart
+    client read them on its own machine (see 'partcad_utils.shops'): the cart
     applies the ones of each object it is filled from, so that what the user
     builds is not looked for or quoted (see 'ProviderCart.add_object').
     """

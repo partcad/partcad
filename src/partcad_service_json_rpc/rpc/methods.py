@@ -186,6 +186,11 @@ _OPERATIONS = {
     # from. A question about the package graph; the opening is still the
     # client's, and there is no method that opens anything.
     "object.source": operations.object_source,
+    # 'pc manuf tools': what an object says it is as a tool, and which objects
+    # at hand are tools. The shop one goes into is the client's, and there is no
+    # method that reads or writes one.
+    "tool.info": operations.tool_info,
+    "tool.find": operations.tool_find,
     "adhoc.convert": operations.adhoc_convert,
     "adhoc.render": operations.adhoc_render,
     # 'pc qual test', of the subtypes asked for.

@@ -476,6 +476,9 @@ class AssemblyFactoryAssy(AssemblyFactoryFile):
                 result = await self.handle_node(assembly, assy)
                 if result is not None:
                     assembly.children.append(result)
+            # A 'links:' that lists nothing, and not a file that could not be
+            # read or whose only link was refused: those say nothing of the kind.
+            assembly.declared_empty = not assembly.children and "links" in assy and not assy["links"]
             if not assembly.children:
                 pc_logging.warning("Assembly is empty")
             self.name_joints(assembly)
@@ -909,6 +912,7 @@ class AssemblyFactoryAssy(AssemblyFactoryFile):
                 name or node.get("part", None) or node.get("assembly", None),
                 connect.get("name", None),
             ),
+            package=self.project.name,
         )
 
     async def handle_node(self, assembly, node, link_name=None):

@@ -68,17 +68,42 @@ In the IDE
 On the command line
   .. code-block:: shell
 
-    pc bvb :robot                    # each line: built or bought, and why where it is fixed
-    pc bvb --build bracket :robot    # choose; '--buy' and '--reset' are the other two
-    pc bom robot                     # what is in it, as a list
-    pc supply find robot             # what of it can be bought, and from whom
-    pc design cam --json :bracket-printed   # what making a part takes
+    pc manuf bvb :robot                  # each line: built or bought, and why where it is fixed
+    pc manuf bvb --build bracket :robot  # choose; '--buy' and '--reset' are the other two
+    pc bom robot                         # what is in it, as a list
+    pc supply find robot                 # what of it can be bought, and from whom
+    pc design cam --json :bracket-printed    # what making a part takes
 
-  ``pc bvb`` and the IDE make the same choices. ``pc bom``, ``pc supply`` and ``pc instructions`` follow them.
+  ``pc manuf bvb`` and the IDE make the same choices. ``pc bom``, ``pc supply`` and ``pc instructions`` follow them.
 
 With an agent
   ``/pc:mfg-bvb`` works out what can be bought and what can be made, weighs the two for each line, and records the
   choices where the IDE and ``pc instructions`` read them.
+
+.. _howto-tools:
+
+=========================
+Say what you make it with
+=========================
+
+An assembly can say what each step is done with, by a tool's path or by its type: "a driver", which is whatever you
+drive screws with. Put your tools in your **shop**, and the instructions show yours.
+
+On the command line
+  .. code-block:: shell
+
+    pc manuf tools find                                 # the tools there are to add
+    pc manuf tools add //builtin/tools:screwdriver      # the first of its type is the default one
+    pc manuf tools list
+    pc instructions :robot                              # with the tools of each step
+
+  A tool is a part or an assembly with a ``tool:`` section: see :ref:`tools-section` to describe one nobody has yet.
+
+In the IDE
+  **My Shops**, between the Explorer and the Inspector: **+** on a shop adds a tool to it (see :ref:`tools-ide`).
+
+With an agent
+  ``/pc:mfg-tools`` finds or writes the description of a tool you have, and puts it in the shop.
 
 .. _howto-buy:
 

@@ -22,6 +22,9 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 
 import { traceInfo } from './log/logging';
+import { getShopFromSetting } from './settings';
+import { aliasProblem } from './shops';
+import { SHOP_ENV } from './stateDir';
 import { toolsDirectory } from './terminalPath';
 
 /** The provider's id; `contributes.mcpServerDefinitionProviders` names the same one. */
@@ -36,6 +39,8 @@ export interface McpServerCommand {
     command: string;
     args: string[];
     cwd: string;
+    /** What it is told beside what it inherits: the shop this window works in, where it was told one. */
+    env: Record<string, string>;
 }
 
 /**
@@ -52,16 +57,19 @@ export interface McpServerCommand {
 export function mcpServerCommands(
     cli: string | undefined,
     folders: readonly { name: string; fsPath: string; isPackage: boolean }[],
+    shop?: string,
 ): McpServerCommand[] {
     if (!cli) {
         return [];
     }
     const packages = folders.filter((folder) => folder.isPackage);
+    const env: Record<string, string> = shop === undefined ? {} : { [SHOP_ENV]: shop };
     return packages.map((folder) => ({
         label: packages.length > 1 ? `PartCAD (${folder.name})` : 'PartCAD',
         command: cli,
         args: ['-p', folder.fsPath, 'mcp'],
         cwd: folder.fsPath,
+        env,
     }));
 }
 
@@ -112,8 +120,15 @@ export function registerMcpServers(context: vscode.ExtensionContext, serverId: s
                     fsPath: folder.uri.fsPath,
                     isPackage: fs.existsSync(path.join(folder.uri.fsPath, 'partcad.yaml')),
                 }));
-                return mcpServerCommands(resolvedCli(context, serverId), folders).map((server) => {
-                    const definition = new vscode.McpStdioServerDefinition(server.label, server.command, server.args);
+                const alias = getShopFromSetting(serverId);
+                const shop = alias === undefined || aliasProblem(alias) ? undefined : alias;
+                return mcpServerCommands(resolvedCli(context, serverId), folders, shop).map((server) => {
+                    const definition = new vscode.McpStdioServerDefinition(
+                        server.label,
+                        server.command,
+                        server.args,
+                        server.env,
+                    );
                     definition.cwd = vscode.Uri.file(server.cwd);
                     return definition;
                 });

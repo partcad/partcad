@@ -140,6 +140,8 @@ CONTEXTS = frozenset(_MAKERS) | {
     "supply.find",
     "supply.find.list",
     "supply.inventory",
+    "tool.info",
+    "tool.find",
     "supply.prices",
     "supply.quote",
     "supply.quote.cart",

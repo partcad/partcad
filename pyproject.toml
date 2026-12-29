@@ -32,7 +32,7 @@
 
 [project]
 name = "partcad"
-version = "0.10.163"
+version = "0.10.164"
 description = "Package manager for CAD models and a modelling framework"
 readme = "README.md"
 keywords = ["cadquery", "build123d", "sdf", "cad", "design", "openscad", "step", "stl"]
@@ -140,6 +140,8 @@ aws = {file = ["requirements-aws.txt"]}
 # And the wall and the room a space is laid out with, declared over the types
 # PartCAD implements. Nothing but the declaration to ship.
 "partcad.builtin.building" = ["*.yaml"]
+# And the tools things are put together with, each a file of its own.
+"partcad.builtin.tools" = ["*.step", "*.yaml"]
 "partcad.template" = ["*.yaml"]
 # The AI agent skills and the Claude plugin manifest `pc init` installs into a
 # repository (see `src/partcad/ai_agents/__init__.py`). They are data rather
@@ -542,6 +544,7 @@ executionEnvironments = [
   { root = "src/partcad/builtin/open", extraPaths = ["src/partcad/wrappers"] },
   { root = "src/partcad/builtin/render", extraPaths = ["src/partcad/wrappers"] },
   { root = "src/partcad/builtin/scene", extraPaths = ["src/partcad/wrappers"] },
+  { root = "src/partcad/builtin/tools", extraPaths = ["src/partcad/wrappers"] },
   # The standalone IDE's tests import its tools as top-level modules, and each
   # other's `conftest` -- see `ide/standalone/tests/conftest.py`.
   { root = "ide/standalone/tests", extraPaths = ["ide/standalone/tools", "src"] },

@@ -501,7 +501,7 @@ export async function tab(page, ...ids) {
  *
  * Says whether it moved the switch: one already where it was asked to be is
  * left alone. The choice is saved, as any choice made in the tab is, in the
- * garage of whoever takes the picture (see 'partcad_utils.garage').
+ * shop of whoever takes the picture (see 'partcad_utils.shops').
  */
 export async function bvbChoose(page, name, build = true) {
     const frame = await viewer(page);

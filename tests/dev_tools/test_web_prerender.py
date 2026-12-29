@@ -206,6 +206,36 @@ def test_a_shape_is_stored_once_and_drawn_again_only_when_it_changes(prerender, 
     assert "box" in drawn
 
 
+def test_a_scene_that_waits_for_its_subject_has_no_picture_and_did_not_fail(prerender, export, tmp_path, monkeypatch):
+    """The scene an analysis puts its subject in holds nothing by itself. So does a misspelled one, which failed."""
+
+    async def representation(self, kind, made):
+        return {"name": made.name}
+
+    async def render_async(self, *_args, **_kwargs):
+        """What a render of nothing does: it says so in the log, and writes no file."""
+
+    monkeypatch.setattr(prerender.Exporter, "representation", representation)
+    monkeypatch.setattr(prerender.Assembly, "render_async", render_async)
+    site = tmp_path / "scenes"
+    site.mkdir()
+    (site / "partcad.yaml").write_text(
+        "name: //scenes\nscenes:\n  road: {type: assy}\n  same: {type: alias, source: ':road'}\n  lost: {type: assy}\n",
+        encoding="utf-8",
+    )
+    (site / "road.assy").write_text("links:\n", encoding="utf-8")
+    (site / "lost.assy").write_text("link:\n", encoding="utf-8")
+
+    status, index, read = export(site, "//scenes")
+    assert status == 1
+    for name in ("road", "same"):
+        row = index["scenes"][name]
+        assert "error" not in row and "cover" not in row
+        assert "errors" not in read(row["data"])
+    assert index["scenes"]["lost"]["error"] is True
+    assert "picture" in read(index["scenes"]["lost"]["data"])["errors"]
+
+
 async def _nothing():
     return None
 

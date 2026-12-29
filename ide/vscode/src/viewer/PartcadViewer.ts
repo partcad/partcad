@@ -10,7 +10,7 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import { InFlight, isCancellation } from '../common/cancellation';
 import { bytesOf } from '../common/framing';
-import { readAllChoices, readChoices, writeChoices } from '../common/garage';
+import { readAllChoices, readChoices, writeChoices } from '../common/shops';
 import { traceError, traceInfo, traceVerbose } from '../common/log/logging';
 import { activity, ActivitySnapshot, Level, WorkHandle } from '../common/activity';
 import { ViewerLookSettings, getViewerLookFromSetting, getViewerPerformanceDebugFromSetting } from '../common/settings';
@@ -74,7 +74,7 @@ const TAB_COMMANDS: Record<string, string> = {
     topology: 'partcad.qualReport',
     other: 'partcad.qualReport',
     // What the object is made of and what each part of it declares; the user's
-    // choices are added here, from this machine (see 'common/garage.ts').
+    // choices are added here, from this machine (see 'common/shops.ts').
     bvb: 'partcad.manufacturingTree',
     // The build plan, and the instruction pages it points into.
     build: 'partcad.manufacturingPlan',
@@ -578,6 +578,18 @@ export class PartcadViewer implements vscode.Disposable {
     }
 
     /**
+     * The shop in use is another one, or its tools are: how the object on
+     * screen is made may be another answer, so its tabs are asked again, with
+     * the view left as it is.
+     */
+    public shopChanged(): void {
+        if (this.panel !== undefined && this.lastShow !== undefined) {
+            this.forgetRendered();
+            this.post({ ...this.lastShow, keepCamera: true, tab: undefined, scenario: undefined });
+        }
+    }
+
+    /**
      * Post a decoded show to the webview, with the buffers of what it does not
      * hold and the word to let go of what it no longer needs.
      */
@@ -845,7 +857,7 @@ export class PartcadViewer implements vscode.Disposable {
                 // With what each analysis runs under when neither the user nor
                 // the scenario names one -- the user configuration, which the
                 // field over the model is pre-filled with for such a scenario --
-                // added here as the garage's choices are added to the tree.
+                // added here as the shop's choices are added to the tree.
                 post({ data: data ? { ...data, defaults: await this.caeDefaults() } : data });
                 return;
             }
@@ -903,7 +915,7 @@ export class PartcadViewer implements vscode.Disposable {
                 // What the user builds is listed and quoted as what it is made
                 // of: the choices are sent, as 'pc bom' and 'pc supply quote'
                 // send them, every object's, for the daemon to pick the ones of
-                // the name it resolves this one to (see 'common/garage.ts').
+                // the name it resolves this one to (see 'common/shops.ts').
                 args.bvb = readAllChoices((await resolvedStateDir()).path);
             }
             if (analysis) {

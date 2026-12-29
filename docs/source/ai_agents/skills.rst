@@ -468,8 +468,14 @@ Making and buying
 ``/pc:mfg-bvb``
   Works out, for every line an object is made of, what can be bought and what
   can be made, recommends one or the other with the reasons, and records the
-  choices you agree to with ``pc bvb``, where the IDE's Build vs Buy tab,
+  choices you agree to with ``pc manuf bvb``, where the IDE's Build vs Buy tab,
   ``pc bom``, ``pc supply`` and ``pc instructions`` read them. It recommends; you decide.
+
+``/pc:mfg-tools``
+  Records what you make things with: finds or writes the description of a
+  screwdriver, a vise or a machine you have, and puts it in your shop (``pc manuf
+  tools``), so that the instructions show it at the steps it is for. See
+  :ref:`tools`.
 
 ``/pc:mfg-buy``
   Lists what has to be procured (``pc bom``), asks every supplier that can

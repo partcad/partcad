@@ -9,8 +9,7 @@ import sys
 
 import rich_click as click
 
-from partcad_utils import garage
-
+from ... import workshop
 from ...cli_context import CliContext
 from ...service import run
 
@@ -18,7 +17,7 @@ from ...service import run
 @click.command(
     help=(
         "Get a quote from suppliers for what an object is procured as. What is built is quoted as what it is "
-        "made of rather than as itself, as chosen with 'pc bvb' or in the IDE's Build vs Buy tab"
+        "made of rather than as itself, as chosen with 'pc manuf bvb' or in the IDE's Build vs Buy tab"
     )
 )
 @click.option(
@@ -93,9 +92,9 @@ def cli(cli_ctx: CliContext, api, qos, provider, recursive, ignore_missing, chea
             "cheapest": cheapest,
             "json": api,
             # The Build vs Buy choices saved on this machine, every object's,
-            # for the daemon to pick each object's (see 'partcad_utils.garage'):
+            # for the daemon to pick each object's (see 'partcad_utils.shops'):
             # what the user builds is not quoted.
-            "bvb": garage.load_all_bvb(),
+            **workshop.params(),
         },
         needs_context=True,
     )

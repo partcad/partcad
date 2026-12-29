@@ -102,6 +102,10 @@ METHOD_ACCESS = {
     "supply.find": VIEWER,
     "supply.find.list": VIEWER,
     "supply.inventory": VIEWER,
+    # What an object says it is as a tool, and which objects at hand are tools: read from
+    # the packages. The shop one goes into is the client's, on its own machine.
+    "tool.info": VIEWER,
+    "tool.find": VIEWER,
     "supply.quote": VIEWER,
     "supply.quote.cart": VIEWER,
     "supply.prices": VIEWER,
