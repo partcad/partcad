@@ -32,10 +32,21 @@ def internal_state_dir_restored() -> Iterator[None]:
     """
     from partcad_utils.user_config import user_config
 
+    # All three places it is kept in: the attribute, the option that is sent to a daemon
+    # ('to_dict'), and what the command line is remembered to have said. A test that sets
+    # the attribute for itself has it put back before this, and the other two stayed: the
+    # next test's server was then of a directory this one had made and removed.
     saved = user_config.internal_state_dir
+    option = user_config.get("internalStateDir")
+    said = dict(user_config._said)
     yield
     if user_config.internal_state_dir != saved:
-        user_config.apply("internal_state_dir", saved)
+        user_config.internal_state_dir = saved
+    if user_config.get("internalStateDir") != option:
+        user_config.set("internalStateDir", option)
+    if user_config._said != said:
+        user_config._said.clear()
+        user_config._said.update(said)
 
 
 @pytest.fixture
