@@ -29,7 +29,7 @@ from . import project_factory_external as rfe
 from . import project_factory_git as rfg
 from . import project_factory_local as rfl
 from . import project_factory_tar as rft
-from . import runtime, runtime_javascript_all, runtime_python_all, sandbox_versions, stale_objects
+from . import runtime, runtime_javascript_all, runtime_python_all, sandbox_versions, stale_objects, supply_split
 from . import tags as pc_tags
 from . import telemetry
 from .cache import Cache
@@ -168,6 +168,14 @@ PROBE_TIMEOUT = 5.0
 # spend wrongly offline are 300 seconds of every request that needs the network.
 # Nobody is watching a prompt for it either.
 DAEMON_PROBE_TIMEOUT = 10.0
+
+# How many more times a machine that was online is asked before it is called
+# offline, and how long before each, in seconds. One lost answer half way through
+# an hour's run on a macOS CI runner, between two clones that worked, cost every
+# package not fetched yet. A machine that has not been online is asked once: that
+# is what having no network looks like, and every command would wait for it.
+PROBE_RETRIES = 2
+PROBE_PATIENCE = 5.0
 
 
 def probe_timeout() -> float:
@@ -360,14 +368,18 @@ class Context:
 
     def _check_connectivity(self):
         host, port = connectivity_probe()
-        try:
-            # Closed rather than left to the garbage collector: this runs every
-            # 60 seconds while online, from a long-lived process.
-            with socket.create_connection((host, port), timeout=probe_timeout()):
-                return True
-        except OSError:
-            pc_logging.warning("No internet connection. Running in offline mode")
-            return False
+        was_online = bool(self.connection_status and self.connection_status["is_connected"])
+        for left in range(PROBE_RETRIES if was_online else 0, -1, -1):
+            try:
+                # Closed rather than left to the garbage collector: this runs every
+                # 60 seconds while online, from a long-lived process.
+                with socket.create_connection((host, port), timeout=probe_timeout()):
+                    return True
+            except OSError:
+                if left:
+                    time.sleep(PROBE_PATIENCE)
+        pc_logging.warning("No internet connection. Running in offline mode")
+        return False
 
     def is_connected(self):
         if self.user_config.offline:
@@ -1925,7 +1937,14 @@ class Context:
             if not suppliers_per_part:
                 # What a quote may go without - what a scene holds, or anything
                 # with '--ignore-missing' - is said, and is no failure.
-                if getattr(part_spec, "optional", False):
+                optional = getattr(part_spec, "optional", False)
+                some = supply_split.some_of(part_spec)
+                if sum(count for _name, count in some) >= part_spec.count:
+                    pc_logging.debug(f"No one supplier has all of {part_spec}: {supply_split.in_words(some)}")
+                elif some:
+                    say = pc_logging.info if optional else pc_logging.error
+                    say(f"Not enough of {name}, {part_spec.count} needed: {supply_split.in_words(some)}")
+                elif optional:
                     pc_logging.info(f"No supplier found for {name}: it is left out")
                 else:
                     pc_logging.error(f"No supplier found for {name}")
@@ -1944,11 +1963,7 @@ class Context:
             part_spec (ProviderCartItem): The part to find suppliers for.
             cart (ProviderCart, optional): Use this cart for requirements and preferences. Defaults to None.
 
-        The candidates are the suppliers of the package of the assembly the
-        item was procured for, first, then those of the packages of the
-        aliases the item can be ordered as (see 'procurement.alternatives'),
-        and then those of the package the item itself is declared in (see
-        'ProviderCartItem.suppliers'), each asked once.
+        The candidates are '_supplier_candidates()', each asked once.
 
         A supplier is asked about each way the item can be ordered, its own SKU
         first and then each alias's, and has it if it has any of them: the
@@ -1957,13 +1972,108 @@ class Context:
         way each supplier has it is priced, each supplier is handed its
         cheapest, and the suppliers come cheapest first.
 
+        A supplier that has some of it and says how many is not among them: what
+        each has is recorded in 'ProviderCartItem.stock_by_provider', in the
+        order they were asked - or cheapest first, by the piece - which is what
+        a line is split between suppliers by (see 'supply_split').
+
         Returns:
-            list[str]: list of provider names that can supply the part, a
-            supplier named with parameters by the name of that instance.
+            list[str]: list of provider names that can supply the part, all of
+            it, a supplier named with parameters by the name of that instance.
         """
         providers = []
+        part_item.stock_by_provider = {}
 
-        project_name, part_name = resolve_resource_path(
+        part_suppliers = await self._supplier_candidates(part_item)
+        if part_suppliers is None:
+            return {}
+        if len(part_suppliers) == 0:
+            project_name, part_name = resolve_resource_path(self.current_project_path, part_item.name)
+            if getattr(part_item, "optional", False):
+                pc_logging.debug("No suppliers found for %s in %s" % (part_name, project_name))
+            else:
+                pc_logging.error("No suppliers found for %s in %s" % (part_name, project_name))
+            return {}
+        else:
+            pc_logging.debug("Part suppliers: %s" % str(part_suppliers))
+
+        pc_logging.debug("Part: %s" % str(part_item))
+        cheapest = bool(cart is not None and getattr(cart, "cheapest", False))
+        prices = {}
+        for provider in self._providers_to_ask(part_suppliers, cart):
+            try:
+                found = await self.offer_at(provider, part_item, cart, price=cheapest)
+            except Exception as e:  # pylint: disable=broad-except
+                # One whose sandbox will not start, or whose capabilities it
+                # cannot read, is one not asked - not the end of asking the
+                # others. A cancelled request is no Exception, and still ends it.
+                pc_logging.debug("Not asking %s about %s: %s" % (provider.name, part_item.name, e))
+                continue
+            if found is None:
+                continue
+
+            # The name of the instance that was asked: a supplier named with
+            # parameters ('currency: EUR') is an instance of its own, and the
+            # carts and quotes made from this ask 'get_provider' for it by
+            # name. Its bare name would be the provider with its defaults.
+            providers.append(provider.name)
+            prices[provider.name] = found[1]
+
+        if cheapest:
+            # Cheapest first, which is the one 'select_preferred_supplier'
+            # takes; a supplier that would not say what it wants comes last.
+            providers.sort(key=lambda name: (prices[name] is None, prices[name] or 0.0))
+
+            # And by the piece, for a line that is split - as far as they are in
+            # one currency: the ones quoting in another come after those.
+            asked_in = part_item.currency_by_provider
+            currencies = [asked_in.get(name) for name in providers + list(part_item.stock_by_provider)]
+
+            def by_the_piece(name):
+                price, has = part_item.price_by_provider.get(name), part_item.stock_by_provider[name]
+                pieces = part_item.count if has.all else has.pieces or 1
+                return (price is None, currencies.index(asked_in.get(name)), (price or 0.0) / pieces)
+
+            part_item.stock_by_provider = {
+                name: part_item.stock_by_provider[name]
+                for name in sorted(part_item.stock_by_provider, key=by_the_piece)
+            }
+        await supply_split.ask_for_the_rest_async(self, part_item, cart)
+        return providers
+
+    def suppliers_to_ask(self, part_item: ProviderCartItem, cart: Optional[ProviderCart] = None) -> list[str]:
+        """'suppliers_to_ask_async()', for a caller with no loop running."""
+        return asyncio.run(self.suppliers_to_ask_async(part_item, cart))
+
+    async def suppliers_to_ask_async(
+        self, part_item: ProviderCartItem, cart: Optional[ProviderCart] = None
+    ) -> list[str]:
+        """The names of the providers 'find_part_suppliers()' would ask about 'part_item', none of them asked.
+
+        In the order it asks them, and by the names it returns the ones that
+        have the item by, so that one of these can be asked on its own. Empty
+        when there is nobody to ask, which is an answer here and not an error:
+        'pc supply find --list' is asked who there is, not to find one.
+        """
+        candidates = await self._supplier_candidates(part_item)
+        return list(dict.fromkeys(provider.name for provider in self._providers_to_ask(candidates or {}, cart)))
+
+    async def _supplier_candidates(self, part_item: ProviderCartItem) -> Optional[dict]:
+        """Who to ask about 'part_item', as '{provider: extra config}', in the order they are asked.
+
+        The suppliers of the package of the assembly the item was procured for,
+        first, then those of the packages of the aliases the item can be
+        ordered as (see 'procurement.alternatives'), and then those of the
+        package the item itself is declared in (see
+        'ProviderCartItem.suppliers'). An item with nothing to order it by that
+        can be made to order goes to every loaded manufacturer after those.
+
+        The packages those suppliers are in are loaded, since the aliases they
+        publish count, and the item's offers are refreshed with them; no
+        supplier is asked anything. None when the item's package is not found,
+        having said so.
+        """
+        project_name, _part_name = resolve_resource_path(
             self.current_project_path,
             part_item.name,
         )
@@ -1971,7 +2081,7 @@ class Context:
         if prj is None:
             pc_logging.error("Package %s not found" % project_name)
             pc_logging.error("Packages found: %s" % str(self.projects))
-            return {}
+            return None
         pc_logging.debug("Retrieving suppliers from %s" % project_name)
 
         part_suppliers = dict(getattr(part_item, "suppliers", None) or {})
@@ -2005,19 +2115,11 @@ class Context:
             if procurement.can_be_made_to_order(obj, self):
                 for supplier in procurement.loaded_manufacturer_names(self):
                     part_suppliers.setdefault(supplier, {})
-        if len(part_suppliers) == 0:
-            if getattr(part_item, "optional", False):
-                pc_logging.debug("No suppliers found for %s in %s" % (part_name, project_name))
-            else:
-                pc_logging.error("No suppliers found for %s in %s" % (part_name, project_name))
-            return {}
-        else:
-            pc_logging.debug("Part suppliers: %s" % str(part_suppliers))
+        return part_suppliers
 
-        pc_logging.debug("Part: %s" % str(part_item))
-        cheapest = bool(cart is not None and getattr(cart, "cheapest", False))
-        prices = {}
-        for provider_name, provider_extra_config in part_suppliers.items():
+    def _providers_to_ask(self, candidates: dict, cart: Optional[ProviderCart] = None):
+        """The providers of 'candidates' ('_supplier_candidates()') there are to ask, each made as it is reached."""
+        for provider_name, provider_extra_config in candidates.items():
             provider = self.get_provider(provider_name, provider_extra_config)
             if provider is None:
                 # A store named where it cannot be loaded - a package used
@@ -2026,29 +2128,7 @@ class Context:
                 continue
             if cart and cart.qos is not None and not provider.is_qos_available(cart.qos):
                 continue
-            try:
-                found = await self.offer_at(provider, part_item, cart, price=cheapest)
-            except Exception as e:  # pylint: disable=broad-except
-                # One whose sandbox will not start, or whose capabilities it
-                # cannot read, is one not asked - not the end of asking the
-                # others. A cancelled request is no Exception, and still ends it.
-                pc_logging.debug("Not asking %s about %s: %s" % (provider.name, part_item.name, e))
-                continue
-            if found is None:
-                continue
-
-            # The name of the instance that was asked: a supplier named with
-            # parameters ('currency: EUR') is an instance of its own, and the
-            # carts and quotes made from this ask 'get_provider' for it by
-            # name. Its bare name would be the provider with its defaults.
-            providers.append(provider.name)
-            prices[provider.name] = found[1]
-
-        if cheapest:
-            # Cheapest first, which is the one 'select_preferred_supplier'
-            # takes; a supplier that would not say what it wants comes last.
-            providers.sort(key=lambda name: (prices[name] is None, prices[name] or 0.0))
-        return providers
+            yield provider
 
     async def offer_at(self, provider, part_item, cart=None, price: bool = False):
         """Which way of ordering 'part_item' 'provider' has, as '(offer name, price)'; None if it has none.
@@ -2064,37 +2144,59 @@ class Context:
         What is found is recorded on the item, by provider, so that the cart
         this supplier is handed orders the item the same way (see
         'prepare_supplier_carts').
+
+        A supplier that has some of it and says how many has none of its offers
+        in full, so the answer is None; the offer it has the most of is recorded
+        the same way, and how many in 'ProviderCartItem.stock_by_provider', for
+        a line that is split (see 'supply_split'). Its price is of those.
         """
         candidates = part_item.candidates() if hasattr(part_item, "candidates") else []
-        if not candidates:
-            if not await provider.is_part_available(part_item):
-                return None
-            return (None, await self._price_at(provider, part_item, cart) if price else None)
-
-        available = []
-        for offer_name, _record in candidates:
-            trial = copy.deepcopy(part_item)
-            trial.use_offer(offer_name)
-            if await provider.is_part_available(trial):
-                available.append((offer_name, trial))
+        available: list = []
+        some: list = []
+        none = True
+        for offer_name, _record in candidates or [(None, None)]:
+            trial = part_item
+            if offer_name is not None:
+                trial = copy.deepcopy(part_item)
+                trial.use_offer(offer_name)
+            has = await supply_split.stock_of_async(provider, trial)
+            if has.all:
+                available.append((offer_name, trial, has))
                 if not price:
                     break
-        if not available:
+            elif has.pieces:
+                some.append((offer_name, trial, has))
+            none = none and has.pieces == 0
+
+        cost = currency = None
+        if available:
+            chosen, _trial, has = available[0]
+            if price:
+                priced = [
+                    (*await self.price_at_async(provider, trial, cart), name, has) for name, trial, has in available
+                ]
+                known = [one for one in priced if one[0] is not None]
+                cost, currency, chosen, has = min(known, key=lambda one: cast(float, one[0])) if known else priced[0]
+        elif some:
+            chosen, trial, has = max(some, key=lambda one: one[2].pieces)
+            if price:
+                trial = copy.copy(trial)
+                trial.count = has.pieces
+                cost, currency = await self.price_at_async(provider, trial, cart)
+        else:
+            # None at all, or it does not say (see 'supply_split.ask_for_the_rest_async').
+            part_item.stock_by_provider[provider.name] = supply_split.Stock(False, 0 if none else None)
             return None
 
-        priced = [(name, None) for name, _trial in available]
-        if price:
-            priced = [(name, await self._price_at(provider, trial, cart)) for name, trial in available]
-            with_price = [pair for pair in priced if pair[1] is not None]
-            if with_price:
-                priced = sorted(with_price, key=lambda pair: cast(float, pair[1]))
-        chosen, cost = priced[0]
-        part_item.offer_by_provider[provider.name] = chosen
+        part_item.stock_by_provider[provider.name] = has
         part_item.price_by_provider[provider.name] = cost
-        return chosen, cost
+        part_item.currency_by_provider[provider.name] = currency
+        if chosen is not None:
+            part_item.offer_by_provider[provider.name] = chosen
+        return (chosen, cost) if available else None
 
-    async def _price_at(self, provider, part_item, cart=None):
-        """What 'provider' quotes for 'part_item' alone, or None when it will not say."""
+    async def price_at_async(self, provider, part_item, cart=None) -> tuple[Optional[float], Optional[str]]:
+        """What 'provider' quotes for 'part_item' alone, as '(price, currency)'; '(None, None)' when it will not say."""
         one = ProviderCart(qos=getattr(cart, "qos", None))
         item = one.add_item(part_item)
         try:
@@ -2103,12 +2205,12 @@ class Context:
             result = await provider.query_quote(request)
         except Exception as e:  # pylint: disable=broad-except
             pc_logging.debug("No price from %s for %s as %s: %s" % (provider.name, part_item.name, part_item.sku, e))
-            return None
+            return None, None
         value = result.get("price") if isinstance(result, dict) else None
         try:
-            return float(value) if value is not None else None
+            return (float(value), result.get("currency")) if value is not None else (None, None)
         except (TypeError, ValueError):
-            return None
+            return None, None
 
     def select_preferred_supplier(self, suppliers: list[str]):
         """From a list of suppliers, select the preferred one, or '' if there is none.
@@ -2153,10 +2255,14 @@ class Context:
 
         async def _set_supplier(name, cart_item):
             if await self.offer_at(provider, cart_item, cart, price=bool(getattr(cart, "cheapest", False))) is None:
+                some = supply_split.some_of(cart_item)
+                what = "Part %s is not available from %s" % (name, provider.name)
+                if some:
+                    what = "%s has only %d of the %d %s" % (provider.name, some[0][1], cart_item.count, name)
                 if getattr(cart_item, "optional", False):
-                    pc_logging.info("Part %s is not available from %s: it is left out" % (name, provider.name))
+                    pc_logging.info(what + (": the rest is left out" if some else ": it is left out"))
                 else:
-                    pc_logging.error("Part %s is not available from %s" % (name, provider.name))
+                    pc_logging.error(what)
                 suppliers[str(cart_item)] = ""
             else:
                 pc_logging.debug("Cart item: %s" % str(cart_item))
@@ -2168,25 +2274,29 @@ class Context:
 
         return suppliers
 
-    def drop_unsupplied_optional(self, cart: ProviderCart, preferred_suppliers: dict[str, str]):
+    def drop_unsupplied_optional(self, cart: ProviderCart, preferred_suppliers: dict[str, supply_split.Supplier]):
         """'(preferred_suppliers, left_out)': the optional items nobody supplies taken out, and their names.
 
         An optional item (see 'ProviderCartItem.optional') that no supplier has
         is not quoted at all - not even under "no provider" - so that a scene's
         walls, or anything '--ignore-missing' covers, leave the quote for the
         rest of it whole. 'left_out' is what the caller says it went without.
+        Of one that is split (see 'supply_split'), the part nobody has goes.
         """
         optional = {str(item): name for name, item in cart.parts.items() if getattr(item, "optional", False)}
         kept, left_out = {}, []
         for spec, supplier in preferred_suppliers.items():
             if not supplier and spec in optional:
                 left_out.append(optional[spec])
+            elif spec in optional and not isinstance(supplier, str) and not all(name for name, _count in supplier):
+                kept[spec] = [(name, count) for name, count in supplier if name]
+                left_out.append(optional[spec])
             else:
                 kept[spec] = supplier
         return kept, sorted(left_out)
 
     async def prepare_supplier_carts(
-        self, preferred_suppliers: dict[str, str], cart: Optional[ProviderCart] = None
+        self, preferred_suppliers: dict[str, supply_split.Supplier], cart: Optional[ProviderCart] = None
     ) -> dict[str, ProviderCart]:
         """Given the list of preferred suppliers, prepare the supplier carts.
 
@@ -2194,31 +2304,32 @@ class Context:
         'select_supplier()' and 'select_preferred_suppliers()' return it.
         'cart' is the cart those were chosen for: each item is then ordered
         from its supplier the way that supplier was found to have it, which a
-        spec alone does not say (see 'offer_at').
+        spec alone does not say (see 'offer_at'). An item that is split between
+        suppliers ('supply_split.split_lines_async()') is in the cart of each, for as
+        many as that one supplies.
         """
         originals = {str(item): item for item in cart.parts.values()} if cart is not None else {}
         supplier_carts: dict[str, ProviderCart] = {}
 
-        # Create a supplier cart for each supplier
-        provider_names = set(preferred_suppliers.values())
-        for provider_name in provider_names:
-            supplier_carts[provider_name] = ProviderCart()
+        # Place each part in the cart of each of its suppliers
+        for part_spec, supplier in preferred_suppliers.items():
+            name, whole = resolve_cart_item(part_spec)
+            for provider_name, count in supply_split.shares_of(supplier, whole):
+                supplier_cart = supplier_carts.setdefault(provider_name, ProviderCart())
+                # The spec as it was given where it is not split: it may name no count.
+                spec = part_spec if count == whole else "%s#%d" % (name, count)
+                cart_item = await supplier_cart.add_part_spec(self, spec)
+                # '' means no provider found
+                if not provider_name:
+                    continue
+                provider = self.get_provider(provider_name)
+                original = originals.get(part_spec)
+                if original is not None:
+                    cart_item.offer_by_provider = dict(getattr(original, "offer_by_provider", None) or {})
+                    cart_item.use_offer_of(provider_name)
 
-        # Place each part in the corresponding supplier cart
-        for part_spec, provider_name in preferred_suppliers.items():
-            if provider_name not in supplier_carts:
-                supplier_carts[provider_name] = ProviderCart()
-            cart_item = await supplier_carts[provider_name].add_part_spec(self, part_spec)
-            original = originals.get(part_spec)
-            if original is not None and provider_name:
-                cart_item.offer_by_provider = dict(getattr(original, "offer_by_provider", None) or {})
-                cart_item.use_offer_of(provider_name)
-
-            # If it's not 'None' which means no provider found
-            if provider_name:
                 # Load the provider-supported CAD mode.
                 # This is what makes it a 'supplier cart' instead of a regular cart.
-                provider = self.get_provider(provider_name)
                 await provider.load(cart_item)  # pyright: ignore[reportOptionalMemberAccess]
 
         return supplier_carts

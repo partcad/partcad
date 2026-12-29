@@ -216,7 +216,7 @@ export interface ViewerMessage {
      */
     tab?: string | null;
     /**
-     * On a show with a 'tab' that lists scenarios (the Simulation tab, each
+     * On a show with a 'tab' that lists scenarios (the Multibody tab, each
      * analysis tab): which of them to select, by the name the object declares
      * it under, or absent for the first. See KEY_SCENARIO in the Python module.
      */

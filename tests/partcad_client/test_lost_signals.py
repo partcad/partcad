@@ -11,11 +11,13 @@
 
 import contextlib
 import os
+import select
 import signal
 import socket
 import tempfile
 import threading
 import time
+import types
 
 import pytest
 
@@ -266,6 +268,70 @@ def test_a_wait_ends_when_its_bound_does_and_leaves_the_wakeup_as_it_was():
         before = signal.set_wakeup_fd(-1)
         signal.set_wakeup_fd(before)
         assert before == -1
+
+
+def test_a_bounded_read_of_a_silent_service_ends_when_its_bound_does():
+    reading, writing = os.pipe()
+    with os.fdopen(reading, "rb") as stream, os.fdopen(writing, "wb", buffering=0) as service:
+        reader = wakeup.Reader(stream.raw, lambda: 0.5, keep=stream)
+        began = time.monotonic()
+        with pytest.raises(TimeoutError, match="timed out"):
+            reader.readinto(bytearray(16))
+        # As for how late: the machine is shared with other tests.
+        assert 0.49 <= time.monotonic() - began < 20
+        # Nothing was lost by it: what the service says next is read.
+        service.write(b"at last")
+        buffer = bytearray(16)
+        assert bytes(buffer[: reader.readinto(buffer)]) == b"at last"
+
+
+def test_a_wait_is_the_same_where_there_is_no_poll(monkeypatch):
+    """Python has 'select.poll' where the system does: without it the wait is 'select()', for as long as was asked."""
+    # This module's own name for it, and not the module, which other threads of this process may be waiting with.
+    monkeypatch.setattr(wakeup, "select", types.SimpleNamespace(select=select.select))
+    reading, writing = os.pipe()
+    try:
+        began = time.monotonic()
+        assert wakeup.wait(reading, 0.3) is False
+        assert 0.29 <= time.monotonic() - began < 20
+        os.write(writing, b"x")
+        assert wakeup.wait(reading, 60) is True
+        # The end of it is something to read as well, or a service that has gone would be waited for.
+        os.read(reading, 1)
+        os.close(writing)
+        writing = None
+        assert wakeup.wait(reading, 60) is True
+    finally:
+        os.close(reading)
+        if writing is not None:
+            os.close(writing)
+
+
+LOOP = """
+import asyncio, socket
+from partcad_client import wakeup
+
+
+async def main():
+    heard = asyncio.Event()
+    asyncio.get_running_loop().add_signal_handler(signal.SIGTERM, heard.set)
+    print("waiting", flush=True)
+    # A client used where it blocks the loop: the signal is the loop's all the same.
+    silent, _kept = socket.socketpair()
+    assert wakeup.wait(silent.fileno(), 2) is False
+    await asyncio.wait_for(heard.wait(), 10)
+
+
+asyncio.run(main())
+"""
+
+
+def test_a_signal_an_event_loop_handles_is_not_lost_to_it():
+    with child(LOOP) as program:
+        assert program.process.stdout.readline() == b"waiting\n"
+        program.signal("SIGTERM")
+        code, _, err = program.ended()
+    assert code == 0, err
 
 
 def test_a_bell_is_heard_whenever_it_was_rung():

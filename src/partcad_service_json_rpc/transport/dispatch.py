@@ -23,6 +23,11 @@ the next connection in turn, not the oldest request of all. A client that sends
 ten requests at once -- the editor, when a selection asks for several tabs --
 would otherwise put a ``pc`` command typed meanwhile behind all ten. A
 connection's own requests about one context are served in the order it sent them.
+
+And whoever waits for its turn is **told** (:class:`Waits`). A client gives up
+on a service that says nothing for five minutes, and it is the client whose
+request runs that hears of it: the one behind it heard nothing, and was told
+that the service had stopped responding while it was serving somebody else.
 """
 
 import collections
@@ -31,10 +36,12 @@ import contextvars
 import logging
 import sys
 import threading
+import time
 import traceback
-from typing import Any, Callable, Optional
+from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
 from partcad_utils import logging as pc_logging
+from partcad_utils import timeouts
 from partcad_utils.user_config import cpu_cores
 
 from ..core import serving
@@ -47,6 +54,22 @@ _logger = logging.getLogger(__name__)
 
 # What a request still queued is told when the daemon stops before serving it.
 STOPPING = "Request cancelled: the PartCAD service is stopping"
+
+# What a client that waits for another's request is told, once it has waited for
+# WAITING_AFTER seconds: most turns are taken sooner than anybody would notice.
+WAITING = "Waiting for another command: the PartCAD service runs one at a time for each workspace"
+WAITING_AFTER = 3.0
+
+# The window every client that waits has open for as long as it does, in seconds:
+# shorter than any wait a client is given, so that it lengthens none, and what
+# tells it that it is behind another command ('timeouts.AHEAD'), whether or not
+# that one declares anything.
+BEHIND = 0.001
+
+# How often, in seconds, a sign of life of a running request is passed on to
+# those that wait for it. Of thousands of events a second it is one, and a client
+# that waits gives up no more than this sooner than the one it waits for.
+PULSE_EVERY = 1.0
 
 # Never fewer contexts served at once than this, however few the cores: what a
 # request mostly does is wait for its sandboxes, of which there are never fewer
@@ -337,6 +360,210 @@ class Hold(Job):
         self._over.wait()
 
 
+class _Wait:
+    """One connection that waits for another's request, and what it was told of that."""
+
+    __slots__ = ("job", "ahead", "told", "notice", "noticed")
+
+    def __init__(self) -> None:
+        # Which of its requests waits, None once that one was cancelled and
+        # there is no other; and the ones that run that it waits for.
+        self.job: Optional[Job] = None
+        self.ahead: Tuple[Job, ...] = ()
+        # The seconds of each window that is open to it.
+        self.told: List[float] = []
+        # What tells it in words that it waits, and whether that was done.
+        self.notice: Optional[threading.Timer] = None
+        self.noticed = False
+
+
+class Waits:
+    """What the connections that wait for their turn are told of the requests they wait for.
+
+    A client's bound is on silence (``partcad_utils.timeouts``), and it is the
+    running request's own client that hears what it does. Whoever waits behind
+    it is told the same two things, in the markers a client reads already:
+
+    - the **windows** the running request has open, so that it waits as long as
+      the client ahead of it does - from when they open, or from when it queued;
+    - that there was a **sign of life**, a window opened and closed again, when
+      the request emits anything at all: a long command that declares nothing is
+      not silent to its own client either.
+
+    So a client waits while a request ahead of it says what it does, or has a
+    window open, and no longer: one that is really stuck says nothing, and
+    everybody gives up on it. That it is waiting at all it is told by a window
+    of its own (``BEHIND``), and a person is told in words, once, when the wait
+    is long enough to notice.
+
+    Which ones it waits for is ``Dispatch``'s to say, since several are served at
+    once: the one that has the turn it waits for, or every one that runs where
+    there is no room for one more, or where one is to be served alone. What
+    others do is nothing to it. Nor is any of this for a connection that has a
+    request of its own running, whose client hears that one as it is.
+
+    Nobody is told anything under a lock: a client found to have stopped reading
+    as it is told is dropped there and then, which cancels its requests, and that
+    asks for the lock of ``Dispatch``. What is to be said is put down in order
+    under this class's own (``_out``), and said by one thread at a time.
+    """
+
+    def __init__(self, session: Any) -> None:
+        self._session = session
+        self._lock = threading.Lock()
+        self._waits: Dict[Any, _Wait] = {}
+        # What each running request has open, and when it was last passed on that it lives.
+        self._open: Dict[Job, List[float]] = {}
+        self._pulsed: Dict[Job, float] = {}
+        self._out: "collections.deque[Tuple[Job, dict]]" = collections.deque()
+        self._saying = False
+
+    def now(self, waiting: Dict[Any, Tuple[Job, Tuple[Job, ...]]], served: Set[Any]) -> None:
+        """What waits for what from now on: the request of each connection that does, and the ones it waits for.
+
+        Asked with the lock of ``Dispatch`` held, so that each answer is newer than the
+        last, and followed by :meth:`say` once it is let go of. ``served`` has the
+        connections a request of which runs.
+        """
+        with self._lock:
+            if not waiting and not self._waits:
+                return
+            for connection in list(self._waits):
+                if connection not in waiting:
+                    self._waits_no_more(connection, connection in served)
+            for connection, (job, ahead) in waiting.items():
+                wait = self._waits.get(connection)
+                if wait is None:
+                    wait = self._waits[connection] = _Wait()
+                    wait.notice = threading.Timer(WAITING_AFTER, self._noticed, (connection, wait))
+                    wait.notice.daemon = True
+                    wait.notice.start()
+                if wait.job is not job:
+                    # The one it was told by was cancelled: a client with one request at a
+                    # time begins each with none open, and to one with several they are closed.
+                    self._open_to(wait, [], job)
+                    wait.job = job
+                wait.ahead = ahead
+                self._open_to(wait, self._windows(wait), job)
+
+    def _waits_no_more(self, connection: Any, served: bool) -> None:
+        wait = self._waits[connection]
+        if wait.job is not None and not wait.job.token.cancelled:
+            self._open_to(wait, [], wait.job)
+        wait.told, wait.job, wait.ahead = [], None, ()
+        if not served and not wait.noticed:
+            # Its request was cancelled, or made stale by a newer one that is about to be
+            # queued, which has then waited since this one did.
+            return
+        if wait.notice is not None:
+            wait.notice.cancel()
+        del self._waits[connection]
+
+    def _windows(self, wait: _Wait) -> List[float]:
+        return [BEHIND] + [seconds for job in wait.ahead for seconds in self._open.get(job, ())]
+
+    def _open_to(self, wait: _Wait, windows: List[float], job: Job) -> None:
+        """Have ``windows`` open to a connection that waits, and no other, by telling ``job``'s client what changes."""
+        close, left = [], list(windows)
+        for seconds in wait.told:
+            if seconds in left:
+                left.remove(seconds)
+            else:
+                close.append(seconds)
+        for kind, changed in ((timeouts.END, close), (timeouts.START, left)):
+            for seconds in changed:
+                self._put(job, kind, seconds)
+        wait.told = list(windows)
+
+    def relayed(self, running: Job, sink: Callable[[str, Any], None]) -> Callable[[str, Any], None]:
+        """The ``sink`` of a request that runs, which tells those that wait for it what that means for them."""
+
+        def told(event: str, payload: Any) -> None:
+            sink(event, payload)
+            self._heard(running, event, payload)
+
+        return told
+
+    def _heard(self, running: Job, event: str, payload: Any) -> None:
+        kind = payload.get("kind") if event == "log" and isinstance(payload, dict) else None
+        seconds = timeouts.seconds(payload.get(timeouts.SECONDS)) if kind in timeouts.KINDS else None
+        if kind is None or seconds is None:
+            # Looked at before the lock is taken: a run's feed is thousands of these.
+            if not self._waits or time.monotonic() - self._pulsed.get(running, float("-inf")) < PULSE_EVERY:
+                return
+            with self._lock:
+                self._pulsed[running] = time.monotonic()
+                for wait in self._behind(running):
+                    self._put(wait.job, timeouts.START, PULSE_EVERY)
+                    self._put(wait.job, timeouts.END, PULSE_EVERY)
+        else:
+            with self._lock:
+                windows = self._open.setdefault(running, [])
+                if kind == timeouts.START:
+                    windows.append(seconds)
+                elif seconds in windows:
+                    windows.remove(seconds)
+                for wait in self._behind(running):
+                    self._open_to(wait, self._windows(wait), wait.job)
+        self.say()
+
+    def _behind(self, running: Job) -> list:
+        return [wait for wait in self._waits.values() if wait.job is not None and running in wait.ahead]
+
+    def ended(self, running: Job) -> None:
+        """It is over, and what it left open with it; whoever waited for it is told by :meth:`now`."""
+        with self._lock:
+            self._open.pop(running, None)
+            self._pulsed.pop(running, None)
+
+    def _noticed(self, connection: Any, wait: _Wait) -> None:
+        """A connection has waited for long enough to be told so in words, by whichever of its requests still does."""
+        with self._lock:
+            if self._waits.get(connection) is not wait:
+                # Its turn came as this went off.
+                return
+            wait.noticed = True
+            if wait.job is None:
+                # With none left, the next one it queues begins to wait anew.
+                del self._waits[connection]
+                return
+            line = {"kind": "log", "levelno": logging.INFO, "message": WAITING, "created": time.time()}
+            self._out.append((wait.job, line))
+        self.say()
+
+    def _put(self, job: Optional[Job], kind: str, seconds: float) -> None:
+        if job is not None:
+            self._out.append((job, timeouts.event(kind, seconds, None, None, timeouts.AHEAD)))
+
+    def say(self) -> None:
+        """Say what is to be said, unless a thread is at it, which then says this as well. Under no lock."""
+        while True:
+            with self._lock:
+                if self._saying or not self._out:
+                    return
+                self._saying = True
+                out, self._out = self._out, collections.deque()
+            try:
+                for job, payload in out:
+                    self._send(job, payload)
+            finally:
+                with self._lock:
+                    self._saying = False
+
+    def _send(self, job: Job, payload: dict) -> None:
+        if job.sink is None or job.token.cancelled:
+            return
+        named, request_id = request_id_of(job.request)
+        try:
+            # As its own, whoever's thread this is: an event says whose request it is of.
+            with serving.serving(serving.Serving(None, job.client, job.turn, named, request_id)):
+                at_level(job.sink, connection_level(self._session, job.level))("log", payload)
+        except Exception as e:  # pylint: disable=broad-except
+            # On a running request's thread, or a timer's: whatever is wrong with
+            # one client that waits is nothing to the request.
+            _logger.debug("A client that waits could not be told of it: %s", e)
+
+
 class _Queue:
     """What one connection has queued, in the order it sent it."""
 
@@ -420,6 +647,10 @@ class Dispatch:
         self._busy: set = set()
         self._beside = 0
         self._alone = False
+        # Each of those requests, by whose it is; and what the connections that
+        # wait for one of another's are told of it.
+        self._running: Dict[Job, Any] = {}
+        self._waits = Waits(session)
         # How many requests of a connection are about each context, to be served
         # or being served: when the last one is done, the connection lets go of a
         # context it has since moved on from ('Client.forget').
@@ -458,6 +689,7 @@ class Dispatch:
             self._requests = requests if requests is not None else default_requests()
             self._contexts = contexts
             self._hand_out()
+        self._waits.say()
 
     def counts(self) -> dict:
         """How many requests are being served, and how many wait."""
@@ -476,9 +708,12 @@ class Dispatch:
                 self._about[about] = self._about.get(about, 0) + 1
                 queue.add(job)
                 self._hand_out()
-                return
+            stopped = self._stopped
             why, code = self._left_with
-        job.drop(why, code=code)
+        if stopped:
+            job.drop(why, code=code)
+        else:
+            self._waits.say()
 
     def stop(self, why: str = STOPPING, code: int = REQUEST_CANCELLED) -> None:
         """Serve nothing more; answer what is still queued with ``why``. What is running is left to finish."""
@@ -490,7 +725,9 @@ class Dispatch:
             for queue in self._queues.values():
                 left += queue.left()
             self._queues.clear()
+            self._look_who_waits()
             self._cond.notify_all()
+        self._waits.say()
         for job in left:
             # Not one being served alone, which has started and is only asked to stop.
             if job.token.queued:
@@ -507,6 +744,7 @@ class Dispatch:
                 if (self._busy or self._beside) and queue.alone.token.queued:
                     return None
                 self._alone = True
+                self._running[queue.alone] = connection
                 return queue.alone
         for connection, queue in self._queues.items():
             for key in queue.waiting:
@@ -524,16 +762,45 @@ class Dispatch:
                     self._queues.move_to_end(connection)
                 else:
                     del self._queues[connection]
+                self._running[job] = connection
                 return job
         return None
 
     def _look_again(self) -> None:
         with self._cond:
             self._hand_out()
+        self._waits.say()
+
+    def _look_who_waits(self) -> None:
+        """Say to ``Waits`` which connections wait for another's request, and for which. Under the lock."""
+        # What is about no context is over at once, mostly, and keeps its client from no turn.
+        served = {connection for job, connection in self._running.items() if job.kind != turns.NOBODY}
+        # One that is served alone, or is about to be once what runs has ended, is waited for by everybody.
+        alone = self._alone or any(queue.alone is not None and not queue.waiting for queue in self._queues.values())
+        waiting = {}
+        for connection, queue in self._queues.items() if self._running else ():
+            if connection in served:
+                continue
+            job = next((job for job in queue.left() if job.sink is not None and not job.token.cancelled), None)
+            ahead = self._ahead_of(job, alone) if job is not None else ()
+            if job is not None and ahead:
+                waiting[connection] = (job, ahead)
+        self._waits.now(waiting, served)
+
+    def _ahead_of(self, job: Job, alone: bool) -> Tuple[Job, ...]:
+        """The requests one that is still queued waits for. Under the lock, with everything handed out that may be."""
+        if not alone and job.kind == turns.CONTEXT and job.turn in self._busy:
+            return tuple(each for each in self._running if each.kind == turns.CONTEXT and each.turn == job.turn)
+        if not alone and job.kind != turns.EVERYBODY:
+            # There is no room for one more of its kind.
+            return tuple(each for each in self._running if each.kind == job.kind)
+        return tuple(self._running)
 
     def _done(self, job: Job) -> None:
         dropped = []
+        self._waits.ended(job)
         with self._cond:
+            self._running.pop(job, None)
             if job.kind == turns.EVERYBODY:
                 self._alone = False
                 for connection, queue in list(self._queues.items()):
@@ -555,6 +822,7 @@ class Dispatch:
                 # With this lock held, so that no turn of the ones it lets go of starts meanwhile.
                 dropped = self._session.surplus_contexts(self._contexts, set(self._busy))
             self._hand_out()
+        self._waits.say()
         # Freed out here: a package graph is not a small thing to take apart.
         del dropped
 
@@ -565,6 +833,7 @@ class Dispatch:
         while True:
             job = self._next()
             if job is None:
+                self._look_who_waits()
                 return
             self._handed.append(job)
             if self._idle >= len(self._handed):
@@ -611,7 +880,7 @@ class Dispatch:
         if job.sink is not None:
             # Told what its connection's level lets through - the one it stated,
             # or the daemon's own (review H1 of the G re-check).
-            sink = at_level(job.sink, connection_level(session, job.level))
+            sink = self._waits.relayed(job, at_level(job.sink, connection_level(session, job.level)))
         named, request_id = request_id_of(job.request)
         request = serving.Serving(sink, job.client, job.turn, named, request_id)
         response = None

@@ -38,7 +38,7 @@ export interface ObjectToConvert {
 
 /** What a conversion needs to know from the rest of the extension. */
 export interface ConvertObjectContext {
-    /** The object open in another application right now, if one is (`PartcadExplorer.editing`). */
+    /** The object being edited in another application right now, if one is (`PartcadExplorer.editing`). */
     editing(): string | undefined;
     /** The object as the Explorer lists it once its package has been read again. */
     find(kind: ConvertKind, pkg: string, name: string): ObjectToConvert | undefined;
@@ -116,7 +116,7 @@ export async function convertObject(
     const editing = context.editing();
     if (editing !== undefined) {
         await ui.warn(
-            `'${editing}' is still open in another application. Close it there before converting '${object.name}'.`,
+            `'${editing}' is still being edited in another application. Close it there before converting '${object.name}'.`,
         );
         return undefined;
     }

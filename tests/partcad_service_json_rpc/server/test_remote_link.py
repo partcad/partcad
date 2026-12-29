@@ -288,7 +288,10 @@ def test_each_connection_to_a_forwarder_is_one_of_the_server_s(farm):
                         connection.connect(endpoint)
                         stream = connection.makefile("rwb")
                         write_message(stream, {"jsonrpc": "2.0", "id": 1, "method": "add.object", "params": {}})
-                        assert "result" in read_message(stream)
+                        # The one served second is told first that it waits.
+                        while "method" in (answer := read_message(stream)):
+                            pass
+                        assert "result" in answer
                         hold.wait(60)
 
                 together = threading.Barrier(3)

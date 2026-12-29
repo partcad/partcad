@@ -13,8 +13,7 @@ from .shape_config import ShapeConfiguration
 
 
 class PartConfiguration(Configuration, ShapeConfiguration):
-    def __init__(self, name, config):
-        super().__init__(name, config)
+    """How the declaration of a part is normalized: nothing constructs one, 'normalize' is all it is."""
 
     @staticmethod
     def normalize(name, config, object_name, user_config=None):

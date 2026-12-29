@@ -31,6 +31,20 @@ documentation does not say how the program is handed a license key, which its au
 cd incubator/partcad-cae-dawn && pytest -c /dev/null --rootdir . .
 ```
 
+## What flows around an object
+
+Three packages were incubated here and have moved out, with their history. Each answers a `cfd:`
+scenario with `domain: around`, and the index pins them under `//pub/feature/cae`:
+
+| Repository | Answers | By |
+| --- | --- | --- |
+| [partcad/partcad-cae-screening](https://github.com/partcad/partcad-cae-screening) | what a wind pushes a bluff body with (`bluff`), what a rotor takes (`rotor`), where something floats and whether it comes back (`hydrostatics`) | closed forms over exact geometry, in seconds and with no solver |
+| [partcad/partcad-cae-aerosandbox](https://github.com/partcad/partcad-cae-aerosandbox) | how a wing flies | AeroSandbox's vortex lattice, over the wings cut back out of the object's solids |
+| [partcad/partcad-cae-capytaine](https://github.com/partcad/partcad-cae-capytaine) | how something afloat moves in waves | Capytaine's boundary elements |
+
+What each was held to, and what it was not, is in its README. `floating.py` is one file in the first
+and the last, and the last one's tests hold it to the first's where the two are side by side.
+
 ## Slicers as a printed part's route
 
 Three `cam:` implementations were incubated here and have moved out, with their history: each
@@ -56,7 +70,7 @@ the job, the model on the bed, finding and running the slicer, and reading the p
 
 PartCAD knows a distributor two ways, and few of the ones in the index are both:
 
-* a **store** - a `store` provider, asked `avail` and `quote` for a `vendor` and a `sku`;
+* a **store** - a `store` provider, asked `avail`, `quote` and `open` for a `vendor` and a `sku`;
 * a **catalogue** - a repository plugin serving the distributor's products as parts, with
   their geometry, each saying the `vendor` and `sku` to buy it by and listing the store as its
   supplier.
@@ -195,6 +209,16 @@ what it serves beyond the process that fetched it. The index publishes it as
 `//pub/collection/google-earth`, beside the other collections, once a PartCAD that keeps a
 package's answers for the process only is released.
 
+## A part type: TorchCAD programs
+
+A part type was incubated here and has moved out, with its history, to
+[partcad/partcad-torchcad](https://github.com/partcad/partcad-torchcad): a part is a
+[TorchCAD](https://github.com/IDEALLab/TorchCAD) program, a YAML file of parameters, primitives and
+operations on them, built on the CPU into a solid per body it outputs. The index publishes it as
+`//pub/feature/cad/torchcad`, beside the other CAD programs. Its Linux PyTorch is named by file, a
+line per Python and architecture, because `partTypes:` takes no `pythonIndexUrls` as a simulation
+does; with that it would be one line.
+
 ## A render type: MPEG V-DMC of a mesh sequence
 
 [`partcad-render-vdmc`](partcad-render-vdmc/README.md) is incubated here now, and is the first
@@ -208,6 +232,14 @@ decoder within half a step of the grid it codes positions on; a value or a colou
 as the reference encoder carries none. Its README has what the encoder was verified to read, and the
 round trip. Its repository will be `partcad/partcad-render-vdmc`, and its image is published from
 there; nothing here publishes it.
+
+## A part and an assembly type: Claude's 3D Builds
+
+The package that reads Claude's 3D Builds was incubated here and has moved out, to
+[partcad/partcad-3d-builds](https://github.com/partcad/partcad-3d-builds): `type: 3d-build:partdown`
+is a Partdown design (`.part`) as a part, and an assembly of them (`.asm`) as an assembly or as one
+part, built on the user's own machine by [UpPart](https://github.com/pzfreo/uppart) (Apache-2.0),
+an independent compiler. Its place in the index is `//pub/feature/cad/3d-build`, beside csgrs.
 
 ## Into the index
 

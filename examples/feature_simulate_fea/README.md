@@ -8,7 +8,7 @@ mechanism: one arm of [OpenVMP](https://github.com/openvmp/openvmp-models)'s
 Don1 robot, and the worm gear in its knee.
 
 ```shell
-pc qual test --simulation -a arm --json              # both runs, and what acts on every body at their end  sections 1 and 2
+pc cae multibody -a arm --json      # both runs, and what acts on every body at their end  sections 1 and 2
 pc cae fea -f dropped :knee-gear  # the gear under what the worm holds it with           sections 3 and 4
 pc qual test                           # both, as checks
 ```
@@ -17,7 +17,7 @@ The step in between -- from what acts on a body to what acts on one part of
 it -- is engineering rather than arithmetic, and is what the
 [`/pc:cae-fea-from-sim`](../../ai-agents/common/skills/cae-fea-from-sim/SKILL.md)
 skill does. It adds a **scenario** to the part's `fea:` -- a section that is a
-map of named scenarios, the way `qual: sim:` is a map of simulations -- named
+map of named scenarios, the way `multibody:` is a map of simulations -- named
 after the simulation and the reading the loads came from: `knee-gear`'s
 `dropped` is what it wrote, and every number in it is worked out below.
 
@@ -93,7 +93,7 @@ the gear's own frame, the frame its ports and so its `fea:` scenarios are
 written in:
 
 ```shell
-pc --no-ansi qual test --simulation -a arm -f dropped --json > sim.json
+pc --no-ansi cae multibody -a arm -f dropped --json > sim.json
 python part_loads.py loads sim.json knee-worm-gear/gear
 ```
 
@@ -167,7 +167,7 @@ scenario's comments say so.
 `knee-gear` is the goBILDA gear by reference (`type: alias`): the gear's
 geometry, interfaces and ports are goBILDA's, and the loads are this arm's, so
 they belong to the package that has the arm. The reference states its own
-`fea:` -- the one scenario `dropped` -- and its own `cae: fea:` for the material -- goBILDA's 2314 series is
+`fea:` -- the one scenario `dropped` -- and its own `analysis: fea:` for the material -- goBILDA's 2314 series is
 brass (its `desc:` says so), taken as free-cutting brass, C36000: 97 GPa, 0.31, 124 MPa at yield, 8500
 kg/m³.
 

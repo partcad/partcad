@@ -56,6 +56,8 @@ count is what buying for each part separately would take -- an upper bound, and
 never short.
 """
 
+import contextlib
+import contextvars
 import threading
 
 from partcad_utils.utils import resolve_resource_path
@@ -536,6 +538,29 @@ def can_be_made_to_order(part, ctx=None) -> bool:
     return isinstance(part, Part) and is_made(part) and not is_bought(part, ctx)
 
 
+# Whether nobody may be asked anything: see 'asking_nobody'.
+_ASKING_NOBODY: contextvars.ContextVar = contextvars.ContextVar("partcad_asking_nobody", default=False)
+
+
+@contextlib.contextmanager
+def asking_nobody():
+    """Work out what is procured, and from whom, without asking a provider anything while this is open.
+
+    Whether a part that is made can be bought made to order is a question for
+    the manufacturers, and answering it runs each one's 'caps' (see
+    'manufacturers_async'). 'pc supply find --list' names who would be asked and
+    asks nobody, so for it every manufacturer that would be asked counts as one
+    that makes the part: the part is a line of its own, with those
+    manufacturers to ask about it, and not the stock it would be made from if
+    each of them turned it down.
+    """
+    token = _ASKING_NOBODY.set(True)
+    try:
+        yield
+    finally:
+        _ASKING_NOBODY.reset(token)
+
+
 async def manufacturers_async(ctx, part, suppliers=None) -> list:
     """The manufacturers 'part' is routed to as its CAD model, as providers, in the order a cart asks them.
 
@@ -546,7 +571,7 @@ async def manufacturers_async(ctx, part, suppliers=None) -> list:
     'PluginFactoryProviderManufacturer.is_part_available'). Asking that runs
     the provider's 'caps', which each provider answers once (see
     'Plugin.get_caps'); the part's material is read only once there is a
-    manufacturer to ask.
+    manufacturer to ask. Inside 'asking_nobody', every one that would be asked.
     """
     if not can_be_made_to_order(part, ctx):
         return []
@@ -565,8 +590,8 @@ async def manufacturers_async(ctx, part, suppliers=None) -> list:
         if any(other.name == provider.name for other in manufacturers):
             continue
         manufacturers.append(provider)
-    if not manufacturers:
-        return []
+    if not manufacturers or _ASKING_NOBODY.get():
+        return manufacturers
 
     from .plugin_provider_data_cart import ProviderCartItem
 

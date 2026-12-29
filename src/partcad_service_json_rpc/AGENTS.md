@@ -146,6 +146,19 @@ asks for more gets what the daemon has.
   workspace are ones it is told do not exist. What a policy forbids is forbidden in `core/operations.py`, where a
   configuration and a path are read.
 
+  **Whoever waits for its turn is told of the requests it waits for** (`dispatch.Waits`), because its client gives up
+  on five minutes of silence, and what a request emits goes to its own client alone: a `pc list` behind an export
+  of seven minutes failed after five with "the PartCAD service stopped responding", and advised `pc daemon stop`.
+  Every connection with something queued and nothing of its own running is sent the windows (`partcad_utils.timeouts`)
+  they have open, and once a second at most, when one emits anything at all, a window opened and closed as a sign of
+  life. Several are served at once, so which ones it waits for is worked out anew whenever something is queued, starts or
+  ends (`Dispatch._look_who_waits`): the one that has its context's turn, or every one that runs where there is no room for
+  one more or one is to be served alone. What is said is said as its own request's, never under a lock. They are the markers a client reads already, so an older client waits too. A request that is stuck still
+  fails them all, and so does one that is silent for five minutes and declared nothing, whatever its own client was
+  told to wait for: the daemon does not know that. After `WAITING_AFTER` seconds whoever waits is told in words as well,
+  and for as long as it does it has a window open (`BEHIND`) too short to lengthen anything, by whose reason
+  (`timeouts.AHEAD`) its client knows that `pc daemon stop` would end somebody else's command, and says so.
+
   **Reading, serving and writing are apart.** Each connection has a reader that only reads, so a request is
   queued rather than read only once the last one is done, and a writer of its own (`transport/writer.py`; the
   pipe's and a WebSocket's, `transport/async_writer.py`) that every response and notification is queued to -- so serving a request never waits
@@ -214,7 +227,8 @@ asks for more gets what the daemon has.
   receives what the logger lets through, so DEBUG lines while a verbose client is connected. Each client still
   filters what it is sent by its own level. The Windows pipe server reads `level` alone.
 - `daemon.py` — workspace root discovery, hashing, socket path, liveness (`rpc.discover` probe), stale recovery,
-  double-fork/detach, `daemon.stop`. `win_pipe.py` — the Windows named-pipe counterpart.
+  double-fork/detach, `daemon.stop`. `leftovers.py` — what a daemon that stops takes with it: every process it
+  started that is still running, a solve that would go on for an hour with nobody to answer among them. `win_pipe.py` — the Windows named-pipe counterpart.
 
   CI **does** run Windows (`windows-latest` and `windows-2022` in `test.yml`), which is worth knowing because
   it is not what kept these bugs alive. `test_daemon.py` and `test_client.py` guard themselves on
@@ -312,7 +326,8 @@ at all).
 
 Method names mirror `partcad-cli` subcommands: `inspect.part|sketch|interface|assembly|scene|file`,
 `export.part|assembly|scene`, `ai.regenerate|change`, `add.part|assembly|scene`, `package.load|path|refresh`, `init`,
-`list.all`, `bom`, `assembly.guide`, `supply.find`, `supply.quote.cart` (`pc supply quote`), `supply.quote`,
+`list.all`, `bom`, `assembly.guide`, `supply.find`, `supply.find.list` (`pc supply find --list`), `supply.quote.cart` (`pc supply quote`), `supply.quote`,
+`supply.inventory` (`pc supply open`),
 `cae.analyze|defaults|list`, `cam.route`, `filter.object`,
 `copy.object`, `test`, `info`, `activate`, and `rpc.discover`. These mirror no subcommand:
 
@@ -376,7 +391,7 @@ Method names mirror `partcad-cli` subcommands: `inspect.part|sketch|interface|as
   `ERROR` and records no receipt. A state (`-t yaml|json`, `at: before|after`) is serialized by
   `partcad_utils.simulation_state`, which the CLI's `--before`/`--after` write with too.
 * `cae.render` and `qual.sim.render`, which are `pc cae render` and `pc qual sim render`: a picture or a video
-  of what a run left, drawn by a file type of `cae: render:` or `simulation: render:` (`partcad.record_render`,
+  of what a run left, drawn by a file type of `analysis: render:` or `analysis: multibody: render:` (`partcad.record_render`,
   layered as a design's file types are, and run through the same `Shape._run_implementation_async` and wrapper),
   from the run's record - the model read through the descriptor the run opened, the pictures and the recording
   copied out of the run directory the same way - and never by running the producer again. The run is made as
@@ -524,10 +539,13 @@ Method names mirror `partcad-cli` subcommands: `inspect.part|sketch|interface|as
   and `finishes` the explorer lists ride on the `items` notification, read off the declarations as `pc list colors`
   reads them, and the `cmf` of each `bom` line and `manufacturing.tree` node is the item's own, building nothing.
 * `requirements.check`, behind the Digital Thread's Requirements tab: an object's `requirements:` as data -- the features,
-  each with the `qual: sim:` entries that name it (`feature:`), and a line per required port, interface and
+  each with the `multibody:` scenarios, the analysis scenarios and the plugins' `tests` that name it (`feature:`), the
+  `conditions` and `expect` it states and, verified, whether a scenario ensures it (`ensured`), and a line per required port, interface and
   physical property. Without `verify` nothing is built and every verdict is `null`, which is what lets the
   extension ask on every show whether there is a tab to offer at all; with it each line carries the verdict
-  `pc qual test`'s `requirements` check reaches, by the same code (`partcad/requirements.py`). An assembly is staged
+  `pc qual test`'s `requirements` check reaches, by the same code (`partcad/requirements.py`) -- which runs the scenarios a feature with conditions needs, unless
+  `run` is false or a list of the features they may be run for; `only` answers for some features alone. The receipt is
+  written when nothing was left out (`Report.complete`). An assembly is staged
   only when a physical property is to be checked, because that is what builds it -- what it weighs is worked out
   from the tree it is built as (`partcad/physics.py`), while its ports are read off a tree that needs no build.
   Each line carries the `address` of the requirement it is of, and the answer carries the section itself --
@@ -585,6 +603,20 @@ builds is not quoted (see `partcad_utils.garage`). The two CLI ones do their wor
 `SUPPLY_WINDOW_SECONDS` with a `reason` (see `timeouts` in the root `AGENTS.md`): a supplier's first request can be
 minutes of silence starting its sandbox, and the client's default five minutes gave up on exactly that on Windows.
 
+`supply.find.list` (`pc supply find --list`, and the editor's "Find in...") answers in `supply.find`'s shape **without
+asking anybody**. It is a method and not a parameter of `supply.find` because a daemon from before it would ignore the
+parameter and ask every supplier; a method it does not have it refuses. `Context.suppliers_to_ask_async` is the candidates `find_part_suppliers` goes through, by the names it
+answers with. Nothing on that path may run a provider's code, and filling the cart is where one is easily run without
+noticing -- whether a made part is bought made to order is each manufacturer's `caps` -- so it is filled inside
+`procurement.asking_nobody()`. Nobody to ask is an empty list and never a logged error, which the editor would show.
+
+`supply.inventory` is the daemon's half of `pc supply open`: it asks one provider's optional `open` where its inventory
+is, on an item or not, and answers `{"provider", "vendor", "sku", "status", "url", "message"}` with a `status` of `done`,
+`login`, `unsupported` or `failed`. **It opens nothing, and no method may**: the client opens the address, on its own
+screen. An `object` (read with `package` and `params`, as by `_resolve_object`) is asked about by what it is ordered
+from that provider by, which can be an alias's SKU (`Context.offer_at`), so a provider that sells it more than one way
+is asked `avail` first.
+
 `supply.prices` is that same quote shared out over the object's components -- what each one costs as its share of
 what the object costs to buy, by the rule in `partcad/component_prices.py` -- which is what the 3D view's "Component
 prices" callouts write. The same function (`_component_prices_async`) is the price source every render's overlay
@@ -608,7 +640,10 @@ Its answer is shaped like `qual.simulate`'s: an entry per scenario under `analys
 that is null or the sentence saying why that scenario produced nothing -- one scenario's failure is that
 entry's, not a JSON-RPC error, and does not stop the next -- and every finding under `findings`, tagged with
 its scenario. What leaves nothing to run at all (no such part, no such section, no such scenario) is still a
-`USAGE_ERROR`. `cae.list` is `qual.simulations`'s twin: what each analysis declares, read and not run, which is
+`USAGE_ERROR`. Which object each is about is `_cae_subject`'s to find: a part, or an assembly for an analysis asked of
+one (`partcad_utils.cae_kinds`), as `kind` says or, where a request says none -- every client released before an
+assembly was asked anything -- as the name says. `cae.list` answers which analyses such an object is asked at all
+(`asked`). `cae.list` is `qual.simulations`'s twin: what each analysis declares, read and not run, which is
 what enables and fills each analysis tab. `warpage` is the analysis with no scenarios: `cae.list` answers with
 `locked`, why it does not apply to the part, or with what the part is printed at (`process`), and `cae.analyze` takes
 `stored`, which reads the last answer to the same question and never solves -- `not_run` when there is none -- since a

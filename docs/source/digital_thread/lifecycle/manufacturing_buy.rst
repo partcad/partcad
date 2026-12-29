@@ -31,7 +31,9 @@ On the command line
 .. code-block:: shell
 
   pc ide view --manufacturing-buy :robot    # the tab itself
+  pc supply find --list :bolt               # who there is to ask, without asking
   pc supply find :bolt                      # who carries it
+  pc supply open -p //vendor/store:myGarage :bolt   # see it there, in your browser
   pc supply quote :bolt                     # what they want for it
   pc supply order :bolt                     # order it
   pc supply caps //vendor/store:myGarage    # what a provider can do
@@ -54,6 +56,10 @@ parts and assemblies -- ``store`` and ``manufacturer``. ``store`` quotes and
 orders parts from existing lists, by ``vendor`` and ``SKU``. ``manufacturer``
 quotes and orders parts from their 3D model, by making them -- 3D printing
 them, for instance.
+
+What you have in stock already, and the vendors you buy from, can be suppliers
+too, when an inventory system such as InvenTree, ERPNext, Odoo or Zoho Inventory
+keeps them: see :doc:`/plugins/inventory`.
 
 .. code-block:: yaml
 
@@ -100,6 +106,10 @@ is resolved against that package the way every other reference it makes is: a
 bare name is one of its own providers, while a qualified one lets it buy from a
 provider defined elsewhere instead of declaring one of its own.
 
+They are asked in that order. The first that has all of a line supplies it, and
+one that has some of it and says how many supplies those, with the rest from the
+next: what is on your shelf, and then what a shop sells (see :ref:`supply-split`).
+
 A package served by a repository plugin has no ``partcad.yaml`` to write this
 in, so its plugin states the same section in the package's ``meta``, and it is
 read the same way (see :ref:`repositories`):
@@ -144,6 +154,8 @@ Examples
 
 `examples/provider_store <https://github.com/partcad/partcad/tree/main/examples/provider_store>`_
 declares a ``store`` provider and parts bought from it;
+`examples/feature_inventory <https://github.com/partcad/partcad/tree/main/examples/feature_inventory>`_
+takes what is on a shelf first and buys the rest;
 `examples/provider_manufacturer <https://github.com/partcad/partcad/tree/main/examples/provider_manufacturer>`_
 declares a ``manufacturer`` and parts it makes from their models.
 

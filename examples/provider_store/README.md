@@ -25,7 +25,7 @@ Ask for too much (26 parts while the store has only 25 in stock) and find nothin
 ```shell
 $ pc supply find --provider myGarage //pub/robotics/parts/gobilda:hardware/nut_m4_0_7mm#26
 ...
-ERROR: Provider //pub/examples/partcad/provider_store:myGarage cannot provide //pub/robotics/parts/gobilda:hardware/nut_m4_0_7mm.
+ERROR: Provider //pub/examples/partcad/provider_store:myGarage cannot provide //pub/robotics/parts/gobilda:hardware/nut_m4_0_7mm: it has 25 of the 26.
 ...
 ```
 
@@ -43,6 +43,15 @@ Confirm it works for aliases just fine:
 ```shell
 $ pc supply quote nut#2
 ...`
+
+See the store's inventory for yourself, on the page it is at, or on the
+line of an item it has. It opens in the browser 'pc login' signs in with;
+'--no-browser' prints the address instead:
+```shell
+$ pc supply open --provider myGarage nut
+Opened https://github.com/partcad/partcad/blob/main/examples/provider_store/stock.csv#L2 in Google Chrome
+gobilda 2811-0004-0007: 1 on the shelf
+```
 
 Use the quote in a script:
 ```shell

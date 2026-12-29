@@ -675,6 +675,12 @@ runs one script at a time, whoever asks (`NodeEnvLock`, a file lock), which it d
 Where `activate` reloads nothing, `package.load` hands out a context that is already warm, so it now looks for edited
 files first, as every other request does.
 
+**Whoever waits is told of what it waits for**, since its bound is on silence and what a request says goes to its own
+client: the windows that request has open, a sign that it lives once a second at most, and after three seconds a line
+that says it waits. Several requests run at once, so a client is told of the ones it really waits for: the one that has
+its workspace's turn, or everything that runs where there is no room for one more or one is to be served alone. It is
+told in its own request's name, and nothing of the other one but how long it may be silent.
+
 ## 6. Workspaces
 
 ### 6.1 What a workspace is, on a server
@@ -1052,15 +1058,16 @@ out to write where their names suggest reading:
 - `cae.analyze`, `cam.route`, `design.export` and `design.render` are a viewer's with `inline: true` and nothing that
   writes (`output_dir`, `materialize`), and an editor's otherwise. `cae.analyze` writes each scenario's model beside the
   package even when asked for it `inline`, so a server runs an inline one in a directory of its own and answers with no
-  `filepath`. A viewer's analysis tab works; `pc cae fea`, which leaves the model in the package, is an editor's.
+  `filepath`, of the scenario or of a point of its sweep, and names no picture of a `multibody` run. A viewer's analysis tab works; `pc cae fea`, which leaves the model in the package, is an editor's.
 - `requirements.check` and `qual.report` are a viewer's without `verify`, which is how a tab asks on every show, and an
   editor's with it: that writes the package's qualification receipt. `qual.simulate` always does, and is an editor's.
 
 Each reads its parameter as strictly as it can be read: `inline` has to be `true` itself, and any `verify` but `false`
 verifies.
 
-`supply.find`, `supply.quote`, `supply.quote.cart` and `supply.prices` are a viewer's: they ask a provider what something
-costs, and buying is no method of the daemon's. The providers kept in this repository only read prices when they are asked
+`supply.find`, `supply.find.list`, `supply.quote`, `supply.quote.cart`, `supply.prices` and `supply.inventory` are a
+viewer's: they ask a provider what something costs or where its page is, which the client opens, and buying is no method
+of the daemon's. The providers kept in this repository only read prices when they are asked
 for a quote. The plugin's contract would let one make a cart at the supplier to order later, and the rule for that is that
 **a method that leaves something with a third party under the server's credentials is at least an editor's**; a provider
 that does it moves all of these, and `render.inline` with its component prices, since each asks the same quote.

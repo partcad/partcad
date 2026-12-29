@@ -32,6 +32,7 @@ from proxy_server import serve_proxy
 from partcad.file_factory_url import FileFactoryUrl
 from partcad.project_factory_git import GIT_ERRORS, CloneOptions, _clone
 from partcad.project_factory_tar import ProjectFactoryTar
+from partcad_utils import net_retry
 
 GIT_URL = "https://git.example.invalid/pkg.git"
 GIT_HOST = "git.example.invalid"
@@ -83,6 +84,8 @@ def proxy_env(monkeypatch):
         monkeypatch.setenv("HTTPS_PROXY", proxy.url)
         monkeypatch.setenv("NO_PROXY", "")
         monkeypatch.setenv("no_proxy", "")
+        # The proxy refuses with a 503, which a download is asked for again after.
+        monkeypatch.setattr(net_retry, "PATIENCE", 0)
         yield proxy
 
 

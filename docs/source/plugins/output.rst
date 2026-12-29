@@ -125,7 +125,7 @@ A type that takes frames
 ========================
 
 A ``render:`` type of a simulation's run or of an analysis's result
-(``simulation: render:``, ``cae: render:``) that says ``frames: mesh`` is handed
+(``analysis: multibody: render:``, ``analysis: render:``) that says ``frames: mesh`` is handed
 the frames of a mesh rather than anything PartCAD drew: ``mesh_frames``, a
 directory holding them as ``feed.py`` writes them -- a manifest and one file a
 frame, each a header and its arrays (see :ref:`sim-feeds`). Of a run whose plugin
@@ -138,13 +138,13 @@ plugin hands over anything else is refused before it is asked.
 
 .. code-block:: yaml
 
-  simulation:
-    render:
-      vmesh:
-        path: render_vmesh.py
-        extension: vmesh
-        frames: mesh
-  cae:
+  analysis:
+    multibody:
+      render:
+        vmesh:
+          path: render_vmesh.py
+          extension: vmesh
+          frames: mesh
     render:
       vmesh:
         path: render_vmesh.py

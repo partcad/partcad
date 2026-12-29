@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-19 06:19+0000\n"
+"POT-Creation-Date: 2026-12-25 16:45+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: es\n"
@@ -17,7 +17,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.19.0\n"
+"Generated-By: Babel 2.18.0\n"
 
 #: ../../source/ai_agents/mcp.rst:3
 msgid "MCP server"
@@ -471,7 +471,6 @@ msgid "Tools"
 msgstr "Herramientas"
 
 #: ../../source/ai_agents/mcp.rst:267
-#, fuzzy
 msgid ""
 "Each tool is one daemon method, with the parameters the ``pc`` command it"
 " mirrors sends. The ones that name an object -- ``info``, ``render``, "
@@ -482,13 +481,13 @@ msgid ""
 msgstr ""
 "Cada herramienta es un método del daemon, con los parámetros que envía el"
 " comando ``pc`` al que refleja. Las que nombran un objeto -- ``info``, "
-"``render``, ``export``, ``qual_test``, ``bom`` e ``instructions`` -- "
-"toman ``params``, los valores de los parámetros propios del objeto por su"
-" nombre, que en la línea de comandos es ``-p <name>=<value>`` (véase :ref"
-":`parameter-values`)."
+"``render``, ``export``, las siete de más abajo que escriben un archivo, "
+"``qual_test``, ``bom`` e ``instructions`` -- toman ``params``, los "
+"valores de los parámetros propios del objeto por su nombre, que en la "
+"línea de comandos es ``-p <name>=<value>`` (véase :ref:`parameter-"
+"values`)."
 
 #: ../../source/ai_agents/mcp.rst:273
-#, fuzzy
 msgid ""
 "``render`` and ``export`` also take what ``pc design render`` draws "
 "besides the geometry, under the names it sends them: ``with_ports``, "
@@ -504,23 +503,23 @@ msgid ""
 "visuals`` when it is false: every part drawn as it is, rather than as the"
 " ``visual:`` it declares -- what an export, a test and a simulation see."
 msgstr ""
-"``render`` y ``export`` también toman lo que ``pc render`` dibuja además "
-"de la geometría, con los nombres con los que lo envía: ``with_ports``, "
-"``with_interfaces`` y ``with_internals`` para los puertos y las "
-"interfaces; ``with_component_names`` y ``with_component_prices`` para una"
-" anotación en cada componente; ``with_materials`` para una en cada grupo "
-"de un material; y ``with_port_names`` y ``with_interface_names``, ambos "
-"verdaderos salvo que se pongan en falso, para decidir si esas dos "
-"superposiciones escriben sus nombres. Cada uno es la opción "
-"``--with-...`` del mismo nombre (véase ``pc render`` en :doc:`/cli`). Un "
-"precio pide a los proveedores una cotización, así que es el único de "
-"ellos que sale al mercado. ``render`` también toma ``visuals``, verdadero"
-" salvo que se ponga en falso, que es ``pc render --no-visuals`` cuando es"
-" falso: cada pieza se dibuja tal como es, en lugar de como el ``visual:``"
-" que declara -- lo que ven una exportación, una prueba y una simulación."
+"``render`` y ``export`` también toman lo que ``pc design render`` dibuja "
+"además de la geometría, con los nombres con los que lo envía: "
+"``with_ports``, ``with_interfaces`` y ``with_internals`` para los puertos"
+" y las interfaces; ``with_component_names`` y ``with_component_prices`` "
+"para una anotación en cada componente; ``with_materials`` para una en "
+"cada grupo de un material; y ``with_port_names`` y "
+"``with_interface_names``, ambos verdaderos salvo que se pongan en falso, "
+"para decidir si esas dos superposiciones escriben sus nombres. Cada uno "
+"es la opción ``--with-...`` del mismo nombre (véase ``pc design render`` "
+"en :doc:`/cli`). Un precio pide a los proveedores una cotización, así que"
+" es el único de ellos que sale al mercado. ``render`` también toma "
+"``visuals``, verdadero salvo que se ponga en falso, que es ``pc design "
+"render --no-visuals`` cuando es falso: cada pieza se dibuja tal como es, "
+"en lugar de como el ``visual:`` que declara -- lo que ven una "
+"exportación, una prueba y una simulación."
 
 #: ../../source/ai_agents/mcp.rst:283
-#, fuzzy
 msgid ""
 "``export`` takes ``compound`` as well, which is ``pc export --compound``:"
 " an assembly or a scene written as one part, its compound, rather than as"
@@ -531,7 +530,10 @@ msgid ""
 msgstr ""
 "``export`` toma además ``compound``, que es ``pc export --compound``: un "
 "ensamblaje o una escena escritos como una sola pieza, su compuesto, en "
-"lugar de como el árbol de lo que colocan (véase :ref:`part-compound`)."
+"lugar de como el árbol de lo que colocan (véase :ref:`part-compound`). "
+"``render`` toma ``credit``, que es ``--no-credit`` cuando es falso: una "
+"imagen sin la línea \"Rendered by PartCAD\", que es lo que pide cualquier"
+" cosa que mida una imagen."
 
 #: ../../source/ai_agents/mcp.rst:288
 #, python-brace-format
@@ -585,6 +587,58 @@ msgid ""
 "``not_loaded``, and what depends on it is left out, so run the command, "
 "or load the package, to list its types."
 msgstr ""
+"**Una herramienta por cada comando que escribe un archivo**: "
+"``design_export``, ``design_render``, ``design_cam``, ``cae_export``, "
+"``cae_render``, ``qual_sim_export`` y ``qual_sim_render``, cada una el "
+"método del daemon de ``pc design export``, ``pc design render``, ``pc "
+"design cam``, ``pc cae export``, ``pc cae render``, ``pc qual sim "
+"export`` y ``pc qual sim render`` con los parámetros que envía ese "
+"comando -- la cámara, el corte, el aspecto, el lienzo y ``credit``, los "
+"``fps``, ``duration``, ``speed`` y ``preset`` de un vídeo, los enlaces "
+"que se conservan (``filter``), ``compound``, las superposiciones y "
+"``ports``, los ``field``, ``range``, ``deformation``, ``legend`` y "
+"``step`` de un resultado, los ``at``, ``start`` y ``end`` (``--from`` y "
+"``--to``) de una ejecución, donde el comando los tiene. Una cámara, un "
+"giro, un corte y un instante se toman como los toma el comando, leídos "
+"por su propio analizador (``partcad_utils.option_values``), y tal como "
+"los escribe un agente: ``viewport_origin`` como ``[0, 0, 100]`` o "
+"``\"0,0,100\"``, ``turn`` como ``30`` o ``[0, 0, 30]``, ``section`` como "
+"``{\"z\": [0, 5]}`` o ``\"z=0:5\"``; uno que no lo es se rechaza con las "
+"palabras del comando antes de pedir nada. A cada herramienta se le pide "
+"que devuelva los archivos, nunca que escriba en la máquina del daemon "
+"(``cam.route`` con ``inline``), y por eso no se ofrecen dos opciones: "
+"``pc design render --append`` continúa un vídeo en una ruta de salida, y "
+"``pc design cam --materialize`` escribe el archivo propio de la pieza, "
+"ambas del lado del daemon -- ejecute el comando para ellas. Con un "
+"``path`` -- un directorio del espacio de trabajo, como lo es ``-O``, que "
+"se crea si hace falta -- los archivos se escriben allí con los nombres "
+"con los que los escribe ``pc``, comprobando de nuevo, antes de escribir "
+"nada, que cada nombre que da el daemon sea uno que un archivo puede tener"
+" y que cada lugar esté dentro del espacio de trabajo; una ruta que es un "
+"archivo, o que está bajo uno, se rechaza antes de pedir nada. Sin él, un "
+"PNG o un JPEG de como máximo 2048 píxeles de lado y 8 MB vuelve como la "
+"imagen, y un SVG como texto; cualquier otro archivo, y una imagen mayor, "
+"pide una ruta -- se dice, a partir de lo que ``output.formats`` indica "
+"del tipo, antes de que el daemon haga nada, igual que de un tipo del otro"
+" verbo se dice que es de la otra herramienta. Una ejecución que no se "
+"pudo realizar se nombra bajo ``failed``, y entonces el resultado no es "
+"ok. En qué tipos de archivo puede escribirse un sujeto lo dice "
+"``output.formats`` del daemon (mediante ``execute``): el nombre de cada "
+"tipo y lo que ``format`` toma para él, su apodo, el paquete cuyo script "
+"lo escribe, su verbo, la extensión que se escribe y los grupos de "
+"opciones que lee -- por nombre allí donde las capas del objeto llegan a "
+"él, una vez por verbo tal como esas capas lo resuelven, como "
+"``//builtin/draft:pdf`` para la lámina de dibujo de PartCAD, y como "
+"``<package>:<type>`` para el de otro paquete que lo implemente, al que "
+"``options_package`` (``-e``) también llega. ``svg`` y ``dxf`` son dos "
+"entradas cada uno: la exportación (``SVG drawing``) y el renderizado "
+"(``SVG``). Un tipo cuya clase deja fuera el paquete del objeto aparece "
+"con ``excluded: true``, ya que ``pc`` lo rechaza. Solo se enumera lo que "
+"puede escribirse -- un vídeo de un resultado para un solver que entrega "
+"valores, una trayectoria para un plugin que entrega poses -- y no se "
+"descarga nada para decirlo: un paquete que habría que descargar se nombra"
+" bajo ``not_loaded``, y lo que depende de él se omite, así que ejecute el"
+" comando, o cargue el paquete, para enumerar sus tipos."
 
 #: ../../source/ai_agents/mcp.rst:319
 msgid ""
@@ -593,6 +647,10 @@ msgid ""
 "type of either section, as the object's data -- where ``design_export`` "
 "is held to the export verb."
 msgstr ""
+"``render`` y ``export`` se mantienen como están durante una versión: "
+"``render`` es ``design_render`` sin ruta, y ``export`` es ``pc export`` "
+"-- cualquier tipo de cualquiera de las dos secciones, como datos del "
+"objeto -- mientras que ``design_export`` se limita al verbo export."
 
 #: ../../source/ai_agents/mcp.rst:327
 msgid "Tool"
@@ -641,19 +699,18 @@ msgid "``render``"
 msgstr "``render``"
 
 #: ../../source/ai_agents/mcp.rst:337 ../../source/ai_agents/mcp.rst:352
-#, fuzzy
 msgid "``pc design render``"
-msgstr "``pc render``"
+msgstr "``pc design render``"
 
 #: ../../source/ai_agents/mcp.rst:338
-#, fuzzy
 msgid ""
 "Renders one object and returns the picture: PNG (the default) or JPEG as "
 "an image, SVG as text. Kept as it is for a release; ``design_render`` is "
 "the same and writes to a ``path`` too."
 msgstr ""
 "Renderiza un objeto y devuelve la imagen: PNG (el valor predeterminado) o"
-" JPEG como imagen, SVG como texto."
+" JPEG como imagen, SVG como texto. Se mantiene como está durante una "
+"versión; ``design_render`` es igual y además escribe en un ``path``."
 
 #: ../../source/ai_agents/mcp.rst:340
 msgid "``export``"
@@ -673,27 +730,35 @@ msgid ""
 "picture with its overlays and the line is the ``render`` tool's. Kept as "
 "it is for a release beside ``design_export``."
 msgstr ""
+"Escribe un objeto en un archivo del espacio de trabajo: STEP, STL, 3MF, "
+"OBJ, glTF, BREP, SVG, DXF, PNG, ... -- cualquier tipo de archivo de "
+"cualquiera de las dos secciones, como lo escribe ``pc export``: un SVG o "
+"un DXF es el dibujo como datos, lo que escribe ``pc design export``, y "
+"nada de lo que escribe lleva la línea de crédito, un PNG incluido. No "
+"dibuja superposiciones ni tiene un modificador para un renderizado; una "
+"imagen con sus superposiciones y la línea corresponde a la herramienta "
+"``render``. Se mantiene como está durante una versión junto a "
+"``design_export``."
 
 #: ../../source/ai_agents/mcp.rst:347
-#, fuzzy
 msgid "``design_export``"
-msgstr "``export``"
+msgstr "``design_export``"
 
 #: ../../source/ai_agents/mcp.rst:348
-#, fuzzy
 msgid "``pc design export``"
-msgstr "``pc export``"
+msgstr "``pc design export``"
 
 #: ../../source/ai_agents/mcp.rst:349
 msgid ""
 "One object as data another tool goes on working with, held to the export "
 "verb, with the files its type writes beside it."
 msgstr ""
+"Un objeto como datos con los que otra herramienta sigue trabajando, "
+"limitado al verbo export, con los archivos que su tipo escribe a su lado."
 
 #: ../../source/ai_agents/mcp.rst:351
-#, fuzzy
 msgid "``design_render``"
-msgstr "``render``"
+msgstr "``design_render``"
 
 #: ../../source/ai_agents/mcp.rst:353
 msgid ""
@@ -701,48 +766,51 @@ msgid ""
 "video, with the camera, the look, the canvas, the overlays and "
 "``credit``."
 msgstr ""
+"Un objeto dibujado para una persona: una imagen, un dibujo, un documento "
+"o un vídeo, con la cámara, el aspecto, el lienzo, las superposiciones y "
+"``credit``."
 
 #: ../../source/ai_agents/mcp.rst:355
-#, fuzzy
 msgid "``design_cam``"
-msgstr "``version``"
+msgstr "``design_cam``"
 
 #: ../../source/ai_agents/mcp.rst:356
-#, fuzzy
 msgid "``pc design cam``"
-msgstr "``pc version``"
+msgstr "``pc design cam``"
 
 #: ../../source/ai_agents/mcp.rst:357
 msgid ""
 "The route a machine cuts or prints one object with, written into a "
 "directory of the workspace, with what the implementation reports of it."
 msgstr ""
+"La ruta con la que una máquina corta o imprime un objeto, escrita en un "
+"directorio del espacio de trabajo, con lo que la implementación informa "
+"de ella."
 
 #: ../../source/ai_agents/mcp.rst:359
-#, fuzzy
 msgid "``cae_export``"
-msgstr "``export``"
+msgstr "``cae_export``"
 
 #: ../../source/ai_agents/mcp.rst:360
-#, fuzzy
 msgid "``pc cae export``"
-msgstr "``pc export``"
+msgstr "``pc cae export``"
 
 #: ../../source/ai_agents/mcp.rst:361
 msgid ""
 "What each scenario's run of an analysis kept, of one type -- its deck, "
 "its case, its log -- or the ``vtu`` PartCAD writes from its result."
 msgstr ""
+"Lo que la ejecución de un análisis conservó en cada escenario, de un tipo"
+" -- su deck, su caso, su registro -- o el ``vtu`` que PartCAD escribe a "
+"partir de su resultado."
 
 #: ../../source/ai_agents/mcp.rst:363
-#, fuzzy
 msgid "``cae_render``"
-msgstr "``render``"
+msgstr "``cae_render``"
 
 #: ../../source/ai_agents/mcp.rst:364
-#, fuzzy
 msgid "``pc cae render``"
-msgstr "``pc render``"
+msgstr "``pc cae render``"
 
 #: ../../source/ai_agents/mcp.rst:365
 msgid ""
@@ -750,48 +818,55 @@ msgid ""
 "``glb`` or a video, in the field, over the range, deformed and at the "
 "step asked, solving nothing again."
 msgstr ""
+"El resultado de cada escenario dibujado: una imagen con su leyenda, el "
+"``glb`` coloreado o un vídeo, en el campo, sobre el rango, deformado y en"
+" el paso que se pida, sin resolver nada de nuevo."
 
 #: ../../source/ai_agents/mcp.rst:367
-#, fuzzy
 msgid "``qual_sim_export``"
-msgstr "``export``"
+msgstr "``qual_sim_export``"
 
 #: ../../source/ai_agents/mcp.rst:368
-#, fuzzy
 msgid "``pc qual sim export``"
-msgstr "``pc export``"
+msgstr "``pc qual sim export``"
 
 #: ../../source/ai_agents/mcp.rst:369
+#, fuzzy
 msgid ""
 "What each simulation's run kept, of one type, or the state it started "
-"from or ended at (``yaml``, ``json``)."
+"from or ended at (``yaml``, ``json``). ``cae_export`` with ``analyses: "
+"[multibody]`` writes the same."
 msgstr ""
+"Lo que la ejecución de cada simulación conservó, de un tipo, o el estado "
+"del que partió o en el que terminó (``yaml``, ``json``)."
 
 #: ../../source/ai_agents/mcp.rst:371
-#, fuzzy
 msgid "``qual_sim_render``"
-msgstr "``render``"
+msgstr "``qual_sim_render``"
 
 #: ../../source/ai_agents/mcp.rst:372
-#, fuzzy
 msgid "``pc qual sim render``"
-msgstr "``pc render``"
+msgstr "``pc qual sim render``"
 
 #: ../../source/ai_agents/mcp.rst:373
+#, fuzzy
 msgid ""
 "Each simulation's run drawn: a picture of a moment (``at``) or a video of"
-" a stretch of it."
+" a stretch of it. ``cae_render`` with ``analyses: [multibody]`` draws the"
+" same."
 msgstr ""
+"La ejecución de cada simulación dibujada: una imagen de un instante "
+"(``at``) o un vídeo de un tramo."
 
-#: ../../source/ai_agents/mcp.rst:374
+#: ../../source/ai_agents/mcp.rst:375
 msgid "``qual_test``"
 msgstr "``qual_test``"
 
-#: ../../source/ai_agents/mcp.rst:375
+#: ../../source/ai_agents/mcp.rst:376
 msgid "``pc qual test``"
 msgstr "``pc qual test``"
 
-#: ../../source/ai_agents/mcp.rst:376
+#: ../../source/ai_agents/mcp.rst:377
 msgid ""
 "Runs the qualification tests objects are held to and the ones they "
 "declare, all four subtypes or the ``subtypes`` asked for (``basic``, "
@@ -804,34 +879,36 @@ msgstr ""
 "pruebas cuyos nombres empiezan por él. Véase "
 ":doc:`/digital_thread/lifecycle/qualification`."
 
-#: ../../source/ai_agents/mcp.rst:379
+#: ../../source/ai_agents/mcp.rst:380
 msgid "``qual_add``"
 msgstr "``qual_add``"
 
-#: ../../source/ai_agents/mcp.rst:380
+#: ../../source/ai_agents/mcp.rst:381
 msgid "``pc qual add``"
 msgstr "``pc qual add``"
 
-#: ../../source/ai_agents/mcp.rst:381
+#: ../../source/ai_agents/mcp.rst:382
+#, fuzzy
 msgid ""
 "Declares a qualification test of an object in its package's "
 "``partcad.yaml``, as ``<object>.qual.<subtype>.<name>``: a built-in "
-"test's parameters, a plugin's test (``path``), or a simulation."
+"test's parameters, a plugin's test (``path``), or a simulation "
+"(``multibody``, a scenario of the object's ``multibody:``)."
 msgstr ""
 "Declara una prueba de calificación de un objeto en el ``partcad.yaml`` de"
 " su paquete, como ``<object>.qual.<subtype>.<name>``: los parámetros de "
 "una prueba integrada, una prueba de un plugin (``path``) o una "
 "simulación."
 
-#: ../../source/ai_agents/mcp.rst:383
+#: ../../source/ai_agents/mcp.rst:385
 msgid "``comment_list``"
 msgstr "``comment_list``"
 
-#: ../../source/ai_agents/mcp.rst:384
+#: ../../source/ai_agents/mcp.rst:386
 msgid "``pc comment list``"
 msgstr "``pc comment list``"
 
-#: ../../source/ai_agents/mcp.rst:385
+#: ../../source/ai_agents/mcp.rst:387
 msgid ""
 "The threads of comments on an object, or on a package, each with what it "
 "is about and every comment of it (see :ref:`comments`)."
@@ -839,15 +916,15 @@ msgstr ""
 "Los hilos de comentarios de un objeto, o de un paquete, cada uno con "
 "aquello de lo que trata y todos sus comentarios (véase :ref:`comments`)."
 
-#: ../../source/ai_agents/mcp.rst:387
+#: ../../source/ai_agents/mcp.rst:389
 msgid "``comment_add``"
 msgstr "``comment_add``"
 
-#: ../../source/ai_agents/mcp.rst:388
+#: ../../source/ai_agents/mcp.rst:390
 msgid "``pc comment add``"
 msgstr "``pc comment add``"
 
-#: ../../source/ai_agents/mcp.rst:389
+#: ../../source/ai_agents/mcp.rst:391
 msgid ""
 "Writes a comment on an object, or on a package, into its "
 "``partcad.yaml``: a thread of its own, or a reply (``thread``). ``ref`` "
@@ -866,55 +943,55 @@ msgstr ""
 " usuario en esta máquina salvo que ``author`` diga otra cosa; ``execute``"
 " firma del mismo modo un ``comment.add`` que no nombra a nadie."
 
-#: ../../source/ai_agents/mcp.rst:394
+#: ../../source/ai_agents/mcp.rst:396
 msgid "``lint``"
 msgstr "``lint``"
 
-#: ../../source/ai_agents/mcp.rst:395
+#: ../../source/ai_agents/mcp.rst:397
 msgid "``pc lint``"
 msgstr "``pc lint``"
 
-#: ../../source/ai_agents/mcp.rst:396
+#: ../../source/ai_agents/mcp.rst:398
 msgid "Checks a package's ``partcad.yaml``, ASSY files and scripts."
 msgstr ""
 "Comprueba el ``partcad.yaml``, los archivos ASSY y los scripts de un "
 "paquete."
 
-#: ../../source/ai_agents/mcp.rst:397
+#: ../../source/ai_agents/mcp.rst:399
 msgid "``bom``"
 msgstr "``bom``"
 
-#: ../../source/ai_agents/mcp.rst:398
+#: ../../source/ai_agents/mcp.rst:400
 msgid "``pc bom``"
 msgstr "``pc bom``"
 
-#: ../../source/ai_agents/mcp.rst:399
+#: ../../source/ai_agents/mcp.rst:401
 msgid "What has to be bought or made to build an object."
 msgstr "Qué hay que comprar o fabricar para construir un objeto."
 
-#: ../../source/ai_agents/mcp.rst:400
+#: ../../source/ai_agents/mcp.rst:402
 msgid "``search``"
 msgstr "``search``"
 
-#: ../../source/ai_agents/mcp.rst:401
+#: ../../source/ai_agents/mcp.rst:403
 msgid "``pc search``"
 msgstr "``pc search``"
 
-#: ../../source/ai_agents/mcp.rst:402
+#: ../../source/ai_agents/mcp.rst:404
 msgid "Finds objects or packages by keyword or by the interface they implement."
 msgstr ""
 "Encuentra objetos o paquetes por palabra clave o por la interfaz que "
 "implementan."
 
-#: ../../source/ai_agents/mcp.rst:403
+#: ../../source/ai_agents/mcp.rst:405
 msgid "``login``"
 msgstr "``login``"
 
-#: ../../source/ai_agents/mcp.rst:404
+#: ../../source/ai_agents/mcp.rst:406
 msgid "``pc login --agent``"
 msgstr "``pc login --agent``"
 
-#: ../../source/ai_agents/mcp.rst:405
+#: ../../source/ai_agents/mcp.rst:407
 msgid ""
 "Logs in to a model site or a supplier a plugin is a client of: keeps "
 "credentials that work, and otherwise says what the user has to do and "
@@ -924,15 +1001,15 @@ msgstr ""
 "es cliente: conserva las credenciales que funcionan y, si no, dice qué "
 "tiene que hacer el usuario y recoge lo que encontró como ``values``."
 
-#: ../../source/ai_agents/mcp.rst:407
+#: ../../source/ai_agents/mcp.rst:409
 msgid "``instructions``"
 msgstr "``instructions``"
 
-#: ../../source/ai_agents/mcp.rst:408
+#: ../../source/ai_agents/mcp.rst:410
 msgid "``pc instructions``"
 msgstr "``pc instructions``"
 
-#: ../../source/ai_agents/mcp.rst:409
+#: ../../source/ai_agents/mcp.rst:411
 msgid ""
 "The step-by-step build of an assembly, with this machine's Build vs Buy "
 "choices applied."
@@ -940,15 +1017,15 @@ msgstr ""
 "La construcción paso a paso de un ensamblaje, con las decisiones Build vs"
 " Buy de esta máquina aplicadas."
 
-#: ../../source/ai_agents/mcp.rst:410
+#: ../../source/ai_agents/mcp.rst:412
 msgid "``compare``"
 msgstr "``compare``"
 
-#: ../../source/ai_agents/mcp.rst:411
+#: ../../source/ai_agents/mcp.rst:413
 msgid "``pc compare --json``"
 msgstr "``pc compare --json``"
 
-#: ../../source/ai_agents/mcp.rst:412
+#: ../../source/ai_agents/mcp.rst:414
 msgid ""
 "Reads one part or assembly against another: volume, mass, tolerances, "
 "with ``displacement`` what each would push aside if submerged, and with "
@@ -960,15 +1037,15 @@ msgstr ""
 "``surface_distance`` a qué distancia están sus superficies. ``ok`` es "
 "falso cuando algo a lo que se les sometió no se cumple."
 
-#: ../../source/ai_agents/mcp.rst:414
+#: ../../source/ai_agents/mcp.rst:416
 msgid "``ops_summary``"
 msgstr "``ops_summary``"
 
-#: ../../source/ai_agents/mcp.rst:415
+#: ../../source/ai_agents/mcp.rst:417
 msgid "``pc ops summary --json``"
 msgstr "``pc ops summary --json``"
 
-#: ../../source/ai_agents/mcp.rst:416
+#: ../../source/ai_agents/mcp.rst:418
 msgid ""
 "Which Operations views an object -- or, with no object, a package -- has,"
 " the tools of each that apply to it, and one line from each: revisions, "
@@ -980,15 +1057,15 @@ msgstr ""
 " revisiones, qué está en staging, dependencias, usuarios. Véase "
 ":doc:`/digital_thread/lifecycle/operations`."
 
-#: ../../source/ai_agents/mcp.rst:419
+#: ../../source/ai_agents/mcp.rst:421
 msgid "``ops_rev_list``"
 msgstr "``ops_rev_list``"
 
-#: ../../source/ai_agents/mcp.rst:420
+#: ../../source/ai_agents/mcp.rst:422
 msgid "``pc ops rev list --json``"
 msgstr "``pc ops rev list --json``"
 
-#: ../../source/ai_agents/mcp.rst:421
+#: ../../source/ai_agents/mcp.rst:423
 msgid ""
 "A package's revisions -- every commit that changed it -- or only those "
 "that changed an object, each with how, newest first, a page at a time "
@@ -998,15 +1075,15 @@ msgstr ""
 "que cambiaron un objeto, cada una con cómo, las más recientes primero, "
 "una página cada vez (``limit``, ``after``), y cuál está extraída."
 
-#: ../../source/ai_agents/mcp.rst:423
+#: ../../source/ai_agents/mcp.rst:425
 msgid "``ops_rev_diff``"
 msgstr "``ops_rev_diff``"
 
-#: ../../source/ai_agents/mcp.rst:424
+#: ../../source/ai_agents/mcp.rst:426
 msgid "``pc ops rev diff``"
 msgstr "``pc ops rev diff``"
 
-#: ../../source/ai_agents/mcp.rst:425
+#: ../../source/ai_agents/mcp.rst:427
 msgid ""
 "What changed in an object -- or a package, object by object and its "
 "rendered ``partcad.yaml`` -- between two states (``from_state``, HEAD by "
@@ -1020,15 +1097,15 @@ msgstr ""
 "``WORKTREE``. Un diff unificado, como texto tras el resultado, de ambos "
 "lados escritos como los escribe ``pc copy``; ``lines`` es ``-U``."
 
-#: ../../source/ai_agents/mcp.rst:429
+#: ../../source/ai_agents/mcp.rst:431
 msgid "``ops_rev_status``"
 msgstr "``ops_rev_status``"
 
-#: ../../source/ai_agents/mcp.rst:430
+#: ../../source/ai_agents/mcp.rst:432
 msgid "``pc ops rev status --json``"
 msgstr "``pc ops rev status --json``"
 
-#: ../../source/ai_agents/mcp.rst:431
+#: ../../source/ai_agents/mcp.rst:433
 msgid ""
 "What of an object or a package is staged and what is not, object by "
 "object, what else in the repository is, the ``index`` a new revision is "
@@ -1038,15 +1115,15 @@ msgstr ""
 "objeto, qué más hay en el repositorio, el ``index`` contra el que se "
 "comprueba una nueva revisión, y qué poner en staging."
 
-#: ../../source/ai_agents/mcp.rst:433
+#: ../../source/ai_agents/mcp.rst:435
 msgid "``ops_rev_stage``"
 msgstr "``ops_rev_stage``"
 
-#: ../../source/ai_agents/mcp.rst:434
+#: ../../source/ai_agents/mcp.rst:436
 msgid "``pc ops rev stage``"
 msgstr "``pc ops rev stage``"
 
-#: ../../source/ai_agents/mcp.rst:435
+#: ../../source/ai_agents/mcp.rst:437
 msgid ""
 "Stages every change of an object (its files and only its own "
 "declaration's lines) or of a package (its own files) that is not staged "
@@ -1056,15 +1133,15 @@ msgstr ""
 "líneas de su propia declaración) o de un paquete (sus propios archivos) "
 "que aún no estén en staging."
 
-#: ../../source/ai_agents/mcp.rst:437
+#: ../../source/ai_agents/mcp.rst:439
 msgid "``ops_rev_new``"
 msgstr "``ops_rev_new``"
 
-#: ../../source/ai_agents/mcp.rst:438
+#: ../../source/ai_agents/mcp.rst:440
 msgid "``pc ops rev new``"
 msgstr "``pc ops rev new``"
 
-#: ../../source/ai_agents/mcp.rst:439
+#: ../../source/ai_agents/mcp.rst:441
 msgid ""
 "Commits what is staged as a new revision, signed with the user's git "
 "identity, once lint and the qualification tests of it pass. Refused with "
@@ -1079,15 +1156,15 @@ msgstr ""
 "que no están en staging (``yes``), o cuando el índice se movió "
 "(``expect_index``). Pregunte antes al usuario."
 
-#: ../../source/ai_agents/mcp.rst:443
+#: ../../source/ai_agents/mcp.rst:445
 msgid "``ops_deps_list``"
 msgstr "``ops_deps_list``"
 
-#: ../../source/ai_agents/mcp.rst:444
+#: ../../source/ai_agents/mcp.rst:446
 msgid "``pc ops deps list --json``"
 msgstr "``pc ops deps list --json``"
 
-#: ../../source/ai_agents/mcp.rst:445
+#: ../../source/ai_agents/mcp.rst:447
 msgid ""
 "What a package declares, uses without declaring, and holds as sub-"
 "packages; or what an object names and places, each with how and how many "
@@ -1097,16 +1174,15 @@ msgstr ""
 "subpaquetes; o qué nombra y coloca un objeto, cada cosa con cómo y "
 "cuántas veces. En una revisión como ``//package@<state>``."
 
-#: ../../source/ai_agents/mcp.rst:447
+#: ../../source/ai_agents/mcp.rst:449
 msgid "``ops_deps_add``, ``ops_deps_remove``, ``ops_deps_update``"
 msgstr "``ops_deps_add``, ``ops_deps_remove``, ``ops_deps_update``"
 
-#: ../../source/ai_agents/mcp.rst:448
+#: ../../source/ai_agents/mcp.rst:450
 msgid "``pc ops deps add``, ``remove``, ``update``"
 msgstr "``pc ops deps add``, ``remove``, ``update``"
 
-#: ../../source/ai_agents/mcp.rst:449
-#, fuzzy
+#: ../../source/ai_agents/mcp.rst:451
 msgid ""
 "Declare a dependency of a package (a git one pinned to the tip of the "
 "branch it tracks), take one out (naming what still uses it), or move "
@@ -1117,17 +1193,18 @@ msgstr ""
 "Declaran una dependencia de un paquete (una de git fijada a la punta de "
 "la rama que sigue), quitan una (nombrando qué la sigue usando) o mueven "
 "las que se siguen a la punta de sus ramas (``all`` para todo el espacio "
-"de trabajo). Pregunte antes al usuario."
+"de trabajo). Una dependencia ya declarada con ese nombre se rechaza salvo"
+" con ``replace``, que es ``--replace``. Pregunte antes al usuario."
 
-#: ../../source/ai_agents/mcp.rst:453
+#: ../../source/ai_agents/mcp.rst:455
 msgid "``ops_used_by``"
 msgstr "``ops_used_by``"
 
-#: ../../source/ai_agents/mcp.rst:454
+#: ../../source/ai_agents/mcp.rst:456
 msgid "``pc ops used-by --json``"
 msgstr "``pc ops used-by --json``"
 
-#: ../../source/ai_agents/mcp.rst:455
+#: ../../source/ai_agents/mcp.rst:457
 msgid ""
 "What uses an object, or a package: the packages declaring it a dependency"
 " (with the revision each pins and how far behind it is) and the loaded "
@@ -1141,15 +1218,15 @@ msgstr ""
 "``load`` carga antes el espacio de trabajo. Un paquete en una revisión, "
 "``//package@<state>``, es lo que lo usa entonces."
 
-#: ../../source/ai_agents/mcp.rst:458
+#: ../../source/ai_agents/mcp.rst:460
 msgid "``ops_impact``"
 msgstr "``ops_impact``"
 
-#: ../../source/ai_agents/mcp.rst:459
+#: ../../source/ai_agents/mcp.rst:461
 msgid "``pc ops impact --json``"
 msgstr "``pc ops impact --json``"
 
-#: ../../source/ai_agents/mcp.rst:460
+#: ../../source/ai_agents/mcp.rst:462
 msgid ""
 "What a change reaches -- from ``from_state`` to ``to_state``, everything "
 "not committed by default -- each object reached with its findings "
@@ -1163,41 +1240,41 @@ msgstr ""
 "cambió, y los paquetes fijados a una revisión más antigua, que no "
 "alcanza. ``measure`` y ``test`` construyen formas."
 
-#: ../../source/ai_agents/mcp.rst:464
+#: ../../source/ai_agents/mcp.rst:466
 msgid "``version``"
 msgstr "``version``"
 
-#: ../../source/ai_agents/mcp.rst:465
+#: ../../source/ai_agents/mcp.rst:467
 msgid "``pc version``"
 msgstr "``pc version``"
 
-#: ../../source/ai_agents/mcp.rst:466
+#: ../../source/ai_agents/mcp.rst:468
 msgid "The version of the server and of the daemon serving the workspace."
 msgstr "La versión del servidor y del daemon que sirve al espacio de trabajo."
 
-#: ../../source/ai_agents/mcp.rst:467
+#: ../../source/ai_agents/mcp.rst:469
 msgid "``list_methods``"
 msgstr "``list_methods``"
 
-#: ../../source/ai_agents/mcp.rst:469
+#: ../../source/ai_agents/mcp.rst:471
 msgid "Every daemon method, with a one-line summary."
 msgstr "Todos los métodos del daemon, con un resumen de una línea."
 
-#: ../../source/ai_agents/mcp.rst:470
+#: ../../source/ai_agents/mcp.rst:472
 msgid "``skill``"
 msgstr "``skill``"
 
-#: ../../source/ai_agents/mcp.rst:472
+#: ../../source/ai_agents/mcp.rst:474
 msgid "One of PartCAD's skills, or the list of them (see :ref:`mcp-skills`)."
 msgstr ""
 "Una de las skills de PartCAD, o la lista de ellas (véase :ref:`mcp-"
 "skills`)."
 
-#: ../../source/ai_agents/mcp.rst:473
+#: ../../source/ai_agents/mcp.rst:475
 msgid "``execute``"
 msgstr "``execute``"
 
-#: ../../source/ai_agents/mcp.rst:475
+#: ../../source/ai_agents/mcp.rst:477
 msgid ""
 "Runs any daemon method: CAE, CAM, simulations, ``add``, ``import``, "
 "``convert``, ``install`` and the rest."
@@ -1205,15 +1282,15 @@ msgstr ""
 "Ejecuta cualquier método del daemon: CAE, CAM, simulaciones, ``add``, "
 "``import``, ``convert``, ``install`` y los demás."
 
-#: ../../source/ai_agents/mcp.rst:476
+#: ../../source/ai_agents/mcp.rst:478
 msgid "``known_issues``"
 msgstr "``known_issues``"
 
-#: ../../source/ai_agents/mcp.rst:477
+#: ../../source/ai_agents/mcp.rst:479
 msgid "``pc system issue search``"
 msgstr "``pc system issue search``"
 
-#: ../../source/ai_agents/mcp.rst:478
+#: ../../source/ai_agents/mcp.rst:480
 msgid ""
 "PartCAD's GitHub issues for a defect. Titles and descriptions are marked "
 "untrusted; of the comments, only PartCAD's maintainers' are returned."
@@ -1222,33 +1299,33 @@ msgstr ""
 "descripciones se marcan como no confiables; de los comentarios, solo se "
 "devuelven los de los mantenedores de PartCAD."
 
-#: ../../source/ai_agents/mcp.rst:480
+#: ../../source/ai_agents/mcp.rst:482
 msgid "``draft_issue``"
 msgstr "``draft_issue``"
 
-#: ../../source/ai_agents/mcp.rst:481
+#: ../../source/ai_agents/mcp.rst:483
 msgid "``pc system issue draft``"
 msgstr "``pc system issue draft``"
 
-#: ../../source/ai_agents/mcp.rst:482
+#: ../../source/ai_agents/mcp.rst:484
 msgid "A new issue for a defect, without the user's paths or credentials."
 msgstr ""
 "Una issue nueva sobre un defecto, sin las rutas ni las credenciales del "
 "usuario."
 
-#: ../../source/ai_agents/mcp.rst:483
+#: ../../source/ai_agents/mcp.rst:485
 msgid "``record_issue``"
 msgstr "``record_issue``"
 
-#: ../../source/ai_agents/mcp.rst:484
+#: ../../source/ai_agents/mcp.rst:486
 msgid "``pc system issue record``"
 msgstr "``pc system issue record``"
 
-#: ../../source/ai_agents/mcp.rst:485
+#: ../../source/ai_agents/mcp.rst:487
 msgid "Remembers which issue a defect was filed or upvoted as."
 msgstr "Recuerda con qué issue se registró un defecto o se votó a favor de él."
 
-#: ../../source/ai_agents/mcp.rst:487
+#: ../../source/ai_agents/mcp.rst:489
 msgid ""
 "``execute`` takes a method name and its parameters as ``pc`` sends them; "
 "the workspace's context is added for it. It refuses the few methods that "
@@ -1267,8 +1344,26 @@ msgid ""
 "by editing the file. A ``basic`` sketch's ``path`` is its name, and "
 "``execute`` hands it on as it is rather than as a file in the workspace."
 msgstr ""
+"``execute`` toma el nombre de un método y sus parámetros tal como los "
+"envía ``pc``; el contexto del espacio de trabajo se añade por él. Rechaza"
+" los pocos métodos que actúan sobre algo que no es del agente: reiniciar,"
+" detener o reconfigurar el daemon que comparten todos los clientes del "
+"espacio de trabajo, y cambiar los ajustes propios del usuario "
+"(``list_methods`` los marca). Una comprobación de estado que repara el "
+"equipo también se rechaza. ``add.object`` e ``import.object`` -- ``pc "
+"add`` y ``pc import`` -- rechazan un nombre que el paquete ya declara, "
+"diciendo qué lo tiene, con ``code: exists`` en los datos del error; "
+"``replace: true`` en los parámetros lo sustituye, como hace "
+"``--replace``, y es para cuando el usuario ha dado su consentimiento. Un "
+"nombre que piden los ``aliases:`` de otra declaración se rechaza sin "
+"``code``, y también con ``replace: true``: sustituirlo cambiaría ese otro"
+" objeto, así que no hay nada que preguntar al usuario. Lo mismo ocurre "
+"con una declaración cuyo nombre solo lo escribe una plantilla de "
+"``partcad.yaml``, que el usuario cambia editando el archivo. El ``path`` "
+"de un boceto ``basic`` es su nombre, y ``execute`` lo pasa tal cual en "
+"lugar de como un archivo del espacio de trabajo."
 
-#: ../../source/ai_agents/mcp.rst:499
+#: ../../source/ai_agents/mcp.rst:501
 msgid ""
 "``login`` is the one tool that does more than ask the daemon, because "
 "what it does has to happen on this machine: what works is saved in the "
@@ -1289,7 +1384,7 @@ msgstr ""
 "iniciar sesión, qué copiar y los ``names`` con los que devolvérselo "
 "(véase :ref:`plugin-login`)."
 
-#: ../../source/ai_agents/mcp.rst:505
+#: ../../source/ai_agents/mcp.rst:507
 msgid ""
 "Two resources are served as well: ``partcad://workspace`` (where the "
 "workspace is, which files the agent may use, and its package tree) and "
@@ -1299,11 +1394,11 @@ msgstr ""
 "espacio de trabajo, qué archivos puede usar el agente y su árbol de "
 "paquetes) y ``partcad://methods`` (lo que devuelve ``list_methods``)."
 
-#: ../../source/ai_agents/mcp.rst:512
+#: ../../source/ai_agents/mcp.rst:514
 msgid "Skills"
 msgstr "Skills"
 
-#: ../../source/ai_agents/mcp.rst:514
+#: ../../source/ai_agents/mcp.rst:516
 msgid ""
 "Every one of PartCAD's :doc:`/ai_agents/skills` is served three ways, "
 "because MCP clients differ in which of the three they show:"
@@ -1311,7 +1406,7 @@ msgstr ""
 "Cada una de las :doc:`/ai_agents/skills` de PartCAD se sirve de tres "
 "formas, porque los clientes MCP difieren en cuál de las tres muestran:"
 
-#: ../../source/ai_agents/mcp.rst:517
+#: ../../source/ai_agents/mcp.rst:519
 msgid ""
 "**a prompt**, ``pc-<name>``, with one optional argument, ``request``, "
 "which takes the place of the ``$ARGUMENTS`` the skill is written around. "
@@ -1325,7 +1420,7 @@ msgstr ""
 "part-gen`` en Gemini CLI, ``/partcad:pc-des-part-gen`` en OpenCode, "
 "``/mcp__partcad__pc-des-part-gen`` en Claude Code y Devin Desktop."
 
-#: ../../source/ai_agents/mcp.rst:522
+#: ../../source/ai_agents/mcp.rst:524
 msgid ""
 "Claude Code splits what is typed after the command on spaces and hands "
 "the words to the prompt's arguments one each, in order, dropping whatever"
@@ -1350,7 +1445,7 @@ msgstr ""
 "comando, y el prompt dice que ese texto prevalece si alguna vez una "
 "petición fuera más larga."
 
-#: ../../source/ai_agents/mcp.rst:530
+#: ../../source/ai_agents/mcp.rst:532
 msgid ""
 "Gemini CLI gets the opposite treatment: it hands what is typed after a "
 "command only to arguments a prompt *requires*, all of it when one is, so "
@@ -1366,7 +1461,7 @@ msgstr ""
 "ejemplo, pide cada argumento en un cuadro propio y no ejecutaría ``/pc-"
 "sys-setup`` hasta que se escribiera algo en él."
 
-#: ../../source/ai_agents/mcp.rst:534
+#: ../../source/ai_agents/mcp.rst:536
 msgid ""
 "**the** ``skill`` **tool**, which every client has: ``skill`` with a "
 "``name`` returns that skill, and without one lists them all. The server's"
@@ -1380,7 +1475,7 @@ msgstr ""
 " de trabajo antes de hacerlo, y así es también como sigue una skill que "
 "nombra a otra (``/pc-des-sketch-gen`` desde ``/pc-des-part-gen``)."
 
-#: ../../source/ai_agents/mcp.rst:538
+#: ../../source/ai_agents/mcp.rst:540
 msgid ""
 "**a resource**, ``partcad://skills/<name>``, for a client that attaches "
 "resources as context."
@@ -1388,7 +1483,7 @@ msgstr ""
 "**un recurso**, ``partcad://skills/<name>``, para un cliente que adjunta "
 "recursos como contexto."
 
-#: ../../source/ai_agents/mcp.rst:540
+#: ../../source/ai_agents/mcp.rst:542
 msgid ""
 "All three are the same text: the ``SKILL.md`` with its references renamed"
 " as everywhere outside the Claude plugin, preceded by a note saying which"
@@ -1405,11 +1500,11 @@ msgstr ""
 "modo que, a diferencia de una copia en un repositorio, no pueden quedarse"
 " atrás respecto a él."
 
-#: ../../source/ai_agents/mcp.rst:547
+#: ../../source/ai_agents/mcp.rst:549
 msgid "Results and errors"
 msgstr "Resultados y errores"
 
-#: ../../source/ai_agents/mcp.rst:549
+#: ../../source/ai_agents/mcp.rst:551
 msgid ""
 "Every tool returns one JSON text block: ``ok``; the daemon's ``result`` "
 "when there is one; ``errors``, the error lines the daemon logged; and "
@@ -1426,7 +1521,7 @@ msgstr ""
 "``search`` el registro *es* la respuesta. La imagen de un renderizado "
 "sigue al bloque de texto como imagen."
 
-#: ../../source/ai_agents/mcp.rst:554
+#: ../../source/ai_agents/mcp.rst:556
 msgid ""
 "A failure is a result with ``ok`` false and the error in it, never a "
 "protocol error: an object that does not build, a qualification test that "
@@ -1464,7 +1559,7 @@ msgstr ""
 "nunca la vuelve a enviar por su cuenta -- y la siguiente llamada se "
 "reconecta."
 
-#: ../../source/ai_agents/mcp.rst:565
+#: ../../source/ai_agents/mcp.rst:567
 msgid ""
 "The first render or qualification of an object builds it in its sandbox, "
 "which can take minutes; clients that ask for progress are told what the "
@@ -1474,12 +1569,11 @@ msgstr ""
 " en su sandbox, lo que puede tardar minutos; a los clientes que piden el "
 "progreso se les dice en qué está trabajando el daemon."
 
-#: ../../source/ai_agents/mcp.rst:570
+#: ../../source/ai_agents/mcp.rst:572
 msgid "Which files it may touch"
 msgstr "Qué archivos puede tocar"
 
-#: ../../source/ai_agents/mcp.rst:572
-#, fuzzy
+#: ../../source/ai_agents/mcp.rst:574
 msgid ""
 "A path an agent names -- where ``export`` and the seven tools above "
 "write, and every path parameter ``execute`` passes on -- has to be inside"
@@ -1489,15 +1583,16 @@ msgid ""
 "links are followed before the check, so a link out of the workspace is "
 "outside it."
 msgstr ""
-"Una ruta que nombra un agente -- donde escribe ``export``, y cada "
-"parámetro de ruta que pasa ``execute`` -- tiene que estar dentro del "
-"espacio de trabajo, y no dentro de un directorio oculto de este "
-"(``.git``, ``.env``, los ajustes de un editor). Una ruta relativa es "
-"relativa al espacio de trabajo, nunca a donde el cliente arrancó el "
-"servidor. Los enlaces simbólicos se siguen antes de la comprobación, así "
-"que un enlace que sale del espacio de trabajo está fuera de él."
+"Una ruta que nombra un agente -- donde escriben ``export`` y las siete "
+"herramientas anteriores, y cada parámetro de ruta que pasa ``execute`` --"
+" tiene que estar dentro del espacio de trabajo, y no dentro de un "
+"directorio oculto de este (``.git``, ``.env``, los ajustes de un editor)."
+" Una ruta relativa es relativa al espacio de trabajo, nunca a donde el "
+"cliente arrancó el servidor. Los enlaces simbólicos se siguen antes de la"
+" comprobación, así que un enlace que sale del espacio de trabajo está "
+"fuera de él."
 
-#: ../../source/ai_agents/mcp.rst:583
+#: ../../source/ai_agents/mcp.rst:585
 msgid ""
 "This is a limit on what the agent names, not a jail for PartCAD: the "
 "daemon still reads whatever a package's own configuration points at."

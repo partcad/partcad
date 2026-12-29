@@ -27,6 +27,7 @@ import pytest
 import partcad as pc
 from partcad.plugin_factory_provider_store import PluginFactoryProviderStore
 from partcad.plugin_provider_data_cart import ProviderCart
+from partcad.supply_split import Stock
 
 PACKAGE = "tests/partcad/unit/data/supply_requester/partcad.yaml"
 SHOP = "//store:shop"
@@ -38,13 +39,13 @@ def asked(monkeypatch):
     """Every store has everything; returns the (provider, item) pairs asked."""
     asked = []
 
-    async def is_part_available(self, cart_item):
+    async def stock_of_async(self, cart_item):
         asked.append((self.name, cart_item.name))
-        return True
+        return Stock(True)
 
     # The store's factory hands its own method to the provider it makes, so it
     # is replaced there rather than on 'Provider'.
-    monkeypatch.setattr(PluginFactoryProviderStore, "is_part_available", is_part_available)
+    monkeypatch.setattr(PluginFactoryProviderStore, "stock_of_async", stock_of_async)
     return asked
 
 
@@ -151,3 +152,40 @@ def test_a_store_named_with_parameters_is_quoted_as_that_store(asked):
     assert found[0] == "//store:priced;currency=EUR"
     assert ctx.get_provider(found[0]) is ctx.get_provider("//store:priced", {"currency": "EUR"})
     assert ctx.get_provider(found[0]) is not ctx.get_provider("//store:priced")
+
+
+#
+# Who would be asked, and nobody asked ('pc supply find --list')
+#
+
+
+def test_who_would_be_asked_is_who_is_asked_in_the_same_order(asked):
+    ctx = pc.Context(PACKAGE)
+    cart = _cart(ctx, "//:model", "//other:frame")
+
+    listed = {str(item): ctx.suppliers_to_ask(item, cart) for item in cart.parts.values()}
+    assert listed == {"//lib:brick#3": [SHOP, OWN], "//kit:pin#1": [SHOP, OWN]}
+    assert asked == []
+
+    # Every store here has everything, so the two answers are one.
+    assert asyncio.run(ctx.find_suppliers(cart)) == listed
+
+
+def test_a_store_is_listed_by_the_name_it_is_found_by(asked):
+    """So that one that is listed can be asked on its own, with the parameters it is named with; and only one that is here."""
+    ctx = pc.Context(PACKAGE)
+    cart = ProviderCart()
+    item = cart.add_item(_cart(ctx, "//:model").parts["//kit:pin"])
+    item.suppliers = {"//nowhere:shop": {}, "//store:priced": {"currency": "EUR"}}
+
+    listed = ctx.suppliers_to_ask(item)
+    assert listed == ["//store:priced;currency=EUR", OWN]
+    assert ctx.get_provider(listed[0]) is ctx.get_provider("//store:priced", {"currency": "EUR"})
+    assert asked == []
+
+
+def test_nobody_to_ask_is_an_empty_list_and_no_error(asked, caplog):
+    ctx = pc.Context(PACKAGE)
+    with caplog.at_level("ERROR"):
+        assert ctx.suppliers_to_ask(_cart(ctx, "//lib:brick").parts["//lib:brick"]) == []
+    assert not caplog.records

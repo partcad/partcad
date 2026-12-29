@@ -69,6 +69,14 @@ _global_tests_lock = threading.Lock()
 INTERFACE_CHECK = "cad"
 
 
+def check_of(name: str) -> typing.Any:
+    """The built-in check called 'name', for one that depends on it: of the kind that name says it is."""
+    for test in builtin():
+        if test.name == name:
+            return test
+    raise ValueError("There is no check '%s'" % name)
+
+
 def builtin() -> list[Qualification]:
     """Every built-in check, built once and shared by every caller.
 
@@ -171,8 +179,8 @@ def builtin() -> list[Qualification]:
                     # bead. Only for one that says 'warpage:' too, though every
                     # filament print can be asked with 'pc cae warpage'.
                     WarpageTest(),
-                    # The same gate again, on 'qual: sim:', for a part or an
-                    # assembly: an object that declares none pays nothing. Last,
+                    # The same gate again, on 'multibody:', for a part, an assembly or
+                    # a scene: an object that declares none pays nothing. Last,
                     # because a simulation builds the object and a scene around it
                     # and starts a simulator, and is the most expensive question
                     # here; and because what it asks -- does this do what it says
@@ -195,7 +203,19 @@ def interface_identity() -> dict:
 def select(quals: list, subtypes=None, prefix: typing.Optional[str] = None) -> list:
     """The ones of 'quals' of the subtypes 'subtypes' names (all for none), whose names start with 'prefix'."""
     chosen = qual_config.subtypes_of(subtypes)
-    return [qual for qual in quals if qual.SUBTYPE in chosen and (not prefix or qual.name.startswith(prefix))]
+    return [qual for qual in quals if qual.SUBTYPE in chosen and named_by(qual.name, prefix)]
+
+
+def named_by(name: str, prefix: typing.Optional[str]) -> bool:
+    """Whether '-f <prefix>' selects the check 'name': the ones it starts, every one for none.
+
+    'sim' is what 'multibody' was called, and goes on naming it.
+    """
+    if not prefix:
+        return True
+    if name == "multibody":
+        return name.startswith(prefix) or "sim".startswith(prefix)
+    return name.startswith(prefix)
 
 
 def asks(quals: list, name: str) -> bool:
@@ -217,7 +237,7 @@ def declared(shape, subtypes=None, prefix: typing.Optional[str] = None) -> list:
     """The checks plugins supply that 'shape' declares, of the subtypes 'subtypes' names.
 
     One 'PluginQualification' per declaration, made afresh for the object it
-    belongs to. A simulation is not one of them: the built-in 'sim' check runs
+    belongs to. A simulation is not one of them: the built-in 'multibody' check runs
     every simulation an object declares.
     """
     from .plugin import PluginQualification
@@ -227,7 +247,7 @@ def declared(shape, subtypes=None, prefix: typing.Optional[str] = None) -> list:
         if subtype not in qual_config.PLUGIN_SUBTYPES:
             continue
         for declaration in qual_config.declared(shape, subtype, builtin_names(subtype)):
-            if prefix and not declaration.name.startswith(prefix):
+            if not named_by(declaration.name, prefix):
                 continue
             result.append(PluginQualification(declaration))
     return result

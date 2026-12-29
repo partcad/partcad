@@ -12,7 +12,8 @@ only the suppliers are stood in for where asking a real one would run a plugin.
 import pytest
 
 import partcad as pc
-from partcad.plugin_provider import Provider
+from partcad.plugin_provider import InventoryUnsupported, Provider
+from partcad.supply_split import Stock
 from partcad_service_json_rpc.core import operations
 from partcad_service_json_rpc.core.events import EventEmitter
 from partcad_service_json_rpc.core.session import Session
@@ -26,6 +27,12 @@ PROVIDER = "//pub/examples/partcad/provider_store:myGarage"
 # Parts made from stock that is bought: the spacer is sold, and could be cut
 # from the sheet (see 'tests/partcad/unit/test_made_from_stock.py').
 MADE = "tests/partcad/unit/data/made_from_stock/partcad.yaml"
+# Made to order by manufacturers of the package's own: 'printer', which it names
+# as its supplier, and the others (see 'tests/partcad/unit/test_made_to_order.py').
+TO_ORDER = "tests/partcad/unit/data/made_to_order/partcad.yaml"
+# A screw with the east store's SKU, which the west store sells under an alias
+# (see 'tests/partcad/unit/test_offer_per_supplier.py').
+TWO_STORES = "tests/partcad/unit/data/two_stores/partcad.yaml"
 
 
 def _session(path):
@@ -50,7 +57,12 @@ def _asked(session):
 def test_they_are_methods_of_the_daemon():
     registry = build_registry()
     assert registry["supply.find"].__wrapped__ is operations.supply_find
+    # A daemon from before it answers that it has no such method, and asks nobody.
+    assert registry["supply.find.list"].__wrapped__ is operations.supply_find_list
     assert registry["supply.quote.cart"].__wrapped__ is operations.supply_quote_cart
+    assert registry["supply.inventory"].__wrapped__ is operations.supply_inventory
+    # The address is what is answered: whose screen it is opened on is the client's to know.
+    assert not [name for name in registry if name.startswith("supply.") and "open" in name]
 
 
 def test_find_asks_the_suppliers_about_the_qos(monkeypatch):
@@ -225,7 +237,37 @@ def test_find_asks_the_provider_it_is_given_alone(caplog):
     # The readable listing, logged for the client unless JSON was asked for.
     assert "available through the following suppliers" in caplog.text
     assert answer == {"//:spacer#2": ["//:shop"]}
-    assert provider.loaded == [["//:spacer"]]
+    # Asked whether it has it, which takes no model of it.
+    assert provider.loaded == []
+
+
+def test_find_asks_the_provider_it_is_given_about_every_way_it_sells_a_part():
+    """A store named with '--provider' has what plain 'find' says it has: the screw is an alias's SKU there."""
+    session = _session(TWO_STORES)
+
+    class _West(_Provider):
+        async def is_part_available(self, item):
+            return (item.vendor, item.sku) == ("west", "W-SCREW")
+
+    west = _West()
+    west.name = "//west:store"
+    session.partcad_ctx.get_provider = lambda name, params=None: west if name == west.name else None
+
+    answer = operations.supply_find(session, {"objects": ["//:screw"], "provider": "//west:store", "json": True})
+    assert answer == {"//:screw#1": ["//west:store"]}
+
+
+def test_find_asks_a_manufacturer_it_is_given(monkeypatch):
+    """It is asked by its capabilities, and is handed no model: 'load' puts one into a line of a cart, not into the cart."""
+    session = _session(TO_ORDER)
+    printer = session.partcad_ctx.get_provider("//:printer")
+
+    async def get_caps():
+        return {"formats": ["step"], "methods": ["additive"]}
+
+    monkeypatch.setattr(printer, "get_caps", get_caps)
+    answer = operations.supply_find(session, {"objects": ["//:knob"], "provider": "//:printer", "json": True})
+    assert answer == {"//:knob#1": ["//:printer"]}
 
 
 def test_find_with_a_provider_that_is_not_there_says_so(caplog):
@@ -256,6 +298,111 @@ def test_find_with_a_provider_leaves_out_what_may_go_unsupplied(caplog):
     assert answer["//:sheet#3"] == ["//:shop"]
     assert answer["//:plate#1"] == []
     assert "cannot provide //:plate: left out" in caplog.text
+
+
+#
+# '--list': who would be asked, and nobody asked
+#
+
+
+@pytest.fixture
+def nobody_asked(monkeypatch):
+    """Every script of a provider is refused, and what was run is remembered."""
+    from partcad.plugin_factory_provider_manufacturer import PluginFactoryProviderManufacturer
+    from partcad.plugin_factory_provider_store import PluginFactoryProviderStore
+
+    ran = []
+
+    async def query_script(self, plugin, api, request):
+        ran.append((plugin.name, api))
+        raise AssertionError("%s was asked for '%s'" % (plugin.name, api))
+
+    for factory in (PluginFactoryProviderManufacturer, PluginFactoryProviderStore):
+        monkeypatch.setattr(factory, "query_script", query_script)
+    return ran
+
+
+def test_list_names_the_store_and_asks_it_nothing(nobody_asked, caplog):
+    with caplog.at_level("INFO"):
+        answer = operations.supply_find_list(_session(STORE), {"objects": [PART]})
+    assert answer == {PART: [PROVIDER]}
+    assert nobody_asked == []
+    assert "would be looked for at the following suppliers" in caplog.text
+    assert "%s:\n\t\t%s" % (PART, PROVIDER) in caplog.text
+
+
+def test_list_names_every_manufacturer_of_a_part_that_can_be_made_to_order(nobody_asked):
+    """Whether one makes it is what it is not asked, so the part is not its stock either."""
+    answer = operations.supply_find_list(_session(TO_ORDER), {"objects": ["//:panel"], "json": True})
+    # The package's own supplier first, then every other one, as they would be
+    # asked; not 'shop', which is only there to be enriched.
+    assert list(answer) == ["//:panel#1"]
+    assert answer["//:panel#1"][0] == "//:printer"
+    assert sorted(answer["//:panel#1"]) == ["//:farm", "//:meshes", "//:printer", "//:router", "//:vault"]
+    assert nobody_asked == []
+
+
+def test_list_leaves_the_manufacturers_to_be_asked_the_next_time(nobody_asked):
+    """What is taken for granted while listing is not remembered afterwards."""
+    session = _session(TO_ORDER)
+    operations.supply_find_list(session, {"objects": ["//:panel"], "json": True})
+    operations.supply_find(session, {"objects": ["//:panel"], "json": True, "ignore_missing": True})
+    assert ("//:router", "caps") in nobody_asked
+
+
+def test_list_is_what_find_asks_in_the_order_it_asks():
+    """One list of candidates, and the answer of 'find' is the ones of it that have the part."""
+    session = _session(TWO_STORES)
+    asked = []
+
+    class _Store(_Provider):
+        def __init__(self, name):
+            super().__init__(has={"//:bolt"})
+            self.name = name
+
+        async def is_part_available(self, item):
+            asked.append(self.name)
+            return await super().is_part_available(item)
+
+    stores = {name: _Store(name) for name in ("//east:store", "//west:store")}
+    session.partcad_ctx.get_provider = lambda name, params=None: stores.get(name)
+
+    listed = operations.supply_find_list(session, {"objects": ["//:bolt"], "json": True})
+    assert listed == {"//:bolt#1": ["//east:store", "//west:store"]}
+    assert asked == []
+
+    assert operations.supply_find(session, {"objects": ["//:bolt"], "json": True}) == listed
+    assert asked == listed["//:bolt#1"]
+
+
+def test_list_of_what_nobody_would_be_asked_about_is_an_answer(caplog):
+    """No error, which would fail the command and pop up in the editor: who there is was asked, not who has it."""
+    session = _session(MADE)
+    with caplog.at_level("INFO"):
+        answer = operations.supply_find_list(session, {"objects": ["//:spacer"]})
+    assert answer == {"//:spacer#1": []}
+    assert "//:spacer#1: no supplier" in caplog.text
+    assert not [record for record in caplog.records if record.levelname == "ERROR"]
+
+
+def test_list_with_a_provider_names_that_one_alone(nobody_asked, caplog):
+    session = _session(TO_ORDER)
+    asked = {"objects": ["//:spacer"], "json": True}
+    assert operations.supply_find_list(session, {**asked, "provider": "//:farm"}) == {"//:spacer#1": ["//:farm"]}
+    assert nobody_asked == []
+
+    with caplog.at_level("ERROR"):
+        assert operations.supply_find_list(session, {**asked, "provider": "//:nobody"}) is None
+    assert "Provider //:nobody not found." in caplog.text
+
+
+@pytest.mark.parametrize("provider", [None, "//:shop"])
+def test_list_leaves_out_who_does_not_offer_the_qos(provider):
+    """Such a supplier is not asked by 'find' either."""
+    session = _session(TO_ORDER)
+    session.partcad_ctx.get_provider = lambda name, params=None: _Provider(qos_ok=False)
+    params = {"objects": ["//:spacer"], "json": True, "qos": "fast", "provider": provider}
+    assert operations.supply_find_list(session, params) == {"//:spacer#1": []}
 
 
 def test_quote_with_a_provider_that_is_not_there_says_so(caplog):
@@ -328,9 +475,256 @@ def test_quote_asks_the_provider_it_is_given_and_lists_what_came_back(monkeypatc
     assert "Left out, as nobody supplies them:" in text
 
 
+#
+# A line two suppliers share: 'examples/feature_inventory', where the shelf has
+# four of the ten screws (see 'tests/partcad/unit/test_supply_split.py')
+#
+
+SHARED = "examples/feature_inventory"
+SHELF = "//pub/examples/partcad/feature_inventory:shelf"
+SCREWS = "//pub/examples/partcad/feature_inventory:screw"
+
+
+def test_find_says_who_has_some_of_a_line_and_how_many(caplog):
+    session = _session(SHARED)
+    with caplog.at_level("INFO"):
+        answer = operations.supply_find(session, {"objects": [SCREWS + "#10"]})
+    # The answer names those that have all of it, as it always did; the listing, in the order they are taken in.
+    assert answer == {SCREWS + "#10": [PROVIDER]}
+    assert "%s#10:\n\t\t%s (4 of 10)\n\t\t%s" % (SCREWS, SHELF, PROVIDER) in caplog.text
+
+
+def test_find_names_those_that_have_a_line_together(monkeypatch, caplog):
+    """Nobody has all ten, and it is not a line nobody has."""
+    session = _session(SHARED)
+    garage = session.partcad_ctx.get_provider(PROVIDER)
+
+    async def stock_of_async(item):
+        return Stock(False, 6)
+
+    monkeypatch.setattr(garage, "stock_of_async", stock_of_async)
+    with caplog.at_level("INFO"):
+        answer = operations.supply_find(session, {"objects": [SCREWS + "#10"]})
+    assert answer == {SCREWS + "#10": [SHELF, PROVIDER]}
+    assert "%s (4 of 10)\n\t\t%s (6 of 10)" % (SHELF, PROVIDER) in caplog.text and "ERROR" not in caplog.text
+
+
+def test_quote_lists_a_line_under_everybody_who_supplies_some_of_it(caplog):
+    session = _session(SHARED)
+    with caplog.at_level("INFO"):
+        answer = operations.supply_quote_cart(session, {"objects": [SCREWS + "#10"]})
+    assert {name: quote["result"]["price"] for name, quote in answer["quotes"].items()} == {SHELF: 0.0, PROVIDER: 2.0}
+    assert answer["leftOut"] == []
+    assert SCREWS + "#4 (of 10)" in caplog.text and SCREWS + "#6 (of 10)" in caplog.text
+    assert "ERROR" not in caplog.text
+
+
+def test_quote_of_a_provider_that_has_some_of_a_line_is_of_what_it_has(caplog):
+    session = _session(SHARED)
+    asked = {"objects": [SCREWS + "#10"], "provider": SHELF}
+    with caplog.at_level("INFO"):
+        answer = operations.supply_quote_cart(session, asked)
+    # The rest is under no provider, and a failure: 'pc' exits with an error.
+    assert {name: list(quote["cart"]["parts"].values())[0]["count"] for name, quote in answer["quotes"].items()} == {
+        SHELF: 4,
+        "": 6,
+    }
+    assert "%s has only 4 of the 10 %s" % (SHELF, SCREWS) in caplog.text
+
+    caplog.clear()
+    with caplog.at_level("INFO"):
+        answer = operations.supply_quote_cart(session, {**asked, "ignore_missing": True})
+    assert list(answer["quotes"]) == [SHELF] and answer["leftOut"] == [{"name": SCREWS, "count": 6}]
+    assert "ERROR" not in caplog.text and "%s#6" % SCREWS in caplog.text
+
+
+@pytest.mark.parametrize(
+    "choice, line, prices, total",
+    [
+        # Two brackets at $12.50, and one of them on the shelf.
+        ("buy", "bracket", {SHELF + " + " + PROVIDER: 12.5, PROVIDER: 25.0}, 12.5),
+        # Built, ten screws are two bags, and so are the six that are not on the
+        # shelf: at one price, one order comes before two.
+        ("build", "screw", {PROVIDER: 2.0, SHELF + " + " + PROVIDER: 2.0}, 2.0),
+    ],
+)
+def test_the_buy_tab_offers_a_shared_line_at_what_it_costs(choice, line, prices, total):
+    session = _session(SHARED)
+    asked = {
+        "package": SHELF.partition(":")[0],
+        "object": "frame",
+        "choices": {"//pub/examples/partcad/feature_bvb:bracket": choice},
+    }
+    said = operations.supply_quote(session, asked)
+    items = {item["name"].rpartition(":")[2]: item for item in said["items"]}
+    assert [(one["name"], one["price"]) for one in items[line]["suppliers"]] == list(prices.items())
+    (split,) = [one for one in items[line]["suppliers"] if "split" in one]
+    assert [one["name"] for one in split["split"]] == [SHELF, PROVIDER]
+    assert sum(one["count"] for one in split["split"]) == items[line]["count"]
+    assert not any("split" in one for one in items["beam"]["suppliers"])
+    assert said["totals"] == [{"currency": "USD", "price": total}]
+
+
+def _opening(monkeypatch, answer):
+    """Answer 'open' for every provider with 'answer', and remember what each was asked for."""
+    asked = []
+
+    async def open_inventory_async(self, vendor=None, sku=None):
+        asked.append((self.name, vendor, sku))
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    monkeypatch.setattr(Provider, "open_inventory_async", open_inventory_async)
+    return asked
+
+
+PAGE = {"url": "https://shop.example.com/", "message": "20 left"}
+
+
+def test_an_inventory_is_opened_on_the_item_the_supplier_has():
+    """An object is asked about by what it is ordered from that supplier by, which is an alias's where it sells one."""
+    asked = []
+
+    class Store:
+        """One that has its own SKUs, and says where each of them is."""
+
+        def __init__(self, vendor):
+            self.vendor, self.name = vendor, "//%s:store" % vendor
+
+        async def is_part_available(self, item):
+            return item.vendor == self.vendor
+
+        async def open_inventory_async(self, vendor=None, sku=None):
+            asked.append((vendor, sku))
+            return PAGE
+
+    stores = {"//east:store": Store("east"), "//west:store": Store("west")}
+    session = _session(TWO_STORES)
+    session.partcad_ctx.get_provider = stores.get
+
+    def ask(store, **item):
+        name = "//%s:store" % store
+        answer = operations.supply_inventory(session, {"provider": name, **item})
+        assert answer == {"provider": name, "vendor": asked[-1][0], "sku": asked[-1][1], "status": "done", **PAGE}
+        return asked[-1]
+
+    assert ask("east") == (None, None)
+    assert ask("east", vendor="acme", sku="7") == ("acme", "7")
+    # Its own record; that of the alias another store sells it as; and an alias of what says nothing of it itself.
+    assert ask("east", object="//:screw") == ("east", "E-SCREW")
+    assert ask("west", object="//:screw") == ("west", "W-SCREW")
+    assert ask("east", object="//:board") == ("east", "E-B")
+    assert ask("west", object="//:board") == ("west", "W-B")
+    # One that neither store has is looked at as what it is, out of stock or not.
+    assert ask("east", object="//:bolt") == ("acme", "BOLT-1")
+
+
+def test_what_a_store_is_out_of_is_opened_by_its_own_sku():
+    """What it publishes says what is its own, where no answer about its stock does."""
+    asked = []
+
+    class Empty:
+        def __init__(self, name):
+            self.name = name
+
+        async def is_part_available(self, item):
+            return False
+
+        async def open_inventory_async(self, vendor=None, sku=None):
+            asked.append((vendor, sku))
+            return PAGE
+
+    session = _session(TWO_STORES)
+    session.partcad_ctx.get_provider = Empty
+    for store, part, expected in (
+        ("//east:store", "screw", ("east", "E-SCREW")),
+        ("//west:store", "screw", ("west", "W-SCREW")),
+        ("//west:store", "board", ("west", "W-B")),
+        # One whose name only starts like the other's publishes none of it: the part's own record.
+        ("//wes:store", "screw", ("east", "E-SCREW")),
+        # Nor is there anything of its own where the part has one record alone.
+        ("//west:store", "bolt", ("acme", "BOLT-1")),
+    ):
+        answer = operations.supply_inventory(session, {"provider": store, "object": "//:" + part})
+        assert (answer["status"], asked[-1]) == ("done", expected), (store, part)
+
+
+def test_the_object_to_open_is_the_one_every_method_reads(monkeypatch):
+    """Of the package the request selects, with the parameter values it assigns."""
+    looked_up = []
+
+    async def ordered_from(ctx, provider, spec):
+        looked_up.append(spec)
+        return "acme", "7"
+
+    monkeypatch.setattr(operations, "_ordered_from_async", ordered_from)
+    _opening(monkeypatch, PAGE)
+    session = _session(STORE)
+    here = PART.split(":")[0]
+    for item in (
+        {"object": "nut"},
+        {"object": "nut;length=5", "params": {"length": 10}},
+        {"object": "nut", "package": "//"},
+        {"object": "//elsewhere:nut", "package": "//"},
+    ):
+        operations.supply_inventory(session, {"provider": PROVIDER, **item})
+    root = session.partcad_ctx.root.name
+    assert looked_up == ["%s:nut" % here, "%s:nut;length=10" % here, "%s:nut" % root, "//elsewhere:nut"]
+
+
+def test_what_an_object_was_looked_up_by_is_said_whatever_came_of_it(monkeypatch):
+    for said in (InventoryUnsupported("it has none"), RuntimeError("it failed"), {"login": "no key"}):
+        _opening(monkeypatch, said)
+        answer = operations.supply_inventory(_session(STORE), {"provider": PROVIDER, "object": PART.split("#")[0]})
+        assert answer["vendor"] and answer["sku"], answer
+
+
+def test_what_a_supplier_wants_lacks_or_fails_at_is_an_answer(monkeypatch):
+    session = _session(STORE)
+    for said, status, message in (
+        ({"login": "no key"}, "login", "no key"),
+        (InventoryUnsupported("it has none"), "unsupported", "it has none"),
+        (RuntimeError("it failed"), "failed", "it failed"),
+        ({"url": None, "message": "drawer 5"}, "done", "drawer 5"),
+    ):
+        _opening(monkeypatch, said)
+        answer = operations.supply_inventory(session, {"provider": PROVIDER, "vendor": "a", "sku": "b"})
+        assert (answer["provider"], answer["status"], answer["message"]) == (PROVIDER, status, message)
+        assert not answer.get("url")
+
+
+def test_the_inventory_of_nobody_or_on_nothing_is_a_usage_error(monkeypatch):
+    asked = _opening(monkeypatch, PAGE)
+    session = _session(STORE)
+    for params, why in (
+        ({}, "Name the supplier"),
+        ({"provider": "//nowhere:store"}, "not found"),
+        ({"provider": PROVIDER, "vendor": "a"}, "name both"),
+        ({"provider": PROVIDER, "vendor": "a", "sku": "b", "object": "nut"}, "not both"),
+        ({"provider": PROVIDER, "object": "nothing-like-it"}, "not found"),
+    ):
+        with pytest.raises(JsonRpcError, match=why):
+            operations.supply_inventory(session, params)
+    with pytest.raises(JsonRpcError, match="no vendor and SKU"):
+        operations.supply_inventory(_session(TO_ORDER), {"provider": "//:printer", "object": "knob"})
+    assert asked == []
+
+
 def test_find_and_quote_need_a_context():
     session = Session(EventEmitter(lambda event, payload: None))
     session.partcad = pc
     session.partcad_ctx = None
     assert operations.supply_find(session, {"objects": ["//:spacer"]}) is None
     assert operations.supply_quote_cart(session, {"objects": ["//:spacer"]}) is None
+
+
+def test_the_tree_names_an_instance_the_one_way_its_choices_are_kept_under(tmp_path):
+    """What a client saves the choices as: two orders of one instance's parameters would be two files."""
+    (tmp_path / "partcad.yaml").write_text(
+        "name: //made\nparts:\n  bar:\n    type: cadquery\n    parameters: {length: 1.0, width: 1.0}\n"
+    )
+    (tmp_path / "bar.py").write_text("")
+    session = _session(str(tmp_path))
+    for asked in ("bar;width=3.0,length=5.0", "bar;length=5.0,width=3.0"):
+        assert operations.manufacturing_tree(session, {"object": asked})["object"] == "//made:bar;length=5.0,width=3.0"

@@ -108,7 +108,9 @@ def main() -> int:
     tracked = tracked_files(EXAMPLES)
     problems = []
 
-    for directory, _dirs, files in os.walk(EXAMPLES):
+    for directory, dirs, files in os.walk(EXAMPLES):
+        # Somebody else's READMEs, once 'feature_web_react' has been installed.
+        dirs[:] = [name for name in dirs if name != "node_modules"]
         if "README.md" not in files:
             continue
         readme = os.path.join(directory, "README.md")

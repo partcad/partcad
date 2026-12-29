@@ -177,11 +177,12 @@ class PluginFactoryPython(PluginFactoryFile):
 
     async def _query_script_once(self, plugin: Plugin, script_name: str, request):
         extra = ""
-        if script_name == "avail":
+        if script_name in ("avail", "open"):
             vendor = request.get("vendor", None)
             sku = request.get("sku", None)
             if not vendor and not sku:
-                extra = request["name"]
+                # An 'open' of no item is of the inventory itself.
+                extra = request.get("name") or ""
             else:
                 if not vendor:
                     vendor = "None"
@@ -229,6 +230,10 @@ class PluginFactoryPython(PluginFactoryFile):
             request["partcad_version"] = sys.modules["partcad"].__version__
             request["verbose"] = pc_logging.getLevel() <= pc_logging.DEBUG
             request["api"] = script_name
+            # What the user knows the plugin by, and what 'pc login' takes: a
+            # package is called what whoever imports it calls it, so a script
+            # that wrote its own name down would name something else.
+            request["plugin"] = plugin.name
             # What every plugin is told about the user: the country, state and
             # city, the language and the currency, and nothing that identifies
             # them (see 'UserConfig.user_info'). The whole of the 'user' section -

@@ -1,0 +1,28 @@
+# Every step says what it is joined to ('connectPorts') and how it goes on
+# ('how'). That is what makes this a sub-assembly that can be built: parts placed
+# by 'location:' say where they end up and not how to put them there, and a
+# sub-assembly of those is bought whatever was chosen.
+links:
+  - part: plate
+    name: lower
+
+  - part: plate
+    name: upper
+    connectPorts:
+      with: bottom
+      name: lower
+      to: top
+      how:
+        pushForceMax: 5.0
+
+  {% for corner in ['1', '2', '3', '4'] %}
+  - part: screw
+    name: screw{{ corner }}
+    connectPorts:
+      with: seat
+      name: upper
+      to: hole{{ corner }}
+      how:
+        turnDirection: cw
+        turnTorqueMax: 0.5
+  {% endfor %}

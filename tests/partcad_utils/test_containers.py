@@ -261,7 +261,7 @@ class FakeDaemon:
     """Containers and images, as the SDK presents them, and a record of what was asked."""
 
     def __init__(self, base_url="http+docker://localhost", image_env=None):
-        self.api = types.SimpleNamespace(base_url=base_url)
+        self.api = types.SimpleNamespace(base_url=base_url, pull=self._api_pull)
         self.store = {}
         self.created = []
         self.order = []
@@ -277,7 +277,7 @@ class FakeDaemon:
             attrs={"Config": {"Env": image_env or []}},
         )
         self.containers = types.SimpleNamespace(get=self._get, create=self._create)
-        self.images = types.SimpleNamespace(get=self._image_get, pull=self._image_pull)
+        self.images = types.SimpleNamespace(get=self._image_get)
         self.local_images = {IMAGE}
 
     def _image_get(self, name):
@@ -285,9 +285,11 @@ class FakeDaemon:
             return self.image
         raise docker.errors.ImageNotFound(name)
 
-    def _image_pull(self, name):
+    def _api_pull(self, name, stream=False, decode=False):
+        assert stream and decode
         self.pulled.append(name)
-        return self.image
+        self.local_images.add(name)
+        return iter(())
 
     def _get(self, name):
         if self.invisible_lookups > 0:
@@ -630,10 +632,10 @@ def test_an_image_nobody_can_get_names_every_name_it_tried(daemon):
     """Naming every candidate is the only clue to which tag needs publishing."""
     daemon.local_images = set()
 
-    def refuse(name):
+    def refuse(name, stream=False, decode=False):
         raise docker.errors.NotFound("no such image: %s" % name)
 
-    daemon.images.pull = refuse
+    daemon.api.pull = refuse
     with pytest.raises(containers.ContainerUnavailable) as failed:
         containers.acquire(spec(), client=daemon, ping=ready)
     from partcad_utils import docker_image
@@ -793,7 +795,7 @@ def test_a_pull_that_stops_part_of_the_way_ends_its_reports_without_calling_them
         if name != IMAGE:
             yield _layer("small", "Pulling fs layer")
             yield _layer("small", "Downloading", 10, 100)
-            raise RuntimeError("connection reset by peer")
+            raise RuntimeError("the disk is full")
         daemon.local_images.add(name)
         yield _layer("small", "Already exists")
 
@@ -832,6 +834,59 @@ def test_the_registry_s_own_reason_survives_a_watched_pull(daemon):
     daemon.api.pull = pull
     with pytest.raises(containers.ContainerUnavailable, match="pull access denied"):
         containers.ensure_image(IMAGE, client=daemon, progress=lambda status: None)
+
+
+@pytest.mark.parametrize("watched", [False, True])
+@pytest.mark.parametrize("raised", [False, True], ids=["said in the stream", "raised"])
+def test_a_pull_the_registry_dropped_is_asked_for_again(daemon, monkeypatch, watched, raised):
+    """One dropped connection to ghcr.io was an image that "is not available", and an analysis run without its solver."""
+    monkeypatch.setattr(containers.net_retry, "PATIENCE", 0)
+    daemon.local_images = set()
+    dropped = 'failed to copy: httpReadSeeker: failed open: failed to do request: Get "https://ghcr.io/v2/x": EOF'
+    asked = []
+
+    def pull(name, stream=False, decode=False):
+        asked.append(name)
+        if len(asked) < 3:
+            if raised:
+                raise docker.errors.APIError("500 Server Error", explanation=dropped)
+            return iter([_layer("small", "Downloading", 10, 100), {"error": dropped}])
+        daemon.local_images.add(name)
+        return iter(PULL)
+
+    daemon.api.pull = pull
+    reference = containers.ensure_image(IMAGE, client=daemon, progress=(lambda status: None) if watched else None)
+    assert asked == [reference] * 3
+
+
+def test_a_pull_that_goes_on_failing_is_given_up_on(daemon, monkeypatch):
+    monkeypatch.setattr(containers.net_retry, "PATIENCE", 0)
+    monkeypatch.setattr(containers.docker_image, "candidates", lambda image, machine=None: [image])
+    daemon.local_images = set()
+    asked = []
+
+    def pull(name, stream=False, decode=False):
+        asked.append(name)
+        raise RuntimeError("unexpected EOF")
+
+    daemon.api.pull = pull
+    with pytest.raises(containers.ContainerUnavailable, match="unexpected EOF"):
+        containers.resolve_image(daemon, IMAGE)
+    assert len(asked) == 1 + containers.net_retry.RETRIES
+
+
+def test_a_daemon_s_500_is_judged_by_the_reason_it_carries(daemon, monkeypatch):
+    """The daemon answers 500 to a refusal as well, which another attempt changes nothing about."""
+    monkeypatch.setattr(containers.time, "sleep", lambda seconds: pytest.fail("asked for again"))
+    daemon.local_images = set()
+    response = types.SimpleNamespace(status_code=500, url="http+docker://localhost", reason="Internal Server Error")
+
+    def pull(name, stream=False, decode=False):
+        raise docker.errors.APIError("refused", response=response, explanation="unauthorized: authentication required")
+
+    daemon.api.pull = pull
+    with pytest.raises(containers.ContainerUnavailable, match="unauthorized"):
+        containers.resolve_image(daemon, IMAGE)
 
 
 def test_an_unwatched_pull_is_the_one_it_always_was(daemon):

@@ -16,8 +16,7 @@ from .shape_config import ShapeConfiguration
 
 
 class AssemblyConfiguration(Configuration, ShapeConfiguration):
-    def __init__(self, name, config=None):
-        super().__init__(name, config)
+    """How the declaration of an assembly is normalized: nothing constructs one, 'normalize' is all it is."""
 
     @staticmethod
     def normalize(name, config: typing.Union[str, dict], object_name, user_config=None):

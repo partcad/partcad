@@ -165,7 +165,7 @@ file only the client has. Opening a file needs no package graph and no context e
 no RPC method for *opening a file* and none may be added. The application, the container PartCAD keeps for one
 that is not installed, and the X forwarding into it are `partcad_client.external`, so neither command imports the
 heavy `partcad`; how an open is shown and reported is `click/external_open.py`, which both share, the way
-`click/analysis.py` is shared. The VS Code extension's "Open in..." context menu runs `pc adhoc ide open --json`
+`click/analysis.py` is shared. The VS Code extension's "Edit in..." context menu runs `pc adhoc ide open --json`
 on the object's file (and `pc ide open`, its name before, against a PartCAD older than it), so the two cannot
 drift apart.
 
@@ -221,6 +221,14 @@ the client turns into text (`partcad_client.login.instructions_text`) rather tha
 finds is sent back as `values` (`--set`), which answer the callback directly. Nothing about that is the daemon's
 either: the daemon still opens nothing and writes nothing.
 
+**`pc supply open` is split the same way, with one step instead of a loop.** A provider's `open`, which is optional,
+says where its inventory is (`supply.inventory` on the daemon answers the address, and what kind of answer it is where
+there is none), and this process opens it, with `partcad_client.browser.open_page`: `pc login`'s browser on `pc login`'s
+profile, so that what was signed in to there still is. The address is checked on both sides
+(`partcad_utils.web_address`), because it is a plugin's, and a system opens more than web pages. The window outlives the
+command, and a login cannot share the profile with it -- a running browser takes a second one's page and none of its
+flags, the extension's among them -- so `pc login` asks for it to be closed and waits (`browser.in_use`).
+
 `pc ide install` and `pc ide workspace <directory>` are in-process too, and make **no** daemon call either: one
 installs the PartCAD extension into an editor on this machine, the other opens a folder as that editor's
 workspace, in the PartCAD workbench (`partcad_client.ide`). Both change this machine -- its editor, its screen --
@@ -231,7 +239,7 @@ opening the folder, and `ide/vscode/src/workbenchRequest.ts` takes it. The file'
 the two and is written down in both.
 
 `pc ide view`'s tab flags (`--design-3d`, `--analysis-fea`, ...) are generated from
-`partcad_ide_client.protocol.VIEWER_TABS`, one per tab, and the tab goes to the daemon with `inspect.object` and
+`partcad_ide_client.protocol.VIEWER_TABS` and `VIEWER_STUDIES`, one per tab and per study of FEA and CFD, and the tab goes to the daemon with `inspect.object` and
 from there onto the show itself (`KEY_TAB`) -- not as a message of its own from the client: the show is what
 decides which tabs apply, and two IDE windows sharing the viewer port share it by connection, so a second
 message could reach the other window. `--scenario` rides the same way (`KEY_SCENARIO`), and only with a tab
@@ -268,7 +276,8 @@ writes `partcad.yaml` and `Render` alone, is left for the FreeCAD addon), `confi
 runs on, by definition: its internal state directory, its user configuration — and `upgrade`, which replaces
 that machine's installation. Still unmigrated: `supply order` and `supply caps`. (`supply find` and `supply quote`
 are daemon commands: a provider is a plugin, whose code runs in a sandbox or a container the daemon owns. They send
-the Build vs Buy choices with the request, as `bom` and `instructions` do.)
+the Build vs Buy choices with the request, as `bom` and `instructions` do. `pc bvb` makes those choices: it asks the
+daemon for the lines, `manufacturing.tree`, and writes this machine's garage itself.)
 
 Where a daemon command runs is not the command's to know. `service.run` connects through `partcad_client.client.connect`,
 which goes to the server a remote names (`--remote`, `PC_REMOTE`, `pc remote use`) or to this machine's daemon, and

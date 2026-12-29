@@ -22,6 +22,7 @@ from partcad_service_json_rpc.core.session import Session
 from partcad_service_json_rpc.rpc.dispatcher import REQUEST_CANCELLED
 from partcad_service_json_rpc.transport.socket_server import SocketServer, peer_gone
 from partcad_service_json_rpc.transport.writer import SocketWriter
+from partcad_utils import timeouts
 from partcad_utils.framing import as_bytes, read_message, write_message
 
 if not hasattr(socket, "AF_UNIX"):
@@ -165,7 +166,8 @@ def test_requests_about_one_context_are_served_in_turn_whichever_connection_they
         def call(n):
             f, c = _connect(path)
             write_message(f, {"jsonrpc": "2.0", "id": n, "method": "slow", "params": {"n": n, "context": "one"}})
-            responses[n] = read_message(f)
+            # Past what it is told while it waits for the other one's turn to end.
+            responses[n] = _until_answer(f, n)[1]
             c.close()
 
         t1 = threading.Thread(target=call, args=(1,))
@@ -239,8 +241,9 @@ def test_each_connection_is_sent_files_the_way_its_client_reads_them(socket_dir)
         old, old_socket = _connect(path)
         write_message(new, {"jsonrpc": "2.0", "id": 1, "method": "render"}, accept_attachments=True)
         write_message(old, {"jsonrpc": "2.0", "id": 1, "method": "render"})
-        attached = read_message(new)["result"]["content"]
-        encoded = read_message(old)["result"]["content"]
+        # Whichever of the two is served second is told that it waits, before its answer.
+        attached = _until_answer(new, 1)[1]["result"]["content"]
+        encoded = _until_answer(old, 1)[1]["result"]["content"]
         assert attached == b"\x89PNG" * 1000
         assert isinstance(encoded, str)
         assert as_bytes(encoded) == attached
@@ -420,13 +423,15 @@ def test_a_client_that_stops_reading_delays_nobody_else(socket_dir):
         other, other_socket = _connect(path)
         other_socket.settimeout(TIMEOUT)
         write_message(other, {"jsonrpc": "2.0", "id": 1, "method": "ping"})
-        assert read_message(other) == {"jsonrpc": "2.0", "id": 1, "result": "pong"}
+        # Whichever of the two is served second is told that it waits, before anything of its own.
+        assert _until_answer(other, 1)[1] == {"jsonrpc": "2.0", "id": 1, "result": "pong"}
 
         # And the client that was not reading is owed everything, in order,
         # the moment it starts: its events, then its answer.
         stuck_socket.settimeout(TIMEOUT)
         seen, answer = _until_answer(stuck, 1)
-        assert len(seen) == 2000 and all(m["method"] == events.INFO for m in seen)
+        assert len([m for m in seen if m["method"] == events.INFO]) == 2000
+        assert all(m["method"] == events.INFO or m["params"]["kind"] in timeouts.KINDS for m in seen)
         assert answer["result"] == "flooded"
         _close(stuck, stuck_socket)
         _close(other, other_socket)

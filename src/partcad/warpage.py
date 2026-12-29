@@ -121,8 +121,8 @@ MATERIAL = (
 SAME_TEMPERATURE = 0.5
 
 
-class NotRun(Exception):
-    """There is no answer to show yet: the analysis was asked for what it last answered, and has not been run."""
+# There is no answer to show yet: what 'stored' raises where the question has not been asked.
+NotRun = pc_cae.NotRun
 
 
 # --------------------------------------------------------------------------- #

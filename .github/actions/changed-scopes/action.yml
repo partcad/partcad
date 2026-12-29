@@ -14,10 +14,10 @@ description: >
 
   What it does not turn on is the six subjects that only their own directory
   turns on: the documentation, the VS Code extension, the IDE, the Claude Code
-  plugin, the login extension and the server's deployment tooling. That is not
-  a gap. Each of those is built from one fixed directory -- "docs/source",
-  "ide/vscode", "ide/standalone", "ai-agents", "browsers", "server" (which also
-  listens to what it configures, named below) -- so a path outside them cannot change what they
+  plugin, the login extension, the server's deployment tooling and PartCAD on the
+  web. That is not a gap. Each of those is built from directories of its own --
+  "docs/source", "ide/vscode", "ide/standalone", "ai-agents", "browsers", "server" (which also
+  listens to what it configures, named below), "web" -- so a path outside them cannot change what they
   contain, and an unclassified path is by definition outside them. (The extension's tests read one more,
   "src/partcad_utils/schema", and that directory is named below.)
 
@@ -112,6 +112,13 @@ outputs:
       (the server's own source and the schema of its configuration) and to what
       it runs (the PartCAD image).
     value: ${{ steps.classify.outputs.server }}
+  web:
+    description: >
+      Test the npm packages in "web/", and build the example website made with
+      them -- "web.yml". On a change to either, and to CI. Not on a source
+      change: the exporter's tests run in "Pytest", and the website is rendered
+      and published by the version bump, which is a deep run.
+    value: ${{ steps.classify.outputs.web }}
   ide-e2e:
     description: >
       Run the IDE end-to-end test ("tests/ide/test_ide_e2e.py"): the extension
@@ -241,7 +248,7 @@ runs:
         if [ "${ALL}" = "true" ]; then
           add code; add deps; add docs; add ai; add devcontainer; add vscode
           add ide; add packaging; add ci; add containers; add schema; add browsers; add appimage
-          add server
+          add server; add web
         else
           while IFS= read -r f; do
             [ -n "${f}" ] || continue
@@ -306,6 +313,13 @@ runs:
               # in the documentation. Named before "dev-tools/*" below, which
               # would count it as source.
               add docs ;;
+            web/*|examples/feature_web_react/*)
+              # What shows PartCAD packages on a website, and the example of
+              # one. Nothing packages either, and the example is no PartCAD
+              # package, so no other job can tell a change to them: "web.yml"
+              # tests both, the exporter ("prerender.py") included. Named before
+              # "examples/*" below, which would stop at "code".
+              add web ;;
             examples/*)
               # Named before the extension rules below, and before the
               # "AGENTS.md" rule, so that a rendered "README.md" under
@@ -455,6 +469,7 @@ runs:
         emit browsers            ci browsers
         # And the image, which is what every one of them runs.
         emit server              ci server appimage
+        emit web                 ci web
         # The extension and what it drives, together: "ide/" on one side, the
         # source and its dependencies on the other.
         emit ide-e2e             code deps ci vscode ide
@@ -480,7 +495,7 @@ runs:
           echo "| Subject | Runs |"
           echo "| --- | --- |"
           for subject in wheel docs pytest behave examples devcontainer \
-                         devcontainer-pytest bundle ide vsix plugin browsers server ide-e2e app-image; do
+                         devcontainer-pytest bundle ide vsix plugin browsers server web ide-e2e app-image; do
             value=$(grep -m1 "^${subject}=" "${GITHUB_OUTPUT}" | cut -d= -f2)
             printf '| `%s` | %s |\n' "${subject}" "$([ "${value}" = "true" ] && echo yes || echo no)"
           done

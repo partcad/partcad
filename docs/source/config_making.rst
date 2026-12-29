@@ -1824,9 +1824,14 @@ more than one currency -- a store in several countries -- says it in every answe
 Store
 -----
 
+A store whose stock is your own -- an inventory system such as InvenTree, ERPNext, Odoo or Zoho Inventory -- is a
+``store`` as well, and PartCAD has a toolkit for writing one: see :doc:`/plugins/inventory`.
+
 ``store`` providers use the following input and output values:
 
 - `request["parameters"]`: The configuration parameters of the provider.
+- `request["plugin"]`: The provider's full name, as its user has it: what ``pc login`` takes. A script that tells
+  the user to log in says this one, since what its package is called is up to whoever imports it.
 - `request["api"]`: The API method called.
 
   - `request["api"] == "caps"`
@@ -1847,6 +1852,13 @@ Store
     - `request["item_in_sku"]`: which item of the SKU this is, where the SKU is
       a set of several kinds of items, or `None`
     - `output["available"]`: boolean, whether it is available in this store
+    - `output["pieces"]`: (optional) how many parts there are, whether or not that is enough, and `0` for none. In
+      parts, not in SKUs: two bags of five are ten. A store that has some of them and says so is given those, and the
+      next supplier is asked for the rest (see :ref:`supply-split`); without it, PartCAD goes by
+      `output["available"]` alone. Say it only where fewer than were asked for can be ordered
+    - `output["part"]`: (optional) what they are counted as, where that is not the `vendor` and `sku` asked about: the
+      name of the box on the shelf. Two lines of a cart with the same are supplied out of one count
+    - `output["reason"]`: (optional) why it is not, in a line for the user: "20 of them are free, not 500"
 
   - `request["api"] == "quote"`
 
@@ -1905,6 +1917,18 @@ Store
     reported as one that *may* have been placed, and the person is told to check with the provider before
     ordering again: ``pc supply order`` cannot know how far the provider got. ``examples/provider_store`` and the `SendCutSend <https://github.com/partcad/partcad-sendcutsend>`_
     provider implement it.
+
+  - `request["api"] == "open"`
+
+    Where a person looks at the inventory of this store, or at one item of it: what ``pc supply open`` and the
+    editor's **Find in...** ask. Optional: a store with nothing to look at has no `"open"`, and is said to have none.
+    See :ref:`provider-open`.
+
+    - `request["vendor"]`, `request["sku"]`: the item, or both `None` for the inventory itself
+    - `output["url"]`: (optional) the page to open
+    - `output["message"]`: (optional) a line for the user, about the item or the inventory. Without a `url` it is the
+      whole answer, and says where the inventory is: "Drawer 5"
+    - `output["login"]`: (optional) in place of both, when the user has to log in before it can say: what for
 
 Manufacturer
 ------------
@@ -1986,3 +2010,39 @@ Manufacturer
   - `request["api"] == "order"`
 
     Order a quote, as a store's `"order"` does (above): a dry run first, then for at most the total agreed to.
+
+  - `request["api"] == "open"`
+
+    Where a person looks at what this manufacturer offers, or at one item of it: as a store's `"open"` (above), and as
+    optional. See :ref:`provider-open`.
+
+.. _provider-open:
+
+Opening the inventory
+---------------------
+
+Some providers have a page to look at: a store's catalogue, an inventory system's own screens. ``"open"`` is where a
+provider, a store or a manufacturer, says which one it is:
+
+.. code-block:: python
+
+  elif __name__ == "open":
+      page = "https://inventory.example.com"
+      if request["sku"]:
+          page += "/search?" + urllib.parse.urlencode({"vendor": request["vendor"], "part": request["sku"]})
+      output = {"url": page}
+
+**The script opens nothing.** It runs in a sandbox, which may be on another machine; ``pc supply open`` opens the page
+on the machine it is run on. It does so in the browser ``pc login`` signs in with, on the same profile, so that a page
+the user signed in to by ``pc login`` is still signed in to (see :ref:`plugin-login`). Only an ``http`` or ``https``
+address is opened, and an answer with any other fails.
+
+An item the provider does not have is better answered with the inventory itself, and a `message` saying so, than with a
+failure: the user asked to look.
+
+A provider that has to be logged in to before it can say where the item is answers ``{"login": "what it wants"}``, or
+raises its toolkit's ``NeedsCredentials`` as its other apis do. The user is told to run ``pc login``, and the editor
+offers to run it. A page that asks for its own sign-in needs none of that: the user signs in there.
+
+A script that knows no `"open"` needs no change. It is taken to have none when it raises ``NotImplementedError``, or an
+exception that says "Unknown API", as the examples do, and when it sets no `output`.

@@ -1,0 +1,5 @@
+node_modules
+dist
+# What 'npm run render' writes: the packages the website shows.
+/src/partcad.json
+/public/partcad

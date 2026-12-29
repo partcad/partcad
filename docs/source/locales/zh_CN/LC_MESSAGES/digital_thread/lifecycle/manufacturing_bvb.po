@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-19 06:19+0000\n"
+"POT-Creation-Date: 2026-12-27 06:29+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: zh_CN\n"
@@ -17,7 +17,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.19.0\n"
+"Generated-By: Babel 2.18.0\n"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_bvb.rst:5
 msgid "Build vs Buy"
@@ -76,6 +76,8 @@ msgid ""
 ":`made-to-order`): it is then bought from that manufacturer until you "
 "switch it to **Build**."
 msgstr ""
+"带 ``manufacturing:`` 的零件也可以购买，即 **按单制造** ：当某个制造商接收它的 CAD 模型并能加工其材料时（参见 "
+":ref:`made-to-order` ），它就从该制造商购买，直到你把它切换为 **Build** 。"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_bvb.rst:33
 msgid ""
@@ -107,6 +109,8 @@ msgid ""
 "file per object, and every other tab and command that asks what is built "
 "reads the same files:"
 msgstr ""
+"这些选择写在 ``~/.partcad/garage/default/bvb/`` "
+"下，每个对象一个文件，其他每个询问什么是自制的标签页和命令都读取同样的文件："
 
 #: ../../source/digital_thread/lifecycle/manufacturing_bvb.rst:48
 msgid ""
@@ -117,6 +121,9 @@ msgid ""
 "whole) -- whether or not the book says how to make them, which ``-b"
 "``/``--build-parts`` adds;"
 msgstr ""
+"``pc instructions`` 和 **Assembly** "
+"标签页为你正在自制的东西编写步骤，而不是为包能自制的一切；说明书开头的物料清单列出你选择自制零件的坯料（对整件采购的子装配体内部零件什么都不列） "
+"-- 无论说明书是否说明如何制造它们，制造说明由 ``-b``/``--build-parts`` 添加；"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_bvb.rst:53
 msgid ""
@@ -124,6 +131,8 @@ msgid ""
 "what it is made of -- a part as its stock, a sub-assembly as its own "
 "parts -- and a line you buy as itself;"
 msgstr ""
+"``pc bom`` 和 **Bill of Materials** 标签页把你自制的条目按其构成列出 -- 零件按坯料，子装配体按其零件 -- "
+"把你采购的条目按其本身列出；"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_bvb.rst:56
 msgid ""
@@ -131,6 +140,8 @@ msgid ""
 "quote what you buy, and never what you build: a part you make is quoted "
 "as the stock it is cut from;"
 msgstr ""
+"``pc supply find``、``pc supply quote`` 和 **Buy** "
+"标签页查找并询价你采购的东西，绝不涉及你自制的：你自制的零件按切出它的坯料询价；"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_bvb.rst:59
 msgid ""
@@ -138,6 +149,8 @@ msgid ""
 " a line you buy as bought -- by its SKU, or made to order by the "
 "manufacturers that would make it, who are asked whether they would."
 msgstr ""
+"``pc qual test`` 把你自制的条目按在此用坯料制造来测试，把你采购的按采购来测试 -- 凭 "
+"SKU，或由愿意制造它的制造商按单制造（会询问它们是否愿意）。"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_bvb.rst:63
 msgid ""
@@ -146,6 +159,8 @@ msgid ""
 "a choice saved for a line that has since lost its vendor, or whose steps "
 "no longer say how it goes together, is not followed."
 msgstr ""
+"没有做出任何选择的地方，两者皆可的条目按 **采购** "
+"。只能是其中一种的条目就是那一种，无论文件怎么说：为后来失去供应商、或步骤不再说明如何装配的条目保存的选择不予采用。"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_bvb.rst:68
 msgid ""
@@ -156,6 +171,9 @@ msgid ""
 "request, never read by the daemon, which may be on somebody else's "
 "machine."
 msgstr ""
+"这些选择属于做出选择时所在表格的对象：在 ``robot`` 的表格中选择自制某零件，改变的是 ``pc bom robot`` 而不是 ``pc"
+" bom arm`` ，即使 ``arm`` 用的是同一零件。选择由客户端（ ``pc`` "
+"、编辑器）读取并随每个请求发送，守护进程从不读取它们，守护进程可能在别人的机器上。"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_bvb.rst:75
 msgid "On the command line"
@@ -163,16 +181,34 @@ msgstr "在命令行中"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_bvb.rst:77
 msgid ""
-"There is no ``pc`` command that makes these choices, and that is "
-"deliberate: they are the one input to this phase that is nobody else's to"
-" guess. What reads them is:"
+"``pc bvb`` lists the same lines and makes the same choices, in the same "
+"file:"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/manufacturing_bvb.rst:85
+msgid ""
+"A choice that would not be followed is refused, with what stands in its "
+"way: to build a line that can only be bought, say, or one used only in "
+"what is bought whole. Two things are listed that the tab leaves out: what"
+" is in a sub-assembly that is **Incomplete**, and what is in the object "
+"itself while it is bought. ``pc bom`` lists both, so there is something "
+"to choose. The tab keeps what was chosen for them. It reads the choices "
+"as it is shown, and a switch moved in it saves the ones it holds: after "
+"``pc bvb``, show the tab again before choosing in it."
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/manufacturing_bvb.rst:93
+#, fuzzy
+msgid ""
+"Nothing is chosen for you: these are the one input to this phase that is "
+"nobody else's to guess. What reads the choices is:"
 msgstr "没有任何 ``pc`` 命令会做出这些选择，而这是有意的：它们是这个阶段唯一一项不该由别人去猜的输入。读取它们的是："
 
-#: ../../source/digital_thread/lifecycle/manufacturing_bvb.rst:90
+#: ../../source/digital_thread/lifecycle/manufacturing_bvb.rst:105
 msgid "Agent skills"
 msgstr "智能体技能"
 
-#: ../../source/digital_thread/lifecycle/manufacturing_bvb.rst:92
+#: ../../source/digital_thread/lifecycle/manufacturing_bvb.rst:107
 msgid ""
 "No skill chooses for you. ``/pc:mfg-bvb`` works out what of the object "
 "can be bought and what can be made, recommends one or the other for each "

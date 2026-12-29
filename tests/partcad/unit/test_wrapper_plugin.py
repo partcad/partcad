@@ -52,16 +52,20 @@ PLUGIN = textwrap.dedent("""
 
 
 def _ask(tmp_path, key):
+    return _run(tmp_path, PLUGIN, {"api": "get", "key": key})
+
+
+def _run(tmp_path, script, request):
     sys.path.insert(0, WRAPPERS)
     try:
         import ocp_serialize
     finally:
         sys.path.remove(WRAPPERS)
     plugin = tmp_path / "test_repo.py"
-    plugin.write_text(PLUGIN)
+    plugin.write_text(script)
     finished = subprocess.run(
         [sys.executable, os.path.join(WRAPPERS, "wrapper_plugin.py"), str(plugin), str(tmp_path)],
-        input=ocp_serialize.dumps({"api": "get", "key": key}).encode("utf-8"),
+        input=ocp_serialize.dumps(request).encode("utf-8"),
         capture_output=True,
     )
     assert finished.returncode == 0, finished.stderr
@@ -83,3 +87,37 @@ def test_what_the_site_said_is_handed_back_with_the_nothing(tmp_path):
 def test_an_answer_or_a_plain_nothing_carries_no_error(tmp_path, key):
     answer, _ = _ask(tmp_path, key)
     assert "error" not in answer
+
+
+@pytest.mark.parametrize(
+    "script",
+    [
+        'raise Exception("Unknown API: {}".format(__name__))',
+        "raise RuntimeError(\"shelves: unknown api '%s'\" % __name__)",
+        'raise Exception("Unknown API")',
+        "raise NotImplementedError()",
+        'if __name__ == "avail":\n    output = {"available": True}\n',
+    ],
+)
+def test_a_provider_with_no_open_has_nothing_to_open_and_did_not_fail(tmp_path, script):
+    """'open' is optional, and every provider written before it is one that lacks it."""
+    answer, stderr = _run(tmp_path, script, {"api": "open"})
+    assert not answer.get("url") and not answer.get("message") and "exception" not in answer
+    assert "nknown" not in stderr
+
+
+def test_open_that_needs_credentials_asks_for_a_login(tmp_path):
+    script = "import plugin_models as rm\nraise rm.NeedsCredentials('no key: pc login')\n"
+    assert _run(tmp_path, script, {"api": "open"})[0] == {"login": "no key: pc login"}
+
+
+def test_a_login_is_asked_for_whatever_words_it_is_asked_in(tmp_path):
+    script = "import plugin_models as rm\nraise rm.NeedsCredentials('unknown api: open one first')\n"
+    assert _run(tmp_path, script, {"api": "open"})[0] == {"login": "unknown api: open one first"}
+
+
+@pytest.mark.parametrize("why", ["the server is down", "Unknown API key"])
+def test_open_that_failed_is_a_failure(tmp_path, why):
+    answer, stderr = _run(tmp_path, "raise RuntimeError(%r)\n" % why, {"api": "open"})
+    assert why in stderr and "exception" in answer
+    assert "login" not in answer and "url" not in answer

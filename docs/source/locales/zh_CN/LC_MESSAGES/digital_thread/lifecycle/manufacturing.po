@@ -74,7 +74,6 @@ msgid "Made"
 msgstr "自制"
 
 #: ../../source/digital_thread/lifecycle/manufacturing.rst:44
-#, fuzzy
 msgid ""
 "A part that is made says how, in a ``manufacturing:`` section: the method"
 " (``additive``, ``subtractive``, ``forming``, ``sheet_metal``, or "
@@ -89,12 +88,13 @@ msgid ""
 "its :ref:`software <software>`."
 msgstr ""
 "自制的零件会在 ``manufacturing:`` 小节中说明怎么做：方式（ ``additive`` 、 ``subtractive`` 、 "
-"``forming`` 、 ``sheet_metal`` ）、它所用的坯料（ ``source:`` ） -- "
-"对于打印的零件，则是它作为打印件的那个设计 -- 切削它的那些机床（ ``cnc:`` 、 ``laser:`` 、 ``drill:`` 、 "
-"``cut:`` ）或打印它的工艺（ ``fff:`` ）以及它们被告知的内容，还有它要做到的公差。参见 :ref:`made-from-"
-"stock` 、 :ref:`additive` 、 :ref:`subtractive` 和 :ref:`sheet-metal` "
-"。它由什么做成是它的 :ref:`材料 <materials>` ，绝不是它的 manufacturing 小节；烧进某块板子的固件则是它的 "
-":ref:`软件 <software>` 。"
+"``forming`` 、 ``sheet_metal`` ，或者 ``engraving`` 和 ``etching`` ，即铣床上的 "
+"``subtractive`` ）、它所用的坯料（ ``source:`` ） -- 对于打印的零件，则是它作为打印件的那个设计 -- "
+"切削它的那些机床（ ``cnc:`` 、 ``laser:`` 、 ``drill:`` 、 ``cut:`` ）或打印它的工艺（ "
+"``fff:`` ）以及它们被告知的内容，还有它要做到的公差。参见 :ref:`made-from-stock` 、 "
+":ref:`additive` 、 :ref:`subtractive` 和 :ref:`sheet-metal` 。它由什么做成是它的 "
+":ref:`材料 <materials>` ，绝不是它的 manufacturing 小节；烧进某块板子的固件则是它的 :ref:`软件 "
+"<software>` 。"
 
 #: ../../source/digital_thread/lifecycle/manufacturing.rst:56
 msgid "Put together"
@@ -207,14 +207,13 @@ msgstr ""
 "选择，正是这一点让它写出的是 *你* 正在构建的那些步骤，而不是这个包所能构建的一切。"
 
 #: ../../source/digital_thread/lifecycle/manufacturing.rst:106
-#, fuzzy
 msgid ""
 "``pc design cam`` writes the programs the machines cut a part with -- see"
 " :ref:`machine routes <cam-routes>` for what it produces and what it "
 "cannot, and :ref:`pc design cam <cam>` for the command."
 msgstr ""
-"``pc cam`` 写出机床切削某个零件所用的那些程序 -- 它能产出什么、不能产出什么见 :ref:`机床加工路径 <cam-routes>`"
-" ，而命令本身见 :ref:`pc cam <cam>` 。"
+"``pc design cam`` 写出机床切削某个零件所用的那些程序 -- 它能产出什么、不能产出什么见 :ref:`机床加工路径 <cam-"
+"routes>` ，而命令本身见 :ref:`pc design cam <cam>` 。"
 
 #: ../../source/digital_thread/lifecycle/manufacturing.rst:109
 msgid ""

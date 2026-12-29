@@ -117,9 +117,13 @@ const TAB_COMMANDS: Record<string, string> = {
     // What a part's machine is and every setting it takes, read rather than
     // made: what the CAM tab lists, and is enabled by (see 'cam.settings').
     cam: 'partcad.camSettings',
-    // What the object declares under 'qual: sim:', read rather than run; a
-    // request naming one of them runs it instead (see 'SIMULATION_RUN').
-    simulation: 'partcad.simulateList',
+    // What the object declares under 'multibody:', read rather than run; a
+    // request naming one of them runs it instead (see 'SIMULATION_RUN'). Both of
+    // the tabs that list them ask the same ('RUN_TABS').
+    // eslint-disable-next-line @typescript-eslint/naming-convention
+    'analysis-multibody': 'partcad.simulateList',
+    // eslint-disable-next-line @typescript-eslint/naming-convention
+    'qualification-multibody': 'partcad.simulateList',
     // The Operations tabs. Each asks several of the daemon's 'ops.*' questions
     // - Revisions its list, a status, comparisons and what the package was at
     // each revision - and which one travels as 'ops' (see 'OPS_COMMANDS' in
@@ -130,11 +134,11 @@ const TAB_COMMANDS: Record<string, string> = {
     impact: OPS_COMMANDS[OPS_TABS.impact].command,
 };
 
-/** What the Simulation tab asks when it names a simulation: run it, 'pc qual test --simulation -f <name>'. */
+/** What a Multibody tab asks when it names a scenario: run it, 'pc cae multibody -f <name>'. */
 const SIMULATION_RUN = 'partcad.simulateRun';
 
 /**
- * What the Simulation tab asks for a picture of a run from another viewpoint:
+ * What the Multibody tab asks for a picture of a run from another viewpoint:
  * 'pc qual sim render -t png --at <moment>', drawn from what the run left and
  * never running it again (see 'FetchTabRequest.draw').
  */
@@ -200,6 +204,8 @@ interface FetchTabRequest extends RenderRequest {
     implementation?: string;
     /** On an analysis tab: the remesh plugin's full name, or false for none; absent, the scenario's own. */
     remesh?: string | false;
+    /** On the CFD tab: the point of a sweep whose model is asked for. */
+    point?: string;
     /** On the Warpage tab: only what this run last answered, running nothing. */
     stored?: boolean;
     format?: string;
@@ -209,13 +215,16 @@ interface FetchTabRequest extends RenderRequest {
     buildParts?: boolean;
     document?: boolean;
     verify?: boolean;
+    /** Whether a scenario may be run to judge a feature, and the features to answer for (see 'FetchTabMessage'). */
+    mayRun?: boolean;
+    only?: string[];
     /**
-     * On the Simulation tab: the simulation to run, by name; absent, the tab
+     * On the Multibody tab: the simulation to run, by name; absent, the tab
      * asks what there is. On an analysis tab: the scenario to run, by name
      * ('pc cae <analysis> -f'); absent, every scenario is run.
      */
     scenario?: string;
-    /** On the 2D and Simulation tabs: where the picture is looked at from, as the view panel says. */
+    /** On the 2D and Multibody tabs: where the picture is looked at from, as the view panel says. */
     viewportOrigin?: number[];
     viewportUp?: number[];
     /** On the 2D and Draft tabs: what to cut the object to, as the view panel's sliders say. */
@@ -231,7 +240,7 @@ interface FetchTabRequest extends RenderRequest {
      */
     formats?: { subject: string; verb?: string } & Record<string, unknown>;
     /**
-     * On the Simulation tab, with 'scenario': a picture of its run drawn rather
+     * On the Multibody tab, with 'scenario': a picture of its run drawn rather
      * than the run - the file type and the moment ('SIMULATION_DRAW').
      */
     draw?: {
@@ -243,7 +252,7 @@ interface FetchTabRequest extends RenderRequest {
         size?: string;
         fps?: number;
     };
-    /** On the Simulation tab, for a run: false for its verdict alone ('qual.simulate' 'pictures'). */
+    /** On the Multibody tab, for a run: false for its verdict alone ('qual.simulate' 'pictures'). */
     pictures?: false;
 }
 
@@ -262,7 +271,7 @@ function keyed(value: unknown): string {
  *
  * It names the run it is about (review D2): a watch, a picture or an animated
  * glTF of one simulation, run with one plugin; a drawing of one scenario's run,
- * by one solver and one remesh; the file types of one question. Keyed by the
+ * by one solver and one remesh, at one point of a sweep; the file types of one question. Keyed by the
  * tab and the type alone, choosing simulation B while A was watched cancelled
  * A's watch, and the row of A was left running for good.
  *
@@ -273,7 +282,10 @@ function keyed(value: unknown): string {
  * it, and nothing of another run.
  */
 export function inFlightKey(
-    message: Pick<FetchTabRequest, 'tab' | 'formats' | 'scenario' | 'plugin' | 'implementation' | 'remesh' | 'draw'> & {
+    message: Pick<
+        FetchTabRequest,
+        'tab' | 'formats' | 'scenario' | 'plugin' | 'implementation' | 'remesh' | 'point' | 'draw'
+    > & {
         ops?: { method?: string };
     },
     command: string,
@@ -296,7 +308,7 @@ export function inFlightKey(
     if (command === CAE_DRAW) {
         // One of each run: any newer choice about it - another colouring, or
         // "Play" - takes back what is in flight for it (review D8).
-        return `${tab}:draw:${keyed(message.scenario)}\u0000${keyed(message.implementation)}\u0000${keyed(message.remesh)}`;
+        return `${tab}:draw:${keyed(message.scenario)}\u0000${keyed(message.implementation)}\u0000${keyed(message.remesh)}\u0000${keyed(message.point)}`;
     }
     if (operations !== undefined) {
         return `${tab}:${message.ops?.method ?? operations}`;
@@ -315,19 +327,18 @@ interface RenderedFile {
 
 /**
  * What a request's 'tab' names when it runs a scenario: the analysis it is of,
- * which is what it asks 'cae.analyze' for. Not the tab it is listed on - the
- * FEA tab lists the static, dynamic and thermal scenarios. The renderer's
- * 'ANALYSES' is the same list.
+ * which is what it asks 'cae.analyze' for, and not the tab it is listed on. The
+ * renderer's 'ANALYSES' is the same list.
  */
 /** "Save to ..." on a tab ('SaveToMessage' in the webview's 'messages.ts'). */
 export interface SaveToRequest {
     tab: string;
     shown?: Record<string, unknown>;
-    analysis?: string;
     scenario?: string;
     implementation?: string;
     /** An analysis's remesh where its tab says otherwise than the scenario ('SaveToMessage.remesh'). */
     remesh?: string | false;
+    point?: string;
     plugin?: string;
     nothingYet?: string;
 }
@@ -343,6 +354,14 @@ const QUAL_TEST_TABS: Record<string, string> = { basic: 'basic', topology: 'topo
 
 function isQualTestTab(tab: string): boolean {
     return Object.prototype.hasOwnProperty.call(QUAL_TEST_TABS, tab);
+}
+
+/**
+ * Whether a tab lists an object's multibody scenarios and runs them: Analysis >
+ * Multibody, or Qualification > Multibody ('RUN_TABS' in 'webview/messages.ts').
+ */
+function isRunTab(tab: string): boolean {
+    return tab === 'analysis-multibody' || tab === 'qualification-multibody';
 }
 
 /** A message from the panel, as it posts one ('reportMessage' in 'src/webview/banners.ts'), or undefined for anything else. */
@@ -425,7 +444,7 @@ export class PartcadViewer implements vscode.Disposable {
     private readonly latestRender = new Map<string, number>();
     private renderDirectory: string | undefined;
     /**
-     * The Simulation tab's video, full screen: what this did to the window for
+     * The Multibody tab's video, full screen: what this did to the window for
      * it, to be undone -- and nothing more -- when it comes back. Undefined
      * while it is not full screen.
      */
@@ -674,11 +693,11 @@ export class PartcadViewer implements vscode.Disposable {
         const asked = operations && message.ops ? OPS_COMMANDS[message.ops.method] : undefined;
         const command = message.formats
             ? OUTPUT_FORMATS
-            : tab === 'simulation' && message.scenario && message.draw
+            : isRunTab(tab) && message.scenario && message.draw
               ? SIMULATION_DRAW
               : analysis && message.scenario && message.draw
                 ? CAE_DRAW
-                : tab === 'simulation' && message.scenario
+                : isRunTab(tab) && message.scenario
                   ? SIMULATION_RUN
                   : operations && message.ops
                     ? asked && !asked.writes
@@ -808,6 +827,11 @@ export class PartcadViewer implements vscode.Disposable {
             if (tab === 'requirements' || isQualTestTab(tab)) {
                 args.kind = target.kind ?? 'part';
                 args.verify = message.verify === true;
+                if (tab === 'requirements') {
+                    // Whether a scenario may be run to judge a feature, and of which features.
+                    args.run = message.mayRun;
+                    args.only = message.only;
+                }
                 if (isQualTestTab(tab)) {
                     // One tab per subtype of qualification, each asking for its own.
                     args.subtypes = [QUAL_TEST_TABS[tab]];
@@ -825,7 +849,7 @@ export class PartcadViewer implements vscode.Disposable {
                 post({ data: data ? { ...data, defaults: await this.caeDefaults() } : data });
                 return;
             }
-            if (tab === 'simulation') {
+            if (isRunTab(tab)) {
                 args.kind = target.kind ?? 'part';
                 // A run carries its pictures back as bytes, for the reason a
                 // render does: the daemon may be on another machine.
@@ -896,6 +920,9 @@ export class PartcadViewer implements vscode.Disposable {
                 // none. Left out, the scenario's own 'remesh:' decides.
                 if (message.remesh !== undefined) {
                     args.remesh = message.remesh;
+                }
+                if (message.point !== undefined) {
+                    args.point = message.point;
                 }
                 // The Warpage tab, looked at rather than run: what was last
                 // answered, which starts no solver.
@@ -1468,7 +1495,7 @@ export class PartcadViewer implements vscode.Disposable {
 
     /**
      * A run's feed event, from the daemon's notification stream: handed to the
-     * panel, whose Simulation tab watches the run it asked to be drawn live
+     * panel, whose Multibody tab watches the run it asked to be drawn live
      * ('FeedMessage'). One the panel has no use for, or with no panel, is dropped.
      */
     public feedEvent(event: unknown): void {
@@ -1627,7 +1654,7 @@ export class PartcadViewer implements vscode.Disposable {
      * "Save to ..." on a tab: what it shows, as a file type the user chooses, where they say ('saveTo.ts').
      *
      * The Design tab's 3D, 2D and Draft save the object as a design; an
-     * analysis tab its runs of that analysis; the Simulation tab its runs.
+     * analysis tab its runs of that analysis; the Multibody tab its runs.
      */
     public saveTarget(message: SaveToRequest): SaveTarget | undefined {
         const target = this.lastShow;
@@ -1639,16 +1666,17 @@ export class PartcadViewer implements vscode.Disposable {
             return {
                 subject: 'cae',
                 ...common,
-                analysis: message.analysis ?? message.tab,
+                analysis: message.tab,
                 scenario: message.scenario,
                 implementation: message.implementation,
                 remesh: message.remesh,
+                point: message.point,
                 shown: recordShown(message.shown),
                 preferred: preferredTypes(message.tab, message.shown),
                 nothingYet: message.nothingYet,
             };
         }
-        if (message.tab === 'simulation') {
+        if (isRunTab(message.tab)) {
             return {
                 subject: 'simulation',
                 ...common,
@@ -1833,7 +1861,7 @@ export class PartcadViewer implements vscode.Disposable {
                     height?: number;
                     digests?: string[];
                     draws?: boolean;
-                    run?: { scenario: string; implementation?: string; remesh?: string | false };
+                    run?: { scenario: string; implementation?: string; remesh?: string | false; point?: string };
                     on?: boolean;
                     extraDetails?: boolean;
                     cam?: DrawingRequest['cam'];
@@ -2000,7 +2028,7 @@ export class PartcadViewer implements vscode.Disposable {
     }
 
     /**
-     * Take the panel full screen for the Simulation tab's video, or bring it back.
+     * Take the panel full screen for the Multibody tab's video, or bring it back.
      *
      * A webview cannot go full screen itself: Visual Studio Code gives its
      * iframes no `allow="fullscreen"`, so the Fullscreen API is not there for
@@ -2207,9 +2235,23 @@ export class PartcadViewer implements vscode.Disposable {
 						<div id="pane-analysis" class="pane pane-group" hidden>
 						<div id="analysis-tabs" class="tabs sub-tabs" hidden></div>
 						<div class="panes">
-						<div id="pane-fea" class="pane" hidden></div>
-						<div id="pane-cfd" class="pane" hidden></div>
-						<div id="pane-warpage" class="pane" hidden></div>
+						<div id="pane-analysis-fea" class="pane pane-group" hidden>
+						<div id="analysis-fea-tabs" class="tabs sub-tabs" hidden></div>
+						<div class="panes">
+						<div id="pane-analysis-fea-static" class="pane" hidden></div>
+						<div id="pane-analysis-fea-dynamic" class="pane" hidden></div>
+						<div id="pane-analysis-fea-thermal" class="pane" hidden></div>
+						</div>
+						</div>
+						<div id="pane-analysis-cfd" class="pane pane-group" hidden>
+						<div id="analysis-cfd-tabs" class="tabs sub-tabs" hidden></div>
+						<div class="panes">
+						<div id="pane-analysis-cfd-internal" class="pane" hidden></div>
+						<div id="pane-analysis-cfd-external" class="pane" hidden></div>
+						</div>
+						</div>
+						<div id="pane-analysis-multibody" class="pane" hidden></div>
+						<div id="pane-analysis-warpage" class="pane" hidden></div>
 						</div>
 						</div>
 						<div id="pane-manufacturing" class="pane pane-group" hidden>
@@ -2227,7 +2269,7 @@ export class PartcadViewer implements vscode.Disposable {
 						<div class="panes">
 						<div id="pane-basic" class="pane" hidden></div>
 						<div id="pane-topology" class="pane" hidden></div>
-						<div id="pane-simulation" class="pane" hidden></div>
+						<div id="pane-qualification-multibody" class="pane" hidden></div>
 						<div id="pane-other" class="pane" hidden></div>
 						<div id="pane-emulation" class="pane" hidden></div>
 						</div>

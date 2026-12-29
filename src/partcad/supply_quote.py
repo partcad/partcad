@@ -20,24 +20,37 @@ one bracket costs.
 Each option is quoted from a cart holding that one line item, rather than from
 one cart per supplier: a cart of the whole assembly comes back as a single
 price for all of it, which cannot say what any one part costs.
+
+A line that a supplier has some of, and says how many, can be bought from it and
+the ones after it (see 'supply_split'): that is one more option, whose price is
+what they ask together and whose 'split' is what each supplies. The lines share
+what a supplier has, as they do in the cart that is ordered: what the best offer
+for one takes is gone for those after it, in the order the cart holds them.
 """
 
+import itertools
 import math
+import typing
 
 from . import logging as pc_logging
+from . import supply_split
 
 
 class QuoteError(ValueError):
     """An object nothing can be supplied for: said to whoever asked, nothing quoted."""
 
 
-async def quote_async(ctx, path: str, qos=None, recursive: bool = False, cheapest: bool = False, choices=None) -> dict:
+async def quote_async(
+    ctx, path: str, qos=None, recursive: bool = False, cheapest: bool = False, choices=None, currency=None
+) -> dict:
     """``{"items": [...], "totals": [...]}``: each line item of 'path' with every supplier's option, and what they add up to.
 
     'recursive' breaks every assembly down to its parts; 'cheapest' asks each
     supplier for its cheapest option; 'choices' are the user's Build vs Buy
     choices for the object (see 'ProviderCart.add_object'): what they build is
     not quoted, what it is made of is. 'totals' is 'totals()' of the items.
+    'currency' is the one all of it is to be bought in: what a line takes of what
+    a supplier has is by its cheapest option in it, not by its cheapest number.
     """
     from .plugin_provider_data_cart import ProviderCart, resolve_cart_object
 
@@ -49,16 +62,35 @@ async def quote_async(ctx, path: str, qos=None, recursive: bool = False, cheapes
         raise QuoteError("Nothing to supply for %s: %s" % (path, e)) from e
 
     items = []
-    for name, cart_item in sorted(cart.parts.items()):
+    # What the lines so far take of what each supplier has.
+    taken: dict = {}
+    for name, cart_item in cart.parts.items():
         options = []
         for supplier_name in await item_suppliers(ctx, cart_item, cart):
+            if not supply_split.has_left(cart_item, supplier_name, taken):
+                continue
             option = await supplier_option(ctx, cart_item, supplier_name, qos)
             if option is not None:
                 options.append(option)
+        shares, ones = await supply_split.allot_async(ctx, cart, cart_item, taken)
+        options.extend(await split_options(ctx, cart_item, shares, ones, qos))
         # Cheapest first: what this is read for is which of them to order from.
         # A supplier that answered with no price at all sorts last rather than
         # winning by comparing as zero.
         options.sort(key=lambda option: (option.get("price") is None, option.get("price") or 0.0))
+        best = next(
+            (
+                option
+                for option in options
+                if "error" not in option and (currency is None or (option.get("currency") or "") == currency)
+            ),
+            None,
+        )
+        if best is not None:
+            whole = "split" not in best
+            supply_split.take(
+                cart_item, [(best["name"], cart_item.count)] if whole else shares, {} if whole else ones, taken
+            )
 
         # What the line item is, for the reader: a cart item carries the store
         # data and nothing that says what the thing is.
@@ -77,6 +109,7 @@ async def quote_async(ctx, path: str, qos=None, recursive: bool = False, cheapes
             }
         )
 
+    items.sort(key=lambda item: item["name"])
     return {"items": items, "totals": totals(items)}
 
 
@@ -166,6 +199,53 @@ async def supplier_option(ctx, cart_item, provider_name: str, qos=None):
     return option
 
 
+async def split_options(ctx, cart_item, shares, ones, qos=None) -> list:
+    """The option of buying a line item from more than one supplier: a list of one, or of none where it is not split.
+
+    'shares' and 'ones' are 'supply_split.allot_async()' of it. Where even
+    together they do not have all of it, there is nothing to order: then an
+    option for each that has some, which says so as its 'error'.
+    """
+    if not all(name for name, _count in shares):
+        return _too_few(cart_item, dict(shares))
+    if len(shares) == 1:
+        # One supplier has all of it, and is an option already.
+        return []
+
+    split = []
+    for name, count in shares:
+        option = await supplier_option(ctx, ones[name], name, qos)
+        if option is None:
+            return []
+        split.append({**option, "count": count})
+    option = {"name": " + ".join(one["name"] for one in split), "count": cart_item.count, "split": split}
+    in_currencies = sorted({one.get("currency") or "" for one in split})
+    unquoted = ["%s: %s" % (one["name"], one["error"]) for one in split if "error" in one]
+    if unquoted:
+        option["error"] = "; ".join(unquoted)
+    elif len(in_currencies) > 1:
+        option["error"] = "they quote in %s, which cannot be added up" % " and ".join(in_currencies)
+    else:
+        prices = [one.get("price") for one in split]
+        option["currency"] = in_currencies[0] or None
+        option["price"] = None if None in prices else sum(prices)
+    return [option]
+
+
+def _too_few(cart_item, given: dict) -> list:
+    """An option for each supplier that has any of a line nobody can supply, saying how many of it: 'given'."""
+    options = []
+    for name, has in (getattr(cart_item, "stock_by_provider", None) or {}).items():
+        if not has.all and not has.pieces:
+            continue
+        count = given.get(name, 0)
+        error = "it has %d of the %d" % (count, cart_item.count)
+        if has.all or count < has.pieces:
+            error += " once the other items have theirs"
+        options.append({"name": name, "count": count, "error": error})
+    return options
+
+
 def as_price(value):
     """A quoted price as a number, or None when the provider did not give one.
 
@@ -206,9 +286,9 @@ def totals(items) -> list:
 
     The items of one set - line items naming the same vendor and SKU, each as
     the 'item_in_sku' it is - are counted once, as one order of the set from one
-    supplier: the cheapest of those that quoted every item of it (see
-    'set_offers'). A set that no one supplier quoted whole is left out, as an
-    item nobody priced is.
+    supplier: the cheapest of those that quoted every item of it - or from the
+    suppliers one of its items is split between (see 'set_offers'). A set that
+    cannot be had that way is left out, as an item nobody priced is.
     """
     found = {}
     for item in items:
@@ -251,21 +331,92 @@ def set_offers(members) -> list:
     it is the largest of its quotes for the items -- of the items it orders
     under one SKU. A supplier can sell one item of the set under another SKU
     (an alias's, see 'Context.offer_at'), and that is another order: each SKU it
-    orders is priced on its own, and they are added up.
+    orders is priced on its own, and they are added up. So is each supplier's
+    where an item is split between several ('split_options'), and the others are
+    then had from the same ones.
     """
-    quotes = {}
-    for item in members:
-        for option in item["suppliers"]:
-            if option.get("price") is None:
-                continue
-            key = (option.get("name"), option.get("currency") or "")
-            ordered = (option.get("vendor") or item.get("vendor"), option.get("sku") or item.get("sku"))
-            quotes.setdefault(key, {}).setdefault(ordered, {})[item["name"]] = option["price"]
-    offers = []
-    for (name, currency), by_sku in quotes.items():
-        if sum(len(prices) for prices in by_sku.values()) == len(members):
-            offers.append((sum(max(prices.values()) for prices in by_sku.values()), currency, name))
-    return offers
+    return [(price, currency, " + ".join(map(str, names))) for price, currency, names in _set_orders(members)]
+
+
+def _set_orders(members) -> list:
+    """'set_offers()', with whom each is ordered from as a tuple of names.
+
+    The set is looked for at one supplier, and at the suppliers one of its items
+    is split between: there another item can be had from any of them, whole or
+    split (see '_cheapest_together').
+    """
+    ways = [
+        [
+            (option.get("currency") or "", _orders(item, option))
+            for option in item["suppliers"]
+            if option.get("price") is not None
+        ]
+        for item in members
+    ]
+    found = {}
+    for currency, group in dict.fromkeys((cur, _suppliers(orders)) for options in ways for cur, orders in options):
+        there = [
+            [orders for cur, orders in options if cur == currency and _suppliers(orders) <= group] for options in ways
+        ]
+        if not all(there):
+            continue
+        chosen = _cheapest_together(there)
+        names = tuple(dict.fromkeys(name for orders in chosen for name, *_what in orders))
+        found[(_cost(chosen), currency, names)] = None
+    return list(found)
+
+
+# The most combinations of what the items of a set can be bought as that are all tried.
+_ALL_TRIED = 4096
+
+
+def _cheapest_together(there: list) -> list:
+    """One of the options of each item, such that together they cost the least.
+
+    An option that is dearer on its own can cost nothing more, being in a set
+    that is bought for another item anyway, so every combination is tried. Where
+    those are too many, it is settled one item at a time from the cheapest of
+    each, which can come to more than the least there is.
+    """
+    if math.prod(map(len, there)) <= _ALL_TRIED:
+        return list(min(itertools.product(*there), key=_cost))
+    chosen = [min(options, key=lambda orders: _cost([orders])) for options in there]
+    cost, before = _cost(chosen), math.inf
+    while cost < before:
+        before = cost
+        for index, options in enumerate(there):
+            chosen[index] = min(
+                [chosen[index]] + options,
+                key=lambda orders, index=index: _cost(chosen[:index] + [orders] + chosen[index + 1 :]),
+            )
+        cost = _cost(chosen)
+    return chosen
+
+
+def _orders(item, option) -> dict:
+    """What an option of an item of a set orders, and for how much: '{(supplier, vendor, SKU): price}'."""
+    return {
+        (one.get("name"), one.get("vendor") or item.get("vendor"), one.get("sku") or item.get("sku")): one["price"]
+        for one in option.get("split") or [option]
+    }
+
+
+def _suppliers(orders: dict) -> frozenset:
+    return frozenset(name for name, _vendor, _sku in orders)
+
+
+def _cost(chosen: typing.Iterable[dict]) -> float:
+    """What the orders of the items of a set come to: each once, for the item that needs the most of it."""
+    most: dict = {}
+    for orders in chosen:
+        for order, price in orders.items():
+            most[order] = max(price, most.get(order, price))
+    return sum(most.values())
+
+
+def _bought_from(option) -> set:
+    """The names of the suppliers an option is ordered from: its own, or each of a split's."""
+    return {one.get("name") for one in option.get("split") or [option]}
 
 
 def unpriced(items) -> list:
@@ -303,6 +454,8 @@ def total_in(items, currency: str):
     The cheapest of several currencies is not a thing PartCAD can say -- it has
     no exchange rate -- so a total is of one currency or none: what buying the
     object in US dollars costs, and whether it can be bought in them at all.
+    Where the items are quoted in more than one, they are to be those of
+    'quote_async()' in this one: only there is what a supplier has counted once.
     """
     total = 0.0
     suppliers = set()
@@ -318,12 +471,13 @@ def total_in(items, currency: str):
             return None
         best = min(offers, key=lambda option: option["price"])
         total += best["price"]
-        suppliers.add(best.get("name"))
+        suppliers.update(_bought_from(best))
     for members in _sets(items):
-        offers = [offer for offer in set_offers(members) if offer[1] == currency]
+        offers = [offer for offer in _set_orders(members) if offer[1] == currency]
         if not offers:
             return None
-        price, _currency, name = min(offers)
+        # One order rather than two where they cost the same.
+        price, _currency, names = min(offers, key=lambda offer: (offer[0], len(offer[2]), offer[2]))
         total += price
-        suppliers.add(name)
+        suppliers.update(names)
     return total, sorted(str(name) for name in suppliers)

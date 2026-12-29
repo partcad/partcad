@@ -100,6 +100,8 @@ METHOD_ACCESS = {
     # account would make these an editor's: all three, since each asks the same quote,
     # and 'render.inline' with its component prices as well.
     "supply.find": VIEWER,
+    "supply.find.list": VIEWER,
+    "supply.inventory": VIEWER,
     "supply.quote": VIEWER,
     "supply.quote.cart": VIEWER,
     "supply.prices": VIEWER,
@@ -259,6 +261,7 @@ CLIENT_OPTIONS = (
     "caeDynamicImplementation",
     "caeThermalImplementation",
     "caeCfdImplementation",
+    "caeMultibodyImplementation",
     "caeWarpageImplementation",
     "camImplementation",
 )

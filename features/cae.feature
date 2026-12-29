@@ -4,9 +4,8 @@ Feature: `pc cae` command
   `pc cae fea` and `pc cae cfd` put a part's own questions to a solver. The part
   says what holds it and what it carries, in a section named after the analysis,
   because that is a property of the part rather than of whoever analyses it --
-  as a map of named scenarios, one per question of that kind it is asked, the
-  way `qual: sim:` is a map of simulations.
-  PartCAD ships no solver: the implementation is a package, declared in a `cae:`
+  as a map of named scenarios, one per question of that kind it is asked.
+  PartCAD ships no solver: the implementation is a package, declared in an `analysis:`
   section exactly as an export or a render implementation is declared in its own.
 
   That last fact is what this feature is built around. Nothing here installs
@@ -54,7 +53,7 @@ Feature: `pc cae` command
           fea:
             # Two scenarios of one analysis, each under a name of its own.
             loaded:
-              # ':fea' is this package's own `cae: fea:` below. A scenario
+              # ':fea' is this package's own `analysis: fea:` below. A scenario
               # naming its own implementation is the documented way to say
               # which solver it was written against, and here it is what
               # removes the network.
@@ -73,7 +72,7 @@ Feature: `pc cae` command
               # measured: the load it was handed arrived, and the peak stress
               # stays under 30 MPa.
               validation: reaction >= 95 and peak_von_mises <= 30
-      cae:
+      analysis:
         fea:
           path: solve.py
           extension: txt
@@ -167,7 +166,7 @@ Feature: `pc cae` command
     # does not hold is listed among the findings '--json' prints.
     When I run "pc --no-ansi cae fea -f doubled -I mesh_size=0.02 --json :bracket"
     Then the command should exit with a status code of "1"
-    And STDOUT should contain "The 'validation' does not hold: reaction >= 95 and peak_von_mises <= 30"
+    And STDOUT should contain "The 'validation' does not hold: peak_von_mises <= 30"
     # The same part, asked the other question. It declares no `cfd:` section, so
     # there is nothing to analyse and saying so is the answer.
     When I run "pc --no-ansi cae cfd :bracket"
@@ -382,6 +381,46 @@ Feature: `pc cae` command
     When I run "pc --no-ansi qual test -f fea"
     Then the command should exit with a status code of "0"
 
+  @failure @pc-cae @pc-cae-multibody
+  Scenario: `pc cae multibody` runs what an object does in a world, and names an engine nobody declares
+    # A simulation is an analysis: a scenario of 'multibody:', and of 'qual: sim:'
+    # as it was declared before, are both what it runs. Each names an engine the
+    # package does not declare, so nothing is built -- no scene, no sandbox.
+    Given a file named "partcad.yaml" with content:
+      """
+      parts:
+        block:
+          type: step
+          path: block.step
+          multibody:
+            stands:
+              implementation: :nosuch
+              validation: after["bodies"]["block"]["pos"][2] > 5.0
+          qual:
+            sim:
+              slides:
+                path: :nosuch
+                validation: after["bodies"]["block"]["pos"][0] > 5.0
+      """
+    And a file named "block.step" with content:
+      """
+      ISO-10303-21;
+      HEADER;
+      ENDSEC;
+      DATA;
+      ENDSEC;
+      END-ISO-10303-21;
+      """
+    When I run "pc --no-ansi cae multibody block"
+    Then the command should exit with a status code of "1"
+    And STDERR should contain "MULTIBODY 'stands' could not be run"
+    And STDERR should contain "MULTIBODY 'slides' could not be run"
+    And STDERR should contain "declares no simulation 'nosuch'"
+    And STDERR should contain "2 of 2 multibody scenario(s) did not run"
+    When I run "pc --no-ansi cae dynamic block"
+    Then the command should exit with a status code of "2"
+    And STDERR should contain "declares no 'dynamic:' section"
+
   @success @pc-cae @pc-cae-params
   Scenario: `pc cae params` lists what the implementation declares, and `-I` refuses a name it does not
     Given a file named "partcad.yaml" with content:
@@ -395,7 +434,7 @@ Feature: `pc cae` command
               implementation: ":fea"
               fix:
                 - anchor
-      cae:
+      analysis:
         fea:
           path: solve.py
           extension: txt

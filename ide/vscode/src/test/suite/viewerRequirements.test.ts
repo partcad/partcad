@@ -18,7 +18,7 @@
 import * as assert from 'assert';
 
 import { LogMessage, setMessageSink } from '../../webview/banners';
-import { RequirementCheck, RequirementEdit, RequirementsData } from '../../webview/messages';
+import { RequirementCheck, RequirementEdit, RequirementFeature, RequirementsData } from '../../webview/messages';
 import {
     LLM_HINT,
     PACKAGE_INTRO,
@@ -26,6 +26,9 @@ import {
     RequirementsView,
     bannersOf,
     editFrom,
+    ensuredBanner,
+    nextToRun,
+    withFeatures,
     formFields,
     groupChecks,
     markOf,
@@ -747,5 +750,171 @@ suite('The Requirements tab', () => {
         view.about('part');
         view.setBusy('Asking PartCAD what this is required to be…');
         assert.deepStrictEqual(find(root, 'requirements-intro'), []);
+    });
+
+    // --- features that say when they have to hold ----------------------------
+
+    /** A feature that states conditions, as a daemon says it, ensured or not. */
+    function stating(ensured: RequirementFeature['ensured']): RequirementFeature {
+        return {
+            name: 'holds',
+            desc: 'Carries a full shelf',
+            simulations: [],
+            analyses: [{ analysis: 'fea', name: 'loaded' }],
+            conditions: [
+                { name: 'kind', required: 'fea' },
+                { name: 'load: shelf', required: '>=200 N' },
+            ],
+            expect: 'peak_displacement <= 1',
+            ensured,
+        };
+    }
+    const LOADED = { by: { analysis: 'fea', name: 'loaded' }, verdict: 'ensured' as const, detail: 'it ensures it' };
+    const SHORT = { by: null, verdict: 'not-ensured' as const, detail: 'its load is 100 N' };
+
+    test("a feature that says when it has to hold leads with whether a scenario ensures it, and is no reader's to judge", () => {
+        const banners = (ensured: RequirementFeature['ensured']) =>
+            bannersOf(stating(ensured)).map((banner) => [banner.label, banner.kind]);
+        const named = ['Static FEA: loaded', 'analysis'];
+        assert.deepStrictEqual(banners(LOADED), [['ensured by loaded', 'ensured'], named]);
+        assert.deepStrictEqual(banners(SHORT), [['not ensured', 'not-ensured'], named]);
+        assert.deepStrictEqual(banners({ ...SHORT, verdict: 'not-known' }), [['not known', 'not-ensured'], named]);
+        assert.deepStrictEqual(banners(null), [['not checked yet', 'pending'], named]);
+        // A sentence is what it was, from a daemon that says so and from one that does not know.
+        assert.strictEqual(ensuredBanner({ name: 'x', desc: '', simulations: [], conditions: null }), undefined);
+        assert.strictEqual(ensuredBanner({ name: 'x', desc: '', simulations: [] }), undefined);
+    });
+
+    test('what it expects is a criterion a line', () => {
+        const root = new FakeElement('div');
+        const view = new RequirementsView(root as unknown as HTMLElement, { onEdit: () => undefined });
+        const feature = { ...stating(SHORT), expect: 'min(tipping_margin) >= 1\nmin(sliding_margin)   >= 1\n' };
+        view.show(data({ features: [feature], requirements: [] }), false);
+        assert.deepStrictEqual(
+            find(root, 'requirement-criterion').map((each) => each.textContent),
+            ['min(tipping_margin) >= 1', 'min(sliding_margin) >= 1'],
+        );
+    });
+
+    test('its row says its conditions, why it is not ensured, and opens the scenario', () => {
+        const root = new FakeElement('div');
+        const opened: string[][] = [];
+        const view = new RequirementsView(root as unknown as HTMLElement, {
+            onEdit: () => undefined,
+            onOpen: (analysis, scenario) => opened.push([analysis, scenario]),
+        });
+        const requirements = [
+            { ...check('features', 'holds', false), requirement: 'ensured by a scenario' },
+            { ...check('features', 'odd', false), requirement: 'unreadable' },
+        ];
+        view.show(data({ features: [stating(SHORT)], requirements }), false);
+        const said = (node: FakeElement): string => node.textContent + node.children.map(said).join('');
+        assert.deepStrictEqual(find(root, 'requirement-condition').map(said), [
+            'kind: fea',
+            'load: shelf: >=200 N',
+            'expected: peak_displacement <= 1',
+        ]);
+        assert.deepStrictEqual(find(root, 'requirement-why').map(said), ['its load is 100 N']);
+        find(root, 'analysis')[0].fire('click');
+        assert.deepStrictEqual(opened, [['fea', 'loaded']]);
+        // Its verdict is on its row, and not a problem of the section's; one that cannot be read is.
+        assert.deepStrictEqual(
+            groupChecks(requirements).map((group) => [group.heading, group.checks.map((each) => each.name)]),
+            [['Problems', ['odd']]],
+        );
+    });
+
+    test('the features left to a reader are counted beside the verdicts', () => {
+        const counts = { ensured: 1, not_ensured: 0, no_conditions: 2 };
+        const met = [check('ports', 'top', true)];
+        assert.strictEqual(
+            summary(data({ requirements: met, feature_counts: counts }), false),
+            'The requirement is met. 2 features state no conditions, and are for a reader to judge.',
+        );
+        assert.match(
+            summary(data({ requirements: met, feature_counts: { ...counts, no_conditions: 1 } }), false),
+            /One feature states no conditions, and is for a reader to judge\./,
+        );
+        assert.strictEqual(summary(data({ requirements: met }), false), 'The requirement is met.');
+    });
+
+    const waiting = (name: string, slow = false): RequirementFeature => ({
+        ...stating({ by: null, verdict: 'not-run', detail: `not run yet: '${name}'`, slow }),
+        name,
+    });
+
+    test('what takes no run is said first, and then a feature at a time is run, but for a slow one', () => {
+        const known = data({
+            features: [stating(LOADED), waiting('lasts', true), waiting('bends'), waiting('stands')],
+            requirements: ['holds', 'lasts', 'bends', 'stands'].map((name) => ({
+                ...check('features', name, name === 'holds' ? true : null),
+                requirement: 'ensured by a scenario',
+            })),
+        });
+        assert.strictEqual(nextToRun(known, new Set()), 'bends');
+        assert.strictEqual(nextToRun(known, new Set(['bends'])), 'stands');
+        // One that could not be asked about is not asked about for ever, and a slow one waits for its button.
+        assert.strictEqual(nextToRun(known, new Set(['bends', 'stands'])), undefined);
+        assert.strictEqual(summary(known, false), '1 of 4 requirements are met. 3 have no verdict yet.');
+
+        const answered = withFeatures(known, [{ ...waiting('bends'), ensured: SHORT }]);
+        assert.strictEqual(nextToRun(answered, new Set()), 'stands');
+        const bends = answered.requirements.find(({ name }) => name === 'bends');
+        assert.deepStrictEqual([bends?.passed, bends?.detail], [false, SHORT.detail]);
+        assert.deepStrictEqual(answered.features[0], known.features[0]);
+        // An answer that says nothing of one changes nothing of it.
+        assert.deepStrictEqual(withFeatures(known, [{ ...waiting('bends'), ensured: null }]), known);
+    });
+
+    test('a feature that was not run says so, and has a button that runs it', () => {
+        const ran: string[] = [];
+        const root = new FakeElement('div');
+        const view = new RequirementsView(root as unknown as HTMLElement, {
+            onEdit: () => undefined,
+            onRun: (feature) => ran.push(feature),
+        });
+        const known = data({ features: [waiting('lasts', true)], warnings: ["the check names 'x'"] });
+        view.show(known, false);
+        assert.deepStrictEqual(
+            find(root, 'requirements-note').map((node) => node.textContent),
+            ["Warning: the check names 'x'."],
+        );
+        assert.strictEqual(find(root, 'pending')[0].textContent, 'not run yet');
+        const [run] = find(root, 'requirement-run');
+        assert.match(run.title, /takes long/);
+        run.fire('click');
+        assert.deepStrictEqual(ran, ['lasts']);
+        // While one is running there is nothing to press, and it says which.
+        view.show(known, false, 'lasts');
+        assert.deepStrictEqual(find(root, 'requirement-run'), []);
+    });
+
+    test('a feature is edited with its conditions, as the text they are written as', () => {
+        const holds = {
+            desc: 'Carries a full shelf',
+            conditions: { kind: 'fea', load: { shelf: '>=200 N' }, gravity: [null, null, '<=-9'] },
+            expect: { stiff: 'peak_displacement <= 1' },
+        };
+        const part = editable({ section: { features: { holds, plain: { desc: 'x', expect: 'a < b' } } } });
+        const address = { requirement: 'feature' as const, name: 'holds' };
+        const filled = prefill(part, address);
+        assert.deepStrictEqual(filled, {
+            name: 'holds',
+            desc: 'Carries a full shelf',
+            conditions: '{kind: fea, load: {shelf: ">=200 N"}, gravity: [null, null, "<=-9"]}',
+            expect: '{stiff: "peak_displacement <= 1"}',
+        });
+        assert.strictEqual(prefill(part, { ...address, name: 'plain' }).expect, 'a < b');
+        assert.deepStrictEqual(editFrom('feature', filled, part, address), {
+            op: 'add',
+            requirement: 'feature',
+            name: 'holds',
+            text: true,
+            replace: true,
+            value: { desc: filled.desc, conditions: filled.conditions, expect: filled.expect },
+        });
+        // One that says neither is the sentence it was, sent as it is.
+        const plain = editFrom('feature', { name: 'a', desc: 'yes', conditions: ' ' }, part) as RequirementEdit;
+        assert.deepStrictEqual([plain.value, plain.text], ['yes', false]);
     });
 });

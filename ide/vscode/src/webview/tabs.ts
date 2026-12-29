@@ -58,6 +58,13 @@ export class Tabs {
     private specs: TabSpec[] = [];
     /** The tab the user last clicked, whether or not it can be opened now. */
     private preferred: TabId | undefined;
+    /**
+     * What was last clicked for each kind of object, on a strip that keeps them
+     * apart ('of'), and the kind on screen: a strip of studies, where a part is
+     * asked another question than the assembly looked at before it.
+     */
+    private readonly chosenFor = new Map<string, TabId>();
+    private kind: string | undefined;
     /** The tab on screen. */
     private selected: TabId | undefined;
     /**
@@ -127,9 +134,18 @@ export class Tabs {
      * 'transient' is a rebuild for something shown in passing, whose tab is not
      * one anybody chose: the next rebuild that is not one chooses as if the tab
      * on screen were still the one before it.
+     *
+     * 'of' is the kind of object the strip is for, on a strip that remembers the
+     * choice for each: for another kind it opens on the tab last clicked for
+     * one of that kind, or, with none, on the first that can be.
      */
-    public setTabs(specs: TabSpec[], options: { keepCurrent?: boolean; transient?: boolean } = {}): void {
+    public setTabs(specs: TabSpec[], options: { keepCurrent?: boolean; transient?: boolean; of?: string } = {}): void {
         this.specs = specs;
+        if (options.of !== undefined && options.of !== this.kind) {
+            this.kind = options.of;
+            this.preferred = this.requested ?? this.chosenFor.get(options.of);
+            this.selected = undefined;
+        }
         if (options.transient === true && this.passing === undefined) {
             this.passing = { before: this.selected };
         }
@@ -192,7 +208,15 @@ export class Tabs {
     public request(id: TabId | undefined): void {
         this.requested = id;
         if (id !== undefined) {
-            this.preferred = id;
+            this.prefer(id);
+        }
+    }
+
+    /** What the user is taken to want from now on, for the kind of object on screen. */
+    private prefer(id: TabId): void {
+        this.preferred = id;
+        if (this.kind !== undefined) {
+            this.chosenFor.set(this.kind, id);
         }
     }
 
@@ -203,7 +227,7 @@ export class Tabs {
         }
         // The user has chosen: a request still waiting for its tab is withdrawn.
         this.requested = undefined;
-        this.preferred = id;
+        this.prefer(id);
         this.select(id);
     }
 

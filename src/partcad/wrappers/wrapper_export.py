@@ -515,7 +515,8 @@ def process(script, path, request):
     #
     # 'units' is a 'cae:' implementation's, beside 'measurements': the unit of
     # each measurement of its own, which PartCAD shows beside the number (see
-    # 'partcad.cae.UNITS_KEY').
+    # 'partcad.cae.UNITS_KEY'). 'quality', beside them, says how good they are:
+    # the cells of the mesh, how far the residual fell ('partcad.cae.QUALITY').
     #
     # 'video', 'glb', 'drawn' and 'run_error' are a record's render's
     # ('render_run.py'): what a video or a 3D video of a run came to - how many
@@ -541,6 +542,7 @@ def process(script, path, request):
         "findings",
         "measurements",
         "units",
+        "quality",
         "stats",
         "viewport",
         "product",
@@ -613,11 +615,15 @@ def run(script, path, request, shared=None, decoded=None):
     # the records then carry no faces, which an implementation already copes
     # with.
     prepared = []
+    unasked = None
     if request.get("analysis") and request.get("boundary"):
-        try:
-            import cae_support
+        import cae_support
 
+        try:
             prepared = cae_support.prepare(request)
+        except cae_support.ToolFailed as e:
+            # There is nothing to ask about: a cavity that is none.
+            unasked = cae_support.failed(e)
         except Exception as e:
             for record in request.get("boundary") or []:
                 record.pop("sketch", None)
@@ -639,7 +645,9 @@ def run(script, path, request, shared=None, decoded=None):
 
         draw_bound.configure(request["draw_limits"], address_limit=True)
         unbounded = draw_bound.unbounded
-    if script is None:
+    if unasked is not None:
+        result = unasked
+    elif script is None:
         result = _failed(Exception("No implementation script was passed to the export wrapper"))
     else:
         result = process(script, path, request)

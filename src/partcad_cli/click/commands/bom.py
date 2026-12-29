@@ -18,8 +18,8 @@ from ..service import run
 @click.command(
     help=(
         "Print the bill of materials of a part, an assembly or a scene: what has to be procured to have it. "
-        "What is built is listed as what it is made of, and what is bought as itself, as chosen in the IDE's "
-        "Build vs Buy tab and saved on this machine; a line nobody chose for is bought where it can be"
+        "What is built is listed as what it is made of, and what is bought as itself, as chosen with 'pc bvb' or "
+        "in the IDE's Build vs Buy tab and saved on this machine; a line nobody chose for is bought where it can be"
     )
 )
 @click.option(

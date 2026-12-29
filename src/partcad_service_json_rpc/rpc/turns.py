@@ -138,6 +138,8 @@ CONTEXTS = frozenset(_MAKERS) | {
     "sim.info",
     "sim.params",
     "supply.find",
+    "supply.find.list",
+    "supply.inventory",
     "supply.prices",
     "supply.quote",
     "supply.quote.cart",

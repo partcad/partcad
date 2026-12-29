@@ -171,7 +171,7 @@ An excluded package is not loaded by the walk at all, which is what makes it wor
 by a repository plugin: none of the requests its children would have cost are made. It does not make the package
 unreachable -- an assembly elsewhere in the tree can still use one of its parts -- only absent from the walk.
 Every command that walks a subtree takes it: ``pc qual test``, ``pc design render``, ``pc design export``, ``pc lint``, ``pc info``,
-``pc qual test --simulation``, ``pc design cam`` and the ``pc list`` commands.
+``pc design cam`` and the ``pc list`` commands.
 
 ``-r``/``--recursive`` is the older spelling of a ``...`` on the package name and still works everywhere it
 did. It cannot say where the walk starts, it is not available on every command that could use one (``pc info``
@@ -200,7 +200,7 @@ bolt;length=30`` unquoted renders the bolt at its default length and then sets a
     pc design render "bolt;length=20" -p length=30       # a value given with -p wins over the name's
     pc design render ...:bolt -p length=30               # every bolt from here down, each thirty long
 
-``pc design render``, ``pc design export``, ``pc design cam``, ``pc qual test``, ``pc qual test --simulation``,
+``pc design render``, ``pc design export``, ``pc design cam``, ``pc qual test``,
 ``pc cae`` (``info``, ``params``, ``export`` and ``render`` included), ``pc qual sim export``, ``pc qual sim render``,
 ``pc sim info``, ``pc sim params``,
 ``pc instructions``, ``pc info``,
@@ -246,11 +246,30 @@ and ``pc`` waits up to 1800 seconds instead of 300 for as long as that lasts. A 
 lengthens the wait, never shortens it, and ``PC_DAEMON_IDLE_TIMEOUT`` still sets the default (``0`` waits
 forever, whatever an assembly declares).
 
+.. _timeout-lost:
+
+**Declare it generously: what outlasts it is lost.** When the time runs out, ``pc`` gives up with "the PartCAD service
+stopped responding" and is gone, and the daemon stops what it was doing for it, as it does after Ctrl-C. A solver that
+had an hour to go is stopped where it is, and nothing of what it had worked out is kept: the next run of it starts from
+the beginning. So write what the work took on your slowest machine, and half as much again at the least. In a sweep, the
+seconds are for each point, not for all of them, and the points that were answered before it are kept: asked again, only
+the rest is solved. For one run that you know to be longer than what is declared -- a finer mesh, a busy machine -- set
+``PC_DAEMON_IDLE_TIMEOUT=0``, and it is waited for as long as it takes:
+
+.. code-block:: shell
+
+  PC_DAEMON_IDLE_TIMEOUT=0 pc cae cfd -I mesh_size=0.01 -f gale :chair
+
 Setting up a sandbox is the same kind of silence, and ``pc`` waits it out without anybody declaring anything.
 ``pip`` says nothing while it downloads, and a new sandbox's first install fetches a couple of hundred megabytes
 of wheels, so while the daemon creates a sandbox or installs into one, ``pc`` waits up to 30 minutes rather than
 five. On a network that is slow or down, the command ends with ``pip``'s own error -- a host it could not
 resolve, a package it could not fetch -- rather than with "the PartCAD service stopped responding".
+
+A daemon runs one command at a time for each workspace. A command that is typed while another one runs there waits for it, and
+says so after three seconds, unless it was asked to be quiet. It waits for as long as the one ahead has a declared
+timeout open, or goes on saying what it does. Behind one that does neither it gives up after its own five minutes, even
+if the one ahead was started with ``PC_DAEMON_IDLE_TIMEOUT=0``: set that for the one that waits as well.
 
 Declaring a timeout is also saying the assembly is slow, and ``--fast-only`` (``-f``) leaves out every assembly
 and scene that says so::
@@ -259,9 +278,11 @@ and scene that says so::
     pc qual test -r --fast-only               # test this package and everything below it, the quick parts
 
 It is read from the declaration alone, so leaving an object out builds nothing. An assembly that *places* a
-slow one is built by building that one, and is left out only if it declares a timeout of its own. The flag is
-offered by ``pc design render``, ``pc design export``, ``pc qual test``, ``pc qual test --simulation``, ``pc list`` and ``pc search``; on ``pc qual test``
-and ``pc qual test --simulation`` it is ``--fast-only`` alone, since ``-f`` is their ``--filter``. Every recursive run over
+slow one is built by building that one, and is left out only if it declares a timeout of its own. An analysis scenario
+of any object may declare one too, and is then left out of ``pc qual test`` by itself: the rest of its object is held to what it
+declares, and a requirement that only such a scenario ensures is said not to have been run. The flag is
+offered by ``pc design render``, ``pc design export``, ``pc qual test``, ``pc list`` and ``pc search``; on ``pc qual test``
+it is ``--fast-only`` alone, since ``-f`` is its ``--filter``. Every recursive run over
 ``//pub`` in PartCAD's own CI passes it.
 
 .. _sandbox-death:
@@ -319,7 +340,8 @@ Host commands
   picks another browser by path or by name (``chrome``, ``edge``, ``brave``, ``chromium``, ``firefox``), and
   ``--manual`` opens none: it prints the address of a page where what the site gave you is pasted by hand, which
   is also where a browser without the extension ends up. A default browser the extension cannot go into is
-  passed over for an installed one it can.
+  passed over for an installed one it can. A window ``pc supply open`` left open in that profile has to be closed
+  first; ``pc login`` says so, and waits.
 
   ``--agent`` (or ``--non-interactive``; ``--interactive`` is the default) is for an AI agent or a script with
   nobody at the screen: no browser is opened, and what a person would do in it -- where to sign in, what to copy,
@@ -766,15 +788,19 @@ Object commands
   ``pc req list <object>`` prints the section as PartCAD reads it, as YAML -- or JSON with ``--json``;
   ``--yaml`` asks for the default by name. ``--kind`` keeps only the requirements of a kind (``feature``,
   ``param``, ``port``, ``interface``, ``physics``, ``match``, ``price``, ``has``; repeat it for several), and ``--verify`` adds
-  ``checks:``, each requirement with whether the model meets it -- of the instance ``-p <name>=<value>`` says, for
+  ``checks:``, each requirement with whether the model meets it, and ``features:``, how many features are ensured by a
+  scenario, are not, are not known to be, and state no conditions -- of the instance ``-p <name>=<value>`` says, for
   an object with parameters; what is required is the declaration's, which every instance shares. An alias's
-  requirements are its source's, which ``from:`` names. What it prints reads back: any part of it is what
+  requirements are its source's, which ``from:`` names. ``--no-run`` beside ``--verify`` runs no scenario for it: a
+  feature that would take one is listed with no verdict. What it prints reads back: any part of it is what
   ``pc req add --stdin`` takes.
 
   ``pc req add <kind> <object> <name>`` writes one requirement into the object's package, a command per kind
   since each is written differently::
 
     pc req add feature bracket mount "Takes an M3 screw from either side"
+    pc req add feature bracket holds "Carries a full shelf" --condition kind=fea --condition 'load.shelf=>=200 N' \
+        --expect 'peak_displacement <= 1'                      # ensured by a scenario that names it
     pc req add param bracket width                             # declared, and used by the design
     pc req add param bracket width --type float --min '<=30' --max '>=90' --desc "Sold 30 to 90 mm wide"
     pc req add param bracket finish --enum plain --enum oak --default plain
@@ -806,6 +832,14 @@ Object commands
   object of a ``match`` found, before anything is written, and one that is not there is refused; so is a value
   PartCAD could not read, and the file is left as it was. The options of a kind may come anywhere after the
   kind: ``pc req add port --replace bracket top --direction 0 0 -1``.
+
+  A feature given a ``--condition`` or an ``--expect`` is checked rather than read: one of the scenarios naming it
+  has to be asked under those conditions, pass, and measure what is expected (see :ref:`requirements-ensured`).
+  ``--condition <name>=<value>``, repeated, is one condition as a scenario of the kind ``kind`` names states it, what
+  lands on one interface being ``load.<interface>=<value>``; ``--expect``, repeated, is a criterion as a ``validation:``
+  is written, and all of them have to hold. ``pc req test`` and ``--verify`` run the scenarios such a feature needs.
+  With ``--replace``, a sentence alone leaves the conditions and the expectation there were, and ``--stdin`` is the
+  whole feature.
 
   A parameter's ``--type``, ``--min``, ``--max`` and ``--default`` are each a value its declaration's field of
   that name has to be -- ``--min 30`` a range starting at 30 exactly, ``--min '<=30'`` one that reaches down to 30
@@ -844,7 +878,7 @@ Object commands
   what it produces (see :doc:`/digital_thread/lifecycle/qualification`): ``--basic`` (findings in words),
   ``--topology`` (findings that are places on the object, left behind as geometry to look at: parts that
   overlap, faces and edges of a part to be made that nothing tolerances), ``--simulation`` (the simulations the
-  object declares under ``qual: sim:``) and ``--other`` (tests other tools supply through plugins). The flags
+  object declares under ``multibody:``; ``--multibody`` is the same flag) and ``--other`` (tests other tools supply through plugins). The flags
   combine; with none, every subtype is run. ``-f`` filters by name prefix, and the object is found by its name
   as for ``pc qual test``. The built-in tests are always applied; a plugin's test runs only on an object that
   declares it. The tests and what each takes are listed in
@@ -859,22 +893,24 @@ Object commands
   (``manufacturability`` and the methods below it), whether an assembly's connection instructions can be
   followed (``connect``; see "Testing the instructions" in :doc:`/assy`), whether the route a machine would cut
   it with can be produced (``cam``; see :ref:`pc design cam <cam>`), whether every scenario of the engineering
-  analyses a part asks for comes back clean (``fea``, ``dynamic``, ``thermal``, ``cfd`` and ``warpage``; see
-  :ref:`pc cae <cae>`, and :ref:`-I/--impl-param <cae-params>` for tuning their implementations for one run),
-  whether a
-  part or an assembly does what its simulations say it does (``qual: sim:``; ``sim``; see ``pc qual test --simulation`` below), and
+  analyses it asks for comes back clean (``fea``, ``dynamic``, ``thermal``, ``cfd``, ``warpage`` and
+  ``multibody``, whether a part, an assembly or a scene does what its simulations say it does; see
+  :ref:`pc cae <cae>`, and :ref:`-I/--impl-param <cae-params>` for tuning their implementations for one run), and
   whether the object has the parameters (declared, in range and used by the design), ports, interfaces and
   physical properties its ``requirements:`` say it has to (``requirements``; see :ref:`requirements`). Those last seven apply only to an object that declares the
   matching section, so a package that declares none pays nothing for them. Every check is listed, with when it
   applies and what to do when it fails, in :doc:`/digital_thread/lifecycle/qualification_tests`. ``requirements`` fails a
   requirement on something it cannot find out -- a mass with no material to work it out from -- rather than
-  passing it, and says, for each requirement not met, what it found instead. The features a section lists are
-  prose, and are for the ``/pc:qual-test`` agent skill to judge.
+  passing it, and says, for each requirement not met, what it found instead. A feature that
+  states its conditions is held to the scenarios that name it, which the check runs (see
+  :ref:`requirements-ensured`); one that is a sentence is prose, and is for the ``/pc:qual-test`` agent skill to judge.
 
   ``manufacturability`` answered to the name ``cam`` until :ref:`pc design cam <cam>` existed, at which point one word
   was answering two questions -- "can this be made at all" and "here is the program that makes it". They are
   different checks now, and ``-f`` filters by name *prefix*: ``-f manufacturability`` selects that check and its
-  seven method-specific siblings, and ``-f cam`` selects the route check alone.
+  seven method-specific siblings, and ``-f cam`` selects the route check alone. ``multibody`` was called ``sim``,
+  and ``-f sim`` still selects it; ``-f dynamic``, the one check whose name another starts with, selects the
+  frequencies of a part alone.
 
   Three of them ask something else: not whether the object built, but whether what was built is what
   somebody meant. ``shell`` fails a part that came back as a *surface* rather than as a body -- a set of
@@ -910,14 +946,14 @@ Object commands
   asked anything of, its hash (the one ``pc ops hash`` prints), and the verdict of each test on it with the hash of
   that test -- its version or its plugin, and what it was asked -- rewriting only what the run ran (see
   :ref:`qualification-receipt`). ``--simulation`` on its
-  own records each simulation it ran, and the IDE's Requirements, Qualification and Simulation tabs write it
+  own records each simulation it ran, and the IDE's Requirements and Qualification tabs write it
   too, as they run. A run over a whole package also checks the package's own ``requirements:``. ``--pre-commit`` is the run the git hook ``pc init`` installs
   makes: it exits as any run does, and prints where each receipt it left is, one per line on standard output
   and relative to the current directory, for the hook to ask git whether the commit carries it -- so pass it
   with ``--no-ansi``, which keeps the log off standard output.
 
-  ``--simulation`` on its own runs the simulations a part, an assembly or a scene declares under
-  ``qual: sim:``, and checks the
+  ``--simulation``, or ``--multibody``, on its own runs the simulations a part, an assembly or a scene declares under
+  ``multibody:``, and checks the
   ``validation:`` condition each of them states. The object is found by its name whether it is a part, an
   assembly or a scene -- a stack of blocks is an arrangement rather than a product, so it is a scene (see
   :ref:`sim-bodies`) -- and ``-a`` or ``-S`` says which instead of looking it up (see :ref:`object-names`). Use ``-P <package>...`` or ``...:<name>`` to run everything the packages below declare
@@ -941,29 +977,27 @@ Object commands
   evaluates the ``validation:`` expression over the ``before`` and ``after`` the plugin hands back. Nothing
   needs installing to run one -- the plugin runs in a PartCAD sandbox that installs whatever it needs.
 
-  ``pc qual test`` asks the same thing every time it runs, as its ``sim`` check: an object passes when every
+  ``pc qual test`` asks the same thing every time it runs, as its ``multibody`` check: an object passes when every
   simulation it declares ran and every ``validation:`` held, and fails naming the simulation and the reason
   otherwise. A simulator that could not run is a failure there, with the one excuse the ``fea`` and ``cfd``
   checks have -- a plugin that names an image, on a machine with no container runtime -- and a plugin that
   cannot be found is never excused. A declaration with no ``validation:`` is not run by ``pc qual test``: it is
-  skipped when a package is tested and fails when the object is tested by name. This command is for asking on
+  skipped when a package is tested and fails when the object is tested by name. ``pc cae multibody`` is for asking on
   purpose: one simulation by name, and everything the plugin reported, which is why it does run such a
-  declaration and says it ran. See "Running a simulation" in :doc:`/digital_thread/lifecycle/simulation`.
+  declaration and says it ran, as ``--simulation`` does. See "Running a simulation" in :doc:`/digital_thread/lifecycle/simulation`.
 
-  PartCAD implements no simulator: a package that provides one declares it in its ``simulation:`` section,
-  and a simulation names it by ``path`` -- ``path: //pub/feature/simulate/mujoco:mujoco`` under ``qual: sim:
-  <name>:``, a package the object's package imports
-  (`partcad-sim-mujoco <https://github.com/partcad/partcad-sim-mujoco>`_ is the MuJoCo one and
-  `partcad-sim-gazebo <https://github.com/partcad/partcad-sim-gazebo>`_ the Gazebo one; each also declares
-  the reader, the writer and the ``pc ide open`` entry for that engine's own scene format). The *scene* does
-  have a built-in default -- an empty world holding the object -- so a simulation of a part standing on its
+  PartCAD implements no simulator: a package that provides one declares it in its ``analysis:`` section,
+  and a simulation names it as its ``implementation:`` -- ``//pub/feature/simulate/mujoco:mujoco``, which is
+  also what runs one that names none (``caeMultibodyImplementation``); :ref:`sim-engine-table` lists the others.
+  The *scene* has a default too -- an empty world holding the object -- so a simulation of a part standing on its
   own is a few lines. See :doc:`/digital_thread/lifecycle/simulation` and ``examples/feature_simulate``.
 
 .. _qual-sim-export:
 
 ``pc qual sim export``
   Write what a simulation's run kept, of one type, or the state it started from or ended at -- the export
-  ``pc cae export`` is for an analysis (see :ref:`pc cae export <cae-export>`). A run leaves a *record*: its run directory,
+  ``pc cae export`` is for an analysis (see :ref:`pc cae export <cae-export>`), and what ``pc cae export
+  --multibody`` writes: the two are one. A run leaves a *record*: its run directory,
   holding what the plugin keeps -- the model exactly as it was simulated, the scene the simulator was started
   with -- cached whole with the run. ``-t <type>`` names a type the plugin keeps, written byte for byte, and
   ``-t yaml`` or ``-t json`` a state, with ``--at before`` or ``--at after`` (the default) saying which: the
@@ -984,13 +1018,13 @@ Object commands
   no row of that frame, and a body is one PartCAD named in the scene it wrote for the run: any other name a frame
   gives -- ``=1+1``, which a spreadsheet reads as a formula -- is refused, named, once, and has no row. A run its
   ``simulation.maxFrames`` cut says where, wherever its frames are handed out. It is declared under
-  ``simulation: export:`` of ``//builtin/render`` (``trajectory.py``),
+  ``analysis: multibody: export:`` of ``//builtin/render`` (``trajectory.py``),
   and a plugin that hands over no poses -- nor keeps a ``csv`` of its own -- is refused before anything runs.
 
   A kept file is written as ``<object>.<simulation>.<extension>``, several or a directory under
   ``<object>.<simulation>.<type>/``, and a state as ``<object>.<simulation>.<at>.<yaml|json>``, under ``-O`` or
   the current directory -- the daemon sends their bytes, and no path of its own. A type the plugin does not
-  keep is refused naming the ones it does, as ``keeps:`` on its ``simulation:`` declaration says (see
+  keep is refused naming the ones it does, as ``keeps:`` on its ``analysis:`` declaration says (see
   :doc:`/plugins/simulations`), and ``--at`` with a type that is not a state is refused. An export judges
   nothing: a ``validation:`` that does not hold does not make it exit non-zero, and it writes no receipt. A
   simulation that could not be run does, once what the others kept is written, and so does one that kept none
@@ -1000,7 +1034,8 @@ Object commands
 
 ``pc qual sim render``
   Draw a simulation's run from what it left -- the render ``pc cae render`` is for an analysis (see
-  :ref:`pc cae render <cae-render>`). The run is the one ``pc qual test --simulation`` makes, read back from the
+  :ref:`pc cae render <cae-render>`), and what ``pc cae render --multibody`` draws: the two are one. The run is the
+  one ``pc cae multibody`` makes, read back from the
   cache when nothing it depends on has changed, and it is never simulated again to be drawn: the pictures the
   plugin took before anything moved and when it was over, and the recording of the whole run, are what is
   drawn from::
@@ -1031,7 +1066,7 @@ Object commands
   runs, saying which viewpoint it is from; ``--size`` scales what was recorded. ``output.formats`` says the same: a
   recorded run's types read no viewpoint.
 
-  **A run whose plugin writes its poses** (``feed: poses`` on its ``simulation:`` declaration, as
+  **A run whose plugin writes its poses** (``feed: poses`` on its ``analysis:`` declaration, as
   ``partcad-sim-mujoco`` and ``partcad-sim-gazebo`` do) is drawn by PartCAD itself, from where every body was frame by
   frame, so none of that is refused: any viewpoint, any size, any moment, any stretch, and ``-t glb`` -- the run as an
   animated glTF, its geometry once and each body moved by its poses, with no credit line and no legend::
@@ -1039,6 +1074,12 @@ Object commands
       pc qual sim render -f climbs -t webm :rover                          # drawn by PartCAD, as the run goes
       pc qual sim render -f climbs -t png --view front --at 2.5 :rover     # another look; nothing runs again
       pc qual sim render -f climbs -t glb :rover                           # the run as an animated glTF
+      pc qual sim render -f climbs -t glb --at after :rover                # the scene as the run left it, still
+
+  ``-t glb --at before`` and ``--at after`` are **the scene with every body where that state puts it**, a node for each
+  named as the state names it, and need no poses handed over: PartCAD holds the geometry of the scene it wrote, so any
+  engine whose state says where its bodies are can be looked at so. ``--at <seconds>`` does need them, and none of the
+  three goes with ``--from`` or ``--to``, nor with a run that handed over a mesh.
 
   A run whose plugin writes a mesh (``feed: mesh`` -- what deforms: a soft body, a free surface; see
   :ref:`sim-feeds`) is drawn the same way from the points of each frame: a frame at ``--at`` and the sheet on
@@ -1075,8 +1116,8 @@ Object commands
   the renderer is gone, as ``pc design render`` of a video does too. A
   ``partcad-service-remote-docker`` older than this release draws it once the run is over. A run read back from
   the cache is drawn straight away. It takes the object, ``-a``, ``-S``, ``-f``,
-  ``--plugin``, ``-p`` and ``-I`` as ``pc qual sim export`` does, and ``-e`` for a package whose ``simulation:
-  render:`` the file type is also read from. Each is written as ``<object>.<simulation>.<extension>`` -- with
+  ``--plugin``, ``-p`` and ``-I`` as ``pc qual sim export`` does, and ``-e`` for a package whose ``analysis:
+  multibody: render:`` the file type is also read from. Each is written as ``<object>.<simulation>.<extension>`` -- with
   ``--at``, ``<object>.<simulation>.<at>.<extension>`` -- under ``-O`` or the current directory: the daemon sends
   the bytes, and no path of its own. A render judges nothing: a validation that did not hold is what the
   sheet says, and no failure of the command. A simulation that could not be run, or drawn, is said once and
@@ -1087,15 +1128,17 @@ Object commands
   Declare a qualification test of an object, writing ``<object>.qual.<subtype>.<name>`` into its package:
   ``pc qual add --other --path <package>:<plugin> --set lockfile=rover.yaml rover budgets`` declares a test
   a plugin supplies, resolved before anything is written; ``pc qual add --topology --set minArea=1.0 bracket
-  tolerance-surfaces`` sets a built-in test's parameters; ``pc qual add --simulation --path <package>:<plugin>
-  --set validation=... block stands`` declares a simulation. ``--set KEY=VALUE`` may be repeated, each value
+  tolerance-surfaces`` sets a built-in test's parameters; ``pc qual add --multibody
+  --set validation=... block stands`` declares a simulation, a scenario of the object's ``multibody:``, which
+  ``--path <package>:<engine>`` names the engine of. (``--simulation``, its name before, writes the same.)
+  ``--set KEY=VALUE`` may be repeated, each value
   read as the same text is read in ``partcad.yaml`` (a value YAML would refuse or misread there, such as
   ``>5``, is the text itself). A test the object declares under that name already is refused unless
   ``--replace``.
 
 ``pc sim info``
-  Show everything about a simulation engine -- the plugin a ``qual: sim:`` simulation names in ``path:`` and
-  ``pc qual test --simulation`` runs it in: its package and what the package says of itself, its script, the
+  Show everything about a simulation engine -- the plugin a ``multibody:`` scenario names as its
+  ``implementation:`` and ``pc cae multibody`` runs it in: its package and what the package says of itself, its script, the
   format a scene reaches it in (``format:``, ``formatOptions:``), what it runs in, and every parameter it
   declares. ``-e <package>:<name>`` names the engine; or an object -- a part, ``-a`` an assembly, ``-S`` a scene
   -- reads it from the object's simulation that ``-f <name>`` names, or from its first, and lists every
@@ -1287,6 +1330,36 @@ Object commands
   checks -- ``pc req add match <current> <reference> --mass 5 --volume 10`` writes one (see :ref:`pc-req` and
   :ref:`requirements`).
 
+.. _pc-bvb:
+
+``pc bvb``
+  Show what of a part or an assembly is built and what is bought, and choose. Every line is an object it is made
+  of -- a part, a stock or a sub-assembly -- with how many are needed, whether it is built or bought, and, where
+  only one of the two is possible, why.
+
+  .. code-block:: shell
+
+    pc bvb :frame                              # show the lines
+    pc bvb --build bracket :frame              # build the brackets rather than buy them
+    pc bvb --buy bracket --build panel :frame  # several at once
+    pc bvb --reset bracket :frame              # forget what was chosen; '--reset-all' forgets everything
+
+  These are the choices of the IDE's **Build vs Buy** tab (see :ref:`dt-manufacturing-bvb`): kept on this machine,
+  for this object and no other, and followed by ``pc bom``, ``pc supply find|quote``, ``pc instructions`` and ``pc
+  qual test``. A line that can be either is bought until it is chosen to be built. A line is named in full, or by
+  its name alone -- looked for in the object's own package first, and in the others if only one has it.
+
+  A choice that would not be followed is refused and nothing is saved: the other one of a line that can only be one of
+  the two, either of one that can be neither, and any for one used only in what is bought whole. Choices made for the
+  contents of a sub-assembly are forgotten when it goes back to being bought, and named as they are; every other
+  choice stays, one that cannot be followed today included. A sub-assembly that can be neither bought nor built is
+  listed as *incomplete*, and its contents after it, since ``pc bom`` lists those in its place.
+
+  An assembly that is sold itself is a line of its own table. Until ``--build`` is given for it, ``pc supply`` buys
+  it whole, whatever is chosen for what it is made of, and the table says so; ``pc bom`` and ``pc instructions``
+  are always about what it is made of. Use ``-P`` to name the package, ``-p <name>=<value>`` to set parameters, and
+  ``-j``/``--json`` for JSON on standard output.
+
 ``pc bom``
   Print the bill of materials of a part, an assembly or a scene: what has to be procured to have it, with how
   many of each are needed and, where the object says so, the vendor and the SKU to order it by.
@@ -1299,13 +1372,15 @@ Object commands
     contents are left out. Any other sub-assembly is expanded into its own bill of materials, by these same
     rules.
 
-  What is built and what is bought is also what was chosen in the IDE's **Build vs Buy** tab for this object,
-  kept on this machine under ``~/.partcad/garage/default/bvb/`` and sent with the request, as ``pc
+  What is built and what is bought is also what was chosen with ``pc bvb``, or in the IDE's **Build vs Buy** tab,
+  for this object, kept on this machine under ``~/.partcad/garage/default/bvb/`` and sent with the request, as ``pc
   instructions`` sends it: a part chosen to be built is listed as its stock although it declares an ``sku``,
   and a sub-assembly chosen to be built as what it is made of although it is sold assembled. Where nothing was
   chosen, the rules above apply, which is what buying everything that can be bought means.
 
-  This is the rule ``pc supply`` fills its cart by, so the two agree on every count. Whether a supplier has
+  This is the rule ``pc supply`` fills its cart by, so the two agree on every count -- except of an assembly that is
+  itself sold and was not chosen to be built, which ``pc supply`` buys as one item and ``pc bom`` still looks into.
+  Whether a supplier has
   something today is the supply quote's question; the bill of materials goes by what the model declares, and
   answers offline. Use ``-P`` to name the package the object comes from, ``-p <name>=<value>`` to set
   parameters, and ``-j``/``--json`` to produce JSON on standard output instead of a table.
@@ -1320,18 +1395,23 @@ Object commands
 .. _cae:
 
 ``pc cae``
-  Run the scenarios of an engineering analysis of a part and report what each one found. Subcommands, each its
-  own question:
+  Run the scenarios of an engineering analysis of a part -- or, for a flow, of an assembly -- and report what each
+  one found. Subcommands, each its own question:
 
   - ``fea`` — finite element analysis: does the part hold up under what it carries;
   - ``dynamic`` — dynamic (modal) finite element analysis: at which frequencies does it ring, held as it is;
   - ``thermal`` — heat transfer: how hot does it get, heated and cooled as it is;
-  - ``cfd`` — computational fluid dynamics: how does a fluid flow through it;
+  - ``cfd`` — computational fluid dynamics: how does a fluid flow through it, or around it;
+  - ``multibody`` — what does it do once it is placed in a world and the world is switched on: does it stand, does
+    it stay stacked, where does it end up (see :ref:`below <cae-multibody>`: it leaves a run rather than a model, and
+    is asked of a part, an assembly or a scene);
   - ``warpage`` — how far does a print come out from its design (see :ref:`below <cae-warpage>`: it declares no
-    scenarios, and most of what follows is about the other four).
+    scenarios).
 
-  Each takes one part, and runs every scenario of the analysis the part declares, one after another -- or with
-  ``-f <scenario>`` only the one of that name, as ``pc qual test --simulation -f`` runs one simulation::
+  Most of what follows is about the first four.
+
+  Each takes one object, and runs every scenario of the analysis it declares, one after another -- or with
+  ``-f <scenario>`` only the one of that name::
 
       pc cae fea :bracket                 # every FEA scenario of the bracket
       pc cae fea -f loaded :bracket       # one of them
@@ -1345,8 +1425,7 @@ Object commands
       pc cae fea --no-remesh :bracket     # as it is, whatever the scenario's 'remesh:' says
 
   The part declares its boundary conditions in a section named after the analysis, as a map of named
-  **scenarios** -- every question of that kind it is asked, each under a name of its own, the way ``qual: sim:``
-  holds simulations. The name is what ``-f`` selects, what a report prints beside the findings, what names the
+  **scenarios** -- every question of that kind it is asked, each under a name of its own. The name is what ``-f`` selects, what a report prints beside the findings, what names the
   model file, and what the IDE lists on the analysis's tab. Each analysis reads its own keys. Every key names
   interface types the part implements, in one of two shapes. A *set* — ``fix:``,
   ``outlet:`` — is a list of interface types, or a map from an interface type to the instances of it meant. A
@@ -1425,6 +1504,64 @@ Object commands
        - ``load:``, ``outlet:``, ``fix:``
        - where the flow is driven in; where it leaves, at the reference pressure; walls. The part is the fluid
          volume, and every surface that is neither an inlet nor an outlet is a wall
+     * -
+       - ``domain:``
+       - where the fluid is: ``self``, the part itself, which is what a scenario means that does not say;
+         ``inside``, the cavity the solids enclose; or ``around``, the world around the object, which takes none
+         of the three keys above. An assembly states ``inside`` or ``around``
+     * -
+       - ``scene:``, ``medium:``
+       - with ``domain: around``, the world the object is in: a :ref:`scene <scenes>`, with its gravity, its
+         medium, its surface and its ground; and a medium of the scenario's own, over the scene's, written as a
+         scene writes one. One of the two has to name a fluid: nothing flows in a vacuum. No implementation in
+         the public index answers ``around`` yet (see :ref:`cfd-around`)
+     * -
+       - ``stream:``, ``ground:``, ``reference:``, ``offset:``, ``disk:``
+       - with ``domain: around``, how fast the fluid goes and which way; the floor under the object; what the
+         coefficients are made with; where the object is in its scene; and a rotor's push on the fluid. Each is
+         described in :ref:`cfd-around`
+
+  **A sweep.** ``speed``, ``yaw`` and ``pitch`` under ``stream:`` may each be a list. The scenario is then run at each
+  combination of them, a **point**, its measurements are lists in the order of the points, and one ``validation:`` is
+  held to all of them. ``pc cae cfd`` prints what each point measured on a line of its own, and writes a model for each,
+  ``<object>.cfd.<scenario>.<point>.<extension>`` (``chair.cfd.gale.yaw_45.glb``). ``pc cae export`` and ``pc cae
+  render`` write a file for each, or, with ``--point yaw=45``, for that one alone.
+
+  **What each is asked of.** ``fea``, ``dynamic``, ``thermal`` and ``warpage`` are a part's: a load on the whole of
+  an assembly says nothing about which of its members bears it, so an assembly is analysed part by part. ``cfd`` is
+  asked of a part or of an assembly, which a fluid meets as one body; ``-a`` says that the object is one, and is not
+  needed, since a name is one object of its package. ``multibody`` is asked of a part, an assembly (``-a``) or a scene
+  (``-S``). A section on an object it is not for is refused, by PartCAD and
+  by ``pc lint`` alike.
+
+  .. _cae-multibody:
+
+  ``pc cae multibody`` **places the object in a world, switches the world on, and says what became of it.** Its
+  scenarios are the object's ``multibody:`` section: the scene the object is placed in and where, who runs it, and
+  the ``validation:`` that has to hold over the state the run began in (``before``) and ended in (``after``), and over
+  what PartCAD knows of the object (see :doc:`/digital_thread/lifecycle/simulation`)::
+
+      pc cae multibody :block                        # every scenario of the block
+      pc cae multibody -f sinks :block               # one of them
+      pc cae multibody -S -i //pub/feature/simulate/gazebo:gazebo stable    # a scene, in another engine
+      pc cae multibody --json :block                 # each run whole: both states, and what each criterion read
+      pc cae export --multibody -t yaml --at before :block   # block.<scenario>.before.yaml
+      pc cae render --multibody -t webm :block       # block.<scenario>.webm: the run
+
+  It prints, for each criterion, whether it held, and what PartCAD measured for the ones that did not; it exits
+  non-zero when one does not hold or a run could not be made. A scenario that states no ``validation:`` is run and
+  said to have run. It writes no model, so it takes no ``-O`` and no ``--remesh``, and no receipt, which is ``pc qual
+  test``'s to write: ``pc qual test -f multibody`` holds the object to the same scenarios.
+
+  Which frequencies a part rings at is another analysis: ``pc cae dynamic``, Dynamic FEA.
+
+  What a run left is handed out by the same commands as any analysis's, ``pc cae export --multibody`` and ``pc cae
+  render --multibody``, asked for on its own rather than beside another analysis, and with no analysis named when it
+  is all the object declares. They are ``pc qual sim export`` and ``pc qual sim render`` under another name -- the same
+  files, the same names -- and take what is a run's alone: ``--at before|after|<seconds>``, ``--from``, ``--to`` and
+  ``--style`` (see :ref:`pc qual sim export <qual-sim-export>` and :ref:`pc qual sim render <qual-sim-render>`).
+  ``pc cae info multibody`` says who runs the scenarios and lists the state a criterion reads, and ``pc cae params
+  multibody`` the engine's parameters.
 
   .. _cae-warpage:
 
@@ -1505,14 +1642,16 @@ Object commands
   other's. Which format the model is — 3D or 2D — is the implementation's choice, and PartCAD does not convert
   it. The **findings** are the other half of the answer: a JSON array of
   what the analysis has to say about the part, printed as a table under the scenario it is of, or with
-  ``--json`` as one array of every scenario's findings, each carrying the ``scenario`` it is of.
+  ``--json`` as one array of every scenario's findings, each carrying the ``scenario`` it is of. ``--json
+  --whole`` prints the scenarios themselves, as ``pc cae multibody --json`` prints its runs: each with its
+  ``measurements``, what its ``validation`` came to, its ``findings`` and, of a sweep, its ``points``.
 
   .. _cae-validation:
 
   **What the answer has to be** is the part's to say, beside the load it is for. The findings are the
   implementation's opinion, against thresholds of its own (CalculiX's ``safety_factor`` and
   ``max_displacement``); a scenario that states ``validation:`` holds the part to a limit of its own instead -- a
-  Python expression, the kind ``qual: sim:`` writes, over the numbers the implementation **measured**, true when
+  Python expression, the kind ``multibody:`` writes, over the numbers the implementation **measured**, true when
   the part is what it has to be. So the limit lives with the part and the solver is neutral -- it measures, and
   the part judges. The names an expression reads are PartCAD's, in PartCAD's units, so that it means the same
   whichever implementation ``-i`` picks. They are the numbers every implementation in the index can work out for
@@ -1546,7 +1685,9 @@ Object commands
   pass unjudged. ``pc cae info <analysis>`` lists the names; the run prints the expression, whether it held and
   every measurement it was judged on. A validation is not part of what the implementation is asked, so editing
   one judges the last solve again without solving again, and one that is not a Python expression is refused
-  before anything is solved.
+  before anything is solved. It may be several criteria, a list or a map of names, each judged on its own; it may
+  read what PartCAD knows of the part itself (``mass``, ``weight``, ``bounds``...); and a ``%...%`` in it is worked
+  out over the part's parameters. See :ref:`criteria`.
 
   A scenario that states a validation is judged by it **and** by every finding the validation does not replace.
   A finding made by one of the implementation's own thresholds says which, as ``limit`` -- the parameter that
@@ -1565,10 +1706,11 @@ Object commands
   Who runs the analysis is ``<package>:<file type>``. It defaults to the :doc:`user configuration
   </maintenance/automation>` option named after the analysis — ``caeFeaImplementation`` (``//pub/feature/cae/calculix:fea``),
   ``caeDynamicImplementation`` (``//pub/feature/cae/elmer:dynamic``), ``caeThermalImplementation``
-  (``//pub/feature/cae/elmer:thermal``) ``caeCfdImplementation`` (``//pub/feature/cae/openfoam:cfd``)
+  (``//pub/feature/cae/elmer:thermal``), ``caeCfdImplementation`` (``//pub/feature/cae/openfoam:cfd``),
+  ``caeMultibodyImplementation`` (``//pub/feature/simulate/mujoco:mujoco``)
   and ``caeWarpageImplementation`` (``//pub/feature/cae/dawn:warpage``) — a
   scenario's own ``implementation:`` outranks that, and ``-i``/``--implementation`` outranks both for one run. PartCAD
-  ships no solver: an implementation is a package like any other, declared in a ``cae:`` section exactly as an
+  ships no solver: an implementation is a package like any other, declared in an ``analysis:`` section exactly as an
   export or a render implementation is declared in its own (see :ref:`output-files`), and installed as a
   dependency.
 
@@ -1579,7 +1721,8 @@ Object commands
   case directory -- cached whole with the run, under the same key. ``pc cae export -t <type>`` writes the files
   of one type exactly as the solver wrote them, byte for byte, for the next tool -- ParaView, the solver run
   again by hand, a report. It takes the options ``pc cae <analysis>`` takes, with the analysis as a flag
-  (``--fea``, ``--dynamic``, ``--thermal``, ``--cfd``, ``--warpage``; none is every analysis the part declares, which
+  (``--fea``, ``--dynamic``, ``--thermal``, ``--cfd``, ``--multibody``, ``--warpage``; none is every analysis the
+  part declares but ``multibody``, which is asked for on its own, and which
   for how its print warps is a ``warpage:`` section), and runs
   whatever of the analysis is not cached::
 
@@ -1663,7 +1806,7 @@ Object commands
   **A picture of a result** is ``pc cae render``. It is drawn from the run's record -- the *result* the solver
   handed over: its surface, and what it worked out as values, each field with its name, unit and kind (a scalar,
   a vector such as the displacement, a tensor such as the stress), per point or per face, at each step or mode,
-  and the limits it was judged against with the peak each reached -- by a file type of ``cae: render:`` (see
+  and the limits it was judged against with the peak each reached -- by a file type of ``analysis: render:`` (see
   :ref:`how a run's result is drawn <record-render-config>`), and the run is the one ``pc cae <analysis>`` makes, read back from the cache
   when nothing it depends on has changed: drawing it from elsewhere, at another size, cut by a section, with
   another background, of another field or over another range solves nothing again. It takes the options
@@ -1775,7 +1918,7 @@ Object commands
       pc cae params fea -f loaded :bracket    # the solver that scenario names
       pc info -P //pub/feature/cae/calculix
 
-  The default listed is the implementation's own; a ``cae:`` section of the package being analysed may re-tune
+  The default listed is the implementation's own; an ``analysis:`` section of the package being analysed may re-tune
   it (``pc cae info`` with the part shows what it ends up as), and a scenario's ``params:`` again.
 
   ``-I``/``--impl-param <name>=<value>`` sets one of them for one run, over all of those, and is repeated for
@@ -1785,7 +1928,9 @@ Object commands
   ``min``/``max`` or not in its ``enum`` is refused. ``timeout``, the seconds a run may take, is PartCAD's
   own and always accepted. ``<analysis>.<name>=<value>`` says which analysis a value is for; ``pc cae`` refuses
   one for another analysis, and ``pc qual test``, which runs them all, gives each of its ``fea``, ``dynamic``,
-  ``thermal``, ``cfd`` and ``warpage`` checks only the values for it and the unscoped ones::
+  ``thermal``, ``cfd`` and ``warpage`` checks only the values for it and the unscoped ones, and its ``multibody`` check
+  only the ones that say ``multibody.``. ``pc qual test --multibody`` on its own runs simulations and nothing else, and
+  takes either::
 
       pc cae fea -I mesh_size=0.02 -I safety_factor=2 :bracket
       pc qual test -f fea -I fea.mesh_size=0.02 :bracket
@@ -2620,8 +2765,8 @@ Object commands
     needs it. Primitive for now: the manufacturing instructions written out, and the route drawn where a part
     declares one.
 
-  What is built and what is bought is what was chosen in the IDE's **Build vs Buy** tab for this assembly,
-  which keeps the choices on the machine they were made on, in
+  What is built and what is bought is what was chosen for this assembly with ``pc bvb``, or in the IDE's **Build vs
+  Buy** tab. The choices are kept on the machine they were made on, in
   ``~/.partcad/garage/default/bvb/<assembly, escaped>.json``. Where nothing was chosen, a line item that can be
   either is bought, as ``pc bom`` assumes too. The book's own bill of materials follows the same choices: its
   stock is what the parts it says how to make are made from, and nothing inside a sub-assembly that is bought
@@ -2641,7 +2786,7 @@ Interacting with IDE
 
 Putting an object in front of a person, in one of two windows -- the IDE's own **Digital Thread**
 (``pc ide view``), or **another application** on this machine (``pc ide open``, and ``pc adhoc ide open`` for a
-file, which is what the editor extension's "Open in..." menu runs) -- and asking the IDE what it is showing
+file, which is what the editor extension's "Edit in..." menu runs) -- and asking the IDE what it is showing
 (``pc ide state``). Two more set the IDE up: ``pc ide install`` puts the PartCAD extension into an editor, and
 ``pc ide workspace <directory>`` opens a package as an editor's workspace, in the PartCAD workbench. None of them
 leaves anything new in the package: that is what ``pc design export`` and ``pc design render`` are for. ``pc ide view`` used to
@@ -2654,25 +2799,33 @@ be ``pc inspect``, and ``pc adhoc ide open`` used to be ``pc open``; those names
 
   One flag per tab of the viewer opens it on that tab, named ``--<group>-<tab>`` the way the viewer's two strips
   read: ``--design-3d``, ``--design-2d``, ``--design-draft``, ``--design-cmf``, ``--design-cam``; ``--analysis-fea``,
-  ``--analysis-dynamic``, ``--analysis-thermal``, ``--analysis-cfd``, ``--analysis-warpage``; ``--manufacturing-bvb``,
+  ``--analysis-cfd``, ``--analysis-multibody``, ``--analysis-warpage``; ``--manufacturing-bvb``,
   ``--manufacturing-build``, ``--manufacturing-buy``, ``--manufacturing-bom``, ``--manufacturing-assembly``;
-  ``--qualification-basic``, ``--qualification-topology``, ``--qualification-simulation``,
+  ``--qualification-basic``, ``--qualification-topology``, ``--qualification-multibody``,
   ``--qualification-other``; ``--operations-revisions``, ``--operations-dependencies``, ``--operations-used-by``,
-  ``--operations-impact``. With none, the viewer stays on whichever tab it is on. ``--analysis-dynamic`` and
-  ``--analysis-thermal`` open the FEA tab, on its Dynamic or Thermal group. The analysis tabs and the
-  Simulation tab list what the object declares -- its scenarios of that analysis, its simulations -- and select
-  the first; ``--scenario <name>`` selects the one of that name instead, and is refused with any other tab. The tab travels with the
+  ``--operations-impact``. With none, the viewer stays on whichever tab it is on.
+
+  FEA and CFD each hold a strip of studies of their own, and a flag names one after the tab:
+  ``--analysis-fea-static`` (``pc cae fea``), ``--analysis-fea-dynamic`` (``pc cae dynamic``) and
+  ``--analysis-fea-thermal`` (``pc cae thermal``); ``--analysis-cfd-internal`` for the flows through the object or in a
+  cavity of it (``domain: self`` or ``inside``) and ``--analysis-cfd-external`` for those around it (``domain:
+  around``). ``--analysis-fea`` and ``--analysis-cfd`` open the first study the object declares scenarios of.
+
+  The analysis tabs and Qualification's
+  Multibody list the scenarios the object declares and select
+  the first; ``--scenario <name>`` selects the one of that name instead, and is refused with any other tab; with
+  ``--analysis-fea`` or ``--analysis-cfd`` it opens the first study that lists one of that name. The tab travels with the
   shape, so it is the window that draws the object that switches; a tab that does not apply to the object (FEA
   of an assembly) is not opened, and one that is not known yet (Build, until the viewer has worked out what is
-  built; Simulation, until it has read what the object declares under ``qual: sim:``) is opened as soon as it
-  is. Opening an analysis tab runs the scenario it selects, and opening Simulation runs the simulation it
-  selects, as clicking them does. Warpage is the exception: it shows the last answer, and is run by **Analyse**.
+  built; Multibody, until it has read which scenarios the object declares) is opened as soon as it
+  is. Opening an analysis tab, or Qualification's Multibody, runs the scenario it selects, as clicking it does. Warpage is the exception: it shows the last answer, and is run by **Analyse**.
 
   .. code-block:: shell
 
     pc ide view --design-2d :logo                                 # the logo assembly, rendered to a picture
     pc ide view --analysis-fea :cantilever                        # the cantilever, with its first FEA scenario run
-    pc ide view --analysis-fea --scenario tip-load :cantilever    # that one by name
+    pc ide view --analysis-fea-static --scenario tip-load :cantilever    # that one by name
+    pc ide view --analysis-cfd-external :chair                    # a chair, in the wind it declares
 
 ``pc ide install``
   Install the PartCAD extension into an editor on this machine -- the PartCAD IDE, VSCodium or Visual Studio
@@ -2726,7 +2879,8 @@ be ``pc inspect``, and ``pc adhoc ide open`` used to be ``pc open``; those names
     what the field holds **now** (``value``), and what the object was last shown with (``applied``). The two
     differ when a value has been typed and Update not pressed. ``live: false`` says the Inspector's panel could
     not be asked -- it is collapsed -- and the values are the applied ones.
-  * ``viewer`` -- the Digital Thread: the ``tab`` and ``subTab`` on screen (``design``/``2d``), what every tab
+  * ``viewer`` -- the Digital Thread: the ``tab`` and ``subTab`` on screen (``design``/``2d``) and, where the sub-tab
+    holds a strip of its own, the ``study`` (``analysis``/``analysis-fea``/``analysis-fea-static``), what every tab
     strip offers and which tabs are disabled, and for **each sub-tab** its ``filters`` -- what it would send
     ``pc design render --filter``, or ``null`` for the whole object -- and its ``selections``: the boxes ticked in its
     tree, the port overlays on the 2D tab, the value of every control in its pane (format, drawing package,
@@ -2915,7 +3069,7 @@ be ``pc inspect``, and ``pc adhoc ide open`` used to be ``pc open``; those names
   applications the workspace's packages declare, which object a name is, a conversion, a copy -- and none of it
   is an opening. ``pc adhoc ide open`` outside a workspace asks it nothing unless there is something to convert.
   ``--json`` prints what happened (or the reason it did not) as one object, which is what the VS Code
-  extension's "Open in..." context menu reads; a copy's object is in it as ``object``.
+  extension's "Edit in..." context menu reads; a copy's object is in it as ``object``.
 
   Each thing it does on the way -- a conversion, which of the two routes it took (the application installed
   here, and where, or a container, and from which image), the command -- is a progress line. Without ``--json``
@@ -2978,11 +3132,15 @@ Workflow commands
   Manage the supply chain of the current project:
 
   - ``pc supply caps`` — Show the capabilities of a provider.
-  - ``pc supply find`` — Find suppliers.
+  - ``pc supply find`` — Find suppliers: ask each one whether it has the item, and name the ones that do.
+    ``--list`` names the ones that would be asked instead, and asks none of them (see below).
   - ``pc supply quote`` — Get a quote from suppliers. Each supplier is quoted the part the way it sells it --
     its own SKU, or an alias's (see :ref:`bought-through-alias`). ``--cheapest`` prices every way each
-    supplier has each part, packs included, and orders the cheapest.
+    supplier has each part, packs included, and orders the cheapest. A line that a supplier has only some of can be
+    split between it and the next (see :ref:`supply-split`).
   - ``pc supply order`` — Order a quote, once you have seen what it comes to and agreed (see :ref:`supply-order`).
+  - ``pc supply open`` — Open a supplier's inventory in your browser, on one item if you name one (see
+    :ref:`supply-open`).
 
   ``find`` and ``quote`` take parts and assemblies alike. A requested assembly that is sold assembled (one with
   ``vendor`` and ``sku`` set, see :ref:`procurement`) is ordered as one item. Any other assembly is procured as
@@ -2990,11 +3148,26 @@ Workflow commands
   sub-assembly is ordered as one item instead of being taken apart. Pass ``--recursive`` (``-r``) to walk all
   the way down to the parts regardless, and order those.
 
-  Neither looks for or quotes what the user chose to build, in the IDE's **Build vs Buy** tab for the object asked
-  about (kept on this machine and sent with the request, as ``pc bom`` and ``pc instructions`` send it): a part
+  Neither looks for or quotes what the user chose to build for the object asked about, with ``pc bvb`` or in the
+  IDE's **Build vs Buy** tab (kept on this machine and sent with the request, as ``pc bom`` and ``pc instructions`` send it): a part
   chosen to be built is procured as the stock it is made from, and an assembly chosen to be built as what it is
   made of, even when it is sold assembled. Both run on the daemon, like ``pc bom``: a provider is a plugin, and
   asking one runs its code in a sandbox or a container the daemon owns.
+
+  ``pc supply find --list`` answers who there is to ask, before anybody is asked: every provider each item would be
+  looked for at, in the order they would be asked, whether or not they have it. No provider's code is run, so it needs
+  no account and no key of theirs; only the packages the providers are in are fetched when they are not here yet. Ask
+  one of them alone with ``--provider``:
+
+  .. code-block:: shell
+
+    pc supply find --list :bolt                       # who :bolt would be looked for at
+    pc supply find --provider //vendor/store:shop :bolt   # whether that one has it
+
+  A part that is made to order (see :ref:`procurement`) is listed as itself, with every manufacturer that would be
+  asked: whether any of them makes it is what was not asked, so its stock is not listed in its place. An item with
+  nobody to ask is listed with no supplier, which is not an error here. ``--json`` prints ``{item: [provider, ...]}``,
+  the shape ``find`` prints.
 
   A scene is never ordered as one item -- nobody sells an arrangement -- and what nobody supplies in it, its
   walls and its floor among them, is left out of the quote and listed under "Left out, as nobody supplies them"
@@ -3006,6 +3179,77 @@ Workflow commands
   Every price is printed in the currency it is in. A provider that does not say which is taken to quote in its
   ``currency`` parameter, and one that does not declare that either in US dollars, with a warning (see
   :ref:`providers`).
+
+.. _supply-split:
+
+**********************************
+A line from more than one supplier
+**********************************
+
+Suppliers are asked in the order the package names them, and the first that has all of a line supplies it. One that has
+some of it can say how many: then those are taken from it, and only the rest is asked of the suppliers after it. Ten
+screws are needed, and four are on the shelf:
+
+.. code-block:: text
+
+  $ pc supply find :screw#10
+  The requested parts are available through the following suppliers:
+  //robot:screw#10:
+      //robot:shelf (4 of 10)
+      //vendor/store:shop
+
+  $ pc supply quote :screw#10
+  The following quotes are received:
+      //vendor/store:shop: 8841203: $2.00
+          //robot:screw#6 (of 10)
+      //robot:shelf: shelf-stock.eNqrVk...: $0.00
+          //robot:screw#4 (of 10)
+
+What to buy is worked out from the rest: the six screws are two bags of five, where five would have been one. A supplier
+that has not all ten, and does not say how many it has, is asked again for the six.
+
+- It is the supplier's to offer. One that does not say how many it has supplies a line whole, or what is left of one. The
+  :doc:`inventory systems </plugins/inventory>` say it; how a provider of your own does is in :ref:`providers`.
+- Two lines supplied from the same stock share it: what one takes is gone for the next, in the **Buy** tab as well.
+- With ``--cheapest``, a line is split only where that costs less than all of it from one supplier, in one
+  currency.
+- With ``--provider``, that one is quoted for what it has, and the rest is reported as supplied by nobody.
+- Where even together they do not have all of it, the quote says how many are missing, and fails, unless
+  ``--ignore-missing`` is given.
+- Each supplier's quote has a cart id of its own, and is ordered on its own.
+
+``pc supply find --json`` names the suppliers that have all of a line, or, where none has, the ones that have it together.
+The IDE's **Buy** tab lists a split as one offer, at what the suppliers ask together, among the others. That price is also
+what a ``price:`` requirement and the prices on a render's components are of, where it is the lowest.
+
+See `examples/feature_inventory <https://github.com/partcad/partcad/tree/main/examples/feature_inventory>`_.
+
+.. _supply-open:
+
+********************
+Opening an inventory
+********************
+
+``pc supply open -p <provider> [<object>]`` opens the inventory of a supplier, or the item of it that a part or an
+assembly is ordered from it by:
+
+.. code-block:: shell
+
+  pc supply open -p //vendor/store:shop                      # the inventory itself
+  pc supply open -p //vendor/store:shop :bolt                # on :bolt
+  pc supply open -p //vendor/store:shop --vendor acme --sku 12   # on what acme calls 12
+  pc supply open -p //vendor/store:shop --no-browser :bolt   # only print the address
+
+The supplier says which page it is (see :ref:`provider-open`), and one with no page may say where the inventory is
+instead. This machine opens it, in the browser ``pc login`` signs in with and in the same profile, so that a supplier
+you signed in to there is still signed in to. ``--browser`` (``PC_LOGIN_BROWSER``) picks another, as it does for ``pc
+login``. The window is yours to close. A later ``pc login`` needs it closed, and asks for that.
+
+It fails, saying why, when the supplier has no inventory to open, when it wants a ``pc login`` first, and when there is
+no browser or no display here; the address is printed in the last case. ``--json`` prints one object in every case:
+``ok``, with ``url``, ``message``, ``opened`` and ``browser``, or with the ``error`` and, where it is one of those two,
+``login`` or ``unsupported``. An object that several aliases sell is opened as the first of them the supplier has, so
+the supplier may be asked for that too.
 
 .. _supply-order:
 

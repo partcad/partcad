@@ -34,7 +34,6 @@ msgstr ""
 "respuesta que imprime ``pc bom``."
 
 #: ../../source/digital_thread/lifecycle/manufacturing_bom.rst:11
-#, fuzzy
 msgid ""
 "What it is *not* is a list of parts. A part that is made is its **stock**"
 " -- you buy the sheet, not the panel cut out of it -- and a sub-assembly "
@@ -43,11 +42,8 @@ msgid ""
 msgstr ""
 "Lo que *no* es, es una lista de piezas. Una pieza que se fabrica es su "
 "**stock** -- se compra la plancha, no el panel que se corta de ella -- y "
-"un subensamblaje que declara un ``vendor:`` y un ``sku:`` es un solo "
-"artículo que se pide entero, sin mirar nada de lo que hay dentro. Qué se "
-"fabrica y qué se compra viene de :doc:`Build vs Buy "
-"</digital_thread/lifecycle/manufacturing_bvb>`; donde no se eligió nada, "
-"una línea que puede ser cualquiera de las dos cosas se compra."
+"un subensamblaje que se compra es un solo artículo que se pide entero, "
+"sin mirar nada de lo que hay dentro."
 
 #: ../../source/digital_thread/lifecycle/manufacturing_bom.rst:15
 msgid ""
@@ -55,6 +51,9 @@ msgid ""
 "</digital_thread/lifecycle/manufacturing_bvb>`, and the tab and ``pc "
 "bom`` both read those choices from this machine:"
 msgstr ""
+"Qué se fabrica y qué se compra es lo que usted eligió en :doc:`Build vs "
+"Buy </digital_thread/lifecycle/manufacturing_bvb>`, y tanto la pestaña "
+"como ``pc bom`` leen esas elecciones de esta máquina:"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_bom.rst:19
 msgid ""
@@ -62,28 +61,40 @@ msgid ""
 "nothing, when it is printed from nothing it names), even when it could be"
 " bought;"
 msgstr ""
+"una pieza que usted **fabrica** aparece como el material en bruto del que"
+" se hace (o como nada, cuando se imprime a partir de nada que nombre), "
+"aunque se pudiera comprar;"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_bom.rst:21
 msgid ""
 "a sub-assembly you **build** is listed as what it is made of, by these "
 "same rules, even when it declares a ``vendor:`` and an ``sku:``;"
 msgstr ""
+"un subensamblaje que usted **fabrica** aparece como aquello de lo que "
+"está hecho, con estas mismas reglas, aunque declare un ``vendor:`` y un "
+"``sku:``;"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_bom.rst:23
 msgid "a line you **buy** is listed as itself, by its vendor and SKU;"
 msgstr ""
+"una línea que usted **compra** aparece como ella misma, por su proveedor "
+"y su SKU;"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_bom.rst:24
 msgid ""
 "a line nobody chose for is **bought** when it can be, and built when it "
 "can only be built."
 msgstr ""
+"una línea para la que nadie eligió se **compra** cuando se puede, y se "
+"fabrica cuando solo se puede fabricar."
 
 #: ../../source/digital_thread/lifecycle/manufacturing_bom.rst:27
 msgid ""
 "Move a switch on Build vs Buy and this tab is worked out again the next "
 "time it is shown."
 msgstr ""
+"Mueva un interruptor en Build vs Buy y esta pestaña se vuelve a calcular "
+"la próxima vez que se muestre."
 
 #: ../../source/digital_thread/lifecycle/manufacturing_bom.rst:31
 msgid "In the UI"

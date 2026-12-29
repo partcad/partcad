@@ -1,0 +1,4 @@
+links:
+  - part: base
+  - part: pin
+    location: [[0, 0, 5], [0, 0, 1], 0]

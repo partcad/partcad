@@ -13,13 +13,19 @@ import inspect
 import os
 import shutil
 import tarfile
+import time
 import uuid
 
 import requests
+import urllib3.exceptions
+
+from partcad_utils import net_retry
+from partcad_utils.utils import redacted_url
 
 from . import project_factory as pf
 from . import telemetry
 from .project_local import ProjectLocal
+from .runtime import with_urls_redacted
 
 # What bounds a remote -- or a proxy in front of one -- that accepts the
 # connection and then stops answering. 'requests' has no timeout of its own, so
@@ -32,6 +38,38 @@ from .project_local import ProjectLocal
 # reaching the remote at all, a longer one on it going quiet afterwards.
 CONNECT_TIMEOUT = 60
 READ_TIMEOUT = 180
+
+
+def _retries(error: BaseException | None) -> int:
+    """How many times a download that ended in 'error' is worth asking for again (see 'net_retry').
+
+    The body is read by 'tarfile', which may raise an error of its own over the
+    one the transfer ended in, so what an error was raised from counts too.
+    """
+    while error is not None:
+        if isinstance(error, requests.HTTPError):
+            passing = error.response is not None and error.response.status_code in net_retry.PASSING_STATUSES
+            return net_retry.RETRIES if passing else 0
+        if isinstance(error, urllib3.exceptions.NewConnectionError):
+            # Refused, or an unknown host. Asked first: urllib3 1 has it as a
+            # kind of the one below.
+            return 0
+        if isinstance(error, (requests.ConnectTimeout, urllib3.exceptions.ConnectTimeoutError)):
+            # The second is all that says so of a proxy: 'requests' has a
+            # 'ProxyError' for one that did not answer and one that refused.
+            return net_retry.UNANSWERED_RETRIES
+        if isinstance(
+            error, (requests.ReadTimeout, urllib3.exceptions.ProtocolError, urllib3.exceptions.ReadTimeoutError)
+        ):
+            return net_retry.RETRIES
+        if isinstance(error, EOFError):
+            # 'gzip', of an archive that ends early: all there is to tell a
+            # transfer that broke off by, where the server gave no length.
+            return net_retry.RETRIES
+        if isinstance(error, requests.ConnectionError) and net_retry.says_passing(error):
+            return net_retry.RETRIES
+        error = error.__cause__ or error.__context__
+    return 0
 
 
 def _lands_within(destination: str, name: str) -> bool:
@@ -168,37 +206,21 @@ class ProjectFactoryTar(pf.ProjectFactory, TarImportConfiguration):
         is keyed by URL, so two differently named imports of one archive land
         here at the same time.
         """
-        staging = "%s.%d.%s.partial" % (cache_path, os.getpid(), uuid.uuid4().hex[:8])
-
-        try:
-            os.makedirs(staging)
-
-            auth = None
-            if not (self.auth_user is None or self.auth_pass is None):
-                auth = (self.auth_user, self.auth_pass)
-            # 'requests' reads HTTPS_PROXY/HTTP_PROXY and NO_PROXY out of the
-            # environment on its own, which is how this transport reaches a
-            # remote on a machine whose only route out is a proxy. Nothing here
-            # may pass 'proxies=' or turn 'trust_env' off without taking that
-            # away.
-            with requests.get(
-                tarball_url,
-                stream=True,
-                auth=auth,
-                timeout=(CONNECT_TIMEOUT, READ_TIMEOUT),
-            ) as rx:
-                # A proxy that refuses answers with a page, not with nothing,
-                # and so does a 404. Left unchecked that page is what gets
-                # handed to tarfile below, which reports "not a gzip file" -- a
-                # corrupt archive, for what is really a 407 from the proxy or a
-                # URL that has moved.
-                rx.raise_for_status()
-
-                with tarfile.open(fileobj=rx.raw, mode="r:gz") as tar_obj:
-                    self._extract_all(tar_obj, staging)
-        except Exception as e:
-            shutil.rmtree(staging, ignore_errors=True)
-            raise RuntimeError(f"Failed to download the tarball: {e}")
+        attempt = 0
+        while True:
+            staging = "%s.%d.%s.partial" % (cache_path, os.getpid(), uuid.uuid4().hex[:8])
+            try:
+                self._fetch(tarball_url, staging)
+                break
+            except Exception as e:
+                shutil.rmtree(staging, ignore_errors=True)
+                # Saying nothing of a password or a token in the URL, or in one it redirected to.
+                shown = redacted_url(tarball_url)
+                patience = net_retry.again("Downloading %s" % shown, attempt, with_urls_redacted(str(e)), _retries(e))
+                if patience is None:
+                    raise RuntimeError(f"Failed to download the tarball: {e}")
+            time.sleep(patience)
+            attempt += 1
 
         try:
             os.rename(staging, cache_path)
@@ -212,6 +234,34 @@ class ProjectFactoryTar(pf.ProjectFactory, TarImportConfiguration):
             shutil.rmtree(staging, ignore_errors=True)
             if not os.path.isdir(cache_path):
                 raise
+
+    def _fetch(self, tarball_url, staging) -> None:
+        """Unpack 'tarball_url', asked for once, into 'staging', which is made here."""
+        os.makedirs(staging)
+
+        auth = None
+        if not (self.auth_user is None or self.auth_pass is None):
+            auth = (self.auth_user, self.auth_pass)
+        # 'requests' reads HTTPS_PROXY/HTTP_PROXY and NO_PROXY out of the
+        # environment on its own, which is how this transport reaches a
+        # remote on a machine whose only route out is a proxy. Nothing here
+        # may pass 'proxies=' or turn 'trust_env' off without taking that
+        # away.
+        with requests.get(
+            tarball_url,
+            stream=True,
+            auth=auth,
+            timeout=(CONNECT_TIMEOUT, READ_TIMEOUT),
+        ) as rx:
+            # A proxy that refuses answers with a page, not with nothing,
+            # and so does a 404. Left unchecked that page is what gets
+            # handed to tarfile below, which reports "not a gzip file" -- a
+            # corrupt archive, for what is really a 407 from the proxy or a
+            # URL that has moved.
+            rx.raise_for_status()
+
+            with tarfile.open(fileobj=rx.raw, mode="r:gz") as tar_obj:
+                self._extract_all(tar_obj, staging)
 
     def _extract_all(self, tar_obj, destination) -> None:
         """Unpack 'tar_obj' into 'destination', refusing what would escape it.

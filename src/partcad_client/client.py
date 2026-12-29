@@ -480,7 +480,8 @@ class DaemonClient:
     the connector passes ``interrupt``, a way to unblock a read that is never
     going to return, and a watchdog calls it: killing a stdio service ends its
     read with the end of the stream, and cancelling the read of a named pipe
-    ends it with an error. Either way the stall is what is reported.
+    ends it with an error. Either way the stall is what is reported. A signal
+    ends the wait at any instant, whichever it is ('partcad_client.wakeup').
 
     The bound can move while a request is in flight: an assembly that declares
     a ``timeout:`` is worked on inside a window the service announces, and for
@@ -500,7 +501,7 @@ class DaemonClient:
         interrupt: Optional[Callable[[], None]] = None,
         settimeout: Optional[Callable[[float], None]] = None,
     ):
-        self._read = read_stream
+        self._read = self._wakeful(read_stream)
         self._write = write_stream
         self._closer = closer
         self._next_id = 0
@@ -521,6 +522,27 @@ class DaemonClient:
         # only ever compares it against the clock, so this needs no lock.
         self._last_heard = 0.0
         self._stall: Optional[str] = None
+
+    def _wakeful(self, stream):
+        """'stream' read so that a signal is not slept through ('wakeup.Reader'), or as it is where that cannot be.
+
+        Not on Windows, where a pipe takes no such wait and its connector has it
+        cancelled instead ('wakeup.PipeReader'), nor a stream that is over no
+        descriptor. A socket's bound is kept there, since the wait is what it
+        bounds; a pipe's is its watchdog's ('interrupt').
+        """
+        raw = getattr(stream, "raw", None)
+        if os.name == "nt" or raw is None:
+            return stream
+        try:
+            raw.fileno()
+        except (AttributeError, OSError, ValueError):
+            return stream
+
+        def bound() -> Optional[float]:
+            return self._timeout if self._interrupt is None and self._timeout > 0 else None
+
+        return io.BufferedReader(wakeup.Reader(raw, bound, keep=stream))
 
     def call(
         self,
@@ -845,8 +867,14 @@ class DaemonClient:
                 summary += " That is how long the service allows for %s." % reason
             else:
                 summary += " That is the 'timeout: %g' %s declares." % (self._timeout, declared_by)
+        elif self._behind():
+            summary += " It was running another command, which this one was waiting for."
         _logger.error("%s\n%s", summary, self._where_to_look())
         return summary
+
+    def _behind(self) -> bool:
+        """Whether this request is waiting for another client's, by what the service said last."""
+        return any(reason == timeouts.AHEAD for _, _, reason in self._windows)
 
     def _where_to_look(self, stalled: bool = True) -> str:
         """Where the stalled service is, and what it left behind.
@@ -873,7 +901,11 @@ class DaemonClient:
                 if pid:
                     lines.append("  process:   %s (its stacks say where it stopped)" % pid)
         if stalled:
-            lines.append("  'pc daemon stop' clears it; PC_DAEMON_IDLE_TIMEOUT=<seconds> waits longer, 0 forever.")
+            # The command ahead may be well, and somebody else's: only said to end it for whoever knows it is there.
+            ends = ", and ends the command that is running as well" if self._behind() else ""
+            lines.append(
+                "  'pc daemon stop' clears it%s; PC_DAEMON_IDLE_TIMEOUT=<seconds> waits longer, 0 forever." % ends
+            )
         return "\n".join(lines)
 
     def close(self) -> None:
@@ -977,22 +1009,21 @@ def _open_socket(path: str) -> DaemonClient:
     except BaseException:
         sock.close()
         raise
-    # What 'sock.makefile("rwb")' is, but for the reading: a signal ends its wait at any
-    # instant, and not only once the read has begun ('wakeup').
-    raw = sock.makefile("rwb", buffering=0)
-    stream = io.BufferedRWPair(wakeup.Reader(raw, sock.gettimeout), raw)
+    # One of each rather than a pair, which does not say what it reads from ('_wakeful').
+    reading, writing = sock.makefile("rb"), sock.makefile("wb")
 
     def closer():
         try:
-            stream.close()
+            writing.close()
         finally:
+            reading.close()
             sock.close()
 
     def settimeout(seconds: float) -> None:
         # The same 'None' for "no bound" as above, and for the same reason.
         sock.settimeout(seconds if seconds > 0 else None)
 
-    return DaemonClient(stream, stream, closer=closer, timeout=timeout, endpoint=path, settimeout=settimeout)
+    return DaemonClient(reading, writing, closer=closer, timeout=timeout, endpoint=path, settimeout=settimeout)
 
 
 def _open_pipe(name: str) -> DaemonClient:
@@ -1063,11 +1094,11 @@ def _cancel_pipe_read(raw) -> None:  # pragma: no cover - Windows only
 
 
 def _pipe_reader(stream):
-    """What a service of this process's own says, read so that a signal ends the wait for it ('wakeup')."""
-    raw = stream.raw
-    if os.name == "nt":  # pragma: no cover - Windows only
-        return io.BufferedReader(wakeup.PipeReader(raw, lambda: _cancel_pipe_read(raw)))
-    return io.BufferedReader(wakeup.Reader(raw))
+    """What a service of this process's own says, read so that a signal ends the wait for it on Windows too ('_wakeful')."""
+    if os.name != "nt":
+        return stream
+    raw = stream.raw  # pragma: no cover - Windows only
+    return io.BufferedReader(wakeup.PipeReader(raw, lambda: _cancel_pipe_read(raw)))  # pragma: no cover
 
 
 def _connect_stdio(cwd: Optional[str], extra_args) -> DaemonClient:

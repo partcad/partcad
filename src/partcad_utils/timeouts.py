@@ -41,6 +41,11 @@ working, and before ``pip`` could report what was actually wrong. Such a window
 carries a :data:`REASON` saying what it is for, which is what a client quotes
 when even that runs out; one without is an object's declared timeout.
 
+When even a declared one runs out, the client gives up and is gone, and the
+daemon stops what it was doing for it (``partcad_utils.interruption``): what
+was being worked on is lost, and only what had been finished and cached before
+it is kept. An analysis's sweep opens a window for each of its points.
+
 Declaring one is also saying the assembly is slow, and that is the other thing
 this key is read for: a command run with ``--fast-only`` -- a recursive render
 or test of a whole tree, typically -- passes over every assembly (and scene)
@@ -70,6 +75,12 @@ SECONDS = "seconds"
 # words a message can quote ("installing build123d==0.11.1 in ..."). Absent
 # from an object's declared timeout, which is described from the declaration.
 REASON = "reason"
+
+# The reason of a window that is another command's: the one the daemon runs while
+# this client waits for its turn ('partcad_service_json_rpc.transport.dispatch').
+# A client that gives up in one says so, since what it would otherwise advise -
+# stopping the daemon - ends that command as well.
+AHEAD = "the command that is running ahead of this one"
 
 # The kinds of object that can declare one. A scene is an assembly -- the same
 # files, the same tree, built the same way -- so it can be just as slow.

@@ -18,6 +18,10 @@ the wait is for as well: written before the wait begins, it is there when it doe
 nothing on the main thread blocks in a read here. It waits in :func:`wait` until there is
 something to read, and then reads what is there.
 
+There is one such descriptor for the process, and an event loop of whoever uses this
+client may have its own there: it is put back as the wait ends, and given what was
+written meanwhile, so that a signal the loop handles is not lost to it.
+
 The main thread's alone: it is the one a handler runs on. Anywhere else -- `pc mcp` asks
 its daemon on a worker thread -- a wait is only a wait.
 """
@@ -42,6 +46,8 @@ _AT_MOST_SECONDS = 86400.0
 # Where a signal writes, and where that is read from. One pair for the process, made
 # when something first waits.
 _pair: Optional[tuple] = None
+# What was read from there while something waited. The main thread's, as the pair is.
+_taken = bytearray()
 
 
 def _ends() -> tuple:
@@ -55,11 +61,13 @@ def _ends() -> tuple:
     return _pair
 
 
-def _empty(end: socket.socket) -> None:
-    """Take what was written to ``end``. That it was is what mattered."""
+def _empty(end: socket.socket) -> bytes:
+    """Take what was written to ``end``. That it was is what mattered, to whoever waits here."""
+    taken = b""
     with contextlib.suppress(BlockingIOError, InterruptedError):
-        while end.recv(4096):
-            pass
+        while piece := end.recv(4096):
+            taken += piece
+    return taken
 
 
 @contextlib.contextmanager
@@ -74,6 +82,13 @@ def _woken() -> Iterator[Optional[socket.socket]]:
         yield reading
     finally:
         signal.set_wakeup_fd(before)
+        _taken.extend(_empty(reading))
+        said = bytes(_taken)
+        _taken.clear()
+        if said and before != -1 and os.name != "nt":
+            # The numbers of the signals, as they would have been written there.
+            with contextlib.suppress(OSError):
+                os.write(before, said)
 
 
 def _readable(descriptors: list, seconds: Optional[float]) -> list:
@@ -110,7 +125,7 @@ def wait(descriptor: int, seconds: Optional[float] = None) -> bool:
             if descriptor in ready:
                 return True
             if woken is not None and woken.fileno() in ready:
-                _empty(woken)
+                _taken.extend(_empty(woken))
             elif until is not None and time.monotonic() >= until:
                 return False
 
@@ -152,11 +167,13 @@ class Reader(io.RawIOBase):
     """``raw``, read once there is something to read: under the buffer of a client that waits for a service.
 
     ``seconds`` says how long to wait for it, asked at every read; None for no bound.
+    ``keep`` is what else ``raw`` is under: a buffered stream nobody holds closes it.
     """
 
-    def __init__(self, raw: Any, seconds: Callable[[], Optional[float]] = lambda: None):
+    def __init__(self, raw: Any, seconds: Callable[[], Optional[float]] = lambda: None, keep: Any = None):
         super().__init__()
         self._raw = raw
+        self._keep = keep
         self._seconds = seconds
 
     def readable(self) -> bool:
@@ -219,7 +236,7 @@ class PipeReader(io.RawIOBase):
                     over.ring()
                     waking.join()
                     over.close()
-                    _empty(woken)
+                    _taken.extend(_empty(woken))
 
     def _wake(self, woken: socket.socket, over: Bell, cancelled: threading.Event) -> None:
         if over.before(woken):
@@ -252,7 +269,7 @@ def run(coroutine: Any) -> Any:
 
     async def awake(woken: socket.socket) -> Any:
         loop = asyncio.get_running_loop()
-        loop.add_reader(woken, _empty, woken)
+        loop.add_reader(woken, lambda: _taken.extend(_empty(woken)))
         try:
             return await coroutine
         finally:

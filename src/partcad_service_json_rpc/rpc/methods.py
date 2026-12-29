@@ -68,7 +68,13 @@ _OPERATIONS = {
     # 'supply.quote.cart' puts the whole cart to the suppliers, as ordering it
     # would.
     "supply.find": operations.supply_find,
+    # Who would be asked, nobody asked. Not a parameter of the one above, which a
+    # daemon without it would ignore, asking them all.
+    "supply.find.list": operations.supply_find_list,
     "supply.quote.cart": operations.supply_quote_cart,
+    # 'pc supply open': where a supplier's inventory is. It is the client that
+    # opens it, on its own screen; no method here opens anything.
+    "supply.inventory": operations.supply_inventory,
     "supply.prices": operations.supply_prices,
     # Not a CLI command: what the IDE's CMF tab is drawn from -- an object's
     # colour, material and finish as 'pc info' says them, item by item, and
@@ -191,7 +197,7 @@ _OPERATIONS = {
     # A simulation's run - its sheet, a frame, its recording - drawn from what it left: 'pc qual sim render'.
     "qual.sim.render": operations.qual_sim_render,
     # Not a CLI command: what an object declares under 'qual: sim:', read rather
-    # than run -- what the IDE's Simulation tab (Qualification) is enabled by
+    # than run -- what the IDE's Multibody tab (Qualification) is enabled by
     # and lists.
     "qual.simulations": operations.qual_simulations,
     "lint.run": operations.lint_run,

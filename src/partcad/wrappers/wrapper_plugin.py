@@ -11,6 +11,7 @@
 # to invoke `build1213d` scripts.
 
 import os
+import re
 import runpy
 import sys
 from typing import Any
@@ -22,6 +23,24 @@ import wrapper_common
 # raise it with any change that changes that, and everything it produced
 # before is produced again.
 CACHE_VERSION = 2
+
+
+def not_opened(e):
+    """What an exception 'open' raised comes to, where it is an answer rather than a failure; None where it is one.
+
+    '{"login": ...}' for a script whose toolkit says that it needs credentials,
+    which every other api of it raises as well: here it is what the client is
+    to do before it asks again. And '{}' for one that has no 'open', which most
+    predate: the examples end in 'raise Exception("Unknown API: ...")', with
+    the name of what was asked, and what was written after them does too. Not
+    for one that says "Unknown API key": that is a failure, to be told.
+    """
+    needs_credentials = getattr(sys.modules.get("plugin_models"), "NeedsCredentials", None)
+    if needs_credentials is not None and isinstance(e, needs_credentials):
+        return {"login": str(e)}
+    if isinstance(e, NotImplementedError) or re.search(r"\bunknown api(?:\W*$|\W+open\b)", str(e), re.IGNORECASE):
+        return {}
+    return None
 
 
 def process(path, request):
@@ -39,6 +58,9 @@ def process(path, request):
         import plugin_login
 
         init_globals["partcad_login"] = plugin_login.LoginCallback(request.get("login"))
+    # The toolkit of a provider that is an inventory system, which costs
+    # nothing until the plugin asks it for something.
+    init_globals["partcad_inventory"] = plugin_callbacks.InventoryCallback(request, init_globals.get("partcad_login"))
     # What a model-site plugin's toolkit says went wrong ('plugin_models.serve'),
     # forgotten first: a process can answer more than one request.
     toolkit = sys.modules.get("plugin_models")
@@ -51,6 +73,10 @@ def process(path, request):
             run_name=request["api"],
         )
     except Exception as e:
+        if request["api"] == "open":
+            answer = not_opened(e)
+            if answer is not None:
+                return answer
         result = {"exception": e}
     except BaseException as e:
         # The plugin asked for the browser. Not a failure: PartCAD opens it and

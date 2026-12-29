@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PartCAD \n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-06 20:55+0000\n"
+"POT-Creation-Date: 2026-12-27 06:29+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: es\n"
@@ -59,9 +59,9 @@ msgstr ""
 
 #: ../../source/howto/manufacturing.rst:32
 #: ../../source/howto/manufacturing.rst:63
-#: ../../source/howto/manufacturing.rst:88
-#: ../../source/howto/manufacturing.rst:120
-#: ../../source/howto/manufacturing.rst:141
+#: ../../source/howto/manufacturing.rst:89
+#: ../../source/howto/manufacturing.rst:121
+#: ../../source/howto/manufacturing.rst:142
 msgid "In the IDE"
 msgstr "En el IDE"
 
@@ -85,9 +85,9 @@ msgstr ""
 
 #: ../../source/howto/manufacturing.rst:38
 #: ../../source/howto/manufacturing.rst:68
-#: ../../source/howto/manufacturing.rst:93
-#: ../../source/howto/manufacturing.rst:123
-#: ../../source/howto/manufacturing.rst:145
+#: ../../source/howto/manufacturing.rst:94
+#: ../../source/howto/manufacturing.rst:124
+#: ../../source/howto/manufacturing.rst:146
 msgid "On the command line"
 msgstr "En la línea de comandos"
 
@@ -96,10 +96,10 @@ msgid "See :ref:`cam` for the machines and their settings."
 msgstr "Véase :ref:`cam` para las máquinas y sus ajustes."
 
 #: ../../source/howto/manufacturing.rst:49
-#: ../../source/howto/manufacturing.rst:78
-#: ../../source/howto/manufacturing.rst:106
-#: ../../source/howto/manufacturing.rst:130
-#: ../../source/howto/manufacturing.rst:155
+#: ../../source/howto/manufacturing.rst:79
+#: ../../source/howto/manufacturing.rst:107
+#: ../../source/howto/manufacturing.rst:131
+#: ../../source/howto/manufacturing.rst:156
 msgid "With an agent"
 msgstr "Con un agente"
 
@@ -146,17 +146,13 @@ msgstr ""
 "como **Incomplete**, que es donde se muestra una pieza que nadie puede "
 "obtener."
 
-#: ../../source/howto/manufacturing.rst:75
+#: ../../source/howto/manufacturing.rst:77
 msgid ""
-"No command sets the choices: they are made in the IDE, or written by the "
-"skill below on your word. ``pc instructions`` reads them, to write the "
-"steps for what you build."
+"``pc bvb`` and the IDE make the same choices. ``pc bom``, ``pc supply`` "
+"and ``pc instructions`` follow them."
 msgstr ""
-"Ningún comando fija las elecciones: se hacen en el IDE, o las escribe la "
-"skill siguiente por orden suya. ``pc instructions`` las lee, para "
-"escribir los pasos de lo que usted fabrica."
 
-#: ../../source/howto/manufacturing.rst:79
+#: ../../source/howto/manufacturing.rst:80
 msgid ""
 "``/pc:mfg-bvb`` works out what can be bought and what can be made, weighs"
 " the two for each line, and records the choices where the IDE and ``pc "
@@ -166,11 +162,11 @@ msgstr ""
 "sopesa ambas opciones para cada línea y registra las elecciones donde las"
 " leen el IDE y ``pc instructions``."
 
-#: ../../source/howto/manufacturing.rst:86
+#: ../../source/howto/manufacturing.rst:87
 msgid "List what to procure and get quotes"
 msgstr "Listar lo que hay que adquirir y obtener presupuestos"
 
-#: ../../source/howto/manufacturing.rst:89
+#: ../../source/howto/manufacturing.rst:90
 msgid ""
 "**Manufacturing** > **Bill of Materials** is what has to be procured to "
 "have the object, as ``pc bom`` lists it, with the colour, material and "
@@ -184,7 +180,7 @@ msgstr ""
 "fabrica. **Buy** enumera lo que se compra, dónde se puede comprar cada "
 "línea y un presupuesto por proveedor."
 
-#: ../../source/howto/manufacturing.rst:103
+#: ../../source/howto/manufacturing.rst:104
 msgid ""
 "A store that needs an account of yours is signed into once with ``pc "
 "login <plugin>`` (see :doc:`/config_bom`)."
@@ -192,7 +188,7 @@ msgstr ""
 "En una tienda que necesita una cuenta suya se inicia sesión una sola vez "
 "con ``pc login <plugin>`` (véase :doc:`/config_bom`)."
 
-#: ../../source/howto/manufacturing.rst:107
+#: ../../source/howto/manufacturing.rst:108
 msgid ""
 "``/pc:mfg-buy`` lists what has to be procured, asks every supplier that "
 "can provide it, and lays the quotes side by side. It never orders."
@@ -201,11 +197,11 @@ msgstr ""
 "proveedor que pueda suministrarlo y pone los presupuestos uno al lado de "
 "otro. Nunca hace pedidos."
 
-#: ../../source/howto/manufacturing.rst:114
+#: ../../source/howto/manufacturing.rst:115
 msgid "Order what was quoted"
 msgstr "Pedir lo presupuestado"
 
-#: ../../source/howto/manufacturing.rst:116
+#: ../../source/howto/manufacturing.rst:117
 msgid ""
 "Ordering spends money, so it is never done for you: it is done on your "
 "word, for the exact items, quantities, supplier and price you agreed to. "
@@ -219,7 +215,7 @@ msgstr ""
 " -- el pedido lo hace usted mismo con cada proveedor, a partir de la "
 "lista que da un presupuesto -- y no lleva inventario de lo que se pidió."
 
-#: ../../source/howto/manufacturing.rst:121
+#: ../../source/howto/manufacturing.rst:122
 msgid ""
 "There is no ordering in the IDE: the **Buy** tab is where the quotes are "
 "compared."
@@ -227,13 +223,13 @@ msgstr ""
 "No hay pedidos en el IDE: la pestaña **Buy** es donde se comparan los "
 "presupuestos."
 
-#: ../../source/howto/manufacturing.rst:128
+#: ../../source/howto/manufacturing.rst:129
 msgid "``pc supply order`` is reserved for ordering and does nothing yet."
 msgstr ""
 "``pc supply order`` está reservado para los pedidos y todavía no hace "
 "nada."
 
-#: ../../source/howto/manufacturing.rst:131
+#: ../../source/howto/manufacturing.rst:132
 msgid ""
 "``/pc:mfg-buy-order`` quotes again, leaves out what you chose to build, "
 "and lays out exactly what to order from each supplier and at what price. "
@@ -245,11 +241,11 @@ msgstr ""
 "precio. Con su sí explícito a esa lista, se la entrega para que la haga "
 "usted, y nunca rellena un carrito de compra ni un pago."
 
-#: ../../source/howto/manufacturing.rst:139
+#: ../../source/howto/manufacturing.rst:140
 msgid "Write the assembly instructions"
 msgstr "Escribir las instrucciones de montaje"
 
-#: ../../source/howto/manufacturing.rst:142
+#: ../../source/howto/manufacturing.rst:143
 msgid ""
 "**Manufacturing** > **Assembly** shows the assembly instructions of an "
 "assembly, as PDF or HTML, to read and save."
@@ -257,7 +253,7 @@ msgstr ""
 "**Manufacturing** > **Assembly** muestra las instrucciones de montaje de "
 "un ensamblaje, como PDF o HTML, para leerlas y guardarlas."
 
-#: ../../source/howto/manufacturing.rst:152
+#: ../../source/howto/manufacturing.rst:153
 msgid ""
 "The steps follow the assembly's links in order, and what is built is what"
 " was chosen in Build vs Buy (see "
@@ -267,7 +263,7 @@ msgstr ""
 " es lo que se eligió en Build vs Buy (véase "
 ":doc:`/digital_thread/lifecycle/manufacturing_assembly`)."
 
-#: ../../source/howto/manufacturing.rst:156
+#: ../../source/howto/manufacturing.rst:157
 msgid ""
 "``/pc:mfg-assy-instructions`` writes the instructions, reads them against"
 " the bill of materials and the Build vs Buy choices, looks at every "
@@ -276,3 +272,18 @@ msgstr ""
 "``/pc:mfg-assy-instructions`` escribe las instrucciones, las lee frente a"
 " la lista de materiales y las elecciones de Build vs Buy, mira la imagen "
 "de cada paso y corrige el ensamblaje donde no se puede seguir un paso."
+
+#~ msgid ""
+#~ "No command sets the choices: they "
+#~ "are made in the IDE, or written"
+#~ " by the skill below on your "
+#~ "word. ``pc instructions`` reads them, to"
+#~ " write the steps for what you "
+#~ "build."
+#~ msgstr ""
+#~ "Ningún comando fija las elecciones: se"
+#~ " hacen en el IDE, o las escribe"
+#~ " la skill siguiente por orden suya."
+#~ " ``pc instructions`` las lee, para "
+#~ "escribir los pasos de lo que usted"
+#~ " fabrica."

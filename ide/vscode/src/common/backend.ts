@@ -40,8 +40,10 @@ import {
 } from './externalOpen';
 import { AttachmentMessageReader, AttachmentMessageWriter } from './framing';
 import { traceError, traceInfo } from './log/logging';
+import { runAsTask } from './loginTask';
 import { identity, INSTANTIATE_METHOD, pendingSubassemblies, requestParams } from './staging';
 import { cliBeside, ensureServiceExecutable, locateCommand, resolveServicePath, ServiceResolution } from './provision';
+import { InventoryAnswer, readInventoryAnswer } from './supplyOpen';
 import { writeTerminal } from '../terminal';
 import { refreshToolsPath } from './terminalPath';
 import { utf8Env } from './utf8Env';
@@ -84,7 +86,7 @@ export interface PartcadBackend {
 const NOTIFICATION_PREFIX = '?/partcad/';
 
 /**
- * What the Simulation tab asks 'qual.simulate' for when it runs the simulation
+ * What the Multibody tab asks 'qual.simulate' for when it runs the simulation
  * selected: that one, of that object, with the plugin and the viewpoint the tab
  * says, its pictures back as bytes.
  */
@@ -115,7 +117,7 @@ export function simulateRunRequest(a: any): Record<string, unknown> {
 }
 
 /**
- * What the Simulation tab asks 'qual.sim.render' for when it draws a picture of
+ * What the Multibody tab asks 'qual.sim.render' for when it draws a picture of
  * a run from another viewpoint: that simulation's run, read back from the
  * cache, drawn as 'pc qual sim render -t <format> --at <at>' draws it - never
  * running it again (docs/design/export-and-render.md, 10.2) - without the
@@ -197,6 +199,7 @@ export function caeDrawRequest(a: any): Record<string, unknown> {
         scenario: a.scenario,
         implementation: a.implementation || undefined,
         remesh: a.remesh,
+        point: a.point,
         // A run of this one can take hours: what it last answered is drawn, or
         // nothing is, and moving a control never starts a solver.
         stored: a.analysis === 'warpage' ? true : undefined,
@@ -378,7 +381,7 @@ const DESIGN_SHOWN = [
 ];
 
 /** What names an analysis's runs - its remesh among it, where the tab says one - and a simulation's. */
-const CAE_RUNS = ['package', 'object', 'analyses', 'scenario', 'implementation', 'remesh'];
+const CAE_RUNS = ['package', 'object', 'analyses', 'scenario', 'implementation', 'remesh', 'point'];
 const SIM_RUNS = ['package', 'object', 'assembly', 'scene', 'filter', 'exact', 'plugin'];
 
 /** What a picture of a record reads: where it is looked from, what it is cut to, and what of it is drawn. */
@@ -1013,6 +1016,45 @@ class JsonRpcBackend implements PartcadBackend {
         }
     }
 
+    /**
+     * Open a supplier's inventory on an object with `pc supply open`: see `readInventoryAnswer` for what comes back.
+     *
+     * `root` is the package this window has loaded, which the names are of.
+     */
+    private async openInventory(arg: { provider: string; object: string; root?: string }): Promise<InventoryAnswer> {
+        if (!this.cliPath) {
+            // A service with no `pc` beside it: nothing here can open a page.
+            return { outcome: 'unsupported' };
+        }
+        const run = await runCliCapturing(
+            this.cliPath,
+            [
+                ...this.globalArgs,
+                ...(arg.root ? ['-p', arg.root] : []),
+                ...['supply', 'open', '--json', '--provider', arg.provider, arg.object],
+            ],
+            this.cwd,
+            this.outputChannel,
+            undefined,
+            // The reason for a failure is in the JSON, as for `pc ide open`.
+            { allowFailure: true },
+        );
+        return readInventoryAnswer(run);
+    }
+
+    /** `pc login` for a plugin, in a terminal the user can read; whether it logged in. */
+    private async login(arg: { plugin: string; root?: string }): Promise<boolean> {
+        if (!this.cliPath) {
+            throw new Error('there is no `pc` beside the PartCAD service to log in with');
+        }
+        return runAsTask(
+            `Log in to ${arg.plugin}`,
+            this.cliPath,
+            [...this.globalArgs, ...(arg.root ? ['-p', arg.root] : []), 'login', arg.plugin],
+            { cwd: this.cwd },
+        );
+    }
+
     /** Take this backend's registration of 'name' away, for a stand-in to be registered under it; whether it had one. */
     yieldCommand(name: string): boolean {
         const command = this.commands.get(name);
@@ -1258,7 +1300,14 @@ class JsonRpcBackend implements PartcadBackend {
             this.send(
                 'requirements.check',
                 // A package is asked about as a package: it names no object.
-                { package: a.pkg, object: a.kind === 'package' ? undefined : a.name, kind: a.kind, verify: a.verify },
+                {
+                    package: a.pkg,
+                    object: a.kind === 'package' ? undefined : a.name,
+                    kind: a.kind,
+                    verify: a.verify,
+                    ...(a.run === undefined ? {} : { run: a.run }),
+                    ...(a.only === undefined ? {} : { only: a.only }),
+                },
                 a.cancellation,
             ),
         );
@@ -1357,6 +1406,36 @@ class JsonRpcBackend implements PartcadBackend {
                 a.cancellation,
             ),
         );
+        // "Find in..." (see 'findIn.ts'): 'pc supply find --list', who would be
+        // asked and nobody asked, and 'pc supply find --provider', whether that
+        // one has it. The first is a method of its own, so that a daemon from
+        // before it refuses it instead of asking them all. What nobody has is an
+        // answer here and not an error ('ignore_missing'), and no Build vs Buy
+        // choice is sent: the object is looked for as it is sold, whatever the
+        // user decided to build.
+        reg('partcad.supplyFindList', (a) =>
+            this.send('supply.find.list', { objects: a.objects, json: true }, a.cancellation),
+        );
+        reg('partcad.supplyFind', (a) =>
+            this.send(
+                'supply.find',
+                {
+                    objects: a.objects,
+                    provider: a.provider,
+                    // eslint-disable-next-line @typescript-eslint/naming-convention -- the daemon's spelling.
+                    ignore_missing: true,
+                    json: true,
+                },
+                a.cancellation,
+            ),
+        );
+        // And opening it there: 'pc supply open' and 'pc login', run here rather
+        // than sent over this connection. The page opens in a browser on this
+        // machine, which the daemon's need not be, and what 'pc login' saves is
+        // read by a 'pc' that starts after it, not by the context this
+        // connection has had since it was made.
+        reg('partcad.supplyOpen', (a) => this.openInventory(a));
+        reg('partcad.login', (a) => this.login(a));
         // The Analysis tabs - FEA, which lists the static, dynamic and thermal
         // scenarios, CFD and Warpage. What a part declares for each analysis is
         // configuration, read on every show to decide which apply: the
@@ -1379,6 +1458,8 @@ class JsonRpcBackend implements PartcadBackend {
                     // plugin's full name, or false for none; left out (undefined
                     // is not sent), the scenario's own 'remesh:'.
                     remesh: a.remesh,
+                    // The point of a sweep whose model comes back; every point is answered.
+                    point: a.point,
                     // 'warpage' alone: only what this run last answered.
                     stored: a.stored === true ? true : undefined,
                     // The panel has no file system in reach, so the model comes back
@@ -1399,7 +1480,7 @@ class JsonRpcBackend implements PartcadBackend {
         // range or deformation, or played - from what the run left: 'pc cae
         // render', never solving it again.
         reg('partcad.caeDraw', (a) => this.send('cae.render', caeDrawRequest(a), a.cancellation));
-        // The Qualification group's Simulation tab. What an object declares under
+        // The Qualification group's Multibody tab. What an object declares under
         // 'qual: sim:' is configuration, read on every show to decide whether the
         // tab applies; running one is 'pc qual test --simulation -f <name>', with the pictures
         // the plugin took of the scene sent back as bytes rather than as paths.

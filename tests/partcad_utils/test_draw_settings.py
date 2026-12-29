@@ -134,6 +134,7 @@ def test_the_daemon_says_it_once_whatever_the_number_of_drawings(monkeypatch):
     monkeypatch.setattr(pc_logging, "_said_once", set())
     monkeypatch.setattr(pc_logging, "_held", {})
     monkeypatch.setattr(pc_logging, "_said_texts", set())
+    monkeypatch.setattr(pc_logging, "_heard_texts", set())
     said = []
 
     class Collect(logging.Handler):
@@ -208,6 +209,7 @@ def test_a_bad_setting_both_ends_read_is_said_once_on_the_first_command(home, pa
     # The daemon first: its line is heard, and the client's own reading says nothing more.
     monkeypatch.setattr(pc_logging, "_said_once", set())
     monkeypatch.setattr(pc_logging, "_said_texts", set())
+    monkeypatch.setattr(pc_logging, "_heard_texts", set())
     partcad_warnings.clear()
     logging_remote_client._replay(logging.WARNING, sentence, None)
     UserConfig()

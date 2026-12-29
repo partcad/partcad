@@ -39,6 +39,18 @@ parameters, nearly always, and only when it declares some:
                 its parameters whether it declares any or not, as its
                 requirements are checked ('partcad.requirements'): a required
                 value with an expression in it is a constraint on them.
+    a scenario's 'validation:'
+                every criterion of it ('VALIDATION_SECTIONS'), over the
+                parameters of the object the scenario is of whether it declares
+                any or not, as its result is judged ('partcad.validation'). What
+                an expression comes to is a literal in a Python expression, so
+                what the criterion then is says nothing to the schema.
+
+    a scenario's conditions
+                those that are a quantity ('CONDITION_KEYS'), over the same
+                parameters, before anything reads them ('partcad.cae.of_shape',
+                'partcad.simulation.of_shape'): what is handed to a solver, and
+                what an answer is remembered by, is what they came to.
 
 PartCAD reads this to know where to work an expression out, and so does 'pc
 lint' ('assy_lint.check_expressions'), which works each one out with the
@@ -59,7 +71,7 @@ works out for itself.
 import copy
 import typing
 
-from . import expr
+from . import cae_kinds, expr
 from .parameters import has_value, is_movement_parameter, normalize_parameters, parameter_value, value_as_written
 
 # The sections of an interface's declaration that '%...%' expressions are
@@ -136,12 +148,42 @@ WALLS_SCENE_FIELDS = ("sketch", "height", "thickness", "wall", "interiorWall")
 # required value may be a constraint on its parameters: what each required
 # parameter's declaration and value have to be, and every value of the
 # sections below -- a physical property (its dimensions among them), where a
-# port or an interface instance is, a price. Not a feature, which is prose, nor a
+# port or an interface instance is, a price. Not a feature's sentence, which is prose, nor a
 # parameter's 'type' or 'enum', which are names; nor the names of what is
 # required (a port, an interface, an instance), which are matched as written.
 REQUIREMENTS_KEY = "requirements"
 REQUIREMENT_PARAMETER_FIELDS = ("min", "max", "default", "value")
 REQUIREMENT_SECTIONS = ("physics", "ports", "interfaces", "price")
+# And of a feature that says when it has to hold: every value of its conditions,
+# and the criteria of what to expect then, which are Python as a 'validation:' is.
+FEATURE_CONDITIONS = "conditions"
+FEATURE_EXPECT = "expect"
+
+# The sections of a shape holding named scenarios, each of which may state a
+# 'validation:' -- an expression, a list of them or a map of names to them
+# ('partcad.validation') -- by the path to the section. A scenario section may
+# also be the one unnamed scenario itself ('partcad.cae.LEGACY_SCENARIO').
+VALIDATION_KEY = "validation"
+# Every kind of analysis but 'warpage', which is judged by the design's tolerance.
+VALIDATION_SECTIONS = tuple((kind,) for kind in cae_kinds.NAMES if kind != "warpage") + (("qual", "sim"), ("simulate",))
+
+# The conditions of a scenario that are a quantity, by the kind of analysis: what
+# may be said over the object's parameters. Not the names among them - of what is
+# held ('fix'), of a scene, of where the fluid is - nor what another scenario says
+# ('CONDITION_FROM'), whose 'take:' is a criterion's expression.
+CONDITION_KEYS = {
+    "fea": ("load", "gravity"),
+    "cfd": ("load", "disk", "flow", "speed", "offset", "stream", "reference"),
+    "thermal": ("temperature", "heat", "convection"),
+    "multibody": ("offset",),
+}
+# The sections holding the scenarios of each of those kinds, by the path to each.
+CONDITION_SECTIONS = tuple((kind, (kind,)) for kind in CONDITION_KEYS) + (
+    ("multibody", ("qual", "sim")),
+    ("multibody", ("simulate",)),
+)
+CONDITION_FROM = "from"
+CONDITION_TAKE = "take"
 
 # The CMF sections, and the kind each declares.
 CMF_SECTIONS = {"colors": "color", "materials": "material", "finishes": "finish"}
@@ -162,6 +204,8 @@ class Site(typing.NamedTuple):
     PartCAD works it out -- for a colour, a material or a finish with its
     reserved escapes hidden (see 'expr.hide_escapes'). ``values`` are what its
     expressions are worked out over, with every parameter at its default.
+    ``literal`` says each is put back as a literal of the Python expression that
+    ``text`` is, so that ``text`` stays a text whatever one of them comes to.
     """
 
     kind: str
@@ -170,6 +214,7 @@ class Site(typing.NamedTuple):
     key: bool
     text: str
     values: dict
+    literal: bool = False
 
 
 def sites(document) -> typing.Iterator[Site]:
@@ -277,6 +322,8 @@ def _shape(kind: str, section: str, name: str, config: dict):
         yield from fields(SHAPE_SECTIONS, values)
     yield from fields(TRANSFORM_KEYS, values)
     yield from _requirements(kind, section, name, config, values)
+    yield from _validations(kind, section, name, config, values)
+    yield from _conditions(kind, section, name, config, values)
     yield from _manufacturing(kind, section, name, config, values)
     if kind == "part":
         yield from fields((VISUAL_KEY,), values)
@@ -320,6 +367,14 @@ def _requirements(kind: str, section: str, name: str, config: dict, values: dict
             for field in REQUIREMENT_PARAMETER_FIELDS:
                 if field in fields:
                     yield from _values_of(kind, name, path + ("parameters", param, field), fields[field], values)
+    features = required.get("features")
+    for feature, said in features.items() if isinstance(features, dict) else ():
+        if not isinstance(said, dict):
+            continue
+        where = path + ("features", feature)
+        conditions, expect = said.get(FEATURE_CONDITIONS), said.get(FEATURE_EXPECT)
+        yield from _values_of(kind, name, where + (FEATURE_CONDITIONS,), conditions, values)
+        yield from _criteria_of(kind, name, where + (FEATURE_EXPECT,), expect, values)
     for key in REQUIREMENT_SECTIONS:
         entries = required.get(key)
         if not isinstance(entries, dict):
@@ -331,6 +386,60 @@ def _requirements(kind: str, section: str, name: str, config: dict, values: dict
                 # Instance names, matched as written.
                 continue
             yield from _values_of(kind, name, path + (key, entry), value, values)
+
+
+def _validations(kind: str, section: str, name: str, config: dict, values: dict):
+    """Every criterion of a shape's scenarios with an expression in it (see 'VALIDATION_SECTIONS')."""
+    for steps in VALIDATION_SECTIONS:
+        scenarios = config
+        for step in steps:
+            scenarios = scenarios.get(step) if isinstance(scenarios, dict) else None
+        if not isinstance(scenarios, dict):
+            continue
+        path = (section, name) + steps
+        # The unnamed form states it beside its conditions.
+        stated = [(path + (VALIDATION_KEY,), scenarios.get(VALIDATION_KEY))]
+        stated += [
+            (path + (scenario, VALIDATION_KEY), entry.get(VALIDATION_KEY))
+            for scenario, entry in scenarios.items()
+            if isinstance(entry, dict) and scenario != VALIDATION_KEY
+        ]
+        for where, validation in stated:
+            yield from _criteria_of(kind, name, where, validation, values)
+
+
+def _conditions(kind: str, section: str, name: str, config: dict, values: dict):
+    """Every condition of a shape's scenarios with an expression in it (see 'CONDITION_KEYS')."""
+    for analysis, steps in CONDITION_SECTIONS:
+        scenarios = config
+        for step in steps:
+            scenarios = scenarios.get(step) if isinstance(scenarios, dict) else None
+        if not isinstance(scenarios, dict):
+            continue
+        path = (section, name) + steps
+        keys = CONDITION_KEYS[analysis]
+        # The unnamed form states them where the others state their scenarios.
+        unnamed = any(key in scenarios for key in keys)
+        for where, scenario in [(path, scenarios)] if unnamed else [(path + (n,), s) for n, s in scenarios.items()]:
+            for key in keys if isinstance(scenario, dict) else ():
+                yield from _condition_of(kind, name, where + (key,), scenario.get(key), values)
+
+
+def _condition_of(kind: str, name: str, path: tuple, value, values: dict):
+    if isinstance(value, dict) and CONDITION_FROM in value:
+        yield from _criteria_of(kind, name, path + (CONDITION_TAKE,), value.get(CONDITION_TAKE), values)
+    elif isinstance(value, dict):
+        for key, item in value.items():
+            yield from _condition_of(kind, name, path + (key,), item, values)
+    else:
+        yield from _values_of(kind, name, path, value, values)
+
+
+def _criteria_of(kind: str, name: str, path: tuple, stated, values: dict):
+    """Every criterion at or under 'path' with a '%...%' in it, where '%%' is the remainder of a division."""
+    for site in _values_of(kind, name, path, stated, values):
+        if expr.in_criterion(site.text):
+            yield site._replace(literal=True)
 
 
 def _values_of(kind: str, name: str, path: tuple, value, values: dict):

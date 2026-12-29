@@ -58,18 +58,26 @@ Each item has `name`, `kind`, `count`, `desc`, `vendor`, `sku`,
 A printed or molded part needs nothing bought and is not listed. `-s` is
 accepted and changes nothing.
 
-`pc bom` does not read the Build vs Buy choices (`/pc:mfg-bvb`). A part that can
-be both bought and made is listed as bought, even when the user chose to build
-it, and its stock is not listed. Say so when choices have been made.
+`pc bom`, `pc supply find` and `pc supply quote` follow the Build vs Buy choices
+(`/pc:mfg-bvb`) saved for the object they name. A line the user chose to build is
+listed, looked for and quoted as what it is made of: a part as its stock, a
+sub-assembly as its own lines. Anything that can be both and was not chosen is
+bought. `pc --no-ansi bvb <object> 2>&1` shows the choices; say which ones the
+list follows. They belong to that one object: a line named on its own is quoted
+as bought, whatever was chosen for it in an assembly. A scene has none of its
+own, and `pc bvb` refuses one: skip it there, and everything that can be bought
+is.
 
 ## 4. Who supplies it
 
 ```sh
 pc --no-ansi list providers 2>&1                           # this package's
 pc --no-ansi list providers '<package>...' 2>&1             # and every package below it
+pc --no-ansi supply find --list <object>#<count> 2>&1       # who would be asked; asks nobody
 pc --no-ansi supply find <object>#<count> 2>&1
 pc --no-ansi supply find --json --ignore-missing <object>#<count> 2>&1
 pc --no-ansi supply caps -p '<package>:<provider>' 2>&1    # a manufacturer's capabilities
+pc --no-ansi supply open --no-browser --json -p '<package>:<provider>' <object> 2>&1   # the item's page there
 ```
 
 A spec is `<object>#<count>`; give several, separated by spaces. The count
@@ -79,10 +87,19 @@ parsed: write `#`.
 - `-r` breaks every assembly down to its parts, instead of stopping at one sold
   assembled.
 - `--provider <provider>` asks one provider only.
+- `--list` names the providers that would be asked, whether or not they have the
+  item, without running any. Use it to see who there is, not who sells it.
+- `(4 of 10)` after a supplier is what it has of the line: the quote takes those
+  from it and the rest from the suppliers after it. `--json` leaves it out.
 - `--ignore-missing` names what nobody supplies instead of failing. In
   `--json`, such a line is `{}` where a supplied one is a list.
 - `--qos <text>` is handed to providers as it is. PartCAD gives it no meaning,
   so use it only where a provider documents one.
+- `supply open` opens the supplier's inventory in the user's browser, on the
+  object if one is named. With `--no-browser` it only prints the address, which
+  is what to give a user who is not at this machine. Not every supplier has one:
+  `--json` then answers `"unsupported": true`, and `"login": true` for one the
+  user has to `pc login` to first.
 - `supply caps` works for a `manufacturer`. On a `store` it fails with a
   traceback.
 
@@ -105,6 +122,9 @@ supplier:
                            "cartId": "123456", "etaMin": ..., "etaMax": ...}}}
 ```
 
+- A line can be in the cart of more than one supplier, each with its own share in
+  `count`: `:screw#6 (of 10)` in the listing. Say who supplies how many, and add
+  the shares up before saying that a line is covered.
 - `expire`, `etaMin` and `etaMax` are Unix times; say them as dates.
 - `price` is the whole cart, in `currency`.
 - `cart.skus` says how many of each SKU to order, packs rounded up.

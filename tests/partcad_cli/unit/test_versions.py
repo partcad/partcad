@@ -237,3 +237,46 @@ def test_every_partcad_self_pin_is_declared_in_bumpversion():
         + "\n  ".join(undeclared)
         + "\nAdd an entry naming the file to dev-tools/bumpversion.toml."
     )
+
+
+# The npm packages in `web/`, which are published by the release and need each
+# other at exactly its version.
+NPM_WORKSPACE = REPO_ROOT / "web"
+NPM_PACKAGES = json.loads((NPM_WORKSPACE / "package.json").read_text(encoding="utf-8"))["workspaces"]
+
+
+@pytest.mark.parametrize("name", NPM_PACKAGES)
+def test_every_npm_package_moves_with_the_release(name):
+    """Its version and its pins on the others, here and in what the next bump would write."""
+    path = "web/%s/package.json" % name
+    text = (REPO_ROOT / path).read_text(encoding="utf-8")
+    config = _bumpversion()
+    for version in (config["current_version"], "999.0.0"):
+        manifest = json.loads(text)
+        needed = {k: v for k, v in manifest.get("dependencies", {}).items() if k.startswith("@partcad/")}
+        assert {manifest["version"], *needed.values()} == {version}, (
+            "%s is not all in dev-tools/bumpversion.toml" % path
+        )
+        for entry in config["files"]:
+            if entry["filename"] == path:
+                old = entry["search"].replace("{current_version}", config["current_version"])
+                text = text.replace(old, entry["replace"].replace("{new_version}", "999.0.0"))
+
+
+def test_the_npm_lock_files_move_with_the_release():
+    """`npm ci` refuses a lock file that says another version than the packages it is of."""
+    config = _bumpversion()
+    for path in ("web/package-lock.json", "examples/feature_web_react/package-lock.json"):
+        text = (REPO_ROOT / path).read_text(encoding="utf-8")
+        for entry in config["files"]:
+            if entry["filename"] == path:
+                old = entry["search"].replace("{current_version}", config["current_version"])
+                text = text.replace(old, entry["replace"].replace("{new_version}", "999.0.0"))
+        for where, package in json.loads(text)["packages"].items():
+            ours = package.get("name", where.rpartition("node_modules/")[2]).startswith("@partcad/")
+            # The root of a workspace is private, and a link has no version.
+            if ours and where and not package.get("link"):
+                assert package["version"] == "999.0.0", "%s: %s stays behind" % (path, where)
+            for needed, version in package.get("dependencies", {}).items():
+                if needed.startswith("@partcad/") and not version.startswith("file:"):
+                    assert version == "999.0.0", "%s: what %s needs stays behind" % (path, where)

@@ -64,6 +64,7 @@ from typing import Callable, Dict, List, Optional, Tuple, Union
 
 from . import __version__, container_files, container_service, docker_image
 from . import logging as pc_logging
+from . import net_retry
 from .json_rpc_client import RuntimeJsonRpcClient
 
 MOUNT = "mount"
@@ -400,9 +401,12 @@ class _ReporterFailed(Exception):
 
 
 def _pull_reporting(
-    client, name: str, progress: Callable[[PullProgress], None], clock: Callable[[], float] = time.monotonic
+    client,
+    name: str,
+    progress: Optional[Callable[[PullProgress], None]] = None,
+    clock: Callable[[], float] = time.monotonic,
 ) -> None:
-    """Pull ``name``, telling ``progress`` how far it has got; raises with the daemon's own reason.
+    """Pull ``name``, telling ``progress``, if given, how far it has got; raises with the daemon's own reason.
 
     The streaming API rather than `images.pull`, which reads the same stream to
     the end and discards it -- error and all, so that an image the registry
@@ -418,6 +422,7 @@ def _pull_reporting(
     """
 
     def tell(status: PullProgress) -> None:
+        assert progress is not None  # said only where somebody is told
         try:
             progress(status)
         except Exception as e:
@@ -429,7 +434,7 @@ def _pull_reporting(
         for event in client.api.pull(name, stream=True, decode=True):
             if event.get("error"):
                 raise RuntimeError(str(event.get("error")).strip())
-            if not tracker.feed(event) or not tracker.status.layers:
+            if progress is None or not tracker.feed(event) or not tracker.status.layers:
                 continue
             now = clock()
             if last is None or now - last >= PULL_REPORT_SECONDS:
@@ -443,6 +448,30 @@ def _pull_reporting(
         raise
     if last is not None:
         tell(tracker.snapshot(finished=True))
+
+
+def pull_image(client, name: str, progress: Optional[Callable[[PullProgress], None]] = None) -> None:
+    """Pull ``name``, again where the registry or the network failed for the moment only (see `net_retry`).
+
+    Without it one connection a registry dropped was an image "not available",
+    and what needed it went on without: to another image that lacks the tools,
+    or to no container at all.
+    """
+    attempt = 0
+    while True:
+        try:
+            return _pull_reporting(client, name, progress)
+        except _ReporterFailed:
+            raise
+        except Exception as e:
+            # The registry's reason alone: the daemon answers 500 with it,
+            # whatever it is, and "500 Server Error" by itself says "try later".
+            why = getattr(e, "explanation", None) or e
+            patience = net_retry.again("Pulling %s" % name, attempt, why) if net_retry.says_passing(why) else None
+            if patience is None:
+                raise
+        time.sleep(patience)
+        attempt += 1
 
 
 def resolve_image(client, image: str, progress: Optional[Callable[[PullProgress], None]] = None):
@@ -467,9 +496,7 @@ def resolve_image(client, image: str, progress: Optional[Callable[[PullProgress]
     errors = []
     for name in names:
         try:
-            if progress is None:
-                return name, client.images.pull(name)
-            _pull_reporting(client, name, progress)
+            pull_image(client, name, progress)
             return name, client.images.get(name)
         except _ReporterFailed as e:
             # Not this name's failure, and no reason to try another.

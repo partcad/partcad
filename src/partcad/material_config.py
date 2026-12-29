@@ -8,8 +8,7 @@ from .config import Configuration
 
 
 class MaterialConfiguration:
-    def __init__(self, name, config):
-        super().__init__(name, config)  # pyright: ignore[reportCallIssue]  # the class is never instantiated
+    """How the declaration of a material is normalized: nothing constructs one, 'normalize' is all it is."""
 
     @staticmethod
     def normalize(name, config, object_name, user_config=None):

@@ -550,7 +550,7 @@ class ManufacturabilityTest(BasicQualification):
         """What 'provider' answers when asked whether it would make one of 'part': its 'test'.
 
         Handed what its 'quote' is handed, one of the part in a cart of its own,
-        the way a single item is priced (see 'Context._price_at'). Asked once
+        the way a single item is priced (see 'Context.price_at_async'). Asked once
         however many are waiting on it at the same time (see '_asking').
         """
         key = (asyncio.get_running_loop(), provider, part.project_name, part.name)

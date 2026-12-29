@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-19 06:19+0000\n"
+"POT-Creation-Date: 2026-12-25 16:45+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: zh_CN\n"
@@ -17,7 +17,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.19.0\n"
+"Generated-By: Babel 2.18.0\n"
 
 #: ../../source/digital_thread/introduction.rst:5
 msgid "Introduction"
@@ -88,6 +88,7 @@ msgid "``requirements:`` -- features, ports, interfaces, physical properties"
 msgstr "``requirements:`` -- 特性、端口、接口、物理属性"
 
 #: ../../source/digital_thread/introduction.rst:38
+#: ../../source/digital_thread/introduction.rst:57
 msgid "``pc qual test``, ``/pc:qual-test``"
 msgstr "``pc qual test`` 、 ``/pc:qual-test``"
 
@@ -106,9 +107,8 @@ msgid ""
 msgstr "零件的脚本或文件、它的参数、端口和接口；装配体的各条链接和各个连接；草图、场景"
 
 #: ../../source/digital_thread/introduction.rst:43
-#, fuzzy
 msgid "``pc info``, ``pc design render``, ``pc design export``"
-msgstr "``pc info``、``pc render``、``pc export``"
+msgstr "``pc info``、``pc design render``、``pc design export``"
 
 #: ../../source/digital_thread/introduction.rst:44
 msgid "**Design**"
@@ -119,16 +119,17 @@ msgid ":doc:`Analysis </digital_thread/lifecycle/analysis>`"
 msgstr ":doc:`Analysis </digital_thread/lifecycle/analysis>`"
 
 #: ../../source/digital_thread/introduction.rst:46
+#, fuzzy
 msgid ""
 "``physics:``, materials, ``fea:``, ``dynamic:``, ``thermal:``, ``cfd:``, "
-"``qual: sim:``"
+"``warpage:``, ``multibody:``"
 msgstr ""
 "``physics:`` 、材料、 ``fea:`` 、 ``dynamic:`` 、 ``thermal:`` 、 ``cfd:`` 、 "
-"``qual: sim:``"
+"``warpage:`` 、 ``qual: sim:``"
 
 #: ../../source/digital_thread/introduction.rst:48
-msgid "``pc info``, ``pc cae``, ``pc qual test --simulation``"
-msgstr "``pc info`` 、 ``pc cae`` 、 ``pc qual test --simulation``"
+msgid "``pc info``, ``pc cae``"
+msgstr ""
 
 #: ../../source/digital_thread/introduction.rst:49
 msgid "**Analysis**"
@@ -145,9 +146,8 @@ msgid ""
 msgstr "``manufacturing:``、``vendor:`` 和 ``sku:``、材料、公差、软件、装配体的装配说明"
 
 #: ../../source/digital_thread/introduction.rst:53
-#, fuzzy
 msgid "``pc bom``, ``pc supply``, ``pc instructions``, ``pc design cam``"
-msgstr "``pc bom``、``pc supply``、``pc instructions``、``pc cam``"
+msgstr "``pc bom``、``pc supply``、``pc instructions``、``pc design cam``"
 
 #: ../../source/digital_thread/introduction.rst:54
 msgid "**Manufacturing**"
@@ -160,10 +160,6 @@ msgstr ":doc:`Qualification </digital_thread/lifecycle/qualification>`"
 #: ../../source/digital_thread/introduction.rst:56
 msgid "the claims all of the above make, checked"
 msgstr "上述一切所作的那些断言，经过检查"
-
-#: ../../source/digital_thread/introduction.rst:57
-msgid "``pc qual test``, ``pc qual test --simulation``, ``/pc:qual-test``"
-msgstr "``pc qual test`` 、 ``pc qual test --simulation`` 、 ``/pc:qual-test``"
 
 #: ../../source/digital_thread/introduction.rst:58
 msgid "**Qualification**"
@@ -220,12 +216,13 @@ msgid "Every claim can be checked"
 msgstr "每一条断言都可以被检查"
 
 #: ../../source/digital_thread/introduction.rst:88
+#, fuzzy
 msgid ""
 "A declaration states claims: this part is made by laser cutting, this "
 "assembly's parts do not overlap, this mass is under 50 grams, this robot "
 "does not tip over. ``pc qual test`` checks every claim that can be "
-"measured, ``pc qual test --simulation`` every claim about behaviour that "
-"a simulation can show, and the ``/pc:qual-test`` agent skill judges the "
+"measured, ``pc cae multibody`` every claim about behaviour that a "
+"simulation can show, and the ``/pc:qual-test`` agent skill judges the "
 "rest from evidence it gathers and names. See "
 ":doc:`/digital_thread/lifecycle/qualification`."
 msgstr ""
@@ -249,3 +246,9 @@ msgid ""
 msgstr ""
 "一个包会导入其他包 -- 标准紧固件、某个供应商的目录册、某位同事的子装配体 -- 并按名称使用它们的对象（ ``//pub/std/...`` "
 "）。一个产品的主线贯穿它所由之构成的每一个包：螺钉的接口属于螺钉那个包，它的供应商属于供应商那个包，而两者都是在它们被声明的地方读取的，而不是被复制进来的。"
+
+#~ msgid "``pc info``, ``pc cae``, ``pc qual test --simulation``"
+#~ msgstr "``pc info`` 、 ``pc cae`` 、 ``pc qual test --simulation``"
+
+#~ msgid "``pc qual test``, ``pc qual test --simulation``, ``/pc:qual-test``"
+#~ msgstr "``pc qual test`` 、 ``pc qual test --simulation`` 、 ``/pc:qual-test``"

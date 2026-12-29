@@ -351,6 +351,47 @@ def test_assembly_instructions_carry_this_machines_build_vs_buy_choices(tmp_path
     assert request["object"] == "robot"
 
 
+def test_the_bill_of_materials_carries_this_machines_build_vs_buy_choices(tmp_path, monkeypatch):
+    monkeypatch.setattr(mcp_server.garage, "load_all_bvb", lambda: {"//pkg:robot": {"//pkg:arm": "build"}})
+    daemon, server = serve(tmp_path, {"bom": lambda params, emit: {"items": []}})
+    call(server, "bom", {"object": "robot"})
+    (request,) = requests(daemon, "bom")
+    assert request["bvb"] == {"//pkg:robot": {"//pkg:arm": "build"}}
+
+
+@pytest.mark.parametrize("method", sorted(mcp_server._TAKES_CHOICES))
+def test_execute_sends_the_choices_with_the_methods_that_take_them(tmp_path, monkeypatch, method):
+    monkeypatch.setattr(mcp_server.garage, "load_all_bvb", lambda: {"//pkg:robot": {"//pkg:arm": "build"}})
+    daemon, server = serve(tmp_path, {method: lambda params, emit: {}})
+    call(server, "execute", {"method": method, "params": {"object": "robot"}})
+    (request,) = requests(daemon, method)
+    assert request["bvb"] == {"//pkg:robot": {"//pkg:arm": "build"}}
+
+
+@pytest.mark.parametrize("method", ["supply.find", "supply.quote.cart", "qual.run"])
+def test_execute_sends_the_saved_choices_where_the_ones_given_would_not_be_read(tmp_path, monkeypatch, method):
+    """These read every object's, 'bvb': one object's 'choices' would leave them with the defaults."""
+    monkeypatch.setattr(mcp_server.garage, "load_all_bvb", lambda: {"//pkg:robot": {"//pkg:arm": "build"}})
+    daemon, server = serve(tmp_path, {method: lambda params, emit: {}})
+    call(server, "execute", {"method": method, "params": {"choices": {"//pkg:arm": "buy"}}})
+    (request,) = requests(daemon, method)
+    assert request["bvb"] == {"//pkg:robot": {"//pkg:arm": "build"}}
+
+
+def test_execute_leaves_the_choices_it_was_given_alone(tmp_path, monkeypatch):
+    """And sends none with a method that takes none."""
+    monkeypatch.setattr(mcp_server.garage, "load_all_bvb", lambda: {"//pkg:robot": {"//pkg:arm": "build"}})
+    daemon, server = serve(tmp_path, {"bom": lambda params, emit: {}, "info.object": lambda params, emit: {}})
+    call(server, "execute", {"method": "bom", "params": {"object": "robot", "bvb": {}}})
+    call(server, "execute", {"method": "bom", "params": {"object": "robot", "choices": {"//pkg:arm": "buy"}}})
+    call(server, "execute", {"method": "info.object", "params": {"object": "robot"}})
+    given, chosen = requests(daemon, "bom")
+    assert given["bvb"] == {}
+    assert "bvb" not in chosen and chosen["choices"] == {"//pkg:arm": "buy"}
+    (info,) = requests(daemon, "info.object")
+    assert "bvb" not in info
+
+
 # --- Results -----------------------------------------------------------------
 
 
@@ -949,6 +990,19 @@ def test_login_with_a_browser_that_will_not_start_says_so_rather_than_wait(tmp_p
     _, server = serve(tmp_path, {"plugin.login": browser_step})
     result = call(server, "login", {"plugin": "//p:repo", "interactive": True})
     assert result.is_error and "could not start Google Chrome" in body(result)["error"]
+
+
+def test_login_with_its_profile_open_already_asks_for_that_window_to_be_closed(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    from partcad_client import browser as pc_browser
+
+    monkeypatch.setattr(pc_browser, "choose", lambda name=None: pc_browser.Browser("chrome", ["/x/chrome"]))
+    monkeypatch.setattr(pc_browser, "in_use", lambda browser: True)
+    monkeypatch.setattr(pc_browser, "open_browser", lambda url, chosen: pytest.fail("nothing is to be started"))
+    answer = {"plugin": "//p:repo", "status": "browser", "spec": LOGIN_SPEC}
+    _, server = serve(tmp_path, {"plugin.login": lambda params, emit: answer})
+    result = call(server, "login", {"plugin": "//p:repo", "interactive": True})
+    assert result.is_error and "close the Google Chrome window PartCAD opened before" in body(result)["error"]
 
 
 def test_qual_test_asks_for_the_subtypes_and_the_tests_named(tmp_path):
@@ -1696,7 +1750,7 @@ def test_a_sim_tool_with_neither_engine_nor_object_is_refused_without_asking(tmp
     daemon, server = serve(tmp_path, {})
     result = call(server, tool, {})
     assert result.is_error
-    assert "no default engine" in body(result)["error"]
+    assert "Name an engine, or an object that declares a simulation" in body(result)["error"]
     assert daemon.calls == [] or all(name != "sim.info" and name != "sim.params" for name, _ in daemon.calls)
 
 

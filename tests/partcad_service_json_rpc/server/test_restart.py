@@ -37,6 +37,7 @@ from partcad_service_json_rpc.server import command
 from partcad_service_json_rpc.server import server as server_module
 from partcad_service_json_rpc.server.config import from_data
 from partcad_service_json_rpc.server.service import templates
+from partcad_utils import timeouts
 from partcad_utils.framing import read_message, write_message
 from partcad_utils.server_protocol import CLOSE_RESTARTING, FORBIDDEN, RESTARTING, RESTARTING_EVENT
 
@@ -151,7 +152,12 @@ def test_everybody_is_told_and_what_there_is_time_for_is_finished(serving, conne
                     # What waited for its turn is not made to wait for the end of what has it.
                     answer = await behind.answer(waiting)
                     assert answer["error"]["code"] == RESTARTING
-                    assert [event["method"] for event in behind.events] == [RESTARTING_EVENT]
+                    # And that it waited, which it no longer does.
+                    waited = [event["params"]["kind"] for event in behind.events if event["method"] == "log"]
+                    assert waited == [timeouts.START, timeouts.END]
+                    assert [event["method"] for event in behind.events if event["method"] != "log"] == [
+                        RESTARTING_EVENT
+                    ]
                     assert await behind.message() is None and behind.ws.close_code == CLOSE_RESTARTING
                 assert (await http.get(running.url + "/readyz")).status == 503
                 assert (await http.get(running.url + "/healthz")).status == 200

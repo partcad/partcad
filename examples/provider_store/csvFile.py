@@ -17,6 +17,8 @@ def load():
             stock[(row["vendor"], row["sku"])] = (
                 int(row["count"]),
                 float(row["price"]),
+                # The line of the file it is on, for 'open'.
+                reader.line_num,
             )
 
 
@@ -58,12 +60,16 @@ elif __name__ == "avail":
     if (vendor, sku) in stock:
         output = {
             "available": stock[(vendor, sku)][0] * count_per_sku >= count,
+            # How many parts there are, enough or not: when they are too few,
+            # PartCAD can take these and buy the rest from the next supplier.
+            "pieces": stock[(vendor, sku)][0] * count_per_sku,
             "count": stock[(vendor, sku)][0],
             "price": stock[(vendor, sku)][1],
         }
     else:
         output = {
             "available": False,
+            "pieces": 0,
         }
 
 elif __name__ == "quote":
@@ -92,6 +98,26 @@ elif __name__ == "quote":
         "etaMin": (NOW + timedelta(hours=1)).timestamp(),
         "etaMax": (NOW + timedelta(hours=2)).timestamp(),
     }
+
+elif __name__ == "open":
+    # Asked by 'pc supply open': the page this inventory is at, and the item on
+    # it when one is named. PartCAD opens it; nothing opens from in here. Where
+    # the parameters name no page, what is said is all there is to show.
+    load()
+
+    page = request["parameters"].get("page")
+    item = (request.get("vendor"), request.get("sku"))
+    if not item[1]:
+        output = {"url": page, "message": "%d kinds of parts on the shelf" % len(stock)}
+    elif item in stock:
+        output = {
+            # A line of a file, as GitHub shows one.
+            "url": page and "%s#L%d" % (page, stock[item][2]),
+            "message": "%s %s: %d on the shelf" % (item[0], item[1], stock[item][0]),
+        }
+    else:
+        # Not a failure: the inventory is still worth opening.
+        output = {"url": page, "message": "%s %s is not on this shelf" % item}
 
 elif __name__ == "order":
     # Asked twice by 'pc supply order': first with 'dryRun', for what the

@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-19 06:19+0000\n"
+"POT-Creation-Date: 2026-12-27 06:03+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: es\n"
@@ -17,14 +17,13 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.19.0\n"
+"Generated-By: Babel 2.18.0\n"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:5
 msgid "Buy"
 msgstr "Buy"
 
 #: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:7
-#, fuzzy
 msgid ""
 "**Buy** is what is bought: where each line can be obtained, and a quote "
 "per supplier. It is the other half of :doc:`Build vs Buy "
@@ -38,7 +37,12 @@ msgstr ""
 "**Buy** es lo que se compra: dónde se puede obtener cada línea, y un "
 "presupuesto por proveedor. Es la otra mitad de :doc:`Build vs Buy "
 "</digital_thread/lifecycle/manufacturing_bvb>` -- aquí se pregunta por "
-"cada línea cuyo interruptor dice *buy*."
+"cada línea cuyo interruptor dice *buy*, y por ninguna cuyo interruptor "
+"dice *build*: por una pieza que usted fabrica se pregunta como el "
+"material en bruto del que se hace, y por un subensamblaje que usted monta"
+" como aquello de lo que está hecho. La pestaña y ``pc supply find`` / "
+"``pc supply quote`` leen las elecciones de esta máquina, así que "
+"coinciden con la lista de materiales en cada línea."
 
 #: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:17
 msgid "In the UI"
@@ -67,8 +71,7 @@ msgstr ""
 msgid "On the command line"
 msgstr "En la línea de comandos"
 
-#: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:39
-#, fuzzy
+#: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:40
 msgid ""
 "``find`` and ``quote`` take parts and assemblies alike. An assembly that "
 "is sold assembled is ordered as one item, unless you chose to build it, "
@@ -79,15 +82,20 @@ msgid ""
 "``bracket``'s Build vs Buy table says it is built."
 msgstr ""
 "``find`` y ``quote`` aceptan tanto piezas como ensamblajes. Un ensamblaje"
-" que se vende montado se pide como un solo artículo, y el recorrido hacia"
-" abajo se detiene en cada subensamblaje que lo sea; ``-r`` llega hasta "
-"las piezas de todos modos."
+" que se vende montado se pide como un solo artículo, salvo que usted haya"
+" elegido fabricarlo, y el recorrido hacia abajo se detiene en cada "
+"subensamblaje que se compra; ``-r`` llega hasta las piezas de todos "
+"modos. Una pieza que usted eligió fabricar se presupuesta como su "
+"material en bruto de cualquier forma, incluso cuando es el objeto por el "
+"que se pregunta: ``pc supply quote :bracket`` pone precio a la plancha de"
+" la que se corta una vez que la tabla Build vs Buy de ``bracket`` dice "
+"que se fabrica."
 
-#: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:50
+#: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:51
 msgid "Providers and suppliers"
 msgstr "Proveedores y suministradores"
 
-#: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:52
+#: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:53
 msgid ""
 "PartCAD currently supports two types of providers -- entities that can "
 "provide parts and assemblies -- ``store`` and ``manufacturer``. ``store``"
@@ -101,7 +109,14 @@ msgstr ""
 "``vendor`` y ``SKU``. ``manufacturer`` presupuesta y pide piezas a partir"
 " de su modelo 3D, fabricándolas -- imprimiéndolas en 3D, por ejemplo."
 
-#: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:76
+#: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:59
+msgid ""
+"What you have in stock already, and the vendors you buy from, can be "
+"suppliers too, when an inventory system such as InvenTree, ERPNext, Odoo "
+"or Zoho Inventory keeps them: see :doc:`/plugins/inventory`."
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:81
 msgid ""
 "Assemblies that are sold in an assembled state are declared the same way,"
 " using ``vendor`` and ``sku`` on the assembly itself."
@@ -109,7 +124,7 @@ msgstr ""
 "Los ensamblajes que se venden ya ensamblados se declaran de la misma "
 "manera, usando ``vendor`` y ``sku`` en el propio ensamblaje."
 
-#: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:79
+#: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:84
 msgid ""
 "See :ref:`procurement` for more information about declaring purchasable "
 "objects, and :ref:`providers` for more information about the providers "
@@ -119,7 +134,7 @@ msgstr ""
 "declarar objetos comprables, y :ref:`providers` para obtener más "
 "información sobre los proveedores y cómo los selecciona PartCAD."
 
-#: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:83
+#: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:88
 msgid ""
 "In the future, PartCAD will support ``assembler``, which is supposed to "
 "produce an assembly given assembly instructions and using parts ordered "
@@ -129,7 +144,7 @@ msgstr ""
 " un ensamblaje a partir de instrucciones de ensamblaje y usando piezas "
 "pedidas a ``store``-s y ``manufacturer``-s."
 
-#: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:87
+#: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:92
 msgid ""
 "Currently, the provider has to be explicitly specified in the quote or "
 "order request, or explicitly specified as one of the suppliers in the "
@@ -141,7 +156,7 @@ msgstr ""
 " uno de los suministradores en el paquete donde se declaran las piezas, o"
 " en el paquete del ensamblaje para el que se abastecen:"
 
-#: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:98
+#: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:103
 msgid ""
 "A supplier is written from the point of view of the package that lists "
 "it, and is resolved against that package the way every other reference it"
@@ -155,7 +170,7 @@ msgstr ""
 " mientras que uno cualificado le permite comprar a un proveedor definido "
 "en otro sitio en lugar de declarar uno propio."
 
-#: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:103
+#: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:108
 msgid ""
 "A package served by a repository plugin has no ``partcad.yaml`` to write "
 "this in, so its plugin states the same section in the package's ``meta``,"
@@ -166,7 +181,7 @@ msgstr ""
 "misma sección en el ``meta`` del paquete, y se lee de la misma manera "
 "(consulte :ref:`repositories`):"
 
-#: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:111
+#: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:116
 msgid ""
 "A package the plugin serves below the top of its own package -- a "
 "catalogue's ``<package>/products/<category>/<subcategory>`` -- names a "
@@ -182,7 +197,7 @@ msgstr ""
 "sigue funcionando dondequiera que se importe el paquete y no solo en su "
 "lugar del índice público (véase :ref:`relative-references`)."
 
-#: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:117
+#: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:122
 msgid ""
 "A package that builds assemblies out of somebody else's parts can say "
 "where to buy them, too. When ``pc supply`` breaks an assembly (or a "
@@ -201,7 +216,7 @@ msgstr ""
 "piezas que no sabe nada de una tienda concreta puede presupuestarse "
 "igualmente en esa tienda:"
 
-#: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:134
+#: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:139
 msgid ""
 "A part asked for on its own, rather than as part of an assembly, is "
 "looked for at its own package's suppliers only, and so is every part ``pc"
@@ -211,7 +226,7 @@ msgstr ""
 "ensamblaje, se busca solo en los proveedores de su propio paquete, y lo "
 "mismo toda pieza que comprueba ``pc qual test``."
 
-#: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:137
+#: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:142
 msgid ""
 "In the future PartCAD will be able to select providers based on the "
 "location and preferences of the requester, while leaving the possibility "
@@ -223,11 +238,11 @@ msgstr ""
 " de un proveedor específico para las piezas correspondientes (por "
 "ejemplo, para piezas que usan un diseño patentado)."
 
-#: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:143
+#: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:148
 msgid "Examples"
 msgstr "Ejemplos"
 
-#: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:145
+#: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:150
 msgid ""
 "`examples/provider_store "
 "<https://github.com/partcad/partcad/tree/main/examples/provider_store>`_ "
@@ -244,15 +259,15 @@ msgstr ""
 " declara un ``manufacturer`` y piezas que fabrica a partir de sus "
 "modelos."
 
-#: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:151
+#: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:156
 msgid "Agent skills"
 msgstr "Skills de agente"
 
-#: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:153
+#: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:158
 msgid "``/pc:mfg-buy``"
 msgstr "``/pc:mfg-buy``"
 
-#: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:154
+#: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:159
 msgid ""
 "Gets every line that is bought quoted, by every supplier that can provide"
 " it."
@@ -260,11 +275,11 @@ msgstr ""
 "Pide presupuesto de cada línea que se compra, a cada proveedor que puede "
 "suministrarla."
 
-#: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:156
+#: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:161
 msgid "``/pc:mfg-buy-order``"
 msgstr "``/pc:mfg-buy-order``"
 
-#: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:157
+#: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:162
 msgid ""
 "Lays out exactly what to order from each supplier and at what price, and "
 "hands it over for you to place on your word: PartCAD cannot place an "
@@ -274,11 +289,11 @@ msgstr ""
 "entrega para que usted lo haga bajo su palabra: PartCAD todavía no puede "
 "hacer un pedido por sí mismo."
 
-#: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:161
+#: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:166
 msgid "``/pc:qual-test``"
 msgstr "``/pc:qual-test``"
 
-#: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:162
+#: ../../source/digital_thread/lifecycle/manufacturing_buy.rst:167
 msgid ""
 "Reads the bill of materials, which is what is procured, as part of giving"
 " a requirement its verdict."

@@ -8,8 +8,8 @@
 `--no-legend` leaves off the legend of a picture of an analysis's result (what
 it is of, whether the test and the material failed, the scale) and of the sheet
 of a simulation's run (whether its validation held, the criteria, the time
-simulated, the plugin and the scene): the field `legend` of a `cae: render:` or
-`simulation: render:` file type, for one run (docs/design/export-and-render.md,
+simulated, the plugin and the scene): the field `legend` of a `analysis: render:` or
+`analysis: multibody: render:` file type, for one run (docs/design/export-and-render.md,
 5.1, 5.2 and 7.2).
 
 `--range` of a simulation's run is two numbers its colours span, for a run whose
@@ -21,7 +21,7 @@ result is coloured by, for a result that holds its values (the result record,
 stage 6): which field, over which range - its own (`auto`), from nought to the
 limit it was judged against (`allowable`), or two numbers - and how many times
 its displacement the surface is drawn moved by. Fields `field`, `range` and
-`deformation` of a `cae: render:` file type. A result that holds a coloured
+`deformation` of a `analysis: render:` file type. A result that holds a coloured
 model alone has none to choose, and says so.
 """
 

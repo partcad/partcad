@@ -475,7 +475,7 @@ def test_a_client_that_asked_is_told_of_each_frame_and_the_video_grows_on_it(fed
     assert events[end]["name"] == name and events[end]["video_size"] == len(whole)
     assert (out / name).read_bytes() == whole
     assert video_encode.discover(str(out / name))["width"] == 160
-    # It says its length, and has its index: what the Simulation tab's player shows the length of.
+    # It says its length, and has its index: what the Multibody tab's player shows the length of.
     head = whole[: whole.index(b"\x1f\x43\xb6\x75")]
     assert b"\x44\x89" in head and b"\x1c\x53\xbb\x6b" in whole
     # A client that knows nothing of them passes them over, saying nothing.
@@ -658,7 +658,7 @@ def test_a_watch_s_renderer_is_ready_before_the_run_is_started(fed, client, monk
 
 
 def test_a_watch_asked_at_its_pane_s_size_and_rate_is_the_video_saved_at_them(fed, client, drawn, tmp_path, unhurried):
-    """Review H5: the Simulation tab asks a watch at its pane's size and at no more frames a second than are drawn
+    """Review H5: the Multibody tab asks a watch at its pane's size and at no more frames a second than are drawn
     there, and asks "Save to ..." of a run it watched at the same - so that a watch that is the run's video is read
     back, as before (review G3), and at another rate is another video."""
     session, runs = fed
@@ -829,6 +829,84 @@ def test_a_glb_of_a_fed_run_animates_its_body_and_carries_no_credit(fed, tmp_pat
     assert document["accessors"][animation["samplers"][0]["input"]]["count"] == 26
     assert "credit" not in json.dumps(document).lower()
     assert _runs(runs) == 1
+
+
+def _nodes(answer, tmp_path):
+    """'({name: node}, document)' of the glTF an answer carries."""
+    import json
+
+    sys.path.append(os.path.join(os.path.dirname(partcad.__file__), "wrappers"))
+    import gltf_document
+
+    assert answer["failed"] == [], answer
+    document, _binary = gltf_document.split_glb(_file(answer, tmp_path, "still.glb").read_bytes())
+    document = json.loads(document) if isinstance(document, (bytes, str)) else document
+    return {node["name"]: node for node in document["nodes"]}, document
+
+
+def test_a_glb_at_a_moment_is_the_scene_then_with_nothing_moving(fed, tmp_path):
+    """The 3D sub-tab of Qualification > Multibody: each body a node named as the state names it, where it was."""
+    session, runs = fed
+    for at, z in (("before", 0.0), ("after", -10.0), (0.4, -4.0)):
+        answer = _render(session, format="glb", at=at)
+        assert answer["exports"][0]["stem"] == "block.falls.%s" % at
+        nodes, document = _nodes(answer, tmp_path)
+        assert nodes["subject"]["translation"] == pytest.approx([0.0, 0.0, z])
+        assert "animations" not in document
+    # Asked as an analysis's, it is the same one; and nothing was run again.
+    asked = {"object": "block", "analyses": ["multibody"], "format": "glb", "at": "after"}
+    assert (
+        _nodes(handed_out.read(operations.cae_render(session, asked)), tmp_path)[0]["subject"]["translation"][2] == -10
+    )
+    assert _runs(runs) == 1
+
+
+def test_a_glb_of_a_moment_and_of_a_stretch_at_once_is_refused(fed, caplog):
+    session, _runs_file = fed
+    answer = _render(session, format="glb", at="after", **{"from": 0.1})
+    assert answer["failed"] and "'--at' is one moment of the run" in caplog.text
+
+
+def test_the_scene_a_run_left_needs_no_feed(fed, tmp_path, monkeypatch, caplog):
+    """An engine that hands over no poses still reports where every body ended: the scene is PartCAD's own."""
+    session, runs = fed
+    root = os.getcwd()
+    with open(os.path.join(root, "partcad.yaml"), encoding="utf-8") as f:
+        config = f.read()
+    with open(os.path.join(root, "partcad.yaml"), "w", encoding="utf-8") as f:
+        f.write(config.replace("    feed: poses\n", ""))
+    simulator = (
+        "import os\n"
+        "def process(path, request):\n"
+        "    open(os.environ['PC_TEST_RUNS'], 'a').write('run\\n')\n"
+        "    touches = [{'kind': 'contact', 'from': 'world', 'at': [1.0, 2.0, -9.0 + s], 'force': [0, 0, 1]} for s in (0, .1)]\n"
+        "    touches.append({'kind': 'gravity', 'from': 'subject', 'at': [0.0, 0.0, 50.0], 'force': [0, 0, -1]})\n"
+        "    at = lambda z: {'time': 0.0, 'bodies': {'subject': {'pos': [0.0, 0.0, z], 'quat': [1.0, 0.0, 0.0, 0.0],\n"
+        "                                                        'loads': touches}}}\n"
+        "    unposed = {'time': 0.0, 'bodies': {'subject': {'mass': 1.0}}}\n"
+        "    return {'success': True, 'before': unposed, 'after': at(-7.0)}\n"
+    )
+    with open(os.path.join(root, "feeding_sim.py"), "w", encoding="utf-8") as f:
+        f.write(simulator)
+    context = partcad.Context(root)
+    context.cache_artifacts = session.partcad_ctx.cache_artifacts
+    # The engine is run by this interpreter, as 'fed' has it: a sandbox of its own knows no PC_TEST_RUNS.
+    sim_fixtures._equip(context, tmp_path, monkeypatch)
+    session.partcad_ctx = context
+    nodes, document = _nodes(_render(session, format="glb", at="after"), tmp_path)
+    assert nodes["subject"]["translation"] == pytest.approx([0.0, 0.0, -7.0]) and "animations" not in document
+    assert _runs(runs) == 1
+    # And the floor it rests on, which such an engine adds and never says: where the body touched the world.
+    (ground,) = [
+        document["accessors"][primitive["attributes"]["POSITION"]]
+        for primitive in document["meshes"][nodes["world"]["mesh"]]["primitives"]
+    ]
+    assert ground["min"][2] == ground["max"][2] == pytest.approx(-8.95)
+    # The whole run in 3D is still made of a feed, and a state that places nothing is no scene.
+    assert _render(session, format="glb")["failed"]
+    assert "feed: poses" in caplog.text
+    assert _render(session, format="glb", at="before")["failed"]
+    assert "says where no body is" in caplog.text
 
 
 def test_the_simulation_tab_is_shown_pictures_and_a_recording_partcad_drew(fed, monkeypatch):

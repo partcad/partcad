@@ -8,7 +8,7 @@
 `--at` is one moment - `before` the run, `after` it, or a time in seconds - and
 with it a `png` or a `jpeg` is that one frame rather than the run's sheet;
 `--from` and `--to` are the stretch of the recording a video is cut to. Fields of
-a `simulation: render:` file type (`at`, `from`, `to`), for one run
+a `analysis: multibody: render:` file type (`at`, `from`, `to`), for one run
 (docs/design/export-and-render.md, 7.2).
 """
 

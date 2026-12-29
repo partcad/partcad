@@ -39,6 +39,7 @@ PartCAD runs the script with ``__name__ == "login"``, as it runs ``get`` or ``qu
 ``request``
   As for any api. ``request["parameters"]`` holds the plugin's parameters with the user's overrides applied --
   so the credentials an earlier ``pc login`` saved, or the user set by hand or with ``--extra-param``.
+  ``request["plugin"]`` is the plugin's full name, which is what ``pc login`` was given.
 
 ``partcad_login``
   PartCAD's callback. ``partcad_login.open_browser(...)`` opens the user's browser and returns what it
@@ -173,6 +174,10 @@ the page where the values are entered by hand. A default browser
 that can be given neither -- Safari, or a Google Chrome on Windows, where the pipe is not available yet -- is
 passed over for an installed one that can, and with none, ``pc login`` prints the address of a page where the
 values are pasted by hand.
+
+``pc supply open`` opens a supplier's inventory in the same browser and profile (see :ref:`provider-open`), without
+the extension, and leaves the window open. A browser that is running already takes no extension, so ``pc login`` asks
+for that window to be closed and waits for it, and the ``login`` tool of ``pc mcp`` fails, saying the same.
 
 The browser starts on a page ``pc login``'s listener serves on ``127.0.0.1``, which hands the extension what the
 plugin asked for. Before anything is captured, the extension asks on a page of its own -- **Sign in to ... for

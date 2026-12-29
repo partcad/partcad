@@ -112,7 +112,7 @@ link. Generate it with `/pc:des-assy-gen` first, or reuse one that exists.
 - **What the scene is required to be**: "seats six", "a 1 m clear path from the
   door to the window", "the ball rolls down the ramp". It is written down in §5
   as the scene's `requirements:`, and a physical claim also becomes a
-  `qual: sim:` (§7).
+  `multibody:` (§7).
 
 Clarify only the ambiguities that matter. Otherwise proceed, and state your
 assumptions.
@@ -535,7 +535,10 @@ about where `fixed:` goes:
 
 State the world on the outermost scene: `gravity:` from the table in §2, written
 out even for Earth's, and `medium:` where the scene is filled with something.
-Sub-scenes need neither.
+Sub-scenes need neither. A medium that moves (`medium: {material: ..., velocity:
+[x, y, z]}`, m/s), a free `surface:` and a `ground:` (each a `height:` in mm) are
+stated only when they were asked for: an engine that does not read one refuses
+the scene.
 
 ```yaml
 scenes:
@@ -717,7 +720,7 @@ Then correct, re-test, and re-render until every view matches the description.
 
 Where the description says something physical about the scene (everything
 settles where it is put, the stack of boxes topples, the ball rolls down the
-ramp), declare it as a `qual: sim:` on the scene and check it with `pc qual test --simulation`,
+ramp), declare it as a `multibody:` scenario on the scene and check it with `pc cae multibody`,
 the way `/pc:des-assy-gen` §7 does for an assembly, with the same `sim-mujoco`
 dependency (`pc ops deps add sim-mujoco https://github.com/partcad/partcad-sim-mujoco.git`):
 
@@ -772,7 +775,7 @@ alone one that is still rocking.
   something placed in the scene has to pass through or rest there. In that
   case, build that wall or floor of convex pieces: `basic` cuboids either side
   of an opening and above it, and a floor as rectangles.
-- `pc --no-ansi qual test --simulation --json -S <scene>` prints every body by name, before and
+- `pc --no-ansi cae multibody --json -S <scene>` prints every body by name, before and
   after, which is what a claim about one object is written against.
 
 When a claim fails, fix the scene, not the threshold.
@@ -790,7 +793,7 @@ Summarize the scene:
   detail and why;
 - which objects are mobile;
 - the layout's table (target, measured, error);
-- what `pc qual test` and `pc qual test --simulation` found, and each overlap warning left as it is, with
+- what `pc qual test` and `pc cae multibody` found, and each overlap warning left as it is, with
   the reason;
 - every size and every placement you assumed;
 - how to view it: `pc ide view -S <scene>`, which under an IDE is what is already

@@ -193,7 +193,7 @@ def resolve_image(client, image: str, version: str = "") -> str:
     for name in names:
         try:
             with pc_logging.Action("Pull", version or "sandbox", name):
-                client.images.pull(name)
+                containers.pull_image(client, name)
             return name
         except Exception as e:
             errors.append("%s: %s" % (name, e))

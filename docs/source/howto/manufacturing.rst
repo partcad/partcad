@@ -68,12 +68,13 @@ In the IDE
 On the command line
   .. code-block:: shell
 
+    pc bvb :robot                    # each line: built or bought, and why where it is fixed
+    pc bvb --build bracket :robot    # choose; '--buy' and '--reset' are the other two
     pc bom robot                     # what is in it, as a list
     pc supply find robot             # what of it can be bought, and from whom
     pc design cam --json :bracket-printed   # what making a part takes
 
-  No command sets the choices: they are made in the IDE, or written by the skill below on your word. ``pc
-  instructions`` reads them, to write the steps for what you build.
+  ``pc bvb`` and the IDE make the same choices. ``pc bom``, ``pc supply`` and ``pc instructions`` follow them.
 
 With an agent
   ``/pc:mfg-bvb`` works out what can be bought and what can be made, weighs the two for each line, and records the

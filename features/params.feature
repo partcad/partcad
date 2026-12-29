@@ -3,7 +3,7 @@ Feature: `pc params` and `pc sim`
 
   What an object takes as parameters, and what a simulation engine is and takes.
   Every scenario here reads a declaration and builds nothing: an engine is
-  described from its package's `simulation:` section, and an object's parameters
+  described from its package's `simulation:` section (retired, and still read), and an object's parameters
   from its own `parameters:`.
 
   Background: Create temporary $HOME and working directory
