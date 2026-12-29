@@ -221,6 +221,11 @@ function shopSnapshot() {
         throw new Error("'pc config' did not say where PartCAD keeps its state (internal_state_dir)");
     }
     const state = found[1].trim();
+    // Where it could not be given that name, it is used where it is until it
+    // can be, which may be in the middle of the shot.
+    if (!fs.existsSync(path.join(state, 'shops')) && fs.existsSync(path.join(state, 'garage'))) {
+        throw new Error(`'${path.join(state, 'garage')}' has to be renamed to 'shops' first, and PartCAD could not`);
+    }
     const directory = path.join(state, 'shops', 'default', 'bvb');
     // The folders a choice would create, deepest first, for 'shopRestore'
     // to take away again.
