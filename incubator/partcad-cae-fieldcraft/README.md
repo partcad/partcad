@@ -162,3 +162,11 @@ against a real `fieldcraft-cli`**: the closed-form tests above are the first thi
 belong in the table in `examples/feature_cae/README.md` beside the other implementations'. The flow analysis
 is the least certain part -- how FieldCraft voxelises an obstacle that reaches past its box, and whether a
 pressure face takes an inflow as readily as an outflow, are read from its documentation rather than seen.
+
+**It predates PartCAD's analysis framework** (`docs/design/analysis-framework.md` in the `partcad`
+repository, from 0.10.157). It still runs on 0.10.163 unchanged -- the tests above pass, and `pc cae fea` goes
+end to end -- but PartCAD reads it as a package from before results: it reports no `measurements`, so a
+scenario's `validation:` or a requirement's `expect:` that reads `peak_von_mises` fails as "did not measure",
+and it hands over no result as values, keeps no files for `pc cae export`, takes no `mesh_study` and reads
+neither `domain.inside` nor `flow`. What moving it takes, row by row, is in the incubator's README, under
+"FieldCraft as a solver".

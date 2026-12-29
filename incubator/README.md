@@ -31,6 +31,256 @@ documentation does not say how the program is handed a license key, which its au
 cd incubator/partcad-cae-dawn && pytest -c /dev/null --rootdir . .
 ```
 
+## FieldCraft as a solver
+
+[FieldCraft](https://github.com/tangency-labs/fieldcraft) (tangency-labs, MIT or Apache-2.0) is a clean-room
+CAE application in Rust: a desktop app, a command line and an MCP server over one engine, with **solvers of
+its own** rather than wrappers -- linear and nonlinear static (plasticity, hyperelasticity, mortar contact),
+buckling, modes, harmonic and random vibration, implicit and explicit dynamics, heat, fatigue (on `develop`), a
+meshless finite cell solver, electromagnetics, and two flow solvers: a D3Q19 lattice Boltzmann one (conjugate heat,
+radiation, fans, porous vents, actuator disks, free surfaces; CPU or GPU) and, newer, a finite volume one. It
+meshes for itself too (tetrahedra, swept and octree hexahedra, shells, frames), and writes Abaqus, Nastran,
+LS-DYNA, OpenFOAM and Netgen files. It moves fast: 0.8.1 on 18 November 2026, 0.11.0 on 15 December, and on
+`develop` 2,158 commits, some 6,100 tests and an oracle of 159 cases, 660 of 670 quantities within tolerance.
+
+What decides how PartCAD can use it, as of 0.11.0:
+
+* **One self-contained executable per platform** -- Linux x86_64 (glibc 2.35+), macOS on Apple silicon,
+  Windows x64 -- linking only the C library. No Python package and no image. Linux arm64 is built and tested
+  every week (`arch-check.yml`) and not published.
+* **Every interface runs the same commands, and two answer them**: `fieldcraft-cli mcp`'s `batch` tool, and
+  since 0.10.0 `fieldcraft-cli run --results`, which prints each command's reply as a JSON array.
+* **It reads gmsh's MSH 4.1** (`mesh.import.orphan`), each physical group a set, unchanged since 0.8.1: PartCAD's
+  port-to-face machinery carries over as it is. Its own meshers work on a STEP it imports, and name faces
+  opaquely; `geometry.bodies` still gives no face's centroid, but `geometry.centre` does, one face per call,
+  which is enough to match PartCAD's faces to FieldCraft's.
+* **What it has verified of its flow solver** (`docs/manual/fluid/what-works.md`) is laminar flow, the lid-driven
+  cavity and the Schäfer-Turek cylinder at Reynolds 20 and 100 (shedding within the benchmark's band), natural
+  convection (the de Vahl Davis cavity to 0.5 %), **conjugate heat transfer** (the House cavity to 0.2 %),
+  radiation, melting, and a Spalart-Allmaras channel. **Not** high-Reynolds bluff bodies: its large-eddy
+  simulation is parked (RFC 0003), with a cylinder at Reynolds 3900 coming out anywhere from 1.07 to 1.83
+  against 0.99.
+* **It judges little of its own.** A material may state its strengths (`model.material.strength`, 0.11.0), which
+  gives a `safety_factor` field and the static check of a fatigue assessment; no allowable decides anything.
+
+### What was built, and where it stands against the framework
+
+[`partcad-cae-fieldcraft`](partcad-cae-fieldcraft/README.md) implements `fea` (with optional linear
+buckling), `dynamic`, `thermal` and `cfd` with `domain: self`. PartCAD imprints the ports and gmsh meshes the
+part, as for every other implementation; the mesh goes to `fieldcraft-cli mcp --headless` as MSH 4.1, with
+one `batch` of engine commands; the fields come back as VTU. It needs no container and no installation: with
+no `fieldcraft-cli` on the machine it fetches the release it pins (0.8.1) and checks the SHA-256 the release
+states. Unlike the other directories here it carries what its repository needs (`LICENSE.txt`, `.gitignore`,
+a `Test` workflow against the real release on all three platforms, an `Image` workflow).
+
+It was written against PartCAD 0.10.37, before the analysis framework of
+[`docs/design/analysis-framework.md`](../docs/design/analysis-framework.md), and **it still runs on 0.10.163
+unchanged**: its 30 tests pass against the current `cae_support`, and `pc cae fea` on the conformance
+cantilever goes end to end through the current PartCAD against `fake_fieldcraft.py`, the stand-in that speaks
+FieldCraft's protocol and holds the mesh to its MSH reader's rules. Nothing it sends or reads has changed in
+FieldCraft between 0.8.1 and `develop` either. But PartCAD reads it as a package from before results, and
+what that costs shows on the same run: a scenario with `validation: [peak_von_mises <= 100]` fails,
+"//fieldcraft:fea did not measure: it reported no measurements at all". Everything new in the framework that
+reads an answer -- criteria, a requirement's `expect:`, the Analysis tab's results, `pc cae --json`, a
+condition read `from:` another scenario -- reads `measurements`, and the package has none. **It has not been
+run against a real `fieldcraft-cli`.**
+
+What it would take, none of it needing anything from PartCAD:
+
+| The framework has | The package does | To do |
+| --- | --- | --- |
+| `analysis:`, read from 0.10.157 (`cae:` stays a silent alias) | says `cae:`, asks for no release | say `analysis:` and `partcad: ">=0.10.157"`, as `partcad-cae-dawn` does |
+| `measurements` by PartCAD's names and units (`partcad.cae.MEASUREMENTS`) | puts its numbers in a sentence | `peak_von_mises` (MPa: FieldCraft answers in Pa), `peak_displacement`, `reaction` (the solve's `reaction_total`); `first_frequency`, `frequencies`; `peak_temperature`, `min_temperature`; `flow_rate`, `peak_speed`, `mean_speed`, `pressure_drop`, `reynolds`; and of its own, with `units`, `buckling_factor`, `load_factors` and the modes' `effective_mass_fraction` (0.10.0 reports it) |
+| `measures:`, so that a criterion over a name it does not report is refused before the solve | declares none | list them on each type |
+| `notes` for a summary | says it as a `warning`, logged on every run that passed | move the sentence |
+| `quality` | says nothing of how good the answer is | elements, nodes and the solve's `dofs`, `equations` and `factor_entries`; for a flow `cells`, `cell_size`, the Mach number, the steps, why it stopped, and FieldCraft's `provenance` (version, commit, backend) |
+| `mesh_study`, on by default for a solver that meshes | takes no such parameter | solve again on a mesh twice as coarse (one more gmsh mesh, one more batch) and report `mesh_sensitivity` |
+| the shared verdicts of `cae_support` (`stress`, `displacement`, `temperature`, `frequency`, `velocity`, `flow_rate`, `turbulent`, `flow_not_settled`, ...), which carry the numbers a legend reads | has its own copies, which carry none | call them |
+| `result: values` through `Record.result`, which PartCAD colours, re-colours (`pc cae render --field --range --step`) and gives a legend with numbers | draws its own glTF | hand over the VTU's `von_mises`, `displacement` (a vector), `stress` (a tensor: FieldCraft writes all six components), each mode's `mode_shape` with its frequency, each buckling mode with its load factor (0.10.0 exports it), `temperature` and `heat_flux`, and the limits judged |
+| `keeps:` and `pc cae export`, byte for byte | keeps nothing | keep `msh` (what FieldCraft was handed), `script` (`case.json`, which `fieldcraft-cli run` replays), `vtu`, and -- one command each in the same batch -- `fc` (`file.save_as`: a model the app opens ready to solve; `.fc` since 0.11.0) and `inp`, `bdf`, `k` (`deck.write`: Abaqus, Nastran, LS-DYNA) |
+| criteria in the scenario, `%...%` over the part's parameters | holds thresholds as parameters of its own (`safety_factor`, `max_displacement`, `min_buckling_factor`, ...) | keep them, since a package may set them, and let the measurements carry what a criterion reads: `buckling_factor >= 3` says per scenario what `min_buckling_factor` said per package |
+| `domain: inside`, the cavity PartCAD makes and hands over as `wrapped` | reads `self` only | say `reads: [domain.inside]`: the cavity is solved as a part that is the fluid is |
+| `flow:` and `speed:`, how much comes in | drives an inlet by its force only | a FieldCraft `velocity` face, at `flow` over the port's area or at `speed`, and `reads: [flow]` |
+| a scenario's `timeout:`, past which the run is stopped and nothing of it kept (D20) | lets FieldCraft run until it settles | hand the lattice solver `max_seconds` a margin short of it (on `develop`): it stops itself with a partial answer, `execution: stopped`, which is reported as not settled rather than lost |
+| -- | pins 0.8.1 | pin 0.11.0: the version and three digests of its `SHA256SUMS.txt`; the asset names and the archive's layout are the same |
+
+The second row is most of it; all of it is a day's work and a run against the real release. One restriction
+stays whatever is done here: an inlet or an outlet of `self` or `inside` has to lie flat on a face of the fluid's
+bounding box, because FieldCraft's lattice lets a fluid in and out through the faces of its box only. Its new
+finite volume solver takes an inflow on any named face, but only of a hexahedral or prism mesh, isothermal,
+and not yet coupled to the lattice.
+
+### What else FieldCraft could do for PartCAD
+
+The framework has settled several things this section used to propose: numbers are data (`measurements`,
+criteria, requirements that state conditions and `expect:`), an analysis keeps its solver's files for `pc cae
+export`, CFD is asked of assemblies, and one scenario's answer can be another's condition (`from:`). FieldCraft
+has moved as much in the same five weeks. What follows is re-ranked against both, by what FieldCraft has shown
+it does well.
+
+| | what | kind | needs from PartCAD | effort |
+| --- | --- | --- | --- | --- |
+| 1 | The package on the framework | the table above | nothing | small |
+| 2 | **Cooling of an enclosure** | `cfd` of an assembly, `domain: inside`, with heat | heat as a condition of a flow, `disk:` and gravity inside, what each member reaches | large, and the most valuable |
+| 3 | A slow flow around an object | `cfd` reading `domain.around`, in the regime FieldCraft verified | nothing | medium |
+| 4 | FieldCraft's own meshers, and its meshless solver | a parameter of the package | nothing | medium |
+| 5 | Buckling as a study of FEA | a seventh kind in `cae_kinds` | a row, its roles and measurements | small |
+| 6 | Fatigue | a measurement of `fea`, then conditions of its own | a material's S-N data; cycles as a condition | medium |
+| 7 | Vibration testing: harmonic and random | a kind of FEA beside `dynamic` | a kind, and an excitation as a condition | medium |
+| 8 | Drops, snap fits and seals | a kind of FEA, deformable and in time | a kind, and a prescribed displacement | large |
+| 9 | Sweeps over a design's parameters | `-p` with a range | parameter sweeps, as conditions sweep | medium |
+| 10 | What a run costs, before it is run | `cost:`, proposed by the record and not built | `cost:` | small |
+
+**2. Cooling of an enclosure** -- what FieldCraft's flow solver was built around (its `cooling-enclosure`,
+`cooling-aio` and heat-sink samples; the AIO radiator's air side, 5 million cells, in four minutes on a GPU),
+and what it has verified best: conjugate heat transfer to 0.2 %, natural convection to 0.5 %. Its flow domain
+takes **conducting solids with a power and a temperature limit**, radiation from them, **thermal interface
+layers between two solids** (a pad's thickness and conductivity), **fans with a pressure-flow curve**,
+**actuator disks on any axis**, and **porous vents with a loss coefficient**; it solves the air and the solids
+together, with buoyancy where gravity is given, and reports each solid's peak against its limit. The framework
+has most of the frame now: a flow is an assembly's (D6); `domain: inside` is the air the members enclose, made
+by PartCAD (`flow_cavity.py`), with the members, and the materials they name, in `shape_tree`. What is missing
+is heat, the fan, and the world:
+
+* a `heat:` value role on a flow -- watts, landing on the member that implements the interface it names, as
+  `load:` lands on a port -- and `reads: heat`;
+* `disk:` taken with `domain: inside` as well as `around`, where it is refused today: a fan is an actuator disk,
+  and a disk with a curve is the fan its datasheet describes, which a part can state;
+* gravity, for the air a hot part lifts: a scene, and with it `request["world"]`, is a flow's with `domain:
+  around` alone today, so a flow inside needs a `gravity:` of its own (as `fea:` has) or a scene;
+* the medium's temperature as a condition a requirement can state ("below 85 °C in a 35 °C room");
+* a member's `peak_temperature` under `bodies`, as a member's `force` is there for `around`, and a member's
+  temperature limit among its properties, so that a criterion reads `bodies["cpu"]["peak_temperature"]`.
+
+`pc cae cfd -a :enclosure`, failing it where a component runs hotter than it may, is a question nothing else
+in PartCAD's ecosystem answers, and the one FieldCraft is best placed to.
+
+**3. A slow flow around an object.** FieldCraft's lattice *is* a wind tunnel: a box of cells with obstacles in
+it, flow in and out through the box's faces. `domain: around` is exactly that question, which `self` had to be
+turned inside out to fit, and none of the restriction on ports applies, since an object in a stream has none.
+The stream through a `velocity` face upstream and a `pressure` face downstream; the sides and the top `slip`;
+`ground: fixed` a wall, `moving` a `moving_wall` at the stream's speed; the subject an obstacle **per member**,
+so that FieldCraft's force on every wall is `bodies`, and what the scene holds fixed as `surroundings`; a `yaw`
+or `pitch` sweep by turning the object rather than the box; `disk:` as one of its actuator disks, on the
+port's own axis. It measures `force`, `moment`, `drag`, `lift`, `side`, `peak_pressure`, `min_pressure`,
+`peak_speed` and `bodies`, and PartCAD works out the coefficients and the margins (`cae_derived`); its
+`quality` is the cells, the cell size, the blockage, the Reynolds number and the force's drift and swing from
+its force histories, with `unsettled` where a member's force had not stood still (D21). Being time-resolved, it
+measures a shedding frequency where `screening:bluff` estimates one from a Strouhal number.
+
+But only in the regime it has verified: laminar and moderate Reynolds numbers -- a small part in oil or
+water, a slow current, the Schäfer-Turek cylinder. The chair in a gale, the van and the Ahmed body of
+`examples/feature_cae_flow` are at Reynolds numbers in the hundreds of thousands and more, where FieldCraft
+says itself that its results are not to be posted, and where OpenFOAM is the answer. So the type should say
+where its numbers stop meaning anything -- past a Reynolds number of a few hundred without a turbulence model
+it is a finding that names no `limit`, which fails the scenario -- until FieldCraft's RFC 0003 lands. What it
+is held to then is the hovering disk of `examples/feature_cae_flow` (`√(T / 2ρA)`, a momentum balance a lattice
+gets right at any speed) and a low-Reynolds case of its own beside the Schäfer-Turek one.
+
+**4. FieldCraft's own meshers, and its meshless solver.** The package meshes with gmsh because FieldCraft named
+its faces in a way PartCAD could not match. `geometry.centre` makes it matchable: write the imprinted part as a
+STEP, open it, list the faces (`geometry.bodies`), ask each one's centroid, and match them to PartCAD's faces by
+centroid and area as `cae_support` matches gmsh's. A set is then `{body, face}`, and every FieldCraft mesher is
+open to it: quadratic hexahedra swept or from its octree, which carry a thin part's bending at a fraction of the
+unknowns tetrahedra need, and `solve.static.grid`, its finite cell method straight on the CAD body, with no mesh
+at all. A `mesher:` parameter (`gmsh`, `tet`, `hex`, `grid`) on each type, and gmsh -- which has no wheel for
+Linux arm64 -- stops being a requirement of the package. One call per face is slow on a part with thousands; the
+centroid in `geometry.bodies` (asked for below) would make it one.
+
+**5. Buckling as a study.** It is a parameter of `fea` here because the kinds were four. With
+`partcad_utils.cae_kinds` one table, a kind is a row: `buckle`, a part's (D6), a fourth study of FEA beside
+Static, Dynamic and Thermal; the roles of `fea` (`fix:`, `load:`, `gravity:`); the measurements
+`buckling_factor` and `load_factors`; `caeBuckleImplementation`. CalculiX and Code_Aster, behind two of the
+existing packages, solve it too. Until then the package's own `buckling_factor` with a criterion says the same.
+
+**6. Fatigue** (FieldCraft `develop`): S-N curves (Basquin, or a table), a constant amplitude, a stress ratio or
+a rainflow-counted history, mean-stress corrections (Goodman, Gerber, Soderberg, SWT), and `fatigue_log_life`,
+`fatigue_damage` and `fatigue_safety_factor` as fields. It is a question a part is asked under the same fixtures
+and loads as `fea`, so the first step needs nothing from PartCAD: parameters of the package's `fea` (the curve,
+the cycles) and a measurement, `fatigue_safety_factor`, that a criterion holds. The second is PartCAD's: a
+material's S-N data beside its yield strength, filled the way `youngs_modulus` is, and the cycles as a condition
+a requirement states -- "survives 10⁶ cycles of this load".
+
+**7. Vibration testing** (FieldCraft 0.10.0): a harmonic response over a band of frequencies, and a random one
+to a base excitation's power spectral density, with one- and three-sigma displacement and von Mises stress.
+Electronics are qualified this way (shaken to a profile on a table), and `dynamic` only says where a part
+rings. A kind of FEA, a part's: the fixtures as `dynamic` has them, the excitation as a condition (a band and a
+level, or a PSD profile), and `peak_response`, `rms_von_mises` and `three_sigma_von_mises` as measurements.
+
+**8. Drops, snap fits and seals.** `multibody` is rigid bodies; FieldCraft's explicit solver drops a deformable
+part on a rigid wall (plasticity, damage, erosion), its implicit one (0.10.0) follows slower events, and its
+nonlinear static solver presses a seal or bends a snap-fit's hook through contact, in steps that continue from
+one another (`continues_from`). A part's question (D6) and not `fea`'s, which is linear and static: a kind of
+FEA, an impact of a part dropped from a `height` onto the ground in an orientation, with `peak_von_mises`,
+`peak_plastic_strain` and the elements it lost; and a prescribed travel, a `displace:` role (the hook pushed
+2 mm in), for a nonlinear one. "Survives a 1 m drop" is then a requirement with a condition, ensured by a
+scenario.
+
+**9. Sweeps over a design's parameters.** A condition that takes a list is a sweep; a parameter is not:
+`pc cae cfd -p roof_drop=0 :van` asks one value at a time, which the van tutorial does by hand. A parameter that
+takes a list or a range, each value a point with its own geometry and its own key, read by a criterion as a
+list as a condition sweep's is, makes "the lightest thickness with no findings" a question PartCAD answers.
+FieldCraft has a parameter study of its own on its roadmap (M22), over the geometry it owns; PartCAD's
+parameters are where the geometry of a PartCAD part lives, and a solver that is free and starts in a second is
+the one to sweep with.
+
+**10. What a run costs.** `cost:` (`seconds`, `minutes`, `hours`) is proposed in section 4.4 of the record and
+not built. FieldCraft can answer it without solving: `solve.fluid` with `estimate: true` returns the cells and
+the memory a run takes.
+
+**Not proposed any more: an assembly analysed for stress as one body.** FieldCraft ties meshes, finds bonds
+between bodies, meshes several bodies conformally and puts contact between them, and PartCAD knows where every
+member touches the next -- but D6 settles it: FEA is a part's, since a load on a whole assembly says nothing
+about which member bears it. What the framework does instead, a member's `fea:` taking what a flow found it
+bears through `from:`, works with FieldCraft at both ends once 1 and 3 are done. **Nor yet electromagnetics**,
+which FieldCraft has begun (cavities, driven ports and S-parameters, 2D magnetostatics) and PartCAD has no
+discipline for.
+
+### What PartCAD itself could do better, found on the way
+
+* **`cae_support.mesh()` writes MSH 2.2 only**, which FieldCraft refuses; the package writes 4.1 itself from
+  the `Mesh` object. An `msh_version` argument (gmsh writes 4.1 natively) would remove some 80 lines from it.
+* **Two packages read VTU**, Elmer's and this one, each with a reader of its own, and both then hand the same
+  arrays on. A `Record.result` that takes a VTU file -- points, cells and point data, ASCII and base64 -- would
+  be one reader for every solver that writes VTK, which is most of them.
+* **A plugin that fetches a pinned tool** has nowhere shared to keep it: this package uses
+  `~/.partcad/tools/`, which nothing else in PartCAD knows about or cleans up. A `plugin_tools.fetch(url,
+  sha256)` in PartCAD's wrappers -- one cache, one checksum rule -- would serve every plugin whose tool is a
+  downloadable binary.
+* **The rule that excuses a check only without a container runtime** assumes that a plugin either names an
+  image or needs nothing native. A plugin that fetches its tool runs anywhere its platform list covers, and on
+  an unlisted platform it fails where a skip would be truer. A `platforms:` on a file type would let
+  `pc qual test` say "not on this platform", as `examples/feature_cae` does by hand with `unless: [aarch64]`.
+
+### What to ask FieldCraft for
+
+What was asked of 0.8.1, and what came of it:
+
+| Ask | Now |
+| --- | --- |
+| Pressure and velocity conditions on obstacle faces, so that a port of any part can be an inlet | untouched: "obstacle faces take only `wall` and `moving_wall`" (`boundary-conditions.md`). The finite volume solver takes them, on its own meshes, uncoupled |
+| A face's centroid, area and normal in `geometry.bodies` | untouched; `geometry.centre` gives a centroid one face at a time, which is enough to start (4 above) |
+| `results.export.vtu` for fluid steps | done on `develop` (#1025): a lattice step as VTK image data, `velocity`, `pressure` and `solid` per cell. Not in a release yet |
+| A Linux arm64 release | untouched: built and tested weekly, not published |
+| Every command's reply from `fieldcraft-cli run` | done, as `run --results`, in 0.10.0 |
+
+Still worth asking: the obstacle-face conditions (the one that removes the restriction on ports); the
+centroid in `geometry.bodies`; a release with the fluid VTU, fatigue and `max_seconds` in it; the arm64
+binary that is already built. And, as RFC 0003 progresses, a word on the Reynolds numbers its external flows
+can be trusted at, which is what 3 above has to state.
+
+### Next
+
+1. Run the package's tests with `PARTCAD_FIELDCRAFT_TEST_DOWNLOAD=1` against the real release, and fix what the
+   real solver disagrees with.
+2. Item 1: the package on the framework, with 0.11.0 pinned.
+3. Move it out to `partcad/partcad-cae-fieldcraft`, then the index and the solver tables in
+   `docs/source/digital_thread/lifecycle/analysis.rst`, `docs/source/plugins/analyses.rst` and
+   `examples/feature_cae/README.md`.
+4. Propose the heat of item 2, and item 5, in PartCAD; then build item 2 in the package.
+5. Items 4 and 3, in that order: the first makes the package better at what it does, the second is new and
+   narrow until FieldCraft's turbulence work lands.
+
 ## What flows around an object
 
 Three packages were incubated here and have moved out, with their history. Each answers a `cfd:`
@@ -240,176 +490,6 @@ The package that reads Claude's 3D Builds was incubated here and has moved out, 
 is a Partdown design (`.part`) as a part, and an assembly of them (`.asm`) as an assembly or as one
 part, built on the user's own machine by [UpPart](https://github.com/pzfreo/uppart) (Apache-2.0),
 an independent compiler. Its place in the index is `//pub/feature/cad/3d-build`, beside csgrs.
-
-## FieldCraft as a solver
-
-[FieldCraft](https://github.com/tangency-labs/fieldcraft) (tangency-labs, MIT or Apache-2.0) is a clean-room
-CAE application in Rust: a desktop app, a command line and an MCP server over one engine of ~160 commands,
-with **solvers of its own** rather than wrappers -- linear static, nonlinear static (large deformation,
-plasticity, hyperelasticity, mortar contact with friction), linear buckling, block Lanczos modes, steady and
-transient heat, coupled thermal stress, explicit dynamics (impact, drop, erosion), and a D3Q19 lattice
-Boltzmann flow solver (turbulence models, conjugate heat transfer into conducting solids, fans with curves,
-porous vents, free surfaces) on the CPU or the GPU. It meshes for itself too -- constrained Delaunay
-tetrahedra, swept, mapped and multi-block hexahedra, an all-hex octree mesher -- and writes Abaqus, Nastran,
-LS-DYNA and OpenFOAM decks. It is young (first commit October 2026, 0.8.1 on 18 November 2026, ~1,300
-commits, ~2,900 tests and an oracle of 116 cases with closed-form or reference answers) and moving fast.
-
-What decides how PartCAD can use it:
-
-* **One self-contained executable per platform** -- Linux x86_64 (glibc 2.35+), macOS on Apple silicon,
-  Windows x64 -- linking only the C library. No Python package, no image, no installation needed. No Linux
-  arm64 build is published (its Nix flake builds one).
-* **Every interface runs the same commands**, but only MCP answers them all: `fieldcraft-cli run script.json`
-  prints the model summary and drops each command's reply; `fieldcraft-cli mcp`'s `batch` tool returns them.
-* **It reads gmsh's MSH 4.1** (`mesh.import.orphan`), each physical group a set -- so PartCAD's port-to-face
-  machinery carries over untouched. Its own meshers work on STEP it imports through SolidCraft, but name
-  faces opaquely and report no per-face centroid or area, so a PartCAD port cannot yet be matched to one.
-* **It judges nothing** structural: no allowable, no safety factor (only the flow solver compares a solid's
-  temperature with a limit). Every threshold is the caller's.
-
-### What was built
-
-[`partcad-cae-fieldcraft`](partcad-cae-fieldcraft/README.md): all four of PartCAD's analyses, plus linear
-buckling as an option of `fea`, on the same contract as `partcad-cae-calculix` and the others. PartCAD
-imprints the ports and gmsh meshes the part as for every other implementation; the mesh is written as MSH 4.1
-and handed to `fieldcraft-cli mcp --headless`, confined to the case directory, with one `batch` of engine
-commands; the fields come back as VTU and are drawn by `cae_support.write_glb()`. The flow analysis poses the
-part to the lattice Boltzmann solver inside out -- its bounding box, with everything that is not the part as an
-obstacle -- which is exact for ports on the faces of that box and refused, with the reason, anywhere else.
-
-It is the first CAE package that needs **no container and no installation**: without a `fieldcraft-cli` on
-the machine it fetches the release it pins and checks the SHA-256 the release states. Unlike the other
-directories here it already carries what its repository needs: a `LICENSE.txt`, a `.gitignore`, a
-`Test` workflow running its `pytest` against the real release on all three platforms, and an `Image`
-workflow for the image a `dockerImage:` pin could name later.
-
-### Status
-
-Run end to end through PartCAD 0.10.37 -- `pc cae fea|dynamic|thermal|cfd` on the conformance cantilever and
-pipe of `examples/feature_cae`, with PartCAD's own sandbox, port imprint and gmsh -- against
-`fake_fieldcraft.py`, a stand-in that speaks FieldCraft's MCP protocol, holds the mesh to the rules of
-FieldCraft's MSH reader (ported from `crates/io/src/gmsh.rs`) and refuses definitions naming what does not
-exist. **Not yet run against a real `fieldcraft-cli`.** The tests that do are written and skip until one is
-there: `PARTCAD_FIELDCRAFT_TEST_DOWNLOAD=1 pytest` in the package fetches it, and their numbers belong in the
-table in `examples/feature_cae/README.md`. Of the four, the flow is the least certain.
-
-### What else FieldCraft could do for PartCAD
-
-Roughly in order of value for the effort. The first three are plugins and need nothing from PartCAD; the
-rest need PartCAD to grow a concept, and FieldCraft is what makes each of them worth growing.
-
-| | what | kind | effort |
-| --- | --- | --- | --- |
-| 1 | Hand an analysis to FieldCraft's desktop app, or to a commercial solver | `export:` and `open:` plugins | small |
-| 2 | Linear buckling as an analysis of its own | `cae:` + a fifth analysis in core | small |
-| 3 | Cooling of an electronics enclosure | an assembly-level analysis | large, and the most valuable |
-| 4 | Assemblies analysed as assemblies, joined where their interfaces connect | core: `cae` on assemblies | large |
-| 5 | Drop tests, snap fits and seals as qualification | `qual: sim:` plugin on explicit and nonlinear solves | medium |
-| 6 | Numbers, not sentences: an analysis's measurements as data | core: the `cae` result contract | small |
-| 7 | Design studies over a part's parameters | core: `pc cae study` | medium |
-
-**1. `export:` and `open:` for an analysis.** The same batch the plugin sends, ending in `file.save_as`
-instead of a solve, is a `.fieldcraft` model -- the mesh, the sets, the material, the conditions, the step --
-that the FieldCraft app opens ready to solve, refine and look at; ending in `deck.write` it is an Abaqus `.inp`,
-a Nastran bulk data file or an LS-DYNA keyword file. So: an `export:` file type per format
-(`pc export -t inp :bracket` writes the `fea` scenario as an Abaqus deck, with every condition where PartCAD
-put it), and an `open:` entry for FieldCraft (`pc ide open --with fieldcraft :bracket`) converting to
-`.fieldcraft` first, exactly as `open:` converts a script to STEP for FreeCAD. It is the way out of PartCAD for
-an analyst who needs a solver PartCAD has no implementation for, and the way into a GUI when a result looks
-wrong. The export needs a request carrying the scenario's conditions, which the `cae:` path already builds --
-a small generalisation in `wrapper_export`.
-
-**2. Buckling as an analysis.** It is an option of `fea` here because PartCAD's analyses are a fixed four.
-Buckling answers a different question with a different pass criterion (a load factor, not a stress) and
-belongs beside them as `pc cae buckle` with `min_load_factor`; CalculiX and Code_Aster, behind two of the six
-existing packages, solve it too.
-
-**3. Cooling of an electronics enclosure** -- the case FieldCraft's flow solver was built around (its
-`cooling-enclosure`, `cooling-aio` and heat-sink samples). Its flow domain takes **conducting solids with a
-power and a temperature limit**, **fans with a pressure-flow curve**, and **porous vents with a loss
-coefficient**, solves the air and the solids together, and reports each solid's peak against its limit. An
-enclosure is a PartCAD assembly, and everything that question needs is a property of its parts: a board's
-dissipation and a chip's junction limit, a fan's
-curve from its datasheet, a grille's open area. So: `power`, `maxTemperature`, a fan curve and a loss
-coefficient as part properties (in `physics:` or the material), and a `cooling:` analysis of an assembly
-whose implementation builds one domain from every part in it -- `pc cae cooling :enclosure`, failing the
-assembly when a component runs hotter than it may. Nothing else in PartCAD's ecosystem can answer it.
-
-**4. Assemblies as assemblies.** PartCAD analyses one part at a time; the `/pc:sim-assembly-fea` skill
-carries the loads a simulation measured on each part into that part's `fea:`. FieldCraft has **ties** (dual
-mortar, between non-matching meshes) and **contact**, and PartCAD already knows where every part of an
-assembly touches the next: its interfaces and the connections between their ports. So an `fea:` on an
-assembly could mesh each part on its own, tie each pair of connected port faces (or put a contact pair there,
-for a joint that may open), and solve the whole -- bolted joints, brackets on frames -- with no hand-made
-interface definition. It needs `cae` on assemblies in core, and a way for an implementation to receive several
-meshes and the pairs of face groups between them.
-
-**5. Drop tests, snap fits and seals as qualification.** PartCAD's `qual: sim:` runs MuJoCo and Gazebo:
-rigid bodies. FieldCraft's explicit solver drops a deformable part on a rigid wall (with plasticity, damage
-and erosion), and its nonlinear static solver presses a rubber seal or bends a snap-fit hook through contact.
-Both fit the simulation contract (a file in, `before` and `after` out): a `partcad-sim-fieldcraft` whose
-`after` reports peak stress, plastic strain and eroded elements lets a validation read
-`after['max_plastic_strain'] < 0.02` -- "survives a 1 m drop" as a test. It needs a scene format FieldCraft
-reads, which is the open part: MSH per body, or STEP through SolidCraft once faces can be matched (see the
-asks below).
-
-**6. Measurements as data.** Every implementation says what it measured in a warning string -- "Peak von Mises
-stress 60.43 MPa ..." -- and tests, the conformance table and any requirement on a number have to parse it.
-A `metrics` key beside `findings` in the `cae:` result (`{"max_von_mises": {"value": 6.043e7, "unit": "Pa"},
-...}`, one vocabulary across implementations, as `qual: sim:` already has for `before` and `after`) would let
-`pc cae --json` report them, a requirement bind to one ("tip deflection under 0.3 mm"), and the conformance
-suite carry its closed forms as `expected:` with a tolerance -- FieldCraft's own oracle (`tests/oracle/*/
-expected.json`: a command, a JSON pointer, a value and a tolerance) is the pattern -- so that `pc qual test`
-in `examples/feature_cae` checks every implementation against the arithmetic and the README table is
-generated rather than typed.
-
-**7. Design studies.** A PartCAD part is parametric and FieldCraft is fast and free to run many times:
-`pc cae study -p thickness=2:6:0.5 :bracket` running a scenario over a parameter range and reporting mass
-against safety factor, or searching for the lightest one with no findings, is a loop in the client over
-machinery that exists. FieldCraft has design studies on its own roadmap; PartCAD's parameters are where the
-geometry side of one lives.
-
-### What PartCAD itself could do better, found on the way
-
-* **`cae_support.mesh()` writes MSH 2.2 only**, which FieldCraft refuses; the package writes 4.1 itself from the
-  `Mesh` object. An `msh_version` argument (gmsh writes 4.1 natively) would remove ~80 lines from it and from
-  the next such package.
-* **A plugin that fetches a pinned tool** has nowhere shared to keep it: this package uses
-  `~/.partcad/tools/`, which nothing else in PartCAD knows about or cleans up. A `plugin_tools.fetch(url, sha256)` in
-  PartCAD's wrappers -- one cache, one checksum rule, pruned with the rest -- would serve every plugin whose
-  tool is a downloadable binary (FieldCraft, and command-line slicers, KiCad CLI builds, OpenSCAD AppImages).
-* **The `excused only without a container runtime` rule** assumes that a plugin either names an image or
-  needs nothing native. A plugin that can fetch its tool is a third case: it can run anywhere its platform
-  list covers, and on an unlisted platform (Linux arm64 here) it fails where a skip would be truer. A
-  declared `platforms:` on a file type would let `pc qual test` say "not on this platform" the way the
-  feature_cae example's `unless: [aarch64]` does by hand.
-
-### What to ask FieldCraft for
-
-All small, all in its interest too, and each one widens what the package can do:
-
-* **Pressure and velocity conditions on obstacle faces** in the flow solver. Today only the box's faces let
-  fluid in and out, which is why a port must lie on the part's bounding box; with this, any port of any part
-  could be an inlet.
-* **A face's centroid, area and normal in `geometry.bodies`**, or reading a STEP's face names through. Either
-  would let PartCAD match its port faces to FieldCraft's, and so use FieldCraft's own meshers -- its swept and
-  octree hexahedra are its strength, and far more accurate per degree of freedom on thin parts than tetrahedra.
-* **`results.export.vtu` for fluid steps** ("not supported yet"), so the model drawn for a flow is the field
-  itself rather than a probe of it at the walls.
-* **A Linux arm64 release**, which its Nix flake already builds.
-* **`fieldcraft-cli run --replies`**, printing each command's reply as JSON lines: the simplest possible
-  machine interface, and one a plugin could use without speaking MCP.
-
-### Next
-
-1. Run the package's tests with `PARTCAD_FIELDCRAFT_TEST_DOWNLOAD=1` against the real release, fix what the
-   real solver disagrees with (most likely in the flow), and put its numbers in `examples/feature_cae/README.md`.
-2. Move it out: `git subtree split --prefix incubator/partcad-cae-fieldcraft -b fieldcraft` and push to
-   `partcad/partcad-cae-fieldcraft`; then the index (below), and the solver tables in
-   `docs/source/digital_thread/lifecycle/analysis.rst`, `docs/source/plugins/analyses.rst` and
-   `examples/feature_cae/README.md`.
-3. The `export:`/`open:` pair (1 above), which needs nothing from PartCAD.
-4. Propose `metrics` (6) and `msh_version` in PartCAD, then buckling (2) and cooling (3).
 
 ## Into the index
 
