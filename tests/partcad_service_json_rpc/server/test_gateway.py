@@ -959,6 +959,10 @@ def test_a_server_takes_as_many_connections_as_it_says(serving, connected, make_
                     async with connected(running, token):
                         pass
                 assert refused.value.status == 503 and "Retry-After" in refused.value.headers
+            # The server lets go of a connection once its own end of it is over, which is
+            # after the client's close has returned: a client that comes back at once is
+            # told to try later, as the one above was.
+            await until(lambda: not running.gateway.connections)
             async with connected(running, token):
                 pass
 
