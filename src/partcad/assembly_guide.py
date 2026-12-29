@@ -1832,10 +1832,13 @@ async def _tools_of(ctx, steps) -> list:
                 if (name, how.package) not in said:
                     said.append((name, how.package))
     # By what each turns out to be, since a type and an object can be one tool.
+    # One refused to the package that names it may be the shop's own as well.
     found = {}
     for name, package in said:
         tool = await pc_tool.wanted_async(ctx, name, package)
-        found.setdefault(tool.name or tool.said, tool)
+        key = tool.name or tool.said
+        if key not in found or found[key].obj is None:
+            found[key] = tool
     return list(found.values())
 
 

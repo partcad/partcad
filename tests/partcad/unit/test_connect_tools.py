@@ -230,6 +230,10 @@ parts:
     # A shop holds what its owner put in it: that is no reference of a package.
     with workshop.using_tools({"driver": "//bench:jig"}):
         assert asyncio.run(tool.wanted_async(ctx, "driver", "//")).name == "//bench:jig"
+        for said in (["//bench:jig", "driver"], ["driver", "//bench:jig"]):
+            _, page = step_page(*package(said))
+            boxes = [block for block in page.blocks if isinstance(block, document.ImageRow) and block.title]
+            assert [image.caption for image in boxes[-1].images] == ["jig"], said
 
 
 def test_a_type_is_the_default_tool_of_the_shop(package):
