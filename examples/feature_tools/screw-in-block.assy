@@ -1,0 +1,16 @@
+links:
+  # Whatever everything else is put onto comes first: it is placed, not connected.
+  - part: block
+
+  - part: screw
+    description: Drive the screw into the hole until its head sits on the block.
+    connect:
+      name: block
+      how:
+        # What it is done with. An object, by its path, or a type of tool, which is
+        # the one of that type in the shop of whoever builds this.
+        tool:
+          - //builtin/tools:screwdriver
+          - holder # Keeps the block from turning with the screw
+        turnDirection: cw
+        turnTorqueMax: 0.4

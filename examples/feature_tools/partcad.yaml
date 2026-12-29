@@ -1,0 +1,125 @@
+desc: Tools - a screwdriver and a vise - and an assembly that says which of its steps is done with them.
+manufacturable: true # Objects in this package are manufacturable
+
+docs:
+  intro: |
+    A tool is a part or an assembly like any other, with a `tool:` section that says what kind of tool it is and which
+    of its own interfaces that kind works with and is held by. `vise` below is one, a `holder` that holds with its two
+    jaws, and `//builtin/tools:screwdriver`, which PartCAD comes with, is another, a `driver`.
+
+    `screw-in-block` is put together in one step: a screw is driven into the threaded hole of a printed block. The
+    connection of the screw says what with, beside which way it turns and how tight:
+
+    ```yaml
+    how:
+      tool:
+        - //builtin/tools:screwdriver # this one
+        - holder                      # whatever you hold parts with
+      turnDirection: cw
+      turnTorqueMax: 0.4
+    ```
+
+    A tool is named by its path, or by its type. The tool of a type is the default one in your **shop**, the list of
+    the tools you have, which is kept on your machine and in no package.
+  usage: |
+    ```shell
+    # Put the vise in the shop: the first tool of a type is the default one
+    pc manuf tools add vise
+    pc manuf tools list
+
+    # How the screw is put in, with the tools it takes
+    pc instructions screw-in-block
+
+    # Whether the screw goes in, and what it is said to go in with is a tool
+    pc qual test -a screw-in-block
+    ```
+
+# The store of 'examples/provider_store', which has the screw on the shelf. The
+# block is printed here: nobody else is asked to.
+suppliers:
+  ../provider_store:myGarage:
+
+interfaces:
+  jaw:
+    desc: The face of a vise that what it holds is pressed against
+    ports:
+      face:
+
+parts:
+  block-design:
+    desc: A block with a hole for an M3 screw, 24 x 24 x 10 mm
+    type: build123d
+    path: block.py
+    manufacturable: false # What is made is the print of it
+    parameters:
+      material:
+        type: string
+        default: //pub/std/manufacturing/material/plastic:petg
+      tolerance:
+        type: float
+        default: 0.2
+    implements:
+      # Z of an interface goes into the part that has it: here, down the hole.
+      //pub/std/metric/m:m3-tapped-hole-9: [[0, 0, 10], [1, 0, 0], 180]
+
+  # No 'type:': it is the design, printed.
+  block:
+    desc: The block, printed, with an M3 thread cut into its hole
+    implements:
+      //pub/std/metric/m:m3-tapped-hole-9: [[0, 0, 10], [1, 0, 0], 180]
+    manufacturing:
+      method: additive
+      source: block-design
+      fff:
+        # What the print is to be,
+        layerHeight: 0.2 mm
+        walls: 3
+        infill: 25%
+        # and how a common desktop printer prints it in PETG.
+        nozzle: 0.4 mm
+        filament: 1.75 mm
+        lineWidth: 0.45 mm
+        feed: 60 mm/s
+        travel: 150 mm/s
+        acceleration: 1500 mm/s^2
+        jerk: 8 mm/s
+        nozzleTemperature: 240 C
+        bedTemperature: 80 C
+        fan: 0.4
+
+  screw:
+    desc: An M3 x 8 mm pan head screw with a No. 2 Phillips recess
+    type: build123d
+    path: screw.py
+    vendor: acme
+    sku: SCREW-PH2-M3X8
+    implements:
+      # The underside of its head, Z into the head.
+      //pub/std/metric/m:m3-bolt-8: [[0, 0, 0], [0, 0, 1], 0]
+
+  vise:
+    desc: A small bench vise
+    type: build123d
+    path: vise.py
+    manufacturable: false
+    implements:
+      jaw:
+        fixed: [[0, -15, 45], [1, 0, 0], -90]
+        moving: [[0, 15, 45], [1, 0, 0], 90]
+    tool:
+      type: holder
+      interfaces:
+        hold: jaw # Both of its jaws
+
+assemblies:
+  screw-in-block:
+    desc: A screw driven into the threaded hole of a printed block, in one step
+    type: assy
+
+render:
+  readme:
+    exclude:
+      - sketches
+      - interfaces
+  svg:
+    reproducible: true

@@ -15,6 +15,7 @@ states an end state, so it has no assembly instructions.
 import asyncio
 import os
 import shutil
+from types import SimpleNamespace
 
 import pytest
 import yaml
@@ -128,6 +129,34 @@ def test_an_assembly_and_a_scene_do_not_share_a_name(tmp_path):
     assert "already the name of an assembly" in project.get_broken_object_reason("scene", "bench")
 
 
+@pytest.mark.parametrize(
+    "content, declared",
+    [
+        ('links:\n{%- if param_subject %}\n  - scene: "{{ param_subject }}"\n{%- endif %}\n', True),
+        ("links: []\n", True),
+        ("link:\n  - part: cube\n", False),
+        ("links: [\n", False),
+    ],
+    ids=["no-subject", "no-links", "misspelled", "unreadable"],
+)
+def test_a_scene_that_says_it_is_empty_is_told_from_one_that_failed(tmp_path, content, declared):
+    """All of them hold nothing. Whoever draws them has to know which are to be reported."""
+    (tmp_path / "partcad.yaml").write_text(
+        "name: //stage\n"
+        "scenes:\n"
+        "  world: {type: assy, parameters: {subject: {type: string, default: ''}}}\n"
+        "  twin: {type: alias, source: ':world'}\n"
+    )
+    (tmp_path / "world.assy").write_text(content)
+    project = pc.Context(str(tmp_path)).get_project("//stage")
+    for name in ("world", "twin"):
+        scene = project.get_scene(name)
+        assert scene.declared_empty is False
+        asyncio.run(scene.do_instantiate())
+        assert scene.children == []
+        assert scene.declared_empty is declared
+
+
 def test_the_context_resolves_a_scene_by_name(tmp_path):
     ctx = pc.Context(str(sandbox(tmp_path)))
     assert ctx.get_scene("//%s:bench" % SCENE_EXAMPLE_PACKAGE) is not None
@@ -172,6 +201,8 @@ def test_an_assembly_keeps_the_assembly_instructions(tmp_path):
 
     factory = AssemblyFactoryAssy.__new__(AssemblyFactoryAssy)
     factory.name = "widget"
+    # What a tool named in 'how:' is looked for from.
+    factory.project = SimpleNamespace(name="//package")
     how = factory.connect_how({"part": "cube"}, {"name": "block", "how": {"stage": "1"}}, "lid")
     assert not how.is_default()
 

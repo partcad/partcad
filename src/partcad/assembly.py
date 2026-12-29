@@ -17,7 +17,9 @@ from . import assembly_explode
 from . import logging as pc_logging
 from . import sandbox_versions, shape_envelope, shape_ports
 from . import software as pc_software
-from . import telemetry, wrapper
+from . import telemetry
+from . import tool as pc_tool
+from . import wrapper
 from .geom import Location
 from .process_crash import command_failure
 from .revision import package_revision
@@ -184,6 +186,10 @@ class Assembly(Shape):
 
         # self.children contains all child parts and assemblies before they turn into 'self.shape'
         self.children = []
+        # Whether its file says that nothing is in it, as a scene waiting for its
+        # subject does. False for one left empty by something that went wrong.
+        # Known once the children are (see 'do_instantiate').
+        self.declared_empty = False
 
         # Set by the factory (see AssemblyFactory._create): which assemblies
         # this one is built out of, without building any of them. None for an
@@ -649,7 +655,7 @@ class Assembly(Shape):
             if isinstance(item, Assembly) and item.config.get("child", False):
                 yield from item.joints(prefix + self.link_name(index) + "/")
 
-    async def get_connect_problems(self):
+    async def get_connect_problems(self, ctx=None):
         """What makes this assembly's connection instructions invalid, if anything.
 
         Each entry is '(child name, problem)'. The instructions are repaired in
@@ -659,14 +665,29 @@ class Assembly(Shape):
         'motion:' that contradicts itself, a 'dof' naming no parameter, two
         interfaces disagreeing about the physics of the joint they make, two
         joints of one name, and a connection that would close a loop.
+
+        With 'ctx', what a connection is made with ('how: tool:') is looked at
+        too: that it is there, and is a tool that puts things together. Not as
+        the assembly is built, since a tool is no part of one, and the package
+        it is in may not have been fetched.
         """
         await self.do_instantiate()
         problems = []
+        tools = {} if ctx is None else await self.get_tool_problems_async(ctx)
         for child in self.connected_children():
             if child.how is not None:
                 problems.extend([(child.name, problem) for problem in child.how.problems])
+                problems.extend([(child.name, tools[said]) for said in child.how.tools if said in tools])
             problems.extend([(child.name, problem) for problem in child.joint_problems])
         return problems
+
+    async def get_tool_problems_async(self, ctx) -> dict:
+        """What is wrong with what this assembly's connections are made with, by the tool as they name it; {} for nothing."""
+        await self.do_instantiate()
+        hows = [child.how for child in self.connected_children() if child.how is not None]
+        said = {tool: how.package for how in hows for tool in how.tools}
+        problems = {tool: await pc_tool.problem_async(ctx, tool, package) for tool, package in said.items()}
+        return {tool: problem for tool, problem in problems.items() if problem is not None}
 
     async def get_bounding_box_async(self, ctx):
         """The box around everything in this assembly, built from its children's boxes.

@@ -270,11 +270,13 @@ that machine's installation. `system locale show|set|locate|settings` is the sam
 their country, address and location in their own file, and the location service of the computer they sit at
 (`partcad_client.location`). None of the four imports `partcad`; the editor extension's first-run question runs
 them with `--json` (see "Where the user is" in `ide/vscode/AGENTS.md`), and their shared reading of the file is
-`click/locale_state.py` -- not beside them, where the loader would take it for a command. Still unmigrated:
-`supply order` and `supply caps`. (`supply find` and `supply quote` are daemon commands: a provider is a plugin,
-whose code runs in a sandbox or a container the daemon owns. They send the Build vs Buy choices with the request,
-as `bom` and `instructions` do. `pc bvb` makes those choices: it asks the daemon for the lines,
-`manufacturing.tree`, and writes this machine's garage itself.)
+`click/locale_state.py` -- not beside them, where the loader would take it for a command. Still unmigrated: `supply order` and `supply caps`. (`supply find` and `supply quote`
+are daemon commands: a provider is a plugin, whose code runs in a sandbox or a container the daemon owns. They send
+the Build vs Buy choices with the request, as `bom` and `instructions` do. `pc manuf bvb` makes those choices: it asks the
+daemon for the lines, `manufacturing.tree`, and writes this machine's shop itself. `pc bvb`, its old name, is kept as a
+hidden alias. `pc manuf shops` and `pc manuf tools` are the client's too, and ask the daemon for two things: `tool.info`,
+which reads a tool's `tool:` section, and `tool.find`, which tools there are to add. A command that builds, checks, routes or analyses sends the shop with its request:
+`**workshop.params()`, `click/workshop.py`, which reads the choices and the default tools of the shop in use.)
 
 `pc daemon ...` is the other side of that pair, command for command: `daemon start|stop` manage the process,
 while **`daemon status`** (with its `config` and `env` subcommands), **`daemon reset`** and **`daemon set

@@ -197,7 +197,7 @@ package:
 
 Every object *of the same package* can still build on it: name it in an ASSY link, alias or enrich it, extrude
 it, place it as the wall of a ``walls`` scene, draw a part as it with :ref:`visual <part-visual>`, ship it as
-``software:``. A reference
+``software:``, make a connection with it as its ``tool:``. A reference
 written in **another** package cannot, and is refused where it is written, naming the object, the package it
 is private to and the package the reference is in:
 

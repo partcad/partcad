@@ -3,8 +3,8 @@ VS Code / IDE
 #############
 
 The PartCAD extension is the primary graphical interface to PartCAD. It adds a PartCAD workbench with an
-Explorer view for browsing packages, an Inspector for viewing objects and editing their parameters, and the
-**Digital Thread** panel over whichever object is selected.
+Explorer view for browsing packages, **My Shops** for the tools you make things with, an Inspector for viewing
+objects and editing their parameters, and the **Digital Thread** panel over whichever object is selected.
 
 One extension, three editors: Visual Studio Code, :doc:`VSCodium </tools_vscodium>`, and the
 :ref:`PartCAD IDE <partcad-ide>`, which is a VSCodium build that ships it. This chapter is about all three --
@@ -112,6 +112,20 @@ Objects
   brought back into the object's own file, converted back when it had been converted.
 - **Find in...** — On a part or an assembly that declares both a ``vendor`` and an ``sku``: list the suppliers it
   can be looked for at, and open the inventory of the one you pick on it (see :ref:`vscode-find`).
+
+.. _vscode-shops:
+
+Shops and tools
+===============
+
+**My Shops**, below the Explorer, lists your shops and the tools in each (see :ref:`tools`): make a shop, call it what
+you like, add tools to it from the workspace or from PartCAD's own, choose the default of each type, and choose which
+shop this workspace works with. The choice is the ``partcad.shop`` setting of the workspace. Until one is made it is
+the shop PartCAD is configured with, the ``shop`` option of ``~/.partcad/config.yaml``, which is ``default`` unless you
+changed it. :ref:`tools-ide` has every command of it.
+
+Converting an object
+====================
 
 A part's, a sketch's or an assembly's **Type** in the Inspector is a list of the types it can be converted into,
 besides its own: STEP, BREP, IGES, STL, 3MF, OBJ, glTF and three.js JSON for a part, SVG and DXF for a sketch,

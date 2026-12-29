@@ -19,7 +19,7 @@ from click.testing import CliRunner
 
 from partcad_cli.click.commands.system.get import internal_state_dir as get_command
 from partcad_cli.click.commands.system.set import internal_state_dir as set_command
-from partcad_utils import garage, state_dir
+from partcad_utils import shops, state_dir
 from partcad_utils.user_config import user_config
 
 
@@ -133,7 +133,7 @@ def test_an_environment_variable_that_wins_is_pointed_out(home, monkeypatch):
 
 
 def _choice(directory):
-    choices = os.path.join(garage.garage_root(str(directory)), "default", "bvb")
+    choices = os.path.join(shops.shops_root(str(directory)), "default", "bvb")
     os.makedirs(choices)
     with open(os.path.join(choices, "part.yaml"), "w") as f:
         f.write("buy\n")
@@ -146,19 +146,19 @@ def test_build_vs_buy_choices_are_copied_over(home):
     result = _set(str(home / "data"))
 
     assert result.exit_code == 0, result.output
-    assert (home / "data" / "garage" / "default" / "bvb" / "part.yaml").read_text() == "buy\n"
-    assert (home / ".partcad" / "garage" / "default" / "bvb" / "part.yaml").exists(), "and left where they were"
-    assert "The Build vs Buy choices were copied to" in result.output
+    assert (home / "data" / "shops" / "default" / "bvb" / "part.yaml").read_text() == "buy\n"
+    assert (home / ".partcad" / "shops" / "default" / "bvb" / "part.yaml").exists(), "and left where they were"
+    assert "The shops (Build vs Buy choices and tools) were copied to" in result.output
 
 
 def test_build_vs_buy_choices_of_the_new_directory_are_kept(home):
     _choice(home / ".partcad")
-    os.makedirs(garage.garage_root(str(home / "data")))
+    os.makedirs(shops.shops_root(str(home / "data")))
 
     result = _set(str(home / "data"))
 
     assert result.exit_code == 0, result.output
-    assert not (home / "data" / "garage" / "default").exists()
+    assert not (home / "data" / "shops" / "default").exists()
     assert "were kept" in result.output
 
 
@@ -173,7 +173,7 @@ def test_build_vs_buy_choices_that_cannot_be_copied(home, monkeypatch):
     result = CliRunner().invoke(set_command.cli, [str(home / "data")])
 
     assert result.exit_code == 0, result.output
-    assert "the Build vs Buy choices could not be copied" in result.stderr
+    assert "the shops (Build vs Buy choices and tools) could not be copied" in result.stderr
     assert state_dir.configured() == str(home / "data")
 
 
@@ -198,3 +198,19 @@ def test_get_says_where_it_came_from(tmp_path, monkeypatch):
     assert answer["path"] == str(tmp_path / "from-env")
     assert answer["origin"] == state_dir.ORIGIN_ENV
     assert answer["configured"] is None
+
+
+@pytest.mark.parametrize("named, shop, problem", [("lab", "lab", None), ("a/b", "default", "'shop' option")])
+def test_get_says_which_shop_is_in_use_and_what_is_wrong_with_the_one_named(
+    tmp_path, monkeypatch, named, shop, problem
+):
+    monkeypatch.setattr(user_config, "internal_state_dir", str(tmp_path))
+    monkeypatch.setattr(user_config, "shop", named)
+
+    answer = json.loads(CliRunner().invoke(get_command.cli, ["--json"]).output)
+
+    assert answer["shop"] == shop
+    if problem is None:
+        assert answer["shopProblem"] is None
+    else:
+        assert problem in answer["shopProblem"]

@@ -207,6 +207,7 @@ class AssemblyFactoryAlias(pf.AssemblyFactory):
                 if not source.children:
                     source.instantiate(source)
                 obj.children = source.children
+                obj.declared_empty = source.declared_empty
 
     def get_final_config(self):
         """The declaration this reference resolves to, as this reference reports it.

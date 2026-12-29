@@ -35,6 +35,7 @@ from . import assembly_explode
 from . import document as doc
 from . import logging as pc_logging
 from . import records
+from . import tool as pc_tool
 from .assembly import Assembly
 from .exception import NotAnAssemblyFileError, NotManufacturableError
 from .geom import Location
@@ -535,9 +536,17 @@ class GuideStep:
 
 
 def _how_words(how) -> Optional[str]:
-    """What a connection's 'how' says about putting the item in place, in words."""
+    """What a connection's 'how' says about putting the item in place, and with what, in words."""
     if how is None:
         return None
+    words = [_motion_words(how)]
+    tools = getattr(how, "tools", None)
+    if tools:
+        words.append("with %s" % " and ".join(tools))
+    return ", ".join(word for word in words if word) or None
+
+
+def _motion_words(how) -> Optional[str]:
     # How it goes on, and then, if it is pressed there, with what: a screw driven
     # in can be pressed against what it holds as well, and saying only one of
     # the two leaves out what the person doing it has to know.
@@ -1468,6 +1477,11 @@ async def _title_page(project, assembly, images, sections, ctx=None):
     # Every step that is done, which counts a section that is made twice twice:
     # the number of the steps written down is not what anybody does.
     properties.append(("Steps", str(sum(len(section.steps) * section.count for section in sections))))
+    tools = await _tools_of(ctx, [step for section in sections for step in section.steps])
+    if tools:
+        # By name, so that whoever has another like it knows what it stands in for.
+        named = [tool.words() + (" (%s)" % tool.name if tool.name is not None else "") for tool in tools]
+        properties.append(("Tools", ", ".join(named)))
     size = await _size_words(ctx, assembly)
     if size:
         properties.append(("Size", size))
@@ -1724,6 +1738,8 @@ async def _step_page(section: GuideSection, step: GuideStep, images: ImageSource
       own, with how many. A board or a panel is what the picture is of, and
       shown again on its own it would only take room; a screw is a few pixels
       of that picture, and the box is where it can be seen, and counted;
+    * the tools it is done with, where its connections name any ('how: tool:'),
+      in a box like it;
     * the item going onto what is there already: everything placed before the
       step in grey, and the item in blue, held off the joint along which it
       goes on - the assembly so far, rather than the one part it is joined
@@ -1760,7 +1776,9 @@ async def _step_page(section: GuideSection, step: GuideStep, images: ImageSource
         images.shape_image_async(item, alt=label, caption="%d \u00d7 %s" % (count, label))
         for item, count, label in small
     ]
-    position, fastened, *pictures = await asyncio.gather(position_view, fasten_view or _nothing(), *thumbnails)
+    tool_blocks, (position, fastened, *pictures) = await asyncio.gather(
+        _tool_blocks(section, step, images), asyncio.gather(position_view, fasten_view or _nothing(), *thumbnails)
+    )
 
     blocks: list[doc.Block] = [
         doc.Heading("Step %d of %d" % (step.number, total), level=1, kicker=_section_kicker(section))
@@ -1768,6 +1786,7 @@ async def _step_page(section: GuideSection, step: GuideStep, images: ImageSource
     pictures = [picture for picture in pictures if picture is not None]
     if pictures:
         blocks.append(doc.ImageRow(pictures, height=0.09, boxed=True, title="Parts for this step"))
+    blocks += tool_blocks
 
     said = _prose_blocks(step.item_description)
     blocks += said or [doc.Paragraph(step.description())]
@@ -1799,6 +1818,57 @@ async def _step_page(section: GuideSection, step: GuideStep, images: ImageSource
             blocks += [doc.Paragraph(paragraph, style=doc.PARAGRAPH_NOTE) for paragraph in paragraphs[1:]]
 
     return doc.Page(title="%s: step %d" % (_label(section.name), step.number), blocks=blocks)
+
+
+async def _tools_of(ctx, steps) -> list:
+    """What the steps are done with, as their connections name it ('how: tool:'), each once, in the order needed."""
+    if ctx is None:
+        # No package to look a tool up in: a book written of a bare model.
+        return []
+    said = []
+    for step in steps:
+        for how in [step.how] + [fastener.how for fastener in step.fasteners]:
+            for name in getattr(how, "tools", None) or ():
+                if (name, how.package) not in said:
+                    said.append((name, how.package))
+    # By what each turns out to be, since a type and an object can be one tool.
+    found = {}
+    for name, package in said:
+        tool = await pc_tool.wanted_async(ctx, name, package)
+        found.setdefault(tool.name or tool.said, tool)
+    return list(found.values())
+
+
+async def _tool_blocks(section: GuideSection, step: GuideStep, images: ImageSource) -> list:
+    """A box with the tools of a step in it, as its parts are in theirs, and a sentence for a tool nobody has named.
+
+    A tool that is known only by its type - one the user keeps none of in
+    their shop - has nothing to draw, and one whose picture could not be made
+    is named all the same.
+    """
+    tools = await _tools_of(section.ctx, [step])
+    pictures = await asyncio.gather(
+        *[
+            (
+                images.shape_image_async(tool.obj, alt=tool.words(), caption=tool.words())
+                if tool.obj is not None
+                else _nothing()
+            )
+            for tool in tools
+        ]
+    )
+    drawn = [picture for picture in pictures if picture is not None]
+    blocks: list[doc.Block] = []
+    if drawn:
+        blocks.append(doc.ImageRow(drawn, height=0.09, boxed=True, title="Tools for this step"))
+    unseen = [
+        tool.words() if tool.obj is None else "the %s" % tool.words()
+        for tool, picture in zip(tools, pictures)
+        if picture is None
+    ]
+    if unseen:
+        blocks.append(doc.Paragraph("Use %s." % " and ".join(unseen)))
+    return blocks
 
 
 async def _nothing():

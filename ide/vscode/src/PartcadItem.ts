@@ -85,6 +85,9 @@ export const ITEM_TYPE_MATERIAL = 'material';
 export const ITEM_TYPE_FINISH = 'finish';
 export const DECLARATION_ITEM_TYPES = [ITEM_TYPE_COLOR, ITEM_TYPE_MATERIAL, ITEM_TYPE_FINISH];
 
+/** What the context value of a row that is a tool ends with: a part or an assembly with a 'tool:' section. */
+export const TOOL_TOKEN = ';tool';
+
 /** The icon of each: a palette, a substance, a sheen. Themed, so that they need no asset of their own. */
 const DECLARATION_ICONS: Record<string, string> = {
     [ITEM_TYPE_COLOR]: 'symbol-color',
@@ -167,6 +170,8 @@ export type PartConfig = {
     /** What a part or an assembly is ordered by, where it says both: who sells it and their SKU, as written. */
     vendor?: string;
     sku?: string | number;
+    /** What kind of tool it says it is, where it is one: what a shop may hold (see 'PartcadShops.ts'). */
+    tool?: { type?: string };
 };
 
 /**
@@ -444,6 +449,10 @@ export class PartcadItem extends vscode.TreeItem {
         // that it can be looked for: at whom is asked when it is (see 'findIn.ts').
         if ((itemType === ITEM_TYPE_PART || itemType === ITEM_TYPE_ASSEMBLY) && orderedBy(config) !== undefined) {
             this.contextValue += FIND_IN_TOKEN;
+        }
+        // And what is a tool, for "Add to My Shop".
+        if ((itemType === ITEM_TYPE_PART || itemType === ITEM_TYPE_ASSEMBLY) && config.tool !== undefined) {
+            this.contextValue += TOOL_TOKEN;
         }
     }
 }

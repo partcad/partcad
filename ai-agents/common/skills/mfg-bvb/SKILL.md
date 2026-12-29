@@ -10,7 +10,7 @@ the assembly or part, and how many of it are to be made.
 The choice is the one input to manufacturing that is not in the package. The
 package says what *can* be bought and how what can be made is made. Which of
 the two this user does depends on the machines and the time they have, so it is
-kept on their machine, and two people can build one product differently. `pc bvb`
+kept on their machine, and two people can build one product differently. `pc manuf bvb`
 records a choice and never makes one: it is nobody else's to guess. This
 skill gathers the evidence, recommends, and records **only what the user said
 yes to**.
@@ -18,7 +18,7 @@ yes to**.
 Where it lives, one file per object the tab was opened on:
 
 ```
-~/.partcad/garage/default/bvb/<the object's full name, percent-escaped>.json
+~/.partcad/shops/default/bvb/<the object's full name, percent-escaped>.json
 {"choices": {"//pkg:panel": "build", "//pkg:screw": "buy"}, "object": "//pkg:robot"}
 ```
 
@@ -31,8 +31,13 @@ Where it lives, one file per object the tab was opened on:
   part of the root package. The file belongs to the top object, so the choices
   saved for `//pkg:robot` do not apply to a book written for its sub-assembly
   `//pkg:arm` on its own.
+- `default` is the shop every user has. One who keeps several (`pc manuf shops
+  list`) chooses in the one in use. To work in another, put `PC_SHOP=<alias>` before
+  **every** command below, `tools list`, `bom`, `supply` and `instructions` included:
+  `--shop` is an option of `pc manuf bvb` and `pc manuf tools` alone, and moves only
+  the one command it is given to.
 - **Read by:** the IDE, which reads the file each time its Build vs Buy tab is
-  shown and rewrites the whole file on every switch; `pc bvb`; `pc bom`,
+  shown and rewrites the whole file on every switch; `pc manuf bvb`; `pc bom`,
   `pc supply find` and `pc supply quote`, which list and quote what a built line
   is made of; `pc instructions`; `pc qual test`; and the MCP server's `bom`,
   `qual_test` and `instructions` tools, and its `execute` with a method that takes
@@ -47,8 +52,9 @@ Where it lives, one file per object the tab was opened on:
   `pc --no-ansi bom --json <object> 2>&1`.
 - Ask how many are to be made if the user has not said. It changes the answer:
   packs, price breaks and the time a machine takes all scale with it.
-- Ask which machines the user has (a printer, a router, a laser), unless they
-  already said. "Build" needs one.
+- See which machines the user has: `pc --no-ansi manuf tools list 2>&1`. Ask, if it
+  lists none (a printer, a router, a laser), unless they already said, and offer
+  `/pc:mfg-tools` to record them. "Build" needs one.
 
 ## 2. Make sure PartCAD is available
 
@@ -60,7 +66,7 @@ Resolve a command as `/pc:sys-init` does (`pc`, then `partcad`, then
 ## 3. List the lines and what each can be
 
 ```sh
-pc --no-ansi bvb --json <object> 2>/dev/null
+pc --no-ansi manuf bvb --json <object> 2>/dev/null
 ```
 
 Each of `lines` has `name`, `kind`, `count` (how many one product needs),
@@ -98,7 +104,7 @@ recommendation with its reason. Then ask the user to choose. Record nothing
 until they say yes to the exact list, line by line.
 
 ```sh
-pc --no-ansi bvb --build panel --buy screw <object> 2>&1
+pc --no-ansi manuf bvb --build panel --buy screw <object> 2>&1
 ```
 
 Both options may be repeated, and a line is its full name or its name alone.
@@ -118,7 +124,7 @@ until they choose. Repeat until nothing new appears.
 ## 6. Check it
 
 ```sh
-pc --no-ansi bvb <object> 2>&1
+pc --no-ansi manuf bvb <object> 2>&1
 pc --no-ansi bom <object> 2>&1
 mkdir -p <dir>
 pc --no-ansi instructions -t html -r -b --ignore-manufacturability -O <dir> <assembly> 2>&1

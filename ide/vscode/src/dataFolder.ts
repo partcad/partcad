@@ -19,7 +19,7 @@
 // the editor put on a big disk and a terminal's `pc` put back in `~/.partcad`
 // would be two copies of everything, and two daemons per workspace. So choosing
 // runs `pc system set internal-state-dir`, which writes the configuration,
-// stops the daemons in the old folder and copies the garage across; then the
+// stops the daemons in the old folder and copies the shop across; then the
 // backend starts again, in the new one. "PartCAD: Change Data Folder..." runs
 // the same steps any time later.
 //
