@@ -781,7 +781,7 @@ class ManufacturabilityTest(BasicQualification):
         if "log_wrapper" in test_ctx:
             tasks = [t.test_log_wrapper(tests_to_run, ctx, resolved, test_ctx) for t in tests_to_run]
         else:
-            tasks = [t.test(tests_to_run, ctx, resolved, test_ctx) for t in tests_to_run]
+            tasks = [t.test_cached(tests_to_run, ctx, resolved, test_ctx) for t in tests_to_run]
         results = await asyncio.gather(*tasks)
         if test_ctx.get(self.NOT_CACHEABLE) or not_kept:
             own_ctx[self.NOT_CACHEABLE] = True
@@ -872,7 +872,7 @@ class ManufacturabilityTest(BasicQualification):
                 if "log_wrapper" in test_ctx:
                     tasks = [t.test_log_wrapper(tests_to_run, ctx, object, test_ctx) for t in tests_to_run]
                 else:
-                    tasks = [t.test(tests_to_run, ctx, object, test_ctx) for t in tests_to_run]
+                    tasks = [t.test_cached(tests_to_run, ctx, object, test_ctx) for t in tests_to_run]
                 results = await asyncio.gather(*tasks)
                 if self.TEST_FAILED in results:
                     # Do not stop here: test the other objects right away

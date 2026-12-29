@@ -333,8 +333,9 @@ check, the exports, a supplier's cart -- already reads (see
 **A design is not stock.** Nothing of it goes into the printer, so it is never
 procured: the bill of materials and ``pc supply`` count a printed part as made,
 from nothing it names, as before. A print service is sent the design's geometry
-and the print settings the part states (``request["cart"]`` item
-``manufacturing``), never the part's own geometry.
+and the settings it is printed at (``request["cart"]`` item ``manufacturing``),
+never the part's own geometry. One whose printer takes a program is sent that
+program as well, or alone where it takes no STEP (see :ref:`providers`).
 
 ``pc qual test`` checks that the declaration can be read and that the design is a
 closed solid (``manufacturability-additive``), and that a part with a geometry
@@ -2025,7 +2026,8 @@ Manufacturer
       Where the provider says what it prints on (``tools:``), these are all the settings its printer prints the part
       at, and `["manufacturing"]["printer"]` is that printer's name
     - `request["cart"]["parts"][<id>]["program"]`: for a provider whose printer ``takes: program``, the program that
-      prints the part there, `{"format": "gcode", "binary": <bytes>}`: the one the part was analysed as. The format is
+      prints the part there, `{"format": "gcode", "binary": <bytes>}`, at the settings in `["manufacturing"]`: the one
+      the part is analysed as, where this is the service it is routed for (see :ref:`tools-which`). The format is
       the extension the program's file has: that of the printer's ``gcode: extension:``, or `"gcode"` where it states
       none. Run it as it is, or do not make the part: a service that changes it is one that ``takes: project``
     - `request["user"]`: the ``user`` section of the user's configuration, with the addresses to ship and bill to

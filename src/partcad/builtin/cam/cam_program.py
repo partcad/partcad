@@ -104,13 +104,16 @@ def _arc(here, end, words, scale, clockwise):
     return [(cx + radius * math.cos(angle), cy + radius * math.sin(angle)) for angle in turned] + [end]
 
 
-def moves(text):
+def moves(text, filament):
     """Every move of a program that lays material: '(kind, z, points, fed, tall)', the points where it goes from and through.
 
     'kind' is what the slicer says is laid, in small letters, or None before it
-    has said; 'fed' the filament fed on the way, in mm of it; 'tall' how tall
-    the slicer says it is laid, or None before it has said.
+    has said; 'fed' what is fed on the way, in mm³, of filament 'filament' mm
+    wide or as the program counts it ('M200'); 'tall' how tall the slicer says
+    it is laid, or None before it has said.
     """
+    area = math.pi * (filament / 2.0) ** 2
+    volumetric = False
     # Where the head is as the program counts it, and where that count starts:
     # 'G92' says the head is somewhere else, and does not move it.
     at = {"X": 0.0, "Y": 0.0, "Z": 0.0, "E": 0.0}
@@ -137,6 +140,10 @@ def moves(text):
             absolute_e = True
         elif code == "M83":
             absolute_e = False
+        elif code == "M200":
+            # 'D' is how wide the filament is that the printer works the length out of, or 0 for lengths.
+            if "D" in words or "S" in words:
+                volumetric = bool(words.get("S", words.get("D")))
         elif code == "G20":
             scale = 25.4
         elif code == "G21":
@@ -149,7 +156,8 @@ def moves(text):
                     zero[axis] += at[axis] - words[axis] * scale
                     at[axis] = words[axis] * scale
         elif code == "G28":
-            homed = [axis for axis in ("X", "Y", "Z") if axis in words] or ["X", "Y", "Z"]
+            # Named with no number, mostly.
+            homed = [axis for axis in ("X", "Y", "Z") if axis in line[command.end() :]] or ["X", "Y", "Z"]
             for axis in homed:
                 at[axis] = zero[axis] = 0.0
         elif code in ("G0", "G1", "G2", "G3"):
@@ -158,7 +166,7 @@ def moves(text):
                 if axis in words:
                     onwards = 0.0 if (absolute_e if axis == "E" else absolute) else at[axis]
                     at[axis] = onwards + words[axis] * scale
-            fed = at["E"] - before["E"]
+            fed = (at["E"] - before["E"]) * (1.0 if volumetric else area)
             here = before["X"] + zero["X"], before["Y"] + zero["Y"]
             end, z = (at["X"] + zero["X"], at["Y"] + zero["Y"]), at["Z"] + zero["Z"]
             if fed <= 0:
@@ -212,7 +220,7 @@ def read(text, filament):
     Raises:
         Exception: the program lays nothing, or not in layers.
     """
-    laid = [move for move in moves(text)]
+    laid = list(moves(text, filament))
     if any(move[0] is not None for move in laid):
         part = [move for move in laid if move[0] is not None and not move[0].startswith(NOT_THE_PART)]
     else:
@@ -228,14 +236,13 @@ def read(text, filament):
     if height[lowest] <= 0:
         raise Exception("The program lays material at the height of the bed, and not in layers over it")
 
-    area = math.pi * (filament / 2.0) ** 2
     beads = []
     for _kind, z, points, fed, _tall in part:
         level = round(z, 4)
         length = sum(math.dist(a, b) for a, b in zip(points, points[1:]))
         if length < 1e-6:
             continue
-        width = fed * area / length / height[level]
+        width = fed / length / height[level]
         last = beads[-1] if beads else None
         if (
             last

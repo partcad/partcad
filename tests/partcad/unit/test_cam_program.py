@@ -119,6 +119,29 @@ def test_nothing_is_laid_where_the_part_has_a_gap(gcode, tmp_path, said):  # noq
     assert _volume(result["product"]) == pytest.approx(36, rel=0.05)
 
 
+def test_homing_an_axis_leaves_the_others_where_they_are(gcode, tmp_path):  # noqa: F811
+    """'G28 X' names it with no number."""
+    lines = []
+    for line in _program(True):
+        lines += [line, "G28 X"] if line.startswith("G1 Z") else [line]
+    assert _read(gcode, tmp_path, lines)["stats"]["volume"] == pytest.approx(60, rel=1e-3)
+
+
+@pytest.mark.parametrize("asked", [["M200 D1.75"], ["M200 D1.75 S0", "M200 S1"], ["M200 D3"]])
+def test_a_program_that_counts_volumes_lays_the_same(gcode, tmp_path, asked):  # noqa: F811
+    lines = asked + [
+        "%sE%.6f F1800" % (line.split("E")[0], float(line.split("E")[1].split()[0]) * AREA) if " E" in line else line
+        for line in _program(True)
+    ]
+    result = _read(gcode, tmp_path, lines)
+    assert result["stats"]["volume"] == pytest.approx(60, rel=1e-3)
+    assert _volume(result["product"]) == pytest.approx(60, rel=0.05)
+    # And lengths again, where it says so.
+    assert _read(gcode, tmp_path, asked + ["M200 D0"] + _program(True))["stats"]["volume"] == pytest.approx(
+        60, rel=1e-3
+    )
+
+
 def test_counting_from_elsewhere_does_not_move_the_head(gcode, tmp_path):  # noqa: F811
     """'G92 X0' after a move along X says where the head is, and the next move goes on from there."""
     lines = _program(True)

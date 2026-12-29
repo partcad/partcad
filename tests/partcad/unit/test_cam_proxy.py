@@ -152,7 +152,7 @@ def ctx(package):
 def _implementation(ctx, name):
     """The implementation 'pc design cam -i :<name>' runs, as it resolves it."""
     part = ctx.get_part("//proxying:block")
-    project, format_name = part._route_implementation(ctx, "//proxying:" + name)
+    project, format_name = part._route_implementation(ctx, name if name.startswith("//") else "//proxying:" + name)
     return part.cam_getopts(ctx, format_name, ctx.get_project("//proxying"), options_project=project)
 
 
@@ -241,6 +241,70 @@ def test_a_package_that_retunes_a_slicer_does_not_turn_it_into_a_proxy(ctx):
     assert impl.proxied is None and impl.docker_image_declared == "ghcr.io/acme/slicer:9"
 
 
+def test_a_slicer_is_known_by_the_package_that_declares_it(package):
+    """And not by the one whose script it runs, which declares no such file type, or another one."""
+    (package / "profiles").mkdir()
+    (package / "profiles" / "partcad.yaml").write_text(textwrap.dedent("""
+            cam:
+              tuned:
+                package: //proxying/slicing
+                path: slice.py
+                extension: gcode
+                walls: 8
+              twice:
+                package: //proxying/slicing
+                path: slice.py
+                extension: gcode
+                proxy: ":tuned"
+            """))
+    ctx = pc.Context(str(package))
+    ctx.get_project("//proxying/profiles")
+    said = ctx.get_project("//proxying").config_obj["cam"]
+    said["own"]["proxy"] = "//proxying/profiles:tuned"
+    del said["own"]["walls"]
+    impl, _path = _implementation(ctx, "own")
+    (tuned,) = impl.handed_on
+    assert impl.config["proxy"] == "//proxying/profiles:tuned" and impl.parameters["walls"] == 8
+    assert (tuned.project.name, tuned.script) == ("//proxying/slicing", "slice.py")
+    # And what such a one hands on to is by a name of its own package too, asked for itself or through another.
+    said["own"]["proxy"] = "//proxying/profiles:twice"
+    impl, _path = _implementation(ctx, "own")
+    assert [each.declared_in for each in impl.handed_on] == ["//proxying/profiles"] * 2
+    impl, _path = _implementation(ctx, "//proxying/profiles:twice")
+    assert impl.config["proxy"] == "//proxying/profiles:tuned" and impl.parameters["walls"] == 8
+
+
+def test_the_indexes_of_both_are_searched(ctx):
+    """The requirements of the two are installed in one layer."""
+    ctx.get_project("//proxying").config_obj["cam"]["own"]["pythonIndexUrls"] = "https://own.example/simple"
+    slicing = ctx.get_project("//proxying/slicing").config_obj["cam"]["gcode"]
+    slicing["pythonIndexUrls"] = ["https://slicer.example/simple", "https://own.example/simple"]
+    impl, _path = _implementation(ctx, "own")
+    assert impl.python_index_urls == ["https://slicer.example/simple", "https://own.example/simple"]
+    impl, _path = _implementation(ctx, "again")
+    assert impl.python_index_urls == ["https://slicer.example/simple", "https://own.example/simple"]
+    impl, _path = _implementation(ctx, "plain")
+    assert impl.python_index_urls == []
+
+
+def test_a_printers_own_slicer_is_the_script_that_runs(ctx):
+    """And not another one that the package of the part has run in its place."""
+    part = ctx.get_part("//proxying:block")
+    printer = {"settings": {"implementation": "//proxying/slicing:gcode"}}
+    project, format_name = part._route_implementation(ctx, "//proxying/slicing:gcode")
+
+    def writes_for(name=format_name):
+        impl, _path = part.cam_getopts(ctx, format_name, ctx.get_project("//proxying"), options_project=project)
+        return part._writes_for(ctx, printer, impl, project, name)
+
+    assert writes_for()
+    assert not writes_for("laser")
+    ctx.get_project("//proxying").config_obj["cam"]["gcode"] = {"walls": 9}
+    assert writes_for(), "its settings are the package's, and its script is not"
+    ctx.get_project("//proxying").config_obj["cam"]["gcode"] = {"path": "own.py", "extension": "gcode"}
+    assert not writes_for()
+
+
 def test_what_is_said_of_it_is_what_it_takes(ctx):
     described = implementation_info.describe(ctx.get_project("//proxying"), "own", output.CAM)
     assert described["proxy"] == "slicing:gcode"
@@ -291,6 +355,22 @@ def test_a_slicer_that_writes_no_text_is_said_to(ctx, sliced, monkeypatch):
 
     monkeypatch.setattr(pc.shape.Shape, "route_async", route)
     with pytest.raises(pc.cam.CamFailed, match="'//proxying:own' says nothing of what its program makes"):
+        asyncio.run(part.materialize_async(ctx))
+
+
+@pytest.mark.skipif(not hasattr(os, "symlink") or os.name == "nt", reason="links need a privilege on Windows")
+def test_a_program_that_is_a_link_is_not_read(ctx, sliced, tmp_path, monkeypatch):
+    """What a slicer left running put in its place, pointing anywhere."""
+    part, _asked = sliced
+    (tmp_path / "elsewhere").write_text("G1 X1 E1 ; sliced")
+
+    async def route(self, _ctx, output_dir=None, **_kwargs):
+        path = os.path.join(output_dir, "block.gcode")
+        os.symlink(tmp_path / "elsewhere", path)
+        return {"filepath": path, "implementation": "//proxying:own", "stats": {}}
+
+    monkeypatch.setattr(pc.shape.Shape, "route_async", route)
+    with pytest.raises(pc.cam.CamFailed, match="'//proxying:own' wrote no program PartCAD can read"):
         asyncio.run(part.materialize_async(ctx))
 
 

@@ -17,7 +17,7 @@ import sys
 import pytest
 
 import partcad as pc
-from partcad import cae, cae_from, simulation
+from partcad import assembly_filter, cae, cae_from, simulation
 from partcad.qual.sim import SimTest
 from partcad.tool import ToolError
 
@@ -387,6 +387,26 @@ def test_a_run_is_judged_by_the_object_as_it_is_made(tumbling, monkeypatch):
     found = asyncio.run(simulation.run_async(tumbling.ctx, tumbling.shape, "part", scenario, report=False))
     assert found.passed is True, found.problem
     assert len(asked) == 1 and asked[0] is printed
+
+
+@pytest.mark.cad
+def test_a_run_of_a_scene_with_prints_in_it_is_kept(tumbling, monkeypatch):
+    """As one of the scene and of its prints: the view of it they are in is no package's, and has no key itself."""
+    tumbling(load_only=True)
+    (scenario,) = simulation.of_shape(tumbling.shape)
+
+    async def as_made(ctx, shape, root=None):
+        if shape.kind != "scene":
+            return shape
+        await shape.do_instantiate()
+        view = assembly_filter.derive(shape, shape.children)
+        view.artifact_identity = "printed:somehow"
+        return view
+
+    plain = asyncio.run(simulation.run_async(tumbling.ctx, tumbling.shape, "part", scenario, report=False))
+    monkeypatch.setattr(simulation.printers, "as_made_async", as_made)
+    printed = asyncio.run(simulation.run_async(tumbling.ctx, tumbling.shape, "part", scenario, report=False))
+    assert printed.artifact_key and printed.artifact_key != plain.artifact_key
 
 
 @pytest.mark.cad

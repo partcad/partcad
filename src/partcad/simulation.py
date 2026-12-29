@@ -1913,7 +1913,8 @@ async def _artifact_hash(
     and the run itself is what reports why.
     """
     try:
-        subject_key = await scene.get_cache_key_async()
+        # As what it is derived from, for one whose prints are as they are printed.
+        subject_key = await scene.get_artifact_key_async()
         if not subject_key:
             return None
         format_name, export_impl, _ = _scene_export(ctx, scene, impl, os.curdir)

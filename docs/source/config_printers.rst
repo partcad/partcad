@@ -232,8 +232,10 @@ analysis of the part is worth:
 
 ``program``
   It runs the program it is sent. PartCAD writes that program for the service's
-  printer and puts it in the cart, and it is the very one that was analysed: what
-  is delivered is what was validated.
+  printer and puts it in the cart. Where the part is routed for that service, the
+  first of those that would make it, it is the very one that was analysed: what is
+  delivered is what was validated. Another service with another printer is sent the
+  program of its own printer.
 
 ``project``
   It slices a project itself, with the settings that came in it. The walls, the

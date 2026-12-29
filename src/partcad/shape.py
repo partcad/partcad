@@ -3121,19 +3121,23 @@ class Shape(ShapeConfiguration):
         by its full name from here on; for any other, 'opts'. Said by a layer that
         names no script, or another one, it is nobody's.
         """
-        said = None
-        for _package, _section_obj, entry in layers:
+        said, said_by = None, None
+        for package, _section_obj, entry in layers:
             if entry is not None and implementing and output.implementation_key(ctx, entry) == implementing:
-                said = entry.get(output.PROXY_KEY)
+                said, said_by = entry.get(output.PROXY_KEY), package
         opts = {key: value for key, value in opts.items() if key != output.PROXY_KEY}
         if not said:
             return opts
         opts[output.PROXY_KEY] = said
         impl = output.Implementation(output.CAM, format_name, opts, project=ctx.get_project(implementing[0]))
+        # By a name of the package that wrote it, which may run another one's script.
+        declaring = ctx.get_project(said_by) or impl.project
+        if declaring is not None:
+            impl._proxied = output.proxied_implementation(declaring, str(said), {(declaring.name, format_name)})
         proxied = impl.proxied
         if proxied is None or proxied.project is None:
             return opts
-        opts[output.PROXY_KEY] = "%s:%s" % (proxied.project.name, proxied.format_name)
+        opts[output.PROXY_KEY] = "%s:%s" % (proxied.declared_in, proxied.format_name)
         return output.merge(output.handed_on_options(impl), opts)
 
     def _render_viewpoint(self, format_name, project, layers) -> dict:
@@ -6665,8 +6669,12 @@ class Shape(ShapeConfiguration):
         """
         return pc_cam.CamConfigError("%s:%s: %s" % (self.project_name, self.name, error))
 
-    def _writes_for(self, ctx, printer: dict, options_project, format_name: str) -> bool:
-        """Whether this implementation is the one the printer names as its own ('tool: fff: implementation:')."""
+    def _writes_for(self, ctx, printer: dict, impl, options_project, format_name: str) -> bool:
+        """Whether 'impl' is the implementation the printer names as its own ('tool: fff: implementation:').
+
+        That one asked for, and run: what the object or its package says under
+        'cam:' may have another package's script run in its place.
+        """
         declared = (printer.get("settings") or {}).get("implementation")
         if not declared:
             return False
@@ -6675,7 +6683,12 @@ class Shape(ShapeConfiguration):
         except Exception as e:  # pylint: disable=broad-except
             pc_logging.debug("%s: its own implementation is not there: %s" % (printer.get("printer"), e))
             return False
-        return (project.name, name) == (options_project.name, format_name)
+        if (project.name, name) != (options_project.name, format_name):
+            return False
+        section = project.config_obj.get(output.CAM)
+        own = output.normalize(section.get(name)) if isinstance(section, dict) else {}
+        own = output.implementation_key(ctx, output.stamp(own, project.name))
+        return own is None or own == output.implementation_key(ctx, impl.config)
 
     async def _route_run_async(
         self,
@@ -6818,7 +6831,7 @@ class Shape(ShapeConfiguration):
             # would be a program for a machine nobody owns.
             request.update(self._route_machine_data(machine))
             printer = printers.of_part(self) if request.get("printer") else None
-            if printer is not None and self._writes_for(ctx, printer, options_project, format_name):
+            if printer is not None and self._writes_for(ctx, printer, impl, options_project, format_name):
                 # What the printer tells its own slicer, and no other one.
                 request.update(printer["params"])
             # And then every layer of it converted together. The object's
@@ -6918,7 +6931,7 @@ class Shape(ShapeConfiguration):
         if (
             asked
             and stats.get("printer") != asked
-            and not self._writes_for(ctx, printers.of_part(self) or {}, options_project, format_name)
+            and not self._writes_for(ctx, printers.of_part(self) or {}, impl, options_project, format_name)
         ):
             # Written by an implementation that was told of the printer, did not
             # say it wrote for it, and is not the one the printer names.
@@ -7073,8 +7086,13 @@ class Shape(ShapeConfiguration):
         So that a part is what its printer's own program lays, whoever wrote it
         (see '//builtin/cam''s 'cam_program').
         """
-        with open(route["filepath"], "rb") as f:
-            data = f.read()
+        # What a slicer left running put there in its place is not read.
+        data = records.read_written(route["filepath"])
+        if data is None:
+            raise pc_cam.CamFailed(
+                "%s:%s: '%s' wrote no program PartCAD can read"
+                % (self.project_name, self.name, route["implementation"])
+            )
         try:
             program = data.decode("utf-8")
         except UnicodeDecodeError as e:

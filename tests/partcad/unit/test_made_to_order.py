@@ -501,6 +501,25 @@ def test_a_verdict_on_a_part_is_not_kept_when_one_on_its_stock_is_not(ctx, monke
     assert test_ctx.get(test.NOT_CACHEABLE) is True
 
 
+@pytest.mark.parametrize("each_in_an_action", [False, True], ids=["together", "each-in-an-action"])
+@pytest.mark.parametrize("name, held", [("rack", "spacer"), ("trimmed", "spacer")])
+def test_what_an_object_is_made_of_is_tested_as_it_is_made(ctx, monkeypatch, each_in_an_action, name, held):
+    """On its printer, where it is printed: whoever asks, and with an action of its own or without."""
+    monkeypatch.setattr(procurement, "loaded_manufacturer_names", lambda ctx: [])
+    asked = []
+
+    class Asked(_Recorded):
+        async def as_made_async(self, ctx, shape, test_ctx=None):
+            asked.append(shape.name)
+            return await super().as_made_async(ctx, shape, test_ctx)
+
+    test = Asked()
+    test_ctx = {"log_wrapper": True} if each_in_an_action else {}
+    shape = ctx._get_assembly("//:rack") if name == "rack" else _part(ctx, name)
+    asyncio.run(test.test([test], ctx, shape, test_ctx))
+    assert held in asked
+
+
 class _MemoryCache:
     """A verdict cache that keeps what it is given, for as long as the test."""
 

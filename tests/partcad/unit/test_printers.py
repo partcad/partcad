@@ -399,6 +399,17 @@ def test_an_assembly_is_looked_at_with_its_prints_as_they_are_printed(ctx, nobod
     assert other.artifact_identity != made.artifact_identity
 
 
+def test_what_is_made_of_such_an_assembly_is_kept_by_what_it_is_printed_on(ctx, nobody_makes_it):
+    """The view of it is no package's, so it has no key itself: it is the assembly's, and its printers'."""
+
+    def key(printer):
+        made = _as_made(ctx, ctx.get_assembly("//shop:frame"), {"3d-printer": printer})
+        assert asyncio.run(made.get_cache_key_async()) is None
+        return asyncio.run(made.get_artifact_key_async())
+
+    assert key("//shop:mini") and key("//shop:mini") == key("//shop:mini") != key("//shop:large")
+
+
 def test_an_assembly_with_no_print_in_it_is_itself(ctx, nobody_makes_it):
     plain = ctx.get_assembly("//shop:plain")
     assert _as_made(ctx, plain, {"3d-printer": "//shop:mini"}) is plain
