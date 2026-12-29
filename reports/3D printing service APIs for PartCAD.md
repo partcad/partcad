@@ -1,5 +1,10 @@
 # Upstarts, not market leaders, unlock PartCAD print ordering
 
+> **Superseded in part, 29 December 2026.** The services were checked again and the ranking changed: X3D Studios no longer
+> takes G-code through its API, and services are now judged by whether they print the slice PartCAD validated. Read
+> [3D printing services and the printer that prints it](3D%20printing%20services%20and%20the%20printer%20that%20prints%20it.md)
+> first. PartCAD has also closed most of the gaps listed below.
+
 The 3D printing services market in the US and Europe is large, growing and dominated by companies that offer no buyer API. The services worth integrating first are a small set of API-first upstarts. **Craftcloud** (a Munich marketplace of roughly 150–200 print shops across the US and Europe) and **Slant 3D** (an Idaho print farm) are the two to build first. Both publish machine-readable specs, quote and order over plain REST, and need no partner contract. **Materialise OnSite** and **3DAPI** come next: they are the only well-documented services that accept STEP, which is what PartCAD sends today. Additive manufacturing services earned about **$11.7B in 2025, up 15.5%**, roughly half of all AM revenue. Yet the three largest Western online players (Xometry, Protolabs and Fictiv) expose only supplier-side, PunchOut or CAD add-in integrations, which no open-source plugin can use with an ordinary user's credentials. Shapeways, Sculpteo, 3YOURMIND-hosted bureaus and JLC3DP are worth watching but not building on yet, and Treatstock's single undisclosable partner key rules it out. Building any of these plugins will expose more of PartCAD itself than of the vendors. The manufacturer `order` path is a stub that cannot be called. The loader sends only STEP, although three of the four leading candidates prefer STL. And nothing yet maps a provider's material names onto `//pub/std/manufacturing/material`.
 
 ## A $11.7B services market whose leaders keep their APIs closed
