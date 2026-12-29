@@ -39,7 +39,7 @@ class ConnectTest(BasicQualification):
         except Exception:  # pylint: disable=broad-except
             # 'test()' meets the same failure, and has nothing to say about it.
             return ""
-        problems = await shape.get_tool_problems(ctx)
+        problems = await shape.get_tool_problems_async(ctx)
         return json.dumps(problems, sort_keys=True) if problems else ""
 
     def inapplicable(self, shape):

@@ -1823,7 +1823,8 @@ at all).
   (`linked_item`), alias and enrich sources (parts, sketches, assemblies, scenes), the sketch of an extrusion, a
   sweep, a wall's openings, a `walls` scene's outline, an interface's sketch, a part's `visual:`, and the
   software an object ships with (`software.lookup(referrer=)`: the package that wrote the list travels with
-  it as `software_resolved_by`, since an alias hands the list on). Nothing else does, and a lookup with no referrer is never refused: a command (`pc`, the IDE, MCP) names an object to
+  it as `software_resolved_by`, since an alias hands the list on), and the tool a connection is made with
+  (`ConnectHow.package`, asked in `tool.wanted_async`). Nothing else does, and a lookup with no referrer is never refused: a command (`pc`, the IDE, MCP) names an object to
   look at it, which is how its own package develops it and what `pc qual test -r` and `pc render -r` need. A new
   place that resolves a reference a package wrote passes the package that wrote it. Instances and `aliases:`
   names of a private object are private; an alias the package declares under a name of its own is not. Not the
