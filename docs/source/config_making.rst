@@ -290,9 +290,10 @@ apart from itself, and say how it is filled:
   with what its fan gives there. For a part printed on none, an analysis that has
   only ``fan:`` to go by is an error and not an estimate.
 
-  None of them has a default. A program for a part that states none sets no
-  temperature and no fan, and leaves them to whoever prints it, as are speeds
-  other than ``feed`` and ``travel`` (how fast the head moves between lines).
+  None of them has a default. Where neither the part nor the printer it is printed
+  on states one, the program sets no temperature and no fan, and leaves them to
+  whoever prints it, as are speeds other than ``feed`` and ``travel`` (how fast the
+  head moves between lines).
 
   **A printer that exists says all of this for itself.** Put the one you have in
   your shop (``pc manuf tools add``), and a part you build is routed for it: at its
@@ -301,8 +302,9 @@ apart from itself, and say how it is filled:
   is routed for the service's printer. So a part need only say what the *print* is
   to be. See :ref:`tools`.
 
-  ``pc design cam`` writes a printer's route as it writes a router's: ``<part>.nc``, in
-  G-code with relative extrusion (``M83``), one layer at a time from the bottom.
+  ``pc design cam`` writes a printer's route as it writes a router's: ``<part>.nc``, or
+  ``<part>.gcode`` where the part is printed on a printer that exists (or what that
+  printer's ``gcode: extension:`` says), in G-code with relative extrusion (``M83``), one layer at a time from the bottom.
   Each layer is the design's section half way up it, laid as its walls -- around
   every outline and every hole, outermost first -- then a solid skin wherever a
   top or a bottom is within ``topLayers`` or ``bottomLayers``, then the infill,
@@ -1141,10 +1143,10 @@ Made to order
 ^^^^^^^^^^^^^
 
 A made part with nothing to order it by can still be bought: **made to order**,
-by a ``manufacturer`` provider that takes its CAD model (see :ref:`providers`).
+by a ``manufacturer`` provider that takes its CAD model, or the program that prints it (see :ref:`providers`).
 It is routed to every manufacturer that makes parts by its manufacturing
 method, works its material, colour and finish, and takes a format PartCAD writes
-(STEP): first those its package names under
+(STEP), or runs the program it is sent (see :ref:`tools-service`): first those its package names under
 ``suppliers:``, in their order, and then every other manufacturer a package the
 context has loaded declares. ``suppliers:`` loads a provider and gives it a
 priority; it does not keep the others out. A provider declared
@@ -1988,8 +1990,9 @@ Manufacturer
     list it under `output["apis"]`, and a provider that does not has nothing
     against any part.
 
-    - `request`: exactly what `"quote"` is handed, below, the CAD model of the
-      part included -- so that what it checks is what it would be sent to make
+    - `request`: exactly what `"quote"` is handed, below, the CAD model or the
+      program of the part included -- so that what it checks is what it would be
+      sent to make
     - `output["passed"]`: whether it would make them. When absent, whether it
       found no `"error"` below.
     - `output["findings"]`: (optional) what it found, each
@@ -2013,7 +2016,8 @@ Manufacturer
 
     - `request["cart"]["parts"]`: the dictionary of parts
     - `request["cart"]["parts"][<id>]["format"]`: the format of the binary (e.g. `"step"`)
-    - `request["cart"]["parts"][<id>]["binary"]`: the geometry data
+    - `request["cart"]["parts"][<id>]["binary"]`: the geometry data. Neither is there for a provider whose
+      `output["formats"]` lists no `"step"`, which is sent `["program"]` alone
     - `request["cart"]["parts"][<id>]["material"]`, `["color"]`, `["finish"]`: what it is made of, as the part
       declares them (references, e.g. `"//pub/std/manufacturing/material/metal:al-6061-t6"`)
     - `request["cart"]["parts"][<id>]["manufacturing"]`: how it is made, for a part that says (see
@@ -2021,8 +2025,9 @@ Manufacturer
       Where the provider says what it prints on (``tools:``), these are all the settings its printer prints the part
       at, and `["manufacturing"]["printer"]` is that printer's name
     - `request["cart"]["parts"][<id>]["program"]`: for a provider whose printer ``takes: program``, the program that
-      prints the part there, `{"format": "gcode", "binary": <bytes>}`: the one the part was analysed as. Run it as it
-      is, or do not make the part: a service that changes it is one that ``takes: project``
+      prints the part there, `{"format": "gcode", "binary": <bytes>}`: the one the part was analysed as. The format is
+      the extension the program's file has: that of the printer's ``gcode: extension:``, or `"gcode"` where it states
+      none. Run it as it is, or do not make the part: a service that changes it is one that ``takes: project``
     - `request["user"]`: the ``user`` section of the user's configuration, with the addresses to ship and bill to
     - `output["price"]`: the total price of the cart
     - `output["currency"]`: what the price is in, an ISO 4217 code (see "What a quote is in" above)

@@ -1799,8 +1799,12 @@ class Implementation:
 
         if self.project is None:
             raise ValueError("The '%s' implementation has no package to key its sources on" % self.format_name)
-        # And the code of every one it hands on to, whose program it is.
-        return "+".join(source_key.package_key(impl.project) for impl in [self] + self.handed_on)
+        key = source_key.package_key(self.project)
+        for impl in self.handed_on:
+            # And the code of every one it hands on to, whose program it is: with
+            # which of that package's scripts, which nothing else in a key says.
+            key += "+%s@%s" % (source_key.package_key(impl.project), impl.script)
+        return key
 
     def identity_key(self) -> str:
         """The hash of this implementation: how it is declared, the code it runs and the environment it runs in.

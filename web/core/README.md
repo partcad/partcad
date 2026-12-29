@@ -56,6 +56,9 @@ Run it again to update: an object that has not changed is not drawn again. An
 object that fails is listed at the end and shown with its error, the others are
 written, and the exit status is 1.
 
+A scene whose file lists nothing, because an analysis puts its subject in it, is
+exported without a picture. That is not a failure.
+
 A dependency of `type: external` is a catalogue a plugin serves on request, such
 as a store or a model site. It gets a page saying what it is and what serves it.
 It is never opened, and nothing in it is listed.

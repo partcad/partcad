@@ -341,6 +341,18 @@ class Offered(typing.NamedTuple):
     name: str
     takes: str
     default: bool
+    # The package that says so: whom a private printer is found for.
+    package: str
+
+
+class _Absolute(str):
+    """The full name of a tool, and the package whose declaration names it ('absolute_tools').
+
+    A class of its own so that no package writes one: a private printer is not
+    found for whoever claims to be of its package.
+    """
+
+    package = ""
 
 
 def offered(provider) -> list:
@@ -362,6 +374,7 @@ def offered(provider) -> list:
     for entry in listed:
         entry = {"object": entry} if isinstance(entry, str) else entry
         name = entry.get("object") if isinstance(entry, dict) else None
+        named_by = name.package if isinstance(name, _Absolute) else package
         if not isinstance(name, str) or not name.strip():
             raise pc_tool.ToolError("%s has an entry that names no 'object:': %r" % (what, entry))
         takes = entry.get("takes", tool_kinds.TAKES_MODEL)
@@ -371,7 +384,9 @@ def offered(provider) -> list:
                 % (what, takes, ", ".join("'%s'" % one for one in tool_kinds.TAKES))
             )
         found.append(
-            Offered("%s:%s" % resolve_resource_path(package, name.strip()), takes, entry.get("default") is True)
+            Offered(
+                "%s:%s" % resolve_resource_path(package, name.strip()), takes, entry.get("default") is True, named_by
+            )
         )
     if found and not any(one.default for one in found):
         found[0] = found[0]._replace(default=True)
@@ -382,15 +397,19 @@ def absolute_tools(config, package: str):
     """A provider's declaration with the 'tools:' in it by full name, as 'package', which declares them, means them.
 
     What an enrich of a provider in another package is given of it: the names
-    would be read from there otherwise.
+    would be read from there otherwise, and a private one refused to it.
     """
     listed = config.get("tools") if isinstance(config, dict) else None
     if not isinstance(listed, list):
         return config
 
     def absolute(entry):
+        if isinstance(entry, _Absolute):
+            return entry
         if isinstance(entry, str):
-            return "%s:%s" % resolve_resource_path(package, entry.strip())
+            name = _Absolute("%s:%s" % resolve_resource_path(package, entry.strip()))
+            name.package = package
+            return name
         if isinstance(entry, dict) and isinstance(entry.get("object"), str):
             return {**entry, "object": absolute(entry["object"])}
         return entry
@@ -404,10 +423,8 @@ async def printer_of_provider_async(ctx, provider) -> typing.Optional[tuple]:
     The default of the '3d-printer's it lists. Raises 'tool.ToolError' where
     what it lists cannot be read.
     """
-    listed = sorted(offered(provider), key=lambda one: not one.default)
-    package = provider.name.partition(":")[0]
-    for one in listed:
-        _obj, found = await tool_async(ctx, one.name, package)
+    for one in sorted(offered(provider), key=lambda one: not one.default):
+        _obj, found = await tool_async(ctx, one.name, one.package)
         if found.printer is not None:
             return found.printer, one.takes
     return None

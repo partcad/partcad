@@ -10,6 +10,7 @@ is run again, and what is refused rather than run without it.
 """
 
 import asyncio
+import copy
 import os
 import sys
 
@@ -18,6 +19,7 @@ import pytest
 import partcad as pc
 from partcad import cae, cae_from, simulation
 from partcad.qual.sim import SimTest
+from partcad.tool import ToolError
 
 from .test_cae_around import BLUFF, YARD
 
@@ -360,6 +362,45 @@ assemblies:
         scene: ":yard"
         aero: {from: cfd/polar}
 """
+
+
+@pytest.mark.cad
+def test_a_run_is_judged_by_the_object_as_it_is_made(tumbling, monkeypatch):
+    """A print weighs what its printer laid, in the run and in what is claimed of it."""
+    tumbling(load_only=True)
+    (scenario,) = simulation.of_shape(tumbling.shape)
+    scenario.validation = "mass < 1"
+    printed = copy.copy(tumbling.shape)
+    asked = []
+
+    async def as_made(ctx, shape, root=None):
+        assert root == "//wind:sign"
+        return printed if shape is tumbling.shape else shape
+
+    async def weighed(ctx, shape, validation, **_kwargs):
+        if validation == scenario.validation:  # and not the flow's, which this run asks for
+            asked.append(shape)
+        return {"mass": 0.5 if shape is printed else 5.0}, lambda *_: None
+
+    monkeypatch.setattr(simulation.printers, "as_made_async", as_made)
+    monkeypatch.setattr(simulation.subject_facts, "read_async", weighed)
+    found = asyncio.run(simulation.run_async(tumbling.ctx, tumbling.shape, "part", scenario, report=False))
+    assert found.passed is True, found.problem
+    assert len(asked) == 1 and asked[0] is printed
+
+
+@pytest.mark.cad
+def test_a_printer_that_cannot_be_read_is_a_mistake_on_every_machine(tumbling, monkeypatch):
+    """And not a simulator that cannot run on this one, which is passed over."""
+    tumbling(load_only=True)
+
+    async def as_made(ctx, shape, root=None):
+        raise ToolError("'//shop:gone' is not found")
+
+    monkeypatch.setattr(simulation.printers, "as_made_async", as_made)
+    (scenario,) = simulation.of_shape(tumbling.shape)
+    found = asyncio.run(simulation.run_async(tumbling.ctx, tumbling.shape, "part", scenario, report=False))
+    assert isinstance(found.exception, simulation.SimulationConfigError) and "//shop:gone" in found.error
 
 
 @pytest.mark.cad

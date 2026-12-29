@@ -543,7 +543,10 @@ class Qualification(ABC):
         except Exception as e:  # pylint: disable=broad-except
             # Which printer it is printed on cannot be told, or that printer
             # cannot be read: a verdict on the part as somebody else would print
-            # it is not an answer.
+            # it is not an answer. Nor is one to keep, by whoever asked either.
+            not_kept = test_ctx.get(self.NOT_KEPT)
+            if isinstance(not_kept, list):
+                not_kept.append(f"{shape.project_name}:{shape.name}")
             return self.failed(shape, "%s", e)
         if made is shape:
             return await self._test_cached(tests_to_run, ctx, shape, test_ctx)

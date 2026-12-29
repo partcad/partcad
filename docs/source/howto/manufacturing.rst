@@ -88,7 +88,8 @@ Say what you make it with
 
 What a printed part comes to -- how long it takes, how far it warps, whether it holds -- depends on what prints it.
 Put your printer in your **shop**, and every part you build is routed, checked and analysed for that printer. A part
-you buy from a print service is routed for the service's. The other tools in it are the ones the instructions show, at a
+you buy from a print service is routed for the service's, and a part that a service would make is bought until you
+choose to build it. The other tools in it are the ones the instructions show, at a
 step that says it is done with "a driver" or "a holder".
 
 On the command line
@@ -97,6 +98,7 @@ On the command line
     pc manuf tools add //our/workshop:mini         # the first printer is the default one
     pc manuf tools find                            # the tools there are to add
     pc manuf tools list
+    pc manuf bvb --build bracket-printed :bracket-printed   # you print it, and do not have it printed
     pc design cam :bracket-printed                 # the program for that printer
     pc cae warpage :bracket-printed                # and how far it warps there
 

@@ -147,7 +147,7 @@ _READS_ONE_OBJECTS_CHOICES = {"assembly.guide", "bom", "manufacturing.plan", "su
 
 def _with_workshop(method: str, request: dict) -> dict:
     """``request`` with this machine's shop, for a method that works with it and was not given it."""
-    if method not in _TAKES_WORKSHOP:
+    if method not in _TAKES_WORKSHOP or ("tools" in request and "bvb" in request):
         return request
     try:
         shop = shops.workshop()

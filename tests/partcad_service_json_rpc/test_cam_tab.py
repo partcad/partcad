@@ -13,12 +13,13 @@ what a print is made of is pinned beside 'partcad.cam_view' and the wrappers.
 """
 
 import os
+from types import SimpleNamespace
 
 import pytest
 
 import partcad as pc
 import partcad.viewer
-from partcad import cam_view
+from partcad import cam_view, printers
 from partcad.shape import Shape
 from partcad_service_json_rpc.core import operations
 from partcad_service_json_rpc.core.events import EventEmitter
@@ -140,6 +141,28 @@ def test_save_makes_the_materialized_file_again(session, package, made):
     assert (package / "print.brep").read_text() == "materialized"
     # Made with what was saved, as the package now reads.
     assert made == [{"settings": {"infill": "20%", "walls": 3}, "write": True}]
+
+
+@pytest.mark.parametrize("printed", [False, True])
+def test_a_route_written_with_the_parts_file_is_said_not_to_be_its_printers(session, monkeypatch, printed):
+    """The part's file is one on every machine, so what is written with it is of no printer of anybody's shop."""
+    asked, said = [], []
+
+    async def materialize(self, ctx, **_kwargs):
+        asked.append(self)
+        return {"route": "/out/print.nc", "written": "/out/print.brep", "stats": {}}
+
+    async def as_made(ctx, shape, root=None):
+        return SimpleNamespace(config={"printedOn": printers.Spec(printer="//shop:mini")}) if printed else shape
+
+    monkeypatch.setattr(Shape, "materialize_async", materialize)
+    monkeypatch.setattr(printers, "as_made_async", as_made)
+    monkeypatch.setattr(pc.logging, "warning", said.append)
+    tools = {"3d-printer": "//shop:mini"}
+    answer = operations.cam_route(session, {"package": "//", "object": "print", "materialize": True, "tools": tools})
+    assert answer["routes"][0]["filepath"] == "/out/print.nc"
+    assert [part.config.get("printedOn") for part in asked] == [None], "as it is declared"
+    assert [("not a program for //shop:mini" in each) for each in said] == ([True] if printed else [])
 
 
 @pytest.mark.parametrize("failure", ["config", "other"])

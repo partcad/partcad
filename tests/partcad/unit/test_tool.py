@@ -199,6 +199,29 @@ def test_what_is_printed_at_is_the_materials_where_it_says_so():
     assert printer.settings_for("//m:abs") == (printer.settings, [])
 
 
+@pytest.mark.parametrize(
+    "own, other", [({"fan": 1}, {"coolingCoefficient": 30}), ({"coolingCoefficient": 30}, {"fan": 1})]
+)
+def test_what_cools_a_material_is_said_in_one_of_two_ways(own, other):
+    """Of the printer in one and of a material in the other, the material's is what is said."""
+    printer = tool.of_config(NAME, {"tool": _printer(fff=own, materials={PLA: other, "//m:abs": {"feed": 9}})}).printer
+    settings = printer.settings_for(PLA)[0]
+    assert {key: settings.get(key) for key in ("fan", "coolingCoefficient")} == {
+        "fan": None,
+        "coolingCoefficient": None,
+        **other,
+    }
+    assert settings["bedTemperature"] == "60 C"
+    assert printer.settings_for("//m:abs")[0][list(own)[0]] == list(own.values())[0]
+
+
+@pytest.mark.parametrize("where", ["fff", "materials"])
+def test_a_setting_there_is_no_such_of_is_refused(where):
+    typo = {"infil": 0.8}
+    section = _printer(fff=typo) if where == "fff" else _printer(materials={PLA: typo})
+    assert "does not take 'infil:'" in _refused(section)
+
+
 def test_the_nozzle_does_not_change_with_the_material():
     assert "whatever it prints" in _refused(_printer(materials={PLA: {"nozzle": "0.6 mm"}}))
 
@@ -228,6 +251,8 @@ def test_params_are_a_slicers():
     printer = tool.of_config(NAME, {"tool": _printer(fff=slicer, params={"profile": "0.20mm Standard"})}).printer
     assert printer.params == {"profile": "0.20mm Standard"}
     assert "is a setting of the printer" in _refused(_printer(fff=slicer, params={"nozzle": "0.4 mm"}))
+    for key in ("machine", "tool_axis", "tool_axis_vector", "printer"):
+        assert "'%s' is what PartCAD tells" % key in _refused(_printer(fff=slicer, params={key: "router"}))
 
 
 def test_a_slicer_is_found_from_where_the_printer_is_declared():
@@ -264,6 +289,10 @@ def test_a_program_needs_a_start_and_an_end_or_a_slicer_that_has_them():
     assert printer.no_program() is None
     printer = tool.of_config(NAME, {"tool": _printer(fff={"implementation": "//pub/x:gcode"})}).printer
     assert printer.no_program() is None
+    # PartCAD's own knows of no printer, by name either.
+    for own in ("//builtin/cam:gcode", "//builtin/cam"):
+        printer = tool.of_config(NAME, {"tool": _printer(fff={"implementation": own})}).printer
+        assert "'start:' and 'end:'" in printer.no_program()
 
 
 def test_filament_is_drawn_back_so_far_and_so_fast():

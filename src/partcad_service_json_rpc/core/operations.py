@@ -132,7 +132,8 @@ def _config_check_targets(ctx, params):
     'package' (the current package when absent), and an object - 'object' from
     the CLI, 'name' from the editor - that names a package of its own. A request
     about two objects ('pc compare') names the second as 'current', and its
-    package is checked too.
+    package is checked too - and so are those of the shop's default tools, whose
+    declarations a print is worked out from.
     """
     package, object_name, recursive = _request(params)
     target = ctx.resolve_package_path(package)
@@ -172,6 +173,13 @@ def _config_check_targets(ctx, params):
             entry_target = ctx.resolve_package_path(entry_package)
             if entry_target not in targets:
                 targets.append(entry_target)
+    tools = params.get("tools")
+    for tool in tools.values() if isinstance(tools, dict) else []:
+        tool_package = split_resource_path(tool)[0] if isinstance(tool, str) else None
+        if tool_package:
+            tool_target = ctx.resolve_package_path(tool_package)
+            if tool_target not in targets:
+                targets.append(tool_target)
     return targets, recursive
 
 
@@ -4174,7 +4182,7 @@ def activate(session, params):
     """Load PartCAD, verify version, run health checks, and signal readiness."""
     try:
         session.load_partcad()
-        if session.partcad.__version__ not in SpecifierSet(">=0.10.163"):
+        if session.partcad.__version__ not in SpecifierSet(">=0.10.164"):
             session.emitter.error("Failed to activate PartCAD: PartCAD Python module is not up-to-date.")
             session.emitter.signal(events.ACTIVATE_FAILED)
             return None
@@ -10145,6 +10153,7 @@ async def _route_packages_async(
                     output_dir=output_dir,
                     discard_route=False,
                 )
+                await _say_for_no_printer_async(ctx, pc, shape, made)
                 # What travels back is what was written and what it came to:
                 # the product itself is the file.
                 return {
@@ -10193,6 +10202,30 @@ async def _route_packages_async(
             raise result
         failures.append((name, result))
     return results, failures
+
+
+async def _say_for_no_printer_async(ctx, pc, shape, made) -> None:
+    """Say that a route written with a part's own file is not the one its printer runs, where there is such a printer.
+
+    The file is the part's, on every machine, whatever is in anybody's shop: so
+    it is made of the part as it is declared, and so is the route beside it.
+    """
+    from partcad import printers
+
+    if not made.get("route"):
+        return
+    try:
+        printed = await printers.as_made_async(ctx, shape)
+    except ValueError as e:
+        pc.logging.debug("%s: which printer it is printed on cannot be told: %s" % (shape.name, e))
+        return
+    printer = printers.of_part(printed)
+    if printer is not None:
+        pc.logging.warning(
+            "%s:%s: '%s' is the route of the part as it is declared, which its file is made of, and not a program for %s:"
+            " 'pc design cam' without '--materialize' writes that one"
+            % (shape.project_name, shape.name, os.path.basename(made["route"]), printer["printer"])
+        )
 
 
 async def _materializable_shapes_async(prj):

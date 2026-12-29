@@ -3211,6 +3211,8 @@ export interface CamControl {
     value?: string | number | null;
     /** What is taken where the part states nothing, where PartCAD knows; null where the implementation decides. */
     default?: string | number | null;
+    /** What the part's printer takes instead of what the part states; absent where it takes that. */
+    printed?: string | number | null;
 }
 
 /** The CAM tab's answer, 'cam.settings': how the part is made, and every setting of its machine. */

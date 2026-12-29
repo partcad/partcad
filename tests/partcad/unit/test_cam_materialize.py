@@ -22,6 +22,7 @@ import os
 import sys
 
 import build123d as b3d
+import numpy
 import pytest
 from OCP.BRepGProp import BRepGProp
 from OCP.GProp import GProp_GProps
@@ -232,6 +233,46 @@ def test_an_sdf_print_finds_each_layer_by_its_height(gcode):
     assert distance([[8.0, 0.0, 0.6]])[0] > 0.1
     # The box it is meshed in reaches the top layer.
     assert bounds.center[2] + bounds.size[2] / 2.0 > 1.1 + 0.1
+
+
+def test_an_sdf_print_has_every_bead_as_wide_and_as_tall_as_it_is_laid(gcode):
+    """What a slicer lays is of many widths, in layers of many heights, and not of the settings' one of each."""
+    sys.path.insert(0, CAM_DIR)
+    try:
+        import cam_fff
+        import cam_program
+    finally:
+        sys.path.remove(CAM_DIR)
+
+    def bead(layer, bottom, height, y, width):
+        made = cam_program.Bead(bottom + height / 2, [(0.0, y), (10.0, y)], width)
+        made.layer, made.height = layer, height
+        return made
+
+    beads = [bead(0, 0.0, 0.3, 0.0, 0.8), bead(0, 0.0, 0.3, 5.0, 0.4), bead(1, 0.3, 0.1, 0.0, 0.5)]
+    script = cam_fff.sdf_script(beads, cam_fff.Settings({}), "many")
+    assert "mm wide and 0.1 to 0.3 mm tall" in script
+    distance, bounds = _run_sdf_script(script)
+    for each in beads:
+        y, half = each.points[0][1], each.across / 2
+        # Its sides, and its top and bottom: just inside, and just outside.
+        for off in (-0.03, 0.03):
+            side = distance([[5.0, y + half + off, each.z], [5.0, y - half - off, each.z]])
+            assert numpy.sign(side) == pytest.approx(numpy.sign(off)), (each.width, off, side)
+    top = distance([[5.0, 0.0, 0.38], [5.0, 0.0, 0.42], [5.0, 5.0, 0.28], [5.0, 5.0, 0.32], [5.0, 0.0, 0.01]])
+    assert [value < 0 for value in top] == [True, False, True, False, True]
+    # Never further than the nearest bead is: the mesher skips what it is told is empty.
+    points = [[5.0, y / 10, z / 20] for y in range(-15, 70) for z in range(-6, 14)]
+    away = [
+        min(
+            math.hypot(max(0.0, abs(p[1] - each.points[0][1]) - (each.across - each.height) / 2), p[2] - each.z)
+            - each.height / 2
+            for each in beads
+        )
+        for p in points
+    ]
+    assert all(said <= most + 0.02 for said, most in zip(distance(points), away) if most > 0)
+    assert bounds.center[2] + bounds.size[2] / 2 > 0.4 and bounds.center[2] - bounds.size[2] / 2 < 0
 
 
 def test_a_product_kept_as_step_is_step(gcode, tmp_path):

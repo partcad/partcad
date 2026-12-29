@@ -75,6 +75,8 @@ REQUIRED_TEMPERATURES = ("nozzleTemperature", "bedTemperature")
 
 # Not the printer's: which way up a part is printed is the part's.
 _PART_KEYS = ("toolAxis", "along")
+# What a request says of the machine a route is for ('MachineConfig.to_data'), which a printer's 'params:' do not change.
+_ROUTE_KEYS = ("machine", "tool_axis", "tool_axis_vector", "printer")
 
 ORIGIN_CORNER = "corner"
 ORIGIN_CENTER = "center"
@@ -406,7 +408,7 @@ class Printer:
     @staticmethod
     def _read_settings(section, what: str) -> dict:
         """A printer's settings as they are written, each of them known to be readable."""
-        from .part_config_manufacturing import MACHINE_FFF, MachineConfig
+        from .part_config_manufacturing import MACHINE_FFF, MachineConfig, machine_keys
 
         if section is None:
             return {}
@@ -414,6 +416,7 @@ class Printer:
         stray = [key for key in _PART_KEYS if key in section]
         if stray:
             raise ToolError("%s does not take '%s:': which way up a part is printed is the part's" % (what, stray[0]))
+        _only(section, machine_keys(MACHINE_FFF), what)
         try:
             MachineConfig(MACHINE_FFF, section)
         except ValueError as e:
@@ -432,6 +435,11 @@ class Printer:
         taken = sorted(str(key) for key in section if key in pc_cam.KEYS or key in machine_keys(FFF))
         if taken:
             raise ToolError("%s: %s is a setting of the printer: write it under '%s:'" % (what, taken[0], FFF))
+        for key in _ROUTE_KEYS:
+            if key in section:
+                raise ToolError(
+                    "%s: '%s' is what PartCAD tells a slicer of the part and its printer itself" % (what, key)
+                )
         return dict(section)
 
     @staticmethod
@@ -540,7 +548,9 @@ class Printer:
         one it is the printer that has to: homing, heating, the first line of
         filament -- none of which PartCAD can guess.
         """
-        if "implementation" in self.settings:
+        implementation = str(self.settings.get("implementation") or pc_cam.PROGRAM_READER)
+        # PartCAD's own, named or not, starts a program as the printer says and no other way.
+        if implementation.partition(":")[0] != pc_cam.PROGRAM_READER.partition(":")[0]:
             return None
         missing = [key for key in ("start", "end") if key not in self.gcode]
         if missing:
@@ -552,8 +562,15 @@ class Printer:
 
     def settings_for(self, material: typing.Optional[str]) -> tuple:
         """'(settings, own)': what it prints 'material' at, and which of the keys it states for that material."""
+        from .part_config_manufacturing import COOLING_KEYS
+
         said = self.materials.get(material or "") or {}
-        return {**self.settings, **said}, sorted(said)
+        settings = dict(self.settings)
+        if any(key in said for key in COOLING_KEYS):
+            # One thing said in two ways: what is said of the material is said instead.
+            for key in COOLING_KEYS:
+                settings.pop(key, None)
+        return {**settings, **said}, sorted(said)
 
     def takes(self, material: typing.Optional[str]) -> bool:
         """Whether it says how it prints 'material': it does, or it says so of none."""

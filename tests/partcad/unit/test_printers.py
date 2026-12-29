@@ -10,12 +10,13 @@ said to be printed at, and by whom. `test_printer_route.py` writes the programs.
 """
 
 import asyncio
+import copy
 
 import pytest
 import yaml
 
 import partcad as pc
-from partcad import build_plan, printers, procurement, tool, workshop
+from partcad import build_plan, cam_view, printers, procurement, tool, workshop
 from partcad.part_config import PartConfiguration
 
 FFF = {
@@ -50,6 +51,7 @@ PACKAGE = {
         "bracket": _printed(layerHeight="0.2 mm", walls=3, infill="25%"),
         "wide": _printed(nozzle="0.6 mm"),
         "thick": _printed(layerHeight="0.3 mm"),
+        "hot": _printed(nozzleTemperature="225 C", bedTemperature="70 C", travel="100 mm/s", walls=3),
         "sold": {**_printed(walls=2), "vendor": "acme", "sku": "B-1"},
         "plate": {"type": "step"},
         "mini": _printer(
@@ -222,7 +224,7 @@ def _offered(listed):
 
 def test_the_first_printer_a_service_lists_is_its_default_unless_another_says_so():
     listed = _offered(["large", {"object": "//m:x", "takes": "project"}])
-    assert listed == [printers.Offered("//shop:large", "model", True), printers.Offered("//m:x", "project", False)]
+    assert listed == [("//shop:large", "model", True, "//shop"), ("//m:x", "project", False, "//shop")]
     assert [one.default for one in _offered(["large", {"object": "mini", "default": True}])] == [False, True]
 
 
@@ -239,6 +241,23 @@ def test_a_provider_enriched_elsewhere_prints_on_what_its_own_package_declares()
         "path": "x.py",
     }
     assert config["tools"][0] == "large"
+
+
+def test_a_private_printer_is_found_for_whoever_declares_the_provider(ctx, tmp_path):
+    """An enrich of a provider prints on what that provider does, private or not; one that names it itself does not."""
+
+    class Enrich:
+        name = "//elsewhere:service"
+        config = printers.absolute_tools({"tools": ["mini"]}, "//shop")
+
+    _part(ctx, "mini").config["private"] = True
+    # Enriched again, it is still what the first of them declared.
+    Enrich.config = printers.absolute_tools(copy.deepcopy(Enrich.config), "//further")
+    printer, _takes = asyncio.run(printers.printer_of_provider_async(ctx, Enrich))
+    assert printer.name == "//shop:mini"
+    Enrich.config = {"tools": ["//shop:mini"]}
+    with pytest.raises(tool.ToolError):
+        asyncio.run(printers.printer_of_provider_async(ctx, Enrich))
 
 
 def test_a_service_that_is_sent_programs_needs_a_printer_that_can_start(ctx, made_by):
@@ -285,6 +304,21 @@ def test_a_part_says_what_it_is_printed_at_unless_the_printer_was_tuned_for_its_
     assert settings["bedTemperature"] == "55 C"
     assert settings["layerHeight"] == "0.12 mm"
     assert settings["travel"] == "150 mm/s", "how fast it goes where it prints nothing is the machine's"
+
+
+def test_the_cam_tab_says_what_the_printer_does_instead(ctx):
+    """Of what the part states: a temperature it was tuned to for the material, and how fast its head goes."""
+    said = _printer(materials={"pla": {"nozzleTemperature": "205 C"}}, fff={"nozzleTemperature": "210 C"})
+    said["tool"]["fff"]["bedTemperature"] = "60 C"
+    printer = tool.of_config("//shop:tuned", said).printer
+    part = _part(ctx, "hot")
+    part.config["parameters"] = {"material": {"type": "string", "default": "//shop:pla"}}
+    shown = cam_view.settings(ctx, printers.printed_on(ctx, part, printer))
+    controls = {control["key"]: control for control in shown["controls"]}
+    assert controls["nozzleTemperature"]["value"] == "225 C" and controls["nozzleTemperature"]["printed"] == "205 C"
+    assert controls["travel"]["printed"] == "150 mm/s"
+    assert "printed" not in controls["walls"] and "printed" not in controls["bedTemperature"]
+    assert not any("printed" in control for control in cam_view.settings(ctx, part)["controls"])
 
 
 def test_cooling_is_one_thing_said_in_two_ways():

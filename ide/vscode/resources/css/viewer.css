@@ -4376,6 +4376,14 @@ body.busy * {
     white-space: nowrap;
 }
 
+/* What the printer does instead, under the setting it is about. */
+.cam-printed {
+    grid-column: 1 / -1;
+    color: var(--vscode-descriptionForeground);
+    font-size: 0.9em;
+    overflow-wrap: anywhere;
+}
+
 .cam-field {
     min-width: 0;
     padding: 0.2em 0.35em;

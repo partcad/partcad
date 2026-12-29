@@ -16,7 +16,7 @@
 
 import * as assert from 'assert';
 
-import { editsOf, keptOf, labelOf, makingOf, sameSettings, stated, statsLines } from '../../webview/cam';
+import { editsOf, keptOf, labelOf, makingOf, printedOf, sameSettings, stated, statsLines } from '../../webview/cam';
 import { CamControl, CamSettingsData } from '../../webview/messages';
 
 const CONTROLS: CamControl[] = [
@@ -86,6 +86,15 @@ suite('The CAM tab: what it says', () => {
         assert.strictEqual(
             makingOf({ ...PRINT, method: 'forming', machine: 'mold', design: 'cavity' }),
             "Molded in a mold ('mold'), from its cavity 'cavity'.",
+        );
+    });
+
+    test('what a printer does instead of what the part states', () => {
+        const heated = { key: 'nozzleTemperature', type: 'text', value: '225 C' };
+        assert.strictEqual(printedOf(heated, '//shop:mini'), null);
+        assert.strictEqual(
+            printedOf({ ...heated, printed: '205 C' }, '//shop:mini'),
+            '205 C on //shop:mini, whatever is stated here',
         );
     });
 

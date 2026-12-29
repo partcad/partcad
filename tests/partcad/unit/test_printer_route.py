@@ -141,6 +141,16 @@ def test_the_filament_is_drawn_back_over_a_long_way_and_not_a_short_one(gcode, t
     assert "E-" not in text
 
 
+@pytest.mark.parametrize("lift", [None, 0.3])
+def test_the_head_stays_where_the_printer_goes(gcode, tmp_path, lift):  # noqa: F811
+    """A print as tall as the printer is not lifted over, nor come to from above."""
+    volume = [100.0, 80.0, _box().bounding_box().size.Z]
+    retraction = {"length": 0.8, "speed": 2100.0, **({"lift": lift} if lift else {})}
+    _result, text = _program(gcode, tmp_path, _printer(retraction=retraction, volume=volume))
+    heights = [float(each) for each in re.findall(r"^G0 .*?Z([\d.]+)", text, re.M)]
+    assert heights and max(heights) == pytest.approx(volume[2])
+
+
 def test_a_way_with_nothing_printed_is_at_the_travel_speed(gcode, tmp_path):  # noqa: F811
     """On most printers 'G0' goes at the feed that was said last, which is the one it prints at."""
     _result, text = _program(gcode, tmp_path, _printer())

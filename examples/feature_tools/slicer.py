@@ -74,5 +74,5 @@ def process(path, request):
         result = proxy(path, {**request, "package_dir": directory, "profile": "printer.ini"})
     if result["success"]:
         # The program starts and ends as this printer's do. PartCAD warns of one that does not say so.
-        result["stats"]["printer"] = request["printer"]["name"]
+        result["stats"] = {**(result.get("stats") or {}), "printer": request["printer"]["name"]}
     return result

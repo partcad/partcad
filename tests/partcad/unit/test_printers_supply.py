@@ -112,7 +112,7 @@ def test_a_service_that_takes_programs_and_no_models_is_asked_for_what_it_prints
     assert asyncio.run(provider.is_part_available(item)) is True
     asyncio.run(provider.load(item))
     sent = item.compose()
-    assert sent["program"]["binary"] == b"; a program\n" and not sent.get("step") and errors == []
+    assert sent["program"]["binary"] == b"; a program\n" and not sent.get("binary") and errors == []
     # The same part, of a service that has to be sent a model and takes none.
     provider.config["tools"] = [{"object": "service-printer", "takes": "project"}]
     assert asyncio.run(provider.is_part_available(_item(ctx, "block"))) is False

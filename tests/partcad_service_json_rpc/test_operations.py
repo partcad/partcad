@@ -7403,6 +7403,19 @@ def test_compare_reloads_the_package_of_either_object():
     assert recursive is False
 
 
+def test_a_request_reloads_the_packages_of_the_shops_tools():
+    """A printer is in the shop's package, which the object's need not declare: an edit to it is read by the next request."""
+    session, _ = _compare_session()
+    targets, _recursive = operations._config_check_targets(
+        session.partcad_ctx,
+        {
+            "object": "//a:old",
+            "tools": {"3d-printer": "//shop/printers:mini", "driver": "//a:screwdriver", "cnc": None},
+        },
+    )
+    assert targets == ["//a", "//shop/printers"]
+
+
 # ---- the compound ------------------------------------------------------------
 #
 # `pc export --compound` (and the MCP `export` tool, through `render.inline`), `pc
