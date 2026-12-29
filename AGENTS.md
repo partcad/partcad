@@ -63,29 +63,16 @@ And when something goes wrong: [docs/notes/environment.md](./docs/notes/environm
 
 ## Looking code up
 
-Where `graphify-out/graph.json` exists, ask it before the first `grep` and before opening a long file. It is a graph of
-`src/`, and each of these answers in a few lines of `file:line`:
+`grep` for it, and read only the lines that points at: several files here are over 300 KB. What a file defines, and on
+which line, is `grep -nE '^ *(async )?def |^class ' FILE`. A method is also called through a variable or `getattr`, so before
+changing one, or concluding that it is unused, search for its bare name as well as for `.name(`.
 
-```bash
-graphify outline src/partcad/project.py     # what a file defines, and on which line: 14 KB, where the file is 350 KB
-graphify def Project.get_part               # where a name is defined; also `callees`, `importers <file or module>`
-graphify callers Project.get_part | grep -vE '^  (tests|examples)/'    # who calls it, then the text matches it has no edge for
-```
+What uses a CAD part, or what a change to a `partcad.yaml` reaches, is not in the text: `pc ops used-by` and `pc ops impact`.
 
-Read only the lines it points at. Keep that `grep` on `callers`: without it, this one name is 838 lines. After changing
-code, or switching branches, run `graphify update .` (10 seconds).
-
-* **An empty answer is not an answer.** Python's types are mostly unknown to it, so it has under a third of the calls
-  made as `object.method()`, and says "no call path", "no affected nodes" or nothing at all about the rest. Before
-  concluding that something is unused, or that a change is safe, `grep` for it.
-* **`graphify tests` always says "no tests found" here**: the graph leaves `tests/` out. `grep` for the name under `tests/`.
-* **It knows nothing about CAD packages.** What uses a part, or what a change to a `partcad.yaml` reaches, is
-  `pc ops used-by` and `pc ops impact`.
-* **Never run `graphify install`, `graphify claude install` or `graphify hook install` here**: they write to this file, to
-  `.claude/` and to `.gitattributes`.
-
-`./dev-tools/setup-graphify.sh` installs it and builds the graph; without a graph, `grep` as usual. What else it misses,
-and how to write code it can follow, is in [docs/notes/graphify.md](./docs/notes/graphify.md).
+There may be a Graphify graph of `src/` in `graphify-out/`. Asking it is optional, and measured no cheaper than `grep`: how
+to, and what it leaves out without saying so, is in [docs/notes/graphify.md](./docs/notes/graphify.md). Never run
+`graphify install`, `graphify claude install` or `graphify hook install` here: they write to this file, to `.claude/` and
+to `.gitattributes`.
 
 ## Development process
 

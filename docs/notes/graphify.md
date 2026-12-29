@@ -1,9 +1,49 @@
 # Graphify: looking code up in a graph
 
 [Graphify](https://github.com/Graphify-Labs/graphify) parses the checkout into a graph of what defines, imports and
-calls what, which a coding agent queries instead of reading files. The commands to use are in
-[AGENTS.md](../../AGENTS.md); this is what they get wrong in this repository, and why it is set up the way it is. The
-figures are for version 0.9.137, the one `dev-tools/setup-graphify.sh` pins.
+calls what, which a coding agent can query instead of reading files. It is optional here. This is how to ask it, what it is
+worth, what it gets wrong in this repository, and why it is set up the way it is. The figures are for version 0.9.137, the
+one `dev-tools/setup-graphify.sh` pins.
+
+## Asking it
+
+```bash
+graphify update . >/dev/null       # only if the code has changed since the graph was built: 10 to 30 seconds
+graphify callers Project.get_sketch | grep -vE '^  (tests|examples)/'
+```
+
+`callers` is the one with something to add to `grep`: it says which function each call is in and tells `Project`'s method
+from `Context`'s, then lists the text matches it could not place, which are yours to sort. Keep that `grep` on it: without
+it, `Project.get_part` is 838 lines, with it 28. `def`, `callees`, `outline <file>` and `importers <file or module>` answer
+too, in about as many characters as `grep` does.
+
+There is no need to keep the graph up to date with every change. Update it before asking.
+
+## What it is worth
+
+In tokens, nothing that could be measured, in December 2026:
+
+* **Lookups alone.** For 120 functions that recent commits had changed, `callers` printed 2% more than `grep` for the
+  same name, in total: a little less for most names, much more for common ones (`Runtime.run`). `outline` printed 8%
+  more than `grep` for `def` and `class`, over 60 files. `def` printed a third less, of what is a line or two either way.
+* **Agents at work.** 24 runs of one model over five tasks, with and without the graph and the section of `AGENTS.md` that
+  said to ask it. Each run's tokens are weighted as they are priced (output 5, cache writes 1.25, cache reads 0.1):
+
+  | Task | Without | With | Asked the graph |
+  | --- | --- | --- | --- |
+  | Fix a small bug in the CLI | 99k | 82k | in none of 4 runs |
+  | Extend what a parameter's `enum` takes | 164k | 156k | in none of 2 |
+  | Follow `pc cae fea` to the solver and the cache | 217k | 217k | in both of 2 |
+  | List the calls of `Project.get_sketch` | 124k | 105k | in all 4 |
+  | List the calls of `Project.get_interface` | 68k | 81k | in both of 2 |
+
+  Over the three it was asked in, that is 2% less, where two runs of the same thing differed by up to 20%. In the first two
+  the graph was never asked, so whatever made the difference was not the graph. The answers were as complete with it as
+  without.
+
+Two to four runs of each is few, so a difference of a tenth either way could be hidden in that; a large one could not. What
+does save is [AGENTS.md](../../AGENTS.md) and its notes being short and split by subject: the first four tasks took 23% less
+than with the single long files of before, run once each.
 
 ## Setting it up
 
@@ -30,8 +70,8 @@ and neither caller fails when it does. CI never runs it.
 `graphify install --project` and `graphify claude install` write a section into `AGENTS.md` (through the `CLAUDE.md`
 symlink), a skill of 800 lines, and a hook that runs before every search and every file an agent reads.
 `graphify hook install` adds git hooks that rebuild the graph in the background after every commit and checkout, and a merge
-driver to `.gitattributes`. The part of all that which helps here is the section of `AGENTS.md`, written for this
-repository. If one of them was run, `git diff` shows what to take back, and `graphify hook uninstall` removes the hooks.
+driver to `.gitattributes`. None of that is wanted here. If one of them was run, `git diff` shows what to take back, and
+`graphify hook uninstall` removes the hooks.
 
 ## What it misses
 
@@ -43,19 +83,19 @@ says which function is meant:
 | `function()` | all of them |
 | `self.method()` | 95% |
 | `module.function()` | 75% |
-| `object.method()` | 30% |
+| `object.method()` | 48% |
 
 PartCAD is mostly the last row, so these are **false**, and none of them says that it might be:
 
 * `graphify chain Context.get_project Project.get_part` says "no call path".
-* `graphify affected X` lists what it has, which for `Project.get_part` is one of its seven direct callers, and for other
+* `graphify affected X` lists what it has, which is less than there is, and for many
   methods is "No affected nodes found".
 * `graphify tests X` says "no tests found" for everything, because `tests/` is not in the graph (below).
 
-`graphify callers X` is the one to use: under what the graph has, it lists the lines `rg` found that the graph has no edge
-for. Those are matches of the text, comments and other classes' methods of that name included, so read them. It
-needs `rg` on `PATH`, which the script installs, and says so when it has none. It searches the tests and the examples
-too, whatever `.graphifyignore` says, and prints every match: 838 lines for `Project.get_part`, 28 without those two.
+Under what the graph has, `graphify callers X` lists the lines `rg` found that the graph has no edge for. Those are
+matches of the text, comments and other classes' methods of that name included, so read them. It needs `rg` on `PATH`,
+which the script installs, and says so when it has none. It searches the tests and the examples too, whatever
+`.graphifyignore` says, and prints every match.
 
 Broad questions (`graphify query "how is a part rendered"`) come back as long lists sorted by how connected a name is, not
 by how relevant. Ask by name.
@@ -81,6 +121,8 @@ def build(ctx: "Context", project: typing.Optional["Project"] = None): ...
 * `typing.Optional["Project"]` is followed. `"typing.Optional[Project]"`, the whole of it in quotes, is not.
 * What a function returns is not followed: after `project = ctx.get_project(name)`, calls on `project` are not in the graph.
   A hint on the variable is.
+* A method the class inherits is not found on it: after `part: "Part"`, a call of what `Shape` defines is not in the graph.
+  Neither is one on an attribute that a base class sets.
 * `pyright` checks what a function does with a parameter, and what its callers pass, once the parameter has a hint. Where
   callers may pass `None` and the body does not expect it, either say `Optional` and handle it, or leave the hint out:
   some parameters have none for that reason.
@@ -89,5 +131,4 @@ def build(ctx: "Context", project: typing.Optional["Project"] = None): ...
 `_Project` and `PROJECT` are one name to it. A second one turns off every hint that says `Project`, everywhere, with no
 message. The tests have dozens of stand-ins called `_Project`, `_Context` and `_Shape`, which is the reason
 `.graphifyignore` leaves `tests/` out: with them in the graph, the last row of the table above was 8%, hints or no hints.
-In `src/`, do not call a class what one of PartCAD's own is called. (`_Shape` in `brep_ascii.py` already is, so a hint
-that says `Shape` is followed nowhere.)
+In `src/`, do not call a class what one of PartCAD's own is called.

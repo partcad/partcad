@@ -45,7 +45,7 @@
     // directory the image does not have is root's, and /tmp must stay
     // writable by everyone with the sticky bit, as it was in the image.
     "Volume ownership": "sudo chown vscode:vscode /home/vscode/.partcad && sudo chmod 1777 /tmp",
-    // What a coding agent looks code up in (docs/notes/graphify.md). Here and
+    // What a coding agent can look code up in (docs/notes/graphify.md). Here and
     // not in the image, because half of it is a graph of this checkout, which
     // no image has. Never in CI, where nothing reads it and every job would
     // wait for it: "CI" is the runner's own variable. And never a failure,

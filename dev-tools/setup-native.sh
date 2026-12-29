@@ -30,8 +30,8 @@
 #      `import` of a native module like that takes SIGSEGV inside the dynamic
 #      loader, with no Python traceback anywhere. `check_installed_files.py`
 #      explains it at length.
-#   5. Installs Graphify and builds its graph of the checkout, which is what a
-#      coding agent looks code up in. The one optional step: when it fails, the
+#   5. Installs Graphify and builds its graph of the checkout, which a
+#      coding agent can look code up in. The one optional step: when it fails, the
 #      environment is set up all the same.
 #   6. Says what else is missing and what it costs, rather than letting a suite
 #      fail thirty minutes later for a reason that has nothing to do with the

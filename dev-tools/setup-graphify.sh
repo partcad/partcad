@@ -28,7 +28,7 @@
 #   * Run `graphify install`. That writes into this repository: a section in
 #     `AGENTS.md` (through the `CLAUDE.md` symlink), a skill, and a hook that
 #     runs before every search and read an agent does. The part of it that is
-#     useful here is already in `AGENTS.md`.
+#     useful here is in `docs/notes/graphify.md`.
 #   * Run `graphify hook install`. Its git hooks rebuild the graph behind every
 #     commit and checkout, and it adds a merge driver to `.gitattributes`.
 #
