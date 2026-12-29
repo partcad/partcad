@@ -29,12 +29,12 @@ import { traceError } from './common/log/logging';
 import { getShopFromSetting } from './common/settings';
 import {
     addShop,
-    aliasFor,
     aliasProblem,
     aliasTaken,
     changeAlias,
     DEFAULT_SHOP,
     describeShop,
+    freeAliasFor,
     nameProblem,
     putTool,
     readShop,
@@ -260,6 +260,8 @@ export class PartcadShops implements vscode.TreeDataProvider<Row>, vscode.FileDe
     private pending: NodeJS.Timeout | undefined;
     /** Whether what is about to be shown again is the shop in use. */
     private worked = false;
+    /** What was last said to be wrong with the shop PartCAD's own configuration names. */
+    private said: string | undefined;
     private readonly subscriptions: vscode.Disposable[] = [];
 
     constructor(
@@ -335,7 +337,16 @@ export class PartcadShops implements vscode.TreeDataProvider<Row>, vscode.FileDe
 
     /** Read everything again: another directory, another shop, or the user asked. */
     private reread(): void {
-        void resolvedStateDir().then(({ path: directory }) => {
+        void resolvedStateDir().then(({ path: directory, shopProblem }) => {
+            if (
+                shopProblem !== undefined &&
+                shopProblem !== this.said &&
+                getShopFromSetting(this.serverId) === undefined
+            ) {
+                // PartCAD's own option, which its commands refuse: said once, as this extension's setting is.
+                void vscode.window.showWarningMessage(shopProblem);
+            }
+            this.said = shopProblem;
             this.stateDir = directory;
             this.watch(shopsRoot(directory));
             this.refresh();
@@ -447,11 +458,20 @@ export class PartcadShops implements vscode.TreeDataProvider<Row>, vscode.FileDe
         return this.stateDir;
     }
 
-    /** The shop a command is about: the row it was run on, or the one picked. */
-    private async shopOf(row: unknown, title: string, but?: (shop: Shop) => boolean): Promise<Shop | undefined> {
+    /**
+     * The shop a command is about: the row it was run on, or the one picked.
+     *
+     * With the directory it is in, which is where whatever is done to it goes:
+     * the one in use can be another by the time a question about it is answered.
+     */
+    private async shopOf(
+        row: unknown,
+        title: string,
+        but?: (shop: Shop) => boolean,
+    ): Promise<{ shop?: Shop; stateDir: string }> {
         const stateDir = await this.directory();
         if (row instanceof ShopRow || row instanceof ToolRow) {
-            return readShop(row.shop.alias, stateDir);
+            return { shop: readShop(row.shop.alias, stateDir), stateDir };
         }
         const inUse = currentShop();
         const shops = shopAliases(stateDir)
@@ -459,7 +479,7 @@ export class PartcadShops implements vscode.TreeDataProvider<Row>, vscode.FileDe
             .filter((shop) => !but?.(shop));
         if (shops.length === 0) {
             void vscode.window.showInformationMessage('There is only the default shop.');
-            return undefined;
+            return { stateDir };
         }
         const picked = await vscode.window.showQuickPick(
             shops.map((shop) => ({
@@ -470,19 +490,19 @@ export class PartcadShops implements vscode.TreeDataProvider<Row>, vscode.FileDe
             })),
             { title, placeHolder: 'Which shop?', matchOnDescription: true, matchOnDetail: true },
         );
-        return picked?.shop;
+        return { shop: picked?.shop, stateDir };
     }
 
-    /** The tool a command is about, and the shop it is in. */
+    /** The tool a command is about, and the shop it is in, with the directory that is in. */
     private async toolOf(
         row: unknown,
         title: string,
         only?: (tool: ShopTool) => boolean,
-    ): Promise<{ shop: Shop; tool: ShopTool } | undefined> {
-        if (row instanceof ToolRow) {
-            return row;
-        }
+    ): Promise<{ shop: Shop; tool: ShopTool; stateDir: string } | undefined> {
         const stateDir = await this.directory();
+        if (row instanceof ToolRow) {
+            return { shop: row.shop, tool: row.tool, stateDir };
+        }
         const shop = readShop(currentShop(), stateDir);
         const tools = listedTools(shop.tools).filter((tool) => only?.(tool) ?? true);
         if (tools.length === 0) {
@@ -499,7 +519,7 @@ export class PartcadShops implements vscode.TreeDataProvider<Row>, vscode.FileDe
             })),
             { title: `${title} — ${shop.name}`, placeHolder: 'Which tool?', matchOnDetail: true },
         );
-        return picked && { shop, tool: picked.tool };
+        return picked && { shop, tool: picked.tool, stateDir };
     }
 
     private async newShop(): Promise<void> {
@@ -516,16 +536,12 @@ export class PartcadShops implements vscode.TreeDataProvider<Row>, vscode.FileDe
         if (name === undefined) {
             return;
         }
-        let alias = aliasFor(name);
-        for (let n = 2; alias && aliasTaken(alias, stateDir); n++) {
-            alias = `${aliasFor(name)}-${n}`;
-        }
         const chosen = await ask({
             title,
             step: 2,
             totalSteps: 2,
             prompt: 'Its alias: what commands, settings and folders refer to it by.',
-            value: alias,
+            value: freeAliasFor(name, stateDir),
             placeholder: 'lab',
             problem: (value) => aliasTaken(value.trim(), stateDir),
         });
@@ -561,14 +577,14 @@ export class PartcadShops implements vscode.TreeDataProvider<Row>, vscode.FileDe
     }
 
     private async select(): Promise<void> {
-        const shop = await this.shopOf(undefined, 'Use a Shop in This Workspace');
+        const { shop } = await this.shopOf(undefined, 'Use a Shop in This Workspace');
         if (shop !== undefined) {
             await this.useAlias(shop.alias);
         }
     }
 
     private async use(row: unknown): Promise<void> {
-        const shop = await this.shopOf(row, 'Use a Shop in This Workspace');
+        const { shop } = await this.shopOf(row, 'Use a Shop in This Workspace');
         if (shop !== undefined) {
             await this.useAlias(shop.alias);
         }
@@ -588,7 +604,7 @@ export class PartcadShops implements vscode.TreeDataProvider<Row>, vscode.FileDe
     }
 
     private async rename(row: unknown): Promise<void> {
-        const shop = await this.shopOf(row, 'Rename a Shop');
+        const { shop, stateDir } = await this.shopOf(row, 'Rename a Shop');
         const name =
             shop &&
             (await ask({
@@ -598,13 +614,13 @@ export class PartcadShops implements vscode.TreeDataProvider<Row>, vscode.FileDe
                 problem: nameProblem,
             }));
         if (shop && name) {
-            describeShop(shop.alias, { name }, this.stateDir);
+            describeShop(shop.alias, { name }, stateDir);
             this.refresh();
         }
     }
 
     private async describe(row: unknown): Promise<void> {
-        const shop = await this.shopOf(row, 'Describe a Shop');
+        const { shop, stateDir } = await this.shopOf(row, 'Describe a Shop');
         const desc =
             shop &&
             (await ask({
@@ -614,26 +630,30 @@ export class PartcadShops implements vscode.TreeDataProvider<Row>, vscode.FileDe
                 placeholder: 'Two printers and a laser cutter, behind the house',
             }));
         if (shop && desc !== undefined) {
-            describeShop(shop.alias, { desc }, this.stateDir);
+            describeShop(shop.alias, { desc }, stateDir);
             this.refresh();
         }
     }
 
     private async realias(row: unknown): Promise<void> {
-        const shop = await this.shopOf(row, 'Change the Alias of a Shop', (one) => one.alias === DEFAULT_SHOP);
+        const { shop, stateDir } = await this.shopOf(
+            row,
+            'Change the Alias of a Shop',
+            (one) => one.alias === DEFAULT_SHOP,
+        );
         const alias =
             shop &&
             (await ask({
                 title: `Change the Alias of '${shop.name}'`,
                 prompt: 'What commands, settings and folders refer to it by. Settings of other workspaces that name it are not changed.',
                 value: shop.alias,
-                problem: (value) => aliasTaken(value.trim(), this.stateDir, shop.alias),
+                problem: (value) => aliasTaken(value.trim(), stateDir, shop.alias),
             }));
         if (!shop || !alias || alias === shop.alias) {
             return;
         }
         const inUse = shop.alias === currentShop();
-        changeAlias(shop.alias, alias, this.stateDir);
+        changeAlias(shop.alias, alias, stateDir);
         if (inUse) {
             await this.useAlias(alias);
         }
@@ -641,7 +661,7 @@ export class PartcadShops implements vscode.TreeDataProvider<Row>, vscode.FileDe
     }
 
     private async remove(row: unknown): Promise<void> {
-        const shop = await this.shopOf(row, 'Remove a Shop', (one) => one.alias === DEFAULT_SHOP);
+        const { shop, stateDir } = await this.shopOf(row, 'Remove a Shop', (one) => one.alias === DEFAULT_SHOP);
         if (!shop) {
             return;
         }
@@ -661,7 +681,7 @@ export class PartcadShops implements vscode.TreeDataProvider<Row>, vscode.FileDe
             return;
         }
         const inUse = shop.alias === currentShop();
-        removeShop(shop.alias, this.stateDir);
+        removeShop(shop.alias, stateDir);
         if (inUse) {
             await this.useAlias(DEFAULT_SHOP);
         }
@@ -735,13 +755,14 @@ export class PartcadShops implements vscode.TreeDataProvider<Row>, vscode.FileDe
     }
 
     private async addTool(row?: unknown): Promise<void> {
+        const stateDir = await this.directory();
         const shop = readShop(
             row instanceof ShopRow || row instanceof ToolRow ? row.shop.alias : currentShop(),
-            await this.directory(),
+            stateDir,
         );
         const object = await this.pickTool(shop);
         if (object !== undefined) {
-            await this.putObject(object, shop);
+            await this.putObject(object, shop, stateDir);
         }
     }
 
@@ -749,11 +770,12 @@ export class PartcadShops implements vscode.TreeDataProvider<Row>, vscode.FileDe
     private async addObject(item: unknown): Promise<void> {
         const { pkg, name } = (item ?? {}) as { pkg?: string; name?: string };
         if (pkg && name) {
-            await this.putObject(`${pkg}:${name}`, readShop(currentShop(), await this.directory()));
+            const stateDir = await this.directory();
+            await this.putObject(`${pkg}:${name}`, readShop(currentShop(), stateDir), stateDir);
         }
     }
 
-    private async putObject(object: string, shop: Shop): Promise<void> {
+    private async putObject(object: string, shop: Shop, stateDir: string): Promise<void> {
         // What it is is the object's to say, and the daemon's to read.
         const said = (await vscode.window.withProgress(
             { location: { viewId: PartcadShops.viewType } },
@@ -767,11 +789,11 @@ export class PartcadShops implements vscode.TreeDataProvider<Row>, vscode.FileDe
         }
         const { name } = splitObject(said.object);
         const kind = toolKind(said.type);
-        if (readShop(shop.alias, this.stateDir).tools.some((tool) => tool.object === said.object)) {
+        if (readShop(shop.alias, stateDir).tools.some((tool) => tool.object === said.object)) {
             void vscode.window.showInformationMessage(`'${name}' is in ${shop.name} already.`);
             return;
         }
-        const isDefault = putTool(said.object, said.type, shop.alias, undefined, this.stateDir);
+        const isDefault = putTool(said.object, said.type, shop.alias, undefined, stateDir);
         this.refresh();
         await this.reveal(shop.alias, said.object);
         if (said.object.startsWith('//:')) {
@@ -790,7 +812,7 @@ export class PartcadShops implements vscode.TreeDataProvider<Row>, vscode.FileDe
             'Make It the Default',
         );
         if (answer !== undefined) {
-            putTool(said.object, said.type, shop.alias, true, this.stateDir);
+            putTool(said.object, said.type, shop.alias, true, stateDir);
             this.refresh();
         }
     }
@@ -799,7 +821,7 @@ export class PartcadShops implements vscode.TreeDataProvider<Row>, vscode.FileDe
         const title = isDefault ? 'Make a Tool the Default of Its Type' : 'Have No Default Tool of a Type';
         const found = await this.toolOf(row, title, (tool) => tool.default !== isDefault);
         if (found !== undefined) {
-            putTool(found.tool.object, found.tool.type, found.shop.alias, isDefault, await this.directory());
+            putTool(found.tool.object, found.tool.type, found.shop.alias, isDefault, found.stateDir);
             this.refresh();
         }
     }
@@ -809,8 +831,8 @@ export class PartcadShops implements vscode.TreeDataProvider<Row>, vscode.FileDe
         if (found === undefined) {
             return;
         }
-        const { shop, tool } = found;
-        takeTool(tool.object, shop.alias, await this.directory());
+        const { shop, tool, stateDir } = found;
+        takeTool(tool.object, shop.alias, stateDir);
         this.refresh();
         // A list that names an object: putting it back is all there is to undoing this.
         const answer = await vscode.window.showInformationMessage(
@@ -818,7 +840,7 @@ export class PartcadShops implements vscode.TreeDataProvider<Row>, vscode.FileDe
             'Undo',
         );
         if (answer === 'Undo') {
-            putTool(tool.object, tool.type, shop.alias, tool.default, this.stateDir);
+            putTool(tool.object, tool.type, shop.alias, tool.default, stateDir);
             this.refresh();
         }
     }

@@ -21,6 +21,7 @@ import pytest
 import partcad as pc
 from partcad import assembly_guide, document, tool, workshop
 from partcad.assembly_connect import HOW_MOTION_FIELDS, ConnectHow
+from partcad.qual.basic.connect import ConnectTest
 
 PACKAGE = """
 interfaces:
@@ -42,6 +43,9 @@ parts:
     tool: {type: holder, interfaces: {hold: jaw}}
   mill: {type: cadquery, path: any.py, tool: {type: cnc}}
   broken: {type: cadquery, path: any.py, tool: {type: driver}}
+  odd: {type: cadquery, path: any.py, tool: {type: []}}
+  blunt: {type: cadquery, path: any.py, tool: {type: driver, interfaces: {tip: tip}}}
+  same-key: {type: alias, source: hex-key}
 
 assemblies:
   one-step: {type: assy}
@@ -139,7 +143,10 @@ def test_what_is_no_tool_to_put_things_together_with_is_a_problem(said, problem)
         ("//nowhere:driver", "there is no such part or assembly"),
         ("plate", "is no tool: it has no 'tool:' section"),
         ("mill", "a 'cnc', which puts nothing together"),
+        ("same-key", None),
         ("broken", "cannot be read as a tool"),
+        ("odd", "[] is not a type of tool"),
+        ("blunt", "does not have what it says it works with"),
     ],
 )
 def test_qualification_looks_at_the_tools(package, said, problem):
@@ -154,16 +161,64 @@ def test_qualification_looks_at_the_tools(package, said, problem):
         assert problem in problems[0][1]
 
 
+def test_a_tool_that_exists_once_its_assembly_is_read_is_looked_at_too(package, monkeypatch):
+    """The parts of a STEP or URDF assembly: asked for from under the loop, they cannot be had."""
+    ctx, assembly = package("hex-key")
+
+    def refused(*_args, **_kwargs):
+        raise RuntimeError("a loop is running")
+
+    monkeypatch.setattr(ctx, "get_part", refused)
+    assert asyncio.run(assembly.get_connect_problems(ctx)) == []
+
+
+def test_the_verdict_is_kept_with_what_was_wrong_with_the_tool(package, tmp_path):
+    """The tool is another object, and in no assembly's hash: a change to it is another verdict."""
+
+    def verdict(ctx, assembly):
+        async def ask():
+            return (await ConnectTest().identity_async(ctx, assembly))["hash"], await ConnectTest().test(
+                [], ctx, assembly
+            )
+
+        return asyncio.run(ask())
+
+    sound, passed = verdict(*package("hex-key"))
+    assert passed and verdict(*package("hex-key")) == (sound, True)
+    declared = (tmp_path / "partcad.yaml").read_text()
+    (tmp_path / "partcad.yaml").write_text(declared.replace("tool: {type: driver, interfaces: {tip: tip}}", "", 1))
+    ctx = pc.Context(str(tmp_path))
+    now, passed = verdict(ctx, ctx.get_assembly("one-step"))
+    assert not passed and None not in (sound, now) and now != sound
+
+
+def test_a_look_at_a_tool_that_fails_is_no_pass(package, monkeypatch):
+    """Only an assembly that cannot be put together is left to the 'cad' check."""
+    ctx, assembly = package("hex-key")
+
+    async def broken(*_args):
+        raise RuntimeError("not reached")
+
+    monkeypatch.setattr(tool, "wanted_async", broken)
+    with pytest.raises(RuntimeError, match="not reached"):
+        asyncio.run(ConnectTest().test([], ctx, assembly))
+
+
 def test_a_type_is_the_default_tool_of_the_shop(package):
     ctx, _ = package("driver")
-    assert tool.wanted(ctx, "driver").name is None
+
+    def wanted():
+        return asyncio.run(tool.wanted_async(ctx, "driver"))
+
+    assert wanted().name is None
     with workshop.using_tools({"driver": "//:hex-key"}):
-        assert tool.wanted(ctx, "driver").name == "//:hex-key"
+        assert wanted().name == "//:hex-key"
     # Whatever is wrong with the shop is not wrong with the assembly.
     for held in ("//:mill", "//:plate", "//:gone"):
         with workshop.using_tools({"driver": held}):
-            wanted = tool.wanted(ctx, "driver")
-            assert (wanted.name, wanted.problem) == (None, None)
+            assert (wanted().name, wanted().problem) == (None, None)
+    with workshop.using_tools({"driver": "//:blunt"}):
+        assert asyncio.run(tool.problem_async(ctx, "driver")) is None
 
 
 def test_the_instructions_show_the_tools_of_a_step(package, step_page):
@@ -183,6 +238,18 @@ def test_the_instructions_say_what_kind_of_tool_nobody_has_named(package, step_p
     ctx, assembly = package("driver")
     _, page = step_page(ctx, assembly)
     assert "Use a driver." in [block.text for block in page.blocks if isinstance(block, document.Paragraph)]
+
+
+def test_the_instructions_name_a_tool_there_is_no_picture_of(package, step_page, monkeypatch):
+    async def undrawn(self, shape, alt=None, caption=None, **_kwargs):
+        return None if shape.name == "hex-key" else document.Image(src="x.svg", alt=alt or "", caption=caption)
+
+    monkeypatch.setattr(_Drawings, "shape_image_async", undrawn)
+    ctx, assembly = package(["hex-key", "my_vise"])
+    _, page = step_page(ctx, assembly)
+    boxes = [block for block in page.blocks if isinstance(block, document.ImageRow) and block.title]
+    assert [image.caption for image in boxes[-1].images] == ["my vise"]
+    assert "Use the hex key." in [block.text for block in page.blocks if isinstance(block, document.Paragraph)]
 
 
 def test_the_schema_takes_a_tool_and_a_list_of_them():

@@ -20,6 +20,8 @@ def state(monkeypatch, tmp_path):
 
     path = tmp_path / "state"
     monkeypatch.setattr(user_config, "internal_state_dir", str(path))
+    # And the shop there always is, whichever one the machine running this works in.
+    monkeypatch.setattr(user_config, "shop", shops.DEFAULT_SHOP)
     return path
 
 
@@ -293,6 +295,27 @@ def test_a_list_of_tools_that_is_not_one_reads_as_what_can_be_read_of_it(state):
         {"object": "//pkg:a", "type": "3d-printer", "default": True},
         {"object": "//pkg:b", "type": "3d-printer", "default": False},
     ]
+
+
+@pytest.mark.parametrize("written", [b"not json", b"[]", b'{"tools": 3}', b"\xff\xfe"])
+def test_a_list_of_tools_that_cannot_be_read_is_not_changed(state, written):
+    """It reads as one with no tools, and saving that would be the end of the ones in it."""
+    os.makedirs(shops.shop_dir())
+    with open(shops.tools_path(), "wb") as f:
+        f.write(written)
+    assert shops.load_tools() == []
+    with pytest.raises(shops.ShopError, match="left as they are") as refused:
+        with shops.changing_tools():
+            pytest.fail("there is nothing to change")
+    assert shops.tools_path() in str(refused.value)
+
+
+def test_a_shop_with_no_list_of_tools_is_given_one(state):
+    with shops.changing_tools() as tools:
+        assert tools == []
+        shops.save_tools(shops.with_tool(tools, "//pkg:a", "driver"))
+    with shops.changing_tools() as tools:
+        assert tools == shops.load_tools() == [{"object": "//pkg:a", "type": "driver", "default": True}]
 
 
 def test_the_two_spellings_of_the_default_shop_are_one():

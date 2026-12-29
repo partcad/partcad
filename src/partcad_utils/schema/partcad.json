@@ -330,7 +330,17 @@
         }
       },
       "required": ["type"],
-      "additionalProperties": false
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": { "properties": { "type": { "const": "driver" } }, "required": ["type"] },
+          "then": { "required": ["interfaces"], "properties": { "interfaces": { "required": ["tip"] } } }
+        },
+        {
+          "if": { "properties": { "type": { "const": "holder" } }, "required": ["type"] },
+          "then": { "required": ["interfaces"], "properties": { "interfaces": { "required": ["hold"] } } }
+        }
+      ]
     },
     "forming-mold": {
       "description": "A mold: what a 'forming' part is made in. It runs no program -- it gives back its cavity, which is the part's 'source:' -- shrunk as the material cools.",

@@ -142,9 +142,11 @@ const SETTINGS = {
  *
  * The workspace's PartCAD daemon is stopped first, so that the one the extension
  * starts is a child of this VS Code: it inherits PARTCAD_IDE_PORT from it, which
- * is what sends what it shows to this window.
+ * is what sends what it shows to this window. It works in the default shop,
+ * whichever one its taker does: that is the one 'shopRestore' puts back.
  */
-async function inVSCode(folder, steps, env = {}) {
+async function inVSCode(folder, steps, more = {}) {
+    const env = { PC_SHOP: 'default', ...more };
     spawnSync(PC, ['--no-ansi', 'daemon', 'stop'], { cwd: folder, stdio: 'ignore', env: { ...process.env, ...env } });
     const vscode = await launch({
         code: CODE,
@@ -178,7 +180,7 @@ const out = (name) => path.join(OUT, `${name}.png`);
 function scratchShops(folder) {
     const state = path.join(WORK, 'shops-state');
     fs.rmSync(path.join(state, 'shops'), { recursive: true, force: true });
-    const env = { PC_INTERNAL_STATE_DIR: state };
+    const env = { PC_INTERNAL_STATE_DIR: state, PC_SHOP: 'default' };
     const pc = (...args) => {
         const ran = spawnSync(PC, ['--no-ansi', 'manuf', ...args], {
             cwd: folder,
@@ -204,8 +206,15 @@ function scratchShops(folder) {
  * Where they are is PartCAD's to say - its internal state directory, which a
  * configuration can move - so 'pc config' is asked; under it the layout is
  * fixed: 'shops/default/bvb', a file per object (see 'partcad_utils.shops').
+ * Listing the shops is what gives a directory of an earlier PartCAD, 'garage',
+ * that name: the editor would, and choices found there only after the shot
+ * would be taken for the shot's own.
  */
 function shopSnapshot() {
+    const listed = spawnSync(PC, ['--no-ansi', 'manuf', 'shops', 'list'], { encoding: 'utf8' });
+    if (listed.status !== 0) {
+        throw new Error(`pc manuf shops list: ${listed.stdout}${listed.stderr}`);
+    }
     const config = spawnSync(PC, ['--no-ansi', 'config'], { encoding: 'utf8' });
     const found = /internal_state_dir: (.+)$/m.exec(`${config.stdout ?? ''}${config.stderr ?? ''}`);
     if (!found) {

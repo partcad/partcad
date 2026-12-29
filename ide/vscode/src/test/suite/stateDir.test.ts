@@ -78,7 +78,9 @@ suite('Where PartCAD keeps its data', () => {
     test("pc's answer says which shop is in use, where that pc knows of more than one", () => {
         const answer = { path: data, origin: 'config', shop: 'lab' };
         assert.deepStrictEqual(parseStateDirReport(JSON.stringify(answer)), answer);
-        assert.deepStrictEqual(parseStateDirReport(JSON.stringify({ ...answer, shop: null })), {
+        const refused = { ...answer, shopProblem: "'a/b' cannot be the alias of a shop" };
+        assert.deepStrictEqual(parseStateDirReport(JSON.stringify(refused)), refused);
+        assert.deepStrictEqual(parseStateDirReport(JSON.stringify({ ...answer, shop: null, shopProblem: null })), {
             path: data,
             origin: 'config',
         });

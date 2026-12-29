@@ -198,3 +198,19 @@ def test_get_says_where_it_came_from(tmp_path, monkeypatch):
     assert answer["path"] == str(tmp_path / "from-env")
     assert answer["origin"] == state_dir.ORIGIN_ENV
     assert answer["configured"] is None
+
+
+@pytest.mark.parametrize("named, shop, problem", [("lab", "lab", None), ("a/b", "default", "'shop' option")])
+def test_get_says_which_shop_is_in_use_and_what_is_wrong_with_the_one_named(
+    tmp_path, monkeypatch, named, shop, problem
+):
+    monkeypatch.setattr(user_config, "internal_state_dir", str(tmp_path))
+    monkeypatch.setattr(user_config, "shop", named)
+
+    answer = json.loads(CliRunner().invoke(get_command.cli, ["--json"]).output)
+
+    assert answer["shop"] == shop
+    if problem is None:
+        assert answer["shopProblem"] is None
+    else:
+        assert problem in answer["shopProblem"]

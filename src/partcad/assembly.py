@@ -669,17 +669,20 @@ class Assembly(Shape):
         """
         await self.do_instantiate()
         problems = []
-        tools = {}
+        tools = {} if ctx is None else await self.get_tool_problems(ctx)
         for child in self.connected_children():
             if child.how is not None:
                 problems.extend([(child.name, problem) for problem in child.how.problems])
-                for said in child.how.tools if ctx is not None else ():
-                    if said not in tools:
-                        tools[said] = pc_tool.wanted(ctx, said).problem
-                    if tools[said] is not None:
-                        problems.append((child.name, tools[said]))
+                problems.extend([(child.name, tools[said]) for said in child.how.tools if said in tools])
             problems.extend([(child.name, problem) for problem in child.joint_problems])
         return problems
+
+    async def get_tool_problems(self, ctx) -> dict:
+        """What is wrong with what this assembly's connections are made with, by the tool as they name it; {} for nothing."""
+        await self.do_instantiate()
+        said = {tool: None for child in self.connected_children() if child.how is not None for tool in child.how.tools}
+        problems = {tool: await pc_tool.problem_async(ctx, tool) for tool in said}
+        return {tool: problem for tool, problem in problems.items() if problem is not None}
 
     async def get_bounding_box_async(self, ctx):
         """The box around everything in this assembly, built from its children's boxes.

@@ -86,8 +86,8 @@ tool:
 - **An entry holds the full path and the type**, not what the tool says of itself. The type is written down so that a
   client can list a shop without a daemon; the rest is read from the object every time, so that what is corrected in a
   package is corrected everywhere.
-- **At most one default of each type.** The first tool of a type becomes it. Removing the default leaves none: which of
-  the others to use instead is the user's to say.
+- **At most one default of each type.** A tool added to a type without one becomes it. Removing the default leaves none:
+  which of the others to use instead is the user's to say.
 - **It is the client's**, like the choices in it. It is sent with each request (`bvb`, `tools`) and never read by a
   daemon, which may be on another machine and may serve several users.
 - **`garage/` becomes `shops/`** once, by whichever client looks first. A released PartCAD wrote the choices under

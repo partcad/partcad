@@ -9,6 +9,8 @@ import json
 import os
 import re
 
+import jsonschema
+
 import partcad_utils
 from partcad_utils import shops, tool_kinds
 
@@ -22,6 +24,22 @@ def _definitions():
 
 def test_the_schema_takes_the_kinds_there_are():
     assert _definitions()["tool"]["properties"]["type"]["enum"] == list(tool_kinds.NAMES)
+
+
+def test_the_schema_asks_for_the_interfaces_a_kind_has_to_name():
+    definitions = _definitions()
+    tool = jsonschema.Draft7Validator({"$ref": "#/definitions/tool", "definitions": definitions})
+    needing = [kind for kind in tool_kinds.KINDS if any(role.required for role in kind.roles)]
+    assert [kind.name for kind in needing] == ["driver", "holder"]
+    for kind in needing:
+        needed = {role.name: "x" for role in kind.roles if role.required}
+        optional = {role.name: "x" for role in kind.roles if not role.required}
+        assert tool.is_valid({"type": kind.name, "interfaces": needed})
+        for short in ({}, {"interfaces": {}}, {"interfaces": optional}):
+            assert not tool.is_valid({"type": kind.name, **short}), kind.name
+    for kind in tool_kinds.KINDS:
+        if kind not in needing:
+            assert tool.is_valid({"type": kind.name})
 
 
 def test_the_editor_words_and_draws_the_kinds_there_are():

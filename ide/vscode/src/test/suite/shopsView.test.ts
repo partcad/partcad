@@ -15,7 +15,7 @@ import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
 
-import { addShop, describeShop, putTool, writeChoices } from '../../common/shops';
+import { addShop, describeShop, putTool, shopAliases, shopName, writeChoices } from '../../common/shops';
 import { chooseShop, fallbackStateDir, resolvedStateDir, setStateDirResolution } from '../../common/stateDir';
 import { TOOL_KINDS, toolKind } from '../../common/toolKinds';
 import { TOOL_TOKEN, PartcadItem } from '../../PartcadItem';
@@ -135,6 +135,72 @@ suite('My Shops', () => {
         assert.match(`${warning.label}`, /'makerspace', which is not on this computer/);
         assert.strictEqual(warning.command?.command, 'partcad.shops.select');
         assert.strictEqual((garage as ShopRow).shop.alias, 'default');
+    });
+
+    test('does what was asked about where it was asked, whatever directory is in use by then', async () => {
+        const other = fs.mkdtempSync(path.join(os.tmpdir(), 'partcad-shops-other-'));
+        const window = vscode.window as unknown as Record<string, unknown>;
+        const { showWarningMessage, createInputBox } = window;
+        /** PartCAD is restarted with its data elsewhere, and the view has heard of it. */
+        const moved = async () => {
+            setStateDirResolution(Promise.resolve({ path: other, origin: 'flag' }));
+            await resolvedStateDir();
+            await new Promise((resolve) => setTimeout(resolve, 0));
+            await shops();
+        };
+        const commands = view as unknown as Record<string, (row: unknown) => Promise<void>>;
+        try {
+            for (const directory of [home, other]) {
+                addShop('lab', { name: 'The lab' }, directory);
+            }
+            const lab = (await shops())[1];
+            const box = { value: '', onDidChangeValue: () => undefined, onDidHide: () => undefined };
+            window.createInputBox = () => ({
+                ...box,
+                dispose: () => undefined,
+                show: () => undefined,
+                onDidAccept(this: { value: string }, accept: () => void) {
+                    void moved().then(() => {
+                        this.value = 'The attic';
+                        accept();
+                    });
+                },
+            });
+            await commands.rename(lab);
+            assert.deepStrictEqual([shopName('lab', home), shopName('lab', other)], ['The attic', 'The lab']);
+
+            setStateDirResolution(Promise.resolve({ path: home, origin: 'config' }));
+            window.showWarningMessage = async () => {
+                await moved();
+                return 'Remove';
+            };
+            await commands.remove(lab);
+            assert.deepStrictEqual([shopAliases(home), shopAliases(other)], [['default'], ['default', 'lab']]);
+        } finally {
+            Object.assign(window, { showWarningMessage, createInputBox });
+            fs.rmSync(other, { recursive: true, force: true });
+        }
+    });
+
+    test('says once what is wrong with the shop PartCAD is configured with, and works in the default one', async () => {
+        const window = vscode.window as unknown as Record<string, unknown>;
+        const { showWarningMessage } = window;
+        const said: string[] = [];
+        window.showWarningMessage = async (message: string) => void said.push(message);
+        const commands = view as unknown as Record<string, () => void>;
+        try {
+            const shopProblem = "The 'shop' option of the user configuration: 'a/b' cannot be the alias of a shop";
+            setStateDirResolution(Promise.resolve({ path: home, origin: 'config', shop: 'default', shopProblem }));
+            for (let n = 0; n < 2; n++) {
+                commands.reread();
+                await resolvedStateDir();
+                await new Promise((resolve) => setTimeout(resolve, 0));
+            }
+            assert.deepStrictEqual(said, [shopProblem]);
+            assert.strictEqual((await shops())[0].description, 'in use · default');
+        } finally {
+            window.showWarningMessage = showWarningMessage;
+        }
     });
 
     test('offers on each row what can be done to it', async () => {

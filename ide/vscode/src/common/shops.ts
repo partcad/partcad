@@ -118,6 +118,17 @@ export function aliasFor(name: string): string {
     return aliasProblem(alias) ? '' : alias;
 }
 
+/** `aliasFor(name)`, or where a shop has that one already the first of `<alias>-2`, `<alias>-3`... that is free. */
+export function freeAliasFor(name: string, stateDir?: string): string {
+    const base = aliasFor(name);
+    let alias = base;
+    for (let n = 2; alias && aliasTaken(alias, stateDir); n++) {
+        const suffix = `-${n}`;
+        alias = base.slice(0, MAX_ALIAS - suffix.length).replace(/-+$/, '') + suffix;
+    }
+    return alias;
+}
+
 /** Why `name` cannot be what a shop is called, or undefined where it can (`name_problem`). */
 export function nameProblem(name: string): string | undefined {
     if (!name.trim()) {
@@ -231,7 +242,7 @@ export function readShop(shop: string, stateDir?: string): Shop {
 
 function requireShop(shop: string, stateDir?: string): void {
     if (!shopAliases(stateDir).includes(shop)) {
-        throw new ShopError(`There is no shop '${shop}' any more.`);
+        throw new ShopError(`There is no shop '${shop}' on this computer.`);
     }
 }
 
@@ -320,10 +331,25 @@ export function bvbDirectory(stateDir?: string, shop?: string): string {
  * one type: whoever asks which printer to use gets one answer, or none.
  */
 export function readTools(stateDir?: string, shop?: string): ShopTool[] {
-    const listed = (readJson(path.join(shopDirectory(stateDir, shop), 'tools.json')) as { tools?: unknown } | undefined)
-        ?.tools;
+    try {
+        return toolsIn(path.join(shopDirectory(stateDir, shop), 'tools.json'));
+    } catch (error) {
+        if (error instanceof ShopError) {
+            throw error;
+        }
+        return [];
+    }
+}
+
+/** The tools a file lists. Throws where it is no list of tools. */
+function toolsIn(file: string): ShopTool[] {
+    const said = JSON.parse(fs.readFileSync(file, 'utf8')) as { tools?: unknown } | null;
+    const listed = said !== null && typeof said === 'object' && !Array.isArray(said) ? (said.tools ?? []) : undefined;
+    if (!Array.isArray(listed)) {
+        throw new Error("it does not have a list of 'tools'");
+    }
     const found: ShopTool[] = [];
-    for (const one of Array.isArray(listed) ? (listed as Record<string, unknown>[]) : []) {
+    for (const one of listed as Record<string, unknown>[]) {
         if (typeof one?.object !== 'string' || !one.object || typeof one.type !== 'string' || !one.type) {
             continue;
         }
@@ -334,6 +360,27 @@ export function readTools(stateDir?: string, shop?: string): ShopTool[] {
         found.push({ object: one.object, type: one.type, default: one.default === true && first });
     }
     return found;
+}
+
+/**
+ * The tools of a shop that are about to be changed and saved (`changing_tools`).
+ *
+ * A list that is there and cannot be read is refused: taken for one with no
+ * tools, as `readTools` takes it, it would be saved as one.
+ */
+function toolsToChange(stateDir: string | undefined, shop: string): ShopTool[] {
+    const file = path.join(shopDirectory(stateDir, shop), 'tools.json');
+    try {
+        return toolsIn(file);
+    } catch (error: any) {
+        if (error?.code === 'ENOENT') {
+            return [];
+        }
+        throw new ShopError(
+            `The tools of the shop '${shopName(shop, stateDir)}' cannot be read, and are left as they are. ` +
+                `Mend '${file}', or remove it: ${error?.message ?? error}`,
+        );
+    }
 }
 
 /** Save a shop's tools. */
@@ -350,7 +397,7 @@ function writeTools(tools: ShopTool[], stateDir: string | undefined, shop: strin
  * is the default of its type where there is none. Says whether it is one now.
  */
 export function putTool(object: string, type: string, shop: string, isDefault?: boolean, stateDir?: string): boolean {
-    const tools = readTools(stateDir, shop);
+    const tools = toolsToChange(stateDir, shop);
     let entry = tools.find((tool) => tool.object === object);
     let mark = isDefault;
     if (entry === undefined) {
@@ -377,7 +424,7 @@ export function putTool(object: string, type: string, shop: string, isDefault?: 
 /** Take a tool out of a shop. Which of the others of its type is used instead is not decided for anybody. */
 export function takeTool(object: string, shop: string, stateDir?: string): void {
     writeTools(
-        readTools(stateDir, shop).filter((tool) => tool.object !== object),
+        toolsToChange(stateDir, shop).filter((tool) => tool.object !== object),
         stateDir,
         shop,
     );
@@ -500,7 +547,8 @@ export function readAllChoices(stateDir?: string, shop?: string): Record<string,
     return found;
 }
 
-/** Keep an object's choices, replacing what was kept. */
+/** Keep an object's choices, replacing what was kept. A shop is made by adding it, and not by choosing in it. */
 export function writeChoices(object: string, choices: Choices, stateDir?: string): void {
+    requireShop(currentShop(), stateDir);
     writeJson(bvbPath(object, stateDir), { object, choices });
 }

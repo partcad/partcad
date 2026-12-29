@@ -58,6 +58,8 @@ export interface ResolvedStateDir {
      * there was more than one, which reads `default`.
      */
     shop?: string;
+    /** Why the one that option names cannot be a shop, where it cannot: `shop` is then `default`. */
+    shopProblem?: string;
 }
 
 /**
@@ -144,7 +146,7 @@ export function parseStateDirReport(stdout: string): ResolvedStateDir | undefine
 }
 
 function stateDirIn(text: string): ResolvedStateDir | undefined {
-    let parsed: { path?: unknown; origin?: unknown; shop?: unknown };
+    let parsed: { path?: unknown; origin?: unknown; shop?: unknown; shopProblem?: unknown };
     try {
         parsed = JSON.parse(text);
     } catch {
@@ -158,6 +160,7 @@ function stateDirIn(text: string): ResolvedStateDir | undefined {
         path: parsed.path,
         origin: origin as StateDirOrigin,
         ...(typeof parsed.shop === 'string' ? { shop: parsed.shop } : {}),
+        ...(typeof parsed.shopProblem === 'string' ? { shopProblem: parsed.shopProblem } : {}),
     };
 }
 
