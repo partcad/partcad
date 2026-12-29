@@ -124,28 +124,32 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
   own (`git.clone.retry.*`). A new download asks it too, and logs no error for an attempt that is to be repeated:
   a logged error fails the command.
 
-  `garage` is the one piece here that only *clients* touch: the user's garages, each with the tools they make things
-  with (`<internal state dir>/garage/<garage>/tools.json`) and their Build vs Buy choices, one file per
-  object under `<internal state dir>/garage/<garage>/bvb/` (the client's state directory, so that a workload
-  given one of its own keeps its choices there too), written by the IDE and read by `pc instructions`, `pc bom` and
-  `pc supply find|quote` (and by the IDE for its Bill of Materials and Buy tabs), written by `pc manuf bvb` as well, and sent to
-  the daemon with the request that needs them rather than read by it — a daemon can be remote, and these are
-  the decisions of whoever sits at the client. The editor extension has a TypeScript copy of its path and
-  escaping (`ide/vscode/src/common/garage.ts`), which is why the escaping is the one both languages have
-  built in. Which garage is one question with one answer, `garage.current()`: the user configuration's `garage` (`PC_GARAGE`),
-  else `default`, which is always there and cannot be removed; the IDE is told it by `pc system get internal-state-dir
-  --json` rather than working it out. A request that builds, checks, routes or analyses anything carries both, the
-  choices as `bvb` and the default tool of each type as `tools` (`garage.workshop`; `withWorkshop` in the extension,
-  `_with_workshop` in `mcp_server`): a client that sends no `tools` gets every printed part as it is declared, so a
-  new method that analyses belongs in those lists.
+  `shops` is the one piece here that only *clients* touch: the user's shops, each with the tools they make things with
+  (`<internal state dir>/shops/<alias>/tools.json`) and their Build vs Buy choices, one file per object under
+  `<internal state dir>/shops/<alias>/bvb/` (the client's state directory, so that a workload given one of its own
+  keeps its choices there too), written by the IDE and read by `pc instructions`, `pc bom` and `pc supply find|quote`
+  (and by the IDE for its Bill of Materials and Buy tabs), written by `pc manuf bvb` as well, and sent to the daemon
+  with the request that needs them rather than read by it — a daemon can be remote, and these are the decisions of
+  whoever sits at the client. The editor extension has a TypeScript copy of its path and escaping
+  (`ide/vscode/src/common/shops.ts`), which is why the escaping is the one both languages have built in. **A shop is
+  referred to by its alias and shown by its name** (`shop.json`): the alias is the directory, the `shop` option,
+  `PC_SHOP`, `--shop` and the IDE's `partcad.shop`, and a name appears in nothing but what a person reads. Which shop
+  is one question with one answer, `shops.current()`: the user configuration's `shop` (`PC_SHOP`), else `default` ("My
+  garage"), which is always there and keeps its alias; the IDE is told it by `pc system get internal-state-dir --json`
+  rather than working it out, unless its workspace chose one (`partcad.shop`, kept in the workspace's settings by the
+  My Shops view), which its terminals and its MCP server are then given as `PC_SHOP`. A request that builds, checks,
+  routes or analyses anything carries both, the choices as `bvb` and the default tool of each type as `tools`
+  (`shops.workshop`; `withWorkshop` in the extension, `_with_workshop` in `mcp_server`): a client that sends no
+  `tools` gets every printed part as it is declared, so a new method that analyses belongs in those lists.
 
   `tool_kinds` is the table of the kinds of tool there are -- a part's or an assembly's `tool: type:` -- with the
   interfaces each has to name and may, and what a print service does with what it is sent (`TAKES`). The client keeps
-  tools by kind and the daemon reads their sections, and a test holds the schema to it: a kind is added there first.
+  tools by kind and the daemon reads their sections, and a test holds the schema and the
+  extension to it: a kind is added there first.
 
   `bvb` is what such a choice comes to on a line -- followed, or not because the line can only be bought or built --
   which the daemon procures by and `pc manuf bvb` refuses by; `ide/vscode/src/webview/bvb.ts` has the same rules, for a
-  table that lists less (see `lines`). `pc manuf bvb` reads, changes and saves the choices within `garage.changing_bvb`,
+  table that lists less (see `lines`). `pc manuf bvb` reads, changes and saves the choices within `shops.changing_bvb`,
   and so does any other Python client that changes them. The IDE takes no lock: a click there writes what its tab
   holds, over whatever was saved since the tab was shown, so show the tab again before choosing in it.
 

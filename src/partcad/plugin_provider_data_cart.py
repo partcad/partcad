@@ -396,7 +396,7 @@ class ProviderCart:
         optional only in a cart made with 'ignore_missing'.
 
         'bvb' is the user's Build vs Buy choices, '{object name: {line: "build"
-        or "buy"}}' as 'partcad_utils.garage.load_all_bvb' reads them on the
+        or "buy"}}' as 'partcad_utils.shops.load_all_bvb' reads them on the
         client; the ones of the object added are applied (see
         'partcad.build_plan.chosen_builds'). What the user builds is not
         bought: an assembly they put together themselves is broken down into

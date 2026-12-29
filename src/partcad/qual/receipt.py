@@ -72,7 +72,7 @@ on, as 'partcad.object_dependencies' counts them too.
 
 **What it was asked of** is said where it was not the object as it is declared:
 'printer', the printer a printed part was taken as printed on -- the one of the
-garage of whoever ran it, or of whoever they buy it from ('partcad.printers') --
+shop of whoever ran it, or of whoever they buy it from ('partcad.printers') --
 or the printers of the prints in an assembly. The object's hash is the declared
 one all the same, and the printer is part of the test's.
 

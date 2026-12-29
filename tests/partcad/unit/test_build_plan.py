@@ -12,7 +12,7 @@ not about how it was read.
 """
 
 from partcad import build_plan
-from partcad_utils.garage import BUILD, BUY
+from partcad_utils.shops import BUILD, BUY
 
 
 def node(name, kind="part", buy=False, build=False, children=None, stock=None, embedded=False, link=None):

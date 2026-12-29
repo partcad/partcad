@@ -3,11 +3,11 @@
 #
 # Licensed under Apache License, Version 2.0.
 #
-"""What the `pc manuf tools` commands share: which tool of a garage is meant, and what its object says it is."""
+"""What the `pc manuf tools` commands share: which tool of a shop is meant, and what its object says it is."""
 
 import rich_click as click
 
-from partcad_utils import garage
+from partcad_utils import shops
 from partcad_utils.utils import canonical_instance_name
 
 from .service import run
@@ -29,7 +29,7 @@ def described(cli_ctx, package, object, params) -> dict:
     return result
 
 
-def find(tools: list, asked: str, garage_name: str) -> str:
+def find(tools: list, asked: str, shop: str) -> str:
     """The tool 'asked' names among 'tools': its full name, or the name alone where only one tool has it."""
     by_name = {canonical_instance_name(tool["object"]): tool["object"] for tool in tools}
     name = by_name.get(canonical_instance_name(asked))
@@ -44,12 +44,12 @@ def find(tools: list, asked: str, garage_name: str) -> str:
     if candidates:
         raise click.ClickException("'%s' is ambiguous: name one of %s" % (asked, ", ".join(candidates)))
     raise click.ClickException(
-        "'%s' is not a tool in the garage '%s'%s"
-        % (asked, garage_name, ", which has %s" % ", ".join(tool["object"] for tool in tools) if tools else "")
+        "'%s' is not a tool in the shop %s%s"
+        % (asked, shops.label(shop), ", which has %s" % ", ".join(tool["object"] for tool in tools) if tools else "")
     )
 
 
 def said_of(tools: list, name: str) -> str:
     """'the default 3d-printer', or '3d-printer', for the tool 'name'."""
     tool = next(tool for tool in tools if tool["object"] == name)
-    return "%s%s" % ("the default " if garage.default_tool(tools, tool["type"]) == name else "", tool["type"])
+    return "%s%s" % ("the default " if shops.default_tool(tools, tool["type"]) == name else "", tool["type"])

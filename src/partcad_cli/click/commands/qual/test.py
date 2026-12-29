@@ -242,7 +242,7 @@ def cli(
             # The Build vs Buy choices, which decide whether a part a
             # manufacturer makes to order is tested as bought from it: saved
             # by the client that made them, on this machine (see
-            # 'partcad_utils.garage'), and keyed by the fully qualified names
+            # 'partcad_utils.shops'), and keyed by the fully qualified names
             # only the daemon resolves - so all of them go, as 'pc instructions'
             # sends them.
             **workshop.params(),

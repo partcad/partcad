@@ -51,7 +51,12 @@ import posixpath
 import re
 from typing import Optional, overload
 
-from partcad_utils.utils import format_parameterized_name, parse_parameterized_name, redacted_url
+from partcad_utils.utils import (
+    format_parameterized_name,
+    parse_parameterized_name,
+    redacted_url,
+    resolve_resource_path,
+)
 
 from . import logging as pc_logging
 from . import sandbox_versions
@@ -241,6 +246,10 @@ BUILTIN_BUILDING_PACKAGE = "//builtin/building"
 # '//builtin/render' those names are the projections, and this one is reached
 # only by naming it (docs/design/export-and-render.md, 6.1).
 BUILTIN_DRAFT_PACKAGE = "//builtin/draft"
+# And what things are put together with, for a package or a shop that has no
+# tools of its own: a screwdriver, today. It is no more than files and depends on
+# no other package, so an assembly can name what drives its screws anywhere.
+BUILTIN_TOOLS_PACKAGE = "//builtin/tools"
 BUILTIN_ROOT_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "builtin")
 BUILTIN_PATHS = {
     BUILTIN_ROOT_PACKAGE: BUILTIN_ROOT_PATH,
@@ -253,6 +262,7 @@ BUILTIN_PATHS = {
     BUILTIN_COLOR_PACKAGE: os.path.join(BUILTIN_ROOT_PATH, "color"),
     BUILTIN_BUILDING_PACKAGE: os.path.join(BUILTIN_ROOT_PATH, "building"),
     BUILTIN_DRAFT_PACKAGE: os.path.join(BUILTIN_ROOT_PATH, "draft"),
+    BUILTIN_TOOLS_PACKAGE: os.path.join(BUILTIN_ROOT_PATH, "tools"),
 }
 
 # File types declared in a 'render:' section like any other, but which no
@@ -509,7 +519,24 @@ FEED_KEY = "feed"
 # options around it, because what an implementation lays is not a setting a
 # package re-tuning it can change (see 'Implementation.max_overhang_area').
 MAX_OVERHANG_AREA_KEY = "maxOverhangArea"
-CAM_KEYS = frozenset({MAX_OVERHANG_AREA_KEY})
+
+# Another package's route implementation that this one hands its requests on to:
+# 'proxy: //pub/feature/cam/prusaslicer:gcode'. How somebody has a slicer of
+# their own without writing one: a script that says in that slicer's terms what
+# their printer needs, has it slice, and finishes what comes back. The script
+# finds it as 'proxy(path, request)' (see 'wrapper_export.py'), in the same
+# process, so it runs where the one it hands on to runs: what that one needs -
+# its image, its interpreter, its requirements - is what this one needs, and
+# how much overhang it carries is what this one carries, unless this one says
+# otherwise ('Implementation.proxied'). Its parameters are this one's too, with
+# their defaults ('Shape._output_getopts'). Said beside the 'path' of the script
+# it is for, and by nobody else.
+PROXY_KEY = "proxy"
+# Where the script it hands on to is, on the command line: one group for each,
+# in the order they are handed on in, before those of 'PACKAGE_DIR_ARGUMENT'.
+# The twin of 'wrapper_export.PROXY_ARGUMENT', which says the rest.
+PROXY_ARGUMENT = "--proxy"
+CAM_KEYS = frozenset({MAX_OVERHANG_AREA_KEY, PROXY_KEY})
 
 # The same, for the 'qual:' section: 'subtype' says what the check produces
 # ('basic', 'topology' or 'other'), 'kinds' which kinds of object it can be asked
@@ -1231,10 +1258,38 @@ class Implementation:
         self.format_name = format_name
         self.config = config
         self.project = project
+        self._proxied: Optional[Implementation] = None
         # The verb that asked for it, None for a caller from before there were
         # two: what a type that is both is read as (see 'config_sections').
         self.verb = verb
         self.script = config.get("path")
+
+    @property
+    def proxied(self) -> Optional[Implementation]:
+        """The implementation this one hands its requests on to (PROXY_KEY), or None.
+
+        Requires 'project', which 'materialize_script()' fills in.
+
+        Raises:
+            ValueError: it is not there, or hands on to this one.
+        """
+        project = self.project
+        said = self.config.get(PROXY_KEY) if self.section == CAM else None
+        if not said or project is None:
+            return None
+        if self._proxied is None:
+            self._proxied = proxied_implementation(project, str(said), {(project.name, self.format_name)})
+        return self._proxied
+
+    @property
+    def handed_on(self) -> list[Implementation]:
+        """Every implementation a request of this one is handed on to, in order: none, mostly (see PROXY_KEY)."""
+        found = []
+        impl = self.proxied
+        while impl is not None:
+            found.append(impl)
+            impl = impl.proxied
+        return found
 
     @property
     def credit(self) -> bool:
@@ -1431,8 +1486,14 @@ class Implementation:
         section last, which is the order the options themselves are layered in:
         what the owning section states wins, 'false' included, and only what it
         leaves unsaid is the other section's.
+
+        One that hands its requests on (PROXY_KEY) runs in the process of the
+        one it hands them to, so what it leaves unsaid is that one's.
         """
-        return declared_by(self.project, self.section, self._declared_name(), key, verb=self.verb)
+        stated = declared_by(self.project, self.section, self._declared_name(), key, verb=self.verb)
+        if stated is None and self.proxied is not None:
+            return self.proxied._declared(key)
+        return stated
 
     def _declared_name(self) -> str:
         """The name the implementing package declares this script under, for what it writes.
@@ -1489,6 +1550,8 @@ class Implementation:
         would scatter the render sandbox across versions depending on how the
         user installed PartCAD.
         """
+        if self.proxied is not None:
+            return self._declared("pythonVersion") or self.proxied.python_version()
         return (
             self._declared("pythonVersion")
             or getattr(self.project, "python_version_declared", None)
@@ -1507,7 +1570,9 @@ class Implementation:
         fields = self.config.get("packageFiles") or []
         if isinstance(fields, str):
             fields = [fields]
-        return [field for field in fields if isinstance(field, str) and field]
+        fields = [field for field in fields if isinstance(field, str) and field]
+        # And the ones the one it hands its requests on to reads (PROXY_KEY).
+        return fields + [field for field in (self.proxied.package_files if self.proxied else []) if field not in fields]
 
     @property
     def container(self) -> Optional[dict]:
@@ -1577,6 +1642,8 @@ class Implementation:
         declared = self._declared("dockerImage")
         if declared:
             return str(declared)
+        if self.proxied is not None:
+            return self.proxied.docker_image_declared
         if self.project is not None:
             fallback = getattr(self.project, "docker_image_declared", None)
             if fallback:
@@ -1664,9 +1731,14 @@ class Implementation:
         imports of its script, resolved against the interpreter it asked for.
         The package-level requirements of that package are installed too, by
         'RuntimePython.prepare_for_package()'; this is what the file type adds
-        on top of them.
+        on top of them. What the one it hands its requests on to requires comes
+        first, and this one's own beside it (PROXY_KEY).
         """
-        declared = list(self._declared("pythonRequirements") or [])
+        own = declared_by(self.project, self.section, self._declared_name(), "pythonRequirements", verb=self.verb)
+        declared = [] if self.proxied is None else self.proxied.python_requirements
+        for requirement in [own] if isinstance(own, str) else own or ():
+            if requirement not in declared:
+                declared.append(requirement)
         # And what the caller's own type adds: a file type of one's own that
         # runs somebody else's script and imports a module beside it says so
         # where it is declared, and is heard (asked for in the review of stage
@@ -1694,7 +1766,7 @@ class Implementation:
         from .runtime_python import environment_requirements
 
         container = self.container or {}
-        return sandbox_versions.environment_cache_key(
+        key = sandbox_versions.environment_cache_key(
             "python",
             self.python_version(),
             environment_requirements(self.project, {"pythonRequirements": self.python_requirements}),
@@ -1703,6 +1775,8 @@ class Implementation:
             # never do (see 'partcad.cache_artifacts').
             image=container.get("image") or self.docker_image_declared,
         )
+        # With what the package of the one it hands on to has installed.
+        return key if self.proxied is None else "%s+%s" % (key, self.proxied.environment_cache_key())
 
     def source_cache_key(self) -> str:
         """The code this implementation runs, as its package holds it.
@@ -1725,7 +1799,8 @@ class Implementation:
 
         if self.project is None:
             raise ValueError("The '%s' implementation has no package to key its sources on" % self.format_name)
-        return source_key.package_key(self.project)
+        # And the code of every one it hands on to, whose program it is.
+        return "+".join(source_key.package_key(impl.project) for impl in [self] + self.handed_on)
 
     def identity_key(self) -> str:
         """The hash of this implementation: how it is declared, the code it runs and the environment it runs in.
@@ -1745,6 +1820,63 @@ class Implementation:
         ]
         text = json.dumps(described, sort_keys=True, default=str)
         return hashlib.sha256(text.encode("utf-8")).hexdigest()[:32]
+
+
+def proxied_implementation(project, said: str, seen: Optional[set] = None) -> Implementation:
+    """The route implementation 'said' names from 'project', which hands its requests on to it (PROXY_KEY).
+
+    'said' is '<package>:<file type>', or a package alone for its 'gcode', as
+    'implementation:' has it. As that package declares it, and nobody else: what
+    is handed on is what a script of this package asks of it.
+
+    'seen' is who has handed on so far, as '(package, file type)': a request that
+    comes back to one of them would be handed on for ever.
+    """
+    package, separator, format_name = said.rpartition(":")
+    if not separator:
+        package, format_name = said, "gcode"
+    package, format_name = resolve_resource_path(project.name, "%s:%s" % (package, format_name))
+    named = "%s:%s" % (package, format_name)
+    if (package, format_name) in (seen or ()):
+        raise ValueError("The 'cam' implementation '%s' hands its requests on ('%s:') to itself" % (named, PROXY_KEY))
+    found = project.ctx.get_project(package)
+    if found is None or getattr(found, "broken", False):
+        raise ValueError(
+            "The package that '%s: %s' of %s names is not found: add it to that package's 'dependencies:'"
+            % (PROXY_KEY, said, project.name)
+        )
+    section = found.config_obj.get(CAM)
+    config = normalize(section.get(format_name)) if isinstance(section, dict) else {}
+    if not config.get("path"):
+        raise ValueError(
+            "'%s: %s' of %s: '%s' declares no such file type with a 'path:' under 'cam:'"
+            % (PROXY_KEY, said, project.name, found.name)
+        )
+    config = stamp(config, found.name)
+    if config["package"] != found.name:
+        # Another package's script, under parameters of its own.
+        found = project.ctx.get_project(config["package"])
+        if found is None:
+            raise ValueError("The package implementing '%s' is not found: %s" % (named, config["package"]))
+    impl = Implementation(CAM, format_name, config, project=found)
+    if config.get(PROXY_KEY):
+        impl._proxied = proxied_implementation(
+            found, str(config[PROXY_KEY]), (seen or set()) | {(package, format_name)}
+        )
+    return impl
+
+
+def handed_on_options(impl: Implementation) -> dict:
+    """What 'impl' takes of the one it hands its requests on to, under what is said of 'impl' itself (PROXY_KEY).
+
+    Its parameters with their defaults, and what its file is called - and
+    nothing of how it is run, which 'Implementation' reads where it is declared.
+    """
+    options: dict = {}
+    for each in reversed(impl.handed_on):
+        taken = {key for key in each.config if key not in each.reserved} | {"extension"}
+        options = merge(options, {key: value for key, value in each.config.items() if key in taken})
+    return options
 
 
 def keyed_options(section: str, format_name: str, options: dict) -> dict:

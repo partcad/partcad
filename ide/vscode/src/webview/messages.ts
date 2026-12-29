@@ -1526,7 +1526,7 @@ export interface FetchDetailsMessage {
 /**
  * Renderer to host: the user changed what is built and what is bought.
  *
- * Kept by the host, on this machine, in the garage (see 'common/garage.ts'),
+ * Kept by the host, on this machine, in the shop (see 'common/shops.ts'),
  * and never by the daemon: it is this user's decision about how they will get
  * hold of the thing, and the daemon may be somebody else's.
  */
@@ -3223,7 +3223,7 @@ export interface CamSettingsData {
     machine?: string;
     machines?: string[];
     declared?: boolean;
-    /** The printer a printed part is printed on: the garage's, or that of whoever it is bought from. */
+    /** The printer a printed part is printed on: the shop's, or that of whoever it is bought from. */
     printer?: string | null;
     design?: string | null;
     instructions?: string | null;

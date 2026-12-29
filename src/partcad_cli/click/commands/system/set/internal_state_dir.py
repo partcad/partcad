@@ -13,7 +13,7 @@ choice of directory end by running this.
 It moves no cache. A sandbox has its own absolute path built into it, so a
 moved one is a broken one; the new directory starts without them and fills as it
 is used. What it does carry over is the Build vs Buy choices
-(`partcad_utils.garage`): a few small files that are decisions a person made,
+(`partcad_utils.shops`): a few small files that are decisions a person made,
 not something PartCAD can make again -- copied, where the new directory has
 none of its own, and left in the old one too.
 """
@@ -25,7 +25,7 @@ import shutil
 import rich_click as click
 
 from partcad_client import daemon
-from partcad_utils import garage, state_dir
+from partcad_utils import shops, state_dir
 from partcad_utils.user_config import absolute_state_dir
 from partcad_utils.workspace import endpoint_problem
 
@@ -75,7 +75,7 @@ def cli(directory: str, to_default: bool) -> None:
     if free is not None:
         click.echo("%.1f GB are free there." % (free / 1e9))
     if os.path.normcase(old) != os.path.normcase(new):
-        _carry_garage(old, new)
+        _carry_shops(old, new)
         click.echo(
             "No cache was moved: sandboxes are built again and dependencies fetched again as they are next used. "
             "%s was left as it is; 'pc --internal-state-dir %s system reset' empties it." % (old, shlex.quote(old))
@@ -87,20 +87,20 @@ def cli(directory: str, to_default: bool) -> None:
         )
 
 
-def _carry_garage(old: str, new: str) -> None:
-    """Copy the Build vs Buy choices into ``new``, unless it has choices of its own."""
-    source = garage.garage_root(old)
-    target = garage.garage_root(new)
+def _carry_shops(old: str, new: str) -> None:
+    """Copy the shops -- the Build vs Buy choices and the tools -- into ``new``, unless it has shops of its own."""
+    source = shops.shops_root(old)
+    target = shops.shops_root(new)
     if not os.path.isdir(source):
         return
     if os.path.exists(target):
-        click.echo(
-            "The Build vs Buy choices in %s were kept; those in %s were not copied over them." % (target, source)
-        )
+        click.echo("The shops in %s were kept; those in %s were not copied over them." % (target, source))
         return
     try:
         shutil.copytree(source, target)
     except OSError as e:
-        click.echo("Warning: the Build vs Buy choices could not be copied to %s: %s" % (target, e), err=True)
+        click.echo(
+            "Warning: the shops (Build vs Buy choices and tools) could not be copied to %s: %s" % (target, e), err=True
+        )
         return
-    click.echo("The Build vs Buy choices were copied to %s." % target)
+    click.echo("The shops (Build vs Buy choices and tools) were copied to %s." % target)

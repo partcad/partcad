@@ -723,10 +723,10 @@ at all).
   of such a part is also the one lookup in `Project._enumerate_shapes_async()` that has to be awaited
   (`get_part_async`): the part does not exist until the object that produces it has been built.
 
-- **Built-in packages** (`./src/partcad/builtin`): PartCAD ships eight packages inside itself, reachable from
+- **Built-in packages** (`./src/partcad/builtin`): PartCAD ships ten packages inside itself, reachable from
   every context as `//builtin/export`, `//builtin/render`, `//builtin/import`, `//builtin/open`,
-  `//builtin/cam`, `//builtin/scene`, `//builtin/color` and `//builtin/building` (loaded
-  on demand by `Context.get_project`, see `output.py`). All but the last three declare implementations — the file
+  `//builtin/cam`, `//builtin/draft`, `//builtin/scene`, `//builtin/color`, `//builtin/building` and `//builtin/tools`
+  (loaded on demand by `Context.get_project`, see `output.py`). All but the last four declare implementations — the file
   types `pc export`, `pc render`, `pc import`, `pc ide open` and `pc cam` write — in
   exactly the form a user's package declares one: a `path` to a script, its `pythonRequirements`, and the
   parameters. So adding a
@@ -1382,7 +1382,9 @@ at all).
   footprints stroked at the line spacing, extruded per layer, a compound never fused), `cam_product.removal`
   (stock minus the swept tool, keeping what lies inside the outline by bounding box), `drilled`, `sawn`,
   `molded` -- in the part's frame. `type: sdf` asks for `sdf_script` instead, a script whose field is the
-  route's beads, meshed by `PartFactoryManufacturedSdf` (a `PartFactorySdf`) at half a layer. The part's
+  route's beads, meshed by `PartFactoryManufacturedSdf` (a `PartFactorySdf`) at half a layer. An implementation that
+  answers with its route alone, as a slicer's does, is asked nothing more: `Shape._read_off_program_async` hands its
+  program to `//builtin/cam:gcode`, and `cam_program.py` lays the beads its moves feed. The part's
   hash has its `manufacturing:` section and its references' hashes in it as every part's does, plus the format asked
   for, and it borrows the design's or the stock's CMF (`LENT_CMF`) where it states none.
   `pc cam --materialize` (`cam.route` with `materialize`) writes the product into the file; the `materialize`
@@ -1410,20 +1412,34 @@ at all).
   material by its factory (`_lend_cmf`); the manufacturer provider is sent the design's STEP, not the part's own
   geometry.
 
-- **A print is asked about as it is made on a printer that exists** (`printers.py`, `tool.py`; design record
-  `docs/design/tools-and-garages.md`): a tool is a part or an assembly with a `tool:` section (`tool.Tool`), and a
-  `3d-printer` one is a `tool.Printer`, which states its nozzle, speeds, temperatures and volume or is refused --
+- **A tool is a part or an assembly with a `tool:` section** (`tool.py`, `partcad_utils/tool_kinds.py`; design record
+  `docs/design/tools-and-shops.md`): what kind of tool it is, and which of its own interfaces that kind works with and is
+  held by. `tool.of_shape` reads the section and `tool.interfaces_of` resolves its roles against the object once it is
+  made. The tools a request is made with arrive with it (`tools`, the default of each type in the client's shop), are
+  kept for the length of that request in `workshop.using_tools`, which the daemon sets beside `build_plan.use_choices` in
+  `_in_workshop`, and are asked for by `workshop.default_tool(kind)`; nothing here reads a shop. A connection names what
+  it is made with (`how: tool:`, `assembly_connect.ConnectHow.tools`), by type or by path, and `tool.wanted` is the one
+  answer to which tool that is - the instructions draw it, and the `connect` check fails what is none. A tool is never
+  part of the assembly: it is in no bill of materials, and one that cannot be found keeps nothing from being built.
+
+- **A print is asked about as it is made on a printer that exists** (`printers.py`, `tool.Printer`; design record
+  `docs/design/printer-tools.md`): a `3d-printer` tool states its nozzle, speeds, temperatures and volume or is refused --
   nothing usual stands in. `printers.choose_async` picks one from the Build vs Buy choice of the request: built is the
-  garage's default (`printers.using_tools`, which the daemon sets beside `build_plan.use_choices` in `_in_workshop`),
-  made to order is what the first manufacturer's `tools:` names, and bought by an SKU is none.
+  shop's default, made to order is what the first manufacturer's `tools:` names, and bought by an SKU is none.
   **`printers.as_made_async` is the only way to a part as it is printed**, and whatever judges, routes or analyses a
   print starts with it: the answer is a *second* `Part`, made by the part's own factory from its declaration with the
   hidden `printedOn` key (a `printers.Spec`, which no YAML can write), kept in `part.printed` and registered in no
-  project. The declared part keeps its hash, its file and its receipt, which must not depend on whose garage it is.
+  project. The declared part keeps its hash, its file and its receipt, which must not depend on whose shop it is.
   `printers.merged` is where the two declarations meet, called where `fff:` is read, so everything downstream --
   `printability`, `print-time`, the deposit, `warpage`, `cae_material` -- reads the merged settings and needs to know of
   no printer. An assembly is a view of itself with its prints replaced. What the part is asked of other than as made
   (its hash, a BOM line, a drawing) takes the declared one.
+  **`cam: <type>: proxy: <package>:<type>`** is a script that hands its requests on to another package's
+  (`output.PROXY_KEY`, `Implementation.proxied`/`handed_on`): both run in the one process, through the `proxy(path,
+  request)` `wrapper_export._proxy` gives the first (the second script and its package's directory travel on the command
+  line, `--proxy`), so what the proxied one says of where it runs and of itself is the proxy's where it says nothing.
+  Whatever is asked of an implementation and may be the proxied one's belongs in `Implementation`, not in a caller.
+
   A route implementation is handed the printer as `request["printer"]` (`printers.request_data`: its name, volume,
   origin, retraction, and its `start` and `end` split into text and placeholders by `tool.pieces`, so that no two
   implementations read a brace differently) and says it wrote for it with `stats["printer"]`; one that does not is
@@ -1438,7 +1454,7 @@ at all).
   once, in the lowest-level assembly holding all of them. `assembly_guide.build_guide_async` writes its pages in
   exactly that order and returns which page is which item's; the IDE's Build tab lists the same plan, so the two
   cannot disagree. The IDE recounts the Build vs Buy rows itself (`ide/vscode/src/webview/bvb.ts`), so the
-  effective-choice rule is written there too. The choices are kept by clients only (`partcad_utils/garage.py`).
+  effective-choice rule is written there too. The choices are kept by clients only (`partcad_utils/shops.py`).
   "Can be built" in that tree is what `pc qual test -f manufacturability` would accept without geometry or a
   supplier: instructions that are complete, a tolerance, a pinned file, an ASSY file for an assembly (the
   `problems` of a node, worded as the test words them; `test/manufacturability.tolerance_failure` is shared).
@@ -1831,6 +1847,10 @@ at all).
   display-only `rgba` (`//builtin/color:rgba;color=C91A09FF`, `manufacturable: false`). It is PartCAD's because
   PartCAD writes references to it (`cmf.RGBA`) - for a hex or CSS colour, and for a source's colour nothing
   claims - and a reference it writes has to resolve in any context, with or without the public index.
+
+  `//builtin/tools` is objects and nothing else: `screwdriver`, a No. 2 Phillips one read from a STEP file, with the
+  interfaces of its tip and of where it is held. It is what a `connect:` names under `how: tool:` where a package has no
+  tool of its own, so it depends on no other package and is there without a network.
 
   `//builtin/building` declares objects too: `wall`, a `type: wall` part whose `length`, `height`, `radius`,
   `openings` and `thickness` (114.3 mm, 4.5 in -- a 2x4 stud and two half-inch drywall boards -- by default) are `%...%` expressions over parameters of the same names -- a

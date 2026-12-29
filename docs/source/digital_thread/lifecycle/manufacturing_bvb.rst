@@ -41,8 +41,8 @@ switch.
   :align: center
   :alt: The Manufacturing group's Build vs Buy tab: a line per item, each with a picture and a Build/Buy switch
 
-The choices are written under ``~/.partcad/garage/default/bvb/`` -- in your
-garage, or in another one if you use several (see :ref:`tools-garage`) -- one file per
+The choices are written under ``~/.partcad/shops/<shop>/bvb/`` -- ``default``, or
+the shop you use if you have several (see :ref:`tools-shop`) -- one file per
 object, and every other tab and command that asks what is built reads the same
 files:
 
@@ -67,7 +67,7 @@ saved for a line that has since lost its vendor, or whose steps no longer say
 how it goes together, is not followed.
 
 A printed part you build is printed on **your** printer, the default ``3d-printer``
-of your garage, and one you buy on the service's: which of the two it is decides
+of your shop, and one you buy on the service's: which of the two it is decides
 what ``pc design cam`` writes and what ``pc cae`` and ``pc qual`` analyse (see
 :ref:`tools-which`).
 

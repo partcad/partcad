@@ -14,7 +14,7 @@ import asyncio
 import pytest
 
 import partcad as pc
-from partcad import printers
+from partcad import printers, workshop
 from partcad.plugin_factory_provider_manufacturer import PluginFactoryProviderManufacturer, PrivateModelRefused
 from partcad.plugin_provider_data_cart import ProviderCartItem
 
@@ -55,7 +55,7 @@ def _sent(ctx, name):
 
 
 def test_it_is_sent_the_program_for_its_own_printer(ctx, written):
-    sent = _sent(ctx, "bracket")
+    sent = _sent(ctx, "block")
     assert sent["program"] == {"format": "gcode", "binary": b"; a program\n"}
     assert [printers.of_part(part)["printer"] for part in written] == [HERE + ":service-printer"]
     # And told what it is printed at there, which is what the program was written with.
@@ -71,7 +71,7 @@ def test_a_part_that_is_not_printed_comes_with_no_program(ctx, written):
 
 def test_a_service_that_slices_it_itself_is_told_the_settings_and_sent_no_program(ctx, written):
     ctx.get_provider(SERVICE).config["tools"] = [{"object": "service-printer", "takes": "project"}]
-    sent = _sent(ctx, "bracket")
+    sent = _sent(ctx, "block")
     assert "program" not in sent and written == []
     assert sent["manufacturing"]["machines"]["fff"]["lineWidth"] == 0.42
 
@@ -79,7 +79,7 @@ def test_a_service_that_slices_it_itself_is_told_the_settings_and_sent_no_progra
 def test_a_service_whose_printer_cannot_print_it_is_not_asked(ctx, monkeypatch):
     """Rather than sent something that it would print as something else."""
     monkeypatch.setattr(PluginFactoryProviderManufacturer, "query_script", _never_quoted)
-    item = _item(ctx, "bracket")
+    item = _item(ctx, "block")
     provider = ctx.get_provider(SERVICE)
     assert asyncio.run(provider.is_part_available(item)) is True
     ctx._get_part(HERE + ":service-printer").config["tool"]["volume"] = [10, 10, 10]
@@ -108,21 +108,21 @@ def test_a_service_that_takes_programs_and_no_models_is_asked_for_what_it_prints
 
     monkeypatch.setattr(PluginFactoryProviderManufacturer, "query_script", takes_programs_only)
     provider = ctx.get_provider(SERVICE)
-    item = _item(ctx, "bracket")
+    item = _item(ctx, "block")
     assert asyncio.run(provider.is_part_available(item)) is True
     asyncio.run(provider.load(item))
     sent = item.compose()
     assert sent["program"]["binary"] == b"; a program\n" and not sent.get("step") and errors == []
     # The same part, of a service that has to be sent a model and takes none.
     provider.config["tools"] = [{"object": "service-printer", "takes": "project"}]
-    assert asyncio.run(provider.is_part_available(_item(ctx, "bracket"))) is False
+    assert asyncio.run(provider.is_part_available(_item(ctx, "block"))) is False
 
 
 def test_a_private_parts_program_is_not_written_for_a_service_that_is_not_private(ctx, written):
     """A program is the part's shape as much as a model of it is."""
-    ctx._get_part(HERE + ":bracket").config["private"] = True
+    ctx._get_part(HERE + ":block").config["private"] = True
     with pytest.raises(PrivateModelRefused):
-        _sent(ctx, "bracket")
+        _sent(ctx, "block")
     assert written == []
 
 
@@ -132,11 +132,11 @@ def test_the_program_is_the_one_that_is_analysed(ctx):
 
     token = build_plan.use_choices({})
     try:
-        with printers.using_tools({}):
-            made = asyncio.run(printers.as_made_async(ctx, ctx._get_part(HERE + ":bracket")))
+        with workshop.using_tools({}):
+            made = asyncio.run(printers.as_made_async(ctx, ctx._get_part(HERE + ":block")))
     finally:
         build_plan.reset_choices(token)
     program, extension = asyncio.run(printers.program_async(ctx, made))
     assert extension == "gcode"
     assert b"printer: " + (HERE + ":service-printer").encode() in program
-    assert _sent(ctx, "bracket")["program"] == {"format": "gcode", "binary": program}
+    assert _sent(ctx, "block")["program"] == {"format": "gcode", "binary": program}

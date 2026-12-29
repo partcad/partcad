@@ -15,7 +15,7 @@ import pytest
 import yaml
 
 import partcad as pc
-from partcad import build_plan, printers, procurement, tool
+from partcad import build_plan, printers, procurement, tool, workshop
 from partcad.part_config import PartConfiguration
 
 FFF = {
@@ -100,7 +100,7 @@ def _fff(part):
 def _as_made(ctx, shape, tools, choices=None):
     token = build_plan.use_choices(choices)
     try:
-        with printers.using_tools(tools):
+        with workshop.using_tools(tools):
             return asyncio.run(printers.as_made_async(ctx, shape))
     finally:
         build_plan.reset_choices(token)
@@ -143,7 +143,7 @@ def test_whoever_says_nothing_of_printers_has_the_part_as_it_is_declared(ctx, no
     assert _as_made(ctx, part, None) is part
 
 
-def test_a_part_that_is_built_is_printed_on_the_default_printer_of_the_garage(ctx, nobody_makes_it):
+def test_a_part_that_is_built_is_printed_on_the_default_printer_of_the_shop(ctx, nobody_makes_it):
     part = _part(ctx, "bracket")
     made = _as_made(ctx, part, {"3d-printer": "//shop:mini"})
     assert made is not part and printers.of_part(made)["printer"] == "//shop:mini"
@@ -162,7 +162,7 @@ def test_a_part_that_is_bought_is_printed_on_the_printer_of_the_service(ctx, mad
 
 
 def test_a_service_that_names_no_printer_leaves_the_part_as_it_is_declared(ctx, made_by):
-    """Not on the garage's: whoever makes it does not have that one."""
+    """Not on the shop's: whoever makes it does not have that one."""
     made_by(None)
     part = _part(ctx, "bracket")
     assert _as_made(ctx, part, {"3d-printer": "//shop:mini"}) is part
@@ -193,18 +193,18 @@ def test_a_default_printer_that_is_none_is_an_error(ctx, nobody_makes_it, name, 
 
 
 def test_a_default_printer_this_package_does_not_know_of_says_what_to_do(ctx, nobody_makes_it):
-    """One garage serves every package, and a printer may be in one that is no dependency of this one."""
-    with pytest.raises(tool.ToolError, match="default '3d-printer' of the garage.*no package.*'dependencies:'"):
+    """One shop serves every package, and a printer may be in one that is no dependency of this one."""
+    with pytest.raises(tool.ToolError, match="default '3d-printer' of the shop.*no package.*'dependencies:'"):
         _as_made(ctx, _part(ctx, "bracket"), {"3d-printer": "//elsewhere:mini"})
 
 
 def test_which_printer_is_said_once_a_request(ctx, nobody_makes_it, caplog):
     caplog.set_level("INFO", logger="partcad")
-    with printers.using_tools({"3d-printer": "//shop:mini"}):
+    with workshop.using_tools({"3d-printer": "//shop:mini"}):
         for _ in range(3):
             asyncio.run(printers.as_made_async(ctx, _part(ctx, "bracket")))
     said = [record.getMessage() for record in caplog.records if "is printed on" in record.getMessage()]
-    assert said == ["//shop:bracket is printed on //shop:mini, the default '3d-printer' of the garage"]
+    assert said == ["//shop:bracket is printed on //shop:mini, the default '3d-printer' of the shop"]
 
 
 #
@@ -322,7 +322,7 @@ def test_a_fan_gives_what_the_printer_says_it_does():
 
 
 def test_the_part_that_is_declared_stays_as_it_is(ctx):
-    """Its hash is the same on every machine, whatever anybody's garage holds."""
+    """Its hash is the same on every machine, whatever anybody's shop holds."""
     part = _part(ctx, "bracket")
     before = part.get_cacheable(), part.hash.get(), dict(part.config)
     made = printers.printed_on(ctx, part, _tool(ctx, "mini"))

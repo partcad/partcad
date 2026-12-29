@@ -1827,13 +1827,14 @@ _TOOLS = ("part", "assembly")
 
 
 def tool_info(session, params):
-    """What a part or an assembly says it is as a tool ('tool:'): for ``pc manuf tools``, which keeps a garage's.
+    """What a part or an assembly says it is as a tool ('tool:'): for ``pc manuf tools``, which keeps a shop's.
 
-    The garage is the client's, on its own machine, and this neither reads nor
+    The shop is the client's, on its own machine, and this neither reads nor
     writes one: it is asked what an object is before the client writes it down.
     Takes ``object``, ``package`` and ``params``, as every method naming one
     object does, and answers its full name as ``object``, its ``kind``, the
-    ``type`` of tool it is, what that ``does``, its ``desc``, its ``interfaces``
+    ``type`` of tool it is, what that ``does``, its ``desc`` -- as a tool, or as
+    the object it is -- the type it is ``declared`` with ('step'), its ``interfaces``
     -- by what each is for, the interface, the instance and its ports of each --
     and, for a '3d-printer', everything it says of how it prints as ``printer``
     ('partcad.tool'). ``problem`` is why programs written for that printer would
@@ -1844,6 +1845,7 @@ def tool_info(session, params):
     read or names an interface it does not have.
     """
     from partcad import tool as pc_tool
+    from partcad.shape_config import final_config
 
     ctx = _ctx(session, params)
     if ctx is None:
@@ -1871,13 +1873,33 @@ def tool_info(session, params):
         interfaces = pc_tool.interfaces_of(found, obj)
     except pc_tool.ToolError as e:
         raise JsonRpcError(USAGE_ERROR, "%s: %s" % (qualified, e)) from e
+    config = final_config(obj)
     return {
         **found.to_data(),
         "object": qualified,
         "kind": kind,
+        "desc": str(found.desc or config.get("desc") or "").strip(),
+        "declared": config.get("type"),
         "interfaces": interfaces,
         "problem": found.printer.no_program() if found.printer is not None else None,
     }
+
+
+def tool_find(session, params):
+    """The tools there are to put in a shop: for ``pc manuf tools find``, and for the editor to offer.
+
+    ``{"tools": [{"object", "kind", "type", "desc"}]}``: what the packages of
+    the workspace declare with a ``tool:`` section, those of any other package
+    the context has loaded by now, and ``//builtin/tools`` ('partcad.tool.declared').
+    Nothing is downloaded or built to answer. Which of them are in a shop is the
+    client's to know.
+    """
+    from partcad import tool as pc_tool
+
+    ctx = _ctx(session, params)
+    if ctx is None:
+        return None
+    return {"tools": pc_tool.declared(ctx)}
 
 
 def object_source(session, params):
@@ -2354,10 +2376,10 @@ def _subtypes(params):
 
 
 def _in_workshop(method):
-    """A method that works with the garage of whoever asks: their Build vs Buy choices, and their tools.
+    """A method that works with the shop of whoever asks: their Build vs Buy choices, and their tools.
 
-    ``bvb`` is every object's choices and ``tools`` the garage's default tool of
-    each type, as ``partcad_utils.garage.workshop()`` gives the two. Which printer
+    ``bvb`` is every object's choices and ``tools`` the shop's default tool of
+    each type, as ``partcad_utils.shops.workshop()`` gives the two. Which printer
     a printed part is printed on follows from them ('partcad.printers'): what is
     analysed, checked and routed is the part as that printer makes it. A client
     that sends no ``tools`` knows of no printer, and is answered of the part as it
@@ -2366,14 +2388,14 @@ def _in_workshop(method):
 
     @functools.wraps(method)
     def working(session, params):
-        from partcad import build_plan, printers
+        from partcad import build_plan, workshop
 
         tools = params.get("tools") if isinstance(params, dict) else None
         if tools is not None and not isinstance(tools, dict):
             raise JsonRpcError(INVALID_PARAMS, "'tools' is the default tool of each type, by its full name: %r" % tools)
         token = build_plan.use_choices(params.get("bvb") if isinstance(params, dict) else None)
         try:
-            with printers.using_tools(tools):
+            with workshop.using_tools(tools):
                 return method(session, params)
         finally:
             build_plan.reset_choices(token)
@@ -2389,10 +2411,10 @@ def qual_run(session, params):
     (``basic``, ``topology``, ``sim``, ``other``), all of them when absent.
 
     ``bvb`` is the user's Build vs Buy choices, every object's (see
-    'partcad_utils.garage'): which of the parts a manufacturer makes to order
+    'partcad_utils.shops'): which of the parts a manufacturer makes to order
     are bought from it, and so tested by it (see 'ManufacturabilityTest'). A
     client that sends none has every such part bought, the default. ``tools`` is
-    the default tool of each type in the user's garage: a printed part is
+    the default tool of each type in the user's shop: a printed part is
     checked as its printer prints it (see '_in_workshop').
 
     Answers the verdict, read from the results: ``ok``, and ``failed``, what
@@ -5036,7 +5058,7 @@ def _choices(params, path) -> dict:
     """The user's Build vs Buy choices for the object at 'path'.
 
     They are the client's, never this daemon's to read from disk (see
-    'partcad_utils.garage'): the IDE sends the ones it holds as ``choices``,
+    'partcad_utils.shops'): the IDE sends the ones it holds as ``choices``,
     and the CLI - which does not know the fully qualified name the user's
     'OBJECT' resolves to - sends every object's as ``bvb``, for this to pick
     from once it does.
@@ -5080,6 +5102,7 @@ def _flag(params, name, default):
     return default if value is None else bool(value)
 
 
+@_in_workshop
 def assembly_guide(session, params):
     """Return the assembly instruction book of an assembly as plain data.
 
@@ -5301,6 +5324,7 @@ def manufacturing_details(session, params):
     return {"items": items}
 
 
+@_in_workshop
 def manufacturing_plan(session, params):
     """What has to be done to build a part or an assembly, in order.
 
@@ -10131,7 +10155,7 @@ async def _route_packages_async(
                     "warnings": [],
                 }
             try:
-                # For the printer it is printed on, where the garage or the
+                # For the printer it is printed on, where the shop or the
                 # service it is bought from says which ('partcad.printers').
                 shape = await printers.as_made_async(ctx, shape)
             except ValueError as e:
@@ -10218,7 +10242,7 @@ def cam_settings(session, params):
     it is written, and the ``default`` taken where it states none -- and
     ``materialized`` is ``{path, exists}`` for a part whose geometry is what its
     machine makes. ``printer`` names the printer a printed part is printed on,
-    where the garage or whoever it is bought from has one, and the defaults are
+    where the shop or whoever it is bought from has one, and the defaults are
     that printer's. For a part that is not made by following a route the answer
     is ``{object, method, description, refused}``, ``refused`` saying why.
     """
@@ -10869,7 +10893,7 @@ async def _supply_cart_async(pc, ctx, params, cheapest=False):
     assembly down to its parts (``-r``: not ``recursive``, which on a request
     is a walk over the packages below one); ``ignore_missing`` lets a quote go without what
     nobody supplies. ``bvb`` is every object's Build vs Buy choices, as the
-    client read them on its own machine (see 'partcad_utils.garage'): the cart
+    client read them on its own machine (see 'partcad_utils.shops'): the cart
     applies the ones of each object it is filled from, so that what the user
     builds is not looked for or quoted (see 'ProviderCart.add_object').
     """

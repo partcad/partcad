@@ -1,45 +1,86 @@
 # //pub/examples/partcad/feature_tools
 
-Tools - a printer, a screwdriver and a vise - and a printed part that is analysed as the printer makes it.
+Tools - a printer, a screwdriver and a vise - and an assembly made and put together with them.
 
 A tool is a part or an assembly like any other, with a `tool:` section that says what kind of tool it is and which
-of its own interfaces that kind works with and is held by. The ones a user has are kept in their **garage**, on
-their own machine, where one tool of each type is the default.
+of its own interfaces that kind works with and is held by. `vise` below is one, a `holder` that holds with its two
+jaws; `//builtin/tools:screwdriver`, which PartCAD comes with, is a `driver`; and `desktop-printer` is a
+`3d-printer`.
+
+`screw-in-block` is put together in one step: a screw is driven into the threaded hole of a printed block. The
+connection of the screw says what with, beside which way it turns and how tight:
+
+```yaml
+how:
+  tool:
+    - //builtin/tools:screwdriver # this one
+    - holder                      # whatever you hold parts with
+  turnDirection: cw
+  turnTorqueMax: 0.4
+```
+
+A tool is named by its path, or by its type. The tool of a type is the default one in your **shop**, the list of
+the tools you have, which is kept on your machine and in no package.
 
 A **3D printer** says as well how it prints: its nozzle, its speeds, what it heats each material to, what it cannot
 do, and what its programs start and end with. So the program of a printed part is written for a printer that
-exists, and so is everything that is worked out from it - how long the print takes, how much it warps, whether it
-holds.
+exists, and so is everything that is worked out from it: how long the print takes, how much it warps, whether it
+holds. Which printer that is depends on who prints the part:
 
-Which printer that is depends on who prints the part:
+- bought, as `block` is here: the printer of the service, which its package describes the same way and its provider
+  names under `tools:`. `print-service` below runs the program it is sent, so what is delivered is what was
+  analysed;
+- built: the default `3d-printer` of your shop.
 
-- built: the default `3d-printer` of the garage;
-- bought: the one the service prints on, which its package describes the same way and its provider names under
-  `tools:`. `print-service` below runs the program it is sent, so what is delivered is what was analysed.
+`desktop-printer` has a **slicer of its own**, `desktop-slicer`. It is a page of Python (`slicer.py`) that tells
+[PrusaSlicer](https://www.prusa3d.com/prusaslicer/) about the printer and lets it slice:
+
+```yaml
+cam:
+  desktop-slicer:
+    path: slicer.py
+    proxy: //pub/feature/cam/prusaslicer:gcode
+```
+
+With Docker, PrusaSlicer comes in the image that package names. Without it, install PrusaSlicer.
 
 
 ## Usage
 ```shell
-# Put the printer and the screwdriver in the garage
-pc manuf tools add desktop-printer
-pc manuf tools add screwdriver
+# Put the vise in the shop: the first tool of a type is the default one
+pc manuf tools add vise
 pc manuf tools list
 
-# The program that prints the bracket, for whoever prints it
-pc design cam bracket
+# How the screw is put in, with the tools it takes
+pc instructions screw-in-block
 
-# Print it yourself rather than buy it, and write the program again
-pc manuf bvb --build bracket bracket
-pc design cam bracket
+# Whether the screw goes in, and what it is said to go in with is a tool
+pc qual test -a screw-in-block
+
+# The program the block is printed by, on the printer of the service
+pc design cam block
+
+# Print it yourself rather than buy it: the program is another, by the slicer of your printer
+pc manuf tools add desktop-printer
+pc manuf bvb --build block block
+pc design cam block
 ```
 
 
+## Assemblies
+
+### screw-in-block
+<table><tr>
+<td valign=top><a href="screw-in-block.assy"><img src="././screw-in-block.svg" alt="screw-in-block" style="width: auto; height: auto; max-width: 200px; max-height: 200px;"></a></td>
+<td valign=top>A screw driven into the threaded hole of a printed block, in one step</td>
+</tr></table>
+
 ## Parts
 
-### bracket
+### block
 <table><tr>
-<td valign=top><img src="././bracket.svg" alt="bracket" style="width: auto; height: auto; max-width: 200px; max-height: 200px;"></td>
-<td valign=top>The bracket, printed</td>
+<td valign=top><img src="././block.svg" alt="block" style="width: auto; height: auto; max-width: 200px; max-height: 200px;"></td>
+<td valign=top>The block, printed, with an M3 thread cut into its hole</td>
 <td valign=top>Parameters:<br/><ul>
 <li>material: //pub/std/manufacturing/material/plastic:petg</li>
 <li>tolerance: 0.2</li>
@@ -47,10 +88,10 @@ pc design cam bracket
 </td>
 </tr></table>
 
-### bracket-design
+### block-design
 <table><tr>
-<td valign=top><a href="bracket.py"><img src="././bracket-design.svg" alt="bracket-design" style="width: auto; height: auto; max-width: 200px; max-height: 200px;"></a></td>
-<td valign=top>A flat bracket with two holes for M3 screws, 30 x 12 x 2 mm</td>
+<td valign=top><a href="block.py"><img src="././block-design.svg" alt="block-design" style="width: auto; height: auto; max-width: 200px; max-height: 200px;"></a></td>
+<td valign=top>A block with a hole for an M3 screw, 24 x 24 x 10 mm</td>
 <td valign=top>Parameters:<br/><ul>
 <li>material: //pub/std/manufacturing/material/plastic:petg</li>
 <li>tolerance: 0.2</li>
@@ -64,10 +105,10 @@ pc design cam bracket
 <td valign=top>A desktop filament printer, made up for this example</td>
 </tr></table>
 
-### screwdriver
+### screw
 <table><tr>
-<td valign=top><a href="screwdriver.py"><img src="././screwdriver.svg" alt="screwdriver" style="width: auto; height: auto; max-width: 200px; max-height: 200px;"></a></td>
-<td valign=top>A No. 2 Phillips screwdriver</td>
+<td valign=top><a href="screw.py"><img src="././screw.svg" alt="screw" style="width: auto; height: auto; max-width: 200px; max-height: 200px;"></a></td>
+<td valign=top>An M3 x 8 mm pan head screw with a No. 2 Phillips recess</td>
 </tr></table>
 
 ### service-printer

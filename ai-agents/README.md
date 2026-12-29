@@ -472,7 +472,7 @@ The plugin folder is named `claude`, but the command namespace comes from
   Buy tab, `pc bom`, `pc supply` and `pc instructions` read them, and only once the user has said yes to them.
 - **`/pc:mfg-tools <tool>`** — records what the user makes things with: finds or
   writes the `tool:` section of a printer, a screwdriver or a vise, from the
-  user's own figures and never from guesses, and puts it in their garage with
+  user's own figures and never from guesses, and puts it in their shop with
   `pc manuf tools`, so that a printed part is routed, checked and analysed for the
   printer it is really printed on.
 - **`/pc:mfg-buy <object>`** — works out what has to be procured and what it

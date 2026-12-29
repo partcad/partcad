@@ -87,22 +87,27 @@ Say what you make it with
 =========================
 
 What a printed part comes to -- how long it takes, how far it warps, whether it holds -- depends on what prints it.
-Put your printer in your **garage**, and every part you build is routed, checked and analysed for that printer. A part
-you buy from a print service is routed for the service's.
+Put your printer in your **shop**, and every part you build is routed, checked and analysed for that printer. A part
+you buy from a print service is routed for the service's. The other tools in it are the ones the instructions show, at a
+step that says it is done with "a driver" or "a holder".
 
 On the command line
   .. code-block:: shell
 
     pc manuf tools add //our/workshop:mini         # the first printer is the default one
+    pc manuf tools find                            # the tools there are to add
     pc manuf tools list
     pc design cam :bracket-printed                 # the program for that printer
     pc cae warpage :bracket-printed                # and how far it warps there
 
   A printer is a part or an assembly with a ``tool:`` section, which says how it prints: see :ref:`tools-printer` to
-  describe one nobody has yet.
+  describe one nobody has yet, and :ref:`tools-section` for the other kinds.
+
+In the IDE
+  **My Shops**, between the Explorer and the Inspector: **+** on a shop adds a tool to it (see :ref:`tools-ide`).
 
 With an agent
-  ``/pc:mfg-tools`` finds or writes the description of a printer or another tool you have, and puts it in the garage.
+  ``/pc:mfg-tools`` finds or writes the description of a printer or another tool you have, and puts it in the shop.
 
 .. _howto-buy:
 

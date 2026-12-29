@@ -1,6 +1,6 @@
 ---
 name: mfg-tools
-description: Put the tools the user has into their PartCAD garage - a 3D printer above all, and a router, a laser, a screwdriver, a vise - with `pc manuf tools` and `pc manuf garage`, and write the `tool:` section that describes one nobody has described yet (a printer's nozzle, speeds, temperatures per material, limits, fan and start and end G-code), from the user's own figures or a cited datasheet. A printed part is then routed, checked and analysed for the printer it is really printed on. Use for /pc:mfg-tools or when the user names their printer, asks for G-code their printer can run, wants a print time or warpage for their own machine, or keeps several workshops. To declare how a part is made use /pc:mfg-add; to choose what is built and what is bought use /pc:mfg-bvb.
+description: Put the tools the user has into their PartCAD shop - a 3D printer above all, and a router, a laser, a screwdriver, a vise - with `pc manuf tools` and `pc manuf shops`, and write the `tool:` section that describes one nobody has described yet (a printer's nozzle, speeds, temperatures per material, limits, fan and start and end G-code), from the user's own figures or a cited datasheet. A printed part is then routed, checked and analysed for the printer it is really printed on. Use for /pc:mfg-tools or when the user names their printer, asks for G-code their printer can run, wants a print time or warpage for their own machine, or keeps several workshops. To declare how a part is made use /pc:mfg-add; to choose what is built and what is bought use /pc:mfg-bvb.
 ---
 
 # pc:mfg-tools
@@ -8,14 +8,14 @@ Record what the user makes things with. `$ARGUMENTS` names the tool, or says
 what they have.
 
 A tool is a part or an assembly with a `tool:` section. Which ones *this* user
-has is in their **garage**, on their machine, beside their Build vs Buy choices:
-a list of tools, one of each type the default. Nothing about a garage is in a
+has is in their **shop**, on their machine, beside their Build vs Buy choices:
+a list of tools, one of each type the default. Nothing about a shop is in a
 package, so nothing here is committed unless a new tool had to be described.
 
 What it changes: a printed part the user **builds** is routed for the default
-`3d-printer` of the garage, and `pc design cam`, `pc cae`, `pc qual test` and the
+`3d-printer` of the shop, and `pc design cam`, `pc cae`, `pc qual test` and the
 IDE all ask of that route. One they **buy** is routed for the printer of the
-service that makes it, whatever is in the garage.
+service that makes it, whatever is in the shop.
 
 ## The requirements are not yours to change
 
@@ -40,22 +40,28 @@ Resolve a command as `/pc:sys-init` does (`pc`, then `partcad`, then
 ## 2. See what is there
 
 ```sh
-pc --no-ansi manuf garage list 2>&1        # '*' marks the garage in use
+pc --no-ansi manuf shops list 2>&1        # '*' marks the shop in use
 pc --no-ansi manuf tools list 2>&1         # and the default tool of each type
 ```
 
-Use the garage in use unless the user names another (`--garage <name>`). Make a
-new one only when they say they have a second workshop: `pc --no-ansi manuf garage
-add <name> --desc "<what it is>"`. `PC_GARAGE=<name>` before a command, or
-`garage: <name>` in `~/.partcad/config.yaml`, says which one is in use.
+A shop has an **alias**, which is what every command takes, and a **name**, which
+is only shown: speak to the user of the name, and write the alias. The first shop
+is `default`, "My garage". Use the shop in use unless the user means another
+(`--shop <alias>`). Make a new one only when they say they have a second workshop:
+`pc --no-ansi manuf shops add <alias> --name "<what they call it>"`. `PC_SHOP=<alias>`
+before a command, or `shop: <alias>` in `~/.partcad/config.yaml`, says which one is
+in use; in an editor it is the workspace's setting `partcad.shop`, which the
+"My Shops" view of the PartCAD side bar chooses.
 
 ## 3. Find the tool, or describe it
 
-Look for one somebody has described: `pc --no-ansi search <name> 2>&1`, and
-`/pc:des-search`. `pc --no-ansi info <object> 2>&1` prints its declaration: it is a
-tool if it has a `tool:` section. If there is none, describe it in the user's own
-package. The part needs some geometry (a STEP file of the machine, or a box of
-its size) and `manufacturable: false`.
+`pc --no-ansi manuf tools find 2>&1` lists the tools of the workspace's own packages
+and PartCAD's (`//builtin/tools:screwdriver`), marking those already in the shop.
+For one of another package look with `/pc:des-search`; `pc --no-ansi info <object>
+2>&1` prints its declaration, and it is a tool if that has a `tool:` section. If
+there is none, describe it in the user's own package. The part needs some
+geometry (a STEP file of the machine, or a box of its size) and
+`manufacturable: false`.
 
 `type` is one of `cnc`, `laser`, `drill`, `saw`, `3d-printer`, `driver` (what
 screws or presses) and `holder` (what holds parts or tools). `interfaces:` names
@@ -115,9 +121,14 @@ parts:
   refused, with the ones there are. A brace that is not a name is doubled, `{{`.
 - Leave `toolAxis:` out: which way up a part is printed is the part's own.
 - A printer with a slicer of its own names it: `fff: implementation:
-  <package>:<file type>`, and its profile under `params:`.
+  <package>:<file type>`, and its profile under `params:`. A slicer from
+  `//pub/feature/cam` knows nothing of this printer's bed, start or end: tell it
+  with a script of the printer's package, `cam: <type>: {path: slicer.py, proxy:
+  //pub/feature/cam/prusaslicer:gcode}`, whose `proxy(path, request)` runs that
+  slicer. `examples/feature_tools/slicer.py` in the PartCAD repository is one to
+  start from.
 
-## 4. Put it in the garage
+## 4. Put it in the shop
 
 ```sh
 pc --no-ansi lint 2>&1
@@ -127,8 +138,8 @@ pc --no-ansi manuf tools add --default <tool> 2>&1    # or make this one the def
 
 `add` refuses what is no tool, or a printer that leaves out what it needs, and
 says what. `update --default <tool>` changes which one is used, and `remove`
-takes one out of the garage and leaves the object alone. Ask before changing a
-default or removing anything: other work reads the same garage.
+takes one out of the shop and leaves the object alone. Ask before changing a
+default or removing anything: other work reads the same shop.
 
 ## 5. Check what it does to a part
 
@@ -148,8 +159,15 @@ the part or the printer that has to change, on the user's word.
 the program and to run it with a hand on the power switch. PartCAD lays no
 supports, and nobody has run this program on that machine yet.
 
-## 6. Report
+## 6. Say what a step is done with
 
-The garage as it is now, with the default of each type; each figure of a new
+A tool can be named where it is used, on the connection of an ASSY file: `how:
+tool: <object>`, or `how: tool: driver` for whatever this user drives screws with.
+The instructions then show it at that step. That belongs to whoever designs the
+assembly: `/pc:des-assy-gen`.
+
+## 7. Report
+
+The shop as it is now, by its name, with the default of each type; each figure of a new
 printer and where it came from; and, for the part the user asked about, the
 printer it is printed on, how long that takes, and what the checks said.

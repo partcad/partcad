@@ -79,6 +79,21 @@ export function develIndexFor(stated: boolean | undefined, extensionFromSources:
 }
 
 /**
+ * `partcad.shop`, the alias of the shop this window works in, or undefined where
+ * no settings file states one: PartCAD's own `shop` option decides then, as it
+ * does for a `pc` in any terminal.
+ *
+ * What a settings file says is not always an alias a shop can have, and a
+ * workspace's settings can be somebody else's: `aliasProblem` is asked of it
+ * before a path is made of it (see `PartcadShops.ts`).
+ */
+export function getShopFromSetting(namespace: string, scope?: ConfigurationScope): string | undefined {
+    const inspected = getConfiguration(namespace, scope).inspect<string>('shop');
+    const stated = inspected?.workspaceFolderValue ?? inspected?.workspaceValue ?? inspected?.globalValue;
+    return typeof stated === 'string' && stated.trim() ? stated.trim() : undefined;
+}
+
+/**
  * `partcad.internalStateDir`, as written: empty for PartCAD's own default.
  *
  * Read for a resource -- the workspace folder a backend runs in, or a terminal's

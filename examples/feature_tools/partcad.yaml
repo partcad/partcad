@@ -1,50 +1,78 @@
-desc: Tools - a printer, a screwdriver and a vise - and a printed part that is analysed as the printer makes it.
+desc: Tools - a printer, a screwdriver and a vise - and an assembly made and put together with them.
 manufacturable: true # Objects in this package are manufacturable
 
 docs:
   intro: |
     A tool is a part or an assembly like any other, with a `tool:` section that says what kind of tool it is and which
-    of its own interfaces that kind works with and is held by. The ones a user has are kept in their **garage**, on
-    their own machine, where one tool of each type is the default.
+    of its own interfaces that kind works with and is held by. `vise` below is one, a `holder` that holds with its two
+    jaws; `//builtin/tools:screwdriver`, which PartCAD comes with, is a `driver`; and `desktop-printer` is a
+    `3d-printer`.
+
+    `screw-in-block` is put together in one step: a screw is driven into the threaded hole of a printed block. The
+    connection of the screw says what with, beside which way it turns and how tight:
+
+    ```yaml
+    how:
+      tool:
+        - //builtin/tools:screwdriver # this one
+        - holder                      # whatever you hold parts with
+      turnDirection: cw
+      turnTorqueMax: 0.4
+    ```
+
+    A tool is named by its path, or by its type. The tool of a type is the default one in your **shop**, the list of
+    the tools you have, which is kept on your machine and in no package.
 
     A **3D printer** says as well how it prints: its nozzle, its speeds, what it heats each material to, what it cannot
     do, and what its programs start and end with. So the program of a printed part is written for a printer that
-    exists, and so is everything that is worked out from it - how long the print takes, how much it warps, whether it
-    holds.
+    exists, and so is everything that is worked out from it: how long the print takes, how much it warps, whether it
+    holds. Which printer that is depends on who prints the part:
 
-    Which printer that is depends on who prints the part:
+    - bought, as `block` is here: the printer of the service, which its package describes the same way and its provider
+      names under `tools:`. `print-service` below runs the program it is sent, so what is delivered is what was
+      analysed;
+    - built: the default `3d-printer` of your shop.
 
-    - built: the default `3d-printer` of the garage;
-    - bought: the one the service prints on, which its package describes the same way and its provider names under
-      `tools:`. `print-service` below runs the program it is sent, so what is delivered is what was analysed.
-  usage: |
-    ```shell
-    # Put the printer and the screwdriver in the garage
-    pc manuf tools add desktop-printer
-    pc manuf tools add screwdriver
-    pc manuf tools list
+    `desktop-printer` has a **slicer of its own**, `desktop-slicer`. It is a page of Python (`slicer.py`) that tells
+    [PrusaSlicer](https://www.prusa3d.com/prusaslicer/) about the printer and lets it slice:
 
-    # The program that prints the bracket, for whoever prints it
-    pc design cam bracket
-
-    # Print it yourself rather than buy it, and write the program again
-    pc manuf bvb --build bracket bracket
-    pc design cam bracket
+    ```yaml
+    cam:
+      desktop-slicer:
+        path: slicer.py
+        proxy: //pub/feature/cam/prusaslicer:gcode
     ```
 
-# The bracket is bought here, unless its Build vs Buy choice says otherwise.
+    With Docker, PrusaSlicer comes in the image that package names. Without it, install PrusaSlicer.
+  usage: |
+    ```shell
+    # Put the vise in the shop: the first tool of a type is the default one
+    pc manuf tools add vise
+    pc manuf tools list
+
+    # How the screw is put in, with the tools it takes
+    pc instructions screw-in-block
+
+    # Whether the screw goes in, and what it is said to go in with is a tool
+    pc qual test -a screw-in-block
+
+    # The program the block is printed by, on the printer of the service
+    pc design cam block
+
+    # Print it yourself rather than buy it: the program is another, by the slicer of your printer
+    pc manuf tools add desktop-printer
+    pc manuf bvb --build block block
+    pc design cam block
+    ```
+
+# The store of 'examples/provider_store', which has the screw on the shelf, and
+# the print service below. The block is bought from it here, unless its Build vs
+# Buy choice says otherwise.
 suppliers:
+  ../provider_store:myGarage:
   print-service:
 
 interfaces:
-  ph2:
-    desc: The tip of a No. 2 Phillips screwdriver, which goes into the recess of the screw
-    ports:
-      tip:
-  fingertip:
-    desc: Where a finger, of a hand or of a robot, presses on what it holds
-    ports:
-      pad:
   jaw:
     desc: The face of a vise that what it holds is pressed against
     ports:
@@ -55,10 +83,10 @@ interfaces:
       center:
 
 parts:
-  bracket-design:
-    desc: A flat bracket with two holes for M3 screws, 30 x 12 x 2 mm
+  block-design:
+    desc: A block with a hole for an M3 screw, 24 x 24 x 10 mm
     type: build123d
-    path: bracket.py
+    path: block.py
     manufacturable: false # What is made is the print of it
     parameters:
       material:
@@ -67,18 +95,33 @@ parts:
       tolerance:
         type: float
         default: 0.2
+    implements:
+      # Z of an interface goes into the part that has it: here, down the hole.
+      //pub/std/metric/m:m3-tapped-hole-9: [[0, 0, 10], [1, 0, 0], 180]
 
   # No 'type:': it is the design, printed.
-  bracket:
-    desc: The bracket, printed
+  block:
+    desc: The block, printed, with an M3 thread cut into its hole
+    implements:
+      //pub/std/metric/m:m3-tapped-hole-9: [[0, 0, 10], [1, 0, 0], 180]
     manufacturing:
       method: additive
-      source: bracket-design
+      source: block-design
       fff:
         # What the print is to be. What prints it says the rest.
         layerHeight: 0.2 mm
         walls: 3
         infill: 25%
+
+  screw:
+    desc: An M3 x 8 mm pan head screw with a No. 2 Phillips recess
+    type: build123d
+    path: screw.py
+    vendor: acme
+    sku: SCREW-PH2-M3X8
+    implements:
+      # The underside of its head, Z into the head.
+      //pub/std/metric/m:m3-bolt-8: [[0, 0, 0], [0, 0, 1], 0]
 
   desktop-printer:
     desc: A desktop filament printer, made up for this example
@@ -94,6 +137,8 @@ parts:
         bed: print-bed
       volume: [220 mm, 220 mm, 250 mm]
       fff:
+        # What writes its programs: a script of this package, below.
+        implementation: :desktop-slicer
         nozzle: 0.4 mm
         filament: 1.75 mm
         layerHeight: 0.2 mm
@@ -141,6 +186,7 @@ parts:
     desc: The printer of the print service
     type: enrich
     source: desktop-printer
+    manufacturable: false
     tool:
       type: 3d-printer
       volume: [256 mm, 256 mm, 250 mm]
@@ -179,22 +225,6 @@ parts:
           G28 X
           M84
 
-  screwdriver:
-    desc: A No. 2 Phillips screwdriver
-    type: build123d
-    path: screwdriver.py
-    manufacturable: false
-    implements:
-      ph2: [[0, 0, 0], [0, 0, 1], 0]
-      fingertip:
-        thumb: [[12, 0, 140], [0, 1, 0], -90]
-        index: [[-12, 0, 140], [0, 1, 0], 90]
-    tool:
-      type: driver
-      interfaces:
-        tip: ph2
-        grip: [thumb, index]
-
   vise:
     desc: A small bench vise
     type: build123d
@@ -209,6 +239,11 @@ parts:
       interfaces:
         hold: jaw # Both of its jaws
 
+assemblies:
+  screw-in-block:
+    desc: A screw driven into the threaded hole of a printed block, in one step
+    type: assy
+
 providers:
   print-service:
     type: manufacturer
@@ -218,11 +253,19 @@ providers:
       - object: service-printer
         takes: program
 
+cam:
+  # The slicer of 'desktop-printer'. PrusaSlicer slices, and 'slicer.py' tells it
+  # of the printer. What it runs in, what its file is called and that it lays
+  # support are what that package says of PrusaSlicer.
+  desktop-slicer:
+    desc: PrusaSlicer, told which printer it slices for
+    path: slicer.py
+    proxy: //pub/feature/cam/prusaslicer:gcode
+
 render:
   readme:
     exclude:
       - sketches
       - interfaces
-      - providers
   svg:
     reproducible: true

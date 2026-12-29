@@ -344,7 +344,7 @@ def test_a_comparison_that_does_not_hold_is_a_failed_result(tmp_path):
 
 
 def test_assembly_instructions_carry_this_machines_build_vs_buy_choices(tmp_path, monkeypatch):
-    monkeypatch.setattr(mcp_server.garage, "load_all_bvb", lambda *_: {"//pkg:bolt": "buy"})
+    monkeypatch.setattr(mcp_server.shops, "load_all_bvb", lambda *_: {"//pkg:bolt": "buy"})
     daemon, server = serve(tmp_path, {"assembly.guide": lambda params, emit: {"steps": []}})
     call(server, "instructions", {"object": "robot"})
     (request,) = requests(daemon, "assembly.guide")
@@ -353,7 +353,7 @@ def test_assembly_instructions_carry_this_machines_build_vs_buy_choices(tmp_path
 
 
 def test_the_bill_of_materials_carries_this_machines_build_vs_buy_choices(tmp_path, monkeypatch):
-    monkeypatch.setattr(mcp_server.garage, "load_all_bvb", lambda *_: {"//pkg:robot": {"//pkg:arm": "build"}})
+    monkeypatch.setattr(mcp_server.shops, "load_all_bvb", lambda *_: {"//pkg:robot": {"//pkg:arm": "build"}})
     daemon, server = serve(tmp_path, {"bom": lambda params, emit: {"items": []}})
     call(server, "bom", {"object": "robot"})
     (request,) = requests(daemon, "bom")
@@ -362,18 +362,18 @@ def test_the_bill_of_materials_carries_this_machines_build_vs_buy_choices(tmp_pa
 
 @pytest.mark.parametrize("method", sorted(mcp_server._TAKES_WORKSHOP))
 def test_execute_sends_the_choices_with_the_methods_that_take_them(tmp_path, monkeypatch, method):
-    monkeypatch.setattr(mcp_server.garage, "load_all_bvb", lambda *_: {"//pkg:robot": {"//pkg:arm": "build"}})
+    monkeypatch.setattr(mcp_server.shops, "load_all_bvb", lambda *_: {"//pkg:robot": {"//pkg:arm": "build"}})
     daemon, server = serve(tmp_path, {method: lambda params, emit: {}})
     call(server, "execute", {"method": method, "params": {"object": "robot"}})
     (request,) = requests(daemon, method)
     assert request["bvb"] == {"//pkg:robot": {"//pkg:arm": "build"}}
 
 
-def test_every_client_sends_the_garage_to_what_asks_of_a_print():
+def test_every_client_sends_the_shop_to_what_asks_of_a_print():
     """A client that leaves the tools out gets the part as it is declared, and nothing says so.
 
     So every method the daemon answers in the workshop of whoever asks
-    ('operations._in_workshop') is one the MCP server sends the garage with, and
+    ('operations._in_workshop') is one the MCP server sends the shop with, and
     those the extension sends it with ('WORKSHOP_METHODS') are among them.
     """
     from partcad_service_json_rpc.core import operations
@@ -384,7 +384,7 @@ def test_every_client_sends_the_garage_to_what_asks_of_a_print():
     assert "cam.route" in asked and "qual.run" in asked
     assert asked <= mcp_server._TAKES_WORKSHOP
 
-    source = Path(__file__).parents[2] / "ide" / "vscode" / "src" / "common" / "garage.ts"
+    source = Path(__file__).parents[2] / "ide" / "vscode" / "src" / "common" / "shops.ts"
     listed = re.search(r"WORKSHOP_METHODS.*?\(\[(.*?)\]\)", source.read_text(encoding="utf-8"), re.DOTALL)
     # 'pc design cam', which the extension does not run, and 'pc qual test', which it runs as a command.
     assert set(re.findall(r"'([\w.]+)'", listed.group(1))) == asked - {"cam.route", "qual.run"}
@@ -393,7 +393,7 @@ def test_every_client_sends_the_garage_to_what_asks_of_a_print():
 @pytest.mark.parametrize("method", ["supply.find", "supply.quote.cart", "qual.run"])
 def test_execute_sends_the_saved_choices_where_the_ones_given_would_not_be_read(tmp_path, monkeypatch, method):
     """These read every object's, 'bvb': one object's 'choices' would leave them with the defaults."""
-    monkeypatch.setattr(mcp_server.garage, "load_all_bvb", lambda *_: {"//pkg:robot": {"//pkg:arm": "build"}})
+    monkeypatch.setattr(mcp_server.shops, "load_all_bvb", lambda *_: {"//pkg:robot": {"//pkg:arm": "build"}})
     daemon, server = serve(tmp_path, {method: lambda params, emit: {}})
     call(server, "execute", {"method": method, "params": {"choices": {"//pkg:arm": "buy"}}})
     (request,) = requests(daemon, method)
@@ -402,7 +402,7 @@ def test_execute_sends_the_saved_choices_where_the_ones_given_would_not_be_read(
 
 def test_execute_leaves_the_choices_it_was_given_alone(tmp_path, monkeypatch):
     """And sends none with a method that takes none."""
-    monkeypatch.setattr(mcp_server.garage, "load_all_bvb", lambda *_: {"//pkg:robot": {"//pkg:arm": "build"}})
+    monkeypatch.setattr(mcp_server.shops, "load_all_bvb", lambda *_: {"//pkg:robot": {"//pkg:arm": "build"}})
     daemon, server = serve(tmp_path, {"bom": lambda params, emit: {}, "info.object": lambda params, emit: {}})
     call(server, "execute", {"method": "bom", "params": {"object": "robot", "bvb": {}}})
     call(server, "execute", {"method": "bom", "params": {"object": "robot", "choices": {"//pkg:arm": "buy"}}})

@@ -92,7 +92,7 @@ def cli(cli_ctx: CliContext, api, qos, provider, recursive, ignore_missing, chea
             "cheapest": cheapest,
             "json": api,
             # The Build vs Buy choices saved on this machine, every object's,
-            # for the daemon to pick each object's (see 'partcad_utils.garage'):
+            # for the daemon to pick each object's (see 'partcad_utils.shops'):
             # what the user builds is not quoted.
             **workshop.params(),
         },

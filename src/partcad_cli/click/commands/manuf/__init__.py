@@ -7,8 +7,8 @@
 
 The Digital Thread's Manufacturing phase on the command line, as `pc req`,
 `pc design`, `pc cae`, `pc qual` and `pc ops` are its other phases. All of it is
-kept on this machine, in a *garage* (see `partcad_utils.garage`): `pc manuf
-garage` lists and changes the garages, `pc manuf tools` the tools in one, and
+kept on this machine, in a *shop* (see `partcad_utils.shops`): `pc manuf
+shops` lists and changes the shops, `pc manuf tools` the tools in one, and
 `pc manuf bvb` what of an object is built there and what is bought.
 
 `pc bvb` is what the last one was called before, and still runs: hidden, and
@@ -31,8 +31,8 @@ class ManufCommands(Loader):
     cls=ManufCommands,
     help=(
         "How you make things, kept on this machine: what is built and what is bought (bvb), the workshops you build "
-        "in (garage), and the tools in them (tools)"
+        "in (shops), and the tools in them (tools)"
     ),
 )
 def cli() -> None:
-    """The `pc manuf` group: `bvb`, `garage` and `tools`."""
+    """The `pc manuf` group: `bvb`, `shops` and `tools`."""

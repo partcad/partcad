@@ -119,7 +119,8 @@ steps is the sign of this.
 | A step's instruction | the link's `description:`, written for whoever builds it: which faces meet, what is flush, how far in, which way up |
 | The book's introduction | the assembly's `desc:` in `partcad.yaml` (else the ASSY file's top `description:`) |
 | A sub-assembly's text | that container node's `description:` |
-| How a part goes on | the `connect:` or `connectPorts:` of its link and its `how:` (`stage`, `pushForceMin`, `pushForceMax`, `pushDistance`, `turnDirection`, `turnTorqueMax`, `snapIn`, `selfScrew`, `threadStep`, `holdWith…`, `holdTo…`) |
+| How a part goes on | the `connect:` or `connectPorts:` of its link and its `how:` (`stage`, `pushForceMin`, `pushForceMax`, `pushDistance`, `turnDirection`, `turnTorqueMax`, `snapIn`, `selfScrew`, `threadStep`, `tool`, `holdWith…`, `holdTo…`) |
+| The tools of a step missing or wrong | `how: tool:` of its connection: a tool by its path (`//builtin/tools:screwdriver`), or `driver`/`holder` for the default one of the user's shop (`/pc:mfg-tools`) |
 | A step drawn crowded or far apart | the connection's `exploded:` gap, in mm |
 | A link placed by coordinates | a `connect:` or `connectPorts:` (`/pc:des-assy-gen`, `/pc:des-interfaces-add`) |
 | Two links of one part told apart badly | each link's `name:` |

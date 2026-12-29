@@ -15,8 +15,8 @@ holds -- is asked of the route that printer runs.
 **Which one** ('choose_async') follows how the part is had, which is the user's
 Build vs Buy choice (see 'partcad.build_plan'):
 
-* **built** -- the default '3d-printer' of the user's garage, which the client
-  sends with the request (see 'partcad_utils.garage');
+* **built** -- the default '3d-printer' of the user's shop, which the client
+  sends with the request (see 'partcad_utils.shops');
 * **bought** made to order -- the printer the service that would make it says it
   prints on: a 'virtual' one, a '3d-printer' tool its package declares and its
   provider names under 'tools:';
@@ -31,14 +31,12 @@ the part, so that everything read of its printer is read of this one: 'what it
 states' and what the printer does are merged where a printer's subsection is
 read ('merged'). It is a part beside the declared one, never registered in its
 package: the declared part keeps its hash, its file and its receipt, which have
-to be the same on every machine whatever anybody's garage holds.
+to be the same on every machine whatever anybody's shop holds.
 
 An **assembly** is analysed with the prints in it as they are printed
 ('as_made_async').
 """
 
-import contextlib
-import contextvars
 import copy
 import hashlib
 import json
@@ -46,11 +44,12 @@ import os
 import typing
 
 from partcad_utils import tool_kinds
-from partcad_utils.garage import BUILD
+from partcad_utils.shops import BUILD
 from partcad_utils.utils import resolve_resource_path
 
 from . import logging as pc_logging
 from . import tool as pc_tool
+from . import workshop as pc_workshop
 
 # Where a part's declaration carries the printer it is printed on. Written by
 # 'printed_on' and never declared: what is not a 'Spec' is not read.
@@ -85,41 +84,6 @@ class Chosen(typing.NamedTuple):
     # The provider that prints it, and what it does with what it is sent ('tool_kinds.TAKES').
     provider: typing.Optional[str] = None
     takes: typing.Optional[str] = None
-
-
-class Workshop:
-    """What a request says of how things are made: the garage's default tools, and what it has been told since."""
-
-    def __init__(self, tools: typing.Optional[dict]) -> None:
-        self.tools = {str(kind): str(name) for kind, name in (tools or {}).items() if name}
-        # What was logged of this request already, and what was worked out in it.
-        self.said: set = set()
-        self.chosen: dict = {}
-        # The assemblies looked at, as they are printed: one of each, for every check of it to share.
-        self.views: dict = {}
-
-
-_workshop: contextvars.ContextVar = contextvars.ContextVar("partcad_workshop", default=None)
-
-
-@contextlib.contextmanager
-def using_tools(tools: typing.Optional[dict]):
-    """Work with these tools, '{type: object}', for what runs in here; None is a caller that said nothing of any.
-
-    For one request, as the Build vs Buy choices are ('build_plan.use_choices'):
-    a garage is the client's, and a daemon that kept one would answer the next
-    client with it. A caller that says nothing is one that does not know of
-    printers, and has every part as it is declared.
-    """
-    token = _workshop.set(None if tools is None else Workshop(tools))
-    try:
-        yield
-    finally:
-        _workshop.reset(token)
-
-
-def workshop() -> typing.Optional[Workshop]:
-    return _workshop.get()
 
 
 #
@@ -382,7 +346,7 @@ class Offered(typing.NamedTuple):
 def offered(provider) -> list:
     """The tools a provider's declaration lists ('tools:'), by full name. Raises 'tool.ToolError'.
 
-    A list as a garage's is: each an object, by its name in the provider's
+    A list as a shop's is: each an object, by its name in the provider's
     package or a full one, one of them the 'default' -- the first where none
     says so. With each, what the provider does with what it is sent ('takes:').
     """
@@ -496,7 +460,7 @@ async def choose_async(ctx, part, root: typing.Optional[str] = None) -> Chosen:
 
     name = "%s:%s" % (part.project_name, part.name)
     root = root or name
-    current = workshop()
+    current = pc_workshop.current()
     if current is None:
         return Chosen(None, None, "nothing was said of the tools it is made with")
     known = current.chosen.get((root, name))
@@ -536,19 +500,19 @@ async def _choose_async(ctx, part, name, root, current, build_plan, procurement)
         return Chosen(
             None,
             "build",
-            "the garage has no default '%s': 'pc manuf tools add' puts one there" % tool_kinds.PRINTER,
+            "the shop has no default '%s': 'pc manuf tools add' puts one there" % tool_kinds.PRINTER,
         )
     try:
         printer = await _printer_async(ctx, default)
     except pc_tool.ToolError as e:
-        # The garage serves every package of the user's, and its printer may be
+        # The shop serves every package of the user's, and its printer may be
         # in one that this one does not know of.
         raise pc_tool.ToolError(
-            "it is printed on the default '%s' of the garage, and %s. Make the package it is in one of the "
+            "it is printed on the default '%s' of the shop, and %s. Make the package it is in one of the "
             "'dependencies:' here, or make another printer the default ('pc manuf tools update --default')"
             % (tool_kinds.PRINTER, e)
         ) from e
-    return Chosen(printer, "build", "the default '%s' of the garage" % tool_kinds.PRINTER)
+    return Chosen(printer, "build", "the default '%s' of the shop" % tool_kinds.PRINTER)
 
 
 # What a print by somebody else is, by what they take of its route.
@@ -562,7 +526,7 @@ _PREDICTED = {
 
 def _say(name: str, chosen: Chosen) -> None:
     """Say once a request which printer a part is taken as printed on, and once of all the parts it is so of why none."""
-    current = workshop()
+    current = pc_workshop.current()
     if current is None:
         return
     if chosen.printer is not None:
@@ -593,7 +557,7 @@ async def as_made_async(ctx, shape, root: typing.Optional[str] = None):
     from .assembly import Assembly
     from .part import Part
 
-    if workshop() is None:
+    if pc_workshop.current() is None:
         return shape
     if isinstance(shape, Part):
         if of_part(shape) is not None or not is_printed(shape):
@@ -612,7 +576,7 @@ async def _assembly_async(ctx, assembly, root: str):
 
     if getattr(assembly, "printed_with", None):
         return assembly
-    current = workshop()
+    current = pc_workshop.current()
     assert current is not None  # 'as_made_async' asks only where there is one
     known = current.views.get((root, id(assembly)))
     if known is not None:

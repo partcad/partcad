@@ -3,7 +3,7 @@
 *29 December 2026. This re-checks the two reports of 22 November
 ([service APIs](3D%20printing%20service%20APIs%20for%20PartCAD.md),
 [login and G-code](3D%20printing%20services%20login%20and%20gcode.md)) and replaces their ranking. PartCAD's side of it is
-in [`docs/design/tools-and-garages.md`](../docs/design/tools-and-garages.md). The notes behind it, with every source, are in
+in [`docs/design/tools-and-shops.md`](../docs/design/tools-and-shops.md). The notes behind it, with every source, are in
 [`research_notes`](../research_notes/3D%20printing%20services%20and%20the%20printer%20that%20prints%20it).*
 
 **What changed.** In November, X3D Studios printed a customer's sliced file "exactly as exported" through its API. On
@@ -19,10 +19,10 @@ through a public API today.
   settings are taken from the file" ([3D printing](https://www.newmatik.com/3d-printing)). It does not say which
   printers it has.
 
-**What to do.** With tools and garages in place, there are three ways to a print of known quality, best first:
+**What to do.** With tools and shops in place, there are three ways to a print of known quality, best first:
 
-1. **Your own printer**, in your garage. The program PartCAD validated is the one that runs.
-2. **A rented printer**, as a tool in a garage of its own. The same, once PartCAD can write a program that a Bambu
+1. **Your own printer**, in your shop. The program PartCAD validated is the one that runs.
+2. **A rented printer**, as a tool in a shop of its own. The same, once PartCAD can write a program that a Bambu
    printer starts with.
 3. **3DAPI**, the first provider to build. It slices for itself, but with the settings it is sent, on a named printer,
    and it hands back the file it will print. PartCAD can check that file against what it analysed.
@@ -86,8 +86,8 @@ the print use the slicing PartCAD made and validated, and by that measure the or
 | Order | What | Why |
 | --- | --- | --- |
 | **1** | Teach `partcad/partcad-orca` about the printer: write Bambu's `.gcode.3mf` and a project `.3mf` | Everything below needs it. A Bambu printer starts with thousands of characters of commands that only its slicers can fill in, and PartCAD's own writer does not try |
-| **2** | A **3DAPI** provider, `takes: project` | A named printer, scoped keys, and a file handed back that can be checked. If `production_version` differs from the settings analysed, the plugin should refuse the quote |
-| **3** | An **X3D Studios** provider for API orders, `takes: model` | A named printer, and test keys that print and charge nothing, so it can be tested in CI. If they take G-code again, one word in the package changes |
+| **2** | A **3DAPI** provider, `takes: project`. *Written: `incubator/partcad-3dapi`* | A named printer, scoped keys, and a file handed back that can be checked. If `production_version` differs from the settings analysed, the plugin refuses the quote |
+| **3** | An **X3D Studios** provider for API orders, `takes: model`. *Written: `incubator/partcad-x3d`* | A named printer, and test keys that print and charge nothing, so it can be tested in CI. If they take G-code again, one word in the package changes |
 | **4** | Send a program to the user's own printer (OctoPrint, Moonraker, PrusaLink) | The exact print, for everyone who has a printer |
 | **5** | **BrallyWorks**, `takes: project` | The clearest rules of its tier, and a second source |
 | **6** | **Craftcloud**, then **Slant 3D** | Reach and price, with no promise about the print |
@@ -108,7 +108,7 @@ sent", with no allowance for the width of the beam, so an outline PartCAD had al
 non-metals to the customer. **SendCutSend** and **Andover Laser** offset the outline themselves, so an offset outline
 would come out wrong there. A `laser` tool will therefore need two settings: the beam's width, and who allows for it.
 
-`laser` and `cnc` tools can be kept in a garage today, but they carry no settings yet.
+`laser` and `cnc` tools can be kept in a shop today, but they carry no settings yet.
 
 ## What changed in PartCAD meanwhile
 
@@ -129,8 +129,11 @@ November also advised against providers that work through a web session. The ind
 SendCutSend, which signs in with `pc login`. That is a decision the project has made, and it is not reopened here. It does
 not extend to X3D's rental, where the session would start a paid machine.
 
-**Added on this branch:** the `tool:` section, garages, `pc manuf garage`, `pc manuf tools`, `pc manuf bvb`, printer
+**Added on this branch:** the `tool:` section, shops, `pc manuf shop`, `pc manuf tools`, `pc manuf bvb`, printer
 detection, PartCAD's own programs for a printer with a bed, a start and an end, and providers that name their printer.
+Later the same day, the plugins for 3DAPI and X3D Studios, in [`incubator/`](../incubator/README.md) (rows 2 and
+3 of the table above). They were tested against made-up services, not the real ones. The 3DAPI plugin writes the project
+`.3mf` itself, so it did not have to wait for row 1.
 
 ## What was not verified
 

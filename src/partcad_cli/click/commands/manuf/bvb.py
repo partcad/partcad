@@ -8,14 +8,14 @@ import json
 
 import rich_click as click
 
-from partcad_utils import bvb, garage
+from partcad_utils import bvb, shops
 from partcad_utils.utils import canonical_instance_name
 
 from ...parameters import param_option, param_params
 from ...service import run
-from ...workshop import garage_option, named
+from ...workshop import named, shop_option
 
-_CHOSEN = {garage.BUILD: "built", garage.BUY: "bought"}
+_CHOSEN = {shops.BUILD: "built", shops.BUY: "bought"}
 
 
 def _find(found: dict, own_package: str, asked: str) -> str:
@@ -48,7 +48,7 @@ def _changed(tree: dict, own_package: str, choices: dict, build, buy, reset) -> 
     """
     everything = bvb.lines(tree)
     asked: dict = {}
-    for names, choice in ((build, garage.BUILD), (buy, garage.BUY), (reset, None)):
+    for names, choice in ((build, shops.BUILD), (buy, shops.BUY), (reset, None)):
         for name in names:
             line = _find(everything, own_package, name)
             if asked.get(line, choice) != choice:
@@ -138,13 +138,13 @@ def _table(lines: list) -> str:
 @click.command(
     help=(
         "Show what of a part or an assembly is built and what is bought, and choose. "
-        "The choices are the ones the IDE's Build vs Buy tab makes: kept on this machine, in a garage, for this object, and "
+        "The choices are the ones the IDE's Build vs Buy tab makes: kept on this machine, in a shop, for this object, and "
         "followed by 'pc bom', 'pc supply', 'pc instructions' and 'pc qual test'. "
         "LINE is a part, a stock or a sub-assembly the object is made of, by its full name or by its name alone. "
         "What can be either is bought until it is chosen to be built"
     )
 )
-@garage_option
+@shop_option
 @click.option("-P", "--package", type=str, help="Package to retrieve the object from", show_envvar=True)
 @click.option("--build", multiple=True, metavar="LINE", help="Build this line; may be repeated", show_envvar=True)
 @click.option("--buy", multiple=True, metavar="LINE", help="Buy this line; may be repeated", show_envvar=True)
@@ -160,9 +160,9 @@ def _table(lines: list) -> str:
 @param_option
 @click.argument("object", type=str)
 @click.pass_obj
-def cli(cli_ctx, garage_name, package, build, buy, reset, reset_all, as_json, params, object):
+def cli(cli_ctx, shop, package, build, buy, reset, reset_all, as_json, params, object):
     """`manufacturing.tree` says what the lines are; the choices are this machine's, and the daemon keeps none."""
-    into = named(garage_name)
+    into = named(shop)
     result = run(
         cli_ctx,
         "manufacturing.tree",
@@ -179,18 +179,18 @@ def cli(cli_ctx, garage_name, package, build, buy, reset, reset_all, as_json, pa
     forgotten: dict = {}
     if build or buy or reset or reset_all:
         try:
-            with garage.changing_bvb(into):
-                choices = {} if reset_all else garage.load_bvb(name, into)
+            with shops.changing_bvb(into):
+                choices = {} if reset_all else shops.load_bvb(name, into)
                 choices, forgotten = _changed(tree, name.partition(":")[0], choices, build, buy, reset)
-                garage.save_bvb(name, choices, into)
+                shops.save_bvb(name, choices, into)
         except TimeoutError as e:
             raise click.ClickException("The choices are being changed by another command: try again") from e
         except OSError as e:
             raise click.ClickException(
-                "The choices cannot be kept in '%s': %s" % (garage.bvb_path(name, into), e.strerror or e)
+                "The choices cannot be kept in '%s': %s" % (shops.bvb_path(name, into), e.strerror or e)
             ) from e
     else:
-        choices = garage.load_bvb(name, into)
+        choices = shops.load_bvb(name, into)
 
     lines = [_described(line, choices) for line in bvb.lines(tree, choices).values() if _is_listed(line, tree)]
     if as_json:

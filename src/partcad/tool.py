@@ -598,3 +598,96 @@ def of_shape(obj) -> typing.Optional[Tool]:
         return None
     source = config.get("source_resolved") or getattr(obj, "source", None) or ""
     return of_config(name, config, str(source).partition(":")[0] or obj.project_name)
+
+
+class Wanted(typing.NamedTuple):
+    """What a connection is to be made with, as its 'how: tool:' names it (see 'ConnectHow.tools')."""
+
+    said: str  # a type of tool, or the full name of an object
+    kind: typing.Optional[tool_kinds.Kind]  # None where what is named is no tool
+    # The object it is: the one named, or the default one of that type in the
+    # shop of whoever asks; None where they keep none.
+    obj: typing.Any
+    problem: typing.Optional[str] = None  # why it cannot be what the objects are put together with
+
+    @property
+    def name(self) -> typing.Optional[str]:
+        """The full name of the object, or None where only a type is known."""
+        return None if self.obj is None else "%s:%s" % (self.obj.project_name, self.obj.name)
+
+    def words(self) -> str:
+        """What it is, for a sentence to go on with: 'a No. 2 Phillips screwdriver', or 'a driver'."""
+        if self.obj is None:
+            return "a %s" % self.said if self.kind is not None else self.said
+        return self.obj.name.partition(";")[0].replace("-", " ").replace("_", " ")
+
+
+def wanted(ctx, said: str) -> Wanted:
+    """The tool that 'said' names, a type or an object's full name, loaded if it is an object.
+
+    What is wrong with it is said and not raised: what a joint is made with is
+    advice to whoever makes it, and an assembly is put together without it.
+    """
+    from . import workshop
+
+    kind = tool_kinds.BY_NAME.get(said)
+    if kind is not None:
+        name = workshop.default_tool(said)
+        found = None if name is None else wanted(ctx, name)
+        # A shop's own tool that is not there, or is another kind by now, is not the assembly's problem.
+        return Wanted(said, kind, None if found is None or found.kind is not kind else found.obj)
+    what = ctx.get_object_kind(said, ("part", "assembly"))
+    obj = {"part": ctx.get_part, "assembly": ctx.get_assembly}[what](said) if what is not None else None
+    if obj is None:
+        return Wanted(said, None, None, "'how.tool' is '%s', and there is no such part or assembly" % said)
+    try:
+        tool = of_shape(obj)
+    except ToolError as e:
+        return Wanted(said, None, obj, "'how.tool' is '%s', which cannot be read as a tool: %s" % (said, e))
+    if tool is None:
+        return Wanted(
+            said, None, obj, "'how.tool' is '%s', which is no tool: it has no '%s:' section" % (said, SECTION)
+        )
+    if tool.kind.name not in tool_kinds.ASSEMBLES:
+        return Wanted(
+            said,
+            tool.kind,
+            obj,
+            "'how.tool' is '%s', a '%s', which puts nothing together; what does is one of: %s"
+            % (said, tool.kind.name, ", ".join(tool_kinds.ASSEMBLES)),
+        )
+    return Wanted(said, tool.kind, obj)
+
+
+def declared(ctx) -> list:
+    """The tools there are to choose from: '[{"object", "kind", "type", "desc"}]', by package and name.
+
+    What the packages at hand declare: the workspace's own, whatever else has
+    been loaded into 'ctx' by now, and PartCAD's '//builtin/tools'. Nothing is
+    fetched to answer -- a workspace that depends on the whole public index would
+    otherwise be downloading it -- and nothing is built: the declarations say it
+    all. A tool of any other package is asked for by its name.
+
+    An object that takes its 'tool:' from another ('of_shape') is not listed,
+    since the other one is. Neither is a section that cannot be read: checking
+    the package is what says why.
+    """
+    from . import output, usage
+
+    usage.load_workspace(ctx)
+    projects = usage._loaded_projects(ctx) + [ctx.get_project(output.BUILTIN_TOOLS_PACKAGE)]
+    found = []
+    for project in projects:
+        if project is None:
+            continue
+        for kind in ("part", "assembly"):
+            # Known rather than declared: a package served by a plugin is not asked for its catalogue.
+            for name, config in project.known_object_configs(kind):
+                try:
+                    tool = of_config("%s:%s" % (project.name, name), config, project.name)
+                except ToolError:
+                    continue
+                if tool is not None:
+                    desc = tool.desc or config.get("desc") or ""
+                    found.append({"object": tool.name, "kind": kind, "type": tool.kind.name, "desc": str(desc).strip()})
+    return sorted(found, key=lambda one: one["object"])

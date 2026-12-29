@@ -19,7 +19,7 @@ so in a section of its own::
 
 This is the one table of them. `partcad.tool` reads the section by it, the
 schema's 'tool' and the editor extension are held to it by a test, `pc manuf
-tools` lists its names, and a garage's list of tools (`partcad_utils.garage`)
+tools` lists its names, and a shop's list of tools (`partcad_utils.shops`)
 keeps one default of each. A kind is added here first.
 
 **What a tool does** ('does') is one of four: it takes material away, it adds
@@ -122,6 +122,9 @@ KINDS: typing.Tuple[Kind, ...] = (
 
 BY_NAME: typing.Dict[str, Kind] = {kind.name: kind for kind in KINDS}
 NAMES: typing.Tuple[str, ...] = tuple(kind.name for kind in KINDS)
+
+# The ones things are put together with, which is what a connection's 'how: tool:' names.
+ASSEMBLES: typing.Tuple[str, ...] = tuple(kind.name for kind in KINDS if kind.does in (DRIVES, HOLDS))
 
 # The one a printed part is printed on.
 PRINTER = "3d-printer"

@@ -88,7 +88,7 @@ def cli(cli_ctx, fmt, recursive, build_parts, output_dir, package, ignore_manufa
             "build_parts": build_parts,
             "ignore_manufacturability": ignore_manufacturability,
             # The Build vs Buy choices are saved by the client that made them,
-            # on this machine (see 'partcad_utils.garage'), and keyed by the
+            # on this machine (see 'partcad_utils.shops'), and keyed by the
             # fully qualified name only the daemon resolves 'object' to - so
             # all of them go, and the daemon picks.
             **workshop.params(),

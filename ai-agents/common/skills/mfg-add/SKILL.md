@@ -108,7 +108,7 @@ user rather than invent one.
 
 **State what the print is to be, and leave the machine to the printer.** Walls,
 layers, infill and which way up are the part's. The nozzle, the speeds and the
-temperatures are the printer's, and a printer in the user's garage
+temperatures are the printer's, and a printer in the user's shop
 (`/pc:mfg-tools`), or the one of the service the part is bought from, says them.
 `pc design cam` logs which printer it wrote for.
 
@@ -229,11 +229,11 @@ takes (`print_time`, seconds) and warnings. At the material's density, that
 volume is what the print weighs.
 
 **A printer's route is a file for a printer only when it was written for one.**
-With the user's printer in their garage, or a service's when the part is bought,
+With the user's printer in their shop, or a service's when the part is bought,
 the log says `is printed on <printer>` and the file is `<part>.gcode`: it homes and
 heats as that printer says, on its bed, at its speeds. With none it is PartCAD's
 model of the print, `<part>.nc`: no homing, no heating, no start or end G-code, and
-its Z is the design's own. Then put the printer in the garage (`/pc:mfg-tools`), or
+its Z is the design's own. Then put the printer in the shop (`/pc:mfg-tools`), or
 export the design (`/pc:des-export`, STL or 3MF) and slice it with the settings
 declared here. PartCAD's own route lays no supports either way. A router's or a
 laser's program is a 2.5D route: before it goes near a machine, the user checks

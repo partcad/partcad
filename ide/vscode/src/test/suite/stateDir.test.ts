@@ -75,10 +75,10 @@ suite('Where PartCAD keeps its data', () => {
         assert.strictEqual(parseStateDirReport(JSON.stringify({ path: 'relative', origin: 'flag' })), undefined);
     });
 
-    test("pc's answer says which garage is in use, where that pc knows of more than one", () => {
-        const answer = { path: data, origin: 'config', garage: 'shop' };
+    test("pc's answer says which shop is in use, where that pc knows of more than one", () => {
+        const answer = { path: data, origin: 'config', shop: 'lab' };
         assert.deepStrictEqual(parseStateDirReport(JSON.stringify(answer)), answer);
-        assert.deepStrictEqual(parseStateDirReport(JSON.stringify({ ...answer, garage: null })), {
+        assert.deepStrictEqual(parseStateDirReport(JSON.stringify({ ...answer, shop: null })), {
             path: data,
             origin: 'config',
         });

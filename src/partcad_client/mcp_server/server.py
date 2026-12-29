@@ -39,7 +39,6 @@ from partcad_utils import (
     comments,
     exported_names,
     framing,
-    garage,
     git_identity,
 )
 from partcad_utils import impl_params as impl_params_mod
@@ -47,6 +46,7 @@ from partcad_utils import (
     option_values,
     parameters,
     part_kinds,
+    shops,
 )
 
 from .bridge import Bridge, CallFailed, Outcome
@@ -115,7 +115,7 @@ _CONTEXT_FREE = {
 _PATH_PARAMS = ("path", "output_dir", "source", "input_filename", "output_filename", "url", "attachments")
 
 
-# The daemon methods that work with the user's garage -- their Build vs Buy
+# The daemon methods that work with the user's shop -- their Build vs Buy
 # choices and their tools -- which is sent with them as `pc` sends it, whichever
 # tool asks ('call'): it is kept on this machine, where the daemon does not look,
 # and without it a method answers for the defaults, and of a printed part as it is
@@ -146,12 +146,12 @@ _READS_ONE_OBJECTS_CHOICES = {"assembly.guide", "bom", "manufacturing.plan", "su
 
 
 def _with_workshop(method: str, request: dict) -> dict:
-    """``request`` with this machine's garage, for a method that works with it and was not given it."""
+    """``request`` with this machine's shop, for a method that works with it and was not given it."""
     if method not in _TAKES_WORKSHOP:
         return request
     try:
-        shop = garage.workshop()
-    except garage.GarageError as e:
+        shop = shops.workshop()
+    except shops.ShopError as e:
         raise CallFailed(str(e), Outcome(method)) from e
     if method in _READS_ONE_OBJECTS_CHOICES and "choices" in request:
         shop.pop("bvb")

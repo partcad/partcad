@@ -213,8 +213,8 @@ def test_a_command_writes_plain(fake_commands, click_runner: CliRunner, monkeypa
         # The command's name as the value of an option before it.
         (["--path", "bvb", "--", "bvb", "--json", ":frame"], True),
         (["--path", "open", "--", "ide", "open", "--json", "x.step"], True),
-        (["manuf", "garage", "list", "--json"], True),
-        (["manuf", "tools", "list", "--garage", "shop", "-j"], True),
+        (["manuf", "shops", "list", "--json"], True),
+        (["manuf", "tools", "list", "--shop", "shop", "-j"], True),
         (["manuf", "tools", "list"], False),
     ],
 )

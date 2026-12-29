@@ -211,7 +211,7 @@ def cooling_coefficient(stated: dict, printer: typing.Optional[dict] = None) -> 
     raise pc_cae.CaeConfigError(
         "its printer states its fan ('fff: fan:', %g%%), and how well that cools a print cannot be worked out: it "
         "takes the printer it is printed on, which says what its fan gives ('tool: cooling:'). Put that printer in "
-        "the garage ('pc manuf tools add'), or state 'fff: coolingCoefficient:', in W/(m^2*K), instead of 'fan:'"
+        "the shop ('pc manuf tools add'), or state 'fff: coolingCoefficient:', in W/(m^2*K), instead of 'fan:'"
         % (fan * 100.0)
     )
 

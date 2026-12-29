@@ -6,19 +6,19 @@
 
 import rich_click as click
 
-from partcad_utils import garage
+from partcad_utils import shops
 
 from ....tools import described, find, said_of
-from ....workshop import garage_option, named, refusals
+from ....workshop import named, refusals, shop_option
 
 
 @click.command(
     help=(
-        "Change a tool in a garage: make it the default of its type, or not, and read again what type of tool it is. "
-        "TOOL is its full path, or its name alone where no other tool in the garage has it"
+        "Change a tool in a shop: make it the default of its type, or not, and read again what type of tool it is. "
+        "TOOL is its full path, or its name alone where no other tool in the shop has it"
     )
 )
-@garage_option
+@shop_option
 @click.option(
     "--default/--no-default",
     "default",
@@ -28,16 +28,16 @@ from ....workshop import garage_option, named, refusals
 )
 @click.argument("tool", type=str)
 @click.pass_obj
-def cli(cli_ctx, garage_name, default, tool):
-    into = named(garage_name)
+def cli(cli_ctx, shop, default, tool):
+    into = named(shop)
     with refusals():
-        name = find(garage.load_tools(into), tool, into)
+        name = find(shops.load_tools(into), tool, into)
     kind = described(cli_ctx, None, name, {})["type"]
-    with refusals(lambda: garage.tools_path(into)):
-        with garage.changing_tools(into):
-            tools = garage.load_tools(into)
+    with refusals(lambda: shops.tools_path(into)):
+        with shops.changing_tools(into):
+            tools = shops.load_tools(into)
             if not any(one["object"] == name for one in tools):
-                raise click.ClickException("'%s' is no longer in the garage '%s'" % (name, into))
-            tools = garage.with_tool(tools, name, kind, default)
-            garage.save_tools(tools, into)
-    click.echo("Updated %s in the garage '%s': %s." % (name, into, said_of(tools, name)))
+                raise click.ClickException("'%s' is no longer in the shop %s" % (name, shops.label(into)))
+            tools = shops.with_tool(tools, name, kind, default)
+            shops.save_tools(tools, into)
+    click.echo("Updated %s in the shop %s: %s." % (name, shops.label(into), said_of(tools, name)))

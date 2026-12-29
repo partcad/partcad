@@ -142,7 +142,7 @@ Agent skills
 
 ``/pc:mfg-tools``
   Records what you make things with: a printer above all, and any other tool, in
-  your garage (see :ref:`tools`), so that a printed part is routed and analysed
+  your shop (see :ref:`tools`), so that a printed part is routed and analysed
   for the printer it is really printed on.
 
 ``/pc:mfg-buy`` and ``/pc:mfg-buy-order``

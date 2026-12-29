@@ -8,13 +8,13 @@ import json
 
 import rich_click as click
 
-from partcad_utils import garage, tool_kinds
+from partcad_utils import shops, tool_kinds
 
-from ....workshop import garage_option, named, refusals
+from ....workshop import named, refusals, shop_option
 
 
-@click.command(help="List the tools in a garage, the default of each type marked with a '*'")
-@garage_option
+@click.command(help="List the tools in a shop, the default of each type marked with a '*'")
+@shop_option
 @click.option(
     "-t",
     "--type",
@@ -24,18 +24,18 @@ from ....workshop import garage_option, named, refusals
     show_envvar=True,
 )
 @click.option("-j", "--json", "as_json", is_flag=True, help="Produce JSON output", show_envvar=True)
-def cli(garage_name, kind, as_json):
+def cli(shop, kind, as_json):
     """The client's own file, so no daemon is asked: what a tool is was said by its object as it was added."""
-    name = named(garage_name)
+    name = named(shop)
     with refusals():
-        tools = [tool for tool in garage.load_tools(name) if kind in (None, tool["type"])]
+        tools = [tool for tool in shops.load_tools(name) if kind in (None, tool["type"])]
     if as_json:
-        click.echo(json.dumps({"garage": name, "tools": tools}, indent=4))
+        click.echo(json.dumps({"shop": name, "tools": tools}, indent=4))
         return
     if not tools:
-        click.echo("There are no tools%s in the garage '%s'." % (" of type '%s'" % kind if kind else "", name))
+        click.echo("There are no tools%s in the shop %s." % (" of type '%s'" % kind if kind else "", shops.label(name)))
         return
-    click.echo("Tools in the garage '%s':" % name)
+    click.echo("Tools in the shop %s:" % shops.label(name))
     width = max(len(tool["type"]) for tool in tools)
     # By type, in the order the types are listed everywhere.
     order = {one: index for index, one in enumerate(tool_kinds.NAMES)}

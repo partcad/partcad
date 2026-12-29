@@ -138,6 +138,8 @@ def _request(ctx, part):
 
 
 class PrintTimeTest(BasicQualification):
+    # An assembly is timed by the parts it holds, each on the printer it is printed on.
+    AS_MADE = ("part", "assembly")
     # What 'printability' runs to decide whether there is a print to time.
     WRAPPERS = ("solidity.py",)
 

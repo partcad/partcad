@@ -655,9 +655,9 @@ SECTION_PATHS = (
 # that one, is said where the kinds of analysis are: 'partcad_utils.cae_kinds'.
 DEFAULT_CAE_IMPLEMENTATIONS = {kind.name: kind.implementation for kind in cae_kinds.KINDS}
 
-# Which garage is read where nothing says otherwise: 'partcad_utils.garage.DEFAULT_GARAGE',
+# Which shop is read where nothing says otherwise: 'partcad_utils.shops.DEFAULT_SHOP',
 # whose module reads this one.
-DEFAULT_GARAGE = "default"
+DEFAULT_SHOP = "default"
 
 # How close two surfaces of one material are for the "Materials" callout to
 # count them as one cluster, in millimetres: see 'materialClusterDistance'.
@@ -2181,20 +2181,20 @@ class UserConfig(vyper.Vyper):
         self.bind_env("camImplementation", "PC_CAM_IMPLEMENTATION")
         self.cam_implementation = self.get_string("camImplementation") or DEFAULT_CAM_IMPLEMENTATION
 
-        # option: garage
-        # description: which of this machine's garages the commands that build
+        # option: shop
+        # description: which of this machine's shops the commands that build
         #              or analyse something read: its Build vs Buy choices and
-        #              its tools (see 'partcad_utils.garage')
+        #              its tools (see 'partcad_utils.shops')
         # values: <string>
         # default: default
         #
-        # A client's, and not in 'OPTION_KEYS': a garage is kept on the client's
+        # A client's, and not in 'OPTION_KEYS': a shop is kept on the client's
         # machine, and what is in it is sent with the request that needs it. A
         # daemon that was told its name could do nothing with it but make the
         # package again, since a context is made for one configuration.
-        self.set_default("garage", DEFAULT_GARAGE)
-        self.bind_env("garage", "PC_GARAGE")
-        self.garage = self.get_string("garage") or DEFAULT_GARAGE
+        self.set_default("shop", DEFAULT_SHOP)
+        self.bind_env("shop", "PC_SHOP")
+        self.shop = self.get_string("shop") or DEFAULT_SHOP
 
         # option: materialClusterDistance
         # description: how far apart, in millimetres, two surfaces of one

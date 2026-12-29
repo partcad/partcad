@@ -285,7 +285,7 @@ apart from itself, and say how it is filled:
   ``fan`` and ``coolingCoefficient`` say one thing in two ways, and stating both is
   an error. The fan is what a printer is set to; the coefficient is what an
   analysis is solved with. What coefficient a fan gives is a property of the
-  printer, which a printer in your garage, or a print service's, states
+  printer, which a printer in your shop, or a print service's, states
   (``tool: cooling:``, see :ref:`tools-printer`): a part printed on one is analysed
   with what its fan gives there. For a part printed on none, an analysis that has
   only ``fan:`` to go by is an error and not an estimate.
@@ -295,7 +295,7 @@ apart from itself, and say how it is filled:
   other than ``feed`` and ``travel`` (how fast the head moves between lines).
 
   **A printer that exists says all of this for itself.** Put the one you have in
-  your garage (``pc manuf tools add``), and a part you build is routed for it: at its
+  your shop (``pc manuf tools add``), and a part you build is routed for it: at its
   speeds, at the temperatures it prints that material at, in the middle of its bed,
   between the commands it starts and ends with. A part you buy from a print service
   is routed for the service's printer. So a part need only say what the *print* is
@@ -1743,7 +1743,7 @@ like that is routed to no manufacturer that does not say so (see
 :ref:`made-to-order`). ``abstract: true`` says that a provider is only
 there to be enriched, and is never routed to itself.
 
-``tools:`` says what a ``manufacturer`` prints on: a list of tools, as a garage's
+``tools:`` says what a ``manufacturer`` prints on: a list of tools, as a shop's
 is, each the ``object:`` that describes it and what the service ``takes:`` -- a
 ``program``, a ``project`` or a ``model``. A printed part bought from it is routed,
 checked and analysed as that printer makes it (see :ref:`tools-service`).

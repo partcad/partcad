@@ -7,7 +7,7 @@
 
 A line is a node of the tree 'partcad.build_plan.tree_async' makes and the
 'manufacturing.tree' request answers with: it says whether it can be bought,
-built, both or neither. What was chosen is kept by 'partcad_utils.garage'.
+built, both or neither. What was chosen is kept by 'partcad_utils.shops'.
 
 It is here because both ends decide with it. The daemon works out what is
 procured and what the instructions say ('partcad.build_plan' takes
@@ -23,7 +23,7 @@ the object itself while it is bought.
 from dataclasses import dataclass
 from typing import Optional
 
-from .garage import BUILD, BUY, CHOICES
+from .shops import BUILD, BUY, CHOICES
 
 # How many of a line's problems a reason lists: an assembly can have one per step.
 LISTED_PROBLEMS = 3

@@ -280,7 +280,7 @@
             { "type": "number", "minimum": 0, "maximum": 1 },
             { "type": "string", "pattern": "^\\s*[0-9]+(\\.[0-9]+)?\\s*%\\s*$" }
           ],
-          "description": "How fast the part cooling fan runs, as a share of all it has: '100%', or 1.0. Written into the program 'pc cam' makes. Or say 'coolingCoefficient:', which is what the 'warpage' analysis needs: what a fan gives is the printer's to say ('tool: cooling:'), so the analysis of a part that says only 'fan:' is refused unless it is printed on a printer that says it: the default one of the garage, or the one of the service it is bought from"
+          "description": "How fast the part cooling fan runs, as a share of all it has: '100%', or 1.0. Written into the program 'pc cam' makes. Or say 'coolingCoefficient:', which is what the 'warpage' analysis needs: what a fan gives is the printer's to say ('tool: cooling:'), so the analysis of a part that says only 'fan:' is refused unless it is printed on a printer that says it: the default one of the shop, or the one of the service it is bought from"
         },
         "coolingCoefficient": {
           "oneOf": [{ "type": "number", "minimum": 0 }, { "type": "string", "minLength": 1 }],
@@ -324,7 +324,7 @@
       "oneOf": [{ "type": "number", "minimum": 0 }, { "type": "string", "minLength": 1 }]
     },
     "tool": {
-      "description": "What the object is as a tool: which kind, and which of its own interfaces are what that kind works with and is held by. A tool is put into a garage with 'pc manuf tools add', which keeps one default of each type; the default '3d-printer' is the printer the user's printed parts are routed for and analysed as printed on.",
+      "description": "What the object is as a tool: which kind, and which of its own interfaces are what that kind works with and is held by. A tool is put into a shop with 'pc manuf tools add', which keeps one default of each type; the default '3d-printer' is the printer the user's printed parts are routed for and analysed as printed on.",
       "type": "object",
       "properties": {
         "type": {
@@ -2178,6 +2178,11 @@
               "type": "number",
               "minimum": 0,
               "description": "For a 'cam:' file type that writes a filament printer's route: how much of a print, in mm^2, may hang over air past what its material holds up and still be printed by this implementation -- 0 for one that lays no support, as '//builtin/cam:gcode' does not, and .inf for a slicer that lays support wherever a print needs it. The implementing package's word, read from its own declaration of the file type and from no other layer, so a package re-tuning someone else's implementation cannot change it; never handed to the implementation. What the 'printability' check allows a part printed with it, unless the part states its own ('qual: topology: printability: maxOverhangArea'). An implementation that does not say leaves its parts' overhangs unjudged"
+            },
+            "proxy": {
+              "type": "string",
+              "minLength": 1,
+              "description": "For a 'cam:' file type with a 'path:' of its own: the route implementation it hands its requests on to, '<package>:<file type>' ('//pub/feature/cam/prusaslicer:gcode'), or a package alone for its 'gcode'. The script finds it as 'proxy(path, request)', which runs that implementation and returns its answer, so a slicer of your own says what your printer needs and leaves the slicing to it. What that one runs in ('dockerImage', 'pythonVersion', 'pythonRequirements', 'container') and says of itself ('extension', 'maxOverhangArea', its parameters and their defaults) is this one's too, unless this one says otherwise"
             },
             "filter": {
               "$ref": "#/definitions/link-filter",
@@ -4475,7 +4480,7 @@
             "tools": {
               "type": "array",
               "items": { "$ref": "#/definitions/provider-tool" },
-              "description": "The tools a 'manufacturer' makes parts with, as a garage lists its own: virtual ones, that stand for what the service has. A printed part that is bought from it is routed for the '3d-printer' among them, and analysed as printed on it"
+              "description": "The tools a 'manufacturer' makes parts with, as a shop lists its own: virtual ones, that stand for what the service has. A printed part that is bought from it is routed for the '3d-printer' among them, and analysed as printed on it"
             },
             "unless": { "$ref": "#/definitions/unless" },
             "parameters": { "$ref": "#/definitions/shape-parameter"}

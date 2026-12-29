@@ -1028,13 +1028,15 @@ def _pinned_implementation(impl, options_project, format_name: str):
     own = output.normalize(((options_project.config_obj or {}).get(output.CAM) or {}).get(format_name))
     if not own.get("path"):
         return impl
+    # Which script it is, and which one that hands its requests on to.
+    picks = output.IMPLEMENTATION_KEYS | {output.PROXY_KEY}
     if impl.config.get("package") == options_project.name and all(
-        impl.config.get(key) == own.get(key) for key in output.IMPLEMENTATION_KEYS if key != "package"
+        impl.config.get(key) == own.get(key) for key in picks if key != "package"
     ):
         # Its own, as it declares it: a layer naming the package and another of its scripts is not.
         return impl
-    config = {key: value for key, value in impl.config.items() if key not in output.IMPLEMENTATION_KEYS}
-    config.update({key: own[key] for key in output.IMPLEMENTATION_KEYS if key in own})
+    config = {key: value for key, value in impl.config.items() if key not in picks}
+    config.update({key: own[key] for key in picks if key in own})
     config["package"] = options_project.name
     return output.Implementation(output.CAM, format_name, config, project=options_project)
 
@@ -3079,6 +3081,8 @@ class Shape(ShapeConfiguration):
                     added.append(requirement)
         if added:
             opts[output.CALLER_REQUIREMENTS_KEY] = added
+        if section == output.CAM:
+            opts = self._handed_on(ctx, format_name, opts, layers, implementing)
         if verb == output.EXPORT and format_name in output.BOTH and not defaults_only:
             declared = self._render_viewpoint(format_name, project, layers)
             if declared:
@@ -3109,6 +3113,28 @@ class Shape(ShapeConfiguration):
                     )
             opts[output.OWN_KEYS_KEY] = sorted(written)
         return opts, output_dir
+
+    def _handed_on(self, ctx, format_name, opts, layers, implementing) -> dict:
+        """'opts' of a route's implementation over what it takes of the one it hands its requests on to.
+
+        For one whose package says 'proxy:' beside its script ('output.PROXY_KEY'),
+        by its full name from here on; for any other, 'opts'. Said by a layer that
+        names no script, or another one, it is nobody's.
+        """
+        said = None
+        for _package, _section_obj, entry in layers:
+            if entry is not None and implementing and output.implementation_key(ctx, entry) == implementing:
+                said = entry.get(output.PROXY_KEY)
+        opts = {key: value for key, value in opts.items() if key != output.PROXY_KEY}
+        if not said:
+            return opts
+        opts[output.PROXY_KEY] = said
+        impl = output.Implementation(output.CAM, format_name, opts, project=ctx.get_project(implementing[0]))
+        proxied = impl.proxied
+        if proxied is None or proxied.project is None:
+            return opts
+        opts[output.PROXY_KEY] = "%s:%s" % (proxied.project.name, proxied.format_name)
+        return output.merge(output.handed_on_options(impl), opts)
 
     def _render_viewpoint(self, format_name, project, layers) -> dict:
         """The viewpoint the object's 'render:' declares for 'format_name', for its export form to take (review P9).
@@ -3607,6 +3633,12 @@ class Shape(ShapeConfiguration):
 
         script_path = wrapper.get("export.py")
         config_dirs = [os.path.abspath(output_.impl.project.config_dir) for output_ in outputs]
+        # What a route's own implementation hands its request on to, in order
+        # ('output.PROXY_KEY'): never one of several, which are no routes.
+        handed_on = [
+            (os.path.abspath(each.project.config_dir), await self._materialize_output_script(ctx, each))
+            for each in ([] if together else getattr(impl, "handed_on", ()))
+        ]
         input_dirs = []
         session = None
 
@@ -3619,7 +3651,9 @@ class Shape(ShapeConfiguration):
             # only the files the command names would leave both unable to start:
             # the wrapper imports its siblings, and so does the implementation
             # script (see runtime.pack_directory).
-            input_dirs = [os.path.dirname(script_path), config_dirs[0]]
+            input_dirs = [os.path.dirname(script_path), config_dirs[0]] + [
+                directory for directory, _script in handed_on
+            ]
         else:
             runtime = ctx.get_python_runtime(
                 version=impl.python_version(), image=impl.docker_image, **output.gpu_argument(impl)
@@ -3640,6 +3674,8 @@ class Shape(ShapeConfiguration):
             command = [script_path]
             for output_, config_dir in zip(outputs, config_dirs):
                 command += [output_.path, config_dir, os.path.abspath(output_.script)]
+            for directory, handed_script in handed_on:
+                command += [output.PROXY_ARGUMENT, directory, os.path.abspath(handed_script)]
             # The package of the object, for a file whose request names a file
             # in it, where the sandbox would otherwise not see it: one that
             # exchanges files is sent what the arguments name and nothing else,
@@ -3925,8 +3961,9 @@ class Shape(ShapeConfiguration):
         output.use_index_urls(runtime, session, [url for output_ in outputs for url in output_.impl.python_index_urls])
         projects = []
         for output_ in outputs:
-            if all(output_.impl.project is not project for project in projects):
-                projects.append(output_.impl.project)
+            for impl in list(getattr(output_.impl, "handed_on", ())) + [output_.impl]:
+                if all(impl.project is not project for project in projects):
+                    projects.append(impl.project)
         for project in projects:
             await runtime.prepare_for_package(project, session=session)
         if len(outputs) == 1:
@@ -7030,6 +7067,37 @@ class Shape(ShapeConfiguration):
             )
         return await self.get_wrapped(ctx)
 
+    async def _read_off_program_async(self, ctx, route, machine, extra) -> dict:
+        """What the program of 'route' makes, for a slicer that says nothing of it: the keys of a product it answers with.
+
+        So that a part is what its printer's own program lays, whoever wrote it
+        (see '//builtin/cam''s 'cam_program').
+        """
+        with open(route["filepath"], "rb") as f:
+            data = f.read()
+        try:
+            program = data.decode("utf-8")
+        except UnicodeDecodeError as e:
+            raise pc_cam.CamFailed(
+                "%s:%s: '%s' says nothing of what its program makes, and wrote it in a form PartCAD does not read: "
+                "it reads G-code that is text" % (self.project_name, self.name, route["implementation"])
+            ) from e
+        scratch = records.make_staging("partcad-materialize-")
+        try:
+            made = await self.route_async(
+                ctx,
+                implementation=pc_cam.PROGRAM_READER,
+                output_dir=scratch,
+                machine=machine,
+                own_directory=True,
+                purpose="materialize",
+                pinned=True,
+                **{**extra, pc_cam.PROGRAM_KEY: program},
+            )
+        finally:
+            records.remove_staging(scratch)
+        return {key: made.get(key) for key in pc_cam.PRODUCT_KEYS}
+
     async def materialize_async(
         self,
         ctx: Context,
@@ -7178,6 +7246,8 @@ class Shape(ShapeConfiguration):
                     purpose="materialize",
                     **extra,
                 )
+                if chosen.kind == MACHINE_FFF and not any(result.get(key) for key in pc_cam.PRODUCT_KEYS):
+                    result.update(await self._read_off_program_async(ctx, result, machine, extra))
             else:
                 result = await self._product_run_async(
                     ctx, chosen, implementation, extra, output_dir, own_directory=scratch is not None

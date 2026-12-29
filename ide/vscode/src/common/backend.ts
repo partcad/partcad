@@ -39,7 +39,7 @@ import {
     stepOf,
 } from './externalOpen';
 import { AttachmentMessageReader, AttachmentMessageWriter } from './framing';
-import { withWorkshop, WORKSHOP_METHODS } from './garage';
+import { withWorkshop, WORKSHOP_METHODS } from './shops';
 import { traceError, traceInfo } from './log/logging';
 import { runAsTask } from './loginTask';
 import { identity, INSTANTIATE_METHOD, pendingSubassemblies, requestParams } from './staging';
@@ -746,7 +746,7 @@ class JsonRpcBackend implements PartcadBackend {
     private async send(method: string, params: any, token?: vscode.CancellationToken): Promise<any> {
         if (WORKSHOP_METHODS.has(method)) {
             // Whose tools it is made with, and what is bought: kept on this
-            // machine, and sent with what depends on them (see 'garage.ts').
+            // machine, and sent with what depends on them (see 'shops.ts').
             params = withWorkshop(method, params, (await resolvedStateDir()).path);
         }
         return this.sendStaged(method, params, new Set<string>(), token);
@@ -1202,7 +1202,7 @@ class JsonRpcBackend implements PartcadBackend {
                     params: a.params,
                     // eslint-disable-next-line @typescript-eslint/naming-convention
                     stop_at_purchasable: a.stopAtPurchasable,
-                    // The Build vs Buy choices, kept on this machine (see 'garage.ts').
+                    // The Build vs Buy choices, kept on this machine (see 'shops.ts').
                     bvb: a.bvb,
                 },
                 a.cancellation,
@@ -1218,7 +1218,7 @@ class JsonRpcBackend implements PartcadBackend {
                     ignore_manufacturability: a.ignoreManufacturability,
                     // 'pc instructions -r' and '-b', and what the user chose to build
                     // and to buy - which the daemon is told rather than reads, since
-                    // it is kept on this machine (see 'garage.ts').
+                    // it is kept on this machine (see 'shops.ts').
                     // Not 'recursive': on a request naming an object, that is a walk
                     // over the packages below it, and the daemon refuses it.
                     subassemblies: a.recursive,
@@ -1509,6 +1509,10 @@ class JsonRpcBackend implements PartcadBackend {
         // tree ('cmf.clusters'), as close as the user configuration says one
         // cluster is, and cut to the section the view is cut to. It can take a
         // while on a large object, so it can be cancelled like a tab's request.
+        // "My Shops" (see 'PartcadShops.ts'): which objects at hand are tools, and
+        // what one says it is. Which of them are in a shop is kept on this machine.
+        reg('partcad.toolFind', () => this.send('tool.find', {}));
+        reg('partcad.toolInfo', (object) => this.send('tool.info', { object }));
         reg('partcad.materialClusters', (a) =>
             this.send(
                 'cmf.clusters',
@@ -1602,7 +1606,7 @@ class JsonRpcBackend implements PartcadBackend {
  * `stateDir` is `partcad.internalStateDir` as read for the workspace folder the
  * service runs in: a folder may give itself a directory, and with it a daemon,
  * of its own. Throws `StateDirNotAbsolute` for one that is not an absolute path
- * -- starting without it would put the daemon, the caches and the garage
+ * -- starting without it would put the daemon, the caches and the shop
  * somewhere the user did not ask for, and say nothing.
  *
  * Exported for the test suite.
@@ -2126,7 +2130,7 @@ let localCli: { cliPath: string | undefined; cwd: string } | undefined;
  * Where the backend that is starting keeps its data (see `stateDir.ts`).
  *
  * The setting, when there is one: it is passed as `--internal-state-dir`, which
- * outranks everything else, and what is asked is which garage there is in use.
+ * outranks everything else, and what is asked is which shop there is in use.
  * Otherwise `pc` says,
  * with the environment the service starts with -- a `PC_INTERNAL_STATE_DIR`
  * VS Code inherited is one the daemon inherits too. Only a `pc` that cannot
@@ -2152,8 +2156,8 @@ async function askStateDir(
         const answer = parseStateDirReport(stdout);
         if (answer) {
             traceInfo(`PartCAD keeps its data in ${answer.path} (${answer.origin})`);
-            // Where the setting says, whatever 'pc' makes of it; which garage there is 'pc''s to say.
-            return said ? { ...said, ...(answer.garage ? { garage: answer.garage } : {}) } : answer;
+            // Where the setting says, whatever 'pc' makes of it; which shop there is 'pc''s to say.
+            return said ? { ...said, ...(answer.shop ? { shop: answer.shop } : {}) } : answer;
         }
         throw new Error(`it printed ${JSON.stringify(stdout.trim())}`);
     } catch (e) {
@@ -2170,7 +2174,7 @@ async function askStateDir(
  * Make `directory` the internal state directory of every PartCAD client of this
  * user: `pc system set internal-state-dir`, which writes it to
  * `~/.partcad/config.yaml`, stops the daemons in the old one and copies the
- * garage across. Resolves with what it printed.
+ * shop across. Resolves with what it printed.
  *
  * Without `--internal-state-dir`, even where the setting gives one: this is
  * the default being changed, and the old directory is the default's, whatever

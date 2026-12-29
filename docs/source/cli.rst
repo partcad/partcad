@@ -1216,37 +1216,40 @@ Object commands
 .. _pc-manuf:
 
 ``pc manuf``
-  What you make things with, and what you make rather than buy: ``pc manuf garage``, ``pc manuf tools`` and
+  What you make things with, and what you make rather than buy: ``pc manuf shops``, ``pc manuf tools`` and
   ``pc manuf bvb``. All three are about your own machine, in its internal state directory, and change no package.
 
-.. _pc-manuf-garage:
+.. _pc-manuf-shops:
 
-``pc manuf garage``
-  List, make, rename and remove your garages: where your tools and your Build vs Buy choices are kept (see
-  :ref:`tools-garage`).
+``pc manuf shops``
+  List, make, change and remove your shops: where your tools and your Build vs Buy choices are kept (see
+  :ref:`tools-shop`). A shop is referred to by its *alias*; its *name* is what it is called, for people.
 
   .. code-block:: shell
 
-    pc manuf garage list                         # '*' marks the one in use; '-j' for JSON
-    pc manuf garage add shop --desc "At work"    # an empty one
-    pc manuf garage update shop --name workshop  # rename it, or '--desc' to say what it is
-    pc manuf garage remove workshop              # '--force' removes what it holds as well
+    pc manuf shops list                               # '*' marks the one in use; '-j' for JSON
+    pc manuf shops add lab --name "The lab at work"   # an empty one
+    pc manuf shops update lab --name "Room 12"        # or '--desc' to say what it is
+    pc manuf shops update lab --alias room12          # refer to it by another alias
+    pc manuf shops remove room12                      # '--force' removes what it holds as well
 
-  ``default`` is always there: it is neither removed nor renamed. Which garage is in use is the ``garage`` option of
-  the user configuration, or ``PC_GARAGE``.
+  ``default`` ("My garage", until you call it something else) is always there: it is neither removed nor given
+  another alias. Which shop is in use is the ``shop`` option of the user configuration, or ``PC_SHOP``.
 
 .. _pc-manuf-tools:
 
 ``pc manuf tools``
-  List, add, change and remove the tools in a garage: ``--garage <name>``, or the one in use (see :ref:`tools-list`).
+  Find tools, and list, add, change and remove the ones in a shop: ``--shop <alias>``, or the one in use (see
+  :ref:`tools-list`).
 
   .. code-block:: shell
 
-    pc manuf tools list                                # '-t 3d-printer' for one type, '-j' for JSON
-    pc manuf tools add :desktop-printer                # the first of its type is the default of it
+    pc manuf tools find                                # the tools there are to add, '*' on those the shop has
+    pc manuf tools add //builtin/tools:screwdriver     # the first of its type is the default of it
     pc manuf tools add --default //our/tools:large     # and so is one that is said to be
-    pc manuf tools update --no-default :desktop-printer
-    pc manuf tools remove :desktop-printer             # the object it is stays where it is
+    pc manuf tools list                                # '-t driver' for one type, '-j' for JSON
+    pc manuf tools update --no-default //our/tools:large
+    pc manuf tools remove //our/tools:large            # the object it is stays where it is
 
   A tool is a part or an assembly with a ``tool:`` section. ``add`` asks the daemon what it says, keeps its full path
   and its type, and refuses one that is no tool. ``update`` reads the type again.
@@ -1279,7 +1282,7 @@ Object commands
   An assembly that is sold itself is a line of its own table. Until ``--build`` is given for it, ``pc supply`` buys
   it whole, whatever is chosen for what it is made of, and the table says so; ``pc bom`` and ``pc instructions``
   are always about what it is made of. Use ``-P`` to name the package, ``-p <name>=<value>`` to set parameters, and
-  ``-j``/``--json`` for JSON on standard output. ``--garage <name>`` makes the choices in another garage than the one
+  ``-j``/``--json`` for JSON on standard output. ``--shop <alias>`` makes the choices in another shop than the one
   in use. ``pc bvb`` is this command under the name it had first, and still works.
 
 ``pc bom``
@@ -1295,7 +1298,7 @@ Object commands
     rules.
 
   What is built and what is bought is also what was chosen with ``pc manuf bvb``, or in the IDE's **Build vs Buy** tab,
-  for this object, kept on this machine under ``~/.partcad/garage/default/bvb/`` and sent with the request, as ``pc
+  for this object, kept on this machine under ``~/.partcad/shops/<shop>/bvb/`` and sent with the request, as ``pc
   instructions`` sends it: a part chosen to be built is listed as its stock although it declares an ``sku``,
   and a sub-assembly chosen to be built as what it is made of although it is sold assembled. Where nothing was
   chosen, the rules above apply, which is what buying everything that can be bought means.
@@ -2022,7 +2025,7 @@ Object commands
   names no printer, with the usual settings.
 
   **A printed part is routed for the printer it is printed on**, where there is one: the default ``3d-printer`` of your
-  garage for a part you build, and the printer of the service for one you buy (see :ref:`tools-which`). The log says
+  shop for a part you build, and the printer of the service for one you buy (see :ref:`tools-which`). The log says
   which. The program is then that printer's own -- ``<part>.gcode``, starting and ending as the printer says, at its
   speeds and temperatures, with the print in the middle of its bed -- and ``pc cae`` and ``pc qual test`` ask what they
   ask of that same route. ``-i`` still names another implementation to write it.
@@ -2692,7 +2695,7 @@ Object commands
 
   What is built and what is bought is what was chosen for this assembly with ``pc manuf bvb``, or in the IDE's **Build vs
   Buy** tab. The choices are kept on the machine they were made on, in
-  ``~/.partcad/garage/default/bvb/<assembly, escaped>.json``. Where nothing was chosen, a line item that can be
+  ``~/.partcad/shops/<shop>/bvb/<assembly, escaped>.json``. Where nothing was chosen, a line item that can be
   either is bought, as ``pc bom`` assumes too. The book's own bill of materials follows the same choices: its
   stock is what the parts it says how to make are made from, and nothing inside a sub-assembly that is bought
   whole is made. The steps and pages come in the very order the IDE's

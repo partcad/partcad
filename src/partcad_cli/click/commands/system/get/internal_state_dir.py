@@ -16,18 +16,18 @@ from typing import cast
 import rich_click as click
 from click.core import ParameterSource
 
-from partcad_utils import garage, state_dir
+from partcad_utils import shops, state_dir
 from partcad_utils.user_config import user_config
 from partcad_utils.workspace import endpoint_problem
 
 
-def _garage() -> str:
-    """The garage in use there, for the editor extension, which reads and writes it too (see 'partcad_utils.garage')."""
+def _shop() -> str:
+    """The shop in use there, for the editor extension, which reads and writes it too (see 'partcad_utils.shops')."""
     try:
-        return garage.current()
-    except garage.GarageError:
-        # A name no garage can have: every command that uses one says so.
-        return garage.DEFAULT_GARAGE
+        return shops.current()
+    except shops.ShopError:
+        # A name no shop can have: every command that uses one says so.
+        return shops.DEFAULT_SHOP
 
 
 @click.command(help="Print the internal state directory that applies, and with --json where it came from")
@@ -36,8 +36,8 @@ def _garage() -> str:
     "as_json",
     is_flag=True,
     help=(
-        "Print {path, origin, configured, freeBytes, daemonProblem, garage}: origin is 'flag', 'env', 'config' or "
-        "'default', configured is what the configuration file says (or null), and garage is which of the garages "
+        "Print {path, origin, configured, freeBytes, daemonProblem, shop}: origin is 'flag', 'env', 'config' or "
+        "'default', configured is what the configuration file says (or null), and shop is which of the shops "
         "kept there is in use"
     ),
 )
@@ -56,7 +56,7 @@ def cli(as_json: bool) -> None:
                 "configured": state_dir.configured(),
                 "freeBytes": state_dir.free_bytes(path),
                 "daemonProblem": endpoint_problem(path),
-                "garage": _garage(),
+                "shop": _shop(),
             },
             indent=2,
         )

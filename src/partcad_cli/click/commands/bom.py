@@ -61,7 +61,7 @@ def cli(cli_ctx, package: str, api: bool, stop_at_purchasable: bool, params: tup
             "stop_at_purchasable": stop_at_purchasable,
             "json": api,
             # The Build vs Buy choices, as 'pc instructions' sends them: saved
-            # by the client on this machine (see 'partcad_utils.garage'), and
+            # by the client on this machine (see 'partcad_utils.shops'), and
             # keyed by the fully qualified name only the daemon resolves
             # 'object' to - so all of them go, and the daemon picks.
             **workshop.params(),

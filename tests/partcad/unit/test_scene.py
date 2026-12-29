@@ -15,6 +15,7 @@ states an end state, so it has no assembly instructions.
 import asyncio
 import os
 import shutil
+from types import SimpleNamespace
 
 import pytest
 import yaml
@@ -172,6 +173,8 @@ def test_an_assembly_keeps_the_assembly_instructions(tmp_path):
 
     factory = AssemblyFactoryAssy.__new__(AssemblyFactoryAssy)
     factory.name = "widget"
+    # What a tool named in 'how:' is looked for from.
+    factory.project = SimpleNamespace(name="//package")
     how = factory.connect_how({"part": "cube"}, {"name": "block", "how": {"stage": "1"}}, "lid")
     assert not how.is_default()
 

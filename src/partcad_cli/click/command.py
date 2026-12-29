@@ -174,7 +174,7 @@ command_groups = [
             "bom",
             # Beside `bom`: how the user makes things -- what is built and what is
             # bought (`pc manuf bvb`), which decides what `bom` lists, and the
-            # garages and the tools it is built with. `pc bvb` is what the first
+            # shops and the tools it is built with. `pc bvb` is what the first
             # was called before, hidden and silent (see `shims.py`).
             "manuf",
             "convert",

@@ -273,10 +273,11 @@ def maker_parts(ctx, config) -> list:
     package -- resolving the implementation's package from inside a preparation
     is what it must not do (loading it waits for what is waiting for this) -- so
     on the implementation's name as the part's route resolves it ('pc design cam -i'
-    aside, which the part is never made with), and for PartCAD's own
-    '//builtin/cam' on its sources as they are on disk, with the wrappers that
-    run them. Another package's code is keyed by its name, and moves with the
-    revision its dependency is pinned at.
+    aside, which the part is never made with), and always on the sources of
+    PartCAD's own '//builtin/cam' as they are on disk, with the wrappers that run
+    them: what a slicer's program makes is read off it by that code too. Another
+    package's code is keyed by its name, and moves with the revision its
+    dependency is pinned at.
     """
     data = PartConfigManufacturing(config)
     return _maker_parts_of(ctx, data.machine.get("implementation") if data.machine is not None else None)
@@ -288,9 +289,10 @@ def _maker_parts_of(ctx, declared) -> list:
 
     implementation = str(declared or ctx.user_config.cam_implementation or "").strip()
     parts = ["maker:%s" % implementation]
-    if implementation.split(":")[0] in ("", "//builtin/cam") or implementation.startswith("//builtin/cam:"):
-        directory = os.path.join(os.path.dirname(os.path.abspath(__file__)), "builtin", "cam")
-        parts.append("maker-sources:%s" % source_key.directory_key(directory))
+    # Whoever writes the program: what a slicer's makes is read off it by the
+    # same code ('Shape._read_off_program_async').
+    directory = os.path.join(os.path.dirname(os.path.abspath(__file__)), "builtin", "cam")
+    parts.append("maker-sources:%s" % source_key.directory_key(directory))
     parts.append("wrappers:%s" % source_key.wrappers_key())
     return parts
 
@@ -394,7 +396,7 @@ def _layered_options(ctx, part, declared) -> str:
     worked out where no package may be loaded; this one is loaded by now, and a
     post-processor edited in place is another machine.
     """
-    from . import output, source_key
+    from . import output
 
     try:
         options_project, format_name = part._route_implementation(ctx, declared=declared)
@@ -405,7 +407,7 @@ def _layered_options(ctx, part, declared) -> str:
             options_project.name,
             format_name,
             json.dumps(output.keyed_options(output.CAM, format_name, options), sort_keys=True, default=str),
-            source_key.package_key(options_project),
+            output.Implementation(output.CAM, format_name, options, project=options_project).source_cache_key(),
         )
     except Exception as e:  # pylint: disable=broad-except
         # Not resolved: an answer of its own (the product cannot be made), and

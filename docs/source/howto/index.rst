@@ -141,8 +141,8 @@ All of it
      - ``pc manuf bvb``
      - ``/pc:mfg-bvb``
    * - :ref:`Say what you make it with <howto-tools>`
-     - --
-     - ``pc manuf tools``, ``pc manuf garage``
+     - **My Shops**
+     - ``pc manuf tools``, ``pc manuf shops``
      - ``/pc:mfg-tools``
    * - :ref:`List what to procure and get quotes <howto-buy>`
      - Manufacturing > **Bill of Materials**, **Buy**

@@ -467,7 +467,7 @@ Making and buying
 ``/pc:mfg-tools``
   Records what you make things with: finds or writes the description of your
   printer, or of another tool, from your own figures and not from guesses, and
-  puts it in your garage (``pc manuf tools``), so that a printed part is routed,
+  puts it in your shop (``pc manuf tools``), so that a printed part is routed,
   checked and analysed for the printer it is printed on. See :ref:`tools`.
 
 ``/pc:mfg-buy``

@@ -437,6 +437,7 @@ and so is the section itself: an omitted field means the default below.
       snapIn: <(optional) whether the object is pushed past a feature that springs back behind it>
       selfScrew: <(optional) whether this joint cuts its own thread, default: from the interfaces>
       threadStep: <(optional) axial distance per full turn, in mm, default: 0.00>
+      tool: <(optional) what this is done with: a type of tool or the path of one, or a list of them>
       holdWith: <(optional) interface, or list of interfaces, to hold this object by>
       holdWithInstance: <(optional) instance of each interface listed in "holdWith">
       holdWithForceMin: <(optional) least force to hold this object with, in N, default: 3>
@@ -544,6 +545,35 @@ the steps it names are then not consecutive and will not be performed together.
           to: m3-thru-3
           toInstance: outer-BR
           how: { stage: snug, turnTorqueMax: 0.2 }
+
+`tool` names what the step is done with: the screwdriver that drives the screw,
+the vise that holds what it goes into. It is one tool or a list of them, and
+each is either of two things:
+
+* the path of a **part or an assembly** that is a tool, that is, one that has a
+  `tool:` section of type `driver` or `holder` (see :doc:`config_tools`). One
+  written with no package is one of the package the file is in.
+  `//builtin/tools:screwdriver`, a No. 2 Phillips screwdriver, comes with
+  PartCAD;
+* a **type** of tool, `driver` or `holder`: whichever tool of that type is the
+  default in the shop of whoever puts the assembly together
+  (`pc manuf tools list`).
+
+  .. code-block:: yaml
+
+    - part: screw
+      connect:
+        name: block
+        how:
+          tool: [//builtin/tools:screwdriver, holder]
+          turnTorqueMax: 0.4
+
+The instructions of the assembly (`pc instructions`, and the IDE's Build tab)
+list the tools on their first page and show them at each step that needs them.
+A tool is no part of the assembly: it is in no bill of materials, and an
+assembly is built whether or not its tools can be found. A path that leads
+to no tool, or to one that puts nothing together, fails `pc qual test`.
+See `examples/feature_tools`.
 
 `holdWith` names the interface of the object that is getting added to the
 assembly, to be used to hold that object while it is connected.
