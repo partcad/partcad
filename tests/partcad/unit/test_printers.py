@@ -60,13 +60,18 @@ PACKAGE = {
             "path": "plate.step",
             "manufacturing": {"method": "subtractive", "source": "bracket"},
         },
+        "drilled": {
+            "type": "step",
+            "path": "plate.step",
+            "manufacturing": {"method": "subtractive", "source": "trimmed"},
+        },
         "mini": _printer(
             limits={"layerHeight": [0.08, 0.28], "nozzleTemperature": "260 C"}, cooling={"stopped": 10, "full": 60}
         ),
         "large": _printer(fff={"feed": "150 mm/s", "lineWidth": "0.42 mm"}),
         "ph2": {"type": "step", "tool": {"type": "driver", "interfaces": {"tip": "x"}}},
     },
-    "assemblies": {"frame": {"type": "assy"}, "plain": {"type": "assy"}},
+    "assemblies": {"frame": {"type": "assy"}, "plain": {"type": "assy"}, "cut": {"type": "assy"}},
 }
 
 FRAME = """
@@ -87,6 +92,7 @@ def ctx(tmp_path):
         (tmp_path / (name + ".step")).write_text("never read")
     (tmp_path / "frame.assy").write_text(FRAME)
     (tmp_path / "plain.assy").write_text("links:\n  - part: plate\n    location: [[0, 0, 5], [0, 0, 1], 0]\n")
+    (tmp_path / "cut.assy").write_text("links:\n  - part: drilled\n    location: [[0, 0, 5], [0, 0, 1], 0]\n")
     return pc.Context(str(tmp_path))
 
 
@@ -416,9 +422,11 @@ def test_what_is_made_of_such_an_assembly_is_kept_by_what_it_is_printed_on(ctx, 
     assert key("//shop:mini") and key("//shop:mini") == key("//shop:mini") != key("//shop:large")
 
 
-@pytest.mark.parametrize("kind, name", [("assembly", "frame"), ("part", "trimmed")])
+@pytest.mark.parametrize(
+    "kind, name", [("assembly", "frame"), ("part", "trimmed"), ("part", "drilled"), ("assembly", "cut")]
+)
 def test_whether_it_can_be_made_is_asked_again_on_another_printer(ctx, nobody_makes_it, kind, name):
-    """Of what holds a print, or is cut from one: it cannot be made where that cannot be printed."""
+    """Of what holds a print, or is cut from one, however deep: it cannot be made where that cannot be printed."""
     check = ManufacturabilityTest()
 
     def key(tools, name=name):

@@ -94,8 +94,23 @@ def _suppliers_key(suppliers: dict) -> str:
     return json.dumps(sorted([str(name), extra] for name, extra in suppliers.items()), sort_keys=True, default=str)
 
 
+async def _made_of_async(ctx, shape) -> list:
+    """What 'shape' is made of: the stock of a part, and what is placed in an assembly put together."""
+    if isinstance(shape, Part):
+        if pc_procurement.stock_name(shape) is None:
+            return []
+        source = PartConfiguration.get_manufacturing_data(shape).source
+        assert source is not None  # it names a stock
+        stock = await resolve_reference(ctx, shape, source)
+        return [] if stock is None else [stock]
+    if isinstance(shape, Assembly) and not shape.is_declared_purchasable():
+        await shape.do_instantiate()
+        return [child.item for child in shape.children if isinstance(child.item, (Part, Assembly))]
+    return []
+
+
 async def _sold_async(ctx, shape, seen=()) -> list:
-    """How 'shape' is sold, and everything it is made of: its stock, and what is placed in an assembly put together.
+    """How 'shape' is sold, and everything it is made of ('_made_of_async').
 
     None of it is in the hash of any of them, because it is not what a thing
     is. In the order things are placed, and by no name.
@@ -105,19 +120,7 @@ async def _sold_async(ctx, shape, seen=()) -> list:
     seen = (*seen, shape)
     config = _final_config(shape)
     sold = [config.get(key) for key in ("vendor", "sku", "count_per_sku")]
-    made_of = []
-    if isinstance(shape, Part):
-        if pc_procurement.stock_name(shape) is not None:
-            source = PartConfiguration.get_manufacturing_data(shape).source
-            assert source is not None  # it names a stock
-            stock = await resolve_reference(ctx, shape, source)
-            if stock is not None:
-                made_of.append(await _sold_async(ctx, stock, seen))
-    elif isinstance(shape, Assembly) and not shape.is_declared_purchasable():
-        await shape.do_instantiate()
-        for child in shape.children:
-            if isinstance(child.item, (Part, Assembly)):
-                made_of.append(await _sold_async(ctx, child.item, seen))
+    made_of = [await _sold_async(ctx, item, seen) for item in await _made_of_async(ctx, shape)]
     if not any(sold) and not any(made_of):
         return []
     return [sold, made_of]
@@ -272,25 +275,36 @@ class ManufacturabilityTest(BasicQualification):
             return ""
         return ".declared=" + hashlib.sha256(";".join(declared).encode()).hexdigest()[:16]
 
-    async def turns_on_async(self, ctx, shape, test_ctx: dict | None = None):
-        """What it is made of, as that is printed: a print in it that its printer cannot make is a failure of it too.
+    async def printed_async(self, ctx, shape, test_ctx: dict | None = None) -> dict | None:
+        """The printers of everything it is made of: a print in it that its printer cannot make is a failure of it too.
 
-        An assembly's parts, or the stock a part is cut from. Itself where it is
-        made of nothing it names, and for an assembly that is bought as it is.
+        However deep: the stock of a part in an assembly, and what that is cut
+        from. Not of what is bought as it is.
         """
-        from ... import printers
+        from ... import printers, workshop
 
-        made_of = None
-        if isinstance(shape, Assembly):
-            made_of = None if shape.get_store_data().is_purchasable else shape
-        elif isinstance(shape, Part):
-            stock = pc_procurement.stock_name(shape)
-            made_of = await pc_procurement.get_part_async(ctx, stock) if stock is not None else None
-        if made_of is None:
-            return shape
+        if workshop.current() is None:
+            return await super().printed_async(ctx, shape, test_ctx)
         # Whose Build vs Buy choices say what of it is bought: as 'test_assembly' and 'stock_failure' have it.
         root = (test_ctx or {}).get(self.BVB_ROOT) or f"{shape.project_name}:{shape.name}"
-        return await printers.as_made_async(ctx, made_of, root)
+        found, seen, pending = {}, set(), [shape]
+        while pending:
+            item = pending.pop()
+            if id(item) in seen:
+                continue
+            seen.add(id(item))
+            pending += await _made_of_async(ctx, item)
+            if isinstance(item, Part):
+                said = printers.printed_said(await printers.as_made_async(ctx, item, root))
+                if said is not None:
+                    found[f"{item.project_name}:{item.name}"] = said
+        if not found:
+            return None
+        text = json.dumps(sorted((name, said["digest"]) for name, said in found.items()))
+        return {
+            "printer": ", ".join(sorted({said["printer"] for said in found.values()})),
+            "digest": hashlib.sha256(text.encode()).hexdigest()[:16],
+        }
 
     def cache_key_loaded(self, ctx, shape) -> str:
         """What a kept verdict turns on that no hash covers: what is loaded, and what the user chose."""
