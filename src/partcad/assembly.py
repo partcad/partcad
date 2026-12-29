@@ -184,6 +184,10 @@ class Assembly(Shape):
 
         # self.children contains all child parts and assemblies before they turn into 'self.shape'
         self.children = []
+        # Whether its file says that nothing is in it, as a scene waiting for its
+        # subject does. False for one left empty by something that went wrong.
+        # Known once the children are (see 'do_instantiate').
+        self.declared_empty = False
 
         # Set by the factory (see AssemblyFactory._create): which assemblies
         # this one is built out of, without building any of them. None for an

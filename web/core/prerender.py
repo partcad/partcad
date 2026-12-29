@@ -59,7 +59,7 @@ try:
         simulation,
         usage,
     )
-    from partcad.assembly import part_bom_detailed_async
+    from partcad.assembly import Assembly, part_bom_detailed_async
     from partcad.context import _dependency_package_name as dependency_package_name
     from partcad.qual import catalog, receipt, registry
     from partcad_utils.config_report import is_credential_parameter
@@ -608,7 +608,13 @@ class Exporter:
             raise Failure("it did not build")
         return root
 
-    async def picture(self, made, stem) -> str:
+    async def picture(self, made, stem) -> str | None:
+        """The picture of an object, or None for one that says it is empty: a scene that waits for its subject."""
+        if isinstance(made, Assembly):
+            # The geometry may have come from the cache, and then nothing has read what is in it.
+            await made.do_instantiate()
+            if made.declared_empty:
+                return None
         # A mesh of many loose faces, a scan or a piece of furniture, is more than
         # the projection an SVG is drawn with can take. A shaded PNG projects nothing.
         attempts = [(self.options.cover, {}), ("png", {"style": "shaded"})]
