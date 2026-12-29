@@ -21,9 +21,14 @@ import aiohttp
 import pytest
 from gateway_harness import Caller, Process, Running, User, a_daemon, end_what_runs_in
 
-if not hasattr(socket, "AF_UNIX"):
-    # A server refuses to run there, which 'test_config.py' says; what runs one is
-    # for the platforms it runs on.
+# Where no server runs: it refuses to on Windows whatever Python has there ('command.run'),
+# and needs a unix socket anywhere.
+NO_SERVER_HERE = os.name == "nt" or not hasattr(socket, "AF_UNIX")
+
+if NO_SERVER_HERE:
+    # Which 'test_config.py' says. What runs a server, keeps its repositories or installs it
+    # as a service is for the platforms it runs on: a script that 'sh' runs, a file that is
+    # its owner's alone, a unit of systemd's.
     collect_ignore = [
         "test_gateway.py",
         "test_server_e2e.py",
@@ -33,6 +38,8 @@ if not hasattr(socket, "AF_UNIX"):
         "test_fleet.py",
         "test_tutorial.py",
         "test_restart.py",
+        "test_workspaces.py",
+        "test_service.py",
     ]
 
 
@@ -63,6 +70,8 @@ def make_workspace(state_dir):
 @pytest.fixture
 def serving(state_dir):
     """An async context manager running a server on a loopback port over what the test configures."""
+    if NO_SERVER_HERE:
+        pytest.skip("a server refuses to run here at all")
     from partcad_service_json_rpc.server.app import Gateway
     from partcad_service_json_rpc.server.audit import AuditLog
     from partcad_service_json_rpc.server.config import from_data
@@ -108,6 +117,8 @@ def connected():
 @pytest.fixture
 def server_process(state_dir):
     """Starts `partcad-json-rpc --http` as a process of its own with the configuration it is given, and ends it with the test."""
+    if NO_SERVER_HERE:
+        pytest.skip("a server refuses to run here at all")
     started = []
 
     def start(data, *flags, **how):

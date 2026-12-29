@@ -29,6 +29,14 @@ NAMES = ["partcad.example.com"]
 TLS = {"certFile": "/tls.crt", "keyFile": "/tls.key"}
 
 
+def _abs(path):
+    """``path`` as one that is absolute here: "/x" is not on Windows, to a Python that knows of drives."""
+    return os.path.abspath(path)
+
+
+SOCKET = "unix:" + _abs("/run/x.sock")
+
+
 def _listen(address, auth, **more):
     return {"listen": [{"address": address, "auth": auth, **more}], "serverNames": NAMES}
 
@@ -38,7 +46,7 @@ REFUSED = {
     "no authentication": (_listen("127.0.0.1:8017", []), "127.0.0.1:8017", "is empty"),
     "peer on TCP": (_listen("127.0.0.1:8017", ["peer"]), "127.0.0.1:8017", "asked of a unix socket"),
     "no authentication on a network": (_listen("0.0.0.0:8443", [], tls=TLS), "0.0.0.0:8443", "is empty"),
-    "no authentication on a socket": (_listen("unix:/run/x.sock", []), "unix:/run/x.sock", "authenticates nobody"),
+    "no authentication on a socket": (_listen(SOCKET, []), SOCKET, "authenticates nobody"),
     # 2. credentials in the clear
     "clear on every address": (_listen("0.0.0.0:8017", ["token"]), "0.0.0.0:8017", "in the clear"),
     "clear on one address": (_listen("10.0.0.4:8017", ["token"]), "10.0.0.4:8017", "in the clear"),
@@ -60,7 +68,9 @@ REFUSED = {
     "a workspace nobody is admitted to": (
         {
             **_listen("127.0.0.1:8017", ["token"]),
-            "workspaces": {"list": [{"name": "robot", "directory": "/robot", "access": {"viewer": ["user:ana"]}}]},
+            "workspaces": {
+                "list": [{"name": "robot", "directory": _abs("/robot"), "access": {"viewer": ["user:ana"]}}]
+            },
         },
         "robot",
         "user:ana",
@@ -100,7 +110,7 @@ def test_what_the_rule_allows(tmp_path):
         _listen("localhost:8017", ["token", "peer"]),
         _listen("0.0.0.0:8443", ["token"], tls=TLS),
         _listen("0.0.0.0:8017", ["token"], tlsTerminatedUpstream=True),
-        _listen("unix:/run/partcad/server.sock", ["peer"]),
+        _listen("unix:" + _abs("/run/partcad/server.sock"), ["peer"]),
         {},
     ):
         assert from_data(data, str(tmp_path)).listen
@@ -161,12 +171,22 @@ def test_a_listener_on_the_network_brings_the_diagnostics_with_it(tmp_path):
         (_listen("127.0.0.1:99999", ["token"]), "HOST:PORT"),
         (_listen("::1:8017", ["token"]), "HOST:PORT"),
         (_listen("unix:relative.sock", ["peer"]), "absolute"),
-        (_listen("unix:/x.sock", ["peer"], tls=TLS), "no TLS"),
+        (_listen("unix:" + _abs("/x.sock"), ["peer"], tls=TLS), "no TLS"),
         (_listen("127.0.0.1:1", ["token"], trustedProxies=["10.0.0.0/99"]), "trustedProxies"),
-        ({"workspaces": {"list": [{"name": "../x", "directory": "/x"}]}}, "workspaces.list[0].name"),
+        ({"workspaces": {"list": [{"name": "../x", "directory": _abs("/x")}]}}, "workspaces.list[0].name"),
         ({"workspaces": {"list": [{"name": "x", "directory": "x"}]}}, "absolute path"),
-        ({"workspaces": {"list": [{"name": "x", "directory": "/a"}, {"name": "x", "directory": "/b"}]}}, "twice"),
-        ({"workspaces": {"list": [{"name": "x", "directory": "/a"}, {"name": "y", "directory": "/a/"}]}}, "'x' too"),
+        (
+            {"workspaces": {"list": [{"name": "x", "directory": _abs("/a")}, {"name": "x", "directory": _abs("/b")}]}},
+            "twice",
+        ),
+        (
+            {
+                "workspaces": {
+                    "list": [{"name": "x", "directory": _abs("/a")}, {"name": "y", "directory": _abs("/a") + os.sep}]
+                }
+            },
+            "'x' too",
+        ),
         ({"clientConfig": {"allow": ["git.auth"]}}, "git.auth"),
         ({"auth": {"token": {"value": "short"}}}, "32"),
         ({"audit": {"to": "audit.log"}}, "absolute path"),

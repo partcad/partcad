@@ -25,6 +25,9 @@ from partcad_service_json_rpc.server.config import from_data
 from partcad_service_json_rpc.server.server import first_token
 from partcad_utils.server_policy import ADMINISTRATOR, EDITOR, VIEWER
 
+# A path that is absolute here: "/run/x.sock" is not on Windows, to a Python that knows of drives.
+SOCKET = os.path.abspath("/run/x.sock")
+
 
 def _request(*authorization, connection=None):
     transport = types.SimpleNamespace(get_extra_info=lambda name: connection if name == "socket" else None)
@@ -93,9 +96,9 @@ def test_the_first_run_says_one_token_once_and_writes_the_file(tmp_path):
 @pytest.mark.parametrize(
     "data",
     [
-        {"listen": [{"address": "unix:/run/x.sock", "auth": ["peer", "token"]}]},
+        {"listen": [{"address": "unix:" + SOCKET, "auth": ["peer", "token"]}]},
         {"listen": [{"address": "127.0.0.1:0", "auth": ["token"]}], "auth": {"token": {"value": "z" * 40}}},
-        {"listen": [{"address": "unix:/run/x.sock", "auth": ["peer"]}]},
+        {"listen": [{"address": "unix:" + SOCKET, "auth": ["peer"]}]},
     ],
 )
 def test_no_token_is_made_that_nobody_needs(tmp_path, data):
@@ -188,7 +191,9 @@ def test_how_long_a_token_is_good_for():
 # ---- the user at the other end of a socket
 
 
-@pytest.mark.skipif(not hasattr(socket, "AF_UNIX"), reason="there are no unix sockets here")
+@pytest.mark.skipif(
+    os.name == "nt" or not hasattr(socket, "AF_UNIX"), reason="nobody is told apart by a unix socket here"
+)
 def test_the_server_s_own_user_is_admitted_and_another_only_where_listed(monkeypatch):
     ours, theirs = socket.socketpair(socket.AF_UNIX)
     try:
