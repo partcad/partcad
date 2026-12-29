@@ -60,3 +60,12 @@ Agent skills
 ``/pc:qual-test``
   Reads the bill of materials as part of giving a requirement its verdict: a
   line of it is evidence for a feature that no measurement can judge.
+
+``/pc:mfg-cost``
+  Rounds every line up to the packs it is sold in, adds what each part made is
+  driven by, and writes it out as the basis of a customer quote (see
+  :doc:`/ai_agents/claude_for_manufacturing`).
+
+``/pc:ops-impact-ecn``
+  Compares the bill of materials at a revision with the one now, line by line,
+  for a change notice.

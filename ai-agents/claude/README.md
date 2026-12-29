@@ -31,11 +31,17 @@ It brings PartCAD's skills and one MCP server.
   and what to buy; `/pc:mfg-tools` records the printer and the other tools you
   have; `/pc:mfg-buy` lists what to procure and gets quotes, and
   `/pc:mfg-buy-order` lays out the order for you to place;
-  `/pc:mfg-assy-instructions` writes and checks the assembly instructions.
+  `/pc:mfg-assy-instructions` writes and checks the assembly instructions;
+  `/pc:mfg-buy-rfq` writes a request for quotation for a shop, and `/pc:mfg-cost`
+  the basis of a customer quote.
 - `/pc:ops-comments` acts on review comments and answers them; `/pc:ops-impact`
-  finds what a change reaches and whether the change breaks any of it.
+  finds what a change reaches and whether the change breaks any of it, and
+  `/pc:ops-impact-ecn` writes it up as a draft engineering change notice.
 - `/pc:des-render`, `/pc:des-export`, `/pc:des-convert`, `/pc:des-describe` and `/pc:des-search`
   draw, write out, convert, describe and find objects.
+- `/pc:mfg-buy-rfq`, `/pc:mfg-cost` and `/pc:ops-impact-ecn` write folders with a
+  manifest naming the revision and the hash behind every file, which is what
+  Claude for Manufacturing reads from PartCAD.
 - The `partcad` MCP server, `pc mcp`, lets the agent list, inspect, render,
   qualify and export the objects of the project it is working in.
 

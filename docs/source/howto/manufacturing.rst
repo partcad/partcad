@@ -164,6 +164,69 @@ With an agent
   each supplier and at what price. With your explicit yes to that list it hands it over for you to place, and it
   never fills in a checkout or a payment.
 
+.. _howto-rfq:
+
+==========================
+Request quotes from a shop
+==========================
+
+A machine shop, a print bureau or a contract manufacturer that has no provider in PartCAD is asked by sending it
+files and a cover sheet: for the parts you have made to order, and for those your shop has no tool for.
+Everything in them comes out of the package as it is at one revision, so a shop quotes what you will actually ask
+it to make, and for where you are.
+
+In the IDE
+  **Manufacturing** > **Build vs Buy** says what is built and what is bought; a part bought with no vendor of its
+  own is made to order. **My Shops** lists the tools your shop has. **Design** > **Draft** draws each part, and its
+  **Save** writes any file PartCAD can write of it: the drawing as PDF or DXF, and the model as STEP. "PartCAD:
+  Region, Address and Location", in the command palette, says where you are.
+
+On the command line
+  .. code-block:: shell
+
+    pc system locale show                                       # where you are: the delivery country, currency, language
+    pc manuf bvb --json robot                                   # every line, how many, built or bought
+    pc manuf tools list                                         # what your shop can make things with
+    pc info :panel                                              # method, material, tolerance, size, mass
+    pc ops hash :panel                                          # what the receipt's verdicts are recorded under
+    pc design export -t step -O rfq/parts :panel                # the model the shop works from
+    pc design render -t //builtin/draft:pdf -O rfq/drawings :panel   # and the drawing
+    pc instructions -r -b -t pdf -O rfq/assembly robot          # when the shop assembles it too
+
+With an agent
+  ``/pc:mfg-buy-rfq`` writes the whole request into one folder -- a line per part with what PartCAD knows of it and
+  whether it is qualified as it is, the files, a cover sheet quoted for where you are (see
+  :ref:`user-location`), and a manifest naming the revision and the command behind every file -- and lists what
+  is not stated as open items. Your street address goes in only when you say so, and your location never. It
+  sends nothing. See :doc:`/ai_agents/claude_for_manufacturing` for handing it to Claude for Manufacturing.
+
+.. _howto-cost:
+
+============
+Cost a build
+============
+
+What building a number of a product costs, as the basis of a quote to a customer: what is bought and for how
+much, what is made and what its cost turns on, and how much assembling there is.
+
+In the IDE
+  **Manufacturing** > **Bill of Materials** and **Buy** for what is bought and what suppliers quote;
+  **Build** for what is made and in what order; **Design** > **CAM** for what a machine does to each part.
+
+On the command line
+  .. code-block:: shell
+
+    pc manuf bvb --json robot                    # every line, how many, built or bought
+    pc bom --json robot                          # what is procured, given those choices
+    pc supply quote --cheapest --json robot#20   # what it costs, for twenty
+    pc design cam --json -O /tmp/cam :panel      # cutting length, or print time and filament, of a part
+    pc instructions -t html robot                # the assembly steps
+
+With an agent
+  ``/pc:mfg-cost`` writes a costing sheet and a cost-basis summary: the bought lines in whole packs, priced where a
+  supplier answered; each part made with what its cost turns on; the assembly steps; and the rates, margins and
+  prices nobody gave left blank. It claims no total.
+
 .. _howto-instructions:
 
 ===============================

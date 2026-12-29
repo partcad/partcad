@@ -156,6 +156,14 @@ All of it
      - --
      - ``pc supply quote`` (ordering: not yet)
      - ``/pc:mfg-buy-order``
+   * - :ref:`Request quotes from a shop <howto-rfq>`
+     - Manufacturing > **Build vs Buy**, Design > **Draft**
+     - ``pc manuf bvb``, ``pc design export``, ``pc design render``
+     - ``/pc:mfg-buy-rfq``
+   * - :ref:`Cost a build <howto-cost>`
+     - Manufacturing > **Bill of Materials**, **Buy**, **Build**
+     - ``pc bom``, ``pc supply quote``, ``pc design cam``
+     - ``/pc:mfg-cost``
    * - :ref:`Write the assembly instructions <howto-instructions>`
      - Manufacturing > **Assembly**
      - ``pc instructions``
@@ -176,3 +184,7 @@ All of it
      - Operations > **Impact**, **Used By**, **Revisions**
      - ``pc ops impact``, ``pc ops rev``
      - ``/pc:ops-impact``
+   * - :ref:`Write a change notice <howto-ecn>`
+     - Operations > **Impact**, **Revisions**
+     - ``pc ops impact``, ``pc bom``
+     - ``/pc:ops-impact-ecn``

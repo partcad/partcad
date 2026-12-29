@@ -76,3 +76,31 @@ On the command line
 With an agent
   ``/pc:ops-impact`` finds what a change reaches, runs the tests of everything it reached, and says which of them
   the change breaks -- and makes a revision of it only when you ask.
+
+.. _howto-ecn:
+
+=====================
+Write a change notice
+=====================
+
+The people a change reaches -- purchasing, quality, the shop floor, a supplier -- did not make it, and each of them
+asks whether it affects them. A change notice says, from the same answers as the Impact tab: what changed and why,
+what it reaches, what each bill of materials gains or loses, what is out of date, and who to tell.
+
+In the IDE
+  **Operations** > **Impact**, compared since the revision the notice is about, with **Measure** and **Test**;
+  **Revisions** for the change itself, side by side.
+
+On the command line
+  .. code-block:: shell
+
+    pc ops impact --since v1.2 --load --measure --test --json   # what changed, what it reaches, what fails
+    pc ops rev diff --since v1.2 bracket                        # what changed in it
+    pc bom --json //shop/robot@v1.2:robot                       # the bill of materials then, to set beside now
+    pc design render -t png --view iso -O before //shop/robot@v1.2:bracket   # and how it looked
+
+With an agent
+  ``/pc:ops-impact-ecn`` writes the notice into one folder -- ``ecn.md``, the bill-of-materials delta, the pictures
+  before and after, and a manifest -- and names every request for quotation or cost sheet written from an older
+  state whose parts have moved since. Whether parts already made are used, reworked or scrapped, and from when the
+  change applies, are left to you.

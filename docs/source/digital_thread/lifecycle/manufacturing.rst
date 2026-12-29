@@ -149,6 +149,16 @@ Agent skills
   List what has to be procured and get it quoted; then lay out exactly what to
   order from each supplier, for you to place on your word.
 
+``/pc:mfg-buy-rfq``
+  Writes a request for quotation for a shop PartCAD has no provider for: the
+  parts made to order, and those your shop has no tool for, with their files, a
+  drawing of each and a cover sheet quoted for where you are.
+
+``/pc:mfg-cost``
+  Lays out what building a number of the product costs, for an estimator to
+  quote a customer from: what is bought and at what price, what each part made
+  is driven by, and the assembly steps, with every rate left blank.
+
 ``/pc:mfg-assy-instructions``
   Writes the assembly instructions and checks them against the bill of
   materials and the Build vs Buy choices.

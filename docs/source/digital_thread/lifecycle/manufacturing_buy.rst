@@ -173,3 +173,8 @@ Agent skills
 ``/pc:qual-test``
   Reads the bill of materials, which is what is procured, as part of giving a
   requirement its verdict.
+
+``/pc:mfg-buy-rfq``
+  Writes a request for quotation for a shop that has no provider here: the
+  files and the cover sheet a supplier quotes from by email (see
+  :doc:`/ai_agents/claude_for_manufacturing`).

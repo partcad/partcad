@@ -97,7 +97,7 @@ without a skill is told it too.
 The skills PartCAD ships
 ========================
 
-Thirty-two of them. The name in each heading is what you type in Claude Code; under
+Thirty-five of them. The name in each heading is what you type in Claude Code; under
 every other agent, and as a prompt of ``pc mcp``, the same skill is ``pc-<name>``,
 and an agent that chooses skills by their description will reach for the right one
 without being told.
@@ -494,6 +494,27 @@ Making and buying
   its pictures included -- against the bill of materials and the Build vs Buy
   choices, and fixes the assembly where a step cannot be followed.
 
+``/pc:mfg-buy-rfq``
+  Writes a request for quotation for a shop PartCAD cannot ask itself: a folder
+  with a line per part made to order, or that your shop has no tool for
+  (``pc manuf bvb``, ``pc manuf tools list``) -- its quantity, method,
+  material, finish, tolerance, size and mass from ``pc info``, its hash from
+  ``pc ops hash`` and whether the qualification receipt passed it as it is --
+  a STEP file and a ``//builtin/draft`` drawing of each, the assembly and its
+  instructions when the shop assembles it too, and a cover sheet for you to
+  send, quoted for where you are -- the delivery country and city, the currency
+  and the language ``pc system locale`` gives, the street only on your word, and
+  your location never. A field PartCAD does not know is an open item, never a
+  guess, and it sends nothing.
+
+``/pc:mfg-cost``
+  Lays out what building *N* of a product costs, for an estimator to quote
+  from: the bought lines in whole packs, priced where a supplier answered
+  (``/pc:mfg-buy``); each part made, with what its cost turns on -- method,
+  material, size, mass, tolerance, and the cutting length or print time
+  ``pc design cam`` reports; and the assembly steps. Rates, margins and prices
+  nobody gave are left blank, and it claims no total.
+
 
 Reviewing and changing
 ======================
@@ -509,3 +530,15 @@ Reviewing and changing
   and what each of those risks (``pc ops used-by``, ``pc ops impact``, ``pc ops
   rev diff``), and runs the tests of what it reached. It stages and makes a
   revision only when you ask.
+
+``/pc:ops-impact-ecn``
+  Writes a change up for the people who did not make it, as a draft engineering
+  change notice: what ``pc ops impact`` found since a revision, with the reason
+  from the commits, how each affected assembly's bill of materials changed,
+  which drawings, files and requests for quotation are now out of date (their
+  hashes moved), and which suppliers and people to tell. The disposition of
+  parts already made, and from when the change applies, are left to you.
+
+The three skills that write folders -- ``/pc:mfg-buy-rfq``, ``/pc:mfg-cost`` and
+``/pc:ops-impact-ecn`` -- are what :doc:`/ai_agents/claude_for_manufacturing`
+reads, and are as useful without it.

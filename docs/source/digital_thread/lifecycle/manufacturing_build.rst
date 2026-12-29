@@ -135,6 +135,11 @@ Agent skills
 ``/pc:des-export`` and ``/pc:des-convert``
   Write the file a machine or a shop is given, in the format it asks for.
 
+``/pc:mfg-buy-rfq``
+  Writes everything a shop quotes the built parts from: a line per part, its
+  STEP file and its drawing, and these instructions when the shop assembles it
+  too (see :doc:`/ai_agents/claude_for_manufacturing`).
+
 ``/pc:qual-test``
   Reads the assembly instructions these steps become, as part of giving a
   requirement its verdict.
