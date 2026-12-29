@@ -9,15 +9,14 @@
 # to use it here, and which of its answers not to believe, is in
 # `docs/notes/graphify.md`.
 #
-# Run by `dev-tools/setup-native.sh` and by the dev container as it is created
-# (`postCreateCommand`), and by hand to upgrade or to rebuild from nothing:
+# Run by hand, by whoever wants it: neither the dev container nor
+# `dev-tools/setup-native.sh` does. Again to update the graph, or to upgrade:
 #
 #     ./dev-tools/setup-graphify.sh            # install what is missing, build or update the graph
 #     ./dev-tools/setup-graphify.sh --install  # the command alone, no graph
 #
-# Optional, unlike everything else those two set up: no build, test or commit
-# needs it. So both callers go on without it when this fails, and this says why
-# it did.
+# Optional: no build, test or commit needs it, and it was measured to save a
+# coding agent no tokens here.
 #
 # Three things it deliberately does not do:
 #

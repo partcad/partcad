@@ -5,8 +5,7 @@
 #
 """`dev-tools/setup-graphify.sh`: optional, local, and kept out of everybody's way.
 
-It is run as a dev container is created and by `dev-tools/setup-native.sh`, and
-nothing but a coding agent uses what it sets up: where it fails, both go on.
+It is run by hand, and nothing but a coding agent uses what it sets up.
 """
 
 import pathlib
@@ -88,18 +87,6 @@ def test_a_machine_that_cannot_have_it_is_told_what_it_needs(checkout, version):
     assert result.returncode != 0
     assert "needs Python 3.11.5" in result.stderr
     assert not calls.exists()
-
-
-def test_neither_environment_fails_without_it():
-    native = (REPO_ROOT / "dev-tools" / "setup-native.sh").read_text(encoding="utf-8")
-    assert "if ! ./dev-tools/setup-graphify.sh; then" in native
-
-    # The command is JSON in a file with comments, and has no quote of its own.
-    devcontainer = (REPO_ROOT / ".devcontainer" / "devcontainer.json").read_text(encoding="utf-8")
-    command = re.search(r'^\s*"Graphify": "([^"]+)"', devcontainer, re.MULTILINE).group(1)
-    assert "./dev-tools/setup-graphify.sh; } || echo " in command
-    # Every CI job that starts the dev container would wait for it.
-    assert command.startswith("[ -n '${localEnv:CI}' ] || ")
 
 
 def test_the_tests_stay_out_of_the_graph():

@@ -30,10 +30,7 @@
 #      `import` of a native module like that takes SIGSEGV inside the dynamic
 #      loader, with no Python traceback anywhere. `check_installed_files.py`
 #      explains it at length.
-#   5. Installs Graphify and builds its graph of the checkout, which a
-#      coding agent can look code up in. The one optional step: when it fails, the
-#      environment is set up all the same.
-#   6. Says what else is missing and what it costs, rather than letting a suite
+#   5. Says what else is missing and what it costs, rather than letting a suite
 #      fail thirty minutes later for a reason that has nothing to do with the
 #      change under test.
 #
@@ -157,11 +154,6 @@ fi
 # environment's `site-packages`, and repairs it with that environment's pip.
 echo "==> checking for files two wheels wrote at once"
 poetry run python dev-tools/check_installed_files.py --fix
-
-# Last of the installs, and allowed to fail: no build, test or commit needs it.
-if ! ./dev-tools/setup-graphify.sh; then
-  echo "    going on without Graphify; an agent then searches the text instead" >&2
-fi
 
 echo "==> what else this machine has"
 

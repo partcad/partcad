@@ -69,11 +69,6 @@ changing one, or concluding that it is unused, search for its bare name as well 
 
 What uses a CAD part, or what a change to a `partcad.yaml` reaches, is not in the text: `pc ops used-by` and `pc ops impact`.
 
-There may be a Graphify graph of `src/` in `graphify-out/`. Asking it is optional, and measured no cheaper than `grep`: how
-to, and what it leaves out without saying so, is in [docs/notes/graphify.md](./docs/notes/graphify.md). Never run
-`graphify install`, `graphify claude install` or `graphify hook install` here: they write to this file, to `.claude/` and
-to `.gitattributes`.
-
 ## Development process
 
 Full narrative guide (Docker/dev-container setup, PR merge criteria): `docs/source/contributing.rst`.

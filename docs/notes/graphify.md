@@ -1,9 +1,34 @@
 # Graphify: looking code up in a graph
 
 [Graphify](https://github.com/Graphify-Labs/graphify) parses the checkout into a graph of what defines, imports and
-calls what, which a coding agent can query instead of reading files. It is optional here. This is how to ask it, what it is
-worth, what it gets wrong in this repository, and why it is set up the way it is. The figures are for version 0.9.137, the
-one `dev-tools/setup-graphify.sh` pins.
+calls what, which a coding agent can query instead of reading files. It is optional here, and measured no cheaper than
+`grep` ([below](#what-it-is-worth)). This is how to set it up and ask it, what it is worth, and what it leaves out of its answers
+without saying so. The figures are for version 0.9.137, the one `dev-tools/setup-graphify.sh` pins.
+
+## Setting it up
+
+Nothing sets it up for you: not the dev container, not `dev-tools/setup-native.sh`, and never CI. In a checkout where you
+want it, from the root of the repository:
+
+```bash
+./dev-tools/setup-graphify.sh
+```
+
+It installs the `graphify` command and [ripgrep](https://github.com/BurntSushi/ripgrep), which `graphify callers` needs,
+where they are missing, and builds the graph in `graphify-out/`. That takes a minute the first time. Run it again to update
+the graph, or to upgrade once the version it pins has moved. `--install` installs the command and builds nothing.
+
+* **What it needs:** a `uv`, a Python 3.11.5 to 3.14 or a `conda` on `PATH`; the dev container has the last. It installs into
+  an environment of its own, because PartCAD supports Python 3.10 and Graphify does not.
+* **`graphify: command not found` after that:** the command is in `~/.local/bin`, which is not on every `PATH`, the dev
+  container's included. The script says so when it is not, and which directory to add.
+* **To be rid of it:** delete `graphify-out/`, and `uv tool uninstall graphifyy` or delete `~/.local/bin/graphify` and
+  `~/.local/share/partcad-dev/graphify`. Nothing depends on it: a checkout without a graph builds, tests and commits the same.
+* `graphify-out/` is ignored by git and stays that way. `graph.json` is over 20 MB, and stale with the next edit. Upstream's
+  advice to commit it is for repositories where building it costs language model calls; here it is the parser alone.
+* **Nothing leaves the machine.** `extract . --code-only` and `update .` only parse. A plain `graphify extract .` also sends the
+  documents to whichever language model it finds an API key for, so do not run one: `GRAPHIFY_BACKEND=none` turns that
+  off whatever keys there are.
 
 ## Asking it
 
@@ -45,28 +70,9 @@ Two to four runs of each is few, so a difference of a tenth either way could be 
 does save is [AGENTS.md](../../AGENTS.md) and its notes being short and split by subject: the first four tasks took 23% less
 than with the single long files of before, run once each.
 
-## Setting it up
-
-The dev container installs it as it is created, and `dev-tools/setup-native.sh` as its last install. By hand, to upgrade it
-or after either of them could not:
-
-```bash
-./dev-tools/setup-graphify.sh
-```
-
-It takes a minute the first time. Nothing depends on it: a checkout without a graph builds, tests and commits the same,
-and neither caller fails when it does. CI never runs it.
-
-* It has a Python environment of its own (`uv tool`, or a `venv`, or `conda` in the dev container), because it needs
-  Python 3.11.5 and PartCAD supports 3.10.
-* `graphify-out/` is ignored by git and stays that way. `graph.json` is over 20 MB, and stale with the next edit. Upstream's
-  advice to commit it is for repositories where building it costs language model calls; here it is the parser alone.
-* **Nothing leaves the machine.** `extract . --code-only` and `update .` only parse. A plain `graphify extract .` also sends the
-  documents to whichever language model it finds an API key for, so do not run one: `GRAPHIFY_BACKEND=none` turns that
-  off whatever keys there are.
-
 ## Do not install its integration
 
+Never run `graphify install`, `graphify claude install` or `graphify hook install` here.
 `graphify install --project` and `graphify claude install` write a section into `AGENTS.md` (through the `CLAUDE.md`
 symlink), a skill of 800 lines, and a hook that runs before every search and every file an agent reads.
 `graphify hook install` adds git hooks that rebuild the graph in the background after every commit and checkout, and a merge

@@ -4,6 +4,9 @@ The dev container is the supported one: [AGENTS.md](../../AGENTS.md) has the com
 in it. This is what to know beyond them: working without it, a `.venv` that has gone wrong, and reading what `pc`
 prints.
 
+Graphify, a graph of the code for coding agents, is optional, and nothing here sets it up: [graphify.md](./graphify.md) says
+how to, and what it is worth.
+
 ## When there is no dev container to enter
 
 `devcontainer up` needs a Docker daemon, and some machines have none — a cloud agent session, a bare CI
@@ -11,7 +14,7 @@ runner. There the container is not a thing to insist on; it is a thing that cann
 to install into the checkout and run everything directly:
 
 ```bash
-./dev-tools/setup-native.sh          # git-lfs, poetry install, OpenSCAD, Graphify, and what installing outside the container gets wrong
+./dev-tools/setup-native.sh          # git-lfs, poetry install, OpenSCAD, and what installing outside the container gets wrong
 ```
 
 Then drop the `devcontainer exec` prefix from every command and keep the `poetry run` one.
