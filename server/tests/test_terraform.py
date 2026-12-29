@@ -120,7 +120,10 @@ def test_every_module_has_its_example_and_its_tests():
 
 
 def test_a_module_runs_the_release_it_is_of():
-    import tomllib
+    try:
+        import tomllib
+    except ModuleNotFoundError:  # Python 3.10, where the whole repository's run reaches this too
+        import tomli as tomllib
 
     bumped = tomllib.loads((REPO_ROOT / "dev-tools" / "bumpversion.toml").read_text(encoding="utf-8"))["tool"][
         "bumpversion"

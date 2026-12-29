@@ -94,6 +94,8 @@ def test_a_workspace_s_word_is_over_the_user_s_and_under_the_command_s(user, mon
 
 def test_a_process_follows_one_workspace_at_a_time_and_keeps_what_its_command_line_said(user):
     """`pc mcp --root` acts on another workspace than the one it was started in, and `pc mcp` outlives a change."""
+    # The user's own country is said, or it is the machine's, which is "US" on some.
+    user.configured("country: NL\n")
     workspace_config.change(user.robot, user.state_dir, {"country": "US", "threadsMax": 5})
     workspace_config.change(user.arm, user.state_dir, {"currency": "SEK"})
     config = user.config(user.robot, offline=True)
@@ -102,7 +104,7 @@ def test_a_process_follows_one_workspace_at_a_time_and_keeps_what_its_command_li
     kept = config
     assert config.country == "US" and config.threads_max == 5
     config.follow_workspace(user.arm)
-    assert config.currency == "SEK" and config.country != "US" and config.threads_max is None
+    assert config.currency == "SEK" and config.country == "NL" and config.threads_max is None
     # The one object everybody holds.
     assert kept is config and kept.parameter_config.to_dict() == {"//:arm": {"length": 5}}
     assert config.offline is True and config.internal_state_dir == user.state_dir
