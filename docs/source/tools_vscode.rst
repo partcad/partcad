@@ -111,8 +111,9 @@ Shops and tools
 
 **My Shops**, below the Explorer, lists your shops and the tools in each (see :ref:`tools`): make a shop, call it what
 you like, add tools to it from the workspace or from PartCAD's own, choose the default of each type, and choose which
-shop this workspace works with. The choice is the ``partcad.shop`` setting of the workspace, and ``default`` until one
-is made. :ref:`tools-ide` has every command of it.
+shop this workspace works with. The choice is the ``partcad.shop`` setting of the workspace. Until one is made it is
+the shop PartCAD is configured with, the ``shop`` option of ``~/.partcad/config.yaml``, which is ``default`` unless you
+changed it. :ref:`tools-ide` has every command of it.
 
 Converting an object
 ====================

@@ -568,11 +568,12 @@ each is either of two things:
           tool: [//builtin/tools:screwdriver, holder]
           turnTorqueMax: 0.4
 
-The instructions of the assembly (`pc instructions`, and the IDE's Build tab)
+The instructions of the assembly (`pc instructions`, and the IDE's Assembly tab)
 list the tools on their first page and show them at each step that needs them.
 A tool is no part of the assembly: it is in no bill of materials, and an
 assembly is built whether or not its tools can be found. A path that leads
-to no tool, or to one that puts nothing together, fails `pc qual test`.
+to no tool, to one that puts nothing together, or to one without the interfaces
+it says it works with, fails `pc qual test`.
 See `examples/feature_tools`.
 
 `holdWith` names the interface of the object that is getting added to the

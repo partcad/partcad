@@ -14,6 +14,7 @@ import pytest
 
 from partcad_cli.click.command import cli
 from partcad_utils import shops
+from partcad_utils.user_config import user_config
 
 PACKAGE = "//pub/examples/partcad/feature_tools"
 VISE = PACKAGE + ":vise"
@@ -39,6 +40,7 @@ IMPACT_DRIVER = "//bench:impact-driver"
 def pc(click_runner, monkeypatch, tmp_path):
     """Runs `pc` on the example, with shops of the test's own: the user's are not a test's to write."""
     monkeypatch.setattr(shops, "shops_root", lambda *args, **kwargs: str(tmp_path / "shops"))
+    monkeypatch.setattr(user_config, "shop", shops.DEFAULT_SHOP)
     # One command after another in one process: the console keeps no answer of the last.
     monkeypatch.setenv("COLUMNS", "200")
 
@@ -173,6 +175,22 @@ def test_a_tool_that_is_not_there_is_named_with_the_ones_that_are(pc):
     pc("manuf", "tools", "add", DRIVER)
     for command in ("update", "remove"):
         assert DRIVER in pc("manuf", "tools", command, "vise", ok=False)
+
+
+def test_a_list_of_tools_that_cannot_be_read_is_not_written_over(pc):
+    """One that somebody was editing by hand, and has the tools in it still."""
+    pc("manuf", "tools", "add", DRIVER)
+    path = shops.tools_path()
+    with open(path) as f:
+        broken = f.read().replace("]", "")
+    with open(path, "w") as f:
+        f.write(broken)
+    for command in (["add", "vise"], ["update", "--default", DRIVER], ["remove", DRIVER]):
+        # A path is wrapped wherever the line ends.
+        said = "".join(pc("manuf", "tools", *command, ok=False).split())
+        assert "cannotberead,andareleftastheyare" in said, command
+    with open(path) as f:
+        assert f.read() == broken
 
 
 def test_each_shop_has_tools_of_its_own(pc):

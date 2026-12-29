@@ -28,6 +28,7 @@ import {
     changeAlias,
     describeShop,
     escapeName,
+    freeAliasFor,
     nameProblem,
     putTool,
     readAllChoices,
@@ -144,6 +145,7 @@ suite('The shop', () => {
         try {
             await resolvedStateDir();
             assert.strictEqual(currentShop(), 'lab');
+            addShop('lab', {}, home);
             writeChoices('//pkg:arm', { '//pkg:bracket': 'build' });
             assert.ok(fs.existsSync(path.join(home, 'shops', 'lab', 'bvb', '%2F%2Fpkg%3Aarm.json')));
             assert.ok(!fs.existsSync(path.join(home, 'shops', 'default')));
@@ -236,6 +238,47 @@ suite('The shop', () => {
                 assert.ok(nameProblem(name), JSON.stringify(name));
             }
             assert.strictEqual(nameProblem('工房 №2'), undefined);
+        });
+
+        test('a name like one there is already gets an alias of its own, however long', () => {
+            assert.strictEqual(freeAliasFor('The lab', home), 'the-lab');
+            addShop('the-lab', {}, home);
+            assert.strictEqual(freeAliasFor('The lab', home), 'the-lab-2');
+            assert.strictEqual(freeAliasFor('工房', home), '', 'nothing to make one of');
+            for (const length of [62, 63, 64, 70]) {
+                const name = 'x'.repeat(length);
+                addShop(freeAliasFor(name, home), {}, home);
+                const next = freeAliasFor(name, home);
+                assert.match(next, /^x+-\d$/);
+                assert.strictEqual(aliasTaken(next, home), undefined, next);
+            }
+            // Cut where a word ends, it does not end in two dashes.
+            addShop(`${'y'.repeat(61)}-zz`, {}, home);
+            assert.strictEqual(freeAliasFor(`${'y'.repeat(61)} zz`, home), `${'y'.repeat(61)}-2`);
+        });
+
+        test('a list that cannot be read is not written over by what is changed in it', () => {
+            fs.mkdirSync(file('default'), { recursive: true });
+            for (const broken of ['{"tools": [{"object": "//pkg:mini"', '[]', '{"tools": 3}']) {
+                fs.writeFileSync(file('default', 'tools.json'), broken);
+                const refused = (error: Error) => error instanceof ShopError && /left as they are/.test(error.message);
+                assert.throws(() => putTool('//pkg:ph2', 'driver', 'default', undefined, home), refused);
+                assert.throws(() => takeTool('//pkg:mini', 'default', home), refused);
+                assert.strictEqual(fs.readFileSync(file('default', 'tools.json'), 'utf8'), broken);
+            }
+        });
+
+        test('a choice makes no shop: one that is not there is said not to be', () => {
+            chooseShop('makerspace');
+            try {
+                assert.throws(
+                    () => writeChoices('//pkg:arm', { '//pkg:bracket': 'buy' }, home),
+                    /no shop 'makerspace'/,
+                );
+                assert.ok(!fs.existsSync(file('makerspace')));
+            } finally {
+                chooseShop(undefined);
+            }
         });
 
         test('an alias that is no plain file name is no shop', () => {

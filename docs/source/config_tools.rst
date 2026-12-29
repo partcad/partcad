@@ -48,7 +48,8 @@ there and does not exist is an error, and not an empty shop.
 
 .. code-block:: shell
 
-  PC_SHOP=lab pc instructions :robot
+  pc manuf shops add attic
+  PC_SHOP=attic pc instructions :robot
 
 In VS Code and the PartCAD IDE the shop is chosen for each workspace, in **My
 Shops** (see :ref:`tools-ide`).
@@ -73,7 +74,7 @@ The tools in a shop
   pc manuf tools find                                  # the tools there are to add
   pc manuf tools add //builtin/tools:screwdriver       # PartCAD's own
   pc manuf tools add :vise                             # a part of this package
-  pc manuf tools add --shop lab //our/workshop:press
+  pc manuf tools add --shop attic //our/workshop:press
   pc manuf tools list                                  # '*' marks the default of each type
   pc manuf tools update --default :hex-key             # '--no-default' takes the mark away
   pc manuf tools remove :hex-key
@@ -83,10 +84,11 @@ your workspace, and the ones PartCAD comes with, in ``//builtin/tools``.
 
 A tool is kept by its full path, whatever it was named by. The object has to say
 it is a tool, and its ``tool:`` section has to be one PartCAD can use: ``add``
-says what is wrong with it otherwise, and adds nothing. The first tool of a type
-is that type's default, and later ones are not unless ``--default`` says so.
-Removing the default leaves the type without one, since which of the others to use
-instead is for you to say.
+says what is wrong with it otherwise, and adds nothing. A tool added to a type that
+has no default becomes it, as the first one does, unless ``--no-default`` says
+otherwise; one added to a type that has a default does not, unless ``--default``
+says so. Removing the default leaves the type without one, since which of the
+others to use instead is for you to say.
 
 .. _tools-ide:
 

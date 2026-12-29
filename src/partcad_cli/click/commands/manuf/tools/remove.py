@@ -24,8 +24,7 @@ def cli(shop, tool):
     """The client's own file, so no daemon is asked: a tool whose package is gone is taken out like any other."""
     into = named(shop)
     with refusals(lambda: shops.tools_path(into)):
-        with shops.changing_tools(into):
-            tools = shops.load_tools(into)
+        with shops.changing_tools(into) as tools:
             name = find(tools, tool, into)
             removed = next(one for one in tools if one["object"] == name)
             left = [one for one in tools if one["object"] != name]
