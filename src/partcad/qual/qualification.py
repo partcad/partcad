@@ -44,6 +44,7 @@ from .config import BASIC, OTHER, SIM, TOPOLOGY
 
 if typing.TYPE_CHECKING:
     from ..context import Context
+    from ..shape import Shape
 
 # Shared by every Qualification, because MAX_CONCURRENT_TESTS is a cap on tests as a
 # whole rather than on any one of them.
@@ -320,7 +321,7 @@ class Qualification(ABC):
         """What the check is in its own hash and in a receipt ('partcad.qual.config.recorded_name')."""
         return qual_config.recorded_name(self.name, self.SUBTYPE)
 
-    def params(self, shape) -> dict:
+    def params(self, shape: "Shape") -> dict:
         """The parameters this check is given for 'shape': '<object>.qual.<subtype>.<name>'.
 
         Every key of that mapping is one parameter, as the object declares it.
@@ -335,7 +336,7 @@ class Qualification(ABC):
 
         return catalog.describe(self.name)
 
-    async def cache_key_suffix(self, ctx: "Context", shape) -> str:
+    async def cache_key_suffix(self, ctx: "Context", shape: "Shape") -> str:
         """What this test's result depends on beyond the shape's hash, as text.
 
         A shape's hash covers what the shape is - what it is built from, and how
@@ -356,14 +357,14 @@ class Qualification(ABC):
         """
         return ""
 
-    async def implementation_async(self, ctx: "Context", shape) -> dict:
+    async def implementation_async(self, ctx: "Context", shape: "Shape") -> dict:
         """What decides the verdict, as a receipt says it: '{'version': N}' for a built-in check (see 'VERSION').
 
         A check a plugin supplies says the plugin's hash instead ('PluginQualification').
         """
         return {"version": self.VERSION}
 
-    async def identity_async(self, ctx: "Context", shape, test_ctx: typing.Optional[dict] = None) -> dict:
+    async def identity_async(self, ctx: "Context", shape: "Shape", test_ctx: typing.Optional[dict] = None) -> dict:
         """What this check is as it is asked of 'shape': 'implementation_async', and 'hash', the test's hash.
 
         The hash is of everything the verdict turns on but the shape itself,
@@ -425,7 +426,7 @@ class Qualification(ABC):
         text = json.dumps(described, sort_keys=True, default=str)
         return {**said, "hash": hashlib.sha256(text.encode("utf-8")).hexdigest()[:32]}
 
-    def cache_key_loaded(self, ctx: "Context", shape) -> str:
+    def cache_key_loaded(self, ctx: "Context", shape: "Shape") -> str:
         """What else a remembered verdict is kept under: what this context happens to have loaded.
 
         '' by default. Not in the test's hash, which is the same wherever it is
@@ -458,7 +459,7 @@ class Qualification(ABC):
         """
         return ""
 
-    async def _cache_key_async(self, ctx: "Context", shape, test_ctx: dict) -> typing.Optional[str]:
+    async def _cache_key_async(self, ctx: "Context", shape: "Shape", test_ctx: dict) -> typing.Optional[str]:
         """What the verdict on 'shape' is kept under, beside the shape's own hash; None for one that is not kept."""
         is_cacheable = shape.get_cacheable()
         if is_cacheable:
@@ -498,7 +499,7 @@ class Qualification(ABC):
         return f"test.{self.recorded_name}.record={RECORD_VERSION}.hash={identity['hash']}{loaded}"
 
     @staticmethod
-    async def _kept_async(ctx: "Context", shape, cache_key: typing.Optional[str]) -> typing.Optional[bytes]:
+    async def _kept_async(ctx: "Context", shape: "Shape", cache_key: typing.Optional[str]) -> typing.Optional[bytes]:
         """The verdict kept under 'cache_key', as '_record' wrote it; None where there is none."""
         if cache_key is None:
             return None
@@ -507,7 +508,7 @@ class Qualification(ABC):
 
     @semaphore_wrapper
     async def test_cached(
-        self, tests_to_run: list["Qualification"], ctx: "Context", shape, test_ctx: dict = {}
+        self, tests_to_run: list["Qualification"], ctx: "Context", shape: "Shape", test_ctx: dict = {}
     ) -> bool:
         # Copied, because 'test()' may set 'NOT_CACHEABLE' on it below and the
         # default argument is a single dict shared by every call that omits one.
@@ -596,7 +597,7 @@ class Qualification(ABC):
             # reads it says less than it could rather than nothing.
             return []
 
-    async def _replay_async(self, ctx: "Context", shape, cached: bytes) -> bool:
+    async def _replay_async(self, ctx: "Context", shape: "Shape", cached: bytes) -> bool:
         """A stored verdict, read back and said again, with what it left behind."""
         result = bool(cached[0])
         entries = self._entries(cached)
@@ -667,7 +668,12 @@ class Qualification(ABC):
         raise ValueError("%s depends on the check '%s', which there is not" % (self.name, name))
 
     async def verdict_of(
-        self, dependency: "Qualification", tests_to_run: list["Qualification"], ctx: "Context", shape, test_ctx: dict
+        self,
+        dependency: "Qualification",
+        tests_to_run: list["Qualification"],
+        ctx: "Context",
+        shape: "Shape",
+        test_ctx: dict,
     ) -> tuple[bool, list]:
         """The verdict of 'dependency' on 'shape', worked out for this check, and what it said, as (level, text).
 
@@ -703,7 +709,7 @@ class Qualification(ABC):
         return verdict, notes
 
     async def test_log_wrapper(
-        self, tests_to_run: list["Qualification"], ctx: "Context", shape, test_ctx: dict = {}
+        self, tests_to_run: list["Qualification"], ctx: "Context", shape: "Shape", test_ctx: dict = {}
     ) -> bool:
         test_ctx = copy.copy(test_ctx)
         test_ctx["log_wrapper"] = True
@@ -723,12 +729,12 @@ class Qualification(ABC):
             message = ""
         return message
 
-    def debug(self, shape, *args) -> None:
+    def debug(self, shape: "Shape", *args) -> None:
         """This methods works like logging.debug() but prepends the message with the test name and the shape name."""
         message = self._log_message_prepare(*args)
         pc_logging.debug(f"Qualification: {shape.project_name}:{shape.name}: {self.name}{message}")
 
-    def info(self, shape, *args) -> None:
+    def info(self, shape: "Shape", *args) -> None:
         """Like logging.info(), prefixed with the test name and the shape name.
 
         For what a reader of the result has to know in order to read it: a
@@ -743,7 +749,7 @@ class Qualification(ABC):
         if self.KEEP_INFO and collecting is not None and collecting[0] is self and collecting[1] is shape and message:
             collecting[2].append({"info": message[2:]})
 
-    def warned(self, shape, *args) -> bool:
+    def warned(self, shape: "Shape", *args) -> bool:
         """What the check found, as a finding that does not fail the run.
 
         Two kinds of check say this. One that would fail an object to be made,
@@ -772,7 +778,7 @@ class Qualification(ABC):
             collecting[2].append({"warning": message[2:]})
         return self.TEST_PASSED
 
-    def failed(self, shape, *args) -> bool:
+    def failed(self, shape: "Shape", *args) -> bool:
         """This methods works like logging.error() but prepends the message with the test name and the shape name.
 
         What it says is also kept with the verdict being worked out, when this
@@ -791,14 +797,14 @@ class Qualification(ABC):
             collecting[2].append(message[2:])
         return self.TEST_FAILED
 
-    def passed(self, shape, *args) -> bool:
+    def passed(self, shape: "Shape", *args) -> bool:
         """This methods works like logging.error() but prepends the message with the test name and the shape name."""
         message = self._log_message_prepare(*args)
         pc_logging.debug(f"Qualification passed: {shape.project_name}:{shape.name}: {self.name}{message}")
         self._note(shape, "passed", message)
         return self.TEST_PASSED
 
-    def skipped(self, shape, *args) -> bool:
+    def skipped(self, shape: "Shape", *args) -> bool:
         """Not asked here, and saying so out loud.
 
         There is no third verdict to return -- see the TODO above -- so this is
@@ -823,7 +829,7 @@ class Qualification(ABC):
         self._note(shape, "skipped", message)
         return self.TEST_PASSED
 
-    def not_applicable(self, shape, *args) -> bool:
+    def not_applicable(self, shape: "Shape", *args) -> bool:
         """Nothing to ask of this object: a pass that says why it is one.
 
         Logged at DEBUG, as it always was -- a check that does not apply is the
@@ -845,7 +851,7 @@ class Qualification(ABC):
             collecting[2].append({"not-applicable": message[2:] if message.startswith(": ") else message})
         return self.TEST_PASSED
 
-    def inapplicable(self, shape):
+    def inapplicable(self, shape: "Shape"):
         """Why this check has nothing to ask of 'shape', or None when it applies.
 
         Answered from what the object *is* and what it declares, without
@@ -857,13 +863,13 @@ class Qualification(ABC):
         """
         return None
 
-    def _leave(self, shape, entry: dict) -> None:
+    def _leave(self, shape: "Shape", entry: dict) -> None:
         """Have 'entry' kept with the verdict being worked out, when this check is working one out for 'shape'."""
         collecting = _reasons.get()
         if collecting is not None and collecting[0] is self and collecting[1] is shape:
             collecting[2].append(entry)
 
-    def artifact(self, shape, artifact: dict) -> None:
+    def artifact(self, shape: "Shape", artifact: dict) -> None:
         """Leave something behind for whoever reads the verdict to look at.
 
         An object PartCAD can show -- {'kind', 'package', 'name', 'title',
@@ -877,7 +883,7 @@ class Qualification(ABC):
         if collecting is not None and collecting[0] is self and collecting[1] is shape:
             collecting[2].append({"artifact": artifact})
 
-    def report(self, shape, report: dict) -> None:
+    def report(self, shape: "Shape", report: dict) -> None:
         """Leave a report of an external tool's own behind, for whoever reads the verdict.
 
         What an 'other' qualification produces beside its verdict: a table of
@@ -890,7 +896,7 @@ class Qualification(ABC):
         if collecting is not None and collecting[0] is self and collecting[1] is shape:
             collecting[2].append({"report": report})
 
-    def _note(self, shape, level: str, message) -> None:
+    def _note(self, shape: "Shape", level: str, message) -> None:
         """Hand what was said to the report collecting for this check and this shape, if one is."""
         collecting = _report.get()
         if collecting is None or collecting[0] is not self or collecting[1] is not shape:

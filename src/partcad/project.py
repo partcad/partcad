@@ -5242,7 +5242,7 @@ class Project(project_config.Configuration):
             self.test_log_wrapper_async(ctx, tests, fast_only=fast_only, subtypes=subtypes, prefix=prefix)
         )
 
-    def _output_cfg(self, shape, options_project=None, verb=None) -> dict:
+    def _output_cfg(self, shape: Shape, options_project=None, verb=None) -> dict:
         """Which output file types are configured for a shape, and how.
 
         Used to decide what a package produces, not how: it is the union of the
@@ -5674,7 +5674,7 @@ class Project(project_config.Configuration):
                     "with no geometry of its own to write" % (self.name, name)
                 )
 
-    def _why_unwritten(self, shape, shape_cfg, format, verb=None, options_project=None) -> str:
+    def _why_unwritten(self, shape: Shape, shape_cfg, format, verb=None, options_project=None) -> str:
         """Why a shape that was asked for by name is written as no file type, in words.
 
         The two ways '_should_render_format' answers no for every file type:
@@ -5904,7 +5904,7 @@ class Project(project_config.Configuration):
             current_format is not None and current_format == format_name
         )
 
-    def _excludes(self, shape, format_name: str, options_project=None, verb=None) -> bool:
+    def _excludes(self, shape: Shape, format_name: str, options_project=None, verb=None) -> bool:
         """Whether 'format_name' is configured to leave out objects of the shape's kind ('Shape.output_exclusions')."""
         plural = OBJECT_KIND_SECTIONS.get(shape.kind, shape.kind)
         try:
@@ -6129,7 +6129,7 @@ class Project(project_config.Configuration):
 
         return path
 
-    def _document_reproducible(self, shape, format, render_cfg=None) -> bool:
+    def _document_reproducible(self, shape: Shape, format, render_cfg=None) -> bool:
         """Whether a generated document of 'shape' has to be the same bytes every time.
 
         'reproducible:' on the file type, read the way the file types that *do*

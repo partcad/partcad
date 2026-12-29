@@ -19,6 +19,7 @@ from .sketch_factory_python import SketchFactoryPython
 if typing.TYPE_CHECKING:
     from .context import Context
     from .project import Project
+    from .sketch import Sketch
 
 
 @telemetry.instrument()
@@ -159,7 +160,7 @@ class SketchFactoryDxf(SketchFactoryPython):
             )
         return include, exclude
 
-    async def instantiate(self, sketch):
+    async def instantiate(self, sketch: "Sketch"):
         await super().instantiate(sketch)
 
         with pc_logging.Action("DXF", sketch.project_name, sketch.name):

@@ -42,6 +42,7 @@ from .manufacturability_reference import resolve_reference
 
 if typing.TYPE_CHECKING:
     from ...context import Context
+    from ...shape import Shape
 
 
 class ManufacturabilityAdditiveSolidTest(BasicQualification):
@@ -50,14 +51,16 @@ class ManufacturabilityAdditiveSolidTest(BasicQualification):
     def __init__(self) -> None:
         super().__init__("manufacturability-additive")
 
-    def inapplicable(self, shape):
+    def inapplicable(self, shape: "Shape"):
         if not isinstance(shape, Part):
             return "only a part is made by a manufacturing method"
         if PartConfiguration.get_manufacturing_data(shape).method != METHOD_ADDITIVE:
             return "it is not made by the 'additive' method ('manufacturing: method')"
         return None
 
-    async def test(self, tests_to_run: list[Qualification], ctx: "Context", shape, test_ctx: dict = {}) -> bool:
+    async def test(
+        self, tests_to_run: list[Qualification], ctx: "Context", shape: "Shape", test_ctx: dict = {}
+    ) -> bool:
         """What the declaration cannot say, then what it says, then the design's geometry.
 
         In that order, so that nothing is built for a declaration that was never

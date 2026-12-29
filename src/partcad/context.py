@@ -15,6 +15,7 @@ import socket
 import sys
 import threading
 import time
+import typing
 import urllib.parse
 from typing import Any, Optional, Union, cast
 
@@ -42,6 +43,9 @@ from .plugin_request_provider_quote import ProviderRequestQuote
 from .project import Project
 from .qual.registry import builtin as all_tests
 from .sync_threads import threadpool_manager
+
+if typing.TYPE_CHECKING:
+    from .interface import Interface
 
 # The packages a request asked for that would have had to be fetched, while it
 # runs 'without_fetching()'; None outside one.
@@ -284,7 +288,7 @@ def _located(dependency_config: dict, path: str) -> dict:
     return located
 
 
-def _stands_for(interface):
+def _stands_for(interface: "Interface"):
     """The interface 'interface' is another name for, or 'interface' itself when it is no alias.
 
     Read through 'getattr', since a mating is filed between whatever a caller
@@ -1825,7 +1829,7 @@ class Context:
             self.current_project_path,
             sketch_spec,
         )
-        prj = self.get_project(project_name)
+        prj: Optional["Project"] = self.get_project(project_name)
         if prj is None:
             pc_logging.error("Package %s not found" % project_name)
             pc_logging.error("Packages found: %s" % str(self.projects))
@@ -1877,7 +1881,7 @@ class Context:
             self.current_project_path,
             material_spec,
         )
-        prj = self.get_project(project_name)
+        prj: Optional["Project"] = self.get_project(project_name)
         if prj is None:
             if not quiet:
                 pc_logging.error("Package %s not found" % project_name)
@@ -1895,7 +1899,7 @@ class Context:
         having said so, or when it has no object of that name.
         """
         project_name, object_name = resolve_resource_path(self.current_project_path, object_spec)
-        prj = self.get_project(project_name)
+        prj: Optional["Project"] = self.get_project(project_name)
         if prj is None:
             pc_logging.error("Package %s not found" % project_name)
             return None
@@ -1906,7 +1910,7 @@ class Context:
             self.current_project_path,
             interface_spec,
         )
-        prj = self.get_project(project_name)
+        prj: Optional["Project"] = self.get_project(project_name)
         if prj is None:
             pc_logging.error("Package %s not found" % project_name)
             pc_logging.error("Packages found: %s" % str(self.projects))
@@ -2077,7 +2081,7 @@ class Context:
             self.current_project_path,
             part_item.name,
         )
-        prj = self.get_project(project_name)
+        prj: Optional["Project"] = self.get_project(project_name)
         if prj is None:
             pc_logging.error("Package %s not found" % project_name)
             pc_logging.error("Packages found: %s" % str(self.projects))
@@ -2100,7 +2104,7 @@ class Context:
         for offer_name, _record in getattr(part_item, "offers", None) or []:
             if offer_name == part_item.name:
                 continue
-            via_project = self.get_project(offer_name.partition(":")[0])
+            via_project: Optional["Project"] = self.get_project(offer_name.partition(":")[0])
             if via_project is not None:
                 for supplier, extra in (await via_project.get_suppliers_async()).items():
                     part_suppliers.setdefault(supplier, extra)
@@ -2360,7 +2364,7 @@ class Context:
             self.current_project_path,
             part_spec,
         )
-        prj = self.get_project(project_name)
+        prj: Optional["Project"] = self.get_project(project_name)
         if prj is None:
             pc_logging.error("Package %s not found" % project_name)
             pc_logging.error("Packages found: %s" % str(self.projects))
@@ -2491,7 +2495,7 @@ class Context:
             self.current_project_path,
             assembly_spec,
         )
-        prj = self.get_project(project_name)
+        prj: Optional["Project"] = self.get_project(project_name)
         if prj is None:
             pc_logging.error("Package %s not found" % project_name)
             return None
@@ -2510,7 +2514,7 @@ class Context:
         """
         project_name, assembly_name = resolve_resource_path(self.current_project_path, assembly_spec)
         await self._warm_project_async(project_name)
-        prj = self.get_project(project_name)
+        prj: Optional["Project"] = self.get_project(project_name)
         if prj is None:
             pc_logging.error("Package %s not found" % project_name)
             return None
@@ -2538,7 +2542,7 @@ class Context:
             self.current_project_path,
             scene_spec,
         )
-        prj = self.get_project(project_name)
+        prj: Optional["Project"] = self.get_project(project_name)
         if prj is None:
             pc_logging.error("Package %s not found" % project_name)
             return None
@@ -2600,7 +2604,7 @@ class Context:
         if project_path is None:
             project_path = self.get_current_project_path()
         pc_logging.debug("Rendering all objects in %s..." % project_path)
-        project = self.get_project(project_path)
+        project: Optional["Project"] = self.get_project(project_path)
         await project.render_async(  # pyright: ignore[reportOptionalMemberAccess]
             format=format,
             output_dir=output_dir,
@@ -2631,7 +2635,7 @@ class Context:
         if project_path is None:
             project_path = self.get_current_project_path()
         pc_logging.debug("Rendering all objects in %s..." % project_path)
-        project = self.get_project(project_path)
+        project: Optional["Project"] = self.get_project(project_path)
         project.render(  # pyright: ignore[reportOptionalMemberAccess]
             format=format,
             output_dir=output_dir,

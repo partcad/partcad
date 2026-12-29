@@ -199,7 +199,7 @@ def _references(ctx: "Context", row: dict, before, after, users: list) -> list:
     if after is not None and {pc_changes.DECLARATION, pc_changes.ADDED} & set(row.get("how", [])):
         raw = (getattr(after, "_object_configs", {}) or {}).get(row["kind"], {}).get(row["name"])
         for package, name, how in usage.references_how(after, row["kind"], raw if raw is not None else {}):
-            target = ctx.get_project(package)
+            target: typing.Optional["Project"] = ctx.get_project(package)
             kind = target.object_kind(name) if target is not None else None
             needed = _NEEDS.get(how) or (row["kind"] if how.startswith("source (") else None)
             if kind is None:

@@ -21,7 +21,9 @@ from .shape_config_store import resolve_store_properties
 
 if typing.TYPE_CHECKING:
     from .context import Context
+    from .part import Part
     from .project import Project
+    from .shape import Shape
 
 # What a reference may say about the object it points at, each section replacing
 # the source's whole: how it is made, and the scenarios each analysis of it is
@@ -99,7 +101,7 @@ class PartFactoryAlias(pf.PartFactory):
 
             # pc_logging.debug("Initialized an alias to %s" % self.source)
 
-    async def prepare_async(self, obj) -> None:
+    async def prepare_async(self, obj: "Shape") -> None:
         """Resolve the source, then prepare it.
 
         Resolving is the point: the source may live in another package, and
@@ -126,7 +128,7 @@ class PartFactoryAlias(pf.PartFactory):
         obj.cache_dependencies = copy.copy(source.cache_dependencies)
         obj.cache_dependencies_broken = source.cache_dependencies_broken
 
-    async def instantiate(self, obj):
+    async def instantiate(self, obj: "Shape"):
         with pc_logging.Action("Alias", obj.project_name, f"{obj.name}:{self.source_part_name}"):
 
             source = await self.ctx._get_part_async(self.source, referrer=self.project.name)
@@ -235,7 +237,7 @@ class _SourcePorts:
         self._part = None
         self._empty = None
 
-    def resolved(self, part) -> None:
+    def resolved(self, part: "Part") -> None:
         """Take the source, resolved by somebody who could await it."""
         self._part = part
 

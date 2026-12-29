@@ -139,6 +139,10 @@ from .render import VIEWS, resolve_viewport
 
 if typing.TYPE_CHECKING:
     from .context import Context
+    from .output import Implementation
+    from .project import Project
+    from .scene import Scene
+    from .shape import Shape
 
 # Where in 'partcad.yaml' a part, an assembly or a scene declares its
 # simulations, as a reader of the declaration is told it.
@@ -220,7 +224,7 @@ FEED_KEY = output.FEED_KEY
 FEED_RATE = float(VIDEO_FPS)
 
 
-def feed_of(impl):
+def feed_of(impl: Implementation):
     """The kind of feed a plugin says it writes, of the kinds there are ('poses', 'mesh'), or None."""
     declared = (getattr(impl, "config", None) or {}).get(FEED_KEY)
     return declared if isinstance(declared, str) and declared in pc_feed.KINDS else None
@@ -656,7 +660,7 @@ def normalize_offset(offset, name: str) -> list:
         return copy.deepcopy(IDENTITY_OFFSET)
 
 
-def declared(config: dict, subject: str = cae_kinds.PART, shape=None) -> list:
+def declared(config: dict, subject: str = cae_kinds.PART, shape: typing.Optional[Shape] = None) -> list:
     """The simulations an object declares, in the order they are declared: 'multibody:', then the older spellings.
 
     A mapping of names to declarations, which is what every other named section
@@ -692,7 +696,7 @@ def declared(config: dict, subject: str = cae_kinds.PART, shape=None) -> list:
     return found
 
 
-def of_shape(shape) -> list:
+def of_shape(shape: Shape) -> list:
     """The simulations a shape declares, through whatever it resolves to.
 
     'get_final_config()' rather than 'config', so that an alias and an enrich
@@ -785,7 +789,7 @@ def scene_parameters(
     where the subject goes itself, and handing it a parameter it never declared
     is an error rather than an override.
     """
-    project = ctx.get_project(scene_package)
+    project: typing.Optional["Project"] = ctx.get_project(scene_package)
     if project is None:
         raise SimulationConfigError("The package holding the simulation scene is not found: %s" % scene_package)
     config = project.get_scene_config(scene_name)
@@ -852,7 +856,7 @@ def run_directory(ctx: Context, object_name: str, simulation_name: str) -> str:
 
 
 def snapshot_request(
-    ctx: Context, scene, viewport: typing.Optional[dict] = None, own: typing.Optional[dict] = None
+    ctx: Context, scene: Scene, viewport: typing.Optional[dict] = None, own: typing.Optional[dict] = None
 ) -> dict:
     """What the plugin is asked to draw of the scene, and from where.
 
@@ -1137,7 +1141,7 @@ def video_request(ctx: Context, snapshot: dict) -> typing.Optional[dict]:
 SUBJECT_KINDS = ("part", "assembly", "scene")
 
 
-def subject_kind(shape) -> typing.Optional[str]:
+def subject_kind(shape: Shape) -> typing.Optional[str]:
     """What a shape is as the subject of a simulation, or None if it cannot be one.
 
     A part, an assembly or a scene: those are what declare ``multibody:``. A
@@ -1589,7 +1593,7 @@ def findings_of(answer) -> list:
     return [each for each in found if str(each.get("severity", "")).lower() == "error"]
 
 
-def plugin_of(ctx: Context, shape, declaration: SimulationDeclaration, plugin: typing.Optional[str] = None):
+def plugin_of(ctx: Context, shape: Shape, declaration: SimulationDeclaration, plugin: typing.Optional[str] = None):
     """The plugin a declaration runs with - or 'plugin', where one is asked for instead - resolved, nothing run.
 
     What 'qual.sim.export' asks before a run: whether the plugin keeps the type
@@ -1602,7 +1606,7 @@ def plugin_of(ctx: Context, shape, declaration: SimulationDeclaration, plugin: t
     return _resolve_plugin_of(ctx, shape, declaration)
 
 
-def _resolve_plugin_of(ctx: Context, shape, declaration: SimulationDeclaration):
+def _resolve_plugin_of(ctx: Context, shape: Shape, declaration: SimulationDeclaration):
     """The plugin a declaration names, resolved from the package the object is in.
 
     Never against the current package: 'sim-mujoco:mujoco' means the
@@ -1619,7 +1623,7 @@ def _resolve_plugin_of(ctx: Context, shape, declaration: SimulationDeclaration):
     return resolve_plugin(ctx, shape.project_name if own else ctx.get_current_project_path(), engine)
 
 
-async def world_of_async(ctx: Context, shape, declaration: SimulationDeclaration) -> typing.Optional[dict]:
+async def world_of_async(ctx: Context, shape: Shape, declaration: SimulationDeclaration) -> typing.Optional[dict]:
     """What the scene of a declaration says of the world it is, as 'scene_world.facts' says it; nothing is run.
 
     Raises what a run would, for a scene that is not there or a medium nothing answers to.
@@ -1629,7 +1633,7 @@ async def world_of_async(ctx: Context, shape, declaration: SimulationDeclaration
     return scene.world_facts(ctx)
 
 
-def params_given(ctx: Context, shape, declaration: SimulationDeclaration, given: typing.Optional[dict]) -> dict:
+def params_given(ctx: Context, shape: Shape, declaration: SimulationDeclaration, given: typing.Optional[dict]) -> dict:
     """What a run is given for the engine of a declaration ('--impl-param'), read as the engine declares each.
 
     Raises what the run would, for one it declares no parameter of.
@@ -1649,7 +1653,7 @@ def params_given(ctx: Context, shape, declaration: SimulationDeclaration, given:
     )
 
 
-def default_of(ctx: Context, shape, declaration: SimulationDeclaration, name: str):
+def default_of(ctx: Context, shape: Shape, declaration: SimulationDeclaration, name: str):
     """What the engine of a declaration takes its parameter 'name' as where nothing states it; None where it does not say."""
     from . import implementation_parameters
 
@@ -1663,7 +1667,7 @@ def default_of(ctx: Context, shape, declaration: SimulationDeclaration, name: st
     return (declared.get(name) or {}).get("default")
 
 
-def feed_kind_of(ctx: Context, shape, declaration: SimulationDeclaration, plugin: typing.Optional[str] = None):
+def feed_kind_of(ctx: Context, shape: Shape, declaration: SimulationDeclaration, plugin: typing.Optional[str] = None):
     """The kind of feed the plugin of a run writes - the one its declaration names, or 'plugin' - or None.
 
     Asked before the run, by what draws it: a mesh is drawn once its run is
@@ -1679,12 +1683,12 @@ def feed_kind_of(ctx: Context, shape, declaration: SimulationDeclaration, plugin
         return None
 
 
-def scene_of(ctx: Context, shape, kind: str, declaration: SimulationDeclaration):
+def scene_of(ctx: Context, shape: Shape, kind: str, declaration: SimulationDeclaration):
     """The scene a declaration places the object in, with the object in it, unbuilt: what its run is drawn in."""
     return _resolve_scene_of(ctx, shape, kind, declaration)
 
 
-def _resolve_scene_of(ctx: Context, shape, kind: str, declaration: SimulationDeclaration):
+def _resolve_scene_of(ctx: Context, shape: Shape, kind: str, declaration: SimulationDeclaration):
     """The scene a declaration places the object in, with the object in it, unbuilt."""
     object_name = "%s:%s" % (shape.project_name, shape.name)
     scene_package, scene_name = resolve_resource_path(shape.project_name, declaration.scene)
@@ -1695,14 +1699,14 @@ def _resolve_scene_of(ctx: Context, shape, kind: str, declaration: SimulationDec
     return scene
 
 
-def plugin_key(ctx: Context, shape, declaration: SimulationDeclaration) -> str:
+def plugin_key(ctx: Context, shape: Shape, declaration: SimulationDeclaration) -> str:
     """The hash of the simulator 'declaration' names: how it is declared, its code and what it runs on."""
     impl = _resolve_plugin_of(ctx, shape, declaration)
     return impl.identity_key()
 
 
 async def question_key_async(
-    ctx: Context, shape, kind: str, declaration: SimulationDeclaration
+    ctx: Context, shape: Shape, kind: str, declaration: SimulationDeclaration
 ) -> typing.Optional[str]:
     """The key one run's answer is cached under, or None when it has none.
 
@@ -1762,7 +1766,7 @@ async def recording_viewpoint_async(
         return None
 
 
-def _scene_camera(ctx: Context, scene) -> dict:
+def _scene_camera(ctx: Context, scene: Scene) -> dict:
     """What the scene's 'render: png:' says - its own over its package's ('Shape.output_getopts') - or empty."""
     try:
         scene_project = ctx.get_project(scene.project_name)
@@ -1778,7 +1782,7 @@ def _scene_camera(ctx: Context, scene) -> dict:
         return {}
 
 
-def said_viewpoint(ctx: Context, shape, kind: str, declaration) -> typing.Optional[dict]:
+def said_viewpoint(ctx: Context, shape: Shape, kind: str, declaration) -> typing.Optional[dict]:
     """Where a run's pictures are taken from where something says so - the simulation's own 'render:', else its
     scene's - as 'snapshot_request' takes them; None where neither says, and the built-in corner would be all.
 
@@ -1797,7 +1801,7 @@ def said_viewpoint(ctx: Context, shape, kind: str, declaration) -> typing.Option
     return viewpoint_of(snapshot_request(ctx, scene, own=own))
 
 
-def _own_viewpoint(ctx: Context, shape, declaration) -> dict:
+def _own_viewpoint(ctx: Context, shape: Shape, declaration) -> dict:
     """'record_render.own_viewpoint' of a declaration: where the simulation's own 'render:' looks from, or empty."""
     from . import record_render
 
@@ -1823,7 +1827,7 @@ def _replaced(replaced: bool, object_name: str, declaration, impl) -> None:
         )
 
 
-def _scene_export(ctx: Context, scene, impl, directory: str):
+def _scene_export(ctx: Context, scene: Scene, impl, directory: str):
     """Who writes the scene for the plugin: the format, its implementation, the package."""
     format_name = impl.config.get("format")
     if not format_name:
@@ -1854,7 +1858,7 @@ def _scene_export(ctx: Context, scene, impl, directory: str):
 
 async def _artifact_hash(
     ctx: Context,
-    scene,
+    scene: Scene,
     impl,
     declaration,
     subject: str,
@@ -2116,7 +2120,7 @@ async def _export_scene_async(
     return os.path.join(str(record), name)
 
 
-def run_budget(ctx: Context, impl, declaration) -> typing.Tuple[float, str]:
+def run_budget(ctx: Context, impl: Implementation, declaration) -> typing.Tuple[float, str]:
     """How long one run may take, in wall-clock seconds, and what said so.
 
     The first of these that states a positive number of seconds:
@@ -2306,7 +2310,7 @@ def _caps_memo(ctx) -> dict:
     return memo
 
 
-async def plugin_caps_async(ctx: Context, impl) -> dict:
+async def plugin_caps_async(ctx: Context, impl: Implementation) -> dict:
     """What a simulation plugin says it can do: its 'caps' api, asked once and remembered.
 
     The way a provider is asked (see 'plugin_provider.Provider.get_caps'): the
@@ -2401,7 +2405,9 @@ async def plugin_caps_async(ctx: Context, impl) -> dict:
     return Capabilities(caps, confirmed=confirmed)
 
 
-async def friction_warning_async(ctx: Context, scene, impl, by_face: bool = False) -> typing.Optional[str]:
+async def friction_warning_async(
+    ctx: Context, scene: Scene, impl: Implementation, by_face: bool = False
+) -> typing.Optional[str]:
     """What a run warns about the parts its plugin gives less than their faces' figures.
 
     'by_face' is a plugin that applies friction face by face but in no
@@ -2424,7 +2430,7 @@ async def friction_warning_async(ctx: Context, scene, impl, by_face: bool = Fals
     return face_friction.warning(plugin_name, parts, by_face=by_face)
 
 
-async def _plugin_runtime_async(ctx: Context, impl):
+async def _plugin_runtime_async(ctx: Context, impl: Implementation):
     """(runtime, session) a plugin runs in: its sandbox, prepared, with its requirements installed."""
     # The image the plugin names, as for an export or a render implementation
     # (see 'Shape._run_implementation_locked'): a simulator that is not a wheel
@@ -2454,7 +2460,7 @@ async def _plugin_runtime_async(ctx: Context, impl):
 
 
 def plugin_request(
-    impl,
+    impl: Implementation,
     declaration,
     scene_file: str,
     subject: str,
@@ -2520,7 +2526,7 @@ def plugin_request(
     return request
 
 
-async def _with_forces_async(ctx: Context, shape, declaration, scene, world, impl, stored: bool):
+async def _with_forces_async(ctx: Context, shape: Shape, declaration, scene: Scene, world, impl, stored: bool):
     """'declaration' with what its 'aero:' comes to, as a copy: the other scenario is asked here, before the run.
 
     Raises:
@@ -2553,7 +2559,7 @@ async def _with_forces_async(ctx: Context, shape, declaration, scene, world, imp
 
 async def _run_plugin_async(
     ctx: Context,
-    impl,
+    impl: Implementation,
     directory: str,
     scene_file: str,
     declaration,
@@ -2772,7 +2778,9 @@ def _judge(
     )
 
 
-async def _judge_async(ctx: Context, shape, scene, world, declaration, result: dict, object_name: str, label=None):
+async def _judge_async(
+    ctx: Context, shape: Shape, scene: Scene, world, declaration, result: dict, object_name: str, label=None
+):
     """'_judge' with what its criteria read of the object, and over the object's parameters."""
     if not declaration.validation:
         return None
@@ -2812,7 +2820,7 @@ async def _judge_async(ctx: Context, shape, scene, world, declaration, result: d
 
 
 async def judge_async(
-    ctx: Context, shape, declaration: SimulationDeclaration, result: dict, validation, label: str
+    ctx: Context, shape: Shape, declaration: SimulationDeclaration, result: dict, validation, label: str
 ) -> dict:
     """What a run of 'declaration' comes to by criteria other than its own: those a requirement states.
 
@@ -2863,7 +2871,7 @@ def dysfunction_report(
 
 async def analyze_async(
     ctx: Context,
-    shape,
+    shape: Shape,
     scenario: typing.Optional[str] = None,
     implementation: typing.Optional[str] = None,
     impl_params: typing.Optional[dict] = None,

@@ -32,12 +32,13 @@ from ..qualification import BasicQualification, Qualification
 
 if typing.TYPE_CHECKING:
     from ...context import Context
+    from ...shape import Shape
 
 # The key of an object's (or a package's) configuration of this check.
 CONFIG_KEY = "cmf"
 
 
-def _required(ctx: typing.Optional["Context"], shape) -> bool:
+def _required(ctx: typing.Optional["Context"], shape: "Shape") -> bool:
     """Whether 'require: true' is set for this check, on the object or on its package.
 
     On the object it is 'qual: basic: cmf: require:'; on the package, 'cmf:
@@ -52,7 +53,7 @@ def _required(ctx: typing.Optional["Context"], shape) -> bool:
     return isinstance(section, dict) and section.get("require") is True
 
 
-def _purchasable(shape, ctx: typing.Optional["Context"] = None) -> bool:
+def _purchasable(shape: "Shape", ctx: typing.Optional["Context"] = None) -> bool:
     if isinstance(shape, Assembly):
         return shape.is_declared_purchasable()
     if not hasattr(shape, "get_store_data"):
@@ -79,7 +80,7 @@ def claim_problems(ctx: "Context", kind: str, reference: str, relative_to: str):
     return []
 
 
-def part_findings(ctx: "Context", shape) -> list:
+def part_findings(ctx: "Context", shape: "Shape") -> list:
     """What keeps a part's CMF from being specified, as sentences; [] when nothing does."""
     summary = pc_cmf.summary_of(shape)
     findings = []
@@ -107,7 +108,7 @@ def part_findings(ctx: "Context", shape) -> list:
     return findings
 
 
-def assembly_findings(ctx: "Context", shape) -> list:
+def assembly_findings(ctx: "Context", shape: "Shape") -> list:
     """What CMF an assembly sets itself, if it is not bought whole; [] otherwise."""
     if _purchasable(shape, ctx):
         findings = []
@@ -133,7 +134,7 @@ class CmfTest(BasicQualification):
     # What it states of its CMF, and whether it is bought in whatever it comes in.
     READS = ("properties", "sku", "vendor")
 
-    async def cache_key_suffix(self, ctx: "Context", shape) -> str:
+    async def cache_key_suffix(self, ctx: "Context", shape: "Shape") -> str:
         """Whether its package requires it, and what the colour, material and finish it names are declared as."""
         described = pc_cmf.key_of(ctx, shape) if not isinstance(shape, Sketch) else {}
         return "require=%d;cmf=%s" % (
@@ -141,7 +142,7 @@ class CmfTest(BasicQualification):
             json.dumps(described, sort_keys=True, default=str),
         )
 
-    def inapplicable(self, shape, forced=False, ctx: typing.Optional["Context"] = None):
+    def inapplicable(self, shape: "Shape", forced=False, ctx: typing.Optional["Context"] = None):
         """Why this check has nothing to say of 'shape', or None.
 
         'forced' is a manufacturability check testing what another object is
@@ -156,7 +157,9 @@ class CmfTest(BasicQualification):
             return "it is bought, in whatever its vendor sells it in"
         return None
 
-    async def test(self, tests_to_run: list[Qualification], ctx: "Context", shape, test_ctx: dict = {}) -> bool:
+    async def test(
+        self, tests_to_run: list[Qualification], ctx: "Context", shape: "Shape", test_ctx: dict = {}
+    ) -> bool:
         # Never remembered: the verdict turns on declarations the shape's key
         # does not cover - whether the colours it names claim to be had, in
         # whichever package declares them - and on 'cmf: {require:}', and what

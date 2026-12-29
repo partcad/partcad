@@ -94,6 +94,7 @@ from .process_crash import describe_exit_code
 from .scene_factory import SceneFactoryAssy
 
 if typing.TYPE_CHECKING:
+    from .assembly import Assembly
     from .context import Context
     from .project import Project
 
@@ -463,7 +464,7 @@ class SceneFactoryWalls(SceneFactoryAssy):
             "location": [[round(x, DIGITS), round(y, DIGITS), 0.0], [0.0, 0.0, 1.0], round(segment["heading"], DIGITS)],
         }
 
-    async def prepare_async(self, assembly) -> None:
+    async def prepare_async(self, assembly: "Assembly") -> None:
         """Read the outline, key the scene on the sketch's content, and then prepare it as an ASSY scene.
 
         The sketch's name is in the key already, and what it contains is not
@@ -482,7 +483,7 @@ class SceneFactoryWalls(SceneFactoryAssy):
         await self._links_async()
         return await super().subassemblies_async(assembly)
 
-    async def instantiate_async(self, assembly):
+    async def instantiate_async(self, assembly: "Assembly"):
         await self._links_async()
         await super().instantiate_async(assembly)
 

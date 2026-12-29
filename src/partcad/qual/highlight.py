@@ -60,6 +60,7 @@ from ..part_config import PartConfiguration
 if typing.TYPE_CHECKING:
     from ..context import Context
     from ..project import Project
+    from ..shape import Shape
 
 # The key of an artifact naming the link of it that is the finding, as a path
 # of link names from the artifact's root: what the viewer leaves unfaded.
@@ -175,7 +176,7 @@ def name_of(subject_name: str, check: str) -> str:
 
 async def make_async(
     ctx: "Context",
-    shape,
+    shape: "Shape",
     check: str,
     title: str,
     desc: str,
@@ -239,7 +240,7 @@ async def restore_async(ctx, artifact: dict) -> bool:
     pieces = recipe.get("geometry") or []
     if not pieces or not all(os.path.isfile(piece.get("path") or "") for piece in pieces):
         return False
-    project = ctx.get_project(artifact.get("package"))
+    project: typing.Optional["Project"] = ctx.get_project(artifact.get("package"))
     if project is None:
         return False
 

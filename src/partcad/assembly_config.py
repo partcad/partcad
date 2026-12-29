@@ -14,6 +14,9 @@ from .assembly_config_manufacturing import AssemblyConfigManufacturing
 from .config import Configuration
 from .shape_config import ShapeConfiguration
 
+if typing.TYPE_CHECKING:
+    from .assembly import Assembly
+
 
 class AssemblyConfiguration(Configuration, ShapeConfiguration):
     """How the declaration of an assembly is normalized: nothing constructs one, 'normalize' is all it is."""
@@ -36,6 +39,6 @@ class AssemblyConfiguration(Configuration, ShapeConfiguration):
         return ShapeConfiguration.normalize(name, config)
 
     @staticmethod
-    def get_manufacturing_data(assembly) -> AssemblyConfigManufacturing:
+    def get_manufacturing_data(assembly: "Assembly") -> AssemblyConfigManufacturing:
         final_config = assembly.get_final_config()
         return AssemblyConfigManufacturing(final_config)

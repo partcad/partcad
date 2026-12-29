@@ -20,8 +20,13 @@ from the geometry, and a check that guessed would be refusing parts that the
 shop next door cuts every day.
 """
 
+import typing
+
 from ...part_config_manufacturing import MACHINE_LASER
 from .manufacturability_machine import ManufacturabilityMachineTest
+
+if typing.TYPE_CHECKING:
+    from ...shape import Shape
 
 
 class ManufacturabilityLaserTest(ManufacturabilityMachineTest):
@@ -31,7 +36,7 @@ class ManufacturabilityLaserTest(ManufacturabilityMachineTest):
         """Registered under the name '-f manufacturability-laser' selects."""
         super().__init__("manufacturability-laser")
 
-    def judge(self, shape, machine, measured, judged_removed: bool = False) -> bool:
+    def judge(self, shape: "Shape", machine, measured, judged_removed: bool = False) -> bool:
         """Every face is either a wall along the beam or a face across it."""
         if measured.get("other", 0):
             return self.report_tilted(

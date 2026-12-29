@@ -30,8 +30,11 @@ from .interface import port_location
 from .shape_ports import prepare_async as prepare_ports_async
 
 if typing.TYPE_CHECKING:
+    from .assembly import Assembly
     from .context import Context
+    from .interface import Interface
     from .project import Project
+    from .shape import Shape
 
 
 @telemetry.instrument()
@@ -163,7 +166,7 @@ class AssemblyFactoryAssy(AssemblyFactoryFile):
             return ()
         return tuple(kind for kind in cmf.KINDS if params.get(kind) not in (None, ""))
 
-    def with_propagated_cmf(self, item, params: dict) -> dict:
+    def with_propagated_cmf(self, item: Optional["Shape"], params: dict) -> dict:
         """'params' and the colour, material and finish this assembly states, for those nothing else does.
 
         An assembly's CMF parameters pass to its links (docs/design/cmf.md,
@@ -203,7 +206,7 @@ class AssemblyFactoryAssy(AssemblyFactoryFile):
         propagated = self.with_propagated_cmf(item, params)
         return item if propagated is params else await self.ctx._get_part_async(name, propagated, referrer=referrer)
 
-    async def prepare_async(self, assembly) -> None:
+    async def prepare_async(self, assembly: "Assembly") -> None:
         """Resolve every part and assembly this one links to, without building.
 
         Walking the links is what pulls in the packages an assembly *really*
@@ -276,7 +279,7 @@ class AssemblyFactoryAssy(AssemblyFactoryFile):
         if linked is not None:
             linked.append((name, item))
 
-    async def add_linked_to_key(self, assembly, linked: list, unkeyed: list, connects: bool) -> None:
+    async def add_linked_to_key(self, assembly: "Assembly", linked: list, unkeyed: list, connects: bool) -> None:
         """Key 'assembly' on what it links to, adding the name of each that has no key to 'unkeyed'.
 
         Each object's key, in the order the file names them, followed - for an
@@ -380,7 +383,7 @@ class AssemblyFactoryAssy(AssemblyFactoryFile):
             declared[item_id] = interfaces
         return declared
 
-    def _compatible_full_names(self, interface) -> set:
+    def _compatible_full_names(self, interface: "Interface") -> set:
         """'interface' and every interface it is a drop-in for, by full name, each instantiated.
 
         Instantiated for the reason the interfaces themselves are (see
@@ -394,7 +397,7 @@ class AssemblyFactoryAssy(AssemblyFactoryFile):
                 names.add(ancestor.full_name)
         return names
 
-    async def subassemblies_async(self, assembly) -> list:
+    async def subassemblies_async(self, assembly: "Assembly") -> list:
         """The assemblies this file links to, resolved but not built.
 
         The same links 'prepare_node_async()' walks, kept rather than prepared:
@@ -437,7 +440,7 @@ class AssemblyFactoryAssy(AssemblyFactoryFile):
         if item is not None:
             found.append(item)
 
-    def instantiate(self, assembly):
+    def instantiate(self, assembly: "Assembly"):
         # # This method is best executed on a thread but the current Python version
         # # might not be good enough to do that.
         # try:
@@ -452,7 +455,7 @@ class AssemblyFactoryAssy(AssemblyFactoryFile):
         #     # Running on a dedicated thread and there is no event loop here yet.
         asyncio.run(self.instantiate_async(assembly))
 
-    async def instantiate_async(self, assembly):
+    async def instantiate_async(self, assembly: "Assembly"):
         await super().instantiate(assembly)
 
         with pc_logging.Action("ASSY", assembly.project_name, assembly.name):
@@ -487,7 +490,7 @@ class AssemblyFactoryAssy(AssemblyFactoryFile):
 
             self.count_instantiated()
 
-    def name_joints(self, assembly) -> None:
+    def name_joints(self, assembly: "Assembly") -> None:
         """Make every joint's name unique across the assembly, in link order.
 
         A joint is named '<child link>-<target link>' unless its connection says
@@ -547,7 +550,7 @@ class AssemblyFactoryAssy(AssemblyFactoryFile):
         )
         return {key: value for key, value in node.items() if key != "fixed"}
 
-    def apply_root_placement(self, assembly, node) -> None:
+    def apply_root_placement(self, assembly: "Assembly", node) -> None:
         """Move what the file holds by where its root node says it is.
 
         The root node has no node of its own to carry a placement on any more, so
@@ -618,7 +621,7 @@ class AssemblyFactoryAssy(AssemblyFactoryFile):
             )
         return names
 
-    async def handle_node_list(self, assembly, node_list):
+    async def handle_node_list(self, assembly: "Assembly", node_list):
         tasks = []
 
         check_stage_sequence(node_list, self.name)
@@ -737,7 +740,7 @@ class AssemblyFactoryAssy(AssemblyFactoryFile):
             return []
         return list(also) if isinstance(also, list) else [also]
 
-    async def resolve_also(self, assembly) -> None:
+    async def resolve_also(self, assembly: "Assembly") -> None:
         """Check the further joints each link of a list says it makes, and record them.
 
         A link is placed once, by the one connection that says where it goes. A
@@ -844,7 +847,7 @@ class AssemblyFactoryAssy(AssemblyFactoryFile):
             "meets": apart <= self.ALSO_DISTANCE and facing <= self.ALSO_FACING,
         }
 
-    def implemented_interface(self, item, interface_name, link_name, problems):
+    def implemented_interface(self, item: "Shape", interface_name, link_name, problems):
         """The name 'item' implements a connection's interface under, or None, reported.
 
         A connection names an interface the way a package declares it, and an
@@ -916,7 +919,7 @@ class AssemblyFactoryAssy(AssemblyFactoryFile):
             ),
         )
 
-    async def handle_node(self, assembly, node, link_name=None):
+    async def handle_node(self, assembly: "Assembly", node, link_name=None):
         """One node of the file, as the child it places.
 
         'link_name' is what this assembly addresses the child by, resolved over
@@ -1702,7 +1705,7 @@ class AssemblyFactoryAssy(AssemblyFactoryFile):
         else:
             return None
 
-    def info(self, shape):
+    def info(self, shape: "Assembly"):
         """The usual shape info, plus the joints the assembly is a mechanism of.
 
         The assembly is instantiated for it, which reads the ASSY file and not

@@ -57,6 +57,7 @@ from ..topology import printability as pc_printability
 
 if typing.TYPE_CHECKING:
     from ...context import Context
+    from ...shape import Shape
 
 NAME = "print-time"
 
@@ -92,7 +93,7 @@ def _model(stats: dict, router: Optional[str] = None) -> str:
     return "on its router's program ('%s'), as its printer states it (%s)" % (router, ", ".join(said))
 
 
-def router_key(ctx: "Context", part) -> str:
+def router_key(ctx: "Context", part: "Shape") -> str:
     """Who writes 'part''s program and how, for a verdict on its time: what moves it when nothing else does.
 
     PartCAD's own route is keyed by the declaration ('printability.declaration_key').
@@ -133,7 +134,7 @@ async def _walk(assembly, counts: dict, parts: dict) -> None:
             parts.setdefault(name, item)
 
 
-def _request(ctx: "Context", part):
+def _request(ctx: "Context", part: Part):
     """What 'printability' would ask of 'part', so that both checks share one route run; None for the route alone."""
     try:
         return pc_printability.request(pc_printability.inputs(ctx, part))
@@ -153,7 +154,7 @@ class PrintTimeTest(BasicQualification):
         """`pc qual test -f print` selects it with 'printability'."""
         super().__init__(NAME)
 
-    def inapplicable(self, shape):
+    def inapplicable(self, shape: "Shape"):
         if isinstance(shape, Assembly):
             # Whether it holds a printed part is a walk of it, which is 'test''s.
             return print_limits.not_made(shape)
@@ -163,7 +164,7 @@ class PrintTimeTest(BasicQualification):
             return "it is not made by the 'additive' method ('manufacturing: method')"
         return print_limits.not_made(shape)
 
-    async def cache_key_suffix(self, ctx: "Context", shape) -> str:
+    async def cache_key_suffix(self, ctx: "Context", shape: "Shape") -> str:
         """'maxMinutes', and the print of every part it times (see 'printability.declaration_key').
 
         An assembly's own hash covers what it is built of, which parts and how
@@ -199,7 +200,7 @@ class PrintTimeTest(BasicQualification):
         return ".print-time=" + hashlib.sha256("\n".join(keys).encode()).hexdigest()[:16]
 
     async def test(
-        self, tests_to_run: list[Qualification], ctx: "Context", shape, test_ctx: Optional[dict] = None
+        self, tests_to_run: list[Qualification], ctx: "Context", shape: "Shape", test_ctx: Optional[dict] = None
     ) -> bool:
         if test_ctx is None:
             test_ctx = {}
@@ -237,7 +238,7 @@ class PrintTimeTest(BasicQualification):
             )
         return self.TEST_PASSED
 
-    async def _time(self, ctx: "Context", shape, part, test_ctx):
+    async def _time(self, ctx: "Context", shape: "Shape", part: Part, test_ctx):
         """(seconds, stats) for 'part', or the verdict on 'shape' that it could not be timed.
 
         'stats["router"]' says whose program it is.
@@ -280,7 +281,7 @@ class PrintTimeTest(BasicQualification):
         return float(seconds), stats
 
     @staticmethod
-    async def _routed(ctx: "Context", part) -> dict:
+    async def _routed(ctx: "Context", part: Part) -> dict:
         """The part's program as its router writes it, into a scratch directory thrown away after: its route's answer.
 
         Timed as every printer's route is ('Shape._time_print_async'), and
@@ -296,7 +297,7 @@ class PrintTimeTest(BasicQualification):
         finally:
             records.remove_staging(scratch)
 
-    async def _assembly(self, ctx: "Context", shape, limit, test_ctx) -> bool:
+    async def _assembly(self, ctx: "Context", shape: "Shape", limit, test_ctx) -> bool:
         counts, parts = {}, {}
         await _walk(shape, counts, parts)
         if not parts:

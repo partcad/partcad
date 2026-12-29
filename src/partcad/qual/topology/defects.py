@@ -59,6 +59,7 @@ from ..qualification import Qualification, TopologyQualification
 
 if typing.TYPE_CHECKING:
     from ...context import Context
+    from ...shape import Shape
 
 # The 'degenerate' check's threshold for a whole part, in millimetres, which is
 # what a piece is held to unless the object says otherwise.
@@ -83,7 +84,7 @@ class DefectsTest(TopologyQualification):
     def __init__(self) -> None:
         super().__init__("defects")
 
-    def inapplicable(self, shape):
+    def inapplicable(self, shape: "Shape"):
         if isinstance(shape, Sketch):
             return "a sketch is not a body"
         if isinstance(shape, Assembly):
@@ -91,7 +92,7 @@ class DefectsTest(TopologyQualification):
         # A wall is a skin by its type, every edge of which is free on purpose.
         return pc_surface.not_a_body(shape)
 
-    def _min_length(self, shape) -> float:
+    def _min_length(self, shape: "Shape") -> float:
         value = self.params(shape).get("minLength", DEFAULT_MIN_LENGTH)
         if not isinstance(value, (int, float)) or isinstance(value, bool) or value < 0:
             return DEFAULT_MIN_LENGTH
@@ -101,7 +102,7 @@ class DefectsTest(TopologyQualification):
         return await highlight.restore_async(ctx, artifact)
 
     async def test(
-        self, tests_to_run: list[Qualification], ctx: "Context", shape, test_ctx: Optional[dict] = None
+        self, tests_to_run: list[Qualification], ctx: "Context", shape: "Shape", test_ctx: Optional[dict] = None
     ) -> bool:
         if test_ctx is None:
             test_ctx = {}

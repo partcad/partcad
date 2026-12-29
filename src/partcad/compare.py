@@ -56,6 +56,7 @@ from . import physics as pc_physics
 
 if typing.TYPE_CHECKING:
     from .context import Context
+    from .shape import Shape
 
 VOLUME = "volume"
 DISPLACEMENT = "displacement"
@@ -173,7 +174,7 @@ def quantity(value, unit) -> str:
     return "%s %s" % (number(value), unit) if unit else number(value)
 
 
-async def _tolerance(shape) -> typing.Tuple[typing.Optional[float], typing.Optional[str]]:
+async def _tolerance(shape: Shape) -> typing.Tuple[typing.Optional[float], typing.Optional[str]]:
     """(how precisely 'shape' is to be made, or None; why it is None or NaN)."""
     try:
         value = await shape.get_tolerance()
@@ -200,11 +201,11 @@ def allowance(reference_tolerance, reference_note, current_tolerance, current_no
     return (reference_tolerance or 0.0) + (current_tolerance or 0.0), None
 
 
-def name_of(shape) -> str:
+def name_of(shape: Shape) -> str:
     return "%s:%s" % (shape.project_name, shape.name)
 
 
-async def _displacement(ctx: Context, shape) -> dict:
+async def _displacement(ctx: Context, shape: Shape) -> dict:
     """'{"displacement", "cavities", "displacementUnknown"}' of one object, measured in a sandbox.
 
     A measurement that fails leaves the displacement not known and says why,
@@ -226,7 +227,7 @@ async def _displacement(ctx: Context, shape) -> dict:
     }
 
 
-async def side_async(ctx: Context, shape, displacement: bool = False) -> dict:
+async def side_async(ctx: Context, shape: Shape, displacement: bool = False) -> dict:
     """What one of the two objects is: its name, kind, volume, mass and tolerance.
 
     With 'displacement', its displacement as well, and how many voids are

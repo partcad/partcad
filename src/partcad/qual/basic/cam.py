@@ -52,6 +52,7 @@ from ..qualification import BasicQualification, Qualification, implementation_ke
 
 if typing.TYPE_CHECKING:
     from ...context import Context
+    from ...shape import Shape
 
 
 class CamTest(BasicQualification):
@@ -59,7 +60,7 @@ class CamTest(BasicQualification):
         """`pc qual test -f cam` selects it, and nothing else now starts with `cam`."""
         super().__init__("cam")
 
-    def inapplicable(self, shape):
+    def inapplicable(self, shape: "Shape"):
         if not isinstance(shape, (Part, Sketch)):
             return "only a part or a sketch is cut on a machine"
         try:
@@ -71,7 +72,7 @@ class CamTest(BasicQualification):
             return "it names no machine to route it on ('cnc:', 'laser:' or 'drill:' under 'manufacturing:')"
         return None
 
-    def _config(self, shape):
+    def _config(self, shape: "Shape"):
         """The job the object declares, or None when this test does not apply.
 
         A malformed section is *not* None: it is a failure, and it is raised
@@ -82,7 +83,7 @@ class CamTest(BasicQualification):
             return None
         return pc_cam.config_of(shape, self._machines(shape)[0])
 
-    def _machines(self, shape) -> list:
+    def _machines(self, shape: "Shape") -> list:
         """Which machines this object has to answer for, in a stable order.
 
         A part may name several, and they are alternatives rather than stages:
@@ -106,7 +107,7 @@ class CamTest(BasicQualification):
         choices = [kind for kind in choices if kind in ROUTED_MACHINES]
         return choices if len(choices) > 1 else [None]
 
-    async def cache_key_suffix(self, ctx: "Context", shape) -> str:
+    async def cache_key_suffix(self, ctx: "Context", shape: "Shape") -> str:
         """What this test reads beyond the shape, folded into the test's hash.
 
         Five things. The first four are what `CaeTest` folds in, for the same
@@ -163,7 +164,7 @@ class CamTest(BasicQualification):
         return ".cam=" + hashlib.md5("\n".join(parts).encode()).hexdigest()
 
     async def test(
-        self, tests_to_run: list[Qualification], ctx: "Context", shape, test_ctx: Optional[dict] = None
+        self, tests_to_run: list[Qualification], ctx: "Context", shape: "Shape", test_ctx: Optional[dict] = None
     ) -> bool:
         """Produce the route, and pass the object only if one came back.
 

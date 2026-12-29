@@ -148,7 +148,7 @@ def resolve_alias(ctx: Optional["Context"], assembly: Optional[Assembly]) -> Opt
     return assembly
 
 
-def check_source(assembly, ignore_manufacturability: bool = False):
+def check_source(assembly: Assembly, ignore_manufacturability: bool = False):
     """Refuse to write an instruction book for something that has no steps.
 
     Raises 'NotAnAssemblyFileError' unless the assembly is an ASSY, and
@@ -251,7 +251,9 @@ def view_facing(directions):
 class ImageSource:
     """Where the pictures of a document come from."""
 
-    async def shape_image_async(self, shape, key=None, alt=None, caption=None, annotations=None, along=None, view=None):
+    async def shape_image_async(
+        self, shape: "Shape", key=None, alt=None, caption=None, annotations=None, along=None, view=None
+    ):
         return None
 
     def shape_image(self, shape, key=None, alt=None, caption=None, annotations=None, along=None, view=None):
@@ -272,7 +274,9 @@ class PackageImages(ImageSource):
         self.output_dir = output_dir
         self.return_path = return_path
 
-    async def shape_image_async(self, shape, key=None, alt=None, caption=None, annotations=None, along=None, view=None):
+    async def shape_image_async(
+        self, shape: "Shape", key=None, alt=None, caption=None, annotations=None, along=None, view=None
+    ):
         # The image is looked up where the shape's own configuration puts it, the
         # same way rendering it there does. Deep copy: the merge is in place.
         image_cfg = render_cfg_merge(copy.deepcopy(self.render_cfg), shape.config.get("render") or {})
@@ -324,7 +328,9 @@ class RenderedImages(ImageSource):
         # is never holding one. See '_sandbox_budget()'.
         self._budget = _sandbox_budget()
 
-    async def shape_image_async(self, shape, key=None, alt=None, caption=None, annotations=None, along=None, view=None):
+    async def shape_image_async(
+        self, shape: "Shape", key=None, alt=None, caption=None, annotations=None, along=None, view=None
+    ):
         if key is None:
             key = "%s:%s" % (shape.project_name, shape.name)
 
@@ -603,7 +609,7 @@ class GuideSection:
     view: Optional[tuple] = None
 
 
-def _step_source(assembly):
+def _step_source(assembly: Assembly):
     """The assembly whose children are the items that get assembled.
 
     An assembly that holds nothing but one embedded 'links:' container holds
@@ -627,7 +633,7 @@ def _step_source(assembly):
     return assembly
 
 
-def _display_name(assembly):
+def _display_name(assembly: Assembly):
     """What to call an assembly in the document.
 
     An assembly embedded in an ASSY file is named after the file it is embedded
@@ -681,7 +687,7 @@ def _assembly_key(assembly):
     return (assembly.project_name, assembly.name)
 
 
-async def _build_section(ctx, assembly, content=None, top=False, budget=None):
+async def _build_section(ctx, assembly: Assembly, content=None, top=False, budget=None):
     """The section documenting one assembly, steps measured.
 
     Composing the steps is bookkeeping over what the ASSY file already says, and
@@ -793,12 +799,12 @@ def _fastens(child, step) -> bool:
     return _object_key(child.item) == _object_key(step.item)
 
 
-def _object_key(item) -> str:
+def _object_key(item: "Shape") -> str:
     """What makes two items the same thing to fetch: the same object, with the same parameters."""
     return "%s:%s" % (getattr(item, "project_name", ""), getattr(item, "name", ""))
 
 
-def _counterpart(assembly, placed, child):
+def _counterpart(assembly: Assembly, placed, child):
     """What the item of this step is joined to (see 'assembly_explode.counterpart')."""
     return assembly_explode.counterpart(assembly, placed, child)
 
@@ -1168,7 +1174,9 @@ def package_author(project: "Project"):
     return None
 
 
-async def build_readme_document_async(project: "Project", assembly, images: ImageSource, dir_path=None) -> doc.Document:
+async def build_readme_document_async(
+    project: "Project", assembly: Assembly, images: ImageSource, dir_path=None
+) -> doc.Document:
     """The markdown document of an assembly: what it is made of."""
     grouped = await assembly.get_bom_grouped_async(project.ctx)
 
@@ -1227,7 +1235,7 @@ async def build_guide_document_async(
 async def build_guide_async(
     ctx: "Context",
     project: "Project",
-    assembly,
+    assembly: Assembly,
     images: ImageSource,
     dir_path=None,
     recursive=True,
@@ -1400,7 +1408,7 @@ async def build_part_plan_async(ctx: "Context", project: "Project", part, images
 async def guide_document_async(
     ctx: "Context",
     project: "Project",
-    assembly,
+    assembly: Assembly,
     label,
     dir_path=None,
     ignore_manufacturability=False,
@@ -1437,7 +1445,7 @@ async def guide_document_async(
 async def guide_async(
     ctx: "Context",
     project: "Project",
-    assembly,
+    assembly: Assembly,
     label,
     dir_path=None,
     ignore_manufacturability=False,
@@ -1469,7 +1477,7 @@ async def part_plan_async(ctx: "Context", project: "Project", part, choices=None
             yield await build_part_plan_async(ctx, project, part, images, choices)
 
 
-async def _title_page(project: "Project", assembly, images, sections, ctx=None):
+async def _title_page(project: "Project", assembly: Assembly, images, sections, ctx=None):
     blocks: list[doc.Block] = [doc.Heading(assembly.name, level=1)]
 
     image = await images.shape_image_async(assembly, alt=assembly.name)
@@ -1495,7 +1503,7 @@ async def _title_page(project: "Project", assembly, images, sections, ctx=None):
     return doc.Page(title=assembly.name, blocks=blocks)
 
 
-async def _size_words(ctx: Optional["Context"], shape) -> Optional[str]:
+async def _size_words(ctx: Optional["Context"], shape: "Shape") -> Optional[str]:
     """How big a shape is, along X, Y and Z, in millimetres and inches."""
     if ctx is None:
         return None
@@ -1910,7 +1918,7 @@ def _counterpart_key(section: GuideSection, step: GuideStep):
     return None
 
 
-def _links_page(project: "Project", assembly, grouped, dir_path):
+def _links_page(project: "Project", assembly: Assembly, grouped, dir_path):
     blocks: list[doc.Block] = [doc.Heading("Links", level=1)]
 
     items = []

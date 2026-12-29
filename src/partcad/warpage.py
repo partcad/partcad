@@ -95,6 +95,7 @@ from .part_config_manufacturing import MACHINE_FFF, METHOD_ADDITIVE, PRINT_TEMPE
 if typing.TYPE_CHECKING:
     from .context import Context
     from .project import Project
+    from .shape import Shape
 
 # What the comparison writes, whatever the implementation's field is.
 MODEL_EXTENSION = "glb"
@@ -134,7 +135,7 @@ NotRun = pc_cae.NotRun
 # --------------------------------------------------------------------------- #
 
 
-def locked(shape) -> typing.Optional[str]:
+def locked(shape: Shape) -> typing.Optional[str]:
     """Why this analysis does not apply to 'shape', as the end of a sentence about it, or None when it does.
 
     What the IDE says of the tab it does not open, and what `pc cae warpage` says
@@ -163,7 +164,7 @@ def nothing_to_run(shape, what: str) -> str:
     return "%s cannot be analysed for warpage: %s" % (what, locked(shape) or "there is nothing to run")
 
 
-def of_shape(shape, config) -> list:
+def of_shape(shape: Shape, config) -> list:
     """The one entry of a part printed on a filament printer, whether or not it has a `warpage:` section; else none.
 
     Raises:
@@ -214,7 +215,7 @@ class Inputs:
         self.missing: list = []
 
 
-def inputs(ctx: Context, shape) -> Inputs:
+def inputs(ctx: Context, shape: Shape) -> Inputs:
     """What the part's printer and its material say about its print, and what they do not."""
     result = Inputs()
     printer = print_limits.printer_inputs(shape, GEOMETRY + PRINT_TEMPERATURE_KEYS)
@@ -262,7 +263,7 @@ _ROWS = (
 )
 
 
-def process_rows(ctx: Context, shape) -> list:
+def process_rows(ctx: Context, shape: Shape) -> list:
     """How the part is printed, as a client shows it: a label and a value each, None for what is not stated.
 
     'name' is the key it is stated under, and 'material' the first.
@@ -393,7 +394,7 @@ def check_program(text: str, process: dict, router: str) -> None:
         )
 
 
-async def _program_async(shape, ctx: Context, scratch: str) -> tuple:
+async def _program_async(shape: Shape, ctx: Context, scratch: str) -> tuple:
     """The part's program and who wrote it: what `pc cam -m fff` writes, into a directory thrown away after."""
     try:
         route = await shape.route_async(
@@ -410,7 +411,7 @@ async def _program_async(shape, ctx: Context, scratch: str) -> tuple:
 # --------------------------------------------------------------------------- #
 
 
-async def design_async(ctx: Context, shape):
+async def design_async(ctx: Context, shape: Shape):
     """What the part is a print of: the part its `manufacturing: source:` names, or itself where it names none."""
     from .part_config import PartConfiguration
     from .qual.basic.manufacturability_reference import resolve_reference
@@ -572,7 +573,7 @@ _DRAWN = ("scale", "choices", "bar")
 
 
 async def compare_async(
-    ctx: Context, shape, design, field: bytes, process: dict, axis, tolerance, directory: str
+    ctx: Context, shape: Shape, design, field: bytes, process: dict, axis, tolerance, directory: str
 ) -> dict:
     """How far each face and edge of the design is out, with the model that shows it and its record in 'directory'.
 
@@ -641,7 +642,7 @@ async def compare_async(
     return answer
 
 
-async def _drawn_async(ctx: Context, shape, directory: str) -> dict:
+async def _drawn_async(ctx: Context, shape: Shape, directory: str) -> dict:
     """What the record in 'directory' is coloured by and what else there is to draw of it: '_DRAWN', each or None.
 
     Said by what draws it, as of any other analysis's result
@@ -673,7 +674,7 @@ async def _drawn_async(ctx: Context, shape, directory: str) -> dict:
 
 
 async def run_async(
-    shape,
+    shape: Shape,
     ctx: Context,
     scenario,
     project: typing.Optional[Project],
@@ -792,7 +793,9 @@ async def run_async(
     }
 
 
-async def _field_async(shape, ctx: Context, design, impl, name, program, asked, axis, kwargs, scratch, stored) -> tuple:
+async def _field_async(
+    shape: Shape, ctx: Context, design, impl, name, program, asked, axis, kwargs, scratch, stored
+) -> tuple:
     """(the field, what the implementation said beside it): solved, or read back where the question was asked before."""
     script = await shape._materialize_output_script(ctx, impl)
     obj = await design.get_wrapped(ctx)

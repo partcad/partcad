@@ -59,6 +59,8 @@ from .manufacturability_reference import resolve_reference
 
 if typing.TYPE_CHECKING:
     from ...context import Context
+    from ...project import Project
+    from ...shape import Shape
 
 # What manufacturers are being asked about parts right now, by (event loop,
 # provider, part): one task for each, whoever is waiting on it. A package's
@@ -69,7 +71,7 @@ if typing.TYPE_CHECKING:
 _asking: dict = {}
 
 
-async def tolerance_failure(part) -> str | None:
+async def tolerance_failure(part: "Shape") -> str | None:
     """Why a part that is made does not say how precisely, or None if it does.
 
     The verdict of 'ManufacturabilityTest.tolerance_failure', which documents
@@ -87,7 +89,7 @@ async def tolerance_failure(part) -> str | None:
     return None
 
 
-async def tolerance_is_per_feature(part) -> bool:
+async def tolerance_is_per_feature(part: Part) -> bool:
     tolerance = await part.get_tolerance()
     return tolerance is not None and math.isnan(tolerance)
 
@@ -97,7 +99,7 @@ def _suppliers_key(suppliers: dict) -> str:
     return json.dumps(sorted([str(name), extra] for name, extra in suppliers.items()), sort_keys=True, default=str)
 
 
-async def _sold_async(ctx: "Context", shape, seen=()) -> list:
+async def _sold_async(ctx: "Context", shape: "Shape", seen=()) -> list:
     """How 'shape' is sold, and everything it is made of: its stock, and what is placed in an assembly put together.
 
     None of it is in the hash of any of them, because it is not what a thing
@@ -133,12 +135,14 @@ class ManufacturabilityTest(BasicQualification):
     def __init__(self) -> None:
         super().__init__("manufacturability")
 
-    def inapplicable(self, shape):
+    def inapplicable(self, shape: "Shape"):
         if not shape.is_manufacturable:
             return "it says it is not manufacturable ('manufacturable: false')"
         return None
 
-    async def test(self, tests_to_run: list[Qualification], ctx: "Context", shape, test_ctx: dict = {}) -> bool:
+    async def test(
+        self, tests_to_run: list[Qualification], ctx: "Context", shape: "Shape", test_ctx: dict = {}
+    ) -> bool:
         if not shape.is_manufacturable and "force_manufacturing" not in test_ctx:
             return self.not_applicable(shape, self.inapplicable(shape))
 
@@ -184,7 +188,7 @@ class ManufacturabilityTest(BasicQualification):
         # is all of this test that applies to it: nothing manufactures a drawing.
         return self.passed(shape, "reproducible; a sketch is not itself made, so nothing else is asked of it")
 
-    def reproducibility_failure(self, shape) -> str | None:
+    def reproducibility_failure(self, shape: "Shape") -> str | None:
         """Why this object cannot be made again, or None if it can.
 
         Manufacturing is repetition: the run after this one has to produce the
@@ -218,7 +222,7 @@ class ManufacturabilityTest(BasicQualification):
             return None
         return "It is not reproducible: %s" % failure
 
-    async def cache_key_suffix(self, ctx: "Context", shape) -> str:
+    async def cache_key_suffix(self, ctx: "Context", shape: "Shape") -> str:
         """What this test reads beyond the shape itself, folded into the test's hash.
 
         A shape's hash covers what the shape is, and the software it ships with
@@ -258,7 +262,7 @@ class ManufacturabilityTest(BasicQualification):
                 # would be handed back for a declaration that now passes. Line
                 # above folds it in for the shape's own file, for this reason.
                 declared.append("%s@%s@%s" % (ref, software.config.get("fileFrom"), software.declared_hash()))
-        project = ctx.get_project(shape.project_name)
+        project: typing.Optional["Project"] = ctx.get_project(shape.project_name)
         own_suppliers = await project.get_suppliers_async() if project is not None else {}
         if own_suppliers:
             # Where its package buys it and what it is made of (see
@@ -275,7 +279,7 @@ class ManufacturabilityTest(BasicQualification):
             return ""
         return ".declared=" + hashlib.sha256(";".join(declared).encode()).hexdigest()[:16]
 
-    def cache_key_loaded(self, ctx: "Context", shape) -> str:
+    def cache_key_loaded(self, ctx: "Context", shape: "Shape") -> str:
         """What a kept verdict turns on that no hash covers: what is loaded, and what the user chose."""
         declared = []
         if isinstance(shape, Part) and unreproducible_reason(_final_config(shape)) is not None:
@@ -316,7 +320,7 @@ class ManufacturabilityTest(BasicQualification):
             return ""
         return ".loaded=" + hashlib.sha256(";".join(declared).encode()).hexdigest()[:16]
 
-    async def software_failure(self, ctx: "Context", shape) -> str | None:
+    async def software_failure(self, ctx: "Context", shape: "Shape") -> str | None:
         """Why the software this object ships with is unusable, or None.
 
         A board nobody can flash is not a board anybody can make, so the
@@ -356,7 +360,7 @@ class ManufacturabilityTest(BasicQualification):
     # own is its own.
     BVB_ROOT = "bvb_root"
 
-    async def supply_failure(self, ctx, shape, suppliers=None) -> str | None:
+    async def supply_failure(self, ctx, shape: "Shape", suppliers=None) -> str | None:
         """Why this object cannot be supplied, or None if it can.
 
         This is the question 'pc supply find' answers, asked about the very same
@@ -644,7 +648,7 @@ class ManufacturabilityTest(BasicQualification):
             key += ".suppliers=" + hashlib.sha256(_suppliers_key(suppliers).encode()).hexdigest()[:16]
         return key + self.impl_params_key(test_ctx)
 
-    async def load_suppliers(self, ctx: "Context", shape, test_ctx) -> dict:
+    async def load_suppliers(self, ctx: "Context", shape: "Shape", test_ctx) -> dict:
         """The suppliers this object is asked of, with their packages loaded.
 
         Those of the package the object belongs to, and of whatever it is being
@@ -653,7 +657,7 @@ class ManufacturabilityTest(BasicQualification):
         the object as a cart asks them.
         """
         suppliers = dict(test_ctx.get(self.SUPPLIERS) or {})
-        project = ctx.get_project(shape.project_name)
+        project: typing.Optional["Project"] = ctx.get_project(shape.project_name)
         if project is not None:
             for supplier, extra in (await project.get_suppliers_async()).items():
                 suppliers.setdefault(supplier, extra)

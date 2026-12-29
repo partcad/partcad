@@ -34,6 +34,7 @@ from . import validation as pc_validation
 
 if typing.TYPE_CHECKING:
     from .context import Context
+    from .shape import Shape
 
 # name -> (unit, what it is), as 'cae.MEASUREMENTS' says a measurement.
 FACTS = {
@@ -50,7 +51,7 @@ _PHYSICS = ("mass", "weight", "center_of_mass", "inertia")
 
 async def facts_async(
     ctx: Context,
-    shape,
+    shape: Shape,
     names,
     gravity: typing.Optional[typing.Sequence[float]] = None,
     placed: typing.Optional[typing.Callable] = None,
@@ -89,7 +90,7 @@ async def facts_async(
     return facts, unknown
 
 
-async def _physics_async(ctx: Context, shape, wanted, gravity, placed, facts, unknown) -> None:
+async def _physics_async(ctx: Context, shape: Shape, wanted, gravity, placed, facts, unknown) -> None:
     from . import physics as pc_physics
 
     resolved = await pc_physics.resolved_async(ctx, shape)
@@ -141,7 +142,7 @@ async def _volume_async(ctx: Context, shape, facts, unknown) -> None:
 
 async def read_async(
     ctx: Context,
-    shape,
+    shape: Shape,
     validation,
     gravity: typing.Optional[typing.Sequence[float]] = None,
     placed: typing.Optional[typing.Callable] = None,
@@ -169,7 +170,7 @@ async def read_async(
     return facts, not_known
 
 
-async def key_async(ctx: Context, shape, validation, gravity=None) -> str:
+async def key_async(ctx: Context, shape: Shape, validation, gravity=None) -> str:
     """What a verdict on 'validation' turns on beyond the run: the criteria as they come out, and what they read of the object.
 
     What an object weighs may be stated outside everything its shape is hashed
@@ -183,7 +184,7 @@ async def key_async(ctx: Context, shape, validation, gravity=None) -> str:
     return "%s\nfacts:%s" % (said, json.dumps([facts, unknown], sort_keys=True, default=str))
 
 
-def resolver(shape) -> typing.Callable:
+def resolver(shape: Shape) -> typing.Callable:
     """What works out a '%...%' of a criterion: over the parameters 'shape' is built with, as a requirement's is."""
     from partcad_utils import expr
 

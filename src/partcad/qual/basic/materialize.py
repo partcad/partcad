@@ -55,6 +55,7 @@ from ..qualification import BasicQualification, NoTestHash, Qualification
 
 if typing.TYPE_CHECKING:
     from ...context import Context
+    from ...shape import Shape
 
 # What the part is compared at when it states no tolerance, in mm.
 DEFAULT_TOLERANCE = 0.1
@@ -77,7 +78,7 @@ def _box_surface(bbox) -> float:
     return 2.0 * (dx * dy + dy * dz + dz * dx)
 
 
-def _compared(shape):
+def _compared(shape: "Shape"):
     """The machines a part's geometry is held to the product of, and why none where it is held to none.
 
     '[None]' for a part made one way; each machine's name where it names
@@ -188,7 +189,7 @@ class MaterializeTest(BasicQualification):
     def __init__(self) -> None:
         super().__init__("materialize")
 
-    def inapplicable(self, shape):
+    def inapplicable(self, shape: "Shape"):
         if not isinstance(shape, Part):
             return "only a part is made by a manufacturing method"
         data = PartConfiguration.get_manufacturing_data(shape)
@@ -201,7 +202,7 @@ class MaterializeTest(BasicQualification):
         _machines, reason = _compared(shape)
         return reason
 
-    async def cache_key_suffix(self, ctx: "Context", shape) -> str:
+    async def cache_key_suffix(self, ctx: "Context", shape: "Shape") -> str:
         """What makes the product and with which options, which the part's own hash leaves out."""
         if self.inapplicable(shape) is not None:
             return ""
@@ -212,7 +213,9 @@ class MaterializeTest(BasicQualification):
             raise NoTestHash("what it is made from has no hash")
         return product
 
-    async def test(self, tests_to_run: list[Qualification], ctx: "Context", shape, test_ctx: dict = {}) -> bool:
+    async def test(
+        self, tests_to_run: list[Qualification], ctx: "Context", shape: "Shape", test_ctx: dict = {}
+    ) -> bool:
         reason = self.inapplicable(shape)
         if reason is not None:
             return self.not_applicable(shape, reason)

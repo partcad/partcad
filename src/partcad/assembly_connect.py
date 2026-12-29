@@ -25,6 +25,7 @@ from . import logging as pc_logging
 
 if typing.TYPE_CHECKING:
     from .context import Context
+    from .shape import Shape
 
 # 'how' defaults. See 'docs/source/assy.rst' for the units and the semantics.
 # The units are SI, except for lengths, which are in millimetres like everywhere
@@ -114,7 +115,7 @@ CONNECT_FIELDS = (
 )
 
 
-def connect_config(item, where: typing.Optional[str] = None):
+def connect_config(item: typing.Optional["Shape"], where: typing.Optional[str] = None):
     """The 'connect:' subsection of a part or assembly definition, or an empty one."""
     config = getattr(item, "config", None) or {}
     if not isinstance(config, dict):
@@ -663,7 +664,7 @@ class ConnectHow:
         self.problems.append(message)
         pc_logging.error("%s: %s" % (self.where, message))
 
-    def _hold_force(self, side, item):
+    def _hold_force(self, side, item: typing.Optional["Shape"]):
         """The force range to hold one end of the connection with, in newtons.
 
         The ASSY file wins over the object's own definition, and the bound
@@ -801,7 +802,7 @@ def check_stage_sequence(node_list, where: str):
 _extent_cache = {}
 
 
-def _measure_key(item, shape, frame):
+def _measure_key(item: "Shape", shape, frame):
     shape_hash = getattr(item, "hash", None)
     identity = None
     if shape_hash is not None:
@@ -814,7 +815,7 @@ def _measure_key(item, shape, frame):
     return (identity, None if frame is None else tuple(map(tuple, frame.as_packed()[:2])) + (frame.as_packed()[2],))
 
 
-def _cacheable(item) -> bool:
+def _cacheable(item: "Shape") -> bool:
     """Whether what the object measures may outlive this process (see 'measure').
 
     An object that is not a shape says nothing about it, and is measured on the
@@ -824,7 +825,7 @@ def _cacheable(item) -> bool:
     return bool(cacheable()) if callable(cacheable) else True
 
 
-async def _measure_extent_z(ctx: "Context", item, shape, frame):
+async def _measure_extent_z(ctx: "Context", item: "Shape", shape, frame):
     """The object's length along the Z axis of 'frame', measured at most once."""
     from . import measure
 
@@ -836,7 +837,7 @@ async def _measure_extent_z(ctx: "Context", item, shape, frame):
     return length
 
 
-def _resolve_holds(interfaces_spec, instances_spec, item, where, field):
+def _resolve_holds(interfaces_spec, instances_spec, item: typing.Optional["Shape"], where, field):
     """Turn the requested (or defaulted) hold interfaces into 'ConnectHold' objects."""
 
     defaults = _HoldDefaults(item)
@@ -876,7 +877,7 @@ def _resolve_holds(interfaces_spec, instances_spec, item, where, field):
 class _HoldDefaults:
     """The 'hold' and 'holdInstance' fields of a part or assembly definition."""
 
-    def __init__(self, item):
+    def __init__(self, item: typing.Optional["Shape"]):
         config = connect_config(item)
 
         self.interfaces = _as_list(config.get(CONFIG_HOLD, None))
@@ -898,7 +899,7 @@ class _HoldDefaults:
         return self.fallback
 
 
-def _item_interfaces(item):
+def _item_interfaces(item: typing.Optional["Shape"]):
     """The interfaces implemented by a part or an assembly, or an empty dict."""
     with_ports = getattr(item, "with_ports", None)
     if with_ports is None:
@@ -954,7 +955,7 @@ def _same_interface(one: str, other: str):
     return _spelled_one_way(_short_name(one)) == _spelled_one_way(_short_name(other))
 
 
-def _match_interface(interface, available, item=None):
+def _match_interface(interface, available, item: typing.Optional["Shape"] = None):
     """Find 'interface' among the ones the object implements, qualified or not.
 
     A parametrized one is found by its values, however they are spelled (see

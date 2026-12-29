@@ -22,6 +22,7 @@ from .enrich import (
 
 if typing.TYPE_CHECKING:
     from .context import Context
+    from .part import Part
     from .project import Project
 
 
@@ -76,7 +77,7 @@ class PartFactoryEnrich(pfa.PartFactoryAlias):
             config.pop("project", None)
             super().__init__(ctx, source_project, target_project, config)
 
-    async def prepare_async(self, part) -> None:
+    async def prepare_async(self, part: "Part") -> None:
         # Before anything is resolved: the user's own parameter overrides may
         # have arrived after this package was loaded, and they say which
         # instance of the source this wants.
@@ -91,6 +92,6 @@ class PartFactoryEnrich(pfa.PartFactoryAlias):
             raise Exception(f"Failed to find the part to enrich: {self.source}")
         adopt_source_config(part, source, self.source)
 
-    async def instantiate(self, part):
+    async def instantiate(self, part: "Part"):
         with pc_logging.Action("Enrich", part.project_name, f"{part.name}:{self.source_part_name}"):
             return await super().instantiate(part)

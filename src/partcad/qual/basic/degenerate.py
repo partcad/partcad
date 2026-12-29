@@ -13,6 +13,7 @@ from ..qualification import BasicQualification, Qualification
 
 if typing.TYPE_CHECKING:
     from ...context import Context
+    from ...shape import Shape
 
 # How thin, in millimetres, an object may be in one direction before it counts
 # as flat. Not settable per object: see the class docstring.
@@ -51,7 +52,7 @@ class DegenerateTest(BasicQualification):
     def __init__(self) -> None:
         super().__init__("degenerate")
 
-    def inapplicable(self, shape):
+    def inapplicable(self, shape: "Shape"):
         if isinstance(shape, Sketch):
             return "a sketch is flat by definition"
         if isinstance(shape, Assembly):
@@ -60,7 +61,9 @@ class DegenerateTest(BasicQualification):
         # is passed over on what it is, the way a sketch is: see 'partcad.surface'.
         return pc_surface.not_a_body(shape)
 
-    async def test(self, tests_to_run: list[Qualification], ctx: "Context", shape, test_ctx: dict = {}) -> bool:
+    async def test(
+        self, tests_to_run: list[Qualification], ctx: "Context", shape: "Shape", test_ctx: dict = {}
+    ) -> bool:
         # A sketch is flat because that is what a sketch is. Measuring one
         # against a rule about having size in every direction fails it for
         # being what it was asked to be, and a check an object cannot pass and

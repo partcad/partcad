@@ -19,6 +19,7 @@ from .sketch_factory import SketchFactory
 if typing.TYPE_CHECKING:
     from .context import Context
     from .project import Project
+    from .shape import Shape
 
 
 @telemetry.instrument()
@@ -70,7 +71,7 @@ class SketchFactoryAlias(SketchFactory):
 
             # pc_logging.debug("Initialized an alias to %s" % self.source)
 
-    async def prepare_async(self, obj) -> None:
+    async def prepare_async(self, obj: "Shape") -> None:
         """Resolve the source, then prepare it.
 
         Resolving is the point: the source may live in another package, and
@@ -93,7 +94,7 @@ class SketchFactoryAlias(SketchFactory):
         obj.cache_dependencies = copy.copy(source.cache_dependencies)
         obj.cache_dependencies_broken = source.cache_dependencies_broken
 
-    async def instantiate(self, obj):
+    async def instantiate(self, obj: "Shape"):
         with pc_logging.Action("Alias", obj.project_name, f"{obj.name}:{self.source_sketch_name}"):
 
             source = self.ctx._get_sketch(self.source, referrer=self.project.name)

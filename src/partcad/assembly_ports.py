@@ -92,7 +92,9 @@ from .interface_inherit import InterfaceInherits
 from .shape_config import transform_of
 
 if typing.TYPE_CHECKING:
+    from .assembly import Assembly
     from .context import Context
+    from .shape import Shape
 
 # The section this module is about.
 MAP = "map"
@@ -230,7 +232,7 @@ def mapped_interface_names(config: dict) -> list:
 
 
 def node_index(
-    assembly,
+    assembly: "Assembly",
     prefix: str = "",
     placement: typing.Optional[Location] = None,
     index: typing.Optional[dict] = None,
@@ -294,7 +296,7 @@ def _item_placement(item, placement: Location) -> Location:
     return placement if root is None else placement * root
 
 
-def _instance_location(ctx: "Context", item, interface_name: str, instance_name: str) -> Location:
+def _instance_location(ctx: "Context", item: "Shape", interface_name: str, instance_name: str) -> Location:
     """Where 'item' carries that instance of that interface, in 'item''s own frame.
 
     Read from the declaration where the item declares it directly, which is
@@ -330,7 +332,7 @@ def _instance_location(ctx: "Context", item, interface_name: str, instance_name:
     return Location()
 
 
-def _match_interface(available: dict, interface_name: str, item) -> typing.Optional[str]:
+def _match_interface(available: dict, interface_name: str, item: "Shape") -> typing.Optional[str]:
     """'interface_name' as the object spells it, or None if it does not implement it."""
     if interface_name in available:
         return interface_name
@@ -383,7 +385,15 @@ def _merge_inherit(mapped: MappedPorts, inherit: InterfaceInherits, where: str) 
 
 
 def _resolve_port(
-    shape, mapped: MappedPorts, name: str, item, placement: Location, port_name: str, where: str, offset=None, top=None
+    shape: "Shape",
+    mapped: MappedPorts,
+    name: str,
+    item,
+    placement: Location,
+    port_name: str,
+    where: str,
+    offset=None,
+    top=None,
 ) -> None:
     """One port of one node - or of the object itself - under a name of this object's own.
 
@@ -421,10 +431,10 @@ def _resolve_port(
 
 def _resolve_instance(
     ctx: "Context",
-    shape,
+    shape: "Shape",
     mapped: MappedPorts,
     name: str,
-    item,
+    item: "Shape",
     placement: Location,
     interface_name: str,
     instance_name: str,
@@ -487,13 +497,13 @@ class _Own:
     this very map.
     """
 
-    def __init__(self, shape, with_ports):
+    def __init__(self, shape: "Shape", with_ports):
         self.name = shape.name
         self.project_name = getattr(shape, "project_name", None)
         self.with_ports = with_ports
 
 
-def _declaration(shape) -> dict:
+def _declaration(shape: "Shape") -> dict:
     """The object's declaration as written.
 
     Not 'shape.config': an enrich reports the configuration of the instance it
@@ -504,12 +514,12 @@ def _declaration(shape) -> dict:
     return (getattr(with_ports, "config", None) or getattr(shape, "config", None)) or {}
 
 
-def is_reference(shape) -> bool:
+def is_reference(shape: "Shape") -> bool:
     """Whether this object is another one under a name of its own (an enrich or an alias)."""
     return _declaration(shape).get("type") in ("alias", "enrich")
 
 
-async def _source_of(ctx: "Context", shape):
+async def _source_of(ctx: "Context", shape: "Shape"):
     """The object an enrich or an alias points at, prepared, or None."""
     from .assembly import Assembly
 
@@ -533,7 +543,7 @@ async def _source_of(ctx: "Context", shape):
     return source
 
 
-async def _own(ctx: "Context", shape):
+async def _own(ctx: "Context", shape: "Shape"):
     """See '_Own'. None, after saying why, if an enrich's source cannot be found."""
     from .port import WithPorts
 
@@ -547,7 +557,7 @@ async def _own(ctx: "Context", shape):
     return _Own(shape, WithPorts(shape.name, shape.with_ports.project, config))
 
 
-def keeps_source_ports(shape) -> bool:
+def keeps_source_ports(shape: "Shape") -> bool:
     """Whether this object has the ports of what it points at, besides what it maps.
 
     The rule an alias has always followed (see 'PartFactoryAlias'): a part that
@@ -565,7 +575,7 @@ def keeps_source_ports(shape) -> bool:
     return not any(key in config for key in ("implements", "ports", "offset", "scale"))
 
 
-def _own_placement(shape) -> Location:
+def _own_placement(shape: "Shape") -> Location:
     """Where what an entry with no node names is, in this object's frame.
 
     An enrich or an alias that declares 'offset:' moves the geometry of what it
@@ -578,7 +588,7 @@ def _own_placement(shape) -> Location:
     return Location() if offset is None else Location(offset)
 
 
-def _adopt_all(shape, mapped: MappedPorts, source) -> None:
+def _adopt_all(shape: "Shape", mapped: MappedPorts, source) -> None:
     """Every port and interface of 'source', as this object's own (see 'keeps_source_ports')."""
     carrier = source.with_ports
     for name, inherit in (carrier.get_parents() or {}).items():
@@ -604,7 +614,9 @@ def _adopt_all(shape, mapped: MappedPorts, source) -> None:
         )
 
 
-async def _resolve_entry(ctx: "Context", shape, mapped: MappedPorts, nodes, own, name: str, spec, where: str) -> None:
+async def _resolve_entry(
+    ctx: "Context", shape: "Shape", mapped: MappedPorts, nodes, own, name: str, spec, where: str
+) -> None:
     """One entry of a 'map:' section: what it names, if it names anything usable.
 
     Everything a declaration can get wrong is reported here and costs the user
@@ -716,7 +728,7 @@ async def resolve_async(shape, ctx: "Context") -> None:
     with_ports.set_mapped(mapped)
 
 
-async def items_of_ports_async(assembly, ctx) -> dict:
+async def items_of_ports_async(assembly: "Assembly", ctx) -> dict:
     """{port name -> the index of the assembly's own item it is on}, for the ports it has from a node.
 
     Those its 'map:' takes from one, and those of an interface it implements at

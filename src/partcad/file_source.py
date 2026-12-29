@@ -38,6 +38,7 @@ if typing.TYPE_CHECKING:
     from .context import Context
     from .file_factory import FileFactory
     from .project import Project
+    from .shape import Shape
 
 
 class SourceFile:
@@ -145,7 +146,7 @@ class SourceFile:
         """
         await self.download_file_async(shape)
 
-    async def instantiate(self, shape):
+    async def instantiate(self, shape: "Shape"):
         await self.download_file_async(shape)
 
 

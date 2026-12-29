@@ -53,7 +53,9 @@ from . import output, records
 
 if typing.TYPE_CHECKING:
     from .context import Context
+    from .output import Implementation
     from .project import Project
+    from .shape import Shape
 
 # The two domains whose runs are rendered, by the section each declares its
 # implementations in - and its render types, nested under it.
@@ -149,7 +151,7 @@ OWN_VIEWPOINT_TYPES = ("png", "webm")
 VIEWPOINT_FIELDS = ("viewport_origin", "viewport_up")
 
 
-def own_viewpoint(ctx: Context, shape, declaration) -> dict:
+def own_viewpoint(ctx: Context, shape: typing.Optional[Shape], declaration) -> dict:
     """Where a simulation's own 'render:' says it is looked at from: '{viewport_origin, viewport_up}' of it, or empty.
 
     Specification 15 (review E2 of the N re-check): a scene's 'render: png:'
@@ -229,7 +231,7 @@ def layers(
     ctx: Context,
     domain: str,
     format_name: str,
-    shape,
+    shape: typing.Optional[Shape],
     declaration: dict,
     impl_project=None,
     impl_name: typing.Optional[str] = None,
@@ -292,7 +294,7 @@ def layers(
 def formats(
     ctx: Context,
     domain: str,
-    shape=None,
+    shape: typing.Optional[Shape] = None,
     declaration=None,
     impl_project=None,
     impl_name=None,
@@ -318,7 +320,9 @@ def formats(
     return sorted(str(name) for name in names)
 
 
-def getopts(ctx: Context, domain: str, format_name: str, shape, declaration: dict, **found) -> RecordImplementation:
+def getopts(
+    ctx: Context, domain: str, format_name: str, shape: Shape, declaration: dict, **found
+) -> RecordImplementation:
     """The file type 'format_name' of a record of 'domain', layered: its implementation and every field it is handed.
 
     'found' is what 'layers' takes beyond the subject - and 'verb', EXPORT for
@@ -400,7 +404,7 @@ def _vector(value) -> str:
         return str(value)
 
 
-def render_key(ctx: Context, impl, script: str, inputs: dict, request: dict, keyed=None):
+def render_key(ctx: Context, impl: Implementation, script: str, inputs: dict, request: dict, keyed=None):
     """The key a render is cached under, or None: what it is drawn from, by content, and everything it is drawn with.
 
     The digest of every file it reads stands for the record's key: the same
@@ -467,7 +471,7 @@ def render_key(ctx: Context, impl, script: str, inputs: dict, request: dict, key
     return cache_artifacts.question_hash("render of a record", digest.hexdigest(), question, [script])
 
 
-def _full_request(impl, inputs: dict, request: dict) -> dict:
+def _full_request(impl: Implementation, inputs: dict, request: dict) -> dict:
     """What 'impl' is run with: its type's parameters, 'request' over them, and where each of 'inputs' is."""
     full = dict(impl.parameters)
     if request.get("size") is not None:
@@ -487,8 +491,8 @@ def _full_request(impl, inputs: dict, request: dict) -> dict:
 
 async def render_async(
     ctx: Context,
-    shape,
-    impl,
+    shape: Shape,
+    impl: Implementation,
     inputs: dict,
     request: dict,
     path: str,
@@ -579,7 +583,7 @@ async def render_async(
 
 
 async def store_async(
-    ctx: Context, impl, inputs: dict, request: dict, path: str, result: dict, keyed=None, unkeyed=()
+    ctx: Context, impl: Implementation, inputs: dict, request: dict, path: str, result: dict, keyed=None, unkeyed=()
 ) -> bool:
     """Store the render at 'path' as 'render_async' would have, made with these: whether it was.
 
@@ -634,7 +638,7 @@ def beside(result, path):
     return suffixes
 
 
-async def _store(store, key, result, path, shape=None) -> bool:
+async def _store(store, key, result, path, shape: typing.Optional[Shape] = None) -> bool:
     """Store the render at 'path' and the files its type said it wrote beside it, under 'key'."""
     from . import cache_artifacts
 
@@ -658,7 +662,7 @@ def _named_after(found: dict, path: str) -> dict:
     return found
 
 
-async def _drawn_watched(shape, ctx: Context, impl, script, full, path, who=None, subject=None):
+async def _drawn_watched(shape: Shape, ctx: Context, impl: Implementation, script, full, path, who=None, subject=None):
     """Run a video's renderer, reading how far it has got as it draws: its start said, its window opened, its progress.
 
     The renderer writes '{"done", "of", "triangles", "work"}' beside its file
@@ -738,7 +742,7 @@ async def _drawn_watched(shape, ctx: Context, impl, script, full, path, who=None
                 pass
 
 
-def fuses_live(ctx: Context, impl) -> bool:
+def fuses_live(ctx: Context, impl: Implementation) -> bool:
     """Whether a video of 'impl' can be drawn beside the run it is of, from frames as they land.
 
     Where its renderer shares this machine's files, it reads each frame where it
@@ -761,7 +765,7 @@ def fuses_live(ctx: Context, impl) -> bool:
     return exchanging(ctx, impl) is not None
 
 
-def exchanging(ctx: Context, impl):
+def exchanging(ctx: Context, impl: Implementation):
     """The sandbox a video of 'impl' is drawn in, where it is sent its files and can be sent more and read from as it runs.
 
     None where it shares this machine's files - nothing has to be sent - and

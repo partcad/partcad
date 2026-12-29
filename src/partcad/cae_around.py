@@ -50,6 +50,9 @@ from .geom import Location
 
 if typing.TYPE_CHECKING:
     from .context import Context
+    from .project import Project
+    from .scene import Scene
+    from .shape import Shape
 
 # The request's keys that no other analysis has.
 STREAM_KEY = "stream"
@@ -69,7 +72,7 @@ PARTS_KEY = "parts"
 POINTS_KEY = "points"
 
 
-async def scene_of_async(ctx: Context, shape, config):
+async def scene_of_async(ctx: Context, shape: Shape, config):
     """The scene 'config' names, unbuilt, with the object in it where it takes one; None where it names none.
 
     Raises:
@@ -81,7 +84,7 @@ async def scene_of_async(ctx: Context, shape, config):
     if reference is None:
         return None
     package, name = resolve_resource_path(shape.project_name, reference)
-    project = ctx.get_project(package)
+    project: typing.Optional["Project"] = ctx.get_project(package)
     declared = project.get_scene_config(name) if project is not None else None
     if declared is None:
         raise pc_cae.CaeConfigError(
@@ -112,11 +115,11 @@ def _solids(node):
         yield from _solids(shape_envelope.placed(child, node.get(shape_envelope.KEY_LOCATION)))
 
 
-def _is(shape, item) -> bool:
+def _is(shape: Shape, item: Shape) -> bool:
     return (getattr(item, "project_name", None), getattr(item, "name", None)) == (shape.project_name, shape.name)
 
 
-async def _placed_async(ctx: Context, shape, config, scene) -> tuple:
+async def _placed_async(ctx: Context, shape: Shape, config, scene: typing.Optional[Scene]) -> tuple:
     """Where the object is in its scene, and what else is there as a node of its own, or None."""
     offset = Location(config.settings.get(cae_flow.OFFSET) or [[0, 0, 0], [0, 0, 1], 0])
     if scene is None:

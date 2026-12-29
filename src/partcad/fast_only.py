@@ -27,6 +27,7 @@ from . import logging as pc_logging
 
 if typing.TYPE_CHECKING:
     from .project import Project
+    from .shape import Shape
 
 
 def _say(kind: str, package: str, name: str, seconds: float) -> None:
@@ -36,7 +37,7 @@ def _say(kind: str, package: str, name: str, seconds: float) -> None:
     )
 
 
-def leaves_out(shape) -> bool:
+def leaves_out(shape: "Shape") -> bool:
     """Whether '--fast-only' passes over this object, saying so when it does."""
     seconds = getattr(shape, "timeout", None)
     if seconds is None:

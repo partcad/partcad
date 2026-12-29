@@ -67,11 +67,12 @@ from ..qualification import Qualification, TopologyQualification
 
 if typing.TYPE_CHECKING:
     from ...context import Context
+    from ...shape import Shape
 
 FORCE_MANUFACTURING = "force_manufacturing"
 
 
-def general_tolerance(part):
+def general_tolerance(part: "Shape"):
     """The tolerance the part states for every feature at once, or None when it states none.
 
     Its 'tolerance:' field, else the 'tolerance' parameter of a type that takes
@@ -99,7 +100,7 @@ class _ToleranceTest(TopologyQualification):
     MIN_SIZE = "minArea"
     UNIT = "mm^2"
 
-    def inapplicable(self, shape):
+    def inapplicable(self, shape: "Shape"):
         if not isinstance(shape, Part):
             return "only a part is made to a tolerance; an assembly's parts are each checked in their own right"
         if not shape.is_manufacturable:
@@ -112,14 +113,14 @@ class _ToleranceTest(TopologyQualification):
             return "it does not say how it is made ('manufacturing:'); 'manufacturability' reports that"
         return None
 
-    def _parameters(self, shape) -> dict:
+    def _parameters(self, shape: "Shape") -> dict:
         params = self.params(shape)
         min_size = params.get(self.MIN_SIZE, 0.0)
         if not isinstance(min_size, (int, float)) or isinstance(min_size, bool) or min_size < 0:
             min_size = 0.0
         return {"minSize": float(min_size), "general": params.get("general", True) is not False}
 
-    async def cache_key_suffix(self, ctx: "Context", shape) -> str:
+    async def cache_key_suffix(self, ctx: "Context", shape: "Shape") -> str:
         """The parameters, and what decides whether the check applies, neither of which the shape's hash covers."""
         if not isinstance(shape, Part):
             return ""
@@ -129,7 +130,9 @@ class _ToleranceTest(TopologyQualification):
             [self._parameters(shape), made, bought, general_tolerance(shape)], sort_keys=True, default=str
         )
 
-    async def test_cached(self, tests_to_run: list[Qualification], ctx: "Context", shape, test_ctx: dict = {}) -> bool:
+    async def test_cached(
+        self, tests_to_run: list[Qualification], ctx: "Context", shape: "Shape", test_ctx: dict = {}
+    ) -> bool:
         """The cached verdict -- except for a part reached through what it is made into.
 
         An assembly's manufacturability walks what it is made of with every
@@ -143,7 +146,7 @@ class _ToleranceTest(TopologyQualification):
         return await super().test_cached(tests_to_run, ctx, shape, test_ctx)
 
     async def test(
-        self, tests_to_run: list[Qualification], ctx: "Context", shape, test_ctx: Optional[dict] = None
+        self, tests_to_run: list[Qualification], ctx: "Context", shape: "Shape", test_ctx: Optional[dict] = None
     ) -> bool:
         if test_ctx is None:
             test_ctx = {}

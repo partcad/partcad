@@ -96,6 +96,8 @@ from .cache_hash import CacheHash  # noqa: E402
 
 if typing.TYPE_CHECKING:
     from .context import Context
+    from .project import Project
+    from .shape import Shape
 
 # The request key the resolved physics of every shape travels to a sandbox
 # under, keyed by 'kinematics.properties_key()': a part's full name, and an
@@ -393,7 +395,7 @@ def _derived_hash(shape_key, physics, sources):
     return derived_hash
 
 
-async def _derived_async(ctx: typing.Optional["Context"], shape, physics, sources, measure):
+async def _derived_async(ctx: typing.Optional["Context"], shape: typing.Optional["Shape"], physics, sources, measure):
     """What the solid adds to 'physics', from the cache where it can be: (derived, sources, volume).
 
     The one place a derivation is cached and read back, for 'pc info', for every
@@ -454,7 +456,7 @@ class _Materials:
                 # 'split_resource_path' reads the name the way every other
                 # reference is read: a ':' in a parameter value names nothing.
                 try:
-                    project = self.ctx.get_project(package)
+                    project: typing.Optional["Project"] = self.ctx.get_project(package)
                     if project is not None:
                         found = await project.get_part_async(object_name, quiet=True)
                 except Exception as e:  # pylint: disable=broad-except
@@ -778,7 +780,7 @@ def _report(physics, sources, volume, volume_source, missing=None):
     return report
 
 
-async def mass_properties_async(ctx: "Context", shape):
+async def mass_properties_async(ctx: "Context", shape: "Shape"):
     """What 'pc info' says a part or an assembly weighs, and how it knows; None if nothing.
 
     A part: its volume, its density, and the mass, centre of mass and inertia
@@ -839,7 +841,7 @@ def _no_mass_reason(material, material_name, reference, why_not=None):
     return "not known: the part states no density and names no material"
 
 
-async def _own_surface_async(ctx: "Context", shape, material_name):
+async def _own_surface_async(ctx: "Context", shape: "Shape", material_name):
     """The (friction, source) of a part in the finish it is given whole, as its material lists it; None for none.
 
     Read off its geometry, as an export reads it ('face_friction.own_surface'):
@@ -904,7 +906,7 @@ async def _part_async(ctx: "Context", shape, surface=False):
     return physics, sources, volume, missing
 
 
-async def _summary_async(ctx: "Context", shape):
+async def _summary_async(ctx: "Context", shape: "Shape"):
     """The CMF summary recorded with a part's geometry, the part read for it if it has not been; None for none."""
     try:
         metadata = await shape.get_metadata_async(ctx)
@@ -926,7 +928,7 @@ async def part_mass_async(ctx: "Context", shape):
     return _positive(physics.get("mass"))
 
 
-async def resolved_async(ctx: "Context", shape):
+async def resolved_async(ctx: "Context", shape: "Shape"):
     """A part's or an assembly's physics as numbers to compare: (physics, sources, unknown); None for anything else.
 
     What 'mass_properties_async()' reports, for a reader that compares the
@@ -959,7 +961,7 @@ async def resolved_async(ctx: "Context", shape):
     return physics, sources, unknown
 
 
-async def amounts_async(ctx: "Context", shape):
+async def amounts_async(ctx: "Context", shape: "Shape"):
     """How much of a part or an assembly there is: '{"volume", "mass", "massSource", "unknown"}'; None otherwise.
 
     What 'pc compare' and a 'match:' requirement hold two objects to, in full

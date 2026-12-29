@@ -65,7 +65,9 @@ if _WRAPPERS not in sys.path:
 import css_color  # noqa: E402  # pyright: ignore[reportMissingImports]
 
 if typing.TYPE_CHECKING:
+    from .assembly import Assembly
     from .context import Context
+    from .shape import Shape
 
 # The three kinds, in the order CMF names them and every view lists them.
 KINDS = ("color", "material", "finish")
@@ -913,7 +915,7 @@ def with_payload_section(envelope, section):
     return envelope
 
 
-def own_parameters(shape, ctx=None) -> dict:
+def own_parameters(shape: "Shape", ctx=None) -> dict:
     """{kind: canonical reference} of the colour, material and finish an object states itself.
 
     Read off its declaration's parameters - which is also where the values a
@@ -940,7 +942,7 @@ def own_parameters(shape, ctx=None) -> dict:
 KEY_VERSION = 2
 
 
-def key_of(ctx, shape) -> dict:
+def key_of(ctx, shape: "Shape") -> dict:
     """What an assembly is keyed on of one item's CMF: {} for an item that states none.
 
     A part's own key does not cover its CMF: that is applied as the part is
@@ -999,7 +1001,7 @@ def key_of(ctx, shape) -> dict:
 SCOPE_SECTIONS = ("colors", "materials", "finishes", "cmfConventions")
 
 
-def conversion_scope(ctx: typing.Optional["Context"], shape) -> dict:
+def conversion_scope(ctx: typing.Optional["Context"], shape: "Shape") -> dict:
     """{package: digest} of the CMF declarations what 'shape's source states may be converted by; {} for none.
 
     A source's colours and materials are converted as the part is read, by the
@@ -1087,7 +1089,7 @@ def _declarations_digest(ctx, name: str) -> typing.Optional[str]:
     return project._cmf_declarations_digest
 
 
-def declared_set(ctx, shape, quiet: bool = False):
+def declared_set(ctx, shape: "Shape", quiet: bool = False):
     """'(set, drops)': the CMF an object states itself as one 'cmf_section.CmfSet', and what 'sourceCmf' drops.
 
     'set' is None when it states no colour, material or finish. The colour's
@@ -1163,7 +1165,7 @@ def declared_set(ctx, shape, quiet: bool = False):
     )
 
 
-def apply_declared(ctx, shape, envelope, recorded: typing.Optional[dict]):
+def apply_declared(ctx, shape: "Shape", envelope, recorded: typing.Optional[dict]):
     """'(envelope, recorded)' with the part's own CMF applied to its payloads' CMF sections.
 
     What the part's source stated is kept, completed by what the part declares,
@@ -1351,7 +1353,7 @@ def info_of(ctx: typing.Optional["Context"], summary: dict, relative_to: str) ->
     return result
 
 
-def summary_of(shape):
+def summary_of(shape: "Shape"):
     """The CMF summary recorded with an object's geometry (see 'apply_declared'), or None."""
     from . import shape_envelope
 
@@ -1386,7 +1388,7 @@ def assembly_cmf_setters(assembly, ctx: typing.Optional["Context"] = None) -> li
 _SAID_APART = ("Path", "Name", "Kind", "Alias of", "Desc", "Display", "Manufacturable", "Ids", "Aliases", "Url")
 
 
-def own_info(ctx, shape) -> typing.Optional[dict]:
+def own_info(ctx, shape: "Shape") -> typing.Optional[dict]:
     """An object's own CMF as 'info_of' says it, building nothing; None where it states none.
 
     What a line of the bill of materials and of the Build vs Buy table shows in
@@ -1537,7 +1539,7 @@ def declaration_info(ctx: "Context", declaration) -> dict:
     return info
 
 
-async def report_async(ctx: "Context", shape) -> dict:
+async def report_async(ctx: "Context", shape: "Shape") -> dict:
     """What the IDE's CMF tab shows of a part, an assembly or a scene (docs/design/cmf.md, section 9).
 
     'items' is a row per item: the part itself; or, for an assembly, every
@@ -1572,7 +1574,7 @@ async def report_async(ctx: "Context", shape) -> dict:
     }
 
 
-async def _collect_async(ctx: "Context", assembly, counted: dict) -> None:
+async def _collect_async(ctx: "Context", assembly: "Assembly", counted: dict) -> None:
     """Count into 'counted' ('{name: [item, count]}') every item 'assembly' holds that the 'cmf' check judges.
 
     A part is one; so is a sub-assembly bought whole, which the check judges by
@@ -1594,7 +1596,7 @@ async def _collect_async(ctx: "Context", assembly, counted: dict) -> None:
         entry[1] += 1
 
 
-async def _item_async(ctx: "Context", shape, count: int) -> dict:
+async def _item_async(ctx: "Context", shape: "Shape", count: int) -> dict:
     """One row of 'report_async': an item, how many of it, its CMF, and what the 'cmf' check finds of it."""
     from .assembly import Assembly
     from .qual.basic import cmf as cmf_check

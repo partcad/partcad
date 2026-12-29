@@ -244,6 +244,9 @@ from . import validation as pc_validation
 
 if typing.TYPE_CHECKING:
     from .context import Context
+    from .output import Implementation
+    from .scene import Scene
+    from .shape import Shape
 
 # The analyses. Each is a file type of the `cae:` section (so an implementation
 # is declared exactly as an `export:` or `render:` one is), a section a part
@@ -1369,7 +1372,7 @@ class AnalysisConfig:
         one.settings = {**self.settings, cae_flow.STREAM: cae_flow.at(self.stream or {}, point)}
         return one
 
-    def world(self, ctx: Context, project_name: str, scene=None) -> Optional[dict]:
+    def world(self, ctx: Context, project_name: str, scene: Optional[Scene] = None) -> Optional[dict]:
         """The world a flow around an object is asked in, as 'scene_world.facts' says one; None where there is none to say.
 
         'scene' is the one this names, which its caller finds, and the
@@ -1694,7 +1697,7 @@ class Scenario:
             found.append(one)
         return found or [self]
 
-    def over_parameters(self, shape) -> None:
+    def over_parameters(self, shape: Shape) -> None:
         """Work out the conditions said over the parameters of the object it is of (see `partcad.scenario_expressions`)."""
         from . import requirements, scenario_expressions
 
@@ -1863,7 +1866,7 @@ def declared(analysis: str, section, subject: str = cae_kinds.PART) -> list:
 _warned_legacy: set = set()
 
 
-def of_shape(shape, analysis: str) -> list:
+def of_shape(shape: Shape, analysis: str) -> list:
     """The scenarios a shape declares for an analysis: none when it declares no section.
 
     No section is the ordinary case and not an error -- most parts are never
@@ -1935,7 +1938,7 @@ def choose(scenarios: list, name: Optional[str], what: str, analysis: str) -> Sc
     )
 
 
-def config_of(shape, analysis: str, scenario: Optional[str] = None) -> Optional[AnalysisConfig]:
+def config_of(shape: Shape, analysis: str, scenario: Optional[str] = None) -> Optional[AnalysisConfig]:
     """The boundary conditions of one scenario a shape declares for an analysis, or None.
 
     None means the shape said nothing at all. The scenario is the one named, or
@@ -3058,7 +3061,9 @@ def drawing_key(ctx: Context) -> Optional[str]:
         return None
 
 
-async def prepare_result_async(ctx: Context, shape, operation: str, result_path: str, path: str, **asked) -> dict:
+async def prepare_result_async(
+    ctx: Context, shape: Shape, operation: str, result_path: str, path: str, **asked
+) -> dict:
     """Have a drawing process read the result at 'result_path' and do 'operation' with it: what it answered.
 
     'operation' is one of 'result_prepare.OPERATIONS' - 'model', 'default',
@@ -3112,7 +3117,7 @@ async def prepare_result_async(ctx: Context, shape, operation: str, result_path:
     return held_prepared(answer)
 
 
-async def _cut_watched(run, progress: str, shape):
+async def _cut_watched(run, progress: str, shape: Shape):
     """Await 'run', a drawing process that cuts, reading what it says it cuts: a long cut's line and window.
 
     The process writes '{"cutting": {...}}' at 'progress' before it cuts
@@ -3182,7 +3187,7 @@ async def _cut_watched(run, progress: str, shape):
 
 async def client_model_async(
     ctx: Context,
-    shape,
+    shape: Shape,
     model_path: str,
     extension: Optional[str],
     path: str,
@@ -3370,7 +3375,7 @@ _TOLD_SCALE_BY_REQUEST = weakref.WeakKeyDictionary()
 MODEL_RANGE_KEY = "model_range"
 
 
-def writes_result(impl) -> bool:
+def writes_result(impl: Implementation) -> bool:
     """Whether an analysis's implementation says it hands back its result as values ('result: values').
 
     Its package's own word ('output.RESULT_DECLARED_KEY'): such an

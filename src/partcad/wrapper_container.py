@@ -49,6 +49,7 @@ from .runtime_python_remote import input_dirs_for
 
 if typing.TYPE_CHECKING:
     from .context import Context
+    from .runtime import Runtime
 
 # What the script is run with when the declaration says nothing: whatever the
 # image's allowlist maps the name to, or its PATH finds (see
@@ -105,7 +106,7 @@ def cache_key(container: dict) -> str:
     return sandbox_versions.environment_cache_key("container", command_of(container), [], image=container["image"])
 
 
-def upload_mode(runtime) -> bool:
+def upload_mode(runtime: "Runtime") -> bool:
     """Whether ``runtime``'s container is sent files rather than sharing them (``useDockerRemote``)."""
     from partcad_utils import containers
 

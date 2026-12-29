@@ -18,6 +18,7 @@ from .enrich import (
 )
 
 if typing.TYPE_CHECKING:
+    from .assembly import Assembly
     from .context import Context
     from .project import Project
 
@@ -79,7 +80,7 @@ class AssemblyFactoryEnrich(afa.AssemblyFactoryAlias):
         resolve_source_again(self, self.enrich_declaration, "source_assembly_name")
         return super().find_ports_source()
 
-    async def prepare_async(self, assembly) -> None:
+    async def prepare_async(self, assembly: "Assembly") -> None:
         # Before anything is resolved: the user's own parameter overrides may
         # have arrived after this package was loaded, and they say which
         # instance of the source this wants.
@@ -103,6 +104,6 @@ class AssemblyFactoryEnrich(afa.AssemblyFactoryAlias):
         # this object like any other assembly's, as a part that does is (see
         # 'assembly_ports.keeps_source_ports').
 
-    def instantiate(self, assembly):
+    def instantiate(self, assembly: "Assembly"):
         with pc_logging.Action("Enrich", assembly.project_name, f"{assembly.name}:{self.source_assembly_name}"):
             super().instantiate(assembly)

@@ -44,6 +44,7 @@ from . import reference, shape_envelope
 
 if typing.TYPE_CHECKING:
     from .context import Context
+    from .shape import Shape
 
 PUBLIC = "//pub"
 BUILTIN = "//builtin"
@@ -129,7 +130,7 @@ async def _object(ctx: Context, kind: str, path: str):
     return None
 
 
-async def collect_async(ctx: Context, shape) -> Dependencies:
+async def collect_async(ctx: Context, shape: Shape) -> Dependencies:
     """The packages 'shape' draws on, through everything it is made of (see the module docstring)."""
     from .assembly import Assembly
     from .requirements import implemented_interfaces
@@ -137,7 +138,7 @@ async def collect_async(ctx: Context, shape) -> Dependencies:
     found = Dependencies(shape.project_name)
     seen: set = set()
 
-    async def visit(obj, via: str) -> None:
+    async def visit(obj: Shape, via: str) -> None:
         name = "%s:%s" % (obj.project_name, obj.name)
         key = (getattr(obj, "kind", ""), name)
         if key in seen:

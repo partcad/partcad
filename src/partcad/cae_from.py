@@ -55,6 +55,8 @@ from . import validation as pc_validation
 
 if typing.TYPE_CHECKING:
     from .context import Context
+    from .scene import Scene
+    from .shape import Shape
 
 FROM, OF, AT, TAKE, IN, BODY = "from", "of", "at", "take", "in", "body"
 KEYS = (FROM, OF, AT, TAKE, IN)
@@ -183,7 +185,7 @@ def _places(analysis: str, config: dict):
                         yield (role.key, amount, instance), role.key, each
 
 
-async def resolved_async(ctx: "Context", shape, scenario, stored: bool = False):
+async def resolved_async(ctx: "Context", shape: "Shape", scenario, stored: bool = False):
     """'scenario' with each of these asked and in its place, as a copy; itself where it has none.
 
     What each came to and from where is in the copy's 'made_of', as plain data for the answer.
@@ -310,7 +312,7 @@ def _refuse_turning_on_itself(asked: tuple, label: str):
         )
 
 
-def _object(ctx: "Context", shape, named: typing.Optional[str], what: str):
+def _object(ctx: "Context", shape: "Shape", named: typing.Optional[str], what: str):
     """The object an `of:` names: a part, an assembly or a scene, looked up from the package of 'shape'."""
     if named is None:
         return shape
@@ -328,7 +330,7 @@ def _object(ctx: "Context", shape, named: typing.Optional[str], what: str):
     raise pc_cae.CaeConfigError("%s is of '%s', and there is no such object" % (what, named))
 
 
-async def _producer_async(ctx: "Context", shape, asked: From, what: str):
+async def _producer_async(ctx: "Context", shape: "Shape", asked: From, what: str):
     """(the object one of these is of, the scenario of it), refused where what is asked of it cannot be had.
 
     Nothing is run here: whatever is wrong with the question is said before a solve that can take hours.
@@ -456,7 +458,7 @@ def _failed(ctx: "Context", other, asked: From, what: str, error: Exception) -> 
     return ProducerFailed("%s is read from %s of %s, which did not answer: %s" % (what, asked[FROM], whose, said), impl)
 
 
-async def _taken_async(ctx: "Context", shape, asked: From, answer: dict, other, what: str) -> tuple:
+async def _taken_async(ctx: "Context", shape: "Shape", asked: From, answer: dict, other, what: str) -> tuple:
     """The value `take:` comes to over an answer, and what of it had not settled ('cae.unsettled').
 
     A value of three is in the frame of what it is a load on.
@@ -626,7 +628,9 @@ def _mean(rows: list) -> list:
     return [sum(each) / len(rows) for each in zip(*rows)]
 
 
-async def forces_async(ctx: "Context", shape, scenario, value, scene, world: dict, stored: bool = False) -> tuple:
+async def forces_async(
+    ctx: "Context", shape: "Shape", scenario, value, scene: "Scene", world: dict, stored: bool = False
+) -> tuple:
     """What a stream does to an object whichever way it meets it, for an engine to push a body with.
 
     'value' is the `aero:` of a simulation, `{from: cfd/polar}`: a scenario with
@@ -808,7 +812,7 @@ def _acts_at(forces: list, moments: list, point: list) -> list:
     return _figures([point[i] + 1e3 * rows[i][3] / rows[i][i] for i in range(3)])
 
 
-async def _where_async(scene, wanted, what: str) -> list:
+async def _where_async(scene: "Scene", wanted, what: str) -> list:
     """Where an object is in a scene, however deep in it."""
     from .geom import Location
 

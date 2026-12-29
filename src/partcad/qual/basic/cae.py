@@ -64,6 +64,7 @@ from .implementation import ImplementationTest
 
 if typing.TYPE_CHECKING:
     from ...context import Context
+    from ...shape import Shape
 
 
 class CaeTest(ImplementationTest):
@@ -80,7 +81,7 @@ class CaeTest(ImplementationTest):
         super().__init__(analysis)
         self.analysis = analysis
 
-    def inapplicable(self, shape):
+    def inapplicable(self, shape: "Shape"):
         subject = getattr(shape, "kind", None)
         try:
             scenarios = self._scenarios(shape)
@@ -93,7 +94,7 @@ class CaeTest(ImplementationTest):
             return cae_kinds.not_asked_of(self.analysis, subject)
         return "it declares no '%s:' section" % self.analysis
 
-    def _scenarios(self, shape) -> list:
+    def _scenarios(self, shape: "Shape") -> list:
         """The scenarios to run, or nothing when this test does not apply.
 
         A malformed section is *not* nothing: it is a failure, and it is raised
@@ -104,7 +105,7 @@ class CaeTest(ImplementationTest):
         """
         return pc_cae.of_shape(shape, self.analysis)
 
-    async def cache_key_suffix(self, ctx: "Context", shape) -> str:
+    async def cache_key_suffix(self, ctx: "Context", shape: "Shape") -> str:
         """What this test reads beyond the shape, folded into the test's hash.
 
         What the shape is made of, which is what a solver works its answer out
@@ -223,7 +224,7 @@ class CaeTest(ImplementationTest):
         return ".impl_params=" + hashlib.md5(text.encode()).hexdigest()
 
     async def test(
-        self, tests_to_run: list[Qualification], ctx: "Context", shape, test_ctx: Optional[dict] = None
+        self, tests_to_run: list[Qualification], ctx: "Context", shape: "Shape", test_ctx: Optional[dict] = None
     ) -> bool:
         """Run every scenario of the analysis, and pass the shape only if each was what it had to be.
 
@@ -320,7 +321,7 @@ class CaeTest(ImplementationTest):
 
     _as_answered = _measured
 
-    def _implementation_of(self, ctx: "Context", shape, scenario):
+    def _implementation_of(self, ctx: "Context", shape: "Shape", scenario):
         options_project, format_name = shape._analysis_implementation(
             ctx, self.analysis, declared=scenario.conditions().implementation
         )
@@ -346,7 +347,7 @@ class CaeTest(ImplementationTest):
 
         return await self._runs(test_ctx).once(self._run_key(shape, scenario, test_ctx), run)
 
-    async def _scenario(self, ctx: "Context", shape, scenario, test_ctx: dict) -> bool:
+    async def _scenario(self, ctx: "Context", shape: "Shape", scenario, test_ctx: dict) -> bool:
         """One scenario's verdict, said once, naming the scenario where there is a name to say."""
         name = "%s:%s" % (shape.project_name, shape.name)
         # The name in the reports, which the unnamed form a section had before
@@ -491,7 +492,9 @@ class CaeTest(ImplementationTest):
             self.debug(shape, "the scenario '%s' found nothing to report", named)
         return self.TEST_PASSED
 
-    def _validated(self, shape, name: str, named, result: dict, validation: dict, findings: list, test_ctx: dict):
+    def _validated(
+        self, shape: "Shape", name: str, named, result: dict, validation: dict, findings: list, test_ctx: dict
+    ):
         """A scenario that states what it has to be: judged by its validation, and by what says the run is not to be trusted.
 
         A finding of one of the implementation's own thresholds -- one that

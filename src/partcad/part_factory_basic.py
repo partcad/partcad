@@ -22,6 +22,7 @@ from .part_factory_homogen import PartFactoryHomogen
 
 if typing.TYPE_CHECKING:
     from .context import Context
+    from .part import Part
     from .project import Project
 
 
@@ -55,13 +56,13 @@ class PartFactoryBasic(PartFactoryHomogen):
         self.part.built_in_place = True
         self.part.hash.add_dict(self.basic_config)
 
-    def info(self, part):
+    def info(self, part: "Part"):
         """The primitive this part is, with its dimensions as they were resolved."""
         info: dict = super().info(part)
         info["primitive"] = copy.deepcopy(self.basic_config)
         return info
 
-    async def instantiate(self, part):
+    async def instantiate(self, part: "Part"):
         try:
             # Validated, moved and scaled as it is built, as a wrapper would do
             # it (see 'Shape.finish_request'), and said so.

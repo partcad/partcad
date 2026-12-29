@@ -60,6 +60,7 @@ from . import sandbox_versions
 if typing.TYPE_CHECKING:
     from .context import Context
     from .project import Project
+    from .runtime_python import PythonRuntime
 
 # The two output sections, which are also the two built-in packages' names.
 EXPORT = "export"
@@ -484,7 +485,7 @@ FRAME_KINDS = ("mesh",)
 RESERVED_KEYS = IMPLEMENTATION_KEYS | OUTPUT_KEYS | frozenset({"desc", "url", NICKNAME_KEY, KEEPS_KEY, FRAMES_KEY})
 
 
-def takes_frames(impl) -> Optional[str]:
+def takes_frames(impl: Implementation) -> Optional[str]:
     """The kind of frames a render type says it takes ('frames: mesh'), or None: it is drawn by PartCAD's own way."""
     said = (getattr(impl, "config", None) or {}).get(FRAMES_KEY)
     return said if isinstance(said, str) and said in FRAME_KINDS else None
@@ -985,7 +986,7 @@ def projecting_marker(path) -> str:
 PROJECTING = frozenset({"render_svg.py", "render_dxf.py", "render_png.py", "render_jpeg.py", "render_draft.py"})
 
 
-def projects_exactly(impl, request) -> bool:
+def projects_exactly(impl: Implementation, request) -> bool:
     """Whether running 'impl' on 'request' draws the exact hidden-line projection: the one that can take minutes.
 
     The rule its scripts apply ('render_svg.exact_projection'): what 'projection'
@@ -1004,7 +1005,7 @@ def projects_exactly(impl, request) -> bool:
     return as_flag(request.get(REPRODUCIBLE_KEY))
 
 
-def implied_projection(impl) -> Optional[str]:
+def implied_projection(impl: Implementation) -> Optional[str]:
     """The projection 'impl' is asked for when no layer of its file type names one, or None.
 
     Only PartCAD's own scripts have one: the DXF render's (IMPLIED_PROJECTIONS),
@@ -1207,7 +1208,7 @@ def as_flag(value, name: str = REPRODUCIBLE_KEY) -> bool:
     raise ValueError("'%s' must be true or false, got: %r" % (name, value))
 
 
-def gpu_argument(impl) -> dict:
+def gpu_argument(impl: Implementation) -> dict:
     """What 'Context.get_python_runtime' is told of an implementation's GPU: {'gpu': True} where it declares one.
 
     Nothing where it does not, so that a sandbox asked for exactly as it always
@@ -1216,7 +1217,7 @@ def gpu_argument(impl) -> dict:
     return {"gpu": True} if getattr(impl, "gpu", False) else {}
 
 
-def use_index_urls(runtime, session, index_urls) -> None:
+def use_index_urls(runtime: PythonRuntime, session, index_urls) -> None:
     """Have a session's layer resolved against these indexes besides PyPI, where there are any ('pythonIndexUrls')."""
     urls = list(index_urls or ())
     if urls and session is not None:
@@ -2435,7 +2436,7 @@ def import_declaration(ctx: Optional[Context], project: Optional[Project], type_
     return Implementation(IMPORT, format_name, opts)
 
 
-def import_kinds(impl) -> tuple:
+def import_kinds(impl: Implementation) -> tuple:
     """The object kinds an importer declares it can produce.
 
     A declaration that says nothing can produce either, which is what an
@@ -2463,7 +2464,7 @@ def all_formats(ctx: Context) -> list:
     return formats
 
 
-async def materialize_script(ctx: Context, impl) -> str:
+async def materialize_script(ctx: Context, impl: Implementation) -> str:
     """The on-disk path of the script that implements a file type or a plugin.
 
     For a local package - which the built-in ones are - that is a file in the

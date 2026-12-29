@@ -17,6 +17,7 @@ from .sketch import Sketch
 
 if typing.TYPE_CHECKING:
     from .context import Context
+    from .part import Part
     from .project import Project
 
 
@@ -77,7 +78,7 @@ class PartFactoryExtrude(PartFactoryHomogen):
             # what the sketch contains is not in this key.
             self.part.cache_dependencies_broken = True
 
-    async def prepare_async(self, part) -> None:
+    async def prepare_async(self, part: "Part") -> None:
         """Resolve the sketch, and key this part on what it contains too.
 
         The name of the sketch is in the key already; its content is not, and
@@ -95,7 +96,7 @@ class PartFactoryExtrude(PartFactoryHomogen):
             # can vouch for, so neither has what is built out of it.
             part.cacheable = False
 
-    async def instantiate(self, part):
+    async def instantiate(self, part: "Part"):
         with pc_logging.Action("Extrude", part.project_name, part.name):
             try:
                 # 'cast': one that is not found fails on the next line, and is reported below.

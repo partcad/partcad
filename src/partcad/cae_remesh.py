@@ -68,6 +68,7 @@ from partcad_utils.utils import (
 
 if typing.TYPE_CHECKING:
     from .context import Context
+    from .project import Project
 
 # The scenario key. Beside 'implementation:', which names who runs the
 # analysis, this names what it is run on.
@@ -300,7 +301,7 @@ def _type_extension(ctx: Context, plugin: str) -> str:
             a part, because there is nothing to hand it.
     """
     package, name = split_resource_path(plugin)
-    project = ctx.get_project(package)
+    project: Optional["Project"] = ctx.get_project(package)
     if project is None:
         raise Exception("the remesh plugin '%s' is not found: no package '%s'" % (plugin, package))
     declaration = project.get_part_type_config(name)

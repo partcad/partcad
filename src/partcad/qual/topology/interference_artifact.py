@@ -60,6 +60,8 @@ from .. import highlight
 
 if typing.TYPE_CHECKING:
     from ...context import Context
+    from ...project import Project
+    from ...shape import Shape
 
 # The sub-assembly of the volumes the two parts share, and the folder under
 # PartCAD's state directory their files are written to.
@@ -111,7 +113,7 @@ def _label(path: str, other: str) -> str:
     return path.replace("/", ".")
 
 
-async def make_async(ctx: "Context", assembly, overlap: dict) -> typing.Optional[dict]:
+async def make_async(ctx: "Context", assembly: "Shape", overlap: dict) -> typing.Optional[dict]:
     """The artifact for one reported overlap, registered and ready to be shown; None when there is nothing to show.
 
     'overlap' is an entry of what the assembly's interference measurement
@@ -173,7 +175,7 @@ async def restore_async(ctx, artifact: dict) -> bool:
     volumes = recipe.get("volumes") or []
     if not volumes or not all(os.path.isfile(path) for path in volumes):
         return False
-    project = ctx.get_project(artifact.get("package"))
+    project: typing.Optional["Project"] = ctx.get_project(artifact.get("package"))
     if project is None:
         return False
 

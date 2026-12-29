@@ -25,6 +25,7 @@ from ..qualification import (
 if typing.TYPE_CHECKING:
     from ...context import Context
     from ...project import Project
+    from ...shape import Shape
 
 # The check's name; a package's own 'requirements:' are recorded under it too.
 NAME = "requirements"
@@ -109,7 +110,7 @@ class RequirementsTest(BasicQualification):
 
     READS = ("count_per_sku", "properties", "requirements", "sku", "vendor")
 
-    async def cache_key_suffix(self, ctx: "Context", shape) -> str:
+    async def cache_key_suffix(self, ctx: "Context", shape: "Shape") -> str:
         """What the requirements are held to that is not the object: what it implements, matches and is made of.
 
         Each object by its hash, and by what decides what it weighs, which is in
@@ -143,7 +144,7 @@ class RequirementsTest(BasicQualification):
             held_to.append(await self._scenarios_async(ctx, shape, declaration))
         return hashlib.sha256(json.dumps(held_to, sort_keys=True, default=str).encode()).hexdigest()[:16]
 
-    async def _scenarios_async(self, ctx: "Context", shape, declaration) -> list:
+    async def _scenarios_async(self, ctx: "Context", shape: "Shape", declaration) -> list:
         """What the features held to a scenario turn on: what each states, and what each kind's own check is hashed by."""
         from .. import registry
 
@@ -162,7 +163,7 @@ class RequirementsTest(BasicQualification):
         """'--impl-param', which is handed to the scenarios this check asks for as it is to their own checks."""
         return self.impl_params_key(test_ctx)
 
-    def inapplicable(self, shape):
+    def inapplicable(self, shape: "Shape"):
         """Why this check does not apply to 'shape', or None when it does."""
         if not requirements.anything_to_check(shape):
             return (
@@ -172,7 +173,9 @@ class RequirementsTest(BasicQualification):
             )
         return None
 
-    async def test(self, tests_to_run: list[Qualification], ctx: "Context", shape, test_ctx: dict = {}) -> bool:
+    async def test(
+        self, tests_to_run: list[Qualification], ctx: "Context", shape: "Shape", test_ctx: dict = {}
+    ) -> bool:
         test_ctx[self.NOT_CACHEABLE] = True
 
         # Tested for what another object is made of, it is not simulated or

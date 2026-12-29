@@ -17,6 +17,7 @@ from .print_time import router_key
 
 if typing.TYPE_CHECKING:
     from ...context import Context
+    from ...shape import Shape
 
 
 class WarpageTest(CaeTest):
@@ -36,10 +37,10 @@ class WarpageTest(CaeTest):
         """Named "warpage", which is what `pc qual test -f warpage` filters on."""
         super().__init__(pc_cae.WARPAGE)
 
-    def _scenarios(self, shape) -> list:
+    def _scenarios(self, shape: "Shape") -> list:
         return [scenario for scenario in super()._scenarios(shape) if not scenario.implied]
 
-    async def cache_key_suffix(self, ctx: "Context", shape) -> str:
+    async def cache_key_suffix(self, ctx: "Context", shape: "Shape") -> str:
         """What every analysis reads, and what this one is judged by and follows.
 
         The design and its tolerance, what the print is printed at, and the
@@ -65,7 +66,7 @@ class WarpageTest(CaeTest):
         text = json.dumps(parts, sort_keys=True, default=str)
         return suffix + ".print=" + hashlib.md5(text.encode()).hexdigest()
 
-    async def _scenario(self, ctx: "Context", shape, scenario, test_ctx: dict) -> bool:
+    async def _scenario(self, ctx: "Context", shape: "Shape", scenario, test_ctx: dict) -> bool:
         try:
             design = await warpage.design_async(ctx, shape)
         except pc_cae.CaeConfigError as e:

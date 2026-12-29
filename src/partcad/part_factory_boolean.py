@@ -34,6 +34,7 @@ from .process_crash import describe_exit_code
 
 if typing.TYPE_CHECKING:
     from .context import Context
+    from .part import Part
     from .project import Project
 
 OPERATIONS = ("and", "or", "xor")
@@ -112,7 +113,7 @@ class PartFactoryBoolean(pf.PartFactory):
     def _operands(self):
         return [self.ctx.get_part(source) for source in self.sources]
 
-    async def prepare_async(self, part) -> None:
+    async def prepare_async(self, part: "Part") -> None:
         """Resolve the two parts, and key this one on what they contain too.
 
         Their names are in the key already; their content is not, and without
@@ -133,7 +134,7 @@ class PartFactoryBoolean(pf.PartFactory):
         if not broken:
             part.cache_dependencies_broken = False
 
-    async def instantiate(self, part):
+    async def instantiate(self, part: "Part"):
         with pc_logging.Action("Boolean", part.project_name, part.name):
             try:
                 envelopes = []

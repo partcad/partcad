@@ -54,6 +54,8 @@ from .qualification import (  # noqa: F401 -- the verdicts, named here as they a
 
 if typing.TYPE_CHECKING:
     from ..context import Context
+    from ..interface import Interface
+    from ..shape import Shape
 
 # What each note a check makes becomes in a report: the levels a finding is
 # shown at. A pass that says something about itself ("3 requirements met") is
@@ -133,7 +135,7 @@ class Result:
         }
 
 
-async def _run_one(test: Qualification, tests: list, ctx: "Context", shape, test_ctx: dict) -> Result:
+async def _run_one(test: Qualification, tests: list, ctx: "Context", shape: "Shape", test_ctx: dict) -> Result:
     """Run one check through its cache, collecting what it says about 'shape'."""
     notes: list = []
     token = _report.set((test, shape, notes))
@@ -162,7 +164,7 @@ def _is_testable(shape) -> bool:
     return isinstance(shape, Shape)
 
 
-def _interface_result(test: Qualification, interface) -> Result:
+def _interface_result(test: Qualification, interface: "Interface") -> Result:
     """The verdict of 'registry.INTERFACE_CHECK' on an interface: whether it builds, and why not."""
     failure = interface.qualification_failure()
     if failure is None:

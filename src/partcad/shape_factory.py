@@ -18,6 +18,7 @@ from .port import WithPorts
 if typing.TYPE_CHECKING:
     from .context import Context
     from .project import Project
+    from .shape import Shape
 
 
 @telemetry.instrument()
@@ -80,7 +81,7 @@ class ShapeFactory(factory.Factory):
     # And whether it may say itself how that object is made ('key_on_reference_async').
     RESTATES_MANUFACTURING: bool = False
 
-    async def prepare_shape_async(self, shape) -> None:
+    async def prepare_shape_async(self, shape: "Shape") -> None:
         """Everything a shape's hash needs before it is read: what 'Shape.prepare_async' runs, once.
 
         How the shape is manufactured is the same question whatever makes its
@@ -91,7 +92,7 @@ class ShapeFactory(factory.Factory):
             await object_hash.key_on_manufacturing_async(self.ctx, shape)
         await self.prepare_async(shape)
 
-    async def key_on_reference_async(self, shape, source) -> None:
+    async def key_on_reference_async(self, shape: "Shape", source: "Shape") -> None:
         """Take the hash of 'source', which 'shape' is another name for, with how it is made here where it says so.
 
         A reference to a part may state a 'manufacturing:' of its own: the same
@@ -163,7 +164,7 @@ class ShapeFactory(factory.Factory):
             )
         return code_version.key(versions)
 
-    def apply_environment_cache_key(self, shape) -> None:
+    def apply_environment_cache_key(self, shape: "Shape") -> None:
         """Stamp the environment, and the code's versions, onto a shape as it is created.
 
         Called from every shape kind's '_create()', so a factory only has to say
@@ -178,7 +179,7 @@ class ShapeFactory(factory.Factory):
         if versions is not None:
             shape.add_code_versions(versions)
 
-    def info(self, shape):
+    def info(self, shape: "Shape"):
         """This is the default implementation of the get_info method for factories.
 
         'Url' is where to read about the object: the one it states itself - a

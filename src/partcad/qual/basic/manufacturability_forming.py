@@ -16,6 +16,7 @@ from ..qualification import BasicQualification, Qualification
 
 if typing.TYPE_CHECKING:
     from ...context import Context
+    from ...shape import Shape
 
 
 class ManufacturabilityFormingTest(BasicQualification):
@@ -24,7 +25,7 @@ class ManufacturabilityFormingTest(BasicQualification):
     def __init__(self) -> None:
         super().__init__("manufacturability-forming")
 
-    def inapplicable(self, shape):
+    def inapplicable(self, shape: "Shape"):
         if not isinstance(shape, Part):
             return "only a part is made by a manufacturing method"
         if PartConfiguration.get_manufacturing_data(shape).method != METHOD_FORMING:

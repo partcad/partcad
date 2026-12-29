@@ -224,10 +224,10 @@ class AssemblyFactoryStep(AssemblyFactoryFile):
             # as an 'import:' type's does ('import_factory').
             self.assembly.step_factory = self
 
-    def instantiate(self, assembly):
+    def instantiate(self, assembly: Assembly):
         asyncio.run(self.instantiate_async(assembly))
 
-    async def instantiate_async(self, assembly):
+    async def instantiate_async(self, assembly: Assembly):
         await super().instantiate(assembly)
 
         with pc_logging.Action("STEP", assembly.project_name, assembly.name):
@@ -456,7 +456,7 @@ class AssemblyFactoryStep(AssemblyFactoryFile):
             mechanism=True,
         )
 
-    async def handle_tree(self, assembly, root):
+    async def handle_tree(self, assembly: Assembly, root):
         """Add what a tree holds to 'assembly'.
 
         This assembly *is* the STEP file's root, so what it holds are the
@@ -476,7 +476,7 @@ class AssemblyFactoryStep(AssemblyFactoryFile):
             if child is not None:
                 assembly.children.append(child)
 
-    async def handle_mechanism(self, assembly, laid):
+    async def handle_mechanism(self, assembly: Assembly, laid):
         """Add a mechanism's links to 'assembly', each a sub-assembly, joined as 'laid' says.
 
         Every link sits at the origin, since it holds its parts where the file
@@ -582,7 +582,7 @@ class AssemblyFactoryStep(AssemblyFactoryFile):
             "question": {"reader": "import_assy", "wrappers": source_key.wrappers_key()},
         }
 
-    def info(self, shape):
+    def info(self, shape: Assembly):
         """The usual shape info, plus the joints of the mechanism the file states, as an ASSY assembly shows its own.
 
         The file is read for it -- the parts it is split into come from the
@@ -598,7 +598,7 @@ class AssemblyFactoryStep(AssemblyFactoryFile):
         info.update(self.stated_info(shape))
         return info
 
-    def stated_info(self, shape) -> dict:
+    def stated_info(self, shape: Assembly) -> dict:
         """What 'pc info' adds for a built STEP assembly: its joints, its poses, its matings and its constraints."""
         info = {}
         joints = {joint.name: joint.info(prefix) for prefix, joint in shape.joints()}
@@ -632,7 +632,7 @@ class AssemblyFactoryStep(AssemblyFactoryFile):
         digest = hashlib.sha256(os.path.abspath(self.path).encode()).hexdigest()[:16]
         return os.path.join(self.ctx.user_config.internal_state_dir, "step", digest)
 
-    async def handle_node_list(self, assembly, nodes):
+    async def handle_node_list(self, assembly: Assembly, nodes):
         placed = []
         for node in nodes:
             child = await self.handle_node(assembly, node)
@@ -672,7 +672,7 @@ class AssemblyFactoryStep(AssemblyFactoryFile):
                     ": %s" % ", ".join(types) if types else "",
                 )
 
-    async def handle_node(self, assembly, node):
+    async def handle_node(self, assembly: Assembly, node):
         """Turn one node of the reader's tree into an AssemblyChild."""
         name = node.get("name")
         # Only a part node carries a placement: the reader folds each parent's

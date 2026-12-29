@@ -59,6 +59,9 @@ if TYPE_CHECKING:
     from partcad.context import Context
     from partcad.project import Project
 
+    from .output import Implementation
+    from .runtime_python import PythonRuntime
+
 # The core carries shapes as opaque BREP envelopes (see shape_envelope), never
 # as live OCP objects. 'wrappers' stays on sys.path so the few code paths that
 # legitimately need a live shape - the single normalization choke point in
@@ -401,7 +404,7 @@ def _without_record_renders(config: dict) -> dict:
     return config if changed is None else changed
 
 
-def sandbox_note(ctx: Context, impl) -> str:
+def sandbox_note(ctx: Context, impl: Implementation) -> str:
     """Why ``impl`` did not run in the image it named, as a line to append; or nothing.
 
     An implementation names an image for what pip cannot install, so one run
@@ -492,7 +495,7 @@ def _exact_projection(kind: str, outputs) -> str:
 _TOLD_EXACT = weakref.WeakKeyDictionary()
 
 
-def _say_exact_later(shape, exact, markers=()):
+def _say_exact_later(shape: Shape, exact, markers=()):
     """Say what an exact projection of 'shape' is, if it is still running 'output.EXACT_SAID_AFTER' seconds in.
 
     In seconds from when the projection begins: from when the first of
@@ -537,7 +540,7 @@ def _storable_answer(result: dict):
         return None
 
 
-def _held_by_current_task(shape) -> bool:
+def _held_by_current_task(shape: Shape) -> bool:
     """Whether the task this is called from holds 'shape.locked()' already.
 
     A function rather than a method, for the reason 'sandbox_note' is one: the
@@ -625,7 +628,7 @@ class _Output:
 
     __slots__ = ("impl", "script", "request", "path", "artifact", "before")
 
-    def __init__(self, impl, script, request, path, artifact=None):
+    def __init__(self, impl: Implementation, script, request, path, artifact=None):
         self.impl = impl
         self.script = script
         self.request = request
@@ -634,7 +637,7 @@ class _Output:
         self.before = None
 
 
-def _sandbox_of(impl):
+def _sandbox_of(impl: Implementation):
     """Which sandbox interpreter an implementation runs in, as far as running several in one goes; or None.
 
     The interpreter and the image it is built from - what 'ctx.get_python_runtime'
@@ -755,7 +758,7 @@ class _OutputBatch:
     batch are other tasks, and would wait for that lock for good.
     """
 
-    def __init__(self, shape, ctx: Context, size):
+    def __init__(self, shape: Shape, ctx: Context, size):
         self.shape = shape
         self.ctx = ctx
         self.undecided = size
@@ -951,7 +954,7 @@ def _waits_for(preparation, chain) -> bool:
 # method of the class, which a static method or a context manager does not survive.
 
 
-def package_dir_of(ctx: Optional[Context], shape, request=None):
+def package_dir_of(ctx: Optional[Context], shape: Shape, request=None):
     """The directory of the package 'shape' is in, which a relative path in its request is read from; None for none.
 
     What the request says, once it has been completed; until then, the
@@ -965,7 +968,7 @@ def package_dir_of(ctx: Optional[Context], shape, request=None):
     return os.path.abspath(config_dir) if config_dir else None
 
 
-def package_files_read(impl, request: dict, root) -> dict:
+def package_files_read(impl: Implementation, request: dict, root) -> dict:
     """The files of the object's package the implementation reads ('packageFiles'), by content: '{path: digest}'.
 
     A profile a slicer package reads is named in the request by its path,
@@ -992,7 +995,7 @@ def package_files_read(impl, request: dict, root) -> dict:
 
 
 @contextlib.asynccontextmanager
-async def _scratch_turn(shape, purpose):
+async def _scratch_turn(shape: Shape, purpose):
     """'shape''s turn at a route of 'purpose' in a directory of its own: one at a time, as a shared one is.
 
     Not the shape's lock, which a part being built holds while it routes
@@ -1015,7 +1018,7 @@ async def _scratch_turn(shape, purpose):
             turns.pop(purpose, None)
 
 
-def _pinned_implementation(impl, options_project, format_name: str):
+def _pinned_implementation(impl: Implementation, options_project, format_name: str):
     """'impl' run as 'options_project' declares 'format_name', whatever a package layered over it names as its script.
 
     The parameters stay as layered -- the part's printer and job, what the
@@ -1054,7 +1057,7 @@ _HANDED_EVERY_SCRIPT = frozenset(
 )
 
 
-def _say_no_parameter(ctx: Context, impl, keys) -> None:
+def _say_no_parameter(ctx: Context, impl: Implementation, keys) -> None:
     """Warn of each of 'keys' that PartCAD's own script for the type does not declare: "is no parameter of".
 
     Only of a '//builtin' package's script, whose parameters PartCAD knows -
@@ -2428,7 +2431,7 @@ class Shape(ShapeConfiguration):
             return [self._component_to_envelope(item) for item in component]
         return self._to_envelope(component)
 
-    def take_side_data_from(self, source) -> None:
+    def take_side_data_from(self, source: Shape) -> None:
         """Adopt what the object this one points at recorded about its geometry.
 
         A reference shares the cache entry of its source (see
@@ -3282,7 +3285,7 @@ class Shape(ShapeConfiguration):
         pc_logging.debug("Rendering: %s" % filepath)
         return impl, filepath
 
-    async def _materialize_output_script(self, ctx: Context, impl):
+    async def _materialize_output_script(self, ctx: Context, impl: Implementation):
         """The on-disk path of the script that writes this file type.
 
         'output.materialize_script()' is the whole of it: nothing about finding
@@ -3292,7 +3295,9 @@ class Shape(ShapeConfiguration):
         """
         return await output.materialize_script(ctx, impl)
 
-    async def _output_request(self, ctx: Context, obj, impl, kwargs, overlay=None, ports=None, prices=None):
+    async def _output_request(
+        self, ctx: Context, obj, impl: Implementation, kwargs, overlay=None, ports=None, prices=None
+    ):
         """What the implementation is handed.
 
         The shape, every parameter the layered configuration ended up with, and
@@ -3504,7 +3509,7 @@ class Shape(ShapeConfiguration):
             cache[key] = await render_overlay.component_prices_async(self, ctx, overlay)
         return cache[key]
 
-    async def _run_implementation_async(self, ctx: Context, impl, script, request, final_filepath):
+    async def _run_implementation_async(self, ctx: Context, impl: Implementation, script, request, final_filepath):
         """Run one output implementation in a sandbox and read back its verdict.
 
         Shared by every file PartCAD produces through a script: the export and
@@ -3528,7 +3533,7 @@ class Shape(ShapeConfiguration):
         async with self.locked():
             return await self._run_implementation_locked(ctx, impl, script, request, final_filepath)
 
-    async def _run_implementation_locked(self, ctx: Context, impl, script, request, final_filepath):
+    async def _run_implementation_locked(self, ctx: Context, impl: Implementation, script, request, final_filepath):
         """The body of '_run_implementation_async', with the shape held still."""
         return (await self._run_together_locked(ctx, [_Output(impl, script, request, final_filepath)]))[0]
 
@@ -3924,7 +3929,7 @@ class Shape(ShapeConfiguration):
                 outcomes.append(e)
         return outcomes
 
-    async def _output_session_async(self, runtime, outputs):
+    async def _output_session_async(self, runtime: PythonRuntime, outputs):
         """The session the implementations of 'outputs' run with: what they need beyond the sandbox's own environment.
 
         A session names the layer a run happens in (see
@@ -4221,7 +4226,7 @@ class Shape(ShapeConfiguration):
             if written is not None:
                 await cache_artifacts.store_files_async(cache, output_.artifact, result, output_.path, written)
 
-    def _written_besides(self, impl, result, final_filepath, before) -> Optional[list]:
+    def _written_besides(self, impl: Implementation, result, final_filepath, before) -> Optional[list]:
         """What else one run wrote, as the implementation named it, or None if it cannot be said.
 
         None is "do not remember this answer": the implementation did not say
@@ -5581,7 +5586,7 @@ class Shape(ShapeConfiguration):
                 drawn["bar"] = prepared["bar"]
         return None
 
-    def _refuse_unread(self, config, impl, name: str, around=None) -> None:
+    def _refuse_unread(self, config, impl: Implementation, name: str, around=None) -> None:
         """Refuse to ask 'impl' what it does not say it reads.
 
         A load with a direction, or a gravity, asked of an implementation that
@@ -6349,7 +6354,15 @@ class Shape(ShapeConfiguration):
         return set(opts) | {key for key, value in kwargs.items() if value is not None}
 
     async def _artifact_hash(
-        self, section: str, label: str, impl, script: str, request: dict, implementation: str, extra=None, ctx=None
+        self,
+        section: str,
+        label: str,
+        impl: Implementation,
+        script: str,
+        request: dict,
+        implementation: str,
+        extra=None,
+        ctx=None,
     ):
         """The cache key of one analysis's, one route's or one output file's answer, or None.
 

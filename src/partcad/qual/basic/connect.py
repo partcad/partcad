@@ -11,6 +11,7 @@ from ..qualification import BasicQualification, Qualification
 
 if typing.TYPE_CHECKING:
     from ...context import Context
+    from ...shape import Shape
 
 
 class ConnectTest(BasicQualification):
@@ -29,7 +30,7 @@ class ConnectTest(BasicQualification):
     def __init__(self) -> None:
         super().__init__("connect")
 
-    def inapplicable(self, shape):
+    def inapplicable(self, shape: "Shape"):
         if not isinstance(shape, Assembly):
             return "only an assembly or a scene has connection instructions to follow"
         return None

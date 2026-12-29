@@ -43,6 +43,7 @@ from .cache_hash import file_fingerprint, fingerprint_sample
 
 if typing.TYPE_CHECKING:
     from .project import Project
+    from .shape import Shape
 
 # The kinds of object a package creates that are shapes, and so can be made out
 # of files and of each other (see 'project.LAZY_OBJECT_KINDS').
@@ -61,7 +62,7 @@ def created(project: "Project") -> list:
     return shapes
 
 
-def made_of(shape) -> list:
+def made_of(shape: "Shape") -> list:
     """The shapes 'shape' was made out of: whatever its key took in, and an assembly's children."""
     made = list(getattr(shape, "made_from", None) or ())
     for child in list(getattr(shape, "children", None) or ()):
@@ -102,7 +103,7 @@ class _Pass:
         """Whether 'package' is being reloaded already, or is underneath one that is."""
         return package is not None and any(self._within(package, top) for top in self._dropping)
 
-    def stale(self, shape) -> bool:
+    def stale(self, shape: "Shape") -> bool:
         key = id(shape)
         if key in self._verdicts:
             return self._verdicts[key]

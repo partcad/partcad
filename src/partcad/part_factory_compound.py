@@ -13,6 +13,7 @@ from . import reference, sandbox_versions, telemetry
 
 if typing.TYPE_CHECKING:
     from .context import Context
+    from .part import Part
     from .project import Project
 
 
@@ -57,7 +58,7 @@ class PartFactoryCompound(pf.PartFactory):
 
             self.part.desc = config.get("desc") or reference.describe(config["type"], target_project.name, self.source)
 
-    async def prepare_async(self, part) -> None:
+    async def prepare_async(self, part: "Part") -> None:
         """Resolve the referenced assembly, then prepare it.
 
         The assembly may live in another package, so resolving it loads - and

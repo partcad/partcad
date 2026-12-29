@@ -31,6 +31,7 @@ from .type_wrapper import TYPE_WRAPPER, TypeWrapperFactory
 if typing.TYPE_CHECKING:
     from .context import Context
     from .project import Project
+    from .sketch import Sketch
 
 
 @telemetry.instrument()
@@ -58,13 +59,13 @@ class SketchFactoryWrapper(TypeWrapperFactory, SketchFactory):
         self.post_create_type()
         super().post_create()
 
-    async def prepare_async(self, sketch) -> None:
+    async def prepare_async(self, sketch: "Sketch") -> None:
         """Key the sketch on its type (see 'TypeWrapperFactory.prepare_type_async')."""
         await super().prepare_async(sketch)
         await self.prepare_type_async(sketch)
         await self._key_on_reported_async(sketch)
 
-    def info(self, sketch):
+    def info(self, sketch: "Sketch"):
         info: dict[str, object] = sketch.shape_info(self.ctx)
         if self.runtime is not None:
             info.update({"sandbox_version": self.runtime.version, "sandbox_path": self.runtime.path})
@@ -72,7 +73,7 @@ class SketchFactoryWrapper(TypeWrapperFactory, SketchFactory):
             info.update({"container": self.container["image"]})
         return info
 
-    async def instantiate(self, sketch):
+    async def instantiate(self, sketch: "Sketch"):
         with pc_logging.Action("Wrapper", sketch.project_name, sketch.name):
             resolved = self.resolve_type(sketch)
             if resolved is None:

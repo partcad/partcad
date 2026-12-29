@@ -29,6 +29,7 @@ if typing.TYPE_CHECKING:
     from .assembly_factory_imported import AssemblyFactoryImported
     from .assembly_factory_step import AssemblyFactoryStep
     from .context import Context
+    from .part import Part
 
 # This module needs no CAD library at all: an assembly is built as a nested
 # BREP-envelope object with child placements carried as plain data, and the
@@ -148,7 +149,7 @@ class AssemblyChild:
 
 
 @telemetry.instrument()
-async def _recorded_box(ctx: "Context", item):
+async def _recorded_box(ctx: "Context", item: Shape):
     """An item's box: the one it recorded when it was built, or else what it says when asked."""
     get_measurements = getattr(item, "get_measurements_async", None)
     if get_measurements is not None and not isinstance(item, Assembly):
@@ -856,7 +857,7 @@ class Assembly(Shape):
         await self.do_instantiate()
         problems = []
 
-        def walk(assembly):
+        def walk(assembly: "Assembly"):
             for index, child in enumerate(assembly.children):
                 name = child.name or getattr(child.item, "name", None) or "item %d" % (index + 1)
                 if child.located:
@@ -1178,7 +1179,7 @@ class Assembly(Shape):
         return bom
 
 
-def _bought_whole(assembly, build=frozenset()) -> bool:
+def _bought_whole(assembly: "Assembly", build=frozenset()) -> bool:
     """Whether a sub-assembly is ordered as one item: declared so, and not chosen to be built.
 
     'build' is the names the user chose to build (see
@@ -1190,14 +1191,14 @@ def _bought_whole(assembly, build=frozenset()) -> bool:
     return "%s:%s" % (assembly.project_name, assembly.name) not in build
 
 
-def _bom_grouped_add(section: dict, item):
+def _bom_grouped_add(section: dict, item: Shape):
     """Account for one more instance of 'item' in a grouped BoM section."""
     entries = section.setdefault(item.project_name, {})
     entry = entries.setdefault(item.name, {"count": 0, "desc": getattr(item, "desc", None)})
     entry["count"] += 1
 
 
-async def _bom_grouped_add_manufactured(grouped: dict, ctx: typing.Optional["Context"], item, build=frozenset()):
+async def _bom_grouped_add_manufactured(grouped: dict, ctx: typing.Optional["Context"], item: Shape, build=frozenset()):
     """Account for a part that is made rather than bought, and for its stock.
 
     Two sections. 'manufactured' lists the parts to be made, each with the
@@ -1235,7 +1236,7 @@ async def _bom_grouped_add_manufactured(grouped: dict, ctx: typing.Optional["Con
             stock_entry["for"].append(made)
 
 
-def _software_of(ctx: typing.Optional["Context"], item):
+def _software_of(ctx: typing.Optional["Context"], item: Shape):
     """The (reference, package, software) triples an object ships with.
 
     A reference that resolves to nothing is dropped here, after 'lookup' has
@@ -1254,7 +1255,7 @@ def _software_of(ctx: typing.Optional["Context"], item):
     return found
 
 
-def _bom_grouped_add_software(section: dict, ctx: typing.Optional["Context"], item):
+def _bom_grouped_add_software(section: dict, ctx: typing.Optional["Context"], item: Shape):
     """Account for the software 'item' ships with in a grouped BoM section."""
     for _ref, project, software in _software_of(ctx, item):
         entries = section.setdefault(software.project_name, {})
@@ -1291,7 +1292,7 @@ def _bom_grouped_merge(grouped: dict, other: dict):
                         target[name]["for"] = list(entry["for"])
 
 
-def _bom_detailed_add(bom: dict, item, kind: str, ctx=None):
+def _bom_detailed_add(bom: dict, item: Shape, kind: str, ctx=None):
     """Account for one more instance of 'item' in a detailed BoM.
 
     'cmf' is the item's own colour, material and finish, which the IDE's bill
@@ -1320,7 +1321,7 @@ def _bom_detailed_add(bom: dict, item, kind: str, ctx=None):
     entry["count"] += 1
 
 
-async def _bom_detailed_add_part(bom: dict, ctx: typing.Optional["Context"], part, build=frozenset()):
+async def _bom_detailed_add_part(bom: dict, ctx: typing.Optional["Context"], part: "Part", build=frozenset()):
     """Account for one more instance of a part: what it is procured as.
 
     Itself when it is bought, or says neither how it is bought nor how it is
@@ -1368,7 +1369,7 @@ async def _bom_detailed_add_stock_piece(bom: dict, ctx: "Context", name: str):
     entry["count"] += 1
 
 
-async def part_bom_detailed_async(ctx: "Context", part, build=frozenset()) -> dict:
+async def part_bom_detailed_async(ctx: "Context", part: "Part", build=frozenset()) -> dict:
     """The detailed BoM of one part: what one of it is procured as.
 
     The same rule an assembly's BoM applies to each of its parts, and the same
@@ -1394,7 +1395,7 @@ async def part_bom_detailed_async(ctx: "Context", part, build=frozenset()) -> di
     return bom
 
 
-def _bom_detailed_add_software(bom: dict, ctx: typing.Optional["Context"], item):
+def _bom_detailed_add_software(bom: dict, ctx: typing.Optional["Context"], item: Shape):
     """Account for the software 'item' ships with in a detailed BoM."""
     for ref, project, software in _software_of(ctx, item):
         entry = bom.get(ref)

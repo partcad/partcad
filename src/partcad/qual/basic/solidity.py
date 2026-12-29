@@ -13,6 +13,7 @@ from ..qualification import BasicQualification, Qualification
 
 if typing.TYPE_CHECKING:
     from ...context import Context
+    from ...shape import Shape
 
 
 class SolidityTest(BasicQualification):
@@ -52,7 +53,7 @@ class SolidityTest(BasicQualification):
     def __init__(self) -> None:
         super().__init__("solidity")
 
-    def inapplicable(self, shape):
+    def inapplicable(self, shape: "Shape"):
         if isinstance(shape, Sketch):
             return "a sketch has no solid"
         if isinstance(shape, Assembly):
@@ -61,7 +62,9 @@ class SolidityTest(BasicQualification):
         # is passed over on what it is, the way a sketch is: see 'partcad.surface'.
         return pc_surface.not_a_body(shape)
 
-    async def test(self, tests_to_run: list[Qualification], ctx: "Context", shape, test_ctx: dict = {}) -> bool:
+    async def test(
+        self, tests_to_run: list[Qualification], ctx: "Context", shape: "Shape", test_ctx: dict = {}
+    ) -> bool:
         # A sketch has no solid to be the wrong way out, and asking costs a
         # sandbox each time. Answered here rather than by measuring.
         if isinstance(shape, Sketch):

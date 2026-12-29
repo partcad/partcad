@@ -22,6 +22,7 @@ from .shape_config_store import STORE_PROPERTIES, resolve_store_properties
 
 if typing.TYPE_CHECKING:
     from .project import Project
+    from .shape import Shape
 
 # The properties of an 'enrich' declaration that describe the reference itself
 # rather than the object it resolves to: which object is being enriched, which
@@ -145,7 +146,7 @@ def warn_about_ignored_properties(target_project: "Project", config, source: str
     )
 
 
-def adopt_source_config(obj, source, source_name: str) -> None:
+def adopt_source_config(obj: "Shape", source: "Shape", source_name: str) -> None:
     """Have this enrich report the instance it resolved to.
 
     The parameters it asked for are what a reader wants back from it - 'pc

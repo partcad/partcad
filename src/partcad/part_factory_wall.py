@@ -72,6 +72,7 @@ from .process_crash import describe_exit_code
 
 if typing.TYPE_CHECKING:
     from .context import Context
+    from .part import Part
     from .project import Project
 
 # What a wall is built from, and what each reads back as when it is not
@@ -209,7 +210,7 @@ class PartFactoryWall(PartFactory):
         }
         return info
 
-    async def prepare_async(self, part) -> None:
+    async def prepare_async(self, part: "Part") -> None:
         """Resolve the openings sketch, and key this wall on what it contains.
 
         The name is in the key already; the content is not, and an edited
@@ -227,7 +228,7 @@ class PartFactoryWall(PartFactory):
             # A sketch with no key has content nothing here can vouch for.
             part.cacheable = False
 
-    async def instantiate(self, part):
+    async def instantiate(self, part: "Part"):
         with pc_logging.Action("Wall", part.project_name, part.name):
             try:
                 openings = None

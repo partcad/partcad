@@ -45,6 +45,7 @@ from . import logging as pc_logging
 
 if typing.TYPE_CHECKING:
     from .context import Context
+    from .shape import Shape
 
 RAW = "raw:"
 SOURCE = "source:"
@@ -137,7 +138,7 @@ def finish_disagreements(stated, finish) -> typing.List[typing.Tuple[str, float,
     return found
 
 
-def say_disagreements(shape, disagreements, remedy: str) -> None:
+def say_disagreements(shape: "Shape", disagreements, remedy: str) -> None:
     """One error for a part whose faces are drawn otherwise than the finish they are in says.
 
     'disagreements' is '[(what, finish, [(name, stated, displayed)])]': what
@@ -268,7 +269,7 @@ class _Index:
         return self.found.get((kind, convention.key(value)))
 
 
-def convert(ctx: "Context", shape, section, convention_name: typing.Optional[str], drops=()):
+def convert(ctx: "Context", shape: "Shape", section, convention_name: typing.Optional[str], drops=()):
     """'section' with every set still in its source's terms converted into PartCAD's.
 
     'convention_name' is the part's 'cmfConvention', None for the one each set's

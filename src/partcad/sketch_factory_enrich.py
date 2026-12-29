@@ -23,6 +23,7 @@ from .enrich import (
 if typing.TYPE_CHECKING:
     from .context import Context
     from .project import Project
+    from .sketch import Sketch
 
 
 @telemetry.instrument()
@@ -59,7 +60,7 @@ class SketchFactoryEnrich(sfa.SketchFactoryAlias):
             config.pop("project", None)
             super().__init__(ctx, source_project, target_project, config)
 
-    async def prepare_async(self, sketch) -> None:
+    async def prepare_async(self, sketch: "Sketch") -> None:
         # Before anything is resolved: the user's own parameter overrides may
         # have arrived after this package was loaded, and they say which
         # instance of the source this wants.
@@ -74,6 +75,6 @@ class SketchFactoryEnrich(sfa.SketchFactoryAlias):
             raise Exception(f"Failed to find the sketch to enrich: {self.source}")
         adopt_source_config(sketch, source, self.source)
 
-    async def instantiate(self, sketch):
+    async def instantiate(self, sketch: "Sketch"):
         with pc_logging.Action("Enrich", sketch.project_name, f"{sketch.name}:{self.source_sketch_name}"):
             return await super().instantiate(sketch)

@@ -47,8 +47,10 @@ from . import shape_envelope
 from .geom import Location
 
 if typing.TYPE_CHECKING:
+    from .assembly import Assembly
     from .context import Context
     from .project import Project
+    from .shape import Shape
 
 # 'interface' is imported where it is used rather than here: it reaches
 # 'sketch', which reaches 'shape', which is one of this module's own callers.
@@ -356,7 +358,7 @@ def as_location(location) -> Location:
 # location only where something actually placed it (see 'shape_envelope.placed').
 
 
-def own_placement(shape, placement: Location | None = None) -> Location | None:
+def own_placement(shape: "Assembly", placement: Location | None = None) -> Location | None:
     """'placement' with the object's own location composed onto it.
 
     An assembly's own placement is carried on the envelope it renders as, so the
@@ -386,7 +388,9 @@ def child_placement(placement: Location | None, child, offset=None) -> Location 
     return location if placement is None else placement * location
 
 
-async def _collect(shape, ctx: "Context", owner: str, placement: Location | None, deep: bool, out: list) -> None:
+async def _collect(
+    shape: "Shape", ctx: "Context", owner: str, placement: Location | None, deep: bool, out: list
+) -> None:
     """'shape' and, when the walk is a deep one and it is an assembly, what is inside it."""
     from .assembly import Assembly
 
@@ -416,7 +420,7 @@ async def _collect(shape, ctx: "Context", owner: str, placement: Location | None
         )
 
 
-async def ports_async(shape, ctx: "Context", deep: bool = False) -> list:
+async def ports_async(shape: "Shape", ctx: "Context", deep: bool = False) -> list:
     """Every port of 'shape', in the coordinate system 'shape' is drawn in.
 
     'deep' decides whether an assembly is walked or taken at its word. By
@@ -451,7 +455,7 @@ def qualified_interface_name(project: "Project", name: str) -> str:
     return project_name + ":" + format_parameterized_name(base_name, params)
 
 
-def declared_interfaces(shape) -> list:
+def declared_interfaces(shape: "Shape") -> list:
     """The interfaces this object's *declaration* names, without resolving any of them.
 
     Configuration only: the keys of 'implements:', plus the interface of every

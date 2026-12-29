@@ -57,7 +57,9 @@ from .part_factory_step import PartFactoryStep
 
 if typing.TYPE_CHECKING:
     from .context import Context
+    from .part import Part
     from .project import Project
+    from .shape import Shape
 
 # What a part that is what its machine makes is lent by what it is made from,
 # where it says nothing itself: what it is made of, what it looks like, and how
@@ -127,7 +129,7 @@ def design_of(config):
     return data.design
 
 
-def _lend_ports(ctx: "Context", part, project: "Project", config) -> None:
+def _lend_ports(ctx: "Context", part: "Part", project: "Project", config) -> None:
     """Give the part its design's ports, as an alias has its source's, unless it says where it connects itself.
 
     A print is its design on the outside -- a hole in the design is a hole in
@@ -198,7 +200,7 @@ def _lend_cmf(ctx: typing.Optional["Context"], project: "Project", config) -> No
         return
     base, _ = parse_parameterized_name(source.strip())
     package, name = resolve_resource_path(project.name, base)
-    owner = ctx.get_project(package)
+    owner: typing.Optional["Project"] = ctx.get_project(package)
     if owner is None:
         return
     try:
@@ -222,7 +224,7 @@ def _lend_cmf(ctx: typing.Optional["Context"], project: "Project", config) -> No
         parameters[key] = {"type": "string", "default": cmf.canonical(ctx, key, value, owner.name, quiet=True)}
 
 
-def _hash_declaration(part, fmt) -> None:
+def _hash_declaration(part: "Part", fmt) -> None:
     """Key the part on what it is kept as: what it is made from and how is in every part's hash already.
 
     See 'object_hash.key_on_manufacturing_async', which takes it in as the part is
@@ -231,7 +233,7 @@ def _hash_declaration(part, fmt) -> None:
     part.hash.add_string("manufactured:%s" % fmt)
 
 
-async def _references_cacheable(ctx: "Context", part, config) -> bool:
+async def _references_cacheable(ctx: "Context", part: "Part", config) -> bool:
     """Whether everything the part is made from is there and may be cached, and so the part may be too.
 
     A part with a geometry of its own is cached whatever its stock is. This one
@@ -297,7 +299,7 @@ def _maker_parts_of(ctx: "Context", declared) -> list:
     return parts
 
 
-async def _key_on_making_async(ctx: "Context", part, config) -> None:
+async def _key_on_making_async(ctx: "Context", part: "Part", config) -> None:
     """Fold in the code that makes the part ('maker_parts'), and cache it where what it is made from may be.
 
     The code is in its hash either way, as a route's cached answer is keyed on
@@ -312,7 +314,7 @@ async def _key_on_making_async(ctx: "Context", part, config) -> None:
         part.cacheable = False
 
 
-async def _referenced_key(ctx: "Context", part, reference, kind, kept) -> typing.Optional[str]:
+async def _referenced_key(ctx: "Context", part: "Shape", reference, kind, kept) -> typing.Optional[str]:
     """What a reference the product is made from contributes to its key; None where that object has none.
 
     That object's hash, and not its name. One that resolves to nothing keys as
@@ -338,7 +340,7 @@ async def _referenced_key(ctx: "Context", part, reference, kind, kept) -> typing
     return "%s@%s" % (kind, key)
 
 
-async def product_key_async(ctx: "Context", part, kept: bool = True) -> typing.Optional[str]:
+async def product_key_async(ctx: "Context", part: "Shape", kept: bool = True) -> typing.Optional[str]:
     """What a part's product is made from and how, as one key, with the code and the options that make it.
 
     The hashes of what it is made from -- its 'source:', and its 'instructions:',
@@ -382,7 +384,7 @@ async def product_key_async(ctx: "Context", part, kept: bool = True) -> typing.O
     return hashlib.sha256(";".join(declared).encode()).hexdigest()[:16]
 
 
-def _layered_options(ctx: "Context", part, declared) -> str:
+def _layered_options(ctx: "Context", part: "Shape", declared) -> str:
     """The options of the 'pc design cam' implementation a machine declaring 'declared' routes with, every layer of them.
 
     What the part does not state is filled from the package's 'cam:' section
@@ -430,11 +432,11 @@ class PartFactoryManufactured(PartFactoryHomogen, pf.PartFactory):
                 data = PartConfigManufacturing(config)
                 self.part.desc = "%s, as %s makes it" % (data.source, _maker(data))
 
-    async def prepare_async(self, part) -> None:
+    async def prepare_async(self, part: "Part") -> None:
         """Key the part on what it is made from, once that is resolved, and on the code that makes it."""
         await _key_on_making_async(self.ctx, part, self.config)
 
-    async def instantiate(self, part):
+    async def instantiate(self, part: "Part"):
         with pc_logging.Action("Manufactured", part.project_name, part.name):
             try:
                 made = await part.materialize_async(self.ctx)
@@ -485,7 +487,7 @@ class PartFactoryManufacturedSdf(PartFactorySdf):
         _hash_declaration(self.part, "sdf")
         self.part.cache_dependencies_broken = True
 
-    async def prepare_async(self, part) -> None:
+    async def prepare_async(self, part: "Part") -> None:
         """Key the part on what it is made from and on the code that makes it, as 'PartFactoryManufactured' does."""
         await super().prepare_async(part)
         await _key_on_making_async(self.ctx, part, self.config)

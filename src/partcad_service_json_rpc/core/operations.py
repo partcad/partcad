@@ -55,7 +55,9 @@ from . import cancellation, events
 
 if typing.TYPE_CHECKING:
     from partcad.context import Context
+    from partcad.output import Implementation
     from partcad.project import Project
+    from partcad.shape import Shape
 
     from .session import Session
 
@@ -82,13 +84,16 @@ ANALYSIS_FAILED = -32003
 RETRY_LATER = staging.RETRY_LATER
 
 
-def _ctx(session: "Session", params):
+def _ctx(session: "Session", params) -> Any:
     """Return the context this request operates on.
 
     Context-aware operations carry a ``context`` id (from ``context.create``);
     the daemon persists these indefinitely. When absent (e.g. the VS Code
     extension's single-context flow), fall back to the session's default
     context.
+
+    'Any', because a session that has no package yet has None there: an operation
+    that is asked of one tests for it, and says 'Optional' where it keeps this.
     """
     context_id = params.get("context")
     if context_id is not None:
@@ -366,7 +371,7 @@ def _kind_of(ctx: "Context", package, name, said=None, kinds=None):
     """
     if said is not None:
         return said
-    prj = ctx.get_project(package)
+    prj: Optional["Project"] = ctx.get_project(package)
     if prj is None:
         return None
     return prj.object_kind(name, kinds)
@@ -381,7 +386,7 @@ async def _kind_of_async(ctx: "Context", package, name, said=None, kinds=None):
     """
     if said is not None:
         return said
-    prj = ctx.get_project(package)
+    prj: Optional["Project"] = ctx.get_project(package)
     if prj is None:
         return None
     return await prj.object_kind_async(name, kinds)
@@ -514,7 +519,7 @@ def _targets(ctx: "Context", pc, packages, object_name, said=None, kinds=None, c
         if (target, name) in seen:
             continue
         seen.add((target, name))
-        prj = ctx.get_project(target)
+        prj: Optional["Project"] = ctx.get_project(target)
         if prj is None:
             continue
         if said in _CMF_FLAGS:
@@ -725,7 +730,7 @@ def instantiate_assembly(session: "Session", params):
     """
     import asyncio
 
-    ctx = _ctx(session, params)
+    ctx: Optional["Context"] = _ctx(session, params)
     if ctx is None:
         return None
     package, name = params["package"], params["name"]
@@ -766,7 +771,7 @@ def inspect_part(session: "Session", params):
     Every one of the per-kind inspect operations below does the same, for the same
     reason.
     """
-    ctx = _ctx(session, params)
+    ctx: Optional["Context"] = _ctx(session, params)
     if ctx is None:
         return None
     package, name = params["package"], params["name"]
@@ -780,7 +785,7 @@ def inspect_part(session: "Session", params):
 
 def inspect_sketch(session: "Session", params):
     """Instantiate and show a sketch."""
-    ctx = _ctx(session, params)
+    ctx: Optional["Context"] = _ctx(session, params)
     if ctx is None:
         return None
     package, name = params["package"], params["name"]
@@ -794,7 +799,7 @@ def inspect_sketch(session: "Session", params):
 
 def inspect_interface(session: "Session", params):
     """Instantiate and show an interface."""
-    ctx = _ctx(session, params)
+    ctx: Optional["Context"] = _ctx(session, params)
     if ctx is None:
         return None
     package, name = params["package"], params["name"]
@@ -808,7 +813,7 @@ def inspect_interface(session: "Session", params):
 
 def inspect_assembly(session: "Session", params):
     """Instantiate and show an assembly."""
-    ctx = _ctx(session, params)
+    ctx: Optional["Context"] = _ctx(session, params)
     if ctx is None:
         return None
     package, name = params["package"], params["name"]
@@ -823,7 +828,7 @@ def inspect_assembly(session: "Session", params):
 
 def inspect_scene(session: "Session", params):
     """Instantiate and show a scene."""
-    ctx = _ctx(session, params)
+    ctx: Optional["Context"] = _ctx(session, params)
     if ctx is None:
         return None
     package, name = params["package"], params["name"]
@@ -840,7 +845,7 @@ def inspect_scene(session: "Session", params):
 
 def inspect_file(session: "Session", params):
     """Find the object defined by a file path and ask the client to inspect it."""
-    ctx = _ctx(session, params)
+    ctx: Optional["Context"] = _ctx(session, params)
     if ctx is None:
         return None
     path = params.get("path", "")
@@ -928,7 +933,7 @@ def _inspect_by_path(session: "Session", ctx: "Context", path):
 
 def export_part(session: "Session", params):
     """Render a part to a file."""
-    ctx = _ctx(session, params)
+    ctx: Optional["Context"] = _ctx(session, params)
     if ctx is None:
         return None
     package, name = params["package"], params["name"]
@@ -945,7 +950,7 @@ def export_part(session: "Session", params):
 
 def export_assembly(session: "Session", params):
     """Render an assembly to a file."""
-    ctx = _ctx(session, params)
+    ctx: Optional["Context"] = _ctx(session, params)
     if ctx is None:
         return None
     package, name = params["package"], params["name"]
@@ -963,7 +968,7 @@ def export_assembly(session: "Session", params):
 
 def export_scene(session: "Session", params):
     """Render a scene to a file."""
-    ctx = _ctx(session, params)
+    ctx: Optional["Context"] = _ctx(session, params)
     if ctx is None:
         return None
     package, name = params["package"], params["name"]
@@ -1022,13 +1027,13 @@ def _add_declared(session: "Session", params, kind: str, section: str, process: 
     under, or a usage error saying why it was not added; it used to answer
     nothing either way, and to replace a declaration of the same name.
     """
-    ctx = _ctx(session, params)
+    ctx: Optional["Context"] = _ctx(session, params)
     if ctx is None:
         # Not 'null': the editor reads that as added, and goes on to open the
         # file as the new object of a package nothing has loaded.
         raise JsonRpcError(USAGE_ERROR, "ERROR: No package is loaded, so the %s was not added" % kind)
     path, package = params["path"], params["package"]
-    project = ctx.get_project(package)
+    project: Optional["Project"] = ctx.get_project(package)
     if not project:
         raise JsonRpcError(USAGE_ERROR, "ERROR: Package %s is not found" % package)
     name = project.object_name_for(section, params["kind"], path)
@@ -1113,13 +1118,13 @@ def add_object(session: "Session", params):
     import asyncio
     from pathlib import Path
 
-    ctx = _ctx(session, params)
+    ctx: Optional["Context"] = _ctx(session, params)
     if ctx is None:
         return None
     pc = session.partcad
     obj_kind = params.get("obj_kind", "part")
     package = ctx.resolve_package_path(params.get("package") or ".")
-    package_obj = ctx.get_project(package)
+    package_obj: Optional["Project"] = ctx.get_project(package)
     if not package_obj:
         pc.logging.error("Package %s is not found" % package)
         return None
@@ -1235,7 +1240,7 @@ def import_object(session: "Session", params):
     """
     from pathlib import Path
 
-    ctx = _ctx(session, params)
+    ctx: Optional["Context"] = _ctx(session, params)
     if ctx is None:
         return None
     pc = session.partcad
@@ -1340,7 +1345,7 @@ def import_object(session: "Session", params):
 
 def package_path(session: "Session", params):
     """Resolve a package's directory and hand it back to a client callback."""
-    ctx = _ctx(session, params)
+    ctx: Optional["Context"] = _ctx(session, params)
     if ctx is None:
         return None
     package = params["package"]
@@ -1367,7 +1372,7 @@ def package_path(session: "Session", params):
 
 def test(session: "Session", params):
     """Run PartCAD tests for a package or a single object."""
-    ctx = _ctx(session, params)
+    ctx: Optional["Context"] = _ctx(session, params)
     if ctx is None:
         return None
     package = params["package"]
@@ -1383,7 +1388,7 @@ def test(session: "Session", params):
                     ctx.projects[pkg_name].test_log_wrapper(ctx)
         return None
 
-    project = ctx.get_project(package)
+    project: Optional["Project"] = ctx.get_project(package)
     if not project:
         session.emitter.error("Failed to get the package: %s" % str(package))
         return None
@@ -1413,7 +1418,7 @@ def test(session: "Session", params):
 
 def info(session: "Session", params):
     """Report package statistics (the getStats operation)."""
-    ctx = _ctx(session, params)
+    ctx: Optional["Context"] = _ctx(session, params)
     if ctx is None:
         return None
     # Absolute, as PartCAD has it. It used to be made relative to this
@@ -1480,7 +1485,7 @@ def info_object(session: "Session", params):
     """
     from pprint import pformat
 
-    ctx = _ctx(session, params)
+    ctx: Optional["Context"] = _ctx(session, params)
     if ctx is None:
         return None
     pc = session.partcad
@@ -1635,7 +1640,7 @@ def _report_declaration(ctx: "Context", pc, package, name, kind, heading):
     from partcad import cmf
 
     path = _qualified(package, name)
-    project = ctx.get_project(package)
+    project: Optional["Project"] = ctx.get_project(package)
     declaration = project.get_cmf(kind, name) if project is not None else None
     if declaration is None:
         pc.logging.error("Object %s not found" % path)
@@ -1719,7 +1724,7 @@ def compare_objects(session: "Session", params):
     """
     import asyncio
 
-    ctx = _ctx(session, params)
+    ctx: Optional["Context"] = _ctx(session, params)
     if ctx is None:
         return None
     pc = session.partcad
@@ -1794,7 +1799,7 @@ def open_tools(session: "Session", params):
     well would mean a client whose daemon is a different release quietly gets
     that release's table.
     """
-    ctx = _ctx(session, params)
+    ctx: Optional["Context"] = _ctx(session, params)
     if ctx is None:
         return None
     pc = session.partcad
@@ -1853,7 +1858,7 @@ def object_source(session: "Session", params):
     script is not run. ``origin`` is a sketch's, as its declaration states it
     (``page`` or ``drawing``), and only where it does.
     """
-    ctx = _ctx(session, params)
+    ctx: Optional["Context"] = _ctx(session, params)
     if ctx is None:
         return None
     pc = session.partcad
@@ -2203,7 +2208,7 @@ async def _test_async(
         if (target, obj) in scheduled:
             continue
         scheduled.add((target, obj))
-        prj = ctx.get_project(target)
+        prj: Optional["Project"] = ctx.get_project(target)
         if prj is None:
             # Reachable through a qualified object name: '--package' is checked
             # by the caller, but '//elsewhere:name' names a package of its own.
@@ -2333,7 +2338,7 @@ def qual_run(session: "Session", params):
     from partcad import build_plan
     from partcad.qual import receipt as qual_receipt
 
-    ctx = _ctx(session, params)
+    ctx: Optional["Context"] = _ctx(session, params)
     if ctx is None:
         return None
     pc = session.partcad
@@ -2442,7 +2447,7 @@ def lint_run(session: "Session", params):
     """Run linting checks on files within a package (recursively when asked)."""
     import asyncio
 
-    ctx = _ctx(session, params)
+    ctx: Optional["Context"] = _ctx(session, params)
     if ctx is None:
         return None
     pc = session.partcad
@@ -2609,7 +2614,7 @@ async def _simulate_async(
     return results
 
 
-def _declared_plugin(pc, shape, declaration, plugin) -> bool:
+def _declared_plugin(pc, shape: "Shape", declaration, plugin) -> bool:
     """Whether a run 'plugin' asked for is the one 'declaration' claims: no other named, or its own by another spelling.
 
     Both resolved from the object's package, as 'partcad.simulation' resolves
@@ -2687,7 +2692,7 @@ def _qual_simulate(session: "Session", params):
 
     from partcad.qual import receipt as qual_receipt
 
-    ctx = _ctx(session, params)
+    ctx: Optional["Context"] = _ctx(session, params)
     if ctx is None:
         return None
     pc = session.partcad
@@ -2910,7 +2915,7 @@ def qual_sim_export(session: "Session", params):
 
     from partcad_utils import simulation_state
 
-    ctx = _ctx(session, params)
+    ctx: Optional["Context"] = _ctx(session, params)
     if ctx is None:
         return None
     pc = session.partcad
@@ -3143,7 +3148,18 @@ def qual_sim_export(session: "Session", params):
 
 
 def _export_fed_run(
-    pc, ctx: "Context", shape, kind, declaration, impl, stem, plugin, impl_params, budget, exports, failed
+    pc,
+    ctx: "Context",
+    shape: "Shape",
+    kind,
+    declaration,
+    impl: "Implementation",
+    stem,
+    plugin,
+    impl_params,
+    budget,
+    exports,
+    failed,
 ):
     """One run's export that PartCAD writes from the poses its plugin handed over - the trajectory - added to 'exports'.
 
@@ -3336,7 +3352,7 @@ def qual_simulations(session: "Session", params):
     An object that declares none answers with an empty list rather than an
     error: "nothing to simulate here" is the ordinary case.
     """
-    ctx = _ctx(session, params)
+    ctx: Optional["Context"] = _ctx(session, params)
     if ctx is None:
         return None
     pc = session.partcad
@@ -3593,7 +3609,7 @@ def inspect_object(session: "Session", params):
     product came to, ``{"stats": ...}``, and a setting the machine does not take
     is refused with the sentence that says why. Every other show answers null.
     """
-    ctx = _ctx(session, params)
+    ctx: Optional["Context"] = _ctx(session, params)
     if ctx is None:
         return None
     pc = session.partcad
@@ -3990,7 +4006,7 @@ def install(session: "Session", params):
     objects really depend on, which are not always the ones 'partcad.yaml'
     names. Nothing is built; no CAD script runs.
     """
-    ctx = _ctx(session, params)
+    ctx: Optional["Context"] = _ctx(session, params)
     if ctx is None:
         return None
     pc = session.partcad
@@ -4045,7 +4061,7 @@ def update(session: "Session", params):
     doing what that client asked for: every import of the tree, recursively. A
     client of today asks 'ops.deps.update', where that is '--recursive'.
     """
-    ctx = _ctx(session, params)
+    ctx: Optional["Context"] = _ctx(session, params)
     if ctx is None:
         return None
     pc = session.partcad
@@ -4273,7 +4289,7 @@ _CMF_SECTIONS = tuple((section, _LIST_KINDS[section]) for section in _LIST_CMF)
 
 def list_objects(session: "Session", params):
     """List a package's parts, sketches, assemblies, interfaces, materials or software."""
-    ctx = _ctx(session, params)
+    ctx: Optional["Context"] = _ctx(session, params)
     if ctx is None:
         return None
     pc = session.partcad
@@ -4438,7 +4454,7 @@ def cmf_info(session: "Session", params):
     """
     import asyncio
 
-    ctx = _ctx(session, params)
+    ctx: Optional["Context"] = _ctx(session, params)
     if ctx is None:
         return None
     pc = session.partcad
@@ -4454,7 +4470,7 @@ def cmf_info(session: "Session", params):
     if said in cmf.KINDS:
         from partcad_utils.utils import escape_name
 
-        project = ctx.get_project(package)
+        project: Optional["Project"] = ctx.get_project(package)
         if project is not None and name in project.object_names(said):
             # Asked for as the explorer lists it, by its key as written: a ';'
             # in a key is part of the name, not where its parameters start. A
@@ -4578,7 +4594,7 @@ def list_packages(session: "Session", params):
     the complete subtree, the package itself and every package below it whether
     or not it holds anything, by name; "all" implies recursion.
     """
-    ctx = _ctx(session, params)
+    ctx: Optional["Context"] = _ctx(session, params)
     if ctx is None:
         return None
     pc = session.partcad
@@ -4654,7 +4670,7 @@ def _sub_packages(ctx: "Context", package_obj, exclude=()) -> list:
 
 def list_providers(session: "Session", params):
     """List available providers."""
-    ctx = _ctx(session, params)
+    ctx: Optional["Context"] = _ctx(session, params)
     if ctx is None:
         return None
     pc = session.partcad
@@ -4709,7 +4725,7 @@ def list_providers(session: "Session", params):
 
 def list_mates(session: "Session", params):
     """List available mating interfaces."""
-    ctx = _ctx(session, params)
+    ctx: Optional["Context"] = _ctx(session, params)
     if ctx is None:
         return None
     pc = session.partcad
@@ -4794,7 +4810,7 @@ def bom(session: "Session", params):
     """
     import asyncio
 
-    ctx = _ctx(session, params)
+    ctx: Optional["Context"] = _ctx(session, params)
     if ctx is None:
         return None
     pc = session.partcad
@@ -4815,7 +4831,7 @@ def bom(session: "Session", params):
         # its parameter values: 'bolt;length=10' is an instance of 'bolt', and
         # nothing declares it. Asked with the whole name, a part with values
         # was taken for an assembly and reported as missing.
-        package_obj = ctx.get_project(package)
+        package_obj: Optional["Project"] = ctx.get_project(package)
         declared_name, _ = parse_parameterized_name(object_name)
         declared_assembly = package_obj is not None and package_obj.get_assembly_config(declared_name) is not None
         is_scene = (
@@ -5029,7 +5045,7 @@ def assembly_guide(session: "Session", params):
     """
     import asyncio
 
-    ctx = _ctx(session, params)
+    ctx: Optional["Context"] = _ctx(session, params)
     if ctx is None:
         return None
     pc = session.partcad
@@ -5042,7 +5058,7 @@ def assembly_guide(session: "Session", params):
 
     from partcad.exception import AssemblyDocumentError
 
-    project = ctx.get_project(package)
+    project: Optional["Project"] = ctx.get_project(package)
     if project is None:
         pc.logging.error("Package %s is not found" % package)
         return None
@@ -5116,7 +5132,7 @@ def manufacturing_tree(session: "Session", params):
     """
     import asyncio
 
-    ctx = _ctx(session, params)
+    ctx: Optional["Context"] = _ctx(session, params)
     if ctx is None:
         return None
     pc = session.partcad
@@ -5152,7 +5168,7 @@ def manufacturing_details(session: "Session", params):
     """
     import asyncio
 
-    ctx = _ctx(session, params)
+    ctx: Optional["Context"] = _ctx(session, params)
     if ctx is None:
         return None
     pc = session.partcad
@@ -5335,7 +5351,7 @@ def _cae_target(session: "Session", params):
     cannot be resolved or does not declare the file type, and a part or
     scenario that is not there.
     """
-    ctx = _ctx(session, params)
+    ctx: Optional["Context"] = _ctx(session, params)
     if ctx is None:
         return None
     pc = session.partcad
@@ -5605,7 +5621,7 @@ def _sim_target(session, params):
     """
     from partcad import simulation as pc_simulation
 
-    ctx = _ctx(session, params)
+    ctx: Optional["Context"] = _ctx(session, params)
     if ctx is None:
         return None
     pc = session.partcad
@@ -5771,7 +5787,7 @@ def params_object(session: "Session", params):
     from partcad import implementation_parameters
     from partcad_utils import parameters as pc_parameters
 
-    ctx = _ctx(session, params)
+    ctx: Optional["Context"] = _ctx(session, params)
     if ctx is None:
         return None
     pc = session.partcad
@@ -5860,7 +5876,7 @@ def requirements_check(session: "Session", params):
     from partcad.qual import receipt as qual_receipt
     from partcad.qual.basic import requirements as requirements_check
 
-    ctx = _ctx(session, params)
+    ctx: Optional["Context"] = _ctx(session, params)
     if ctx is None:
         return None
     pc = session.partcad
@@ -5944,7 +5960,7 @@ def requirements_check(session: "Session", params):
 _REQUIRED_KINDS = ("part", "assembly", "scene", "sketch")
 
 
-def _requirements_sections(ctx: "Context", package, kind, name, obj) -> dict:
+def _requirements_sections(ctx: "Context", package, kind, name, obj: "Shape") -> dict:
     """What the object's requirements are as written, and whether 'requirements.add' can change them here.
 
     ``declared`` is the section the object is read with ('final_config', so an
@@ -6034,7 +6050,7 @@ def _edit_package_requirements(session: "Session", params, edit, what):
     """'requirements.add' or 'requirements.remove' of a package's own section: (package, what was changed)."""
     from partcad import requirements_edit
 
-    ctx = _ctx(session, params)
+    ctx: Optional["Context"] = _ctx(session, params)
     if ctx is None:
         return None
     project = _package_of_request(ctx, session.partcad, {"package": params.get("package")})
@@ -6064,7 +6080,7 @@ def _edit_package_requirements(session: "Session", params, edit, what):
     return project, said
 
 
-def _requirements_not_editable(ctx: "Context", package, kind, name, obj):
+def _requirements_not_editable(ctx: "Context", package, kind, name, obj: "Shape"):
     """Why the requirements of an object cannot be written where it is declared, or None when they can."""
     from partcad import reference
 
@@ -6079,7 +6095,7 @@ def _requirements_not_editable(ctx: "Context", package, kind, name, obj):
             "an alias of" if config.get("type") == "alias" else "a reference to",
             config.get("source_resolved") or config.get("source") or "another object",
         )
-    project = ctx.get_project(package)
+    project: Optional["Project"] = ctx.get_project(package)
     if project is None:
         return "the package %s is not loaded" % package
     written = project.not_written_to()
@@ -6361,7 +6377,7 @@ def qual_report(session: "Session", params):
     """
     import asyncio
 
-    ctx = _ctx(session, params)
+    ctx: Optional["Context"] = _ctx(session, params)
     if ctx is None:
         return None
     pc = session.partcad
@@ -6422,7 +6438,7 @@ def qual_add(session: "Session", params):
     that is not there, or one of another subtype, is refused here rather than
     reported by the next run.
     """
-    ctx = _ctx(session, params)
+    ctx: Optional["Context"] = _ctx(session, params)
     if ctx is None:
         return None
     pc = session.partcad
@@ -6458,7 +6474,7 @@ def qual_add(session: "Session", params):
     refusal = "'%s' is not a kind of object that is qualified"
     _refuse_said_kind(params, getters, refusal)
     kind = _resolve_kind(ctx, params, package, object_name, getters, refusal)
-    package_obj = ctx.get_project(package)
+    package_obj: Optional["Project"] = ctx.get_project(package)
     if package_obj is None:
         raise JsonRpcError(USAGE_ERROR, "Package %s is not found" % package)
 
@@ -6589,7 +6605,7 @@ def cae_analyze(session: "Session", params):
     """
     import asyncio
 
-    ctx = _ctx(session, params)
+    ctx: Optional["Context"] = _ctx(session, params)
     if ctx is None:
         return None
     pc = session.partcad
@@ -6935,7 +6951,7 @@ def _cae_multibody(session: "Session", ctx: "Context", pc, params):
 CAE_RESULTS_KEPT = 4
 
 
-def _analysis_legend(pc, ctx: "Context", shape, path, analysis, scenario, entry) -> list:
+def _analysis_legend(pc, ctx: "Context", shape: "Shape", path, analysis, scenario, entry) -> list:
     """The rows of the legend of 5.1 of one scenario's answer, composed as 'cae.render' composes a picture's.
 
     Its scale is the one the model in the answer is coloured by ('scale'), where
@@ -7151,7 +7167,7 @@ class _HeldModel(str):
         return self
 
 
-def _client_model(pc, ctx: "Context", shape, model, extension, section) -> dict:
+def _client_model(pc, ctx: "Context", shape: "Shape", model, extension, section) -> dict:
     """What 'cae.analyze' answers of a model: 'content', a file handed out from where a drawing process wrote it - read
     by nobody here - and whether it can be cut, as 'cae.client_model_async' says.
 
@@ -7302,7 +7318,7 @@ _OF_EVERY_POINT = ("findings", "measurements", "results", "notes", "unreported",
 async def _cae_scenario_async(
     ctx: "Context",
     pc,
-    shape,
+    shape: "Shape",
     path,
     analysis,
     scenario,
@@ -7667,7 +7683,7 @@ def _as_multibody(pc, params, unasked=False):
     return mapped
 
 
-def _requested_analyses(pc, shape, path, params, doing="export") -> list:
+def _requested_analyses(pc, shape: "Shape", path, params, doing="export") -> list:
     """The analyses a 'cae.export' or a 'cae.render' asks for: the ones it names, each declared, or every one declared.
 
     'warpage' is had by every part printed on a filament printer, declared or
@@ -7758,7 +7774,7 @@ def cae_export(session: "Session", params):
     machine is taken or returned (specification 20).
     """
 
-    ctx = _ctx(session, params)
+    ctx: Optional["Context"] = _ctx(session, params)
     if ctx is None:
         return None
     pc = session.partcad
@@ -7945,7 +7961,7 @@ _FAILED = object()
 WRITTEN_FROM_RESULT = ("vtu",)
 
 
-def _written_from_result(ctx: "Context", pc, shape, record, manifest, fmt, stem, model, where, budget):
+def _written_from_result(ctx: "Context", pc, shape: "Shape", record, manifest, fmt, stem, model, where, budget):
     """'fmt' written from the result 'record' holds, as an export's entry; None where it holds none, '_FAILED' on a refusal said.
 
     Written by a drawing process, not here (review K1): the result is copied
@@ -7994,7 +8010,7 @@ def _written_from_result(ctx: "Context", pc, shape, record, manifest, fmt, stem,
 
 
 def _cae_export_run(
-    ctx: "Context", pc, shape, path, analysis, scenario, params, impl_params, named, object_name, fmt, budget
+    ctx: "Context", pc, shape: "Shape", path, analysis, scenario, params, impl_params, named, object_name, fmt, budget
 ):
     """One scenario of a 'cae.export': its answer, or '_FAILED' where it could not run or handed out nothing of 'fmt'."""
     import asyncio
@@ -8228,7 +8244,16 @@ def _as_either(drawn, export):
 
 
 def _record_impl(
-    pc, ctx: "Context", domain, fmt, shape, declaration, params, impl_project=None, impl_name=None, analysis=None
+    pc,
+    ctx: "Context",
+    domain,
+    fmt,
+    shape: "Shape",
+    declaration,
+    params,
+    impl_project=None,
+    impl_name=None,
+    analysis=None,
 ):
     """The render type 'fmt' of a record, layered; refused as a USAGE_ERROR that lists the types there are."""
     from partcad import record_render
@@ -8264,7 +8289,7 @@ def _record_impl(
     return impl
 
 
-def _say_unread(pc, impl, options, where) -> dict:
+def _say_unread(pc, impl: "Implementation", options, where) -> dict:
     """Say, once, each option asked for that the render type 'impl' reads not, as it is typed; 'options' without them.
 
     "It is not used" is what it says, and then it is not: the type is handed
@@ -8455,7 +8480,9 @@ def legend_fails(entry) -> bool:
     return not entry.get("ok", not entry.get("findings"))
 
 
-def result_legend(pc, ctx: "Context", shape, path, analysis, scenario, entry, implementation, scale=None) -> list:
+def result_legend(
+    pc, ctx: "Context", shape: "Shape", path, analysis, scenario, entry, implementation, scale=None
+) -> list:
     """The rows of the legend of a picture of one scenario's result (5.1), as PartCAD says them.
 
     What it is of; the verdict 'pc cae <analysis>' gives (see 'legend_fails') -
@@ -8616,7 +8643,7 @@ def result_legend(pc, ctx: "Context", shape, path, analysis, scenario, entry, im
 _OF_RUN = "run"
 
 
-def _limit_row(pc, ctx: "Context", shape, scale, limit, deciding, matched, validated=False) -> dict:
+def _limit_row(pc, ctx: "Context", shape: "Shape", scale, limit, deciding, matched, validated=False) -> dict:
     """The row a result's limit is said in: the material, where the limit is a stress, held or not, with its numbers.
 
     'Material held: <material> - von Mises stress peaks at 120 MPa, under its
@@ -8734,7 +8761,7 @@ def cae_render(session: "Session", params):
             ("point", "the name of one point of a sweep ('yaw=45')"),
         ),
     )
-    ctx = _ctx(session, params)
+    ctx: Optional["Context"] = _ctx(session, params)
     if ctx is None:
         return None
     pc = session.partcad
@@ -8970,7 +8997,7 @@ def cae_render(session: "Session", params):
     }
 
 
-def _result_asked(pc, used, impl, entry) -> dict:
+def _result_asked(pc, used, impl: "Implementation", entry) -> dict:
     """What a result is drawn by: the options 'used', and the field, range, deformation and step each from the first
     of the command line, the render type's own parameters, and - for the range - the run.
 
@@ -8990,7 +9017,9 @@ def _result_asked(pc, used, impl, entry) -> dict:
     return asked
 
 
-def _result_drawn(ctx: "Context", pc, shape, record, used, impl, directory, where, section=None):
+def _result_drawn(
+    ctx: "Context", pc, shape: "Shape", record, used, impl: "Implementation", directory, where, section=None
+):
     """What a result the record holds as values is drawn from: '(model, extension, scale, result, besides)'.
 
     None where the record holds no result - a solver that wrote a coloured
@@ -9064,7 +9093,7 @@ class _Unread:
         self.reason = reason
 
 
-def _said_without_fields(pc, used, impl, where, unread=None) -> bool:
+def _said_without_fields(pc, used, impl: "Implementation", where, unread=None) -> bool:
     """Say once that a result holding a coloured model only has no field, range, step or deformation to choose.
 
     Or, with 'unread', that the run's result could not be read - why - and that
@@ -9204,7 +9233,7 @@ def _run_inputs(pc, result, directory, where):
     return inputs
 
 
-def _still_scene(impl, options) -> bool:
+def _still_scene(impl: "Implementation", options) -> bool:
     """Whether what is asked is the scene at the start or the end of a run, as a glTF: drawn from its state, with no feed."""
     made = str(impl.parameters.get("output_format") or "").lower()
     return made == "glb" and options.get("at") in ("before", "after")
@@ -9213,10 +9242,10 @@ def _still_scene(impl, options) -> bool:
 def _draw_fed_run(
     pc,
     ctx: "Context",
-    shape,
+    shape: "Shape",
     kind,
     declaration,
-    impl,
+    impl: "Implementation",
     impl_plugin,
     used,
     stem,
@@ -9371,7 +9400,7 @@ def qual_sim_render(session: "Session", params):
             ("plugin", "one plugin's name"),
         ),
     )
-    ctx = _ctx(session, params)
+    ctx: Optional["Context"] = _ctx(session, params)
     if ctx is None:
         return None
     pc = session.partcad
@@ -9706,7 +9735,7 @@ def cae_list(session: "Session", params):
     says it is printed, a label and a value each, None for what it does not state
     (see ``partcad.warpage.process_rows``).
     """
-    ctx = _ctx(session, params)
+    ctx: Optional["Context"] = _ctx(session, params)
     if ctx is None:
         return None
     pc = session.partcad
@@ -9779,7 +9808,7 @@ def cam_route(session: "Session", params):
     """
     import asyncio
 
-    ctx = _ctx(session, params)
+    ctx: Optional["Context"] = _ctx(session, params)
     if ctx is None:
         return None
     pc = session.partcad
@@ -9966,7 +9995,7 @@ async def _route_packages_async(
             if (target, obj) in seen:
                 continue
             seen.add((target, obj))
-        prj = ctx.get_project(target)
+        prj: Optional["Project"] = ctx.get_project(target)
         if prj is None:
             pc.logging.error("Package %s is not found" % target)
             if obj:
@@ -10012,7 +10041,7 @@ async def _route_packages_async(
 
     at_once = asyncio.Semaphore(max(1, process_slots.count))
 
-    async def route(shape):
+    async def route(shape: "Shape"):
         async with at_once:
             # A safe point (see 'cancellation'): this object's turn has come.
             cancellation.check()
@@ -10119,7 +10148,7 @@ def cam_settings(session: "Session", params):
     """
     from partcad import cam_view
 
-    ctx = _ctx(session, params)
+    ctx: Optional["Context"] = _ctx(session, params)
     if ctx is None:
         return None
     part, _ = _cam_part(ctx, session.partcad, params)
@@ -10404,7 +10433,7 @@ def _attachment(project: "Project", item):
     return inside
 
 
-async def _anchor_threads_async(ctx: "Context", shape, threads) -> None:
+async def _anchor_threads_async(ctx: "Context", shape: "Shape", threads) -> None:
     """Pin each thread of a part's or a sketch's that names a face or an edge: its ``at``, in the shape's own frame."""
     from partcad import measure
     from partcad_utils import comments as pc_comments
@@ -10449,7 +10478,7 @@ def comment_list(session: "Session", params):
     """
     import asyncio
 
-    ctx = _ctx(session, params)
+    ctx: Optional["Context"] = _ctx(session, params)
     if ctx is None:
         return None
     pc = session.partcad
@@ -10518,7 +10547,7 @@ def comment_add(session: "Session", params):
     """
     from partcad_utils import comments as pc_comments
 
-    ctx = _ctx(session, params)
+    ctx: Optional["Context"] = _ctx(session, params)
     if ctx is None:
         return None
     pc = session.partcad
@@ -10593,7 +10622,7 @@ def comment_locate(session: "Session", params):
     from partcad_utils import comments as pc_comments
     from partcad_utils import selector_refs
 
-    ctx = _ctx(session, params)
+    ctx: Optional["Context"] = _ctx(session, params)
     if ctx is None:
         return None
     pc = session.partcad
@@ -10653,7 +10682,7 @@ def comment_locate(session: "Session", params):
 _BY_NUMBER = "number"
 
 
-def _selection_style(shape):
+def _selection_style(shape: "Shape"):
     """How a comment on 'shape' selects a face or an edge: as its script would -- CadQuery's or build123d's way -- or by number.
 
     The type the object is finally made by: an alias or an enrich of a CadQuery
@@ -10689,7 +10718,7 @@ def supply_quote(session: "Session", params):
     """
     import asyncio
 
-    ctx = _ctx(session, params)
+    ctx: Optional["Context"] = _ctx(session, params)
     if ctx is None:
         return None
     pc = session.partcad
@@ -10877,7 +10906,7 @@ def supply_find_list(session: "Session", params):
     which is the one thing a client asking for this is told does not happen. A
     method it does not have it refuses.
     """
-    ctx = _ctx(session, params)
+    ctx: Optional["Context"] = _ctx(session, params)
     if ctx is None:
         return None
     pc = session.partcad
@@ -10943,7 +10972,7 @@ def supply_inventory(session: "Session", params):
     """
     from partcad.plugin_provider import InventoryUnsupported
 
-    ctx = _ctx(session, params)
+    ctx: Optional["Context"] = _ctx(session, params)
     if ctx is None:
         return None
     pc = session.partcad
@@ -11165,7 +11194,7 @@ def supply_prices(session: "Session", params):
     """
     import asyncio
 
-    ctx = _ctx(session, params)
+    ctx: Optional["Context"] = _ctx(session, params)
     if ctx is None:
         return None
     pc = session.partcad
@@ -11267,7 +11296,7 @@ def cmf_clusters(session: "Session", params):
 
     from partcad import render_overlay
 
-    ctx = _ctx(session, params)
+    ctx: Optional["Context"] = _ctx(session, params)
     if ctx is None:
         return None
     pc = session.partcad
@@ -11377,7 +11406,7 @@ def plugin_login(session: "Session", params):
     'check' only checks the credentials there are; 'values' ({capture name:
     value}, 'pc login --set') answers the plugin's request for the browser.
     """
-    ctx = _ctx(session, params)
+    ctx: Optional["Context"] = _ctx(session, params)
     if ctx is None:
         return None
     pc = session.partcad
@@ -11392,7 +11421,7 @@ def plugin_login(session: "Session", params):
         raise JsonRpcError(USAGE_ERROR, "'values' must map capture names to values")
 
     package_name, plugin_name = pc.utils.resolve_resource_path(ctx.current_project_path, spec)
-    project = ctx.get_project(package_name)
+    project: Optional["Project"] = ctx.get_project(package_name)
     if project is None:
         raise JsonRpcError(USAGE_ERROR, "Package not found: %s" % package_name)
     full_name = "%s:%s" % (project.name, plugin_name)
@@ -11451,7 +11480,7 @@ def _supply_totals(items):
 
 def search_objects(session: "Session", params):
     """Search parts/sketches/assemblies/interfaces/packages by keyword or interface."""
-    ctx = _ctx(session, params)
+    ctx: Optional["Context"] = _ctx(session, params)
     if ctx is None:
         return None
     pc = session.partcad
@@ -12029,7 +12058,7 @@ def render_objects(session: "Session", params):
     ``section`` cuts every shape by a box before it is written, as it does for
     ``render.inline`` (``pc design render --section``; see `partcad.shape_section`).
     """
-    ctx = _ctx(session, params)
+    ctx: Optional["Context"] = _ctx(session, params)
     if ctx is None:
         return None
     pc = session.partcad
@@ -12124,7 +12153,7 @@ def render_formats(session: "Session", params):
     the type's name, which is what ``render.inline`` takes, and what the package
     says about it.
     """
-    ctx = _ctx(session, params)
+    ctx: Optional["Context"] = _ctx(session, params)
     if ctx is None:
         return None
     pc = session.partcad
@@ -12191,7 +12220,7 @@ def output_formats(session: "Session", params):
     the ``kind`` said, are refused in words. ``render.formats``, which answers
     for one package's ``render:`` section, stays as it is.
     """
-    ctx = _ctx(session, params)
+    ctx: Optional["Context"] = _ctx(session, params)
     if ctx is None:
         # Said rather than answered with nothing: "Save to ..." read a null as
         # "no file type is listed for it" (review T12 of stage 8 part B1).
@@ -12593,7 +12622,17 @@ def _implements(ctx: "Context", pc, project: "Project", declaration) -> bool:
 
 
 def _record_formats(
-    ctx: "Context", pc, domain, shape, declaration, impl_project, impl_name, analysis, listed, writable, narrow=None
+    ctx: "Context",
+    pc,
+    domain,
+    shape: "Shape",
+    declaration,
+    impl_project,
+    impl_name,
+    analysis,
+    listed,
+    writable,
+    narrow=None,
 ):
     """The types a record of 'domain' is written as, each as its layers resolve it and only where 'writable' says
     the declarations let it be; then every loaded package's that implements one, by '<package>:<type>'. 'narrow'
@@ -12696,7 +12735,7 @@ def _cae_formats(ctx: "Context", pc, params, listed, not_loaded):
             for kind in WRITTEN_FROM_RESULT:
                 listed.add(kind, None, pc.output.EXPORT, {"desc": "Written by PartCAD from the run's result"}, reads=[])
 
-        def writable(name, impl, values=values, loaded=project is not None):
+        def writable(name, impl: "Implementation", values=values, loaded=project is not None):
             if values:
                 return True
             drawn = str(impl.parameters.get("output_format") or "")
@@ -12831,7 +12870,7 @@ def render_readme(session: "Session", params):
     """
     import mimetypes
 
-    ctx = _ctx(session, params)
+    ctx: Optional["Context"] = _ctx(session, params)
     if ctx is None:
         return None
     pc = session.partcad
@@ -13178,7 +13217,7 @@ def _inline_document(pc, ctx: "Context", fmt, package, name, kind, options_packa
     """
     if fmt not in pc.output.NON_WRAPPER_FORMATS:
         return False
-    project = ctx.get_project(package)
+    project: Optional["Project"] = ctx.get_project(package)
     configs = [getattr(project, "config_obj", None)]
     if project is not None:
         configs.append(project.object_config(kind, name))
@@ -13202,7 +13241,7 @@ def _inline_document(pc, ctx: "Context", fmt, package, name, kind, options_packa
     return True
 
 
-def _inline_main_file(pc, ctx: "Context", shape, fmt, options_package, directory, verb, written):
+def _inline_main_file(pc, ctx: "Context", shape: "Shape", fmt, options_package, directory, verb, written):
     """Which of the files 'written' into 'directory' is the file type's own: where PartCAD puts it, else the newest."""
     try:
         options_project = ctx.get_project(options_package) if options_package else None
@@ -13551,7 +13590,7 @@ async def _render_packages_async(
                     "scene": scenes,
                 }
                 by_kind.get(kind, parts).append(object_in_package)
-                prj = ctx.get_project(package)
+                prj: Optional["Project"] = ctx.get_project(package)
                 if prj is None:
                     # A package that does not resolve, reported as what it is.
                     # Without this the next line raises "'NoneType' object has
@@ -13591,7 +13630,7 @@ async def _render_packages_async(
 
 def filter_object(session: "Session", params):
     """Write a filtered copy of an assembly or a scene as another object."""
-    ctx = _ctx(session, params)
+    ctx: Optional["Context"] = _ctx(session, params)
     if ctx is None:
         return None
     pc = session.partcad
@@ -13656,7 +13695,7 @@ def copy_object(session: "Session", params):
     written into the package ``--package`` selects, or the one it names. A
     daemon method, as every command that writes a declaration is.
     """
-    ctx = _ctx(session, params)
+    ctx: Optional["Context"] = _ctx(session, params)
     if ctx is None:
         return None
     pc = session.partcad
@@ -13673,7 +13712,7 @@ def copy_object(session: "Session", params):
     if resolved is None:
         return None
     source_package, source_name = resolved
-    source_project = ctx.get_project(source_package)
+    source_project: Optional["Project"] = ctx.get_project(source_package)
     if source_project is None:
         raise JsonRpcError(USAGE_ERROR, "Package %s is not found" % source_package)
     kind = _said_kind(params) or _object_kind(params)
@@ -13721,7 +13760,7 @@ def copy_object(session: "Session", params):
 
 def convert_object(session: "Session", params):
     """Convert a part, sketch, assembly or scene to another format and update its type."""
-    ctx = _ctx(session, params)
+    ctx: Optional["Context"] = _ctx(session, params)
     if ctx is None:
         return None
     pc = session.partcad

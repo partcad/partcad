@@ -28,7 +28,9 @@ from .type_wrapper import TYPE_WRAPPER, TypeWrapperFactory
 
 if typing.TYPE_CHECKING:
     from .context import Context
+    from .part import Part
     from .project import Project
+    from .shape import Shape
 
 
 @telemetry.instrument()
@@ -56,7 +58,7 @@ class PartFactoryWrapper(TypeWrapperFactory, PartFactory):
         self.post_create_type()
         super().post_create()
 
-    async def prepare_async(self, part) -> None:
+    async def prepare_async(self, part: "Part") -> None:
         """Key the part on its type (see 'TypeWrapperFactory.prepare_type_async') and on 'requireSolid'."""
         await super().prepare_async(part)
         await self.prepare_type_async(part)
@@ -74,13 +76,13 @@ class PartFactoryWrapper(TypeWrapperFactory, PartFactory):
             part.key_on_required_solid()
         await self._key_on_reported_async(part)
 
-    def type_request(self, shape, type_project) -> dict:
+    def type_request(self, shape: "Shape", type_project) -> dict:
         request = super().type_request(shape, type_project)
         # Validated and moved by the wrapper, while the shape is live (see 'Shape.finish_request').
         request[shape_envelope.KEY_FINISH] = shape.finish_request()
         return request
 
-    async def instantiate(self, part):
+    async def instantiate(self, part: "Part"):
         with pc_logging.Action("Wrapper", part.project_name, part.name):
             resolved = self.resolve_type(part)
             if resolved is None:

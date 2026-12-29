@@ -86,7 +86,7 @@ async def install_async(ctx: "Context", packages: list[str]) -> dict:
             await _install_object(project, kind, name, stats)
 
     for package_name in packages:
-        project = ctx.get_project(package_name)
+        project: typing.Optional["Project"] = ctx.get_project(package_name)
         if project is None or project.broken:
             pc_logging.error("Failed to install the package %s: it is unavailable or broken" % package_name)
             stats["failed_packages"] += 1

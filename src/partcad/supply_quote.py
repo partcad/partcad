@@ -37,6 +37,7 @@ from . import supply_split
 
 if typing.TYPE_CHECKING:
     from .context import Context
+    from .project import Project
 
 
 class QuoteError(ValueError):
@@ -128,7 +129,7 @@ async def item_suppliers(ctx, cart_item, cart) -> list:
     from partcad_utils.utils import resolve_resource_path
 
     project_name, _ = resolve_resource_path(ctx.current_project_path, cart_item.name)
-    project = ctx.get_project(project_name)
+    project: typing.Optional["Project"] = ctx.get_project(project_name)
     if project is None:
         return []
     # A part bought through an alias is sold by whoever the alias's package

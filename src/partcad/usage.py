@@ -482,7 +482,7 @@ def dependencies(ctx: "Context", project: "Project") -> list:
 
 def _kind_of(ctx: "Context", package: str, name: str) -> typing.Optional[str]:
     try:
-        loaded = ctx.get_project(package)
+        loaded: typing.Optional["Project"] = ctx.get_project(package)
         return loaded.object_kind(name) if loaded is not None else None
     except Exception:  # pylint: disable=broad-except
         return None

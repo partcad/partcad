@@ -96,6 +96,8 @@ from .shape_config import transform_of
 
 if typing.TYPE_CHECKING:
     from .context import Context
+    from .project import Project
+    from .shape import Shape
 
 # The key, on a part's declaration.
 VISUAL_KEY = "visual"
@@ -187,7 +189,7 @@ def _declares_or_refers(config) -> bool:
     )
 
 
-def _passed_parameters(ctx: "Context", part, declared_parameters) -> dict:
+def _passed_parameters(ctx: "Context", part: "Shape", declared_parameters) -> dict:
     """The part's own parameter values for each parameter the visual declares too, CMF spelled in full."""
     if not isinstance(declared_parameters, dict) or not declared_parameters:
         return {}
@@ -196,7 +198,7 @@ def _passed_parameters(ctx: "Context", part, declared_parameters) -> dict:
     return cmf.canonical_parameters(ctx, passed, part.project_name)
 
 
-async def visual_of_async(ctx: "Context", part) -> typing.Optional[Drawn]:
+async def visual_of_async(ctx: "Context", part: "Shape") -> typing.Optional[Drawn]:
     """The part drawn in the place of 'part', or None where it is drawn as itself.
 
     A visual that is declared and cannot be had is reported here, once per
@@ -212,7 +214,7 @@ async def visual_of_async(ctx: "Context", part) -> typing.Optional[Drawn]:
     if reference is None:
         return await _inherited_async(ctx, part, config, where)
 
-    project = ctx.get_project(part.project_name)
+    project: typing.Optional["Project"] = ctx.get_project(part.project_name)
     if project is None:
         return None
     # A '%...%' anywhere in it is worked out over the part's parameters first,
@@ -223,7 +225,7 @@ async def visual_of_async(ctx: "Context", part) -> typing.Optional[Drawn]:
         package, name = project.resolve(base)
     else:
         package, name = project.name, base
-    owner = ctx.get_project(package)
+    owner: typing.Optional["Project"] = ctx.get_project(package)
     if owner is None:
         pc_logging.error("%s: the package of its visual '%s' is not found: %s" % (where, reference, package))
         return None
@@ -243,7 +245,7 @@ async def visual_of_async(ctx: "Context", part) -> typing.Optional[Drawn]:
     return Drawn(visual)
 
 
-async def _inherited_async(ctx: "Context", part, config, where) -> typing.Optional[Drawn]:
+async def _inherited_async(ctx: "Context", part: "Shape", config, where) -> typing.Optional[Drawn]:
     """The visual of the part an alias or an enrich stands for, moved by the reference's own 'offset'.
 
     Known by what it resolved to, 'source_resolved', rather than by its type:
@@ -324,7 +326,7 @@ class Substitution:
         return all(key is not None for _name, key in self.keys)
 
 
-async def outside_of_async(ctx: "Context", part) -> typing.Optional[Drawn]:
+async def outside_of_async(ctx: "Context", part: "Shape") -> typing.Optional[Drawn]:
     """The design a print collides as in a simulation, or None for a part that collides as itself.
 
     Only a part that is what its printer makes (see
@@ -344,7 +346,7 @@ async def outside_of_async(ctx: "Context", part) -> typing.Optional[Drawn]:
     return Drawn(found) if found is not None else None
 
 
-async def substitute_async(ctx: "Context", shape, tree, outsides: bool = False) -> Substitution:
+async def substitute_async(ctx: "Context", shape: "Shape", tree, outsides: bool = False) -> Substitution:
     """'tree', the tree of 'shape', with every part in it that has a visual drawn as that visual.
 
     With 'outsides', not a picture but a simulation's scene: every print is its
@@ -364,7 +366,7 @@ async def substitute_async(ctx: "Context", shape, tree, outsides: bool = False) 
     looked_up: dict = {}
     used: dict = {}
 
-    async def visual_for(name, part=None):
+    async def visual_for(name, part: typing.Optional["Shape"] = None):
         """'(envelope, visual name, location)' the part called 'name' is drawn as, or None to draw it as itself.
 
         Looked up once per name, however many nodes hold that part, and
@@ -398,7 +400,7 @@ async def substitute_async(ctx: "Context", shape, tree, outsides: bool = False) 
         looked_up[name] = (envelope, visual_name, drawn.location)
         return looked_up[name]
 
-    async def walk(node, part=None):
+    async def walk(node, part: typing.Optional["Shape"] = None):
         """'node' with every part under it drawn as its visual: itself where nothing changed, a copy where it did."""
         if not isinstance(node, dict):
             return node
@@ -430,7 +432,7 @@ async def _part_named_async(ctx: "Context", name: str):
     package, _, rest = name.partition(":")
     if not package or not rest:
         return None
-    project = ctx.get_project(package)
+    project: typing.Optional["Project"] = ctx.get_project(package)
     if project is None:
         return None
     base, _ = parse_parameterized_name(rest)

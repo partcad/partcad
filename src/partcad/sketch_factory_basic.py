@@ -20,6 +20,7 @@ from .sketch_factory import SketchFactory
 if typing.TYPE_CHECKING:
     from .context import Context
     from .project import Project
+    from .sketch import Sketch
 
 
 # TODO(clairbee): distinguish between inner and outer wires?
@@ -68,7 +69,7 @@ class SketchFactoryBasic(SketchFactory):
         self.sketch.built_in_place = True
         self.sketch.hash.add_dict(self.basic_config)
 
-    def info(self, sketch):
+    def info(self, sketch: "Sketch"):
         """The outline this sketch is built from, beside the usual shape info.
 
         Reported because it is not what the declaration says any more once the
@@ -84,7 +85,7 @@ class SketchFactoryBasic(SketchFactory):
         info["outline"] = copy.deepcopy(self.basic_config)
         return info
 
-    async def instantiate(self, sketch):
+    async def instantiate(self, sketch: "Sketch"):
         try:
             payload, measurements = basic_shapes.sketch(self.basic_config)
         except ValueError as e:

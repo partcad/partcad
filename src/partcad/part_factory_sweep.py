@@ -17,6 +17,7 @@ from .sketch import Sketch
 
 if typing.TYPE_CHECKING:
     from .context import Context
+    from .part import Part
     from .project import Project
 
 
@@ -80,7 +81,7 @@ class PartFactorySweep(PartFactory):
             # what the sketch contains is not in this key.
             self.part.cache_dependencies_broken = True
 
-    async def prepare_async(self, part) -> None:
+    async def prepare_async(self, part: "Part") -> None:
         """Resolve the sketch, and key this part on what it contains too.
 
         The name of the sketch is in the key already; its content is not, and

@@ -48,6 +48,8 @@ from ..qualification import (
 
 if typing.TYPE_CHECKING:
     from ...context import Context
+    from ...output import Implementation
+    from ...shape import Shape
 
 # How long the daemon and a client wait for one run where nothing says longer
 # ('partcad_utils.timeouts'), and an engine's own budget ('simulation'): what a
@@ -99,7 +101,7 @@ class ImplementationTest(BasicQualification):
     # What a kept verdict holds of each of its scenarios, under this key.
     SCENARIO = "scenario"
 
-    def _run_key(self, shape, scenario, test_ctx: dict):
+    def _run_key(self, shape: "Shape", scenario, test_ctx: dict):
         """What one run of 'scenario' is asked once under, among the checks of 'shape' ('Runs')."""
         given = json.dumps(self._impl_params(test_ctx), sort_keys=True, default=str)
         return (self.name, id(shape), scenario.name, given, bool(test_ctx.get(self.STORED)))
@@ -127,13 +129,13 @@ class ImplementationTest(BasicQualification):
         """A run as whoever asked for its result reads it ('Answer.result')."""
         return result
 
-    def _keep(self, ctx: "Context", shape, scenario, verdict: bool, test_ctx: dict) -> None:
+    def _keep(self, ctx: "Context", shape: "Shape", scenario, verdict: bool, test_ctx: dict) -> None:
         """Have what 'scenario' came to kept with the verdict being worked out, where it ran."""
         result = self._runs(test_ctx).answer(self._run_key(shape, scenario, test_ctx))
         if result is not None:
             self._leave(shape, {self.SCENARIO: scenario.name, "holds": bool(verdict), **self._measured(result)})
 
-    async def _kept_scenarios_async(self, ctx: "Context", shape, test_ctx: dict) -> dict:
+    async def _kept_scenarios_async(self, ctx: "Context", shape: "Shape", test_ctx: dict) -> dict:
         """What this check's kept verdict on 'shape' says of each scenario, by name; {} where none is kept."""
 
         async def read():
@@ -145,7 +147,7 @@ class ImplementationTest(BasicQualification):
         return await self._runs(test_ctx).once(("kept", self.name, id(shape), given), read)
 
     async def ask_async(
-        self, ctx: "Context", shape, scenario, test_ctx: dict, measured: bool = False, run: bool = True
+        self, ctx: "Context", shape: "Shape", scenario, test_ctx: dict, measured: bool = False, run: bool = True
     ) -> typing.Optional[Answer]:
         """What 'scenario' comes to by this check, for one that depends on it: said quietly, and run only where it has to be.
 
@@ -179,7 +181,7 @@ class ImplementationTest(BasicQualification):
             status_of(verdict, notes), self._ran(result), said, None if result is None else self._as_answered(result)
         )
 
-    def _asked_now(self, shape, scenarios: list, test_ctx: dict) -> list:
+    def _asked_now(self, shape: "Shape", scenarios: list, test_ctx: dict) -> list:
         """The scenarios this run asks: all but the slow ones, where it is one of '--fast-only'.
 
         What is left out is said, and the verdict on the rest is not remembered as one on them all.
@@ -203,7 +205,7 @@ class ImplementationTest(BasicQualification):
         """Who runs 'scenario' ('output.Implementation'); raises where that cannot be told."""
         raise NotImplementedError
 
-    def slow(self, ctx: "Context", shape, scenario) -> bool:
+    def slow(self, ctx: "Context", shape: "Shape", scenario) -> bool:
         """Whether 'scenario' is said to take long: by a 'timeout' its implementation or its own 'params:' declare."""
         try:
             declared = (scenario.config.get("params") or {}).get(timeouts.KEY)
@@ -229,7 +231,7 @@ class ImplementationTest(BasicQualification):
         return pc_runtime.docker_available()
 
     @staticmethod
-    def _declared_image(impl) -> typing.Tuple[bool, typing.Optional[str]]:
+    def _declared_image(impl: typing.Optional["Implementation"]) -> typing.Tuple[bool, typing.Optional[str]]:
         """Whether the implementation says a container is how it runs, and in which image.
 
         Either spelling says so: a `container:`, which runs it there and nowhere
@@ -249,14 +251,14 @@ class ImplementationTest(BasicQualification):
         return bool(image), image
 
     @staticmethod
-    def _needs_a_gpu(impl) -> bool:
+    def _needs_a_gpu(impl: typing.Optional["Implementation"]) -> bool:
         """Whether the implementation says it needs an NVIDIA GPU ('gpu: true', see 'output.Implementation.gpu')."""
         try:
             return bool(impl is not None and impl.gpu)
         except Exception:
             return False
 
-    def _not_answered(self, ctx: "Context", shape, failed) -> bool:
+    def _not_answered(self, ctx: "Context", shape: "Shape", failed) -> bool:
         """What a scenario costs whose conditions are another's answer, where that one did not answer ('cae_from.ProducerFailed').
 
         The other's implementation is the one that was asked, so its excuses are the ones that count.
@@ -265,7 +267,7 @@ class ImplementationTest(BasicQualification):
             return self.failed(shape, "%s", failed)
         return self._verdict(ctx, shape, failed.implementation, str(failed))
 
-    def _verdict(self, ctx: "Context", shape, impl, report: str) -> bool:
+    def _verdict(self, ctx: "Context", shape: "Shape", impl: "Implementation", report: str) -> bool:
         """What an implementation that produced no answer costs: a failure, or a skip.
 
         A failure by default, and that default is the whole contract of these

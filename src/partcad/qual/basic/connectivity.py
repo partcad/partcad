@@ -11,6 +11,7 @@ from ..qualification import BasicQualification, Qualification
 
 if typing.TYPE_CHECKING:
     from ...context import Context
+    from ...shape import Shape
 
 
 class ConnectivityTest(BasicQualification):
@@ -61,10 +62,10 @@ class ConnectivityTest(BasicQualification):
     def __init__(self) -> None:
         super().__init__("connectivity")
 
-    async def cache_key_suffix(self, ctx: "Context", shape) -> str:
+    async def cache_key_suffix(self, ctx: "Context", shape: "Shape") -> str:
         return "boughtWhole=%s" % await self._bought_whole_key(shape)
 
-    async def _bought_whole_key(self, shape) -> str:
+    async def _bought_whole_key(self, shape: "Shape") -> str:
         """Which of the assemblies the verdict turns on are bought whole.
 
         The assembly itself, which is then not held to being anchored, and every
@@ -89,7 +90,7 @@ class ConnectivityTest(BasicQualification):
         ]
         return own + ("" if not placed else ":" + "|".join(placed))
 
-    def inapplicable(self, shape):
+    def inapplicable(self, shape: "Shape"):
         if not isinstance(shape, Assembly):
             return "only an assembly or a scene places items to be connected"
         return None
@@ -188,7 +189,7 @@ class ConnectivityTest(BasicQualification):
             )
         return problems, consulted
 
-    def _containers(self, assembly):
+    def _containers(self, assembly: "Shape"):
         """Each group of items that were written as one 'links:' list.
 
         An ASSY file's top level 'links:' becomes a child assembly of the object
@@ -259,7 +260,7 @@ class ConnectivityTest(BasicQualification):
                     )
 
 
-def _bought_whole(assembly) -> bool:
+def _bought_whole(assembly: "Shape") -> bool:
     """Whether 'assembly' is bought as it is (its own 'vendor' and 'sku'; see 'Assembly.is_declared_purchasable')."""
     declared = getattr(assembly, "is_declared_purchasable", None)
     return bool(declared()) if callable(declared) else False

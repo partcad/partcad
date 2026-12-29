@@ -62,6 +62,9 @@ from . import simulation as pc_simulation
 
 if typing.TYPE_CHECKING:
     from .context import Context
+    from .output import Implementation
+    from .scene import Scene
+    from .shape import Shape
 
 # The marker written into the directory of frames once the run is over: what the
 # renderer stops waiting at. Its twin is 'run_poses.END' in '//builtin/render'.
@@ -276,7 +279,7 @@ class Fuser(pc_feeds.Listener):
         )
 
 
-def _needs_frames(impl, request) -> bool:
+def _needs_frames(impl: Implementation, request) -> bool:
     """Whether a render reads frames: a video, a 3D one, a trajectory, or a picture at a time - not the sheet, nor 'before' or 'after'."""
     made = str(impl.parameters.get("output_format") or "").lower()
     at = request.get("at")
@@ -357,7 +360,7 @@ def mesh_wanted(
     return sorted(i for i in needed if 0 <= i < count)
 
 
-def is_video(impl) -> bool:
+def is_video(impl: Implementation) -> bool:
     return str(impl.parameters.get("output_format") or "").lower() == "video"
 
 
@@ -550,10 +553,10 @@ class Sender:
 
 async def render_async(
     ctx: Context,
-    shape,
+    shape: Shape,
     kind: str,
     declaration,
-    impl,
+    impl: Implementation,
     request: dict,
     path: str,
     plugin: typing.Optional[str] = None,
@@ -785,7 +788,17 @@ _MISSED = object()
 
 
 async def _draw_afterwards(
-    ctx: Context, scene, wrapped, impl, request, path, result, fuser, after_run=None, who=None, subject=None
+    ctx: Context,
+    scene: Scene,
+    wrapped,
+    impl: Implementation,
+    request,
+    path,
+    result,
+    fuser,
+    after_run=None,
+    who=None,
+    subject=None,
 ):
     """Draw a run that is over with 'impl' into 'path', its frames read back from the cache where none landed: its result.
 
@@ -931,12 +944,12 @@ def _bound(name) -> str:
     return "the '%s' setting (%s)" % BOUND_NAMES[name]
 
 
-def _holds_all(impl) -> bool:
+def _holds_all(impl: Implementation) -> bool:
     """Whether a built-in drawing of a mesh run holds every frame it is handed at once: a glTF's targets do."""
     return str(impl.format_name).lower() == "glb"
 
 
-def _reads_a_stretch(impl) -> bool:
+def _reads_a_stretch(impl: Implementation) -> bool:
     """Whether a look at a run reads a stretch of its frames - a video, a 3D one, a trajectory - rather than a picture's."""
     return str(impl.parameters.get("output_format") or "").lower() in ("video", "glb", "trajectory")
 
@@ -1049,7 +1062,7 @@ def _afterwards(request, result, fuser, after_run=None) -> dict:
     return asked
 
 
-async def _kept_as_drawn(ctx: Context, impl, request, path, result, fuser, after_run, drawn) -> None:
+async def _kept_as_drawn(ctx: Context, impl: Implementation, request, path, result, fuser, after_run, drawn) -> None:
     """Store a video drawn live as the answer to its request without 'live', where it is the run's video.
 
     That is where it passed over none of its frames ('skipped'), of a run that

@@ -19,6 +19,7 @@ from .process_crash import command_failure
 
 if typing.TYPE_CHECKING:
     from .context import Context
+    from .part import Part
     from .project import Project
 
 
@@ -33,7 +34,7 @@ class PartFactoryStl(BinarySourceFile, PartFactoryHomogen, PartFactoryFile):  # 
             super().__init__(ctx, source_project, target_project, config, extension=".stl")
             self._create(config)
 
-    async def instantiate(self, part):
+    async def instantiate(self, part: "Part"):
         await super().instantiate(part)
 
         with pc_logging.Action("STL", part.project_name, part.name):

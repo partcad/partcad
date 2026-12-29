@@ -21,8 +21,10 @@ from . import reference, telemetry
 from .shape_config_store import resolve_store_properties
 
 if typing.TYPE_CHECKING:
+    from .assembly import Assembly
     from .context import Context
     from .project import Project
+    from .shape import Shape
 
 
 def joined_by_source_ports(declaration) -> bool:
@@ -134,7 +136,7 @@ class AssemblyFactoryAlias(pf.AssemblyFactory):
         join_source_ports(self.assembly, source)
         return source
 
-    async def prepare_async(self, obj) -> None:
+    async def prepare_async(self, obj: "Shape") -> None:
         """Resolve the source, then prepare it.
 
         Resolving is the point: the source may live in another package, and
@@ -176,7 +178,7 @@ class AssemblyFactoryAlias(pf.AssemblyFactory):
         if self.joins_source_ports:
             join_source_ports(obj, source)
 
-    async def subassemblies_async(self, assembly) -> list:
+    async def subassemblies_async(self, assembly: "Assembly") -> list:
         """What this points at: building that is what builds this.
 
         One object, not its contents - it answers the same question about
@@ -187,7 +189,7 @@ class AssemblyFactoryAlias(pf.AssemblyFactory):
         source = self.get_source_object(self.source)
         return [source] if source is not None else []
 
-    def instantiate(self, obj):
+    def instantiate(self, obj: "Assembly"):
         with pc_logging.Action("Alias", obj.project_name, f"{obj.name}:{self.source_assembly_name}"):
             source = self.get_source_object(self.source)
             if not source:

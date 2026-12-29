@@ -109,7 +109,7 @@ def get_final_base_sketch_config(project: Project, sketch_config: dict, sketch_n
             final_params.update(sketch_config["with"])
 
         base_package, base_sketch_name = resolve_resource_path(project.name, base_source)
-        base_project = project.ctx.get_project(base_package)
+        base_project: Optional["Project"] = project.ctx.get_project(base_package)
 
         if not base_project:
             raise ValueError(f"Base project '{base_package}' not found for sketch '{sketch_name}'")

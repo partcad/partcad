@@ -139,7 +139,9 @@ from .qualification import FAILED, NOT_APPLICABLE, PASSED, SKIPPED, Qualificatio
 
 if typing.TYPE_CHECKING:
     from ..context import Context
+    from ..interface import Interface
     from ..project import Project
+    from ..shape import Shape
 
 # The file a package's receipt is written to unless its 'qual: receipt:' names another.
 DEFAULT_FILE = "partcad-qual.yaml"
@@ -303,7 +305,7 @@ class Recorder:
         """
         self._note(shape, "tests", check, verdict, features)
 
-    def record_simulation(self, shape, simulation: str, verdict: str) -> None:
+    def record_simulation(self, shape: "Shape", simulation: str, verdict: str) -> None:
         """The simulation 'simulation' of 'shape''s 'qual: sim:' ran, and came to 'verdict'."""
         self._note(shape, "simulations", simulation, verdict)
 
@@ -367,7 +369,7 @@ class Recorder:
             return list(self._problems[package]) if package in self._problems else None
 
 
-async def recorded_async(recorder: typing.Optional[Recorder], test, shape, verdict_coroutine) -> bool:
+async def recorded_async(recorder: typing.Optional[Recorder], test, shape: "Shape", verdict_coroutine) -> bool:
     """Await a check's verdict on a shape, and note it on 'recorder', read as a report reads it.
 
     What the check says on the way to it is collected the way 'partcad.qual.report'
@@ -400,7 +402,9 @@ async def recorded_async(recorder: typing.Optional[Recorder], test, shape, verdi
     return verdict
 
 
-async def recorded_interface_async(recorder: typing.Optional[Recorder], interface, verdict_coroutine) -> bool:
+async def recorded_interface_async(
+    recorder: typing.Optional[Recorder], interface: "Interface", verdict_coroutine
+) -> bool:
     """Await an interface's qualification -- that it builds, the one check it is asked -- and note it."""
     verdict = await verdict_coroutine
     if recorder is not None:
@@ -410,7 +414,7 @@ async def recorded_interface_async(recorder: typing.Optional[Recorder], interfac
     return verdict
 
 
-def record_results(recorder: Recorder, obj, results: typing.Iterable) -> None:
+def record_results(recorder: Recorder, obj: "Shape", results: typing.Iterable) -> None:
     """Note the verdicts of a report ('partcad.qual.report.run_async' with 'verify') on 'obj', as a run notes its own.
 
     Which is how what the IDE's Qualification tabs run is recorded too: they ask

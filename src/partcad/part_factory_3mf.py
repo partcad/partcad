@@ -18,6 +18,7 @@ from .process_crash import command_failure
 
 if typing.TYPE_CHECKING:
     from .context import Context
+    from .part import Part
     from .project import Project
 
 
@@ -42,7 +43,7 @@ class PartFactory3mf(BinarySourceFile, PartFactoryFile):  # a 3MF file is a zip 
 
             self.runtime = None  # Lazy initialization for subprocess runtime
 
-    async def instantiate(self, part):
+    async def instantiate(self, part: "Part"):
         await super().instantiate(part)
 
         with pc_logging.Action("3MF", part.project_name, part.name):

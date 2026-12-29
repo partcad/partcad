@@ -290,7 +290,7 @@ class ProjectExternalRepository(ProjectPlugin):
         """
         if self._repository is None and self._plugin_ref is not None:
             package_name, repository_name = self.resolve(self._plugin_ref)
-            source = self.ctx.get_project(package_name)
+            source: typing.Optional["Project"] = self.ctx.get_project(package_name)
             if source is not None:
                 self._repository = source.get_repository(repository_name)
             if self._repository is None:

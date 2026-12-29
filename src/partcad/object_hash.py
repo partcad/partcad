@@ -44,7 +44,9 @@ from .cache_hash import CacheHash
 
 if typing.TYPE_CHECKING:
     from .context import Context
+    from .interface import Interface
     from .project import Project
+    from .shape import Shape
 
 SHAPE_KINDS = ("sketch", "part", "assembly", "scene")
 
@@ -100,7 +102,7 @@ def described_manufacturing(config) -> typing.Tuple[typing.Optional[dict], dict]
     return described, references
 
 
-async def key_on_manufacturing_async(ctx: "Context", shape, config=None) -> None:
+async def key_on_manufacturing_async(ctx: "Context", shape: "Shape", config=None) -> None:
     """Take how 'shape' is manufactured into its hash: its 'manufacturing:', with what it names by that object's hash.
 
     'config' is the declaration to read it from where that is not the shape's
@@ -129,7 +131,7 @@ async def key_on_manufacturing_async(ctx: "Context", shape, config=None) -> None
     shape.hash.add_dict({_MANUFACTURING_TAG: described, "from": made_from})
 
 
-async def _resolve_async(ctx: "Context", shape, reference: str, kinds):
+async def _resolve_async(ctx: "Context", shape: "Shape", reference: str, kinds):
     """The object 'reference' names, one of 'kinds'; None, quietly, for one that is not there or could not be had."""
     from .qual.basic.manufacturability_reference import resolve_reference
 
@@ -146,7 +148,7 @@ async def _resolve_async(ctx: "Context", shape, reference: str, kinds):
     return None
 
 
-async def _made_of_async(shape, found, reference: str) -> typing.Optional[str]:
+async def _made_of_async(shape: "Shape", found, reference: str) -> typing.Optional[str]:
     """The hash of 'found', which 'shape' is manufactured from; 'shape' has none itself where that has none."""
     shape.made_from.append(found)
     try:
@@ -161,7 +163,7 @@ async def _made_of_async(shape, found, reference: str) -> typing.Optional[str]:
     return value
 
 
-def described_material(ctx: "Context", shape) -> typing.Optional[list]:
+def described_material(ctx: "Context", shape: "Shape") -> typing.Optional[list]:
     """What 'shape' is made of, and what that is declared as; None for one that says nothing.
 
     Not what the shape is -- the same geometry in another material is the same
@@ -186,7 +188,7 @@ def described_material(ctx: "Context", shape) -> typing.Optional[list]:
     return [reference, _without_prose(found.config) if found is not None else None]
 
 
-async def described_matter_async(ctx: "Context", shape) -> typing.Optional[list]:
+async def described_matter_async(ctx: "Context", shape: "Shape") -> typing.Optional[list]:
     """What decides how 'shape' behaves and is in no hash of it; None where nothing it holds says anything of it.
 
     What it states of its physics, and what it is made of, and the same of
@@ -249,7 +251,7 @@ async def of_interface_async(ctx: "Context", interface) -> typing.Optional[str]:
     return await _of_interface_async(ctx, interface, set())
 
 
-async def _of_interface_async(ctx: "Context", interface, seen: set) -> typing.Optional[str]:
+async def _of_interface_async(ctx: "Context", interface: "Interface", seen: set) -> typing.Optional[str]:
     from . import usage
 
     key = (interface.project.name, interface.name)

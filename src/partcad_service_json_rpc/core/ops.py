@@ -163,7 +163,7 @@ def views(session: "Session", params):
     well: how many revisions, what is staged and not, how many dependencies and
     users.
     """
-    ctx = _ctx(session, params)
+    ctx: typing.Optional["Context"] = _ctx(session, params)
     if ctx is None:
         return None
     pc = session.partcad
@@ -224,7 +224,7 @@ def rev_list(session: "Session", params):
     each with how ('partcad.revisions.object_history'). 'limit' is the size of
     a page (100), 'after' the 'next' of the page before.
     """
-    ctx = _ctx(session, params)
+    ctx: typing.Optional["Context"] = _ctx(session, params)
     if ctx is None:
         return None
     pc = session.partcad
@@ -255,7 +255,7 @@ def rev_diff(session: "Session", params):
     changed in it object by object ('partcad.revisions.compare_states').
     'lines' is how many lines of context the unified diff keeps.
     """
-    ctx = _ctx(session, params)
+    ctx: typing.Optional["Context"] = _ctx(session, params)
     if ctx is None:
         return None
     pc = session.partcad
@@ -292,7 +292,7 @@ def rev_status(session: "Session", params):
     See 'partcad.working_copy.status'; 'index' is what 'ops.rev.new' is told
     back as 'expect_index', and 'advice' the sentence to hand an agent.
     """
-    ctx = _ctx(session, params)
+    ctx: typing.Optional["Context"] = _ctx(session, params)
     if ctx is None:
         return None
     pc = session.partcad
@@ -311,7 +311,7 @@ def rev_stage(session: "Session", params):
     See 'partcad.working_copy.stage'. Answers what was staged, and the status
     after it.
     """
-    ctx = _ctx(session, params)
+    ctx: typing.Optional["Context"] = _ctx(session, params)
     if ctx is None:
         return None
     pc = session.partcad
@@ -427,7 +427,7 @@ def rev_new(session: "Session", params):
     says the user is, and is required whole: the daemon's own git identity is
     not the user's.
     """
-    ctx = _ctx(session, params)
+    ctx: typing.Optional["Context"] = _ctx(session, params)
     if ctx is None:
         return None
     pc = session.partcad
@@ -475,7 +475,7 @@ def deps_list(session: "Session", params):
     what kind each object is, or which commit a dependency is at, may download
     the package it is in.
     """
-    ctx = _ctx(session, params)
+    ctx: typing.Optional["Context"] = _ctx(session, params)
     if ctx is None:
         return None
     pc = session.partcad
@@ -527,7 +527,7 @@ def deps_add(session: "Session", params):
     refused, with the data 'add.object' refuses with ('code': 'exists'),
     unless 'replace' is true.
     """
-    ctx = _ctx(session, params)
+    ctx: typing.Optional["Context"] = _ctx(session, params)
     if ctx is None:
         return None
     pc = session.partcad
@@ -558,7 +558,7 @@ def deps_add(session: "Session", params):
 
 def deps_remove(session: "Session", params):
     """Take a dependency out of a package's declaration, naming the objects of it that still use it."""
-    ctx = _ctx(session, params)
+    ctx: typing.Optional["Context"] = _ctx(session, params)
     if ctx is None:
         return None
     pc = session.partcad
@@ -596,7 +596,7 @@ def deps_update(session: "Session", params):
     and with 'recursive' everything below them as well (see
     'partcad.actions.package.update').
     """
-    ctx = _ctx(session, params)
+    ctx: typing.Optional["Context"] = _ctx(session, params)
     if ctx is None:
         return None
     pc = session.partcad
@@ -655,7 +655,7 @@ def used_by(session: "Session", params):
     anything in it. A package at a revision ('//pkg@v1.2'): what uses it at
     that revision. 'load' loads every package of the workspace first.
     """
-    ctx = _ctx(session, params)
+    ctx: typing.Optional["Context"] = _ctx(session, params)
     if ctx is None:
         return None
     pc = session.partcad
@@ -747,7 +747,7 @@ def object_hash(session: "Session", params):
     from what it was: one made of itself, or of files only building it finds
     where it cannot be built.
     """
-    ctx = _ctx(session, params)
+    ctx: typing.Optional["Context"] = _ctx(session, params)
     if ctx is None:
         return None
     pc = session.partcad
@@ -757,7 +757,7 @@ def object_hash(session: "Session", params):
     if resolved is None:
         raise JsonRpcError(USAGE_ERROR, "The package of %s is not found" % params.get("object"))
     package, name = resolved
-    project = ctx.get_project(package)
+    project: typing.Optional["Project"] = ctx.get_project(package)
     if project is None:
         raise JsonRpcError(USAGE_ERROR, "Package %s is not found" % package)
     kind = _said_kind(params) or project.object_kind(name)
@@ -783,7 +783,7 @@ def impact(session: "Session", params):
     the qualification tests of every object reached; both build shapes. See
     'partcad.impact'.
     """
-    ctx = _ctx(session, params)
+    ctx: typing.Optional["Context"] = _ctx(session, params)
     if ctx is None:
         return None
     pc = session.partcad

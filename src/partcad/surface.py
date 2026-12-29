@@ -45,7 +45,12 @@ is the surface - is a solid here: what a part is drawn as is no part of what it
 is (see 'partcad.visual').
 """
 
+import typing
+
 from .shape_config import final_config
+
+if typing.TYPE_CHECKING:
+    from .shape import Shape
 
 # What a surface part reports among its properties, whatever reference it is
 # reached through: drawn from the front of its faces only, and see-through from
@@ -60,7 +65,7 @@ SURFACE_PART_TYPES = frozenset({"wall"})
 NOT_A_BODY = "it is a surface by its type ('%s'): one-sided faces with no body to them, and never manufactured"
 
 
-def surface_type(shape):
+def surface_type(shape: "Shape"):
     """The surface part type 'shape' resolves to, or None if it is not a surface part.
 
     Asked of anything: a sketch, an assembly or a scene is never one, and a part
@@ -81,12 +86,12 @@ def surface_type(shape):
     return None if thickness_of(config) > 0.0 else kind
 
 
-def is_surface(shape) -> bool:
+def is_surface(shape: "Shape") -> bool:
     """Whether 'shape' is a part that is a surface by its type (see 'surface_type')."""
     return surface_type(shape) is not None
 
 
-def not_a_body(shape):
+def not_a_body(shape: "Shape"):
     """Why 'shape' is passed over by a check that asks whether a part is a body, or None if it is not."""
     kind = surface_type(shape)
     if kind is None:

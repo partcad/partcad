@@ -64,6 +64,7 @@ from . import cae_around, cae_flow, cae_from, scene_world
 
 if typing.TYPE_CHECKING:
     from .context import Context
+    from .shape import Shape
 
 # The key of 'conditions:' that names the kind of scenario; every other key is one of the kind's.
 KIND = "kind"
@@ -187,14 +188,14 @@ def _at(key: str, interface: str, instance: str) -> tuple:
     return (key, interface) if instance == pc_cae.EVERY_INSTANCE else (key, interface, instance)
 
 
-def full_name(shape, reference: str) -> str:
+def full_name(shape: Shape, reference: str) -> str:
     """An object or a material named from the package of 'shape', in full."""
     package, name = resolve_resource_path(shape.project_name, reference)
     return "%s:%s" % (package, name)
 
 
 async def conditions_of(
-    ctx: Context, shape, scenario, impl_params: typing.Optional[dict] = None, run: bool = False
+    ctx: Context, shape: Shape, scenario, impl_params: typing.Optional[dict] = None, run: bool = False
 ) -> typing.List[Stated]:
     """What 'scenario' of 'shape' is asked under, in the order 'KEYS' has.
 
@@ -271,7 +272,7 @@ def _medium(world: typing.Optional[dict]) -> typing.List[Stated]:
     ]
 
 
-async def _of_a_simulation(ctx: Context, shape, scenario, impl_params: dict) -> typing.List[Stated]:
+async def _of_a_simulation(ctx: Context, shape: Shape, scenario, impl_params: dict) -> typing.List[Stated]:
     """The conditions of a simulation: the run's, the declaration's, the scene's, and then what its engine declares.
 
     An engine that declares no default for one says nothing of it to PartCAD,
@@ -558,7 +559,7 @@ def _size(value, how: str) -> typing.Any:
     return value
 
 
-def _where_said(required: Required, stated: typing.List[Stated], shape) -> typing.List[Stated]:
+def _where_said(required: Required, stated: typing.List[Stated], shape: Shape) -> typing.List[Stated]:
     """What of 'stated' a required condition is about: the instance named, or else everything of the interface."""
 
     def same(ours, theirs) -> bool:
@@ -575,7 +576,7 @@ def _where_said(required: Required, stated: typing.List[Stated], shape) -> typin
     return named or [each for each in of_interface if len(each.path) == 2]
 
 
-def unmet(shape, required: typing.List[Required], stated: typing.List[Stated], values: typing.Callable) -> list:
+def unmet(shape: Shape, required: typing.List[Required], stated: typing.List[Stated], values: typing.Callable) -> list:
     """What of 'required' a scenario asked under 'stated' is not asked under, as sentences without a subject.
 
     'values' gives the parameters its expressions are worked out over. Raises
@@ -600,13 +601,13 @@ def unmet(shape, required: typing.List[Required], stated: typing.List[Stated], v
     return problems
 
 
-def open_of(shape, required: typing.List[Required], stated: typing.List[Stated]) -> list:
+def open_of(shape: Shape, required: typing.List[Required], stated: typing.List[Stated]) -> list:
     """What of 'required' turns on another scenario's answer that is not known yet, each as whose it is."""
     found = [one for each in required for one in _where_said(each, stated, shape) if cae_from.is_from(one.value)]
     return ["its '%s' is %s" % (one.name, one.value) for one in found]
 
 
-def _differs(shape, required: Required, stated: Stated, values: typing.Callable) -> typing.Optional[str]:
+def _differs(shape: Shape, required: Required, stated: Stated, values: typing.Callable) -> typing.Optional[str]:
     said = "its '%s' is %s, where " % (stated.name, text(stated.value, stated.unit))
     unit = " " + required.key.unit if required.key.unit else ""
     # The points it is asked at: one, but for a sweep.

@@ -19,6 +19,8 @@ from . import telemetry
 
 if typing.TYPE_CHECKING:
     from .context import Context
+    from .project import Project
+    from .shape import Shape
 
 
 def resolve_cart_item(item_spec: str):
@@ -82,7 +84,7 @@ def resolve_cart_object(ctx: "Context", name: str):
     the cart is filled from its name.
     """
     project_name, object_name = resolve_resource_path(ctx.current_project_path, name)
-    prj = ctx.get_project(project_name)
+    prj: typing.Optional["Project"] = ctx.get_project(project_name)
     if prj is None:
         pc_logging.error(f"Package '{project_name}' not found")
         return None
@@ -264,7 +266,7 @@ class ProviderCartItem:
         if chosen:
             self.use_offer(chosen)
 
-    def set_shape(self, shape, count: int = 1, ctx: typing.Optional["Context"] = None):
+    def set_shape(self, shape: "Shape", count: int = 1, ctx: typing.Optional["Context"] = None):
         """Populate the item from a shape object the caller already holds.
 
         'set_spec()' resolves a part by name through the context; this is for the
