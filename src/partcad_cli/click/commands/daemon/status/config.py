@@ -25,7 +25,7 @@ def cli(cli_ctx: "CliContext") -> None:
     when something first started it -- possibly days ago, possibly from a VS
     Code window. A command's own configuration travels with every
     `context.create` and is what the *work* is done under (see "Whose user
-    configuration the daemon works under" in `src/partcad_cli/AGENTS.md`); this
+    configuration the daemon works under", `docs/notes/cli/configuration.md`); this
     reports the other one, which is what the daemon falls back on for a client
     that sends none.
 

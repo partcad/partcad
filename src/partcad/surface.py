@@ -6,7 +6,7 @@
 """Which parts are surfaces on purpose, and what that excuses them from.
 
 PartCAD's rule is that a part is a body and not a skin (see "A part is a body,
-not a skin" in AGENTS.md): a shell is a set of faces with nothing said about
+not a skin" in docs/notes/core/geometry.md): a shell is a set of faces with nothing said about
 which side of them is material, nothing downstream of a boolean can compute
 with one, and so a closed shell is turned into the solid it bounds and an open
 one is reported. No object can switch any of that off for itself.

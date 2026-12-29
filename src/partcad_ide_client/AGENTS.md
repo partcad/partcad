@@ -5,13 +5,26 @@ Thread**. Source: `./src/partcad_ide_client`. Tests: `./tests/partcad_ide_client
 the repo root unless noted.
 
 **A package, not a distribution.** Nothing is published under this name: it is one of the packages inside the
-single `partcad` wheel, so `pip install partcad` is what puts `import partcad_ide_client` on a machine. See
-"The PartCAD IDE viewer client" in [../partcad/AGENTS.md](../partcad/AGENTS.md) for the rationale, including
-why giving this directory a `pyproject.toml` of its own would be a mistake.
+single `partcad` wheel, so `pip install partcad` is what puts `import partcad_ide_client` on a machine. It
+ships that way rather than as a distribution of its own because it was never on PyPI and every process that
+could import it is a process that already imports `partcad` — `partcad.viewer` is its only importer in the
+tree. Two distributions owning one import name is the thing being avoided: pip does not detect the overlap when
+installing, and uninstalling either one then deletes the module out from under the other, silently. So do not
+give `partcad_ide_client` a `pyproject.toml` of its own, and do not vendor a second copy into the VS Code
+extension — a copy that lands first on `sys.path` shadows this one in one process and not another, leaving two
+different clients in play depending on which process is asking.
 
 The other half of the protocol lives in `ide/vscode/src/viewer/protocol.ts`. **A change to the wire
 format is a change to both files**, and the frame layout is specified once, in
 `src/partcad_ide_client/protocol.py` — that docstring is the normative description.
+`ide/vscode/docs/partcad-viewer.md` walks the whole path end to end.
+
+The glTF payload codec (`encode_gltf`/`decode_gltf`) has two other implementations that have to agree with it:
+`ocp_serialize.encode_gltf` in the sandbox, and `decodeGltf` in the extension. Neither can import this package,
+which is why each carries its own copy; `tests/partcad/unit/test_viewer.py` and the extension's
+`viewerProtocol.test.ts` are what catch a drift. The payload is the GLB itself, as bytes, all the way from the
+sandbox (where the wrapper pipe carries it as bytes) to the extension host; how it is written onto the socket is
+negotiated with the IDE, which is released apart (below).
 
 ## Constraints
 
@@ -20,7 +33,8 @@ Two properties of this package are deliberate and easy to break:
 - **No dependencies.** It lands in whatever interpreter `partcad` is installed into. Depending on anything (a
   CAD library above all — which is exactly what depending on `ocp_vscode` did) risks dragging a second,
   differently-provisioned stack into that interpreter, and would put that dependency into the `partcad` wheel
-  along with it. Standard library only.
+  along with it. Standard library only. Note that this is a constraint on the package, not on `partcad`: it is why
+  the package can sit here without adding a single requirement.
 - **It does not import `partcad`.** Geometry has already been tessellated into glTF by a PartCAD sandbox
   before it reaches here, so there is nothing to import. `partcad` imports *this*, lazily, from
   `partcad.viewer`.

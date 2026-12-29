@@ -31,7 +31,7 @@ from it and checked in. A sketch is built the way the OCCT wrapper this replaced
 
 A part is a closed shell of outward-facing faces, the shell a solid, so it is
 the body every part has to be (see "A part is a body, not a skin" in
-'AGENTS.md') by construction rather than after a sandbox has looked at it. It
+'docs/notes/core/geometry.md') by construction rather than after a sandbox has looked at it. It
 is built centred on the origin and is placed by its 'offset' alone: a part is
 one solid, so one placement is all it needs, and 'offset' is the one every part
 type already has - where a sketch, which holds several outlines, places each

@@ -34,7 +34,7 @@ bundle jobs included -- and false on `main`, and hands it to each container it r
 That is how a feature and the unreleased packages written for it are developed together;
 `PC_DEVEL_INDEX=false` shows a checkout what users of `main` get. The VS Code extension's `partcad.develIndex`
 follows suit when no settings file sets it: on for an extension running from its sources, and otherwise passed
-on as nothing, so the PartCAD it starts decides (see "The backend" in `ide/vscode/AGENTS.md`).
+on as nothing, so the PartCAD it starts decides (see [vscode/backend.md](./vscode/backend.md)).
 
 **PartCAD running from a source checkout with changes in it counts as the next release** when it checks a
 package's `partcad:` (and answers `partcad_version_at_least()` in a template): files modified locally, or commits

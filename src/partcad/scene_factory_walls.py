@@ -324,7 +324,7 @@ class SceneFactoryWalls(SceneFactoryAssy):
         scene is prepared, staged and built by callers that can overlap, and
         two of them reading it at once would be the same work twice and, worse,
         two 'Outline' actions open under one name (see "No two actions open
-        under one name" in AGENTS.md). The others wait for the first, as a shape
+        under one name" in docs/notes/core/concurrency.md). The others wait for the first, as a shape
         waits for another caller's preparation of it ('Shape.prepare_async'):
         by polling, since they come from more than one event loop
         ('AssemblyFactoryAssy.instantiate' runs one of its own) and no

@@ -445,7 +445,7 @@ def test_two_variants_asking_for_one_source_s_ports_at_once_resolve_its_map_once
     """Built side by side, two colours of one assembly ask for its 'map:' together: one resolves it, the other waits.
 
     Two 'Map' actions open under one key is what 'tests/conftest.py' fails a
-    test for (see 'src/partcad/AGENTS.md'); the count says so here as well.
+    test for (see 'docs/notes/core/concurrency.md'); the count says so here as well.
     """
     import os
 

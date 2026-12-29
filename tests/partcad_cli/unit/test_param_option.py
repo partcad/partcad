@@ -41,7 +41,7 @@ def _invoke(*args):
 
 # Every command about an instance of one object, with the module that sends its
 # request. One about the declaration ('pc req add', 'pc ops') need not take '-p'
-# (see 'src/partcad_cli/AGENTS.md'); one that takes it all the same is here too.
+# (see 'docs/notes/cli/arguments.md'); one that takes it all the same is here too.
 # 'pc cae' sends from 'analysis', which its four analyses share.
 COMMANDS = [
     # 'pc design export' and 'pc design render' send from 'design', which the

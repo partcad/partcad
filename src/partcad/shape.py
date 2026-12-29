@@ -7631,7 +7631,7 @@ class Shape(ShapeConfiguration):
         All but a part read from a STEP or BREP file, which is judged and never
         converted: those hand over what the file holds, because the file is the
         authority on what the part is and 'pc convert' round-trips through them
-        (see "A part is a body, not a skin" in AGENTS.md). A shell in one is
+        (see "A part is a body, not a skin" in docs/notes/core/geometry.md). A shell in one is
         reported, not quietly changed. Nor a compound of other parts
         ('COMPOSED_TYPES'), each of which was finished as itself already.
         """

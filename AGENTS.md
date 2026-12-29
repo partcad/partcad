@@ -50,7 +50,7 @@ learn there rather than here.
 
 | Changing | Read first |
 | --- | --- |
-| a file under one of the directories above | the `AGENTS.md` of that directory; `src/partcad/AGENTS.md` is long, so search it for what you are changing |
+| a file under one of the directories above | the `AGENTS.md` of that directory, then only the note its own table names for what you are changing |
 | a test, or an example's rendered images | [docs/notes/testing.md](./docs/notes/testing.md) |
 | what starts a container, or a wrapper that reads or writes a file | [docs/notes/containers.md](./docs/notes/containers.md) |
 | a runtime dependency, an optional extra, a file read at runtime, anything published | [docs/notes/packaging.md](./docs/notes/packaging.md) |
