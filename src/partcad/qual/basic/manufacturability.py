@@ -272,6 +272,26 @@ class ManufacturabilityTest(BasicQualification):
             return ""
         return ".declared=" + hashlib.sha256(";".join(declared).encode()).hexdigest()[:16]
 
+    async def turns_on_async(self, ctx, shape, test_ctx: dict | None = None):
+        """What it is made of, as that is printed: a print in it that its printer cannot make is a failure of it too.
+
+        An assembly's parts, or the stock a part is cut from. Itself where it is
+        made of nothing it names, and for an assembly that is bought as it is.
+        """
+        from ... import printers
+
+        made_of = None
+        if isinstance(shape, Assembly):
+            made_of = None if shape.get_store_data().is_purchasable else shape
+        elif isinstance(shape, Part):
+            stock = pc_procurement.stock_name(shape)
+            made_of = await pc_procurement.get_part_async(ctx, stock) if stock is not None else None
+        if made_of is None:
+            return shape
+        # Whose Build vs Buy choices say what of it is bought: as 'test_assembly' and 'stock_failure' have it.
+        root = (test_ctx or {}).get(self.BVB_ROOT) or f"{shape.project_name}:{shape.name}"
+        return await printers.as_made_async(ctx, made_of, root)
+
     def cache_key_loaded(self, ctx, shape) -> str:
         """What a kept verdict turns on that no hash covers: what is loaded, and what the user chose."""
         declared = []

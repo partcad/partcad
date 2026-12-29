@@ -18,6 +18,7 @@ import yaml
 import partcad as pc
 from partcad import build_plan, cam_view, printers, procurement, tool, workshop
 from partcad.part_config import PartConfiguration
+from partcad.qual.basic.manufacturability import ManufacturabilityTest
 
 FFF = {
     "nozzle": "0.4 mm",
@@ -54,6 +55,11 @@ PACKAGE = {
         "hot": _printed(nozzleTemperature="225 C", bedTemperature="70 C", travel="100 mm/s", walls=3),
         "sold": {**_printed(walls=2), "vendor": "acme", "sku": "B-1"},
         "plate": {"type": "step"},
+        "trimmed": {
+            "type": "step",
+            "path": "plate.step",
+            "manufacturing": {"method": "subtractive", "source": "bracket"},
+        },
         "mini": _printer(
             limits={"layerHeight": [0.08, 0.28], "nozzleTemperature": "260 C"}, cooling={"stopped": 10, "full": 60}
         ),
@@ -408,6 +414,30 @@ def test_what_is_made_of_such_an_assembly_is_kept_by_what_it_is_printed_on(ctx, 
         return asyncio.run(made.get_artifact_key_async())
 
     assert key("//shop:mini") and key("//shop:mini") == key("//shop:mini") != key("//shop:large")
+
+
+@pytest.mark.parametrize("kind, name", [("assembly", "frame"), ("part", "trimmed")])
+def test_whether_it_can_be_made_is_asked_again_on_another_printer(ctx, nobody_makes_it, kind, name):
+    """Of what holds a print, or is cut from one: it cannot be made where that cannot be printed."""
+    check = ManufacturabilityTest()
+
+    def key(tools, name=name):
+        shape = ctx.get_assembly("//shop:" + name) if kind == "assembly" else _part(ctx, name)
+        with workshop.using_tools(tools):
+            return asyncio.run(check.identity_async(ctx, shape))
+
+    mini = key({"3d-printer": "//shop:mini"})
+    assert mini["printer"] == "//shop:mini" and mini == key({"3d-printer": "//shop:mini"})
+    others = [key({"3d-printer": "//shop:large"}), key({}), key(None)]
+    assert None not in [other["hash"] for other in others]
+    assert mini["hash"] not in [other["hash"] for other in others]
+    # A shop with no printer prints it as it is declared, as whoever says nothing of one has it.
+    assert others[1] == others[2]
+    # And one no print is in is the same whatever it is printed on.
+    if kind == "assembly":
+        assert key({"3d-printer": "//shop:mini"}, "plain") == key(None, "plain")
+    else:
+        assert key({"3d-printer": "//shop:mini"}, "plate") == key(None, "plate")
 
 
 def test_an_assembly_with_no_print_in_it_is_itself(ctx, nobody_makes_it):
