@@ -87,18 +87,28 @@ suite("The Digital Thread's object header: the host", () => {
         }
     });
 
-    test('a file of the package is found beside its partcad.yaml, and nothing outside it is', () => {
-        const declaredIn = DESCRIBED.declared_in;
-        const root = path.dirname(declaredIn);
-        assert.strictEqual(packageFile(declaredIn, 'images/photo.png'), path.join(root, 'images', 'photo.png'));
-        assert.strictEqual(packageFile(declaredIn, '../outside.png'), undefined);
-        assert.strictEqual(packageFile(declaredIn, path.join(path.sep, 'etc', 'passwd')), undefined);
-        assert.strictEqual(packageFile(undefined, 'images/photo.png'), undefined);
+    // On each platform's own paths, whichever one the tests run on: a path is
+    // rooted, joined and compared differently on Windows.
+    for (const [platform, paths, declaredIn, root, elsewhere] of [
+        ['POSIX', path.posix, '/w/demo/partcad.yaml', '/w/demo', '/elsewhere/photo.png'],
+        ['Windows', path.win32, 'C:\\w\\demo\\partcad.yaml', 'C:\\w\\demo', 'D:\\elsewhere\\photo.png'],
+    ] as const) {
+        test(`a file of the package is found beside its partcad.yaml, and nothing outside it is (${platform})`, () => {
+            const inside = paths.join(root, 'images', 'photo.png');
+            assert.strictEqual(packageFile(declaredIn, 'images/photo.png', paths), inside);
+            assert.strictEqual(packageFile(declaredIn, '../outside.png', paths), undefined);
+            assert.strictEqual(packageFile(declaredIn, 'images/../../outside.png', paths), undefined);
+            assert.strictEqual(packageFile(declaredIn, '/etc/passwd', paths), undefined);
+            assert.strictEqual(packageFile(declaredIn, elsewhere, paths), undefined);
+            assert.strictEqual(packageFile(undefined, 'images/photo.png', paths), undefined);
 
-        assert.strictEqual(withinPackage(declaredIn, path.join(root, 'images', 'photo.png')), 'images/photo.png');
-        assert.strictEqual(withinPackage(declaredIn, path.join(path.sep, 'elsewhere', 'photo.png')), undefined);
-        assert.strictEqual(withinPackage(null, path.join(root, 'photo.png')), undefined);
-    });
+            // As the declaration names a file on every platform: with '/'.
+            assert.strictEqual(withinPackage(declaredIn, inside, paths), 'images/photo.png');
+            assert.strictEqual(withinPackage(declaredIn, elsewhere, paths), undefined);
+            assert.strictEqual(withinPackage(declaredIn, root, paths), undefined);
+            assert.strictEqual(withinPackage(null, inside, paths), undefined);
+        });
+    }
 
     test("a kind is said to the daemon with the flag 'pc' says it with", () => {
         assert.deepStrictEqual(kindFlag('assembly'), { assembly: true });

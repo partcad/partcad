@@ -242,8 +242,13 @@ def _text(value):
     return SingleQuotedScalarString(value)
 
 
-def quoted(value):
-    """'value' with every string in it, keys among them, as '_text' writes one."""
+def quoted(value) -> typing.Any:
+    """'value' with every string in it, keys among them, as '_text' writes one.
+
+    Annotated, though it gives back the shape it is handed: it calls itself, and
+    what a checker infers of such a function depends on which caller it reads
+    first, so one more caller elsewhere changed what was inferred here.
+    """
     if isinstance(value, dict):
         return {_text(key): quoted(item) for key, item in value.items()}
     if isinstance(value, (list, tuple)):

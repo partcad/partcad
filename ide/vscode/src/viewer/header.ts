@@ -99,27 +99,40 @@ export function typeChangeOf(
     return reason === undefined && object.type ? { options: typeOptions(kind, object.type) } : { reason: reason ?? '' };
 }
 
-/** Where a file of the object's package is: 'image', as the declaration names it, beside the 'partcad.yaml'. */
-export function packageFile(declaredIn: string | null | undefined, image: string): string | undefined {
-    if (!declaredIn || path.isAbsolute(image)) {
+/**
+ * Where a file of the object's package is: 'image', as the declaration names
+ * it, beside the 'partcad.yaml'. Undefined for a name that leads outside the
+ * package. 'paths' is this platform's, and a test's stand-in for another one.
+ */
+export function packageFile(
+    declaredIn: string | null | undefined,
+    image: string,
+    paths: path.PlatformPath = path,
+): string | undefined {
+    // Rooted on either platform is no name within a package, whichever this one is.
+    if (!declaredIn || paths.isAbsolute(image) || /^[\\/]/.test(image)) {
         return undefined;
     }
-    const root = path.dirname(declaredIn);
-    const file = path.resolve(root, image);
-    const relative = path.relative(root, file);
-    return relative.startsWith('..') || path.isAbsolute(relative) ? undefined : file;
+    const root = paths.dirname(declaredIn);
+    const file = paths.join(root, image);
+    const relative = paths.relative(root, file);
+    return !relative || relative.startsWith('..') || paths.isAbsolute(relative) ? undefined : file;
 }
 
 /** 'file' as the package's declaration would name it, or undefined for one outside the package. */
-export function withinPackage(declaredIn: string | null | undefined, file: string): string | undefined {
+export function withinPackage(
+    declaredIn: string | null | undefined,
+    file: string,
+    paths: path.PlatformPath = path,
+): string | undefined {
     if (!declaredIn) {
         return undefined;
     }
-    const relative = path.relative(path.dirname(declaredIn), file);
-    if (!relative || relative.startsWith('..') || path.isAbsolute(relative)) {
+    const relative = paths.relative(paths.dirname(declaredIn), file);
+    if (!relative || relative.startsWith('..') || paths.isAbsolute(relative)) {
         return undefined;
     }
-    return relative.split(path.sep).join('/');
+    return relative.split(paths.sep).join('/');
 }
 
 /**
