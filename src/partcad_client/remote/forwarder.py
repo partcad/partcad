@@ -181,6 +181,8 @@ class Forwarder:
         self._connections = 0
         self._used = time.monotonic()
         self._stopping = asyncio.Event()
+        # Where it listens, for as long as somebody is to find it there.
+        self._path: Optional[str] = None
 
     def _remote(self) -> Remote:
         from partcad_utils.user_config import UserConfig
@@ -206,6 +208,7 @@ class Forwarder:
         await (await self._open()).close()
         path = forwarder_endpoint(self._name, self._root, self._state_dir)
         server = await self._listen(path)
+        self._path = path
         ready()
         try:
             while not self._stopping.is_set():
@@ -214,12 +217,18 @@ class Forwarder:
                 if not self._connections and time.monotonic() - self._used >= self._idle_seconds:
                     break
         finally:
-            if os.name != "nt":
-                # Gone before the listener is, so that who looks for it next starts
-                # another.
-                with contextlib.suppress(OSError):
-                    os.unlink(path)
+            self._withdraw()
             server.close()
+
+    def _withdraw(self) -> None:
+        """Take the endpoint away: before the listener goes, so that who looks for it next starts another.
+
+        Once. What is at that path afterwards is the other one's.
+        """
+        path, self._path = self._path, None
+        if path is not None and os.name != "nt":
+            with contextlib.suppress(OSError):
+                os.unlink(path)
 
     async def _listen(self, path: str):
         if os.name == "nt":  # pragma: no cover - Windows only
@@ -282,6 +291,8 @@ class Forwarder:
                     break
                 message = json.loads(frame[1])
                 if isinstance(message, dict) and message.get("method") == STOP_METHOD:
+                    # Before it is said to have stopped: 'pc daemon start' may be next.
+                    self._withdraw()
                     if "id" in message:
                         await _write(writer, {"jsonrpc": "2.0", "id": message["id"], "result": {"stopped": True}})
                     self._stopping.set()

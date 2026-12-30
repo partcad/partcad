@@ -71,6 +71,72 @@ def user(tmp_path, monkeypatch):
     return User()
 
 
+@pytest.mark.parametrize(
+    "text, passed",
+    [
+        ("remotes: [farm]", "'remotes' in %s is passed over"),
+        ("remotes: {-x: {url: 'https://a.example.com'}}", "'remotes.-x' in %s is passed over"),
+        ("remotes: {local: {url: 'https://a.example.com'}}", "'remotes.local' in %s is passed over"),
+        ("remotes: {7: {url: 'https://a.example.com'}}", "'remotes.7' in %s is passed over"),
+        ("cacheBucket: 's3://acme-cache'\ncacheBucketWrite: maybe", "'cacheBucketWrite' in %s is passed over"),
+        ("remotes: {farm: {url: 'https://a.example.com', auth: token}}", "'remotes.farm.auth' in %s is passed over"),
+        ("remotes: {farm: {url: 'https://a.example.com:none'}}", "'remotes.farm.url' in %s is passed over"),
+    ],
+    ids=["no-mapping", "no-name", "local", "number", "write", "auth", "port"],
+)
+def test_what_is_wrong_in_a_repository_s_file_is_named_and_the_rest_is_taken(user, text, passed):
+    path = user.brought(text + "\nremote: farm\n")
+    config = user.config(user.robot)
+    assert passed % path in " ".join(user.warnings), user.warnings
+    # Which remote it names is taken, whatever is wrong beside it.
+    assert config.remote == "farm"
+
+
+def test_a_file_that_cannot_be_written_says_which(user, monkeypatch):
+    """A disk that is full, or a directory that is somebody else's: the command that was run is told, and nothing is lost."""
+    path = workspace_config.change(user.robot, user.state_dir, {"country": "NL"})
+
+    def full(*args, **options):
+        raise OSError(28, "No space left on device")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(workspace_config, "_replace", full)
+        with pytest.raises(WorkspaceConfigError, match="cannot be written: .*No space left"):
+            workspace_config.change(user.robot, user.state_dir, {"country": "SE"})
+        patch.setattr(workspace_config.workspace, "prepare_user_dir", full)
+        with pytest.raises(WorkspaceConfigError, match="cannot be written: .*No space left"):
+            workspace_config.change(user.robot, user.state_dir, {"country": "SE"})
+        patch.setattr(workspace_config.os, "replace", full)
+        with pytest.raises(WorkspaceConfigError, match="cannot be written: No space left"):
+            workspace_config.change_repository(user.robot, {"remote": "farm"})
+        # What is said once is said again, where that it was said cannot be kept.
+        assert workspace_config.first_time(user.robot, user.state_dir, "x")
+        assert workspace_config.first_time(user.robot, user.state_dir, "x")
+    assert workspace_config.read(user.robot, user.state_dir).values == {"country": "NL"} and os.path.exists(path)
+
+
+def test_a_section_somebody_wrote_otherwise_is_left_as_it_is(user):
+    workspace_config.change(user.robot, user.state_dir, {"country": "NL"})
+    path = workspace_config.path_of(user.robot, user.state_dir)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("remotes: mine\n")
+    with pytest.raises(WorkspaceConfigError, match="'remotes' in .* is not a mapping, and is left as it is"):
+        workspace_config.change(user.robot, user.state_dir, {("remotes", "farm", "cache"): {"url": "s3://b"}})
+    with open(path, encoding="utf-8") as f:
+        assert f.read() == "remotes: mine\n"
+    # Nothing at all in it is nothing said.
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("# for later\n")
+    assert workspace_config.read(user.robot, user.state_dir).values == {}
+
+
+def test_one_server_is_one_however_its_address_is_spelled():
+    one = workspace_config.address_of
+    assert one("https://CAD.example.com") == one("https://cad.example.com.:443/") != one("https://cad.example.com:8443")
+    # What is no address is itself, and no other.
+    assert one("https://cad:port/") == "https://cad:port/" and one("ssh://ana@farm/x") == "ssh://ana@farm/x"
+
+
 # ---- which says what (specification 53)
 
 

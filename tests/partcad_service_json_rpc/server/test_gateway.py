@@ -10,6 +10,7 @@ The specifications named here are those of section 19 of `docs/design/server.md`
 """
 
 import asyncio
+import base64
 import json
 import os
 import threading
@@ -23,10 +24,12 @@ from partcad_service_json_rpc.server import server as server_module
 from partcad_service_json_rpc.server import tunnel
 from partcad_service_json_rpc.server.app import FAILURES, Gateway
 from partcad_service_json_rpc.server.config import from_data
+from partcad_utils.framing import FileAttachment
 from partcad_utils.server_protocol import (
     CLOSE_CREDENTIAL_EXPIRED,
     CLOSE_RESTARTING,
     FORBIDDEN,
+    PROTOCOL,
     PROTOCOL_HEADER,
     RESTARTING,
     SERVER_VERSION_HEADER,
@@ -539,6 +542,123 @@ def test_one_call_over_http_is_answered_without_its_events_and_with_files_as_bas
             outcomes = [(line["method"], line["outcome"]) for line in running.lines("call")]
             assert outcomes == [("render.inline", "ok")] * 2 + [("list.all", "error")]
             assert not running.gateway.connections
+
+    asyncio.run(run())
+
+
+def test_a_file_in_an_answer_over_http_is_streamed_whole_or_the_answer_is_cut(
+    serving, make_workspace, tmp_path, caplog
+):
+    """A file is read as it is sent, so one that is gone by then cannot be an error in an answer that has begun."""
+    path = tmp_path / "part.glb"
+    content = bytes(range(256)) * 4000
+
+    def render(session, params):
+        path.write_bytes(content)
+        made = FileAttachment(open(path, "rb"), len(content))
+        if params.get("short"):
+            os.truncate(path, 100)
+        return {"content": made}
+
+    async def run():
+        async with serving(_config(make_workspace("robot")), {"render.inline": render}) as running, _http() as http:
+            headers = _bearer(running.token("viewer"))
+
+            async def ask(**params):
+                call = {"jsonrpc": "2.0", "id": 1, "method": "render.inline", "params": params}
+                async with http.post(running.url + "/v1/rpc/robot", json=call, headers=headers) as response:
+                    return await response.json()
+
+            assert base64.b64decode((await ask())["result"]["content"]) == content
+            with pytest.raises(aiohttp.ClientError):
+                await ask(short=True)
+            await until(lambda: len(running.lines("call")) == 2)
+            assert [line["outcome"] for line in running.lines("call")] == ["ok", "error"]
+            assert not running.gateway.connections
+
+    asyncio.run(run())
+    assert "An answer was cut short" in caplog.text
+
+
+def test_what_is_no_request_is_told_so_and_costs_nothing(serving, make_workspace):
+    async def run():
+        data = _config(make_workspace("robot"), limits={"maxConnections": 1})
+        async with serving(data) as running, _http() as http:
+            headers = _bearer(running.token("admin"))
+            async with http.post(running.url + "/v1/rpc/robot", data=b"{", headers=headers) as answer:
+                assert answer.status == 400 and (await answer.json())["error"]["code"] == tunnel.PARSE_ERROR
+            # Asked with the credential and the protocol of a client, and by no WebSocket.
+            async with http.get(
+                running.url + "/v1/connect", headers={**headers, PROTOCOL_HEADER: str(PROTOCOL)}
+            ) as answer:
+                assert answer.status == 400 and "upgraded" in await answer.text()
+            # A server nobody logs in to with OAuth says so to a client that knows it.
+            async with http.get(running.url + "/.well-known/oauth-protected-resource") as answer:
+                assert answer.status == 404 and "No authorization server" in await answer.text()
+            running.gateway.connections = 1
+            async with http.post(running.url + "/v1/rpc/robot", json={}, headers=headers) as answer:
+                assert answer.status == 503 and "as many connections" in await answer.text()
+            running.gateway.connections = 0
+
+    asyncio.run(run())
+
+
+def test_a_workspace_that_cannot_be_kept_is_not_served(serving, connected, make_workspace, monkeypatch, caplog):
+    """The list is written before anybody is told: one that is served now and gone at the next start helps nobody."""
+
+    async def run():
+        async with serving(_config(make_workspace("robot"))) as running:
+            more = make_workspace("arm")
+            workspaces = running.gateway.workspaces
+
+            def full(*args, **options):
+                raise OSError(28, "No space left on /var/lib/partcad")
+
+            async with connected(running, running.token("admin")) as client:
+                assert "result" in await client.call("server.workspace.add", {"name": "kept", "directory": more})
+                for name in ("add", "remove"):
+                    monkeypatch.setattr(workspaces, name, full)
+                for method, params in (
+                    ("server.workspace.add", {"name": "arm", "directory": more}),
+                    ("server.workspace.remove", {"name": "kept"}),
+                ):
+                    error = (await client.call(method, params))["error"]
+                    # Where it is kept is the log's to say.
+                    assert error["message"] == "The list of workspaces could not be written"
+                error = (await client.call("server.workspace.sync", {"name": "robot"}))["error"]
+                assert "is a directory of the server's, and not a clone" in error["message"]
+
+    asyncio.run(run())
+    assert caplog.text.count("No space left on /var/lib/partcad") == 2
+
+
+def test_an_answer_of_the_server_s_own_that_fails_says_nothing_of_the_machine(
+    serving, connected, make_workspace, monkeypatch, caplog
+):
+    async def run():
+        async with serving(_config(make_workspace("robot"))) as running:
+
+            async def broken(*args):
+                raise KeyError("/etc/partcad/secret")
+
+            monkeypatch.setattr(running.gateway, "_own_method", broken)
+            async with connected(running, running.token("admin")) as client:
+                error = (await client.call("server.info"))["error"]
+                assert error["message"] == "The server failed to answer; its log says why"
+
+    asyncio.run(run())
+    assert "'server.info' failed" in caplog.text and "/etc/partcad/secret" in caplog.text
+
+
+def test_a_state_directory_that_cannot_be_written_is_not_ready(serving, make_workspace):
+    async def run():
+        async with serving(_config(make_workspace("robot"))) as running:
+            assert running.gateway.not_ready() is None
+            os.rename(running.gateway.config.server_dir, running.gateway.config.server_dir + ".gone")
+            try:
+                assert "No such file" in running.gateway.not_ready()
+            finally:
+                os.rename(running.gateway.config.server_dir + ".gone", running.gateway.config.server_dir)
 
     asyncio.run(run())
 

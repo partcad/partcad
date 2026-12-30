@@ -12,6 +12,7 @@ stand-in's (`bucket_server.py`, `s3_server.py`): *no cloud was asked anything*.
 import asyncio
 import json
 import logging
+import re
 import sys
 import time
 
@@ -352,6 +353,57 @@ def test_azure_s_token_is_the_workload_s_the_machine_s_or_the_user_s(tmp_path, m
         who, rest, sent, _ = bucket.asked[-1]
         assert (who, rest) == ("tenant", "oauth2/v2.0/token")
         assert sent["client_assertion"] == "a.federated.token" and sent["scope"] == "https://storage.azure.com/.default"
+
+
+@pytest.mark.parametrize(
+    "login, why",
+    [
+        ('{"type": "service_account", "client_id": "c"}', "it is no login of a user's"),
+        (
+            '{"type": "x", "client_id": "c", "client_secret": "secret-s", "refresh_token": "secret-r"}',
+            "no login of a user's",
+        ),
+        ("[", "JSONDecodeError"),
+        ("[1]", "AttributeError"),
+    ],
+    ids=["machine", "other", "broken", "list"],
+)
+def test_a_login_that_cannot_be_used_is_said_by_its_file_and_not_quoted(tmp_path, monkeypatch, login, why):
+    file = tmp_path / "login.json"
+    file.write_text(login, encoding="utf-8")
+    monkeypatch.setenv("GOOGLE_APPLICATION_CREDENTIALS", str(file))
+    with pytest.raises(cache_tokens.CredentialError, match=re.escape(str(file))) as refused:
+        _ask(GOOGLE)
+    assert why in str(refused.value) and "secret" not in str(refused.value).replace(str(file), "")
+
+
+def test_what_answers_with_no_token_is_said_without_what_it_answered(tmp_path, monkeypatch):
+    with serve_bucket() as bucket:
+        monkeypatch.setattr(cache_tokens, "GOOGLE_METADATA", bucket.url + "/token/machine")
+        for answered, why in (
+            ({"access_token": None, "private": "secret"}, "answered with no token"),
+            (["secret"], "answered with no JSON"),
+        ):
+            bucket.answers["machine"] = json.dumps(answered)
+            with pytest.raises(cache_tokens.CredentialError, match=why) as refused:
+                _ask(GOOGLE)
+            assert "secret" not in str(refused.value)
+        # One that does not say for how long is good, and is asked for again each time.
+        bucket.answers["machine"] = json.dumps({"access_token": "one"})
+        assert _ask(GOOGLE) == ["one"]
+        # Which of a machine's identities, where it has several.
+        monkeypatch.setattr(cache_tokens, "AZURE_METADATA", bucket.url + "/token")
+        monkeypatch.setenv("AZURE_CLIENT_ID", "the-second")
+        bucket.answers["metadata"] = a_token("of-the-machine")
+        assert _ask(AZURE) == ["of-the-machine"] and bucket.asked[-1][2]["client_id"] == "the-second"
+    monkeypatch.setenv("AZURE_FEDERATED_TOKEN_FILE", str(tmp_path / "nowhere"))
+    with pytest.raises(cache_tokens.CredentialError, match="AZURE_FEDERATED_TOKEN_FILE cannot be read"):
+        _ask(AZURE)
+    monkeypatch.delenv("AZURE_FEDERATED_TOKEN_FILE")
+    monkeypatch.setattr(cache_tokens.shutil, "which", lambda name: "/usr/bin/az")
+    monkeypatch.setattr(cache_tokens.credential_command, "run", lambda argv, of: b"please run az login")
+    with pytest.raises(cache_tokens.CredentialError, match="printed no token"):
+        _ask(AZURE)
 
 
 def _in_the_clear(ask):

@@ -10,7 +10,7 @@ hundred bytes, which pytest's own temporary directories reach.
 """
 
 import contextlib
-import io
+import functools
 import os
 import shutil
 import socket
@@ -19,7 +19,7 @@ import tempfile
 
 import aiohttp
 import pytest
-from gateway_harness import Caller, Process, Running, User, a_daemon, end_what_runs_in
+from gateway_harness import Caller, Process, User, end_what_runs_in, serving_in
 
 # Where no server runs: it refuses to on Windows whatever Python has there ('command.run'),
 # and needs a unix socket anywhere.
@@ -40,6 +40,8 @@ if NO_SERVER_HERE:
         "test_restart.py",
         "test_workspaces.py",
         "test_service.py",
+        "test_running.py",
+        "test_forwarder.py",
     ]
 
 
@@ -72,31 +74,7 @@ def serving(state_dir):
     """An async context manager running a server on a loopback port over what the test configures."""
     if NO_SERVER_HERE:
         pytest.skip("a server refuses to run here at all")
-    from partcad_service_json_rpc.server.app import Gateway
-    from partcad_service_json_rpc.server.audit import AuditLog
-    from partcad_service_json_rpc.server.config import from_data
-    from partcad_service_json_rpc.server.server import Server
-
-    @contextlib.asynccontextmanager
-    async def run(data, registry=None):
-        data = {
-            "listen": [{"address": "127.0.0.1:0", "auth": ["token"]}],
-            "diagnostics": {"listen": None},
-            "shutdown": {"grace": 5},
-            **data,
-        }
-        config = from_data(data, state_dir)
-        os.makedirs(config.server_dir, mode=0o700, exist_ok=True)
-        log = io.StringIO()
-        gateway = Gateway(config, a_daemon(config, registry), log=AuditLog(stream=log))
-        server = Server(gateway)
-        await server.start()
-        try:
-            yield Running(server, log)
-        finally:
-            await server.stop()
-
-    return run
+    return functools.partial(serving_in, state_dir)
 
 
 @pytest.fixture

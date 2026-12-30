@@ -19,6 +19,7 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
 import time
 
 import aiohttp
@@ -111,6 +112,52 @@ class Running:
         """The audit log so far, as data."""
         lines = [json.loads(line) for line in self.log.getvalue().splitlines()]
         return [line for line in lines if event is None or line["event"] == event]
+
+
+@contextlib.asynccontextmanager
+async def serving_in(state_dir, data, registry=None):
+    """A server on a loopback port over ``data``, for as long as this is entered: a :class:`Running`."""
+    from partcad_service_json_rpc.server.app import Gateway
+    from partcad_service_json_rpc.server.audit import AuditLog
+    from partcad_service_json_rpc.server.config import from_data
+    from partcad_service_json_rpc.server.server import Server
+
+    data = {
+        "listen": [{"address": "127.0.0.1:0", "auth": ["token"]}],
+        "diagnostics": {"listen": None},
+        "shutdown": {"grace": 5},
+        **data,
+    }
+    config = from_data(data, state_dir)
+    os.makedirs(config.server_dir, mode=0o700, exist_ok=True)
+    log = io.StringIO()
+    gateway = Gateway(config, a_daemon(config, registry), log=AuditLog(stream=log))
+    server = Server(gateway)
+    await server.start()
+    try:
+        yield Running(server, log)
+    finally:
+        await server.stop()
+
+
+@contextlib.contextmanager
+def served_beside(state_dir, data, registry=None):
+    """The same on a loop of a thread's own, for a test whose own thread is the client: a command, run in process."""
+    loop = asyncio.new_event_loop()
+    thread = threading.Thread(target=loop.run_forever, name="partcad-test-server", daemon=True)
+    thread.start()
+    serving = serving_in(state_dir, data, registry)
+    try:
+        running = asyncio.run_coroutine_threadsafe(serving.__aenter__(), loop).result(120)
+        running.loop = loop
+        try:
+            yield running
+        finally:
+            asyncio.run_coroutine_threadsafe(serving.__aexit__(None, None, None), loop).result(120)
+    finally:
+        loop.call_soon_threadsafe(loop.stop)
+        thread.join(60)
+        loop.close()
 
 
 SRC = os.path.dirname(os.path.dirname(os.path.abspath(partcad_utils.__file__)))

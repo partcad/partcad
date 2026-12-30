@@ -316,14 +316,16 @@ class Line:
         if asked is None or asked.held is not held:
             # Answered here since, or asked by nobody.
             return asked is not None or held.restarting is not None
+        if b"%d" % RESTARTING in body[:400] and _code(body) == RESTARTING:
+            # What this end asks for itself as well: a server that stops as it is told who
+            # this is has refused nothing, and the next one is told.
+            self._leave(held, {})
+            self._not_finished(asked)
+            return True
         if asked.answered is not None:
             del self._asked[request_id]
             if not asked.answered.done():
                 asked.answered.set_result(json.loads(body))
-            return True
-        if b"%d" % RESTARTING in body[:400] and _code(body) == RESTARTING:
-            self._leave(held, {})
-            self._not_finished(asked)
             return True
         del self._asked[request_id]
         if asked.method in _LOADS:

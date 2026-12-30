@@ -296,6 +296,47 @@ def test_a_server_is_asked_where_it_listens(serving, make_workspace, state_dir):
     asyncio.run(run())
 
 
+def test_one_that_listens_with_a_certificate_is_asked_though_its_name_is_not_this_machine_s(
+    serving, make_workspace, state_dir
+):
+    """Whose certificate it shows is for its clients to hold it to; it is sent nothing here."""
+    own = certificate(state_dir, "server", certificate(state_dir, "ca", ca=True))
+    tls = {"certFile": own[0], "keyFile": own[1]}
+
+    async def run():
+        ask = asyncio.get_running_loop().run_in_executor
+        async with serving({"listen": [{"address": "127.0.0.1:0", "auth": ["token"], "tls": tls}]}) as running:
+            port = running.url.rpartition(":")[2]
+            data = {"listen": [{"address": "0.0.0.0:" + port, "auth": ["token"], "tls": tls}], "serverNames": ["farm"]}
+            assert await ask(None, manage.ready, from_data(data, state_dir)) == (
+                True,
+                "0.0.0.0:%s answers: ready" % port,
+            )
+        plain = {"listen": [{"address": "127.0.0.1:" + port, "auth": ["token"]}]}
+        answers, said = await ask(None, manage.ready, from_data(plain, state_dir))
+        assert not answers and "127.0.0.1:%s does not answer" % port in said
+
+    asyncio.run(run())
+
+
+def test_a_manager_that_cannot_be_run_and_a_file_that_cannot_be_written_are_said(machine, monkeypatch, tmp_path):
+    assert manage._run([str(tmp_path / "systemctl")]).status == 127
+    assert manage._run([sys.executable, "-c", "print('enabled'); raise SystemExit(4)"]) == Result(4, "enabled")
+    with pytest.raises(ServiceError, match="removed by its administrator"):
+        machine(system=True, uid=1000).uninstall()
+    # A file where a directory has to be.
+    (tmp_path / "home/.config/systemd").write_text("mine", encoding="utf-8")
+    with pytest.raises(ServiceError, match="could not be written"):
+        machine().install(templates.Service())
+    monkeypatch.setattr(manage.sys, "executable", str(tmp_path / "python"))
+    monkeypatch.setattr(manage.sys, "argv", [str(tmp_path / "pc")])
+    monkeypatch.setattr(manage.shutil, "which", lambda name: None)
+    with pytest.raises(ServiceError, match="There is no 'partcad-json-rpc' beside this PartCAD"):
+        manage.executable()
+    monkeypatch.setattr(manage.shutil, "which", lambda name: "/opt/partcad/" + name)
+    assert manage.executable() == "/opt/partcad/partcad-json-rpc"
+
+
 # ---- a configuration read again
 
 
