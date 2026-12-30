@@ -7050,33 +7050,39 @@ def describe_edit(session: "Session", params):
         return description.edit(declaration, kind, changes, directory)
 
     try:
-        if kind == "package":
-            said = project.edit_package_declaration(
-                edit, "its description", keys=description.TOUCHED, read_back=description.read_back(changes)
-            )
-        else:
-            assert declared is not None
-            said = project.edit_object_declaration(
-                kind,
-                declared,
-                edit,
-                "its description",
-                keys=description.TOUCHED,
-                read_back=description.read_back(changes),
-            )
-    except BaseException as e:
-        # Nothing was declared, so nothing is left behind, whatever stopped it:
-        # a file nobody names in the package is one nobody knows to remove.
-        for path in written:
+        # The lock is held from the copy to the cleanup, not only for the write
+        # ('editing' is taken again inside it by the same thread): a request on
+        # another context that finds this one's new file, and declares it, then
+        # does so after this edit is written or after its file is gone again.
+        with project._editing():
             try:
-                os.remove(path)
-            except OSError:
-                pass
-        if isinstance(e, ValueError):
-            raise JsonRpcError(USAGE_ERROR, str(e)) from e
-        if isinstance(e, OSError):
-            raise JsonRpcError(USAGE_ERROR, "The file could not be written: %s" % (e.strerror or e)) from e
-        raise
+                if kind == "package":
+                    said = project.edit_package_declaration(
+                        edit, "its description", keys=description.TOUCHED, read_back=description.read_back(changes)
+                    )
+                else:
+                    assert declared is not None
+                    said = project.edit_object_declaration(
+                        kind,
+                        declared,
+                        edit,
+                        "its description",
+                        keys=description.TOUCHED,
+                        read_back=description.read_back(changes),
+                    )
+            except BaseException:
+                # Nothing was declared, so nothing is left behind, whatever stopped it:
+                # a file nobody names in the package is one nobody knows to remove.
+                for path in written:
+                    try:
+                        os.remove(path)
+                    except OSError:
+                        pass
+                raise
+    except ValueError as e:
+        raise JsonRpcError(USAGE_ERROR, str(e)) from e
+    except OSError as e:
+        raise JsonRpcError(USAGE_ERROR, "The file could not be written: %s" % (e.strerror or e)) from e
     # Written behind the context's back, as 'copy.object' writes.
     ctx.reload_packages([project.name])
     _invalidate_context(session, params)

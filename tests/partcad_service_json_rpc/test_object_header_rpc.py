@@ -421,6 +421,27 @@ def test_a_file_attached_to_a_change_that_is_refused_is_not_left_behind(session,
     assert "images" not in _config(package)["parts"]["bracket"]
 
 
+def test_a_refused_attach_takes_its_file_back_under_the_package_edit_lock(session, package, monkeypatch):
+    """Another context declaring that file waits for the lock, so it finds the file declared or gone, never in between."""
+    import os
+
+    from partcad import edit_lock
+
+    held = []
+    remove = os.remove
+
+    def removing(path):
+        held.append(os.path.realpath(str(package / "partcad.yaml")) in getattr(edit_lock._HELD, "files", set()))
+        remove(path)
+
+    monkeypatch.setattr(operations.os, "remove", removing)
+    content = base64.b64encode(PNG).decode("ascii")
+    with pytest.raises(JsonRpcError, match="at most"):
+        _edit(session, object="bracket", desc="x" * 1001, attach=[{"name": "photo.png", "content": content}])
+    assert held == [True]
+    assert not getattr(edit_lock._HELD, "files", set())
+
+
 def test_a_file_is_not_attached_through_a_link(session, package, tmp_path_factory):
     outside = tmp_path_factory.mktemp("outside")
     content = base64.b64encode(PNG).decode("ascii")
