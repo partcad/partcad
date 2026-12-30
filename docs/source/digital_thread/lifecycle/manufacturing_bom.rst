@@ -53,10 +53,19 @@ concrete part fills.
 Agent skills
 ============
 
-``/pc:mfg-buy``
+``/pc:manuf-buy``
   Lists what has to be procured, asks every supplier that can provide it, and
   lays the quotes side by side.
 
 ``/pc:qual-test``
   Reads the bill of materials as part of giving a requirement its verdict: a
   line of it is evidence for a feature that no measurement can judge.
+
+``/pc:manuf-cost``
+  Rounds every line up to the packs it is sold in, adds what each part made is
+  driven by, and writes it out as the basis of a customer quote (see
+  :doc:`/ai_agents/claude_for_manufacturing`).
+
+``/pc:ops-impact-ecn``
+  Compares the bills of materials at the two states a change notice is about --
+  a revision and the files on disk, or any two revisions -- line by line.

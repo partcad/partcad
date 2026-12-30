@@ -1,6 +1,6 @@
 ---
 name: des-cmf
-description: Give an object its colour, material and finish (CMF) - find a declaration to reuse with `pc list materials|colors|finishes` (the index's catalogue included), or declare one under `colors:`, `materials:` or `finishes:`, then assign it to a part, to an item of an assembly or scene, or to a variant, and check what PartCAD now weighs and draws with `pc info`. Use for /pc:des-cmf or when the user asks to set, change, add or check the colour, material, finish, surface, density, mass or weight of a part or assembly, to make something aluminium, PLA, steel, red or anodised, or to make a coloured variant. For a part's dimensions use /pc:des-params-add; for how a part is made use /pc:mfg-add; for an analysis that uses the material use /pc:cae-add.
+description: Give an object its colour, material and finish (CMF) - find a declaration to reuse with `pc list materials|colors|finishes` (the index's catalogue included), or declare one under `colors:`, `materials:` or `finishes:`, then assign it to a part, to an item of an assembly or scene, or to a variant, and check what PartCAD now weighs and draws with `pc info`. Use for /pc:des-cmf or when the user asks to set, change, add or check the colour, material, finish, surface, density, mass or weight of a part or assembly, to make something aluminium, PLA, steel, red or anodised, or to make a coloured variant. For a part's dimensions use /pc:des-params-add; for how a part is made use /pc:manuf-add; for an analysis that uses the material use /pc:cae-add.
 ---
 
 # pc:des-cmf

@@ -212,7 +212,7 @@ Then mark the part **not manufacturable** in `partcad.yaml` — a generated part
 not a catalog/supplier item, and this is what lets `pc qual test` pass. A part
 that is **to be printed** is the exception: what is printed is made, so either
 leave `manufacturable: false` off it and give it its `manufacturing:` section
-(see `/pc:mfg-add`), or keep this design `manufacturable: false` and declare the
+(see `/pc:manuf-add`), or keep this design `manufacturable: false` and declare the
 print as a part of its own with `source: <name>` -- the print checks (§6) judge
 only a part that is to be made, and say "not applicable" of one that is not:
 

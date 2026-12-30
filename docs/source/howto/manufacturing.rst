@@ -4,7 +4,7 @@ Manufacturing
 
 What making the object takes: how each part is made, what is made and what is bought, where to buy it, and how
 it goes together. These are the **Manufacturing** tabs of the Digital Thread, and **CAM** on the Design tabs; the
-skills are ``mfg-``. See :doc:`/digital_thread/lifecycle/manufacturing` and :doc:`/config_making`.
+skills are ``manuf-``. See :doc:`/digital_thread/lifecycle/manufacturing` and :doc:`/config_making`.
 
 .. _howto-make:
 
@@ -47,7 +47,7 @@ On the command line
   See :ref:`cam` for the machines and their settings.
 
 With an agent
-  ``/pc:mfg-add`` declares how a part is made, chooses the machine's settings for what the part has to do, produces
+  ``/pc:manuf-add`` declares how a part is made, chooses the machine's settings for what the part has to do, produces
   the route, and looks at the result in section.
 
 .. _howto-bvb:
@@ -77,7 +77,7 @@ On the command line
   ``pc manuf bvb`` and the IDE make the same choices. ``pc bom``, ``pc supply`` and ``pc instructions`` follow them.
 
 With an agent
-  ``/pc:mfg-bvb`` works out what can be bought and what can be made, weighs the two for each line, and records the
+  ``/pc:manuf-bvb`` works out what can be bought and what can be made, weighs the two for each line, and records the
   choices where the IDE and ``pc instructions`` read them.
 
 .. _howto-tools:
@@ -109,7 +109,7 @@ In the IDE
   **My Shops**, between the Explorer and the Inspector: **+** on a shop adds a tool to it (see :ref:`tools-ide`).
 
 With an agent
-  ``/pc:mfg-tools`` finds or writes the description of a printer or another tool you have, and puts it in the shop.
+  ``/pc:manuf-tools`` finds or writes the description of a printer or another tool you have, and puts it in the shop.
 
 .. _howto-buy:
 
@@ -136,7 +136,7 @@ On the command line
   :doc:`/config_bom`).
 
 With an agent
-  ``/pc:mfg-buy`` lists what has to be procured, asks every supplier that can provide it, and lays the quotes side
+  ``/pc:manuf-buy`` lists what has to be procured, asks every supplier that can provide it, and lays the quotes side
   by side. It never orders.
 
 .. _howto-order:
@@ -160,9 +160,73 @@ On the command line
   ``pc supply order`` is reserved for ordering and does nothing yet.
 
 With an agent
-  ``/pc:mfg-buy-order`` quotes again, leaves out what you chose to build, and lays out exactly what to order from
+  ``/pc:manuf-buy-order`` quotes again, leaves out what you chose to build, and lays out exactly what to order from
   each supplier and at what price. With your explicit yes to that list it hands it over for you to place, and it
   never fills in a checkout or a payment.
+
+.. _howto-rfq:
+
+==========================
+Request quotes from a shop
+==========================
+
+A machine shop, a print bureau or a contract manufacturer that has no provider in PartCAD is asked by sending it
+files and a cover sheet: for the parts you have made to order, and for those your shop has no tool for.
+Everything in them comes out of the package as it is at one revision, so a shop quotes what you will actually ask
+it to make, and for where you are.
+
+In the IDE
+  **Manufacturing** > **Build vs Buy** says what is built and what is bought; a part bought with no vendor of its
+  own is made to order. **My Shops** lists the tools your shop has. **Design** > **Draft** draws each part, and its
+  **Save** writes any file PartCAD can write of it: the drawing as PDF or DXF, and the model as STEP. "PartCAD:
+  Region, Address and Location", in the command palette, says where you are.
+
+On the command line
+  .. code-block:: shell
+
+    pc system locale show                                       # where you are: the delivery country, currency, language
+    pc manuf bvb --json robot                                   # every line, how many, built or bought
+    pc manuf tools list                                         # what your shop can make things with
+    pc info :panel                                              # method, material, tolerance, size, mass
+    pc ops hash :panel                                          # what the receipt's verdicts are recorded under
+    mkdir -p rfq/parts rfq/drawings rfq/assembly                # -O expects the directory to exist
+    pc design export -t step -O rfq/parts :panel                # the model the shop works from
+    pc design render -t //builtin/draft:pdf -O rfq/drawings :panel   # and the drawing
+    pc instructions -r -b -t pdf -O rfq/assembly robot          # when the shop assembles it too
+
+With an agent
+  ``/pc:manuf-buy-rfq`` writes the whole request into one folder -- a line per part with what PartCAD knows of it and
+  whether it is qualified as it is, the files, a cover sheet quoted for where you are (see
+  :ref:`user-location`), and a manifest naming the revision and the command behind every file -- and lists what
+  is not stated as open items. Your street address goes in only when you say so, and your location never. It
+  sends nothing. See :doc:`/ai_agents/claude_for_manufacturing` for handing it to Claude for Manufacturing.
+
+.. _howto-cost:
+
+============
+Cost a build
+============
+
+What building a number of a product costs, as the basis of a quote to a customer: what is bought and for how
+much, what is made and what its cost turns on, and how much assembling there is.
+
+In the IDE
+  **Manufacturing** > **Bill of Materials** and **Buy** for what is bought and what suppliers quote;
+  **Build** for what is made and in what order; **Design** > **CAM** for what a machine does to each part.
+
+On the command line
+  .. code-block:: shell
+
+    pc manuf bvb --json robot                    # every line, how many, built or bought
+    pc bom --json robot                          # what is procured, given those choices
+    pc supply quote --cheapest --json robot#20   # what it costs, for twenty
+    pc design cam --json -O /tmp/cam :panel      # cutting length, or print time and filament, of a part
+    pc instructions -t html robot                # the assembly steps
+
+With an agent
+  ``/pc:manuf-cost`` writes a costing sheet and a cost-basis summary: the bought lines in whole packs, priced where a
+  supplier answered; each part made with what its cost turns on; the assembly steps; and the rates, margins and
+  prices nobody gave left blank. It claims no total.
 
 .. _howto-instructions:
 
@@ -185,5 +249,5 @@ On the command line
   :doc:`/digital_thread/lifecycle/manufacturing_assembly`).
 
 With an agent
-  ``/pc:mfg-assy-instructions`` writes the instructions, reads them against the bill of materials and the Build vs
+  ``/pc:manuf-assy-instructions`` writes the instructions, reads them against the bill of materials and the Build vs
   Buy choices, looks at every step's picture, and fixes the assembly where a step cannot be followed.
