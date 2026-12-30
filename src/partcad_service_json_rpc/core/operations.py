@@ -4423,7 +4423,7 @@ def activate(session: "Session", params):
             session.load_partcad()
         else:
             session.ensure_partcad()
-        if session.partcad.__version__ not in SpecifierSet(">=0.10.166"):
+        if session.partcad.__version__ not in SpecifierSet(">=0.10.167"):
             session.emitter.error("Failed to activate PartCAD: PartCAD Python module is not up-to-date.")
             session.emitter.signal(events.ACTIVATE_FAILED)
             return None
