@@ -561,6 +561,22 @@ suite("The Digital Thread's object header", () => {
             return { view, root: fake(root), applied };
         }
 
+        test('a list shown after one written the same way is the one Apply sends', () => {
+            const declared = [
+                { name: 'tags', type: 'array', default: ['a,b'] },
+                { name: 'width', type: 'int', default: 1 },
+            ];
+            const { view, root, applied } = drawer();
+            view.show('bracket', declared, { tags: ['a,b'], width: 1 });
+            // Written 'a,b' as well, so nothing is drawn again -- and it is another list.
+            view.show('bracket', declared, { tags: ['a', 'b'], width: 1 });
+            const width = labelled(root, 'width');
+            width.value = '2';
+            width.fire('input');
+            button(root, 'Apply').fire('click');
+            assert.deepStrictEqual(applied, [{ width: '2', tags: ['a', 'b'] }]);
+        });
+
         test('nothing is applied until Apply is pressed, and Apply sends what differs as typed', () => {
             const { view, root, applied } = drawer();
             view.show('bracket', DECLARED, undefined);

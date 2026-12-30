@@ -130,13 +130,15 @@ export class ParametersDrawer {
     public show(object: string, declared: ParameterDeclaration[], applied: Record<string, unknown> | undefined): void {
         const appliedTexts = valueTexts(declared, applied);
         const key = JSON.stringify([object, declared, appliedTexts]);
+        // Kept even when nothing is drawn again: two lists can be written
+        // alike, and the one Apply sends back is the one shown with now.
+        this.shownWith = applied;
         if (key === this.drawn) {
             return;
         }
         this.drawn = key;
         this.declared = declared;
         this.applied = appliedTexts;
-        this.shownWith = applied;
         this.defaults = defaultTexts(declared);
         this.texts = { ...appliedTexts };
         this.applying = false;
