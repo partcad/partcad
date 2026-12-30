@@ -2013,6 +2013,23 @@ jobs:
           coverage xml --rcfile=../dev-tools/coverage.rc --data-file=.coverage -o ../examples-partcad-test-results/coverage.xml
           mamba deactivate
 
+      # A run over a whole package leaves a 'kicad' part out (see
+      # 'project._unfinalized_reason'), so the sweep above never writes the one
+      # drawing of a board that is checked in, and the check below had nothing
+      # to compare: its README showed a board in a colour PartCAD had stopped
+      # drawing it in. Naming the part is what has it written. On the cell that
+      # compares only, so the condition is that step's.
+      - name: The KiCad example, which the sweep leaves out
+        if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.12'
+        shell: bash -el {0}
+        run: |
+          . ~/.bashrc
+          . ~/.bash_profile
+          mamba activate ${{ format('env-test-examples-partcad-{0}', matrix.python-version) }}
+
+          cd ./examples
+          ../dev-tools/ci/bounded.sh python -m partcad_cli.click.command --no-ansi render --package //pub/examples/partcad/produce_part_kicad Arduino_Nano
+
       # The images, README.md files and assembly instruction books under
       # 'examples/' are what the render above produces, and they are checked in
       # on purpose: a change in how PartCAD renders then shows up here as a
@@ -2053,7 +2070,8 @@ jobs:
       # that is this job's matrix. It named '3.10' until PYTHONS_SANDBOX was
       # introduced, and the condition then matched no cell at all: this check
       # silently stopped running, which is the failure it exists to catch,
-      # applied to itself. Change the two together.
+      # applied to itself. Change it together with that list, and with the
+      # condition on the KiCad step above.
       - name: The rendered examples must match what is checked in
         if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.12'
         run: |

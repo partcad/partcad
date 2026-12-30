@@ -60,7 +60,8 @@ catches the cheap half of this instantly (a README pointing at an image that is 
 `Examples (PartCAD)` job in `test.yml` renders everything and fails if the tree changed, on one cell of the
 matrix because what is checked in is one rendering. "Everything" short of what declares a `timeout:`: every
 recursive run over `//pub` in CI says `--fast-only`, which passes over a scenario, an assembly or a scene whose package says
-it is slow (`partcad.fast_only`), so an example like that is re-rendered locally and nowhere else.
+it is slow (`partcad.fast_only`), so an example like that is re-rendered locally and nowhere else. A
+recursive run leaves out a `kicad` part as well, so the job renders the one checked-in board by name.
 
 **Every drawing under `examples/` is rendered with `reproducible: true`, and a new one has to say so too.**
 That is the flag every `render:` and `export:` file type takes, `false` by default, and it is what makes a
