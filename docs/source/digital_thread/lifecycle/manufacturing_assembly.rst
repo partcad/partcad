@@ -58,7 +58,7 @@ what reports a step the declaration says nothing about.
 Agent skills
 ============
 
-``/pc:mfg-assy-instructions``
+``/pc:manuf-assy-instructions``
   Writes the instructions, reads every page against the bill of materials and
   the Build vs Buy choices, and fixes the assembly where a step cannot be
   followed.

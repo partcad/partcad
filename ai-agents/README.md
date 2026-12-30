@@ -464,36 +464,57 @@ The plugin folder is named `claude`, but the command namespace comes from
   scenario added with `pc qual add --multibody`, tied to the requirement it
   demonstrates, whose `validation:` is written from what a first run reports,
   then run with `pc qual test` until it says what it is meant to.
-- **`/pc:mfg-add <part>`** — declares how a part or sketch is made: its
+- **`/pc:manuf-add <part>`** — declares how a part or sketch is made: its
   `manufacturing:` method, what it is made from and the machine with its
   settings (a printer's layers, walls and infill; a router's cutter and feeds;
   a laser, a drill, a saw, a mold), chosen for what the part has to do. It
   produces the route with `pc design cam`, looks at what the machine makes in section,
   and compares its weight with the design's.
-- **`/pc:mfg-bvb <object>`** — helps decide, line by line, what of an object the
+- **`/pc:manuf-bvb <object>`** — helps decide, line by line, what of an object the
   user will build and what they will buy, from what each line can be (a vendor,
   a `manufacturing:` section, both or neither), who supplies it and at what
   price; it records the user's choices with `pc manuf bvb`, where the IDE's Build vs
   Buy tab, `pc bom`, `pc supply` and `pc instructions` read them, and only once the user has said yes to them.
-- **`/pc:mfg-tools <tool>`** — records what the user makes things with: finds or
+- **`/pc:manuf-tools <tool>`** — records what the user makes things with: finds or
   writes the `tool:` section of a printer, a screwdriver or a vise, from the
   user's own figures and never from guesses, and puts it in their shop with
   `pc manuf tools`, so that a printed part is routed, checked and analysed for the
   printer it is really printed on.
-- **`/pc:mfg-buy <object>`** — works out what has to be procured and what it
+- **`/pc:manuf-buy <object>`** — works out what has to be procured and what it
   costs: the bill of materials (`pc bom`), who can supply each line
   (`pc supply find`), the quotes (`pc supply quote`, `--cheapest`), and signing
   in to a store that needs the user's own account (`pc login`). It never orders.
-- **`/pc:mfg-buy-order <object>`** — turns a quote into an order: quotes again,
+- **`/pc:manuf-buy-order <object>`** — turns a quote into an order: quotes again,
   leaves out what the user chose to build, lays out exactly what would be bought
   from each supplier and at what price, and with the user's explicit yes hands
   them that list to place. PartCAD cannot place an order yet (`pc supply order`
   orders nothing), so it never fills in a checkout or a payment, and it keeps no
   inventory.
-- **`/pc:mfg-assy-instructions <assembly>`** — writes the assembly instruction
+- **`/pc:manuf-assy-instructions <assembly>`** — writes the assembly instruction
   book with `pc instructions`, reads it page by page and looks at every step's
   picture, checks it against the bill of materials, the Build vs Buy choices and
   the ASSY file, and fixes what reads wrong where it comes from.
+- **`/pc:manuf-buy-rfq <object> [quantity] [which lines] [where]`** — writes a
+  request for quotation for a shop PartCAD has no provider for: one row per
+  line made to order, or built where the user's shop has no tool for it
+  (`pc manuf tools list`), in `lines.csv` (from `pc manuf bvb --json`: quantity,
+  and from `pc info` method, material, finish, stock, tolerance, size, mass —
+  none estimated — with `pc ops hash` and the verdict the package's
+  `partcad-qual.yaml` holds for that hash), a STEP, a `//builtin/draft` PDF and
+  DXF and, for a printed part, a 3MF of each, the assembly and its
+  instructions when the shop assembles it, a `cover.md` for a person to send,
+  and a `manifest.json` with the commit and the exact command behind every
+  file. It quotes for where the user is (`pc system locale show`): the delivery
+  country, state and city, the currency and the language, and the street and
+  contact only on the user's word -- never the `location`, which PartCAD tells
+  no supplier. A field PartCAD does not know is an *open item*; nothing is sent.
+- **`/pc:manuf-cost <object> <quantity>`** — the basis for quoting a customer:
+  `costing.csv` with every line from `pc manuf bvb` and `pc bom` sorted into buy,
+  stock, make, made to order and assemble, bought lines in whole SKUs and priced only from
+  `/pc:manuf-buy`'s quotes or figures the user gave, each made part with its cost
+  drivers (`pc info`, and `pc design cam --json`'s cutting length or print
+  time), assembly step counts, and `cost-basis.md`, which leaves rates, margins
+  and unquoted prices blank and claims no total.
 - **`/pc:ops-comments <object>`** — works through the review comments on an
   object or a package (`pc comment list --json`): what each thread is about, a
   face, an edge, a selection or a link of an assembly, and its attachments. It
@@ -505,6 +526,20 @@ The plugin folder is named `claude`, but the command namespace comes from
   that uses it now risks (`pc ops impact`, measured with `--measure` and tested
   with `--test`). It re-tests what the change reached, says which of it the
   change breaks, and makes a revision (`pc ops rev new`) only when asked.
+- **`/pc:ops-impact-ecn <revision> [objects]`** — writes a change up as a draft
+  engineering change notice for the people who did not make it: `pc ops impact
+  --since <rev> --load --measure --test --json` for what changed and what it
+  reaches, the commit messages for why, a BOM delta of each affected assembly
+  (`pc bom --json <package>@<rev>:<assembly>` against now, a Build vs Buy choice
+  told apart from a change), before and after pictures, and what is out of
+  date — drawings, instructions, and any `/pc:manuf-buy-rfq` or `/pc:manuf-cost`
+  folder whose recorded hashes moved — and who is told. Disposition and
+  effectivity are left for a person.
+
+`/pc:manuf-buy-rfq`, `/pc:manuf-cost` and `/pc:ops-impact-ecn` are what [Claude for
+Manufacturing](https://claude.com/resources/articles/claude-for-manufacturing)
+reads from PartCAD; `docs/source/ai_agents/claude_for_manufacturing.rst` is the
+guide.
 
 ### The requirements are not the skills' to change
 

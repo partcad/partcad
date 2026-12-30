@@ -113,7 +113,7 @@ else's to guess. What reads the choices is:
 Agent skills
 ============
 
-No skill chooses for you. ``/pc:mfg-bvb`` works out what of the object can be
+No skill chooses for you. ``/pc:manuf-bvb`` works out what of the object can be
 bought and what can be made, recommends one or the other for each line, and
 records the choices -- in the same file this tab writes -- only once you have
 said yes to them. ``/pc:qual-test`` reads the bill of materials and the assembly

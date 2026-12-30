@@ -155,7 +155,7 @@ or broken image means a wrong `KIND` or an unreadable file, and the error says
 which. `pc qual test` runs the checks `/pc:qual-test` explains. A part fresh
 from a file fails `manufacturability` ("Cannot be purchased or manufactured")
 and warns that it states no CMF: it says neither how it is made nor where it is
-bought, which is `/pc:mfg-add` or `/pc:mfg-bvb`. Until someone has decided,
+bought, which is `/pc:manuf-add` or `/pc:manuf-bvb`. Until someone has decided,
 `manufacturable: false` in its declaration says so honestly, as
 `examples/feature_import` does.
 

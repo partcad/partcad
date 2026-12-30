@@ -1,9 +1,9 @@
 ---
-name: mfg-add
-description: Declare how a PartCAD part or sketch is made - its `manufacturing:` section with the method (additive, subtractive - or engraving and etching, which are subtractive - forming), the design or stock it is made from, and the machine with its settings (a printer's `fff:` layer height, walls, top and bottom layers, infill; a router's `cnc:` cutter and feeds; `laser:`, `drill:`, a saw's `cut:`, a mold's `mold:`), plus a package's `cam:` defaults - then write the machine's route with `pc design cam` (including `--materialize`), check it with `pc qual test` and show it in Design > CAM and Manufacturing > Build. Use for /pc:mfg-add or when the user asks how a part is made, to make a part 3D printable, machinable or laser-cut, to engrave or etch a mark, to set infill, walls, layers, cutter or feeds, or to produce G-code or a toolpath. For build or buy use /pc:mfg-bvb, for bought parts and quotes /pc:mfg-buy, for the material and colour /pc:des-cmf.
+name: manuf-add
+description: Declare how a PartCAD part or sketch is made - its `manufacturing:` section with the method (additive, subtractive - or engraving and etching, which are subtractive - forming), the design or stock it is made from, and the machine with its settings (a printer's `fff:` layer height, walls, top and bottom layers, infill; a router's `cnc:` cutter and feeds; `laser:`, `drill:`, a saw's `cut:`, a mold's `mold:`), plus a package's `cam:` defaults - then write the machine's route with `pc design cam` (including `--materialize`), check it with `pc qual test` and show it in Design > CAM and Manufacturing > Build. Use for /pc:manuf-add or when the user asks how a part is made, to make a part 3D printable, machinable or laser-cut, to engrave or etch a mark, to set infill, walls, layers, cutter or feeds, or to produce G-code or a toolpath. For build or buy use /pc:manuf-bvb, for bought parts and quotes /pc:manuf-buy, for the material and colour /pc:des-cmf.
 ---
 
-# pc:mfg-add
+# pc:manuf-add
 Say how a part is made, and produce what the machine follows. `$ARGUMENTS`
 names the part (or sketch) and how it is to be made.
 
@@ -52,7 +52,7 @@ volume. Then match what the user said to a method and a machine:
 | sawn or cut to length | `subtractive` | the stock | `cut:` |
 | molded, cast | `forming` | | `mold:` |
 | bent sheet metal, a PCB | `sheet_metal`, `pcbBasic` | | see the documentation |
-| bought | not this skill: `vendor:` and `sku:`, `/pc:mfg-buy` | | |
+| bought | not this skill: `vendor:` and `sku:`, `/pc:manuf-buy` | | |
 
 Then decide whether the part keeps its own geometry or *is* what the machine
 makes:
@@ -109,7 +109,7 @@ user rather than invent one.
 **State what the print is to be, and leave the machine to the printer.** Walls,
 layers, infill and which way up are the part's. The nozzle, the speeds and the
 temperatures are the printer's, and a printer in the user's shop
-(`/pc:mfg-tools`), or the one of the service the part is bought from, says them.
+(`/pc:manuf-tools`), or the one of the service the part is bought from, says them.
 `pc design cam` logs which printer it wrote for.
 
 **The print checks judge a part by its own printer and material, and assume
@@ -233,7 +233,7 @@ With the user's printer in their shop, or a service's when the part is bought,
 the log says `is printed on <printer>` and the file is `<part>.gcode`: it homes and
 heats as that printer says, on its bed, at its speeds. With none it is PartCAD's
 model of the print, `<part>.nc`: no homing, no heating, no start or end G-code, and
-its Z is the design's own. Then put the printer in the shop (`/pc:mfg-tools`), or
+its Z is the design's own. Then put the printer in the shop (`/pc:manuf-tools`), or
 export the design (`/pc:des-export`, STL or 3MF) and slice it with the settings
 declared here. PartCAD's own route lays no supports either way. A router's or a
 laser's program is a 2.5D route: before it goes near a machine, the user checks

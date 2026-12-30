@@ -1,9 +1,9 @@
 ---
-name: mfg-tools
-description: Put the tools the user has into their PartCAD shop - a 3D printer above all, and a router, a laser, a screwdriver, a vise - with `pc manuf tools` and `pc manuf shops`, and write the `tool:` section that describes one nobody has described yet (a printer's nozzle, speeds, temperatures per material, limits, fan and start and end G-code), from the user's own figures or a cited datasheet. A printed part is then routed, checked and analysed for the printer it is really printed on. Use for /pc:mfg-tools or when the user names their printer, asks for G-code their printer can run, wants a print time or warpage for their own machine, or keeps several workshops. To declare how a part is made use /pc:mfg-add; to choose what is built and what is bought use /pc:mfg-bvb.
+name: manuf-tools
+description: Put the tools the user has into their PartCAD shop - a 3D printer above all, and a router, a laser, a screwdriver, a vise - with `pc manuf tools` and `pc manuf shops`, and write the `tool:` section that describes one nobody has described yet (a printer's nozzle, speeds, temperatures per material, limits, fan and start and end G-code), from the user's own figures or a cited datasheet. A printed part is then routed, checked and analysed for the printer it is really printed on. Use for /pc:manuf-tools or when the user names their printer, asks for G-code their printer can run, wants a print time or warpage for their own machine, or keeps several workshops. To declare how a part is made use /pc:manuf-add; to choose what is built and what is bought use /pc:manuf-bvb.
 ---
 
-# pc:mfg-tools
+# pc:manuf-tools
 Record what the user makes things with. `$ARGUMENTS` names the tool, or says
 what they have.
 
@@ -150,7 +150,7 @@ pc --no-ansi qual test -f print <part> 2>&1
 ```
 
 The log says which printer the part `is printed on`, and why. If it names a
-service's, the part is bought: `/pc:mfg-bvb` is where the user chooses to build
+service's, the part is bought: `/pc:manuf-bvb` is where the user chooses to build
 it. If it says the part `is taken as it is declared`, it says why there. A part
 the printer cannot print (another nozzle, a layer it does not lay, a temperature
 it does not reach, a part bigger than its volume) is an error that says so: it is
