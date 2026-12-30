@@ -7143,8 +7143,17 @@ def _attach_image(directory, name: str, content: str) -> tuple:
         except FileExistsError:
             # Made between the look and the write: another name.
             continue
-        with os.fdopen(descriptor, "wb") as fp:
-            fp.write(data)
+        try:
+            with os.fdopen(descriptor, "wb") as fp:
+                fp.write(data)
+        except BaseException:
+            # Half a file is not left where nobody declares it: the caller only
+            # takes back the files it was told of.
+            try:
+                os.remove(path)
+            except OSError:
+                pass
+            raise
         return declared_as, path
     raise ValueError("Too many files are called '%s' in '%s'" % (base, folder))
 

@@ -13,6 +13,7 @@ package written to a temporary directory.
 """
 
 import base64
+import os
 
 import pytest
 import yaml
@@ -423,8 +424,6 @@ def test_a_file_attached_to_a_change_that_is_refused_is_not_left_behind(session,
 
 def test_a_refused_attach_takes_its_file_back_under_the_package_edit_lock(session, package, monkeypatch):
     """Another context declaring that file waits for the lock, so it finds the file declared or gone, never in between."""
-    import os
-
     from partcad import edit_lock
 
     held = []
@@ -464,20 +463,46 @@ def test_a_file_is_not_attached_into_a_directory_that_is_a_link(session, package
     assert (package / "partcad.yaml").read_text() == before
 
 
-def test_an_attached_file_is_added_to_the_list_the_file_has_now(session, package):
-    # Written by another request since this context read the package: it is kept.
+def test_an_attached_file_is_added_to_the_list_the_file_has_now(session, package, monkeypatch):
+    # Written by another request after this one read the package -- after its
+    # context was brought up to date, so the list the context holds is stale.
     content = base64.b64encode(PNG).decode("ascii")
     stale = _fresh(session)
-    text = (
-        (package / "partcad.yaml")
-        .read_text()
-        .replace("    desc: Holds a shelf\n", "    desc: Holds a shelf\n    images: [other.png]\n")
-    )
-    (package / "partcad.yaml").write_text(text)
+    current = operations._ctx
+
+    def then_changed(*args, **kwargs):
+        ctx = current(*args, **kwargs)
+        text = (package / "partcad.yaml").read_text()
+        if "other.png" not in text:
+            text = text.replace("    desc: Holds a shelf\n", "    desc: Holds a shelf\n    images: [other.png]\n")
+            (package / "partcad.yaml").write_text(text)
+        return ctx
+
+    monkeypatch.setattr(operations, "_ctx", then_changed)
     operations.describe_edit(
         stale, {"package": "//headerdemo", "object": "bracket", "attach": [{"name": "photo.png", "content": content}]}
     )
     assert _config(package)["parts"]["bracket"]["images"] == ["other.png", "images/photo.png"]
+
+
+def test_a_file_that_could_not_be_written_whole_is_not_left_behind(session, package, monkeypatch):
+    def failing(descriptor, *args, **kwargs):
+        os.close(descriptor)
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(operations.os, "fdopen", failing)
+    content = base64.b64encode(PNG).decode("ascii")
+    with pytest.raises(JsonRpcError, match="could not be written"):
+        _edit(session, object="bracket", attach=[{"name": "photo.png", "content": content}])
+    assert not (package / "images" / "photo.png").exists()
+    assert "images" not in _config(package)["parts"]["bracket"]
+
+
+def test_a_mapping_inside_an_array_is_carried_as_a_mapping():
+    from partcad_utils import parameters
+
+    declared = {"items": {"type": "array", "default": [{"x": 1, "on": None}]}}
+    assert parameters.applied_values(declared) == {"items": [{"x": 1, "on": None}]}
 
 
 def test_a_drive_letter_is_a_path_and_no_address(session, package):

@@ -557,7 +557,7 @@ def applied_values(declared) -> dict:
     What a show says its object with, and 'params.object' answers. A value JSON
     has no spelling for is written as its text rather than left to stop the
     message: a date YAML read out of an unquoted '2024-01-01', a number that is
-    not finite. A list keeps its items, each the same way.
+    not finite. A list keeps its items and a mapping its values, each the same way.
     """
     import math
 
@@ -568,6 +568,9 @@ def applied_values(declared) -> dict:
             return value if math.isfinite(value) else str(value)
         if isinstance(value, (list, tuple)):
             return [carried(item) for item in value]
+        if isinstance(value, dict):
+            # An item of an array may be a mapping ('_array_item' keeps one): it stays one.
+            return {str(key): carried(item) for key, item in value.items()}
         return str(value)
 
     if not isinstance(declared, dict):
