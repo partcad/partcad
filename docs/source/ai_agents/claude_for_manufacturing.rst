@@ -95,8 +95,10 @@ web or in Claude Desktop's Chat tab -- the server does not start; to use PartCAD
 ``pc mcp`` as a local server of its own in ``claude_desktop_config.json``, with the package named by an absolute path
 (see :doc:`/ai_agents/mcp`). That is a step of its own, not a fallback.
 
-The server runs on the computer, so that computer needs PartCAD (``/pc:sys-setup`` installs it). In Cowork the plugin
-starts it for the project the session is in; if it does not find your package there, add it as a local server the
+The server runs on the computer, so that computer needs PartCAD, installed on it directly -- the standalone
+installer, ``pip install partcad``, or the PartCAD IDE (see :doc:`/installation`). Cowork runs a skill's commands in an
+environment of its own, so ``/pc:sys-setup`` run there may install PartCAD only in that environment, where the server
+does not look. In Cowork the plugin starts the server for the project the session is in; if it does not find your package there, add it as a local server the
 same way. The folders are then written inside the package's workspace, which is the only place the server writes to
 unless it is started with ``--allow-path``.
 

@@ -149,8 +149,9 @@ own `quantity`, `order_skus`, `supplier`, prices, `currency` and source.
 SKU, where `extended_price` is `order_skus × unit_price`; `part` for a line with
 no SKU -- a made-to-order part a manufacturer or a shop priced per piece --
 where `order_skus` stays empty and `extended_price` is `quantity × unit_price`.
-All three stay empty where nobody gave a price, and no cell is filled whose
-`price_source` is empty.
+All three stay empty where nobody gave a price, and no price field is filled
+whose `price_source` is empty; the cells that say what the line is (`item`,
+`quantity`, `vendor`, `sku`, ...) are filled on every row, priced or not.
 
 ### `cost-basis.md`
 

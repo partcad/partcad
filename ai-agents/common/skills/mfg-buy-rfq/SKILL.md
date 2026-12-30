@@ -151,8 +151,10 @@ Then ask whether each line can be made at all:
 pc --no-ansi qual test -f manufacturability <line> 2>&1
 ```
 
-A check that passes prints nothing; a finding is logged as a warning or an
-error naming the check, and an error is a failure. A failing line goes under
+Read the verdict from the exit status, not from the log: a check can fail
+without logging an error, and a run that did not pass exits non-zero and ends
+with `Qualification failed: <the checks>`. A warning is a finding, not a
+failure. A failing line goes under
 *Open items*, not into the request as if it were fine. The run rewrites the
 package's qualification receipt (§5); leave that for the user to commit.
 
@@ -184,11 +186,14 @@ the package's `qual: receipt:` names another file, or says `false`, in which cas
 there is none and every line is "no receipt". An entry's `verdict` sums up the
 tests recorded for that hash and nothing else: after §4 ran manufacturability
 alone on a line nothing qualified before, `passed` means *manufacturability
-passed*. So write which tests it stands for: `passed (full)` only when the full
-`pc --no-ansi qual test <line>` ran on this hash in this task; otherwise the
-names of the tests its `tests` record as passed (`passed: manufacturability`),
-and `failed: <the tests that failed>` whenever one did. Run the full test first
-when the user wants the request to say a line is qualified.
+passed*, and even a full run passes with checks `skipped` or `warned`. So
+write which tests it stands for: `passed (full)` only when the full `pc
+--no-ansi qual test <line>` ran on this hash in this task and every test in the
+entry is `passed` or `not-applicable`; otherwise the names of the tests it
+records as passed (`passed: manufacturability`), and `failed: <the tests>`
+whenever one failed. Every `skipped` and `warned` test goes under *Open items*,
+named. Run the full test first when the user wants the request to say a line is
+qualified.
 
 A line with parameters is read, exported and drawn with the same values each
 time: `-p <name>=<value>`, or the name `"<line>;<name>=<value>"`, quoted.

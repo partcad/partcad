@@ -56,7 +56,10 @@ named at it -- `<package>@<to>:<object>` -- and, where `<to>` is `WORKTREE`, by
 its plain name, which is the same files (except for a bill of materials, §4). A
 command that refuses an object named at a state is a check that was not run
 against that state: say so under *Not checked*, and never run it on the plain
-name instead.
+name instead. That is for objects of the subject's own repository. An object of
+another repository is as `ops impact` loaded it -- its `states` in
+`impact.json` say so -- and has no `<to>` of its own: name it by its plain name,
+as the impact did, and say in the notice that it was taken as loaded.
 
 Resolve `pc` as `/pc:sys-init` does, pass `--no-ansi`, and read both streams.
 Without a shell, the MCP server's `ops_impact`, `ops_rev_diff`, `ops_rev_list`,
@@ -147,9 +150,19 @@ commit id>` an item of this package may carry. A line is **added**,
 
 What the user will actually procure differs from that where they chose to build
 a line: `pc --no-ansi manuf bvb --json <assembly>` lists those (`choice`
-`build` on a line that is not `fixed`). Name them in the notice beside the
-delta, as what the shop procures as their stock or their own parts instead, and
-keep them out of the delta itself.
+`build` on a line that is not `fixed`). At a state such a line is bought whole
+on both sides, so a change inside it -- a quantity of a sub-assembly's parts, a
+part's stock -- makes no delta above. Compare each one's own bill of materials
+at both states, and the same again for any line the user builds inside it:
+
+```sh
+pc --no-ansi bom --json <package>@<from>:<built line> 2>/dev/null
+pc --no-ansi bom --json <package>@<to>:<built line> 2>/dev/null
+```
+
+Report each delta under the line it belongs to, as what the shop procures for
+it, and keep it out of the assembly's own delta. A built line one of whose two
+bills of materials cannot be had is an unresolved delta: say so.
 
 ## 5. Does it all still pass
 
@@ -162,13 +175,16 @@ pc --no-ansi qual test <package>@<to>:<reached object> 2>&1         # the plain 
 pc --no-ansi req list --json --verify <package>@<to>:<reached object> 2>/dev/null
 ```
 
-A check that passes prints nothing; a finding is a warning or an error naming
-the check, and an error is a failure. Report failures verbatim, and a breaking
+Read each verdict from the exit status, not from the log: a check can fail
+without logging an error, and a run that did not pass exits non-zero and ends
+with `Qualification failed: <the checks>`. A warning is a finding, not a
+failure. Report failures verbatim, and a breaking
 finding of `ops impact` the same way: a change that breaks something or fails a
 test is not one to release, and the notice says so first. A requirement whose
 features are prose is judged by `/pc:qual-test`; name those and suggest it. A
-run on the plain name rewrites the package's qualification receipt; leave it for
-the user to commit. A run on an object named at a state writes none.
+run on the plain name or at `@WORKTREE` rewrites the package's qualification
+receipt; leave it for the user to commit. A run on an object named at a commit,
+`HEAD` or `STAGED` writes none.
 
 ## 6. What is out of date, and who is told
 
