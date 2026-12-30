@@ -3,8 +3,8 @@ VS Code / IDE
 #############
 
 The PartCAD extension is the primary graphical interface to PartCAD. It adds a PartCAD workbench with an
-Explorer view for browsing packages, **My Shops** for the tools you make things with, an Inspector for viewing
-objects and editing their parameters, and the **Digital Thread** panel over whichever object is selected.
+Explorer view for browsing packages, **My Shops** for the tools you make things with, and the **Digital Thread**
+panel over whichever object is selected, which says what the object is and is where its parameters are set.
 
 One extension, three editors: Visual Studio Code, :doc:`VSCodium </tools_vscodium>`, and the
 :ref:`PartCAD IDE <partcad-ide>`, which is a VSCodium build that ships it. This chapter is about all three --
@@ -56,8 +56,8 @@ What it does
 
 
 The PartCAD extension for Visual Studio Code is the primary graphical interface to PartCAD. It adds a PartCAD
-workbench with an Explorer view for browsing packages and an Inspector view for viewing objects and editing
-their parameters. Install it from the
+workbench with an Explorer view for browsing packages and the **Digital Thread** panel for viewing objects and
+editing their parameters. Install it from the
 `VS Code marketplace <https://marketplace.visualstudio.com/items?itemName=PartCAD.partcad-official>`_. See
 the :doc:`how-to guides </howto/index>` for each job done in it, and the :doc:`tutorials </tutorials/index>`
 for a whole product built in it.
@@ -127,7 +127,8 @@ changed it. :ref:`tools-ide` has every command of it.
 Converting an object
 ====================
 
-A part's, a sketch's or an assembly's **Type** in the Inspector is a list of the types it can be converted into,
+A part's, a sketch's or an assembly's **Type**, in the **Details** drawer of the ``Digital Thread`` (see
+:ref:`partcad-object-header`), is a list of the types it can be converted into,
 besides its own: STEP, BREP, IGES, STL, 3MF, OBJ, glTF and three.js JSON for a part, SVG and DXF for a sketch,
 and ASSY for an assembly read from a URDF file. The Explorer's per-item **Convert to** menu lists the same types.
 Choosing one asks first, listing what can go wrong for that pair of types -- a script stops being run, a solid
@@ -139,14 +140,16 @@ manufacturable. Nothing is deleted.
 
 The list is offered for an object with a file of its own in the workspace, and for one without (an alias, an
 enrich, a sketch drawn from its declaration) in the workspace's own package. It is not offered -- the type is
-shown as text, saying why when you point at it -- for an object of a package the workspace imports, a part with
+shown as text, with why under it -- for an object of a package the workspace imports, a part with
 no file to convert (``basic``, ``extrude``), a script or anything else whose parameters make it what it is while
 it declares any, since converting it would fix them at their default values, and an ASSY assembly, which is
 PartCAD's own way of stating one: ``pc convert`` still converts the last two.
 
-The Explorer also lists the ``software`` a package ships. Selecting one shows its path and its ``fileHash``
-in the Inspector and leaves the ``Digital Thread`` as it is: software is a file, not geometry, so there is
-nothing to render.
+The Explorer also lists the ``software`` a package ships. Selecting one shows it in the ``Digital Thread`` like
+every other kind of object: its header, with its path and its ``fileHash`` in the **Details** drawer, and two
+tabs, **Requirements** -- the features it has to provide, in words, which is all that can be required of a file
+-- and **Operations**, its revisions and what uses it. Software is a file, not geometry, so there is nothing to
+render and no **Design** tab.
 
 And it lists the colours, materials and finishes a package declares (see :doc:`/digital_thread/lifecycle/design_cmf`),
 after its objects, each with the colour it is drawn in and marked when it is only a picture. **Display** shows one in
@@ -156,13 +159,65 @@ is.
 Digital Thread
 ==============
 
-Displaying an object opens the ``Digital Thread``, which is a strip of tabs over that one object rather than
-a bare canvas: groups of tabs, each with tabs of its own -- **Requirements**, **Design**, **Analysis**,
+Displaying an object opens the ``Digital Thread``, which is a header saying what the object is, over a strip of
+tabs about that one object rather than a bare canvas.
+
+.. _partcad-object-header:
+
+The object header
+-----------------
+
+The row at the very top of the panel says what is on screen, for every kind of thing the panel shows -- a part,
+an assembly, a scene, a sketch, an interface, software, a package, and a colour, a material or a finish:
+
+- the **kind**, as the Explorer's icon for it and its name;
+- the **path**: the package, ``:``, and the name in bold -- for a package, its whole name;
+- a **copy** button, which copies the object as ``pc`` takes it, parameters included
+  (``//pub/examples/demo:bracket;thickness=6.5``);
+- a chip for each **parameter that is not at its default** (``thickness = 6.5``), which opens the Parameters
+  drawer when clicked;
+- and, at the right, two buttons that each open a drawer between the header and the tabs: **Parameters**, with
+  the number of parameters the object declares, and **Details**.
+
+One drawer is open at a time: opening one closes the other, and clicking the open one closes it. Which one is open
+is remembered from one object to the next, and when the window is reloaded. A button that does not apply is
+disabled and says why when you point at it -- **Parameters** for an object that declares none and for the kinds
+that take none (software, a package, a colour, a material, a finish), and both for a shape that belongs to no
+package, which PartCAD has nothing to say about. In a narrow panel the kind keeps its icon and drops its name, the
+package is shortened before the name is, and the parameter chips are left out; the name and the two buttons stay.
+
+**Parameters** lists every parameter the object declares, each with its type and bounds and the control its
+declaration calls for: a checkbox for a ``bool``, a row of choices for an ``enum`` of up to four short values and a
+list for a longer one, a slider with a number field beside it for an ``int`` or a ``float`` with both a ``min`` and
+a ``max``, a number field otherwise, and a text field for a ``string``. An ``array`` is shown and is edited in
+``partcad.yaml``. Pointing at a parameter shows its ``desc``. A field that is not at its default is marked, and has
+a **Reset** of its own; **Reset all to defaults** puts every field back.
+
+**Nothing is drawn again until you press Apply**, or Enter in a field. **Apply** shows the object with the values
+in the fields, as ``pc ide view -p <name>=<value>`` would, and the drawer stays open. It is enabled only while a
+field holds something other than what the object on screen was built with. A value is sent as you typed it and read
+by PartCAD, as ``-p`` reads one.
+
+**Details** says what the object is, on the left: its kind; its **Type** -- a list of the types it can be
+converted into (see `Converting an object`_), or the type and, under it, why it cannot be converted here; its
+**Package**, which opens the package; its **Source**, which opens the file it is made from, where it has one; and
+**Declared in**, which opens its declaration in ``partcad.yaml``. An alias says what it is an alias of, software its
+path and its ``fileHash``, a package the package above it and its git address, and a colour, a material or a
+finish what it is displayed as and whether it can be made. An interface, a colour, a material and a finish say
+their description here; everything else says it at the top of its **Requirements** tab. On the right is what
+``pc info`` says about the object as it is shown, parameters and all, under the command that says it, with a
+**Copy** button for the command.
+
+The tabs
+--------
+
+Under the header are groups of tabs, each with tabs of its own -- **Requirements**, **Design**, **Analysis**,
 **Manufacturing**, **Qualification** and **Operations** (see :doc:`/digital_thread/introduction` for what each
 group is for). The Digital Thread opens on Design:
 
 - **Requirements** — what the object was asked to be, which is read before what it is, so it is in front of
-  Design: each port, interface and physical property required with a mark for whether the object meets it, and
+  Design. It opens with the object's **Description** and the **Images** it was modeled from, each changed there (see
+  :ref:`what the tab opens with <requirements-described>`), then each port, interface and physical property required with a mark for whether the object meets it, and
   the features, each with what validates it -- a simulation, an analysis scenario, or an agent reading it
   (``/pc:qual-test``) -- and, of one that says when it has to hold, which scenario ensures it or why none does. For any object that can declare requirements, so that one declaring none yet is where
   the first is added (see :doc:`/digital_thread/lifecycle/requirements`).
@@ -396,7 +451,7 @@ and ``partcad.spaceMouse.enabled`` turns it off.
 
 What the Digital Thread is showing can be asked of it from outside: ``pc ide state`` (see :doc:`/cli`) reports the tab,
 the sub-tab and the study on screen, the filter and the selections of each sub-tab, and a screenshot of the one on screen -- together
-with the Explorer's selection and the Inspector's parameters. It is what an AI agent working beside you reads to
+with the Explorer's selection and the parameters in the header's Parameters drawer. It is what an AI agent working beside you reads to
 see what you are looking at.
 
 An object's own ports start out drawn. The ports of everything inside it do not: an assembly of forty parts has
@@ -591,7 +646,7 @@ Two things help while you type, and neither waits for a build:
   written into the file you are editing. In an ASSY file or a ``partcad.yaml``,
   the ``partcad: <current PartCAD item>`` completion inserts the selected part or
   assembly as a link -- its ``package:``, its ``name:``, a ``location:`` to
-  adjust and whatever parameter values the Inspector is showing. In a CadQuery or
+  adjust and whatever parameter values the Digital Thread's Parameters drawer is showing. In a CadQuery or
   build123d script, the matching completion inserts the ``pc.get_part_cadquery``
   or ``pc.get_part_build123d`` call that fetches it, with the same package, name
   and parameters. Find the object in the tree, and let the completion spell it.

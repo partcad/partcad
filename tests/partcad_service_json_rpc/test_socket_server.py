@@ -249,7 +249,8 @@ def test_each_connection_is_sent_files_the_way_its_client_reads_them(socket_dir)
         assert as_bytes(encoded) == attached
         # And it stays so for the rest of the connection.
         write_message(new, {"jsonrpc": "2.0", "id": 2, "method": "render"})
-        assert isinstance(read_message(new)["result"]["content"], bytes)
+        # Read past anything still said of the first request: only the answer is what is checked.
+        assert isinstance(_until_answer(new, 2)[1]["result"]["content"], bytes)
         new_socket.close()
         old_socket.close()
     finally:

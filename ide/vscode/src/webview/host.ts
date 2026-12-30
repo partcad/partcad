@@ -26,6 +26,12 @@
 import type { LogMessage } from './banners';
 import {
     AddCommentMessage,
+    ApplyParametersMessage,
+    ChangeTypeMessage,
+    EditDescriptionMessage,
+    HeaderStateReplyMessage,
+    OpenImageMessage,
+    OpenPackageFolderMessage,
     AttachFilesMessage,
     CancelTabMessage,
     CopyTextMessage,
@@ -53,7 +59,11 @@ import {
     VideoFullscreenMessage,
 } from './messages';
 
-declare function acquireVsCodeApi(): { postMessage(message: unknown): void };
+declare function acquireVsCodeApi(): {
+    postMessage(message: unknown): void;
+    getState(): unknown;
+    setState(state: unknown): void;
+};
 
 const vscode = acquireVsCodeApi();
 
@@ -131,9 +141,55 @@ export function writeOps(message: OpsWriteMessage): void {
 }
 
 /** Ask the host to put text on the clipboard: the advice the Revisions tab hands an agent. */
-export function copyText(text: string): void {
-    const message: CopyTextMessage = { type: 'copyText', text };
+export function copyText(text: string, said?: string): void {
+    const message: CopyTextMessage = { type: 'copyText', text, said };
     vscode.postMessage(message);
+}
+
+/**
+ * What this renderer kept the last time it ran: what survives a reload of the
+ * webview, which nothing in the page does. Only what is remembered across
+ * objects belongs here - which drawer of the header is open.
+ */
+export function keptState(): Record<string, unknown> {
+    const kept = vscode.getState();
+    return kept !== null && typeof kept === 'object' ? (kept as Record<string, unknown>) : {};
+}
+
+/** Keep 'state' for the renderer that runs after a reload, beside what is kept already. */
+export function keepState(state: Record<string, unknown>): void {
+    vscode.setState({ ...keptState(), ...state });
+}
+
+/** Ask the host to show the object on screen again with other values; it answers with 'parametersApplied'. */
+export function applyParameters(message: ApplyParametersMessage): void {
+    vscode.postMessage(message);
+}
+
+/** Ask the host to convert the object on screen into another type; a refusal is answered with 'typeUnchanged'. */
+export function changeType(message: ChangeTypeMessage): void {
+    vscode.postMessage(message);
+}
+
+/** Ask the host to change the description or the images; it answers with 'descriptionEdited'. */
+export function editDescription(message: EditDescriptionMessage): void {
+    vscode.postMessage(message);
+}
+
+/** Ask the host to open an image the object declares. */
+export function openImage(message: OpenImageMessage): void {
+    vscode.postMessage(message);
+}
+
+/** Ask the host to open a package as a click on its folder in the Explorer does. */
+export function openPackageFolder(name: string): void {
+    const message: OpenPackageFolderMessage = { type: 'openPackageFolder', package: name };
+    vscode.postMessage(message);
+}
+
+/** Answer the host's 'headerState': what the drawers hold. */
+export function sendHeaderState(reply: HeaderStateReplyMessage): void {
+    vscode.postMessage(reply);
 }
 
 /** Ask the host to change one requirement of the object on screen; it answers with 'requirementEdited'. */

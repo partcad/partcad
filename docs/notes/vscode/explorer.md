@@ -1,4 +1,4 @@
-# The Explorer, the Inspector and going to a declaration
+# The Explorer, showing an object and going to a declaration
 
 A note of [ide/vscode/AGENTS.md](../../../ide/vscode/AGENTS.md).
 
@@ -54,10 +54,11 @@ every other, because a tree checks the enablement of the command it runs and not
 forwards to is run through `executeCommand`, which checks none.
 
 The first click's inspection opens a root-package object's source beside the viewer once its render has been asked
-for, which can land after the declaration the second click opened, and would cover it. `PartcadInspector.keepEditor`
+for, which can land after the declaration the second click opened, and would cover it. `Inspection.keepEditor`
+(`src/inspection.ts`: what is left of the Inspector, which is no view any more -- see [object-header.md](./object-header.md))
 is how every way to a declaration says so -- the double-click and **Go to Declaration** (both `goToRowDeclaration`)
 and an ASSY link (`LinkHost.keepEditor`): an inspection that began before it opens no source. "Began" is when the
-inspection was asked for, not when the inspector got to it: the dispatcher hands the claim count it saw with the
+inspection was asked for, not when it was got to: the dispatcher hands the claim count it saw with the
 click (`InspectOptions.claims`), and an inspect command takes it before it awaits anything, so a second click that
 lands while the first is still on its way does not count as earlier.
 
@@ -154,9 +155,10 @@ Code wherever no other extension asks for a lower one. The icon is
 Command Palette's share one `when`: `partcad.packageLoaded`, since nothing can be looked up before, and a `file:`
 resource called `partcad.yaml` or ending in `.assy`, whatever language the editor shows it as.
 
-## Changing an object's type: the Inspector's Type list and "Convert to"
+## Changing an object's type: the Details drawer's Type list and "Convert to"
 
-A part's, a sketch's or an assembly's **Type** row in the Inspector is a `<select>` of its own type and every type
+A part's, a sketch's or an assembly's **Type** row in the Digital Thread's Details drawer
+([object-header.md](./object-header.md)) is a `<select>` of its own type and every type
 `convert.object` converts that kind of object into, and the Explorer's per-item **"Convert to"** menu lists the
 same types. Both end in one sequence. The targets are the CLI's lists (`pc convert part|sketch|assembly -t`),
 copied into `PART_CONVERT_TARGETS`, `SKETCH_CONVERT_TARGETS` and `ASSEMBLY_CONVERT_TARGETS` in
@@ -187,7 +189,9 @@ comments (`partcad.yaml_edit`), and no `manufacturable:` the declaration did not
 (`Project._as_declared`), so an object the package does not call manufacturable stays that way.
 `conversions.test.ts` checks that every row is reachable and that every placeholder is filled in for every pair.
 
-Which objects get the list is `whyNotConvertible`, and the reason is the row's tooltip for the ones that do not:
+Which objects get the list is `whyNotConvertible`, and the reason is written under the type for the ones that do not
+(`typeChangeOf` in `src/viewer/header.ts`, asked of the declaration the daemon's `describe.object` answers, so that
+an object shown by name is offered what a row's would be):
 a part with no file (`basic`, `extrude`, ...) is refused by the conversion ("Source file ... does not exist"),
 while a sketch without one is drawn by PartCAD and converted from that drawing; an object whose file is outside
 the workspace belongs to a package the workspace imports, which the daemon would rewrite in place (it refuses only
@@ -207,12 +211,13 @@ The sequence is `src/convertObject.ts`: refused while something is edited in ano
 (`PartcadExplorer.editing`), asked, then `partcad.convertObject` under a progress notification, then
 `partcad.loadPackageContents` for the package -- **whether or not the conversion worked**, since one that fails
 part-way may already have rewritten the declaration -- and the object handed back as the Explorer now lists it
-(`PartcadExplorer.findObject`, built by `expandItems` like the row). The Inspector forgets what it is showing and
-inspects that, so the view is drawn again with the new type and the Digital Thread renders the converted file; when
-nothing was converted it posts `typeUnchanged`, naming the object, and the webview puts the list back only if that
-object is still the one shown. The menu reaches the same sequence through `PartcadInspector.changeType`, which
-draws the Inspector again only when the converted object is the one it shows -- the user may have moved on while it
-was converted. `convert.object` reloads the package it wrote itself, as `filter.object` and `copy.object` do, so the
+(`PartcadExplorer.findObject`, built by `expandItems` like the row). `Inspection.changeType` inspects that, so the
+Digital Thread renders the converted file and its header is asked again, with the new type; when
+nothing was converted the panel is told `typeUnchanged`, naming the object, and its webview puts the list back only if that
+object is still the one shown. The drawer reaches it through `partcad.changeShownType` and the menu through
+`partcad.convertTo.<type>`, and either shows the object again only when the converted object is the one on screen
+(`PartcadViewer.shows`, which is the panel's to say: it also shows what nothing was inspected for) -- the user may
+have moved on while it was converted. `convert.object` reloads the package it wrote itself, as `filter.object` and `copy.object` do, so the
 reload does not depend on a stat noticing a write inside one tick.
 
 ## Finding who sells an object: "Find in..."

@@ -7,7 +7,7 @@
 //
 // A selection that moves on makes the requests made for the last one stale: the
 // Digital Thread drops their answers on arrival (see the tokens in
-// `webview/viewer.ts`), and the Inspector stops waiting for the render it asked
+// `webview/viewer.ts`), and an inspection stops waiting for the render it asked
 // for. Until the daemon could be told, each of them still ran to the end, and
 // every request behind it waited -- the daemon serves one at a time.
 //

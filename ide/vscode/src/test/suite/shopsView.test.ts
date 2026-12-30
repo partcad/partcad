@@ -58,10 +58,10 @@ suite('My Shops', () => {
 
     const shops = async () => (await view.getChildren()) as ShopRow[];
 
-    test('sits between the Explorer and the Inspector', () => {
+    test('sits under the Explorer, the last view of the side bar', () => {
         const views = contributes.views['partcad-container'].map((one: { id: string }) => one.id);
         const at = views.indexOf(PartcadShops.viewType);
-        assert.deepStrictEqual(views.slice(at - 1, at + 2), ['partcadExplorer', 'partcadShops', 'partcadInspector']);
+        assert.deepStrictEqual(views.slice(at - 1), ['partcadExplorer', 'partcadShops']);
     });
 
     test('starts with "My garage", in use and with a row that asks for its tools', async () => {

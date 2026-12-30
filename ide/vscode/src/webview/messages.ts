@@ -224,7 +224,87 @@ export function analysisTabOf(analysis: AnalysisId, domain?: string | null): Ana
  * takes back: a tab - or, for a run of one scenario, the analysis it is of,
  * which is what the host asks 'cae.analyze' for and is no tab's id.
  */
-export type FetchedId = TabId | AnalysisId;
+export type FetchedId = TabId | AnalysisId | HeaderId;
+
+/**
+ * What the object header asks the host about the object on screen, each as a
+ * 'fetchTab' of its own, under an id that is no tab's -- so each is answered by
+ * token, dropped when another object is shown and cancelled like a tab's:
+ *
+ * * 'header': what the object is, as its declaration says it ('describe.object'),
+ *   with the types it can be converted into ('ObjectDescription');
+ * * 'parameters': what it declares, and what it is built with ('params.object');
+ * * 'details': what 'pc info' says of it as it is shown ('info.object' with 'data');
+ * * 'description': 'header' again with the images as bytes, for the Requirements tab.
+ */
+export type HeaderId = 'header' | 'parameters' | 'details' | 'description';
+
+export const HEADER_IDS: readonly HeaderId[] = ['header', 'parameters', 'details', 'description'];
+
+/** Whether what a 'fetchTab' names is one of the header's questions rather than a tab. */
+export function isHeaderId(id: string): id is HeaderId {
+    return (HEADER_IDS as readonly string[]).includes(id);
+}
+
+/** One image an object declares, as 'describe.object' hands it out. */
+export interface ObjectImage {
+    /** As it is declared: a file relative to the package, or an address. */
+    path: string;
+    /** The file as base64, and what it is: only where it was asked for and is a picture small enough to draw. */
+    content?: string;
+    mime?: string;
+    /** For an image that is an address. */
+    url?: string;
+    /** Why there is no 'content': it is not there, is no picture, or is too large. */
+    error?: string;
+}
+
+/**
+ * What 'describe.object' answers: what the object on screen is, as its
+ * declaration says it. The same whether it was opened from the Explorer or by
+ * name, which is why the header asks the daemon rather than being handed it.
+ */
+export interface ObjectDescription {
+    /** '<package>:<name>' of the declaration; a package's own name. */
+    object: string;
+    kind: string;
+    name: string;
+    /** The package it is declared in; of a package, the one above it, null for the root. */
+    package: string | null;
+    type: string | null;
+    /** The declaration as its package's listing describes it, with 'item_path', the file it is made from. */
+    config: Record<string, unknown>;
+    /** The 'partcad.yaml' that declares it. */
+    // eslint-disable-next-line @typescript-eslint/naming-convention
+    declared_in: string | null;
+    desc: string | null;
+    /** Null for a kind whose declaration has no 'images:'. */
+    images: ObjectImage[] | null;
+    /** Null where the description and the images can be changed here, and otherwise why not. */
+    editable: string | null;
+    /**
+     * Added by the host: the types the object can be converted into, its own
+     * among them, or why it cannot be converted here ('conversions.ts').
+     * Absent for a kind that is not converted.
+     */
+    typeChange?: { options: string[] } | { reason: string };
+}
+
+/** What 'params.object' answers: what the object declares, and the values the one named is built with. */
+export interface ObjectParameters {
+    object: string;
+    kind: string;
+    parameters: import('../common/objectParams').ParameterDeclaration[];
+    /** Absent from a daemon older than the field. */
+    applied?: Record<string, unknown>;
+}
+
+/** What 'info.object' answers with 'data': the lines 'pc info' prints, and the command that prints them. */
+export interface ObjectInfo {
+    text: string;
+    command: string;
+    errors: string[];
+}
 
 /** The Design tab's own tabs. */
 export const DESIGN_TABS: TabId[] = ['3d', '2d', 'draft', 'cmf', 'cam'];
@@ -246,6 +326,54 @@ export const DECLARATION_KINDS = ['color', 'material', 'finish'];
  */
 export function isDeclaration(kind: string | null | undefined): boolean {
     return DECLARATION_KINDS.includes(kind ?? '');
+}
+
+/**
+ * The kinds of thing that declare requirements, and so have a Requirements tab.
+ * 'requirements.REQUIRING_KINDS' is PartCAD's list, and a Python test holds
+ * this one to it.
+ */
+export const REQUIRED_KINDS = ['part', 'assembly', 'scene', 'sketch', 'software', 'package'];
+
+/**
+ * The panel's own strip for a kind of thing, in the order it is shown: the
+ * groups, with Requirements in front for a kind that declares any and Contents
+ * in a package's.
+ *
+ * A colour, a material or a finish is Design alone. An interface is ports
+ * rather than a shape: its 3D view, and what became of it. A sketch is flat: it
+ * is drawn, and made and tested as part of whatever extrudes it. Software is a
+ * file the package ships, and no shape: what it is required to be, and what
+ * became of it. A package has no shape either: what it requires, what it holds
+ * and its history.
+ */
+export function panelGroups(kind: string | null | undefined): TabId[] {
+    if (isDeclaration(kind)) {
+        return ['design'];
+    }
+    const required: TabId[] = REQUIRED_KINDS.includes(kind ?? '') ? ['requirements'] : [];
+    switch (kind) {
+        case 'interface':
+            return ['design', 'operations'];
+        case 'sketch':
+            return [...required, 'design', 'operations'];
+        case 'software':
+            return [...required, 'operations'];
+        case 'package':
+            return [...required, 'contents', 'operations'];
+        default:
+            return [...required, 'design', 'analysis', 'manufacturing', 'qualification', 'operations'];
+    }
+}
+
+/**
+ * Whether a group is 'secondary' on a kind's strip: there, and not what a show
+ * opens on. Requirements is, for everything with a design to open on - and is
+ * not for software, which has none and opens on what it is required to be
+ * unless Operations is the tab last opened.
+ */
+export function isSecondaryGroup(kind: string | null | undefined, group: TabId): boolean {
+    return group === 'requirements' && kind !== 'software';
 }
 
 /** The kinds of object the CMF tab lists the items of: what is made in a colour, a material and a finish. */
@@ -664,6 +792,14 @@ export interface ShowMessage {
     /** Whether the object is an assembly drawn exploded, whose items are apart already ('exploded: true'). */
     exploded?: boolean;
     /**
+     * The values the object was built with, by parameter - every one it
+     * declares, not only those that differ from their defaults ('KEY_PARAMS' in
+     * 'partcad_ide_client.protocol'). What the header's chips say and the
+     * Parameters drawer starts from. Absent from a PartCAD older than the key,
+     * and for an object that declares none: the daemon is asked instead.
+     */
+    params?: Record<string, unknown> | null;
+    /**
      * Present when what is drawn is what a part's machine makes rather than the
      * part - the CAM tab's drawing - as the request that asked for it said it.
      */
@@ -898,8 +1034,46 @@ export interface DismissMessage {
     id: string;
 }
 
+/** Host to renderer: the description or the images have been changed, or could not be, and 'error' is why. */
+export interface DescriptionEditedMessage {
+    type: 'descriptionEdited';
+    token: number;
+    changed?: string | null;
+    error?: string;
+}
+
+/** Host to renderer: the show Apply asked for has been made, or could not be. */
+export interface ParametersAppliedMessage {
+    type: 'parametersApplied';
+    token: number;
+    error?: string;
+}
+
+/**
+ * Host to renderer: a type picked in the Details drawer was not converted to --
+ * declined, refused or failed -- and the list goes back to 'value', the type
+ * the object has. Names the object, since another may be on screen by now.
+ */
+export interface TypeUnchangedMessage {
+    type: 'typeUnchanged';
+    kind: string;
+    package: string;
+    name: string;
+    value?: string;
+}
+
+/** Host to renderer: what do the header's drawers hold? Answered with 'headerState'. */
+export interface HeaderStateRequestMessage {
+    type: 'headerState';
+    token: number;
+}
+
 export type HostMessage =
     | StateRequestMessage
+    | DescriptionEditedMessage
+    | ParametersAppliedMessage
+    | TypeUnchangedMessage
+    | HeaderStateRequestMessage
     | ActivityMessage
     | SectionShownMessage
     | ExplodeOffsetsMessage
@@ -1423,6 +1597,64 @@ export interface OpsWriteMessage {
 export interface CopyTextMessage {
     type: 'copyText';
     text: string;
+    /** What is said once it is there, in place of "Copied for your agent". */
+    said?: string;
+}
+
+/** What a change made in the panel is about: the object it was drawn for, which may no longer be the one shown. */
+export interface ShownTarget {
+    package: string;
+    name: string;
+    kind: string;
+}
+
+/** Renderer to host: show the object on screen again with these values (the Parameters drawer's Apply). */
+export interface ApplyParametersMessage {
+    type: 'applyParameters';
+    token: number;
+    target: ShownTarget;
+    /** What differs from the defaults, each as typed; a flag as the boolean it is, an array as the list it was shown with. */
+    values: Record<string, string | boolean | unknown[]>;
+}
+
+/** Renderer to host: convert the object on screen into another type (the Details drawer's Type list). */
+export interface ChangeTypeMessage {
+    type: 'changeType';
+    target: ShownTarget;
+    to: string;
+}
+
+/** Renderer to host: change the description or the images of the object on screen ('describe.edit'). */
+export interface EditDescriptionMessage {
+    type: 'editDescription';
+    token: number;
+    target: ShownTarget;
+    edit: import('./describe').DescriptionEdit;
+    /** Pick a file to attach first, and add it to 'edit.images': only the host can pick. */
+    pick?: boolean;
+}
+
+/** Renderer to host: open an image the object declares, by the path it is declared by. */
+export interface OpenImageMessage {
+    type: 'openImage';
+    target: ShownTarget;
+    path: string;
+}
+
+/** Renderer to host: open a package as a click on its folder in the Explorer does. */
+export interface OpenPackageFolderMessage {
+    type: 'openPackageFolder';
+    package: string;
+}
+
+/** Renderer to host: what the header's drawers hold, for 'pc ide state'. */
+export interface HeaderStateReplyMessage {
+    type: 'headerState';
+    token: number;
+    /** The rows of the Details drawer's list, label to text; absent before the daemon has said. */
+    properties?: Record<string, string>;
+    /** Each field of the Parameters drawer, by parameter, as it holds now. */
+    values?: Record<string, string>;
 }
 
 /** Renderer to host: write the CAM tab's settings into the part's declaration ('cam.save'). */
@@ -2642,6 +2874,19 @@ export interface RequirementsData {
     /** The yes-or-no requirements, as 'has_<name>' names them: 'material', 'private_dependencies', ... */
     // eslint-disable-next-line @typescript-eslint/naming-convention
     has_names?: string[];
+    /**
+     * What a kind of requirement is called of this kind of object, where that
+     * is not what it is called of every other: a sketch's 'physics' is its
+     * 'Size'. By the kind as 'pc req add' names it. Absent from an older daemon.
+     */
+    labels?: Record<string, string>;
+    /**
+     * The axes of a vector there is anything to say of, by the physical
+     * property, where they are fewer than three: a sketch's 'dimensions' are
+     * of its plane, 'x' and 'y'. The others are written as no requirement.
+     */
+    // eslint-disable-next-line @typescript-eslint/naming-convention
+    vector_axes?: Record<string, string[]>;
     /**
      * The parameters the object declares, which a parameter requirement is
      * usually about. Absent from a daemon from before parameters could be

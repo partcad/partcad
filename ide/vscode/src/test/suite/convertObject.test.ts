@@ -164,7 +164,7 @@ suite('Changing a type: converting', () => {
 
         assert.strictEqual(result?.config?.type, 'step');
         // Nor the file it named: the conversion wrote the object to a file of
-        // its own, and the Inspector opens what this names beside the viewer.
+        // its own, and an inspection opens what this names beside the viewer.
         assert.strictEqual(result?.itemPath, undefined);
         assert.strictEqual(result?.config?.item_path, undefined);
         assert.deepStrictEqual(recorded.failed, [
@@ -186,7 +186,7 @@ suite('Changing a type: converting', () => {
         ]);
     });
 
-    // A script that declared no parameters when the Inspector drew its list,
+    // A script that declared no parameters when the Details drawer drew its list,
     // and does now: converted, it would be one fixed shape at their defaults.
     test('asked of the object as it is declared now, a script given parameters since is not converted', async () => {
         const now: ObjectToConvert = {

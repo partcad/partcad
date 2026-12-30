@@ -17,7 +17,19 @@ import { ViewerLookSettings, getViewerLookFromSetting, getViewerPerformanceDebug
 import { SaveTarget, designShown, preferredTypes, recordShown, saveTo } from '../common/saveTo';
 import { resolvedStateDir } from '../common/stateDir';
 import * as utils from '../utils';
+import { declaredName } from '../common/objectParams';
+import { InspectorReply, inspectorState } from '../inspection';
 import { NO_AUTHOR, attachmentNames, gitAuthor } from './comments';
+import {
+    DeclaredParameters,
+    Described,
+    itemOf,
+    packageFile,
+    sameTarget,
+    shownForState,
+    typeChangeOf,
+    withinPackage,
+} from './header';
 import { WebviewLedger } from './geometryStore';
 import { linkedFile } from './links';
 import { NO_IDENTITY, OPS_COMMANDS, OPS_TABS, OpsRequest, gitIdentity, opsArgs, refusalOf } from './operations';
@@ -59,6 +71,15 @@ interface WebviewNode extends Omit<ViewerNode, 'gltf' | 'assembly' | 'sketches' 
  * '<package>:<name>' that only this side can put to the daemon, so the renderer
  * asks and this answers -- see 'fetchTab'.
  */
+/** What an object is, as its declaration says it: 'describe.object'. */
+const DESCRIBE_OBJECT = 'partcad.describeObject';
+
+/** The Requirements tab's Description and Images, written: 'describe.edit'. */
+const DESCRIBE_EDIT = 'partcad.describeEdit';
+
+/** How long the panel's webview has to say what its drawers hold, for 'pc ide state'. */
+const HEADER_STATE_REPLY_MS = 3000;
+
 const TAB_COMMANDS: Record<string, string> = {
     // What the object is required to be, and with 'verify' whether the model is
     // it - the verdicts 'pc qual test -f requirements' reaches.
@@ -132,6 +153,14 @@ const TAB_COMMANDS: Record<string, string> = {
     dependencies: OPS_COMMANDS[OPS_TABS.dependencies].command,
     usedby: OPS_COMMANDS[OPS_TABS.usedby].command,
     impact: OPS_COMMANDS[OPS_TABS.impact].command,
+    // The object header's questions, which are no tab's ('HeaderId' in the
+    // webview's 'messages.ts'): what the object is, as its declaration says it
+    // - and again with its images as bytes, for the top of the Requirements
+    // tab - what it declares and is built with, and what 'pc info' says of it.
+    header: DESCRIBE_OBJECT,
+    description: DESCRIBE_OBJECT,
+    parameters: 'partcad.objectParams',
+    details: 'partcad.objectInfo',
 };
 
 /** What a Multibody tab asks when it names a scenario: run it, 'pc cae multibody -f <name>'. */
@@ -187,6 +216,8 @@ const INSPECT_COMMANDS: Record<string, string> = {
     scene: 'partcad.inspectScene',
     sketch: 'partcad.inspectSketch',
     interface: 'partcad.inspectInterface',
+    // A file the package ships, which has nothing to render either ('showSoftware').
+    software: 'partcad.inspectSoftware',
     // What an object is in, which has nothing to render: opened as the
     // explorer opens one (see 'showDeclaration').
     color: 'partcad.inspectCmf',
@@ -416,6 +447,15 @@ export class PartcadViewer implements vscode.Disposable {
     /** The `pc ide state` questions the webview has not answered yet, by token. */
     private readonly stateReplies = new Map<number, (reply: ViewerStateReply | undefined) => void>();
     private stateRequests = 0;
+    private readonly headerReplies = new Map<number, (reply: InspectorReply | undefined) => void>();
+
+    /**
+     * What the daemon last said of the object on screen, for its header: what
+     * it is and what it declares. Of the show it was asked for ('of'), and
+     * dropped with it; what a change asked for in a drawer is made with, and
+     * what 'pc ide state' reports while the webview does not answer.
+     */
+    private header: { of: ViewerMessage; described?: Described; declared?: DeclaredParameters } | undefined;
     /** The configured CAE implementations, once the daemon has been asked. */
     private configuredCae: Record<string, string> | undefined;
     /**
@@ -544,6 +584,85 @@ export class PartcadViewer implements vscode.Disposable {
         this.handle({ type: MSG_SHOW, name: pkg, kind: 'package', package: pkg, object: null });
     }
 
+    /**
+     * Show a software object: what the explorer does with one.
+     *
+     * Made here for the reason a package's show is: software is a file the
+     * package ships and has no shape to send over the viewer protocol. The
+     * panel says what it is in its header, and asks the daemon what it is
+     * required to be and what became of it, as it asks about any object.
+     */
+    public showSoftware(pkg: string, name: string): void {
+        this.handle({ type: MSG_SHOW, name, kind: 'software', package: pkg, object: null });
+    }
+
+    /** Whether the panel shows this object now, with whatever values: what a conversion asks before it shows it again. */
+    public shows(kind: string, pkg: string, name: string): boolean {
+        const shown = this.lastShow;
+        return (
+            this.panel !== undefined &&
+            shown !== undefined &&
+            shown.kind === kind &&
+            shown.package === pkg &&
+            declaredName(shown.name ?? '') === declaredName(name)
+        );
+    }
+
+    /** A type picked in the Details drawer was not converted to: its list goes back to the type the object has. */
+    public typeUnchanged(kind: string, pkg: string, name: string, value: string | undefined): void {
+        void this.panel?.webview.postMessage({ type: 'typeUnchanged', kind, package: pkg, name, value });
+    }
+
+    /** What the daemon said of the object on screen, where it has: nothing of another show's. */
+    private headerOf(target: ViewerMessage | undefined): NonNullable<PartcadViewer['header']> | undefined {
+        return this.header !== undefined && this.header.of === target ? this.header : undefined;
+    }
+
+    /**
+     * The `inspector` entry of `pc ide state`, which outlived the view it was
+     * named after: the object on screen, the rows of its Details drawer and
+     * the fields of its Parameters drawer.
+     *
+     * What the fields hold *now* is only in the webview - somebody may have
+     * typed a value and not pressed Apply - so it is asked, and when it cannot
+     * answer (the panel closed, or behind another tab) the state says the
+     * values it reports are the applied ones ('live').
+     */
+    public async inspectorState(): Promise<unknown> {
+        const shown = this.lastShow;
+        if (shown === undefined || !shown.package || !shown.name) {
+            return null;
+        }
+        const known = this.headerOf(shown);
+        const reply = await this.askHeaderState();
+        return inspectorState(shownForState(shown, known?.described, known?.declared), reply);
+    }
+
+    private askHeaderState(): Promise<InspectorReply | undefined> {
+        const panel = this.panel;
+        if (panel === undefined) {
+            return Promise.resolve(undefined);
+        }
+        const token = ++this.stateRequests;
+        return new Promise((resolve) => {
+            const timer = setTimeout(() => finish(undefined), HEADER_STATE_REPLY_MS);
+            const finish = (reply: InspectorReply | undefined) => {
+                clearTimeout(timer);
+                this.headerReplies.delete(token);
+                resolve(reply);
+            };
+            this.headerReplies.set(token, finish);
+            panel.webview.postMessage({ type: 'headerState', token }).then(
+                (delivered) => {
+                    if (!delivered) {
+                        finish(undefined);
+                    }
+                },
+                () => finish(undefined),
+            );
+        });
+    }
+
     /** Route a protocol message from a connected PartCAD to the webview. */
     public handle(message: ViewerMessage): void {
         if (message.type === MSG_CLEAR) {
@@ -642,6 +761,9 @@ export class PartcadViewer implements vscode.Disposable {
             // from a PartCAD that does not say.
             extraDetails: typeof message.extraDetails === 'boolean' ? message.extraDetails : undefined,
             exploded: message.exploded === true ? true : undefined,
+            // The values it was built with, by parameter, as it came: what the
+            // header says it with. Absent from a PartCAD that does not say.
+            params: message.params && typeof message.params === 'object' ? message.params : undefined,
             cam: message.cam ?? undefined,
             // How it says it is seen - a scene's background and lighting - as it
             // came: the renderer lays it over the settings below ('look.ts').
@@ -820,6 +942,39 @@ export class PartcadViewer implements vscode.Disposable {
                     args.section = message.section;
                 }
                 post({ data: await vscode.commands.executeCommand(command, args) });
+                return;
+            }
+            if (tab === 'header' || tab === 'description') {
+                // Said rather than defaulted, as for the CMF tab: a declaration's
+                // name is found only by its kind. The images come as bytes only
+                // for the Requirements tab, which draws them.
+                args.kind = target.kind ?? undefined;
+                args.images = tab === 'description';
+                const data = (await vscode.commands.executeCommand(command, args)) as Described | undefined;
+                if (data && tab === 'header' && this.lastShow === target) {
+                    this.header = { ...(this.headerOf(target) ?? { of: target }), described: data };
+                }
+                // Whether its type can be changed here is this window's to say:
+                // it turns on whether its file is in the workspace.
+                const typeChange = data
+                    ? typeChangeOf(
+                          data,
+                          (file) => vscode.workspace.getWorkspaceFolder(vscode.Uri.file(file)) !== undefined,
+                      )
+                    : undefined;
+                post({ data: data ? { ...data, typeChange } : data });
+                return;
+            }
+            if (tab === 'parameters' || tab === 'details') {
+                args.kind = target.kind ?? undefined;
+                const data = await vscode.commands.executeCommand(command, args);
+                if (data && tab === 'parameters' && this.lastShow === target) {
+                    this.header = {
+                        ...(this.headerOf(target) ?? { of: target }),
+                        declared: data as DeclaredParameters,
+                    };
+                }
+                post({ data });
                 return;
             }
             if (tab === 'cmf') {
@@ -1121,6 +1276,164 @@ export class PartcadViewer implements vscode.Disposable {
                 activity.error(`${error?.message ?? error}`, { title: 'The settings were not saved' });
             }
             post({ error: `${error?.message ?? error}` });
+        }
+    }
+
+    /**
+     * The Parameters drawer's Apply: the object on screen shown again with
+     * these values, as the explorer shows one - by the daemon, which pushes it
+     * in here - and remembered as the selection, values and all, as a click on
+     * its row is. Its source is not opened over whatever the editor shows: it
+     * was opened when the object was, and applying a value is no navigation.
+     */
+    private async applyParameters(
+        token: number,
+        made: { package?: string; name?: string; kind?: string } | undefined,
+        values: unknown,
+    ): Promise<void> {
+        const post = (payload: { error?: string }) =>
+            void this.panel?.webview.postMessage({ type: 'parametersApplied', token, ...payload });
+        const target = this.lastShow;
+        if (!sameTarget(made, target) || target === undefined) {
+            post({ error: 'Another object was shown before these values reached PartCAD: nothing was applied.' });
+            return;
+        }
+        const command = INSPECT_COMMANDS[target.kind ?? ''];
+        if (command === undefined) {
+            post({ error: `A ${target.kind} takes no parameters.` });
+            return;
+        }
+        try {
+            const item = itemOf(target, this.headerOf(target)?.described);
+            await vscode.commands.executeCommand(command, item, values ?? {}, false, { keepEditor: true });
+            post({});
+        } catch (error: any) {
+            traceError(`Digital Thread: failed to apply the parameters: ${error?.message ?? error}`);
+            post({ error: `${error?.message ?? error}` });
+        }
+    }
+
+    /**
+     * The Details drawer's Type list: the object on screen converted into
+     * another type, asked and made as the Explorer's "Convert to" is
+     * ('convertObject.ts'), and shown again as it is afterwards.
+     */
+    private async changeType(
+        made: { package?: string; name?: string; kind?: string } | undefined,
+        to: string | undefined,
+    ): Promise<void> {
+        const target = this.lastShow;
+        if (!sameTarget(made, target) || target === undefined || !to) {
+            return;
+        }
+        const item = itemOf(target, this.headerOf(target)?.described);
+        try {
+            await vscode.commands.executeCommand('partcad.changeShownType', target.kind, item, to);
+        } catch (error: any) {
+            traceError(`Digital Thread: failed to change the type: ${error?.message ?? error}`);
+            this.typeUnchanged(target.kind ?? '', item.pkg, item.name, item.config?.type);
+        }
+    }
+
+    /**
+     * The Requirements tab's Description and Images: 'desc:' and 'images:' of
+     * the object's declaration, written by the daemon ('describe.edit') as a
+     * requirement is. With 'pick', a file is picked first: one of the package
+     * is added by the name the package gives it, and one from outside is sent
+     * as bytes, which the daemon copies into the package's 'images/'.
+     */
+    private async editDescription(
+        token: number,
+        made: { package?: string; name?: string; kind?: string } | undefined,
+        edit: { desc?: string | null; images?: string[]; attach?: { name: string; content: string }[] } | undefined,
+        pick: boolean,
+    ): Promise<void> {
+        const post = (payload: { changed?: string | null; error?: string }) =>
+            void this.panel?.webview.postMessage({ type: 'descriptionEdited', token, ...payload });
+        const target = this.lastShow;
+        if (!sameTarget(made, target) || target === undefined) {
+            post({ error: 'Another object was shown before this change reached PartCAD: nothing was changed.' });
+            return;
+        }
+        try {
+            let change = { ...(edit ?? {}) };
+            if (pick) {
+                const picked = await vscode.window.showOpenDialog({
+                    canSelectMany: true,
+                    openLabel: 'Attach',
+                    title: `Attach an image to ${target.package}:${declaredName(target.name ?? '')}`,
+                    filters: { images: ['png', 'jpg', 'jpeg', 'gif', 'svg', 'webp', 'bmp'] },
+                });
+                if (!picked || picked.length === 0) {
+                    // Nothing picked is nothing changed, and no failure.
+                    post({ changed: null });
+                    return;
+                }
+                const declaredIn = this.headerOf(target)?.described?.declared_in;
+                const images = [...(change.images ?? [])];
+                const attach = [...(change.attach ?? [])];
+                for (const uri of picked) {
+                    const inside = uri.scheme === 'file' ? withinPackage(declaredIn, uri.fsPath) : undefined;
+                    if (inside !== undefined) {
+                        if (!images.includes(inside)) {
+                            images.push(inside);
+                        }
+                    } else {
+                        const bytes = await vscode.workspace.fs.readFile(uri);
+                        attach.push({
+                            name: path.basename(uri.path),
+                            content: Buffer.from(bytes).toString('base64'),
+                        });
+                    }
+                }
+                change = { ...change, images, ...(attach.length > 0 ? { attach } : {}) };
+            }
+            if (!(await vscode.commands.getCommands(true)).includes(DESCRIBE_EDIT)) {
+                throw new Error('PartCAD is not connected. Use "Restart PartCAD" to reconnect.');
+            }
+            const data = (await activity.action('Describe', `${target.package}:${target.name}`, () =>
+                vscode.commands.executeCommand(DESCRIBE_EDIT, {
+                    pkg: target.package,
+                    name: target.name,
+                    kind: target.kind,
+                    edit: change,
+                }),
+            )) as { changed?: string } | null | undefined;
+            if (!data) {
+                post({ error: 'PartCAD changed nothing: the package of this object is not loaded (see its log).' });
+                return;
+            }
+            post({ changed: data.changed ?? null });
+        } catch (error: any) {
+            traceError(`Digital Thread: failed to change the description: ${error?.message ?? error}`);
+            post({ error: `${error?.message ?? error}` });
+        }
+    }
+
+    /** Open an image the object on screen declares: the file of its package, or the address it is. */
+    private async openImage(
+        made: { package?: string; name?: string; kind?: string } | undefined,
+        image: string | undefined,
+    ): Promise<void> {
+        const target = this.lastShow;
+        if (!sameTarget(made, target) || target === undefined || !image) {
+            return;
+        }
+        try {
+            if (/^https?:/i.test(image)) {
+                await vscode.env.openExternal(vscode.Uri.parse(image));
+                return;
+            }
+            const file = packageFile(this.headerOf(target)?.described?.declared_in, image);
+            if (file === undefined) {
+                throw new Error(`'${image}' is not a file of the package`);
+            }
+            await vscode.commands.executeCommand('vscode.open', vscode.Uri.file(file), {
+                viewColumn: vscode.ViewColumn.One,
+                preview: true,
+            });
+        } catch (error: any) {
+            activity.error(`${error?.message ?? error}`, { title: `PartCAD could not open ${image}` });
         }
     }
 
@@ -1888,6 +2201,30 @@ export class PartcadViewer implements vscode.Disposable {
             ) => {
                 if (message.type === 'state') {
                     this.stateReplies.get(message.token ?? 0)?.(message as ViewerStateReply);
+                } else if (message.type === 'headerState') {
+                    this.headerReplies.get(message.token ?? 0)?.(message as unknown as InspectorReply);
+                } else if (message.type === 'applyParameters') {
+                    void this.applyParameters(
+                        message.token ?? 0,
+                        message.target,
+                        (message as unknown as { values?: unknown }).values,
+                    );
+                } else if (message.type === 'changeType') {
+                    void this.changeType(message.target, (message as unknown as { to?: string }).to);
+                } else if (message.type === 'editDescription') {
+                    void this.editDescription(
+                        message.token ?? 0,
+                        message.target,
+                        message.edit as Parameters<PartcadViewer['editDescription']>[2],
+                        (message as unknown as { pick?: boolean }).pick === true,
+                    );
+                } else if (message.type === 'openImage') {
+                    void this.openImage(message.target, message.path);
+                } else if (message.type === 'openPackageFolder') {
+                    // The Details drawer's Package row: as a click on its folder in the Explorer.
+                    if (message.package) {
+                        void this.showObject(message.package, message.package, 'package');
+                    }
                 } else if (message.type === 'error') {
                     traceError(`Digital Thread: ${message.message}`);
                 } else if (message.type === 'ready') {
@@ -1989,9 +2326,12 @@ export class PartcadViewer implements vscode.Disposable {
                     // The Revisions tab's advice, for an agent: a webview's own
                     // clipboard is not to be relied on, the editor's is.
                     if (typeof message.text === 'string') {
+                        const said = (message as unknown as { said?: unknown }).said;
                         void vscode.env.clipboard
                             .writeText(message.text)
-                            .then(() => activity.info('Copied for your agent'));
+                            .then(() =>
+                                activity.info(typeof said === 'string' && said ? said : 'Copied for your agent'),
+                            );
                     }
                 } else if (message.type === 'progress') {
                     this.webviewProgress(message as unknown as Record<string, unknown>);
@@ -2217,6 +2557,8 @@ export class PartcadViewer implements vscode.Disposable {
 			</head>
 			<body>
 				<div class="panel">
+					<div id="object-header" class="object-header" hidden></div>
+					<div id="object-drawer" class="object-drawer" hidden></div>
 					<div id="tabs" class="tabs" hidden></div>
 					<div class="panes">
 						<div id="pane-requirements" class="pane" hidden></div>

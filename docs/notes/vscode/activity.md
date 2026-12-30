@@ -77,7 +77,7 @@ which is for what a pane says when it is *not* waiting ("Select this tab to...",
 **Every source of a notification in this extension was looked at for whether it can go through this model**, and
 what cannot is what asks the user something:
 
-- *Progress*: the inspection (`PartcadInspector`) and the export (`PartcadExplorer.doExportItem`) are the daemon's
+- *Progress*: the inspection (`Inspection`, `src/inspection.ts`) and the export (`PartcadExplorer.doExportItem`) are the daemon's
   `Inspect` and `Export` processes and say nothing of their own; downloading and updating PartCAD and a
   conversion are processes and actions of the extension's. Only "Edit in…" keeps its two `withProgress`
   notifications -- waiting for the other application, and downloading its container image -- because their Cancel

@@ -551,6 +551,33 @@ def assignments(value) -> dict:
     raise ValueError("Parameter values are a mapping or a list of '<name>=<value>', not %r" % (value,))
 
 
+def applied_values(declared) -> dict:
+    """The value each declared parameter is built with, by name, as a message can carry it.
+
+    What a show says its object with, and 'params.object' answers. A value JSON
+    has no spelling for is written as its text rather than left to stop the
+    message: a date YAML read out of an unquoted '2024-01-01', a number that is
+    not finite. A list keeps its items and a mapping its values, each the same way.
+    """
+    import math
+
+    def carried(value):
+        if value is None or isinstance(value, (bool, int, str)):
+            return value
+        if isinstance(value, float):
+            return value if math.isfinite(value) else str(value)
+        if isinstance(value, (list, tuple)):
+            return [carried(item) for item in value]
+        if isinstance(value, dict):
+            # An item of an array may be a mapping ('_array_item' keeps one): it stays one.
+            return {str(key): carried(item) for key, item in value.items()}
+        return str(value)
+
+    if not isinstance(declared, dict):
+        return {}
+    return {str(name): carried(parameter_value(each)) for name, each in declared.items()}
+
+
 def format_assignment(value) -> str:
     """One assigned value, written the way an object's name spells it.
 

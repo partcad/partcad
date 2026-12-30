@@ -215,15 +215,25 @@ MSG_GEOMETRY = "geometry"
 #       "window":    {"pid", "workspaceFolders": [path, ...], "extensionVersion"}
 #       "explorer":  {"selection": [{"kind", "path", "package", "name", "type",
 #                                    "file"}, ...]}
-#       "inspector": {"kind", "path", "package", "name",
+#       "inspector": {"kind", "path", "package", "name", "type", "file",
 #                     "properties": {label: value, ...},
 #                     "parameters": {name: {"type", "default", "enum", ...,
 #                                           "value": what the field holds now}},
 #                     "applied": {name: value} -- what the object was last
 #                                 shown with, which the fields may have moved on
-#                                 from without "Update" being pressed},
-#                    or null when the Inspector shows nothing
+#                                 from without "Apply" being pressed,
+#                     "live": whether the panel answered; false, and the
+#                             values are the applied ones},
+#                    or null when nothing is on screen. The object on screen,
+#                    as the Digital Thread's header and its Details and
+#                    Parameters drawers say it. Named after the Inspector view
+#                    that said it before them: the entry and its fields are
+#                    kept, because scripts and agents read them.
 #       "viewer":    {"open", "subject": {"name", "kind", "package"},
+#                     "header": {"reference": the object as 'pc' takes it,
+#                                "drawer": the drawer open, or null,
+#                                "remembered", "toggles", "properties",
+#                                "values"},
 #                     "tab", "subTab",
 #                     "tabs": {group: [{"id", "label", "disabled"}, ...]},
 #                     "subTabs": {id: {"filters", "selections"}},
@@ -301,6 +311,14 @@ KEY_PACKAGE = "package"
 # On a node: what was learnt about its shape as it was built. PartCAD's own
 # 'shape_envelope.KEY_METADATA', carried through the tessellation untouched.
 KEY_METADATA = "metadata"
+# On a show message, beside 'name': the values the shown object was built with,
+# by parameter -- '{"thickness": 6.5, "flat": true}', every parameter it declares
+# and not only those that differ from their defaults, each as the object holds
+# it. The viewer's header says which instance is on screen with them, and its
+# Parameters drawer starts from them; a name alone says which values were
+# *asked for*, in the spelling of whoever asked. Absent from a PartCAD older
+# than the key and for an object that declares no parameters.
+KEY_PARAMS = "params"
 # On a show message: the tab of the Digital Thread to open on, or absent to
 # stay on whichever one is open. One of the ids in VIEWER_TABS and
 # VIEWER_STUDIES -- what 'pc ide view --design-2d' and its siblings ask for. It travels *with* the show

@@ -3433,6 +3433,115 @@ def _bind_sections(ctx: Context, shape: Shape, sections: dict) -> dict:
 
 
 # ---------------------------------------------------------------------------
+# What each kind of object may require
+# ---------------------------------------------------------------------------
+
+
+class Requires(typing.NamedTuple):
+    """What one kind of object may require: the one answer to "is this offered", for every reader.
+
+    'sections' are the sections of 'CHECKED' its 'requirements:' may hold;
+    'physics' the physical properties it may name, None for every one the
+    schema has ('_physics_fields'); 'has' the yes-or-no requirements, as 'pc
+    req add has' names them.
+    """
+
+    sections: tuple
+    physics: typing.Optional[tuple]
+    has: tuple
+
+
+# The yes-or-no requirements about what an object is made of, and about the packages it is built from.
+_HAS_MADE_OF = ("color", "material", "finish", "weight")
+_HAS_BUILT_FROM = (DEPENDENCIES, PRIVATE_DEPENDENCIES)
+
+# What each kind of object may require. The daemon answers 'requirements.check'
+# from it ('kinds', 'physics_fields', 'has_names'), 'requirements_edit.add' --
+# and so 'pc req add' and 'requirements.add' -- refuses by it, and the IDE's
+# Requirements tab offers what it lists and nothing else.
+#
+# It says what is *offered*, and so what is written from now on. A section a
+# kind cannot hold that a 'partcad.yaml' already has is still read, and still
+# fails with its reason when it is checked ('_verify_match', 'price_async',
+# '_verify_has'; 'parse_package' and 'parse_software' for the two kinds that
+# are no shape): a requirement that vanished would be one nobody is held to.
+#
+# A scene has no volume and no mass to match, and is not made of anything; a
+# sketch is not bought either, and its one physical property is its size, which
+# PartCAD measures. Software is a file: a feature, in words, is all that is
+# true of one.
+REQUIRED_OF = {
+    "part": Requires(CHECKED, None, _HAS_MADE_OF + _HAS_BUILT_FROM),
+    "assembly": Requires(CHECKED, None, _HAS_MADE_OF + _HAS_BUILT_FROM),
+    "scene": Requires((FEATURES, PARAMETERS, PORTS, INTERFACES, PHYSICS, PRICE, HAS), None, _HAS_BUILT_FROM),
+    "sketch": Requires((FEATURES, PARAMETERS, PORTS, INTERFACES, PHYSICS, HAS), (DIMENSIONS,), _HAS_BUILT_FROM),
+    "software": Requires((FEATURES,), (), ()),
+    "package": Requires((FEATURES, HAS), (), _HAS_MADE_OF + _HAS_BUILT_FROM),
+}
+
+# The kinds of object that declare requirements at all.
+REQUIRING_KINDS = tuple(REQUIRED_OF)
+
+
+def required_of(kind) -> Requires:
+    """What an object of 'kind' may require; a part's for a kind the table does not have."""
+    return REQUIRED_OF.get(kind, REQUIRED_OF["part"])
+
+
+def physics_fields_of(kind) -> dict:
+    """'_physics_fields' as far as an object of 'kind' may require them."""
+    allowed = required_of(kind).physics
+    fields = _physics_fields()
+    return fields if allowed is None else {name: fields[name] for name in allowed if name in fields}
+
+
+def has_names_of(kind) -> list:
+    """The yes-or-no requirements an object of 'kind' may state, as 'pc req add has' names them."""
+    allowed = required_of(kind).has
+    return [key[len("has_") :] for key in HAS_KEYS if key not in _HAS_NAMES and key[len("has_") :] in allowed]
+
+
+def _of_a(kind) -> str:
+    """'a sketch', 'software': the kind as a sentence starts with it."""
+    return "software" if kind == "software" else _a(kind)
+
+
+def not_required(kind, section: str, name=None) -> typing.Optional[str]:
+    """Why an object of 'kind' may not require what 'section' holds, or None when it may.
+
+    'name' narrows the two sections a kind may hold a part of: the physical
+    property of 'PHYSICS' (its first segment, so 'inertia.ixx' is 'inertia')
+    and the yes-or-no requirement of 'HAS' as 'has_names_of' spells it. The
+    reasons are the ones the checks give for what is already written.
+    """
+    if kind not in REQUIRED_OF:
+        return None
+    requires = REQUIRED_OF[kind]
+    subject = _of_a(kind)
+    if kind == "software" and section != FEATURES:
+        return "software is a file, and what is required of one is its features, in words"
+    if section not in requires.sections:
+        if kind == "package":
+            if section in (PARAMETERS, PORTS, INTERFACES):
+                return "a package has no %s of its own: require them of the objects that do" % section
+            return "a package is not one object: require '%s' of the objects it declares" % section
+        if section == MATCH:
+            return "%s has no volume and no mass to match" % subject
+        if section == PRICE:
+            return "%s is not bought" % subject
+        return "%s does not require '%s'" % (subject, section)
+    if section == PHYSICS and name is not None and requires.physics is not None:
+        field = str(name).partition(".")[0]
+        if field not in requires.physics:
+            return "%s has a size and no other physical property: require its '%s'" % (subject, DIMENSIONS)
+    if section == HAS and name is not None and name not in requires.has:
+        if name in _HAS_MADE_OF:
+            return "%s is not made of anything, and has no mass" % subject
+        return "%s is not built from anything" % subject
+    return None
+
+
+# ---------------------------------------------------------------------------
 # What a package is required to be
 # ---------------------------------------------------------------------------
 
@@ -3442,7 +3551,11 @@ def _bind_sections(ctx: Context, shape: Shape, sections: dict) -> dict:
 # part in it. Parameters, ports, interfaces, physical properties and a match are
 # properties of one object's design, and a package has none: they are required
 # of its objects, each in its own declaration.
-PACKAGE_SECTIONS = (FEATURES, HAS)
+PACKAGE_SECTIONS = REQUIRED_OF["package"].sections
+
+# The sections software's 'requirements:' may have: the features it has to
+# provide, in words. It is a file, so nothing else in the vocabulary is true of it.
+SOFTWARE_SECTIONS = REQUIRED_OF["software"].sections
 
 
 def parse_package(raw) -> typing.Optional[Declaration]:
@@ -3486,6 +3599,70 @@ def parse_package(raw) -> typing.Optional[Declaration]:
     declaration.parameters, declaration.ports, declaration.interfaces = [], [], []
     declaration.physics, declaration.match, declaration.price = [], [], []
     return declaration
+
+
+def parse_software(raw) -> typing.Optional[Declaration]:
+    """The requirements a software object's 'requirements:' section declares, or None when it has none.
+
+    Read by 'parse', as a package's is ('parse_package'), and for the same
+    reason what software cannot have is kept as a requirement that cannot be
+    read: so that it fails rather than vanishes.
+    """
+    declaration = parse(raw)
+    if declaration is None:
+        return None
+    for feature in declaration.ensured:
+        declaration.problems.append(
+            Problem(
+                FEATURES,
+                feature.name,
+                "software is not analysed: a feature of it is a sentence, with no '%s' and no '%s'"
+                % (CONDITIONS, EXPECT),
+                address("feature", feature.name),
+            )
+        )
+    declaration.ensured = []
+    for section, entries in (
+        (PARAMETERS, declaration.parameters),
+        (PORTS, declaration.ports),
+        (INTERFACES, declaration.interfaces),
+        (PHYSICS, declaration.physics),
+        (MATCH, declaration.match),
+        (PRICE, declaration.price),
+        (HAS, declaration.has),
+    ):
+        if entries:
+            declaration.problems.append(Problem(section, section, not_required("software", section) or ""))
+    declaration.parameters, declaration.ports, declaration.interfaces = [], [], []
+    declaration.physics, declaration.match, declaration.price, declaration.has = [], [], [], []
+    return declaration
+
+
+def check_software(project_name: str, software, verify: bool = True) -> Report:
+    """The requirements of a software object (see 'check_async').
+
+    Its features are sentences, which nothing here judges, so there is nothing
+    to build and nothing to run: 'verify' only says that what could be checked
+    was -- a section software cannot hold fails whether or not it is asked.
+    """
+    config = getattr(software, "config", None)
+    raw = config.get(SECTION) if isinstance(config, dict) else None
+    declaration = parse_software(raw)
+    report = Report("%s:%s" % (project_name, software.name), "software", declaration)
+    if declaration is not None:
+        for problem in declaration.problems:
+            report.checks.append(
+                Check(
+                    problem.section,
+                    problem.name,
+                    "unreadable",
+                    passed=False,
+                    detail=problem.detail,
+                    address=problem.address,
+                )
+            )
+    report.verified = verify
+    return report
 
 
 async def _verify_package_has(ctx: Context, project: Project, entries) -> None:

@@ -3,7 +3,8 @@
 //
 // Licensed under Apache License, Version 2.0.
 //
-// What an object's type can be changed into -- in the Inspector's Type list and
+// What an object's type can be changed into -- in the Type list of the Digital Thread's
+// Details drawer and
 // in the Explorer's "Convert to" menu -- and what to warn about before it is.
 //
 // Changing it runs `convert.object`, which is what `pc convert part|sketch|assembly
@@ -152,7 +153,7 @@ export const OFFERED_TARGETS: string[] = [
 ];
 
 /**
- * The types the Inspector's list offers an object of type ``current``: that
+ * The types the Details drawer's list offers an object of type ``current``: that
  * type, selected, and every one it can be converted into.
  *
  * In the order of its targets when it already is one of them, and after its
@@ -227,7 +228,7 @@ export function whyNotConvertible(
     return undefined;
 }
 
-/** An object as the Explorer lists it and hands it to the Inspector. */
+/** An object as the Explorer lists it and hands it to an inspection. */
 export interface ListedObject {
     pkg: string;
     itemPath?: string;

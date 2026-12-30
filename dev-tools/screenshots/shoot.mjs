@@ -25,6 +25,7 @@ import {
     bvbChoose,
     canvas,
     command,
+    drawer,
     expand,
     filled,
     hideSave,
@@ -33,7 +34,6 @@ import {
     layout,
     openFile,
     orbit,
-    paneHeight,
     part,
     partcadView,
     rowAction,
@@ -987,7 +987,7 @@ const SHOTS = {
     // it in the terminal.
     async vscode1() {
         await inVSCode(EXAMPLES, async (page) => {
-            await partcadView(page, ['Context', 'Explorer', 'Inspector']);
+            await partcadView(page, ['Context', 'Explorer']);
             await expand(page, ['//pub', 'robotics', 'parts', 'gobilda']);
             // Loading a package from //pub goes on for a moment after its row is
             // there, and a request that arrives while it does can fail.
@@ -995,24 +995,24 @@ const SHOTS = {
             await rowAction(page, 'examples/wormgear', 5, 'Edit');
             await openViewer(page);
             await layout(page, { sidebar: 330, editor: 520, panel: 250 });
-            await paneHeight(page, 'Inspector', 200);
             await showStill(page, 'examples/wormgear', 5);
             await tidy(page);
             await shot(page, out('vscode1'));
         });
     },
 
-    // The same, for an assembly that takes parameters: the Inspector lists them.
+    // The same, for an assembly that takes parameters: the Parameters drawer,
+    // under the object's header, lists them.
     async vscode2() {
         await inVSCode(EXAMPLES, async (page) => {
-            await partcadView(page, ['Context', 'Explorer', 'Inspector']);
+            await partcadView(page, ['Context', 'Explorer']);
             await expand(page, FEATURE_INTERFACE);
             await sleep(5000);
             await rowAction(page, 'connect-mates', 2, 'Edit');
             await openViewer(page);
             await layout(page, { sidebar: 330, editor: 520, panel: 250 });
-            await paneHeight(page, 'Inspector', 260);
             await showStill(page, 'connect-mates', 2);
+            await drawer(page, 'parameters');
             await zoom(page, 1.5);
             await tidy(page);
             await shot(page, out('vscode2'));
@@ -1026,11 +1026,10 @@ const SHOTS = {
         await inVSCode(
             folder,
             async (page) => {
-                await partcadView(page, ['Explorer', 'My Shops', 'Inspector']);
+                await partcadView(page, ['Explorer', 'My Shops']);
                 await openViewer(page);
                 await layout(page, { sidebar: 420 });
                 await command(page, 'View: Close Panel').catch(() => {});
-                await paneHeight(page, 'Inspector', 170);
                 await page.locator('.pane-body .monaco-list-row', { hasText: 'screwdriver' }).first().click();
                 await sleep(15000);
                 await tidy(page);

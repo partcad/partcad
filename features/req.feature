@@ -89,6 +89,48 @@ Feature: `pc req` command
     And a file named "partcad.yaml" should not contain "weight:"
     And a file named "partcad.yaml" should contain "volume: 7"
 
+  @success @pc-req-add @pc-req-kinds
+  Scenario: `pc req add` requires features of software, and refuses what a kind of object cannot require
+    # Each kind of object may require what means something of it
+    # ('partcad.requirements.REQUIRED_OF'): software, a file, its features
+    # alone; a sketch neither a price nor a match, and of physics its size.
+    Given a file named "firmware.bin" with content
+      """
+      image
+      """
+    And a file named "partcad.yaml" with content
+      """
+      sketches:
+        outline:
+          type: basic
+          circle: 5
+      software:
+        # The image the controller boots.
+        firmware:
+          path: firmware.bin
+      """
+    When I run "pc --no-ansi req add feature firmware boots "Boots in under a second""
+    Then the command should exit with a status code of "0"
+    And a file named "partcad.yaml" should contain "boots: Boots in under a second"
+    And a file named "partcad.yaml" should contain "# The image the controller boots."
+    When I run "pc --no-ansi req list firmware"
+    Then the command should exit with a status code of "0"
+    And STDOUT should contain "object: //:firmware"
+    And STDOUT should contain "boots: Boots in under a second"
+    When I run "pc --no-ansi req add has firmware material 2>&1"
+    Then the command should exit with a status code of "2"
+    And STDOUT should contain "software is a file"
+    When I run "pc --no-ansi req add price outline USD --value "<=5" 2>&1"
+    Then the command should exit with a status code of "2"
+    And STDOUT should contain "a sketch is not bought"
+    When I run "pc --no-ansi req add physics outline mass --value ">0" 2>&1"
+    Then the command should exit with a status code of "2"
+    And STDOUT should contain "a sketch has a size and no other physical property"
+    When I run "pc --no-ansi req add physics outline dimensions --vector "<=10" "<=10" null"
+    Then the command should exit with a status code of "0"
+    And a file named "partcad.yaml" should contain "dimensions: [<=10, <=10, null]"
+    And a file named "partcad.yaml" should not contain "price:"
+
   @success @pc-req-remove
   Scenario: `pc req rm` takes a requirement out, and the section with it once nothing is left
     When I run "pc --no-ansi req add feature bracket mount "Takes an M3 screw from either side""

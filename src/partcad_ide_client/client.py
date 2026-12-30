@@ -309,6 +309,7 @@ def show(
     look=None,
     configured_look=None,
     exploded=False,
+    params=None,
 ) -> dict:
     """Display one already-tessellated object in the IDE's Digital Thread.
 
@@ -361,6 +362,9 @@ def show(
 
     'exploded' says 'obj' is an assembly drawn exploded (see
     'protocol.KEY_EXPLODED'), sent only when it is.
+
+    'params' is the values 'obj' was built with, by parameter (see
+    'protocol.KEY_PARAMS'), sent only when it declares any.
     """
     if tab is not None and tab not in protocol.viewer_tab_ids():
         raise ValueError("not a Digital Thread tab: %r (one of %s)" % (tab, ", ".join(protocol.viewer_tab_ids())))
@@ -402,6 +406,8 @@ def show(
         message[protocol.KEY_CONFIGURED_LOOK] = configured_look
     if exploded:
         message[protocol.KEY_EXPLODED] = True
+    if params:
+        message[protocol.KEY_PARAMS] = dict(params)
     return _exchange(lambda connection: _show(connection, message, reply_timeout))
 
 
@@ -570,7 +576,7 @@ def clear() -> dict:
 
 
 def state(reply_timeout: float = STATE_TIMEOUT) -> dict:
-    """What the IDE is showing: its Explorer, Inspector and Digital Thread (see 'protocol.MSG_STATE').
+    """What the IDE is showing: its Explorer, the object on screen and its Digital Thread (see 'protocol.MSG_STATE').
 
     Over a connection of its own rather than the shared one: this is a one-off
     question, usually from a process that will never show anything.

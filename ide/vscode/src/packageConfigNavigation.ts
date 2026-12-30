@@ -450,7 +450,7 @@ export interface LinkHost {
     reveal(kind: string, pkg: string, name: string): Promise<RevealedRow | undefined>;
     /** `PartcadExplorer.packageConfigPath`. */
     configOf(pkg: string): string | undefined;
-    /** `PartcadInspector.keepEditor`: no inspection on its way opens a source over what follows. */
+    /** `Inspection.keepEditor`: no inspection on its way opens a source over what follows. */
     keepEditor(): void;
 }
 

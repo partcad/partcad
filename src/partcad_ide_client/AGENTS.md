@@ -40,12 +40,18 @@ Two properties of this package are deliberate and easy to break:
   `partcad.viewer`.
 
 **One message is a question rather than a display: `state`**, which `pc ide state` sends. The IDE answers in
-the acknowledgement it sends every message, under `state` -- the Explorer's selection, the Inspector's object
+the acknowledgement it sends every message, under `state` -- the Explorer's selection, the object on screen (still under `inspector`, filled from the Digital Thread's header and drawers)
 and the Digital Thread's tabs, filters, selections and a screenshot path; the shape is the comment beside `MSG_STATE`.
 An IDE from before it acknowledges it without a state, which is how `client.state()` tells "too old"
 (`StateNotSupported`) from "no IDE" (`ViewerNotAvailable`). It is the one asynchronous answer on the IDE's side
 -- two webviews are asked and a screenshot taken -- so `PartcadViewerServer.answerState` bounds it and fails
 with a sentence rather than leave `pc` blocked.
+
+**A show carries the values its object was built with** (`KEY_PARAMS`: every parameter, by name), sent only when
+the object declares any. The viewer's header says which instance is on screen with them, and its Parameters drawer
+starts from them; a name alone says what was *asked for*. `ViewerMessage.params` in
+`ide/vscode/src/viewer/protocol.ts` is the other end, and `tests/partcad_client/test_vscode_object_header.py` holds
+the two together.
 
 **A show can carry the viewer tab to open on** (`KEY_TAB`, one of `VIEWER_TABS` or `VIEWER_STUDIES`), which is how
 `pc ide view --analysis-fea-static` reaches the window that draws the object. The two are mirrored by `TAB_GROUPS`

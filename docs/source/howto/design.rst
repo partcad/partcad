@@ -92,8 +92,9 @@ thread -- declared with their types, defaults and limits, and handed to the scri
 :ref:`parameters`).
 
 In the IDE
-  Select the part: the Inspector lists its parameters, and **Update** redraws it with the values you type. The 3D
-  tab and every other tab show the part with those values.
+  Select the part and open **Parameters**, at the top of the Digital Thread: it lists the part's parameters, each
+  with a control for its type, and **Apply** redraws the part with the values you set. The 3D tab and every other
+  tab show the part with those values, and the header says which are not the defaults.
 
 On the command line
   .. code-block:: shell
