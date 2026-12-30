@@ -32,6 +32,8 @@ def home(tmp_path, monkeypatch):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.delenv("PC_MANUFACTURING_ORDERS", raising=False)
     monkeypatch.setenv("LANG", "nl_NL.UTF-8")
+    # An error is said in a box, which a long path in it (macOS's temporary directory) breaks in the middle of a phrase.
+    monkeypatch.setenv("COLUMNS", "1000")
     # The whole locale the test is about, and not the process's: Python's own
     # idea of it ('locale.getlocale()') names a language on some machines --
     # Python 3.15 on CI does -- whatever LANG says.

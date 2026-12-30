@@ -175,6 +175,23 @@ def test_what_cannot_be_done_is_said(machine):
     assert os.path.exists(failing.unit)
 
 
+@pytest.mark.parametrize(
+    "written, leads_to",
+    [
+        # '/home' is a link itself: on some Linux systems, and on macOS.
+        ("/home/ana/bin/partcad-json-rpc", "/var/home/ana/bin/partcad-json-rpc"),
+        ("/home/ana/bin/partcad-json-rpc", "/System/Volumes/Data/home/ana/bin/partcad-json-rpc"),
+        # And a program elsewhere may be a link into one.
+        ("/usr/local/bin/partcad-json-rpc", "/home/ana/bin/partcad-json-rpc"),
+    ],
+)
+def test_a_home_is_one_as_it_is_written_and_where_it_leads(machine, monkeypatch, written, leads_to):
+    real = os.path.realpath
+    monkeypatch.setattr(manage.os.path, "realpath", lambda path, **more: leads_to if path == written else real(path))
+    with pytest.raises(ServiceError, match="home directory"):
+        machine(system=True).install(templates.Service(executable=written))
+
+
 def test_how_it_is(machine):
     manager = machine(Told(is_active=Result(3, "inactive"), is_enabled=Result(0, "enabled")))
     assert manager.status() == (False, "not installed")

@@ -96,13 +96,18 @@ declares nothing yet is where its first requirement is added -- and `secondary`,
 asked about on every show (`requirements.check`, a declaration read) and verified when opened, by the same code as
 `pc req test`. Its forms and row buttons are `pc req add` and `pc req remove`: the webview posts `editRequirement`,
 the host runs `partcad.requirementsEdit` (`requirements.add` / `requirements.remove`) and answers
-`requirementEdited`, and the tab then checks the model again. A form's fields are sent as typed (`text: true`) and
+`requirementEdited`, and the tab then checks the model again. Every list is drawn, empty or not, with an Add button
+(`LISTS`), and a form opens in its list or under its row. After a change the declaration is read again before the model
+is checked (`requirementsReread`), so that the next change waits for that alone, and Undo sends the opposite request,
+worked out from the section as it was (`undoOf`): a new kind of edit needs its case there. What the forms suggest, and
+the conditions a feature may state (`requirementConditions.ts`), are the daemon's to say
+(`requirements_edit.offered_names`, `scenario_conditions.fields`), never a list in TypeScript. A form's fields are sent as typed (`text: true`) and
 read by the daemon as `partcad.yaml` is read, so no value is parsed in TypeScript -- prose apart: a feature's sentence
 is sent with `text: false`, and a parameter's `desc` is left as typed by the daemon (`_typed_requirement`) -- and a
 parameter's **Enum** is only split at its commas into the values it lists, each still read by the daemon; a row is
 addressed by the
 `address` its check carries, never by parsing its label. A feature that states `conditions:` shows the verdict the
-daemon gives it (`ensured`) in place of the LLM banner, and a banner of a scenario opens that scenario's tab. Opened, the tab asks in
+daemon gives it (`ensured`) in place of **Needs review**, and a banner of a scenario opens that scenario's tab. Opened, the tab asks in
 steps (`requirementsRun` in `viewer.ts`): everything that takes no run (`mayRun: false`), then a feature at a time
 (`only`), then all of it once more, which is what the daemon records. A feature whose scenario is `slow` is never run
 for the tab being shown: its row has a Run button. The Basic, Topology and Other tabs are `qual.report`, each asking for its own `subtypes` (the

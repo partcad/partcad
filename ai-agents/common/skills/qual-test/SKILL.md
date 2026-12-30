@@ -286,5 +286,5 @@ met, what in the design would have to change. Change nothing unless asked: this
 skill reports. When the user asks for the findings to be left on the object, write
 each one as a comment where it shows — `pc comment add <object> -m "<finding>"
 --ref '<what it is about>'`, or the `comment_add` MCP tool — so that it is pinned
-there in the IDE's 3D view. The same marks are on the IDE's Requirements tab, where the
-"LLM" banner on every feature points here.
+there in the IDE's 3D view. The same marks are on the IDE's Requirements tab, where
+"Needs review" on a feature points here, with a button that copies this command.

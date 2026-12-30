@@ -257,17 +257,22 @@ objects contained in the package." What is opened when a package is shown is its
 **Contents** (see :doc:`/digital_thread/lifecycle/operations`), unless the tab
 last opened was **Operations**.
 
-It lists every parameter, port, interface, physical property and price required, each with a green
-or a red mark from the same check ``pc qual test`` runs, and then a table of the
-features. Each feature carries its description and a banner per thing that
+It lists the features first, in a table. Each feature carries its description and a banner per thing that
 validates it: one for every simulation that names it with ``feature:``, one for
 every analysis scenario that does (**FEA: loaded**), one for every plugin's check
-that does, and an **LLM** banner -- "Validate using /pc-qual-test" -- since a
-sentence is for an agent or a person to judge and for no program to measure. A
+that does, and **Needs review**, since a
+sentence is for an agent or a person to judge and for no program to measure: the
+button beside it copies what to tell an agent (``/pc-qual-test`` and the object). A
 banner of a scenario opens the tab that scenario is judged on.
 
+Then comes what PartCAD measures, in one table: every parameter, port, interface, physical property,
+similarity to another object, price and yes-or-no fact required, each with a green
+or a red mark from the same check ``pc qual test`` runs. How many are not met is
+said over the lists and, once they are checked, on the tab itself, and **Show only
+unmet** leaves out the rest.
+
 A feature that states its conditions has them listed under its sentence, and a
-verdict in the place of the **LLM** banner: **ensured by loaded** in green, or
+verdict in the place of **Needs review**: **ensured by loaded** in green, or
 **not ensured** in red with the reason beside it. Opening the tab says first
 everything that is known without running anything, and then runs the scenarios
 such features need, one feature after another, each verdict appearing as it is
@@ -278,18 +283,28 @@ yet**, with a **Run** button beside it.
 .. image:: /images/dt-requirements.png
   :width: 100%
   :align: center
-  :alt: The Requirements tab: the measured requirements with their marks, and the features, one of them with its conditions and the scenario that ensures it
+  :alt: The Requirements tab: the features, one of them with its conditions and the scenario that ensures it, and the measured requirements with their marks
 
-Every requirement can be changed there. The strip over the lists -- **Feature**,
-**Parameter**, **Port**, **Interface**, **Physics**, **Match**, **Price**, **Specified** -- opens a form to
-add one of that kind, and each row has **Edit** and **Remove**. They are ``pc req
+Every requirement can be changed there. Every list -- **Features**,
+**Parameters**, **Ports**, **Interfaces**, **Physics**, **Similar to** (``match:``), **Price**,
+**Must specify** (``has_material:`` and the like) -- is there whether anything is in it or
+not, with an **Add** button, and each row has a pencil that edits it and a bin that
+removes it. An object that requires nothing yet says "No requirements defined yet."
+over the lists. A form opens where it was asked for, in the list or under the
+row: Enter saves it (Ctrl+Enter in a text of several lines), Escape closes it, and
+what is wrong with it is said beside the field. Once a change is made the tab says
+what it was, with an **Undo** that puts it back.
+
+The changes are ``pc req
 add`` and ``pc req remove``, by the same daemon methods, so the tab writes
 exactly what the command line would and refuses what it would refuse, in the
 same words. A field is typed as a value on the command line is: ``5`` is the
-number, ``>5`` the comparison, with no YAML quoting; a feature's **Conditions** are
-the one exception, a mapping typed as ``partcad.yaml`` would hold it. Removing a feature that a
+number, ``>5`` the comparison, with no YAML quoting. Parameters, interfaces, objects
+and sketches there are already are suggested as they are typed. When a feature has to
+hold is asked for a condition at a time: the kind of scenario, the
+condition, the interface it is on and what it has to be. Removing a feature that a
 simulation or an analysis scenario names asks first, and then takes it out of
-those as well. An object whose requirements are not its own to change -- an
+those as well, which the tab cannot undo. An object whose requirements are not its own to change -- an
 alias, whose requirements are its source's, or one in a templated
 ``partcad.yaml`` -- says why, and offers no buttons.
 

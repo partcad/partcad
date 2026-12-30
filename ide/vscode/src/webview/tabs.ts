@@ -95,6 +95,9 @@ export class Tabs {
      */
     private readonly known = new Set<HTMLElement>();
 
+    /** How many things a tab has to say need looking at, by tab ('setCount'): kept through a rebuild of the strip. */
+    private readonly counts = new Map<TabId, { count: number; title: string }>();
+
     constructor(
         private readonly bar: HTMLElement,
         private readonly onSelect: (id: TabId) => void,
@@ -186,6 +189,7 @@ export class Tabs {
                 button.title = spec.hint;
             }
             button.addEventListener('click', () => this.click(spec.id));
+            this.markCount(button, spec.id);
             this.bar.appendChild(button);
         }
 
@@ -209,6 +213,39 @@ export class Tabs {
         this.requested = id;
         if (id !== undefined) {
             this.prefer(id);
+        }
+    }
+
+    /**
+     * Say on a tab how many things in it need looking at - the requirements that
+     * are not met - with 'title' as what they are; none takes it off.
+     */
+    public setCount(id: TabId, count: number, title: string): void {
+        if ((this.counts.get(id)?.count ?? 0) === count) {
+            return;
+        }
+        if (count > 0) {
+            this.counts.set(id, { count, title });
+        } else {
+            this.counts.delete(id);
+        }
+        for (const button of Array.from(this.bar.children) as HTMLElement[]) {
+            if (button.dataset.tab === id) {
+                // With the count that was there taken out.
+                empty(button);
+                button.textContent = this.specs.find((spec) => spec.id === id)?.label ?? '';
+                this.markCount(button, id);
+            }
+        }
+    }
+
+    private markCount(button: HTMLElement, id: TabId): void {
+        const said = this.counts.get(id);
+        if (said !== undefined) {
+            const badge = el('span', 'tab-count', String(said.count));
+            badge.title = said.title;
+            badge.setAttribute('aria-label', said.title);
+            button.appendChild(badge);
         }
     }
 

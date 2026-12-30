@@ -231,7 +231,13 @@ def _beginning(config: str) -> str:
 
 
 def _in_a_home(path: str) -> bool:
-    return os.path.realpath(path).startswith(("/home/", "/root/", "/run/user/", "/Users/"))
+    """Whether ``path`` is in somebody's home directory: as it is written, or where it leads.
+
+    Either is enough. A program elsewhere may be a link into a home, and '/home' may be a link itself: to
+    '/var/home' on some Linux systems, and to '/System/Volumes/Data/home' on macOS.
+    """
+    homes = ("/home/", "/root/", "/run/user/", "/Users/")
+    return os.path.abspath(path).startswith(homes) or os.path.realpath(path).startswith(homes)
 
 
 # ---- the files

@@ -110,6 +110,42 @@ def physics_fields() -> dict:
     return req._physics_fields()
 
 
+def _implemented(config) -> list:
+    """The interfaces a declaration's own 'implements:' names, in whichever shape it is written."""
+    implements = config.get("implements") if isinstance(config, dict) else None
+    if isinstance(implements, str):
+        return [implements]
+    return [str(name) for name in implements if isinstance(name, str)] if isinstance(implements, (dict, list)) else []
+
+
+def offered_names(package, config, name: str) -> dict:
+    """What a requirement of the object 'name' may be about, for a form to suggest.
+
+    Read off the declarations alone, 'package' being the 'partcad.yaml' the object
+    is in and 'config' the object's own, so nothing is loaded or built for it: the
+    interfaces the object implements, then the ones its package declares and the
+    ones its neighbours implement; the other objects it may be matched with; and
+    the sketches a port may be bounded by. Suggestions, never the whole of what is
+    accepted: any of them may name another package's.
+    """
+    package = package if isinstance(package, dict) else {}
+
+    def declared(section: str) -> dict:
+        found = package.get(section)
+        return found if isinstance(found, dict) else {}
+
+    matched = [str(other) for section in ("parts", "assemblies", "scenes") for other in declared(section)]
+    neighbours = [other for section in ("parts", "assemblies", "scenes") for other in declared(section).values()]
+    interfaces = _implemented(config) + [str(each) for each in declared("interfaces")]
+    for other in neighbours:
+        interfaces += _implemented(other)
+    return {
+        "interface_names": list(dict.fromkeys(interfaces)),
+        "object_names": [":" + other for other in matched if other != name],
+        "sketch_names": [str(each) for each in declared("sketches")],
+    }
+
+
 # --- the section ---------------------------------------------------------------
 
 
@@ -326,7 +362,7 @@ def add(
     (or None), a port's location (or None), an interface's
     requirement -- or, with 'instances', where each of those instances has to be
     -- a physical property's value (three of them for a vector), the percentages
-    of a match by amount, a yes-or-no requirement's boolean.
+    of a match by amount (None takes that amount out), a yes-or-no requirement's boolean.
 
     A feature that replaces one keeps what is not said of it: a sentence alone
     changes the sentence, and a mapping what it has a key for, which takes it out
@@ -582,14 +618,18 @@ def _add_match(section, like, name, value, _instances, replace) -> str:
         if amount in asked:
             raise EditError("'%s' and '%s' are both the %s: say it once" % (asked[amount][0], key, amount))
         asked[amount] = (key, percent)
+    held = [amount for amount, (_key, percent) in asked.items() if percent is not None]
+    if not held:
+        raise EditError("Say how closely '%s' has to be matched: a percentage of its %s" % (name, ", ".join(AMOUNTS)))
     taken = [amount for amount in asked if any(spelling in limits for spelling in AMOUNTS[amount])]
     if taken and not replace:
         raise _exists("Matching the %s of '%s'" % (" and ".join(taken), name))
     for amount, (_key, percent) in asked.items():
         for spelling in AMOUNTS[amount]:
             limits.pop(spelling, None)
-        limits[amount] = _written(percent)
-    return "matching the %s of '%s'" % (" and ".join(asked), name)
+        if percent is not None:
+            limits[amount] = _written(percent)
+    return "matching the %s of '%s'" % (" and ".join(held), name)
 
 
 def currency_code(name: str) -> str:

@@ -6,7 +6,8 @@
 """A server in the test's own process, on a loopback port: see `gateway_harness.py`.
 
 State directories are short on purpose: a socket's path has a limit of some
-hundred bytes, which pytest's own temporary directories reach.
+hundred bytes, which pytest's own temporary directories reach. They are in
+`/tmp` for the same reason: macOS's own temporary directory is half of that.
 """
 
 import contextlib
@@ -47,7 +48,7 @@ if NO_SERVER_HERE:
 
 @pytest.fixture
 def state_dir():
-    directory = os.path.realpath(tempfile.mkdtemp(prefix="pcs-"))
+    directory = os.path.realpath(tempfile.mkdtemp(prefix="pcs-", dir=None if os.name == "nt" else "/tmp"))
     yield directory
     # Whoever ran `pc` in it, and whether the test passed: a daemon outlives the command that
     # started it, and one whose directory is gone is one nothing finds again.
