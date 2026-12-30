@@ -128,7 +128,8 @@ export class DescriptionView {
             this.refused = undefined;
         }
         this.data = data;
-        this.sending = false;
+        // 'sending' stays as it is: a change on its way is answered by
+        // 'edited' or 'editFailed', and what is drawn meanwhile is from before it.
         this.render();
     }
 
@@ -334,7 +335,12 @@ export class DescriptionView {
                 return;
             }
             void Promise.all(files.map(async (file) => ({ name: file.name, content: await contentOf(file) }))).then(
-                (attach) => this.send({ images: imagePaths(data), attach }),
+                (attach) => {
+                    // Read while something else may have been shown: only onto the object they were dropped on.
+                    if (this.data?.object === data.object) {
+                        this.send({ images: imagePaths(this.data), attach });
+                    }
+                },
                 (error) => this.editFailed(`${error?.message ?? error}`),
             );
         });

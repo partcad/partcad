@@ -39,7 +39,9 @@ MAX_IMAGE_BYTES = 4 * 1024 * 1024
 ATTACHED_DIR = "images"
 
 # An image that is an address rather than a file of the package (see 'Project.render_readme').
-_ADDRESS = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*:")
+# A scheme of two characters at least: one letter and a colon is a drive of Windows, and a path.
+_ADDRESS = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]+:")
+_DRIVE = re.compile(r"^[a-zA-Z]:")
 
 # The types a thumbnail is drawn of, by what a browser draws.
 _DRAWN = ("image/png", "image/jpeg", "image/gif", "image/svg+xml", "image/webp", "image/bmp")
@@ -86,7 +88,12 @@ def desc_limit(kind: str) -> typing.Optional[int]:
 
 def is_address(image) -> bool:
     """Whether an entry of 'images:' is an address rather than a file of the package."""
-    return bool(_ADDRESS.match(str(image))) or os.path.isabs(str(image))
+    return bool(_ADDRESS.match(str(image)))
+
+
+def _is_rooted(image: str) -> bool:
+    """Whether 'image' names a place on a disk rather than one in a package, on this platform or another."""
+    return os.path.isabs(image) or image.startswith(("/", "\\")) or bool(_DRIVE.match(image))
 
 
 def _image_paths(config) -> list:
@@ -124,7 +131,7 @@ def image_data(directory: typing.Optional[str], image: str) -> dict:
     if is_address(image):
         entry["url"] = image
         return entry
-    path = _inside(directory, image) if directory else None
+    path = _inside(directory, image) if directory and not _is_rooted(image) else None
     if path is None:
         entry["error"] = "it is outside the package"
         return entry
@@ -153,7 +160,7 @@ def _checked_images(images, directory: typing.Optional[str]) -> list:
     for image in images:
         image = image.strip()
         if not _ADDRESS.match(image):
-            if os.path.isabs(image) or (directory and _inside(directory, image) is None):
+            if _is_rooted(image) or (directory and _inside(directory, image) is None):
                 raise DescribeError(
                     "'%s' is not a file of the package: an image is named relative to the package" % image
                 )

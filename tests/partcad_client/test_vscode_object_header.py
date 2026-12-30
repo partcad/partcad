@@ -81,6 +81,14 @@ def test_a_show_carries_the_applied_parameters_under_the_key_the_extension_reads
 def test_every_method_the_header_asks_is_one_the_daemon_has():
     registry = build_registry()
     backend = _read(BACKEND_TS)
+
+    def block(command):
+        """The text of one 'reg(...)' and no other's: up to the next one."""
+        start = backend.find("reg('%s'" % command)
+        assert start >= 0, "%s is not registered in %s" % (command, BACKEND_TS)
+        end = backend.find("reg('", start + 1)
+        return backend[start : end if end >= 0 else len(backend)]
+
     for command, method in (
         ("partcad.describeObject", "describe.object"),
         ("partcad.describeEdit", "describe.edit"),
@@ -88,12 +96,12 @@ def test_every_method_the_header_asks_is_one_the_daemon_has():
         ("partcad.objectInfo", "info.object"),
     ):
         assert method in registry
-        asked = re.search(r"reg\('%s',.*?this\.send\(\s*'([^']+)'" % re.escape(command), backend, re.S)
-        assert asked, "%s is not registered in %s" % (command, BACKEND_TS)
+        asked = re.search(r"this\.send\(\s*'([^']+)'", block(command))
+        assert asked, "%s sends nothing in %s" % (command, BACKEND_TS)
         assert asked.group(1) == method
     # 'info.object' is asked for its answer as data, and 'params.object' not to log its table.
-    assert re.search(r"reg\('partcad\.objectInfo'.*?data: true", backend, re.S)
-    assert re.search(r"reg\('partcad\.objectParams'.*?json: true", backend, re.S)
+    assert "data: true" in block("partcad.objectInfo")
+    assert "json: true" in block("partcad.objectParams")
 
 
 def test_a_kind_is_said_with_the_flag_the_daemon_reads_it_by():

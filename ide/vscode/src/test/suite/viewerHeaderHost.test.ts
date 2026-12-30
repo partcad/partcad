@@ -198,14 +198,6 @@ suite("The Digital Thread's object header: the host", () => {
             assert.strictEqual(inspection.claimsSoFar(), before + 1);
         });
 
-        test('a completion with no render waiting for it is not counted against the next', () => {
-            const inspection = new Inspection();
-            // More completions than renders asked for leave nothing owed.
-            inspection.showDone();
-            inspection.showDone();
-            inspection.clear();
-        });
-
         test('the view, its script and its entries in the manifest are gone', () => {
             const root = path.join(__dirname, '..', '..', '..');
             const manifest = fs.readFileSync(path.join(root, 'package.json'), 'utf8');

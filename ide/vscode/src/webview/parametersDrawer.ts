@@ -27,7 +27,8 @@ import {
     assignments,
     controlOf,
     defaultTexts,
-    differing,
+    differingFields,
+    sameValue,
     typeLine,
     valueText,
     valueTexts,
@@ -36,13 +37,13 @@ import { Waiting, el, empty, waitingLine } from './dom';
 
 export interface ParametersCallbacks {
     /** Show the object again with these values: what differs from the defaults, each as typed. */
-    onApply(values: Record<string, string | boolean>): void;
+    onApply(values: Record<string, string | boolean | unknown[]>): void;
 }
 
 /** The line under the grid: how many fields are not at their defaults. */
 export function statusLine(declared: readonly ParameterDeclaration[], texts: Readonly<Record<string, string>>): string {
     const settable = declared.filter((each) => each.type !== 'array').length;
-    const changed = Object.keys(differing(declared, texts)).length;
+    const changed = Object.keys(differingFields(declared, texts)).length;
     if (changed === 0) {
         return settable === 1 ? 'It is at its default' : `All ${settable} are at their defaults`;
     }
@@ -55,7 +56,9 @@ export function isPending(
     texts: Readonly<Record<string, string>>,
     applied: Readonly<Record<string, string>>,
 ): boolean {
-    return declared.some((each) => each.type !== 'array' && texts[each.name] !== applied[each.name]);
+    return declared.some(
+        (each) => each.type !== 'array' && !sameValue(each.type, texts[each.name], applied[each.name]),
+    );
 }
 
 /** The step of a number control: whole numbers for an 'int', anything for a 'float'. */
@@ -76,7 +79,10 @@ export class ParametersDrawer {
     private declared: ParameterDeclaration[] = [];
     private texts: Record<string, string> = {};
     private applied: Record<string, string> = {};
+    /** The values the object on screen was built with, as the show carried them: an array's is sent back as it came. */
+    private shownWith: Record<string, unknown> | undefined;
     private defaults: Record<string, string> = {};
+    private grid: HTMLFieldSetElement | undefined;
     private fields: Field[] = [];
     private drawn: string | undefined;
     private applying = false;
@@ -130,6 +136,7 @@ export class ParametersDrawer {
         this.drawn = key;
         this.declared = declared;
         this.applied = appliedTexts;
+        this.shownWith = applied;
         this.defaults = defaultTexts(declared);
         this.texts = { ...appliedTexts };
         this.applying = false;
@@ -139,6 +146,10 @@ export class ParametersDrawer {
 
     /** The show Apply asked for has been made, or could not be: the button is let go, and a failure said. */
     public applyDone(error?: string): void {
+        if (!this.applying) {
+            // Drawn again since, for another object or other values: nothing here waits for it.
+            return;
+        }
         this.applying = false;
         this.failure = error;
         this.update();
@@ -147,7 +158,10 @@ export class ParametersDrawer {
     private draw(): void {
         empty(this.root);
         this.fields = [];
-        const grid = this.root.appendChild(el('div', 'parameters-grid'));
+        // A fieldset, so that every control in it is disabled at once while a
+        // show is on its way: what is typed then would be lost to its values.
+        const grid = this.root.appendChild(el('fieldset', 'parameters-grid'));
+        this.grid = grid;
         for (const declaration of this.declared) {
             const field = this.field(declaration);
             this.fields.push(field);
@@ -180,7 +194,7 @@ export class ParametersDrawer {
         this.applying = true;
         this.failure = undefined;
         this.update();
-        this.callbacks.onApply(assignments(this.declared, this.texts));
+        this.callbacks.onApply(assignments(this.declared, this.texts, this.shownWith));
     }
 
     /** A field was set, by the reader or by a reset: keep it, and say what follows from it. */
@@ -196,7 +210,8 @@ export class ParametersDrawer {
     private update(): void {
         for (const field of this.fields) {
             const name = field.declaration.name;
-            const modified = field.control !== 'array' && this.texts[name] !== this.defaults[name];
+            const modified =
+                field.control !== 'array' && !sameValue(field.declaration.type, this.texts[name], this.defaults[name]);
             field.cell.className = `parameter${modified ? ' modified' : ''}`;
             field.reset.hidden = !modified;
         }
@@ -213,7 +228,11 @@ export class ParametersDrawer {
                 : 'Nothing differs from what is shown';
         }
         if (this.resetAll !== undefined) {
-            this.resetAll.disabled = Object.keys(differing(this.declared, this.texts)).length === 0;
+            this.resetAll.disabled =
+                this.applying || Object.keys(differingFields(this.declared, this.texts)).length === 0;
+        }
+        if (this.grid !== undefined) {
+            this.grid.disabled = this.applying;
         }
     }
 
@@ -248,7 +267,8 @@ export class ParametersDrawer {
         const label = declaration.name;
         const onEnter = (input: HTMLElement) =>
             input.addEventListener('keydown', (event) => {
-                if ((event as KeyboardEvent).key === 'Enter') {
+                // Not while a text is being composed: Enter then commits the composition.
+                if ((event as KeyboardEvent).key === 'Enter' && !(event as KeyboardEvent).isComposing) {
                     event.preventDefault();
                     this.apply();
                 }

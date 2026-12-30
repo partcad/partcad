@@ -6261,11 +6261,9 @@ def params_object(session: "Session", params):
         pc.logging.info(implementation_parameters.table(path, rows))
     # What the object named is built with, an instance's values among them
     # ('bolt;length=10'): what the IDE's Parameters drawer starts from.
-    applied = {
-        str(name): pc_parameters.parameter_value(each)
-        for name, each in (declared.items() if isinstance(declared, dict) else ())
-        if isinstance(each, dict)
-    }
+    applied = pc_parameters.applied_values(
+        {name: each for name, each in declared.items() if isinstance(each, dict)} if isinstance(declared, dict) else {}
+    )
     return {"object": path, "kind": kind, "parameters": rows, "applied": applied}
 
 
@@ -7034,23 +7032,24 @@ def describe_edit(session: "Session", params):
     attached: list = []
     # The files this request wrote, to take back if the declaration is then not written.
     written: list = []
-    try:
+
+    def edit(declaration):
+        # Under the package's edit lock, and of the declaration as the file has
+        # it now: the list a file is added to is the one being written, not the
+        # one this context read a while ago, which another request may have
+        # added to since.
         if attach:
-            # Only an object has 'images:', and an object has a name.
-            assert declared is not None
             if description.IMAGES not in changes:
-                config = project.object_config(kind, declared)
-                changes[description.IMAGES] = description.read(config, kind)[description.IMAGES] or []
+                changes[description.IMAGES] = description.read(declaration, kind)[description.IMAGES] or []
             for each in attach:
                 name, created = _attach_image(directory, each["name"], each["content"])
                 attached.append(name)
                 if created is not None:
                     written.append(created)
             changes[description.IMAGES] = list(changes[description.IMAGES] or []) + attached
+        return description.edit(declaration, kind, changes, directory)
 
-        def edit(declaration):
-            return description.edit(declaration, kind, changes, directory)
-
+    try:
         if kind == "package":
             said = project.edit_package_declaration(
                 edit, "its description", keys=description.TOUCHED, read_back=description.read_back(changes)
@@ -7065,15 +7064,19 @@ def describe_edit(session: "Session", params):
                 keys=description.TOUCHED,
                 read_back=description.read_back(changes),
             )
-    except ValueError as e:
-        # Nothing was declared, so nothing is left behind: a file nobody names
-        # in the package would be one nobody knows to remove.
+    except BaseException as e:
+        # Nothing was declared, so nothing is left behind, whatever stopped it:
+        # a file nobody names in the package is one nobody knows to remove.
         for path in written:
             try:
                 os.remove(path)
             except OSError:
                 pass
-        raise JsonRpcError(USAGE_ERROR, str(e)) from e
+        if isinstance(e, ValueError):
+            raise JsonRpcError(USAGE_ERROR, str(e)) from e
+        if isinstance(e, OSError):
+            raise JsonRpcError(USAGE_ERROR, "The file could not be written: %s" % (e.strerror or e)) from e
+        raise
     # Written behind the context's back, as 'copy.object' writes.
     ctx.reload_packages([project.name])
     _invalidate_context(session, params)
@@ -7087,6 +7090,11 @@ def _attach_image(directory, name: str, content: str) -> tuple:
     Under 'description.ATTACHED_DIR'. A file of that name with these very bytes
     is the file already attached, and nothing is written (None); one with other
     bytes keeps its name, and this one gets a number.
+
+    Nothing is written through a link. The directory has to be the package's
+    own -- a link to somewhere else is refused -- and a name that is a link,
+    dangling or not, is a name that is taken: the file is created only where
+    nothing is, and never by following what is there.
     """
     import base64
     import binascii
@@ -7102,22 +7110,36 @@ def _attach_image(directory, name: str, content: str) -> tuple:
         data = base64.b64decode(content, validate=True)
     except (binascii.Error, ValueError) as e:
         raise ValueError("The file '%s' did not arrive whole: %s" % (name, e)) from e
-    folder = os.path.join(directory, description.ATTACHED_DIR)
+    root = os.path.realpath(directory)
+    folder = os.path.join(root, description.ATTACHED_DIR)
+    if os.path.islink(folder) or (os.path.lexists(folder) and not os.path.isdir(folder)):
+        raise ValueError(
+            "'%s' of the package is not a directory of its own, so no file is copied into it" % description.ATTACHED_DIR
+        )
     os.makedirs(folder, exist_ok=True)
     stem, extension = os.path.splitext(base)
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
     for count in range(0, 1000):
         candidate = base if count == 0 else "%s-%d%s" % (stem, count, extension)
         path = os.path.join(folder, candidate)
-        created = None
-        if os.path.exists(path):
+        declared_as = "%s/%s" % (description.ATTACHED_DIR, candidate)
+        if os.path.islink(path):
+            continue
+        if os.path.lexists(path):
+            if not os.path.isfile(path):
+                continue
             with open(path, "rb") as fp:
                 if fp.read() != data:
                     continue
-        else:
-            with open(path, "wb") as fp:
-                fp.write(data)
-            created = path
-        return "%s/%s" % (description.ATTACHED_DIR, candidate), created
+            return declared_as, None
+        try:
+            descriptor = os.open(path, flags, 0o644)
+        except FileExistsError:
+            # Made between the look and the write: another name.
+            continue
+        with os.fdopen(descriptor, "wb") as fp:
+            fp.write(data)
+        return declared_as, path
     raise ValueError("Too many files are called '%s' in '%s'" % (base, folder))
 
 

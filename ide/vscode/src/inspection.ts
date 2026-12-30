@@ -159,6 +159,9 @@ export class Inspection {
      * (`PartcadViewer.showPackage`, `showSoftware`, `showDeclaration`).
      */
     public shownWithoutRender(kind: string, item: ItemData): void {
+        // A render still under way is superseded, as by any newer inspection:
+        // its show would otherwise land over what is shown now.
+        this._rendering?.cancel();
         this.shown = { kind, item, params: {} };
     }
 

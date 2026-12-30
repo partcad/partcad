@@ -1613,8 +1613,8 @@ export interface ApplyParametersMessage {
     type: 'applyParameters';
     token: number;
     target: ShownTarget;
-    /** What differs from the defaults, each as typed; a flag as the boolean it is. */
-    values: Record<string, string | boolean>;
+    /** What differs from the defaults, each as typed; a flag as the boolean it is, an array as the list it was shown with. */
+    values: Record<string, string | boolean | unknown[]>;
 }
 
 /** Renderer to host: convert the object on screen into another type (the Details drawer's Type list). */

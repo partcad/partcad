@@ -2776,9 +2776,7 @@ class Shape(ShapeConfiguration):
         declared = config.get("parameters") if isinstance(config, dict) else None
         if not isinstance(declared, dict) or not declared:
             declared = self.config.get("parameters") if isinstance(self.config, dict) else None
-        if not isinstance(declared, dict):
-            return {}
-        return {str(name): pc_parameters.parameter_value(each) for name, each in declared.items()}
+        return pc_parameters.applied_values(declared)
 
     def _drawn_exploded(self, ctx: Context) -> bool:
         """Whether this is an exploded view, which the viewer does not pull apart again. An assembly's to say."""

@@ -27,7 +27,9 @@ import {
     controlOf,
     declaredName,
     differing,
+    differingFields,
     objectReference,
+    sameValue,
     typeLine,
     valueText,
     valueTexts,
@@ -250,21 +252,52 @@ suite("The Digital Thread's object header", () => {
             assert.strictEqual(valueText('float', 'wide'), 'wide');
         });
 
-        test('only what differs from its default is said, and an array never', () => {
-            const texts = valueTexts(DECLARED, { thickness: 6.5, flat: true, holes: 2, pattern: [1] });
-            assert.deepStrictEqual(differing(DECLARED, texts), { thickness: '6.5', flat: 'true' });
-            // As typed, and a flag as the boolean it is.
-            assert.deepStrictEqual(assignments(DECLARED, texts), { thickness: '6.5', flat: true });
+        test('only what differs from its default is said', () => {
+            const shownWith = { thickness: 6.5, flat: true, holes: 2, pattern: [1] };
+            const texts = valueTexts(DECLARED, shownWith);
+            assert.deepStrictEqual(differing(DECLARED, texts), { thickness: '6.5', flat: 'true', pattern: '1' });
+            assert.deepStrictEqual(differingFields(DECLARED, texts), { thickness: '6.5', flat: 'true' });
+            // As typed, and a flag as the boolean it is. An array is no field's to
+            // set, so it is sent as the list the object was shown with: left
+            // out, the object would be built again with its default.
+            assert.deepStrictEqual(assignments(DECLARED, texts, shownWith), {
+                thickness: '6.5',
+                flat: true,
+                pattern: [1],
+            });
+            assert.deepStrictEqual(assignments(DECLARED, valueTexts(DECLARED, undefined), {}), {});
+        });
+
+        test('two spellings of one number are one value, and it is still sent as typed', () => {
+            assert.ok(sameValue('float', '5', '5.0'));
+            assert.ok(sameValue('int', '2', '2.0'));
+            assert.ok(!sameValue('float', '5', '5.5'));
+            assert.ok(!sameValue('string', '5', '5.0'));
+            assert.ok(!sameValue('float', '', '0'));
+            const texts = { ...valueTexts(DECLARED, undefined), thickness: '5' };
+            assert.deepStrictEqual(differing(DECLARED, texts), {});
+            assert.ok(!isPending(DECLARED, texts, valueTexts(DECLARED, undefined)));
+            assert.deepStrictEqual(assignments(DECLARED, { ...texts, thickness: '6.50' }), { thickness: '6.50' });
         });
 
         test("the reference is what 'pc' takes, parameters included and sorted", () => {
-            assert.strictEqual(objectReference('part', '//pub/demo', 'bracket'), '//pub/demo:bracket');
+            assert.strictEqual(objectReference('part', '//pub/demo', 'bracket', {}), '//pub/demo:bracket');
+            // Until the daemon has said what is declared, the name is kept as it was shown.
+            assert.strictEqual(objectReference('part', '//pub/demo', 'bracket;t=6.5'), '//pub/demo:bracket;t=6.5');
+            assert.strictEqual(
+                referenceOf(part({ name: 'bracket;thickness=6.5', declared: undefined, applied: undefined })),
+                '//pub/demo:bracket;thickness=6.5',
+            );
+            assert.strictEqual(
+                referenceOf(part({ applied: valueTexts(DECLARED, { pattern: [1, 2] }) })),
+                '//pub/demo:bracket;pattern=1,2',
+            );
             assert.strictEqual(
                 objectReference('part', '//pub/demo', 'bracket;anything=1', { thickness: '6.5', flat: 'true' }),
                 '//pub/demo:bracket;flat=true,thickness=6.5',
             );
             assert.strictEqual(objectReference('package', '//pub/demo', '//pub/demo'), '//pub/demo');
-            assert.strictEqual(objectReference('part', null, 'shape'), 'shape');
+            assert.strictEqual(objectReference('part', null, 'shape', {}), 'shape');
             assert.strictEqual(declaredName('bracket;thickness=6.5'), 'bracket');
             assert.strictEqual(
                 referenceOf(part({ applied: valueTexts(DECLARED, { thickness: 6.5 }) })),
@@ -514,7 +547,7 @@ suite("The Digital Thread's object header", () => {
 
         function drawer() {
             const root = element();
-            const applied: Record<string, string | boolean>[] = [];
+            const applied: Record<string, string | boolean | unknown[]>[] = [];
             const view = new ParametersDrawer(root, { onApply: (values) => applied.push(values) });
             return { view, root: fake(root), applied };
         }
@@ -640,6 +673,51 @@ suite("The Digital Thread's object header", () => {
             view.show('bracket', DECLARED, { label: 'applied' });
             assert.strictEqual(view.values.label, 'applied');
             assert.ok(button(root, 'Apply').disabled);
+        });
+
+        test('an array the object was shown with is kept when another value is applied', () => {
+            const { view, root, applied } = drawer();
+            view.show('bracket', DECLARED, { pattern: [1, 2, 3] });
+            const holes = labelled(root, 'holes');
+            holes.value = '4';
+            holes.fire('input');
+            button(root, 'Apply').fire('click');
+            assert.deepStrictEqual(applied, [{ holes: '4', pattern: [1, 2, 3] }]);
+        });
+
+        test('while a show is on its way the fields wait, and Enter that commits a composition applies nothing', () => {
+            const { view, root, applied } = drawer();
+            view.show('bracket', DECLARED, undefined);
+            const label = labelled(root, 'label');
+            label.value = 'か';
+            label.fire('input');
+            label.fire('keydown', { key: 'Enter', isComposing: true });
+            assert.deepStrictEqual(applied, []);
+            label.fire('keydown', { key: 'Enter' });
+            assert.strictEqual(applied.length, 1);
+            const grid = find(root, 'parameters-grid')[0];
+            assert.ok(grid.disabled, 'the fields are disabled while it is applied');
+            // The show arrives with what was applied, and then the word that it was made.
+            view.show('bracket', DECLARED, { label: 'か' });
+            view.applyDone();
+            assert.ok(!find(root, 'parameters-grid')[0].disabled);
+        });
+
+        test('a value applied that the object already has lets go of Apply when the host says it was made', () => {
+            const { view, root } = drawer();
+            view.show('bracket', DECLARED, { thickness: 6.5 });
+            const field = labelled(root, 'thickness');
+            field.value = '6.25';
+            field.fire('input');
+            button(root, 'Apply').fire('click');
+            // The same answer as the one on screen draws nothing again; the word that it was made lets go.
+            view.show('bracket', DECLARED, { thickness: 6.5 });
+            assert.strictEqual(said(button(root, 'Applying…')), 'Applying…');
+            view.applyDone();
+            assert.strictEqual(said(button(root, 'Apply')), 'Apply');
+            // And a word for a show nothing waits for any more changes nothing.
+            view.applyDone('late');
+            assert.notStrictEqual(said(find(root, 'parameters-status')[0]), 'late');
         });
 
         test('a show that failed lets go of Apply and says why', () => {
@@ -867,6 +945,20 @@ suite("The Digital Thread's object header", () => {
             assert.deepStrictEqual(calls, ['open images/photo.png', 'attach images/photo.png,old.png']);
             labelled(root, 'Remove old.png').fire('click');
             assert.deepStrictEqual(edits, [{ images: ['images/photo.png'] }]);
+        });
+
+        test('what is drawn again while a change is on its way does not let a second one be sent', () => {
+            const { description, root, edits } = view();
+            const data = described({ images: [image, { path: 'old.png' }] });
+            description.show(data);
+            labelled(root, 'Remove old.png').fire('click');
+            // Asked again meanwhile, and answered from before the change.
+            description.show(data);
+            assert.ok(labelled(root, 'Remove photo.png').disabled);
+            labelled(root, 'Remove photo.png').fire('click');
+            assert.strictEqual(edits.length, 1);
+            description.edited();
+            assert.ok(!labelled(root, 'Remove photo.png').disabled);
         });
 
         test('both are read-only, with the reason, where the requirements are', () => {

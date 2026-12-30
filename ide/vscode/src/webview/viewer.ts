@@ -741,7 +741,8 @@ requirementsView.setLead(descriptionView.element);
  */
 function showHeader(message: ShowMessage): void {
     headerAwaiting.clear();
-    parametersApplying = undefined;
+    // Not 'parametersApplying': the show Apply asked for arrives before the
+    // word that it was made, and the drawer waits for that word.
     const of = declarationOf(message);
     const askable = isAskable(message);
     if (of !== headerOf || !askable) {

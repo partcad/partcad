@@ -128,7 +128,27 @@ export function valueTexts(
     return texts;
 }
 
-/** The parameters whose text in 'texts' is not their default's, in the order declared: name to that text. */
+/**
+ * Whether two texts of a parameter's value are one value: the same text, or -
+ * of a number - two spellings of one number ('5' and '5.0'). What is compared,
+ * never what is sent: a value goes to the daemon as it was typed.
+ */
+export function sameValue(type: string | undefined, a: string | undefined, b: string | undefined): boolean {
+    if (a === b) {
+        return true;
+    }
+    if (a === undefined || b === undefined || (type !== 'float' && type !== 'int')) {
+        return false;
+    }
+    const [x, y] = [a.trim(), b.trim()];
+    return x !== '' && y !== '' && Number.isFinite(Number(x)) && Number(x) === Number(y);
+}
+
+/**
+ * The parameters whose value in 'texts' is not their default, in the order
+ * declared: name to its text. An array among them: it is not set in a field,
+ * and the one the object was shown with is still what it is built with.
+ */
 export function differing(
     declared: readonly ParameterDeclaration[],
     texts: Readonly<Record<string, string>>,
@@ -136,26 +156,49 @@ export function differing(
     const defaults = defaultTexts(declared);
     const changed: Record<string, string> = {};
     for (const each of declared) {
-        if (each.type !== 'array' && texts[each.name] !== undefined && texts[each.name] !== defaults[each.name]) {
+        if (texts[each.name] !== undefined && !sameValue(each.type, texts[each.name], defaults[each.name])) {
             changed[each.name] = texts[each.name];
         }
     }
     return changed;
 }
 
+/** 'differing', of the parameters a field sets: every one but an array. */
+export function differingFields(
+    declared: readonly ParameterDeclaration[],
+    texts: Readonly<Record<string, string>>,
+): Record<string, string> {
+    return differing(
+        declared.filter((each) => each.type !== 'array'),
+        texts,
+    );
+}
+
 /**
  * What a show of the object with these values is asked with: each value as
  * typed, a flag as the boolean it is. Only what differs from its default, so
  * that the instance asked for is the one a name spelled by hand would be.
+ *
+ * An array is not set in a field, so it is sent as the list the object was
+ * shown with ('applied'), where that is not its default: left out, the object
+ * would be built again with the default, and nothing here could put it back.
  */
 export function assignments(
     declared: readonly ParameterDeclaration[],
     texts: Readonly<Record<string, string>>,
-): Record<string, string | boolean> {
+    applied?: Readonly<Record<string, unknown>>,
+): Record<string, string | boolean | unknown[]> {
     const types = new Map(declared.map((each) => [each.name, each.type]));
-    const sent: Record<string, string | boolean> = {};
+    const sent: Record<string, string | boolean | unknown[]> = {};
     for (const [name, text] of Object.entries(differing(declared, texts))) {
-        sent[name] = types.get(name) === 'bool' ? text === 'true' : text;
+        if (types.get(name) === 'array') {
+            const shown = applied?.[name];
+            if (Array.isArray(shown)) {
+                sent[name] = shown;
+            }
+        } else {
+            sent[name] = types.get(name) === 'bool' ? text === 'true' : text;
+        }
     }
     return sent;
 }
@@ -170,17 +213,23 @@ export function declaredName(name: string): string {
  * The object as 'pc' takes it, parameters included: '//pkg:name;thickness=6.5'.
  *
  * 'changed' is what differs from the defaults ('differing'); its names are
- * sorted, as PartCAD sorts them in an instance's name. A package is its own
- * name, and an object with no package is its name alone.
+ * sorted, as PartCAD sorts them in an instance's name. Left out - the daemon
+ * has not said what the object declares - the name is kept as it was shown. A
+ * package is its own name, and an object with no package is its name alone.
  */
 export function objectReference(
     kind: string | null | undefined,
     pkg: string | null | undefined,
     name: string | null | undefined,
-    changed: Readonly<Record<string, string>> = {},
+    changed?: Readonly<Record<string, string>>,
 ): string {
     if (kind === 'package') {
         return name ?? pkg ?? '';
+    }
+    if (changed === undefined) {
+        // What differs is not known yet: the name as it was shown, values and
+        // all, rather than the default instance of it.
+        return `${pkg ? `${pkg}:` : ''}${name ?? ''}`;
     }
     const bare = declaredName(name ?? '');
     const values = Object.keys(changed)

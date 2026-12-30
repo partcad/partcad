@@ -75,6 +75,8 @@ declaration alone (`controlOf`): a checkbox for a `bool`; a segmented choice for
 values and a `<select>` beyond that; a slider with a number field kept in step for an `int` or a `float` with both
 `min` and `max`; otherwise a number field (`int`) or a decimal text field (`float`); a text field for a `string`.
 An `array` is shown, read-only, with a note that it is edited in the declaration -- do not grow it into an editor.
+An array the object is **shown with** is not lost for being read-only: **Apply** sends it back as the list it was
+shown with, and the copied reference carries it. Only the field cannot change it.
 
 **Changes are applied explicitly** (the owner's decision). Nothing is shown again until **Apply** is pressed or
 Enter is pressed in a field. Apply posts `applyParameters`, and the host runs the Explorer's inspect command for
@@ -126,6 +128,8 @@ are read-only, saying why, wherever the tab's requirements are -- the daemon's `
 or with a number after it where that name is taken by other bytes; the same bytes again are the same file. The
 host decides which it is (`withinPackage`): a file picked inside the package is added by its path, and anything
 else, a file dropped on the tile included, is sent as bytes.
+The copy is made **inside the edit, under the lock that writes the list**, so two attaches at once both land, and
+a link in `images/` is never written through. A copy whose edit failed is removed again.
 
 ## Software, and the kinds' tab sets
 

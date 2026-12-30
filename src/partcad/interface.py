@@ -1371,9 +1371,7 @@ class Interface:
             declared = interface_config.construction_parameters(self.config.get(interface_config.PARAMETERS))
         except Exception:  # pylint: disable=broad-except
             return {}
-        if not isinstance(declared, dict):
-            return {}
-        return {str(name): pc_parameters.parameter_value(each) for name, each in declared.items()}
+        return pc_parameters.applied_values(declared)
 
     def show(self, ctx: typing.Optional["Context"] = None, tab=None, scenario=None, extra_details=None, detail=None):
         asyncio.run(self.show_async(ctx, tab=tab, scenario=scenario, extra_details=extra_details, detail=detail))

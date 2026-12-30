@@ -419,3 +419,67 @@ def test_a_file_attached_to_a_change_that_is_refused_is_not_left_behind(session,
         _edit(session, object="bracket", desc="x" * 1001, attach=[{"name": "photo.png", "content": content}])
     assert not (package / "images" / "photo.png").exists()
     assert "images" not in _config(package)["parts"]["bracket"]
+
+
+def test_a_file_is_not_attached_through_a_link(session, package, tmp_path_factory):
+    outside = tmp_path_factory.mktemp("outside")
+    content = base64.b64encode(PNG).decode("ascii")
+    # A name that is a link, dangling or not, is a name that is taken: nothing is written where it leads.
+    (package / "images").mkdir()
+    (package / "images" / "photo.png").symlink_to(outside / "written.png")
+    answer = _edit(session, object="bracket", attach=[{"name": "photo.png", "content": content}])
+    assert answer["attached"] == ["images/photo-1.png"]
+    assert not (outside / "written.png").exists()
+    assert (package / "images" / "photo-1.png").read_bytes() == PNG
+
+
+def test_a_file_is_not_attached_into_a_directory_that_is_a_link(session, package, tmp_path_factory):
+    outside = tmp_path_factory.mktemp("elsewhere")
+    (package / "images").symlink_to(outside, target_is_directory=True)
+    before = (package / "partcad.yaml").read_text()
+    with pytest.raises(JsonRpcError, match="not a directory of its own"):
+        _edit(session, object="bracket", attach=[{"name": "photo.png", "content": base64.b64encode(PNG).decode()}])
+    assert list(outside.iterdir()) == []
+    assert (package / "partcad.yaml").read_text() == before
+
+
+def test_an_attached_file_is_added_to_the_list_the_file_has_now(session, package):
+    # Written by another request since this context read the package: it is kept.
+    content = base64.b64encode(PNG).decode("ascii")
+    stale = _fresh(session)
+    text = (
+        (package / "partcad.yaml")
+        .read_text()
+        .replace("    desc: Holds a shelf\n", "    desc: Holds a shelf\n    images: [other.png]\n")
+    )
+    (package / "partcad.yaml").write_text(text)
+    operations.describe_edit(
+        stale, {"package": "//headerdemo", "object": "bracket", "attach": [{"name": "photo.png", "content": content}]}
+    )
+    assert _config(package)["parts"]["bracket"]["images"] == ["other.png", "images/photo.png"]
+
+
+def test_a_drive_letter_is_a_path_and_no_address(session, package):
+    assert not description.is_address("C:/pics/a.png")
+    assert description.is_address("https://example.com/a.png")
+    for image in ("C:/pics/a.png", "C:\\pics\\a.png", "\\server\\a.png"):
+        with pytest.raises(JsonRpcError, match="not a file of the package"):
+            _edit(session, object="bracket", images=[image])
+
+
+def test_a_value_json_cannot_spell_is_carried_as_its_text():
+    import datetime
+    import json
+
+    from partcad_utils import parameters
+
+    applied = parameters.applied_values(
+        {
+            "made": {"type": "string", "default": datetime.date(2024, 1, 1)},
+            "limit": {"type": "float", "default": float("inf")},
+            "holes": {"type": "array", "default": [1, float("nan")]},
+            "width": {"type": "float", "default": 5.0, "value": 6.5},
+        }
+    )
+    assert applied == {"made": "2024-01-01", "limit": "inf", "holes": [1, "nan"], "width": 6.5}
+    json.loads(json.dumps(applied, allow_nan=False))

@@ -130,7 +130,9 @@ export function valueChips(model: HeaderModel): { name: string; text: string }[]
 /** The object as 'pc' would take it, parameters included. */
 export function referenceOf(model: HeaderModel): string {
     const changed =
-        Array.isArray(model.declared) && model.applied !== undefined ? differing(model.declared, model.applied) : {};
+        Array.isArray(model.declared) && model.applied !== undefined
+            ? differing(model.declared, model.applied)
+            : undefined;
     return objectReference(model.kind, model.package, model.name, changed);
 }
 
