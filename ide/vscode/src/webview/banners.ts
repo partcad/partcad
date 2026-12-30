@@ -420,7 +420,7 @@ function ansiSpan(span: AnsiSpan): HTMLElement {
 }
 
 /** A codicon, drawn from its path. */
-function icon(path: string, className: string): Element {
+export function icon(path: string, className: string): Element {
     const svg = document.createElementNS(SVG, 'svg');
     svg.setAttribute('class', className);
     svg.setAttribute('viewBox', '0 0 16 16');

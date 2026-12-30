@@ -6314,11 +6314,13 @@ def _requirements_sections(ctx: "Context", package, kind, name, obj: "Shape") ->
     ``editable`` is null when 'requirements.add' would write, and otherwise says
     why it would not -- so the IDE offers nothing it would then refuse. And what
     the forms offer: the physical properties a requirement may name, the
-    yes-or-no requirements, and the parameters the object declares
-    (``parameter_names``), which a parameter requirement is usually about --
-    though one may name a parameter the design does not declare yet.
+    yes-or-no requirements, the conditions a feature may state by kind of scenario
+    (``condition_fields``), and the names a requirement is usually about -- the
+    parameters the object declares (``parameter_names``), interfaces, objects to
+    match and sketches (see 'requirements_edit.offered_names') -- though one may
+    name a parameter the design does not declare yet, or what is in another package.
     """
-    from partcad import requirements, requirements_edit
+    from partcad import requirements, requirements_edit, scenario_conditions
     from partcad.shape_config import final_config
 
     config = getattr(obj, "config", None)
@@ -6330,6 +6332,8 @@ def _requirements_sections(ctx: "Context", package, kind, name, obj: "Shape") ->
         fields = requirements_edit.physics_fields()
     except Exception:  # pylint: disable=broad-except
         fields = {}
+
+    project = ctx.get_project(package)
 
     def structured(section):
         # The free-form shapes the section had before it had structure, as the
@@ -6345,6 +6349,8 @@ def _requirements_sections(ctx: "Context", package, kind, name, obj: "Shape") ->
         "physics_fields": fields,
         "has_names": requirements_edit.has_names(),
         "parameter_names": sorted(requirements.declared_parameters(obj)),
+        "condition_fields": scenario_conditions.fields(),
+        **requirements_edit.offered_names(getattr(project, "config_obj", None), resolved, _declared_name(name)),
     }
 
 
@@ -6367,6 +6373,8 @@ def _package_requirements_sections(project: "Project") -> dict:
         "physics_fields": {},
         "has_names": requirements_edit.has_names(),
         "parameter_names": [],
+        # A package's feature is a sentence: no scenario is run of a package.
+        "condition_fields": {},
         "kinds": list(_PACKAGE_REQUIREMENTS),
     }
 

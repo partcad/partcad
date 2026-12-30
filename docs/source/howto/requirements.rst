@@ -20,11 +20,14 @@ is then checked by the analyses and simulations that name it. Any value may be a
 that is checked: ``mass: "<=%width * 0.0005%"``.
 
 In the IDE
-  Display the object and open **Requirements**. The strip over the lists adds a requirement of each kind, in a
-  form that writes it into the object's ``partcad.yaml`` on **Save**; the buttons on a row edit or remove it. Each
-  port, interface and physical property gets a green or a red mark for whether the object meets it, and each
-  feature says what validates it: a simulation, an analysis scenario, or an **LLM** -- an agent reading the
-  evidence with ``/pc:qual-test``. One that states its conditions says which scenario ensures it, or why none does. An object that declares no requirements yet is where the first one is added.
+  Display the object and open **Requirements**. Each list has an **Add** button, whose form writes the
+  requirement into the object's ``partcad.yaml`` on **Save**; the pencil and the bin on a row edit and remove it, and
+  **Undo** puts the last change back. Each
+  port, interface and physical property gets a green or a red mark for whether the object meets it -- **Show only
+  unmet** lists the red ones alone -- and each
+  feature says what validates it: a simulation, an analysis scenario, or **Needs review** -- a person, or an agent,
+  reading the evidence with ``/pc:qual-test``. One that states its conditions says which scenario ensures it, or why
+  none does.
 
 On the command line
   .. code-block:: shell

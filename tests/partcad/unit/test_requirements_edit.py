@@ -134,6 +134,39 @@ def test_a_match_is_held_to_amount_by_amount_and_weight_is_the_mass():
     assert declaration["requirements"]["match"] == {":old": {"volume": "10%"}}
 
 
+def test_an_amount_of_a_match_said_to_be_none_is_taken_out_and_one_not_said_is_kept():
+    declaration = _declaration({"match": {":old": {"weight": 5, "volume": "10%", "displacement": 3}}})
+    said = edit.add(declaration, "match", ":old", {"mass": None, "volume": "8%"}, replace=True)
+    assert declaration["requirements"]["match"] == {":old": {"displacement": 3, "volume": "8%"}}
+    assert said == "matching the volume of ':old'"
+    with pytest.raises(edit.EditError, match="how closely"):
+        edit.add(declaration, "match", ":old", {"volume": None}, replace=True)
+
+
+def test_what_a_form_suggests_is_read_off_the_declarations():
+    package = {
+        "interfaces": {"mount": {}, "shelf": {}},
+        "sketches": {"outline": {}},
+        "parts": {
+            "bracket": {"implements": {"m3": {"left": None}, "mount": None}},
+            "nut": {"implements": "m5"},
+            "plain": None,
+        },
+        "assemblies": {"rack": {"implements": ["shelf", "m3"]}},
+    }
+    assert edit.offered_names(package, package["parts"]["bracket"], "bracket") == {
+        # What it implements first, then the package's own, then its neighbours', each once.
+        "interface_names": ["m3", "mount", "shelf", "m5"],
+        "object_names": [":nut", ":plain", ":rack"],
+        "sketch_names": ["outline"],
+    }
+    assert edit.offered_names(None, None, "bracket") == {
+        "interface_names": [],
+        "object_names": [],
+        "sketch_names": [],
+    }
+
+
 def test_a_yes_or_no_requirement_replaces_its_other_spelling():
     declaration = _declaration({"has_mass": True})
     edit.add(declaration, "has", "weight", False, replace=True)

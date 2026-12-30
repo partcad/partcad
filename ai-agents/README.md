@@ -407,8 +407,8 @@ The plugin folder is named `claude`, but the command namespace comes from
   `cfd:` says which feature it demonstrates with `feature:`), renders from every angle a feature needs with
   the ports and interfaces drawn, and for an assembly the bill of materials and
   the assembly instructions. A feature nothing shows is "cannot tell", never
-  "met". The IDE's Requirements tab puts an "LLM" banner on every feature that
-  points here. `/pc:des-part-gen` and `/pc:des-assy-gen` write the requirements down
+  "met". The IDE's Requirements tab says "Needs review" of every feature that
+  takes a reader, and points here. `/pc:des-part-gen` and `/pc:des-assy-gen` write the requirements down
   before they model anything.
 - **`/pc:cae-fea-from-sim <assembly> <simulation> <part>`** — analyses one part
   of an assembly under what a simulation of the assembly, or a flow around it,

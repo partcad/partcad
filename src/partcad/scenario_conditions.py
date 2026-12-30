@@ -149,6 +149,24 @@ _STREAM = {
 }
 
 
+def fields() -> dict:
+    """The conditions of each kind, as plain data for a form: {kind: {condition: {how, unit}}}.
+
+    A stream is not a condition but a mapping of them, and says which in 'members'.
+    """
+    return {
+        kind: {
+            name: {
+                "how": key.how,
+                "unit": key.unit,
+                **({"members": {part: how.unit for part, how in _STREAM.items()}} if key.how == STREAM else {}),
+            }
+            for name, key in keys.items()
+        }
+        for kind, keys in KEYS.items()
+    }
+
+
 class Sweep(tuple):
     """What a scenario states where it is asked at several values of one condition: a point each."""
 
