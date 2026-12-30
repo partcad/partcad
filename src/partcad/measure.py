@@ -25,6 +25,9 @@ from . import sandbox_versions, shape_envelope, wrapper
 from .geom import Location
 from .process_crash import describe_exit_code
 
+if typing.TYPE_CHECKING:
+    from .context import Context
+
 # The bounding box only needs OCCT itself, no CAD kernel on top of it.
 _DEPENDENCIES = (sandbox_versions.OCP,)
 
@@ -37,7 +40,14 @@ _DEPENDENCIES = (sandbox_versions.OCP,)
 CADQUERY_LAYER = (sandbox_versions.CADQUERY, sandbox_versions.CADQUERY_OCP)
 
 
-async def _run(ctx, request, cacheable: bool = True, script: str = "measure.py", layer=(), quiet: bool = False):
+async def _run(
+    ctx: typing.Optional["Context"],
+    request,
+    cacheable: bool = True,
+    script: str = "measure.py",
+    layer=(),
+    quiet: bool = False,
+):
     if ctx is None:
         raise ValueError("A context is required to run the '%s' measurement" % request.get("operation"))
 
@@ -94,7 +104,7 @@ def in_frame(shape, frame):
     return placed
 
 
-async def bbox(ctx, shape, frame: typing.Optional[Location] = None, cacheable: bool = True):
+async def bbox(ctx: "Context", shape, frame: typing.Optional[Location] = None, cacheable: bool = True):
     """The bounding box of 'shape' as [xmin, ymin, zmin, xmax, ymax, zmax].
 
     'frame' is the coordinate system to measure in - a 'geom.Location', most
@@ -105,7 +115,7 @@ async def bbox(ctx, shape, frame: typing.Optional[Location] = None, cacheable: b
     return await _run(ctx, {"operation": "bbox", "shape": in_frame(shape, frame)}, cacheable)
 
 
-async def measurements(ctx, shape, cacheable: bool = True):
+async def measurements(ctx: "Context", shape, cacheable: bool = True):
     """How big 'shape' is and how much of it there is, in one sandbox trip.
 
     ``{"bbox": [xmin, ymin, zmin, xmax, ymax, zmax] | None, "volume": float |
@@ -118,7 +128,7 @@ async def measurements(ctx, shape, cacheable: bool = True):
     return await _run(ctx, {"operation": "measurements", "shape": shape}, cacheable)
 
 
-async def displacement(ctx, shape, cacheable: bool = True):
+async def displacement(ctx: "Context", shape, cacheable: bool = True):
     """How much 'shape' would push aside if it were submerged, in one sandbox trip.
 
     ``{"displacement": float | None, "solids": int, "cavities": int}``: the
@@ -134,7 +144,7 @@ async def displacement(ctx, shape, cacheable: bool = True):
     return await _run(ctx, {"operation": "displacement", "shape": shape}, cacheable)
 
 
-async def extent_z(ctx, shape, frame: typing.Optional[Location] = None, cacheable: bool = True):
+async def extent_z(ctx: "Context", shape, frame: typing.Optional[Location] = None, cacheable: bool = True):
     """The length of 'shape' along the Z axis of 'frame', or None if unmeasurable."""
     box = await bbox(ctx, shape, frame, cacheable)
     if box is None:
@@ -143,7 +153,7 @@ async def extent_z(ctx, shape, frame: typing.Optional[Location] = None, cacheabl
 
 
 async def surface_distance(
-    ctx, reference, current, spacing: float, allowance=None, worst: int = 10, cacheable: bool = True
+    ctx: "Context", reference, current, spacing: float, allowance=None, worst: int = 10, cacheable: bool = True
 ):
     """How far the surface of 'current' is from the surface of 'reference', point by point.
 
@@ -167,7 +177,7 @@ async def surface_distance(
     return await _run(ctx, request, cacheable, "compare.py")
 
 
-async def material_clusters(ctx, tree, distance: float, cacheable: bool = True):
+async def material_clusters(ctx: "Context", tree, distance: float, cacheable: bool = True):
     """Where each material of 'tree' is: its clusters, as the "Materials" callout writes them.
 
     'tree' is a shape tree as 'Shape.get_wrapped' answers it, and 'distance' how
@@ -196,7 +206,7 @@ def _own_frame(shape):
     return unplaced
 
 
-async def element_anchors(ctx, shape, refs, cacheable: bool = True) -> dict:
+async def element_anchors(ctx: "Context", shape, refs, cacheable: bool = True) -> dict:
     """Where each face or edge 'refs' names is, as '{ref: [x, y, z]}': what a comment's callout is pinned to.
 
     'refs' are references as a comment writes them -- 'face:12', 'edge:3', or a
@@ -216,7 +226,7 @@ async def element_anchors(ctx, shape, refs, cacheable: bool = True) -> dict:
     return await _run(ctx, request, cacheable, layer=layer)
 
 
-async def inward_normals(ctx, shape, points, cacheable: bool = True) -> list:
+async def inward_normals(ctx: "Context", shape, points, cacheable: bool = True) -> list:
     """The inward normal of 'shape''s surface at each of 'points', as '[x, y, z]' or None ('element_refs.inward').
 
     In the shape's own frame, in millimetres - where an analysis's ports are
@@ -232,7 +242,7 @@ async def inward_normals(ctx, shape, points, cacheable: bool = True) -> list:
     return await _run(ctx, request, cacheable, quiet=True)
 
 
-async def silhouettes(ctx, shapes, directions, up, ground=None, cacheable: bool = True) -> dict:
+async def silhouettes(ctx: "Context", shapes, directions, up, ground=None, cacheable: bool = True) -> dict:
     """What an object is to a stream along each of 'directions', and what it stands on a ground at the height 'ground' with.
 
     'shapes' is what it is made of, each solid where it is.
@@ -253,7 +263,7 @@ async def silhouettes(ctx, shapes, directions, up, ground=None, cacheable: bool 
     return await _run(ctx, request, cacheable, script="flow.py")
 
 
-async def locate_element(ctx, shape, point, tolerance: float = 0.0, style=None):
+async def locate_element(ctx: "Context", shape, point, tolerance: float = 0.0, style=None):
     """Which face or edge of 'shape' the point 'point' is on: '{"ref", "element", "index", "at", "distance", "numbered"}', or None.
 
     'point' is in the shape's own frame, in millimetres - where a click in the

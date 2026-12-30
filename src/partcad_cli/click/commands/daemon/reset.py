@@ -4,9 +4,14 @@
 # Licensed under Apache License, Version 2.0.
 #
 
+import typing
+
 import rich_click as click
 
 from ...service import run
+
+if typing.TYPE_CHECKING:
+    from ...cli_context import CliContext
 
 
 @click.command(help="Reset the internal data of the PartCAD daemon")
@@ -34,7 +39,7 @@ from ...service import run
     help="Do not ask before resetting an internal state directory other users share",
 )
 @click.pass_obj
-def cli(cli_ctx, repo_only: bool, sandbox_only: bool, cache_only: bool, yes: bool) -> None:
+def cli(cli_ctx: "CliContext", repo_only: bool, sandbox_only: bool, cache_only: bool, yes: bool) -> None:
     """Reset the daemon's internal data.
 
     The counterpart of `pc system reset`, which only ever touches the machine

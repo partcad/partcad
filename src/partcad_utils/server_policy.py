@@ -346,6 +346,10 @@ SERVER_OPTIONS = (
     "useDockerRemote",
     "git.config",
     "git.auth",
+    # Read on the machine the user sits at alone, by 'pc system locale' and the
+    # client's location service: a server has no use for either, and is not told.
+    "locationAccess",
+    "manufacturingOrders",
 )
 
 # How a parameter naming a path is held to the workspace. Absolute, as every

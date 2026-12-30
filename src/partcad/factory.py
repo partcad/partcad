@@ -10,6 +10,7 @@
 import typing
 
 if typing.TYPE_CHECKING:
+    from .context import Context
     from .project import Project
 
 # The object types this PartCAD used to support and deliberately removed, each
@@ -235,7 +236,7 @@ def accepted_object_type_parameters(kind: str, t) -> dict:
     return getattr(factory_class, "ACCEPTED_OBJECT_TYPE_PARAMETERS", None) or {}
 
 
-def instantiate(kind: str, t: str, ctx, source_project, target_project, config):
+def instantiate(kind: str, t: str, ctx: "Context", source_project: "Project", target_project: "Project", config):
     # A part 'type' that starts with ':' is a short reference to a partType
     # declared in the part's own package. Expand it to the fully-qualified
     # '<package path>:<name>' and store it back so the config carries the

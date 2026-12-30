@@ -7,6 +7,8 @@
 # Licensed under Apache License, Version 2.0.
 #
 
+import typing
+
 from . import logging as pc_logging
 from . import telemetry
 from .plugin_factory_repository import PluginFactoryRepository
@@ -14,10 +16,14 @@ from .plugin_request_repository_get import PluginRequestRepositoryGet
 from .plugin_request_repository_list import PluginRequestRepositoryList
 from .plugin_request_repository_search import PluginRequestRepositorySearch
 
+if typing.TYPE_CHECKING:
+    from .context import Context
+    from .project import Project
+
 
 @telemetry.instrument()
 class PluginFactoryRepositoryBasic(PluginFactoryRepository):
-    def __init__(self, ctx, source_project, target_project, config):
+    def __init__(self, ctx: "Context", source_project: "Project", target_project: "Project", config):
         with pc_logging.Action("InitRepBasic", target_project.name, config["name"]):
             super().__init__(
                 ctx,

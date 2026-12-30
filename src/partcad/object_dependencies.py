@@ -42,6 +42,10 @@ import typing
 
 from . import reference, shape_envelope
 
+if typing.TYPE_CHECKING:
+    from .context import Context
+    from .shape import Shape
+
 PUBLIC = "//pub"
 BUILTIN = "//builtin"
 
@@ -86,7 +90,7 @@ class Dependencies:
         return {package: uses for package, uses in self.packages.items() if not is_public(package)}
 
 
-def _package_of(ctx, owner: str, written: object) -> typing.Optional[str]:
+def _package_of(ctx: typing.Optional[Context], owner: str, written: object) -> typing.Optional[str]:
     """The package a reference written in 'owner' names, or None for text that is no reference."""
     if not isinstance(written, str) or ":" not in written:
         # A colour named by its word ('red') or by its numbers names no package.
@@ -97,7 +101,7 @@ def _package_of(ctx, owner: str, written: object) -> typing.Optional[str]:
     return package or owner
 
 
-def _sketch_spec(ctx, owner: str, config: dict, sketch: str) -> str:
+def _sketch_spec(ctx: typing.Optional[Context], owner: str, config: dict, sketch: str) -> str:
     """The '<package>:<sketch>' an extrude's or a sweep's 'sketch:' names, as their factories resolve it."""
     from partcad_utils.utils import get_child_project_path
 
@@ -114,7 +118,7 @@ def _sketch_spec(ctx, owner: str, config: dict, sketch: str) -> str:
     return "%s:%s" % (owner, sketch)
 
 
-async def _object(ctx, kind: str, path: str):
+async def _object(ctx: Context, kind: str, path: str):
     if kind == "part":
         return await ctx._get_part_async(path)
     if kind == "assembly":
@@ -126,7 +130,7 @@ async def _object(ctx, kind: str, path: str):
     return None
 
 
-async def collect_async(ctx, shape) -> Dependencies:
+async def collect_async(ctx: Context, shape: Shape) -> Dependencies:
     """The packages 'shape' draws on, through everything it is made of (see the module docstring)."""
     from .assembly import Assembly
     from .requirements import implemented_interfaces
@@ -134,7 +138,7 @@ async def collect_async(ctx, shape) -> Dependencies:
     found = Dependencies(shape.project_name)
     seen: set = set()
 
-    async def visit(obj, via: str) -> None:
+    async def visit(obj: Shape, via: str) -> None:
         name = "%s:%s" % (obj.project_name, obj.name)
         key = (getattr(obj, "kind", ""), name)
         if key in seen:

@@ -1,4 +1,5 @@
 import os
+import typing
 
 from partcad_utils.parameters import parameter_value
 
@@ -7,11 +8,15 @@ from . import sandbox_versions, shape_envelope, transform, wrapper
 from .part_factory_python import PartFactoryPython
 from .process_crash import describe_exit_code
 
+if typing.TYPE_CHECKING:
+    from .context import Context
+    from .project import Project
+
 
 class PartFactorySdf(PartFactoryPython):
     WRAPPERS = ("sdf.py", "transform.py")
 
-    def __init__(self, ctx, source_project, target_project, config, can_create=False):
+    def __init__(self, ctx: "Context", source_project: "Project", target_project: "Project", config, can_create=False):
         super().__init__(
             ctx,
             source_project,

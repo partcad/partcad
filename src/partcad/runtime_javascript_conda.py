@@ -18,16 +18,20 @@ import os
 import shutil
 import subprocess
 import sys
+import typing
 
 from partcad_utils import conda as pc_conda
 
 from . import logging as pc_logging
 from . import runtime, runtime_javascript, runtime_python_conda, sandbox_lock, telemetry
 
+if typing.TYPE_CHECKING:
+    from .context import Context
+
 
 @telemetry.instrument()
 class CondaJavaScriptRuntime(runtime_javascript.JavaScriptRuntime):
-    def __init__(self, ctx, version=None):
+    def __init__(self, ctx: "Context", version=None):
         super().__init__(ctx, "conda", version)
 
         # Shared with the Python conda runtimes on purpose, and now actually

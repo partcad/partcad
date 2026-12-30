@@ -155,6 +155,12 @@ from . import logging as pc_logging
 from . import shape_envelope
 from .geom import Location
 
+if typing.TYPE_CHECKING:
+    from .context import Context
+    from .part import Part
+    from .project import Project
+    from .shape import Shape
+
 # The section of a part's, an assembly's, a scene's or a sketch's declaration.
 SECTION = "requirements"
 
@@ -1637,7 +1643,7 @@ def parse(raw) -> typing.Optional[Declaration]:
     return declaration
 
 
-def of_shape(shape) -> typing.Optional[Declaration]:
+def of_shape(shape: Shape) -> typing.Optional[Declaration]:
     """The requirements an object declares, through whatever it resolves to.
 
     'final_config()' rather than 'config', for the reason 'simulation.of_shape'
@@ -1737,7 +1743,7 @@ def _stated_physics(shape) -> dict:
 _FROM_THE_SOLID = ("mass", "centerOfMass", "inertia")
 
 
-async def resolve_physics_async(ctx, shape, paths) -> dict:
+async def resolve_physics_async(ctx: Context, shape: Shape, paths) -> dict:
     """{path: (value or None, source or reason)} for each property asked about.
 
     What 'pc info' says the object's physics is, by the code that says it
@@ -1802,7 +1808,7 @@ MEASURED = "its bounding box, measured"
 _MEASURED_KINDS = ("part", "assembly", "scene", "sketch")
 
 
-async def dimensions_async(ctx, shape):
+async def dimensions_async(ctx: Context, shape: Shape):
     """(the size of 'shape' along its own X, Y and Z in millimetres, or None; where that is from, or why it is None).
 
     The size of its axis-aligned bounding box, in its own frame -- what 'pc
@@ -1984,7 +1990,7 @@ class Report:
         }
 
 
-def _feature_references(shape, declaration: typing.Optional[Declaration], report: Report) -> None:
+def _feature_references(shape: Shape, declaration: typing.Optional[Declaration], report: Report) -> None:
     """Which 'qual: sim:' entries and analysis scenarios demonstrate which feature, and which name one nobody declared."""
     from . import cae, simulation, validation
     from .qual import config as qual_config
@@ -2123,7 +2129,7 @@ def _declared_checks(declaration: Declaration) -> dict:
 _MAX_REFERENCES = 16
 
 
-def declared_object(ctx, shape):
+def declared_object(ctx: Context, shape: Shape):
     """The object 'shape' is an instance of -- itself, unless it is one with other parameter values.
 
     Requirements are of the declaration, which every instance shares: what an
@@ -2174,7 +2180,7 @@ def declared_object(ctx, shape):
     return shape
 
 
-def declared_parameters(shape) -> dict:
+def declared_parameters(shape: Shape) -> dict:
     """{name: declaration} of the parameters 'shape' declares, each expanded ('size: 3' is a float of 3)."""
     import copy
 
@@ -2338,7 +2344,7 @@ def _requires_value(requirement: ParameterRequirement) -> bool:
     return requirement.value_items is not None or "value" in requirement.specs
 
 
-def _built_value(shape, built: dict, accepted: dict, name: str, kind: str):
+def _built_value(shape: Shape, built: dict, accepted: dict, name: str, kind: str):
     """(value, known) of the parameter 'name' as 'shape' is built: declared, or one its type takes."""
     from partcad_utils.parameters import has_value, parameter_value
 
@@ -2353,7 +2359,7 @@ def _built_value(shape, built: dict, accepted: dict, name: str, kind: str):
     return None, False
 
 
-async def _verify_parameters(ctx, shape, entries) -> None:
+async def _verify_parameters(ctx: Context, shape: Shape, entries) -> None:
     """Hold the object's declared parameters to 'parameters:', and its design to using each one.
 
     Of the declaration rather than of an instance (see 'declared_object'). A
@@ -2416,7 +2422,7 @@ async def _verify_parameters(ctx, shape, entries) -> None:
         check.detail = "; ".join(problems) if problems else "%s; %s" % (said, use.how)
 
 
-async def _verify_ports(ctx, shape, entries) -> None:
+async def _verify_ports(ctx: Context, shape: Shape, entries) -> None:
     from . import shape_ports
 
     await shape_ports.prepare_async(shape, ctx)
@@ -2442,7 +2448,7 @@ async def _verify_ports(ctx, shape, entries) -> None:
         check.detail = problem if problem is not None else _where(record.location)
 
 
-def _sketch_matches(shape, spellings: set, required) -> bool:
+def _sketch_matches(shape: Shape, spellings: set, required) -> bool:
     """Whether a required sketch name is one of the names a port's sketch answers to."""
     from partcad_utils.utils import resolve_resource_path
 
@@ -2490,7 +2496,7 @@ def _matching_interfaces(shape, name: str, implemented: dict) -> list:
     return [full for full in implemented if short_interface_name(full) == name]
 
 
-async def _verify_interfaces(ctx, shape, entries) -> None:
+async def _verify_interfaces(ctx: Context, shape, entries) -> None:
     from . import shape_ports
 
     await shape_ports.prepare_async(shape, ctx)
@@ -2590,7 +2596,7 @@ def _quantity(path: str, value) -> str:
     return "%s %s" % (_fmt(value), unit) if unit else _fmt(value)
 
 
-async def _verify_physics(ctx, shape, entries) -> None:
+async def _verify_physics(ctx: Context, shape: Shape, entries) -> None:
     resolved = await resolve_physics_async(ctx, shape, [requirement.path for requirement, _ in entries])
     for requirement, check in entries:
         value, source = resolved.get(requirement.path, (None, "unknown"))
@@ -2615,7 +2621,7 @@ async def _verify_physics(ctx, shape, entries) -> None:
         check.detail = "%s (%s)" % (_quantity(requirement.path, value), source)
 
 
-async def matched_object_async(ctx, shape, reference: str):
+async def matched_object_async(ctx: Context, shape: Shape, reference: str):
     """(the part or assembly a 'match:' requirement of 'shape' names, or None; why it is None).
 
     Resolved from the object's own package, the way 'implements:' and every
@@ -2646,7 +2652,7 @@ async def matched_object_async(ctx, shape, reference: str):
     return other, None
 
 
-async def _verify_match(ctx, shape, entries) -> None:
+async def _verify_match(ctx: Context, shape: Shape, entries) -> None:
     """Hold the amounts 'match:' names to each object it names, by the rules 'pc compare' reads two objects by.
 
     A displacement is measured in a sandbox, so it is measured only of the
@@ -2694,7 +2700,7 @@ async def _verify_match(ctx, shape, entries) -> None:
 _PRICED = ("part", "assembly", "scene")
 
 
-async def price_async(ctx, shape):
+async def price_async(ctx: Context, shape: Shape):
     """({currency: (what buying one of 'shape' costs in it, [whom from])}, or None; why it is None, or None).
 
     Its quote ('partcad.supply_quote'), as the IDE's Buy tab and 'pc supply
@@ -2751,7 +2757,7 @@ def _quoted_text(prices: dict) -> str:
     return ", ".join(_price_text(total, currency) for currency, (total, _whom) in sorted(prices.items()))
 
 
-async def _verify_price(ctx, shape, entries) -> None:
+async def _verify_price(ctx: Context, shape: Shape, entries) -> None:
     """Hold what buying one of the object costs to 'price:', in each currency it can be bought in.
 
     The currencies a requirement names are alternatives: one the object can be
@@ -2803,7 +2809,7 @@ def _sets_of(summary: dict, where: str) -> list:
     return [entry for entry in (summary or {}).get("sets") or [] if entry.get(key) not in (0, None)]
 
 
-def _part_lacks(ctx, part, summary, component: str, where: str) -> typing.Optional[str]:
+def _part_lacks(ctx: Context, part: Part, summary, component: str, where: str) -> typing.Optional[str]:
     """Why not every face (or solid) of a built 'part' is in a 'component' that is a claim; None when it is.
 
     'summary' is the CMF summary recorded with the part's geometry. A face or
@@ -2842,7 +2848,7 @@ def _part_lacks(ctx, part, summary, component: str, where: str) -> typing.Option
     return "; ".join(problems) or None
 
 
-async def _parts_async(ctx, shape) -> list:
+async def _parts_async(ctx: Context, shape: Shape) -> list:
     """Every part 'shape' is - itself, for a part - or holds, each once, looking inside every sub-assembly."""
     from .assembly import Assembly
     from .assembly_guide import resolve_alias
@@ -2851,7 +2857,7 @@ async def _parts_async(ctx, shape) -> list:
         return [shape]
     found = {}
 
-    async def walk(assembly):
+    async def walk(assembly: Assembly):
         target = resolve_alias(ctx, assembly)
         assert target is not None
         await target.do_instantiate()
@@ -2871,7 +2877,7 @@ def _first_few(reasons: list) -> str:
     return "; ".join(shown)
 
 
-async def _verify_dependencies(ctx, shape, entries) -> None:
+async def _verify_dependencies(ctx: Context, shape: Shape, entries) -> None:
     """Hold the object to 'has_dependencies' and 'has_private_dependencies' (see 'partcad.object_dependencies')."""
     from . import object_dependencies
 
@@ -2906,7 +2912,9 @@ async def _verify_dependencies(ctx, shape, entries) -> None:
         check.detail = detail
 
 
-async def _parts_lacking(ctx, parts, component: str, where: str, shape=None) -> tuple:
+async def _parts_lacking(
+    ctx: Context, parts, component: str, where: str, shape: typing.Optional[Shape] = None
+) -> tuple:
     """(what each of 'parts' lacks of 'component', which of them could not be asked), as sentences.
 
     A part that is 'shape' itself is not named in its sentence: a report on one
@@ -2934,7 +2942,7 @@ async def _parts_lacking(ctx, parts, component: str, where: str, shape=None) -> 
     return lacking, unknown
 
 
-async def _verify_has(ctx, shape, entries) -> None:
+async def _verify_has(ctx: Context, shape: Shape, entries) -> None:
     """Hold the object to each yes-or-no requirement: of an assembly, of every part in it."""
     kind = getattr(shape, "kind", None)
     built_from = [entry for entry in entries if HAS_KEYS[entry[0].name] in (DEPENDENCIES, PRIVATE_DEPENDENCIES)]
@@ -3012,7 +3020,7 @@ class Asking(typing.NamedTuple):
         return self.run if isinstance(self.run, bool) else feature in self.run
 
 
-async def _verify_features(ctx, shape, entries, report: Report, asking: Asking) -> None:
+async def _verify_features(ctx: Context, shape: Shape, entries, report: Report, asking: Asking) -> None:
     """Hold each feature that states conditions to one of the scenarios that name it, one after another.
 
     Not together, for the reason the analyses' own checks give: a solver is
@@ -3030,7 +3038,7 @@ async def _verify_features(ctx, shape, entries, report: Report, asking: Asking) 
             check.detail = found["detail"]
 
 
-def scenarios_naming(shape, feature: str) -> tuple:
+def scenarios_naming(shape: Shape, feature: str) -> tuple:
     """The scenarios of 'shape' that name 'feature', of every kind, and what could not be read, as sentences."""
     from . import cae
 
@@ -3045,7 +3053,7 @@ def scenarios_naming(shape, feature: str) -> tuple:
     return found, unread
 
 
-async def _ensured_async(ctx, shape, feature: FeatureRequirement, asking: Asking) -> dict:
+async def _ensured_async(ctx: Context, shape: Shape, feature: FeatureRequirement, asking: Asking) -> dict:
     """Which scenario ensures a feature, or why none does: 'Report.ensured'.
 
     A scenario ensures it when it names it, is of the kind the feature says can
@@ -3140,7 +3148,9 @@ def _made_of(scenario) -> str:
     return ", which is made of %s" % " and ".join(names) if names else ""
 
 
-async def _asked_otherwise(ctx, shape, feature: FeatureRequirement, scenario, asking) -> typing.Optional[str]:
+async def _asked_otherwise(
+    ctx: Context, shape: Shape, feature: FeatureRequirement, scenario, asking
+) -> typing.Optional[str]:
     """Why 'scenario' cannot ensure 'feature' whatever it finds: it is another kind, or is asked under something else."""
     from partcad_utils import cae_kinds
 
@@ -3172,7 +3182,9 @@ async def _asked_otherwise(ctx, shape, feature: FeatureRequirement, scenario, as
     return "%s names it, and %s" % (said, " and ".join(unmet)) if unmet else None
 
 
-async def _expected_otherwise(ctx, shape, feature: FeatureRequirement, scenario, found) -> typing.Optional[str]:
+async def _expected_otherwise(
+    ctx: Context, shape: Shape, feature: FeatureRequirement, scenario, found
+) -> typing.Optional[str]:
     """How a scenario that passed falls short of what 'feature' expects of it; None where it does not.
 
     'found' is what its kind's check was answered with ('Answer.result').
@@ -3217,7 +3229,7 @@ async def _expected_otherwise(ctx, shape, feature: FeatureRequirement, scenario,
     return "its expectation does not hold: %s" % "; ".join(failing or [verdict.get("problem") or "it says nothing"])
 
 
-def _declared(shape):
+def _declared(shape: Shape):
     """The report on 'shape' with nothing verified, and its checks by section.
 
     Every check a verified report will hold is already in it - the
@@ -3251,15 +3263,15 @@ def _declared(shape):
     return report, sections
 
 
-def anything_to_check(shape) -> bool:
+def anything_to_check(shape: Shape) -> bool:
     """Whether 'pc qual test' has anything to check 'shape' against: what its 'requirements' test applies to."""
     report = _declared(shape)[0]
     return bool(report.checks or report.warnings)
 
 
 async def check_async(
-    ctx,
-    shape,
+    ctx: Context,
+    shape: Shape,
     verify: bool = True,
     scenarios: bool = True,
     test_ctx: typing.Optional[dict] = None,
@@ -3316,7 +3328,7 @@ async def check_async(
         test_ctx = Qualification.of_one_object(test_ctx)
     asking = Asking(test_ctx, run)
 
-    async def verify_features(ctx, shape, entries):
+    async def verify_features(ctx: Context, shape: Shape, entries):
         await _verify_features(ctx, shape, entries, report, asking)
 
     verifiers = {
@@ -3351,7 +3363,7 @@ async def check_async(
     return report
 
 
-def expression_values(shape) -> dict:
+def expression_values(shape: Shape) -> dict:
     """{name: value} that a requirement's '%...%' expressions of 'shape' are worked out over.
 
     The values its parameters have as it is built: what each defaults to, or
@@ -3375,7 +3387,7 @@ def _described(requirement) -> str:
     return requirement.describe()
 
 
-def _bind_sections(ctx, shape, sections: dict) -> dict:
+def _bind_sections(ctx: Context, shape: Shape, sections: dict) -> dict:
     """{section: [(requirement, Check, worked out)]}: each requirement with its expressions worked out.
 
     Over the object's parameters (see 'expression_values'); what a parameter
@@ -3476,7 +3488,7 @@ def parse_package(raw) -> typing.Optional[Declaration]:
     return declaration
 
 
-async def _verify_package_has(ctx, project, entries) -> None:
+async def _verify_package_has(ctx: Context, project: Project, entries) -> None:
     """Hold every part 'project' declares to each yes-or-no requirement of the package."""
     parts, unknown = [], []
     for name in project.object_names("part"):
@@ -3548,7 +3560,7 @@ async def _verify_package_has(ctx, project, entries) -> None:
             )
 
 
-def _is_own(ctx, project, package: str) -> bool:
+def _is_own(ctx: Context, project: Project, package: str) -> bool:
     """Whether 'package' is 'project' or one of its own: its files in the package's checkout, not fetched.
 
     By where its files are rather than by its name: every package is named
@@ -3573,7 +3585,7 @@ def _is_own(ctx, project, package: str) -> bool:
     return os.path.realpath(other.config_dir).startswith(root.rstrip(os.sep) + os.sep)
 
 
-async def _verify_package_dependencies(ctx, project, parts, entries) -> None:
+async def _verify_package_dependencies(ctx: Context, project: Project, parts, entries) -> None:
     """Hold a package to 'has_dependencies' and 'has_private_dependencies': what any part it declares draws on.
 
     Of a package, what its parts draw on, together - not what its 'dependencies:'
@@ -3622,7 +3634,7 @@ async def _verify_package_dependencies(ctx, project, parts, entries) -> None:
         check.detail = detail
 
 
-async def check_package_async(ctx, project, verify: bool = True) -> Report:
+async def check_package_async(ctx: Context, project: Project, verify: bool = True) -> Report:
     """The requirements of a package and, with 'verify', whether it meets each (see 'check_async')."""
     raw = project.config_obj.get(SECTION) if isinstance(project.config_obj, dict) else None
     declaration = parse_package(raw)

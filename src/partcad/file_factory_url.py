@@ -22,6 +22,10 @@ from . import telemetry
 from .file_factory import FileFactory
 from .runtime import with_urls_redacted
 
+if typing.TYPE_CHECKING:
+    from .context import Context
+    from .project import Project
+
 # How long a server may say nothing, before its answer or in the middle of it.
 # aiohttp bounds only the whole download (five minutes), and a download ended by
 # that is not told from one that was slow all along; one that went quiet is, and
@@ -79,7 +83,7 @@ async def _fetch(url: str) -> bytes:
 class FileFactoryUrl(FileFactory):
     url: typing.Optional[str] = None
 
-    def __init__(self, ctx, source_project, target_project, config):
+    def __init__(self, ctx: "Context", source_project: "Project", target_project: "Project", config):
         super().__init__(ctx, source_project, target_project, config)
 
         # 'fileUrl' is what this factory exists for, so say which object is

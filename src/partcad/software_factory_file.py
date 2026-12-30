@@ -5,12 +5,17 @@
 #
 
 import os
+import typing
 
 from . import factory
 from . import logging as pc_logging
 from . import telemetry
 from .file_factory import FileFactory
 from .software_factory import SoftwareFactory
+
+if typing.TYPE_CHECKING:
+    from .context import Context
+    from .project import Project
 
 
 @telemetry.instrument()
@@ -41,7 +46,15 @@ class SoftwareFactoryFile(SoftwareFactory):
     path: str
     fileFactory: FileFactory | None = None
 
-    def __init__(self, ctx, source_project, target_project, config, extension="", can_create=False):
+    def __init__(
+        self,
+        ctx: "Context",
+        source_project: "Project",
+        target_project: "Project",
+        config,
+        extension="",
+        can_create=False,
+    ):
         super().__init__(ctx, source_project, target_project, config)
         self.extension = extension
 

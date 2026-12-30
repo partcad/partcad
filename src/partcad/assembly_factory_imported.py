@@ -62,6 +62,13 @@ from .part_config import PartConfiguration
 from .process_crash import describe_exit_code
 from .scene_factory import SceneFactoryMixin
 
+if typing.TYPE_CHECKING:
+    from .assembly import Assembly
+    from .context import Context
+    from .output import Implementation
+    from .project import Project
+    from .shape import Shape
+
 # What a node of the reader's tree may say about the shape it becomes. A reader
 # speaks its own format's vocabulary and keeps these side by side; a PartCAD
 # configuration groups them under 'properties:', which is where every consumer
@@ -129,7 +136,7 @@ class ImportedKindError(ImportedTypeError):
     """
 
 
-async def run_reader_async(ctx, impl, request: dict, noun: typing.Optional[str] = None) -> dict:
+async def run_reader_async(ctx: "Context", impl, request: dict, noun: typing.Optional[str] = None) -> dict:
     """Run the 'import:' reader 'impl' in its sandbox on 'request', and return what it answered.
 
     'request' is what the reader is handed (see 'wrappers/wrapper_import.py'):
@@ -215,7 +222,7 @@ class AssemblyFactoryImported(AssemblyFactoryFile):
     BINARY_VARIANT: typing.ClassVar[type["AssemblyFactoryImported"]]
 
     @classmethod
-    def create(cls, ctx, source_project, target_project, config):
+    def create(cls, ctx: "Context", source_project: "Project", target_project: "Project", config):
         """Build an object of this 'import:' type, with the class its declaration calls for.
 
         This class for a format whose files are text, and so templates; its
@@ -233,7 +240,14 @@ class AssemblyFactoryImported(AssemblyFactoryFile):
             factory_class = cls.BINARY_VARIANT
         return factory_class(ctx, source_project, target_project, config, impl=impl)
 
-    def __init__(self, ctx, source_project, target_project, config, impl=None):
+    def __init__(
+        self,
+        ctx: "Context",
+        source_project: "Project",
+        target_project: "Project",
+        config,
+        impl: typing.Optional["Implementation"] = None,
+    ):
         impl = impl if impl is not None else output.import_declaration(ctx, target_project, config.get("type"))
         if impl is None:
             raise ImportedTypeError(
@@ -294,10 +308,10 @@ class AssemblyFactoryImported(AssemblyFactoryFile):
             self._read_lock = threading.Lock()
             self._reading = None
 
-    def instantiate(self, assembly):
+    def instantiate(self, assembly: "Assembly"):
         asyncio.run(self.instantiate_async(assembly))
 
-    async def instantiate_async(self, assembly):
+    async def instantiate_async(self, assembly: "Assembly"):
         await super().instantiate(assembly)
 
         with pc_logging.Action(self.impl.format_name.upper(), assembly.project_name, assembly.name):
@@ -562,7 +576,7 @@ class AssemblyFactoryImported(AssemblyFactoryFile):
         digest = hashlib.sha256(json.dumps(question, sort_keys=True, default=str).encode()).hexdigest()[:16]
         return os.path.join(self.ctx.user_config.internal_state_dir, self.impl.format_name, digest)
 
-    def info(self, shape):
+    def info(self, shape: "Shape"):
         """The usual shape info, plus what the file said and what was dropped.
 
         The file is read here when it has not been read yet. Asking for a
@@ -638,13 +652,13 @@ class AssemblyFactoryImported(AssemblyFactoryFile):
                 % (self.name, self.OBJECT_KIND, self.noun, described)
             )
 
-    async def handle_node_list(self, assembly, nodes):
+    async def handle_node_list(self, assembly: "Assembly", nodes):
         for node in nodes:
             child = await self.handle_node(assembly, node)
             if child is not None:
                 assembly.children.append(child)
 
-    async def handle_node(self, assembly, node):
+    async def handle_node(self, assembly: "Assembly", node):
         """Turn one node of the reader's tree into an AssemblyChild."""
         name = node.get("name")
         location = Location(node["location"]) if node.get("location") else Location()

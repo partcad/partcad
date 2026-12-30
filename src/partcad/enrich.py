@@ -11,12 +11,18 @@ here, and kept out of both so that the answer cannot come out differently for a
 part and for a sketch.
 """
 
+import typing
+
 from partcad_utils.utils import format_parameterized_name
 
 from . import logging as pc_logging
 from . import reference
 from .config import parameter_overrides
 from .shape_config_store import STORE_PROPERTIES, resolve_store_properties
+
+if typing.TYPE_CHECKING:
+    from .project import Project
+    from .shape import Shape
 
 # The properties of an 'enrich' declaration that describe the reference itself
 # rather than the object it resolves to: which object is being enriched, which
@@ -120,7 +126,7 @@ ENRICH_IGNORED_PROPERTIES = frozenset(
 )
 
 
-def warn_about_ignored_properties(target_project, config, source: str) -> None:
+def warn_about_ignored_properties(target_project: "Project", config, source: str) -> None:
     """Report the properties of this enrich that nothing will act on.
 
     A warning and not an error: the declaration is still usable, and the object
@@ -140,7 +146,7 @@ def warn_about_ignored_properties(target_project, config, source: str) -> None:
     )
 
 
-def adopt_source_config(obj, source, source_name: str) -> None:
+def adopt_source_config(obj: "Shape", source: "Shape", source_name: str) -> None:
     """Have this enrich report the instance it resolved to.
 
     The parameters it asked for are what a reader wants back from it - 'pc
@@ -186,7 +192,7 @@ def adopt_source_config(obj, source, source_name: str) -> None:
     obj.config["name"] = enrich_config["name"]
 
 
-def enriched_source_name(source_project, target_project, config) -> str:
+def enriched_source_name(source_project: "Project", target_project: "Project", config) -> str:
     """'<package>:<object>;<param>=<value>,...' - the instance an enrich asks for.
 
     Which object is being enriched is spelled the same way an alias spells it:

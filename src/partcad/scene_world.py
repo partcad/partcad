@@ -114,6 +114,9 @@ from partcad_utils.utils import resolve_resource_path
 from . import logging as pc_logging
 from . import material as pc_material
 
+if typing.TYPE_CHECKING:
+    from .context import Context
+
 # The keys of a scene's declaration that say what world it is.
 GRAVITY_KEY = "gravity"
 MEDIUM_KEY = "medium"
@@ -340,7 +343,7 @@ def ground_of(config: dict, where: str = "the scene") -> typing.Optional[dict]:
     return _level(config, GROUND_KEY, MATERIAL, where, what)
 
 
-def resolve_medium(ctx, project_name: str, reference: str, where: str, said: str = "the scene is filled with"):
+def resolve_medium(ctx: Context, project_name: str, reference: str, where: str, said: str = "the scene is filled with"):
     """The material 'reference' names, resolved against the scene's own package.
 
     The way 'Shape.get_material()' resolves what a part is made of: ':water'
@@ -371,7 +374,7 @@ def fluid_facts(material) -> dict:
     return said
 
 
-def medium_facts(ctx, project_name: str, config: dict, where: str) -> typing.Optional[dict]:
+def medium_facts(ctx: Context, project_name: str, config: dict, where: str) -> typing.Optional[dict]:
     """The medium a declaration states, with its material's facts; None where it states none.
 
     A medium whose material states neither fact is still carried -- the name
@@ -395,7 +398,7 @@ def medium_facts(ctx, project_name: str, config: dict, where: str) -> typing.Opt
     return medium
 
 
-def facts(ctx, project_name: str, config: dict, where: str) -> typing.Optional[dict]:
+def facts(ctx: Context, project_name: str, config: dict, where: str) -> typing.Optional[dict]:
     """What an implementation is handed about a scene's world, or None.
 
     None when the scene states nothing of it, which is what keeps every export of

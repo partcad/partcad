@@ -31,8 +31,11 @@ import typing
 
 from partcad_utils.utils import get_child_project_path, split_resource_path
 
+if typing.TYPE_CHECKING:
+    from .project import Project
 
-def source_of(source_project, target_project_name: str, config: dict, noun: str) -> str:
+
+def source_of(source_project: "Project", target_project_name: str, config: dict, noun: str) -> str:
     """The '<package>:<object>' a reference names, fully qualified.
 
     'source_project' is the package that authored the declaration, which is

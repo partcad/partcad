@@ -4,11 +4,16 @@
 # Licensed under Apache License, Version 2.0.
 #
 
+import typing
+
 import rich_click as click
 
 from ... import fast_only
 from ...exclude import exclude_option, exclude_params
 from ...service import run
+
+if typing.TYPE_CHECKING:
+    from ...cli_context import CliContext
 
 
 @click.command(
@@ -25,7 +30,7 @@ from ...service import run
 @exclude_option
 @click.argument("package", type=str, required=False, default=".")  # help='Package to retrieve the object from'
 @click.pass_obj
-def cli(cli_ctx, recursive: bool, fast_only: bool, exclude, package: str) -> None:
+def cli(cli_ctx: "CliContext", recursive: bool, fast_only: bool, exclude, package: str) -> None:
     run(
         cli_ctx,
         "list.objects",

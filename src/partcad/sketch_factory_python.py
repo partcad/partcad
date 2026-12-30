@@ -8,10 +8,15 @@
 #
 
 import os
+import typing
 
 from . import sandbox_versions, telemetry
 from .runtime_python import PythonRuntime, environment_requirements, shape_docker_image
 from .sketch_factory_file import SketchFactoryFile
+
+if typing.TYPE_CHECKING:
+    from .context import Context
+    from .project import Project
 
 
 # TODO(clairbee): create ShapeFactoryPython to be reused
@@ -23,9 +28,9 @@ class SketchFactoryPython(SketchFactoryFile):
 
     def __init__(
         self,
-        ctx,
-        source_project,
-        target_project,
+        ctx: "Context",
+        source_project: "Project",
+        target_project: "Project",
         config,
         can_create=False,
         python_version=None,

@@ -36,11 +36,15 @@ from . import package_versions
 from . import revision as pc_revision
 from . import serialize
 
+if typing.TYPE_CHECKING:
+    from .context import Context
+    from .project import Project
+
 # The kind a comparison of a whole package is asked for with.
 PACKAGE = "package"
 
 
-def current_project(ctx, project):
+def current_project(ctx: "Context", project: typing.Optional["Project"]):
     """The package without a revision that 'project' is, or is a revision of; 'project' itself where there is none."""
     if project is None:
         return None
@@ -54,7 +58,7 @@ def current_project(ctx, project):
 PAGE = 100
 
 
-def history(ctx, project, limit: int = PAGE, after: typing.Optional[str] = None) -> dict:
+def history(ctx: "Context", project: "Project", limit: int = PAGE, after: typing.Optional[str] = None) -> dict:
     """{'package', 'published', 'head', 'revisions', 'more', 'next'} of the package 'project' is (or is a revision of).
 
     Every commit that changed the package's directory, newest first, a page of
@@ -180,7 +184,7 @@ def _has(tree, path: str) -> bool:
         return False
 
 
-def object_text(project, kind: str, name: typing.Optional[str]) -> typing.Optional[str]:
+def object_text(project: typing.Optional["Project"], kind: str, name: typing.Optional[str]) -> typing.Optional[str]:
     """The text an object -- or with 'PACKAGE', a whole package -- is compared by; None where there is no such thing."""
     if project is None:
         return None
@@ -262,7 +266,14 @@ def unified(
     return "".join(lines)
 
 
-def compare(ctx, project, kind: str, name: typing.Optional[str], revision: str, context: int = UNIFIED_CONTEXT) -> dict:
+def compare(
+    ctx: "Context",
+    project: "Project",
+    kind: str,
+    name: typing.Optional[str],
+    revision: str,
+    context: int = UNIFIED_CONTEXT,
+) -> dict:
     """The object now and at 'revision': {'revision', 'short', 'left', 'right', 'same', 'rows', 'unified'}.
 
     The revision is the left side and the context as it is now the right, the
@@ -317,11 +328,11 @@ def compare(ctx, project, kind: str, name: typing.Optional[str], revision: str, 
 _history_lock = threading.Lock()
 
 
-def _cache_path(ctx) -> str:
+def _cache_path(ctx: "Context") -> str:
     return os.path.join(ctx.user_config.internal_state_dir, "ops", "object-revisions.json")
 
 
-def _cache_key(ctx, repository, kind: str, name: str, sha: str) -> str:
+def _cache_key(ctx: "Context", repository, kind: str, name: str, sha: str) -> str:
     # The tags of the context are in the key: an object an 'unless' skips here
     # is not there to have changed, and a context with other tags may see it.
     tags = hashlib.sha256("\n".join(sorted(getattr(ctx, "tags", None) or ())).encode()).hexdigest()[:12]
@@ -413,7 +424,7 @@ def _touches(repository, sha: str, kind: str, name: str, paths: list) -> bool:
     return False
 
 
-def _how_at(ctx, current, repository, kind: str, name: str, sha: str) -> typing.Optional[list]:
+def _how_at(ctx: "Context", current, repository, kind: str, name: str, sha: str) -> typing.Optional[list]:
     """How the commit 'sha' changed the object against its first parent: [] when it did not, None when unknown.
 
     Unknown is a commit whose parent is not here -- a shallow clone -- and is
@@ -438,7 +449,9 @@ def _how_at(ctx, current, repository, kind: str, name: str, sha: str) -> typing.
     return found["how"] if found else []
 
 
-def object_history(ctx, project, kind: str, name: str, limit: int = PAGE, after: typing.Optional[str] = None) -> dict:
+def object_history(
+    ctx: "Context", project: "Project", kind: str, name: str, limit: int = PAGE, after: typing.Optional[str] = None
+) -> dict:
     """The revisions that changed '<kind> <name>' itself, newest first: {'package', 'object', 'published', 'head', 'revisions', 'more', 'next'}.
 
     Of the commits that changed its package (see 'history'), the ones where its
@@ -518,8 +531,8 @@ def state_label(state: typing.Optional[str]) -> str:
 
 
 def compare_states(
-    ctx,
-    project,
+    ctx: "Context",
+    project: "Project",
     kind: str,
     name: typing.Optional[str],
     before: str,

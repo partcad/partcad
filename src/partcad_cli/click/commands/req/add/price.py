@@ -16,6 +16,8 @@ currencies are alternatives -- each one it can be bought in holds it to its
 price.
 """
 
+import typing
+
 import rich_click as click
 
 from .... import object_kind
@@ -29,6 +31,9 @@ from ....requirement_args import (
     stdin_options,
     value,
 )
+
+if typing.TYPE_CHECKING:
+    from ....cli_context import CliContext
 
 
 @click.command(
@@ -50,7 +55,9 @@ from ....requirement_args import (
 @click.argument("object", type=str)
 @click.argument("currency", type=str)
 @click.pass_obj
-def cli(cli_ctx, package, assembly, scene, sketch, replace, from_stdin, as_json, required, object, currency):
+def cli(
+    cli_ctx: "CliContext", package, assembly, scene, sketch, replace, from_stdin, as_json, required, object, currency
+):
     refuse_both(from_stdin, {"--value": required})
     if from_stdin:
         written = read_stdin(as_json)

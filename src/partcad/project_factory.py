@@ -8,9 +8,14 @@
 # Licensed under Apache License, Version 2.0.
 #
 
+import typing
+
 from . import dependency_location
 from . import project as p
 from . import telemetry
+
+if typing.TYPE_CHECKING:
+    from .context import Context
 
 
 class ImportConfiguration:
@@ -38,7 +43,7 @@ class ImportConfiguration:
 
 @telemetry.instrument()
 class ProjectFactory(ImportConfiguration):
-    def __init__(self, ctx, parent, import_config_obj):
+    def __init__(self, ctx: "Context", parent, import_config_obj):
         super().__init__(import_config_obj, parent)
         self.ctx = ctx
         self.parent = parent

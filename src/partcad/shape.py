@@ -59,6 +59,9 @@ if TYPE_CHECKING:
     from partcad.context import Context
     from partcad.project import Project
 
+    from .output import Implementation
+    from .runtime_python import PythonRuntime
+
 # The core carries shapes as opaque BREP envelopes (see shape_envelope), never
 # as live OCP objects. 'wrappers' stays on sys.path so the few code paths that
 # legitimately need a live shape - the single normalization choke point in
@@ -404,7 +407,7 @@ def _without_record_renders(config: dict) -> dict:
     return config if changed is None else changed
 
 
-def sandbox_note(ctx, impl) -> str:
+def sandbox_note(ctx: Context, impl: Implementation) -> str:
     """Why ``impl`` did not run in the image it named, as a line to append; or nothing.
 
     An implementation names an image for what pip cannot install, so one run
@@ -495,7 +498,7 @@ def _exact_projection(kind: str, outputs) -> str:
 _TOLD_EXACT = weakref.WeakKeyDictionary()
 
 
-def _say_exact_later(shape, exact, markers=()):
+def _say_exact_later(shape: Shape, exact, markers=()):
     """Say what an exact projection of 'shape' is, if it is still running 'output.EXACT_SAID_AFTER' seconds in.
 
     In seconds from when the projection begins: from when the first of
@@ -540,7 +543,7 @@ def _storable_answer(result: dict):
         return None
 
 
-def _held_by_current_task(shape) -> bool:
+def _held_by_current_task(shape: Shape) -> bool:
     """Whether the task this is called from holds 'shape.locked()' already.
 
     A function rather than a method, for the reason 'sandbox_note' is one: the
@@ -628,7 +631,7 @@ class _Output:
 
     __slots__ = ("impl", "script", "request", "path", "artifact", "before")
 
-    def __init__(self, impl, script, request, path, artifact=None):
+    def __init__(self, impl: Implementation, script, request, path, artifact=None):
         self.impl = impl
         self.script = script
         self.request = request
@@ -637,7 +640,7 @@ class _Output:
         self.before = None
 
 
-def _sandbox_of(impl):
+def _sandbox_of(impl: Implementation):
     """Which sandbox interpreter an implementation runs in, as far as running several in one goes; or None.
 
     The interpreter and the image it is built from - what 'ctx.get_python_runtime'
@@ -758,7 +761,7 @@ class _OutputBatch:
     batch are other tasks, and would wait for that lock for good.
     """
 
-    def __init__(self, shape, ctx, size):
+    def __init__(self, shape: Shape, ctx: Context, size):
         self.shape = shape
         self.ctx = ctx
         self.undecided = size
@@ -954,7 +957,7 @@ def _waits_for(preparation, chain) -> bool:
 # method of the class, which a static method or a context manager does not survive.
 
 
-def package_dir_of(ctx, shape, request=None):
+def package_dir_of(ctx: Optional[Context], shape: Shape, request=None):
     """The directory of the package 'shape' is in, which a relative path in its request is read from; None for none.
 
     What the request says, once it has been completed; until then, the
@@ -968,7 +971,7 @@ def package_dir_of(ctx, shape, request=None):
     return os.path.abspath(config_dir) if config_dir else None
 
 
-def package_files_read(impl, request: dict, root) -> dict:
+def package_files_read(impl: Implementation, request: dict, root) -> dict:
     """The files of the object's package the implementation reads ('packageFiles'), by content: '{path: digest}'.
 
     A profile a slicer package reads is named in the request by its path,
@@ -995,7 +998,7 @@ def package_files_read(impl, request: dict, root) -> dict:
 
 
 @contextlib.asynccontextmanager
-async def _scratch_turn(shape, purpose):
+async def _scratch_turn(shape: Shape, purpose):
     """'shape''s turn at a route of 'purpose' in a directory of its own: one at a time, as a shared one is.
 
     Not the shape's lock, which a part being built holds while it routes
@@ -1018,7 +1021,7 @@ async def _scratch_turn(shape, purpose):
             turns.pop(purpose, None)
 
 
-def _pinned_implementation(impl, options_project, format_name: str):
+def _pinned_implementation(impl: Implementation, options_project, format_name: str):
     """'impl' run as 'options_project' declares 'format_name', whatever a package layered over it names as its script.
 
     The parameters stay as layered -- the part's printer and job, what the
@@ -1059,7 +1062,7 @@ _HANDED_EVERY_SCRIPT = frozenset(
 )
 
 
-def _say_no_parameter(ctx, impl, keys) -> None:
+def _say_no_parameter(ctx: Context, impl: Implementation, keys) -> None:
     """Warn of each of 'keys' that PartCAD's own script for the type does not declare: "is no parameter of".
 
     Only of a '//builtin' package's script, whose parameters PartCAD knows -
@@ -1178,7 +1181,7 @@ class Shape(ShapeConfiguration):
         # while held: see '_ShapeLock'.
         self.lock = _ShapeLock()
         self.tls = threading.local()
-        self.components = []
+        self.components: list = []
         self.with_ports = None
 
         # Leave the svg path empty to get it created on demand
@@ -1363,13 +1366,13 @@ class Shape(ShapeConfiguration):
     def get_cacheable(self) -> bool:
         return self.cacheable and not self.get_cache_dependencies_broken()
 
-    async def get_summary_async(self, project=None):
+    async def get_summary_async(self, project: Optional[Project] = None):
         # Return a manually configured summary if present, otherwise None.
         if "summary" in self.config and self.config["summary"] is not None:
             return self.config["summary"]
         return None
 
-    def get_summary(self, project=None):
+    def get_summary(self, project: Optional[Project] = None):
         return asyncio.run(self.get_summary_async(project))
 
     def get_async_lock(self) -> asyncio.Lock:
@@ -1452,7 +1455,7 @@ class Shape(ShapeConfiguration):
         """
         return None
 
-    async def get_components(self, ctx):
+    async def get_components(self, ctx: Context):
         if len(self.components) == 0:
             # Maybe it's empty, maybe it's not generated yet
             wrapped = await self.get_wrapped(ctx)
@@ -1470,7 +1473,13 @@ class Shape(ShapeConfiguration):
         return self.components
 
     async def get_representation(
-        self, ctx, form=shape_envelope.FORM_BREP, section=None, visuals=False, detail=None, hidden_stripped=False
+        self,
+        ctx: Context,
+        form=shape_envelope.FORM_BREP,
+        section=None,
+        visuals=False,
+        detail=None,
+        hidden_stripped=False,
     ):
         """This shape as a tree of nodes, with the geometry at each in 'form'.
 
@@ -1790,7 +1799,7 @@ class Shape(ShapeConfiguration):
             return True
         return self.derived_from is not None and self.derived_from.artifacts_cacheable()
 
-    async def is_cached_async(self, ctx) -> bool:
+    async def is_cached_async(self, ctx: Optional[Context]) -> bool:
         """Whether this shape can be had without building it.
 
         True when it is already in this process's memory, and otherwise when
@@ -1893,7 +1902,7 @@ class Shape(ShapeConfiguration):
         if versions is not None:
             self.add_code_versions(versions)
 
-    async def get_wrapped(self, ctx):
+    async def get_wrapped(self, ctx: Context):
         if self.built_on_pool:
             # Built already. Never unset again for a shape like this, so the
             # answer needs no lock -- and must not wait for one: whoever holds
@@ -2184,7 +2193,7 @@ class Shape(ShapeConfiguration):
                 self._wrapped = shape
             return shape
 
-    def _with_cmf(self, ctx, envelope, recorded):
+    def _with_cmf(self, ctx: Optional[Context], envelope, recorded):
         """'(envelope, recorded)' with this part's CMF applied: what its source stated, converted and completed.
 
         See 'partcad.cmf.apply_declared'. Not cached, and not something a cache
@@ -2298,7 +2307,7 @@ class Shape(ShapeConfiguration):
         reference = properties.get("material")
         return reference if isinstance(reference, str) and reference else None
 
-    def get_material(self, ctx, quiet: bool = True):
+    def get_material(self, ctx: Optional[Context], quiet: bool = True):
         """The material this shape is made of, or None if it names none.
 
         Resolved against the package that owns *this shape*, exactly as
@@ -2320,7 +2329,7 @@ class Shape(ShapeConfiguration):
         _project, found = pc_material.lookup(ctx, "%s:%s" % (package, name), quiet=quiet)
         return found
 
-    def material_name(self, ctx) -> Optional[str]:
+    def material_name(self, ctx: Context) -> Optional[str]:
         """What this shape is made of, in words: its material as a reader is told it, or the reference where none answers.
 
         The name is 'material.name_of''s - its full name, else its formal one,
@@ -2338,7 +2347,7 @@ class Shape(ShapeConfiguration):
             found = None
         return pc_material.name_of(found) or reference.rsplit(":", 1)[-1]
 
-    def world_facts(self, ctx) -> Optional[dict]:
+    def world_facts(self, ctx: Context) -> Optional[dict]:
         """What this shape says about the world it is, or None: nothing, unless it is a scene.
 
         A part or an assembly is a thing placed *in* a world and has no gravity
@@ -2349,7 +2358,7 @@ class Shape(ShapeConfiguration):
         """
         return None
 
-    def look_facts(self, ctx) -> Optional[dict]:
+    def look_facts(self, ctx: Context) -> Optional[dict]:
         """How this shape says it is seen, or None: nothing, unless it is a scene.
 
         What it stands against and what lights it are a scene's to say (see
@@ -2360,7 +2369,7 @@ class Shape(ShapeConfiguration):
         """
         return None
 
-    async def get_cached_properties_async(self, ctx):
+    async def get_cached_properties_async(self, ctx: Optional[Context]):
         """What the cache recorded beside this shape's geometry, or None.
 
         The other half of 'get_wrapped()'. The two entries are filled together,
@@ -2427,7 +2436,7 @@ class Shape(ShapeConfiguration):
             return [self._component_to_envelope(item) for item in component]
         return self._to_envelope(component)
 
-    def take_side_data_from(self, source) -> None:
+    def take_side_data_from(self, source: Shape) -> None:
         """Adopt what the object this one points at recorded about its geometry.
 
         A reference shares the cache entry of its source (see
@@ -2438,7 +2447,7 @@ class Shape(ShapeConfiguration):
         """
         self._metadata = copy.deepcopy(getattr(source, "_metadata", None))
 
-    async def get_cache_value(self, ctx, shape):
+    async def get_cache_value(self, ctx: Optional[Context], shape):
         """The value handed to the shape cache under 'self.kind'.
 
         A plain shape is a single BREP envelope; an assembly is the nested tree
@@ -2586,7 +2595,7 @@ class Shape(ShapeConfiguration):
                 "Install '%s' to get a live %s object." % (part_type, part_type, part_type, part_type)
             ) from e
 
-    async def _convert_to_serialized(self, part_type: str, ctx, **kwargs):
+    async def _convert_to_serialized(self, part_type: str, ctx: Optional[Context], **kwargs):
         """Export this shape to 'part_type' and return the payload in memory.
 
         Every exporter PartCAD ships insists on writing to a path, so the export
@@ -2628,7 +2637,7 @@ class Shape(ShapeConfiguration):
             return data.decode("utf-8")
         return data
 
-    async def get_cadquery(self, ctx=None):
+    async def get_cadquery(self, ctx: Optional[Context] = None):
         """Deprecated. Use 'convert("cadquery", ctx)' instead."""
         warnings.warn(
             "Shape.get_cadquery() is deprecated, use Shape.convert('cadquery', ctx) instead",
@@ -2637,7 +2646,7 @@ class Shape(ShapeConfiguration):
         )
         return await self.convert("cadquery", ctx)
 
-    async def get_build123d(self, ctx=None):
+    async def get_build123d(self, ctx: Optional[Context] = None):
         """Deprecated. Use 'convert("build123d", ctx)' instead."""
         warnings.warn(
             "Shape.get_build123d() is deprecated, use Shape.convert('build123d', ctx) instead",
@@ -2752,11 +2761,11 @@ class Shape(ShapeConfiguration):
             return {"stats": made.get("stats") or {}}
         return None
 
-    def _drawn_exploded(self, ctx) -> bool:
+    def _drawn_exploded(self, ctx: Context) -> bool:
         """Whether this is an exploded view, which the viewer does not pull apart again. An assembly's to say."""
         return False
 
-    def _look_for_viewer(self, ctx) -> Optional[dict]:
+    def _look_for_viewer(self, ctx: Context) -> Optional[dict]:
         """How the viewer is to see this shape, as far as it says (see 'look_facts()'), or None.
 
         A declaration that cannot be made sense of is said, and the shape is
@@ -2769,7 +2778,16 @@ class Shape(ShapeConfiguration):
             pc_logging.error("%s" % e)
             return None
 
-    def show(self, ctx=None, tab=None, scenario=None, section=None, extra_details=None, detail=None, cam=None):
+    def show(
+        self,
+        ctx: Optional[Context] = None,
+        tab=None,
+        scenario=None,
+        section=None,
+        extra_details=None,
+        detail=None,
+        cam=None,
+    ):
         return asyncio.run(
             self.show_async(
                 ctx, tab=tab, scenario=scenario, section=section, extra_details=extra_details, detail=detail, cam=cam
@@ -2819,7 +2837,7 @@ class Shape(ShapeConfiguration):
                 pc_logging.debug("%s: the declared ports could not be read: %s" % (self.name, e))
         return {name: port for name, port in found.items() if name not in declared}
 
-    def shape_info(self, ctx):
+    def shape_info(self, ctx: Context):
         """What 'pc info' reports of any shape, whatever kind or type it is.
 
         What it cost to hold, what it measured, what it is keyed and cached
@@ -2902,7 +2920,7 @@ class Shape(ShapeConfiguration):
     # format: gather the configuration, work out the file name, run the
     # implementation in a sandbox.
 
-    def _output_implementor(self, ctx, format_name, options_project=None):
+    def _output_implementor(self, ctx: Context, format_name, options_project=None):
         """Split a 'package:format' file type into the type and that package.
 
         A bare name is left alone and answers None, which is every caller that
@@ -2925,7 +2943,13 @@ class Shape(ShapeConfiguration):
         return format_name, impl_project
 
     def _output_section(
-        self, ctx, format_name, project=None, options_project=None, impl_project=None, verb=None
+        self,
+        ctx: Context,
+        format_name,
+        project: Optional[Project] = None,
+        options_project=None,
+        impl_project=None,
+        verb=None,
     ) -> str:
         """Whether a file type is an 'export:' or a 'render:' one.
 
@@ -2959,10 +2983,10 @@ class Shape(ShapeConfiguration):
 
     def _output_layers(
         self,
-        ctx,
+        ctx: Context,
         format_name,
         section,
-        project=None,
+        project: Optional[Project] = None,
         options_project=None,
         impl_project=None,
         defaults_only=False,
@@ -3035,7 +3059,7 @@ class Shape(ShapeConfiguration):
 
     def _output_getopts(
         self,
-        ctx,
+        ctx: Context,
         format_name,
         section,
         project=None,
@@ -3140,7 +3164,7 @@ class Shape(ShapeConfiguration):
         opts[output.PROXY_KEY] = "%s:%s" % (proxied.declared_in, proxied.format_name)
         return output.merge(output.handed_on_options(impl), opts)
 
-    def _render_viewpoint(self, format_name, project, layers) -> dict:
+    def _render_viewpoint(self, format_name, project: Optional[Project], layers) -> dict:
         """The viewpoint the object's 'render:' declares for 'format_name', for its export form to take (review P9).
 
         Empty where an 'export:' layer above the built-in one says a viewpoint of
@@ -3162,7 +3186,9 @@ class Shape(ShapeConfiguration):
                 declared.update({key: entry[key] for key in output.VIEWPOINT_KEYS if key in entry})
         return declared
 
-    def output_exclusions(self, ctx, format_name, project=None, options_project=None, verb=None) -> list:
+    def output_exclusions(
+        self, ctx: Context, format_name, project: Optional[Project] = None, options_project=None, verb=None
+    ) -> list:
         """The kinds of object a file type is configured to leave out of a run, in the layers that reach it.
 
         Every 'exclude' of those layers ('_output_layers'), added together - a
@@ -3190,7 +3216,9 @@ class Shape(ShapeConfiguration):
                     kinds.append(kind)
         return kinds
 
-    def _output_filepath(self, opts, output_dir, extension, project=None, filepath=None, stem_suffix=""):
+    def _output_filepath(
+        self, opts, output_dir, extension, project: Optional[Project] = None, filepath=None, stem_suffix=""
+    ):
         """Where a file of this type goes when the caller did not say.
 
         'prefix' names the directory the file goes in, relative to the output
@@ -3228,9 +3256,9 @@ class Shape(ShapeConfiguration):
 
     def output_getopts(
         self,
-        ctx,
+        ctx: Context,
         format_name,
-        project=None,
+        project: Optional[Project] = None,
         filepath=None,
         options_project=None,
         output_dir=None,
@@ -3290,7 +3318,7 @@ class Shape(ShapeConfiguration):
         pc_logging.debug("Rendering: %s" % filepath)
         return impl, filepath
 
-    async def _materialize_output_script(self, ctx, impl):
+    async def _materialize_output_script(self, ctx: Context, impl: Implementation):
         """The on-disk path of the script that writes this file type.
 
         'output.materialize_script()' is the whole of it: nothing about finding
@@ -3300,7 +3328,9 @@ class Shape(ShapeConfiguration):
         """
         return await output.materialize_script(ctx, impl)
 
-    async def _output_request(self, ctx, obj, impl, kwargs, overlay=None, ports=None, prices=None):
+    async def _output_request(
+        self, ctx: Context, obj, impl: Implementation, kwargs, overlay=None, ports=None, prices=None
+    ):
         """What the implementation is handed.
 
         The shape, every parameter the layered configuration ended up with, and
@@ -3465,7 +3495,7 @@ class Shape(ShapeConfiguration):
                 )
         return request
 
-    async def _overlay_ports_async(self, ctx, overlay, cache):
+    async def _overlay_ports_async(self, ctx: Context, overlay, cache):
         """Where this shape's ports are, worked out at most once per render call.
 
         Two file types of one object can ask for different overlays, and what
@@ -3498,7 +3528,7 @@ class Shape(ShapeConfiguration):
         cache[overlay.key()] = records
         return records
 
-    async def _component_prices_async(self, ctx, overlay, cache):
+    async def _component_prices_async(self, ctx: Context, overlay, cache):
         """What each component of this shape costs, worked out at most once per render call.
 
         Asking is a quote from every supplier of every line item, so three file
@@ -3512,7 +3542,7 @@ class Shape(ShapeConfiguration):
             cache[key] = await render_overlay.component_prices_async(self, ctx, overlay)
         return cache[key]
 
-    async def _run_implementation_async(self, ctx, impl, script, request, final_filepath):
+    async def _run_implementation_async(self, ctx: Context, impl: Implementation, script, request, final_filepath):
         """Run one output implementation in a sandbox and read back its verdict.
 
         Shared by every file PartCAD produces through a script: the export and
@@ -3536,11 +3566,11 @@ class Shape(ShapeConfiguration):
         async with self.locked():
             return await self._run_implementation_locked(ctx, impl, script, request, final_filepath)
 
-    async def _run_implementation_locked(self, ctx, impl, script, request, final_filepath):
+    async def _run_implementation_locked(self, ctx: Context, impl: Implementation, script, request, final_filepath):
         """The body of '_run_implementation_async', with the shape held still."""
         return (await self._run_together_locked(ctx, [_Output(impl, script, request, final_filepath)]))[0]
 
-    async def _run_together_locked(self, ctx, outputs):
+    async def _run_together_locked(self, ctx: Context, outputs):
         """Run the implementations of 'outputs' in one sandbox call, and read back what each said.
 
         One is the call there has always been, and its answer and its failure
@@ -3897,7 +3927,7 @@ class Shape(ShapeConfiguration):
             self.error("Failed to deserialize response: %s" % e)
             return [None]
 
-    async def _together_outcomes_async(self, ctx, outputs, response_serialized, errors):
+    async def _together_outcomes_async(self, ctx: Context, outputs, response_serialized, errors):
         """What each of several files written in one call came to: its answer, or a call of its own.
 
         A file the call did not answer is written again on its own - the call
@@ -3942,7 +3972,7 @@ class Shape(ShapeConfiguration):
                 outcomes.append(e)
         return outcomes
 
-    async def _output_session_async(self, runtime, outputs):
+    async def _output_session_async(self, runtime: PythonRuntime, outputs):
         """The session the implementations of 'outputs' run with: what they need beyond the sandbox's own environment.
 
         A session names the layer a run happens in (see
@@ -3985,7 +4015,7 @@ class Shape(ShapeConfiguration):
             await runtime.ensure_async(dep, session=session)
         return session
 
-    async def _layer_of_async(self, ctx, output_):
+    async def _layer_of_async(self, ctx: Context, output_):
         """Which environment an implementation runs in once its requirements are counted: a layer, or the base.
 
         '_sandbox_of' tells sandboxes apart by what is declared of them; within
@@ -4003,7 +4033,7 @@ class Shape(ShapeConfiguration):
         session = await self._output_session_async(runtime, [output_])
         return session.get("path") if session and session.get("dirty") else None
 
-    async def _run_implementations_async(self, ctx, outputs):
+    async def _run_implementations_async(self, ctx: Context, outputs):
         """'_run_implementation_async' for several files of this shape, in as few sandbox calls as can be.
 
         The ones that run in one environment - one sandbox ('_sandbox_of'), and
@@ -4055,7 +4085,7 @@ class Shape(ShapeConfiguration):
 
     async def _output_run_async(
         self,
-        ctx,
+        ctx: Context,
         impl,
         script,
         request,
@@ -4157,7 +4187,7 @@ class Shape(ShapeConfiguration):
             raise outcome
         return outcome
 
-    async def _outputs_run_async(self, ctx, outputs, cache):
+    async def _outputs_run_async(self, ctx: Context, outputs, cache):
         """'_output_run_async' for several files of this shape at once: what each came to.
 
         Each is still a question of its own: asked of the cache under its own
@@ -4187,7 +4217,7 @@ class Shape(ShapeConfiguration):
                     await self._outputs_round_async(ctx, outputs, indices, outcomes, cache, holds)
         return outcomes
 
-    async def _outputs_round_async(self, ctx, outputs, indices, outcomes, cache, holds):
+    async def _outputs_round_async(self, ctx: Context, outputs, indices, outcomes, cache, holds):
         """One round of '_outputs_run_async': what the cache holds put back, the rest written, each stored.
 
         The directory each file is written into - the user's output directory,
@@ -4240,7 +4270,7 @@ class Shape(ShapeConfiguration):
             if written is not None:
                 await cache_artifacts.store_files_async(cache, output_.artifact, result, output_.path, written)
 
-    def _written_besides(self, impl, result, final_filepath, before) -> Optional[list]:
+    def _written_besides(self, impl: Implementation, result, final_filepath, before) -> Optional[list]:
         """What else one run wrote, as the implementation named it, or None if it cannot be said.
 
         None is "do not remember this answer": the implementation did not say
@@ -4277,7 +4307,7 @@ class Shape(ShapeConfiguration):
         )
         return self
 
-    async def _output_subject_async(self, ctx, obj, mask, views, compound=False):
+    async def _output_subject_async(self, ctx: Context, obj, mask, views, compound=False):
         """The shape one output file is of, and its tree.
 
         Itself and the tree the caller already built, unless a filter applies -
@@ -4318,10 +4348,10 @@ class Shape(ShapeConfiguration):
 
     async def _render_one_async(
         self,
-        ctx,
+        ctx: Context,
         obj,
         format_name,
-        project,
+        project: Optional[Project],
         filepath,
         options_project,
         output_dir,
@@ -4712,7 +4742,7 @@ class Shape(ShapeConfiguration):
             await _together(batch, each, formats)
         return _in_order(results, formats)
 
-    def _output_batch(self, ctx, size):
+    def _output_batch(self, ctx: Context, size):
         """The '_OutputBatch' to write 'size' file types of this shape with, or None to write each on its own.
 
         None for fewer than two, and for a caller that holds this shape's lock
@@ -4772,10 +4802,10 @@ class Shape(ShapeConfiguration):
 
     def analysis_getopts(
         self,
-        ctx,
+        ctx: Context,
         analysis: str,
         format_name: str,
-        project=None,
+        project: Optional[Project] = None,
         filepath=None,
         options_project=None,
         output_dir=None,
@@ -4837,9 +4867,9 @@ class Shape(ShapeConfiguration):
 
     def cam_getopts(
         self,
-        ctx,
+        ctx: Context,
         format_name: str,
-        project=None,
+        project: Optional[Project] = None,
         filepath=None,
         options_project=None,
         output_dir=None,
@@ -4880,7 +4910,7 @@ class Shape(ShapeConfiguration):
         filepath = self._output_filepath(opts, output_dir, "." + extension, project, filepath)
         return impl, filepath
 
-    def _route_implementation(self, ctx, implementation=None, declared=None):
+    def _route_implementation(self, ctx: Context, implementation=None, declared=None):
         """Who produces this route: the package and the file type in it.
 
         The very precedence '_analysis_implementation' documents, over the one
@@ -4939,7 +4969,7 @@ class Shape(ShapeConfiguration):
             )
         return options_project, format_name
 
-    def _resolve_implementing_package(self, ctx, package: str, own: bool) -> str:
+    def _resolve_implementing_package(self, ctx: Context, package: str, own: bool) -> str:
         """Make a package name absolute, from the point of view of whoever said it.
 
         'own' is what separates a name this object declared from one a user
@@ -4968,7 +4998,7 @@ class Shape(ShapeConfiguration):
 
     def _analysis_implementation(
         self,
-        ctx,
+        ctx: Context,
         analysis: str,
         implementation: Optional[str] = None,
         declared: Optional[str] = None,
@@ -5055,7 +5085,7 @@ class Shape(ShapeConfiguration):
             )
         return options_project, format_name
 
-    async def _analysis_world_async(self, ctx, config) -> Optional[dict]:
+    async def _analysis_world_async(self, ctx: Context, config) -> Optional[dict]:
         """The world the flow of 'config' is around this object in ('cae.AnalysisConfig.world'); None for any other."""
         from . import cae_around
 
@@ -5063,7 +5093,7 @@ class Shape(ShapeConfiguration):
             return None
         return config.world(ctx, self.project_name, await cae_around.scene_of_async(ctx, self, config))
 
-    async def _analysis_boundary_async(self, ctx, config):
+    async def _analysis_boundary_async(self, ctx: Context, config):
         """Where the boundary conditions this analysis was given actually are.
 
         The part names interfaces; a solver needs coordinate frames. The lookup
@@ -5141,7 +5171,7 @@ class Shape(ShapeConfiguration):
             )
         return assigned
 
-    async def _inward_at_ports_async(self, ctx, obj, boundary, analysis) -> list:
+    async def _inward_at_ports_async(self, ctx: Context, obj, boundary, analysis) -> list:
         """The inward normal of the part's surface at each port of 'boundary', in order, or None for each it is not.
 
         Worked out from the geometry, in a sandbox ('measure.inward_normals'),
@@ -5462,7 +5492,7 @@ class Shape(ShapeConfiguration):
 
     async def _model_from_result_async(
         self,
-        ctx,
+        ctx: Context,
         record,
         final_filepath,
         allowable,
@@ -5600,7 +5630,7 @@ class Shape(ShapeConfiguration):
                 drawn["bar"] = prepared["bar"]
         return None
 
-    def _refuse_unread(self, config, impl, name: str, around=None) -> None:
+    def _refuse_unread(self, config, impl: Implementation, name: str, around=None) -> None:
         """Refuse to ask 'impl' what it does not say it reads.
 
         A load with a direction, or a gravity, asked of an implementation that
@@ -5620,7 +5650,7 @@ class Shape(ShapeConfiguration):
         if unread:
             raise pc_cae.CaeConfigError(unread)
 
-    async def _analysis_points_async(self, ctx, analysis, scenario, config, *how, **asked) -> dict:
+    async def _analysis_points_async(self, ctx: Context, analysis, scenario, config, *how, **asked) -> dict:
         """'_analysis_run_async', at each point a flow around this object is asked at, and as one answer.
 
         '*how' ends with the point asked for alone, by its name, or None for all
@@ -6358,7 +6388,7 @@ class Shape(ShapeConfiguration):
                 % (self.project_name, self.name, analysis.upper(), options_project.name, format_name)
             )
 
-    def _analysis_stated(self, ctx, format_name: str, project, kwargs: dict) -> set:
+    def _analysis_stated(self, ctx: Context, format_name: str, project: Optional[Project], kwargs: dict) -> set:
         """The analysis parameters something other than the implementation states: the package, the object, the run.
 
         The implementation's own declaration is the one layer left out -- its
@@ -6368,7 +6398,15 @@ class Shape(ShapeConfiguration):
         return set(opts) | {key for key, value in kwargs.items() if value is not None}
 
     async def _artifact_hash(
-        self, section: str, label: str, impl, script: str, request: dict, implementation: str, extra=None, ctx=None
+        self,
+        section: str,
+        label: str,
+        impl: Implementation,
+        script: str,
+        request: dict,
+        implementation: str,
+        extra=None,
+        ctx=None,
     ):
         """The cache key of one analysis's, one route's or one output file's answer, or None.
 
@@ -6736,9 +6774,9 @@ class Shape(ShapeConfiguration):
 
     async def _route_run_locked(
         self,
-        ctx,
+        ctx: Context,
         config,
-        project,
+        project: Optional[Project],
         options_project,
         format_name,
         filepath,
@@ -7039,7 +7077,7 @@ class Shape(ShapeConfiguration):
             return None
         return chosen.options.get(key)
 
-    async def _route_subject_async(self, ctx):
+    async def _route_subject_async(self, ctx: Context):
         """What the route is written from: the design a print or a molding is made after, the instructions a cut follows, or the shape itself.
 
         A printed part's own geometry is what its route deposits, so the route
@@ -7477,7 +7515,9 @@ class Shape(ShapeConfiguration):
         # '_route_run_async' refuses an answer without it where it was asked.
         return {"printability": result.get(pc_cam.PRINTABILITY_KEY), "stats": result.get("stats") or {}}
 
-    async def _product_run_async(self, ctx, chosen, implementation, extra, output_dir, own_directory=False) -> dict:
+    async def _product_run_async(
+        self, ctx: Context, chosen, implementation, extra, output_dir, own_directory=False
+    ) -> dict:
         """What a machine that runs no program makes -- a saw, a mold -- asked of the 'pc design cam' implementation.
 
         The same implementation as a route, asked only for the product: there is
@@ -7575,8 +7615,8 @@ class Shape(ShapeConfiguration):
 
     async def render_svg_somewhere_async(
         self,
-        ctx,
-        project=None,
+        ctx: Context,
+        project: Optional[Project] = None,
         filepath=None,
         line_weight=None,
         viewport_origin=None,
@@ -7641,8 +7681,8 @@ class Shape(ShapeConfiguration):
 
     def render_svg_somewhere(
         self,
-        ctx,
-        project=None,
+        ctx: Context,
+        project: Optional[Project] = None,
         filepath=None,
         line_weight=None,
         viewport_origin=None,
@@ -7661,7 +7701,7 @@ class Shape(ShapeConfiguration):
             )
         )
 
-    async def get_solidity_async(self, ctx):
+    async def get_solidity_async(self, ctx: Context):
         """Whether this shape is a solid OCCT will do arithmetic on.
 
         Returned as {"solids": n, "volume": v, "valid": bool}, with 'volume' and
@@ -7697,7 +7737,7 @@ class Shape(ShapeConfiguration):
             }
             return self._solidity
 
-    async def _ask_solidity(self, ctx, obj, solidify=False):
+    async def _ask_solidity(self, ctx: Context, obj, solidify=False):
         """The solidity wrapper's answer about 'obj', or None if it gave none.
 
         'solidify' is a part being built rather than one being asked about, and
@@ -7740,7 +7780,7 @@ class Shape(ShapeConfiguration):
         All but a part read from a STEP or BREP file, which is judged and never
         converted: those hand over what the file holds, because the file is the
         authority on what the part is and 'pc convert' round-trips through them
-        (see "A part is a body, not a skin" in AGENTS.md). A shell in one is
+        (see "A part is a body, not a skin" in docs/notes/core/geometry.md). A shell in one is
         reported, not quietly changed. Nor a compound of other parts
         ('COMPOSED_TYPES'), each of which was finished as itself already.
         """
@@ -7870,7 +7910,7 @@ class Shape(ShapeConfiguration):
         pc_logging.warning(message)
         return True
 
-    async def _validated_part(self, ctx, envelope):
+    async def _validated_part(self, ctx: Context, envelope):
         """A part's envelope as every part leaves its factory: solidified, and judged.
 
         The one validation every part goes through, whatever made it - a
@@ -7948,7 +7988,7 @@ class Shape(ShapeConfiguration):
             return None
         return envelope
 
-    async def get_bounding_box_async(self, ctx):
+    async def get_bounding_box_async(self, ctx: Context):
         """The axis-aligned bounding box of this shape, in its own coordinates.
 
         Returned as '(x_min, y_min, z_min, x_max, y_max, z_max)', or 'None' when
@@ -7977,7 +8017,7 @@ class Shape(ShapeConfiguration):
                 return self._bounding_box
             return await self._measure_bounding_box(ctx)
 
-    async def _measure_bounding_box(self, ctx):
+    async def _measure_bounding_box(self, ctx: Context):
         obj = await self.get_wrapped(ctx)
         if obj is None:
             return None
@@ -8000,20 +8040,20 @@ class Shape(ShapeConfiguration):
         self._bounding_box = tuple(box)
         return self._bounding_box
 
-    def get_bounding_box(self, ctx):
+    def get_bounding_box(self, ctx: Context):
         return asyncio.run(self.get_bounding_box_async(ctx))
 
-    async def get_max_dimension_async(self, ctx):
+    async def get_max_dimension_async(self, ctx: Context):
         """The largest linear dimension of this shape, or 'None' if unknown."""
         box = await self.get_bounding_box_async(ctx)
         if box is None:
             return None
         return max(box[3] - box[0], box[4] - box[1], box[5] - box[2])
 
-    def get_max_dimension(self, ctx):
+    def get_max_dimension(self, ctx: Context):
         return asyncio.run(self.get_max_dimension_async(ctx))
 
-    async def get_metadata_async(self, ctx):
+    async def get_metadata_async(self, ctx: Context):
         """Everything recorded about this shape when it was built, or None.
 
         The three sections 'shape_envelope' defines - what the geometry
@@ -8041,7 +8081,7 @@ class Shape(ShapeConfiguration):
             await self.get_wrapped(ctx)
         return self._metadata or None
 
-    async def get_measurements_async(self, ctx):
+    async def get_measurements_async(self, ctx: Context):
         """How big this shape is and how much of it there is, or None.
 
         ``{"bbox": [...] | None, "volume": float | None, "solids": int}`` - the
@@ -8059,7 +8099,7 @@ class Shape(ShapeConfiguration):
         metadata = await self.get_metadata_async(ctx)
         return shape_envelope.metadata_section(metadata, shape_envelope.METADATA_MEASUREMENTS)
 
-    async def get_annotations_async(self, ctx) -> list:
+    async def get_annotations_async(self, ctx: Context) -> list:
         """What this shape's source said about its individual elements.
 
         One opaque record per element, as the importing wrapper read them. A
@@ -8074,7 +8114,7 @@ class Shape(ShapeConfiguration):
         metadata = await self.get_metadata_async(ctx)
         return shape_envelope.metadata_section(metadata, shape_envelope.METADATA_ANNOTATIONS) or []
 
-    async def _reported_async(self, ctx):
+    async def _reported_async(self, ctx: Context):
         """What 'pc info' adds to a shape once the shape itself has been built.
 
         All of it comes out of the one metadata dict the shape was built with,
@@ -8155,14 +8195,14 @@ class Shape(ShapeConfiguration):
 
         return all(await asyncio.gather(*tasks))
 
-    async def test_async(self, ctx, tests=None) -> bool:
+    async def test_async(self, ctx: Context, tests=None) -> bool:
         return await self._run_test_async(ctx, tests, use_wrapper=False)
 
-    def test(self, ctx, tests=None) -> bool:
+    def test(self, ctx: Context, tests=None) -> bool:
         return asyncio.run(self.test_async(ctx, tests))
 
-    async def test_log_wrapper_async(self, ctx, tests=None) -> bool:
+    async def test_log_wrapper_async(self, ctx: Context, tests=None) -> bool:
         return await self._run_test_async(ctx, tests, use_wrapper=True)
 
-    def test_log_wrapper(self, ctx, tests=None) -> bool:
+    def test_log_wrapper(self, ctx: Context, tests=None) -> bool:
         return asyncio.run(self.test_log_wrapper_async(ctx, tests))

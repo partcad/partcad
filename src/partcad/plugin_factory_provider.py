@@ -8,10 +8,16 @@
 # Licensed under Apache License, Version 2.0.
 #
 
+import typing
+
 from . import telemetry
 from .plugin_factory_python import PluginFactoryPython
 from .plugin_provider import Provider
 from .plugin_request_provider_open import ProviderRequestOpen
+
+if typing.TYPE_CHECKING:
+    from .context import Context
+    from .project import Project
 
 
 @telemetry.instrument()
@@ -20,9 +26,9 @@ class PluginFactoryProvider(PluginFactoryPython):
 
     def __init__(
         self,
-        ctx,
-        source_project,
-        target_project,
+        ctx: "Context",
+        source_project: "Project",
+        target_project: "Project",
         config: dict,
     ):
         super().__init__(ctx, source_project, target_project, config)

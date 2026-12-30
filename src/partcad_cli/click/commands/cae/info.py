@@ -4,9 +4,14 @@
 # Licensed under Apache License, Version 2.0.
 #
 
+import typing
+
 import rich_click as click
 
 from ... import engine
+
+if typing.TYPE_CHECKING:
+    from ...cli_context import CliContext
 
 
 @click.command(
@@ -19,7 +24,18 @@ from ... import engine
 )
 @engine.cae_options
 @click.pass_obj
-def cli(cli_ctx, package, implementation, filter_name, as_json, analysis, object, params, assembly=False, scene=False):
+def cli(
+    cli_ctx: "CliContext",
+    package,
+    implementation,
+    filter_name,
+    as_json,
+    analysis,
+    object,
+    params,
+    assembly=False,
+    scene=False,
+):
     """`cae.info`: the daemon describes it, and prints it unless `--json` is asked."""
     engine.answer(
         cli_ctx,

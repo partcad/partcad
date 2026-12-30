@@ -4,9 +4,14 @@
 # Licensed under Apache License, Version 2.0.
 #
 
+import typing
+
 import rich_click as click
 
 from ... import engine
+
+if typing.TYPE_CHECKING:
+    from ...cli_context import CliContext
 
 
 @click.command(
@@ -18,7 +23,7 @@ from ... import engine
 )
 @engine.sim_options
 @click.pass_obj
-def cli(cli_ctx, package, engine_name, filter_name, assembly, scene, as_json, object, params):
+def cli(cli_ctx: "CliContext", package, engine_name, filter_name, assembly, scene, as_json, object, params):
     """`sim.params`: the daemon reads the declaration, and prints it unless `--json` is asked."""
     request = engine.sim_request(package, engine_name, filter_name, assembly, scene, object, params)
     engine.answer(cli_ctx, "sim.params", request, as_json)

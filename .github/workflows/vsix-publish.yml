@@ -21,7 +21,7 @@
 # as its subject -- only a job inside that environment can sign in as it, and
 # the environment admits only "main". "vsce --azure-credential" then picks the
 # Azure CLI session up. The setup is "Publishing to the Marketplace" in
-# "ide/vscode/AGENTS.md".
+# "docs/notes/vscode/publishing.md".
 name: Extension (publish) # Keep the action badge icon short
 
 on:
@@ -95,7 +95,7 @@ jobs:
             fi
           done
           if [ "${missing}" != 0 ]; then
-            echo "::error::See 'Publishing to the Marketplace' in ide/vscode/AGENTS.md."
+            echo "::error::See 'Publishing to the Marketplace' in docs/notes/vscode/publishing.md."
           fi
           exit "${missing}"
 

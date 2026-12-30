@@ -18,12 +18,17 @@ reference may also carry parameters -- `panel;include=BEND_UP` -- and the
 accessors read them, which is the whole reason the layer filters are parameters.
 """
 
+import typing
+
 from partcad_utils.utils import resolve_resource_path
 
 from ... import logging as pc_logging
 
+if typing.TYPE_CHECKING:
+    from ...shape import Shape
 
-async def resolve_reference(ctx, shape, reference: str, kind: str = "part"):
+
+async def resolve_reference(ctx, shape: "Shape", reference: str, kind: str = "part"):
     """The object a 'manufacturing:' reference names, or None where there is none.
 
     Quiet: None is returned and nothing is logged by the resolver, because the

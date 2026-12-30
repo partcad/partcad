@@ -5,9 +5,14 @@
 #
 
 import json
+import typing
 
 from ...assembly import Assembly
 from ..qualification import BasicQualification, Qualification
+
+if typing.TYPE_CHECKING:
+    from ...context import Context
+    from ...shape import Shape
 
 
 class ConnectTest(BasicQualification):
@@ -30,24 +35,25 @@ class ConnectTest(BasicQualification):
     def __init__(self) -> None:
         super().__init__("connect")
 
-    async def cache_key_suffix(self, ctx, shape) -> str:
+    async def cache_key_suffix(self, ctx: "Context", shape: "Shape") -> str:
         """What is wrong with the tools the connections name, none of which is in the assembly's hash."""
         if self.inapplicable(shape) is not None:
             return ""
+        assembly = typing.cast(Assembly, shape)
         try:
-            await shape.do_instantiate()
+            await assembly.do_instantiate()
         except Exception:  # pylint: disable=broad-except
             # 'test()' meets the same failure, and has nothing to say about it.
             return ""
-        problems = await shape.get_tool_problems_async(ctx)
+        problems = await assembly.get_tool_problems_async(ctx)
         return json.dumps(problems, sort_keys=True) if problems else ""
 
-    def inapplicable(self, shape):
+    def inapplicable(self, shape: "Shape"):
         if not isinstance(shape, Assembly):
             return "only an assembly or a scene has connection instructions to follow"
         return None
 
-    async def test(self, tests_to_run: list[Qualification], ctx, shape, test_ctx: dict = {}) -> bool:
+    async def test(self, tests_to_run: list[Qualification], ctx: "Context", shape, test_ctx: dict = {}) -> bool:
         reason = self.inapplicable(shape)
         if reason is not None:
             return self.not_applicable(shape, reason)

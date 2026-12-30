@@ -82,6 +82,7 @@ the scene, as it is prepared.
 import asyncio
 import math
 import threading
+import typing
 
 from . import cmf
 from . import config as pc_config
@@ -91,6 +92,11 @@ from . import part_factory_wall, sandbox_versions, shape_envelope, sync_threads,
 from .assembly_factory import AssemblyFactory
 from .process_crash import describe_exit_code
 from .scene_factory import SceneFactoryAssy
+
+if typing.TYPE_CHECKING:
+    from .assembly import Assembly
+    from .context import Context
+    from .project import Project
 
 # The part a wall of the scene is, unless the scene names another: a room's walls,
 # drawn one-sided, and the walls standing in it - a closed space's and the
@@ -221,7 +227,7 @@ class SceneFactoryWalls(SceneFactoryAssy):
 
     PYTHON_SANDBOX_VERSION = sandbox_versions.DEFAULT_PYTHON_VERSION
 
-    def __init__(self, ctx, source_project, target_project, config):
+    def __init__(self, ctx: "Context", source_project: "Project", target_project: "Project", config):
         with pc_logging.Action("InitWalls", source_project.name, config["name"]):
             # The ASSY factory's own constructor, short of the file it would go
             # looking for: there is none, the links are worked out instead.
@@ -319,7 +325,7 @@ class SceneFactoryWalls(SceneFactoryAssy):
         scene is prepared, staged and built by callers that can overlap, and
         two of them reading it at once would be the same work twice and, worse,
         two 'Outline' actions open under one name (see "No two actions open
-        under one name" in AGENTS.md). The others wait for the first, as a shape
+        under one name" in docs/notes/core/concurrency.md). The others wait for the first, as a shape
         waits for another caller's preparation of it ('Shape.prepare_async'):
         by polling, since they come from more than one event loop
         ('AssemblyFactoryAssy.instantiate' runs one of its own) and no
@@ -458,7 +464,7 @@ class SceneFactoryWalls(SceneFactoryAssy):
             "location": [[round(x, DIGITS), round(y, DIGITS), 0.0], [0.0, 0.0, 1.0], round(segment["heading"], DIGITS)],
         }
 
-    async def prepare_async(self, assembly) -> None:
+    async def prepare_async(self, assembly: "Assembly") -> None:
         """Read the outline, key the scene on the sketch's content, and then prepare it as an ASSY scene.
 
         The sketch's name is in the key already, and what it contains is not
@@ -477,7 +483,7 @@ class SceneFactoryWalls(SceneFactoryAssy):
         await self._links_async()
         return await super().subassemblies_async(assembly)
 
-    async def instantiate_async(self, assembly):
+    async def instantiate_async(self, assembly: "Assembly"):
         await self._links_async()
         await super().instantiate_async(assembly)
 

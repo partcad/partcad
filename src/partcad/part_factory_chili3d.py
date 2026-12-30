@@ -12,12 +12,17 @@ factory returns.
 """
 
 import os
+import typing
 
 from partcad_utils.parameters import parameter_value
 
 from . import logging as pc_logging
 from . import sandbox_versions, shape_envelope, telemetry, wrapper
 from .part_factory_javascript import PartFactoryJavaScript
+
+if typing.TYPE_CHECKING:
+    from .context import Context
+    from .project import Project
 
 
 def _names_chili3d(requirements) -> bool:
@@ -27,7 +32,7 @@ def _names_chili3d(requirements) -> bool:
     return any(sandbox_versions.js_package_name(req.strip()) == "chili3d" for req in (requirements or []) if req)
 
 
-def resolve_chili3d(config, source_project) -> tuple[str, bool]:
+def resolve_chili3d(config, source_project: "Project") -> tuple[str, bool]:
     """Which Chili3D a part renders against, and whether that is only a default.
 
     Two ways to say it, at two levels, so the rule is: the dedicated
@@ -51,7 +56,7 @@ def resolve_chili3d(config, source_project) -> tuple[str, bool]:
 class PartFactoryChili3d(PartFactoryJavaScript):
     WRAPPERS = ("chili3d.mjs",)
 
-    def __init__(self, ctx, source_project, target_project, config, can_create=False):
+    def __init__(self, ctx: "Context", source_project: "Project", target_project: "Project", config, can_create=False):
         # The part's own choice first, then the package's, then the default.
         javascript_version = config.get("javascriptVersion", None)
         if javascript_version is None:

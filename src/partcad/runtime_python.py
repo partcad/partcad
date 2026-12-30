@@ -17,6 +17,7 @@ import platform
 import subprocess
 import sys
 import time
+import typing
 
 from partcad_utils import net_retry
 
@@ -31,6 +32,10 @@ from .process_crash import (  # noqa: F401  (re-exported)
 from .process_output import answer as stdout_of
 from .process_output import decode as decode_output
 from .process_output import loggable
+
+if typing.TYPE_CHECKING:
+    from .context import Context
+    from .project import Project
 
 # A sandbox is layered. Its own environment -- the conda prefix, the venv, the
 # image's interpreter -- holds what nearly every wrapper imports (see
@@ -267,7 +272,7 @@ def clear_reassert(path: str, python_package: str) -> None:
         os.remove(get_reassert_path(path, python_package))
 
 
-def package_requirements(project) -> list[str]:
+def package_requirements(project: "Project") -> list[str]:
     """What a package declares its Python sandbox needs.
 
     Shared by PythonRuntime.prepare_for_package() and by the cache key the
@@ -307,7 +312,7 @@ def package_requirements(project) -> list[str]:
     return [dep for dep in dependencies if dep]
 
 
-def shape_docker_image(config, project):
+def shape_docker_image(config, project: "Project"):
     """The image one shape's sandbox is built from.
 
     The shape's own declaration, then the package's. Same order as
@@ -444,7 +449,7 @@ class PythonRuntime(runtime.Runtime):
     # somewhere else, or runs another interpreter, says False.
     FORK_WRAPPERS = True
 
-    def __init__(self, ctx, sandbox, version=None):
+    def __init__(self, ctx: "Context", sandbox, version=None):
         if version is None:
             version = "%d.%d" % (sys.version_info.major, sys.version_info.minor)
         super().__init__(ctx, "py-" + sandbox + "-" + version + "-" + SANDBOX_LAYOUT)
@@ -1476,7 +1481,7 @@ class PythonRuntime(runtime.Runtime):
             return contextlib.nullcontext()
         return self.installing(requirements, self.path)
 
-    async def prepare_for_package(self, project, session=None):
+    async def prepare_for_package(self, project: "Project", session=None):
         await self.once_async()
 
         # Use local partcad package instead of the deployed one (specifically intended to be used during testing)

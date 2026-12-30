@@ -15,6 +15,10 @@ from . import telemetry
 from .file_source import SourceFile
 from .part_factory import PartFactory
 
+if typing.TYPE_CHECKING:
+    from .context import Context
+    from .project import Project
+
 
 def companion_inside(root, relative) -> bool:
     """Whether 'relative' is a file at or below the directory 'root' once every link on the way is followed.
@@ -44,9 +48,9 @@ class PartFactoryFile(SourceFile, PartFactory):
 
     def __init__(
         self,
-        ctx,
-        source_project,
-        target_project,
+        ctx: "Context",
+        source_project: "Project",
+        target_project: "Project",
         config,
         extension: typing.Union[str, typing.Sequence[str]] = "",
         can_create=False,

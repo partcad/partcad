@@ -80,6 +80,7 @@ every run.
 
 import hashlib
 import json
+import typing
 from typing import Optional, cast
 
 from partcad_utils import cae_kinds
@@ -95,12 +96,16 @@ from .. import subject_facts as pc_subject_facts
 from .basic.implementation import ImplementationTest
 from .qualification import SIM, NoTestHash, Qualification, _quiet
 
+if typing.TYPE_CHECKING:
+    from ..context import Context
+    from ..shape import Shape
+
 # What 'force_manufacturing' is spelt as on a 'test_ctx': set by the
 # manufacturability checks when they test what another object is made from.
 FORCE_MANUFACTURING = "force_manufacturing"
 
 
-async def _described_async(ctx, shape, kind: str, declaration) -> dict:
+async def _described_async(ctx: "Context", shape: "Shape", kind: str, declaration) -> dict:
     """One simulation as it is declared and, where it claims anything, the key of the run it is judged on."""
     # The declaration as written, but for the run's budget, which is in no key
     # (see 'simulation.without_budget').
@@ -120,7 +125,7 @@ async def _described_async(ctx, shape, kind: str, declaration) -> dict:
     return entry
 
 
-async def identity_async(ctx, shape, declaration) -> dict:
+async def identity_async(ctx: "Context", shape: "Shape", declaration) -> dict:
     """What one simulation of 'shape' is, as 'Qualification.identity_async' says it of a check: its plugin, and its hash.
 
     'plugin' is the hash of the simulator and 'hash' that of everything the
@@ -158,7 +163,7 @@ class SimTest(ImplementationTest):
         """Named after the analysis, as each analysis's check is; `-f sim`, what it was called, selects it too."""
         super().__init__(pc_cae.MULTIBODY)
 
-    def inapplicable(self, shape):
+    def inapplicable(self, shape: "Shape"):
         if pc_simulation.subject_kind(shape) is None:
             return cae_kinds.not_asked_of(pc_cae.MULTIBODY, getattr(shape, "kind", None))
         if not pc_simulation.of_shape(shape):
@@ -182,13 +187,13 @@ class SimTest(ImplementationTest):
             return ""
         return ".impl_params=" + hashlib.md5(json.dumps(values, sort_keys=True, default=str).encode()).hexdigest()
 
-    def _declarations(self, shape) -> list:
+    def _declarations(self, shape: "Shape") -> list:
         """The simulations this object declares, or nothing when the check does not apply."""
         if pc_simulation.subject_kind(shape) is None:
             return []
         return pc_simulation.of_shape(shape)
 
-    async def cache_key_suffix(self, ctx, shape) -> str:
+    async def cache_key_suffix(self, ctx: "Context", shape: "Shape") -> str:
         """What the verdict depends on beyond the shape.
 
         Nothing, for an object that declares no simulation: its "not applicable"
@@ -216,7 +221,9 @@ class SimTest(ImplementationTest):
         entries = [await _described_async(ctx, shape, kind, declaration) for declaration in declarations]
         return hashlib.sha256(json.dumps(entries, sort_keys=True, default=str).encode()).hexdigest()[:32]
 
-    async def test_cached(self, tests_to_run: list[Qualification], ctx, shape, test_ctx: dict = {}) -> bool:
+    async def test_cached(
+        self, tests_to_run: list[Qualification], ctx: "Context", shape: "Shape", test_ctx: dict = {}
+    ) -> bool:
         """The cached verdict -- except for an object reached through what it is made into.
 
         A manufacturability check testing an assembly's parts, or a part's
@@ -231,7 +238,9 @@ class SimTest(ImplementationTest):
             return await self.test(tests_to_run, ctx, shape, dict(test_ctx))
         return await super().test_cached(tests_to_run, ctx, shape, test_ctx)
 
-    async def test(self, tests_to_run: list[Qualification], ctx, shape, test_ctx: Optional[dict] = None) -> bool:
+    async def test(
+        self, tests_to_run: list[Qualification], ctx: "Context", shape: "Shape", test_ctx: Optional[dict] = None
+    ) -> bool:
         """Run every simulation the object declares, and pass it only if all of them held.
 
         Each of the object's simulations is judged, whatever became of the one
@@ -278,7 +287,7 @@ class SimTest(ImplementationTest):
             return self.passed(shape)
         return self.TEST_FAILED
 
-    async def _scenario(self, ctx, shape, scenario, test_ctx: dict) -> bool:
+    async def _scenario(self, ctx: "Context", shape: "Shape", scenario, test_ctx: dict) -> bool:
         """The verdict on one simulation, said."""
         if not scenario.validation and not test_ctx.get(self.JUDGED_ELSEWHERE):
             return self._unvalidated(shape, scenario, test_ctx)
@@ -294,7 +303,7 @@ class SimTest(ImplementationTest):
             test_ctx[self.NOT_CACHEABLE] = True
         return self._judge(ctx, shape, result)
 
-    async def _result_async(self, ctx, shape, scenario, test_ctx: dict):
+    async def _result_async(self, ctx: "Context", shape: "Shape", scenario, test_ctx: dict):
         """One run of 'scenario', which every check of the object that needs it is answered with."""
         given = self._impl_params(test_ctx)
         kind = pc_simulation.subject_kind(shape)
@@ -324,7 +333,7 @@ class SimTest(ImplementationTest):
         """What the engine returned: the state another criterion is judged by, which is not small, and is not kept."""
         return result.result if isinstance(result.result, dict) else {}
 
-    def _implementation_of(self, ctx, shape, scenario):
+    def _implementation_of(self, ctx: "Context", shape, scenario):
         return pc_simulation.plugin_of(ctx, shape, scenario)
 
     @staticmethod
@@ -339,7 +348,7 @@ class SimTest(ImplementationTest):
         """
         return result.error is None and result.passed is not None and result.artifact_key is not None
 
-    def _unvalidated(self, shape, declaration, test_ctx: dict) -> bool:
+    def _unvalidated(self, shape: "Shape", declaration, test_ctx: dict) -> bool:
         """A declaration that states no `validation:`: a skip in a walk, a failure when asked about.
 
         It is not run either way. There is nothing to judge a run of it by, so
@@ -365,7 +374,7 @@ class SimTest(ImplementationTest):
             declaration.name,
         )
 
-    def _judge(self, ctx, shape, result) -> bool:
+    def _judge(self, ctx: "Context", shape: "Shape", result) -> bool:
         """One simulation's verdict, said once, in the check's own name."""
         if result.error is not None:
             if result.misconfigured or result.plugin is None:

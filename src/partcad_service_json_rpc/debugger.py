@@ -29,6 +29,10 @@ served past.
 import os
 import sys
 import threading
+import typing
+
+if typing.TYPE_CHECKING:
+    from .core.session import Session
 
 ENV = "PC_DEBUGPY"
 
@@ -76,7 +80,7 @@ def attach_from_env() -> bool:
     return True
 
 
-def status(session, params):  # pylint: disable=unused-argument
+def status(session: "Session", params):  # pylint: disable=unused-argument
     """Report where this service runs from and whether a debugger is attached."""
     debugpy = sys.modules.get("debugpy")
     return {

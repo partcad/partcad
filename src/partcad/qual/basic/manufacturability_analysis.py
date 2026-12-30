@@ -15,11 +15,16 @@ that one produces the program that makes it. The names were one word until the
 collision was worth removing.
 """
 
+import typing
+
 from ... import sandbox_versions, shape_envelope, wrapper
 from ...process_crash import describe_exit_code
 
+if typing.TYPE_CHECKING:
+    from ...context import Context
 
-async def _analyze(ctx, envelope, op: str, **extra) -> dict:
+
+async def _analyze(ctx: "Context", envelope, op: str, **extra) -> dict:
     """Run one analysis of 'wrapper_manufacturability' over a shape, and hand back its result.
 
     'envelope' is the shape's BREP envelope, as returned by Shape.get_wrapped().
@@ -48,12 +53,12 @@ async def _analyze(ctx, envelope, op: str, **extra) -> dict:
     return result
 
 
-async def free_bounds_count(ctx, envelope):
+async def free_bounds_count(ctx: "Context", envelope):
     """The number of free bounds of the shape (0 for a closed solid)."""
     return (await _analyze(ctx, envelope, "free_bounds"))["free_bounds"]
 
 
-async def flatness(ctx, envelope) -> dict:
+async def flatness(ctx: "Context", envelope) -> dict:
     """How much of the shape lies in the horizontal planes at its top and bottom.
 
     'z_min'/'z_max' say where those planes are, and 'area_min'/'area_max' how
@@ -64,7 +69,7 @@ async def flatness(ctx, envelope) -> dict:
     return await _analyze(ctx, envelope, "flatness")
 
 
-async def enclosure(ctx, envelope, source_envelope) -> dict:
+async def enclosure(ctx: "Context", envelope, source_envelope) -> dict:
     """Whether the source strictly contains the part, and by how much.
 
     'outside_volume' is what the part has and the stock did not, and
@@ -76,7 +81,7 @@ async def enclosure(ctx, envelope, source_envelope) -> dict:
     return await _analyze(ctx, envelope, "enclosure", source=source_envelope)
 
 
-async def deviation(ctx, envelope, other_envelope, tolerance: float) -> dict:
+async def deviation(ctx: "Context", envelope, other_envelope, tolerance: float) -> dict:
     """How far one solid is from another: what each has that the other has not, and how deep.
 
     'deepest' is the piece of that found deepest -- 'side' says whose it is
@@ -88,7 +93,7 @@ async def deviation(ctx, envelope, other_envelope, tolerance: float) -> dict:
     return await _analyze(ctx, envelope, "deviation", other=other_envelope, tolerance=tolerance)
 
 
-async def wall_alignment(ctx, envelope, tool_axis_vector, source_envelope=None) -> dict:
+async def wall_alignment(ctx: "Context", envelope, tool_axis_vector, source_envelope=None) -> dict:
     """How the shape's faces lie relative to the axis a machine works along.
 
     'walls' are the faces parallel to that axis -- the ones a beam or a drill
@@ -102,7 +107,7 @@ async def wall_alignment(ctx, envelope, tool_axis_vector, source_envelope=None) 
     return await _analyze(ctx, envelope, "wall_alignment", tool_axis_vector=list(tool_axis_vector), **extra)
 
 
-async def cut(ctx, envelope, source_envelope, cuts: list) -> dict:
+async def cut(ctx: "Context", envelope, source_envelope, cuts: list) -> dict:
     """What cutting the stock across at 'cuts' leaves, compared with the part.
 
     'extra_volume' is what the part has beyond the cut stock and

@@ -7,14 +7,22 @@
 # Licensed under Apache License, Version 2.0.
 #
 
+import typing
+
 from ..qualification import BasicQualification, Qualification
+
+if typing.TYPE_CHECKING:
+    from ...context import Context
+    from ...shape import Shape
 
 
 class CadTest(BasicQualification):
     def __init__(self) -> None:
         super().__init__("cad")
 
-    async def test(self, tests_to_run: list[Qualification], ctx, shape, test_ctx: dict = {}) -> bool:
+    async def test(
+        self, tests_to_run: list[Qualification], ctx: "Context", shape: "Shape", test_ctx: dict = {}
+    ) -> bool:
         try:
             wrapped = await shape.get_wrapped(ctx)
         except Exception as e:

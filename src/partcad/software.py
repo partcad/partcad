@@ -33,6 +33,9 @@ from . import telemetry
 from .file_factory import declared_hash as declared_file_hash
 from .file_factory import file_hash_failure, is_package_file, unreproducible_reason
 
+if typing.TYPE_CHECKING:
+    from .context import Context
+
 # The kind of a software object. 'raw' is a file PartCAD hands over as it is:
 # it is neither parsed nor transformed, and what to do with it is the reader's
 # business. It is the default because it is the only thing that can be said
@@ -270,7 +273,7 @@ def resolved_software_refs(project_name: str, config) -> list[str]:
     return declared_software_refs(project_name, config)
 
 
-def lookup(ctx, ref: str, quiet: bool = False, referrer: typing.Optional[str] = None):
+def lookup(ctx: typing.Optional["Context"], ref: str, quiet: bool = False, referrer: typing.Optional[str] = None):
     """The (package, software) a fully qualified reference points at.
 
     Both are None when the reference resolves to nothing. Reported here, once,

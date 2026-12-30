@@ -5,6 +5,7 @@
 #
 
 import os
+import typing
 
 import rich_click as click
 
@@ -15,6 +16,9 @@ from ....service import run
 from ....video import picture_options, picture_params
 from ....viewport import viewport_options, viewport_params
 from ..convert.part import PART_TYPES
+
+if typing.TYPE_CHECKING:
+    from ....cli_context import CliContext
 
 # 'PART_TYPES' is the part types a projection can be made of - the list
 # 'adhoc/convert/part.py' reads, inlined there for the reason it gives (the thin
@@ -43,7 +47,7 @@ RENDER_TYPES = ["svg", "png", "jpeg", "dxf"]
 @click.argument("output_filename", type=click.Path(), required=False)
 @click.pass_obj
 def cli(
-    cli_ctx,
+    cli_ctx: "CliContext",
     input_type,
     output_type,
     output_dir,

@@ -35,7 +35,12 @@ The quote goes out to the market, so this is only ever worked out when somebody
 asks to see the prices; nothing else waits for it.
 """
 
+import typing
+
 from . import procurement
+
+if typing.TYPE_CHECKING:
+    from .context import Context
 
 
 def _cheapest(item):
@@ -70,7 +75,7 @@ def unit_prices(items) -> dict:
     return prices
 
 
-async def prices_async(ctx, names, items) -> dict:
+async def prices_async(ctx: "Context", names, items) -> dict:
     """What one of each of 'names' costs, by name, for those that have a price.
 
     'names' are the full names ('<package>:<name>') of the objects to price -

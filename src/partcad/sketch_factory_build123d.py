@@ -16,12 +16,16 @@ from . import logging as pc_logging
 from . import sandbox_versions, shape_envelope, telemetry, wrapper
 from .sketch_factory_python import SketchFactoryPython
 
+if typing.TYPE_CHECKING:
+    from .context import Context
+    from .project import Project
+
 
 @telemetry.instrument()
 class SketchFactoryBuild123d(SketchFactoryPython):
     WRAPPERS = ("build123d.py",)
 
-    def __init__(self, ctx, source_project, target_project, config, can_create=False):
+    def __init__(self, ctx: "Context", source_project: "Project", target_project: "Project", config, can_create=False):
         python_version = source_project.python_version
         if python_version is None:
             # Stay one step ahead of the minimum required Python version

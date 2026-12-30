@@ -14,10 +14,15 @@ normalized, with what is only a default left out, in the order it was declared
 in (see ``partcad.serialize``) -- not the text of the file it came from.
 """
 
+import typing
+
 import rich_click as click
 
 from ..parameters import param_option, param_params
 from ..service import run
+
+if typing.TYPE_CHECKING:
+    from ..cli_context import CliContext
 
 
 @click.command(
@@ -46,7 +51,7 @@ from ..service import run
 @click.argument("object_from", metavar="OBJECT_FROM", type=str, required=True)
 @click.argument("object_to", metavar="OBJECT_TO", type=str, required=True)
 @click.pass_obj
-def cli(cli_ctx, package, dry_run, params, object_from, object_to):
+def cli(cli_ctx: "CliContext", package, dry_run, params, object_from, object_to):
     result = run(
         cli_ctx,
         "copy.object",

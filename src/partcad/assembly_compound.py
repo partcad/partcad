@@ -43,6 +43,10 @@ import typing
 from . import code_version, sandbox_versions, shape_envelope, transform
 from .part import Part
 
+if typing.TYPE_CHECKING:
+    from .context import Context
+    from .shape import Shape
+
 # The kinds of object that have a compound to be made of them.
 KINDS = ("assembly", "scene")
 
@@ -62,7 +66,7 @@ WRAPPERS = ("transform.py",)
 _KEPT = ("desc", "render", "export", "label")
 
 
-def applies(shape) -> bool:
+def applies(shape: "Shape") -> bool:
     """Whether 'shape' is an object a compound is made of: an assembly or a scene."""
     return getattr(shape, "kind", None) in KINDS
 
@@ -79,7 +83,7 @@ def code_versions() -> typing.Optional[str]:
     return code_version.wrappers_key(WRAPPERS)
 
 
-async def flatten_async(ctx, part, source) -> typing.Optional[dict]:
+async def flatten_async(ctx: "Context", part: Part, source: "Shape") -> typing.Optional[dict]:
     """The shape 'part' is when it is the compound of 'source': one envelope, made in a sandbox.
 
     'source' is an assembly or a scene, built (or read from the cache) as the
@@ -110,7 +114,7 @@ class CompoundView(Part):
     (`cache: false`, a filtered view) has a compound that is not cached either.
     """
 
-    def __init__(self, source, name=None, declared=None):
+    def __init__(self, source: "Shape", name=None, declared=None):
         config = {key: source.config[key] for key in _KEPT if key in source.config}
         config.update(declared or {})
         config["name"] = name or source.name
@@ -141,15 +145,15 @@ class CompoundView(Part):
         if not await self.add_cache_key_of(self.source):
             self.cacheable = False
 
-    async def get_shape(self, ctx):
+    async def get_shape(self, ctx: "Context"):
         return await flatten_async(ctx, self, self.source)
 
-    def look_facts(self, ctx):
+    def look_facts(self, ctx: "Context"):
         """How the object it is the compound of is seen: a picture of a scene's compound is a picture of the scene."""
         return self.source.look_facts(ctx)
 
 
-def link_view(source, name: str, declared: typing.Optional[dict] = None) -> Part:
+def link_view(source: "Shape", name: str, declared: typing.Optional[dict] = None) -> Part:
     """'source', a sub-assembly an assembly holds, as the part 'name' of its package.
 
     One part of everything it places, made only when it is asked for, as a

@@ -80,7 +80,7 @@ def get_final_base_part_config(project: Project, part_config: dict, part_name: s
             final_params.update(part_config["with"])
 
         base_package, base_part_name = resolve_resource_path(project.name, base_source)
-        base_project = project.ctx.get_project(base_package)
+        base_project: Optional["Project"] = project.ctx.get_project(base_package)
 
         if not base_project:
             raise ValueError(f"Base project '{base_package}' not found for part '{part_name}'.")

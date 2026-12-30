@@ -28,10 +28,15 @@ thousand: such a value is reported when it disagrees, and fails nothing.
 
 import json
 import math
+import typing
 
 from ...assembly import Assembly
 from ...sketch import Sketch
 from ..qualification import BasicQualification, Qualification
+
+if typing.TYPE_CHECKING:
+    from ...context import Context
+    from ...shape import Shape
 
 # The CAx-IF thresholds (section 4.13.1): reported beyond the first, failed beyond the second.
 VOLUME_THRESHOLDS = (0.01, 0.10)
@@ -43,7 +48,7 @@ SMALL_PART_MM = 20.0
 VALIDATION_KEY = "validation"
 
 
-def stated(shape) -> dict:
+def stated(shape: "Shape") -> dict:
     """What 'shape' says its geometry measures: its 'validation:', or nothing."""
     value = (getattr(shape, "config", None) or {}).get(VALIDATION_KEY)
     return value if isinstance(value, dict) else {}
@@ -61,18 +66,18 @@ class ValidationTest(BasicQualification):
     def __init__(self) -> None:
         super().__init__("validation")
 
-    async def cache_key_suffix(self, ctx, shape) -> str:
+    async def cache_key_suffix(self, ctx: "Context", shape: "Shape") -> str:
         """What the part states it measures: 'validation:' is no part of the shape's key, and is all of this question."""
         return json.dumps(stated(shape), sort_keys=True, default=str)
 
-    def inapplicable(self, shape):
+    def inapplicable(self, shape: "Shape"):
         if isinstance(shape, (Sketch, Assembly)):
             return "only a part states what its geometry measures"
         if not stated(shape):
             return "the part states no 'validation:'"
         return None
 
-    async def test(self, tests_to_run: list[Qualification], ctx, shape, test_ctx: dict = {}) -> bool:
+    async def test(self, tests_to_run: list[Qualification], ctx: "Context", shape, test_ctx: dict = {}) -> bool:
         reason = self.inapplicable(shape)
         if reason is not None:
             return self.not_applicable(shape, reason)

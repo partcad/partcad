@@ -4,10 +4,16 @@
 # Licensed under Apache License, Version 2.0.
 #
 
+import typing
+
 from ... import surface as pc_surface
 from ...assembly import Assembly
 from ...sketch import Sketch
 from ..qualification import BasicQualification, Qualification
+
+if typing.TYPE_CHECKING:
+    from ...context import Context
+    from ...shape import Shape
 
 
 class ValidityTest(BasicQualification):
@@ -46,7 +52,7 @@ class ValidityTest(BasicQualification):
     def __init__(self) -> None:
         super().__init__("validity")
 
-    def inapplicable(self, shape):
+    def inapplicable(self, shape: "Shape"):
         if isinstance(shape, Sketch):
             return "a sketch is not a body"
         if isinstance(shape, Assembly):
@@ -55,7 +61,9 @@ class ValidityTest(BasicQualification):
         # well formed: see 'partcad.surface'.
         return pc_surface.not_a_body(shape)
 
-    async def test(self, tests_to_run: list[Qualification], ctx, shape, test_ctx: dict = {}) -> bool:
+    async def test(
+        self, tests_to_run: list[Qualification], ctx: "Context", shape: "Shape", test_ctx: dict = {}
+    ) -> bool:
         # A sketch is edges, wires and faces; 'well formed solid' is not a
         # question it has an answer to.
         if isinstance(shape, Sketch):

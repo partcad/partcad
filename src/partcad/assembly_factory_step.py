@@ -50,6 +50,7 @@ import asyncio
 import hashlib
 import os
 import threading
+import typing
 
 from . import assembly_compound, assembly_step_reader
 from . import joint as pc_joint
@@ -61,6 +62,10 @@ from .cache_hash import file_digest
 from .exception import ObjectNameTakenError
 from .geom import Location
 from .part_config import PartConfiguration
+
+if typing.TYPE_CHECKING:
+    from .context import Context
+    from .project import Project
 
 
 def _from_product(product: dict) -> dict:
@@ -192,7 +197,7 @@ class AssemblyFactoryStep(AssemblyFactoryFile):
     # 'MECHANISM_STATE_REPRESENTATION's. Unset, it is the one the file draws.
     ACCEPTED_OBJECT_TYPE_PARAMETERS = {**AssemblyFactoryFile.ACCEPTED_OBJECT_TYPE_PARAMETERS, POSE_PARAMETER: None}
 
-    def __init__(self, ctx, source_project, target_project, config):
+    def __init__(self, ctx: "Context", source_project: "Project", target_project: "Project", config):
         with pc_logging.Action("InitSTEP", source_project.name, config["name"]):
             super().__init__(ctx, source_project, target_project, config, extension=".step")
             self._create(config)
@@ -219,10 +224,10 @@ class AssemblyFactoryStep(AssemblyFactoryFile):
             # as an 'import:' type's does ('import_factory').
             self.assembly.step_factory = self
 
-    def instantiate(self, assembly):
+    def instantiate(self, assembly: Assembly):
         asyncio.run(self.instantiate_async(assembly))
 
-    async def instantiate_async(self, assembly):
+    async def instantiate_async(self, assembly: Assembly):
         await super().instantiate(assembly)
 
         with pc_logging.Action("STEP", assembly.project_name, assembly.name):
@@ -451,7 +456,7 @@ class AssemblyFactoryStep(AssemblyFactoryFile):
             mechanism=True,
         )
 
-    async def handle_tree(self, assembly, root):
+    async def handle_tree(self, assembly: Assembly, root):
         """Add what a tree holds to 'assembly'.
 
         This assembly *is* the STEP file's root, so what it holds are the
@@ -471,7 +476,7 @@ class AssemblyFactoryStep(AssemblyFactoryFile):
             if child is not None:
                 assembly.children.append(child)
 
-    async def handle_mechanism(self, assembly, laid):
+    async def handle_mechanism(self, assembly: Assembly, laid):
         """Add a mechanism's links to 'assembly', each a sub-assembly, joined as 'laid' says.
 
         Every link sits at the origin, since it holds its parts where the file
@@ -577,7 +582,7 @@ class AssemblyFactoryStep(AssemblyFactoryFile):
             "question": {"reader": "import_assy", "wrappers": source_key.wrappers_key()},
         }
 
-    def info(self, shape):
+    def info(self, shape: Assembly):
         """The usual shape info, plus the joints of the mechanism the file states, as an ASSY assembly shows its own.
 
         The file is read for it -- the parts it is split into come from the
@@ -593,7 +598,7 @@ class AssemblyFactoryStep(AssemblyFactoryFile):
         info.update(self.stated_info(shape))
         return info
 
-    def stated_info(self, shape) -> dict:
+    def stated_info(self, shape: Assembly) -> dict:
         """What 'pc info' adds for a built STEP assembly: its joints, its poses, its matings and its constraints."""
         info = {}
         joints = {joint.name: joint.info(prefix) for prefix, joint in shape.joints()}
@@ -627,7 +632,7 @@ class AssemblyFactoryStep(AssemblyFactoryFile):
         digest = hashlib.sha256(os.path.abspath(self.path).encode()).hexdigest()[:16]
         return os.path.join(self.ctx.user_config.internal_state_dir, "step", digest)
 
-    async def handle_node_list(self, assembly, nodes):
+    async def handle_node_list(self, assembly: Assembly, nodes):
         placed = []
         for node in nodes:
             child = await self.handle_node(assembly, node)
@@ -667,7 +672,7 @@ class AssemblyFactoryStep(AssemblyFactoryFile):
                     ": %s" % ", ".join(types) if types else "",
                 )
 
-    async def handle_node(self, assembly, node):
+    async def handle_node(self, assembly: Assembly, node):
         """Turn one node of the reader's tree into an AssemblyChild."""
         name = node.get("name")
         # Only a part node carries a placement: the reader folds each parent's

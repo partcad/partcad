@@ -4,9 +4,14 @@
 # Licensed under Apache License, Version 2.0.
 #
 
+import typing
+
 import rich_click as click
 
 from ..service import run
+
+if typing.TYPE_CHECKING:
+    from ..cli_context import CliContext
 
 
 @click.command(help="""Download everything the package needs to be built.
@@ -36,7 +41,7 @@ from ..service import run
     help="Also prepare the objects of all imported packages (older spelling of '<package>...')",
 )
 @click.pass_obj
-def cli(cli_ctx, package, recursive) -> None:
+def cli(cli_ctx: "CliContext", package, recursive) -> None:
     stats = run(
         cli_ctx,
         "install",

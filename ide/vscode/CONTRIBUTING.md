@@ -9,7 +9,7 @@ Please create a pull request.
 Node.js and `npm`, and nothing else. **There is no Python in this package.** The extension is a JSON-RPC client
 of the `partcad-json-rpc` service: it carries no language server and no vendored dependencies, so it needs no
 interpreter, no `nox` and none of the native build prerequisites those used to require. The `bundled/libs` tree
-that did is gone; see "There used to be a second backend" in [AGENTS.md](./AGENTS.md).
+that did is gone; see "There used to be a second backend" in [backend.md](../../docs/notes/vscode/backend.md).
 
 CI pins **Node 22** for packaging (`.github/workflows/vsix.yml`) and runs the tests on Node 24
 (`.github/workflows/npm-test.yml`). Anything from 22 up works — `@vscode/test-cli` and `@vscode/test-electron`

@@ -5,10 +5,14 @@
 #
 
 import os
+import typing
 
 import rich_click as click
 
 from ...service import run
+
+if typing.TYPE_CHECKING:
+    from ...cli_context import CliContext
 
 # The two formats that can express an assembly. Unlike a part, an assembly is
 # not a single file that can be handed to an exporter: converting one rewrites
@@ -39,7 +43,7 @@ SUPPORTED_CONVERT_FORMATS = ["assy", "urdf"]
 )
 @click.option("--dry-run", help="Simulate conversion without making any changes.", is_flag=True)
 @click.pass_obj
-def cli(cli_ctx, object_name: str, target_format: str, package: str, output_dir: str, dry_run: bool):
+def cli(cli_ctx: "CliContext", object_name: str, target_format: str, package: str, output_dir: str, dry_run: bool):
     """CLI command to convert an assembly to a new format.
 
     Converting to URDF writes the ``.urdf`` file and an STL for every distinct

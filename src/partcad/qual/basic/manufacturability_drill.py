@@ -21,8 +21,13 @@ responsible for the holes; that is the declaration to write, and
 `manufacturability-subtractive` is what checks it.
 """
 
+import typing
+
 from ...part_config_manufacturing import MACHINE_DRILL
 from .manufacturability_machine import ManufacturabilityMachineTest
+
+if typing.TYPE_CHECKING:
+    from ...shape import Shape
 
 
 class ManufacturabilityDrillTest(ManufacturabilityMachineTest):
@@ -36,7 +41,7 @@ class ManufacturabilityDrillTest(ManufacturabilityMachineTest):
         """Registered under the name '-f manufacturability-drill' selects."""
         super().__init__("manufacturability-drill")
 
-    def judge(self, shape, machine, measured, judged_removed: bool = False) -> bool:
+    def judge(self, shape: "Shape", machine, measured, judged_removed: bool = False) -> bool:
         """Every wall is along the axis, and every one of them is round."""
         if measured.get("other", 0):
             return self.report_tilted(

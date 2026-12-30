@@ -1,3 +1,4 @@
+import typing
 from typing import Optional
 
 from partcad.actions.common import _search
@@ -8,13 +9,16 @@ from partcad.part import Part
 from partcad.scene import Scene
 from partcad.sketch import Sketch
 
+if typing.TYPE_CHECKING:
+    from ...project import Project
+
 # Each of these returns the matching objects of the package, and of the packages
 # below it when 'recursive'. From a package whose repository plugin searches the
 # kind itself, what comes back is a 'SearchHit' per object it found - at most
 # 'limit' from each such package - rather than the object (see '_search').
 
 
-def _parts_of(project, keyword: str) -> list[Part]:
+def _parts_of(project: "Project", keyword: str) -> list[Part]:
     """The package's parts, the ones its objects make of their own files included.
 
     Those are listed off the files without building anything (see

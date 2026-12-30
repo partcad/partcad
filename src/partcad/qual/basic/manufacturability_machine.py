@@ -24,11 +24,17 @@ anything would mean a package that has declared `method: subtractive` for a year
 suddenly failing a check about a laser it does not own.
 """
 
+import typing
+
 from ...part import Part
 from ...part_config import PartConfiguration
 from ...part_config_manufacturing import METHOD_SUBTRACTIVE
 from ..qualification import BasicQualification, Qualification
 from .manufacturability_reference import resolve_reference
+
+if typing.TYPE_CHECKING:
+    from ...context import Context
+    from ...shape import Shape
 
 
 class ManufacturabilityMachineTest(BasicQualification):
@@ -52,7 +58,7 @@ class ManufacturabilityMachineTest(BasicQualification):
     # stock. Needs a 'source:', and falls back to the part where there is none.
     judges_removed: bool = False
 
-    def _machine_of(self, shape):
+    def _machine_of(self, shape: "Shape"):
         """The machine this part named, where it is the one this check is about.
 
         None for everything else, which is the ordinary case: a sketch, an
@@ -77,7 +83,7 @@ class ManufacturabilityMachineTest(BasicQualification):
             return None
         return machine
 
-    def inapplicable(self, shape):
+    def inapplicable(self, shape: "Shape"):
         if self._machine_of(shape) is None:
             return (
                 "it is not made on a '%s:' machine (a 'manufacturing:' section with 'method: subtractive' naming one)"
@@ -85,7 +91,9 @@ class ManufacturabilityMachineTest(BasicQualification):
             )
         return None
 
-    async def test(self, tests_to_run: list[Qualification], ctx, shape, test_ctx: dict = {}) -> bool:
+    async def test(
+        self, tests_to_run: list[Qualification], ctx: "Context", shape: "Shape", test_ctx: dict = {}
+    ) -> bool:
         """Measure how the faces lie against the axis, and let 'judge()' decide.
 
         What is measured depends on 'judges_removed': the part itself, or the
@@ -131,7 +139,7 @@ class ManufacturabilityMachineTest(BasicQualification):
         """
         raise NotImplementedError
 
-    def report_tilted(self, shape, machine, measured, what: str) -> bool:
+    def report_tilted(self, shape: "Shape", machine, measured, what: str) -> bool:
         """The failure both machines share: a wall that is not along the axis.
 
         Named with what the worst offender is and how far off it is, because

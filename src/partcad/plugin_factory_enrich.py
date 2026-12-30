@@ -9,12 +9,16 @@
 #
 
 import copy
+import typing
 
 from . import logging as pc_logging
 from . import telemetry
 from .config import apply_parameter_values
 from .plugin_config import PluginConfiguration
 from .plugin_factory import PluginFactory
+
+if typing.TYPE_CHECKING:
+    from .project import Project
 
 
 @telemetry.instrument()
@@ -23,7 +27,7 @@ class PluginFactoryEnrich(PluginFactory):
     source_project_name: str
     source: str
 
-    def __init__(self, ctx, source_project, target_project, config):
+    def __init__(self, ctx, source_project, target_project: "Project", config):
         with pc_logging.Action("InitEnrich", target_project.name, config["name"]):
             super().__init__(ctx, source_project, target_project, config)
 
@@ -120,5 +124,5 @@ class PluginFactoryEnrich(PluginFactory):
     def init_source_by_config(self, augmented_config):
         raise NotImplementedError("PluginFactoryEnrich.init_source_by_config must be implemented in a subclass")
 
-    def get_source_config(self, source_plugin_name: str, source_project=None):
+    def get_source_config(self, source_plugin_name: str, source_project: typing.Optional["Project"] = None):
         raise NotImplementedError("PluginFactoryEnrich.get_source_config must be implemented in a subclass")

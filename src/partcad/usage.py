@@ -34,6 +34,10 @@ from . import reference as pc_reference
 from . import revision as pc_revision
 from .serialize import PROSE_KEYS, REFERENCE_KEYS
 
+if typing.TYPE_CHECKING:
+    from .context import Context
+    from .project import Project
+
 # The kinds of object that refer to others, in the order they are listed.
 REFERRING_KINDS = ("sketch", "interface", "part", "assembly", "scene")
 
@@ -41,7 +45,7 @@ REFERRING_KINDS = ("sketch", "interface", "part", "assembly", "scene")
 _SOURCE_KEYS = frozenset({"source", "source_resolved", "package", "project"})
 
 
-def _canonical(ctx, package: str) -> str:
+def _canonical(ctx: "Context", package: str) -> str:
     """The name a package is loaded under, for a name that is another name of it.
 
     A revision named by a tag or a branch that nothing has loaded yet is read as
@@ -59,7 +63,7 @@ def _canonical(ctx, package: str) -> str:
     return package if found is None else found
 
 
-def _at_revision(ctx, name: str, selector: str) -> typing.Optional[str]:
+def _at_revision(ctx: "Context", name: str, selector: str) -> typing.Optional[str]:
     """The loaded name of the package 'name' at the revision 'selector' starts with, and of what the rest names below it.
 
     None when 'name' is not loaded or has no repository, or nothing in it is
@@ -80,7 +84,7 @@ def _at_revision(ctx, name: str, selector: str) -> typing.Optional[str]:
     return None
 
 
-def _below(ctx, name: str, rest: str) -> str:
+def _below(ctx: "Context", name: str, rest: str) -> str:
     """The loaded name of what 'rest' names below the package 'name', which may be at a revision of its own."""
     if not rest:
         return name
@@ -123,7 +127,7 @@ _HOW = {
 }
 
 
-def _walk(project, config, found: list, depth: int = 0, how: typing.Optional[str] = None) -> None:
+def _walk(project: "Project", config, found: list, depth: int = 0, how: typing.Optional[str] = None) -> None:
     """Every '<package>:<object>' 'config' names, resolved against 'project', into 'found' with how it is named."""
     if depth > 32:
         return
@@ -172,7 +176,7 @@ _INTERFACE_KEYS = frozenset({"inherits", "implements"})
 _MADE_FROM_KEYS = ("source", "instructions")
 
 
-def _made_from_reference(project, reference, found: list, how: str) -> None:
+def _made_from_reference(project: "Project", reference, found: list, how: str) -> None:
     """The object a part is made from -- one of this package's where it is a bare name -- into 'found'."""
     if not isinstance(reference, str) or not reference.strip():
         return
@@ -187,7 +191,7 @@ def _made_from_reference(project, reference, found: list, how: str) -> None:
     found.append((package, name, how))
 
 
-def _interface_reference(project, interface, found: list, how: str) -> None:
+def _interface_reference(project: "Project", interface, found: list, how: str) -> None:
     """The interface 'interface' names -- one of this package's where it is a bare name -- into 'found'."""
     if not isinstance(interface, str) or not interface or "%" in interface.partition(";")[0]:
         # Empty, or naming an interface by an expression over parameters that
@@ -204,7 +208,7 @@ def _interface_reference(project, interface, found: list, how: str) -> None:
     found.append((package, _strip_parameters(name), how))
 
 
-def references_how(project, kind: str, config) -> list:
+def references_how(project: "Project", kind: str, config) -> list:
     """Every object the declaration 'config' of a 'kind' in 'project' refers to, as (package, name, how), once per mention.
 
     'how' is what the reference is to the object: 'source (alias)' or 'source
@@ -232,12 +236,12 @@ def references_how(project, kind: str, config) -> list:
     return found
 
 
-def references(project, kind: str, config) -> list:
+def references(project: "Project", kind: str, config) -> list:
     """Every object the declaration 'config' of a 'kind' in 'project' refers to, as (package, name), once per mention."""
     return [(package, name) for package, name, _how in references_how(project, kind, config)]
 
 
-def _loaded_projects(ctx) -> list:
+def _loaded_projects(ctx: "Context") -> list:
     """Every package the context has loaded, once each, PartCAD's built-in ones and its revisions left out.
 
     A revision of a package ('//pkg@v1', '//pkg@STAGED') is loaded to be
@@ -258,7 +262,9 @@ def _loaded_projects(ctx) -> list:
     return result
 
 
-def _uses(ctx, project, kind: str, name: str, config, wanted, hows: typing.Optional[list] = None) -> int:
+def _uses(
+    ctx: "Context", project: "Project", kind: str, name: str, config, wanted, hows: typing.Optional[list] = None
+) -> int:
     """How many times the object 'kind' 'name' of 'project' refers to what 'wanted' accepts; each 'how' into 'hows'."""
     count = 0
     for package, placed in placements(project, kind, name, config):
@@ -274,7 +280,7 @@ def _uses(ctx, project, kind: str, name: str, config, wanted, hows: typing.Optio
     return count
 
 
-def placements(project, kind: str, name: str, config) -> list:
+def placements(project: "Project", kind: str, name: str, config) -> list:
     """What an assembly or a scene of 'project' places once built, as (package, name), each placement once.
 
     An alias or an enrich places nothing of its own: what it names is what
@@ -300,7 +306,9 @@ def placements(project, kind: str, name: str, config) -> list:
 
 
 def used_by(
-    ctx, wanted: typing.Callable[[str, str], bool], exclude: typing.Optional[typing.Callable[[str], bool]] = None
+    ctx: "Context",
+    wanted: typing.Callable[[str, str], bool],
+    exclude: typing.Optional[typing.Callable[[str], bool]] = None,
 ) -> list:
     """The loaded objects that refer to something 'wanted(package, name)' accepts, each with how many times.
 
@@ -341,7 +349,7 @@ def _is_within(name: str, parent: str) -> bool:
     return name == parent or name.startswith(parent.rstrip("/") + "/")
 
 
-def object_used_by(ctx, package: str, name: str) -> list:
+def object_used_by(ctx: "Context", package: str, name: str) -> list:
     """The loaded objects that refer to '<package>:<name>'."""
     package = _canonical(ctx, package)
 
@@ -357,13 +365,13 @@ def object_used_by(ctx, package: str, name: str) -> list:
     return [row for row in rows if not (row["package"] == package and row["name"] == name)]
 
 
-def package_used_by(ctx, package: str) -> list:
+def package_used_by(ctx: "Context", package: str) -> list:
     """The loaded objects outside 'package' that refer to anything in it."""
     package = _canonical(ctx, package)
     return used_by(ctx, lambda other, _name: other == package, lambda other: other == package)
 
 
-def revision_names(ctx, base: str, sha: str) -> set:
+def revision_names(ctx: "Context", base: str, sha: str) -> set:
     """Every name the package 'base' at the commit 'sha' is loaded and known under in 'ctx'."""
     versioned = package_versions.versioned_name(base, sha)
     names = {versioned}
@@ -373,7 +381,7 @@ def revision_names(ctx, base: str, sha: str) -> set:
     return names
 
 
-def revision_used_by(ctx, base: str, sha: str) -> list:
+def revision_used_by(ctx: "Context", base: str, sha: str) -> list:
     """The loaded objects that refer to anything in 'base' at the commit 'sha', or in a package inside it.
 
     Which includes the objects referring to 'base' itself, without a revision,
@@ -393,7 +401,7 @@ def revision_used_by(ctx, base: str, sha: str) -> list:
 _FETCHED = ("git", "tar", "external")
 
 
-def load_workspace(ctx, project=None) -> int:
+def load_workspace(ctx: "Context", project: typing.Optional["Project"] = None) -> int:
     """Load every package of the workspace below 'project' (the root by default), and say how many there are.
 
     The packages whose files are in this checkout: sub-folders, and dependencies
@@ -427,7 +435,7 @@ def load_workspace(ctx, project=None) -> int:
     return len(seen)
 
 
-def dependencies(ctx, project) -> list:
+def dependencies(ctx: "Context", project: "Project") -> list:
     """The packages 'project' declares as dependencies, each with the commit it is at.
 
     {'name': as declared, 'package': the name it is loaded under here,
@@ -472,15 +480,15 @@ def dependencies(ctx, project) -> list:
 # ---- Dependencies and the packages that depend -------------------------------
 
 
-def _kind_of(ctx, package: str, name: str) -> typing.Optional[str]:
+def _kind_of(ctx: "Context", package: str, name: str) -> typing.Optional[str]:
     try:
-        loaded = ctx.get_project(package)
+        loaded: typing.Optional["Project"] = ctx.get_project(package)
         return loaded.object_kind(name) if loaded is not None else None
     except Exception:  # pylint: disable=broad-except
         return None
 
 
-def object_dependencies(ctx, project, kind: str, name: str, canonical: bool = True) -> list:
+def object_dependencies(ctx: "Context", project, kind: str, name: str, canonical: bool = True) -> list:
     """What '<kind> <name>' of 'project' names, and once built places: one row per object, with how and how many times.
 
     {'object', 'package', 'name', 'kind', 'how', 'count', 'revision',
@@ -538,7 +546,7 @@ def _commit_of(loaded) -> typing.Optional[str]:
     return pc_revision.package_revision(loaded)
 
 
-def _identity(project) -> typing.Optional[tuple]:
+def _identity(project: "Project") -> typing.Optional[tuple]:
     """(the repository a package's files are in, where in it the package is), or None for one in no repository."""
     directory = getattr(project, "config_dir", None)
     if not directory:
@@ -589,7 +597,7 @@ def _behind(repository, pinned: typing.Optional[str]) -> typing.Optional[int]:
     return None
 
 
-def package_dependencies(ctx, project) -> dict:
+def package_dependencies(ctx: "Context", project: "Project") -> dict:
     """What a package depends on: {'package', 'declared', 'undeclared', 'subpackages'}.
 
     'declared' is 'dependencies' (each declared dependency with the commit it
@@ -658,7 +666,7 @@ def package_dependencies(ctx, project) -> dict:
     }
 
 
-def package_dependents(ctx, project) -> list:
+def package_dependents(ctx: "Context", project: "Project") -> list:
     """The loaded packages that declare 'project' as a dependency: {'package', 'name', 'type', 'pinned', 'short', 'behind'}.
 
     Found by the package each declaration loads, and by where its files come

@@ -7,9 +7,14 @@
 # Licensed under Apache License, Version 2.0.
 #
 
+import typing
+
 from .config import Configuration
 from .part_config_manufacturing import PartConfigManufacturing, implied_type
 from .shape_config import ShapeConfiguration
+
+if typing.TYPE_CHECKING:
+    from .shape import Shape
 
 
 class PartConfiguration(Configuration, ShapeConfiguration):
@@ -32,6 +37,6 @@ class PartConfiguration(Configuration, ShapeConfiguration):
         return ShapeConfiguration.normalize(name, config)
 
     @staticmethod
-    def get_manufacturing_data(part) -> PartConfigManufacturing:
+    def get_manufacturing_data(part: "Shape") -> PartConfigManufacturing:
         final_config = part.get_final_config()
         return PartConfigManufacturing(final_config)

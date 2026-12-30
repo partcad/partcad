@@ -59,12 +59,17 @@ import shutil
 import signal
 import subprocess
 import threading
+import typing
 
 from filelock import FileLock
 
 from . import logging as pc_logging
 from . import process_crash, runtime, sandbox_versions, telemetry
 from .process_output import decode as decode_output
+
+if typing.TYPE_CHECKING:
+    from .context import Context
+    from .project import Project
 
 # The baseline environment, shared by every PartCAD package that needs nothing
 # beyond the defaults. Named rather than hashed so it stays recognizable in
@@ -164,7 +169,7 @@ def _requirement_list(requirements) -> list[str]:
     return [requirement.strip() for requirement in requirements if requirement and requirement.strip()]
 
 
-def package_requirements(project) -> list[str]:
+def package_requirements(project: "Project") -> list[str]:
     """What a package declares its Node.js sandbox needs.
 
     Module-level rather than a method on the runtime, like its Python twin:
@@ -264,7 +269,7 @@ class NodeEnvLock:
 
 @telemetry.instrument()
 class JavaScriptRuntime(runtime.Runtime):
-    def __init__(self, ctx, sandbox, version=None):
+    def __init__(self, ctx: "Context", sandbox, version=None):
         self.env_locks = {}
         self.env_locks_lock = threading.Lock()
 

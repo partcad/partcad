@@ -67,7 +67,7 @@ deadlock, in the child -- and the CAD stack loads them; Windows has no fork.
 Both start a fresh interpreter per call, as they always did. `pythonSandboxZygote`
 (`PC_PYTHON_SANDBOX_ZYGOTE`) turns it off on Linux too. Container sandboxes are
 not served by one either: in `docker` every call is a `docker exec`, and a
-zygote inside the container is a change of its own (see `src/partcad/AGENTS.md`).
+zygote inside the container is a change of its own (see `docs/notes/core/sandbox.md`).
 """
 
 import asyncio

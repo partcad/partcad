@@ -51,6 +51,9 @@ from . import logging as pc_logging
 from . import material as pc_material
 from . import shape_envelope
 
+if typing.TYPE_CHECKING:
+    from .context import Context
+
 # The physics property a part's friction per face travels under: one entry per
 # face, in 'TopExp::MapShapes' order -- the order the CMF section numbers them
 # in, and the one an exporter's 'TopExp' finds them in -- each
@@ -132,7 +135,7 @@ def _number(value) -> typing.Optional[float]:
 class Surfaces:
     """Materials and finishes resolved, and the friction of each pair, once per walk."""
 
-    def __init__(self, ctx):
+    def __init__(self, ctx: "Context"):
         self.ctx = ctx
         self.materials = {}
         self.finishes = {}

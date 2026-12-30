@@ -45,6 +45,10 @@ import typing
 
 from .part_config_manufacturing import MACHINE_FFF, PRINT_MOTION_KEYS
 
+if typing.TYPE_CHECKING:
+    from .context import Context
+    from .shape import Shape
+
 # What the printability check reads from the printer, and what the print-time
 # check reads: the line and the layer decide what is printed at all, and the
 # rest how long it takes.
@@ -129,7 +133,7 @@ def _part_none(key: str) -> str:
     return "this part allows none of ('%s: %s')" % (PART_SECTION, key)
 
 
-def printer(shape):
+def printer(shape: "Shape"):
     """The printer 'shape' is printed on (a 'MachineConfig'), or None for a part that is not printed."""
     from .part_config import PartConfiguration
 
@@ -142,7 +146,7 @@ def printer(shape):
     return data.machine_named(MACHINE_FFF)
 
 
-def printer_inputs(shape, keys, inputs: typing.Optional[Inputs] = None) -> Inputs:
+def printer_inputs(shape: "Shape", keys, inputs: typing.Optional[Inputs] = None) -> Inputs:
     """What the part's printer states of 'keys', and a sentence for what it does not.
 
     Only what the part wrote in its 'fff:' subsection: PartCAD's own defaults,
@@ -172,7 +176,7 @@ def printer_inputs(shape, keys, inputs: typing.Optional[Inputs] = None) -> Input
     return inputs
 
 
-def material_inputs(ctx, shape, stated: dict, inputs: typing.Optional[Inputs] = None) -> Inputs:
+def material_inputs(ctx: "Context", shape: "Shape", stated: dict, inputs: typing.Optional[Inputs] = None) -> Inputs:
     """What the part states of 'MATERIAL', or its material does, and a sentence for what neither does.
 
     'stated' is the part's own 'qual: topology: printability:', as written:
@@ -216,7 +220,7 @@ def material_inputs(ctx, shape, stated: dict, inputs: typing.Optional[Inputs] = 
     return inputs
 
 
-def printability_inputs(ctx, shape, stated: dict) -> Inputs:
+def printability_inputs(ctx: "Context", shape: "Shape", stated: dict) -> Inputs:
     """Everything 'printability' holds a print to, from its printer, its material and its own 'stated' figures.
 
     'minWall' is the part's own where it states one, and otherwise the line its
@@ -241,7 +245,7 @@ def printability_inputs(ctx, shape, stated: dict) -> Inputs:
     return inputs
 
 
-def router_inputs(ctx, shape, inputs: Inputs) -> None:
+def router_inputs(ctx: "Context", shape: "Shape", inputs: Inputs) -> None:
     """How much overhang the part's router supports, into 'inputs': what that router states.
 
     Read from the package whose script writes the part's route, in its own
@@ -271,12 +275,12 @@ def router_inputs(ctx, shape, inputs: Inputs) -> None:
     )
 
 
-def print_time_inputs(shape) -> Inputs:
+def print_time_inputs(shape: "Shape") -> Inputs:
     """Everything a print is timed at: the line, the layer and the motion its printer states."""
     return printer_inputs(shape, GEOMETRY + MOTION)
 
 
-def time_limits(shape):
+def time_limits(shape: "Shape"):
     """The 'print_time.Limits' the printer of 'shape' states, or None where it does not state them all."""
     from . import print_time
 
@@ -289,7 +293,7 @@ def time_limits(shape):
     return print_time.Limits.from_printer(*values)
 
 
-def not_made(shape, test_ctx: typing.Optional[dict] = None) -> typing.Optional[str]:
+def not_made(shape: "Shape", test_ctx: typing.Optional[dict] = None) -> typing.Optional[str]:
     """Why the print checks do not apply to 'shape': it is not to be made, or it is bought. None where they do."""
     from .qual.qualification import Qualification
 
@@ -301,7 +305,7 @@ def not_made(shape, test_ctx: typing.Optional[dict] = None) -> typing.Optional[s
     return None
 
 
-def is_bought(shape) -> bool:
+def is_bought(shape: "Shape") -> bool:
     """Whether 'shape' is bought as it is: a vendor and a SKU (see 'StoreData.is_purchasable')."""
     try:
         return bool(shape.get_store_data().is_purchasable)

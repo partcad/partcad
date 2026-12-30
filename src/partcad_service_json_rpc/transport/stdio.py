@@ -22,6 +22,7 @@ read its own answers delays nobody else.
 import os
 import sys
 import threading
+import typing
 from typing import BinaryIO, Mapping
 
 from partcad_utils.framing import AttachmentError, encode_message, piece_chunks, read_message
@@ -30,8 +31,11 @@ from ..rpc.dispatcher import Dispatcher, Handler
 from .connection import Connection
 from .dispatch import Dispatch
 
+if typing.TYPE_CHECKING:
+    from ..core.session import Session
 
-def serve(read_stream: BinaryIO, write_stream: BinaryIO, session, registry: Mapping[str, Handler]) -> None:
+
+def serve(read_stream: BinaryIO, write_stream: BinaryIO, session: "Session", registry: Mapping[str, Handler]) -> None:
     """Serve JSON-RPC over the given binary streams until end of input."""
     lock = threading.Lock()
 
@@ -84,7 +88,7 @@ def serve(read_stream: BinaryIO, write_stream: BinaryIO, session, registry: Mapp
         client.close()
 
 
-def serve_stdio(session, registry: Mapping[str, Handler]) -> None:
+def serve_stdio(session: "Session", registry: Mapping[str, Handler]) -> None:
     """Serve over the process's real stdin/stdout (binary buffers)."""
     serve(_private_input(), sys.stdout.buffer, session, registry)
 

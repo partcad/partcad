@@ -4,9 +4,15 @@
 # Licensed under Apache License, Version 2.0.
 #
 
+import typing
+
 from . import logging as pc_logging
 from . import telemetry
 from .software_factory_file import SoftwareFactoryFile
+
+if typing.TYPE_CHECKING:
+    from .context import Context
+    from .project import Project
 
 
 @telemetry.instrument()
@@ -26,7 +32,7 @@ class SoftwareFactoryRaw(SoftwareFactoryFile):
     the answer to "which file is it" is reached the same way.
     """
 
-    def __init__(self, ctx, source_project, target_project, config, can_create=False):
+    def __init__(self, ctx: "Context", source_project: "Project", target_project: "Project", config, can_create=False):
         with pc_logging.Action("InitSoftware", target_project.name, config["name"]):
             super().__init__(
                 ctx,

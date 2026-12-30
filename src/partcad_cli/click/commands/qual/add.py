@@ -21,12 +21,17 @@ unless `--replace`. Daemon work (`qual.add`), because it writes a declaration
 the warm context then has to read again, as `pc add` does.
 """
 
+import typing
+
 import rich_click as click
 
 from partcad_utils import config_yaml
 
 from ... import object_kind
 from ...service import run
+
+if typing.TYPE_CHECKING:
+    from ...cli_context import CliContext
 
 
 def _value(text: str):
@@ -80,7 +85,7 @@ def _value(text: str):
 @click.argument("object", type=str)
 @click.argument("name", type=str)
 @click.pass_obj
-def cli(cli_ctx, subtype, path, settings, desc, replace, package, assembly, scene, sketch, object, name):
+def cli(cli_ctx: "CliContext", subtype, path, settings, desc, replace, package, assembly, scene, sketch, object, name):
     entry = {}
     if desc:
         entry["desc"] = desc

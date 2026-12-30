@@ -59,8 +59,10 @@ from .runtime import SandboxUnavailable
 from .runtime_python import PythonRuntime, environment_requirements
 
 if typing.TYPE_CHECKING:
+    from .context import Context
     from .file_factory import FileFactory
     from .project import Project
+    from .shape import Shape
 
 # The wrapper that runs a type's script, for parts and sketches alike: what it
 # hands back differs by 'request["kind"]', how the script is run does not.
@@ -101,11 +103,11 @@ class TypeWrapperFactory:
     # What a subclass says                                               #
     # ------------------------------------------------------------------ #
 
-    def _type_config(self, project, name):
+    def _type_config(self, project: "Project", name):
         """The declaration of the type 'name' in 'project', or None."""
         raise NotImplementedError
 
-    def _builtin_type_package(self, ctx, name):
+    def _builtin_type_package(self, ctx: "Context", name):
         """The package declaring a type PartCAD ships called 'name', or None."""
         return None
 
@@ -117,7 +119,7 @@ class TypeWrapperFactory:
     # Construction                                                       #
     # ------------------------------------------------------------------ #
 
-    def init_type(self, ctx, source_project, target_project, config) -> None:
+    def init_type(self, ctx: "Context", source_project: "Project", target_project: "Project", config) -> None:
         """Resolve the type the object names, and what is decided by it before anything is built."""
         # 'type' is '<package>:<name>' by the time we get here, or the bare
         # name of a type PartCAD ships (see 'factory.instantiate').
@@ -239,7 +241,7 @@ class TypeWrapperFactory:
             )
         )
 
-    def _resolve_late_path(self, shape) -> None:
+    def _resolve_late_path(self, shape: "Shape") -> None:
         """Set the object's file now, for a type that could not be resolved when the object was created.
 
         Such an object was made without knowing its type has an ``extension``,
@@ -264,7 +266,7 @@ class TypeWrapperFactory:
             shape.cache_dependencies.append(self.path)
         shape.cache_dependencies.extend(self.dependencies)
 
-    async def download_file_async(self, shape) -> None:
+    async def download_file_async(self, shape: "Shape") -> None:
         """Fetch what 'fileFrom' points at, for a type that reads a file."""
         if self.path and self.fileFactory is not None and not os.path.exists(self.path):
             with pc_logging.Action("File", self.target_project.name, shape.name):
@@ -302,7 +304,7 @@ class TypeWrapperFactory:
     # Keying                                                             #
     # ------------------------------------------------------------------ #
 
-    def apply_environment_cache_key(self, shape) -> None:
+    def apply_environment_cache_key(self, shape: "Shape") -> None:
         """The versions of the code, as for any object; the environment is only said, and not keyed on yet.
 
         The rest of it is the type's to say, whose package may not be loaded as
@@ -370,7 +372,7 @@ class TypeWrapperFactory:
             (conflicting if clashes else added).append(requirement)
         return added, conflicting
 
-    async def _key_on_reported_async(self, shape) -> None:
+    async def _key_on_reported_async(self, shape: "Shape") -> None:
         """Key 'shape' on the files its script reported reading, for a type that reports them.
 
         Last, because it is keyed on everything before it.
@@ -400,7 +402,7 @@ class TypeWrapperFactory:
         """What the files a script reports are relative to: the directory of the object's file, or its package's."""
         return os.path.dirname(os.path.abspath(self.path)) if self.path else self.project.config_dir
 
-    async def _key_on_discovered(self, shape) -> None:
+    async def _key_on_discovered(self, shape: "Shape") -> None:
         """Key 'shape' on the files its script reported reading the last time it was built, if it was.
 
         The list is kept under the object's declared key - everything it is
@@ -420,7 +422,7 @@ class TypeWrapperFactory:
             shape.hash = discovered_dependencies.keyed_on(self._declared_key, listed, self._discovered_base_dir())
             shape.hash.inherit_files(previous)
 
-    async def _record_discovered(self, shape, reported) -> None:
+    async def _record_discovered(self, shape: "Shape", reported) -> None:
         """Keep the files a build of 'shape' reported reading, and key it on them from now on.
 
         Kept under the declared key, where the next lookup finds them, and the
@@ -548,7 +550,7 @@ class TypeWrapperFactory:
             raise
         return script_abs
 
-    def resolve_type(self, shape):
+    def resolve_type(self, shape: "Shape"):
         """'(type_project, type_config)' of the type 'shape' names, or None once 'shape.error()' says why not."""
         type_project = self.ctx.get_project(self.type_package)
         if type_project is None:
@@ -566,7 +568,7 @@ class TypeWrapperFactory:
             return None
         return type_project, type_config
 
-    def type_request(self, shape, type_project) -> dict:
+    def type_request(self, shape: "Shape", type_project) -> dict:
         """The request handed to the type's script; a subclass adds what is its own."""
         request = {
             "kind": self.OBJECT_KIND,
@@ -584,7 +586,7 @@ class TypeWrapperFactory:
             request["parameters"][param_name] = parameter_value(param)
         return request
 
-    async def run_type_async(self, shape, type_project, type_config):
+    async def run_type_async(self, shape: "Shape", type_project, type_config):
         """Run the type's script for 'shape' and return the wrapper's answer.
 
         None once 'shape.error()' has said why there is none: a file that is
@@ -709,7 +711,7 @@ class TypeWrapperFactory:
         # build.
         await self.runtime.ensure_async(sandbox_versions.OCP, session=self.session)
 
-    async def record_reported_async(self, shape, response) -> None:
+    async def record_reported_async(self, shape: "Shape", response) -> None:
         """Keep what a successful build's script reported reading, for a type keyed on it."""
         if self._declared_key is None:
             return

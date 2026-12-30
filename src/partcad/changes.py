@@ -33,6 +33,10 @@ from partcad_utils.object_names import NAMED_KINDS, SECTIONS
 from . import logging as pc_logging
 from . import package_versions, serialize
 
+if typing.TYPE_CHECKING:
+    from .context import Context
+    from .project import Project
+
 # The file a package is declared in, which belongs to every object of it.
 PACKAGE_FILE = "partcad.yaml"
 
@@ -57,7 +61,7 @@ def _non_geometric_keys() -> frozenset:
     return _NON_GEOMETRIC_CONFIG_KEYS
 
 
-def package_at(ctx, package: str, state: typing.Optional[str]):
+def package_at(ctx: "Context", package: str, state: typing.Optional[str]):
     """'package' at 'state' -- None or 'WORKTREE' for the files on disk -- or None where it is not there.
 
     Raises ValueError for 'STAGED' while the index has conflicts, and for a
@@ -101,7 +105,7 @@ def package_at(ctx, package: str, state: typing.Optional[str]):
     return found
 
 
-def _configs(project, kind: str) -> dict:
+def _configs(project: typing.Optional["Project"], kind: str) -> dict:
     if project is None:
         return {}
     try:
@@ -150,7 +154,7 @@ _NO_FILE = frozenset({"alias", "enrich", "basic", "ai-cadquery", "ai-build123d",
 _OUTPUTS = frozenset({".png", ".jpg", ".jpeg", ".gif", ".webp", ".pdf", ".svg", ".md", ".txt", ".html"})
 
 
-def object_files(project, kind: str, name: str) -> list:
+def object_files(project: typing.Optional["Project"], kind: str, name: str) -> list:
     """The files of 'project' that '<kind> <name>' is built from, as paths inside the package.
 
     The 'path:' its declaration names, or the default path of its type --
@@ -229,7 +233,7 @@ def _digest(path: str, repository=None) -> typing.Optional[str]:
         return None
 
 
-def object_state(project, kind: str, name: str) -> typing.Optional[dict]:
+def object_state(project: typing.Optional["Project"], kind: str, name: str) -> typing.Optional[dict]:
     """What '<kind> <name>' of 'project' is, as two states of it are compared by; None where it is not declared."""
     if project is None:
         return None
@@ -284,7 +288,7 @@ def _sub_packages(directory: str) -> set:
     return found
 
 
-def package_files(project) -> typing.Optional[dict]:
+def package_files(project: typing.Optional["Project"]) -> typing.Optional[dict]:
     """Every file of 'project' itself -- none of its sub-packages' -- by path inside it, with its digest.
 
     {} for no package; None for one with more files than are compared
@@ -346,7 +350,7 @@ def _ignored(repository, rel: str, tracked=frozenset()) -> bool:
         return False
 
 
-def _package_declaration(project) -> dict:
+def _package_declaration(project: typing.Optional["Project"]) -> dict:
     config = getattr(project, "config_obj", None) or {}
     return {key: value for key, value in config.items() if key not in _NOT_PACKAGE_KEYS}
 
@@ -356,7 +360,7 @@ def qualified(package: str, name: str) -> str:
 
 
 def changes(
-    ctx,
+    ctx: "Context",
     package: str,
     before: typing.Optional[str] = "HEAD",
     after: typing.Optional[str] = None,

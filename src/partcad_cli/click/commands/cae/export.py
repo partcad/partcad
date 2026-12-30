@@ -15,6 +15,7 @@ of the analysis is no failure of this command.
 """
 
 import os
+import typing
 
 import rich_click as click
 
@@ -26,6 +27,9 @@ from ...exported import kind_option_check, write_files
 from ...impl_params import impl_param_option, impl_param_params
 from ...parameters import param_option, param_params
 from ...service import run
+
+if typing.TYPE_CHECKING:
+    from ...cli_context import CliContext
 
 
 @click.command(
@@ -92,7 +96,7 @@ from ...service import run
 @click.argument("object", type=str, required=True)  # The object whose analysis to export from
 @click.pass_obj
 def cli(
-    cli_ctx,
+    cli_ctx: "CliContext",
     package,
     filter_name,
     point,

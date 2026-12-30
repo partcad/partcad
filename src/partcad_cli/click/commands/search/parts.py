@@ -1,7 +1,12 @@
+import typing
+
 import rich_click as click
 
 from ...search_scope import each_package_option, recursive_option
 from ...service import run
+
+if typing.TYPE_CHECKING:
+    from ...cli_context import CliContext
 
 
 @click.command(help="Search parts by keyword")
@@ -47,7 +52,9 @@ from ...service import run
     show_envvar=True,
 )
 @click.pass_obj
-def cli(cli_ctx, recursive: bool, each_package: bool, package: str, keyword: str, interface: str, limit: int) -> None:
+def cli(
+    cli_ctx: "CliContext", recursive: bool, each_package: bool, package: str, keyword: str, interface: str, limit: int
+) -> None:
     if not keyword and not interface:
         raise click.UsageError("Nothing to search for: pass --keyword, --interface, or both")
     run(

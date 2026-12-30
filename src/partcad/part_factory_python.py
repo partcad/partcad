@@ -8,11 +8,16 @@
 #
 
 import os
+import typing
 
 from . import sandbox_versions, telemetry
 from .part_factory_file import PartFactoryFile
 from .part_factory_homogen import PartFactoryHomogen
 from .runtime_python import PythonRuntime, environment_requirements, shape_docker_image
+
+if typing.TYPE_CHECKING:
+    from .context import Context
+    from .project import Project
 
 
 @telemetry.instrument()
@@ -22,9 +27,9 @@ class PartFactoryPython(PartFactoryHomogen, PartFactoryFile):
 
     def __init__(
         self,
-        ctx,
-        source_project,
-        target_project,
+        ctx: "Context",
+        source_project: "Project",
+        target_project: "Project",
         config,
         can_create=False,
         python_version=None,

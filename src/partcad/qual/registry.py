@@ -58,6 +58,9 @@ from .topology.interference import InterferenceTest
 from .topology.printability import PrintabilityTest
 from .topology.tolerance import ToleranceEdgesTest, ToleranceSurfacesTest
 
+if typing.TYPE_CHECKING:
+    from ..shape import Shape
+
 _global_tests: list[Qualification] = []
 _global_tests_lock = threading.Lock()
 
@@ -233,7 +236,7 @@ def builtin_names(subtype: str) -> list:
     return [qual.name for qual in builtin() if qual.SUBTYPE == subtype]
 
 
-def declared(shape, subtypes=None, prefix: typing.Optional[str] = None) -> list:
+def declared(shape: "Shape", subtypes=None, prefix: typing.Optional[str] = None) -> list:
     """The checks plugins supply that 'shape' declares, of the subtypes 'subtypes' names.
 
     One 'PluginQualification' per declaration, made afresh for the object it

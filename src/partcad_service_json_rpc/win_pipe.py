@@ -36,6 +36,7 @@ import os
 import subprocess
 import sys
 import threading
+import typing
 from typing import Callable, Optional
 
 from partcad_utils.framing import Peer, encode_message
@@ -50,6 +51,9 @@ from .rpc.dispatcher import Dispatcher
 from .rpc.methods import build_registry
 from .transport.async_writer import AsyncWriter
 from .transport.dispatch import Dispatch, Job, Requests, client_level, state_level
+
+if typing.TYPE_CHECKING:
+    from .core.session import Session
 
 # What a client says it logs at, alone, is all this server reads of 'log.mode'.
 LOG_MODE_METHOD = "log.mode"
@@ -184,7 +188,7 @@ def _daemon_log(root_path: str, state_dir: str):
         log.close()
 
 
-def serve_pipe(session, registry=None, name: Optional[str] = None, settings=()) -> None:
+def serve_pipe(session: "Session", registry=None, name: Optional[str] = None, settings=()) -> None:
     """Serve the shared session over a Windows named pipe until stopped.
 
     Restarts when the user configuration changes, exactly as the POSIX daemon
@@ -304,7 +308,7 @@ def _connection_handler(
     *,
     dispatcher: Dispatcher,
     dispatch: Dispatch,
-    session,
+    session: "Session",
     connections: config_restart.Connections,
     settings=(),
     stop: Callable[[], None],

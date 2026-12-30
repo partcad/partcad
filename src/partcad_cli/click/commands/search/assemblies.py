@@ -1,8 +1,13 @@
+import typing
+
 import rich_click as click
 
 from ... import fast_only
 from ...search_scope import each_package_option, recursive_option
 from ...service import run
+
+if typing.TYPE_CHECKING:
+    from ...cli_context import CliContext
 
 
 @click.command(help="Search assemblies by keyword")
@@ -39,7 +44,13 @@ from ...service import run
 )
 @click.pass_obj
 def cli(
-    cli_ctx, recursive: bool, each_package: bool, fast_only: bool, package: str, keyword: str, interface: str
+    cli_ctx: "CliContext",
+    recursive: bool,
+    each_package: bool,
+    fast_only: bool,
+    package: str,
+    keyword: str,
+    interface: str,
 ) -> None:
     if not keyword and not interface:
         raise click.UsageError("Nothing to search for: pass --keyword, --interface, or both")

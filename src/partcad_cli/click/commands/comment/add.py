@@ -19,6 +19,7 @@ declaration the warm context then has to read again, as `pc add` does.
 
 import os
 import sys
+import typing
 
 import rich_click as click
 
@@ -28,6 +29,9 @@ from ... import object_kind
 from ...parameters import HELP as PARAM_HELP
 from ...parameters import param_option, param_params
 from ...service import run
+
+if typing.TYPE_CHECKING:
+    from ...cli_context import CliContext
 
 COMMENT_HELP = PARAM_HELP + ". A comment is on the object's declaration, so it is written there whatever the values"
 
@@ -93,7 +97,20 @@ KINDS = (
 @click.argument("object", type=str, required=False)
 @click.pass_obj
 def cli(
-    cli_ctx, text, ref, thread, attachments, author, package, assembly, scene, sketch, interface, kind, params, object
+    cli_ctx: "CliContext",
+    text,
+    ref,
+    thread,
+    attachments,
+    author,
+    package,
+    assembly,
+    scene,
+    sketch,
+    interface,
+    kind,
+    params,
+    object,
 ):
     if text == "-":
         text = sys.stdin.read()

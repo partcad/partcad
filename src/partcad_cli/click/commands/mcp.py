@@ -18,8 +18,12 @@ so even a stray `print` cannot corrupt the stream.
 """
 
 import os
+import typing
 
 import rich_click as click
+
+if typing.TYPE_CHECKING:
+    from ..cli_context import CliContext
 
 
 @click.command(help="Serve the Model Context Protocol on stdio, so that an AI agent can drive PartCAD")
@@ -53,7 +57,7 @@ import rich_click as click
     "...), which is then the only file looked in. 'pc init' writes it",
 )
 @click.pass_obj
-def cli(cli_ctx, allow_paths, allow_any_path, root, source) -> None:
+def cli(cli_ctx: "CliContext", allow_paths, allow_any_path, root, source) -> None:
     # Imported here: the SDK and pydantic cost a noticeable fraction of a second,
     # and `pc --help` imports every command module to print its short help.
     from partcad_client import mcp_server

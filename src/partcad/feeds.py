@@ -56,6 +56,9 @@ from . import logging as pc_logging
 from . import records
 from .cache_hash import CacheHash
 
+if typing.TYPE_CHECKING:
+    from .context import Context
+
 # What tells one refusal of a kind from the next: a name it quotes, a frame's number, a time, a length.
 _NUMBERS = re.compile(r"'(?:[^'\\]|\\.)*'|\"(?:[^\"\\]|\\.)*\"|[0-9]+(?:\.[0-9]+)?(?:e[+-]?[0-9]+)?")
 
@@ -148,7 +151,7 @@ class Spool:
     a process the producer left behind can swap it for a link at any moment.
     """
 
-    def __init__(self, ctx, label: str = "", kind: str = pc_feed.POSES):
+    def __init__(self, ctx: Context, label: str = "", kind: str = pc_feed.POSES):
         # Which feed it holds ('partcad_utils.feed.KINDS'): what its frames are named and hold.
         self.kind = kind if kind in pc_feed.KINDS else pc_feed.POSES
         root = os.path.join(ctx.user_config.internal_state_dir, SPOOLS)

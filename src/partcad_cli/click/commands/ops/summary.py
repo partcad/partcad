@@ -10,9 +10,14 @@ or an object of that kind has, with the commands of each that apply to it --
 and how many revisions, what is staged and not, how many dependencies and users.
 """
 
+import typing
+
 import rich_click as click
 
 from ...operations_args import echo_json, run_subject, target_options
+
+if typing.TYPE_CHECKING:
+    from ...cli_context import CliContext
 
 
 @click.command(
@@ -26,7 +31,7 @@ from ...operations_args import echo_json, run_subject, target_options
 @click.option("--json", "as_json", is_flag=True, help="Print JSON")
 @click.argument("object", type=str, required=False)
 @click.pass_obj
-def cli(cli_ctx, package, interface, assembly, scene, sketch, as_json, object):
+def cli(cli_ctx: "CliContext", package, interface, assembly, scene, sketch, as_json, object):
     result = run_subject(cli_ctx, "ops.views", (package, interface, assembly, scene, sketch, object), {"summary": True})
     if as_json:
         echo_json(result)

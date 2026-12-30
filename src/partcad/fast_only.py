@@ -25,6 +25,10 @@ from partcad_utils.utils import parse_parameterized_name
 
 from . import logging as pc_logging
 
+if typing.TYPE_CHECKING:
+    from .project import Project
+    from .shape import Shape
+
 
 def _say(kind: str, package: str, name: str, seconds: float) -> None:
     pc_logging.info(
@@ -33,7 +37,7 @@ def _say(kind: str, package: str, name: str, seconds: float) -> None:
     )
 
 
-def leaves_out(shape) -> bool:
+def leaves_out(shape: "Shape") -> bool:
     """Whether '--fast-only' passes over this object, saying so when it does."""
     seconds = getattr(shape, "timeout", None)
     if seconds is None:
@@ -42,7 +46,7 @@ def leaves_out(shape) -> bool:
     return True
 
 
-def leaves_out_declared(project, kind: str, name: str, quiet: bool = False) -> bool:
+def leaves_out_declared(project: "Project", kind: str, name: str, quiet: bool = False) -> bool:
     """'leaves_out' for an object that has not been created, from its declaration.
 
     For a listing, which reads declarations so as not to build a package to

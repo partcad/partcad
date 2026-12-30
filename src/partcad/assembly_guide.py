@@ -44,6 +44,8 @@ from .sandbox_lock import process_slots
 
 if TYPE_CHECKING:
     from .build_plan import PlanItem
+    from .context import Context
+    from .project import Project
     from .shape import Shape
 
 # How far apart an exploded view pulls the two items of a step, and what that
@@ -125,14 +127,14 @@ async def _gather_bounded(budget, coroutines) -> list:
 
 
 @overload
-def resolve_alias(ctx, assembly: Assembly) -> Assembly: ...
+def resolve_alias(ctx: Optional["Context"], assembly: Assembly) -> Assembly: ...
 
 
 @overload
-def resolve_alias(ctx, assembly: None) -> None: ...
+def resolve_alias(ctx: Optional["Context"], assembly: None) -> None: ...
 
 
-def resolve_alias(ctx, assembly: Optional[Assembly]) -> Optional[Assembly]:
+def resolve_alias(ctx: Optional["Context"], assembly: Optional[Assembly]) -> Optional[Assembly]:
     """The assembly an alias ultimately points at, or the assembly itself."""
     for _ in range(MAX_ALIAS_DEPTH):
         if assembly is None or assembly.config.get("type") != "alias":
@@ -147,7 +149,7 @@ def resolve_alias(ctx, assembly: Optional[Assembly]) -> Optional[Assembly]:
     return assembly
 
 
-def check_source(assembly, ignore_manufacturability: bool = False):
+def check_source(assembly: Assembly, ignore_manufacturability: bool = False):
     """Refuse to write an instruction book for something that has no steps.
 
     Raises 'NotAnAssemblyFileError' unless the assembly is an ASSY, and
@@ -250,7 +252,9 @@ def view_facing(directions):
 class ImageSource:
     """Where the pictures of a document come from."""
 
-    async def shape_image_async(self, shape, key=None, alt=None, caption=None, annotations=None, along=None, view=None):
+    async def shape_image_async(
+        self, shape: "Shape", key=None, alt=None, caption=None, annotations=None, along=None, view=None
+    ):
         return None
 
     def shape_image(self, shape, key=None, alt=None, caption=None, annotations=None, along=None, view=None):
@@ -265,18 +269,20 @@ class PackageImages(ImageSource):
     the images that are in it rather than carrying any of its own.
     """
 
-    def __init__(self, project, render_cfg, output_dir, return_path):
+    def __init__(self, project: "Project", render_cfg, output_dir, return_path):
         self.project = project
         self.render_cfg = render_cfg or {}
         self.output_dir = output_dir
         self.return_path = return_path
 
-    async def shape_image_async(self, shape, key=None, alt=None, caption=None, annotations=None, along=None, view=None):
+    async def shape_image_async(
+        self, shape: "Shape", key=None, alt=None, caption=None, annotations=None, along=None, view=None
+    ):
         # The image is looked up where the shape's own configuration puts it, the
         # same way rendering it there does. Deep copy: the merge is in place.
         image_cfg = render_cfg_merge(copy.deepcopy(self.render_cfg), shape.config.get("render") or {})
         src, test_path = self.project.readme_image_path(shape.name, image_cfg, self.return_path, shape.config)
-        if src is None:
+        if src is None or test_path is None:
             return None
         path = os.path.join(self.output_dir, test_path)
         if not os.path.exists(path):
@@ -300,7 +306,7 @@ class RenderedImages(ImageSource):
     needed while one page was drawn after another.
     """
 
-    def __init__(self, ctx, project, directory, reproducible=False):
+    def __init__(self, ctx: "Context", project: "Project", directory, reproducible=False):
         self.ctx = ctx
         self.project = project
         self.directory = directory
@@ -323,7 +329,9 @@ class RenderedImages(ImageSource):
         # is never holding one. See '_sandbox_budget()'.
         self._budget = _sandbox_budget()
 
-    async def shape_image_async(self, shape, key=None, alt=None, caption=None, annotations=None, along=None, view=None):
+    async def shape_image_async(
+        self, shape: "Shape", key=None, alt=None, caption=None, annotations=None, along=None, view=None
+    ):
         if key is None:
             key = "%s:%s" % (shape.project_name, shape.name)
 
@@ -610,7 +618,7 @@ class GuideSection:
     view: Optional[tuple] = None
 
 
-def _step_source(assembly):
+def _step_source(assembly: Assembly):
     """The assembly whose children are the items that get assembled.
 
     An assembly that holds nothing but one embedded 'links:' container holds
@@ -634,7 +642,7 @@ def _step_source(assembly):
     return assembly
 
 
-def _display_name(assembly):
+def _display_name(assembly: Assembly):
     """What to call an assembly in the document.
 
     An assembly embedded in an ASSY file is named after the file it is embedded
@@ -688,7 +696,7 @@ def _assembly_key(assembly):
     return (assembly.project_name, assembly.name)
 
 
-async def _build_section(ctx, assembly, content=None, top=False, budget=None):
+async def _build_section(ctx, assembly: Assembly, content=None, top=False, budget=None):
     """The section documenting one assembly, steps measured.
 
     Composing the steps is bookkeeping over what the ASSY file already says, and
@@ -800,17 +808,17 @@ def _fastens(child, step) -> bool:
     return _object_key(child.item) == _object_key(step.item)
 
 
-def _object_key(item) -> str:
+def _object_key(item: "Shape") -> str:
     """What makes two items the same thing to fetch: the same object, with the same parameters."""
     return "%s:%s" % (getattr(item, "project_name", ""), getattr(item, "name", ""))
 
 
-def _counterpart(assembly, placed, child):
+def _counterpart(assembly: Assembly, placed, child):
     """What the item of this step is joined to (see 'assembly_explode.counterpart')."""
     return assembly_explode.counterpart(assembly, placed, child)
 
 
-async def _resolve_step_geometry(ctx, step: GuideStep):
+async def _resolve_step_geometry(ctx: "Context", step: GuideStep):
     """How far apart to pull the two items of a step, and which way.
 
     'assembly_explode.separation_async', which is also how far an item of an
@@ -831,7 +839,7 @@ async def _resolve_step_geometry(ctx, step: GuideStep):
     await asyncio.gather(*[_resolve_fastener_geometry(ctx, step, fastener) for fastener in step.fasteners])
 
 
-async def _resolve_fastener_geometry(ctx, step: GuideStep, fastener: GuideFastener):
+async def _resolve_fastener_geometry(ctx: "Context", step: GuideStep, fastener: GuideFastener):
     """Which way a fastener of a step is pulled out to show it, and how far."""
     target_item, target_location = step.item, step.location
     for child in step.context:
@@ -994,7 +1002,7 @@ def _keyed(picture: Assembly, section: GuideSection, identity: str) -> Assembly:
 #
 
 
-def bom_blocks(project, grouped, dir_path, level=2) -> list:
+def bom_blocks(project: "Project", grouped, dir_path, level=2) -> list:
     """The bill of materials, as document blocks.
 
     The same section, whichever document asks for it: every part, every
@@ -1033,7 +1041,7 @@ def bom_blocks(project, grouped, dir_path, level=2) -> list:
     return blocks
 
 
-def stock_blocks(project, packages, dir_path, level=2) -> list:
+def stock_blocks(project: "Project", packages, dir_path, level=2) -> list:
     """What the parts that are made are made from.
 
     The rest of the bill of materials is what goes into the assembly; this is
@@ -1073,13 +1081,13 @@ def stock_blocks(project, packages, dir_path, level=2) -> list:
     return blocks
 
 
-def _short_name(project, name: str) -> str:
+def _short_name(project: "Project", name: str) -> str:
     """An object's name, without its package where that is the document's own."""
     package_name, _, object_name = name.partition(":")
     return object_name if package_name == project.name else name
 
 
-def software_blocks(project, packages, dir_path, level=2) -> list:
+def software_blocks(project: "Project", packages, dir_path, level=2) -> list:
     """The software section of a bill of materials.
 
     Its own table rather than another column on the parts one, because what
@@ -1126,7 +1134,7 @@ def software_blocks(project, packages, dir_path, level=2) -> list:
     return blocks
 
 
-def package_document_link(project, package_name, dir_path):
+def package_document_link(project: "Project", package_name, dir_path):
     """The path to another package's README.md, relative to 'dir_path'."""
     if project.ctx is None:
         return None
@@ -1137,7 +1145,7 @@ def package_document_link(project, package_name, dir_path):
     return relative_link(project, os.path.join(config_dir, "README.md"), dir_path)
 
 
-def relative_link(project, path, dir_path):
+def relative_link(project: "Project", path, dir_path):
     """The path to a file of this package tree, relative to 'dir_path'.
 
     Both the document being generated and the file it refers to have to live
@@ -1162,7 +1170,7 @@ def relative_link(project, path, dir_path):
         return None
 
 
-def package_author(project):
+def package_author(project: "Project"):
     """Who to credit for the package, if it says."""
     config = project.config_obj or {}
     for key in ("authors", "author", "poc", "maintainer"):
@@ -1175,7 +1183,9 @@ def package_author(project):
     return None
 
 
-async def build_readme_document_async(project, assembly, images: ImageSource, dir_path=None) -> doc.Document:
+async def build_readme_document_async(
+    project: "Project", assembly: Assembly, images: ImageSource, dir_path=None
+) -> doc.Document:
     """The markdown document of an assembly: what it is made of."""
     grouped = await assembly.get_bom_grouped_async(project.ctx)
 
@@ -1198,7 +1208,7 @@ async def build_readme_document_async(project, assembly, images: ImageSource, di
     )
 
 
-def build_readme_document(project, assembly, images: ImageSource, dir_path=None) -> doc.Document:
+def build_readme_document(project: "Project", assembly, images: ImageSource, dir_path=None) -> doc.Document:
     return asyncio.run(build_readme_document_async(project, assembly, images, dir_path))
 
 
@@ -1217,8 +1227,8 @@ class Guide:
 
 
 async def build_guide_document_async(
-    ctx,
-    project,
+    ctx: "Context",
+    project: "Project",
     assembly,
     images: ImageSource,
     dir_path=None,
@@ -1232,9 +1242,9 @@ async def build_guide_document_async(
 
 
 async def build_guide_async(
-    ctx,
-    project,
-    assembly,
+    ctx: "Context",
+    project: "Project",
+    assembly: Assembly,
     images: ImageSource,
     dir_path=None,
     recursive=True,
@@ -1370,11 +1380,13 @@ async def build_guide_async(
     return Guide(document=document, plan=plan, pages=page_of)
 
 
-def build_guide_document(ctx, project, assembly, images: ImageSource, dir_path=None, **options) -> doc.Document:
+def build_guide_document(
+    ctx: "Context", project: "Project", assembly, images: ImageSource, dir_path=None, **options
+) -> doc.Document:
     return asyncio.run(build_guide_document_async(ctx, project, assembly, images, dir_path, **options))
 
 
-async def build_part_plan_async(ctx, project, part, images: ImageSource, choices=None) -> Guide:
+async def build_part_plan_async(ctx: "Context", project: "Project", part, images: ImageSource, choices=None) -> Guide:
     """What making a part takes, as pages: the IDE's Build tab for a part.
 
     The plan of a part is the chain of what it is made from, deepest first and
@@ -1403,7 +1415,14 @@ async def build_part_plan_async(ctx, project, part, images: ImageSource, choices
 
 @asynccontextmanager
 async def guide_document_async(
-    ctx, project, assembly, label, dir_path=None, ignore_manufacturability=False, reproducible=False, **options
+    ctx: "Context",
+    project: "Project",
+    assembly: Assembly,
+    label,
+    dir_path=None,
+    ignore_manufacturability=False,
+    reproducible=False,
+    **options,
 ):
     """The instruction book of an assembly, for as long as its pictures exist.
 
@@ -1433,7 +1452,14 @@ async def guide_document_async(
 
 @asynccontextmanager
 async def guide_async(
-    ctx, project, assembly, label, dir_path=None, ignore_manufacturability=False, reproducible=False, **options
+    ctx: "Context",
+    project: "Project",
+    assembly: Assembly,
+    label,
+    dir_path=None,
+    ignore_manufacturability=False,
+    reproducible=False,
+    **options,
 ):
     """'guide_document_async', yielding the plan and its pages with the document."""
     assembly = resolve_alias(ctx, assembly)
@@ -1450,7 +1476,7 @@ async def guide_async(
 
 
 @asynccontextmanager
-async def part_plan_async(ctx, project, part, choices=None):
+async def part_plan_async(ctx: "Context", project: "Project", part, choices=None):
     """'build_part_plan_async', for as long as its pictures exist."""
     with pc_logging.Action("PlanData", project.name, part.name):
         with records.staging("partcad-plan-") as assets_dir:
@@ -1460,7 +1486,7 @@ async def part_plan_async(ctx, project, part, choices=None):
             yield await build_part_plan_async(ctx, project, part, images, choices)
 
 
-async def _title_page(project, assembly, images, sections, ctx=None):
+async def _title_page(project: "Project", assembly: Assembly, images, sections, ctx=None):
     blocks: list[doc.Block] = [doc.Heading(assembly.name, level=1)]
 
     image = await images.shape_image_async(assembly, alt=assembly.name)
@@ -1491,7 +1517,7 @@ async def _title_page(project, assembly, images, sections, ctx=None):
     return doc.Page(title=assembly.name, blocks=blocks)
 
 
-async def _size_words(ctx, shape) -> Optional[str]:
+async def _size_words(ctx: Optional["Context"], shape: "Shape") -> Optional[str]:
     """How big a shape is, along X, Y and Z, in millimetres and inches."""
     if ctx is None:
         return None
@@ -1509,13 +1535,13 @@ async def _size_words(ctx, shape) -> Optional[str]:
     )
 
 
-def _bom_page_blocks(project, grouped, dir_path):
+def _bom_page_blocks(project: "Project", grouped, dir_path):
     blocks: list[doc.Block] = [doc.Heading("Bill of Materials", level=1)]
     blocks += bom_blocks(project, grouped, dir_path, level=2)
     return blocks
 
 
-async def _part_title_page(project, part, images):
+async def _part_title_page(project: "Project", part, images):
     blocks: list[doc.Block] = [doc.Heading(part.name, level=1)]
     image = await images.shape_image_async(part, alt=part.name)
     if image is not None:
@@ -1525,7 +1551,7 @@ async def _part_title_page(project, part, images):
     return doc.Page(title=part.name, blocks=blocks)
 
 
-async def _manufacture_page(ctx, project, item, index, images: ImageSource):
+async def _manufacture_page(ctx: "Context", project: "Project", item, index, images: ImageSource):
     """How to make one part: what it is made from, the instructions, the route.
 
     The manufacturing instructions written out in full (see
@@ -1581,7 +1607,7 @@ async def _manufacture_page(ctx, project, item, index, images: ImageSource):
     return doc.Page(title=item.title, blocks=blocks)
 
 
-async def _route_images(ctx, part, images: ImageSource) -> list:
+async def _route_images(ctx: Optional["Context"], part, images: ImageSource) -> list:
     """The routes a machine cuts the part with, drawn: [(image or None, note)].
 
     One per machine the part names that is routed (a saw is not: its cuts are
@@ -1638,7 +1664,7 @@ async def _route_images(ctx, part, images: ImageSource) -> list:
     return list(await asyncio.gather(*[one(machine) for machine in machines or [None]]))
 
 
-async def _section_pages(project, section: GuideSection, images: ImageSource, section_count=1):
+async def _section_pages(project: "Project", section: GuideSection, images: ImageSource, section_count=1):
     """An assembly's own page and a page for each of its steps, in that order."""
     # The assembly's own picture and every one of its steps at once: they are
     # separate projections of separate things, and which page each lands on is
@@ -1656,7 +1682,7 @@ def _section_kicker(section: GuideSection) -> str:
     return label if section.count <= 1 else "%s - make %d" % (label, section.count)
 
 
-async def _section_page(project, section: GuideSection, images: ImageSource):
+async def _section_page(project: "Project", section: GuideSection, images: ImageSource):
     """An assembly's own page: what it looks like together, what goes into it, and what to start with."""
     image = await images.shape_image_async(section.assembly, alt=section.name)
 
@@ -1704,7 +1730,7 @@ async def _section_page(project, section: GuideSection, images: ImageSource):
     return doc.Page(title=label, blocks=blocks)
 
 
-def _needed_rows(project, section: GuideSection) -> list:
+def _needed_rows(project: "Project", section: GuideSection) -> list:
     """What one of a section's assembly is put together from, counted: its own links, not theirs.
 
     Its sub-assemblies are a line each, as the finished things they are by the
@@ -1965,7 +1991,7 @@ def _counterpart_key(section: GuideSection, step: GuideStep):
     return None
 
 
-def _links_page(project, assembly, grouped, dir_path):
+def _links_page(project: "Project", assembly: Assembly, grouped, dir_path):
     blocks: list[doc.Block] = [doc.Heading("Links", level=1)]
 
     items = []
@@ -1990,7 +2016,7 @@ def _links_page(project, assembly, grouped, dir_path):
     return doc.Page(title="Links", blocks=blocks)
 
 
-def _supplier_packages(project, grouped):
+def _supplier_packages(project: "Project", grouped):
     """The packages that supply enough of this assembly to be worth linking to."""
     counts = {}
     # Parts and sub-assemblies only: this counts what somebody has to source,
@@ -2007,7 +2033,7 @@ def _supplier_packages(project, grouped):
     )
 
 
-def _package_url(project, package_name):
+def _package_url(project: "Project", package_name):
     if project.ctx is None:
         return None
     other = project.ctx.get_project(package_name)

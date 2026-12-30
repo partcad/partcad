@@ -5,10 +5,15 @@
 #
 """`pc req remove price` -- take a price out of an object's requirements."""
 
+import typing
+
 import rich_click as click
 
 from .... import object_kind
 from ....requirement_args import object_options, object_params, remove
+
+if typing.TYPE_CHECKING:
+    from ....cli_context import CliContext
 
 
 @click.command(
@@ -18,5 +23,5 @@ from ....requirement_args import object_options, object_params, remove
 @click.argument("object", type=str)
 @click.argument("currency", type=str)
 @click.pass_obj
-def cli(cli_ctx, package, assembly, scene, sketch, object, currency):
+def cli(cli_ctx: "CliContext", package, assembly, scene, sketch, object, currency):
     remove(cli_ctx, object_params(package, assembly, scene, sketch, object), "price", currency)

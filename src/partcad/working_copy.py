@@ -37,13 +37,17 @@ from . import changes as pc_changes
 from . import logging as pc_logging
 from . import package_versions
 
+if typing.TYPE_CHECKING:
+    from .context import Context
+    from .project import Project
+
 # What a row of the status says a path is, in the repository's terms.
 STAGED_SECTION = "staged"
 UNSTAGED_SECTION = "unstaged"
 UNTRACKED_SECTION = "untracked"
 
 
-def _repository(project):
+def _repository(project: "Project"):
     repository = package_versions.repository_of(project.config_dir)
     if repository is None:
         raise ValueError("%s is not in a git repository" % project.name)
@@ -133,12 +137,12 @@ def _head_state(repository) -> typing.Optional[str]:
     return "HEAD" if repository.head() is not None else None
 
 
-def _object_rows(ctx, package: str, before: typing.Optional[str], after: typing.Optional[str]) -> list:
+def _object_rows(ctx: "Context", package: str, before: typing.Optional[str], after: typing.Optional[str]) -> list:
     """The objects of 'package' that changed from 'before' to 'after'; with no 'before' -- no commit yet -- every object, added."""
     return _compared(ctx, package, before, after)[0]
 
 
-def _compared(ctx, package: str, before: typing.Optional[str], after: typing.Optional[str]) -> tuple:
+def _compared(ctx: "Context", package: str, before: typing.Optional[str], after: typing.Optional[str]) -> tuple:
     """'_object_rows', and whether the package's own declaration changed too."""
     if before is None:
         from partcad_utils.object_names import NAMED_KINDS
@@ -162,7 +166,9 @@ def _relative_to(path: str, directory: str) -> str:
     return path[len(directory) + 1 :] if directory else path
 
 
-def status(ctx, project, kind: typing.Optional[str] = None, name: typing.Optional[str] = None) -> dict:
+def status(
+    ctx: "Context", project: "Project", kind: typing.Optional[str] = None, name: typing.Optional[str] = None
+) -> dict:
     """What is staged and what is not -- see '_status' -- read from one index.
 
     Each part of the answer reads the index on its own (git's status, the tree
@@ -180,7 +186,9 @@ def status(ctx, project, kind: typing.Optional[str] = None, name: typing.Optiona
     raise ValueError("The index of %s kept changing while it was read: look again" % _workdir(repository))
 
 
-def _status(ctx, project, kind: typing.Optional[str] = None, name: typing.Optional[str] = None) -> dict:
+def _status(
+    ctx: "Context", project: "Project", kind: typing.Optional[str] = None, name: typing.Optional[str] = None
+) -> dict:
     """What is staged and what is not, for a package or -- with 'kind' and 'name' -- one object of it.
 
     {'package', 'object', 'repository', 'branch', 'head', 'index', 'staged',
@@ -289,7 +297,7 @@ def _status(ctx, project, kind: typing.Optional[str] = None, name: typing.Option
     return result
 
 
-def _package_name_of(ctx, repository, directory: str) -> typing.Optional[str]:
+def _package_name_of(ctx: "Context", repository, directory: str) -> typing.Optional[str]:
     """The name the package in a repository directory is loaded under, where it is loaded."""
     target = os.path.realpath(os.path.join(_workdir(repository), *directory.split("/"))) if directory else None
     if target is None:
@@ -502,7 +510,9 @@ def _stage_path(repository, index, path: str) -> None:
             pass
 
 
-def stage(ctx, project, kind: typing.Optional[str] = None, name: typing.Optional[str] = None) -> dict:
+def stage(
+    ctx: "Context", project: "Project", kind: typing.Optional[str] = None, name: typing.Optional[str] = None
+) -> dict:
     """Stage every change of the subject that is not staged: {'staged', 'partial', 'notes'}.
 
     A package: its own files, untracked ones included, and none of its
@@ -905,8 +915,8 @@ def commit(
 
 
 def new_revision(
-    ctx,
-    project,
+    ctx: "Context",
+    project: "Project",
     message: str,
     kind: typing.Optional[str] = None,
     name: typing.Optional[str] = None,

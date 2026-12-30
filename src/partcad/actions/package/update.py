@@ -49,6 +49,7 @@ that the next download replaces, so nothing below an import is edited.
 
 import asyncio
 import os
+import typing
 
 from partcad_utils import config_yaml, pcignore
 from partcad_utils.utils import get_child_project_path
@@ -59,6 +60,10 @@ from ... import project_factory_git as rfg
 from ...context import dependency_path
 from ...dependency_pin import TrackChanged, set_dependency_revision, yaml_scalar
 from ...sync_threads import threadpool_manager
+
+if typing.TYPE_CHECKING:
+    from ...context import Context
+    from ...project import Project
 
 
 def _dependency_type(config: dict):
@@ -72,7 +77,7 @@ def _dependency_type(config: dict):
     return None
 
 
-def _local_children(project, is_root: bool) -> list[str]:
+def _local_children(project: "Project", is_root: bool) -> list[str]:
     """The packages below 'project' that are read from this workspace rather than imported."""
     children = []
     for name, config in (project.dependencies() or {}).items():
@@ -92,7 +97,7 @@ def _local_children(project, is_root: bool) -> list[str]:
     return children
 
 
-def workspace_packages(ctx) -> list:
+def workspace_packages(ctx: "Context") -> list:
     """The root package and every package reached from it without going through an import.
 
     Only what is local is loaded to find them, so nothing is downloaded: a git
@@ -117,7 +122,7 @@ def workspace_packages(ctx) -> list:
     return packages
 
 
-def _declared_dependencies(ctx, package=None, names=None):
+def _declared_dependencies(ctx: "Context", package=None, names=None):
     """Every dependency a package of the workspace declares on something outside it, as (package, name, config, is_root).
 
     Git, tar, or served by a plugin: a 'local' one is a package of the
@@ -136,7 +141,7 @@ def _declared_dependencies(ctx, package=None, names=None):
             yield project, name, config, project is packages[0]
 
 
-def imported_dependencies(ctx, package=None, names=None) -> list[tuple]:
+def imported_dependencies(ctx: "Context", package=None, names=None) -> list[tuple]:
     """What this workspace imports, as (package, name, config): the first level of what it is built from.
 
     The dependencies '_declared_dependencies' finds, narrowed by 'package' and
@@ -151,7 +156,7 @@ def imported_dependencies(ctx, package=None, names=None) -> list[tuple]:
     ]
 
 
-def tracked_dependencies(ctx, package=None, names=None) -> list[tuple]:
+def tracked_dependencies(ctx: "Context", package=None, names=None) -> list[tuple]:
     """Every git dependency this workspace declares with a 'track:', as (package, name, config).
 
     Narrowed by 'package' and 'names' as '_declared_dependencies' is.
@@ -163,7 +168,7 @@ def tracked_dependencies(ctx, package=None, names=None) -> list[tuple]:
     ]
 
 
-def _branch_tips(ctx, branches) -> dict:
+def _branch_tips(ctx: "Context", branches) -> dict:
     """Where each '(url, track)' of 'branches' is now: what 'rfg.tracked_commit' answers, or the git error it raised.
 
     Every remote is asked at once, and each branch once however many
@@ -187,7 +192,7 @@ def _branch_tips(ctx, branches) -> dict:
     return dict(zip(branches, asyncio.run(ask())))
 
 
-def pin_tracked_dependencies(ctx, package=None, names=None) -> dict:
+def pin_tracked_dependencies(ctx: "Context", package=None, names=None) -> dict:
     """Step 1 of 'update': rewrite each tracked dependency's 'revision:' to where its branch is.
 
     Every one of the workspace, or -- with 'package' -- that package's alone,
@@ -272,7 +277,7 @@ def pin_tracked_dependencies(ctx, package=None, names=None) -> dict:
     return stats
 
 
-def update(ctx, package=None, names=None, recursive: bool = False) -> dict:
+def update(ctx: "Context", package=None, names=None, recursive: bool = False) -> dict:
     """Move every tracked dependency's pin to its branch, then fetch the dependencies again.
 
     'package' and 'names' narrow what is moved and what is fetched, as

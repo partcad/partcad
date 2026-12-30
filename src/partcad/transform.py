@@ -23,9 +23,14 @@ that moves it (an alias, an enrich), whose geometry was never live in a wrapper
 of its own; a sketch; and a part whose wrapper could not do it.
 """
 
+import typing
+
 from . import logging as pc_logging
 from . import sandbox_versions, shape_envelope, wrapper
 from .process_crash import describe_exit_code
+
+if typing.TYPE_CHECKING:
+    from .context import Context
 
 # 'offset'/'scale' mirror the build123d relocate()/scale() the core used to run
 # in-process, so their runtime needs build123d; 'compound' only needs OCP to
@@ -38,7 +43,7 @@ _DEPENDENCIES = {
 }
 
 
-async def _run(ctx, request):
+async def _run(ctx: typing.Optional["Context"], request):
     if ctx is None:
         raise ValueError("A context is required to run the '%s' transform" % request.get("operation"))
 
@@ -65,22 +70,22 @@ async def _run(ctx, request):
     return result["shape"]
 
 
-async def offset(ctx, shape, offset):
+async def offset(ctx: typing.Optional["Context"], shape, offset):
     """Relocate 'shape' by the packed [translation, axis, angle] offset."""
     return await _run(ctx, {"operation": "offset", "shape": shape, "offset": offset})
 
 
-async def scale(ctx, shape, factor):
+async def scale(ctx: typing.Optional["Context"], shape, factor):
     """Scale 'shape' by 'factor'."""
     return await _run(ctx, {"operation": "scale", "shape": shape, "scale": factor})
 
 
-async def compound(ctx, shapes):
+async def compound(ctx: "Context", shapes):
     """Combine 'shapes' into a single compound."""
     return await _run(ctx, {"operation": "compound", "shapes": list(shapes)})
 
 
-async def flatten(ctx, tree, name=None, label=None, finish=None):
+async def flatten(ctx: "Context", tree, name=None, label=None, finish=None):
     """'tree', an assembly or a scene, as one shape: the compound of everything it places.
 
     Every leaf is placed where the tree puts it, and the colours and materials

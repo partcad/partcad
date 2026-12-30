@@ -48,12 +48,16 @@ import asyncio
 import collections
 import contextlib
 import threading
+import typing
 from typing import Any, Callable, Optional
 
 from partcad_utils import interruption
 
 from . import sandbox_versions, shape_envelope, wrapper
 from .process_crash import describe_exit_code
+
+if typing.TYPE_CHECKING:
+    from .context import Context
 
 # How many cuts of each kind a part keeps, and how many parts keep any.
 CUTS_PER_PART = 3
@@ -237,7 +241,7 @@ async def _interruptible(scope, coroutine):
 
 
 async def run_async(
-    ctx,
+    ctx: Optional["Context"],
     owner,
     wrapper_name: str,
     request: dict,

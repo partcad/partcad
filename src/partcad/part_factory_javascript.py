@@ -16,10 +16,15 @@ moving once a render starts.
 """
 
 import os
+import typing
 
 from . import sandbox_versions, telemetry
 from .part_factory_file import PartFactoryFile
 from .runtime_javascript import JavaScriptRuntime, package_requirements, shape_requirements
+
+if typing.TYPE_CHECKING:
+    from .context import Context
+    from .project import Project
 
 
 @telemetry.instrument()
@@ -29,9 +34,9 @@ class PartFactoryJavaScript(PartFactoryFile):
 
     def __init__(
         self,
-        ctx,
-        source_project,
-        target_project,
+        ctx: "Context",
+        source_project: "Project",
+        target_project: "Project",
         config,
         can_create=False,
         javascript_version=None,

@@ -54,6 +54,7 @@ import hashlib
 import json
 import os
 import re
+import typing
 from typing import Optional
 
 import yaml
@@ -64,6 +65,10 @@ from partcad_utils.utils import (
     resolve_resource_path,
     split_resource_path,
 )
+
+if typing.TYPE_CHECKING:
+    from .context import Context
+    from .project import Project
 
 # The scenario key. Beside 'implementation:', which names who runs the
 # analysis, this names what it is run on.
@@ -287,7 +292,7 @@ def lenient(value) -> Optional[Remesh]:
         return None
 
 
-def _type_extension(ctx, plugin: str) -> str:
+def _type_extension(ctx: Context, plugin: str) -> str:
     """The file format the plugin's part type reads, as its `extension:` declares it.
 
     Raises:
@@ -296,7 +301,7 @@ def _type_extension(ctx, plugin: str) -> str:
             a part, because there is nothing to hand it.
     """
     package, name = split_resource_path(plugin)
-    project = ctx.get_project(package)
+    project: Optional["Project"] = ctx.get_project(package)
     if project is None:
         raise Exception("the remesh plugin '%s' is not found: no package '%s'" % (plugin, package))
     declaration = project.get_part_type_config(name)

@@ -19,6 +19,7 @@ a simulation was an analysis, still does both.
 
 import functools
 import json
+import typing
 
 import rich_click as click
 
@@ -27,6 +28,9 @@ from ...analysis import analysis_options, subject_options, subject_param
 from ...impl_params import impl_param_params
 from ...parameters import param_params
 from ...service import run
+
+if typing.TYPE_CHECKING:
+    from ...cli_context import CliContext
 
 
 @click.command(
@@ -48,7 +52,9 @@ from ...service import run
 @functools.partial(subject_options, analysis="multibody")
 @click.argument("object", type=str, required=True)  # The part, the assembly or the scene to run
 @click.pass_obj
-def cli(cli_ctx, package, filter_name, implementation, as_json, params, impl_params, object, assembly, scene):
+def cli(
+    cli_ctx: "CliContext", package, filter_name, implementation, as_json, params, impl_params, object, assembly, scene
+):
     """`cae.analyze` of `multibody`: the daemon runs each scenario, and says what came of it unless `--json` is asked."""
     result = run(
         cli_ctx,

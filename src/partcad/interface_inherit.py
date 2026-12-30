@@ -15,6 +15,9 @@ from . import logging as pc_logging
 from . import telemetry
 from .geom import Location
 
+if typing.TYPE_CHECKING:
+    from .project import Project
+
 
 @telemetry.instrument()
 class InterfaceInherits:
@@ -43,7 +46,7 @@ class InterfaceInherits:
     def __init__(
         self,
         name,
-        project,
+        project: "Project",
         config: typing.Union[dict, list, str, None] = {},
         ports: typing.Optional[dict] = None,
         section: str = "inherits",

@@ -5,6 +5,7 @@
 #
 
 import os
+import typing
 from pathlib import Path
 from typing import Any
 
@@ -16,6 +17,9 @@ from partcad_client import object_types
 from ...commands.convert.part import SUPPORTED_CONVERT_FORMATS
 from ...replacing import replace_option
 from ...service import run
+
+if typing.TYPE_CHECKING:
+    from ...cli_context import CliContext
 
 # part_type: [file_extensions], lowercased: the extension of the file given is
 # compared lowercased. The native CAD formats come from the one table the
@@ -80,7 +84,15 @@ SUPPORTED_IMPORT_FORMATS_WITH_EXT = {
     ),
 )
 @click.pass_obj
-def cli(cli_ctx, package: str, existing_part: str, target_format: str, desc: str, compound: bool, replace: bool):
+def cli(
+    cli_ctx: "CliContext",
+    package: str,
+    existing_part: str,
+    target_format: str,
+    desc: str,
+    compound: bool,
+    replace: bool,
+):
     """
     CLI command to import a part by copying and adding it to the project, with optional format conversion.
 

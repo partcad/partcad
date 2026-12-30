@@ -22,6 +22,10 @@ from .geom import Location
 from .interface_inherit import InterfaceInherits
 from .sketch import Sketch
 
+if typing.TYPE_CHECKING:
+    from .context import Context
+    from .project import Project
+
 # OCP is not imported at module scope: this module is on the 'import partcad'
 # path, and only the two viewer/parameter paths below actually need OCCT, which
 # import it lazily.
@@ -99,7 +103,7 @@ class InterfacePort:
     def __init__(
         self,
         name,
-        project,
+        project: "Project",
         config: dict = {},
         sketch: typing.Optional[Sketch] = None,
         location: typing.Optional[Location] = None,
@@ -380,7 +384,7 @@ class Interface:
     def __init__(
         self,
         name: str,
-        project,
+        project: "Project",
         config: dict = {},
         config_section: str = "inherits",
     ):
@@ -624,7 +628,7 @@ class Interface:
         """
         return self.construction_values
 
-    def _resolve_expressions(self, config: dict, name: str, project):
+    def _resolve_expressions(self, config: dict, name: str, project: "Project"):
         """Substitute this interface's parameter values into its declaration.
 
         Only for an interface that declares parameters at all. An interface
@@ -1134,7 +1138,7 @@ class Interface:
         if self.physics is None:
             self.physics = target.physics
 
-    def add_mates(self, project, mates: dict, report=None):
+    def add_mates(self, project: "Project", mates: dict, report=None):
         """Handles the "mates" sub-section of this interface's config,
         or the references to this interface in top level "mates" config sections
         of any project.
@@ -1172,10 +1176,10 @@ class Interface:
     # (A part or an assembly is a 'WithPorts', so an 'Interface' too, and
     # overrides all four of these with the shape's own.)
 
-    async def test_async(self, ctx=None, tests=None) -> bool:
+    async def test_async(self, ctx: typing.Optional["Context"] = None, tests=None) -> bool:
         return self.test(ctx, tests)
 
-    def test(self, ctx=None, tests=None) -> bool:
+    def test(self, ctx: typing.Optional["Context"] = None, tests=None) -> bool:
         """Whether this interface can be built, with the reason logged as a qualification failure when not."""
         failure = self.qualification_failure()
         if failure is not None:
@@ -1215,11 +1219,11 @@ class Interface:
                 problems += target._qualification_problems(seen)
         return problems
 
-    async def test_log_wrapper_async(self, ctx=None, tests=None) -> bool:
+    async def test_log_wrapper_async(self, ctx: typing.Optional["Context"] = None, tests=None) -> bool:
         with pc_logging.Action("Qual", self.project.name, self.name):
             return await self.test_async(ctx, tests)
 
-    def test_log_wrapper(self, ctx=None, tests=None) -> bool:
+    def test_log_wrapper(self, ctx: typing.Optional["Context"] = None, tests=None) -> bool:
         return asyncio.run(self.test_log_wrapper_async(ctx, tests))
 
     def info(self):
@@ -1255,7 +1259,7 @@ class Interface:
             info["physics"] = self.physics
         return info
 
-    async def get_components(self, ctx):
+    async def get_components(self, ctx: "Context"):
         """This interface's port sketches, each moved onto its port.
 
         The flat spelling of what 'get_representation()' below gives as a tree, and
@@ -1272,7 +1276,7 @@ class Interface:
                 components.append(place_components(sketch_components, port_location(port)))
         return components
 
-    async def get_representation(self, ctx, form=shape_envelope.FORM_BREP, detail=None):
+    async def get_representation(self, ctx: "Context", form=shape_envelope.FORM_BREP, detail=None):
         """This interface as a tree of nodes, with the geometry at each in 'form'.
 
         An interface is its ports, and each of those is drawn with a sketch that
@@ -1293,7 +1297,7 @@ class Interface:
         tree = await port_sketches.attach_async(ctx, await self._tree_async(ctx))
         return await shape_gltf.in_form_async(ctx, tree, form, detail=detail)
 
-    async def _tree_async(self, ctx, seen: typing.Optional[set] = None):
+    async def _tree_async(self, ctx: "Context", seen: typing.Optional[set] = None):
         """The BREP tree of this interface, built once and converted at the top.
 
         'seen' stops an interface that reaches itself through what it inherits.
@@ -1358,5 +1362,5 @@ class Interface:
                 extra_details=drawn.extra_details,
             )
 
-    def show(self, ctx=None, tab=None, scenario=None, extra_details=None, detail=None):
+    def show(self, ctx: typing.Optional["Context"] = None, tab=None, scenario=None, extra_details=None, detail=None):
         asyncio.run(self.show_async(ctx, tab=tab, scenario=scenario, extra_details=extra_details, detail=detail))

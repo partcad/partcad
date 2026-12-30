@@ -27,6 +27,7 @@ it when it is first needed.
 
 import os
 import tempfile
+import typing
 
 from partcad_utils import object_names
 
@@ -41,6 +42,10 @@ from .. import logging as pc_logging
 from ..file_factory import file_digest_async
 from ..file_factory_url import FileFactoryUrl
 from ..project import already_declared
+
+if typing.TYPE_CHECKING:
+    from ..context import Context
+    from ..project import Project
 
 # The kind of object each section 'pc add' writes to declares, for the name check.
 KINDS_BY_SECTION = {section: kind for kind, section in object_names.SECTIONS.items()}
@@ -70,7 +75,7 @@ def object_name_from_filename(filename: str, extension, other_extensions=()) -> 
     return filename
 
 
-async def fetched_file_config_async(ctx, project, url: str, filename: str) -> dict:
+async def fetched_file_config_async(ctx: "Context", project: "Project", url: str, filename: str) -> dict:
     """Fetch 'url' once and describe it as a declaration would.
 
     Returns the ``path``/``fileFrom``/``fileUrl``/``fileHash`` an object needs to
@@ -101,7 +106,7 @@ async def fetched_file_config_async(ctx, project, url: str, filename: str) -> di
 
 
 async def add_object_from_url_async(
-    ctx, project, section: str, url: str, kind=None, config=None, replace: bool = False
+    ctx: "Context", project: "Project", section: str, url: str, kind=None, config=None, replace: bool = False
 ) -> str:
     """Declare an object of 'section' whose file is fetched from 'url'.
 

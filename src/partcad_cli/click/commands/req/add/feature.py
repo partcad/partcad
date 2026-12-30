@@ -16,6 +16,8 @@ hold (`--condition`) or what has to be measured then (`--expect`) is checked:
 one of the scenarios that name it has to ensure it.
 """
 
+import typing
+
 import rich_click as click
 
 from .... import object_kind
@@ -29,6 +31,9 @@ from ....requirement_args import (
     stdin_options,
 )
 from ....requirement_args import value as typed
+
+if typing.TYPE_CHECKING:
+    from ....cli_context import CliContext
 
 
 def conditions(given) -> dict:
@@ -78,7 +83,7 @@ def conditions(given) -> dict:
 @click.argument("description", type=str, required=False)
 @click.pass_obj
 def cli(
-    cli_ctx,
+    cli_ctx: "CliContext",
     package,
     assembly,
     scene,

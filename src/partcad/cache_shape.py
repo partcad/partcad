@@ -473,7 +473,7 @@ class ShapeCache(Cache):
 
     async def read_async(
         self, hash: CacheHash, keys: list[str], metadata: typing.Optional[dict] = None
-    ) -> tuple[dict[str, object], dict[str, bool]]:
+    ) -> tuple[dict[str, typing.Any], dict[str, bool]]:
         """Read the cached payloads and materialize them as the caller's own objects.
 
         'metadata' is the outer layer to wrap around every payload read back -

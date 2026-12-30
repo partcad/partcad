@@ -46,6 +46,9 @@ import typing
 from . import scene_look, scene_world, telemetry
 from .assembly import Assembly
 
+if typing.TYPE_CHECKING:
+    from .context import Context
+
 
 def _without(config: typing.Optional[dict], keys: typing.Collection[str]) -> dict:
     """'config' less 'keys'."""
@@ -107,7 +110,7 @@ class Scene(Assembly):
         }
         return {what: reference for what, reference in named.items() if reference is not None}
 
-    def get_medium(self, ctx):
+    def get_medium(self, ctx: "Context"):
         """The material this scene is filled with, or None for vacuum.
 
         Resolved against this scene's own package, exactly as a part's material
@@ -122,7 +125,7 @@ class Scene(Assembly):
             return None
         return scene_world.resolve_medium(ctx, self.project_name, reference, self._where())
 
-    def world_facts(self, ctx) -> typing.Optional[dict]:
+    def world_facts(self, ctx: "Context") -> typing.Optional[dict]:
         """What an exporter is handed about this scene's world, or None if it states nothing.
 
         See 'scene_world.facts()' for the shape of it, and 'output.WORLD_KEY'
@@ -130,7 +133,7 @@ class Scene(Assembly):
         """
         return scene_world.facts(ctx, self.project_name, self.config, self._where())
 
-    def look_facts(self, ctx, leave: typing.Collection[str] = ()) -> typing.Optional[dict]:
+    def look_facts(self, ctx: "Context", leave: typing.Collection[str] = ()) -> typing.Optional[dict]:
         """How this scene says it is seen, or None if it says nothing about it.
 
         See 'scene_look.facts()' for the shape of it. Colours a scene names by
@@ -160,7 +163,7 @@ class Scene(Assembly):
         inherited = source.look_facts(ctx, leave=replaced) if source is not None else None
         return scene_look.layered(inherited, own)
 
-    def _levels_info(self, ctx) -> dict:
+    def _levels_info(self, ctx: "Context") -> dict:
         """What 'pc info' says of this scene's free surface and its ground, each only where it states one."""
         info = {}
         surface = scene_world.surface_of(self.config, self._where())
@@ -179,7 +182,7 @@ class Scene(Assembly):
                 info[label][made_of] = bare
         return info
 
-    def shape_info(self, ctx):
+    def shape_info(self, ctx: "Context"):
         """'pc info' of an assembly, plus the world - its gravity, medium, surface and ground - and how it is seen.
 
         Reported as the facts the simulation will use rather than as the

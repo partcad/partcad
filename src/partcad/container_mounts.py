@@ -30,14 +30,18 @@ them at all, `mount` mode is refused with the setting that does work:
 import os
 import platform
 import tempfile
+import typing
 from typing import Dict, Iterable, Optional
 
 from partcad_utils import containers, docker_mount
 
 from . import runtime
 
+if typing.TYPE_CHECKING:
+    from .context import Context
 
-def standard_paths(ctx) -> list:
+
+def standard_paths(ctx: "Context") -> list:
     """The host directories a container serving ``ctx`` is given in `mount` mode."""
     from .runtime_python_docker import INSTALL_DIR
 
@@ -56,7 +60,7 @@ def standard_paths(ctx) -> list:
     return paths
 
 
-def package_paths(ctx) -> list:
+def package_paths(ctx: "Context") -> list:
     """The directories of the packages ``ctx`` has loaded from this machine's files, sorted.
 
     A `type: local` dependency is wherever its `path:` says, which need not be
@@ -152,7 +156,7 @@ def bind_mounts(client, image: str, paths: Iterable[str], what: str) -> Dict[str
 
 
 def spec_for(
-    ctx,
+    ctx: "Context",
     role: str,
     image: str,
     what: str,

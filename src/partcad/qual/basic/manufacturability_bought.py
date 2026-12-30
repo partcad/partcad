@@ -36,6 +36,7 @@ import typing
 from ..qualification import Qualification
 
 if typing.TYPE_CHECKING:
+    from ...context import Context
     from .manufacturability import ManufacturabilityTest
 
 MANUFACTURABILITY = "manufacturability"
@@ -44,7 +45,7 @@ MANUFACTURABILITY = "manufacturability"
 async def stock_left_out(
     check: Qualification,
     tests_to_run: list,
-    ctx,
+    ctx: "Context",
     part,
     test_ctx: dict,
     declaration: str,
