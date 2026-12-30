@@ -57,6 +57,7 @@
 import { el, empty, Waiting } from './dom';
 import { Gizmo } from './gizmo';
 import { GRID_PLANES, GridPlane, GridPlanes, NO_GRID } from './grid';
+import type { PanelChoice } from './messages';
 import {
     Bounds,
     Range,
@@ -654,12 +655,22 @@ export class ViewPanel {
         return this.axesBox.checked;
     }
 
-    /** Tick the Grid and Axes boxes as they were left: nothing is asked for, and the view is the caller's to redraw. */
-    public setGridChoice(planes: GridPlanes, axes: boolean): void {
+    /**
+     * Tick the boxes as they were left: Grid and Axes, and Animate and Auto-fit
+     * where the choice says them. Nothing is asked for, and the view is the
+     * caller's to redraw.
+     */
+    public setPanelChoice(choice: PanelChoice): void {
         for (const [plane, box] of this.gridBoxes) {
-            box.checked = planes[plane];
+            box.checked = choice.planes[plane];
         }
-        this.axesBox.checked = axes;
+        this.axesBox.checked = choice.axes;
+        if (choice.animate !== undefined) {
+            this.animate.checked = choice.animate;
+        }
+        if (choice.autoFit !== undefined) {
+            this.autoFit.checked = choice.autoFit;
+        }
     }
 
     /** How big the grid's major and minor cells are, in millimetres, beside the boxes; undefined says nothing. */

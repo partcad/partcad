@@ -935,7 +935,7 @@ suite('The view panel: the widget', () => {
         assert.strictEqual(byClass(other.element as unknown as FakeElement, 'view-grid')[0].hidden, true);
     });
 
-    test('the Grid and Axes boxes are ticked again as they were left, without saying they changed', () => {
+    test('the boxes are ticked again as they were left, without saying they changed', () => {
         const heard: unknown[] = [];
         const view = new ViewPanel(
             {
@@ -944,22 +944,37 @@ suite('The view panel: the widget', () => {
                 onSection: () => {},
                 onGrid: (planes) => heard.push(planes),
                 onAxes: (on) => heard.push(on),
+                onAnimate: (on) => heard.push(on),
+                onAutoFit: (on) => heard.push(on),
             },
-            { target: true, grid: true, ids: { grid: 'grid-', axes: 'axes-checkbox' } },
+            {
+                target: true,
+                animate: true,
+                autoFit: true,
+                grid: true,
+                ids: { grid: 'grid-', axes: 'axes-checkbox', animate: 'animate-checkbox', autoFit: 'auto-fit' },
+            },
         );
         const root = view.element as unknown as FakeElement;
-        view.setGridChoice({ xy: false, xz: true, yz: true }, true);
+        view.setPanelChoice({ planes: { xy: false, xz: true, yz: true }, axes: true, animate: false, autoFit: false });
         assert.deepStrictEqual(view.gridPlanes, { xy: false, xz: true, yz: true });
         assert.strictEqual(view.axesShown, true);
         assert.strictEqual(all(root, (element) => element.id === 'grid-xz')[0].checked, true);
         assert.strictEqual(all(root, (element) => element.id === 'axes-checkbox')[0].checked, true);
+        assert.strictEqual(view.animating, false);
+        assert.strictEqual(view.autoFitting, false);
         // Still disabled until something is shown: ticked is not enabled.
         assert.strictEqual(all(root, (element) => element.id === 'grid-xz')[0].disabled, true);
         assert.deepStrictEqual(heard, []);
 
-        view.setGridChoice({ xy: false, xz: false, yz: false }, false);
+        // A choice that does not say Animate or Auto-fit leaves them as they are.
+        view.setPanelChoice({ planes: { xy: false, xz: false, yz: false }, axes: false });
         assert.deepStrictEqual(view.gridPlanes, { xy: false, xz: false, yz: false });
         assert.strictEqual(view.axesShown, false);
+        assert.strictEqual(view.animating, false);
+        view.setPanelChoice({ planes: { xy: false, xz: false, yz: false }, axes: false, animate: true, autoFit: true });
+        assert.strictEqual(view.animating, true);
+        assert.strictEqual(view.autoFitting, true);
         assert.deepStrictEqual(heard, []);
     });
 

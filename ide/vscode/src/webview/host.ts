@@ -51,7 +51,7 @@ import {
     EditRequirementMessage,
     SaveChoicesMessage,
     SaveToMessage,
-    SaveGridChoiceMessage,
+    SavePanelChoiceMessage,
     ShowObjectMessage,
     FetchExplodeMessage,
     ShowSectionMessage,
@@ -93,8 +93,8 @@ export function saveChoices(message: SaveChoicesMessage): void {
     vscode.postMessage(message);
 }
 
-/** Hand the host a panel's Grid and Axes boxes, to tick again in the next Digital Thread. */
-export function saveGridChoice(message: SaveGridChoiceMessage): void {
+/** Hand the host a panel's boxes, to tick again in the next Digital Thread. */
+export function savePanelChoice(message: SavePanelChoiceMessage): void {
     vscode.postMessage(message);
 }
 

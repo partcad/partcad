@@ -907,27 +907,34 @@ export interface UpdateConfigMessage {
     };
 }
 
-/** A view panel's Grid and Axes boxes: one per plane, and the axes. */
-export interface GridChoice {
+/**
+ * A view panel's boxes: a Grid box per plane and the Axes box, then Animate,
+ * Auto-fit and an analysis result's "Conditions and findings on the model" where
+ * the panel has them.
+ */
+export interface PanelChoice {
     planes: GridPlanes;
     axes: boolean;
+    animate?: boolean;
+    autoFit?: boolean;
+    marks?: boolean;
 }
 
 /**
- * Host to renderer, each time it says 'ready': every panel's Grid and Axes boxes
- * as the user last left them, kept by the host ('viewer/gridChoices.ts'). A tab
+ * Host to renderer, each time it says 'ready': every panel's boxes as the user last
+ * left them, kept by the host ('viewer/panelChoices.ts'). A tab
  * with none kept is not named.
  */
-export interface GridChoicesMessage {
-    type: 'gridChoices';
-    choices: Partial<Record<string, GridChoice>>;
+export interface PanelChoicesMessage {
+    type: 'panelChoices';
+    choices: Partial<Record<string, PanelChoice>>;
 }
 
-/** Renderer to host: a panel's Grid or Axes box changed; kept for the next Digital Thread. */
-export interface SaveGridChoiceMessage {
-    type: 'saveGridChoice';
+/** Renderer to host: one of a panel's boxes changed; kept for the next Digital Thread. */
+export interface SavePanelChoiceMessage {
+    type: 'savePanelChoice';
     tab: string;
-    choice: GridChoice;
+    choice: PanelChoice;
 }
 
 /** The answer to one 'fetchDetails': what the Build vs Buy table shows of each line beside its name. */
@@ -1113,7 +1120,7 @@ export type HostMessage =
     | SpaceMouseEventMessage
     | UpdateConfigMessage
     | FeedMessage
-    | GridChoicesMessage;
+    | PanelChoicesMessage;
 
 /**
  * Renderer to host: a show named geometry this renderer was not sent and does not

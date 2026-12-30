@@ -35,7 +35,7 @@ import { linkedFile } from './links';
 import { NO_IDENTITY, OPS_COMMANDS, OPS_TABS, OpsRequest, gitIdentity, opsArgs, refusalOf } from './operations';
 import { detailsBytes, feedForPanel, filesAsBytes } from './payloads';
 import { GltfPayload, MSG_CLEAR, MSG_SHOW, ViewerMessage, ViewerNode, glbOf } from './protocol';
-import { readGridChoices, rememberGridChoice } from './gridChoices';
+import { readPanelChoices, rememberPanelChoice } from './panelChoices';
 import { SpacenavClient } from './spacenav';
 
 /**
@@ -507,8 +507,8 @@ export class PartcadViewer implements vscode.Disposable {
     private readonly inFlight = new InFlight();
 
     /**
-     * 'memento' is where the Grid and Axes boxes are kept between windows: the
-     * extension's 'globalState'. Left out, they are not kept ('gridChoices.ts').
+     * 'memento' is where the view panels' boxes are kept between windows: the
+     * extension's 'globalState'. Left out, they are not kept ('panelChoices.ts').
      */
     constructor(
         private readonly extensionUri: vscode.Uri,
@@ -2241,11 +2241,11 @@ export class PartcadViewer implements vscode.Disposable {
                     // posted to the one before it - or to it, before it listened.
                     this.ledger.clear();
                     this.postSpaceMouseState();
-                    // The Grid and Axes boxes, as they were left in the last one.
+                    // The view panels' boxes, as they were left in the last one.
                     if (this.memento !== undefined) {
                         void this.panel?.webview.postMessage({
-                            type: 'gridChoices',
-                            choices: readGridChoices(this.memento),
+                            type: 'panelChoices',
+                            choices: readPanelChoices(this.memento),
                         });
                     }
                     // What it was reading into the 3D view is gone with the
@@ -2298,11 +2298,11 @@ export class PartcadViewer implements vscode.Disposable {
                     if (message.path) {
                         void this.openSource(message.path);
                     }
-                } else if (message.type === 'saveGridChoice') {
+                } else if (message.type === 'savePanelChoice') {
                     if (this.memento !== undefined) {
-                        void rememberGridChoice(this.memento, message.tab, message.choice).then((kept) => {
+                        void rememberPanelChoice(this.memento, message.tab, message.choice).then((kept) => {
                             if (!kept) {
-                                traceVerbose(`Digital Thread: not a Grid and Axes choice for '${message.tab}'`);
+                                traceVerbose(`Digital Thread: not a view panel choice for '${message.tab}'`);
                             }
                         });
                     }

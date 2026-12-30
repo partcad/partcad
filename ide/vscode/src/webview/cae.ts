@@ -1179,6 +1179,12 @@ export class CaeResult implements CaeResultView {
     /** The grid's planes and the axes, as the view panel says: kept for the next mesh, as 'perspective' is. */
     private gridPlanes: GridPlanes = NO_GRID;
     private axesShown = false;
+    /** Whether the conditions and findings are drawn on the model, as its box says: kept for the next mesh too. */
+    private marksShown = true;
+    /** Told when that box is ticked or cleared, so that it is kept for the next Digital Thread. */
+    public onMarks: ((on: boolean) => void) | undefined;
+    /** That box, while the side column has one. */
+    private marksBox: HTMLInputElement | undefined;
     /**
      * Which contents the model band is showing, counted up on every change.
      *
@@ -1268,6 +1274,7 @@ export class CaeResult implements CaeResultView {
             view.setPerspective(this.perspective);
             view.setGrid(this.gridPlanes);
             view.setAxes(this.axesShown);
+            view.showMarks(this.marksShown);
             view.onViewChange = () => this.onViewChange?.();
             this.meshView = view;
             // Where the conditions are and the findings are about, on the
@@ -1557,6 +1564,20 @@ export class CaeResult implements CaeResultView {
         this.meshView?.setAxes(on);
     }
 
+    /** Whether the conditions and findings are drawn on the model, as they were left: on this mesh and every one after it. */
+    public get marksOn(): boolean {
+        return this.marksShown;
+    }
+
+    /** Draw the conditions and findings on the model, or not, as they were left; nothing is told. */
+    public setMarks(on: boolean): void {
+        this.marksShown = on;
+        this.meshView?.showMarks(on);
+        if (this.marksBox !== undefined) {
+            this.marksBox.checked = on;
+        }
+    }
+
     /** How big the grid's cells are on the mesh, in millimetres; undefined with no mesh shown. */
     public gridSpacing(): { major: number; minor: number } | undefined {
         return this.meshView?.gridSpacing();
@@ -1689,6 +1710,7 @@ export class CaeResult implements CaeResultView {
      */
     private showSide(data: CaeData | undefined, conditions: Mark[], any: boolean): void {
         empty(this.side);
+        this.marksBox = undefined;
         empty(this.legendHost);
         const legend = data !== undefined && drawLegend(this.legendHost, data);
         this.side.appendChild(this.legendHost);
@@ -1728,8 +1750,13 @@ export class CaeResult implements CaeResultView {
         const toggle = el('label', 'cae-marks-toggle');
         const box = el('input');
         box.type = 'checkbox';
-        box.checked = true;
-        box.addEventListener('change', () => this.meshView?.showMarks(box.checked));
+        box.checked = this.marksShown;
+        this.marksBox = box;
+        box.addEventListener('change', () => {
+            this.marksShown = box.checked;
+            this.meshView?.showMarks(box.checked);
+            this.onMarks?.(box.checked);
+        });
         toggle.appendChild(box);
         toggle.appendChild(document.createTextNode(' Conditions and findings on the model'));
         this.side.appendChild(toggle);

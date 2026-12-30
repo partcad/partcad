@@ -187,7 +187,7 @@ import {
     saveCam,
     editRequirement,
     saveChoices,
-    saveGridChoice,
+    savePanelChoice,
     saveRendered,
     saveTo,
     sendMessage,
@@ -245,7 +245,8 @@ import {
     OpsReadMethod,
     OpsWriteMethod,
     OpsWrittenMessage,
-    GridChoicesMessage,
+    PanelChoice,
+    PanelChoicesMessage,
     SectionShownMessage,
     ShowMessage,
     SimulationListData,
@@ -1449,8 +1450,8 @@ const sceneLoaded: Promise<Scene | undefined> = import(/* webpackMode: "eager" *
         // And the projection, should it have been chosen while this loaded.
         scene.setPerspective(view3d.projection === 'perspective');
         // And the grid and the axes, should they have been ticked again while
-        // this loaded ('gridChoices').
-        applyGridChoice();
+        // this loaded ('panelChoices').
+        applyPanelChoice();
         if (module.onCpu) {
             // Drawn by the CPU, the model does not turn on its own: a frame
             // every 16 ms is what the CPU cannot afford. The box
@@ -2314,17 +2315,24 @@ const view3d = new ViewPanel(
         onProjection: (projection) => scene?.setPerspective(projection === 'perspective'),
         onSection: (section) => onSectionChanged(section),
         onSectionPreview: (ranges) => previewSection(view3d, ranges),
-        onAnimate: (animate) => turn(animate),
-        onAutoFit: (autoFit) => scene?.setAutoFit(autoFit),
+        onAnimate: (animate) => {
+            turn(animate);
+            keepPanelChoice('3d');
+            keepPanelChoice('cam');
+        },
+        onAutoFit: (autoFit) => {
+            scene?.setAutoFit(autoFit);
+            keepPanelChoice('3d');
+        },
         onOpacity: (opacity) => scene?.setOpacity(opacity),
         onExplode: (fraction, final) => explosion.slide(fraction, final),
         onGrid: (planes) => {
             scene?.setGrid(planes);
-            keepGridChoice('3d');
+            keepPanelChoice('3d');
         },
         onAxes: (on) => {
             scene?.setAxes(on);
-            keepGridChoice('3d');
+            keepPanelChoice('3d');
         },
         onExtraDetails: (on) => {
             extraDetails = on;
@@ -2393,42 +2401,67 @@ const viewCam = new ViewPanel(
         onProjection: (projection) => scene?.setPerspective(projection === 'perspective'),
         onSection: (section) => onSectionChanged(section),
         onSectionPreview: (ranges) => previewSection(viewCam, ranges),
-        onAnimate: (animate) => turn(animate),
-        onAutoFit: (autoFit) => scene?.setAutoFit(autoFit),
+        onAnimate: (animate) => {
+            turn(animate);
+            keepPanelChoice('3d');
+            keepPanelChoice('cam');
+        },
+        onAutoFit: (autoFit) => {
+            scene?.setAutoFit(autoFit);
+            keepPanelChoice('cam');
+        },
         onOpacity: (opacity) => scene?.setOpacity(opacity),
         onGrid: (planes) => {
             scene?.setGrid(planes);
-            keepGridChoice('cam');
+            keepPanelChoice('cam');
         },
         onAxes: (on) => {
             scene?.setAxes(on);
-            keepGridChoice('cam');
+            keepPanelChoice('cam');
         },
     },
     { target: true, animate: true, autoFit: true, projection: 'perspective', grid: true },
 );
 viewPanels.cam = viewCam;
 
-/** The tabs whose view panels have the Grid and Axes boxes: the 3D view's two, and the Analysis tabs'. */
-type GridTab = '3d' | 'cam' | AnalysisTabId;
+/** The tabs whose view panels' boxes are kept: the 3D view's two, and the Analysis tabs'. */
+type PanelTab = '3d' | 'cam' | AnalysisTabId;
 
-/** Hand the host a panel's Grid and Axes boxes, which it ticks again in the next Digital Thread. */
-function keepGridChoice(tab: GridTab): void {
+/**
+ * Hand the host a panel's boxes, which it ticks again in the next Digital
+ * Thread: Grid and Axes; Animate and Auto-fit on the 3D view's two; an analysis
+ * result's "Conditions and findings on the model" on an Analysis tab.
+ */
+function keepPanelChoice(tab: PanelTab): void {
     const panel = viewPanels[tab];
-    if (panel !== undefined) {
-        saveGridChoice({ type: 'saveGridChoice', tab, choice: { planes: panel.gridPlanes, axes: panel.axesShown } });
+    if (panel === undefined) {
+        return;
     }
+    const choice: PanelChoice = { planes: panel.gridPlanes, axes: panel.axesShown };
+    if (tab === '3d' || tab === 'cam') {
+        choice.animate = panel.animating;
+        choice.autoFit = panel.autoFitting;
+    } else {
+        choice.marks = caeResults[tab]?.marksOn ?? true;
+    }
+    savePanelChoice({ type: 'savePanelChoice', tab, choice });
 }
 
-/** Tick the Grid and Axes boxes as the host kept them, and draw what the panel on screen now says. */
-function onGridChoices(choices: GridChoicesMessage['choices']): void {
-    for (const tab of ['3d', 'cam', ...ANALYSIS_TABS] as GridTab[]) {
+/** Tick the boxes as the host kept them, and draw what the panel on screen now says. */
+function onPanelChoices(choices: PanelChoicesMessage['choices']): void {
+    for (const tab of ['3d', 'cam', ...ANALYSIS_TABS] as PanelTab[]) {
         const choice = choices[tab];
         if (choice !== undefined) {
-            viewPanels[tab]?.setGridChoice(choice.planes, choice.axes);
+            viewPanels[tab]?.setPanelChoice(choice);
         }
     }
-    applyGridChoice();
+    // One view turns or does not, on whichever tab it is ('turn'): the 3D tab's
+    // box says it for both. Drawn by the CPU it starts still, whatever was left
+    // ticked on a machine that draws it otherwise.
+    const animate = (choices['3d']?.animate ?? view3d.animating) && scene?.onCpu !== true;
+    view3d.setAnimate(animate);
+    viewCam.setAnimate(animate);
+    applyPanelChoice();
     // An analysis's result draws them on its mesh, and on every mesh after it.
     for (const tab of ANALYSIS_TABS) {
         const panel = viewPanels[tab];
@@ -2436,21 +2469,28 @@ function onGridChoices(choices: GridChoicesMessage['choices']): void {
             caeResults[tab]?.setGrid(panel.gridPlanes);
             caeResults[tab]?.setAxes(panel.axesShown);
             panel.setGridSpacing(caeResults[tab]?.gridSpacing());
+            const marks = choices[tab]?.marks;
+            if (marks !== undefined) {
+                caeResults[tab]?.setMarks(marks);
+            }
         }
     }
 }
 
 /**
- * Draw the grid and the axes as the panel beside the 3D view says: the CAM tab's
- * when that is where the view is, the 3D tab's otherwise. 'placeStage' does the
- * same whenever the view moves between the two.
+ * Draw the view as the panel beside it says - its grid and axes, whether it
+ * turns and whether it fits: the CAM tab's when that is where the view is, the
+ * 3D tab's otherwise. 'placeStage' does the same whenever the view moves
+ * between the two.
  */
-function applyGridChoice(): void {
+function applyPanelChoice(): void {
     const panel = drawnTab() === 'cam' ? viewCam : view3d;
     if (scene !== undefined) {
         scene.setGrid(panel.gridPlanes);
         scene.setAxes(panel.axesShown);
         panel.setGridSpacing(scene.gridSpacing());
+        scene.setAutoFit(panel.autoFitting);
+        scene.setAutoRotate(panel.animating && !scene.onCpu);
     }
 }
 
@@ -2605,17 +2645,18 @@ for (const tab of SOLVED_TABS) {
             onGrid: (planes) => {
                 result?.setGrid(planes);
                 viewPanels[tab]?.setGridSpacing(result?.gridSpacing());
-                keepGridChoice(tab);
+                keepPanelChoice(tab);
             },
             onAxes: (on) => {
                 result?.setAxes(on);
-                keepGridChoice(tab);
+                keepPanelChoice(tab);
             },
         },
         { target: true, projection: 'perspective', grid: true },
     );
     if (result !== undefined) {
         result.onViewChange = throttled(() => updateAnalysisPanel(tab));
+        result.onMarks = () => keepPanelChoice(tab);
     }
 }
 
@@ -5727,8 +5768,8 @@ window.addEventListener('message', (event: MessageEvent<HostMessage>) => {
         } else if (message.button !== undefined) {
             spaceMouse.spacenavButton(message.button, message.pressed === true);
         }
-    } else if (message.type === 'gridChoices') {
-        onGridChoices(message.choices);
+    } else if (message.type === 'panelChoices') {
+        onPanelChoices(message.choices);
     } else if (message.type === 'updateConfig') {
         (window as any).partcadConfig = message.config;
         // A setting of the look may be what changed: every pane looks again.
