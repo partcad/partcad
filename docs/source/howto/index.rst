@@ -139,27 +139,35 @@ All of it
    * - :ref:`Say how it is made <howto-make>`
      - Design > **CAM**, Manufacturing > **Build**
      - ``pc design cam``
-     - ``/pc:mfg-add``
+     - ``/pc:manuf-add``
    * - :ref:`Decide what to build and what to buy <howto-bvb>`
      - Manufacturing > **Build vs Buy**
      - ``pc manuf bvb``
-     - ``/pc:mfg-bvb``
+     - ``/pc:manuf-bvb``
    * - :ref:`Say what you make it with <howto-tools>`
      - **My Shops**
      - ``pc manuf tools``, ``pc manuf shops``
-     - ``/pc:mfg-tools``
+     - ``/pc:manuf-tools``
    * - :ref:`List what to procure and get quotes <howto-buy>`
      - Manufacturing > **Bill of Materials**, **Buy**
      - ``pc bom``, ``pc supply quote``
-     - ``/pc:mfg-buy``
+     - ``/pc:manuf-buy``
    * - :ref:`Order what was quoted <howto-order>`
      - --
      - ``pc supply quote`` (ordering: not yet)
-     - ``/pc:mfg-buy-order``
+     - ``/pc:manuf-buy-order``
+   * - :ref:`Request quotes from a shop <howto-rfq>`
+     - Manufacturing > **Build vs Buy**, Design > **Draft**
+     - ``pc manuf bvb``, ``pc design export``, ``pc design render``
+     - ``/pc:manuf-buy-rfq``
+   * - :ref:`Cost a build <howto-cost>`
+     - Manufacturing > **Bill of Materials**, **Buy**, **Build**
+     - ``pc bom``, ``pc supply quote``, ``pc design cam``
+     - ``/pc:manuf-cost``
    * - :ref:`Write the assembly instructions <howto-instructions>`
      - Manufacturing > **Assembly**
      - ``pc instructions``
-     - ``/pc:mfg-assy-instructions``
+     - ``/pc:manuf-assy-instructions``
    * - :ref:`Test it <howto-test>`
      - **Qualification**, **Test**
      - ``pc qual test``
@@ -176,3 +184,7 @@ All of it
      - Operations > **Impact**, **Used By**, **Revisions**
      - ``pc ops impact``, ``pc ops rev``
      - ``/pc:ops-impact``
+   * - :ref:`Write a change notice <howto-ecn>`
+     - Operations > **Impact**, **Revisions**
+     - ``pc ops impact``, ``pc bom``
+     - ``/pc:ops-impact-ecn``

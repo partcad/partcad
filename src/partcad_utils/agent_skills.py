@@ -39,10 +39,11 @@ SKILLS_DIR = os.path.normpath(
 PREFIX = "pc-"
 
 # What each skill was called before the skills were named `<phase>-<tab>-<verb>`
-# after the Digital Thread tab they work in (see `docs/source/ai_agents/skills.rst`).
-# Only for finding a skill asked for by its old name -- in a person's habit, or in
-# instructions somebody wrote for their agent before the rename; nothing is
-# installed or listed under these.
+# after the Digital Thread tab they work in (see `docs/source/ai_agents/skills.rst`),
+# and before the Manufacturing ones took the phase's abbreviation from `pc manuf`
+# rather than `mfg`. Only for finding a skill asked for by its old name -- in a
+# person's habit, or in instructions somebody wrote for their agent before the
+# rename; nothing is installed or listed under these.
 FORMER_NAMES = {
     "setup": "sys-setup",
     "init": "sys-init",
@@ -61,6 +62,12 @@ FORMER_NAMES = {
     "convert": "des-convert",
     "validate": "qual-test",
     "sim-assembly-fea": "cae-fea-from-sim",
+    "mfg-add": "manuf-add",
+    "mfg-assy-instructions": "manuf-assy-instructions",
+    "mfg-buy": "manuf-buy",
+    "mfg-buy-order": "manuf-buy-order",
+    "mfg-bvb": "manuf-bvb",
+    "mfg-tools": "manuf-tools",
 }
 
 ISSUES_TEXT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "agent_issues.md")

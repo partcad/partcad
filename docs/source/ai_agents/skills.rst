@@ -39,8 +39,9 @@ opening that repository finds them with nothing to install:
    * - ``.kiro/skills/pc-<name>/``
      - Kiro
 
-Every agent but Claude Code has no plugin to put the skills in a namespace of their own, so there they are
-``pc-``-prefixed, and the ``/pc:<name>`` references between them are rewritten to match.
+The copies ``pc init`` writes for every agent but Claude Code have no plugin to put them in a namespace of their own,
+so there they are ``pc-``-prefixed, and the ``/pc:<name>`` references between them are rewritten to match. (The
+``pc`` plugin installed into Claude Code or Claude Cowork keeps the namespace: ``/pc:<name>`` in both.)
 
 Which of them ``pc init`` writes is ``--agents``. By default it is Claude Code, Cursor and ``.agents/skills``,
 plus every other agent the repository already shows signs of -- a ``.kiro``, a ``.codex``, a ``.gemini`` or a
@@ -97,8 +98,8 @@ without a skill is told it too.
 The skills PartCAD ships
 ========================
 
-Thirty-two of them. The name in each heading is what you type in Claude Code; under
-every other agent, and as a prompt of ``pc mcp``, the same skill is ``pc-<name>``,
+Thirty-seven of them. The name in each heading is what you type in Claude Code, and in Claude Cowork with
+the ``pc`` plugin; under every other agent, and as a prompt of ``pc mcp``, the same skill is ``pc-<name>``,
 and an agent that chooses skills by their description will reach for the right one
 without being told.
 
@@ -111,7 +112,7 @@ A skill is named after the place in the Digital Thread where you would do the sa
 ``<phase>-<tab>-<verb>``:
 
 * **phase** is the Digital Thread's top-level tab, abbreviated the way ``pc`` abbreviates it: ``req``
-  (Requirements), ``des`` (Design), ``cae`` (Analysis), ``mfg`` (Manufacturing), ``qual`` (Qualification),
+  (Requirements), ``des`` (Design), ``cae`` (Analysis), ``manuf`` (Manufacturing), ``qual`` (Qualification),
   ``ops`` (Operations) -- and ``sys`` for the machine and the workspace, which no tab shows.
 * **tab** is the tab under it, spelled the way ``partcad.yaml`` and ``pc`` spell it (``fea``, ``bvb``,
   ``assy``), and left out when the skill works the whole phase.
@@ -120,7 +121,8 @@ A skill is named after the place in the Digital Thread where you would do the sa
 
 So the skills sort by phase in any listing, ``/pc:des-`` completes to everything that makes geometry, and the
 name says where in the IDE to look at what the skill did. Until 0.10.50 the skills had shorter names
-(``gen-part``, ``render``, ``validate``); ``pc mcp`` still finds a skill asked for by its former name.
+(``gen-part``, ``render``, ``validate``), and until the Manufacturing ones took ``pc manuf``'s abbreviation they
+were ``mfg-`` (``mfg-buy``, ``mfg-bvb``); ``pc mcp`` still finds a skill asked for by its former name.
 
 
 Setting up
@@ -458,41 +460,62 @@ Checking and analysing
 Making and buying
 =================
 
-``/pc:mfg-add``
+``/pc:manuf-add``
   Declares how a part is made, in its ``manufacturing:`` section -- printed,
   cut, molded; from its design, its stock or its cavity; with the machine's
   settings -- and produces the route with ``pc design cam``. It chooses the settings for
   what the part has to do, and looks at what the machine makes in section, where
   the walls, the skins and the infill show.
 
-``/pc:mfg-bvb``
+``/pc:manuf-bvb``
   Works out, for every line an object is made of, what can be bought and what
   can be made, recommends one or the other with the reasons, and records the
   choices you agree to with ``pc manuf bvb``, where the IDE's Build vs Buy tab,
   ``pc bom``, ``pc supply`` and ``pc instructions`` read them. It recommends; you decide.
 
-``/pc:mfg-tools``
+``/pc:manuf-tools``
   Records what you make things with: finds or writes the description of your
   printer, or of another tool, from your own figures and not from guesses, and
   puts it in your shop (``pc manuf tools``), so that a printed part is routed,
   checked and analysed for the printer it is printed on. See :ref:`tools`.
 
-``/pc:mfg-buy``
+``/pc:manuf-buy``
   Lists what has to be procured (``pc bom``), asks every supplier that can
   provide it (``pc supply find`` and ``quote``), and lays the quotes side by
   side. It never orders.
 
-``/pc:mfg-buy-order``
+``/pc:manuf-buy-order``
   Turns a quote into an order you place: quotes again, leaves out what you chose
   to build, and lays out exactly what to order from each supplier, at what price
   and when it would arrive. It goes no further without your explicit yes to that
   list, and never fills in a checkout or a payment. PartCAD cannot place an order
   itself yet, and keeps no inventory.
 
-``/pc:mfg-assy-instructions``
+``/pc:manuf-assy-instructions``
   Writes the assembly instructions with ``pc instructions``, reads every page --
   its pictures included -- against the bill of materials and the Build vs Buy
   choices, and fixes the assembly where a step cannot be followed.
+
+``/pc:manuf-buy-rfq``
+  Writes a request for quotation for a shop PartCAD cannot ask itself: a folder
+  with a line per part made to order, or that your shop has no tool for
+  (``pc manuf bvb``, ``pc manuf tools list``) -- its quantity, method,
+  material, finish, tolerance, size and mass from ``pc info``, its hash from
+  ``pc ops hash`` and whether the qualification receipt passed it as it is --
+  a STEP file and a ``//builtin/draft`` drawing of each, the assembly and its
+  instructions when the shop assembles it too, and a cover sheet for you to
+  send, quoted for where you are -- the delivery country and city, the currency
+  and the language ``pc system locale`` gives, the street only on your word, and
+  your location never. A field PartCAD does not know is an open item, never a
+  guess, and it sends nothing.
+
+``/pc:manuf-cost``
+  Lays out what building *N* of a product costs, for an estimator to quote
+  from: the bought lines in whole packs, priced where a supplier answered
+  (``/pc:manuf-buy``); each part made, with what its cost turns on -- method,
+  material, size, mass, tolerance, and the cutting length or print time
+  ``pc design cam`` reports; and the assembly steps. Rates, margins and prices
+  nobody gave are left blank, and it claims no total.
 
 
 Reviewing and changing
@@ -509,3 +532,15 @@ Reviewing and changing
   and what each of those risks (``pc ops used-by``, ``pc ops impact``, ``pc ops
   rev diff``), and runs the tests of what it reached. It stages and makes a
   revision only when you ask.
+
+``/pc:ops-impact-ecn``
+  Writes a change up for the people who did not make it, as a draft engineering
+  change notice: what ``pc ops impact`` found since a revision, with the reason
+  from the commits, how each affected assembly's bill of materials changed,
+  which drawings, files and requests for quotation are now out of date (their
+  hashes moved), and which suppliers and people to tell. The disposition of
+  parts already made, and from when the change applies, are left to you.
+
+The three skills that write folders -- ``/pc:manuf-buy-rfq``, ``/pc:manuf-cost`` and
+``/pc:ops-impact-ecn`` -- are what :doc:`/ai_agents/claude_for_manufacturing`
+reads, and are as useful without it.

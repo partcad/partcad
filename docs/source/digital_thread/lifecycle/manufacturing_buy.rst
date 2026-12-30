@@ -162,10 +162,10 @@ declares a ``manufacturer`` and parts it makes from their models.
 Agent skills
 ============
 
-``/pc:mfg-buy``
+``/pc:manuf-buy``
   Gets every line that is bought quoted, by every supplier that can provide it.
 
-``/pc:mfg-buy-order``
+``/pc:manuf-buy-order``
   Lays out exactly what to order from each supplier and at what price, and hands
   it over for you to place on your word: PartCAD cannot place an order itself
   yet.
@@ -173,3 +173,8 @@ Agent skills
 ``/pc:qual-test``
   Reads the bill of materials, which is what is procured, as part of giving a
   requirement its verdict.
+
+``/pc:manuf-buy-rfq``
+  Writes a request for quotation for a shop that has no provider here: the
+  files and the cover sheet a supplier quotes from by email (see
+  :doc:`/ai_agents/claude_for_manufacturing`).

@@ -161,6 +161,12 @@ Agent skills
   revision, what the change risks -- runs the tests of what it reached, and makes
   a revision of it only when you ask.
 
+``/pc:ops-impact-ecn``
+  Writes what the Impact tab finds since a revision up as a draft engineering
+  change notice -- the reason, the bill-of-materials delta of each assembly
+  reached, what is out of date and who to tell -- for the people who did not make
+  the change (see :doc:`/ai_agents/claude_for_manufacturing`).
+
 ``/pc:ops-deps-add``
   Adds a dependency, pins it, fetches it, and checks that the objects you meant
   to use resolve through it.

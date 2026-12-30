@@ -1,14 +1,14 @@
 ---
-name: mfg-buy
-description: Work out what has to be procured for a PartCAD part, assembly or scene and what it costs - the bill of materials (`pc bom`), who can supply each line (`pc supply find`), quotes with prices, packs and delivery (`pc supply quote`, `--cheapest`), the providers there are (`pc list providers`, `pc supply caps`), and signing in to a store that needs the user's own account (`pc login`, DigiKey, Mouser, Octopart, McMaster-Carr). It quotes and never orders. Use for /pc:mfg-buy or when the user asks for a BOM or parts list, what to buy, where to buy it, who sells a part, how much it costs, or for a quote. To place an order use /pc:mfg-buy-order; to decide what to make instead of buy /pc:mfg-bvb.
+name: manuf-buy
+description: Work out what has to be procured for a PartCAD part, assembly or scene and what it costs - the bill of materials (`pc bom`), who can supply each line (`pc supply find`), quotes with prices, packs and delivery (`pc supply quote`, `--cheapest`), the providers there are (`pc list providers`, `pc supply caps`), and signing in to a store that needs the user's own account (`pc login`, DigiKey, Mouser, Octopart, McMaster-Carr). It quotes and never orders. Use for /pc:manuf-buy or when the user asks for a BOM or parts list, what to buy, where to buy it, who sells a part, how much it costs, or for a quote. To place an order use /pc:manuf-buy-order; to decide what to make instead of buy /pc:manuf-bvb.
 ---
 
-# pc:mfg-buy
+# pc:manuf-buy
 Say what has to be bought, from whom, and for how much. `$ARGUMENTS` names the
 object, and how many of it are to be made.
 
 This skill **never orders**. A quote spends nothing; an order is
-`/pc:mfg-buy-order`, and only on the user's explicit word.
+`/pc:manuf-buy-order`, and only on the user's explicit word.
 
 ## 1. Work out which case you are in
 
@@ -59,7 +59,7 @@ A printed or molded part needs nothing bought and is not listed. `-s` is
 accepted and changes nothing.
 
 `pc bom`, `pc supply find` and `pc supply quote` follow the Build vs Buy choices
-(`/pc:mfg-bvb`) saved for the object they name. A line the user chose to build is
+(`/pc:manuf-bvb`) saved for the object they name. A line the user chose to build is
 listed, looked for and quoted as what it is made of: a part as its stock, a
 sub-assembly as its own lines. Anything that can be both and was not chosen is
 bought. `pc --no-ansi manuf bvb <object> 2>&1` shows the choices; say which ones the
@@ -170,7 +170,7 @@ Run `--set` only with values the user gave for that purpose. Never write a
 credential into a package, a log or the conversation's summary.
 
 These four stores quote but cannot take an order. Their cart is a list to paste
-into the store's own website (`/pc:mfg-buy-order`).
+into the store's own website (`/pc:manuf-buy-order`).
 
 ## 7. Check it
 
@@ -195,5 +195,5 @@ One row per line: the item, how many are needed, how many will be ordered
 (packs), the supplier, the unit and line price, and the delivery window. Then
 the total per supplier, when each quote expires, and every line nobody
 supplies, with what would fix it: a supplier, a `vendor:`/`sku:`, or making it
-(`/pc:mfg-add`, `/pc:mfg-bvb`). Nothing has been ordered; to order, use
-`/pc:mfg-buy-order`.
+(`/pc:manuf-add`, `/pc:manuf-bvb`). Nothing has been ordered; to order, use
+`/pc:manuf-buy-order`.

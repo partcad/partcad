@@ -1768,7 +1768,7 @@ Method names mirror the commands, as the registry says they do:
     `filter`; `design_cam` gains `kind`; `qual_sim_export`'s `at` is `before` or `after`, as the command's is. Two
     options are not offered, and the tools say why: `--append` and `--materialize` write on the daemon's side.
   - **The server's instructions and the skills** name the seven tools and `output.formats`: des-render,
-    des-export, cae-add, qual-sim-add and mfg-add each say which tool is their command.
+    des-export, cae-add, qual-sim-add and manuf-add each say which tool is their command.
 
 ## 10. The Digital Thread
 
