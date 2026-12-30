@@ -35,6 +35,7 @@ nothing.
 import os
 import secrets
 import threading
+import typing
 from typing import Any, Callable, Optional
 
 from partcad_utils.utils import redacted_url
@@ -42,6 +43,10 @@ from partcad_utils.utils import redacted_url
 from . import logging as pc_logging
 from . import runtime, runtime_python, telemetry
 from .runtime_json_rpc import RuntimeJsonRpcClient
+
+if typing.TYPE_CHECKING:
+    from .context import Context
+    from .project import Project
 
 # Never sent, whatever an argument points into. A sandbox needs none of them,
 # `.git` alone can be most of what a package weighs, and `pack_directory` skips
@@ -177,7 +182,7 @@ class RemotePythonRuntime(runtime_python.PythonRuntime):
     # having to ask for it (see 'pillow_required').
     EXTRA_BASE_REQUIREMENTS = (runtime_python.sandbox_versions.PILLOW,)
 
-    def __init__(self, ctx, version=None, image=None, endpoint=None):
+    def __init__(self, ctx: "Context", version=None, image=None, endpoint=None):
         if image is None:
             from . import runtime_python_docker
 
@@ -242,7 +247,7 @@ class RemotePythonRuntime(runtime_python.PythonRuntime):
         await self.once_async()
         self._want(python_package)
 
-    async def prepare_for_package(self, project, session=None):
+    async def prepare_for_package(self, project: "Project", session=None):
         await self.once_async()
         for dep in runtime_python.package_requirements(project):
             self._want(dep)

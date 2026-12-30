@@ -24,9 +24,13 @@ enforced rather than observed.
 import os
 import shutil
 import subprocess
+import typing
 
 from . import logging as pc_logging
 from . import runtime_javascript, sandbox_versions, telemetry
+
+if typing.TYPE_CHECKING:
+    from .context import Context
 
 
 def find_node() -> str | None:
@@ -78,7 +82,7 @@ def host_node_version(exec_path: str | None) -> str | None:
 
 @telemetry.instrument()
 class NoneJavaScriptRuntime(runtime_javascript.JavaScriptRuntime):
-    def __init__(self, ctx, version=None):
+    def __init__(self, ctx: "Context", version=None):
         exec_path = find_node()
         detected = host_node_version(exec_path)
         if detected is not None and version is not None:

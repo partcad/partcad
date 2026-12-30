@@ -8,6 +8,7 @@ its bilinear surface, and each face in its material's colour.
 import mmap
 import os
 import sys
+import typing
 from pathlib import Path
 
 from . import logging as pc_logging
@@ -15,6 +16,10 @@ from . import records, shape_envelope, wrapper
 from .exception import PartFactoryError
 from .part_factory_file import PartFactoryFile, companion_inside
 from .process_crash import command_failure
+
+if typing.TYPE_CHECKING:
+    from .context import Context
+    from .project import Project
 
 LIBRARY_KEYWORD = b"mtllib"
 
@@ -132,7 +137,7 @@ class PartFactoryObj(PartFactoryFile):
 
     PYTHON_SANDBOX_VERSION = "3.10"
 
-    def __init__(self, ctx, source_project, target_project, config):
+    def __init__(self, ctx: "Context", source_project: "Project", target_project: "Project", config):
         """
         Initialize the OBJ part factory.
         """

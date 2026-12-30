@@ -25,10 +25,17 @@ from - the colour, material and finish of each, carried through OCCT's history
 two parts is not one homogeneous body, so it takes no 'tolerance'.
 """
 
+import typing
+
 from . import logging as pc_logging
 from . import part_factory as pf
 from . import reference, sandbox_versions, shape_envelope, telemetry, wrapper
 from .process_crash import describe_exit_code
+
+if typing.TYPE_CHECKING:
+    from .context import Context
+    from .part import Part
+    from .project import Project
 
 OPERATIONS = ("and", "or", "xor")
 
@@ -72,7 +79,7 @@ class PartFactoryBoolean(pf.PartFactory):
 
     PYTHON_SANDBOX_VERSION = sandbox_versions.DEFAULT_PYTHON_VERSION
 
-    def __init__(self, ctx, source_project, target_project, config):
+    def __init__(self, ctx: "Context", source_project: "Project", target_project: "Project", config):
         with pc_logging.Action("InitBoolean", target_project.name, config["name"]):
             super().__init__(ctx, source_project, target_project, config)
 
@@ -106,7 +113,7 @@ class PartFactoryBoolean(pf.PartFactory):
     def _operands(self):
         return [self.ctx.get_part(source) for source in self.sources]
 
-    async def prepare_async(self, part) -> None:
+    async def prepare_async(self, part: "Part") -> None:
         """Resolve the two parts, and key this one on what they contain too.
 
         Their names are in the key already; their content is not, and without
@@ -127,7 +134,7 @@ class PartFactoryBoolean(pf.PartFactory):
         if not broken:
             part.cache_dependencies_broken = False
 
-    async def instantiate(self, part):
+    async def instantiate(self, part: "Part"):
         with pc_logging.Action("Boolean", part.project_name, part.name):
             try:
                 envelopes = []

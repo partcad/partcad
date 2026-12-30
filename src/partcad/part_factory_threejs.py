@@ -6,12 +6,17 @@
 """The 'threejs' part type: a three.js JSON file, which is what 'pc export -t threejs' writes."""
 
 import os
+import typing
 
 from . import logging as pc_logging
 from . import shape_envelope, wrapper
 from .exception import PartFactoryError
 from .part_factory_file import PartFactoryFile
 from .process_crash import command_failure
+
+if typing.TYPE_CHECKING:
+    from .context import Context
+    from .project import Project
 
 
 class PartFactoryThreejs(PartFactoryFile):
@@ -20,7 +25,7 @@ class PartFactoryThreejs(PartFactoryFile):
 
     PYTHON_SANDBOX_VERSION = "3.10"
 
-    def __init__(self, ctx, source_project, target_project, config):
+    def __init__(self, ctx: "Context", source_project: "Project", target_project: "Project", config):
         with pc_logging.Action("InitThreejs", target_project.name, config["name"]):
             super().__init__(ctx, source_project, target_project, config, extension=".json", can_create=False)
             self._create(config)

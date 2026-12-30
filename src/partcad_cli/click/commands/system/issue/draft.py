@@ -4,9 +4,14 @@
 # Licensed under Apache License, Version 2.0.
 #
 
+import typing
+
 import rich_click as click
 
 from . import emit, read, workspace
+
+if typing.TYPE_CHECKING:
+    from ....cli_context import CliContext
 
 
 @click.command(help="Draft a new issue for a defect in PartCAD, as JSON, without the user's paths or credentials")
@@ -18,7 +23,7 @@ from . import emit, read, workspace
 @click.option("--title", help="The issue's title; the error's first line otherwise")
 @click.option("--agent", help="The agent filing it")
 @click.pass_obj
-def cli(cli_ctx, error, traceback_path, summary, reproduction, method, title, agent) -> None:
+def cli(cli_ctx: "CliContext", error, traceback_path, summary, reproduction, method, title, agent) -> None:
     from partcad_client import issues
 
     try:

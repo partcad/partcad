@@ -49,6 +49,7 @@ import json
 import os
 import posixpath
 import re
+import typing
 from typing import Optional, overload
 
 from partcad_utils.utils import (
@@ -60,6 +61,11 @@ from partcad_utils.utils import (
 
 from . import logging as pc_logging
 from . import sandbox_versions
+
+if typing.TYPE_CHECKING:
+    from .context import Context
+    from .project import Project
+    from .runtime_python import PythonRuntime
 
 # The two output sections, which are also the two built-in packages' names.
 EXPORT = "export"
@@ -489,7 +495,7 @@ FRAME_KINDS = ("mesh",)
 RESERVED_KEYS = IMPLEMENTATION_KEYS | OUTPUT_KEYS | frozenset({"desc", "url", NICKNAME_KEY, KEEPS_KEY, FRAMES_KEY})
 
 
-def takes_frames(impl) -> Optional[str]:
+def takes_frames(impl: Implementation) -> Optional[str]:
     """The kind of frames a render type says it takes ('frames: mesh'), or None: it is drawn by PartCAD's own way."""
     said = (getattr(impl, "config", None) or {}).get(FRAMES_KEY)
     return said if isinstance(said, str) and said in FRAME_KINDS else None
@@ -1007,7 +1013,7 @@ def projecting_marker(path) -> str:
 PROJECTING = frozenset({"render_svg.py", "render_dxf.py", "render_png.py", "render_jpeg.py", "render_draft.py"})
 
 
-def projects_exactly(impl, request) -> bool:
+def projects_exactly(impl: Implementation, request) -> bool:
     """Whether running 'impl' on 'request' draws the exact hidden-line projection: the one that can take minutes.
 
     The rule its scripts apply ('render_svg.exact_projection'): what 'projection'
@@ -1026,7 +1032,7 @@ def projects_exactly(impl, request) -> bool:
     return as_flag(request.get(REPRODUCIBLE_KEY))
 
 
-def implied_projection(impl) -> Optional[str]:
+def implied_projection(impl: Implementation) -> Optional[str]:
     """The projection 'impl' is asked for when no layer of its file type names one, or None.
 
     Only PartCAD's own scripts have one: the DXF render's (IMPLIED_PROJECTIONS),
@@ -1229,7 +1235,7 @@ def as_flag(value, name: str = REPRODUCIBLE_KEY) -> bool:
     raise ValueError("'%s' must be true or false, got: %r" % (name, value))
 
 
-def gpu_argument(impl) -> dict:
+def gpu_argument(impl: Implementation) -> dict:
     """What 'Context.get_python_runtime' is told of an implementation's GPU: {'gpu': True} where it declares one.
 
     Nothing where it does not, so that a sandbox asked for exactly as it always
@@ -1238,7 +1244,7 @@ def gpu_argument(impl) -> dict:
     return {"gpu": True} if getattr(impl, "gpu", False) else {}
 
 
-def use_index_urls(runtime, session, index_urls) -> None:
+def use_index_urls(runtime: PythonRuntime, session, index_urls) -> None:
     """Have a session's layer resolved against these indexes besides PyPI, where there are any ('pythonIndexUrls')."""
     urls = list(index_urls or ())
     if urls and session is not None:
@@ -1253,7 +1259,7 @@ class Implementation:
     'Shape._materialize_output_script()', which also fills 'project' in.
     """
 
-    def __init__(self, section: str, format_name: str, config: dict, project=None, verb=None):
+    def __init__(self, section: str, format_name: str, config: dict, project: Optional[Project] = None, verb=None):
         self.section = section
         self.format_name = format_name
         self.config = config
@@ -1985,7 +1991,7 @@ def stamp(config: dict, package_name: str) -> dict:
     return config
 
 
-def implements(ctx, project, format_name: str) -> bool:
+def implements(ctx: Context, project: Project, format_name: str) -> bool:
     """Whether 'project' gives the file type a script of its own, in either section.
 
     What makes an '-e' package the implementation of a type rather than a
@@ -2002,7 +2008,7 @@ def implements(ctx, project, format_name: str) -> bool:
     return False
 
 
-def implementation_key(ctx, config: dict) -> Optional[tuple]:
+def implementation_key(ctx: Context, config: dict) -> Optional[tuple]:
     """Which script a stamped file-type configuration runs, as '(package, path)', or None for none named.
 
     The package by the name the context knows it under, so that a layer
@@ -2141,7 +2147,7 @@ def split_format(project_name: str, format_name):
     return name, package
 
 
-def builtin_project(ctx, section: str, format_name=None):
+def builtin_project(ctx: Context, section: str, format_name=None):
     """The package that declares the built-in implementations of a section - of 'format_name' in it, if given.
 
     A type of BOTH is declared for export by '//builtin/render' itself, under an
@@ -2166,7 +2172,7 @@ def builtin_project(ctx, section: str, format_name=None):
     return ctx.get_project(package) if package else None
 
 
-def builtin_formats(ctx, section: str) -> dict:
+def builtin_formats(ctx: Context, section: str) -> dict:
     """The file types a section declares built-in implementations for (see 'builtin_project' for BOTH)."""
     if section not in BUILTIN_PACKAGES:
         return {}
@@ -2182,7 +2188,7 @@ def builtin_formats(ctx, section: str) -> dict:
     return formats
 
 
-def section_of(ctx, format_name: str, verb=None) -> Optional[str]:
+def section_of(ctx: Context, format_name: str, verb=None) -> Optional[str]:
     """Which section a file type belongs to, or None if nothing declares it.
 
     Decided by the built-in packages rather than by a hard-coded list, so a
@@ -2218,7 +2224,7 @@ def gives_script(config_obj, format_name: str) -> bool:
     return False
 
 
-def type_section(ctx, format_name: str, config_objs=(), impl_project=None, verb=None) -> str:
+def type_section(ctx: Context, format_name: str, config_objs=(), impl_project=None, verb=None) -> str:
     """Whether a file type is an 'export:' or a 'render:' one: which of the two verbs writes it.
 
     A package named explicitly ('pc design export -t sim-mujoco:mjcf') answers
@@ -2272,7 +2278,7 @@ def type_section(ctx, format_name: str, config_objs=(), impl_project=None, verb=
     return EXPORT
 
 
-def declared_by(project, section: str, format_name: str, key, config_obj=None, verb=None):
+def declared_by(project: Optional[Project], section: str, format_name: str, key, config_obj=None, verb=None):
     """What 'project' itself says of 'key' for a file type of 'section', or None.
 
     Read from that package's own configuration rather than from the layered
@@ -2298,7 +2304,7 @@ def declared_by(project, section: str, format_name: str, key, config_obj=None, v
     return value
 
 
-def implementing_layer(ctx, format_name: str, section: str, layers=(), impl_project=None, verb=None):
+def implementing_layer(ctx: Context, format_name: str, section: str, layers=(), impl_project=None, verb=None):
     """Where the script that writes a file type for an object is chosen: '(project, configuration)'.
 
     'layers' are what 'Shape._output_getopts()' merges above the built-in
@@ -2327,7 +2333,9 @@ def implementing_layer(ctx, format_name: str, section: str, layers=(), impl_proj
     return found
 
 
-def declared_reads(ctx, format_name: str, layers=(), impl_project=None, unknown=None, verb=None) -> Optional[frozenset]:
+def declared_reads(
+    ctx: Context, format_name: str, layers=(), impl_project=None, unknown=None, verb=None
+) -> Optional[frozenset]:
     """The options of one run a file type reads for one object, as whoever ships its script says ('option_reads').
 
     'reads' describes a script, so it is read where the script's 'path' was
@@ -2353,7 +2361,7 @@ def declared_reads(ctx, format_name: str, layers=(), impl_project=None, unknown=
     return option_reads(declared_by(project, section, format_name, READS_KEY, config_obj, verb), said)
 
 
-def object_configs(project) -> list:
+def object_configs(project: Project) -> list:
     """A package's configuration and every object's it declares: everywhere a file type may be declared."""
     configs = [project.config_obj]
     for kind in ("sketches", "parts", "assemblies", "scenes"):
@@ -2363,7 +2371,7 @@ def object_configs(project) -> list:
     return configs
 
 
-def fixed_section(ctx, format_name: str, impl_project=None, projects=(), verb=None) -> Optional[str]:
+def fixed_section(ctx: Context, format_name: str, impl_project=None, projects=(), verb=None) -> Optional[str]:
     """The section a file type is of whatever object it is written for, or None where that is the object's to say.
 
     A '<package>:<type>' name is that package's; a type the built-in packages
@@ -2428,7 +2436,7 @@ class VerbTally:
             self.passed_over.pop(package, None)
 
 
-def builtin_part_type(ctx, name):
+def builtin_part_type(ctx: Context, name):
     """The package path declaring a built-in ``partType`` called ``name``, or None.
 
     The part types PartCAD reads through a downloaded tool rather than a factory
@@ -2441,7 +2449,7 @@ def builtin_part_type(ctx, name):
     return _builtin_type(ctx, "partTypes", name)
 
 
-def builtin_sketch_type(ctx, name):
+def builtin_sketch_type(ctx: Context, name):
     """The package path declaring a built-in ``sketchType`` called ``name``, or None.
 
     The counterpart of 'builtin_part_type()' for sketches: a sketch names a
@@ -2452,7 +2460,7 @@ def builtin_sketch_type(ctx, name):
     return _builtin_type(ctx, "sketchTypes", name)
 
 
-def _builtin_type(ctx, section, name):
+def _builtin_type(ctx: Optional[Context], section, name):
     """The path of '//builtin/import' if its 'section' declares 'name', or None."""
     if not isinstance(name, str) or not name or ":" in name or ctx is None:
         return None
@@ -2465,7 +2473,7 @@ def _builtin_type(ctx, section, name):
     return None
 
 
-def builtin_part_type_extension(ctx, name):
+def builtin_part_type_extension(ctx: Context, name):
     """The extension a built-in ``partType`` called ``name`` stores its parts in, or None.
 
     As its declaration spells it: 'FCStd', 'CATPart'. That spelling is the
@@ -2482,7 +2490,7 @@ def builtin_part_type_extension(ctx, name):
     return str(extension).lstrip(".") if extension else None
 
 
-def package_cache_dir(ctx, project) -> str:
+def package_cache_dir(ctx: Optional[Context], project: Project) -> str:
     """Where a package's scripts keep what they fetch for themselves, between runs.
 
     A plugin that needs a program pip cannot install downloads it once and
@@ -2504,7 +2512,7 @@ def package_cache_dir(ctx, project) -> str:
     return os.path.join(os.path.abspath(project.config_dir), ".cache")
 
 
-def import_declaration(ctx, project, type_name: Optional[str]):
+def import_declaration(ctx: Optional[Context], project: Optional[Project], type_name: Optional[str]):
     """The 'import:' implementation for an object type, or None if there is none.
 
     'type_name' is what a declaration's 'type:' said, and comes in two spellings
@@ -2573,7 +2581,7 @@ def import_declaration(ctx, project, type_name: Optional[str]):
     return Implementation(IMPORT, format_name, opts)
 
 
-def import_kinds(impl) -> tuple:
+def import_kinds(impl: Implementation) -> tuple:
     """The object kinds an importer declares it can produce.
 
     A declaration that says nothing can produce either, which is what an
@@ -2589,7 +2597,7 @@ def import_kinds(impl) -> tuple:
     return tuple(str(kind) for kind in kinds)
 
 
-def all_formats(ctx) -> list:
+def all_formats(ctx: Context) -> list:
     """Every file type with a built-in implementation, render before export.
 
     The order is the order 'Project.render_async()' produces a package's outputs
@@ -2601,7 +2609,7 @@ def all_formats(ctx) -> list:
     return formats
 
 
-async def materialize_script(ctx, impl) -> str:
+async def materialize_script(ctx: Context, impl: Implementation) -> str:
     """The on-disk path of the script that implements a file type or a plugin.
 
     For a local package - which the built-in ones are - that is a file in the

@@ -14,6 +14,9 @@ from . import telemetry
 from .shape import Shape
 from .sync_threads import threadpool_manager
 
+if typing.TYPE_CHECKING:
+    from .context import Context
+
 
 @telemetry.instrument()
 class Part(Shape):
@@ -38,7 +41,7 @@ class Part(Shape):
         if "url" in config:
             self.url = config["url"]
 
-    async def get_shape(self, ctx):
+    async def get_shape(self, ctx: "Context"):
         if self.built_in_place:
             # Quicker to build than to hand to a thread (see 'Shape.built_in_place').
             return await self.instantiate(self)

@@ -15,6 +15,8 @@ those the interface is already required with; INTERFACE is looked up first,
 from OBJECT's package, and one that is not found is refused.
 """
 
+import typing
+
 import rich_click as click
 
 from .... import object_kind
@@ -29,6 +31,9 @@ from ....requirement_args import (
     replace_option,
     stdin_options,
 )
+
+if typing.TYPE_CHECKING:
+    from ....cli_context import CliContext
 
 
 @click.command(
@@ -51,7 +56,7 @@ from ....requirement_args import (
 @click.argument("interface", type=str)
 @click.pass_obj
 def cli(
-    cli_ctx,
+    cli_ctx: "CliContext",
     package,
     assembly,
     scene,

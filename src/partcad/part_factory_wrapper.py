@@ -19,10 +19,18 @@ file-backed type (one with an ``extension``) and a type that
 and that the script's shapes are one part.
 """
 
+import typing
+
 from . import logging as pc_logging
 from . import output, shape_envelope, telemetry, transform
 from .part_factory import PartFactory
 from .type_wrapper import TYPE_WRAPPER, TypeWrapperFactory
+
+if typing.TYPE_CHECKING:
+    from .context import Context
+    from .part import Part
+    from .project import Project
+    from .shape import Shape
 
 
 @telemetry.instrument()
@@ -31,16 +39,16 @@ class PartFactoryWrapper(TypeWrapperFactory, PartFactory):
     TYPE_KIND = "partType"
     OBJECT_KIND = "part"
 
-    def __init__(self, ctx, source_project, target_project, config):
+    def __init__(self, ctx: "Context", source_project: "Project", target_project: "Project", config):
         with pc_logging.Action("InitWrapper", target_project.name, config["name"]):
             super().__init__(ctx, source_project, target_project, config)
             self.init_type(ctx, source_project, target_project, config)
             self._create(config)
 
-    def _type_config(self, project, name):
+    def _type_config(self, project: "Project", name):
         return project.get_part_type_config(name)
 
-    def _builtin_type_package(self, ctx, name):
+    def _builtin_type_package(self, ctx: "Context", name):
         return output.builtin_part_type(ctx, name)
 
     def shape_object(self):
@@ -50,7 +58,7 @@ class PartFactoryWrapper(TypeWrapperFactory, PartFactory):
         self.post_create_type()
         super().post_create()
 
-    async def prepare_async(self, part) -> None:
+    async def prepare_async(self, part: "Part") -> None:
         """Key the part on its type (see 'TypeWrapperFactory.prepare_type_async') and on 'requireSolid'."""
         await super().prepare_async(part)
         await self.prepare_type_async(part)
@@ -68,13 +76,13 @@ class PartFactoryWrapper(TypeWrapperFactory, PartFactory):
             part.key_on_required_solid()
         await self._key_on_reported_async(part)
 
-    def type_request(self, shape, type_project) -> dict:
+    def type_request(self, shape: "Shape", type_project) -> dict:
         request = super().type_request(shape, type_project)
         # Validated and moved by the wrapper, while the shape is live (see 'Shape.finish_request').
         request[shape_envelope.KEY_FINISH] = shape.finish_request()
         return request
 
-    async def instantiate(self, part):
+    async def instantiate(self, part: "Part"):
         with pc_logging.Action("Wrapper", part.project_name, part.name):
             resolved = self.resolve_type(part)
             if resolved is None:

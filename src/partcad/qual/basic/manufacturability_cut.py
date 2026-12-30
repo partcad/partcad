@@ -28,10 +28,16 @@ Applies only to a part that names `cut:`, like the laser and drill checks, and
 for the same reason.
 """
 
+import typing
+
 from ...part_config import PartConfiguration
 from ...part_config_manufacturing import MACHINE_CUT
 from .manufacturability_machine import ManufacturabilityMachineTest
 from .manufacturability_reference import resolve_reference
+
+if typing.TYPE_CHECKING:
+    from ...context import Context
+    from ...shape import Shape
 
 # How much the part and the cut stock may differ and still be the same solid,
 # as a fraction of the part's volume. The same allowance, for the same reason,
@@ -49,7 +55,7 @@ class ManufacturabilityCutTest(ManufacturabilityMachineTest):
         """Registered under the name '-f manufacturability-cut' selects."""
         super().__init__("manufacturability-cut")
 
-    async def test(self, tests_to_run, ctx, shape, test_ctx: dict = {}) -> bool:
+    async def test(self, tests_to_run, ctx: "Context", shape: "Shape", test_ctx: dict = {}) -> bool:
         """Cut the stock where the part says, and compare what is left with it."""
         machine = self._machine_of(shape)
         if machine is None:
@@ -78,7 +84,7 @@ class ManufacturabilityCutTest(ManufacturabilityMachineTest):
         measured = await cut(ctx, envelope, source_envelope, machine.cuts)
         return self.judge_cut(shape, manufacturing_data.source, measured)
 
-    def judge_cut(self, shape, reference: str, measured: dict) -> bool:
+    def judge_cut(self, shape: "Shape", reference: str, measured: dict) -> bool:
         """The verdict on what cutting the stock left, against the part."""
         # One allowance for every comparison here: the volumes are OCCT's
         # floating point, so a plane that misses the stock leaves a sliver of

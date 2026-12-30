@@ -10,6 +10,7 @@
 import json
 import os
 import sys
+import typing
 
 from jinja2 import ChoiceLoader, Environment, FileSystemLoader
 
@@ -21,6 +22,9 @@ from . import logging as pc_logging
 from . import telemetry
 from .cache_hash import file_fingerprint
 from .project import Project
+
+if typing.TYPE_CHECKING:
+    from .context import Context
 
 
 def partcad_version() -> str:
@@ -61,7 +65,7 @@ def render_config(text: str, config_dir: str, include_paths, name: str) -> str:
 
 @telemetry.instrument()
 class ProjectLocal(Project):
-    def __init__(self, ctx, name, path, include_paths=None, inherited_config=None):
+    def __init__(self, ctx: "Context", name, path, include_paths=None, inherited_config=None):
         self.is_local = True
         # Kept for a revision of this package, which is read with the same ones
         # (see 'Context._load_revision').

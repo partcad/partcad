@@ -12,6 +12,8 @@ NAME is one of color, material, finish, weight (or mass), dependencies and
 private_dependencies, with or without `has_`.
 """
 
+import typing
+
 import rich_click as click
 
 from .... import object_kind
@@ -24,6 +26,9 @@ from ....requirement_args import (
     replace_option,
     stdin_options,
 )
+
+if typing.TYPE_CHECKING:
+    from ....cli_context import CliContext
 
 
 @click.command(
@@ -39,7 +44,7 @@ from ....requirement_args import (
 @click.argument("object", type=str)
 @click.argument("name", type=str)
 @click.pass_obj
-def cli(cli_ctx, package, assembly, scene, sketch, replace, from_stdin, as_json, negated, object, name):
+def cli(cli_ctx: "CliContext", package, assembly, scene, sketch, replace, from_stdin, as_json, negated, object, name):
     refuse_both(from_stdin, {"--not": negated})
     required = read_stdin(as_json) if from_stdin else not negated
     add(cli_ctx, object_params(package, assembly, scene, sketch, object), "has", name, required, replace)

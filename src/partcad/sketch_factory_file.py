@@ -7,10 +7,16 @@
 # Licensed under Apache License, Version 2.0.
 #
 
+import typing
+
 from . import logging as pc_logging
 from . import telemetry
 from .file_source import SourceFile
 from .sketch_factory import SketchFactory
+
+if typing.TYPE_CHECKING:
+    from .context import Context
+    from .project import Project
 
 
 @telemetry.instrument()
@@ -22,9 +28,9 @@ class SketchFactoryFile(SourceFile, SketchFactory):
 
     def __init__(
         self,
-        ctx,
-        source_project,
-        target_project,
+        ctx: "Context",
+        source_project: "Project",
+        target_project: "Project",
         config,
         extension="",
         can_create=False,

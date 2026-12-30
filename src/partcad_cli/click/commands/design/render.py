@@ -4,10 +4,15 @@
 # Licensed under Apache License, Version 2.0.
 #
 
+import typing
+
 import rich_click as click
 
 from ... import object_kind
 from ...design import RENDER, design_command, design_options
+
+if typing.TYPE_CHECKING:
+    from ...cli_context import CliContext
 
 
 @click.command(
@@ -22,7 +27,7 @@ from ...design import RENDER, design_command, design_options
 )
 @design_options(RENDER)
 @click.pass_obj
-def cli(cli_ctx, **kwargs):
+def cli(cli_ctx: "CliContext", **kwargs):
     """Write a view of the object for somebody to look at: from where, cut how, in what light, how large.
 
     Everything about the run is `design_command`, shared with `pc design

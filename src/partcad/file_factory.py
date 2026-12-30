@@ -17,6 +17,10 @@ from . import logging as pc_logging
 from . import telemetry
 from .shape_config_store import ShapeConfigStore
 
+if typing.TYPE_CHECKING:
+    from .context import Context
+    from .project import Project
+
 # The hash algorithms a 'fileHash' may name, mapped to the length of their hex
 # digest. The length is what identifies the algorithm when the declaration does
 # not name one, which is the form people paste from a vendor's download page.
@@ -204,7 +208,7 @@ class FileFactory:
 
     path: typing.Optional[str] = None
 
-    def __init__(self, ctx, source_project, target_project, config):
+    def __init__(self, ctx: "Context", source_project: "Project", target_project: "Project", config):
         self.config = config
         self.ctx = ctx
         self.project = source_project

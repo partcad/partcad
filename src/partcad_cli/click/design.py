@@ -38,6 +38,8 @@ verb - so either writes any file type, of either section. `pc export` sends
 line (decided by the owner on 2026-12-15).
 """
 
+import typing
+
 import rich_click as click
 
 from .brought import Brought
@@ -52,6 +54,9 @@ from .video import video_group_options, video_group_params
 from .viewport import camera_options, camera_params
 from .what import what_options, what_params
 from .where_to import where_to_options, where_to_params
+
+if typing.TYPE_CHECKING:
+    from .cli_context import CliContext
 
 EXPORT = "export"
 RENDER = "render"
@@ -92,7 +97,7 @@ def design_options(verb: str):
     return decorate
 
 
-def design_command(cli_ctx, verb: str, method: str, kwargs: dict):
+def design_command(cli_ctx: "CliContext", verb: str, method: str, kwargs: dict):
     """Send the request of 'pc design <verb>' to the daemon, which writes the files and reports them.
 
     'method' is the daemon's for the verb, 'design.<verb>', named by the command

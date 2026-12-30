@@ -254,7 +254,7 @@ class _Tables:
 # --------------------------------------------------------------------------- #
 
 
-class _Shape:
+class _BrepEntity:
     """A topological shape: what it is, what it holds and how, and how it is written."""
 
     KIND = ""
@@ -276,7 +276,7 @@ class _Shape:
         return ""
 
 
-class Vertex(_Shape):
+class Vertex(_BrepEntity):
     KIND = "Ve"
     FLAGS = "0101101"
 
@@ -291,7 +291,7 @@ class Vertex(_Shape):
         return "%s\n%s\n0 0\n" % (real(self.tolerance), _reals(self.point))
 
 
-class Edge(_Shape):
+class Edge(_BrepEntity):
     """An edge along 'curve' from 'start' (at 'first') to 'end' (at 'last').
 
     'on()' adds its curve on each face it bounds, which a reader needs for
@@ -345,12 +345,12 @@ class Edge(_Shape):
         return "\n".join(lines) + "\n"
 
 
-class Wire(_Shape):
+class Wire(_BrepEntity):
     KIND = "Wi"
     FLAGS = "0101100"
 
 
-class Face(_Shape):
+class Face(_BrepEntity):
     """A face of 'surface' bounded by 'wires', the outer one first.
 
     Each wire runs counter-clockwise about the surface's normal as the face
@@ -371,12 +371,12 @@ class Face(_Shape):
         return "0  %s %d 0\n" % (real(self.tolerance), tables.surfaces(self.surface))
 
 
-class Shell(_Shape):
+class Shell(_BrepEntity):
     KIND = "Sh"
     FLAGS = "0101100"
 
 
-class Solid(_Shape):
+class Solid(_BrepEntity):
     KIND = "So"
     FLAGS = "0100000"
 

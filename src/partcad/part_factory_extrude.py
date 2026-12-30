@@ -7,11 +7,18 @@
 # Licensed under Apache License, Version 2.0.
 #
 
+import typing
+
 from . import logging as pc_logging
 from . import sandbox_versions, shape_envelope, telemetry, wrapper
 from .part_factory_homogen import PartFactoryHomogen
 from .process_crash import describe_exit_code
 from .sketch import Sketch
+
+if typing.TYPE_CHECKING:
+    from .context import Context
+    from .part import Part
+    from .project import Project
 
 
 # Homogeneous: an extrusion is one sketch swept into one solid, so a single
@@ -32,7 +39,7 @@ class PartFactoryExtrude(PartFactoryHomogen):
     source_sketch_spec: str
     sketch: Sketch
 
-    def __init__(self, ctx, source_project, target_project, config):
+    def __init__(self, ctx: "Context", source_project: "Project", target_project: "Project", config):
         with pc_logging.Action("IniExtrude", target_project.name, config["name"]):
             super().__init__(
                 ctx,
@@ -71,7 +78,7 @@ class PartFactoryExtrude(PartFactoryHomogen):
             # what the sketch contains is not in this key.
             self.part.cache_dependencies_broken = True
 
-    async def prepare_async(self, part) -> None:
+    async def prepare_async(self, part: "Part") -> None:
         """Resolve the sketch, and key this part on what it contains too.
 
         The name of the sketch is in the key already; its content is not, and
@@ -89,10 +96,13 @@ class PartFactoryExtrude(PartFactoryHomogen):
             # can vouch for, so neither has what is built out of it.
             part.cacheable = False
 
-    async def instantiate(self, part):
+    async def instantiate(self, part: "Part"):
         with pc_logging.Action("Extrude", part.project_name, part.name):
             try:
-                self.sketch = self.ctx.get_sketch(self.source_sketch_spec, referrer=self.project.name)
+                # 'cast': one that is not found fails on the next line, and is reported below.
+                self.sketch = typing.cast(
+                    Sketch, self.ctx.get_sketch(self.source_sketch_spec, referrer=self.project.name)
+                )
                 sketch_env = await self.sketch.get_wrapped(self.ctx)
                 if sketch_env is None:
                     part.error("%s: %s: the source sketch produced no shape" % (part.project_name, part.name))

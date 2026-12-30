@@ -5,6 +5,7 @@
 #
 
 import os
+import typing
 from pathlib import Path
 from typing import Any
 
@@ -12,6 +13,9 @@ import rich_click as click
 
 from ...replacing import replace_option
 from ...service import run
+
+if typing.TYPE_CHECKING:
+    from ...cli_context import CliContext
 
 # assembly_type: [file_extensions]
 SUPPORTED_ASSEMBLY_FORMATS_WITH_EXT = {
@@ -52,7 +56,7 @@ SUPPORTED_ASSEMBLY_FORMATS_WITH_EXT = {
     ),
 )
 @click.pass_obj
-def cli(cli_ctx, package: str, assembly_file: str, desc: str, compound: bool, replace: bool):
+def cli(cli_ctx: "CliContext", package: str, assembly_file: str, desc: str, compound: bool, replace: bool):
     """
     CLI command to import an assembly from a file.
     Automatically creates multiple parts and an assembly.

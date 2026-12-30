@@ -1140,7 +1140,7 @@ class GitImportConfiguration:
 
 @telemetry.instrument()
 class ProjectFactoryGit(pf.ProjectFactory, GitImportConfiguration):
-    def __init__(self, ctx, parent, config):
+    def __init__(self, ctx: "Context", parent, config):
         pf.ProjectFactory.__init__(self, ctx, parent, config)
         GitImportConfiguration.__init__(self)
 

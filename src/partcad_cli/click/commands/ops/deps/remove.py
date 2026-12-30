@@ -9,9 +9,14 @@
 they will not load until they use something else.
 """
 
+import typing
+
 import rich_click as click
 
 from ....service import run
+
+if typing.TYPE_CHECKING:
+    from ....cli_context import CliContext
 
 
 @click.command(
@@ -20,7 +25,7 @@ from ....service import run
 @click.option("--package", "-P", type=str, default="", show_envvar=True, help="The package, when not this one")
 @click.argument("name", type=str)
 @click.pass_obj
-def cli(cli_ctx, package, name):
+def cli(cli_ctx: "CliContext", package, name):
     result = run(cli_ctx, "ops.deps.remove", {"package": package or ".", "name": name}, needs_context=True)
     if result is None:
         raise click.ClickException("%s was not removed" % name)

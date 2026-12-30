@@ -60,6 +60,9 @@ from . import motion as pc_motion
 from .geom import Location
 from .interface import PARAM_MOVE, PARAM_TURN, InterfaceParameter, movement_offset
 
+if typing.TYPE_CHECKING:
+    from .interface import Interface
+
 TO = "to"
 WITH = "with"
 SIDES = (TO, WITH)
@@ -502,7 +505,7 @@ class Side:
     could not be found, which is how it has always been.
     """
 
-    def __init__(self, name, interface, values, active, by_ports=False):
+    def __init__(self, name, interface: typing.Optional["Interface"], values, active, by_ports=False):
         self.name = name
         self.interface = interface
         self.values = dict(values or {})

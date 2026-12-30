@@ -133,14 +133,14 @@ class SceneReference:
 
 @telemetry.instrument()
 class SceneFactoryAlias(SceneReference, SceneFactoryMixin, AssemblyFactoryAlias):
-    def __init__(self, ctx, source_project, target_project, config):
+    def __init__(self, ctx: "Context", source_project: "Project", target_project: "Project", config):
         super().__init__(ctx, source_project, target_project, config)
         self.assembly.look_reference = self.look_reference
 
 
 @telemetry.instrument()
 class SceneFactoryEnrich(SceneReference, SceneFactoryMixin, AssemblyFactoryEnrich):
-    def __init__(self, ctx, source_project, target_project, config):
+    def __init__(self, ctx: "Context", source_project: "Project", target_project: "Project", config):
         super().__init__(ctx, source_project, target_project, config)
         self.assembly.look_reference = self.look_reference
 

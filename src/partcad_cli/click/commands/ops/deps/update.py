@@ -13,14 +13,18 @@ every package of the workspace. Only those dependencies are fetched; with
 `--recursive`, everything below them too, which is what `pc update` always did.
 """
 
+import typing
 from typing import Any
 
 import rich_click as click
 
 from ....service import run
 
+if typing.TYPE_CHECKING:
+    from ....cli_context import CliContext
 
-def update(cli_ctx, package, names, everything: bool, recursive: bool = False) -> dict:
+
+def update(cli_ctx: "CliContext", package, names, everything: bool, recursive: bool = False) -> dict:
     request: dict[str, Any] = {"all": True} if everything else {"package": package or "."}
     if names:
         request["names"] = list(names)
@@ -51,7 +55,7 @@ RECURSIVE_HELP = (
 @click.option("--recursive", "-r", is_flag=True, help=RECURSIVE_HELP)
 @click.argument("names", type=str, nargs=-1)
 @click.pass_obj
-def cli(cli_ctx, package, everything, recursive, names):
+def cli(cli_ctx: "CliContext", package, everything, recursive, names):
     if everything and (package or names):
         raise click.UsageError("--all is every dependency of every package: give it alone")
     update(cli_ctx, package, names, everything, recursive)

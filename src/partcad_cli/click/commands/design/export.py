@@ -4,10 +4,15 @@
 # Licensed under Apache License, Version 2.0.
 #
 
+import typing
+
 import rich_click as click
 
 from ... import object_kind
 from ...design import EXPORT, design_command, design_options
+
+if typing.TYPE_CHECKING:
+    from ...cli_context import CliContext
 
 
 @click.command(
@@ -22,7 +27,7 @@ from ...design import EXPORT, design_command, design_options
 )
 @design_options(EXPORT)
 @click.pass_obj
-def cli(cli_ctx, **kwargs):
+def cli(cli_ctx: "CliContext", **kwargs):
     """Write the object as data another tool reads back in and goes on working with.
 
     Everything about the run is `design_command`, shared with `pc design

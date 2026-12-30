@@ -17,13 +17,19 @@ What comes back is plain data.
 """
 
 import os
+import typing
 
 from . import logging as pc_logging
 from . import request_paths, sandbox_versions, shape_envelope, wrapper
 from .process_crash import describe_exit_code
 
+if typing.TYPE_CHECKING:
+    from .context import Context
 
-async def read_assembly_tree(ctx, assembly_file, output_folder, file_type="step", precision=5, mechanism=False):
+
+async def read_assembly_tree(
+    ctx: typing.Optional["Context"], assembly_file, output_folder, file_type="step", precision=5, mechanism=False
+):
     """Read an assembly file in a sandbox and return its tree of nodes.
 
     'output_folder' is where the reader writes one STEP file per distinct shape;

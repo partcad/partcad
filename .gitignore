@@ -71,6 +71,10 @@ partcad-qual.yaml
 /core
 /core.*
 
+# Graphify's graph of the checkout, which 'dev-tools/setup-graphify.sh' builds:
+# tens of megabytes, and out of date with the next edit.
+/graphify-out/
+
 # Claude Code keeps the checkout of an agent running in a worktree of its own
 # here: a whole second copy of the repository, never a part of it.
 .claude/worktrees/

@@ -15,10 +15,15 @@ Prints the hash and nothing else, for a script; `--json` adds what the object
 is, and the hash of each object it uses.
 """
 
+import typing
+
 import rich_click as click
 
 from ...operations_args import PACKAGE, echo_json, run_subject, subject_of, target_options, target_params
 from ...parameters import param_option, param_params
+
+if typing.TYPE_CHECKING:
+    from ...cli_context import CliContext
 
 
 @click.command(
@@ -33,7 +38,7 @@ from ...parameters import param_option, param_params
 @param_option
 @click.argument("object", type=str, required=True)
 @click.pass_obj
-def cli(cli_ctx, package, interface, assembly, scene, sketch, as_json, params, object):
+def cli(cli_ctx: "CliContext", package, interface, assembly, scene, sketch, as_json, params, object):
     target = (package, interface, assembly, scene, sketch, object)
     if target_params(*target).get("kind") == PACKAGE:
         raise click.UsageError("%s is a package, and a hash is one object's" % object)

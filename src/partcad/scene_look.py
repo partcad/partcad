@@ -94,6 +94,9 @@ if _WRAPPERS not in sys.path:
     sys.path.append(_WRAPPERS)
 import css_color  # noqa: E402  # pyright: ignore[reportMissingImports] -- found on the sys.path set above
 
+if typing.TYPE_CHECKING:
+    from .context import Context
+
 # The keys of a scene's declaration, and of its 'lighting'.
 BACKGROUND_KEY = "background"
 LIGHTING_KEY = "lighting"
@@ -148,7 +151,9 @@ def defaults() -> dict:
     }
 
 
-def color_of(value, what: str, where: str, ctx=None, project_name: typing.Optional[str] = None) -> str:
+def color_of(
+    value, what: str, where: str, ctx: typing.Optional[Context] = None, project_name: typing.Optional[str] = None
+) -> str:
     """'value' as '#RRGGBB': a CSS colour, a catalogued colour's display, or [r, g, b] from 0 to 1.
 
     'what' names the field in a message. A colour declaration is looked up only
@@ -223,7 +228,9 @@ def _vector(value, what: str, where: str, nonzero: bool = False) -> typing.List[
     return vector
 
 
-def background_of(config: dict, where: str, ctx=None, project_name=None) -> typing.Optional[str]:
+def background_of(
+    config: dict, where: str, ctx: typing.Optional[Context] = None, project_name=None
+) -> typing.Optional[str]:
     """The colour a scene's declaration says it is seen against, as '#RRGGBB', or None.
 
     Raises:
@@ -235,7 +242,7 @@ def background_of(config: dict, where: str, ctx=None, project_name=None) -> typi
     return color_of(config[BACKGROUND_KEY], BACKGROUND_KEY, where, ctx, project_name)
 
 
-def _light(index: int, value, where: str, ctx, project_name) -> dict:
+def _light(index: int, value, where: str, ctx: typing.Optional[Context], project_name) -> dict:
     """One entry of 'lights', with what it leaves unsaid filled in."""
     named = "%s: 'lights' entry %d" % (where, index + 1)
     if not isinstance(value, dict):
@@ -313,7 +320,7 @@ def lighting_of(config: dict, where: str, ctx=None, project_name=None) -> typing
     return lighting
 
 
-def facts(config: dict, where: str, ctx=None, project_name=None) -> typing.Optional[dict]:
+def facts(config: dict, where: str, ctx: typing.Optional[Context] = None, project_name=None) -> typing.Optional[dict]:
     """How a scene's declaration says it is seen, or None when it says nothing about it.
 
     '{"background": "#20232A", "lighting": {...}}', each key only when it is

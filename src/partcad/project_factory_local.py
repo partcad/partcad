@@ -15,6 +15,9 @@ from . import project_factory as pf
 from . import telemetry
 from .project_local import ProjectLocal
 
+if typing.TYPE_CHECKING:
+    from .context import Context
+
 
 class LocalImportConfiguration:
     config_obj: dict
@@ -27,7 +30,7 @@ class LocalImportConfiguration:
 
 @telemetry.instrument()
 class ProjectFactoryLocal(pf.ProjectFactory, LocalImportConfiguration):
-    def __init__(self, ctx, parent, config):
+    def __init__(self, ctx: "Context", parent, config):
         pf.ProjectFactory.__init__(self, ctx, parent, config)
         LocalImportConfiguration.__init__(self)
 

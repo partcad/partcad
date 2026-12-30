@@ -17,6 +17,11 @@ from .enrich import (
     warn_about_ignored_properties,
 )
 
+if typing.TYPE_CHECKING:
+    from .assembly import Assembly
+    from .context import Context
+    from .project import Project
+
 
 @telemetry.instrument()
 class AssemblyFactoryEnrich(afa.AssemblyFactoryAlias):
@@ -35,7 +40,7 @@ class AssemblyFactoryEnrich(afa.AssemblyFactoryAlias):
     source_assembly_name: str
     source_project_name: typing.Optional[str]
 
-    def __init__(self, ctx, source_project, target_project, config):
+    def __init__(self, ctx: "Context", source_project: "Project", target_project: "Project", config):
         with pc_logging.Action("InitEnrich", target_project.name, config["name"]):
             source = enriched_source_name(source_project, target_project, config)
             warn_about_ignored_properties(target_project, config, source)
@@ -75,7 +80,7 @@ class AssemblyFactoryEnrich(afa.AssemblyFactoryAlias):
         resolve_source_again(self, self.enrich_declaration, "source_assembly_name")
         return super().find_ports_source()
 
-    async def prepare_async(self, assembly) -> None:
+    async def prepare_async(self, assembly: "Assembly") -> None:
         # Before anything is resolved: the user's own parameter overrides may
         # have arrived after this package was loaded, and they say which
         # instance of the source this wants.
@@ -99,6 +104,6 @@ class AssemblyFactoryEnrich(afa.AssemblyFactoryAlias):
         # this object like any other assembly's, as a part that does is (see
         # 'assembly_ports.keeps_source_ports').
 
-    def instantiate(self, assembly):
+    def instantiate(self, assembly: "Assembly"):
         with pc_logging.Action("Enrich", assembly.project_name, f"{assembly.name}:{self.source_assembly_name}"):
             super().instantiate(assembly)

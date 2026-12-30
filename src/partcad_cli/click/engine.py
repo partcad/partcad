@@ -14,6 +14,7 @@ log.
 """
 
 import json
+import typing
 
 import rich_click as click
 
@@ -22,6 +23,9 @@ from partcad_utils import impl_params
 from .analysis import subject_options, subject_param
 from .parameters import param_option, param_params
 from .service import run
+
+if typing.TYPE_CHECKING:
+    from .cli_context import CliContext
 
 _PACKAGE = click.option("-P", "--package", help="Package to retrieve OBJECT from", type=str, show_envvar=True)
 _JSON = click.option("--json", "as_json", is_flag=True, help="Print the answer as a JSON object", show_envvar=True)
@@ -92,7 +96,7 @@ def sim_options(command):
     return _apply(_SIM_OPTIONS, param_option(command))
 
 
-def answer(cli_ctx, method: str, request: dict, as_json: bool):
+def answer(cli_ctx: "CliContext", method: str, request: dict, as_json: bool):
     """Ask the daemon, and print the answer as JSON when '--json' asked; the daemon logs it otherwise."""
     result = run(cli_ctx, method, {**request, "json": as_json}, needs_context=True)
     if result is None:

@@ -11,12 +11,17 @@ import atexit
 import base64
 import os
 import threading
+import typing
 
 import aiofiles
 
 from . import logging as pc_logging
 from . import telemetry
 from .file_factory import FileFactory
+
+if typing.TYPE_CHECKING:
+    from .context import Context
+    from .project import Project
 
 
 @telemetry.instrument()
@@ -35,7 +40,7 @@ class FileFactoryPlugin(FileFactory):
     removed when the process exits ('_forget_at_exit').
     """
 
-    def __init__(self, ctx, source_project, target_project, config):
+    def __init__(self, ctx: "Context", source_project: "Project", target_project: "Project", config):
         super().__init__(ctx, source_project, target_project, config)
         # The path the plugin knows the file by (its declared 'path', before it
         # was rebased into the cache directory by the object factory).
@@ -69,7 +74,7 @@ class FileFactoryPlugin(FileFactory):
             _forget_at_exit(path)
 
 
-def _persists(project) -> bool:
+def _persists(project: "Project") -> bool:
     persists = getattr(project, "persists", None)
     return bool(persists()) if callable(persists) else True
 

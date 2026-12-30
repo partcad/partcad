@@ -44,6 +44,9 @@ from partcad_utils.parameters import DEFAULT, VALUE, as_declared, normalize_para
 from .assembly_config_manufacturing import METHOD_ASSY as ASSEMBLY_METHOD_ASSY
 from .config import declared_parameter_type
 
+if typing.TYPE_CHECKING:
+    from .project import Project
+
 # The keys PartCAD writes into a declaration as it reads it or makes the object.
 DERIVED_KEYS = ("name", "orig_name", "source_resolved")
 
@@ -58,7 +61,7 @@ PROSE_KEYS = frozenset({"desc", "docs", "requirements", "url", "fileUrl", "poc",
 _DECLARED = ("sketch", "part", "assembly", "scene", "software", "provider", "repository")
 
 
-def _declared_properties(project, kind: str, name: str):
+def _declared_properties(project: "Project", kind: str, name: str):
     """The 'properties:' the declaration itself states, or None (see 'Project._remember_declared_properties')."""
     known = getattr(project, "_declared_properties", {}).get(kind, {}).get(name)
     if known is None:
@@ -96,7 +99,7 @@ def _is_reference(value: str) -> bool:
     return ":" in value or value.startswith("/") or value.startswith(".")
 
 
-def _spell_out(project, value):
+def _spell_out(project: "Project", value):
     """A reference written in 'project', as one that reads the same from any package."""
     if not isinstance(value, str) or not _is_reference(value):
         if isinstance(value, str) and value and ":" not in value and not value.startswith("/"):
@@ -111,7 +114,7 @@ def _spell_out(project, value):
         return value
 
 
-def _spell_out_references(project, config: dict) -> None:
+def _spell_out_references(project: "Project", config: dict) -> None:
     """Write every reference in 'config' out in full, in place (see '_spell_out')."""
     if "package" in config or "project" in config:
         key = "package" if "package" in config else "project"
@@ -141,7 +144,7 @@ def _spell_out_references(project, config: dict) -> None:
 _FILE_KINDS = ("part", "sketch", "assembly", "scene", "software")
 
 
-def _object(project, kind: str, name: str):
+def _object(project: "Project", kind: str, name: str):
     getter = {
         "part": project.get_part,
         "sketch": project.get_sketch,
@@ -157,7 +160,7 @@ def _object(project, kind: str, name: str):
         return None
 
 
-def _file_path(project, kind: str, name: str, config: dict, target_project, target_name: str):
+def _file_path(project: "Project", kind: str, name: str, config: dict, target_project: "Project", target_name: str):
     """What 'path' says in the copy: None where it is the copy's default, the original's file otherwise."""
     if config.get("fileFrom") is not None:
         # Downloaded: 'path' is where it is kept, which the declaration says or not.
@@ -190,7 +193,7 @@ def _file_path(project, kind: str, name: str, config: dict, target_project, targ
     return os.path.relpath(source_file, os.path.abspath(target_project.config_dir)).replace(os.sep, "/")
 
 
-def _default_extension(project, kind: str, config: dict) -> typing.Optional[str]:
+def _default_extension(project: "Project", kind: str, config: dict) -> typing.Optional[str]:
     """What the factory of the object's type puts after its name when no 'path' says where its file is.
 
     The type's, not the file's: a '.stp' part is read as '<name>.step' without a
@@ -214,7 +217,7 @@ def _default_extension(project, kind: str, config: dict) -> typing.Optional[str]
     return None if not extension else "." + extension
 
 
-def _same_cmf(project, target_project, kind: str, value: str) -> bool:
+def _same_cmf(project: "Project", target_project: "Project", kind: str, value: str) -> bool:
     """Whether the CMF reference 'value' names one declaration read from either package."""
     from . import cmf
 
@@ -225,7 +228,7 @@ def _same_cmf(project, target_project, kind: str, value: str) -> bool:
         return False
 
 
-def _assy_file(project, kind: str, name: str, config: dict) -> typing.Optional[str]:
+def _assy_file(project: "Project", kind: str, name: str, config: dict) -> typing.Optional[str]:
     """The ASSY file an assembly or a scene is read from, or None for one that is not."""
     if kind not in ("assembly", "scene") or config.get("type") != "assy":
         return None
@@ -237,7 +240,9 @@ def _assy_file(project, kind: str, name: str, config: dict) -> typing.Optional[s
     return os.path.join(project.config_dir, declared)
 
 
-def _links_not_portable(project, kind: str, name: str, config: dict, target_project=None) -> typing.Optional[str]:
+def _links_not_portable(
+    project: "Project", kind: str, name: str, config: dict, target_project: typing.Optional["Project"] = None
+) -> typing.Optional[str]:
     """Why the ASSY file a copy in another package would read names other objects there, or None.
 
     The copy reads the original's file, and what a link of that file names
@@ -338,7 +343,7 @@ def _links_not_portable(project, kind: str, name: str, config: dict, target_proj
     return None
 
 
-def config_of(project, kind: str, name: str):
+def config_of(project: "Project", kind: str, name: str):
     """The declaration of 'name' as the context holds it, normalized; None if there is none.
 
     An instance named with parameter values ('bracket;length=10') is the
@@ -374,7 +379,13 @@ def config_of(project, kind: str, name: str):
     return project.object_configs(kind).get(name)
 
 
-def declaration(project, kind: str, name: str, target_project=None, target_name: typing.Optional[str] = None):
+def declaration(
+    project: "Project",
+    kind: str,
+    name: str,
+    target_project: typing.Optional["Project"] = None,
+    target_name: typing.Optional[str] = None,
+):
     """The declaration of 'kind' 'name' of 'project', as a copy of it named 'target_name' in 'target_project' would say it.
 
     The copy defaults to the original itself -- the same name in the same

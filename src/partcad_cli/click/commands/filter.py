@@ -14,10 +14,15 @@ file is: a filter is a filename first, and the file is on the machine the user
 typed the command on. See ``partcad_cli.click.link_filter``.
 """
 
+import typing
+
 import rich_click as click
 
 from ..link_filter import HELP, filter_params, resolve
 from ..service import run
+
+if typing.TYPE_CHECKING:
+    from ..cli_context import CliContext
 
 
 @click.command(
@@ -58,7 +63,7 @@ from ..service import run
 @click.argument("src", metavar="SRC", type=str, required=True)
 @click.argument("dst", metavar="DST", type=str, required=True)
 @click.pass_obj
-def cli(cli_ctx, package, assembly, scene, dry_run, filter, src, dst):
+def cli(cli_ctx: "CliContext", package, assembly, scene, dry_run, filter, src, dst):
     if assembly and scene:
         raise click.UsageError("SRC is an assembly or a scene, not both")
     run(

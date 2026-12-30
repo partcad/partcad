@@ -17,12 +17,16 @@ import asyncio
 import hashlib
 import json
 import os
+import typing
 
 from . import cache_artifacts
 from . import document as pc_document
 from . import logging as pc_logging
 from . import records, sandbox_versions, shape_envelope, wrapper
 from .process_crash import command_failure
+
+if typing.TYPE_CHECKING:
+    from .context import Context
 
 # The paper the instruction book is printed on. A4 is the ISO default and what
 # the rest of the world prints on; "letter" is accepted for North America.
@@ -78,7 +82,7 @@ def _identity(path):
 
 
 async def render_pdf_async(
-    ctx,
+    ctx: "Context",
     document: pc_document.Document,
     path,
     page_size=DEFAULT_PAGE_SIZE,
@@ -161,7 +165,7 @@ async def render_pdf_async(
 
 
 def render_pdf(
-    ctx,
+    ctx: "Context",
     document: pc_document.Document,
     path,
     page_size=DEFAULT_PAGE_SIZE,

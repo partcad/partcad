@@ -50,6 +50,10 @@ from partcad_utils import exported_names, interruption, no_follow
 
 from . import output
 
+if typing.TYPE_CHECKING:
+    from .context import Context
+    from .project import Project
+
 # The request's key naming the record's directory, and the manifest's file in
 # it. Twins of 'wrappers/record.py' (KEY, MANIFEST).
 KEY = "record"
@@ -118,7 +122,7 @@ def keeps_problem(config):
     return None
 
 
-def declaration(project, format_name: str, section: str) -> dict:
+def declaration(project: "Project", format_name: str, section: str) -> dict:
     """The implementing package 'project''s own declaration of 'format_name' in 'section': '{}' where it has none."""
     if format_name in output.NESTED_KEYS:
         # The file types of what its runs leave, nested under the section: never
@@ -130,7 +134,7 @@ def declaration(project, format_name: str, section: str) -> dict:
     return declared if isinstance(declared, dict) else {}
 
 
-def kept_by(project, format_name: str, section: str) -> dict:
+def kept_by(project: "Project", format_name: str, section: str) -> dict:
     """What the implementing package 'project' declares its file type 'format_name' of 'section' keeps.
 
     Read from that package's own declaration, as the script's requirements are
@@ -1702,7 +1706,9 @@ def not_written(kind, written, who, problems=()) -> str:
 _SHOWN_PROBLEMS = 3
 
 
-def analysis_directory(ctx, object_name: str, analysis: str, scenario, implementation: str, where: str = "") -> str:
+def analysis_directory(
+    ctx: "Context", object_name: str, analysis: str, scenario, implementation: str, where: str = ""
+) -> str:
     """Where one analysis run's record goes: stable per object, analysis, scenario and implementation.
 
     A run takes it with 'own', which gives it another while a run before it is

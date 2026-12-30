@@ -37,6 +37,7 @@ import os
 import socket
 import sys
 import threading
+import typing
 from typing import Callable, Mapping, Optional
 
 from partcad_utils.framing import read_message, write_message
@@ -48,6 +49,9 @@ from ..rpc.dispatcher import Dispatcher, Handler
 from .connection import Connection
 from .dispatch import Dispatch
 from .writer import MAX_BACKLOG, WRITE_TIMEOUT, SocketWriter
+
+if typing.TYPE_CHECKING:
+    from ..core.session import Session
 
 # How long a closing connection waits for what it still has to send, and how
 # long `daemon.stop` waits for its answer to leave before the daemon does.
@@ -92,7 +96,7 @@ class SocketServer:
 
     def __init__(
         self,
-        session,
+        session: "Session",
         registry: Mapping[str, Handler],
         on_shutdown: Optional[Callable] = None,
         restart_grace: float = GRACE_SECONDS,

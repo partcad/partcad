@@ -52,12 +52,18 @@ a view of keeps its own.
 
 import asyncio
 import math
+import typing
 from dataclasses import dataclass
 from typing import Optional
 
 from partcad_utils.utils import parse_parameterized_name
 
 from .geom import Location
+
+if typing.TYPE_CHECKING:
+    from .assembly import Assembly
+    from .context import Context
+    from .shape import Shape
 
 # The object-type parameter of the 'assy' type that draws the whole assembly
 # pulled apart (see 'Assembly.exploded').
@@ -110,7 +116,7 @@ def names_exploded_view(name: str) -> bool:
         return False
 
 
-def drawn_exploded(ctx, assembly) -> bool:
+def drawn_exploded(ctx: "Context", assembly) -> bool:
     """Whether 'assembly' is an exploded view, under its own name or a reference's.
 
     What a reference points at decides, however many references lead to it: one
@@ -129,7 +135,7 @@ def drawn_exploded(ctx, assembly) -> bool:
     return False
 
 
-async def view_async(ctx, assembly) -> list:
+async def view_async(ctx, assembly: "Assembly") -> list:
     """How far each item of an assembly that is drawn whole moves when it is pulled apart, as [x, y, z], in order.
 
     What the 3D view's explode slider moves the items on screen by a share of.
@@ -185,7 +191,7 @@ def counterpart_child(placed, child):
     return None
 
 
-def counterpart(assembly, placed, child):
+def counterpart(assembly: "Assembly", placed, child):
     """What 'child' is joined to, as (item, its name, where it is).
 
     The item, when it is one (see 'counterpart_child'). Otherwise the items
@@ -213,7 +219,9 @@ def counterpart(assembly, placed, child):
     return partial, "the sub-assembly so far", Location()
 
 
-async def separation_async(ctx, item, location, other, other_location, connection=None) -> Separation:
+async def separation_async(
+    ctx: "Context", item: "Shape", location, other, other_location, connection=None
+) -> Separation:
     """Which way 'item' at 'location' backs out of 'other' at 'other_location', and how far."""
     connection = connection or {}
     location = location or Location()
@@ -257,7 +265,7 @@ async def separation_async(ctx, item, location, other, other_location, connectio
     return Separation(direction=direction, distance=distance, gap=(list(start), end))
 
 
-async def offsets_async(ctx, assembly, children=None) -> list:
+async def offsets_async(ctx: "Context", assembly: "Assembly", children=None) -> list:
     """How far each child of 'assembly' moves in its exploded view, as (x, y, z), in order.
 
     The first child stays where it is: there is nothing to back it out of. Every
@@ -292,7 +300,7 @@ async def offsets_async(ctx, assembly, children=None) -> list:
     return offsets
 
 
-async def placed_center(ctx, shape, location):
+async def placed_center(ctx: "Context", shape: "Shape", location):
     """The center of a shape's bounding box, where the assembly puts it."""
     box = await shape.get_bounding_box_async(ctx)
     if box is None:

@@ -15,6 +15,7 @@ is about, and every comment of it oldest first. Daemon work (`comment.list`).
 
 import json
 import sys
+import typing
 
 import rich_click as click
 
@@ -22,6 +23,9 @@ from ... import object_kind
 from ...parameters import param_option, param_params
 from ...service import run
 from .add import COMMENT_HELP, KINDS
+
+if typing.TYPE_CHECKING:
+    from ...cli_context import CliContext
 
 
 def _indented(text: str, by: str) -> str:
@@ -60,7 +64,7 @@ def describe(found: dict) -> str:
 @(lambda command: param_option(command, help=COMMENT_HELP))
 @click.argument("object", type=str, required=False)
 @click.pass_obj
-def cli(cli_ctx, api, package, assembly, scene, sketch, interface, kind, params, object):
+def cli(cli_ctx: "CliContext", api, package, assembly, scene, sketch, interface, kind, params, object):
     said = [name for name, flag in (("assembly", assembly), ("scene", scene), ("sketch", sketch)) if flag]
     if interface:
         said.append("interface")

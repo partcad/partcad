@@ -14,6 +14,10 @@ from . import telemetry
 from .assembly_factory import AssemblyFactory
 from .file_source import TemplateSourceFile
 
+if typing.TYPE_CHECKING:
+    from .context import Context
+    from .project import Project
+
 
 @telemetry.instrument()
 class AssemblyFactoryFile(TemplateSourceFile, AssemblyFactory):
@@ -26,7 +30,14 @@ class AssemblyFactoryFile(TemplateSourceFile, AssemblyFactory):
     # Set by 'locate_source', which every constructor calls.
     path: str
 
-    def __init__(self, ctx, source_project, target_project, config, extension: typing.Union[str, tuple] = ""):
+    def __init__(
+        self,
+        ctx: "Context",
+        source_project: "Project",
+        target_project: "Project",
+        config,
+        extension: typing.Union[str, tuple] = "",
+    ):
         super().__init__(ctx, source_project, target_project, config)
         self.locate_source(source_project, config, extension=extension)
 

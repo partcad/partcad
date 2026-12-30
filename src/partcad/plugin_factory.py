@@ -8,8 +8,13 @@
 # Licensed under Apache License, Version 2.0.
 #
 
+import typing
+
 from . import factory
 from .project import Project
+
+if typing.TYPE_CHECKING:
+    from .context import Context
 
 
 class PluginFactory(factory.Factory):
@@ -21,7 +26,7 @@ class PluginFactory(factory.Factory):
 
     def __init__(
         self,
-        ctx,
+        ctx: "Context",
         source_project: Project,
         target_project: Project,
         config: dict,

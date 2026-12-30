@@ -6,6 +6,8 @@
 #
 # Licensed under Apache License, Version 2.0.
 
+import typing
+
 from . import (
     runtime_python_conda,
     runtime_python_docker,
@@ -15,8 +17,11 @@ from . import (
     runtime_python_venv,
 )
 
+if typing.TYPE_CHECKING:
+    from .context import Context
 
-def create(ctx, version, python_runtime=None, image=None, gpus=False):
+
+def create(ctx: "Context", version, python_runtime=None, image=None, gpus=False):
     if python_runtime is None:
         python_runtime = ctx.user_config.python_sandbox
     if python_runtime == "docker":

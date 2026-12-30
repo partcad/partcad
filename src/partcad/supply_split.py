@@ -29,6 +29,9 @@ import typing
 
 from . import logging as pc_logging
 
+if typing.TYPE_CHECKING:
+    from .context import Context
+
 
 class Stock(typing.NamedTuple):
     """What a supplier has of what it was asked for."""
@@ -111,7 +114,7 @@ def missing(cart, suppliers: dict) -> dict:
     return short
 
 
-async def ask_for_the_rest_async(ctx, item, cart=None, taken: typing.Optional[dict] = None) -> None:
+async def ask_for_the_rest_async(ctx: "Context", item, cart=None, taken: typing.Optional[dict] = None) -> None:
     """Ask who does not have all of 'item' for what is left of it once the suppliers before have given what they have.
 
     Only those that said no without saying how many they have: a shop out of ten
@@ -190,7 +193,7 @@ def share_out(item, taken: typing.Optional[dict] = None) -> Shares:
     return shares + [("", needed)]
 
 
-async def allot_async(ctx, cart, item, taken: dict) -> tuple[Shares, dict]:
+async def allot_async(ctx: "Context", cart, item, taken: dict) -> tuple[Shares, dict]:
     """Who supplies how many of 'item', once the lines before it have theirs: '(shares, {supplier: item})'.
 
     The second is what each share of a line that is split is ordered as (see
@@ -222,12 +225,12 @@ def take(item, shares: Shares, ones: dict, taken: dict) -> None:
             taken[(name, has.what)] = taken.get((name, has.what), 0) + count
 
 
-def split_lines(ctx, cart, preferred: dict) -> dict:
+def split_lines(ctx: "Context", cart, preferred: dict) -> dict:
     """'split_lines_async()', for a caller with no loop running."""
     return asyncio.run(split_lines_async(ctx, cart, preferred))
 
 
-async def split_lines_async(ctx, cart, preferred: dict) -> dict:
+async def split_lines_async(ctx: "Context", cart, preferred: dict) -> dict:
     """'preferred', with every line split that no one supplier is to supply whole.
 
     'preferred' is 'Context.select_preferred_suppliers()': the supplier of each
@@ -279,7 +282,9 @@ async def split_lines_async(ctx, cart, preferred: dict) -> dict:
     return result
 
 
-async def _cheaper_whole_async(ctx, cart, item, shares: Shares, ones: dict, taken: dict) -> typing.Optional[str]:
+async def _cheaper_whole_async(
+    ctx: "Context", cart, item, shares: Shares, ones: dict, taken: dict
+) -> typing.Optional[str]:
     """The supplier to buy all of 'item' from rather than 'shares' of it, or None where the shares cost less.
 
     One order rather than two where they cost the same. A price that is not
@@ -301,7 +306,7 @@ async def _cheaper_whole_async(ctx, cart, item, shares: Shares, ones: dict, take
     return None if at_once is None or split < at_once else whole
 
 
-async def share_async(ctx, cart, item, provider_name: str, count: int, taken: typing.Optional[dict] = None):
+async def share_async(ctx: "Context", cart, item, provider_name: str, count: int, taken: typing.Optional[dict] = None):
     """'count' of 'item' as one supplier is to supply them: a copy of it, ordered the way that supplier sells so many.
 
     Which pack is the one to buy is a question of how many (see

@@ -14,6 +14,9 @@ from partcad_utils import expression_sites
 from . import interface_config, telemetry
 from .interface import Interface, port_location
 
+if typing.TYPE_CHECKING:
+    from .project import Project
+
 
 def port_info(port) -> dict:
     """What 'pc info' says about one port.
@@ -39,7 +42,7 @@ class WithPorts(Interface):
     def __init__(
         self,
         name: str,
-        project,
+        project: "Project",
         config: dict = {},
     ):
         super().__init__(name, project, config, config_section="implements")

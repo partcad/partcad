@@ -59,3 +59,35 @@ npm ci && npm test && npm run test:smoke
 of `prerender.py` and `configurator.py` are `tests/dev_tools/test_web_prerender.py`
 and `test_web_configurator.py`, run by pytest.
 Prettier formats everything but Markdown.
+
+## What it is for, and how it is published
+
+PartCAD packages on a website: six npm packages, `@partcad/core` and, each a thin adapter over it,
+`@partcad/react-prerendered`, `@partcad/vue-prerendered`, `@partcad/svelte-prerendered` and `@partcad/elements`
+(`<partcad-viewer>`, for a page of anything else). The core has `prerender.py`, which walks a package tree with
+PartCAD in process and writes static files, and the TypeScript that shows them the way the `Digital Thread` does;
+its views are plain data, so what a visitor sees is changed there, once, and never in an adapter. A website runs no
+PartCAD, so what would take it (new parameters, other revisions) points at the PartCAD IDE instead. A
+dependency of `type: external` is described from its declaration and **never opened**: it is a catalogue of any
+size, and enumerating one is what `Context.get_all_packages()` would do, so the exporter does not call it. The
+two halves agree on `FORMAT` (in `prerender.py` and `core/src/content.ts`); change them together.
+
+`@partcad/react-configurator`, on top of the React one, is a page of **one** product: its parameters to choose, its 3D
+view with nothing around it unless the page asks (`view`), its price, and a Buy button that does what the page's
+`onBuy` does and is disabled without one. `core/configurator.py` builds every combination of the values it is
+told to offer, ahead of time. It works out the price as well, and writes only the result: the expression, and `cost`
+-- what the package's suppliers quote -- must never reach a file that is published. **A price that comes from a
+browser is never charged**: `core/src/checkout.ts` runs there and sends none, `orderOf` (`core/src/order.ts`) looks
+it up on the seller's server, and `core/stripe.mjs` (`npx partcad-stripe`) puts it into a Stripe Payment Link for each
+combination, for a website without a server.
+
+`.github/workflows/npm.yml` builds, tests and packs them, with no credentials; `publish-npm` in `deploy.yml` puts
+those same tarballs on npm from `main`, after the PyPI approval, trusted by npm by that workflow's **file name** and
+the `npm` environment and by no token -- so neither may be renamed, and nothing but npm may be installed in that job.
+A package npm does not have yet is skipped with a warning: a maintainer publishes its first version by hand
+("npm packages" in `docs/source/contributing.rst`).
+
+[examples/feature_web_react](../examples/feature_web_react/README.md) is a website made with it, showing the
+packages in `examples/`. It is not a PartCAD package itself, so nothing that walks `examples/` meets it.
+`.github/workflows/web.yml` tests both, and publishes the website to GitHub Pages from the version bump on
+`devel` -- once the repository's Pages are set to be published by GitHub Actions.

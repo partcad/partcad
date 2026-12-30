@@ -498,6 +498,7 @@ def test_every_top_level_entry_is_classified_deliberately(tmp_path):
         ".cursor": {"docs"},
         ".gitattributes": {"code", "deps", "containers"},
         ".gitignore": {"code", "deps", "containers"},
+        ".graphifyignore": {"docs"},
         ".readthedocs.yaml": {"docs"},
         ".snapcraft.yaml": {"packaging"},
         ".vscode": {"ide"},

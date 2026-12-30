@@ -7,7 +7,12 @@
 # Licensed under Apache License, Version 2.0.
 #
 
+import typing
+
 from .project import Project
+
+if typing.TYPE_CHECKING:
+    from .context import Context
 
 
 class ProjectPlugin(Project):
@@ -22,7 +27,7 @@ class ProjectPlugin(Project):
     hooks, which concrete subclasses override to talk to their data source.
     """
 
-    def __init__(self, ctx, name, path, config_obj=None, inherited_config=None):
+    def __init__(self, ctx: "Context", name, path, config_obj=None, inherited_config=None):
         super().__init__(ctx, name, path, config_obj=config_obj, inherited_config=inherited_config)
         self.is_local = False
 

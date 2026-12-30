@@ -60,6 +60,11 @@ from .part_config_manufacturing import (
     expand_shorthand,
 )
 
+if typing.TYPE_CHECKING:
+    from .context import Context
+    from .part import Part
+    from .shape import Shape
+
 # The methods whose part is what a machine makes by following a route, and so
 # have a CAM tab.
 MADE_METHODS = MATERIALIZED_METHODS
@@ -122,7 +127,7 @@ def deposited(shape) -> bool:
     return getattr(shape, "kind", None) == "part" and isinstance(config, dict) and bool(config.get(IMPLIED_TYPE_KEY))
 
 
-def made_by_machine(shape) -> bool:
+def made_by_machine(shape: "Shape") -> bool:
     """Whether a shape is a part made by following a route, and so has a CAM tab."""
     return method_of(shape) in MADE_METHODS
 
@@ -244,7 +249,7 @@ def _plain(value):
     return str(value)
 
 
-def settings(ctx, part) -> dict:
+def settings(ctx: "Context", part: "Part") -> dict:
     """What the CAM tab shows of a part: what it is made by and after, and every setting of its machine.
 
     '{object, method, machine, machines, declared, design, instructions,
@@ -318,7 +323,7 @@ def settings(ctx, part) -> dict:
     return answer
 
 
-def _materialized(ctx, part) -> typing.Optional[dict]:
+def _materialized(ctx: "Context", part: "Part") -> typing.Optional[dict]:
     """Where a part whose geometry is what its machine makes keeps it: '{path, exists}', or None for a part that has a file of its own."""
     if not (part.config or {}).get(IMPLIED_TYPE_KEY):
         return None
@@ -331,7 +336,7 @@ def _materialized(ctx, part) -> typing.Optional[dict]:
     return {"path": os.path.relpath(path, project.config_dir), "exists": os.path.isfile(path)}
 
 
-def _machine_of(part, machine=None) -> str:
+def _machine_of(part: "Shape", machine=None) -> str:
     """The machine a part's settings are those of: the one asked for, else the one it names, else its method's usual one."""
     if machine:
         return str(machine)
@@ -373,7 +378,7 @@ def with_settings(config: dict, machine: str, values: dict) -> dict:
     return config
 
 
-def _tried(part, machine: str, values: dict):
+def _tried(part: "Shape", machine: str, values: dict):
     """'part' as if it declared 'values' for 'machine': a copy, which nothing but the caller sees.
 
     Shallow, sharing everything with the part but its declaration - which is
@@ -414,7 +419,7 @@ def forget_products() -> None:
         _PRODUCTS.clear()
 
 
-async def product_async(ctx, part, machine=None, values=None) -> dict:
+async def product_async(ctx: "Context", part: "Shape", machine=None, values=None) -> dict:
     """What a part's machine makes with 'values' tried in place of what it states: 'Shape.materialize_async' answered.
 
     'values' are settings of 'machine' (the part's own, where None) by key, as a
@@ -472,7 +477,7 @@ async def product_async(ctx, part, machine=None, values=None) -> dict:
     return made
 
 
-def product_tree(ctx, part, made: dict) -> dict:
+def product_tree(ctx: "Context", part: "Shape", made: dict) -> dict:
     """The product 'product_async' made, as the tree of the part that is drawn: its name, and what it is drawn in."""
     from . import cmf as pc_cmf
 
@@ -506,7 +511,7 @@ def written_value(value):
     return value
 
 
-def save_settings(ctx, part, machine=None, values=None) -> str:
+def save_settings(ctx, part: "Part", machine=None, values=None) -> str:
     """Write settings into a part's declaration: the 'partcad.yaml' written, which the caller reloads.
 
     'values' as 'product_async' takes them, written into the part's own
@@ -536,7 +541,7 @@ def save_settings(ctx, part, machine=None, values=None) -> str:
     return project.config_path
 
 
-async def rematerialize_async(ctx, part, machine=None) -> typing.Optional[dict]:
+async def rematerialize_async(ctx: "Context", part: "Part", machine=None) -> typing.Optional[dict]:
     """Make a part's product again and write it over its materialized file, where it has one; None where it has none.
 
     For after its settings were saved ('save_settings'), with 'part' as its

@@ -5,11 +5,15 @@
 #
 """'pc login': sign in to what a plugin is a client of, and keep the credentials."""
 
+import typing
 from typing import cast
 
 import rich_click as click
 
 from ..service import run
+
+if typing.TYPE_CHECKING:
+    from ..cli_context import CliContext
 
 # What 'pc login --agent' exits with when it printed what to do: not logged in,
 # and not failed either - a person has something to do first.
@@ -87,7 +91,7 @@ INSTRUCTIONS_EXIT_CODE = 3
 )
 @click.pass_obj
 def cli(
-    cli_ctx,
+    cli_ctx: "CliContext",
     plugin: str,
     check: bool,
     interactive: bool,

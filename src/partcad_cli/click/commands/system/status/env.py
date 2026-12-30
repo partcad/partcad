@@ -4,16 +4,21 @@
 # Licensed under Apache License, Version 2.0.
 #
 
+import typing
+
 import rich_click as click
 
 from partcad_utils import logging as pc_logging
 from partcad_utils import telemetry as pc_telemetry
 from partcad_utils.config_report import ENV_PREFIX, environment
 
+if typing.TYPE_CHECKING:
+    from ....cli_context import CliContext
+
 
 @click.command(help="Dump the PC_* environment variables of this process")
 @click.pass_obj
-def cli(cli_ctx) -> None:
+def cli(cli_ctx: "CliContext") -> None:
     """The `PC_*` variables this `pc` process was started with.
 
     Not the same report as `config` beside it, and that is the point: the

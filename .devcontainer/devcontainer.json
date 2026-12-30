@@ -1,6 +1,6 @@
 {
   "name": "PartCAD Development Environment",
-  "image": "ghcr.io/partcad/partcad-devcontainer:0.10.164",
+  "image": "ghcr.io/partcad/partcad-devcontainer:0.10.166",
   "remoteEnv": {
     // TODO: @alexanderilyin do not patch PATH here but make `mamba` discoverable.
     "PATH": "${containerEnv:PATH}:/home/vscode/miniforge3/bin",
@@ -77,9 +77,9 @@
     // socket, which is why nothing points at this one by default -- overriding
     // that would take agent forwarding away from the editor to give it back.
     // What has no agent otherwise is `devcontainer up`, which forwards none:
-    // a terminal (AGENTS.md says to export SSH_AUTH_SOCK=/run/host-ssh-agent.sock
-    // there) and CI (test-dev.yml passes it to the behave job, whose scenarios
-    // clone over SSH).
+    // a terminal (docs/notes/committing.md says to export
+    // SSH_AUTH_SOCK=/run/host-ssh-agent.sock there) and CI (test-dev.yml passes
+    // it to the behave job, whose scenarios clone over SSH).
     //
     // POSIX hosts only, WSL2 included. A native Windows host keeps its agent
     // behind the named pipe \\.\pipe\openssh-ssh-agent, which is not something

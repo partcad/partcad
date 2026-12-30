@@ -8,6 +8,8 @@
 # Licensed under Apache License, Version 2.0.
 #
 
+import typing
+
 from . import logging as pc_logging
 from . import supply_split, telemetry
 from .plugin_factory_provider import PluginFactoryProvider
@@ -17,10 +19,14 @@ from .plugin_request_provider_avail import ProviderRequestAvail
 from .plugin_request_provider_order import ProviderRequestOrder
 from .plugin_request_provider_quote import ProviderRequestQuote
 
+if typing.TYPE_CHECKING:
+    from .context import Context
+    from .project import Project
+
 
 @telemetry.instrument()
 class PluginFactoryProviderStore(PluginFactoryProvider):
-    def __init__(self, ctx, source_project, target_project, config):
+    def __init__(self, ctx: "Context", source_project: "Project", target_project: "Project", config):
         with pc_logging.Action("InitStore", target_project.name, config["name"]):
             super().__init__(
                 ctx,

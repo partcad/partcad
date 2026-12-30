@@ -5,12 +5,16 @@
 #
 
 import os
+import typing
 
 import rich_click as click
 
 from partcad_utils import stdio_encoding
 
 from .. import SystemCommands
+
+if typing.TYPE_CHECKING:
+    from ....cli_context import CliContext
 
 
 class IssueCommands(SystemCommands):
@@ -43,5 +47,5 @@ def emit(data) -> None:
     click.echo(json.dumps(data, indent=2, default=str))
 
 
-def workspace(cli_ctx) -> str:
+def workspace(cli_ctx: "CliContext") -> str:
     return getattr(cli_ctx, "path", None) or os.getcwd()

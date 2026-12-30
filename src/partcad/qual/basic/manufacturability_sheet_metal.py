@@ -38,6 +38,7 @@ its own type built, and these are the manufacturing inputs beside it.
 """
 
 import math
+import typing
 
 from ...part import Part
 from ...part_config import PartConfiguration
@@ -45,6 +46,10 @@ from ...part_config_manufacturing import METHOD_SHEET_METAL
 from ..qualification import BasicQualification, Qualification
 from .manufacturability_bought import stock_left_out
 from .manufacturability_reference import resolve_reference
+
+if typing.TYPE_CHECKING:
+    from ...context import Context
+    from ...shape import Shape
 
 # The annotation keys a bend line has to carry, and what each has to be.
 #
@@ -174,14 +179,16 @@ class ManufacturabilitySheetMetalTest(BasicQualification):
     def __init__(self) -> None:
         super().__init__("manufacturability-sheet-metal")
 
-    def inapplicable(self, shape):
+    def inapplicable(self, shape: "Shape"):
         if not isinstance(shape, Part):
             return "only a part is made by a manufacturing method"
         if PartConfiguration.get_manufacturing_data(shape).method != METHOD_SHEET_METAL:
             return "it is not made by the 'sheet_metal' method ('manufacturing: method')"
         return None
 
-    async def test(self, tests_to_run: list[Qualification], ctx, shape, test_ctx: dict = {}) -> bool:
+    async def test(
+        self, tests_to_run: list[Qualification], ctx: "Context", shape: "Shape", test_ctx: dict = {}
+    ) -> bool:
         reason = self.inapplicable(shape)
         if reason is not None:
             return self.not_applicable(shape, reason)
@@ -212,7 +219,7 @@ class ManufacturabilitySheetMetalTest(BasicQualification):
             return self.TEST_FAILED
         return self.passed(shape)
 
-    async def _resolve(self, ctx, shape, reference: str, kind: str):
+    async def _resolve(self, ctx: "Context", shape: "Shape", reference: str, kind: str):
         """The object a 'manufacturing:' reference names, or None.
 
         The rule is shared with the other checks that read another object; see
@@ -221,7 +228,7 @@ class ManufacturabilitySheetMetalTest(BasicQualification):
         """
         return await resolve_reference(ctx, shape, reference, kind)
 
-    async def blank_is_flat(self, ctx, shape, reference: str) -> bool:
+    async def blank_is_flat(self, ctx: "Context", shape: "Shape", reference: str) -> bool:
         """Whether what goes into the brake is a flat piece of sheet.
 
         Asked of the part named by 'source', not of the part under test: the one
@@ -251,7 +258,7 @@ class ManufacturabilitySheetMetalTest(BasicQualification):
             )
         return self.TEST_PASSED
 
-    async def bends_are_stated(self, ctx, shape, reference: str) -> bool:
+    async def bends_are_stated(self, ctx: "Context", shape: "Shape", reference: str) -> bool:
         """Whether every bend the instructions draw says what kind of bend it is.
 
         Every failure is reported rather than only the first, for the reason

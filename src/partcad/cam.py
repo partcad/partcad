@@ -100,7 +100,11 @@ runs in a sandbox like every other one.
 from __future__ import annotations
 
 import re
+import typing
 from typing import Optional
+
+if typing.TYPE_CHECKING:
+    from .shape import Shape
 
 # The operations a route can be. Each says what the tool does with the outline
 # the object's section is taken as, and the difference between them is which
@@ -653,7 +657,7 @@ def normalize_job(parameters: dict) -> dict:
     return normalized
 
 
-def config_of(shape, machine: Optional[str] = None) -> Optional[CamConfig]:
+def config_of(shape: Shape, machine: Optional[str] = None) -> Optional[CamConfig]:
     """The route a shape declares, or None where it declares none.
 
     None means the shape said nothing about being cut, which is the ordinary
@@ -675,7 +679,7 @@ def config_of(shape, machine: Optional[str] = None) -> Optional[CamConfig]:
     return CamConfig(config)
 
 
-def declared_config(shape, machine: Optional[str] = None) -> Optional[dict]:
+def declared_config(shape: Shape, machine: Optional[str] = None) -> Optional[dict]:
     """A shape's job as written, merged for the machine that will cut it.
 
     Two scopes are merged, and the order between them is the whole point of
@@ -765,7 +769,7 @@ def declared_config(shape, machine: Optional[str] = None) -> Optional[dict]:
     return merged or None
 
 
-def declares_job(shape) -> bool:
+def declares_job(shape: Shape) -> bool:
     """Whether this object says anything about being cut, without judging it.
 
     The question `pc cam` over a package asks of every object before it routes

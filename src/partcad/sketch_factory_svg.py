@@ -8,11 +8,17 @@
 #
 
 import os
+import typing
 
 from . import logging as pc_logging
 from . import request_paths, sandbox_versions, shape_envelope, telemetry, wrapper
 from .process_crash import command_failure
 from .sketch_factory_python import SketchFactoryPython
+
+if typing.TYPE_CHECKING:
+    from .context import Context
+    from .project import Project
+    from .sketch import Sketch
 
 # What 'origin' says of where the drawing's (0, 0) is.
 #
@@ -75,7 +81,7 @@ class SketchFactorySvg(SketchFactoryPython):
     use_wires = False
     use_faces = False
 
-    def __init__(self, ctx, source_project, target_project, config, can_create=False):
+    def __init__(self, ctx: "Context", source_project: "Project", target_project: "Project", config, can_create=False):
         with pc_logging.Action("InitSVG", target_project.name, config["name"]):
             python_version = source_project.python_version
             if python_version is None:
@@ -113,7 +119,7 @@ class SketchFactorySvg(SketchFactoryPython):
 
             self._create(config)
 
-    async def prepare_async(self, sketch) -> None:
+    async def prepare_async(self, sketch: "Sketch") -> None:
         await super().prepare_async(sketch)
         # A drawing PartCAD exported is read in its own coordinates whatever
         # the declaration says (see 'wrapper_import_svg.origin_of'). Said as
@@ -123,7 +129,7 @@ class SketchFactorySvg(SketchFactoryPython):
         if self.origin == "page" and stated_origin(self.path) == "drawing":
             pc_logging.info("%s: %s" % (self.path, OVERRIDDEN))
 
-    async def instantiate(self, sketch):
+    async def instantiate(self, sketch: "Sketch"):
         await super().instantiate(sketch)
 
         with pc_logging.Action("SVG", sketch.project_name, sketch.name):

@@ -5,10 +5,14 @@
 #
 
 import os
+import typing
 
 import rich_click as click
 
 from ...service import run
+
+if typing.TYPE_CHECKING:
+    from ...cli_context import CliContext
 
 # Deliberately not a 'click.Choice'. A scene converts between 'assy' -- PartCAD's
 # own way of saying where things are -- and any file format that says the same
@@ -48,7 +52,7 @@ from ...service import run
 )
 @click.option("--dry-run", help="Simulate conversion without making any changes.", is_flag=True)
 @click.pass_obj
-def cli(cli_ctx, object_name: str, target_format: str, package: str, output_dir: str, dry_run: bool):
+def cli(cli_ctx: "CliContext", object_name: str, target_format: str, package: str, output_dir: str, dry_run: bool):
     """CLI command to convert a scene to a new format.
 
     Converting to a file format writes that file and a mesh for every distinct

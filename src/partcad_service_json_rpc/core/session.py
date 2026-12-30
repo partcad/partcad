@@ -23,7 +23,7 @@ import logging
 import sys
 import threading
 import weakref
-from typing import Optional
+from typing import Any, Optional
 
 from partcad_utils.booleans import to_bool
 from partcad_utils.server_policy import ServerPolicy
@@ -82,8 +82,14 @@ class Session:
         # connection states a level - and unset again once none does.
         self._log_level_set = False
 
-        # Loaded lazily by load_partcad().
-        self.partcad = None
+        # Loaded lazily by load_partcad(). 'Any', because the operations that read
+        # it run after the load, and a declared 'None' would have every one of
+        # them check for it.
+        self.partcad: Any = None
+
+        # Where the daemon this session belongs to keeps its files, once
+        # 'operations.adopt_daemon_directory' has said so.
+        self.daemon_directory: Optional[str] = None
 
         # Whose the current context is where no request is being served: an
         # operation called directly.
@@ -180,7 +186,7 @@ class Session:
         return self._whose()[1]
 
     @property
-    def partcad_ctx(self):
+    def partcad_ctx(self) -> Any:
         """The context of a request that names none: the one its own connection loaded last, or None.
 
         One for each connection. It was one for the daemon, which every
@@ -340,7 +346,7 @@ class Session:
 
     # ---- partcad lifecycle --------------------------------------------------
 
-    def ensure_partcad(self):
+    def ensure_partcad(self) -> Any:
         """Import PartCAD once if it has not been loaded yet, and return it.
 
         Double-checked under ``_load_lock`` (an RLock, so the nested

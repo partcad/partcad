@@ -73,7 +73,7 @@ from ..part import add_part_action, import_part_action
 from ..part.import_part import declared_ports, part_file_path
 
 
-def _instance_params(project, cmf_override):
+def _instance_params(project: Project, cmf_override):
     """The link 'params:' that say an instance's own colour, or None (docs/design/cmf.md, section 7).
 
     A STEP occurrence's overriding style draws that instance in its colour

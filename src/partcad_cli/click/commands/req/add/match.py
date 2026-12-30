@@ -13,6 +13,8 @@ found from OBJECT's package, as `pc compare` finds it, before anything is
 written. `--weight` is `--mass`, and is written as `mass`.
 """
 
+import typing
+
 import rich_click as click
 
 from .... import object_kind
@@ -26,6 +28,9 @@ from ....requirement_args import (
     stdin_options,
     value,
 )
+
+if typing.TYPE_CHECKING:
+    from ....cli_context import CliContext
 
 PERCENT = "How many percent of OTHER's it may differ by, either way: '5' or '5%'"
 
@@ -50,7 +55,19 @@ PERCENT = "How many percent of OTHER's it may differ by, either way: '5' or '5%'
 @click.argument("other", type=str)
 @click.pass_obj
 def cli(
-    cli_ctx, package, assembly, scene, sketch, replace, from_stdin, as_json, volume, displacement, mass, object, other
+    cli_ctx: "CliContext",
+    package,
+    assembly,
+    scene,
+    sketch,
+    replace,
+    from_stdin,
+    as_json,
+    volume,
+    displacement,
+    mass,
+    object,
+    other,
 ):
     amounts = {"volume": volume, "displacement": displacement, "mass": mass}
     refuse_both(from_stdin, {"--%s" % key: given for key, given in amounts.items()})

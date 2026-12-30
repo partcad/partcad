@@ -20,16 +20,21 @@ The source may be anywhere the context can reach, a revision included
 revision of its package, under a name of its own.
 """
 
+import typing
+
 from .. import logging as pc_logging
 from .. import serialize
 from ..project import OBJECT_KIND_SECTIONS
 
+if typing.TYPE_CHECKING:
+    from ..project import Project
+
 
 def copy_object_action(
-    source_project,
+    source_project: "Project",
     kind: str,
     source_name: str,
-    target_project,
+    target_project: "Project",
     target_name: str,
     dry_run: bool = False,
 ) -> dict:

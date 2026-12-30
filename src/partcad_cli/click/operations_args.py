@@ -20,11 +20,15 @@ Client side only, so nothing here imports `partcad` (see "Command boundary" in
 
 import datetime
 import json
+import typing
 from typing import Optional
 
 import rich_click as click
 
 from . import object_kind
+
+if typing.TYPE_CHECKING:
+    from .cli_context import CliContext
 
 PACKAGE = "package"
 
@@ -389,7 +393,7 @@ def print_impact(result: dict) -> None:
             )
 
 
-def run_subject(cli_ctx, method: str, target: tuple, extra: Optional[dict] = None):
+def run_subject(cli_ctx: "CliContext", method: str, target: tuple, extra: Optional[dict] = None):
     """Ask 'method' about the subject 'target' -- (package, the four kind flags, OBJECT) -- with 'extra' params."""
     from .service import run
 

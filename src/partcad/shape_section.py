@@ -37,11 +37,15 @@ that asked for it is ('section_cuts').
 """
 
 import math
+import typing
 from typing import Optional
 
 from . import cache_artifacts
 from . import logging as pc_logging
 from . import sandbox_versions, section_cuts, shape_envelope
+
+if typing.TYPE_CHECKING:
+    from .context import Context
 
 # The axes a section names, in the order of a point's coordinates.
 AXES = ("x", "y", "z")
@@ -111,7 +115,9 @@ def owner_of(tree, owner=None) -> str:
     return "tree"
 
 
-async def cut_async(ctx, tree, section, cacheable: bool = True, keep_empty: bool = True, owner=None):
+async def cut_async(
+    ctx: Optional["Context"], tree, section, cacheable: bool = True, keep_empty: bool = True, owner=None
+):
     """'tree' cut by 'section', as the 'section_cuts.Cut' every caller of it is handed; None for no cut at all.
 
     'section' is normalized first; one that cuts nothing, or no tree, is None.
@@ -152,7 +158,7 @@ async def cut_async(ctx, tree, section, cacheable: bool = True, keep_empty: bool
     )
 
 
-async def section_async(ctx, tree, section, cacheable: bool = True, keep_empty: bool = True, owner=None):
+async def section_async(ctx: "Context", tree, section, cacheable: bool = True, keep_empty: bool = True, owner=None):
     """'tree' - the BREP form - with the geometry of every node cut by 'section'.
 
     'section' is normalized first; one that cuts nothing hands back 'tree' as

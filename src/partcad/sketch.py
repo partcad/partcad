@@ -12,6 +12,9 @@ import typing
 from .shape import Shape
 from .sync_threads import threadpool_manager
 
+if typing.TYPE_CHECKING:
+    from .context import Context
+
 
 class Sketch(Shape):
     path: typing.Optional[str] = None
@@ -25,13 +28,13 @@ class Sketch(Shape):
 
         self.kind = "sketch"
 
-    async def get_shape(self, ctx):
+    async def get_shape(self, ctx: "Context"):
         if self.built_in_place:
             # Quicker to build than to hand to a thread (see 'Shape.built_in_place').
             return await self.instantiate(self)
         return await threadpool_manager.run_async(self.instantiate, self)
 
-    async def get_annotations(self, ctx) -> list:
+    async def get_annotations(self, ctx: "Context") -> list:
         """What this sketch says about its own elements, one record per element.
 
         The internal representation of a sketch is BREP, which has nowhere to

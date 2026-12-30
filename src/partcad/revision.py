@@ -30,6 +30,9 @@ import pygit2
 
 from . import logging as pc_logging
 
+if typing.TYPE_CHECKING:
+    from .project import Project
+
 # Keyed on the discovered repository path, because that is what the answer is a
 # property of: the packages of one repository share one revision, and a
 # repository is read once no matter how many of them ask.
@@ -58,7 +61,7 @@ def _head_commit(repository_path: str) -> typing.Optional[str]:
         return None
 
 
-def package_revision(project) -> typing.Optional[str]:
+def package_revision(project: "Project") -> typing.Optional[str]:
     """The commit id the package's files were read at, or None.
 
     'None' means the question has no answer here - the package is not in a git

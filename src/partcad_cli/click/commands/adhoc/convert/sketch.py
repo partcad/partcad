@@ -5,10 +5,14 @@
 #
 
 import os
+import typing
 
 import rich_click as click
 
 from ....service import run
+
+if typing.TYPE_CHECKING:
+    from ....cli_context import CliContext
 
 # PartCAD sketch types (partcad.shape.SKETCH_EXTENSION_MAPPING keys), inlined so
 # the thin CLI does not import the heavy partcad package.
@@ -31,7 +35,7 @@ SKETCH_TYPES = ["svg", "dxf", "cadquery", "build123d"]
 @click.argument("input_filename", type=click.Path(exists=True))
 @click.argument("output_filename", type=click.Path(), required=False)
 @click.pass_obj
-def cli(cli_ctx, input_type, output_type, input_filename, output_filename):
+def cli(cli_ctx: "CliContext", input_type, output_type, input_filename, output_filename):
     """Convert sketch files from one format to another without modifying project configuration."""
     run(
         cli_ctx,

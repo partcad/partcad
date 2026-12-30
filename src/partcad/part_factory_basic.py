@@ -11,6 +11,7 @@ this process rather than built by a CAD kernel in a sandbox.
 """
 
 import copy
+import typing
 
 from . import basic_shapes
 from . import config as pc_config
@@ -18,6 +19,11 @@ from . import expr
 from . import logging as pc_logging
 from . import telemetry
 from .part_factory_homogen import PartFactoryHomogen
+
+if typing.TYPE_CHECKING:
+    from .context import Context
+    from .part import Part
+    from .project import Project
 
 
 # Homogeneous: a primitive is one solid, so one 'material:', one colour and one
@@ -30,7 +36,7 @@ class PartFactoryBasic(PartFactoryHomogen):
     PYTHON_SANDBOX_VERSION = None
     CODE_VERSIONS = ((basic_shapes.CODE_NAME, basic_shapes.CACHE_VERSION),)
 
-    def __init__(self, ctx, source_project, target_project, config):
+    def __init__(self, ctx: "Context", source_project: "Project", target_project: "Project", config):
         super().__init__(ctx, source_project, target_project, config)
 
         # The dimensions, with their expressions worked out, as a basic
@@ -50,13 +56,13 @@ class PartFactoryBasic(PartFactoryHomogen):
         self.part.built_in_place = True
         self.part.hash.add_dict(self.basic_config)
 
-    def info(self, part):
+    def info(self, part: "Part"):
         """The primitive this part is, with its dimensions as they were resolved."""
         info: dict = super().info(part)
         info["primitive"] = copy.deepcopy(self.basic_config)
         return info
 
-    async def instantiate(self, part):
+    async def instantiate(self, part: "Part"):
         try:
             # Validated, moved and scaled as it is built, as a wrapper would do
             # it (see 'Shape.finish_request'), and said so.

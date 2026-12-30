@@ -33,6 +33,7 @@ that say the same thing share one pair of interfaces.
 import asyncio
 import contextlib
 import os
+import typing
 from pathlib import Path
 
 import ruamel.yaml
@@ -48,6 +49,9 @@ from ... import yaml_edit
 from ...assembly import Assembly, AssemblyChild
 from ...geom import Location
 from ...project import REPLACE_HINT, Project, already_declared
+
+if typing.TYPE_CHECKING:
+    from ...shape import Shape
 
 SUPPORTED_FORMATS = ("assy", "urdf")
 
@@ -254,7 +258,7 @@ def effective_joint(link, joints, warnings):
     return joints[chain[-1]]
 
 
-def at_link_frame(project: Project, assembly_name: str, link_name: str, item, shape_origin):
+def at_link_frame(project: Project, assembly_name: str, link_name: str, item: "Shape", shape_origin):
     """'item' seen from the link frame, so its mesh comes out in that frame.
 
     A link that is a sub-assembly already is in its own frame; a link that

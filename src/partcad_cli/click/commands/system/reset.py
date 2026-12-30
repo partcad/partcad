@@ -6,6 +6,7 @@
 
 import os
 import shutil
+import typing
 
 import rich_click as click
 
@@ -13,6 +14,9 @@ import partcad as pc
 from partcad_utils import conda as pc_conda
 from partcad_utils import state_dir
 from partcad_utils.user_config import user_config
+
+if typing.TYPE_CHECKING:
+    from ...cli_context import CliContext
 
 
 @click.option(
@@ -41,7 +45,7 @@ from partcad_utils.user_config import user_config
 )
 @click.command(help="Reset all internal states maintained by PartCAD")
 @click.pass_obj
-def cli(cli_ctx, repo_only: bool, sandbox_only: bool, cache_only: bool, yes: bool) -> None:
+def cli(cli_ctx: "CliContext", repo_only: bool, sandbox_only: bool, cache_only: bool, yes: bool) -> None:
     state_dir.confirm_reset(user_config.internal_state_dir, yes)
     with pc.telemetry.set_context(cli_ctx.otel_context):
         with pc.logging.Process("Reset", "global"):

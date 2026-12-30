@@ -48,6 +48,12 @@ from . import logging as pc_logging
 from . import scene_world, shape_envelope
 from .geom import Location
 
+if typing.TYPE_CHECKING:
+    from .context import Context
+    from .project import Project
+    from .scene import Scene
+    from .shape import Shape
+
 # The request's keys that no other analysis has.
 STREAM_KEY = "stream"
 GROUND_KEY = "ground"
@@ -66,7 +72,7 @@ PARTS_KEY = "parts"
 POINTS_KEY = "points"
 
 
-async def scene_of_async(ctx, shape, config):
+async def scene_of_async(ctx: Context, shape: Shape, config):
     """The scene 'config' names, unbuilt, with the object in it where it takes one; None where it names none.
 
     Raises:
@@ -78,7 +84,7 @@ async def scene_of_async(ctx, shape, config):
     if reference is None:
         return None
     package, name = resolve_resource_path(shape.project_name, reference)
-    project = ctx.get_project(package)
+    project: typing.Optional["Project"] = ctx.get_project(package)
     declared = project.get_scene_config(name) if project is not None else None
     if declared is None:
         raise pc_cae.CaeConfigError(
@@ -109,11 +115,11 @@ def _solids(node):
         yield from _solids(shape_envelope.placed(child, node.get(shape_envelope.KEY_LOCATION)))
 
 
-def _is(shape, item) -> bool:
+def _is(shape: Shape, item: Shape) -> bool:
     return (getattr(item, "project_name", None), getattr(item, "name", None)) == (shape.project_name, shape.name)
 
 
-async def _placed_async(ctx, shape, config, scene) -> tuple:
+async def _placed_async(ctx: Context, shape: Shape, config, scene: typing.Optional[Scene]) -> tuple:
     """Where the object is in its scene, and what else is there as a node of its own, or None."""
     offset = Location(config.settings.get(cae_flow.OFFSET) or [[0, 0, 0], [0, 0, 1], 0])
     if scene is None:
@@ -175,7 +181,7 @@ class Around:
         # Why each measurement PartCAD would have worked out was not, by its name: what a criterion that reads it is told.
         self.unknown: typing.Dict[str, str] = {}
 
-    async def world_async(self, ctx) -> "Around":
+    async def world_async(self, ctx: Context) -> "Around":
         """The world, the ground and the streams of it: all that is known without building anything.
 
         Raises:
@@ -235,7 +241,7 @@ class Around:
                 raise pc_cae.CaeConfigError("'%s: %s:': %s" % (config.label, cae_flow.STREAM, e)) from e
         return self
 
-    async def prepare_async(self, ctx) -> "Around":
+    async def prepare_async(self, ctx: Context) -> "Around":
         """And the rest: the object where it is, what is beside it, and what it is to the stream and the ground."""
         from . import measure, subject_facts
 
@@ -304,7 +310,7 @@ class Around:
             if name.startswith(tuple(kinds)):
                 self.unknown.setdefault(name, why)
 
-    async def _friction_async(self, ctx, touching) -> typing.Optional[float]:
+    async def _friction_async(self, ctx: Context, touching) -> typing.Optional[float]:
         """What the object grips the ground with: the lower of what it and the ground each say, and None unless both do.
 
         How well one thing grips another is a number of the two of them: what one
@@ -345,7 +351,7 @@ class Around:
             return None
         return min(own, float(said))
 
-    async def _point_async(self, ctx, center) -> list:
+    async def _point_async(self, ctx: Context, center) -> list:
         """What the moments are about, in the scene's frame."""
         from . import shape_ports
 

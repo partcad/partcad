@@ -53,6 +53,7 @@ are 'partcad_utils.shops', and what a choice comes to on a line is
 """
 
 import contextvars
+import typing
 from dataclasses import dataclass, field
 from typing import Optional, cast
 
@@ -61,6 +62,11 @@ from partcad_utils.shops import BUILD, CHOICES
 
 from . import cmf, procurement
 from .assembly import Assembly
+
+if typing.TYPE_CHECKING:
+    from .context import Context
+    from .project import Project
+    from .shape import Shape
 
 # How deep a chain of stock is followed: the cycle guard 'procurement' uses.
 MAX_STOCK_DEPTH = procurement.MAX_STOCK_DEPTH
@@ -89,11 +95,11 @@ class TreeIndex:
     objects: dict = field(default_factory=dict)
 
 
-def _qualified(obj) -> str:
+def _qualified(obj: "Shape") -> str:
     return "%s:%s" % (obj.project_name, obj.name)
 
 
-def _source(obj) -> Optional[str]:
+def _source(obj: "Shape") -> Optional[str]:
     """The file the object is made from - its script, its STEP file, its ASSY file - or None.
 
     What the IDE opens in an editor when the line's name is clicked. A path on
@@ -107,25 +113,25 @@ def _source(obj) -> Optional[str]:
     return os.path.abspath(path) if isinstance(path, str) and path else None
 
 
-def _material(obj) -> Optional[str]:
+def _material(obj: "Shape") -> Optional[str]:
     reference = getattr(obj, "material_reference", None)
     return reference() if reference is not None else None
 
 
-def _step_source(assembly):
+def _step_source(assembly: Assembly):
     # Imported here: 'assembly_guide' imports this module.
     from .assembly_guide import _step_source
 
     return _step_source(assembly)
 
 
-def _resolve_alias(ctx, assembly):
+def _resolve_alias(ctx: "Context", assembly: Assembly):
     from .assembly_guide import resolve_alias
 
     return resolve_alias(ctx, assembly)
 
 
-async def tree_async(ctx, obj, force_manufacturing: bool = False) -> tuple:
+async def tree_async(ctx: "Context", obj: "Shape", force_manufacturing: bool = False) -> tuple:
     """The tree of an object's line items, and the objects behind it.
 
     Returns '(tree, index)'. See the module docstring for what the tree is, and
@@ -146,7 +152,7 @@ async def tree_async(ctx, obj, force_manufacturing: bool = False) -> tuple:
     return tree, index
 
 
-def _manufacturable(obj, forced: bool) -> bool:
+def _manufacturable(obj: "Shape", forced: bool) -> bool:
     """Whether an object is meant to be made at all, where it is used.
 
     'manufacturable: false' on an object, or on its package (which every object
@@ -161,7 +167,7 @@ def _manufacturable(obj, forced: bool) -> bool:
     return forced or bool(getattr(obj, "is_manufacturable", True))
 
 
-def _part_problems(part, made: bool, bought: bool) -> list:
+def _part_problems(part: "Shape", made: bool, bought: bool) -> list:
     """What stops a part from being made, of what 'pc qual test' checks without geometry.
 
     Only asked of a part that says how it is made. Each is a failure of the
@@ -189,7 +195,7 @@ def _part_problems(part, made: bool, bought: bool) -> list:
     return problems
 
 
-async def _tolerance_problem(part) -> Optional[str]:
+async def _tolerance_problem(part: "Shape") -> Optional[str]:
     from .qual.basic.manufacturability import tolerance_failure
 
     try:
@@ -198,7 +204,7 @@ async def _tolerance_problem(part) -> Optional[str]:
         return "Its manufacturing tolerance cannot be read: %s" % e
 
 
-def _assembly_problems(assembly, content, bought: bool) -> list:
+def _assembly_problems(assembly: Assembly, content, bought: bool) -> list:
     """What stops an assembly from being put together, of what 'pc qual test' checks without geometry.
 
     An assembly is put together by following its Assembly YAML (ASSY) file - the
@@ -228,14 +234,16 @@ def _assembly_problems(assembly, content, bought: bool) -> list:
     return problems
 
 
-async def _node_async(ctx, obj, node_id, link, parent_name, index, depth, forced=False) -> dict:
+async def _node_async(ctx: "Context", obj: "Shape", node_id, link, parent_name, index, depth, forced=False) -> dict:
     index.objects[node_id] = obj
     if isinstance(obj, Assembly):
         return await _assembly_node_async(ctx, obj, node_id, link, parent_name, index, depth, forced)
     return await _part_node_async(ctx, obj, node_id, link, index, depth, forced)
 
 
-async def _assembly_node_async(ctx, assembly, node_id, link, parent_name, index, depth, forced=False) -> dict:
+async def _assembly_node_async(
+    ctx: "Context", assembly: Assembly, node_id, link, parent_name, index, depth, forced=False
+) -> dict:
     embedded = bool(assembly.config.get("child", False))
     target = _resolve_alias(ctx, assembly)
     await target.do_instantiate()
@@ -294,14 +302,14 @@ async def _assembly_node_async(ctx, assembly, node_id, link, parent_name, index,
     return node
 
 
-async def _part_node_async(ctx, part, node_id, link, index, depth, forced=False) -> dict:
+async def _part_node_async(ctx: "Context", part: "Shape", node_id, link, index, depth, forced=False) -> dict:
     index.objects[node_id] = part
     if procurement.is_made(part):
         # The packages of its suppliers, loaded before anything is read of how
         # it is bought: asking who makes it to order loads them below, and an
         # alias one of them publishes would then be seen by the next link to
         # this part and not by this one.
-        project = ctx.get_project(part.project_name)
+        project: Optional["Project"] = ctx.get_project(part.project_name)
         if project is not None:
             procurement.load_suppliers(ctx, await project.get_suppliers_async())
     offers = procurement.offers(part, ctx)
@@ -446,7 +454,7 @@ def chosen_builds(tree: dict, choices: Optional[dict] = None) -> frozenset:
     return frozenset(found)
 
 
-async def chosen_builds_async(ctx, obj, choices: Optional[dict] = None) -> frozenset:
+async def chosen_builds_async(ctx: "Context", obj: "Shape", choices: Optional[dict] = None) -> frozenset:
     """'chosen_builds' of the tree of 'obj', a part or an assembly.
 
     The tree is only worked out when there is a choice to build at all: with

@@ -46,11 +46,14 @@ from partcad_utils import parameters as pc_parameters
 from . import logging as pc_logging
 from .config import declared_parameter_type, parameter_overrides
 
+if typing.TYPE_CHECKING:
+    from .project import Project
+
 
 class SharedParameters:
     """The shared parameters of one package. See the module docstring."""
 
-    def __init__(self, project):
+    def __init__(self, project: "Project"):
         self.project = project
         # name -> the holder: the one declaration every sharing object has.
         self._holders: dict[str, dict] = {}

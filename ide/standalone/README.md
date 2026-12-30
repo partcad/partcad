@@ -182,7 +182,7 @@ also points `partcad.servicePath` at the bundled `partcad-json-rpc` and prepends
 PATH of the integrated terminal, so `pc` works in it without the user installing anything.
 
 The PartCAD extension does the PATH half for itself now too (`partcad.addToolsToTerminalPath`, see
-`ide/vscode/AGENTS.md`), so inside this IDE both run. They agree on the directory -- the extension
+`docs/notes/vscode/installation.md`), so inside this IDE both run. They agree on the directory -- the extension
 resolves `partcad.servicePath`, which `bootstrap` has just pointed at the bundled service -- so the only effect
 is that it appears on `PATH` twice. This part of `bootstrap` stays because it is what sets `servicePath` in the
 first place, and because it has to work in an editor where the PartCAD extension is disabled.
@@ -280,7 +280,7 @@ was tried and left the window restricted. `tools/verify_bundle.py` fails a build
 carry the flag.
 
 In a regular VS Code nothing of this applies: the extension supports untrusted workspaces as `limited`, asks
-for trust, and starts nothing until it has it -- "Workspace trust" in `../vscode/AGENTS.md`.
+for trust, and starts nothing until it has it -- "Workspace trust" in `docs/notes/vscode/installation.md`.
 
 ## Where things end up on the user's machine
 

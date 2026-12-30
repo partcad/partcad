@@ -11,10 +11,15 @@ directory, a page at a time; an object, only the commits that changed it (its
 declaration, or a file it is built from), each with how.
 """
 
+import typing
+
 import rich_click as click
 
 from ....operations_args import echo_json, print_revisions, run_subject, target_options
 from ....parameters import param_option, param_params
+
+if typing.TYPE_CHECKING:
+    from ....cli_context import CliContext
 
 
 @click.command(
@@ -31,7 +36,7 @@ from ....parameters import param_option, param_params
 @param_option
 @click.argument("object", type=str, required=False)
 @click.pass_obj
-def cli(cli_ctx, package, interface, assembly, scene, sketch, limit, after, as_json, params, object):
+def cli(cli_ctx: "CliContext", package, interface, assembly, scene, sketch, limit, after, as_json, params, object):
     extra = {"limit": limit, **({"after": after} if after else {}), **param_params(params)}
     result = run_subject(cli_ctx, "ops.rev.list", (package, interface, assembly, scene, sketch, object), extra)
     if as_json:

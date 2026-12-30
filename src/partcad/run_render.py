@@ -60,6 +60,12 @@ from . import logging as pc_logging
 from . import record_render
 from . import simulation as pc_simulation
 
+if typing.TYPE_CHECKING:
+    from .context import Context
+    from .output import Implementation
+    from .scene import Scene
+    from .shape import Shape
+
 # The marker written into the directory of frames once the run is over: what the
 # renderer stops waiting at. Its twin is 'run_poses.END' in '//builtin/render'.
 END = "end.json"
@@ -273,7 +279,7 @@ class Fuser(pc_feeds.Listener):
         )
 
 
-def _needs_frames(impl, request) -> bool:
+def _needs_frames(impl: Implementation, request) -> bool:
     """Whether a render reads frames: a video, a 3D one, a trajectory, or a picture at a time - not the sheet, nor 'before' or 'after'."""
     made = str(impl.parameters.get("output_format") or "").lower()
     at = request.get("at")
@@ -354,7 +360,7 @@ def mesh_wanted(
     return sorted(i for i in needed if 0 <= i < count)
 
 
-def is_video(impl) -> bool:
+def is_video(impl: Implementation) -> bool:
     return str(impl.parameters.get("output_format") or "").lower() == "video"
 
 
@@ -546,11 +552,11 @@ class Sender:
 
 
 async def render_async(
-    ctx,
-    shape,
+    ctx: Context,
+    shape: Shape,
     kind: str,
     declaration,
-    impl,
+    impl: Implementation,
     request: dict,
     path: str,
     plugin: typing.Optional[str] = None,
@@ -560,7 +566,7 @@ async def render_async(
     after_run: typing.Optional[typing.Callable[[object], dict]] = None,
     closing: float = CLOSE_SECONDS,
     keep_up: bool = False,
-):
+) -> tuple[typing.Any, typing.Any]:
     """Make (or read back) one simulation's run and draw it with 'impl' into 'path': '(run result, render result)'.
 
     'request' is the render's, as 'record_render.render_async' takes it, without
@@ -782,7 +788,17 @@ _MISSED = object()
 
 
 async def _draw_afterwards(
-    ctx, scene, wrapped, impl, request, path, result, fuser, after_run=None, who=None, subject=None
+    ctx: Context,
+    scene: Scene,
+    wrapped,
+    impl: Implementation,
+    request,
+    path,
+    result,
+    fuser,
+    after_run=None,
+    who=None,
+    subject=None,
 ):
     """Draw a run that is over with 'impl' into 'path', its frames read back from the cache where none landed: its result.
 
@@ -928,12 +944,12 @@ def _bound(name) -> str:
     return "the '%s' setting (%s)" % BOUND_NAMES[name]
 
 
-def _holds_all(impl) -> bool:
+def _holds_all(impl: Implementation) -> bool:
     """Whether a built-in drawing of a mesh run holds every frame it is handed at once: a glTF's targets do."""
     return str(impl.format_name).lower() == "glb"
 
 
-def _reads_a_stretch(impl) -> bool:
+def _reads_a_stretch(impl: Implementation) -> bool:
     """Whether a look at a run reads a stretch of its frames - a video, a 3D one, a trajectory - rather than a picture's."""
     return str(impl.parameters.get("output_format") or "").lower() in ("video", "glb", "trajectory")
 
@@ -1046,7 +1062,7 @@ def _afterwards(request, result, fuser, after_run=None) -> dict:
     return asked
 
 
-async def _kept_as_drawn(ctx, impl, request, path, result, fuser, after_run, drawn) -> None:
+async def _kept_as_drawn(ctx: Context, impl: Implementation, request, path, result, fuser, after_run, drawn) -> None:
     """Store a video drawn live as the answer to its request without 'live', where it is the run's video.
 
     That is where it passed over none of its frames ('skipped'), of a run that
@@ -1110,7 +1126,7 @@ def fed(result) -> bool:
     return bool(((getattr(result, "result", None) or {}).get("feed") or {}).get("kind") in pc_feed.KINDS)
 
 
-async def pictures_async(ctx, result, directory: str, video: bool = True) -> dict:
+async def pictures_async(ctx: Context, result, directory: str, video: bool = True) -> dict:
     """The pictures a run that fed is shown with - before, after - and its recording, drawn by PartCAD: '{moment: path}'.
 
     What the IDE's Multibody tab opens on, which a plugin that writes its poses

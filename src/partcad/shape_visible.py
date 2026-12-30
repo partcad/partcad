@@ -32,9 +32,14 @@ nothing that measures, checks, analyses or exports the part ever sees it: it is
 asked for by 'Shape.show_async' and by nothing else.
 """
 
+import typing
+
 from . import cache_artifacts
 from . import logging as pc_logging
 from . import sandbox_versions, section_cuts, shape_envelope, shape_section
+
+if typing.TYPE_CHECKING:
+    from .context import Context
 
 # What it takes in the sandbox: OCP for the geometry, numpy and scipy for the
 # grid the empty space is followed on - all three in every sandbox's own
@@ -47,7 +52,7 @@ def _check(cut):
         raise Exception("Working out what can be seen produced no shape tree")
 
 
-async def cut_async(ctx, tree, section=None, cacheable: bool = True, owner=None):
+async def cut_async(ctx: typing.Optional["Context"], tree, section=None, cacheable: bool = True, owner=None):
     """What 'visible_async' answers, as the 'section_cuts.Cut' every caller of it is handed; None for no tree.
 
     The cut is shared: 'visible_async' is what hands a caller a tree of its own.
@@ -101,7 +106,7 @@ async def cut_async(ctx, tree, section=None, cacheable: bool = True, owner=None)
     return cut
 
 
-async def visible_async(ctx, tree, section=None, cacheable: bool = True, owner=None):
+async def visible_async(ctx: "Context", tree, section=None, cacheable: bool = True, owner=None):
     """'tree' - the BREP form - cut by 'section' (None: not cut), with every print in it stripped of what cannot be seen.
 
     A node with nothing left inside the box loses its geometry, as

@@ -13,6 +13,8 @@ object. From HEAD to WORKTREE by default, so that with no option it is what is
 not committed yet.
 """
 
+import typing
+
 import rich_click as click
 
 from ....operations_args import (
@@ -26,6 +28,9 @@ from ....operations_args import (
     target_options,
 )
 from ....parameters import param_option, param_params
+
+if typing.TYPE_CHECKING:
+    from ....cli_context import CliContext
 
 
 @click.command(
@@ -52,7 +57,7 @@ from ....parameters import param_option, param_params
 @click.argument("object", type=str, required=False)
 @click.pass_obj
 def cli(
-    cli_ctx,
+    cli_ctx: "CliContext",
     package,
     interface,
     assembly,

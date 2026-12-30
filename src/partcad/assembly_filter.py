@@ -48,7 +48,7 @@ from . import telemetry
 from .assembly import Assembly, AssemblyChild
 
 
-def derive(source, children, name=None, config=None):
+def derive(source: Assembly, children, name=None, config=None):
     """An assembly holding exactly ``children``, built here rather than read.
 
     ``source`` is the assembly this is a view of: it supplies the kind of object
@@ -121,7 +121,7 @@ def _recast(child: AssemblyChild, item, name=None) -> AssemblyChild:
 
 
 @telemetry.instrument_function_async("assembly_filter.filtered")
-async def filtered_async(assembly, mask, where: str = "the filter"):
+async def filtered_async(assembly: Assembly, mask, where: str = "the filter"):
     """``assembly`` with only the links ``mask`` keeps, as an assembly of its own.
 
     ``None`` as the mask is no filter at all and the assembly itself comes back,
@@ -146,7 +146,7 @@ async def filtered_async(assembly, mask, where: str = "the filter"):
     return derive(assembly, kept)
 
 
-async def _filter_children(assembly, mask, where: str, problems: list) -> list:
+async def _filter_children(assembly: Assembly, mask, where: str, problems: list) -> list:
     """The children of ``assembly`` that ``mask`` keeps, in declaration order.
 
     Every child has a name this assembly addresses it by -- its own, or its

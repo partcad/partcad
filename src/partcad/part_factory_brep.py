@@ -1,10 +1,16 @@
 import os
+import typing
 
 from . import logging as pc_logging
 from . import shape_envelope, telemetry, wrapper
 from .exception import PartFactoryError
 from .part_factory_file import PartFactoryFile
 from .process_crash import command_failure
+
+if typing.TYPE_CHECKING:
+    from .context import Context
+    from .part import Part
+    from .project import Project
 
 
 @telemetry.instrument()
@@ -13,7 +19,7 @@ class PartFactoryBrep(PartFactoryFile):
 
     PYTHON_SANDBOX_VERSION = "3.10"
 
-    def __init__(self, ctx, source_project, target_project, config):
+    def __init__(self, ctx: "Context", source_project: "Project", target_project: "Project", config):
         """
         Initialize the BREP part factory.
         """
@@ -22,7 +28,7 @@ class PartFactoryBrep(PartFactoryFile):
             self._create(config)
             self.runtime = None  # Lazy initialization for the sandbox runtime
 
-    async def instantiate(self, part):
+    async def instantiate(self, part: "Part"):
         """
         Instantiate a BREP part by reading it in a sandbox wrapper.
 

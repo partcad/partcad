@@ -38,6 +38,7 @@ import sys
 import threading
 import time
 import traceback
+import typing
 from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
 from partcad_utils import logging as pc_logging
@@ -49,6 +50,9 @@ from ..core.cancellation import REQUEST_CANCELLED, CancelToken, cancelled_respon
 from ..core.lanes import SUPERSEDED, lane_of
 from ..rpc import turns
 from ..rpc.dispatcher import INTERNAL_ERROR
+
+if typing.TYPE_CHECKING:
+    from ..core.session import Session
 
 _logger = logging.getLogger(__name__)
 
@@ -121,7 +125,7 @@ def client_level(level) -> Optional[int]:
     return max(logging.DEBUG, min(level, logging.ERROR))
 
 
-def connection_level(session, level) -> Optional[int]:
+def connection_level(session: "Session", level) -> Optional[int]:
     """What a connection that stated 'level' (None: none) is told: that, or the daemon's own ('Session.default_log_level').
 
     None - everything - for a session that cannot say its own (one standing in
@@ -133,7 +137,7 @@ def connection_level(session, level) -> Optional[int]:
     return default() if callable(default) else None
 
 
-def state_level(session, connection, level) -> None:
+def state_level(session: "Session", connection, level) -> None:
     """Tell 'session' what 'connection' (an object of its own) logs at, None once it has gone ('Session.state_log_level').
 
     Nothing for a session that keeps no levels (one standing in for the
@@ -626,7 +630,7 @@ class Dispatch:
     def __init__(
         self,
         dispatcher,
-        session,
+        session: "Session",
         name: str = "partcad-dispatch",
         requests: Optional[int] = None,
         contexts: Optional[int] = None,

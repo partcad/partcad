@@ -5,15 +5,19 @@
 #
 
 import os
+import typing
 
 import rich_click as click
 
 import partcad as pc
 
+if typing.TYPE_CHECKING:
+    from ....cli_context import CliContext
+
 
 @click.command(help="Clear telemetry data")
 @click.pass_obj
-def cli(cli_ctx) -> None:
+def cli(cli_ctx: "CliContext") -> None:
     with pc.telemetry.set_context(cli_ctx.otel_context):
         with pc.logging.Process("SysTelClear", "global"):
             id_path = pc.user_config.get_generated_id_path()

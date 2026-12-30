@@ -4,6 +4,7 @@
 # Licensed under Apache License, Version 2.0.
 #
 
+import typing
 from pathlib import Path
 from typing import Optional, Tuple
 
@@ -11,8 +12,11 @@ from partcad.project import Project
 from partcad_utils import logging as pc_logging
 from partcad_utils.part_kinds import FILE_PART_FACTORIES
 
+if typing.TYPE_CHECKING:
+    from ...context import Context
 
-def addable_part_kinds(ctx) -> Tuple[str, ...]:
+
+def addable_part_kinds(ctx: "Context") -> Tuple[str, ...]:
     """The part types a part can be added from a file as: what 'pc add part' takes.
 
     PartCAD's own file-reading factories, then the native CAD formats it ships

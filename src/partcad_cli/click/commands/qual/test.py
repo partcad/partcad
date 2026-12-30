@@ -35,6 +35,7 @@ under `--no-ansi`, which sends the log to standard error.
 import json
 import os
 import sys
+import typing
 
 import rich_click as click
 
@@ -44,6 +45,9 @@ from ...impl_params import impl_param_option, impl_param_params
 from ...parameters import param_option, param_params
 from ...service import run
 from ...simulation_output import save_state, save_video
+
+if typing.TYPE_CHECKING:
+    from ...cli_context import CliContext
 
 # The options that only a run of the simulations alone takes.
 SIMULATION_OPTIONS = ("--json", "--plugin", "--before", "--after", "--video")
@@ -158,7 +162,7 @@ SIMULATION_OPTIONS = ("--json", "--plugin", "--before", "--after", "--video")
 @click.argument("object", type=str, required=False)
 @click.pass_obj
 def cli(
-    cli_ctx,
+    cli_ctx: "CliContext",
     package,
     recursive,
     fast_only,
@@ -304,7 +308,9 @@ def not_qualified(failed: list) -> str:
     return "Qualification failed: %s" % (named or "see the errors above")
 
 
-def simulate(cli_ctx, request: dict, as_json: bool, before_path, after_path, video_path, pre_commit=False) -> None:
+def simulate(
+    cli_ctx: "CliContext", request: dict, as_json: bool, before_path, after_path, video_path, pre_commit=False
+) -> None:
     """Every simulation the object declares, run and reported as it ran: `qual.simulate`."""
     result = run(cli_ctx, "qual.simulate", request, needs_context=True)
 

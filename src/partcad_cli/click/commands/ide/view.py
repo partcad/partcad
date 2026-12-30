@@ -5,6 +5,7 @@
 #
 
 import functools
+import typing
 
 import rich_click as click
 
@@ -13,6 +14,9 @@ from partcad_ide_client.protocol import SCENARIO_TABS, VIEWER_STUDIES, VIEWER_TA
 from ... import object_kind
 from ...parameters import param_option, param_params
 from ...service import run
+
+if typing.TYPE_CHECKING:
+    from ...cli_context import CliContext
 
 # What each tab is called on the command line, where it differs from its id:
 # 'supply' is the tab the viewer labels "Buy", and the flag says what the tab
@@ -162,7 +166,9 @@ def tab_options(command):
 @click.argument("object", type=str, required=False)  # help="Part (default), assembly or scene to test"
 @click.pass_context
 @click.pass_obj
-def cli(cli_ctx, context, verbal, package, interface, assembly, sketch, scene, scenario, params, object, tab):
+def cli(
+    cli_ctx: "CliContext", context, verbal, package, interface, assembly, sketch, scene, scenario, params, object, tab
+):
     if tab is not None and verbal:
         raise click.UsageError("--verbal shows nothing in the viewer, so it opens no tab of it.")
     if scenario is not None and tab not in SCENARIO_TABS:

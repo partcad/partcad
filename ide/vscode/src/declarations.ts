@@ -10,7 +10,7 @@
  * at (`type:`, `path:`).
  *
  * Read off the text a line at a time, not parsed. The file is a Jinja2
- * template that renders to YAML (see "YAML diagnostics" in AGENTS.md), so as
+ * template that renders to YAML (see docs/notes/vscode/diagnostics.md), so as
  * written it is often not YAML at all, and what is wanted here is a place in
  * what the user wrote -- the editor's buffer, saved or not -- rather than a
  * value. The rules are those of block-style YAML, which is how PartCAD writes

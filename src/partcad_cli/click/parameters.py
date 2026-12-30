@@ -6,7 +6,7 @@
 """'-p'/'--param', shared by every command about an instance of an object.
 
 A command about an object's declaration -- 'pc req add', 'pc ops' -- need not
-take it, for the reasons 'src/partcad_cli/AGENTS.md' gives beside '-p'.
+take it, for the reasons 'docs/notes/cli/arguments.md' gives beside '-p'.
 
 An object with particular parameter values is named by them: 'bolt;length=10'
 is the bolt ten long, and every command that takes an object takes that name.

@@ -8,6 +8,7 @@
 #
 
 import copy
+import typing
 
 from . import basic_shapes
 from . import config as pc_config
@@ -15,6 +16,11 @@ from . import expr
 from . import logging as pc_logging
 from . import telemetry
 from .sketch_factory import SketchFactory
+
+if typing.TYPE_CHECKING:
+    from .context import Context
+    from .project import Project
+    from .sketch import Sketch
 
 
 # TODO(clairbee): distinguish between inner and outer wires?
@@ -32,7 +38,7 @@ class SketchFactoryBasic(SketchFactory):
     PYTHON_SANDBOX_VERSION = None
     CODE_VERSIONS = ((basic_shapes.CODE_NAME, basic_shapes.CACHE_VERSION),)
 
-    def __init__(self, ctx, source_project, target_project, config):
+    def __init__(self, ctx: "Context", source_project: "Project", target_project: "Project", config):
         super().__init__(
             ctx,
             source_project,
@@ -63,7 +69,7 @@ class SketchFactoryBasic(SketchFactory):
         self.sketch.built_in_place = True
         self.sketch.hash.add_dict(self.basic_config)
 
-    def info(self, sketch):
+    def info(self, sketch: "Sketch"):
         """The outline this sketch is built from, beside the usual shape info.
 
         Reported because it is not what the declaration says any more once the
@@ -79,7 +85,7 @@ class SketchFactoryBasic(SketchFactory):
         info["outline"] = copy.deepcopy(self.basic_config)
         return info
 
-    async def instantiate(self, sketch):
+    async def instantiate(self, sketch: "Sketch"):
         try:
             payload, measurements = basic_shapes.sketch(self.basic_config)
         except ValueError as e:

@@ -14,6 +14,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import typing
 
 from partcad_utils.parameters import parameter_value
 
@@ -24,6 +25,10 @@ from .part_factory_file import PartFactoryFile
 from .part_factory_homogen import PartFactoryHomogen
 from .process_crash import command_failure
 from .process_output import decode as decode_output
+
+if typing.TYPE_CHECKING:
+    from .context import Context
+    from .project import Project
 
 
 def _scad_literal(value):
@@ -186,7 +191,7 @@ class PartFactoryScad(PartFactoryHomogen, PartFactoryFile):
     # The sandboxed runtime used to keep build123d out of the main process
     PYTHON_SANDBOX_VERSION = sandbox_versions.DEFAULT_PYTHON_VERSION
 
-    def __init__(self, ctx, source_project, target_project, config, can_create=False):
+    def __init__(self, ctx: "Context", source_project: "Project", target_project: "Project", config, can_create=False):
         with pc_logging.Action("InitOpenSCAD", target_project.name, config["name"]):
             super().__init__(
                 ctx,

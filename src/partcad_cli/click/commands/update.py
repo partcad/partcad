@@ -11,9 +11,14 @@ moved to the tip of its branch, then the workspace's dependencies fetched again,
 and with `-r` everything below them too.
 """
 
+import typing
+
 import rich_click as click
 
 from .ops.deps.update import RECURSIVE_HELP, update
+
+if typing.TYPE_CHECKING:
+    from ..cli_context import CliContext
 
 
 @click.command(
@@ -22,7 +27,7 @@ from .ops.deps.update import RECURSIVE_HELP, update
 )
 @click.option("--recursive", "-r", is_flag=True, help=RECURSIVE_HELP)
 @click.pass_obj
-def cli(cli_ctx, recursive):
+def cli(cli_ctx: "CliContext", recursive):
     click.echo("'pc update' is 'pc ops deps update --all%s' now" % (" -r" if recursive else ""), err=True)
     result = update(cli_ctx, None, (), True, recursive)
     click.echo("Successfully updated %d packages" % (result.get("count") or 0))
