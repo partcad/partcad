@@ -879,10 +879,16 @@ suite('The Requirements tab', () => {
             conditions: null,
             expect: null,
         });
-        // An amount the change added is taken out as the others are put back.
+        // An amount the change added is taken out as the others it wrote are put back.
+        const limits = { displacement: 3, mass: 6, volume: '10%' };
         assert.deepStrictEqual(
-            undo({ op: 'add', requirement: 'match', name: ':old', value: { displacement: 3 }, replace: true })?.value,
+            undo({ op: 'add', requirement: 'match', name: ':old', value: limits, replace: true })?.value,
             { displacement: null, mass: 5, volume: '10%' },
+        );
+        // Of an amount it did not write nothing is said: somebody may have changed it since.
+        assert.deepStrictEqual(
+            undo({ op: 'add', requirement: 'match', name: ':old', value: { mass: 6 }, replace: true })?.value,
+            { mass: 5 },
         );
         // Removed: put back, beside what is left of it.
         assert.deepStrictEqual(undo({ op: 'remove', requirement: 'interface', name: 'm3', instances: ['left'] }), {
@@ -894,7 +900,13 @@ suite('The Requirements tab', () => {
             instances: ['left'],
         });
         const amount = undo({ op: 'remove', requirement: 'match', name: ':old', amounts: ['mass'] });
-        assert.deepStrictEqual([amount?.value, amount?.replace], [{ mass: 5, volume: '10%' }, true]);
+        assert.deepStrictEqual([amount?.value, amount?.replace], [{ mass: 5 }, true]);
+        const whole = undo({ op: 'remove', requirement: 'match', name: ':old' });
+        assert.deepStrictEqual([whole?.value, whole?.replace], [{ mass: 5, volume: '10%' }, false]);
+        // The mass by its other name is the same amount.
+        const heavy = editable({ section: { match: { ':old': { weight: 5, volume: 1 } } } });
+        const weighed = { op: 'remove' as const, requirement: 'match' as const, name: ':old', amounts: ['weight'] };
+        assert.deepStrictEqual(undoOf(weighed, heavy)?.value, { mass: 5 });
         assert.strictEqual(undo({ op: 'remove', requirement: 'has', name: 'has_private_dependencies' })?.value, false);
         // What names a feature is not put back with it, and what is not written here is not known.
         assert.strictEqual(
@@ -1035,6 +1047,20 @@ suite('The Requirements tab', () => {
         assert.deepStrictEqual(folds(), [[LOCATION_FOLD, true]]);
         assert.strictEqual(find(root, 'vector').length, 2);
         assert.strictEqual(labelled(root, 'Faces Z').value, '-1');
+    });
+
+    test('a form whose first field to type in is folded away opens there', () => {
+        const address = { requirement: 'interface' as const, name: 'm3', instance: 'left' };
+        const { root } = drawn(
+            editable({
+                section: { interfaces: { m3: { left: null } } },
+                requirements: [{ ...check('interfaces', 'm3', true), address }],
+            }),
+        );
+        labelled(root, 'Edit m3').fire('click');
+        // Its name and its instance are what it is about: where it has to be is all there is to change.
+        assert.strictEqual(find(root, 'requirements-fold')[0].open, true);
+        assert.strictEqual(FakeElement.active, labelled(root, 'Position X'));
     });
 
     test('names there are already are offered as they are typed', () => {
@@ -1291,6 +1317,22 @@ suite('The Requirements tab', () => {
         ]);
     });
 
+    test('conditions that are all taken out of a feature are not sent back as they were', () => {
+        const holds = { desc: 'Holds a shelf', conditions: { fix: 'wall' }, expect: 'a < 1' };
+        const { root, sent } = drawn(
+            editable({
+                condition_fields: CONDITION_FIELDS,
+                section: { features: { holds } },
+                features: [{ name: 'holds', desc: holds.desc, simulations: [] }],
+                requirements: [],
+            }),
+        );
+        labelled(root, 'Edit holds').fire('click');
+        labelled(root, 'Remove the condition fix').fire('click');
+        button(root, 'Save').fire('click');
+        assert.deepStrictEqual(sent[0].value, { desc: holds.desc, conditions: null, expect: 'a < 1' });
+    });
+
     test('conditions are typed as YAML where rows cannot hold them, and asked of no package', () => {
         const kinds = (part: RequirementsData, asText = false) =>
             formFields('feature', part, false, { asText }).map(({ key, kind }) => [key, kind]);
@@ -1383,6 +1425,11 @@ suite('The Requirements tab', () => {
         // A sentence is what it was, from a daemon that says so and from one that does not know.
         assert.strictEqual(ensuredBanner({ name: 'x', desc: '', simulations: [], conditions: null }), undefined);
         assert.strictEqual(ensuredBanner({ name: 'x', desc: '', simulations: [] }), undefined);
+    });
+
+    test('whether it is ensured is taken back with the marks while it is checked again', () => {
+        const taken = withoutVerdicts(data({ features: [stating(LOADED)] })).features[0];
+        assert.deepStrictEqual(ensuredBanner(taken)?.label, 'not checked yet');
     });
 
     test('what it expects is a criterion a line', () => {

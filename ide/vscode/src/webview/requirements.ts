@@ -396,6 +396,7 @@ export function withoutVerdicts(data: RequirementsData): RequirementsData {
     return {
         ...data,
         verified: false,
+        features: data.features.map((feature) => ({ ...feature, ensured: null })),
         requirements: data.requirements.map((check) => ({ ...check, passed: null, detail: null })),
     };
 }
@@ -807,7 +808,8 @@ export function editFrom(
             if (stated !== undefined && 'field' in stated) {
                 return stated;
             }
-            const conditions = stated?.conditions ?? (values.conditions ?? '').trim();
+            // The text is what the form opened with, so it says nothing once the rows are what is asked for.
+            const conditions = stated === undefined ? (values.conditions ?? '').trim() : (stated.conditions ?? '');
             const expect = (values.expect ?? '').trim();
             if (conditions === '' && expect === '' && editing === undefined) {
                 // Prose, not a value: sent as it is.
@@ -948,8 +950,11 @@ export function undoOf(edit: RequirementEdit, data: RequirementsData): Requireme
         // What a replacement does not say of a feature is kept, so all of it is said.
         value = { conditions: null, expect: null, ...(isMapping(before) ? before : { desc: before }) };
     } else if (requirement === 'match') {
-        const added = Object.keys(edit.op === 'add' ? record(edit.value) : {});
-        value = { ...Object.fromEntries(added.map((amount) => [amount, null])), ...amountsOf(before) };
+        // The amounts the change is about and no others: one written since is not this change's to overwrite.
+        const held = amountsOf(before);
+        const changed = edit.op === 'add' ? Object.keys(record(edit.value)) : (edit.amounts ?? Object.keys(held));
+        const amounts = changed.map((amount) => (amount === 'weight' ? 'mass' : amount));
+        value = Object.fromEntries(amounts.map((amount) => [amount, held[amount] ?? null]));
     }
     return {
         op: 'add',
@@ -1240,6 +1245,10 @@ export class RequirementsView {
         }
         // The first field there is something to type in.
         const first = fields.find(({ fixed }) => fixed !== true);
+        if (first?.fold !== undefined) {
+            // A field folded away takes no focus.
+            this.form.unfolded.add(first.fold);
+        }
         this.goTo = first?.kind === 'vector' ? `${first.key}.x` : first?.key;
         this.render();
     }
