@@ -96,7 +96,7 @@ From the JSON:
 Then, for the words of the notice:
 
 ```sh
-pc --no-ansi ops rev diff --since <from> <object> 2>&1     # what each changed object means now, against then
+pc --no-ansi ops rev diff --from <from> --to <to> <object> 2>&1   # what each changed object means at <to>, against then
 git -C <package dir> log --format='%h %ad %an %s' --date=short <from>..HEAD -- .
 pc --no-ansi comment list --json <object> 2>/dev/null       # review threads on it, if any
 ```

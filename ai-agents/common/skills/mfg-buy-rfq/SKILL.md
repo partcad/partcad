@@ -299,7 +299,7 @@ In this order:
   "currency": "EUR",
   "language": "en",
   "revision": {"commit": "<sha>", "tag": "<tag or null>", "uncommitted": false},
-  "lines": [{"name": "//package:bracket", "hash": "<pc ops hash>", "qualified": "passed"}],
+  "lines": [{"name": "//package:bracket", "hash": "<pc ops hash>", "qualified": "passed: manufacturability"}],
   "files": [
     {"path": "parts/bracket.step", "of": "//package:bracket",
      "command": "pc --no-ansi design export -t step -O <destination>/parts bracket"}
