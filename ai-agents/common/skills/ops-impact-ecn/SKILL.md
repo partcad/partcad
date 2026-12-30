@@ -35,7 +35,7 @@ and ask.
 
 - **From**: the revision the notice is about change since -- a release tag, the
   tag a request for quotation went out from (`rfq/<object>/<date>`, if
-  `/pc:mfg-buy-rfq` suggested one), a commit or a branch. If it was not said,
+  `/pc:manuf-buy-rfq` suggested one), a commit or a branch. If it was not said,
   list the candidates and ask:
 
   ```sh
@@ -46,7 +46,7 @@ and ask.
 - **To**: by default the files on disk (`WORKTREE`), which includes what is not
   committed; `HEAD` for what is committed only, or `STAGED`. Say in the notice
   which, and whether anything was uncommitted (`pc ops rev status`).
-- **The destination**: as `/pc:mfg-buy-rfq` §1, defaulting to
+- **The destination**: as `/pc:manuf-buy-rfq` §1, defaulting to
   `./out/ecn/<package>-<from>-<YYYY-MM-DD>/`.
 
 Everything on the *after* side of the notice is of that one state, `<to>`, or
@@ -138,7 +138,7 @@ pc --no-ansi bom --json <package>@<to>:<assembly> 2>/dev/null > after.json      
 ```
 
 Name the *after* side at its state even when it is `WORKTREE`: that is what
-makes the two comparable. Build vs Buy choices (`/pc:mfg-bvb`) are saved under
+makes the two comparable. Build vs Buy choices (`/pc:manuf-bvb`) are saved under
 an object's plain name, so an assembly named at any state is listed with
 nothing chosen -- every line that can be both bought and built, bought -- on
 both sides alike, and a difference between the two is a difference in the
@@ -190,7 +190,7 @@ receipt; leave it for the user to commit. A run on an object named at a commit,
 
 - **Files**: the drawings, STEP files and meshes of each changed object, and the
   assembly instructions of each affected assembly. A folder written by
-  `/pc:mfg-buy-rfq` or `/pc:mfg-cost` from the old state is out of date when a
+  `/pc:manuf-buy-rfq` or `/pc:manuf-cost` from the old state is out of date when a
   hash in its `manifest.json` differs from what `pc --no-ansi ops hash
   <package>@<to>:<line>` prints, or when that command answers that the package
   declares no such object because the line was removed: name the folder, and
@@ -246,7 +246,7 @@ As headings, in this order:
 
 ### `manifest.json`
 
-The shape `/pc:mfg-buy-rfq` §6 gives, with `"kind": "ops-impact-ecn"`, the two
+The shape `/pc:manuf-buy-rfq` §6 gives, with `"kind": "ops-impact-ecn"`, the two
 states, the hash at `<to>` of each changed object, and every command whose output a
 figure in `ecn.md` came from.
 

@@ -1,14 +1,14 @@
 ---
-name: mfg-buy-rfq
-description: Write a request for quotation for the lines of a PartCAD part or assembly that a supplier PartCAD cannot ask itself is to make - a machine shop, a print bureau, a contract manufacturer - as a folder holding a cover sheet, one CSV row per line (quantity, method, material, finish, stock, tolerance, size, mass, hash and qualification verdict), a STEP file, a drawing (`//builtin/draft`) and, for a printed part, a mesh of each, the assembly and its instructions when the supplier assembles it, the currency and the delivery country and city the user's configuration gives (`pc system locale`), and a manifest naming the revision and the command behind every file. Use for /pc:mfg-buy-rfq, or when the user asks for an RFQ, a request for quote, a drawing package, a technical data package or anything to send to a shop - including when a sourcing skill of another plugin, such as Claude for Manufacturing, needs the design files. It sends nothing and orders nothing. For quotes from the stores and manufacturers PartCAD can ask use /pc:mfg-buy.
+name: manuf-buy-rfq
+description: Write a request for quotation for the lines of a PartCAD part or assembly that a supplier PartCAD cannot ask itself is to make - a machine shop, a print bureau, a contract manufacturer - as a folder holding a cover sheet, one CSV row per line (quantity, method, material, finish, stock, tolerance, size, mass, hash and qualification verdict), a STEP file, a drawing (`//builtin/draft`) and, for a printed part, a mesh of each, the assembly and its instructions when the supplier assembles it, the currency and the delivery country and city the user's configuration gives (`pc system locale`), and a manifest naming the revision and the command behind every file. Use for /pc:manuf-buy-rfq, or when the user asks for an RFQ, a request for quote, a drawing package, a technical data package or anything to send to a shop - including when a sourcing skill of another plugin, such as Claude for Manufacturing, needs the design files. It sends nothing and orders nothing. For quotes from the stores and manufacturers PartCAD can ask use /pc:manuf-buy.
 ---
 
-# pc:mfg-buy-rfq
+# pc:manuf-buy-rfq
 Write what a supplier quotes from. `$ARGUMENTS` names the object, and may say
 how many are to be built, which lines go out (every made one, or "the CNC
 parts", "only the sheet metal"), and where the folder goes.
 
-`/pc:mfg-buy` asks the suppliers PartCAD has a provider for, and gets prices
+`/pc:manuf-buy` asks the suppliers PartCAD has a provider for, and gets prices
 back. Most shops have none: they are sent files and a cover sheet, and answer
 by email. This skill writes that request.
 
@@ -114,7 +114,7 @@ Each of `lines` has `name`, `kind`, `count` (how many one product needs),
 `choice` (`build`, `buy`, or null where it is *Incomplete*), `fixed`, `reason`,
 `vendor` and `sku`. The choices are the user's, saved on this machine in the
 shop they use (`~/.partcad/shops/<shop>/`, `default` unless `PC_SHOP` names
-another) by the IDE's Build vs Buy tab or `pc manuf bvb` (`/pc:mfg-bvb`); a line
+another) by the IDE's Build vs Buy tab or `pc manuf bvb` (`/pc:manuf-bvb`); a line
 that can be both and was never chosen is bought. Do not change a choice to make
 a request come out differently: ask. Run every command with the same `PC_SHOP`.
 
@@ -122,7 +122,7 @@ What goes out is every line that somebody has to *make* from its model, and
 that the user is not making themselves:
 
 - a part chosen `buy` that has no `vendor` and `sku`: it is **made to order**,
-  from its model, by a manufacturer. `/pc:mfg-buy` quotes it where a
+  from its model, by a manufacturer. `/pc:manuf-buy` quotes it where a
   manufacturer provider of the package would make it; this request is for the
   shops that have none, or for a second price;
 - a line the user builds -- chosen or fixed `build` -- that their shop has no tool
@@ -130,7 +130,7 @@ that the user is not making themselves:
   (`3d-printer`, `cnc`, `laser`, `drill`, ...); a part whose `manufacturing:`
   method needs a type the shop lacks is one to offer for the request. Offer it;
   do not send it out unasked, since the user may have the machine and not have
-  recorded it (`/pc:mfg-tools` records it);
+  recorded it (`/pc:manuf-tools` records it);
 - any line the user names.
 
 Multiply each `count` by the quantity. A line whose `choice` is null is not
@@ -141,7 +141,7 @@ vendor and SKU is not a shop's to make, and goes in only as §6 says.
 
 With the MCP server only, `execute(method="manufacturing.tree",
 params={"object": "<object>"})` is the tree these lines are counted from (a
-node per placement; stop at what is bought), and the top of `/pc:mfg-bvb` says where
+node per placement; stop at what is bought), and the top of `/pc:manuf-bvb` says where
 the choices are saved. A part that is made to order is one the tree says can be
 both bought and built and that carries no vendor and SKU of its own.
 
@@ -289,7 +289,7 @@ In this order:
 
 ```json
 {
-  "kind": "mfg-buy-rfq",
+  "kind": "manuf-buy-rfq",
   "created": "<UTC time, ISO 8601>",
   "partcad": "<pc version>",
   "package": "<//package>",

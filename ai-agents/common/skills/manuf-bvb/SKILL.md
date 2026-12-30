@@ -1,9 +1,9 @@
 ---
-name: mfg-bvb
-description: Help the user decide, line by line, which parts, stock and sub-assemblies of a PartCAD assembly or part they will build and which they will buy - from what each line can be (a vendor and SKU, a `manufacturing:` section, both or neither), who supplies it and at what price (`pc supply find`, `pc supply quote`) and how many are needed - and record the choices the user makes where the IDE's Manufacturing > Build vs Buy tab and `pc instructions` read them. Use for /pc:mfg-bvb or when the user asks whether to make or buy, build vs buy, what to print and what to order, or to switch a part to built or bought. To declare how a part is made use /pc:mfg-add; for the bill of materials and quotes /pc:mfg-buy; for the instructions that follow from the choices /pc:mfg-assy-instructions.
+name: manuf-bvb
+description: Help the user decide, line by line, which parts, stock and sub-assemblies of a PartCAD assembly or part they will build and which they will buy - from what each line can be (a vendor and SKU, a `manufacturing:` section, both or neither), who supplies it and at what price (`pc supply find`, `pc supply quote`) and how many are needed - and record the choices the user makes where the IDE's Manufacturing > Build vs Buy tab and `pc instructions` read them. Use for /pc:manuf-bvb or when the user asks whether to make or buy, build vs buy, what to print and what to order, or to switch a part to built or bought. To declare how a part is made use /pc:manuf-add; for the bill of materials and quotes /pc:manuf-buy; for the instructions that follow from the choices /pc:manuf-assy-instructions.
 ---
 
-# pc:mfg-bvb
+# pc:manuf-bvb
 Work out, with the user, what they build and what they buy. `$ARGUMENTS` names
 the assembly or part, and how many of it are to be made.
 
@@ -37,7 +37,7 @@ Where it lives, one file per object the tab was opened on:
   `--shop` is an option of `pc manuf bvb` and `pc manuf tools` alone, and moves only
   the one command it is given to.
 - It decides more than what is ordered: a printed part that is built is routed and
-  analysed for the default printer of the shop (`/pc:mfg-tools`), and one that is
+  analysed for the default printer of the shop (`/pc:manuf-tools`), and one that is
   made to order for the printer of the first service that would make it, where that
   service names one. One bought by its vendor and SKU is taken as it is declared.
 - **Read by:** the IDE, which reads the file each time its Build vs Buy tab is
@@ -58,7 +58,7 @@ Where it lives, one file per object the tab was opened on:
   packs, price breaks and the time a machine takes all scale with it.
 - See which machines the user has: `pc --no-ansi manuf tools list 2>&1`. Ask, if it
   lists none (a printer, a router, a laser), unless they already said, and offer
-  `/pc:mfg-tools` to record them. "Build" needs one.
+  `/pc:manuf-tools` to record them. "Build" needs one.
 
 ## 2. Make sure PartCAD is available
 
@@ -94,7 +94,7 @@ pc --no-ansi design cam --json -O <scratch dir> <part> 2>&1      # what building
 ```
 
 `<count>` is the count per product times the number of products. Quoting
-follows `/pc:mfg-buy` (what a quote sends, and to whom). For building, weigh
+follows `/pc:manuf-buy` (what a quote sends, and to whom). For building, weigh
 whether the user has the machine, the stock line's price, and what `pc design cam`
 says: the filament length, the passes and the cut length. Its log names the printer
 the route is for. A line nobody chose is bought, so that may be a service's printer,
@@ -104,7 +104,7 @@ and not one made for it in an assembly's table, so that is the one to record
 (`pc manuf bvb --build <part> <part>`), beside the assembly's. Do not record either
 without a yes. A part that has a
 problem (its `reason`, or a failing `pc qual test -f manufacturability`) cannot
-really be built until `/pc:mfg-add` fixes it.
+really be built until `/pc:manuf-add` fixes it.
 
 ## 5. Recommend, ask, and record
 

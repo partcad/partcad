@@ -24,12 +24,12 @@ PartCAD writes the folder, Claude for Manufacturing reads it.
    * - Claude for Manufacturing asks
      - PartCAD answers with
    * - Source from another supplier, compare bids
-     - ``/pc:mfg-buy-rfq``: what a shop quotes from -- a line per part it is to make, with the quantity, method,
+     - ``/pc:manuf-buy-rfq``: what a shop quotes from -- a line per part it is to make, with the quantity, method,
        material, finish, tolerance, the part's hash and whether it is qualified as it is; a STEP file and a
-       drawing of each; the assembly and its instructions when the shop assembles it too. ``/pc:mfg-buy`` asks
+       drawing of each; the assembly and its instructions when the shop assembles it too. ``/pc:manuf-buy`` asks
        the stores and manufacturers PartCAD has a provider for, and gets prices straight back
    * - Quote a new job
-     - ``/pc:mfg-cost``: what building *N* of the product takes -- what is bought, at the prices suppliers gave;
+     - ``/pc:manuf-cost``: what building *N* of the product takes -- what is bought, at the prices suppliers gave;
        what is made, with the method, material, size, mass, tolerance, cutting length or print time each part's
        cost turns on; how many assembly steps -- with every rate left for the estimator
    * - Investigate a failed inspection, a corrective action
@@ -65,8 +65,8 @@ PartCAD's ``pc`` plugin, in the agent the packages are worked on in. In Claude C
 
 .. code-block:: text
 
-  /pc:mfg-buy-rfq gearbox, 50 units, the machined parts, into ~/OneDrive/Engineering/RFQ
-  /pc:mfg-cost gearbox x 200
+  /pc:manuf-buy-rfq gearbox, 50 units, the machined parts, into ~/OneDrive/Engineering/RFQ
+  /pc:manuf-cost gearbox x 200
   /pc:ops-impact-ecn since rfq/gearbox/2026-11-02
 
 Write the folders where Microsoft 365 can reach them -- a SharePoint library or a OneDrive folder synced to the
@@ -109,7 +109,7 @@ What is in the folder
 Each skill writes one folder, laid out the same way every time, so that whatever reads it next finds the same
 thing:
 
-``/pc:mfg-buy-rfq``
+``/pc:manuf-buy-rfq``
   ``cover.md`` (the request, for a person to read and send), ``lines.csv`` (one row per line: quantity, method,
   material, finish, stock, tolerance, size, mass, hash, qualified), ``parts/`` (STEP, and 3MF for what is
   printed), ``drawings/`` (``//builtin/draft`` as PDF and DXF, or a drawing package's sheet where one is asked
@@ -119,7 +119,7 @@ thing:
   The cover sheet is quoted for where the user is (see :ref:`user-location`): the country, state and city to
   deliver to, the currency and the language.
 
-``/pc:mfg-cost``
+``/pc:manuf-cost``
   ``costing.csv`` (one row per line -- buy, stock, make, made to order, assemble -- with order quantities in whole
   packs, prices only where somebody gave one, each in the currency it was given in, and the cost drivers of each
   part made) and ``cost-basis.md`` (known costs,
@@ -164,6 +164,6 @@ What it does not do
 * It does not write to an ERP or a system of record. A part number, a price or a supplier PartCAD learns of stays
   in the folder; entering it anywhere is a person's job, or another plugin's.
 * It does not choose what is built and what is bought. That is the user's choice, made in the IDE's Build vs Buy
-  tab or recorded with ``/pc:mfg-bvb``, and the folders follow it.
+  tab or recorded with ``/pc:manuf-bvb``, and the folders follow it.
 * It does not nest parts on stock. One sheet or bar is counted for each part cut from it, so a stock quantity is
   an upper bound, and the folder says so.

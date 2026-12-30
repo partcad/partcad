@@ -111,7 +111,7 @@ A skill is named after the place in the Digital Thread where you would do the sa
 ``<phase>-<tab>-<verb>``:
 
 * **phase** is the Digital Thread's top-level tab, abbreviated the way ``pc`` abbreviates it: ``req``
-  (Requirements), ``des`` (Design), ``cae`` (Analysis), ``mfg`` (Manufacturing), ``qual`` (Qualification),
+  (Requirements), ``des`` (Design), ``cae`` (Analysis), ``manuf`` (Manufacturing), ``qual`` (Qualification),
   ``ops`` (Operations) -- and ``sys`` for the machine and the workspace, which no tab shows.
 * **tab** is the tab under it, spelled the way ``partcad.yaml`` and ``pc`` spell it (``fea``, ``bvb``,
   ``assy``), and left out when the skill works the whole phase.
@@ -120,7 +120,8 @@ A skill is named after the place in the Digital Thread where you would do the sa
 
 So the skills sort by phase in any listing, ``/pc:des-`` completes to everything that makes geometry, and the
 name says where in the IDE to look at what the skill did. Until 0.10.50 the skills had shorter names
-(``gen-part``, ``render``, ``validate``); ``pc mcp`` still finds a skill asked for by its former name.
+(``gen-part``, ``render``, ``validate``), and until the Manufacturing ones took ``pc manuf``'s abbreviation they
+were ``mfg-`` (``mfg-buy``, ``mfg-bvb``); ``pc mcp`` still finds a skill asked for by its former name.
 
 
 Setting up
@@ -458,43 +459,43 @@ Checking and analysing
 Making and buying
 =================
 
-``/pc:mfg-add``
+``/pc:manuf-add``
   Declares how a part is made, in its ``manufacturing:`` section -- printed,
   cut, molded; from its design, its stock or its cavity; with the machine's
   settings -- and produces the route with ``pc design cam``. It chooses the settings for
   what the part has to do, and looks at what the machine makes in section, where
   the walls, the skins and the infill show.
 
-``/pc:mfg-bvb``
+``/pc:manuf-bvb``
   Works out, for every line an object is made of, what can be bought and what
   can be made, recommends one or the other with the reasons, and records the
   choices you agree to with ``pc manuf bvb``, where the IDE's Build vs Buy tab,
   ``pc bom``, ``pc supply`` and ``pc instructions`` read them. It recommends; you decide.
 
-``/pc:mfg-tools``
+``/pc:manuf-tools``
   Records what you make things with: finds or writes the description of your
   printer, or of another tool, from your own figures and not from guesses, and
   puts it in your shop (``pc manuf tools``), so that a printed part is routed,
   checked and analysed for the printer it is printed on. See :ref:`tools`.
 
-``/pc:mfg-buy``
+``/pc:manuf-buy``
   Lists what has to be procured (``pc bom``), asks every supplier that can
   provide it (``pc supply find`` and ``quote``), and lays the quotes side by
   side. It never orders.
 
-``/pc:mfg-buy-order``
+``/pc:manuf-buy-order``
   Turns a quote into an order you place: quotes again, leaves out what you chose
   to build, and lays out exactly what to order from each supplier, at what price
   and when it would arrive. It goes no further without your explicit yes to that
   list, and never fills in a checkout or a payment. PartCAD cannot place an order
   itself yet, and keeps no inventory.
 
-``/pc:mfg-assy-instructions``
+``/pc:manuf-assy-instructions``
   Writes the assembly instructions with ``pc instructions``, reads every page --
   its pictures included -- against the bill of materials and the Build vs Buy
   choices, and fixes the assembly where a step cannot be followed.
 
-``/pc:mfg-buy-rfq``
+``/pc:manuf-buy-rfq``
   Writes a request for quotation for a shop PartCAD cannot ask itself: a folder
   with a line per part made to order, or that your shop has no tool for
   (``pc manuf bvb``, ``pc manuf tools list``) -- its quantity, method,
@@ -507,10 +508,10 @@ Making and buying
   your location never. A field PartCAD does not know is an open item, never a
   guess, and it sends nothing.
 
-``/pc:mfg-cost``
+``/pc:manuf-cost``
   Lays out what building *N* of a product costs, for an estimator to quote
   from: the bought lines in whole packs, priced where a supplier answered
-  (``/pc:mfg-buy``); each part made, with what its cost turns on -- method,
+  (``/pc:manuf-buy``); each part made, with what its cost turns on -- method,
   material, size, mass, tolerance, and the cutting length or print time
   ``pc design cam`` reports; and the assembly steps. Rates, margins and prices
   nobody gave are left blank, and it claims no total.
@@ -539,6 +540,6 @@ Reviewing and changing
   hashes moved), and which suppliers and people to tell. The disposition of
   parts already made, and from when the change applies, are left to you.
 
-The three skills that write folders -- ``/pc:mfg-buy-rfq``, ``/pc:mfg-cost`` and
+The three skills that write folders -- ``/pc:manuf-buy-rfq``, ``/pc:manuf-cost`` and
 ``/pc:ops-impact-ecn`` -- are what :doc:`/ai_agents/claude_for_manufacturing`
 reads, and are as useful without it.

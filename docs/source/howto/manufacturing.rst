@@ -4,7 +4,7 @@ Manufacturing
 
 What making the object takes: how each part is made, what is made and what is bought, where to buy it, and how
 it goes together. These are the **Manufacturing** tabs of the Digital Thread, and **CAM** on the Design tabs; the
-skills are ``mfg-``. See :doc:`/digital_thread/lifecycle/manufacturing` and :doc:`/config_making`.
+skills are ``manuf-``. See :doc:`/digital_thread/lifecycle/manufacturing` and :doc:`/config_making`.
 
 .. _howto-make:
 
@@ -47,7 +47,7 @@ On the command line
   See :ref:`cam` for the machines and their settings.
 
 With an agent
-  ``/pc:mfg-add`` declares how a part is made, chooses the machine's settings for what the part has to do, produces
+  ``/pc:manuf-add`` declares how a part is made, chooses the machine's settings for what the part has to do, produces
   the route, and looks at the result in section.
 
 .. _howto-bvb:
@@ -77,7 +77,7 @@ On the command line
   ``pc manuf bvb`` and the IDE make the same choices. ``pc bom``, ``pc supply`` and ``pc instructions`` follow them.
 
 With an agent
-  ``/pc:mfg-bvb`` works out what can be bought and what can be made, weighs the two for each line, and records the
+  ``/pc:manuf-bvb`` works out what can be bought and what can be made, weighs the two for each line, and records the
   choices where the IDE and ``pc instructions`` read them.
 
 .. _howto-tools:
@@ -109,7 +109,7 @@ In the IDE
   **My Shops**, between the Explorer and the Inspector: **+** on a shop adds a tool to it (see :ref:`tools-ide`).
 
 With an agent
-  ``/pc:mfg-tools`` finds or writes the description of a printer or another tool you have, and puts it in the shop.
+  ``/pc:manuf-tools`` finds or writes the description of a printer or another tool you have, and puts it in the shop.
 
 .. _howto-buy:
 
@@ -136,7 +136,7 @@ On the command line
   :doc:`/config_bom`).
 
 With an agent
-  ``/pc:mfg-buy`` lists what has to be procured, asks every supplier that can provide it, and lays the quotes side
+  ``/pc:manuf-buy`` lists what has to be procured, asks every supplier that can provide it, and lays the quotes side
   by side. It never orders.
 
 .. _howto-order:
@@ -160,7 +160,7 @@ On the command line
   ``pc supply order`` is reserved for ordering and does nothing yet.
 
 With an agent
-  ``/pc:mfg-buy-order`` quotes again, leaves out what you chose to build, and lays out exactly what to order from
+  ``/pc:manuf-buy-order`` quotes again, leaves out what you chose to build, and lays out exactly what to order from
   each supplier and at what price. With your explicit yes to that list it hands it over for you to place, and it
   never fills in a checkout or a payment.
 
@@ -195,7 +195,7 @@ On the command line
     pc instructions -r -b -t pdf -O rfq/assembly robot          # when the shop assembles it too
 
 With an agent
-  ``/pc:mfg-buy-rfq`` writes the whole request into one folder -- a line per part with what PartCAD knows of it and
+  ``/pc:manuf-buy-rfq`` writes the whole request into one folder -- a line per part with what PartCAD knows of it and
   whether it is qualified as it is, the files, a cover sheet quoted for where you are (see
   :ref:`user-location`), and a manifest naming the revision and the command behind every file -- and lists what
   is not stated as open items. Your street address goes in only when you say so, and your location never. It
@@ -224,7 +224,7 @@ On the command line
     pc instructions -t html robot                # the assembly steps
 
 With an agent
-  ``/pc:mfg-cost`` writes a costing sheet and a cost-basis summary: the bought lines in whole packs, priced where a
+  ``/pc:manuf-cost`` writes a costing sheet and a cost-basis summary: the bought lines in whole packs, priced where a
   supplier answered; each part made with what its cost turns on; the assembly steps; and the rates, margins and
   prices nobody gave left blank. It claims no total.
 
@@ -249,5 +249,5 @@ On the command line
   :doc:`/digital_thread/lifecycle/manufacturing_assembly`).
 
 With an agent
-  ``/pc:mfg-assy-instructions`` writes the instructions, reads them against the bill of materials and the Build vs
+  ``/pc:manuf-assy-instructions`` writes the instructions, reads them against the bill of materials and the Build vs
   Buy choices, looks at every step's picture, and fixes the assembly where a step cannot be followed.

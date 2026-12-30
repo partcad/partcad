@@ -129,36 +129,36 @@ Agent skills
 ``/pc:des-export`` and ``/pc:des-convert``
   Write the file a supplier or a machine is given, in the format it asks for.
 
-``/pc:mfg-add``
+``/pc:manuf-add``
   Declares how a part is made -- the method, what it is made from, the
   machine's settings -- produces the route, and looks at the result in section.
 
-``/pc:mfg-bvb``
+``/pc:manuf-bvb``
   Works out, line by line, what can be bought and what can be made, and records
   the choices you agree to. Choosing what to build and what to buy is a decision
   about who has which machines, kept on the machine of whoever made it rather
   than in the package, and it is the one input to this phase that is nobody
   else's to guess: the skill recommends, and you decide.
 
-``/pc:mfg-tools``
+``/pc:manuf-tools``
   Records what you make things with: a printer above all, and any other tool, in
   your shop (see :ref:`tools`), so that a printed part is routed and analysed
   for the printer it is really printed on.
 
-``/pc:mfg-buy`` and ``/pc:mfg-buy-order``
+``/pc:manuf-buy`` and ``/pc:manuf-buy-order``
   List what has to be procured and get it quoted; then lay out exactly what to
   order from each supplier, for you to place on your word.
 
-``/pc:mfg-buy-rfq``
+``/pc:manuf-buy-rfq``
   Writes a request for quotation for a shop PartCAD has no provider for: the
   parts made to order, and those your shop has no tool for, with their files, a
   drawing of each and a cover sheet quoted for where you are.
 
-``/pc:mfg-cost``
+``/pc:manuf-cost``
   Lays out what building a number of the product costs, for an estimator to
   quote a customer from: what is bought and at what price, what each part made
   is driven by, and the assembly steps, with every rate left blank.
 
-``/pc:mfg-assy-instructions``
+``/pc:manuf-assy-instructions``
   Writes the assembly instructions and checks them against the bill of
   materials and the Build vs Buy choices.

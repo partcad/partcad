@@ -1,9 +1,9 @@
 ---
-name: mfg-assy-instructions
-description: Write the assembly instruction book of a PartCAD assembly with `pc instructions` (PDF or HTML; the steps of built sub-assemblies with -r and the making of built parts with -b, as chosen in Build vs Buy), read it page by page and look at every step's picture, check it against the bill of materials, the Build vs Buy choices and the ASSY file, and fix what reads wrong where it comes from - a link's description, its connect and how, its exploded gap. Use for /pc:mfg-assy-instructions or when the user asks for assembly instructions, a build guide, a manual or booklet, step-by-step assembly, or to fix a step. To judge requirements (which also reads the book) use /pc:qual-test; for build or buy /pc:mfg-bvb; for the bill of materials and quotes /pc:mfg-buy.
+name: manuf-assy-instructions
+description: Write the assembly instruction book of a PartCAD assembly with `pc instructions` (PDF or HTML; the steps of built sub-assemblies with -r and the making of built parts with -b, as chosen in Build vs Buy), read it page by page and look at every step's picture, check it against the bill of materials, the Build vs Buy choices and the ASSY file, and fix what reads wrong where it comes from - a link's description, its connect and how, its exploded gap. Use for /pc:manuf-assy-instructions or when the user asks for assembly instructions, a build guide, a manual or booklet, step-by-step assembly, or to fix a step. To judge requirements (which also reads the book) use /pc:qual-test; for build or buy /pc:manuf-bvb; for the bill of materials and quotes /pc:manuf-buy.
 ---
 
-# pc:mfg-assy-instructions
+# pc:manuf-assy-instructions
 Produce an assembly's instruction book, read it as the person building the
 thing would, and make it right. `$ARGUMENTS` names the assembly, and says
 whether the user wants a PDF or HTML.
@@ -35,7 +35,7 @@ and ask.
   refused unless `--ignore-manufacturability` is given. Say that the book is
   then for a model.
 - Which parts and sub-assemblies the user builds decides what goes in the book
-  beyond its own steps. That is the Build vs Buy choice (`/pc:mfg-bvb`). Read it
+  beyond its own steps. That is the Build vs Buy choice (`/pc:manuf-bvb`). Read it
   with `pc --no-ansi manuf bvb <assembly> 2>&1`.
 
 ## 2. Make sure PartCAD is available
@@ -95,7 +95,7 @@ file and open that, or read the PDF of the same book. Check:
   the connection's `exploded:` gap (half the larger of the two otherwise). It
   must be visible, not hidden behind the rest, and the right way up.
 - **The Make pages** (with `-b`) say what the part's `manufacturing:` says.
-  `/pc:mfg-add` fixes them there.
+  `/pc:manuf-add` fixes them there.
 
 ## 5. Check it with PartCAD
 
@@ -120,11 +120,11 @@ steps is the sign of this.
 | The book's introduction | the assembly's `desc:` in `partcad.yaml` (else the ASSY file's top `description:`) |
 | A sub-assembly's text | that container node's `description:` |
 | How a part goes on | the `connect:` or `connectPorts:` of its link and its `how:` (`stage`, `pushForceMin`, `pushForceMax`, `pushDistance`, `turnDirection`, `turnTorqueMax`, `snapIn`, `selfScrew`, `threadStep`, `tool`, `holdWith…`, `holdTo…`) |
-| The tools of a step missing or wrong | `how: tool:` of its connection: a tool by its path (`//builtin/tools:screwdriver`), or `driver`/`holder` for the default one of the user's shop (`/pc:mfg-tools`) |
+| The tools of a step missing or wrong | `how: tool:` of its connection: a tool by its path (`//builtin/tools:screwdriver`), or `driver`/`holder` for the default one of the user's shop (`/pc:manuf-tools`) |
 | A step drawn crowded or far apart | the connection's `exploded:` gap, in mm |
 | A link placed by coordinates | a `connect:` or `connectPorts:` (`/pc:des-assy-gen`, `/pc:des-interfaces-add`) |
 | Two links of one part told apart badly | each link's `name:` |
-| A Make page missing or extra | the Build vs Buy choice (`/pc:mfg-bvb`) and `-b` |
+| A Make page missing or extra | the Build vs Buy choice (`/pc:manuf-bvb`) and `-b` |
 
 `comment:` is a note and never the instructions: whatever is needed to put the
 thing together belongs in the fields above, where tools can read it.

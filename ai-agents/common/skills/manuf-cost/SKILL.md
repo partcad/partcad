@@ -1,15 +1,15 @@
 ---
-name: mfg-cost
-description: Lay out what building N of a PartCAD part or assembly costs, as the basis an estimator quotes a customer from - what is bought, at the prices suppliers gave (/pc:mfg-buy), what is made and the cost drivers of each part (method, material, stock, size, mass, tolerance, the cutting length of its route), how many assembly steps it takes, and what is still unknown - as a costing CSV, a cost-basis sheet and a manifest naming the revision and the command behind every figure. Use for /pc:mfg-cost, or when the user asks what it costs to build something, for a cost roll-up, a costed bill of materials or an estimate, or when a quoting skill of another plugin, such as Claude for Manufacturing, needs the product's cost drivers. It leaves rates, margins and prices nobody gave blank, claims no total, and never orders.
+name: manuf-cost
+description: Lay out what building N of a PartCAD part or assembly costs, as the basis an estimator quotes a customer from - what is bought, at the prices suppliers gave (/pc:manuf-buy), what is made and the cost drivers of each part (method, material, stock, size, mass, tolerance, the cutting length of its route), how many assembly steps it takes, and what is still unknown - as a costing CSV, a cost-basis sheet and a manifest naming the revision and the command behind every figure. Use for /pc:manuf-cost, or when the user asks what it costs to build something, for a cost roll-up, a costed bill of materials or an estimate, or when a quoting skill of another plugin, such as Claude for Manufacturing, needs the product's cost drivers. It leaves rates, margins and prices nobody gave blank, claims no total, and never orders.
 ---
 
-# pc:mfg-cost
+# pc:manuf-cost
 Gather what an estimator needs to put a price on building a product.
 `$ARGUMENTS` names the object and how many are to be built, and may say where
 to write.
 
-This is the selling side. `/pc:mfg-buy` finds out what the bought lines cost;
-`/pc:mfg-buy-rfq` asks a shop what the made ones would; this adds up what
+This is the selling side. `/pc:manuf-buy` finds out what the bought lines cost;
+`/pc:manuf-buy-rfq` asks a shop what the made ones would; this adds up what
 building the product takes, made and bought, so somebody can quote it.
 
 **PartCAD knows quantities, materials, sizes, masses and how parts are made. It
@@ -23,16 +23,16 @@ quote can be.
 - **The object**: a part or an assembly. `pc --no-ansi info <object> 2>&1`.
 - **The quantity**: ask if it was not said. Packs, price breaks and set-up make
   one of something cost more than a hundredth of a hundred.
-- **Whether to ask suppliers for prices**: `/pc:mfg-buy` §5 says what a quote
+- **Whether to ask suppliers for prices**: `/pc:manuf-buy` §5 says what a quote
   sends, and to whom. Ask before quoting a provider that is not the user's own.
-- **Prices the user already has**: replies to a `/pc:mfg-buy-rfq`, a price list,
+- **Prices the user already has**: replies to a `/pc:manuf-buy-rfq`, a price list,
   earlier jobs. Use them, each with its source.
-- **The destination**: as `/pc:mfg-buy-rfq` §1, defaulting to
+- **The destination**: as `/pc:manuf-buy-rfq` §1, defaulting to
   `./out/cost/<object>-<quantity>-<YYYY-MM-DD>/`.
 
 ## 2. Make sure PartCAD is available, and name the revision
 
-As `/pc:mfg-buy-rfq` §2: resolve `pc`, pass `--no-ansi` and read both streams,
+As `/pc:manuf-buy-rfq` §2: resolve `pc`, pass `--no-ansi` and read both streams,
 use the MCP server's tools where there is no shell, and record the PartCAD
 version, the commit, a tag on it, and whether `pc ops rev status` shows anything
 uncommitted. A quote is a promise about one revision; say which.
@@ -55,7 +55,7 @@ Sort every line into one of:
 | `assemble` | an assembly put together here | `pc manuf bvb`: `choice` `build`, kind `assembly` |
 | `software` | a file the product ships with | `pc bom`: kind `software`; costed at nothing unless the user says |
 
-Both commands follow the user's Build vs Buy choices (`/pc:mfg-bvb`), in the
+Both commands follow the user's Build vs Buy choices (`/pc:manuf-bvb`), in the
 shop they use (`PC_SHOP`, `default` otherwise); say that they do, and which
 lines were never chosen and so are bought. A line is *Incomplete* when its
 `choice` is null and `pc bom` procures nothing for it -- neither the line itself
@@ -72,7 +72,7 @@ quantity is an upper bound and the sheet says so.
 
 ## 4. What the bought lines cost
 
-Follow `/pc:mfg-buy` §5 for the quote itself:
+Follow `/pc:manuf-buy` §5 for the quote itself:
 
 ```sh
 pc --no-ansi supply quote --cheapest --ignore-missing --json <object>#<quantity> 2>/dev/null
@@ -85,12 +85,12 @@ suppliers, each with its own share, price and currency: keep every share as a
 row of its own (§6), and add the shares' quantities up only to check that the
 line is covered. A `made-to-order` line is priced by
 the manufacturer that would make it, where the package has one that answers, or
-by a shop's reply to a `/pc:mfg-buy-rfq`. Write a price into the sheet only from
+by a shop's reply to a `/pc:manuf-buy-rfq`. Write a price into the sheet only from
 a quote or from a figure the user gave, with its source and its date.
 
 Quotes come back in the supplier's currency. The user's own is
 `resolved.currency` in `pc --no-ansi system locale show --json 2>/dev/null`
-(see `/pc:mfg-buy-rfq` §3): name it at the top of the cost basis, keep every
+(see `/pc:manuf-buy-rfq` §3): name it at the top of the cost basis, keep every
 price in the currency it was given in, and convert nothing -- an exchange rate
 is a figure nobody gave you. Never run
 `pc supply order`.
@@ -106,7 +106,7 @@ pc --no-ansi info <part> 2>&1
 record the `method`, the material, the `stock`, the size (`BoundingBox.size`:
 whether it fits a machine), the volume and the mass (material used, for a
 printed or cast part) and the `tolerance` (machining time rises steeply as it
-tightens), each as `/pc:mfg-buy-rfq` §5 says where to find it. A part whose
+tightens), each as `/pc:manuf-buy-rfq` §5 says where to find it. A part whose
 `manufacturing:` names a machine (`cnc:`, `laser:`, `drill:`, `fff:`) can say
 how much it takes to make, without writing anything beside the package:
 
@@ -159,7 +159,7 @@ whose `price_source` is empty; the cells that say what the line is (`item`,
 2. **Known costs**: the priced lines, with their subtotal per currency and
    supplier, and when each quote expires.
 3. **Unpriced lines**: bought lines and stock nobody priced, with vendor, SKU
-   and order quantity, ready to be asked about (`/pc:mfg-buy-rfq` for a shop).
+   and order quantity, ready to be asked about (`/pc:manuf-buy-rfq` for a shop).
 4. **Make**: each built part with what drives its cost.
 5. **Assemble**: steps and parts placed, per assembly.
 6. **Open items**: *Incomplete* lines, fields not stated, anything
@@ -172,7 +172,7 @@ to have prices are not what building it costs.
 
 ### `manifest.json`
 
-The shape `/pc:mfg-buy-rfq` §6 gives, with `"kind": "mfg-cost"`, the quantity,
+The shape `/pc:manuf-buy-rfq` §6 gives, with `"kind": "manuf-cost"`, the quantity,
 and every quote listed with the command that asked for it and when.
 
 ## 7. Report

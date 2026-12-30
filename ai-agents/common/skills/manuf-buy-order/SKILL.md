@@ -1,9 +1,9 @@
 ---
-name: mfg-buy-order
-description: Turn a PartCAD quote into an order - re-quote, lay out exactly what would be bought (items, SKUs, packs, quantities, supplier, price, delivery), get the user's explicit yes to that, and hand them the cart or list to place themselves, since `pc supply order` takes no arguments and orders nothing today and no store plugin takes an order. Spends no money on its own and keeps no inventory. Use for /pc:mfg-buy-order or when the user asks to order, purchase, check out, place an order or buy what was quoted. For the bill of materials and the quote itself use /pc:mfg-buy; for what to build instead /pc:mfg-bvb.
+name: manuf-buy-order
+description: Turn a PartCAD quote into an order - re-quote, lay out exactly what would be bought (items, SKUs, packs, quantities, supplier, price, delivery), get the user's explicit yes to that, and hand them the cart or list to place themselves, since `pc supply order` takes no arguments and orders nothing today and no store plugin takes an order. Spends no money on its own and keeps no inventory. Use for /pc:manuf-buy-order or when the user asks to order, purchase, check out, place an order or buy what was quoted. For the bill of materials and the quote itself use /pc:manuf-buy; for what to build instead /pc:manuf-bvb.
 ---
 
-# pc:mfg-buy-order
+# pc:manuf-buy-order
 Get what was quoted ordered, without ever spending the user's money on anybody
 else's word. `$ARGUMENTS` names the object and how many, or the quote to order.
 
@@ -33,9 +33,9 @@ that leaves nothing to guess, and says so.
 ## 1. Work out which case you are in
 
 - Is there a quote? If the user has none, or only an old one, run
-  `/pc:mfg-buy` first. Prices and stock move, and a quote has an `expire` time.
+  `/pc:manuf-buy` first. Prices and stock move, and a quote has an `expire` time.
 - What is to be bought? `pc supply quote` follows the Build vs Buy choices
-  (`/pc:mfg-bvb`) saved for the object it names: a line the user chose to build is
+  (`/pc:manuf-bvb`) saved for the object it names: a line the user chose to build is
   quoted as what it is made of. Show them with `pc --no-ansi manuf bvb <object> 2>&1`
   and have the user confirm them. Quote the whole object rather than its lines
   one by one, since a line named on its own is quoted as bought. A scene has no
