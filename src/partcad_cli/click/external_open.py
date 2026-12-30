@@ -119,6 +119,13 @@ def in_a_workspace(click_ctx) -> bool:
     return os.path.isfile(os.path.join(determine_root_path(click_ctx.obj.path), "partcad.yaml"))
 
 
+def in_a_remote(click_ctx) -> bool:
+    """Whether that workspace is served by a PartCAD server on another machine ('pc remote')."""
+    from partcad_client import client
+
+    return client.selected_remote(click_ctx.obj.path) is not None
+
+
 def workspace_root(click_ctx) -> str:
     """The workspace the daemon serves this command: where a copy made for it is kept."""
     return determine_root_path(click_ctx.obj.path)

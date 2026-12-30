@@ -76,6 +76,12 @@ product development process.**
 
 .. toctree::
    :maxdepth: 2
+   :caption: Server
+
+   server/index.rst
+
+.. toctree::
+   :maxdepth: 2
    :caption: Maintenance
 
    maintenance/sandboxes.rst

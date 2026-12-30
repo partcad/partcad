@@ -13,6 +13,9 @@ environment to itself.
 """
 
 import asyncio
+import contextlib
+import contextvars
+import threading
 
 import pytest
 
@@ -212,38 +215,7 @@ def test_a_cancelled_wait_leaves_nothing_behind():
     assert not slots._try_acquire()
 
 
-# ---- how many: 'threadsMax', at least four, and moved per request -----------------
-
-
-def test_raising_the_ceiling_lets_a_waiter_in():
-    """A daemon is handed a larger 'threadsMax' while a render is waiting."""
-    slots = ProcessSlots(1)
-
-    async def scenario():
-        async with slots.slot_async():
-            waiter = asyncio.create_task(_take(slots))
-            await asyncio.sleep(0.02)
-            assert not waiter.done()
-            slots.resize(2)
-            await asyncio.wait_for(waiter, timeout=5)
-
-    asyncio.run(scenario())
-
-
-async def _take(slots):
-    async with slots.slot_async():
-        pass
-
-
-def test_lowering_the_ceiling_takes_nothing_away_and_gives_nothing_new():
-    """Slots already held stay held; nobody new gets one until they are under it."""
-    slots = ProcessSlots(3)
-    with slots.slot(), slots.slot():
-        slots.resize(1)
-        assert slots.count == 1
-        assert not slots._try_acquire()
-    assert slots._try_acquire()
-    assert not slots._try_acquire()
+# ---- how many: 'threadsMax', at least four, and what work asked for with fewer may hold ----
 
 
 class _Config:
@@ -268,12 +240,73 @@ def test_nothing_set_is_one_per_core_and_at_least_the_minimum(monkeypatch, cores
     assert sandbox_lock.process_slot_count(_Config(None)) == expected
 
 
-def test_follow_sizes_this_process_s_slots_for_a_configuration(monkeypatch):
-    """What the daemon does for every request, with the configuration it carries."""
-    monkeypatch.setattr(sandbox_lock, "process_slots", ProcessSlots(4))
+def _in_a_context_of_its_own(fn):
+    """As a request is served: what it is held to is nobody else's."""
+    return contextvars.copy_context().run(fn)
 
-    sandbox_lock.follow(_Config(6))
-    assert sandbox_lock.process_slots.count == 6
 
-    sandbox_lock.follow(_Config(2))
-    assert sandbox_lock.process_slots.count == 4
+def test_work_asked_for_with_fewer_holds_no_more_and_the_process_s_ceiling_stays(monkeypatch):
+    slots = ProcessSlots(6)
+    monkeypatch.setattr(sandbox_lock, "process_slots", slots)
+
+    def held_to_four():
+        sandbox_lock.limit(_Config(4))
+        with slots.slot(), slots.slot(), slots.slot(), slots.slot():
+            fifth = threading.Event()
+
+            def ask():
+                with slots.slot():
+                    fifth.set()
+
+            # Work handed to another thread is held to the same four.
+            thread = threading.Thread(target=contextvars.copy_context().run, args=(ask,))
+            thread.start()
+            assert not fifth.wait(0.1)
+            # While there is room for somebody else's.
+            assert contextvars.Context().run(_takes, slots)
+        assert fifth.wait(30)
+        thread.join(30)
+
+    _in_a_context_of_its_own(held_to_four)
+    assert slots.count == 6 and slots._in_use == 0
+
+
+def _takes(slots):
+    with slots.slot():
+        return True
+
+
+def test_being_held_to_fewer_waits_for_the_process_s_slots_as_well(monkeypatch):
+    slots = ProcessSlots(5)
+    monkeypatch.setattr(sandbox_lock, "process_slots", slots)
+
+    def request():
+        sandbox_lock.limit(_Config(4))
+        allowance = sandbox_lock._allowance.get()
+
+        async def wait():
+            async with slots.slot_async():
+                pass
+
+        with pytest.raises(asyncio.TimeoutError):
+            asyncio.run(asyncio.wait_for(wait(), timeout=0.05))
+        # One that gave up waiting for the second gave the first back.
+        assert allowance._in_use == 0
+
+    with contextlib.ExitStack() as held:
+        for _ in range(5):
+            held.enter_context(slots.slot())
+        _in_a_context_of_its_own(request)
+    assert slots._in_use == 0
+
+
+@pytest.mark.parametrize("asked", [None, 6, 64])
+def test_work_asked_for_with_no_fewer_is_held_to_nothing(monkeypatch, asked):
+    monkeypatch.setattr(sandbox_lock, "process_slots", ProcessSlots(6))
+
+    def request():
+        sandbox_lock.limit(_Config(4))
+        sandbox_lock.limit(_Config(asked))
+        return sandbox_lock._allowance.get()
+
+    assert _in_a_context_of_its_own(request) is None

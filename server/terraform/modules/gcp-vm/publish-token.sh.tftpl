@@ -1,0 +1,11 @@
+  local token access metadata=http://metadata.google.internal/computeMetadata/v1
+  token="$(cat)"
+  [ -n "$token" ] || return 1
+  access="$(curl -sf -H 'Metadata-Flavor: Google' "$metadata/instance/service-accounts/default/token" |
+    sed -E 's/.*"access_token": *"([^"]+)".*/\1/')"
+  # Neither is ever an argument of a program, which anybody on the machine can list.
+  curl -sf -o /dev/null --retry 10 --retry-all-errors --retry-delay 6 \
+    --config <(printf 'header = "Authorization: Bearer %s"\n' "$access") \
+    --header 'Content-Type: application/json' \
+    --data @<(printf '{"payload":{"data":"%s"}}' "$(printf '%s' "$token" | base64 -w0)") \
+    'https://secretmanager.googleapis.com/v1/${secret}:addVersion'

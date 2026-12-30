@@ -532,9 +532,8 @@ class RemotePythonRuntime(runtime_python.PythonRuntime):
     async def collect_async(self, directory) -> dict:
         """`collect`, off the event loop: it is a request to the service."""
         import asyncio
-        import functools
 
-        return await asyncio.get_running_loop().run_in_executor(None, functools.partial(self.collect, directory))
+        return await asyncio.to_thread(self.collect, directory)
 
     def live_files(self) -> bool:
         """Whether a command here can be sent files and read from while it runs (`deliver`, `tail`).
@@ -570,9 +569,8 @@ class RemotePythonRuntime(runtime_python.PythonRuntime):
     async def deliver_async(self, directory, files: dict):
         """`deliver`, off the event loop."""
         import asyncio
-        import functools
 
-        return await asyncio.get_running_loop().run_in_executor(None, functools.partial(self.deliver, directory, files))
+        return await asyncio.to_thread(self.deliver, directory, files)
 
     def tail(self, file, offset: int):
         """What the file ``file`` a command running now writes holds from ``offset`` on: '(bytes, size, file)', or None.
@@ -603,9 +601,8 @@ class RemotePythonRuntime(runtime_python.PythonRuntime):
     async def tail_async(self, file, offset: int):
         """`tail`, off the event loop."""
         import asyncio
-        import functools
 
-        return await asyncio.get_running_loop().run_in_executor(None, functools.partial(self.tail, file, offset))
+        return await asyncio.to_thread(self.tail, file, offset)
 
     def run(
         self,
@@ -640,7 +637,6 @@ class RemotePythonRuntime(runtime_python.PythonRuntime):
     ):
         """One command, as 'run' runs it; ``live`` is what may be asked of it while it runs ('_declare')."""
         import asyncio
-        import functools
 
         await self.once_async()
         # Resolved here, on the loop, as every other launch point resolves it:
@@ -652,11 +648,8 @@ class RemotePythonRuntime(runtime_python.PythonRuntime):
         # The bound the caller was given, honoured. Dropped, it meant an
         # unresponsive service held the render open with nothing to wait for.
         try:
-            return await asyncio.get_running_loop().run_in_executor(
-                None,
-                functools.partial(
-                    self._send, cmd, data, cwd, timeout, input_files, output_files, input_dirs, output_dirs, live, ident
-                ),
+            return await asyncio.to_thread(
+                self._send, cmd, data, cwd, timeout, input_files, output_files, input_dirs, output_dirs, live, ident
             )
         except asyncio.CancelledError:
             # Cancelled where it waits - its request stopped, its client gone:

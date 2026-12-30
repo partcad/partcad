@@ -240,8 +240,14 @@ class VenvPythonRuntime(runtime_python.PythonRuntime):
             )
         self.exec_path = self.venv_exec_path
 
+    def _adopt(self) -> bool:
+        if not os.path.exists(self.venv_exec_path):
+            return False
+        self.exec_path = self.venv_exec_path
+        return True
+
     def once(self):
-        if self.provisioned:
+        if self.found_provisioned():
             return
         with self.sync_lock(write=True):
             command = self._create_locked()
@@ -257,7 +263,7 @@ class VenvPythonRuntime(runtime_python.PythonRuntime):
         super().once()
 
     async def once_async(self):
-        if self.provisioned:
+        if self.found_provisioned():
             return
         async with self.async_lock(write=True):
             command = self._create_locked()

@@ -7,6 +7,9 @@
 //
 
 import * as assert from 'assert';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
 
 import {
     CliFailed,
@@ -15,7 +18,11 @@ import {
     NO_DAEMON_HERE_EXIT_STATUS,
     daemonEndpointIn,
     noDaemonHereReason,
+    remoteNameIn,
+    sessionParams,
+    sessionStartIn,
     terminalText,
+    watchFiles,
 } from '../../common/backend';
 
 suite('Where the daemon is', () => {
@@ -58,6 +65,93 @@ suite('Where the daemon is', () => {
 
     test('the endpoint is found past anything printed before it', () => {
         assert.strictEqual(daemonEndpointIn('Starting the daemon...\n/tmp/pc/socket\n'), '/tmp/pc/socket');
+    });
+});
+
+suite('A workspace a PartCAD server serves', () => {
+    test('is named by the endpoint that leads there', () => {
+        assert.strictEqual(remoteNameIn('/home/ana/.partcad/workspaces/1000/0a1b/remote-farm.socket'), 'farm');
+        assert.strictEqual(remoteNameIn('/s/workspaces/1000/0a1b/remote-my-remote-farm.socket'), 'my-remote-farm');
+        assert.strictEqual(remoteNameIn('\\\\.\\pipe\\partcad-0a1b-2c3d-remote-farm.eu'), 'farm.eu');
+    });
+
+    test('and a daemon of this machine is not one', () => {
+        assert.strictEqual(remoteNameIn('/home/ana/remote-work/.partcad/workspaces/1000/0a1b/socket'), undefined);
+        assert.strictEqual(remoteNameIn('\\\\.\\pipe\\partcad-0a1b-2c3d'), undefined);
+    });
+});
+
+// Specification 88 of docs/design/server.md: the service reads none of a workspace's own
+// files, so a session of this window brings what `pc` resolved, and `pc` is asked again
+// as one of them changes.
+suite('What a session begins with', () => {
+    const endpoint = '/home/ana/.partcad/workspaces/1000/0a1b/socket';
+
+    test('is what pc says, and goes with the package as it is', () => {
+        const userConfig = { offline: true, cacheBucket: 's3://acme-cad/', parameters: { '//:a': { x: 1 } } };
+        const said = sessionStartIn(
+            JSON.stringify({ endpoint, userConfig, files: ['/w/.partcad/config.yaml'], notice: null }) + '\n',
+        );
+        assert.deepStrictEqual(said, {
+            endpoint,
+            userConfig,
+            files: ['/w/.partcad/config.yaml'],
+            notice: undefined,
+        });
+        assert.deepStrictEqual(sessionParams({ path: '/w' }, said!), { path: '/w', userConfig });
+    });
+
+    test('is nothing from a pc that says nothing, and the request is as it was', () => {
+        assert.strictEqual(sessionStartIn(`${endpoint}\n`), undefined);
+        assert.strictEqual(sessionStartIn(''), undefined);
+        assert.strictEqual(sessionStartIn('[]'), undefined);
+        assert.deepStrictEqual(sessionParams({ path: '/w' }, { files: [] }), { path: '/w' });
+    });
+
+    test('has no endpoint where none is served, and none that is no endpoint', () => {
+        const said = sessionStartIn('{"endpoint": null, "userConfig": {"offline": true}}');
+        assert.deepStrictEqual(said, {
+            endpoint: undefined,
+            userConfig: { offline: true },
+            files: [],
+            notice: undefined,
+        });
+        assert.strictEqual(sessionStartIn('{"endpoint": "there is no daemon"}')?.endpoint, undefined);
+    });
+
+    test('is asked for again as one of its files is made, once', async () => {
+        const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'partcad-watch-'));
+        const there = path.join(directory, 'there.yaml');
+        const notYet = path.join(directory, 'not-yet.yaml');
+        fs.writeFileSync(there, 'remote: farm\n');
+        try {
+            let told = 0;
+            await new Promise<void>((resolve, reject) => {
+                const late = setTimeout(() => reject(new Error('nobody was told')), 20000);
+                watchFiles(
+                    [there, notYet],
+                    () => {
+                        told++;
+                        clearTimeout(late);
+                        resolve();
+                    },
+                    20,
+                );
+                setTimeout(() => fs.writeFileSync(notYet, 'remote: local\n'), 200);
+            });
+            fs.writeFileSync(there, 'remote: lab, another\n');
+            await new Promise((resolve) => setTimeout(resolve, 300));
+            assert.strictEqual(told, 1);
+
+            const stop = watchFiles([there], () => told++, 20);
+            await new Promise((resolve) => setTimeout(resolve, 100));
+            stop();
+            fs.writeFileSync(there, 'remote: a third one\n');
+            await new Promise((resolve) => setTimeout(resolve, 300));
+            assert.strictEqual(told, 1);
+        } finally {
+            fs.rmSync(directory, { recursive: true, force: true });
+        }
     });
 });
 

@@ -16,9 +16,9 @@ import io
 import locale
 import math
 import os
+import re
 import shutil
-from pathlib import Path
-from typing import Optional, cast
+from typing import Any, Dict, Optional, cast
 
 import vyper
 
@@ -370,13 +370,19 @@ def read_config_text(path) -> str:
     decode as UTF-8, and refusing it would throw away the user's settings over
     a change they did not make. So it is read in the locale's encoding as it
     was written, and the next save writes it as UTF-8.
+
+    Its lines end as a file read as text has them, with "\n", however the file
+    ends them. A comment kept the "\r" of a file from Windows otherwise, and
+    writing the file back as text there made "\r\r\n" of it: a blank line
+    after every comment, and another with each change.
     """
     with open(path, "rb") as f:
         data = f.read()
     try:
-        return data.decode("utf-8")
+        text = data.decode("utf-8")
     except UnicodeDecodeError:
-        return data.decode(locale_encoding())
+        text = data.decode(locale_encoding())
+    return text.replace("\r\n", "\n").replace("\r", "\n")
 
 
 def locale_encoding() -> str:
@@ -532,6 +538,10 @@ ATTRIBUTE_OPTIONS = {
     "cache_min_entry_size": "cacheFilesMinEntrySize",
     "cache_remote": "cacheRemote",
     "cache_remote_server": "cacheRemoteServer",
+    "cache_bucket": "cacheBucket",
+    "cache_s3": "cacheS3",
+    "cache_s3_bucket": "cacheS3Bucket",
+    "cache_s3_endpoint_url": "cacheS3EndpointUrl",
     "devel_index": "develIndex",
     "force_update": "forceUpdate",
     "ignore_bundled_openscad": "ignoreBundledOpenscad",
@@ -569,6 +579,14 @@ OPTION_KEYS = (
     "cacheS3MaxEntrySize",
     "cacheS3MinEntrySize",
     "cacheS3MinBuildTime",
+    "cacheBucket",
+    "cacheBucketWrite",
+    "cacheBucketRegion",
+    "cacheBucketEndpointUrl",
+    "cacheBucketCredentialCommand",
+    "cacheBucketMaxEntrySize",
+    "cacheBucketMinEntrySize",
+    "cacheBucketMinBuildTime",
     "cacheDependenciesIgnore",
     "cacheBypass",
     "exportMaxSize",
@@ -593,6 +611,8 @@ OPTION_KEYS = (
     "language",
     "currency",
     "location",
+    "locationAccess",
+    "manufacturingOrders",
     "git.clone.timeout",
     "git.clone.retry.max",
     "git.clone.retry.patience",
@@ -645,6 +665,10 @@ SECTION_PATHS = (
     "user",
     LOOK_OPTION,
 )
+
+# The fields of the 'user' section that make up an address, in the order they
+# are written: what 'UserConfig.address' reads, and what 'save_options' may set.
+ADDRESS_FIELDS = ("line1", "line2", "city", "stateCode", "zipCode", "countryCode")
 
 
 # Which implementation each CAE analysis is run by when nothing says otherwise.
@@ -864,6 +888,15 @@ def threads_max_at_least_minimum(value, origin: Optional[str] = None):
     return number
 
 
+# What a workspace's remote and its use of it are said by in the environment. Read by
+# hand: they are the client's alone, and travel to no daemon.
+_REMOTE_VARIABLES = {
+    "remote": "PC_REMOTE",
+    "remotecacheonly": "PC_REMOTE_CACHE_ONLY",
+    "remotenocache": "PC_REMOTE_NO_CACHE",
+}
+
+
 class UserConfig(vyper.Vyper):
     # The sandbox before anything has been read. Both are replaced during
     # '__init__'; they exist as class attributes so that the property below
@@ -898,12 +931,14 @@ class UserConfig(vyper.Vyper):
             self.set("threadsMax", self._threads_max)
 
     @staticmethod
-    def _threads_max_origin(settings) -> str:
+    def _threads_max_origin(settings, workspace=None) -> str:
         """Where the 'threadsMax' being read came from, in the order vyper ranks them."""
         if settings and settings.get("threadsMax") is not None:
             return "the caller's configuration"
         if os.environ.get("PC_THREADS_MAX"):
             return "PC_THREADS_MAX"
+        if workspace is not None and workspace.checkout.values.get("threadsMax") is not None:
+            return workspace.checkout.path
         return UserConfig.get_config_path()
 
     @property
@@ -936,6 +971,7 @@ class UserConfig(vyper.Vyper):
         """
         if attribute == "internal_state_dir" and value is not None:
             value = absolute_state_dir(value)
+        self._said[("apply", attribute)] = value
         setattr(self, attribute, value)
         option = ATTRIBUTE_OPTIONS.get(attribute)
         if option is not None:
@@ -950,10 +986,118 @@ class UserConfig(vyper.Vyper):
         configuration file or the environment says needs no handing on: a local
         daemon reads the same file, and inherits the same environment.
         """
+        self._said[("apply_telemetry", key)] = value
         self.set("telemetry." + key, value)
         if not hasattr(self, "telemetry_flags"):
             self.telemetry_flags = {}
         self.telemetry_flags[key] = value
+
+    def override_parameter(self, object_id: str, key: str, value) -> None:
+        """Set one parameter of an object the way '--extra-param' does, beside whatever else is overridden of it."""
+        self._said[("override_parameter", object_id, key)] = value
+        self.parameter_config[object_id] = {**(self.parameter_config[object_id] or {}), key: value}
+
+    def follow_workspace(self, root: str) -> None:
+        """Take the settings of the workspace at ``root`` as well, over the user's file (see 'workspace_config').
+
+        Those of the workspace a process acts on, and of no other: what an earlier one
+        said is let go of. Whatever a command line said ('apply', 'apply_telemetry',
+        'override_parameter') is said again over them. Asked as often as anybody likes,
+        since nothing is resolved again while neither the workspace nor its files changed.
+        What is not to be used is passed over, with a warning that names it.
+        """
+        from . import workspace_config
+
+        def warn(message):
+            pc_logging.warning_once(("workspace-config", root, message), message)
+
+        files = workspace_config.files(root, self.internal_state_dir, self.get_config_path(), warn)
+        had = self._workspace
+        if had is not None and had.seen == files.seen:
+            return
+        if not files.says and (had is None or not had.says):
+            # Nothing they say and nothing to take back, which is nearly every workspace.
+            self._workspace = files
+            return
+        fresh = UserConfig(workspace=files)
+        for (how, *what), value in self._said.items():
+            getattr(fresh, how)(*what, value)
+        # In one step, for whoever reads this on another thread. The views of its
+        # sections were made over 'fresh', which from here on is this very object.
+        self.__dict__ = fresh.__dict__
+
+    def workspace_settings(self):
+        """What the workspace this follows says ('workspace_config.Files'), or None where it follows none."""
+        return self._workspace
+
+    def outranks_files(self, option: str) -> bool:
+        """Whether the environment or the command line says ``option``, whatever a file says of it."""
+        name = option.lower()
+        variable = _REMOTE_VARIABLES.get(name) or self._env.get(name)
+        if isinstance(variable, str) and os.environ.get(variable):
+            return True
+        attributes = [attribute for attribute, of in ATTRIBUTE_OPTIONS.items() if of.lower() == name]
+        attributes.append(re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", option).replace(".", "_").lower())
+        return any(("apply", attribute) in self._said for attribute in attributes)
+
+    def whose(self, option: str) -> Optional[str]:
+        """Which file has the last word on ``option``: 'checkout', 'repository' or 'user', or None where none says it."""
+        files = self._workspace
+        said = [("checkout", files.checkout.values), ("repository", files.repository.values)] if files else []
+        for name, values in (*said, ("user", self._users_file)):
+            if any(str(key).lower() == option.lower() for key in values):
+                return name
+        return None
+
+    def where_a_remote_is_from(self, name: str) -> Optional[str]:
+        """Which file says the address of the remote ``name``: 'user' where any of this user's own does.
+
+        'repository' where nothing but the repository's file has PartCAD go there, which
+        is what a token this user said of a *name* is not for.
+        """
+        from .workspace_config import REMOTES, address_in, same_address
+
+        used = address_in({REMOTES: self.remotes}, name)
+        if used is None:
+            return None
+        return "user" if any(same_address(own, used) for own in self.own_addresses_of_a_remote(name)) else "repository"
+
+    def own_addresses_of_a_remote(self, name: str) -> list:
+        """Where this user's own files say the remote ``name`` is, whatever the repository's says."""
+        from .workspace_config import address_in
+
+        files = self._workspace
+        said = (self._users_file, files.checkout.values if files is not None else {})
+        return [address for address in (address_in(values, name) for values in said) if address is not None]
+
+    def cache_of_the_remote(self) -> tuple:
+        """What the remote this workspace uses says of its cache, that remote's name, and whether it is read here.
+
+        Of a client that followed a workspace alone. It is what is said of the remote
+        ('remotes.<name>.cache'), which 'pc remote use' writes as the server says it.
+        'cacheBucket' in the environment or on the command line is a bucket somebody
+        named for this very command.
+        """
+        if self._workspace is None:
+            return None, None, False
+        name = self.remote if self.is_remote_named() else None
+        if name in (None, "local"):
+            # 'pc --remote local' is this machine doing the work once, of the same workspace.
+            name = str(self.get("remote") or "").strip()
+        entry = self.remotes.get(name) if isinstance(self.remotes, dict) else None
+        said = entry.get("cache") if isinstance(entry, dict) else None
+        if not said or name == "local":
+            return None, None, False
+        return said, name, not self.remote_no_cache and not self.outranks_files("cacheBucket")
+
+    def _of_the_remote(self, option: str) -> bool:
+        """How the workspace uses its remote: read as 'remote' is, beside which it is said."""
+        said = os.environ.get(_REMOTE_VARIABLES[option.lower()], "").strip()
+        return to_bool(said) if said else to_bool(self.get(option))
+
+    def is_remote_named(self) -> bool:
+        """Whether this very process was told which remote to run against, rather than a file saying so."""
+        return ("apply", "remote") in self._said or bool(os.environ.get("PC_REMOTE", "").strip())
 
     def telemetry_launch_environment(self) -> dict:
         """The `PC_TELEMETRY_*` variables a daemon started for this process has to be given."""
@@ -982,7 +1126,7 @@ class UserConfig(vyper.Vyper):
 
     @staticmethod
     def get_config_dir():
-        home = os.environ.get("HOME", Path.home())
+        home = os.environ["HOME"] if "HOME" in os.environ else os.path.expanduser("~")
         return os.path.join(home, ".partcad")
 
     @staticmethod
@@ -1031,11 +1175,16 @@ class UserConfig(vyper.Vyper):
         left out rather than sent as null, so that reconstructing it falls back
         to the same default rather than overriding the option with an empty one.
         """
+        from . import cache_place
+
         data = {}
         for key in OPTION_KEYS:
             value = self.get(key)
             if value is not None:
                 data[key] = value
+        # Of a workspace that uses a remote with a cache, that cache: which remote it is
+        # is the client's to know, and the daemon is told of a bucket.
+        data.update(cache_place.handed_over(self))
         for path in SECTION_PATHS:
             value = self.get(path)
             if value:
@@ -1063,10 +1212,9 @@ class UserConfig(vyper.Vyper):
         """
         section = self.pii_config.to_dict() if hasattr(self, "pii_config") else {}
         shipping = section.get("shippingAddress") or {}
-        fields = ("line1", "line2", "city", "stateCode", "zipCode", "countryCode")
         return {
             field: section.get(field) or shipping.get(field)
-            for field in fields
+            for field in ADDRESS_FIELDS
             if section.get(field) or shipping.get(field)
         }
 
@@ -1090,21 +1238,37 @@ class UserConfig(vyper.Vyper):
         }
         return {key: value for key, value in info.items() if value}
 
+    def complete_parameters(self) -> None:
+        """Say that the parameter overrides here are all a context has, this process's own among them.
+
+        A context's overrides are otherwise laid over the process's, one parameter
+        at a time ('partcad.config.parameter_overrides'). A daemon behind a server
+        works out which apply itself ('partcad_utils.server_policy').
+        """
+        self._parameters_complete = True
+
+    def has_complete_parameters(self) -> bool:
+        return self._parameters_complete
+
     @classmethod
     def from_dict(cls, data: dict) -> "UserConfig":
         """Rebuild a configuration from what :meth:`to_dict` produced."""
         return cls(settings=data)
 
-    def __init__(self, settings: Optional[dict] = None):
-        """Resolve the configuration: the file, the `PC_*` environment, `settings`.
+    def __init__(self, settings: Optional[dict] = None, workspace=None):
+        """Resolve the configuration: the file, a workspace's two over it, the `PC_*` environment, `settings`.
 
         Each option below is read once and kept as an attribute, so that a
         caller asks the object rather than the layers underneath it. `settings`
         is what `from_dict` passes when a daemon is rebuilding a *caller's*
-        configuration rather than resolving its own.
+        configuration rather than resolving its own. ``workspace`` is what
+        'follow_workspace' passes ('workspace_config.Files').
         """
         super().__init__()
         self.set_config_type("yaml")
+        self._workspace = workspace
+        # What a command line said, to be said again where the files are read again.
+        self._said: Dict[tuple, Any] = {}
 
         cfg_dir = UserConfig.get_config_dir()
         os.makedirs(cfg_dir, exist_ok=True)
@@ -1114,6 +1278,14 @@ class UserConfig(vyper.Vyper):
                 self.read_config(io.StringIO(read_config_text(config_path)))
             except Exception as e:
                 pc_logging.error("ERROR: Failed to parse %s: %s" % (config_path, str(e)))
+
+        # What the user's own file says, by itself ('whose', 'where_a_remote_is_from').
+        self._users_file = dict(self._config)
+        if workspace is not None and workspace.says:
+            from .workspace_config import laid_over
+
+            self._config = laid_over(self._config, workspace.repository.values, of_the_repository=True)
+            self._config = laid_over(self._config, workspace.checkout.values)
 
         # A configuration handed over by another process, applied before
         # anything below reads a value back. These land as vyper overrides,
@@ -1143,8 +1315,9 @@ class UserConfig(vyper.Vyper):
         #   cacheMem     this process's memory. Nearest, and lost on exit.
         #   cacheFiles   a directory under the internal state directory. Local.
         #   cacheRemote  a memcached server shared by a team or a CI fleet.
-        #   cacheS3      an object store, which outlives all of the above.
-        #                Needs the 'aws' extra.
+        #   cacheBucket  an object store, which outlives all of the above:
+        #                Amazon's (which needs the 'aws' extra), Google's or
+        #                Azure's. 'cacheS3' is the older way to say the first.
         #
         # A read walks them in that order and stops at the first hit; a write
         # offers the entry to every tier whose window accepts it. The two remote
@@ -1195,6 +1368,11 @@ class UserConfig(vyper.Vyper):
         self.set_default("cacheS3MaxEntrySize", 100 * 1024 * 1024)
         self.set_default("cacheS3MinEntrySize", 100)
         self.set_default("cacheS3MinBuildTime", 0.05)
+        # The same, for whichever store 'cacheBucket' names.
+        self.set_default("cacheBucketWrite", True)
+        self.set_default("cacheBucketMaxEntrySize", 100 * 1024 * 1024)
+        self.set_default("cacheBucketMinEntrySize", 100)
+        self.set_default("cacheBucketMinBuildTime", 0.05)
         self.set_default("cacheDependenciesIgnore", False)
         self.set_default("cacheBypass", False)
         self.set_default("fileFingerprintSampleSize", FILE_FINGERPRINT_SAMPLE_SIZE)
@@ -1341,7 +1519,7 @@ class UserConfig(vyper.Vyper):
         #          max(4, <cpu threads count>) sandbox processes
         self.bind_env("threadsMax", "PC_THREADS_MAX")
         if self.is_set("threadsMax"):
-            self._apply_threads_max(self.get("threadsMax"), self._threads_max_origin(settings))
+            self._apply_threads_max(self.get("threadsMax"), self._threads_max_origin(settings, workspace))
         else:
             self._threads_max = None
 
@@ -1600,6 +1778,75 @@ class UserConfig(vyper.Vyper):
         # default: 0.05 (50ms)
         self.bind_env("cacheS3MinBuildTime", "PC_CACHE_S3_MIN_BUILD_TIME")
         self.cache_s3_min_build_time = _seconds_or(self.get("cacheS3MinBuildTime"), 0.05)
+
+        # option: cacheBucket
+        # description: the bucket the cache's furthest tier is, as a URL:
+        #              's3://<bucket>/<prefix>' (which needs the 'aws' extra),
+        #              'gs://<bucket>/<prefix>' or
+        #              'az://<account>/<container>/<prefix>'. Whoever can write
+        #              it is trusted by everybody who reads it: what is stored
+        #              under a name is taken for what it says. 'cacheS3' and what
+        #              goes with it are the older way to say the first of these,
+        #              and are not used where this names another place.
+        # values: <string>
+        # default: "" (none)
+        self.bind_env("cacheBucket", "PC_CACHE_BUCKET")
+        self.cache_bucket = self.get_string("cacheBucket")
+
+        # option: cacheBucketWrite
+        # description: whether what is built here is stored in the bucket, or the
+        #              bucket only read: a cache a server fills, or a CI
+        # values: [True | False]
+        # default: True
+        self.bind_env("cacheBucketWrite", "PC_CACHE_BUCKET_WRITE")
+        self.cache_bucket_write = self.get_bool("cacheBucketWrite")
+
+        # option: cacheBucketRegion
+        # description: the AWS region of an 's3://' bucket
+        # values: <string>
+        # default: "" (leave it to the standard AWS resolution chain)
+        self.bind_env("cacheBucketRegion", "PC_CACHE_BUCKET_REGION")
+        self.cache_bucket_region = self.get_string("cacheBucketRegion")
+
+        # option: cacheBucketEndpointUrl
+        # description: where the store is asked, in place of its cloud's own
+        #              address: a MinIO or Ceph deployment, or an emulator
+        # values: <string>
+        # default: ""
+        self.bind_env("cacheBucketEndpointUrl", "PC_CACHE_BUCKET_ENDPOINT_URL")
+        self.cache_bucket_endpoint_url = self.get_string("cacheBucketEndpointUrl")
+
+        # option: cacheBucketCredentialCommand
+        # description: a command that prints the token a 'gs://' or 'az://'
+        #              bucket is asked with, or JSON with 'token' and 'expiry'.
+        #              Without one, the identity of the workload or the machine is
+        #              used, and then the user's own login to that cloud.
+        # values: <string>, or a list of its words
+        # default: none
+        self.bind_env("cacheBucketCredentialCommand", "PC_CACHE_BUCKET_CREDENTIAL_COMMAND")
+        self.cache_bucket_credential_command = self.get("cacheBucketCredentialCommand") or None
+
+        # option: cacheBucketMaxEntrySize
+        # description: the maximum size of a single entry in the bucket, in bytes
+        # values: >=0, 0 means no limit
+        # default: 100*1024*1024 (100MB)
+        self.bind_env("cacheBucketMaxEntrySize", "PC_CACHE_BUCKET_MAX_ENTRY_SIZE")
+        self.cache_bucket_max_entry_size = self.get_int("cacheBucketMaxEntrySize")
+
+        # option: cacheBucketMinEntrySize
+        # description: the minimum size of a single entry in the bucket (except test results), in bytes
+        # values: >=0
+        # default: 100
+        self.bind_env("cacheBucketMinEntrySize", "PC_CACHE_BUCKET_MIN_ENTRY_SIZE")
+        self.cache_bucket_min_entry_size = self.get_int("cacheBucketMinEntrySize")
+
+        # option: cacheBucketMinBuildTime
+        # description: how long a shape has to have taken to build, in seconds,
+        #              for the bucket to keep it
+        # values: >=0, 0 means every shape
+        # default: 0.05 (50ms)
+        self.bind_env("cacheBucketMinBuildTime", "PC_CACHE_BUCKET_MIN_BUILD_TIME")
+        self.cache_bucket_min_build_time = _seconds_or(self.get("cacheBucketMinBuildTime"), 0.05)
 
         # option: cacheDependenciesIgnore
         # description: ignore broken dependencies and cache at your own risk
@@ -1930,6 +2177,53 @@ class UserConfig(vyper.Vyper):
         # values: <dict>
         # default: {}
         self.parameter_config = ParametersConfig(self)
+        # Whether that is every override a context has ('has_complete_parameters').
+        # Not an option, and so not under a name 'pc config' would report.
+        self._parameters_complete = False
+
+        # option: remotes
+        # description: PartCAD servers on other machines, by name ('pc remote'):
+        #                remotes:
+        #                  farm:
+        #                    url: https://partcad.example.com
+        #                    workspace: robot
+        #                    cache: {url: "s3://acme-cad/partcad/"}
+        #              'cache' is where that server keeps its own, as it says it
+        #              ('pc remote use' asks): read here, and never written.
+        #              Where a command runs is a question for the client alone,
+        #              so this is in no list of what travels ('OPTION_KEYS',
+        #              'SECTION_PATHS'). Credentials are not kept here.
+        # values: <dict>
+        # default: {}
+        self.remotes = self.get("remotes") or {}
+
+        # option: remote
+        # description: the name of the remote this workspace uses; 'local' is
+        #              none. The remote serves it, in place of this machine's
+        #              daemon, and its cache is read by what this machine does
+        #              for the workspace. 'pc remote use' writes it, and the two
+        #              below, into the settings of the checkout it is run in or
+        #              of its repository ('partcad_utils.workspace_config').
+        #              Like 'remotes', the client's alone.
+        # values: <string>
+        # default: none, which is this machine's daemon
+        said = os.environ.get("PC_REMOTE", "").strip()
+        self.remote = said or str(self.get("remote") or "").strip() or None
+
+        # option: remoteCacheOnly
+        # description: this machine's daemon serves the workspace, and reads the
+        #              cache of its remote. Not of a remote the command itself
+        #              names ('--remote', PC_REMOTE), which serves it
+        # values: [True | False]
+        # default: False
+        self.remote_cache_only = self._of_the_remote("remoteCacheOnly")
+
+        # option: remoteNoCache
+        # description: the remote serves the workspace, and its cache is not
+        #              read on this machine
+        # values: [True | False]
+        # default: False
+        self.remote_no_cache = self._of_the_remote("remoteNoCache")
 
         # option: country
         # description: the country the user is in, as an ISO 3166-1 alpha-2 code
@@ -1992,6 +2286,47 @@ class UserConfig(vyper.Vyper):
             # layers said: an empty string, as a vyper override of None falls
             # through to the environment.
             self.set(key, getattr(self, key) or "")
+
+        # option: locationAccess
+        # description: whether PartCAD may ask this machine's operating system
+        #              where it is - Windows' location service, macOS' Core
+        #              Location, GeoClue on Linux - each of which asks the user
+        #              for its own permission the first time. With it on, the
+        #              IDE keeps 'location' up to date from there when it
+        #              starts, and 'pc system locale locate --save' does it on
+        #              demand. With it off, PartCAD never asks: 'location' is
+        #              what was typed in, or nothing. See
+        #              'partcad_client.location'.
+        # values: [True | False]
+        # default: False
+        #
+        # option: manufacturingOrders
+        # description: what the user uses PartCAD for, of the two things that
+        #              need the options above: 'place' (ordering the
+        #              manufacturing of parts and assemblies) and 'handle'
+        #              (handling such orders themselves). A list, or
+        #              "place,handle" (PC_MANUFACTURING_ORDERS); an empty list,
+        #              or 'none', is "neither, I design". It is what the IDE's
+        #              first-run question writes, and the question is asked
+        #              while the option is missing - once per user, whether in
+        #              the IDE or in another editor carrying the extension.
+        # values: <list>
+        # default: none (never asked)
+        #
+        # Read the way the four above are: from what the caller sent when this
+        # is a daemon rebuilding a client's configuration, and from nothing of
+        # the daemon's own. Neither is used by a daemon - asking an operating
+        # system where it is is a client's to do - but a configuration that
+        # travels has to arrive whole. "Never asked" travels as an empty
+        # string, as an unset location does, so that it is not filled in from
+        # the daemon's own file on the way.
+        self.set_default("locationAccess", False)
+        self.bind_env("locationAccess", "PC_LOCATION_ACCESS")
+        self.bind_env("manufacturingOrders", "PC_MANUFACTURING_ORDERS")
+        self.location_access = user_locale.location_access(_locale_option("locationAccess"))
+        self.manufacturing_orders = user_locale.manufacturing_orders(_locale_option("manufacturingOrders"))
+        self.set("locationAccess", self.location_access)
+        self.set("manufacturingOrders", "" if self.manufacturing_orders is None else self.manufacturing_orders)
 
         # option: offline
         # description: offline mode
@@ -2245,14 +2580,9 @@ def save_parameter_overrides(
     typed into the file by hand does. Nothing else in the file is touched, its
     comments included: it is round-tripped, not regenerated.
 
-    The values are often credentials. So the file is replaced in one step, and
-    readable by its owner only.
-
-    Two logins can finish at once -- two 'pc login's, or an agent's parallel
-    'login' calls through 'pc mcp' -- and each reads the file, adds its own
-    plugin's values and replaces it: unguarded, the later replace drops what
-    the earlier one wrote. So reading, merging and replacing happen under one
-    lock beside the file, which every caller of this function takes.
+    The values are often credentials, which is why 'update_config_file' leaves
+    the file readable by its owner only, and why it takes the lock that keeps
+    two logins finishing at once from dropping each other's values.
 
     A value of a parameter named in 'shared' is the package's ('shared: true',
     see 'partcad_utils.parameters'), and is written under 'package_name' rather
@@ -2262,40 +2592,173 @@ def save_parameter_overrides(
 
     Returns the path written.
     """
+    from ruamel.yaml.comments import CommentedMap
+
+    from .parameters import place_saved_overrides
+
+    path = path or UserConfig.get_config_path()
+
+    def merge(document):
+        section = document.get("parameters")
+        if section is None:
+            section = document["parameters"] = CommentedMap()
+        if not isinstance(section, dict):
+            raise ValueError("'parameters' in %s is not a mapping" % path)
+        for key in (object_name, package_name):
+            if key is not None and section.get(key) is not None and not isinstance(section.get(key), dict):
+                raise ValueError("'parameters: %s' in %s is not a mapping" % (key, path))
+        place_saved_overrides(section, object_name, values, package_name, shared)
+
+    return update_config_file(merge, path)
+
+
+def save_options(options: Optional[dict] = None, user: Optional[dict] = None, path: Optional[str] = None) -> str:
+    """Set or remove top-level options, and fields of the 'user' section, in the user's configuration file.
+
+    ``options`` maps option names ('country', 'locationAccess', ...) to their
+    new values; ``user`` does the same for the fields of the 'user' section
+    (see 'ADDRESS_FIELDS'). A value of None removes the key - which is how
+    "leave it blank" is written, so that the option goes back to whatever
+    PartCAD works out for itself rather than to an empty one - and a 'user'
+    section left with nothing in it is removed with its last field.
+
+    This is how 'pc system locale set' writes, and through it the IDE's
+    first-run question: the file is the user's, so everything else in it -
+    every other option, every comment - is left as it was. Writing it makes a
+    daemon that read the file restart itself, as any edit does (see
+    'partcad_service_json_rpc.config_restart').
+
+    Returns the path written.
+    """
+    from ruamel.yaml.comments import CommentedMap
+
+    path = path or UserConfig.get_config_path()
+
+    def merge(document):
+        for key, value in (options or {}).items():
+            if value is None:
+                document.pop(key, None)
+            else:
+                document[key] = value
+        if user:
+            section = document.get("user")
+            if section is None:
+                section = CommentedMap()
+            if not isinstance(section, dict):
+                raise ValueError("'user' in %s is not a mapping" % path)
+            for key, value in user.items():
+                if value is None:
+                    section.pop(key, None)
+                else:
+                    section[key] = value
+            if section:
+                document["user"] = section
+            else:
+                document.pop("user", None)
+
+    return update_config_file(merge, path)
+
+
+# What 'save_located' did, as 'pc system locale locate --save --json' reports it.
+LOCATION_SAVED = "saved"
+LOCATION_UNCHANGED = "unchanged"
+LOCATION_NOT_ALLOWED = "not allowed"
+
+
+def save_located(found: dict, accuracy_m=None, only_if_allowed: bool = False, path: Optional[str] = None):
+    """Write a location a location service gave as 'location', when it is somewhere else than the one saved.
+
+    Decided under the configuration file's lock, against what the file holds
+    when it is written: its own 'location' (or the 'user' section's), not the
+    one PartCAD resolved, which 'PC_LOCATION' can override and which says
+    nothing about the file. Deciding outside the lock let a refresh that had
+    been waiting for the location service write back a location the user had
+    just cleared.
+
+    'only_if_allowed' is the IDE's daily refresh: it writes nothing unless the
+    file says 'locationAccess: true' at that moment, so that turning access off
+    in the form wins over a refresh already under way. Somebody running
+    'pc system locale locate --save' asked, and is not held to it.
+
+    Returns what happened - LOCATION_SAVED, LOCATION_UNCHANGED or
+    LOCATION_NOT_ALLOWED - and the path of the file.
+    """
+    outcome = {}
+
+    def change(document):
+        raw_user = document.get("user")
+        user = raw_user if isinstance(raw_user, dict) else {}
+        if only_if_allowed and not user_locale.location_access(document.get("locationAccess")):
+            outcome["result"] = LOCATION_NOT_ALLOWED
+            return False
+        stored = user_locale.location(document.get("location")) or user_locale.location(user.get("location"))
+        if not user_locale.moved(stored, found, accuracy_m):
+            outcome["result"] = LOCATION_UNCHANGED
+            return False
+        place = user_locale.location(found) or {}
+        document["location"] = {"latitude": place.get("latitude"), "longitude": place.get("longitude")}
+        # The other place a location is read from: left there, it would be the
+        # location again the moment this one was removed.
+        if isinstance(raw_user, dict) and "location" in raw_user:
+            del raw_user["location"]
+            if not raw_user:
+                del document["user"]
+        outcome["result"] = LOCATION_SAVED
+        return True
+
+    path = update_config_file(change, path)
+    return outcome.get("result", LOCATION_UNCHANGED), path
+
+
+def update_config_file(change, path: Optional[str] = None) -> str:
+    """Change the user's configuration file in place: read it, hand it to 'change', and replace it.
+
+    'change' is given the file's content as a mapping it may alter - read and
+    written back with ruamel, so the comments, the order and the quoting of
+    everything it does not touch survive - and an empty one when there is no
+    file yet. A 'change' that returns False changed nothing, and the file is
+    left as it was rather than written again: a write restarts the daemon that
+    read the file.
+
+    Two writers can finish at once -- two 'pc login's, an agent's parallel
+    'login' calls through 'pc mcp', the IDE saving where the user is while a
+    terminal does either -- and each reads the file, changes its part and
+    replaces it: unguarded, the later replace drops what the earlier one wrote.
+    So reading, changing and replacing happen under one lock beside the file,
+    which every caller of this function takes.
+
+    The file is replaced in one step, and readable by its owner only: it holds
+    credentials and the user's address.
+
+    Returns the path written.
+    """
     from filelock import FileLock
 
     path = path or UserConfig.get_config_path()
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     with FileLock(path + ".lock", timeout=CONFIG_LOCK_TIMEOUT, mode=0o600):
-        _merge_parameter_overrides(path, object_name, values, package_name, shared)
+        _rewrite_config_file(path, change)
     return path
 
 
-def _merge_parameter_overrides(path: str, object_name: str, values: dict, package_name=None, shared=()) -> None:
+def _rewrite_config_file(path: str, change) -> None:
     from ruamel.yaml import YAML
     from ruamel.yaml.comments import CommentedMap
-
-    from .parameters import place_saved_overrides
 
     yaml = YAML()
     yaml.preserve_quotes = True
     document = None
     if os.path.exists(path):
-        with open(path, "r", encoding="utf-8") as f:
-            document = yaml.load(f)
+        # Read as the configuration is read ('read_config_text'), and written
+        # back as UTF-8: a file an older PartCAD wrote in the locale's code
+        # page is not a reason to refuse a save.
+        document = yaml.load(read_config_text(path))
     if document is None:
         document = CommentedMap()
     if not isinstance(document, dict):
-        raise ValueError("%s is not a mapping, so there is nowhere to put 'parameters' in it" % path)
-    section = document.get("parameters")
-    if section is None:
-        section = document["parameters"] = CommentedMap()
-    if not isinstance(section, dict):
-        raise ValueError("'parameters' in %s is not a mapping" % path)
-    for key in (object_name, package_name):
-        if key is not None and section.get(key) is not None and not isinstance(section.get(key), dict):
-            raise ValueError("'parameters: %s' in %s is not a mapping" % (key, path))
-    place_saved_overrides(section, object_name, values, package_name, shared)
+        raise ValueError("%s is not a mapping, so there is nowhere to put an option in it" % path)
+    if change(document) is False:
+        return
 
     temporary = "%s.%d.tmp" % (path, os.getpid())
     descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)

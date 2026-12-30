@@ -1,0 +1,13 @@
+# The configuration of 'compose.caddy.yaml': tokens, behind Caddy, which has the
+# certificate. The name is in the environment ('PARTCAD_DOMAIN'), where Caddy reads it too.
+listen:
+  - address: 0.0.0.0:8017
+    tlsTerminatedUpstream: true
+    auth: [token]
+    # Caddy, on the network of 'compose.caddy.yaml': so that ten wrong tokens turn away
+    # who sent them, and not everybody.
+    trustedProxies: [172.30.80.0/24]
+roles:
+  administrator: ["token:default"]
+workspaces:
+  list: []

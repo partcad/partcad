@@ -254,6 +254,11 @@ The plugin folder is named `claude`, but the command namespace comes from
   PartCAD installed (`pc version`, `pc daemon status`) and restarts it when it
   does not, and says what `pc daemon reset`, `pc system reset` and
   `pc system prune` would delete before it runs any of them, or `pc upgrade`.
+- **`/pc:sys-server`** — sets up, secures and uses a PartCAD server, which does the
+  work of `pc` on another machine: its `server.yaml` and `pc server check`, a service
+  (`pc server install`), Compose, the chart, the Terraform modules, tokens and roles,
+  and `pc remote` on the client's side. It runs nothing that installs or deploys
+  without a yes to that command, and has the user, not the agent, handle a token.
 - **`/pc:ops-deps-add <source>`** — adds a dependency to the package: a folder
   beside it, a git repository or a tarball, with `pc ops deps add`, pinned to a
   commit and tracking a branch. It fetches it, checks that it loads and that the

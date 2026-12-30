@@ -1,0 +1,30 @@
+{{- $name := include "partcad-server.fullname" . -}}
+The PartCAD server {{ $name }} is coming up in the namespace {{ .Release.Namespace }}.
+{{ if has "token" .Values.auth }}
+{{- if .Values.existingSecret.tokensKey }}
+Its tokens are the file '{{ .Values.existingSecret.tokensKey }}' of the Secret '{{ .Values.existingSecret.name }}'. One more, for somebody you name under
+'config.roles', is added to that file where it was made:
+
+  pc server token add ana --file tokens
+  kubectl --namespace {{ .Release.Namespace }} create secret generic {{ .Values.existingSecret.name }} --from-file={{ .Values.existingSecret.tokensKey }}=tokens --dry-run=client --output=yaml | kubectl apply --filename -
+{{- else }}
+It makes a token as it first starts and says it once, in its log, for whoever reads that:
+
+  kubectl --namespace {{ .Release.Namespace }} logs statefulset/{{ $name }} | grep pc_
+{{- end }}
+{{ end }}
+{{- if or .Values.ingress.enabled .Values.httpRoute.enabled }}
+On your own machine:
+
+  pc remote add {{ .Release.Name }} https://{{ first .Values.hostnames }} --workspace <workspace>
+{{- else }}
+Nothing outside the cluster reaches it. From your own machine:
+
+  kubectl --namespace {{ .Release.Namespace }} port-forward service/{{ $name }} 8017:{{ .Values.service.port }}
+  pc remote add {{ .Release.Name }} http://localhost:8017 --workspace <workspace>
+{{- end }}
+  pc remote login {{ .Release.Name }}
+{{- if not (dig "workspaces" "list" (list) .Values.config) }}
+
+It has no workspaces yet: 'config.workspaces.list', or 'pc --remote {{ .Release.Name }} server workspace add'.
+{{- end }}

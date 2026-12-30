@@ -22,7 +22,7 @@ from partcad_cli.click.command import cli
 def _render(monkeypatch, *args):
     calls = []
 
-    def run(cli_ctx, method, params, needs_context=False):
+    def run(cli_ctx, method, params, needs_context=False, **kwargs):
         calls.append((method, params))
 
     monkeypatch.setattr(importlib.import_module("partcad_cli.click.commands.render"), "run", run)

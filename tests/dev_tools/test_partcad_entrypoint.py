@@ -286,9 +286,9 @@ def test_a_command_that_is_not_partcad_runs_as_it_is(image):
     assert ran == "as-is sh-tool -p %s" % (image.root / "workspace")
 
 
-def test_partcad_json_rpc_drops_to_the_working_directory_s_owner(image):
+def test_a_service_drops_to_the_working_directory_s_owner(image):
     image.own(OWNERS)
-    ran, _, _ = image.run("partcad-json-rpc", "-p", str(image.root / "elsewhere"))
+    ran, _, _ = image.run("partcad-json-rpc", "--http", "-p", str(image.root / "elsewhere"))
     assert ran.startswith("setpriv 999 999 999 partcad-json-rpc"), ran
 
 

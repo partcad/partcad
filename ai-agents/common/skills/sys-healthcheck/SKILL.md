@@ -104,8 +104,17 @@ stopping it is safe, and the next command starts a fresh one:
 ```sh
 pc --no-ansi daemon stop 2>&1          # the daemon of this workspace
 pc --no-ansi daemon stop --all 2>&1    # every one of yours in this state directory, waited for
+pc --no-ansi daemon restart 2>&1       # let it finish what it is doing, and start another
 pc --no-ansi daemon start 2>&1         # start one if needed, print its endpoint
 ```
+
+The workspace may be served from **another machine**: `pc --no-ansi remote status
+2>&1` says so, and by which server. There the daemon, its caches and its version
+are the server's, a slow or failing build is the server's to look at, and `pc
+daemon stop` ends only this machine's way to it. **`pc daemon restart` there restarts
+the server for everybody on it**, which its administrators alone may ask: do not run
+it unless the user asks for that. `pc --remote local ...` is this machine. See
+`/pc:sys-server`.
 
 A daemon belongs to one internal state directory (`pc --no-ansi system get
 internal-state-dir 2>&1` prints the one that applies): a command given another

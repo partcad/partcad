@@ -490,6 +490,8 @@ type CliAccess = {
      * and `pc lint`, `pc init` and `pc ide open` use the caches it uses.
      */
     globalArgs?: string[];
+    /** What `pc` said a session of this workspace begins with. */
+    session?: SessionStart;
 };
 
 /**
@@ -585,6 +587,8 @@ class JsonRpcBackend implements PartcadBackend {
     private readonly cwd: string;
     private readonly sharedDaemon: boolean;
     private readonly globalArgs: string[];
+    private readonly session: SessionStart;
+    private readonly stopWatching: () => void;
 
     constructor(
         private readonly connection: MessageConnection,
@@ -599,10 +603,15 @@ class JsonRpcBackend implements PartcadBackend {
         this.cwd = cli.cwd ?? process.cwd();
         this.sharedDaemon = cli.sharedDaemon ?? false;
         this.globalArgs = cli.globalArgs ?? [];
+        this.session = cli.session ?? NOTHING_SAID;
+        // What `pc remote use` writes in a terminal, or a `git pull` brings, changes
+        // where this workspace is served and how: asked again, as after a restart.
+        this.stopWatching = watchFiles(this.session.files, () => this.fire('doRestart', undefined));
         this.connection.onNotification((method: string, params: any) => this.fire(method, params));
         this.connection.onError((e) => traceError(`PartCAD service connection error: ${JSON.stringify(e)}`));
         this.connection.onClose(() => {
             this.running = false;
+            this.stopWatching();
             this.closeWatch.closed();
         });
         this.connection.listen();
@@ -690,6 +699,7 @@ class JsonRpcBackend implements PartcadBackend {
         // other windows/CLI invocations for the workspace stay served.
         this.closeWatch.expect();
         this.running = false;
+        this.stopWatching();
         this.commands.forEach((command) => command.registration?.dispose());
         this.commands.clear();
         serving.delete(this);
@@ -845,7 +855,17 @@ class JsonRpcBackend implements PartcadBackend {
             this.fire('packageLoadFailed', undefined);
             return;
         }
-        await this.send('package.load', { path: packagePath || init.directory });
+        await this.loadPackage(packagePath || init.directory);
+    }
+
+    /**
+     * Have the service load a package, which is how a session of this window begins.
+     *
+     * It brings the configuration `pc` resolved for this workspace: the service reads
+     * none of a workspace's own files, and which of them outranks which is `pc`'s to know.
+     */
+    private loadPackage(directory: string): Promise<any> {
+        return this.send('package.load', sessionParams({ path: directory }, this.session));
     }
 
     /**
@@ -1582,7 +1602,7 @@ class JsonRpcBackend implements PartcadBackend {
         // `pc init`, run here like `pc lint --file`; the daemon only loads what
         // it created (see `initPackage`).
         reg('partcad.initPackage', (p) => this.initPackage(typeof p === 'string' ? p : ''));
-        reg('partcad.loadPackage', (p) => this.send('package.load', { path: typeof p === 'string' ? p : '' }));
+        reg('partcad.loadPackage', (p) => this.loadPackage(typeof p === 'string' ? p : ''));
         reg('partcad.refresh', () => this.send('package.refresh', {}));
         // The package's own dependencies, not the PartCAD tool: the operation
         // runs against the session's loaded context, which 'package.load'
@@ -1678,7 +1698,7 @@ export class CliFailed extends Error {
     }
 }
 
-function runCli(
+export function runCli(
     cliPath: string | undefined,
     args: string[],
     cwd: string,
@@ -1784,7 +1804,14 @@ class NoDaemonChannel extends Error {}
  * Like `NoDaemonChannel`, a reason to run a service over stdio -- with the same
  * directory -- rather than none at all; unlike it, a setting the user can fix.
  */
-class NoDaemonHere extends NoDaemonChannel {}
+class NoDaemonHere extends NoDaemonChannel {
+    constructor(
+        message: string,
+        public readonly session: SessionStart,
+    ) {
+        super(message);
+    }
+}
 
 /**
  * The exit status of `pc daemon start` when no daemon can serve from the
@@ -1831,37 +1858,158 @@ export function daemonEndpointIn(stdout: string): string | undefined {
 }
 
 /**
- * Ask the CLI where this workspace's daemon is, starting one if none is running.
+ * The name of the PartCAD server an endpoint leads to, or undefined for a daemon
+ * of this machine.
+ *
+ * In a workspace given to a server (`pc remote use`), `pc daemon start` prints an
+ * endpoint of this machine that leads there, named `remote-<name>`
+ * (`partcad_client.daemon.forwarder_endpoint`). It is spoken to as a daemon is; the
+ * name is only for saying where the work is done.
+ *
+ * Exported for the test suite.
+ */
+export function remoteNameIn(endpoint: string): string | undefined {
+    return /[\\/](?:[^\\/]*-)??remote-([^\\/]+?)(?:\.socket)?$/.exec(endpoint)?.[1];
+}
+
+/** What `pc` says a session of this workspace begins with, beside where its service is. */
+export interface SessionStart {
+    /** Where the service answers; undefined where there is none to share. */
+    endpoint?: string;
+    /**
+     * The configuration of the workspace, as `pc` resolved it: sent as it is, looked into
+     * by nobody here, and never logged, since it can have credentials in it.
+     */
+    userConfig?: Record<string, unknown>;
+    /** The workspace's own files it is from, there or not. */
+    files: string[];
+    /** What the user is to be told, once: that the repository has a server serve this workspace. */
+    notice?: string;
+}
+
+/** What a `pc` from before it could be asked says. */
+const NOTHING_SAID: SessionStart = { files: [] };
+
+/** `pc`'s exit status for an option it does not know. */
+const USAGE_EXIT_STATUS = 2;
+
+/**
+ * What `pc daemon start --json` printed, or undefined for what is no such answer.
+ *
+ * Exported for the test suite.
+ */
+export function sessionStartIn(stdout: string): SessionStart | undefined {
+    let said: any;
+    try {
+        said = JSON.parse(stdout);
+    } catch {
+        return undefined;
+    }
+    if (typeof said !== 'object' || said === null || Array.isArray(said)) {
+        return undefined;
+    }
+    const config = said.userConfig;
+    return {
+        endpoint: typeof said.endpoint === 'string' ? daemonEndpointIn(said.endpoint) : undefined,
+        userConfig: typeof config === 'object' && config !== null && !Array.isArray(config) ? config : undefined,
+        files: Array.isArray(said.files) ? said.files.filter((file: unknown) => typeof file === 'string') : [],
+        notice: typeof said.notice === 'string' ? said.notice : undefined,
+    };
+}
+
+/** `params` with the configuration the session begins with, where `pc` said one. Exported for the test suite. */
+export function sessionParams(params: Record<string, unknown>, session: SessionStart): Record<string, unknown> {
+    return session.userConfig === undefined ? params : { ...params, userConfig: session.userConfig };
+}
+
+/** How often the files of a workspace are looked at. */
+const WATCH_INTERVAL_MS = 1000;
+
+/**
+ * Call `changed` once, as one of `files` is written, made or removed; what stops looking.
+ *
+ * Looked at rather than watched: a file that is not there yet cannot be, and one that is
+ * replaced by renaming another over it is lost to a watch. Exported for the test suite.
+ */
+export function watchFiles(files: string[], changed: () => void, interval = WATCH_INTERVAL_MS): () => void {
+    let watching = true;
+    const stop = () => {
+        watching = false;
+        files.forEach((file) => fs.unwatchFile(file, look));
+    };
+    const look = (now: fs.Stats, before: fs.Stats) => {
+        if (watching && (now.mtimeMs !== before.mtimeMs || now.size !== before.size || now.ino !== before.ino)) {
+            stop();
+            changed();
+        }
+    };
+    files.forEach((file) => fs.watchFile(file, { interval, persistent: false }, look));
+    return stop;
+}
+
+/** Say what `pc` has to tell the user of this workspace, where it has anything. */
+function tellNotice(session: SessionStart): void {
+    if (session.notice !== undefined) {
+        writeTerminal(`WARNING: ${session.notice}\r\n`);
+        void vscode.window.showWarningMessage(session.notice);
+    }
+}
+
+/**
+ * Ask the CLI where this workspace's daemon is, starting one if none is running, and what
+ * a session of it begins with.
  *
  * Deliberately not reimplemented here. Which socket serves which workspace, and
  * whether anything is answering on it, is `partcad_client` -- a second
  * copy of those rules in TypeScript is a copy that can disagree, and a
  * disagreement means the extension quietly starting a daemon of its own beside
- * the one `pc` is using.
+ * the one `pc` is using. The same goes for what the workspace is configured with.
  */
-async function daemonEndpoint(
+async function daemonStart(
     cliPath: string | undefined,
     args: string[],
     cwd: string,
     env: NodeJS.ProcessEnv,
     outputChannel: vscode.LogOutputChannel,
-): Promise<string> {
-    let stdout: string;
-    try {
-        stdout = await runCli(cliPath, [...args, 'daemon', 'start'], cwd, outputChannel, env);
-    } catch (e) {
-        const reason = noDaemonHereReason(e);
+): Promise<SessionStart & { endpoint: string }> {
+    const start = [...args, 'daemon', 'start'];
+    const options = { allowFailure: true };
+    let run = await runCliCapturing(cliPath, [...start, '--json'], cwd, outputChannel, env, options);
+    let said = sessionStartIn(run.stdout);
+    if (run.status === USAGE_EXIT_STATUS) {
+        // A `pc` from before `--json`, beside a daemon that reads what there is itself.
+        run = await runCliCapturing(cliPath, start, cwd, outputChannel, env, options);
+        said = { ...NOTHING_SAID, endpoint: daemonEndpointIn(run.stdout) };
+    }
+    if (run.status !== null) {
+        const failed = new CliFailed(`pc ${start.join(' ')} failed: ${run.stderr}`, run.status, run.stderr);
+        const reason = noDaemonHereReason(failed);
         if (reason !== undefined) {
-            throw new NoDaemonHere(reason);
+            throw new NoDaemonHere(reason, said ?? NOTHING_SAID);
         }
-        throw e;
+        throw failed;
     }
-    const endpoint = daemonEndpointIn(stdout);
-    if (!endpoint) {
-        const said = stdout.trim().split(/\r?\n/)[0];
-        throw new NoDaemonChannel(`\`pc daemon start\` printed no endpoint: ${said || '(nothing)'}`);
+    if (said?.endpoint === undefined) {
+        // Not what it did print: that can have a credential in it.
+        throw new NoDaemonChannel('`pc daemon start` printed no endpoint');
     }
-    return endpoint;
+    return { ...said, endpoint: said.endpoint };
+}
+
+/** What a session of a service of this window's own begins with: `pc` is asked, and starts nothing. */
+async function sessionConfig(
+    cliPath: string | undefined,
+    args: string[],
+    cwd: string,
+    env: NodeJS.ProcessEnv,
+    outputChannel: vscode.LogOutputChannel,
+): Promise<SessionStart> {
+    if (!cliPath) {
+        return NOTHING_SAID;
+    }
+    const asked = [...args, 'daemon', 'start', '--only-config', '--json'];
+    const run = await runCliCapturing(cliPath, asked, cwd, outputChannel, env, { allowFailure: true });
+    return (run.status === null ? sessionStartIn(run.stdout) : undefined) ?? NOTHING_SAID;
 }
 
 /** How long to keep trying an endpoint `pc` has said is being served. */
@@ -1920,8 +2068,19 @@ async function connectSocket(
         // over stdio.
         throw new NoDaemonChannel(`there is no \`pc\` beside ${execPath} to ask where the daemon is`);
     }
-    const socketPath = await daemonEndpoint(cliPath, args, cwd, env, outputChannel);
+    const session = await daemonStart(cliPath, args, cwd, env, outputChannel);
+    const socketPath = session.endpoint;
+    tellNotice(session);
     traceInfo(`PartCAD service: connecting to daemon at ${socketPath}`);
+    const remote = remoteNameIn(socketPath);
+    if (remote !== undefined) {
+        // The one thing the window says of it: what is shown is that server's copy
+        // of the workspace, and an edit made here is not in it until it is synced.
+        writeTerminal(
+            `INFO: This workspace is served by the PartCAD server '${remote}': PartCAD reads the files there, ` +
+                `not the ones open here ("pc remote status" says more).\r\n`,
+        );
+    }
     const socket = await connectEndpoint(socketPath);
     // vscode-jsonrpc's framing, with the files a message carries read as bytes
     // rather than as base64 (see 'framing.ts').
@@ -1935,7 +2094,7 @@ async function connectSocket(
             socket.destroy();
         },
         outputChannel,
-        { cliPath, cwd, sharedDaemon: true, globalArgs },
+        { cliPath, cwd, sharedDaemon: true, globalArgs, session },
     );
 }
 
@@ -1990,6 +2149,7 @@ function connectStdio(
     cwd: string,
     env: NodeJS.ProcessEnv,
     outputChannel: vscode.LogOutputChannel,
+    session: SessionStart,
 ): JsonRpcBackend {
     traceInfo(`PartCAD service: launching ${execPath} --stdio`);
     const proc = cp.spawn(execPath, ['--stdio', ...args], {
@@ -2017,7 +2177,7 @@ function connectStdio(
         outputChannel,
         // A private service process, so `pc daemon stop` must not be used on it
         // -- but `pc lint --file` still is: it acts on a file, not on a daemon.
-        { cliPath: cliBeside(execPath), cwd, globalArgs },
+        { cliPath: cliBeside(execPath), cwd, globalArgs, session },
     );
 }
 
@@ -2282,7 +2442,8 @@ export async function restartBackend(
     setStateDirResolution(askStateDir(cliPath, statedStateDir, cwd, env, outputChannel));
     try {
         if (getServiceChannelFromSetting(serverId) === 'stdio') {
-            return connectStdio(execPath, args, globalArgs, cwd, env, outputChannel);
+            const session = await sessionConfig(cliPath, args, cwd, env, outputChannel);
+            return connectStdio(execPath, args, globalArgs, cwd, env, outputChannel, session);
         }
         return await connectDaemon(checkout, execPath, args, globalArgs, cwd, env, outputChannel);
     } catch (e) {
@@ -2302,7 +2463,8 @@ export async function restartBackend(
                     : `WARNING: This PartCAD has no daemon to share, so this window runs a service of its own.\r\n`) +
                     `WARNING: ${e.message}\r\n`,
             );
-            return connectStdio(execPath, args, globalArgs, cwd, env, outputChannel);
+            const session = e instanceof NoDaemonHere ? e.session : NOTHING_SAID;
+            return connectStdio(execPath, args, globalArgs, cwd, env, outputChannel, session);
         }
         // Invisible for the same reason as the case above: this leaves the
         // window with no backend, and the output channel is not open.

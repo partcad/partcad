@@ -161,6 +161,20 @@ def test_a_sweep_answers_with_every_point_and_the_model_of_the_one_asked_for(swe
     assert len(ran) == 3
 
 
+def test_a_sweep_behind_a_server_names_no_file_of_any_point(sweep, tmp_path, caplog):
+    """An inline run of a client on another machine, whose models are in a directory that goes with the answer."""
+    session, _ran = sweep()
+    staging = tmp_path / "staging"
+    staging.mkdir()
+    asked = {"object": "sign", "analysis": "cfd", "scenario": "gale", "point": "yaw=90", "inline": True}
+    with caplog.at_level("INFO"):
+        gale = operations._cae_analyze(session, asked, staging_dir=str(staging))["analyses"][0]
+    assert gale["content"] and gale["filepath"] is None
+    assert [point["filepath"] for point in gale["points"]] == [None, None]
+    assert str(staging) not in caplog.text and str(staging) not in str({**gale, "content": None})
+    assert not list((tmp_path / "workspace").glob("*yaw*"))
+
+
 def test_a_picture_and_an_export_are_of_each_point_or_of_the_one_named(sweep):
     session, ran = sweep()
     asked = {"object": "sign", "analyses": ["cfd"], "format": "log"}

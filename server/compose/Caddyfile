@@ -1,0 +1,8 @@
+{$PARTCAD_DOMAIN} {
+	reverse_proxy server:8017 {
+		# A clone is waited for, and a render can take its time to begin.
+		transport http {
+			response_header_timeout 300s
+		}
+	}
+}

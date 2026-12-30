@@ -40,6 +40,7 @@ line (decided by the owner on 2026-12-15).
 
 import rich_click as click
 
+from .brought import Brought
 from .canvas import canvas_options, canvas_params
 from .cut import cut_options, cut_params
 from .documents import documents_options, documents_params
@@ -110,4 +111,13 @@ def design_command(cli_ctx, verb: str, method: str, kwargs: dict):
         raise click.ClickException("pc design %s does not send: %s" % (verb, ", ".join(sorted(kwargs))))
     if method != "design.%s" % verb:
         raise click.ClickException("pc design %s asks the daemon for %s, which is another verb's" % (verb, method))
-    run(cli_ctx, method, params, needs_context=True, older="render.objects")
+    if params.get("discard"):
+        # Written nowhere, so asked of any server and of whoever may look. An older daemon that knows
+        # neither would write the files: it is not asked in the older way.
+        if params.pop("output_dir"):
+            raise click.UsageError("'--build-only' writes no file, and '--output-dir' says where to: say one of them")
+        answer = run(cli_ctx, method, {**params, "inline": True}, needs_context=True)
+        made = (answer or {}).get("files") or []
+        click.echo("Built: %d file%s, and none written" % (len(made), "" if len(made) == 1 else "s"), err=True)
+        return
+    run(cli_ctx, method, params, needs_context=True, older="render.objects", instead=Brought(params))

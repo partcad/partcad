@@ -73,6 +73,9 @@ whole product, and
 - **AI agents**: Agent Skills for Claude Code, Cursor, GitHub Copilot, Codex, Gemini CLI, Zed, OpenCode, Devin
   and Kiro, an `AGENTS.md` section, an MCP server (`pc mcp`) that serves the same skills as prompts, and
   plain-text `--no-ansi` output on every command.
+- **A server** for a team: one PartCAD does the work of `pc`, the editor and agents on other machines, with your
+  identity provider, as a service, on Kubernetes or in a cloud
+  ([PartCAD server](https://partcad.readthedocs.io/en/latest/server/index.html)).
 - **Caching** in memory, on disk, in memcached and in S3, so a team or a CI fleet renders each model once.
 
 The full list of what is supported, and what is still in progress, is in

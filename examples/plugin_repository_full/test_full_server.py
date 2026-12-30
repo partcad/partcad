@@ -10,16 +10,19 @@ mocked endpoint is ordinary, testable Python. It uses Flask's test client, so no
 port is bound.
 """
 
+import importlib.util
 import os
-import sys
 
 import pytest
 
 pytest.importorskip("flask")
 
-sys.path.insert(0, os.path.dirname(__file__))
-
-import server  # noqa: E402
+# Load 'server.py' under a name of its own, as 'test_full_remote.py' does: 'server' is
+# also the name of a directory at the top of the repository, which a run of the whole
+# repository imports its tests from, and whichever came second replaced the first.
+_spec = importlib.util.spec_from_file_location("full_server", os.path.join(os.path.dirname(__file__), "server.py"))
+server = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(server)
 
 
 @pytest.fixture

@@ -27,7 +27,6 @@ import io
 import logging
 import math
 import os
-import select
 import signal
 import socket
 import subprocess
@@ -36,6 +35,7 @@ import threading
 import time
 from typing import Callable, Optional
 
+from partcad_client import wakeup
 from partcad_client.daemon import state_dir_flag
 from partcad_utils import staging, timeouts
 from partcad_utils.framing import read_message, write_message
@@ -110,6 +110,9 @@ class _Signalled(BaseException):
 
 class _Signals:
     """'_CANCELLING_SIGNALS' turned into '_Signalled' while a request waits - and every signal held while a message is written.
+
+    That a signal is noticed while the client waits, whenever it comes, is the
+    stream's: see 'partcad_client.wakeup'.
 
     A message is written once, whatever a signal does. A handler that raises
     can run just after the socket's send returned and before the buffered
@@ -192,61 +195,13 @@ class _Signals:
         self.replaced = {}
 
 
-# How long one wait for the service is, in seconds, before Python is given a
-# moment to take a signal (see '_Wakeful').
-_WAIT_SLICE_SECONDS = 0.5
+class RemoteError(RuntimeError):
+    """The server a workspace is served by cannot be used; the message names the remote and says what to do.
 
-
-class _Wakeful(io.RawIOBase):
-    """What a client reads its service from, waited for a slice at a time, so that no signal is slept through. POSIX only.
-
-    Python's handler of a signal runs between two of its instructions: what the
-    signal itself runs only sets a flag, and interrupts a system call for the
-    flag to be looked at. One that arrives after Python last looked and before
-    the read has gone to sleep in the kernel interrupts nothing, so a first
-    Ctrl-C was now and then slept through until the service next said something
-    - and a silent sandbox says nothing for minutes. Between two slices the flag
-    is looked at, so that such a signal is late by one slice at the most.
-
-    Slices rather than 'signal.set_wakeup_fd()', which would wake the wait at
-    once: that is one descriptor for the whole process, set from its main
-    thread alone, and an event loop of whoever uses this client has its own
-    there. Half a second, because it is waited only by a signal that would have
-    been lost, and costs a waiting client two wake-ups a second.
-
-    'bound' says how long all of it may take, in seconds, 0 for as long as it
-    does: what a timeout of the socket itself said while the read was one call.
+    Raised instead of falling back to this machine's daemon, which would answer
+    from other files (``partcad_client.remote``). Here, and not there, so that whoever
+    connects can expect it without importing what only a remote needs.
     """
-
-    def __init__(self, stream, raw, bound: Callable[[], float]) -> None:
-        super().__init__()
-        # Kept, since a buffered stream nobody holds closes what it is over.
-        self._stream = stream
-        self._raw = raw
-        self._bound = bound
-
-    def readable(self) -> bool:
-        return True
-
-    def readinto(self, buffer):  # pyright: ignore[reportIncompatibleMethodOverride]
-        bound = self._bound()
-        deadline = time.monotonic() + bound if bound > 0 else None
-        while True:
-            left = _WAIT_SLICE_SECONDS if deadline is None else deadline - time.monotonic()
-            if left <= 0:
-                raise TimeoutError("timed out")
-            if _readable_within(self._raw.fileno(), min(left, _WAIT_SLICE_SECONDS)):
-                return self._raw.readinto(buffer)
-
-
-def _readable_within(descriptor: int, seconds: float) -> bool:
-    """Whether there is something to read - an end of it, or an error, included - within 'seconds'."""
-    if hasattr(select, "poll"):
-        # Not 'select()', which takes no descriptor past 1023.
-        waiting = select.poll()
-        waiting.register(descriptor, select.POLLIN)
-        return bool(waiting.poll(max(1, math.ceil(seconds * 1000))))
-    return bool(select.select([descriptor], [], [], seconds)[0])
 
 
 class DaemonGone(RuntimeError):
@@ -525,9 +480,8 @@ class DaemonClient:
     the connector passes ``interrupt``, a way to unblock a read that is never
     going to return, and a watchdog calls it: killing a stdio service ends its
     read with the end of the stream, and cancelling the read of a named pipe
-    ends it with an error. Either way the stall is what is reported. On POSIX
-    the wait is taken a slice at a time, whichever it is, and keeps the same
-    bound: a signal is not slept through ('_Wakeful').
+    ends it with an error. Either way the stall is what is reported. A signal
+    ends the wait at any instant, whichever it is ('partcad_client.wakeup').
 
     The bound can move while a request is in flight: an assembly that declares
     a ``timeout:`` is worked on inside a window the service announces, and for
@@ -570,11 +524,12 @@ class DaemonClient:
         self._stall: Optional[str] = None
 
     def _wakeful(self, stream):
-        """'stream' read so that a signal is not slept through ('_Wakeful'), or as it is where that cannot be.
+        """'stream' read so that a signal is not slept through ('wakeup.Reader'), or as it is where that cannot be.
 
-        Not on Windows, where a named pipe takes no such wait, nor a stream that
-        is over no descriptor. A socket's bound is kept there, since the wait is
-        what it bounds; a pipe's is its watchdog's ('interrupt').
+        Not on Windows, where a pipe takes no such wait and its connector has it
+        cancelled instead ('wakeup.PipeReader'), nor a stream that is over no
+        descriptor. A socket's bound is kept there, since the wait is what it
+        bounds; a pipe's is its watchdog's ('interrupt').
         """
         raw = getattr(stream, "raw", None)
         if os.name == "nt" or raw is None:
@@ -583,7 +538,11 @@ class DaemonClient:
             raw.fileno()
         except (AttributeError, OSError, ValueError):
             return stream
-        return io.BufferedReader(_Wakeful(stream, raw, lambda: 0.0 if self._interrupt is not None else self._timeout))
+
+        def bound() -> Optional[float]:
+            return self._timeout if self._interrupt is None and self._timeout > 0 else None
+
+        return io.BufferedReader(wakeup.Reader(raw, bound, keep=stream))
 
     def call(
         self,
@@ -1050,7 +1009,7 @@ def _open_socket(path: str) -> DaemonClient:
     except BaseException:
         sock.close()
         raise
-    # One of each rather than a pair, which does not say what it reads from ('_Wakeful').
+    # One of each rather than a pair, which does not say what it reads from ('_wakeful').
     reading, writing = sock.makefile("rb"), sock.makefile("wb")
 
     def closer():
@@ -1083,7 +1042,7 @@ def _open_pipe(name: str) -> DaemonClient:
     rather than killing anything -- the daemon serves other clients.
     """
     raw = _pipe_file(name)
-    stream = io.BufferedRWPair(raw, raw)
+    stream = io.BufferedRWPair(wakeup.PipeReader(raw, lambda: _cancel_pipe_read(raw)), raw)
     return DaemonClient(
         stream,
         stream,
@@ -1134,6 +1093,14 @@ def _cancel_pipe_read(raw) -> None:  # pragma: no cover - Windows only
         raise ctypes.WinError(ctypes.get_last_error())  # pyright: ignore[reportAttributeAccessIssue]
 
 
+def _pipe_reader(stream):
+    """What a service of this process's own says, read so that a signal ends the wait for it on Windows too ('_wakeful')."""
+    if os.name != "nt":
+        return stream
+    raw = stream.raw  # pragma: no cover - Windows only
+    return io.BufferedReader(wakeup.PipeReader(raw, lambda: _cancel_pipe_read(raw)))  # pragma: no cover
+
+
 def _connect_stdio(cwd: Optional[str], extra_args) -> DaemonClient:
     proc = subprocess.Popen(
         launcher_argv() + ["--stdio", *extra_args],
@@ -1166,7 +1133,7 @@ def _connect_stdio(cwd: Optional[str], extra_args) -> DaemonClient:
         proc.kill()
 
     return DaemonClient(
-        proc.stdout,
+        _pipe_reader(proc.stdout),
         proc.stdin,
         closer=closer,
         timeout=idle_timeout(),
@@ -1177,8 +1144,90 @@ def _connect_stdio(cwd: Optional[str], extra_args) -> DaemonClient:
     )
 
 
-def connect(cwd: Optional[str] = None, extra_args=None, state_dir: Optional[str] = None) -> DaemonClient:
+def follow_workspace(cwd: Optional[str] = None):
+    """This process's configuration, with the settings of the workspace at ``cwd`` taken into it.
+
+    Which every client does before it reads a setting (``UserConfig.follow_workspace``),
+    and again as it connects: `pc mcp` runs for as long as the agent does, and the
+    workspace may have been given to a remote since.
+    """
+    from partcad_utils.user_config import user_config
+
+    follow = getattr(user_config, "follow_workspace", None)
+    if follow is not None:
+        follow(workspace_root(cwd))
+    return user_config
+
+
+def _connect_remote(cwd: Optional[str], state_dir: Optional[str]) -> Optional[DaemonClient]:
+    """A client of the remote serving the workspace at ``cwd``, or None where this machine's daemon does.
+
+    One question of the configuration this process has read already, and nothing
+    imported unless the answer is yes: a machine with no remote is every machine
+    there was before there were any.
+    """
+    remote = selected_remote(cwd)
+    said = repository_notice(cwd, state_dir)
+    if said is not None:
+        _logger.warning(said)
+    if remote is None:
+        return None
+    from partcad_client import remote as pc_remote
+
+    return pc_remote.connect(remote, workspace_root(cwd), state_dir or resolved_state_dir())
+
+
+def repository_notice(cwd: Optional[str] = None, state_dir: Optional[str] = None) -> Optional[str]:
+    """What to tell the user where it is the repository at ``cwd`` that has PartCAD use a remote; None once it was said.
+
+    A clone can name one, and is not looked at before it is worked in.
+    """
+    from partcad_utils.user_config import user_config
+
+    whose = getattr(user_config, "whose", None)
+    if whose is None or whose("remote") != "repository":
+        return None
+    from partcad_client.remote.config import notice
+
+    return notice(user_config, workspace_root(cwd), state_dir or resolved_state_dir())
+
+
+def _remote_named() -> bool:
+    """Whether this very process was told which remote to run against."""
+    from partcad_utils.user_config import user_config
+
+    return user_config.is_remote_named()
+
+
+def selected_remote(cwd: Optional[str] = None):
+    """The remote (``partcad_client.remote.Remote``) serving the workspace at ``cwd``, or None. Raises :class:`RemoteError`."""
+    user_config = follow_workspace(cwd)
+    if not getattr(user_config, "remote", None):
+        return None
+    from partcad_client.remote import selected
+
+    return selected(user_config)
+
+
+def connect(
+    cwd: Optional[str] = None,
+    extra_args=None,
+    state_dir: Optional[str] = None,
+    workspace: Optional[str] = None,
+    own_files: bool = False,
+) -> DaemonClient:
     """Connect to the PartCAD service for this workspace.
+
+    Where the workspace is served by a **remote** -- ``--remote``, ``PC_REMOTE``, or
+    its own settings (``pc remote use``) -- that is the server the remote names, and a
+    server that cannot be reached is a :class:`RemoteError`: never the daemon here
+    instead. ``workspace`` is what that is asked of where it is not ``cwd``: a command
+    given another package (``pc -p``) is about that one. ``own_files`` is for a request
+    about files of this machine rather than about a package (``adhoc.*``): a server has
+    none of them, so it is this machine's daemon's wherever the workspace is served,
+    unless ``--remote`` or ``PC_REMOTE`` names a server all the same.
+
+    Otherwise it is this machine's:
 
     The shared per-workspace daemon (a warm context) -- an AF_UNIX socket on
     POSIX, a named pipe on Windows -- connected to directly when one answers and
@@ -1199,6 +1248,9 @@ def connect(cwd: Optional[str] = None, extra_args=None, state_dir: Optional[str]
     directory another user owns), the one-shot service is used and the reason
     is said: nothing is started in another directory instead.
     """
+    remote = None if own_files and not _remote_named() else _connect_remote(workspace or cwd, state_dir)
+    if remote is not None:
+        return remote
     extra_args, state_dir = _launch_args(extra_args, state_dir)
     try:
         return _connect_daemon(cwd, extra_args, state_dir)

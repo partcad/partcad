@@ -8,13 +8,15 @@
 Serves PartCAD over JSON-RPC 2.0. By default it runs the per-workspace **socket
 daemon**: it prints the socket path to stdout and, if none is running, starts a
 detached daemon serving a warm context. ``--stdio`` serves over stdin/stdout
-(LSP-style framing) in the foreground; ``--http [ADDR]`` serves over HTTP
-(JSON-RPC at ``/rpc``, notifications over SSE at ``/events``; no auth). The
-option names mirror ``partcad-cli`` globals so the service is driven the way the
-CLI is.
+(LSP-style framing) in the foreground. ``--http [ADDR]`` is a PartCAD server, for
+clients of other machines (``server``): it authenticates whoever asks, serves the
+workspaces its ``--config`` names, or the one it is started in, and runs in the
+foreground until it is told to stop. The option names mirror ``partcad-cli``
+globals so the service is driven the way the CLI is.
 """
 
 import argparse
+import os
 import sys
 
 from partcad_utils import process_role, stdio_encoding
@@ -24,7 +26,9 @@ from .core.session import Session
 from .rpc.methods import build_registry
 from .transport.stdio import serve_stdio
 
-DEFAULT_HTTP_ADDRESS = "127.0.0.1:8017"
+# A command line that asks for what is refused: argparse's own status for one it
+# does not take.
+USAGE_EXIT_STATUS = 2
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -39,10 +43,27 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--http",
         nargs="?",
-        const=DEFAULT_HTTP_ADDRESS,
+        const="",
         default=None,
         metavar="ADDR",
-        help="Serve over HTTP at ADDR (default %s) in the foreground." % DEFAULT_HTTP_ADDRESS,
+        help=(
+            "Run a PartCAD server, for clients of this machine or of others, in the foreground. ADDR is where it "
+            "listens when its configuration does not say (default 127.0.0.1:8017); an address on a network needs a "
+            "configuration, which says what its certificate is."
+        ),
+    )
+    parser.add_argument(
+        "--config",
+        default=None,
+        metavar="FILE",
+        help=(
+            "With --http: the server's configuration. Default: PC_SERVER_CONFIG, then /etc/partcad/server.yaml, then "
+            "server/server.yaml in the state directory; with none of them, the workspace it is started in is served, "
+            "to whoever has the token it makes."
+        ),
+    )
+    parser.add_argument(
+        "--check", action="store_true", help="With --http: say whether a server would start so configured, and exit."
     )
     parser.add_argument(
         "--replace-different",
@@ -144,18 +165,21 @@ def settings_argv(args: argparse.Namespace) -> list:
     return argv
 
 
-def parse_host_port(address: str) -> tuple[str, int]:
-    """Parse ``HOST:PORT`` or a bare ``PORT`` into ``(host, port)``."""
-    if ":" in address:
-        host, _, port = address.rpartition(":")
-        return host or "127.0.0.1", int(port)
-    return "127.0.0.1", int(address)
+def _build_server_session(args: argparse.Namespace, directory: str) -> Session:
+    """The session of a server, whose log and whose model copies are in ``directory``, its own."""
+    session = _build_session(args, log_file=os.path.join(directory, "partcad.log"))
+
+    from .core import operations
+
+    # One server has this directory: what is in it is a dead one's.
+    operations.adopt_daemon_directory(session, directory)
+    return session
 
 
-def _build_session(args: argparse.Namespace, log_dir=None) -> Session:
+def _build_session(args: argparse.Namespace, log_dir=None, log_file=None) -> Session:
     # A process that builds the session is one that serves: every channel below
     # -- the socket daemon (in the detached grandchild, where this is called),
-    # the Windows pipe child, stdio and HTTP -- comes through here, and the
+    # the Windows pipe child, stdio and a server -- comes through here, and the
     # launcher that merely starts a daemon and exits does not. Said once, here,
     # rather than at each of those four call sites, which is four chances for
     # the next channel to be added without it.
@@ -168,6 +192,8 @@ def _build_session(args: argparse.Namespace, log_dir=None) -> Session:
 
     # Before anything reads the configuration, so that an edit made while the
     # session is being built still counts as one (see 'config_restart').
+    # The user's file alone: what a workspace says over it is for its clients to read
+    # and to say as their sessions begin ('partcad_utils.workspace_config').
     config_restart.remember()
 
     # What this process found wrong with its own configuration as it read it --
@@ -197,9 +223,10 @@ def _build_session(args: argparse.Namespace, log_dir=None) -> Session:
     session = Session(settings=build_settings(args))
     # The per-workspace daemon keeps a rotating log file next to its socket --
     # opened through the descriptor of its directory, which is what `log_dir`
-    # is (`partcad_utils.workspace.DaemonDir`); the foreground channels
-    # (stdio/HTTP) stream to the client without a file.
-    log_file = log_dir.file("partcad.log") if log_dir else None
+    # is (`partcad_utils.workspace.DaemonDir`), and a server one in its own
+    # (`log_file`); '--stdio' streams to its client without a file.
+    if log_dir:
+        log_file = log_dir.file("partcad.log")
     session.start_remote_log(log_file=log_file)
     if log_dir is not None:
         # The daemon of its workspace, one at a time (its lock): what a daemon
@@ -238,6 +265,9 @@ def main(argv=None) -> int:
     # way here, or two processes would write one stream in two encodings.
     stdio_encoding.configure()
     args = parse_args(argv)
+    if args.http is None and (args.config or args.check):
+        print("partcad-json-rpc: --config and --check are of a server: say --http", file=sys.stderr, flush=True)
+        return USAGE_EXIT_STATUS
     state_dir = apply_state_dir(args)
 
     # Internal: the detached Windows child serves a specific named pipe.
@@ -253,11 +283,16 @@ def main(argv=None) -> int:
         return 0
 
     if args.http is not None:
-        from .transport.http import serve_http  # imported lazily to keep startup light
+        from .server.command import serve  # imported lazily to keep startup light
 
-        host, port = parse_host_port(args.http)
-        serve_http(_build_session(args), build_registry(), host, port)
-        return 0
+        return serve(
+            args.config,
+            lambda directory: _build_server_session(args, directory),
+            state_dir=args.internal_state_dir,
+            address=args.http or None,
+            check=args.check,
+            verbose=args.verbose,
+        )
 
     if args.stdio:
         serve_stdio(_build_session(args), build_registry())

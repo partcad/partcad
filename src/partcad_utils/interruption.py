@@ -162,9 +162,9 @@ _current: contextvars.ContextVar = contextvars.ContextVar("partcad_interruption_
 def serving(scope: Optional[Scope]):
     """Make 'scope' the one work started here registers with, for as long as it runs.
 
-    Context-local, so ``asyncio.run`` and the tasks it starts see it; a thread
-    pool's worker does not, and what runs there cannot be interrupted - it is
-    only not waited for.
+    Context-local, so ``asyncio.run`` and the tasks it starts see it, and so does
+    a thread PartCAD's pools run the work on, which is handed the context of
+    whoever asked (``partcad.sync_threads``).
     """
     reset = _current.set(scope)
     try:

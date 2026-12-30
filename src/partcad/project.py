@@ -5287,6 +5287,7 @@ class Project(project_config.Configuration):
         section=None,
         tally: Optional[output.VerbTally] = None,
         as_export: bool = False,
+        readmes: bool = True,
     ):
         """Write out the files this package's objects are configured to produce.
 
@@ -5572,7 +5573,9 @@ class Project(project_config.Configuration):
             # instruction book how to put it together. An assembly gets one of
             # its own when it is the object the document was asked for, or when
             # it asks for one in its own configuration.
-            for document_format in (("readme",) + assembly_guide.GUIDE_FORMATS) if documents else ():
+            for document_format in (
+                ((("readme",) if readmes else ()) + assembly_guide.GUIDE_FORMATS) if documents else ()
+            ):
                 for assembly_name in self._assembly_documents_to_render(
                     shapes, assemblies, format, document_format, render
                 ):
@@ -5600,7 +5603,7 @@ class Project(project_config.Configuration):
             # assembly guide is an account of putting something together, and
             # nothing in a scene was put together (see 'partcad.scene').
             scene_documents = self._assembly_documents_to_render(shapes, scenes, format, "readme", render, "scene")
-            for scene_name in scene_documents if documents else ():
+            for scene_name in scene_documents if documents and readmes else ():
                 documented.add(("scene", scene_name))
                 if tally is not None:
                     tally.documents += 1
@@ -5617,7 +5620,7 @@ class Project(project_config.Configuration):
 
             # The package document is skipped when specific assemblies or scenes
             # were asked for: their own documents are what was requested.
-            if documents and (
+            if (documents and readmes) and (
                 (format == "readme" and not assemblies and not scenes) or (format is None and "readme" in render)
             ):
                 if format == "readme":

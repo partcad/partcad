@@ -98,14 +98,15 @@ class ExplorerWidget(QtWidgets.QWidget):
     def _is_unexpanded(self, node) -> bool:
         return node.childCount() == 1 and node.child(0).text(0) == _PLACEHOLDER
 
-    def set_root(self, contents) -> None:
-        """Replace the tree with a freshly loaded package."""
+    def set_root(self, contents, remote=None) -> None:
+        """Replace the tree with a freshly loaded package, served by the PartCAD server called ``remote`` if one is."""
         self.tree.clear()
         if contents is None:
             self.status.setText("No package is open.")
             return
         self._add_items(None, contents)
-        self.status.setText("%s: %d item(s)" % (contents.name, len(contents)))
+        served = ", on the PartCAD server '%s'" % remote if remote else ""
+        self.status.setText("%s: %d item(s)%s" % (contents.name, len(contents), served))
 
     def selected_item(self):
         node = self.tree.currentItem()
@@ -131,12 +132,12 @@ class ExplorerWidget(QtWidgets.QWidget):
     def open_package(self) -> None:
         contents = self._guard("Failed to open the package", lambda: self.controller.open_package(parent=self.window()))
         if contents is not None:
-            self.set_root(contents)
+            self.set_root(contents, self.controller.service.remote)
 
     def refresh(self) -> None:
         contents = self._guard("Failed to refresh", lambda: self.controller.refresh(parent=self.window()))
         if contents is not None:
-            self.set_root(contents)
+            self.set_root(contents, self.controller.service.remote)
 
     def import_selected(self) -> None:
         item = self.selected_item()

@@ -231,6 +231,21 @@ def test_restart_leaves_the_map_at_once_and_tells_who_is_connected(socket_dir):
 
 
 @needs_unix
+def test_a_daemon_is_asked_to_restart(socket_dir):
+    """'daemon.restart' of one's own daemon: what a changed configuration does, and answered once another can be started."""
+    server, path, thread = _serve(socket_dir, {"ping": lambda s, p: "pong"}, grace=60)
+    f, c = _connect(path)
+    write_message(f, {"jsonrpc": "2.0", "id": 1, "method": "daemon.restart"})
+    said = [read_message(f), read_message(f)]
+    assert not os.path.exists(path)
+    assert {"jsonrpc": "2.0", "id": 1, "result": {"restarting": True}} in said
+    assert events.DO_RESTART in [message.get("method") for message in said]
+    c.close()
+    thread.join(timeout=5)
+    assert not thread.is_alive()
+
+
+@needs_unix
 def test_restart_waits_for_the_request_in_progress(socket_dir):
     started = threading.Event()
     release = threading.Event()

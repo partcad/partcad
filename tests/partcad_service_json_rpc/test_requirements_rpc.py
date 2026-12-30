@@ -339,7 +339,7 @@ def _require(name, mass):
     ],
 )
 def test_a_second_edit_of_the_file_waits_for_the_first_so_both_are_written(package, monkeypatch, second, written):
-    """Over HTTP the daemon serves requests on a pool of threads: two edits read the file one after the other."""
+    """Two processes, or two contexts of one, can edit a file at once: they read it one after the other."""
     from partcad.project import Project
 
     load, editing = Project._load_to_edit, Project._editing

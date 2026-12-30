@@ -1,0 +1,38 @@
+# EKS: the AWS Load Balancer Controller's Ingress, an identity provider, sandboxes elsewhere.
+hostnames: [partcad.example.com]
+auth: [oidc]
+trustedProxies: [10.0.0.0/16]
+config:
+  auth:
+    oidc:
+      - alias: okta
+        issuer: https://example.okta.com
+        audiences: [partcad]
+        clientId: 0oa0000000000000000
+        claims: { name: email, groups: groups }
+  roles:
+    administrator: ["group:cad-admins"]
+    editor: ["group:engineering"]
+env:
+  PC_CACHE_S3: "true"
+  PC_CACHE_S3_BUCKET: example-partcad-cache
+existingSecret:
+  name: partcad
+  partcadConfigKey: config.yaml
+remoteSandbox:
+  url: https://sandbox.example.com:8443
+  existingSecret: partcad
+  tokenKey: sandbox-token
+persistence:
+  storageClass: gp3
+ingress:
+  enabled: true
+  className: alb
+  annotations:
+    alb.ingress.kubernetes.io/scheme: internal
+    alb.ingress.kubernetes.io/target-type: ip
+    alb.ingress.kubernetes.io/healthcheck-path: /healthz
+    alb.ingress.kubernetes.io/load-balancer-attributes: idle_timeout.timeout_seconds=4000
+networkPolicy:
+  enabled: true
+  from: [{ ipBlock: { cidr: 10.0.0.0/16 } }]

@@ -39,6 +39,22 @@ def test_a_change_keeps_what_else_the_file_says(home):
     assert os.listdir(path.parent) == ["config.yaml"], "no temporary file is left behind"
 
 
+def test_a_file_whose_lines_end_as_windows_ends_them_gains_no_blank_lines(home):
+    """A comment kept its "\\r", and text mode on Windows wrote "\\r\\r\\n" for it: a blank line more with each change."""
+    path = _config(home)
+    path.parent.mkdir()
+    path.write_bytes(b"# mine\r\noffline: true  # sic\r\nthreadsMax: 4\r\n")
+
+    for threads in (8, 16):
+        yaml, config = config_file.load()
+        config["threadsMax"] = threads
+        config_file.save(yaml, config)
+
+    # Every line ends as this platform ends one, and once: not some of them as the file did.
+    lines = [b"# mine", b"offline: true  # sic", b"threadsMax: 16", b""]
+    assert path.read_bytes() == os.linesep.encode().join(lines)
+
+
 @pytest.mark.skipif(sys.platform == "win32", reason="POSIX file modes")
 def test_the_file_stays_private(home):
     """`pc login` keeps credentials in it, written 0600; a later setter must not

@@ -5,7 +5,7 @@
 #
 """Entry point of the frozen PartCAD command line tools.
 
-The wheels expose `pc`, `partcad`, and `partcad-json-rpc` as console scripts
+The wheels expose `pc`, `partcad` and `partcad-json-rpc` as console scripts
 generated from `[project.scripts]`. A frozen bundle has no console scripts, so
 this module takes their place: it is the single script PyInstaller analyzes and
 runs for all three executables in the bundle.

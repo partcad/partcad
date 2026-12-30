@@ -457,6 +457,23 @@ def test_multibody_is_exported_on_its_own(simulated):
     assert "declares no 'fea:' section" in str(refused.value)
 
 
+def test_multibody_behind_a_server_answers_with_bytes_and_names_no_file(simulated, tmp_path, monkeypatch, caplog):
+    kept = str(tmp_path / "records" / "after.png")
+
+    def drew(pc, ctx, run, entry, budget, pictures=True):
+        entry.update(snapshots={"after": kept}, video=kept + ".webm", images={"after": b"png"})
+
+    monkeypatch.setattr(operations, "_inline_run", drew)
+    asked = {"analysis": "multibody", "object": "block", "inline": True}
+    with caplog.at_level("INFO"):
+        here = operations._cae_analyze(simulated, asked)["analyses"][0]
+        assert here["snapshots"] == {"after": kept} and kept in caplog.text
+        caplog.clear()
+        there = operations._cae_analyze(simulated, asked, staging_dir=str(tmp_path))["analyses"][0]
+    assert (there["snapshots"], there["video"], there["images"]) == ({}, None, {"after": b"png"})
+    assert kept not in caplog.text and kept not in str(there)
+
+
 def test_a_run_is_answered_as_an_analysis(simulated):
     """'cae.analyze' of 'multibody': the entry every analysis has, with the state in place of a model."""
     answer = operations.cae_analyze(simulated, {"analysis": "multibody", "object": "block", "json": True})

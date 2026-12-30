@@ -20,7 +20,8 @@ rule are one copy that stops redacting.
 import os
 import re
 
-from .user_config import DEFAULT_CAE_IMPLEMENTATIONS
+from . import cache_place
+from .user_config import ATTRIBUTE_OPTIONS, DEFAULT_CAE_IMPLEMENTATIONS
 
 # What is printed in place of a value that must not be printed. Deliberately not
 # an empty string and not the value's own length: the reader of a status report
@@ -38,7 +39,8 @@ SCRUBBED = "<scrubbed>"
 # that people legitimately need to read back, and would go on hiding things
 # nobody meant to hide as options are added. The environment below is the one
 # place a pattern is right, and the comment there says why.
-SECRET_OPTIONS = ("remote_sandbox_token",)
+# A command that prints a credential can have one among its arguments.
+SECRET_OPTIONS = ("remote_sandbox_token", "cache_bucket_credential_command")
 
 # Options that are personal rather than secret, reported the same way and for
 # the reason the 'user' section below is: where somebody is on Earth is not a
@@ -64,6 +66,9 @@ PII_OPTION = "pii_config"
 # object has which overrides is what somebody asking "why is my part this size"
 # needs to read, and a token is not.
 PARAMETERS_OPTION = "parameter_config"
+
+# The 'remotes' section: the servers of 'pc remote', each with how to log in to it.
+REMOTES_OPTION = "remotes"
 
 # The fields of a 'git.auth' entry that are credentials, by their configuration
 # names. The entry itself is reported -- which hosts have credentials configured
@@ -150,6 +155,73 @@ REPORTED_AS = {
 }
 
 
+# Options kept in an attribute that is not their name in snake case, beyond those a
+# command line sets ('user_config.ATTRIBUTE_OPTIONS').
+_KEPT_IN = {
+    "user": PII_OPTION,
+    "parameters": PARAMETERS_OPTION,
+}
+_ATTRIBUTES = {option: attribute for attribute, option in ATTRIBUTE_OPTIONS.items()}
+
+
+def reported_name(option: str) -> str:
+    """What the option of a configuration file is called in these reports."""
+    attribute = _KEPT_IN.get(option) or _ATTRIBUTES.get(option)
+    if attribute is None:
+        attribute = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", option).replace(".", "_").lower()
+    return REPORTED_AS.get(attribute, attribute)
+
+
+def of_the_workspace(config) -> dict:
+    """What of a report a file of the workspace says ('partcad_utils.workspace_config'), by its name there, and which.
+
+    Without what the environment or the command line says over them.
+    """
+    files = config.workspace_settings()
+    found = {}
+    said = ((files.repository, "the repository's"), (files.checkout, "this checkout's")) if files is not None else ()
+    for settings, whose in said:
+        for option, value in settings.values.items():
+            paths = [option]
+            if isinstance(value, dict) and option in ("git", "plugin", "simulation", "telemetry"):
+                # Sections whose keys are options, reported each by its own name.
+                paths = ["%s.%s" % (option, path) for path in _paths(value)]
+            found.update({reported_name(path): whose for path in paths if not config.outranks_files(path)})
+    return found
+
+
+def _paths(section: dict):
+    for key, value in section.items():
+        if isinstance(value, dict) and key not in ("auth", "config"):
+            yield from ("%s.%s" % (key, path) for path in _paths(value))
+        else:
+            yield key
+
+
+def report_lines(config):
+    """What `pc config`, `pc system status config` and `pc daemon status config` print: which files, and each option.
+
+    An option says so where it is the workspace's own rather than the user's, and which
+    of its two files has the last word: the same user has another workspace in which it
+    is not.
+    """
+    path = config.get_config_path()
+    yield "Configuration file: %s%s" % (path, "" if os.path.exists(path) else " (absent)")
+    files = config.workspace_settings()
+    if files is not None:
+        for whose, settings in (("this repository", files.repository), ("this checkout", files.checkout)):
+            yield "Configuration file of %s: %s%s" % (whose, settings.path, "" if settings.values else " (absent)")
+    own = of_the_workspace(config)
+    for key, value in resolved_options(config):
+        yield "%s: %s%s" % (key, value, "  (%s)" % own[key] if key in own else "")
+    theirs = cache_place.told(config)
+    if theirs is not None:
+        # No option says so: it is what is said of the remote, and how it is used.
+        used = cache_place.place(config)
+        read = used is not None and used.where == theirs.where
+        yield "Cache of its remote: %s, %s" % (theirs.url, "read and never written" if read else "not read here")
+
+
 def resolved_options(config):
     """Every option the configuration resolved, whatever shape it is kept in.
 
@@ -177,7 +249,37 @@ def option_value(key, value):
         return _fields_only(value)
     if key == PARAMETERS_OPTION:
         return _parameters(value)
+    if key == REMOTES_OPTION:
+        return _remotes(value)
     return value
+
+
+def _remotes(value):
+    """The 'remotes' section with each remote's 'auth' reported by its type alone.
+
+    Which server serves which workspace is what somebody asking "where did this
+    command run" needs. How it logs in can hold a secret whatever it is called: a
+    command's arguments, an identity provider's client secret. A credential in the
+    URL is refused where it is read ('partcad_client.remote.config'), and is taken
+    out here all the same, since a report is what is asked for when something is
+    refused.
+    """
+    if not isinstance(value, dict):
+        return SCRUBBED if value else value
+    reported = {}
+    for name, entry in value.items():
+        if not isinstance(entry, dict):
+            reported[name] = SCRUBBED
+            continue
+        reported[name] = shown = dict(entry)
+        if isinstance(shown.get("url"), str):
+            shown["url"] = re.sub(r"(?<=://)[^/@]*:[^/@]*@", SCRUBBED + "@", shown["url"].partition("?")[0])
+        if "auth" in shown:
+            auth = shown["auth"]
+            kind = auth.get("type") if isinstance(auth, dict) else None
+            rest = isinstance(auth, dict) and len(auth) > 1
+            shown["auth"] = {"type": kind, **({"...": SCRUBBED} if rest else {})} if kind else SCRUBBED
+    return reported
 
 
 def _git_auth(value):

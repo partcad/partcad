@@ -1,0 +1,12 @@
+  # Azure's notice, which names every machine it is about. What approves it is kept for later.
+  local events name
+  events="$(curl -sf -m 10 -H 'Metadata: true' 'http://169.254.169.254/metadata/scheduledevents?api-version=2020-07-01')" || return 1
+  name="$(curl -sf -m 10 -H 'Metadata: true' 'http://169.254.169.254/metadata/instance/compute/name?api-version=2021-02-01&format=text')" || return 1
+  EVENT="$(printf '%s' "$events" | python3 -c '
+import json, sys
+for one in json.load(sys.stdin).get("Events", []):
+    if one.get("EventType") == "Terminate" and sys.argv[1] in one.get("Resources", []):
+        print(one["EventId"])
+        break
+' "$name")"
+  [ -n "$EVENT" ]
