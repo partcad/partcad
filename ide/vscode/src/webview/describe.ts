@@ -337,8 +337,10 @@ export class DescriptionView {
             void Promise.all(files.map(async (file) => ({ name: file.name, content: await contentOf(file) }))).then(
                 (attach) => {
                     // Read while something else may have been shown: only onto the object they were dropped on.
+                    // No list is sent with them: the daemon adds to the one the file has
+                    // when it writes, which what is drawn here may be behind.
                     if (this.data?.object === data.object) {
-                        this.send({ images: imagePaths(this.data), attach });
+                        this.send({ attach });
                     }
                 },
                 (error) => this.editFailed(`${error?.message ?? error}`),
