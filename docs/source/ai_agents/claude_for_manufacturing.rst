@@ -69,8 +69,9 @@ PartCAD's ``pc`` plugin, in the agent the packages are worked on in. In Claude C
   /pc:manuf-cost gearbox x 200
   /pc:ops-impact-ecn since rfq/gearbox/2026-11-02
 
-Every other agent has the same skills as ``pc-<name>`` -- ``pc-manuf-buy-rfq``, ``pc-manuf-cost``,
-``pc-ops-impact-ecn`` -- since only Claude Code puts them in a namespace of their own (see :doc:`/ai_agents/skills`).
+Cowork runs a plugin's commands the same way, so with the ``pc`` plugin they are ``/pc:manuf-buy-rfq`` and the rest
+there too. An agent that has the skills from ``pc init`` or ``pc mcp`` has them as ``pc-<name>`` --
+``pc-manuf-buy-rfq``, ``pc-manuf-cost``, ``pc-ops-impact-ecn`` (see :doc:`/ai_agents/skills`).
 
 Write the folders where Microsoft 365 can reach them -- a SharePoint library or a OneDrive folder synced to the
 machine -- so the Microsoft 365 connector of Claude for Manufacturing finds them.
@@ -116,9 +117,10 @@ thing:
   ``cover.md`` (the request, for a person to read and send), ``lines.csv`` (one row per line: quantity, method,
   material, finish, stock, tolerance, size, mass, hash, qualified), a directory per line under ``lines/`` (its STEP,
   a 3MF for what is printed, its ``//builtin/draft`` drawing as PDF and DXF -- or a drawing package's sheet where one
-  is asked for -- and a picture), and ``assembly/`` when the shop assembles it. The lines that go out are those
-  made to order, and those the user builds with no tool for them in their shop (see :ref:`tools`), as the
-  :doc:`Build vs Buy </digital_thread/lifecycle/manufacturing_bvb>` choices say -- ``pc manuf bvb`` reports them.
+  is asked for -- and a picture), and ``assembly/`` when the shop assembles it. The lines that go out are those made
+  to order, as the :doc:`Build vs Buy </digital_thread/lifecycle/manufacturing_bvb>` choices say (``pc manuf bvb``
+  reports them). A line the user builds with no tool for it in their shop (see :ref:`tools`) is offered, and goes in
+  only when the user says so; the bought lines are added, with their vendor and SKU, when the shop assembles it.
   The cover sheet is quoted for where the user is (see :ref:`user-location`): the country, state and city to
   deliver to, the currency and the language.
 

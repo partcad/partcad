@@ -32,7 +32,11 @@ run `pc supply order`.
   folder the user's other tools read: a synced SharePoint or OneDrive folder
   when Claude for Manufacturing is to work from it. Otherwise
   `./out/rfq/<object>-<YYYY-MM-DD>/`. With only the `partcad` MCP server (no
-  shell), it has to be inside the workspace the server serves.
+  shell), it has to be inside the workspace the server serves. Each request is
+  written into a directory of its own that is empty or does not exist yet: files
+  of an earlier run left in `lines/1/` would read as line 1 of this one. When the
+  directory has anything in it, pick another name (`-2`, `-3`, ...) or ask the
+  user before clearing it; never clear it unasked.
 
 ## 2. Make sure PartCAD is available, and name the revision
 
@@ -254,6 +258,7 @@ shop's business, not the request's, unless the user asks for one.
 When the supplier is to assemble it as well:
 
 ```sh
+mkdir -p <destination>/assembly
 pc --no-ansi design export -t step -O <destination>/assembly <assembly> 2>&1
 pc --no-ansi instructions -r -b -t pdf -O <destination>/assembly <assembly> 2>&1
 ```

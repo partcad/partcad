@@ -117,15 +117,22 @@ mkdir -p ./out/.pc-cost/cam
 pc --no-ansi design cam --json -O ./out/.pc-cost/cam <part> 2>&1
 ```
 
-A route is for one machine, and which one is decided by the part's **own**
-Build vs Buy choice, not by the one made for it in the assembly's table:
-`pc design cam <part>` takes the part alone, where a choice nobody made is
-`buy`, and a part made to order is then routed for the printer of the
-manufacturer that would make it. So read the part's own choice first
-(`pc --no-ansi manuf bvb --json <part>`, its line for itself). When it is not
-`build`, the figures are a supplier's machine's, not the user's: label them with
-the printer the command's log names, or leave them out -- and never record a
-choice to change that without the user's yes (`/pc:manuf-bvb`).
+A **cutter's** route -- `cnc:`, `laser:`, `drill:` -- follows the part's own
+section for that machine, whoever does the cutting: its figures are the part's
+as declared, and go in as such.
+
+A **printed** part's route is for one printer, and which one is decided by the
+part's **own** Build vs Buy choice, not by the one made for it in the
+assembly's table: `pc design cam <part>` takes the part alone, where a choice
+nobody made is `buy`; a part made to order is then routed for the printer of
+the manufacturer that would make it, and one built here for the default
+printer of the user's shop. Read the part's own choice first (`pc --no-ansi
+manuf bvb --json <part>`, its line for itself), and the printer the command's
+log names. Put print figures in only labelled with that printer -- a supplier's
+when the choice is not `build` -- and leave them out when the log names none,
+which is what a built part gets from a shop with no default printer
+(`/pc:manuf-tools` records one). Never record a choice to change any of that
+without the user's yes (`/pc:manuf-bvb`).
 
 Each entry's `stats` says what the machine does: for a cutter, the `passes`,
 the `depth` and the `cut_length` in millimetres; for a printer (`fff`), the

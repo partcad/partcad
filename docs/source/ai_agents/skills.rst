@@ -39,8 +39,9 @@ opening that repository finds them with nothing to install:
    * - ``.kiro/skills/pc-<name>/``
      - Kiro
 
-Every agent but Claude Code has no plugin to put the skills in a namespace of their own, so there they are
-``pc-``-prefixed, and the ``/pc:<name>`` references between them are rewritten to match.
+The copies ``pc init`` writes for every agent but Claude Code have no plugin to put them in a namespace of their own,
+so there they are ``pc-``-prefixed, and the ``/pc:<name>`` references between them are rewritten to match. (The
+``pc`` plugin installed into Claude Code or Claude Cowork keeps the namespace: ``/pc:<name>`` in both.)
 
 Which of them ``pc init`` writes is ``--agents``. By default it is Claude Code, Cursor and ``.agents/skills``,
 plus every other agent the repository already shows signs of -- a ``.kiro``, a ``.codex``, a ``.gemini`` or a
@@ -97,8 +98,8 @@ without a skill is told it too.
 The skills PartCAD ships
 ========================
 
-Thirty-seven of them. The name in each heading is what you type in Claude Code; under
-every other agent, and as a prompt of ``pc mcp``, the same skill is ``pc-<name>``,
+Thirty-seven of them. The name in each heading is what you type in Claude Code, and in Claude Cowork with
+the ``pc`` plugin; under every other agent, and as a prompt of ``pc mcp``, the same skill is ``pc-<name>``,
 and an agent that chooses skills by their description will reach for the right one
 without being told.
 
