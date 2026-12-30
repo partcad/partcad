@@ -1409,7 +1409,17 @@ class JsonRpcBackend implements PartcadBackend {
             this.send(
                 'supply.quote',
                 // As for 'bom' above: what the user builds is not quoted.
-                { package: a.pkg, object: a.name, qos: a.qos, recursive: a.recursive, bvb: a.bvb },
+                // The panel can wait for a supplier that is to be asked again later, and says so.
+                {
+                    package: a.pkg,
+                    object: a.name,
+                    qos: a.qos,
+                    recursive: a.recursive,
+                    bvb: a.bvb,
+                    // eslint-disable-next-line @typescript-eslint/naming-convention
+                    can_wait: a.canWait,
+                    resume: a.resume,
+                },
                 a.cancellation,
             ),
         );

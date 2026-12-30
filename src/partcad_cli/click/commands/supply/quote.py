@@ -9,9 +9,11 @@ import sys
 
 import rich_click as click
 
-from ... import workshop
+from partcad_utils import ask_again
+
+from ... import waiting, workshop
 from ...cli_context import CliContext
-from ...service import run
+from ...service import run, say
 
 
 @click.command(
@@ -65,6 +67,7 @@ from ...service import run
     is_flag=True,
     show_envvar=True,
 )
+@waiting.no_wait_option
 @click.argument(
     "specs",
     metavar="object[[,material],count]",
@@ -72,32 +75,40 @@ from ...service import run
     nargs=-1,
 )  # help="Part (default) or assembly to quote, with options",
 @click.pass_obj
-def cli(cli_ctx: CliContext, api, qos, provider, recursive, ignore_missing, cheapest, specs):
+def cli(cli_ctx: CliContext, api, qos, provider, recursive, ignore_missing, cheapest, no_wait, specs):
     """
     TODO-117: Implementing Network Error Handling
     """
     # On the daemon: a provider is a plugin, whose code runs in a sandbox or a
     # container the daemon owns, and a manufacturer is handed the part's model,
     # which a CAD wrapper exports. The readable listing is logged there.
-    result = run(
-        cli_ctx,
-        "supply.quote.cart",
-        {
-            "objects": list(specs),
-            "qos": qos,
-            "provider": provider,
-            # Not 'recursive': on a request, that is a walk over packages.
-            "break_down": recursive,
-            "ignore_missing": ignore_missing,
-            "cheapest": cheapest,
-            "json": api,
-            # The Build vs Buy choices saved on this machine, every object's,
-            # for the daemon to pick each object's (see 'partcad_utils.shops'):
-            # what the user builds is not quoted.
-            **workshop.params(),
-        },
-        needs_context=True,
-    )
+    params = {
+        "objects": list(specs),
+        "qos": qos,
+        "provider": provider,
+        # Not 'recursive': on a request, that is a walk over packages.
+        "break_down": recursive,
+        "ignore_missing": ignore_missing,
+        "cheapest": cheapest,
+        "json": api,
+        # The Build vs Buy choices saved on this machine, every object's,
+        # for the daemon to pick each object's (see 'partcad_utils.shops'):
+        # what the user builds is not quoted.
+        **workshop.params(),
+        ask_again.CAN_WAIT_PARAM: not no_wait,
+    }
+
+    # A supplier that gives so many prices an hour says when to ask it for the rest.
+    # That is waited for here, between two requests, and not on the daemon.
+    def ask(known):
+        return run(
+            cli_ctx,
+            "supply.quote.cart",
+            {**params, ask_again.RESUME_PARAM: known} if known else params,
+            needs_context=True,
+        )
+
+    result = waiting.until_answered(ask, say)
     if api and result is not None:
         sys.stdout.write(json.dumps(result.get("quotes") or {}, indent=4) + "\n")
         sys.stdout.flush()

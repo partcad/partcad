@@ -326,3 +326,16 @@ The `manufacturing:` section, what is bought and what is made, and the routes of
   them. Both ask `allot_async()` who supplies a line besides what the lines before it have `taken`, and `take()` adds
   what is settled on to that, so a supplier's stock is counted once however it is quoted. A test's provider that has
   `is_part_available` and no `stock_of_async` is asked the former.
+
+- **A supplier is asked once for everything it supplies.** `prepare_supplier_carts()` always did it for
+  `pc supply quote`; `supply_quote.quote_async()`, which has to say a price *per line*, does it with the `prices` of the
+  answer (`_ask_together`), and shares out what is left of the total in proportion. A provider that answers none is
+  remembered (`Provider.prices_each`) and asked line by line. So are a set's items, a line that repeats a SKU, and what is
+  beyond the supplier's stock: no price in a joint quote is theirs alone. What `--cheapest` and a split compare is
+  different carts, and stays one question each.
+- **A supplier that says to ask again later is waited for by the client, never here**, because a script is stopped after
+  three minutes and a context serves one request at a time. `supply_wait.Quotes` is handed through as `asking`: it
+  passes `canWait` on, keeps the answers there are, and `rest()` is what the daemon answers beside them (`retryAfter`,
+  `message`, `waiting`, `resume`, `progress`). The client's half, and how long it waits, is
+  `partcad_utils.ask_again.until_answered`; the panel has its own (`PricesToCome` in `webview/supply.ts`). `resume` is
+  a token with times in it: tell whether anything new came by `progress`.

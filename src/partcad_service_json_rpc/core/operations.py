@@ -38,6 +38,7 @@ import yaml.parser
 import yaml.scanner
 from packaging.specifiers import SpecifierSet
 
+from partcad_utils import ask_again
 from partcad_utils import conda as pc_conda
 from partcad_utils import config_report, framing
 from partcad_utils import impl_params as impl_params_mod
@@ -11169,9 +11170,15 @@ def supply_quote(session: "Session", params):
     every supplier that has it, cheapest first. An object that is itself a part
     is one line item with its own suppliers under it.
 
-    Each option is quoted from a cart holding that one line item, rather than
-    from one cart per supplier: a cart of the whole assembly comes back as a
-    single price for all of it, which cannot say what any one part costs.
+    A supplier is asked once, for all it has of them, and an option's price is what
+    that comes to for its line, with its share of the postage: ``together`` says what
+    the whole quote is of and for, which is what its ``cartId`` orders. One that does
+    not say what each comes to is asked about each on its own (see 'partcad.supply_quote').
+
+    With ``can_wait``, a supplier that limits how often it is asked is not an error: the
+    answer says when to ask again (``retryAfter``, in seconds), for whom (``waiting``)
+    and what to hand back then (``resume``), beside the prices there are. Whoever asked
+    waits, and not this daemon (see 'partcad_utils.ask_again').
 
     ``choices`` (or ``bvb``, see ``_choices``) are the user's Build vs Buy
     choices: what they build is not quoted, what it is made of is (see
@@ -11200,19 +11207,27 @@ def supply_quote(session: "Session", params):
                 recursive=bool(params.get("recursive")),
                 cheapest=bool(params.get("cheapest")),
                 choices=_choices(params, path),
+                asking=_quotes(params),
             )
         )
     result["object"] = path
     return result
 
 
-async def _supply_quote_async(pc, ctx: "Context", path, qos, recursive, cheapest=False, choices=None):
+def _quotes(params):
+    """The quotes a request asks for: those it was answered the last time, where it can wait and asks again."""
+    from partcad import supply_wait
+
+    return supply_wait.Quotes(bool(params.get(ask_again.CAN_WAIT_PARAM)), params.get(ask_again.RESUME_PARAM))
+
+
+async def _supply_quote_async(pc, ctx: "Context", path, qos, recursive, cheapest=False, choices=None, asking=None):
     """The body of 'supply_quote', once the request has been made sense of: 'partcad.supply_quote.quote_async'."""
     from partcad import supply_quote
 
     try:
         return await supply_quote.quote_async(
-            ctx, path, qos=qos, recursive=recursive, cheapest=cheapest, choices=choices
+            ctx, path, qos=qos, recursive=recursive, cheapest=cheapest, choices=choices, asking=asking
         )
     except supply_quote.QuoteError as e:
         raise JsonRpcError(USAGE_ERROR, str(e)) from e
@@ -11538,8 +11553,8 @@ def _scrubbed_quote(value):
 def supply_quote_cart(session: "Session", params):
     """``pc supply quote``: one quote per supplier, for the cart the objects fill.
 
-    Not ``supply.quote``, which is the IDE's Buy tab and quotes each line item
-    on its own: this one puts the whole cart to the suppliers chosen for its
+    Not ``supply.quote``, which is the IDE's Buy tab and asks every supplier of
+    each line item: this one puts the whole cart to the suppliers chosen for its
     items, a cart per supplier, as an order would be placed - which is what its
     ``cartId`` is for. On the daemon for the reason 'supply_find' is. Takes
     what ``_supply_cart_async`` takes, ``provider`` as ``--provider`` and
@@ -11552,6 +11567,9 @@ def supply_quote_cart(session: "Session", params):
 
     A line the first supplier has some of is in more than one of the quotes,
     each for what that supplier is to supply of it (see 'supply_split').
+
+    With ``can_wait``, a supplier that is to be asked again later has that said
+    beside the quotes there are, as ``supply.quote`` does, and nothing is listed yet.
     """
     from partcad import supply_split
     from partcad.render_overlay import price_label
@@ -11589,8 +11607,13 @@ def supply_quote_cart(session: "Session", params):
         missing = supply_split.missing(cart, preferred_suppliers)
         preferred_suppliers, left_out = ctx.drop_unsupplied_optional(cart, preferred_suppliers)
         supplier_carts = asyncio.run(ctx.prepare_supplier_carts(preferred_suppliers, cart))
-        quotes = asyncio.run(ctx.supplier_carts_to_quotes(supplier_carts))
+        asking = _quotes(params)
+        quotes = asyncio.run(ctx.supplier_carts_to_quotes(supplier_carts, asking=asking))
         pc.logging.debug("Quotes: %s" % str(quotes))
+        rest = asking.rest()
+        if rest:
+            quotes = {name: quote for name, quote in quotes.items() if ask_again.seconds(quote.result) is None}
+            return {"quotes": _scrubbed_quote(quotes), **rest}
 
         if not params.get("json"):
             pc.logging.info("The following quotes are received:")
@@ -11646,7 +11669,7 @@ def supply_prices(session: "Session", params):
     What the IDE's 3D view writes on every component when "Component prices" is
     ticked, and what ``pc render --with-component-prices`` writes on a picture:
     the quote ``supply.quote`` answers -- one line item per thing to order, each
-    supplier asked for each on its own -- shared out over what the object is made
+    supplier asked once for all of them it has -- shared out over what the object is made
     of, by the rule in `partcad.component_prices`. Answered by the full name of
     each object (``<package>:<name>``), which is what every node of the tree the
     viewer shows carries, so a part placed a hundred times is one entry:

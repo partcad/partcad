@@ -3234,9 +3234,43 @@ Workflow commands
   they are made of, the way a scene's contents are treated. An item that a scene and an assembly both need is the
   assembly's to fail over.
 
+  Each supplier is asked once, for one cart with everything of the request it supplies: an assembly with forty parts
+  that one service prints is one quote with forty lines, and one cart id to order. The same goes for the IDE's **Buy**
+  tab, the prices on a render's components and a ``price:`` requirement, where the supplier says what each part of its
+  quote comes to; one that does not is asked once more for each part there.
+
+  Some suppliers answer so many requests an hour. ``quote`` and ``order`` then wait, and ask for the rest when the
+  supplier says it can be asked again (see :ref:`supply-wait`).
+
   Every price is printed in the currency it is in. A provider that does not say which is taken to quote in its
   ``currency`` parameter, and one that does not declare that either in US dollars, with a warning (see
   :ref:`providers`).
+
+.. _supply-wait:
+
+************************************
+A supplier that has to be waited for
+************************************
+
+A print service may give thirty prices an hour, and an assembly may need forty. ``pc supply quote`` then says how far
+it is and when it goes on, waits, and asks again until everything is priced:
+
+.. code-block:: text
+
+  $ pc supply quote -p x3d:x3d :frame
+  //x3d:x3d: 30 of 40 priced, and X3D gives 30 prices an hour. Asking again in 24 min, at 15:00:03
+
+- It waits for as long as the supplier says, and not less. When asking again brought nothing new it waits longer each
+  time, up to fifteen minutes.
+- Only what is missing is asked for again. What is priced is kept, and so are the quotes of the other suppliers for as
+  long as they are good.
+- Ctrl-C stops it. What it had priced is not kept.
+- ``--no-wait`` fails instead, and says when the supplier can be asked again. Use it where nobody is there to wait.
+- ``pc supply order`` waits in the same way. An order of many parts can be stopped with some of them ordered: it says so,
+  and ordering the same cart again goes on without ordering anything twice.
+- The IDE's **Buy** tab shows the prices there are, says when it asks for the rest, and fills them in.
+- Nothing else waits: a ``price:`` requirement, the prices on a render's components and the MCP tools report the
+  supplier's refusal, and when it can be asked again.
 
 .. _supply-split:
 
@@ -3334,6 +3368,7 @@ hold up, you are told that it *may* have been ordered and to check with the prov
 not that nothing was ordered, which ``pc supply order`` cannot know.
 
 - ``--dry-run`` only prints the total.
+- ``--no-wait`` fails when the provider says to ask again later, instead of waiting (see :ref:`supply-wait`).
 - ``--yes`` (``-y``) orders without asking, for the total it prints. With no terminal to ask in -- a script, an
   agent -- nothing is ordered without it.
 - ``--json`` prints the provider's answer.

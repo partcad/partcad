@@ -75,11 +75,62 @@ class ApiError(Refused):
         self.code = code
         self.retry_after = retry_after
         self.details = details or {}
-        super().__init__("%s refused: %s (%s)" % (service, message or "it did not say why", code or status))
+        said = "%s refused: %s (%s)" % (service, message or "it did not say why", code or status)
+        if status == 429 and retry_after is not None and "again" not in message:
+            # For somebody who does not wait: some leave the time to the header alone.
+            said += ", ask again in %d min" % max(1, math.ceil(retry_after / 60.0))
+        super().__init__(said)
 
 
 class Unanswered(Refused):
     """The service did not answer, so whether it did what was asked is not known."""
+
+
+class Later(Refused):
+    """What was asked is not done yet, and goes on in 'after' seconds, for somebody who can wait until then."""
+
+    def __init__(self, message: str, after: float):
+        self.after = after
+        super().__init__(message)
+
+
+#
+# Being asked again later
+#
+# PartCAD stops a script after three minutes, and a service can take, or allow, no more until
+# the next hour. So a script says how far it got ('resume'), and when to ask it for
+# the rest ('retryAfter'); PartCAD waits, and hands it back what it said. Only a request that says
+# 'canWait' is answered that: an older PartCAD, or somebody who will not wait, is
+# told what went wrong.
+#
+
+
+def wait_after(e):
+    """The seconds after which what failed is worth another try, or None where waiting is no help."""
+    if isinstance(e, Later):
+        return e.after
+    if isinstance(e, ApiError) and e.status == 429:
+        # A service that does not say is asked again in a minute.
+        return 60.0 if e.retry_after is None else e.retry_after
+    return None
+
+
+def can_wait(request: dict) -> bool:
+    return request.get("canWait") is True
+
+
+def resumed(request: dict, whose: str) -> dict:
+    """What this script said the last time, to go on from; empty the first time, and for what another account was told."""
+    known = request.get("resume")
+    return known if isinstance(known, dict) and known.get("k") == whose else {}
+
+
+def later(request: dict, e: Refused, message: str, whose: str, **known) -> dict:
+    """The answer in place of the one that is not finished; for somebody who cannot wait, or where it is no help, 'e'."""
+    after = wait_after(e)
+    if after is None or not can_wait(request):
+        raise e
+    return {"retryAfter": after, "message": message, "resume": dict(known, k=whose)}
 
 
 #
@@ -116,6 +167,11 @@ def parts_of(request: dict) -> list:
     if not parts:
         raise Refused("there is nothing in the cart")
     return [(label_of(name), part) for name, part in parts.items()]
+
+
+def names_of(request: dict) -> list:
+    """What PartCAD calls each of 'parts_of()', which is what it is answered their 'prices' by."""
+    return list(request["cart"]["parts"])
 
 
 def step_of(label: str, part: dict) -> bytes:
@@ -459,9 +515,10 @@ class Api:
 def seconds(value):
     """A 'Retry-After' in seconds, or None for one that is a date or nothing."""
     try:
-        return max(0.0, float(value))
+        after = float(value)
     except (TypeError, ValueError):
         return None
+    return max(0.0, after) if math.isfinite(after) else None
 
 
 def form(fields: dict, files: dict) -> tuple:
@@ -574,6 +631,12 @@ def decode_quote(prefix: str, quote_id, max_age_hours: float) -> dict:
 def order_key(quote_id: str, line: int = 0) -> str:
     """The name of one order of a quote, the same each time it is tried: a service orders nothing twice under it."""
     return "partcad-%s-%d" % (hashlib.sha256(quote_id.encode("utf-8")).hexdigest()[:32], line)
+
+
+def digest(fields: dict, data: bytes = b"") -> str:
+    """What tells one request from another: its fields and its file."""
+    said = json.dumps(fields, sort_keys=True, default=str).encode("utf-8")
+    return hashlib.sha256(said + b"\0" + data).hexdigest()[:32]
 
 
 def fingerprint(key: str) -> str:

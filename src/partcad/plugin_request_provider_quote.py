@@ -30,6 +30,7 @@ class ProviderRequestQuote(PluginRequestProvider):
         composed: dict[str, typing.Any] = {
             "cart": self.cart.compose(),
         }
+        composed.update(self.patience())
         if self.result is not None:
             composed["result"] = self.result
         return composed

@@ -42,6 +42,7 @@ from .plugin_provider_data_cart import *
 from .plugin_request_provider_quote import ProviderRequestQuote
 from .project import Project
 from .qual.registry import builtin as all_tests
+from .supply_wait import Quotes
 from .sync_threads import threadpool_manager
 
 if typing.TYPE_CHECKING:
@@ -2339,10 +2340,14 @@ class Context:
         return supplier_carts
 
     async def supplier_carts_to_quotes(
-        self, preferred_suppliers: dict[str, ProviderCart]
+        self, preferred_suppliers: dict[str, ProviderCart], asking: Optional[Quotes] = None
     ) -> dict[str, ProviderRequestQuote]:
         """Given the list of suppliers, and a supplier-customized carts,
-        convert them to quotes"""
+        convert them to quotes: one request to each supplier, for all it is to supply.
+
+        'asking' is for somebody who can wait for a supplier that is to be asked
+        again later: its 'rest()' says whether there is one (see 'supply_wait')."""
+        asking = asking or Quotes()
         quotes = {}
         for provider_name, supplier_cart in preferred_suppliers.items():
 
@@ -2353,8 +2358,7 @@ class Context:
             if provider_name:
                 # If it's not 'None' which means no provider found
                 provider = self.get_provider(provider_name)
-                quote_result = await provider.query_quote(quote)  # pyright: ignore[reportOptionalMemberAccess]
-                quote.set_result(quote_result)
+                quote.set_result(await asking.ask_async(provider, quote))
             quotes[provider_name] = quote
         return quotes
 

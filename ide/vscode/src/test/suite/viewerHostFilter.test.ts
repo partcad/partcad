@@ -840,7 +840,12 @@ suite('The Digital Thread host, and the view panel', () => {
 
 suite('The Digital Thread host, moving on', () => {
     /** The tokens each command was asked with, and a way to answer each call. */
-    const asked: { command: string; token: vscode.CancellationToken; answer: () => void }[] = [];
+    const asked: {
+        command: string;
+        args: Record<string, unknown>;
+        token: vscode.CancellationToken;
+        answer: () => void;
+    }[] = [];
     const registrations: vscode.Disposable[] = [];
 
     suiteSetup(() => {
@@ -852,6 +857,7 @@ suite('The Digital Thread host, moving on', () => {
                         new Promise((resolve) =>
                             asked.push({
                                 command,
+                                args,
                                 token: args.cancellation as vscode.CancellationToken,
                                 answer: () => resolve({}),
                             }),
@@ -900,6 +906,21 @@ suite('The Digital Thread host, moving on', () => {
         assert.strictEqual(asked[2].token.isCancellationRequested, false);
         asked.forEach((call) => call.answer());
         await Promise.all([first, other, second]);
+        viewer.dispose();
+    });
+
+    test('the Buy tab can wait for a price, and hands back what it was told to go on from', async () => {
+        const { viewer, host } = shown();
+        const pending = [
+            host.fetchTab({ tab: 'supply', token: 1, resume: { known: 2 } }),
+            host.fetchTab({ tab: 'bom', token: 2 }),
+        ];
+        await until(() => asked.length === 2);
+        const [supply, bom] = asked.map((call) => call.args);
+        assert.deepStrictEqual([supply.canWait, supply.resume], [true, { known: 2 }]);
+        assert.ok(!('canWait' in bom));
+        asked.forEach((call) => call.answer());
+        await Promise.all(pending);
         viewer.dispose();
     });
 

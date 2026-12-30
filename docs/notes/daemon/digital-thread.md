@@ -141,8 +141,8 @@ network in reach: `bom`, `assembly.guide`, `supply.quote` and the three behind t
 rather than writing a file -- `assembly.guide` is the instruction book `pc render -t html|pdf` writes, as
 `partcad.document`'s renderer-independent model with the illustrations inlined (they live in a temporary
 directory that is deleted as soon as the document is built); `supply.quote` fills the cart `pc supply quote`
-fills and quotes each line item on its own, because a cart of the whole assembly comes back as one price for
-all of it. Note that `supply.quote` deliberately does *not* go through `Context.find_suppliers()`: that reports "no
+fills and answers a price for each line item, asking a supplier once for all of them where its answer says what each
+comes to, and line by line where it does not. Note that `supply.quote` deliberately does *not* go through `Context.find_suppliers()`: that reports "no
 suppliers" as an error, and in the IDE an error is a modal popup, one per part.
 
 `pc supply quote` itself is `supply.quote.cart`, not `supply.quote`: it puts the whole cart to the suppliers chosen
@@ -153,6 +153,10 @@ client's Build vs Buy choices (`bvb`, or the Buy tab's `choices`) and fill the c
 builds is not quoted (see `partcad_utils.shops`). The two CLI ones do their work inside a waiting window of
 `SUPPLY_WINDOW_SECONDS` with a `reason` (see `timeouts` in `src/partcad_utils/AGENTS.md`): a supplier's first request can be
 minutes of silence starting its sandbox, and the client's default five minutes gave up on exactly that on Windows.
+
+Both `supply.quote` and `supply.quote.cart` take `can_wait` and `resume`, and answer `retryAfter` with what there is when
+a supplier is to be asked again later: see `supply_wait.py` in [manufacturing.md](../core/manufacturing.md). A client
+that sends no `can_wait` gets the supplier's refusal. `pc supply order` runs in the client, and waits there itself.
 
 `supply.find.list` (`pc supply find --list`, and the editor's "Find in...") answers in `supply.find`'s shape **without
 asking anybody**. It is a method and not a parameter of `supply.find` because a daemon from before it would ignore the

@@ -931,6 +931,8 @@ export interface FetchTabMessage {
     type: 'fetchTab';
     tab: FetchedId;
     token: number;
+    /** On the Buy tab, asked again for the prices that were to come: the 'resume' of its last answer. */
+    resume?: unknown;
     /**
      * Who should run this analysis, as '<package>:<file type>'.
      *
@@ -1717,6 +1719,14 @@ export interface SupplyOption {
     count?: number;
     /** What each supplier supplies of the item, where no one supplier is to supply all of it. */
     split?: SupplyOption[];
+    /**
+     * The quote this is part of, where the supplier was asked for several items at once:
+     * what all of it comes to, and of what. 'cartId' orders all of it, and 'price' is this
+     * item's share.
+     */
+    together?: { price?: number | null; items: string[] };
+    /** Of a supplier that has no price yet: how many seconds until it can be asked again. 'error' says so. */
+    retryAfter?: number;
 }
 
 /** One thing to order: a part, or a sub-assembly that is sold assembled. */
@@ -1743,6 +1753,16 @@ export interface SupplyData {
     items: SupplyItem[];
     /** Per currency: two suppliers quoting in different ones cannot be added up. */
     totals: SupplyTotal[];
+    /**
+     * Where a supplier that limits how often it is asked has prices to come: in how many
+     * seconds to ask again, why, what to hand back then, and what is the same for as long
+     * as nothing more is known. The daemon does not wait for it, and neither does the
+     * request (see 'partcad_utils.ask_again').
+     */
+    retryAfter?: number;
+    message?: string;
+    resume?: unknown;
+    progress?: string;
 }
 
 /** One thing an analysis has to say about the part. */

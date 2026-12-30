@@ -12,6 +12,7 @@ import os
 import sys
 import typing
 
+from partcad_utils import ask_again
 from partcad_utils.parameters import has_value, parameter_value
 
 from . import locality
@@ -166,9 +167,22 @@ class PluginFactoryPython(PluginFactoryFile):
         chooses, from this context's configuration - the client's - and runs the
         script again from the top with the choice to hand. The plugin is told
         the place it named, never where the user is.
+
+        It may also answer that it is to be asked again later
+        ('partcad_utils.ask_again'), which only somebody who can wait is
+        answered: for anybody else it is a failure, and is reported as one.
         """
         while True:
             result = await self._query_script_once(plugin, script_name, request)
+            wait = None if request.get(ask_again.CAN_WAIT) else ask_again.seconds(result)
+            # Of a provider alone: what a repository answers is a package's own words.
+            if wait is not None and self.config.get("type") in ("manufacturer", "store"):
+                why = ask_again.said(result or {})
+                plugin.error(
+                    "%s: %sask it again in %s"
+                    % (plugin.name, why.rstrip(".") + ": " if why else "", ask_again.duration(wait))
+                )
+                return None
             if not (isinstance(result, dict) and isinstance(result.get("place"), dict)):
                 return result
             answers = request.setdefault("callbacks", {}).setdefault("places", [])

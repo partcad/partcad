@@ -36,6 +36,7 @@ from partcad.plugin_provider import declared_currency
 from partcad.plugin_request_provider_order import ProviderRequestOrder
 from partcad.render_overlay import price_label
 
+from ... import waiting
 from ...cli_context import CliContext
 
 
@@ -44,17 +45,28 @@ def _interactive() -> bool:
     return sys.stdin.isatty()
 
 
-def _ask(provider_obj, request: ProviderRequestOrder, what: str, failed: str) -> dict:
+def _ask(provider_obj, request: ProviderRequestOrder, what: str, failed: str, can_wait: bool = True) -> dict:
     """The provider's answer to 'request', or a ClickException saying that it did not give one, and 'failed'.
 
     However it did not: an answer that is not one, or a call that raised - which
     may be after the order was taken, so 'failed' is said either way. Why it did
     not is said too: a provider configured 'mute' keeps what went wrong in its
     'errors' rather than logging it, so there is nothing "above" to point to.
+
+    One that is to be asked again later is, unless it was said not to wait
+    ('partcad_utils.ask_again'): what it did until then it is told again.
     """
     reported = len(provider_obj.errors)
+
+    def ask(known):
+        request.can_wait, request.resume = can_wait, known
+        return asyncio.run(provider_obj.query_order(request))
+
     try:
-        answer = asyncio.run(provider_obj.query_order(request))
+        answer = waiting.until_answered(ask, pc.logging.info)
+    except KeyboardInterrupt:
+        pc.logging.warning("%s was not waited for: %s" % (provider_obj.name, failed))
+        raise
     except Exception as e:  # pylint: disable=broad-except
         raise click.ClickException("%s did not %s (%s): %s" % (provider_obj.name, what, e, failed)) from e
     if not isinstance(answer, dict):
@@ -166,9 +178,12 @@ def _held_to(ordered: dict, provider_obj, total: float, currency: str) -> None:
     help="Produce JSON output: the provider's answer",
     is_flag=True,
 )
+@waiting.no_wait_option
 @click.argument("cart_id", metavar="CART_ID", type=str)
 @click.pass_obj
-def cli(cli_ctx: CliContext, provider: str, agreed: bool, dry_run: bool, api: bool, cart_id: str) -> None:
+def cli(
+    cli_ctx: CliContext, provider: str, agreed: bool, dry_run: bool, api: bool, no_wait: bool, cart_id: str
+) -> None:
     with pc.telemetry.set_context(cli_ctx.otel_context):
         ctx: pc.Context = cli_ctx.get_partcad_context()
 
@@ -183,6 +198,7 @@ def cli(cli_ctx: CliContext, provider: str, agreed: bool, dry_run: bool, api: bo
                 ProviderRequestOrder(cart_id, dry_run=True),
                 "say what the order comes to",
                 "nothing was ordered",
+                can_wait=not no_wait,
             )
             total = _total(priced, provider_obj, "the order")
             currency = _currency(priced, provider_obj)
@@ -222,6 +238,7 @@ def cli(cli_ctx: CliContext, provider: str, agreed: bool, dry_run: bool, api: bo
                 ProviderRequestOrder(cart_id, max_total=total, currency=currency),
                 "answer the order",
                 "it may have been ordered all the same: check with %s before ordering again" % provider_obj.name,
+                can_wait=not no_wait,
             )
             _held_to(ordered, provider_obj, total, currency)
             if api:

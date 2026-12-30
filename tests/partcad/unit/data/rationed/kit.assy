@@ -1,0 +1,11 @@
+links:
+  - part: bolt
+    name: bolt1
+    location: [[0, 0, 0], [0, 0, 1], 0]
+  - part: bolt
+    name: bolt2
+    location: [[0, 0, 10], [0, 0, 1], 0]
+  - part: plate
+    location: [[0, 0, 20], [0, 0, 1], 0]
+  - part: knob
+    location: [[0, 0, 30], [0, 0, 1], 0]

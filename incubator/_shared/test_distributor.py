@@ -294,6 +294,23 @@ def test_a_quote_is_at_the_break_the_order_reaches(fake):
     assert line["quantity"] == 12 and line["unitPrice"] == pytest.approx(0.05) and line["inStock"] is True
 
 
+def test_a_quote_says_what_each_part_comes_to(fake):
+    cart = {
+        "parts": {
+            "r": {"vendor": "fake", "sku": "R-CT", "count": 12},
+            "a": {"vendor": "fake", "sku": "SCREW-100", "count": 150, "count_per_sku": 100},
+            "b": {"vendor": "fake", "sku": "SCREW-100", "count": 20, "count_per_sku": 100},
+        },
+        "skus": [
+            {"vendor": "fake", "sku": "R-CT", "count": 12, "parts": ["r"]},
+            {"vendor": "fake", "sku": "SCREW-100", "count": 2, "parts": ["a", "b"]},
+        ],
+    }
+    answer = fake().quote({"cart": cart})
+    # Two parts are in the same packs: neither has a price of its own.
+    assert answer["prices"] == {"r": pytest.approx(0.60)} and answer["price"] == pytest.approx(0.60 + 19.70)
+
+
 def test_a_quote_orders_the_minimum_and_says_so(fake):
     cart = {"parts": {"r": {"vendor": "fake", "sku": "R-REEL", "count": 10}}}
     (line,) = fake().quote({"cart": cart})["lines"]

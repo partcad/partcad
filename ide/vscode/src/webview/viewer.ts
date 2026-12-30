@@ -279,7 +279,7 @@ import { playRun3d, stageBodies3d } from './simulation3d';
 import { createVideoPlayer } from './videoPlayer';
 import { spaceMouse } from './spacemouse';
 import { controlValues, snapshot, videoStates } from './state';
-import { SupplyView, formatPrice } from './supply';
+import { PricesToCome, SupplyView, formatPrice } from './supply';
 import { TabSpec, Tabs } from './tabs';
 import { FindingCard } from './finding';
 import { Finding, TestView, findingOf } from './test';
@@ -349,6 +349,14 @@ setMessageSink((message) => sendMessage(message));
 const DATA_TABS: TabId[] = ['bom', 'supply'];
 
 const supplyView = new SupplyView(panes.supply);
+/** The Buy tab asks again for the prices a supplier could not give yet, while it is still about this object. */
+const pricesToCome = new PricesToCome((resume) => {
+    if (requested.has('supply') && !awaiting.has('supply')) {
+        request('supply', { resume });
+    }
+});
+/** Whether what the Buy tab waits for is the rest of what it shows. */
+let morePrices = false;
 const cmfView = new CmfView(panes.cmf, (choice) => showInDesign(choice));
 
 /**
@@ -2924,6 +2932,12 @@ const requested = new Set<TabId>();
 function request(tab: TabId, extra: Omit<FetchTabMessage, 'type' | 'tab' | 'token'> = {}): void {
     lastToken += 1;
     awaiting.set(tab, lastToken);
+    if (tab === 'supply') {
+        morePrices = extra.resume !== undefined;
+        if (!morePrices) {
+            pricesToCome.forget();
+        }
+    }
     fetchTab({ type: 'fetchTab', tab, token: lastToken, ...extra });
 }
 
@@ -5059,7 +5073,12 @@ function render(tab: TabId, pane: HTMLElement, data: unknown): void {
             renderBom(pane, data as BomData);
             return;
         case 'supply':
-            supplyView.render(data as SupplyData, shown?.kind ?? null);
+            supplyView.render(
+                data as SupplyData,
+                shown?.kind ?? null,
+                pricesToCome.answered(data as SupplyData),
+                morePrices,
+            );
             return;
         default:
             return;

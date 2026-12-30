@@ -20,9 +20,70 @@ import { el, empty, link, placeholder } from './dom';
 import { orderAs } from './bom';
 import { SupplyData, SupplyItem, SupplyOption } from './messages';
 
+/** What is waited for nothing new, in seconds: the first time, and at most. As 'partcad_utils.ask_again' has them. */
+const NOTHING_NEW = 30;
+const LONGEST_FOR_NOTHING = 900;
+/** And what is waited beyond what was asked for: the moment itself may not have come where the supplier is. */
+const A_LITTLE_MORE = 2;
+
+/**
+ * Asks for the prices that are to come, once they are: a supplier that gives so many an
+ * hour says when it gives more.
+ *
+ * Asked again and told nothing new - one that is down can say "too many" as well - it
+ * waits twice as long the next time.
+ */
+export class PricesToCome {
+    private timer: unknown;
+    private atLeast = 0;
+    private progress: string | undefined;
+
+    constructor(
+        private readonly ask: (resume: unknown) => void,
+        private readonly later: (call: () => void, milliseconds: number) => unknown = (call, milliseconds) =>
+            setTimeout(call, milliseconds),
+        private readonly never: (timer: unknown) => void = (timer) => clearTimeout(timer as number),
+    ) {}
+
+    /** An answer came: when it is asked again, or undefined for one there is nothing more to come of. */
+    public answered(data: SupplyData): Date | undefined {
+        this.stop();
+        if (typeof data.retryAfter !== 'number' || !Number.isFinite(data.retryAfter)) {
+            this.forget();
+            return undefined;
+        }
+        const nothingNew = data.progress !== undefined && data.progress === this.progress;
+        this.atLeast = nothingNew ? Math.min(Math.max(NOTHING_NEW, 2 * this.atLeast), LONGEST_FOR_NOTHING) : 0;
+        this.progress = data.progress;
+        const wait = (Math.max(data.retryAfter, this.atLeast, 0) + A_LITTLE_MORE) * 1000;
+        this.timer = this.later(() => {
+            this.timer = undefined;
+            this.ask(data.resume);
+        }, wait);
+        return new Date(Date.now() + wait);
+    }
+
+    /** Asked for something else, or not looked at any more: nothing is to come. */
+    public forget(): void {
+        this.stop();
+        this.atLeast = 0;
+        this.progress = undefined;
+    }
+
+    private stop(): void {
+        if (this.timer !== undefined) {
+            this.never(this.timer);
+            this.timer = undefined;
+        }
+    }
+}
+
 export class SupplyView {
     private data: SupplyData | undefined;
     private listed = false;
+    /** The item looked at, where that is not the list: what the prices to come are shown on as well. */
+    private open: string | undefined;
+    private again: Date | undefined;
 
     constructor(private readonly root: HTMLElement) {}
 
@@ -31,13 +92,19 @@ export class SupplyView {
      *
      * 'kind' is what the viewer was told it is showing: an assembly - or a
      * scene, which is an assembly of placed things - is a list of things to
-     * order, anything else is one thing.
+     * order, anything else is one thing. 'again' is when the prices that are
+     * to come are asked for, and 'more' says that these are those: whoever
+     * looks at one item is left there.
      */
-    public render(data: SupplyData, kind: string | null): void {
+    public render(data: SupplyData, kind: string | null, again?: Date, more = false): void {
         this.root.classList.add('sheet');
         this.data = data;
+        this.again = again;
         this.listed = kind === 'assembly' || kind === 'scene';
-        if (this.listed) {
+        const looking = more ? data.items.find((item) => item.name === this.open) : undefined;
+        if (this.listed && looking !== undefined) {
+            this.showItem(looking);
+        } else if (this.listed) {
             this.showList();
         } else {
             this.showItem(data.items[0]);
@@ -46,6 +113,7 @@ export class SupplyView {
 
     private showList(): void {
         const data = this.data;
+        this.open = undefined;
         if (data === undefined) {
             return;
         }
@@ -80,6 +148,18 @@ export class SupplyView {
         this.root.appendChild(table);
 
         this.root.appendChild(this.renderTotals(data));
+        this.sayWhatIsToCome();
+    }
+
+    /** Who is waited for, and until when: the prices there are are not all there will be. */
+    private sayWhatIsToCome(): void {
+        if (this.again === undefined) {
+            return;
+        }
+        const why = this.data?.message ? `${this.data.message}. ` : '';
+        this.root.appendChild(
+            el('p', 'placeholder', `${why}More prices are asked for at ${this.again.toLocaleTimeString()}.`),
+        );
     }
 
     private renderRow(item: SupplyItem): HTMLElement {
@@ -108,7 +188,7 @@ export class SupplyView {
         row.appendChild(el('td', 'numeric', String(item.count)));
         row.appendChild(el('td', undefined, orderAs(item)));
         row.appendChild(el('td', undefined, best ? best.name : 'No supplier found'));
-        row.appendChild(el('td', 'numeric', best ? formatPrice(best.price, best.currency) : ''));
+        row.appendChild(el('td', 'numeric', best ? priceOf(best) : ''));
         return row;
     }
 
@@ -128,6 +208,7 @@ export class SupplyView {
             this.root.appendChild(placeholder('There is nothing here to order.'));
             return;
         }
+        this.open = item.name;
 
         if (this.listed) {
             const back = el('button', 'back', '‹ All items');
@@ -170,7 +251,13 @@ export class SupplyView {
         for (const option of item.suppliers) {
             this.root.appendChild(renderOption(option, item));
         }
+        this.sayWhatIsToCome();
     }
+}
+
+/** What an offer comes to, in a table: its price, or that there is one to come. */
+function priceOf(option: SupplyOption): string {
+    return option.retryAfter !== undefined ? 'To come' : formatPrice(option.price, option.currency);
 }
 
 /**
@@ -197,7 +284,8 @@ function renderOption(option: SupplyOption, item: SupplyItem): HTMLElement {
         // A supplier that has the item but would not quote for it. Worth showing
         // rather than hiding: the others still have prices, and the reason is
         // usually the answer (out of stock, below a minimum order).
-        card.appendChild(el('p', 'placeholder', `No quote: ${option.error}`));
+        const what = option.retryAfter !== undefined ? 'No price yet' : 'No quote';
+        card.appendChild(el('p', 'placeholder', `${what}: ${option.error}`));
         if (option.split === undefined) {
             return card;
         }
@@ -223,6 +311,13 @@ function renderOption(option: SupplyOption, item: SupplyItem): HTMLElement {
         // What 'pc supply order' is given: the quote is what makes the price
         // real, and the cart id is the only handle on it.
         addProperty(properties, 'Cart', option.cartId);
+    }
+    if (option.together !== undefined) {
+        // Asked for with the others the supplier has, which the cart is of as well:
+        // the price above is this one's, with its share of the postage.
+        const { price, items } = option.together;
+        const all = price === null || price === undefined ? '' : `, ${formatPrice(price, option.currency)} for all`;
+        addProperty(properties, 'Quoted with', `${items.length - 1} more in one cart${all}`);
     }
     const expires = formatTime(option.expire);
     if (expires) {

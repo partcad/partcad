@@ -398,6 +398,20 @@ def lines_of(cart):
     return lines
 
 
+def prices_of(cart, each):
+    """What each part of a cart comes to, '{its name: price}', of what each SKU does: '{(vendor, SKU): price}'.
+
+    PartCAD asks once for all the parts of an assembly, and says of each what this says.
+    A SKU that several parts are ordered as is one thing to buy, and no one of them is its price.
+    """
+    prices = {}
+    for sku in cart.get("skus") or []:
+        names, what = sku.get("parts") or [], (sku["vendor"], str(sku["sku"]))
+        if len(names) == 1 and what in each:
+            prices[names[0]] = None if each[what] is None else float(each[what])
+    return prices
+
+
 def line_of(request):
     """The Line of an 'avail' request, which is about one part."""
     pieces = max(int(request.get("count") or 1), 1)
@@ -917,15 +931,18 @@ class Inventory(pm.Site):
         if self.role == PURCHASING:
             buys = self.buys(lines)
             price, currency, message = self.bill(buys)
+            each = {(buy.line.vendor, buy.line.sku): buy.total for buy in buys}
             said = [self.describe_buy(buy) for buy in buys]
         else:
             picks = self.picks(lines)
             price, currency, message = self.worth(picks)
+            each = {(pick.line.vendor, pick.line.sku): pick.cost if self.use_cost else Decimal(0) for pick in picks}
             said = [self.describe_pick(pick) for pick in picks]
         answer = {
             "qos": cart.get("qos"),
             # None is "no price", which PartCAD ranks last; 0 would be "free", and win.
             "price": None if price is None else float(price),
+            "prices": prices_of(cart, each),
             "message": message,
             "expire": (datetime.now(timezone.utc) + QUOTE_TTL).timestamp(),
             "cartId": cart_id(self.NAME, self.role, lines),

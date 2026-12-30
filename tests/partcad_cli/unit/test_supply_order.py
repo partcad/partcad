@@ -28,13 +28,13 @@ NUT = "gobilda:2811-0004-0007:1"  # the id the store's quote answers for one pac
 
 @pytest.fixture
 def asked(monkeypatch):
-    """What the provider is handed, request by request."""
+    """What the provider is handed, request by request, but for whether it can say to ask again later."""
     requests = []
     compose = ProviderRequestOrder.compose
 
     def recording(self):
         composed = compose(self)
-        requests.append(dict(composed))
+        requests.append({key: value for key, value in composed.items() if key != "canWait"})
         return composed
 
     monkeypatch.setattr(ProviderRequestOrder, "compose", recording)

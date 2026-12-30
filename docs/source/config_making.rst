@@ -1899,10 +1899,27 @@ A store whose stock is your own -- an inventory system such as InvenTree, ERPNex
       would otherwise be bought once for each of them.
     - `request["cart"]["skus"][<n>]["parts"]`: the parts that SKU is for
     - `output["price"]`: the total price of the cart
+    - `output["prices"]`: (optional) what each part comes to of that, all of its `count`: `{<id>: <price>}`, before
+      what is charged for the cart as a whole (postage, a fee, a discount). With it, PartCAD asks **once** for all
+      the parts of an assembly wherever it shows a price beside each, such as the IDE's **Buy** tab, and adds to each
+      its share of the rest. Without it, those places ask once more for every part. A part that is one item of a SKU
+      that is a set has no price of its own: leave it out
     - `output["currency"]`: what the price is in, an ISO 4217 code (see "What a quote is in" above)
     - `output["cartId"]`: the id of the cart (to be used for the order later)
     - `output["message"]`: (optional) what the price is of, printed beside it -- "the parts alone: shipping and
       tax are added when it is ordered", say
+
+    Asked again later, instead of answered:
+
+    - `request["canWait"]`: `true` where whoever asked can wait for it. A script that is told to ask later by the
+      supplier -- so many an hour, or still working on it -- then answers this in place of the quote, and nothing
+      else: `output["retryAfter"]`, in how many seconds to ask again, as the supplier says and without rounding down;
+      `output["message"]`, how far it is, "30 of 45 priced, and X gives 30 prices an hour"; and `output["resume"]`,
+      whatever it needs to go on from there, as JSON. Do not wait in the script: it is stopped after three minutes.
+      Without `canWait`, fail as before, and say when to ask again.
+    - `request["resume"]`: set when it is asked again: what it answered. **Do not ask the supplier again for what is in
+      there**, or a quote that needs more than one hour's worth never ends. It is kept by whoever asked, so put no key
+      in it, and take nothing from it that is not of this cart and this account.
 
   - `request["api"] == "order"`
 
@@ -1928,6 +1945,8 @@ A store whose stock is your own -- an inventory system such as InvenTree, ERPNex
       one is not reported as an order.
     - `output["url"]`, `output["message"]`: (optional) where to follow the order, and a line saying what it is
       -- to where, paid with what -- printed beside the total
+    - `request["canWait"]`, `request["resume"]`, `output["retryAfter"]`: as for `"quote"`, the dry run and the order
+      alike. Of an order, `output["resume"]` has to hold what is ordered already, so that it is not ordered again
 
     A provider must order nothing when it is handed neither `dryRun` nor `maxTotal`, and fail rather than answer
     something it cannot stand by. A dry run that fails orders nothing. An order that fails, or answers nothing, or
@@ -2034,7 +2053,8 @@ Manufacturer
     - `output["price"]`: the total price of the cart
     - `output["currency"]`: what the price is in, an ISO 4217 code (see "What a quote is in" above)
     - `output["cartId"]`: the id of the cart (to be used for the order later)
-    - `output["message"]`: (optional) as a store's
+    - `output["prices"]`, `output["message"]`: (optional) as a store's
+    - `request["canWait"]`, `request["resume"]`, `output["retryAfter"]`: as a store's
 
   - `request["api"] == "order"`
 

@@ -201,6 +201,8 @@ const FILE_TABS = new Set([...RENDER_TABS, 'assembly']);
 interface FetchTabRequest extends RenderRequest {
     tab: string;
     token: number;
+    /** On the Buy tab: what its last answer said to go on from, for the prices that were to come. */
+    resume?: unknown;
     implementation?: string;
     /** On an analysis tab: the remesh plugin's full name, or false for none; absent, the scenario's own. */
     remesh?: string | false;
@@ -917,6 +919,10 @@ export class PartcadViewer implements vscode.Disposable {
                 // send them, every object's, for the daemon to pick the ones of
                 // the name it resolves this one to (see 'common/shops.ts').
                 args.bvb = readAllChoices((await resolvedStateDir()).path);
+            }
+            if (tab === 'supply') {
+                args.canWait = true;
+                args.resume = message.resume;
             }
             if (analysis) {
                 args.analysis = tab;

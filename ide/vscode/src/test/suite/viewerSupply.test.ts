@@ -9,7 +9,7 @@
 
 import * as assert from 'assert';
 import { SupplyData, SupplyOption } from '../../webview/messages';
-import { formatPrice, SupplyView } from '../../webview/supply';
+import { formatPrice, PricesToCome, SupplyView } from '../../webview/supply';
 
 /** Just enough of an element for 'dom.ts' and the tab drawn with it. */
 class FakeElement {
@@ -158,5 +158,85 @@ suite('Viewer Buy tab', () => {
     test('a supplier that has some of it, where nobody has the rest, says how many', () => {
         const root = shown(data({ name: '//:shelf', count: 4, error: 'it has 4 of the 10' }), 'part');
         assert.ok(root.textContent.includes('No quote: it has 4 of the 10'));
+    });
+
+    test('an offer that is part of a quote for more says what all of it comes to', () => {
+        const together = { price: 18, items: ['//:screw', '//:plate', '//:knob'] };
+        const root = shown(data({ ...SHOP, together }), 'part');
+        assert.ok(root.textContent.includes('Quoted with2 more in one cart, $18.00 for all'));
+        const unpriced = shown(data({ ...SHOP, together: { price: null, items: ['//:screw', '//:plate'] } }), 'part');
+        assert.ok(unpriced.textContent.includes('1 more in one cart') && !unpriced.textContent.includes('for all'));
+    });
+
+    const TO_COME: SupplyOption = { name: '//:shop', error: '2 of 3 are priced', retryAfter: 700 };
+
+    test('a price that is to come is said to be, and when it is asked for', () => {
+        const root = new FakeElement('div');
+        const view = new SupplyView(root as unknown as HTMLElement);
+        const waiting = { ...data(TO_COME), retryAfter: 700, message: '//:shop: 2 of 3 are priced' };
+        const at = new Date(2026, 11, 30, 17, 0, 2);
+        view.render(waiting, 'assembly', at);
+        const cells = root.all((element) => element.tagName === 'td').map((cell) => cell.textContent);
+        assert.deepStrictEqual(cells.slice(3), ['//:shop', 'To come']);
+        const said = `//:shop: 2 of 3 are priced. More prices are asked for at ${at.toLocaleTimeString()}.`;
+        assert.ok(root.textContent.includes(said));
+
+        view.render(waiting, 'part', at);
+        assert.ok(root.textContent.includes('No price yet: 2 of 3 are priced') && root.textContent.includes(said));
+        view.render(data(SHOP), 'part');
+        assert.ok(!root.textContent.includes('More prices'));
+    });
+
+    test('whoever looks at one item when its price comes is left there', () => {
+        const root = new FakeElement('div');
+        const view = new SupplyView(root as unknown as HTMLElement);
+        const lists = () => root.all((element) => element.tagName === 'table').length === 1;
+        view.render(data(TO_COME), 'assembly', new Date());
+        assert.ok(lists());
+        view['showItem'](data(TO_COME).items[0]);
+        view.render(data(SHOP), 'assembly', undefined, true);
+        assert.ok(!lists() && root.textContent.includes('$3.00'));
+        // And another object starts at its list.
+        view.render(data(SHOP), 'assembly');
+        assert.ok(lists());
+    });
+
+    test('prices that are to come are asked for when they are said to be there, and less often for nothing new', () => {
+        const asked: unknown[] = [];
+        const timers: { call: () => void; wait: number }[] = [];
+        const stopped: unknown[] = [];
+        const again = new PricesToCome(
+            (resume) => asked.push(resume),
+            (call, wait) => timers.push({ call, wait: wait / 1000 }),
+            (timer) => stopped.push(timer),
+        );
+        const answer = (retryAfter: number | undefined, progress: string) => ({
+            ...data(TO_COME),
+            retryAfter,
+            progress,
+            resume: { progress },
+        });
+
+        const at = again.answered(answer(700, 'a'));
+        assert.ok(at !== undefined && Math.abs(at.getTime() - Date.now() - 702000) < 5000);
+        timers[0].call();
+        assert.deepStrictEqual(asked, [{ progress: 'a' }]);
+        // Nothing more is known for having asked, three times; then something is.
+        for (const progress of ['a', 'a', 'a', 'b']) {
+            again.answered(answer(1, progress));
+            timers[timers.length - 1].call();
+        }
+        assert.deepStrictEqual(
+            timers.map((timer) => timer.wait),
+            [702, 32, 62, 122, 3],
+        );
+        assert.deepStrictEqual(stopped, []);
+
+        // All of them are there; and what was waited for is not when something else is asked.
+        assert.strictEqual(again.answered(answer(undefined, 'c')), undefined);
+        assert.strictEqual(timers.length, 5);
+        again.answered(answer(5, 'd'));
+        again.forget();
+        assert.deepStrictEqual(stopped, [6]);
     });
 });

@@ -259,3 +259,60 @@ def test_a_part_is_read_as_partcad_hands_it_over():
     assert printing.bytes_of("AAE=") == b"\x00\x01" and printing.bytes_of(bytearray(b"a")) == b"a"
     with pytest.raises(Refused, match="nothing in the cart"):
         printing.parts_of({"cart": {"parts": {}}})
+
+
+#
+# Being asked again later
+#
+
+
+@pytest.mark.parametrize(
+    "e, after",
+    [
+        (printing.ApiError("Shop", 429, "", "Slow down.", 740.0), 740.0),
+        # One that does not say when.
+        (printing.ApiError("Shop", 429, "", "Slow down."), 60.0),
+        (printing.Later("Still slicing it", 20.0), 20.0),
+        (printing.ApiError("Shop", 503, "", "Down.", 30.0), None),
+        (Refused("No."), None),
+    ],
+)
+def test_only_what_waiting_helps_is_waited_for(e, after):
+    assert printing.wait_after(e) == after
+
+
+def test_a_refusal_says_when_to_ask_again_where_the_service_did_not():
+    said = [
+        str(printing.ApiError("Shop", status, "", message, printing.seconds(after)))
+        for status, message, after in (
+            (429, "Slow down.", "740"),
+            (429, "Try again in 13 minutes.", "740"),
+            (429, "Slow down.", "inf"),
+            (503, "Down.", "740"),
+        )
+    ]
+    assert said[0] == "Shop refused: Slow down. (429), ask again in 13 min"
+    assert not any("ask again" in one for one in said[1:])
+
+
+def test_who_can_wait_is_told_when_and_goes_on_from_there():
+    e = printing.ApiError("Shop", 429, "", "Slow down.", 740.0)
+    said = printing.later({"canWait": True}, e, "1 of 2 are priced", "me", priced={"a": 1})
+    assert said == {"retryAfter": 740.0, "message": "1 of 2 are priced", "resume": {"k": "me", "priced": {"a": 1}}}
+    assert printing.resumed({"resume": said["resume"]}, "me")["priced"] == {"a": 1}
+    # Not what another account was told, nor anything that is not ours.
+    for known in (said["resume"], None, "what", {}):
+        assert printing.resumed({"resume": known}, "you") == {}
+
+
+@pytest.mark.parametrize("asked", [{}, {"canWait": False}, {"canWait": "no"}])
+def test_who_cannot_wait_is_told_what_went_wrong(asked):
+    e = printing.ApiError("Shop", 429, "", "Slow down.", 740.0)
+    with pytest.raises(printing.ApiError, match="Slow down"):
+        printing.later(asked, e, "1 of 2 are priced", "me")
+
+
+def test_requests_are_told_apart_by_their_fields_and_their_file():
+    one = printing.digest({"a": 1, "b": 2}, b"model")
+    assert one == printing.digest({"b": 2, "a": 1}, b"model")
+    assert len({one, printing.digest({"a": 1}, b"model"), printing.digest({"a": 1, "b": 2}, b"other")}) == 3

@@ -382,6 +382,26 @@ def test_no_price_is_said_and_not_ordered(shop):
         shop.order(BUY, said)
 
 
+def test_a_quote_says_what_each_part_comes_to(shop):
+    """PartCAD asks once for all the parts of an assembly, and shows this beside each."""
+    of = cart(("mcmaster", "91290A113", 50, 100), ("Bolt Depot", "BD-1", 10, 1))
+    said = shop.ask("quote", dict(STOCK, useCost=True), cart=of)
+    assert set(said["prices"]) == set(of["parts"]) and sum(said["prices"].values()) == pytest.approx(said["price"])
+    assert set(shop.ask("quote", STOCK, cart=of)["prices"].values()) == {0.0}
+    of = cart(("Free Samples", "FS-1", 1, 1), ("digikey", "296-1", 1, 1))
+    said = shop.ask("quote", BUY, cart=of)["prices"]
+    assert said["//test:FS-1"] is None and said["//test:296-1"] > 0
+
+
+def test_several_parts_of_one_sku_have_no_price_of_their_own(shop):
+    """A set is bought once for all of them."""
+    of = cart(("digikey", "296-1", 1, 1))
+    of["parts"]["//test:lid"] = dict(of["parts"]["//test:296-1"], item_in_sku="lid")
+    of["skus"][0]["parts"].append("//test:lid")
+    said = shop.ask("quote", BUY, cart=of)
+    assert said["prices"] == {} and said["price"] > 0
+
+
 def test_a_quote_is_in_one_currency(shop):
     with pytest.raises(RuntimeError, match="prices of this in EUR and USD"):
         shop.ask("quote", BUY, cart=cart(("wurth", "W-1", 3, 1), ("digikey", "296-1", 1, 1)))

@@ -51,4 +51,5 @@ class ProviderRequestOrder(PluginRequestProvider):
         if self.max_total is not None:
             composed["maxTotal"] = self.max_total
             composed["currency"] = self.currency
+        composed.update(self.patience())
         return composed
