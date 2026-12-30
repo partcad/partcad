@@ -2324,7 +2324,10 @@ const view3d = new ViewPanel(
             scene?.setAutoFit(autoFit);
             keepPanelChoice('3d');
         },
-        onOpacity: (opacity) => scene?.setOpacity(opacity),
+        onOpacity: (opacity) => {
+            scene?.setOpacity(opacity);
+            keepOpacity('3d');
+        },
         onExplode: (fraction, final) => explosion.slide(fraction, final),
         onGrid: (planes) => {
             scene?.setGrid(planes);
@@ -2410,7 +2413,10 @@ const viewCam = new ViewPanel(
             scene?.setAutoFit(autoFit);
             keepPanelChoice('cam');
         },
-        onOpacity: (opacity) => scene?.setOpacity(opacity),
+        onOpacity: (opacity) => {
+            scene?.setOpacity(opacity);
+            keepOpacity('cam');
+        },
         onGrid: (planes) => {
             scene?.setGrid(planes);
             keepPanelChoice('cam');
@@ -2429,8 +2435,8 @@ type PanelTab = '3d' | 'cam' | AnalysisTabId;
 
 /**
  * Hand the host a panel's boxes, which it ticks again in the next Digital
- * Thread: Grid and Axes; Animate and Auto-fit on the 3D view's two; an analysis
- * result's "Conditions and findings on the model" on an Analysis tab.
+ * Thread: Grid and Axes; Animate, Auto-fit and Opacity on the 3D view's two; an
+ * analysis result's "Conditions and findings on the model" on an Analysis tab.
  */
 function keepPanelChoice(tab: PanelTab): void {
     const panel = viewPanels[tab];
@@ -2441,11 +2447,27 @@ function keepPanelChoice(tab: PanelTab): void {
     if (tab === '3d' || tab === 'cam') {
         choice.animate = panel.animating;
         choice.autoFit = panel.autoFitting;
+        choice.opacity = panel.opacityFraction;
     } else {
         choice.marks = caeResults[tab]?.marksOn ?? true;
     }
     savePanelChoice({ type: 'savePanelChoice', tab, choice });
 }
+
+/**
+ * Keep a tab's Opacity once its slider rests: it says every step it is dragged
+ * through, and each is not worth a write of the extension's state.
+ */
+const keepOpacity = (() => {
+    const waiting: Partial<Record<'3d' | 'cam', ReturnType<typeof setTimeout>>> = {};
+    return (tab: '3d' | 'cam'): void => {
+        clearTimeout(waiting[tab]);
+        waiting[tab] = setTimeout(() => {
+            waiting[tab] = undefined;
+            keepPanelChoice(tab);
+        }, 400);
+    };
+})();
 
 /** Tick the boxes as the host kept them, and draw what the panel on screen now says. */
 function onPanelChoices(choices: PanelChoicesMessage['choices']): void {
@@ -2479,7 +2501,7 @@ function onPanelChoices(choices: PanelChoicesMessage['choices']): void {
 
 /**
  * Draw the view as the panel beside it says - its grid and axes, whether it
- * turns and whether it fits: the CAM tab's when that is where the view is, the
+ * turns, whether it fits and how see-through it is: the CAM tab's when that is where the view is, the
  * 3D tab's otherwise. 'placeStage' does the same whenever the view moves
  * between the two.
  */
@@ -2490,6 +2512,7 @@ function applyPanelChoice(): void {
         scene.setAxes(panel.axesShown);
         panel.setGridSpacing(scene.gridSpacing());
         scene.setAutoFit(panel.autoFitting);
+        scene.setOpacity(panel.opacityFraction);
         scene.setAutoRotate(panel.animating && !scene.onCpu);
     }
 }

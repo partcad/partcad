@@ -67,10 +67,13 @@ suite('View panel choices', () => {
         assert.strictEqual(state.values.has(PANEL_CHOICES_KEY), false);
     });
 
-    test('Animate, Auto-fit and the marks are kept where they are booleans, and left out otherwise', async () => {
-        const choice = { ...ONLY_XY, animate: false, autoFit: true, marks: false };
+    test('Animate, Auto-fit, Opacity and the marks are kept where they are valid, and left out otherwise', async () => {
+        const choice = { ...ONLY_XY, animate: false, autoFit: true, opacity: 0.4, marks: false };
         assert.deepStrictEqual(panelChoiceOf(choice), choice);
         assert.deepStrictEqual(panelChoiceOf({ ...ONLY_XY, animate: 'no', autoFit: null, marks: 1 }), ONLY_XY);
+        assert.deepStrictEqual(panelChoiceOf({ ...ONLY_XY, opacity: 1.5 }), ONLY_XY);
+        assert.deepStrictEqual(panelChoiceOf({ ...ONLY_XY, opacity: '0.5' }), ONLY_XY);
+        assert.deepStrictEqual(panelChoiceOf({ ...ONLY_XY, opacity: 0 }), { ...ONLY_XY, opacity: 0 });
         const state = new FakeMemento();
         assert.strictEqual(await rememberPanelChoice(state, 'fea', { ...ONLY_YZ, marks: false }), true);
         assert.deepStrictEqual(readPanelChoices(state), { fea: { ...ONLY_YZ, marks: false } });

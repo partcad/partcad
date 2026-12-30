@@ -946,6 +946,7 @@ suite('The view panel: the widget', () => {
                 onAxes: (on) => heard.push(on),
                 onAnimate: (on) => heard.push(on),
                 onAutoFit: (on) => heard.push(on),
+                onOpacity: (opacity) => heard.push(opacity),
             },
             {
                 target: true,
@@ -972,9 +973,16 @@ suite('The view panel: the widget', () => {
         assert.deepStrictEqual(view.gridPlanes, { xy: false, xz: false, yz: false });
         assert.strictEqual(view.axesShown, false);
         assert.strictEqual(view.animating, false);
-        view.setPanelChoice({ planes: { xy: false, xz: false, yz: false }, axes: false, animate: true, autoFit: true });
+        view.setPanelChoice({
+            planes: { xy: false, xz: false, yz: false },
+            axes: false,
+            animate: true,
+            autoFit: true,
+            opacity: 0.35,
+        });
         assert.strictEqual(view.animating, true);
         assert.strictEqual(view.autoFitting, true);
+        assert.strictEqual(view.opacityFraction, 0.35);
         assert.deepStrictEqual(heard, []);
     });
 

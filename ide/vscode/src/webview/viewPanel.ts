@@ -656,9 +656,9 @@ export class ViewPanel {
     }
 
     /**
-     * Tick the boxes as they were left: Grid and Axes, and Animate and Auto-fit
-     * where the choice says them. Nothing is asked for, and the view is the
-     * caller's to redraw.
+     * Tick the boxes as they were left: Grid and Axes, and Animate, Auto-fit and
+     * Opacity where the choice says them. Nothing is asked for, and the view is
+     * the caller's to redraw.
      */
     public setPanelChoice(choice: PanelChoice): void {
         for (const [plane, box] of this.gridBoxes) {
@@ -670,6 +670,11 @@ export class ViewPanel {
         }
         if (choice.autoFit !== undefined) {
             this.autoFit.checked = choice.autoFit;
+        }
+        if (choice.opacity !== undefined) {
+            const percent = Math.round(choice.opacity * 100);
+            this.opacity.value = String(percent);
+            this.opacityValue.textContent = `${percent}%`;
         }
     }
 

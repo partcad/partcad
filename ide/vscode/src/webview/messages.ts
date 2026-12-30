@@ -909,14 +909,15 @@ export interface UpdateConfigMessage {
 
 /**
  * A view panel's boxes: a Grid box per plane and the Axes box, then Animate,
- * Auto-fit and an analysis result's "Conditions and findings on the model" where
- * the panel has them.
+ * Auto-fit, the Opacity slider (0 to 1) and an analysis result's "Conditions and
+ * findings on the model" where the panel has them.
  */
 export interface PanelChoice {
     planes: GridPlanes;
     axes: boolean;
     animate?: boolean;
     autoFit?: boolean;
+    opacity?: number;
     marks?: boolean;
 }
 

@@ -4,8 +4,8 @@
 // Licensed under Apache License, Version 2.0.
 //
 // The boxes of the Digital Thread's view panels, as the user last left them:
-// Grid and Axes, and - where the panel has them - Animate, Auto-fit and an
-// analysis result's "Conditions and findings on the model". Kept by the host in
+// Grid and Axes, and - where the panel has them - Animate, Auto-fit, Opacity
+// and an analysis result's "Conditions and findings on the model". Kept by the host in
 // the extension's 'globalState', so that they are ticked again in every window
 // and after a restart. One choice per tab, since the 3D and CAM tabs' panels,
 // and each Analysis tab's, have boxes of their own.
@@ -37,6 +37,8 @@ export interface PanelChoice {
     animate?: boolean;
     /** Auto-fit: whether showing the same object again fits it. */
     autoFit?: boolean;
+    /** Opacity: how see-through the model is drawn, from 0 to 1. */
+    opacity?: number;
     /** An analysis result's "Conditions and findings on the model". */
     marks?: boolean;
 }
@@ -50,8 +52,8 @@ export function isPanelTab(tab: unknown): tab is PanelTab {
 
 /**
  * 'value' as a choice, or undefined when it is not one: every plane and the axes
- * must be said, as booleans. Another box is kept when it is a boolean, and left
- * out otherwise.
+ * must be said, as booleans. Another box is kept when it is a boolean, and the
+ * opacity when it is a number from 0 to 1; either is left out otherwise.
  */
 export function panelChoiceOf(value: unknown): PanelChoice | undefined {
     if (typeof value !== 'object' || value === null) {
@@ -71,6 +73,10 @@ export function panelChoiceOf(value: unknown): PanelChoice | undefined {
         if (typeof ticked === 'boolean') {
             choice[box] = ticked;
         }
+    }
+    const { opacity } = value as { opacity?: unknown };
+    if (typeof opacity === 'number' && opacity >= 0 && opacity <= 1) {
+        choice.opacity = opacity;
     }
     return choice;
 }
