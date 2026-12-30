@@ -104,6 +104,24 @@ def test_reshowing_the_same_shape_keeps_the_camera(monkeypatch):
     assert [kwargs["keep_camera"] for _, kwargs in client.calls] == [False, True, False]
 
 
+def test_a_show_carries_the_mark_of_the_request_being_served(monkeypatch):
+    """A request says what its shows are marked with, and nothing that builds the shape has to pass it on."""
+    from partcad_utils import shows
+
+    client = FakeClient()
+    monkeypatch.setattr(viewer, "_client", lambda: client)
+
+    with shows.marked("window/3"):
+        asyncio.run(viewer.show(object(), TESSELLATED, name="part"))
+    # Outside the request, and in a request that gave none: nothing says whose it is.
+    asyncio.run(viewer.show(object(), TESSELLATED, name="part"))
+    with shows.marked(None):
+        asyncio.run(viewer.show(object(), TESSELLATED, name="part"))
+
+    assert [kwargs.get("mark") for _, kwargs in client.calls] == ["window/3", None, None]
+    assert ["mark" in kwargs for _, kwargs in client.calls] == [True, False, False]
+
+
 def test_the_same_name_in_another_package_is_another_object(monkeypatch):
     client = FakeClient()
     monkeypatch.setattr(viewer, "_client", lambda: client)

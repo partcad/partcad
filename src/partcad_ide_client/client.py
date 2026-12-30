@@ -310,6 +310,7 @@ def show(
     configured_look=None,
     exploded=False,
     params=None,
+    mark=None,
 ) -> dict:
     """Display one already-tessellated object in the IDE's Digital Thread.
 
@@ -365,6 +366,9 @@ def show(
 
     'params' is the values 'obj' was built with, by parameter (see
     'protocol.KEY_PARAMS'), sent only when it declares any.
+
+    'mark' is what the request this show is made for marked its shows with (see
+    'protocol.KEY_MARK'), sent only when it gave one.
     """
     if tab is not None and tab not in protocol.viewer_tab_ids():
         raise ValueError("not a Digital Thread tab: %r (one of %s)" % (tab, ", ".join(protocol.viewer_tab_ids())))
@@ -408,6 +412,8 @@ def show(
         message[protocol.KEY_EXPLODED] = True
     if params:
         message[protocol.KEY_PARAMS] = dict(params)
+    if mark:
+        message[protocol.KEY_MARK] = str(mark)
     return _exchange(lambda connection: _show(connection, message, reply_timeout))
 
 

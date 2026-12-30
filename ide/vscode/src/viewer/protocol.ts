@@ -253,6 +253,13 @@ export interface ViewerMessage {
      */
     params?: Record<string, unknown> | null;
     /**
+     * On a show: what the request that made it marked its shows with, as that
+     * request gave it - how this window tells a show it asked for and has moved
+     * on from ('common/showMarks.ts'). Absent from a show nobody marked. See
+     * KEY_MARK in the Python module.
+     */
+    mark?: string | null;
+    /**
      * On a show of what a part's machine makes - the CAM tab's - the machine and
      * the settings tried, as they were asked for. See KEY_CAM in the Python module.
      */
