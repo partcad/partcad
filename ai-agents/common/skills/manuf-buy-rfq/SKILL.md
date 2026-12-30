@@ -212,21 +212,28 @@ comparing bids) finds the same thing each time:
   cover.md          the request, for a person to read and send
   lines.csv         one row per line
   manifest.json     where everything came from
-  parts/            <line>.step for every part, and <line>.3mf for a printed one
-  drawings/         <line>.draft.pdf and <line>.draft.dxf for every part
-  views/            <line>.png, an isometric picture of every line
-  assembly/         only when the supplier assembles: the STEP and the instructions
+  lines/<n>/         everything of line <n> of lines.csv, one directory a line:
+                     <name>.step, and <name>.3mf for a printed part;
+                     <name>.draft.pdf and <name>.draft.dxf; <name>.png, an isometric picture
+  assembly/          only when the supplier assembles: the STEP and the instructions
 ```
 
-`-O` expects the directory to exist: `mkdir -p` each one first.
+A file is named after its object, so two lines of one name from different
+packages -- a `bracket` of `//pkgA` and one of `//pkgB` -- would write the same
+file over each other in one directory. Hence a directory per line, by its
+number in `lines.csv`. `-O` expects the directory to exist: `mkdir -p` it first.
 
 ```sh
-pc --no-ansi design export -t step -O <destination>/parts <line> 2>&1
-pc --no-ansi design export -t 3mf -O <destination>/parts <line> 2>&1           # additive only
-pc --no-ansi design render -t //builtin/draft:pdf -O <destination>/drawings <line> 2>&1
-pc --no-ansi design render -t //builtin/draft:dxf -O <destination>/drawings <line> 2>&1
-pc --no-ansi design render -t png --view iso -O <destination>/views <line> 2>&1
+mkdir -p <destination>/lines/<n>
+pc --no-ansi design export -t step -O <destination>/lines/<n> <line> 2>&1
+pc --no-ansi design export -t 3mf -O <destination>/lines/<n> <line> 2>&1          # additive only
+pc --no-ansi design render -t //builtin/draft:pdf -O <destination>/lines/<n> <line> 2>&1
+pc --no-ansi design render -t //builtin/draft:dxf -O <destination>/lines/<n> <line> 2>&1
+pc --no-ansi design render -t png --view iso -O <destination>/lines/<n> <line> 2>&1
 ```
+
+Record in `lines.csv` and `manifest.json` the path of each file as it was
+written -- list the directory rather than predicting the name.
 
 `//builtin/draft` is PartCAD's own drawing: front, top and right views and an
 isometric one on an ISO sheet with a title block, the overall size and every
@@ -239,7 +246,8 @@ network the first time, and may exit non-zero having written a usable file, so
 check for the file. Never draw or annotate one yourself.
 
 A part cut from a sheet along a sketch is cut along the sketch: export it too
-(`pc --no-ansi design export -t dxf -O <destination>/parts <sketch>`), and say
+(`pc --no-ansi design export -t dxf -O <destination>/lines/<n> <sketch>`, in the
+line's own directory), and say
 which part it is the outline of. A machine program (`pc design cam`) is the
 shop's business, not the request's, unless the user asks for one.
 
@@ -301,8 +309,8 @@ In this order:
   "revision": {"commit": "<sha>", "tag": "<tag or null>", "uncommitted": false},
   "lines": [{"name": "//package:bracket", "hash": "<pc ops hash>", "qualified": "passed: manufacturability"}],
   "files": [
-    {"path": "parts/bracket.step", "of": "//package:bracket",
-     "command": "pc --no-ansi design export -t step -O <destination>/parts bracket"}
+    {"path": "lines/1/bracket.step", "of": "//package:bracket", "line": 1,
+     "command": "pc --no-ansi design export -t step -O <destination>/lines/1 bracket"}
   ],
   "open": ["<each open item, as in cover.md>"]
 }

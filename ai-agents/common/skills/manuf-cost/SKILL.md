@@ -53,7 +53,7 @@ Sort every line into one of:
 | `make` | a part built in the user's shop | `pc manuf bvb`: `choice` `build`, kind `part` |
 | `made-to-order` | a part a manufacturer makes from its model | `pc manuf bvb`: `choice` `buy`, kind `part`, no `vendor` or `sku` |
 | `assemble` | an assembly put together here | `pc manuf bvb`: `choice` `build`, kind `assembly` |
-| `software` | a file the product ships with | `pc bom`: kind `software`; costed at nothing unless the user says |
+| `software` | a file the product ships with | `pc bom`: kind `software`; unpriced, like any line, unless the user gives a price -- zero included |
 
 Both commands follow the user's Build vs Buy choices (`/pc:manuf-bvb`), in the
 shop they use (`PC_SHOP`, `default` otherwise); say that they do, and which
@@ -108,12 +108,24 @@ whether it fits a machine), the volume and the mass (material used, for a
 printed or cast part) and the `tolerance` (machining time rises steeply as it
 tightens), each as `/pc:manuf-buy-rfq` §5 says where to find it. A part whose
 `manufacturing:` names a machine (`cnc:`, `laser:`, `drill:`, `fff:`) can say
-how much it takes to make, without writing anything beside the package:
+how much it takes to make, without writing anything beside the package. Write
+it into a scratch directory inside the workspace -- the MCP server's
+`design_cam` refuses a path outside it -- and remove that directory afterwards:
 
 ```sh
-mkdir -p /tmp/pc-cost/cam
-pc --no-ansi design cam --json -O /tmp/pc-cost/cam <part> 2>/dev/null
+mkdir -p ./out/.pc-cost/cam
+pc --no-ansi design cam --json -O ./out/.pc-cost/cam <part> 2>&1
 ```
+
+A route is for one machine, and which one is decided by the part's **own**
+Build vs Buy choice, not by the one made for it in the assembly's table:
+`pc design cam <part>` takes the part alone, where a choice nobody made is
+`buy`, and a part made to order is then routed for the printer of the
+manufacturer that would make it. So read the part's own choice first
+(`pc --no-ansi manuf bvb --json <part>`, its line for itself). When it is not
+`build`, the figures are a supplier's machine's, not the user's: label them with
+the printer the command's log names, or leave them out -- and never record a
+choice to change that without the user's yes (`/pc:manuf-bvb`).
 
 Each entry's `stats` says what the machine does: for a cutter, the `passes`,
 the `depth` and the `cut_length` in millimetres; for a printer (`fff`), the
@@ -123,7 +135,7 @@ infill is not solid). Naming a part that declares no machine is an error: skip
 those.
 
 For each `assemble` line, count the steps and the parts placed in its
-instructions (`pc --no-ansi instructions -t html -O /tmp/pc-cost <assembly>`):
+instructions (`pc --no-ansi instructions -t html -O ./out/.pc-cost <assembly>`):
 assembly time is quoted from those.
 
 ## 6. Write the files

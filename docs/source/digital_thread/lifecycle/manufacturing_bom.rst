@@ -67,5 +67,5 @@ Agent skills
   :doc:`/ai_agents/claude_for_manufacturing`).
 
 ``/pc:ops-impact-ecn``
-  Compares the bill of materials at a revision with the one now, line by line,
-  for a change notice.
+  Compares the bills of materials at the two states a change notice is about --
+  a revision and the files on disk, or any two revisions -- line by line.
