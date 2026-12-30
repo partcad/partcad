@@ -507,11 +507,29 @@ def test_an_attached_file_is_added_to_the_list_the_file_has_now(session, package
 
 
 def test_a_file_that_could_not_be_written_whole_is_not_left_behind(session, package, monkeypatch):
-    def failing(descriptor, *args, **kwargs):
-        os.close(descriptor)
-        raise OSError(28, "No space left on device")
+    fdopen = os.fdopen
 
-    monkeypatch.setattr(operations.os, "fdopen", failing)
+    class Full:
+        """The file, opened, that takes nothing: the disk filled up as it was written."""
+
+        def __init__(self, fp):
+            self.fp = fp
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            self.fp.close()
+
+        def write(self, data):
+            self.fp.write(data[:4])
+            raise OSError(28, "No space left on device")
+
+    def opened(descriptor, mode="r", *args, **kwargs):
+        fp = fdopen(descriptor, mode, *args, **kwargs)
+        return Full(fp) if "w" in mode else fp
+
+    monkeypatch.setattr(operations.os, "fdopen", opened)
     content = base64.b64encode(PNG).decode("ascii")
     with pytest.raises(JsonRpcError, match="could not be written"):
         _edit(session, object="bracket", attach=[{"name": "photo.png", "content": content}])
