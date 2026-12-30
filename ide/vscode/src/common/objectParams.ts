@@ -188,16 +188,16 @@ export function assignments(
     texts: Readonly<Record<string, string>>,
     applied?: Readonly<Record<string, unknown>>,
 ): Record<string, string | boolean | unknown[]> {
-    const types = new Map(declared.map((each) => [each.name, each.type]));
     const sent: Record<string, string | boolean | unknown[]> = {};
-    for (const [name, text] of Object.entries(differing(declared, texts))) {
-        if (types.get(name) === 'array') {
-            const shown = applied?.[name];
-            if (Array.isArray(shown)) {
-                sent[name] = shown;
-            }
-        } else {
-            sent[name] = types.get(name) === 'bool' ? text === 'true' : text;
+    for (const [name, text] of Object.entries(differingFields(declared, texts))) {
+        sent[name] = declared.find((each) => each.name === name)?.type === 'bool' ? text === 'true' : text;
+    }
+    // Compared as the lists they are and not as their texts: ['a,b'] and
+    // ['a', 'b'] are written alike and are not the same list.
+    for (const each of declared) {
+        const shown = applied?.[each.name];
+        if (each.type === 'array' && Array.isArray(shown) && JSON.stringify(shown) !== JSON.stringify(each.default)) {
+            sent[each.name] = shown;
         }
     }
     return sent;

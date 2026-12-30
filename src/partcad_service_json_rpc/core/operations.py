@@ -7123,23 +7123,62 @@ def _attach_image(directory, name: str, content: str) -> tuple:
             "'%s' of the package is not a directory of its own, so no file is copied into it" % description.ATTACHED_DIR
         )
     os.makedirs(folder, exist_ok=True)
+    # The directory is opened once, not followed if it is a link, and every file
+    # is looked at and made through that: one swapped for a link after the look
+    # above is not the one written into. Where the system has no such handle
+    # (Windows), the path is what there is.
+    handle = None
+    if os.open in os.supports_dir_fd and os.stat in os.supports_dir_fd and os.unlink in os.supports_dir_fd:
+        try:
+            handle = os.open(folder, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0))
+        except OSError as e:
+            raise ValueError(
+                "'%s' of the package is not a directory of its own, so no file is copied into it"
+                % description.ATTACHED_DIR
+            ) from e
+    try:
+        return _attach_into(folder, handle, base, data)
+    finally:
+        if handle is not None:
+            os.close(handle)
+
+
+def _attach_into(folder: str, handle, base: str, data: bytes) -> tuple:
+    """'_attach_image', once the directory is had: by 'handle' where there is one, by its path 'folder' otherwise."""
+    import stat
+
+    from partcad import description
+
+    def at(candidate):
+        return (candidate, {"dir_fd": handle}) if handle is not None else (os.path.join(folder, candidate), {})
+
     stem, extension = os.path.splitext(base)
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
     for count in range(0, 1000):
         candidate = base if count == 0 else "%s-%d%s" % (stem, count, extension)
         path = os.path.join(folder, candidate)
         declared_as = "%s/%s" % (description.ATTACHED_DIR, candidate)
-        if os.path.islink(path):
-            continue
-        if os.path.lexists(path):
-            if not os.path.isfile(path):
+        where, through = at(candidate)
+        try:
+            found = os.stat(where, follow_symlinks=False, **through)
+        except FileNotFoundError:
+            found = None
+        if found is not None:
+            # A link, dangling or not, and anything that is not a file: a name that is taken.
+            if not stat.S_ISREG(found.st_mode):
                 continue
-            with open(path, "rb") as fp:
+            try:
+                descriptor = os.open(
+                    where, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0), **through
+                )
+            except OSError:
+                continue
+            with os.fdopen(descriptor, "rb") as fp:
                 if fp.read() != data:
                     continue
             return declared_as, None
         try:
-            descriptor = os.open(path, flags, 0o644)
+            descriptor = os.open(where, flags, 0o644, **through)
         except FileExistsError:
             # Made between the look and the write: another name.
             continue
@@ -7150,7 +7189,7 @@ def _attach_image(directory, name: str, content: str) -> tuple:
             # Half a file is not left where nobody declares it: the caller only
             # takes back the files it was told of.
             try:
-                os.remove(path)
+                os.unlink(where, **through)
             except OSError:
                 pass
             raise

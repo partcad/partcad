@@ -463,6 +463,27 @@ def test_a_file_is_not_attached_into_a_directory_that_is_a_link(session, package
     assert (package / "partcad.yaml").read_text() == before
 
 
+@pytest.mark.skipif(os.open not in os.supports_dir_fd, reason="no directory handles here")
+def test_a_directory_swapped_for_a_link_after_it_was_looked_at_is_not_written_into(
+    session, package, monkeypatch, tmp_path_factory
+):
+    outside = tmp_path_factory.mktemp("elsewhere")
+    makedirs = os.makedirs
+
+    def then_swapped(path, *args, **kwargs):
+        makedirs(path, *args, **kwargs)
+        if os.path.basename(path) == "images" and not os.path.islink(path):
+            os.rmdir(path)
+            os.symlink(outside, path, target_is_directory=True)
+
+    monkeypatch.setattr(operations.os, "makedirs", then_swapped)
+    before = (package / "partcad.yaml").read_text()
+    with pytest.raises(JsonRpcError, match="not a directory of its own"):
+        _edit(session, object="bracket", attach=[{"name": "photo.png", "content": base64.b64encode(PNG).decode()}])
+    assert list(outside.iterdir()) == []
+    assert (package / "partcad.yaml").read_text() == before
+
+
 def test_an_attached_file_is_added_to_the_list_the_file_has_now(session, package, monkeypatch):
     # Written by another request after this one read the package -- after its
     # context was brought up to date, so the list the context holds is stale.

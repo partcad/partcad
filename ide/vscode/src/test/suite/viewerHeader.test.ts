@@ -268,6 +268,15 @@ suite("The Digital Thread's object header", () => {
             assert.deepStrictEqual(assignments(DECLARED, valueTexts(DECLARED, undefined), {}), {});
         });
 
+        test('an array is compared as the list it is, not as the text it is written with', () => {
+            const declared = [{ name: 'tags', type: 'array', default: ['a,b'] }];
+            const shownWith = { tags: ['a', 'b'] };
+            // Both are written 'a,b', and they are two lists.
+            const texts = valueTexts(declared, shownWith);
+            assert.deepStrictEqual(assignments(declared, texts, shownWith), { tags: ['a', 'b'] });
+            assert.deepStrictEqual(assignments(declared, texts, { tags: ['a,b'] }), {});
+        });
+
         test('two spellings of one number are one value, and it is still sent as typed', () => {
             assert.ok(sameValue('float', '5', '5.0'));
             assert.ok(sameValue('int', '2', '2.0'));
