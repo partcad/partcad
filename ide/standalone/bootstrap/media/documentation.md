@@ -15,7 +15,7 @@ Everything below is at
 * [CLI reference](https://partcad.readthedocs.io/en/latest/cli.html) --
   every `pc` command and its options.
 * [VS Code / IDE](https://partcad.readthedocs.io/en/latest/tools_vscode.html) --
-  what the workbench, the Explorer and the Inspector do.
+  what the workbench, the Explorer and the Digital Thread do.
 * [Simulation](https://partcad.readthedocs.io/en/latest/digital_thread/lifecycle/simulation.html) and
   [use cases](https://partcad.readthedocs.io/en/latest/digital_thread/use_cases.html) --
   where a design goes after it is drawn.

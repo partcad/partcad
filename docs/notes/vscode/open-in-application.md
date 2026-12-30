@@ -129,8 +129,10 @@ say what it is allowed to do. Adding a second application is a command, a menu e
 
 **`pc ide state` is answered here** (`src/ideState.ts`). The viewer server (`PartcadViewerServer`) receives
 the `state` message and asks a provider wired in `extension.ts`, which collects three entries: the
-Explorer's selection straight off the `TreeView`, the Inspector's object (`PartcadInspector.state`, which asks
-its webview what each field holds *now* and falls back to the applied values when the view cannot answer), and
+Explorer's selection straight off the `TreeView`; the object on screen, under `inspector`
+(`PartcadViewer.inspectorState`: the entry outlived the Inspector view, and is filled from the Digital Thread's
+header -- the panel's webview is asked what the fields of its Parameters drawer hold *now* and what its Details
+drawer lists, and the applied values are reported when it cannot answer); and
 the Digital Thread's (`PartcadViewer.state`, which asks its webview). The webview's half is `src/webview/state.ts`
 plus `collectState`/`answerState` in `viewer.ts`: the tab, the sub-tab and the study on screen, what every strip offers, each
 sub-tab's `pc render --filter` and selections (its tree's rows from `Tree.rows()`, the 2D overlays, every
@@ -141,8 +143,8 @@ through `scene.screenshot()`, which draws and reads in one task because its WebG
 host writes the PNG into `os.tmpdir()` (`writeScreenshot`); the webview has no filesystem. A view that fails
 reports an error in its own entry and the rest still answers. The panel is never brought forward to be
 photographed. Nothing about any of this is visible to `vscode-test` without a display; the pure parts
-(`explorerEntry`, `inspectorState`, `writeScreenshot`, `Tree.rows`) and the socket round trip are tested in
-`ideState.test.ts` and `viewerTree.test.ts`.
+(`explorerEntry`, `inspectorState`, `shownForState`, `writeScreenshot`, `Tree.rows`) and the socket round trip are tested in
+`ideState.test.ts`, `viewerHeaderHost.test.ts` and `viewerTree.test.ts`.
 
 **The editor waits while the application is open** (`src/editingBanner.ts`). `pc adhoc ide open` blocks until the
 application closes and then brings the edit back into the package, so until it returns the package is in two

@@ -85,7 +85,7 @@ All of it
      - ``pc import``, ``pc add part``
      - ``/pc:des-import``
    * - :ref:`Make dimensions adjustable <howto-parameters>`
-     - the Inspector
+     - the Parameters drawer
      - ``parameters:``, ``-p name=value``
      - ``/pc:des-params-add``
    * - :ref:`Draw a sketch <howto-sketch>`

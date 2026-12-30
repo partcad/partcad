@@ -122,7 +122,7 @@ carries a file is read with `bytesOf`, which takes both and never returns a Node
 to a webview is turned into an array of numbers by its `toJSON`).
 
 **A request whose answer will be dropped is cancelled, not left to run.** The daemon serves one request about a
-context at a time, so a stale one -- a tab asked for the object the user has since moved off, a render the Inspector asked for
+context at a time, so a stale one -- a tab asked for the object the user has since moved off, a render an inspection asked for
 before a newer click -- used to run to the end while everything behind it waited, and its answer was then thrown
 away. Now such a request carries a `vscode.CancellationToken` (passed in the command's argument as
 `cancellation`, which arrives intact because commands run in this process), and `send` hands it to
@@ -139,7 +139,7 @@ the renderer starts over on each. The viewer protocol's own exchange -- an offer
 -- is not one of these requests: it is the daemon's inspection talking to this window, and none of the daemon's
 safe points is inside `show()`, so a cancelled inspection stops before its exchange or finishes it, and never
 leaves one half sent.
-`PartcadInspector` cancels the render of the inspection a newer one supersedes, and counts it out of
+`Inspection` (`src/inspection.ts`) cancels the render of the inspection a newer one supersedes, and counts it out of
 `_pendingShows` by its error, as it does any request that failed. A cancelled request is not an error to report:
 `isCancellation` is what tells the two apart. A daemon from before this ignores the notification, and the answer
 is dropped here as it always was.

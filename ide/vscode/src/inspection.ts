@@ -7,13 +7,22 @@
 // Licensed under Apache License, Version 2.0.
 //
 
+// Showing an object: asking PartCAD for its render, and knowing when it is done.
+//
+// What the "PartCAD Inspector" view did that was no view. The view is gone --
+// what it said of an object is said where the object is shown, in the Digital
+// Thread's header and its drawers ('webview/objectHeader.ts') -- and this is
+// what is left of it: the render asked for and its completion counted, a
+// superseded render cancelled, the object's source opened beside the viewer,
+// 'keepEditor', and 'changeType'.
+
 import * as vscode from 'vscode';
 import { isCancellation } from './common/cancellation';
 import { traceError } from './common/log/logging';
-import { ConvertKind, asConvertible, isConvertKind, typeOptions, whyNotConvertible } from './conversions';
-import * as utils from './utils';
+import { declaredName } from './common/objectParams';
+import { ConvertKind } from './conversions';
 
-type ItemData = {
+export type ItemData = {
     pkg: string;
     name: string;
     itemPath: string | undefined;
@@ -28,17 +37,14 @@ type ItemData = {
     };
 };
 
-/** What the Inspector last showed, kept here so that `pc ide state` can say so without the webview. */
-interface Shown {
+/** An object as it is on screen, kept so that `pc ide state` can say so without the webview. */
+export interface Shown {
     kind: string;
     item: ItemData;
     params: Record<string, unknown>;
 }
 
-/** How long the Inspector's webview has to say what its fields hold. */
-const STATE_REPLY_MS = 3000;
-
-/** The kinds of item that can be inspected, and how each is shown. */
+/** The kinds of item that are rendered, and how each is shown. */
 const KINDS = {
     sketch: { command: 'partcad.showSketch', inspect: 'partcad.inspectSketch' },
     interface: { command: 'partcad.showInterface', inspect: 'partcad.inspectInterface' },
@@ -66,11 +72,15 @@ export interface InspectOptions {
     claims?: number;
 }
 
-export class PartcadInspector implements vscode.WebviewViewProvider {
-    public static readonly viewType = 'partcadInspector';
+/** What is on screen, as far as a conversion needs to know: the Digital Thread. */
+export interface Screen {
+    /** Whether the panel shows this object now, with whatever values. */
+    shows(kind: string, pkg: string, name: string): boolean;
+    /** A type picked in the panel was not converted to: its list goes back to 'value'. */
+    typeUnchanged(kind: string, pkg: string, name: string, value: string | undefined): void;
+}
 
-    private _view?: vscode.WebviewView;
-
+export class Inspection {
     private _showResolve?: (value: any) => void;
 
     /**
@@ -94,29 +104,20 @@ export class PartcadInspector implements vscode.WebviewViewProvider {
      */
     private _rendering?: vscode.CancellationTokenSource;
 
-    private shownPackage: string = '';
-    private shownItem: string = '';
-
     /**
      * Counted up by `keepEditor`: an inspection opens its object's source only
      * if this is what it was when the inspection began.
      */
     private editorClaims = 0;
+
+    /** What an inspection last asked to be shown; the panel may show something else since (`Screen.shows`). */
     private shown: Shown | undefined;
-    private stateRequests = 0;
-    private readonly stateReplies = new Map<number, (reply: InspectorReply) => void>();
 
-    constructor(private readonly _extensionUri: vscode.Uri) {
-        this.clear().then(() => {
-            // Do nothing
-        });
-    }
+    constructor(private readonly screen?: Screen) {}
 
-    async clear() {
-        this.shownPackage = '';
-        this.shownItem = '';
+    /** Nothing is inspected any more: the package went, or another one was loaded. */
+    public clear(): void {
         this.shown = undefined;
-        await this._view?.webview.postMessage({ type: 'clear' });
     }
 
     /**
@@ -152,9 +153,13 @@ export class PartcadInspector implements vscode.WebviewViewProvider {
         return this.editorClaims;
     }
 
-    public async inspectPackage(pkg: ItemData) {
-        this.shown = { kind: 'package', item: pkg, params: {} };
-        await this._view?.webview.postMessage({ type: 'package', obj: pkg, params: {} });
+    /**
+     * Something with no render to ask for is on screen -- a package, software, a
+     * colour, a material or a finish, each shown by the panel's host
+     * (`PartcadViewer.showPackage`, `showSoftware`, `showDeclaration`).
+     */
+    public shownWithoutRender(kind: string, item: ItemData): void {
+        this.shown = { kind, item, params: {} };
     }
 
     public async inspectSketch(sketch: ItemData, params: Object, options?: InspectOptions) {
@@ -178,41 +183,6 @@ export class PartcadInspector implements vscode.WebviewViewProvider {
     }
 
     /**
-     * Show what a software object is, and render nothing.
-     *
-     * Software is a file the package ships - a firmware image, a disk image, a
-     * binary - and not geometry, so there is nothing for the Digital Thread to
-     * draw and it is deliberately left alone: whatever shape it is showing stays
-     * on screen. That is why this does not go through 'inspect()', which exists
-     * to ask PartCAD for a render.
-     */
-    public async inspectSoftware(software: ItemData) {
-        // Forgotten rather than remembered, because the details on screen are no
-        // longer any item's: without this, inspecting the part that was shown
-        // before this software object would find its own name still recorded and
-        // skip re-posting, leaving the software details in view.
-        this.shownPackage = '';
-        this.shownItem = '';
-        this.shown = { kind: 'software', item: software, params: {} };
-        await this._view?.webview.postMessage({ type: 'software', obj: software, params: {} });
-    }
-
-    /**
-     * Show what a colour, a material or a finish is, and render nothing.
-     *
-     * A CMF declaration has no shape, so there is no render to wait for; what
-     * the Inspector says is what the explorer row says of it, and the Digital
-     * Thread says the rest. Forgotten as the shown item for the reason software
-     * is (see 'inspectSoftware').
-     */
-    public async inspectCmf(declaration: ItemData & { kind?: string }) {
-        this.shownPackage = '';
-        this.shownItem = '';
-        this.shown = { kind: declaration.kind ?? 'cmf', item: declaration, params: {} };
-        await this._view?.webview.postMessage({ type: 'cmf', obj: declaration, params: {} });
-    }
-
-    /**
      * Render an item and show it in the Digital Thread.
      *
      * PartCAD renders the item in its own process and pushes the result to the
@@ -229,17 +199,6 @@ export class PartcadInspector implements vscode.WebviewViewProvider {
         const claims = options?.claims ?? this.editorClaims;
         const opensSource = !options?.keepEditor;
         this.shown = { kind, item, params: { ...(params as Record<string, unknown>) } };
-
-        if (this.shownPackage !== packageName || this.shownItem !== itemName) {
-            await this._view?.webview.postMessage({
-                type: kind,
-                obj: item,
-                params,
-                typeChange: isConvertKind(kind) ? typeChange(kind, item) : undefined,
-            });
-        }
-        this.shownPackage = packageName;
-        this.shownItem = itemName;
 
         // What it is doing is the daemon's Inspect process, which the activity
         // model shows - a banner of the Digital Thread, or with that off screen
@@ -309,39 +268,9 @@ export class PartcadInspector implements vscode.WebviewViewProvider {
         })();
     }
 
-    public resolveWebviewView(
-        webviewView: vscode.WebviewView,
-        _context: vscode.WebviewViewResolveContext,
-        _token: vscode.CancellationToken,
-    ) {
-        this._view = webviewView;
-
-        webviewView.webview.options = {
-            // Allow scripts in the webview
-            enableScripts: true,
-
-            localResourceRoots: [this._extensionUri],
-        };
-
-        webviewView.webview.html = this._getHtmlForWebview(webviewView.webview);
-
-        webviewView.webview.onDidReceiveMessage((message: { action: string; command: string; params: [] } & any) => {
-            if (message.action === 'state') {
-                this.stateReplies.get(message.token)?.(message as InspectorReply);
-                return;
-            }
-            if (message.action === 'command') {
-                vscode.commands.executeCommand(message.command, ...message.params);
-            }
-            if (message.action === 'changeType' && isConvertKind(message.kind)) {
-                void this.changeType(message.kind, message.obj, message.to);
-            }
-        });
-    }
-
     /**
-     * An object's type changed, picked from the Inspector's list or from the
-     * Explorer's "Convert to" menu: convert it, and show it again as it is
+     * An object's type changed, picked from the Details drawer's list or from
+     * the Explorer's "Convert to" menu: convert it, and show it again as it is
      * afterwards if it is the object on screen.
      *
      * The list is put back to the type the object has when nothing was
@@ -364,164 +293,50 @@ export class PartcadInspector implements vscode.WebviewViewProvider {
         }
         // Only if it is still the object on screen: the user may have moved on
         // while it was being converted, and taking the view back would be
-        // showing them something they did not ask for.
-        const onScreen =
-            this.shown?.kind === kind && this.shown.item.pkg === item.pkg && this.shown.item.name === item.name;
+        // showing them something they did not ask for. What is on screen is the
+        // panel's to say, which shows objects nothing was inspected for ('pc ide
+        // view', a link in Contents); with no panel to ask, what was inspected last.
+        const inspected =
+            this.shown?.kind === kind &&
+            this.shown.item.pkg === item.pkg &&
+            declaredName(this.shown.item.name) === declaredName(item.name);
+        const onScreen = this.screen !== undefined ? this.screen.shows(kind, item.pkg, item.name) : inspected;
         if (converted === undefined) {
             if (onScreen) {
-                // The type the Inspector shows, not the one this conversion
-                // started from: another one, finished meanwhile, may have
-                // changed it.
-                await this._view?.webview.postMessage({
-                    type: 'typeUnchanged',
+                // The type that is shown, not the one this conversion started
+                // from: another one, finished meanwhile, may have changed it.
+                this.screen?.typeUnchanged(
                     kind,
-                    pkg: item.pkg,
-                    name: item.name,
-                    value: this.shown?.item.config?.type ?? item.config?.type,
-                });
+                    item.pkg,
+                    item.name,
+                    (inspected ? this.shown?.item.config?.type : undefined) ?? item.config?.type,
+                );
             }
             return;
         }
         if (!onScreen) {
             return;
         }
-        // Forgotten, so that the details are drawn again with the new type
-        // rather than skipped as the object already on screen.
-        this.shownPackage = '';
-        this.shownItem = '';
         await vscode.commands.executeCommand(KINDS[kind].inspect, converted, {});
     }
-
-    /**
-     * What the Inspector shows, for `pc ide state`.
-     *
-     * The object and the parameters it was last shown with are known here. What
-     * the fields hold *now* is only in the webview -- somebody may have typed a
-     * new value and not pressed Update -- so it is asked, and when it cannot
-     * answer (collapsed, not yet opened) the state says the values it reports
-     * are the applied ones.
-     */
-    public async state(): Promise<unknown> {
-        if (this.shown === undefined) {
-            return null;
-        }
-        const reply = await this.askWebview();
-        return inspectorState(this.shown, reply);
-    }
-
-    private askWebview(): Promise<InspectorReply | undefined> {
-        const view = this._view;
-        if (view === undefined) {
-            return Promise.resolve(undefined);
-        }
-        const token = ++this.stateRequests;
-        return new Promise((resolve) => {
-            const timer = setTimeout(() => finish(undefined), STATE_REPLY_MS);
-            const finish = (reply: InspectorReply | undefined) => {
-                clearTimeout(timer);
-                this.stateReplies.delete(token);
-                resolve(reply);
-            };
-            this.stateReplies.set(token, finish);
-            view.webview.postMessage({ type: 'state', token }).then(
-                (delivered) => {
-                    if (!delivered) {
-                        finish(undefined);
-                    }
-                },
-                () => finish(undefined),
-            );
-        });
-    }
-
-    private _getHtmlForWebview(webview: vscode.Webview) {
-        // Get the local path to main script run in the webview, then convert it to a uri we can use in the webview.
-        const scriptUri = webview.asWebviewUri(utils.joinPath(this._extensionUri, 'resources', 'js', 'inspector.js'));
-
-        // Do the same for the stylesheet.
-        const styleMainUri = webview.asWebviewUri(utils.joinPath(this._extensionUri, 'resources', 'css', 'main.css'));
-        const styleVscodeUri = webview.asWebviewUri(
-            utils.joinPath(this._extensionUri, 'resources', 'css', 'vscode.css'),
-        );
-
-        // Use a nonce to only allow a specific script to be run.
-        const nonce = getNonce();
-
-        vscode.commands.executeCommand('partcad.getStats').then(undefined, (err) => {
-            console.error(err);
-        });
-
-        return `<!DOCTYPE html>
-			<html lang="en">
-			<head>
-				<meta charset="UTF-8">
-
-				<!--
-					Use a content security policy to only allow loading styles from our extension directory,
-					and only allow scripts that have a specific nonce.
-					(See the 'webview-sample' extension sample for img-src content security policy examples)
-				-->
-				<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${webview.cspSource}; script-src 'nonce-${nonce}';">
-
-				<meta name="viewport" content="width=device-width, initial-scale=1.0">
-
-				<link href="${styleMainUri}" rel="stylesheet">
-				<link href="${styleVscodeUri}" rel="stylesheet">
-
-				<title>PartCAD Inspector</title>
-			</head>
-			<body>
-				<div id="contents" class="contents">
-				</div>
-
-				<!--<button class="show-button">Explode</button>-->
-
-				<script nonce="${nonce}" src="${scriptUri}"></script>
-			</body>
-			</html>`;
-    }
 }
 
-/**
- * What the Inspector's type row offers a part, a sketch or an assembly: the
- * types to choose from, or why it cannot be changed here. Undefined for one
- * shown by name, with no declaration to go by (the Digital Thread asking for
- * one it shows).
- */
-function typeChange(kind: ConvertKind, item: ItemData): { options: string[] } | { reason: string } | undefined {
-    if (item.config === undefined) {
-        return undefined;
-    }
-    const object = asConvertible(kind, item);
-    const reason = whyNotConvertible(
-        object,
-        (file) => vscode.workspace.getWorkspaceFolder(vscode.Uri.file(file)) !== undefined,
-    );
-    return reason === undefined && object.type ? { options: typeOptions(kind, object.type) } : { reason: reason ?? '' };
-}
-
-function getNonce() {
-    let text = '';
-    const possible = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
-    for (let i = 0; i < 32; i++) {
-        text += possible.charAt(Math.floor(Math.random() * possible.length));
-    }
-    return text;
-}
-
-/** What the Inspector's webview says about itself when asked. */
+/** What the panel's drawers say about themselves when asked. */
 export interface InspectorReply {
-    /** The rows of its table, label to the text in it. */
+    /** The rows of the Details drawer's list, label to the text in it. */
     properties?: Record<string, string>;
-    /** Each parameter field, by parameter name, as it holds now. */
+    /** Each field of the Parameters drawer, by parameter name, as it holds now. */
     values?: Record<string, string>;
 }
 
 /**
- * The Inspector's entry of the state. Pure, so that it is tested without a window.
+ * The `inspector` entry of `pc ide state`. Pure, so that it is tested without a window.
  *
- * 'reply' is undefined when the webview did not answer; the values are then the
- * applied ones, and `live` says so.
+ * The entry outlived the view it was named after: scripts and agents read it.
+ * It is filled from the Digital Thread's header -- the object on screen, its
+ * Details drawer's rows and its Parameters drawer's fields. 'reply' is
+ * undefined when the webview did not answer; the values are then the applied
+ * ones, and `live` says so.
  */
 export function inspectorState(shown: Shown, reply: InspectorReply | undefined): Record<string, unknown> {
     const { kind, item, params } = shown;

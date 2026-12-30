@@ -12,6 +12,9 @@ the service's notifications back under the `?/partcad/*` names the handlers list
 **A second backend is not to be reintroduced**, and what a tab shows is not worked out again in TypeScript: extend the
 JSON-RPC service, and ask it.
 
+**There is no Inspector view.** What it said of an object is said where the object is shown: the header row at the
+top of the Digital Thread, and the two drawers under it. The side bar is the Context, the Explorer and My Shops.
+
 Read these before changing what they are about. The paths in them are relative to this directory:
 
 | Changing | Read first |
@@ -21,7 +24,8 @@ Read these before changing what they are about. The paths in them are relative t
 | the FEA, CFD, Warpage and Multibody tabs | [analysis-tabs](../../docs/notes/vscode/analysis-tabs.md) |
 | `scene.ts` or any 3D pane, the CSP, the bundles, `protocol.ts`, the webview's tests | [webview](../../docs/notes/vscode/webview.md) |
 | progress, errors, popups, the terminal views, what the Explorer says while starting | [activity](../../docs/notes/vscode/activity.md) |
-| the Explorer, the Inspector, going from a name to its declaration, "Convert to", "Find in..." | [explorer](../../docs/notes/vscode/explorer.md) |
+| the Explorer, showing an object (`inspection.ts`), going from a name to its declaration, "Convert to", "Find in..." | [explorer](../../docs/notes/vscode/explorer.md) |
+| the object header at the top of the viewer, its Parameters and Details drawers, the description and images of the Requirements tab | [object-header](../../docs/notes/vscode/object-header.md) |
 | opening a file in FreeCAD, Blender or another application | [open-in-application](../../docs/notes/vscode/open-in-application.md) |
 | workspace trust, installing dependencies, "Update PartCAD", the terminal's `PATH`, the MCP server | [installation](../../docs/notes/vscode/installation.md) |
 | the first-run question, the form of the region, the address and the location: `src/locale.ts` | [locale](../../docs/notes/vscode/locale.md) |

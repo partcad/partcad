@@ -18,7 +18,8 @@ Also, make sure to visit [our website](https://partcad.org/) and browse [the rep
 
 ## Digital Thread
 
-Selecting a part, assembly, scene, sketch or interface opens it in the **Digital Thread** tab. PartCAD
+Selecting anything in the Explorer - a part, assembly, scene, sketch, interface, software, a package, a colour, a
+material or a finish - opens it in the **Digital Thread** tab. For what has a shape, PartCAD
 tessellates the shape in a sandboxed runtime and sends the result to this extension as binary glTF over a
 socket on `127.0.0.1:9137` - only the shapes this window has not been sent before - so the viewer needs no CAD
 library of its own. The Python side of that connection is the `partcad_ide_client` package, which ships inside
@@ -31,10 +32,21 @@ The tab stays on the last object shown while you go from one editor to another. 
 PartCAD icon at the left of the title bar of an editor holding a `partcad.yaml` or an ASSY file, shows what that file
 is again: the package, or the assembly or scene read from the ASSY file.
 
-The panel is a strip of tabs over the one object, not just a canvas: groups, **Design** (the object
+At the top of the panel is the object's **header**: its kind, its package and name, a button that copies it as `pc`
+takes it (`//pub/examples/demo:bracket;thickness=6.5`), a chip for each parameter that is not at its default, and two
+buttons that each open a drawer under it. **Parameters** lists every parameter the object declares, each with the
+control its type calls for - a checkbox, a row of choices or a list, a slider with a number field, a text field - and
+shows the object again with the values in the fields when you press **Apply**, or Enter in a field; nothing is drawn
+again before that. **Details** says what the object is - its kind, its type (a list of the types it can be converted
+into), its package, its source file and its declaration, each of which opens - beside what `pc info` says about it.
+One drawer is open at a time, and the panel remembers which.
+
+Under the header the panel is a strip of tabs over the one object, not just a canvas: groups, **Design** (the object
 itself), **Analysis** (analysing it), **Manufacturing** (making it) and **Qualification** (whether it is what it
 claims to be, and does what it is supposed to), each with tabs of its own, then **Operations**, which is always
-disabled for now. An object that declares `requirements:` has a **Requirements** tab in front of all of them. Every group
+disabled for now. An object that declares `requirements:` has a **Requirements** tab in front of all of them, which opens with the
+object's description and the images it was modeled from, each changed there. Software, a file with no shape, has
+**Requirements** and **Operations** alone. Every group
 shows all of its tabs, disabling what does not apply, and Analysis and Manufacturing are disabled
 themselves when none of theirs does - hovering over a disabled group says why; each opens on the tab last opened in it while that one applies,
 and on the first that does otherwise.
@@ -298,7 +310,7 @@ object instead. What it costs is in the Digital Thread's **Buy** tab.
 
 ## Your shops and your tools
 
-**My Shops**, between the PartCAD Explorer and the PartCAD Inspector, is what you make things with: your shops, each
+**My Shops**, under the PartCAD Explorer, is what you make things with: your shops, each
 with a list of tools - printers, routers, screwdrivers, vises - and with the Build vs Buy choices made in it. They are
 kept on this machine, not in any package.
 
@@ -321,8 +333,8 @@ To see a good example of a package with parts, it is recommended to browse
 
 To see a basic example of a package with assemblies, it is recommended to browse
 `pub` -> `furniture` -> `workspace` -> `basic`.
-Please, note, that there are customizable parameters that can be tweaked in the PartCAD Inspector view
-(the bottom left view).
+Please, note, that there are customizable parameters that can be tweaked in the **Parameters** drawer
+(at the top of the Digital Thread, on the right of the object's name): **Apply** shows the object with them.
 
 To see an example of a package with more complex assemblies, it is recommended to browse
 `pub` -> `robotics` -> `multimodal` -> `openvmp` -> `robots` -> `don1`.

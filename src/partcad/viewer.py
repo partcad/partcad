@@ -106,6 +106,7 @@ async def show(
     uncut=None,
     look=None,
     exploded=False,
+    params=None,
 ):
     """Display one shape tree in the IDE's Digital Thread.
 
@@ -145,6 +146,9 @@ async def show(
     'exploded' says 'tree' is an assembly drawn with its items apart, which
     the viewer does not offer to pull apart again ('protocol.KEY_EXPLODED').
 
+    'params' is the values the object was built with, by parameter
+    ('protocol.KEY_PARAMS'), which the viewer's header says it with.
+
     Never raises: a show is a side effect of browsing a package, and neither a
     missing IDE nor a shape that will not tessellate should fail the command
     that asked for it.
@@ -169,6 +173,7 @@ async def show(
             "uncut": uncut,
             "look": look,
             "exploded": exploded or None,
+            "params": params or None,
             "configured_look": _configured_look(ctx),
         }
         return take(ctx, tree, {key: value for key, value in options.items() if value is not None})
@@ -205,6 +210,7 @@ async def show(
             **({"uncut": uncut} if uncut else {}),
             **({"look": look} if look else {}),
             **({"exploded": True} if exploded else {}),
+            **({"params": params} if params else {}),
             configured_look=_configured_look(ctx),
         )
         return True

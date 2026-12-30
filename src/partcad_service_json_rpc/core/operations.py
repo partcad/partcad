@@ -1615,6 +1615,12 @@ def info_object(session: "Session", params):
     their own (see ``_cmf_kinds``). ``color``, ``material`` and ``finish`` say
     which kind the name is, the way the object kind flags do, and are how a
     declaration that shares its name with an object is reached.
+
+    With ``data`` the report is answered instead of logged, for a client that
+    shows it where the object is shown (the IDE's Details drawer): ``{text,
+    command, errors}``, the lines the command prints, the ``pc info`` that
+    prints them, and what was said at ERROR, which is logged as ever. Without
+    it nothing is answered, and what is logged is what it always was.
     """
     from pprint import pformat
 
@@ -1622,6 +1628,18 @@ def info_object(session: "Session", params):
     if ctx is None:
         return None
     pc = session.partcad
+    said_as_data = _Said(pc) if params.get("data") else None
+    if said_as_data is not None:
+        pc = said_as_data
+
+    def answer():
+        if said_as_data is None:
+            return None
+        return {
+            "text": "\n".join(said_as_data.lines),
+            "command": _info_command(params),
+            "errors": list(said_as_data.errors),
+        }
 
     # '-p <name>=<value>' is in 'object_name' by now: '_request' writes the
     # values into the name, which is how every accessor below reads them.
@@ -1631,7 +1649,7 @@ def info_object(session: "Session", params):
     package_obj = ctx.get_project(package_name)
     if not package_obj:
         pc.logging.error("Package %s is not found" % package_name)
-        return None
+        return answer()
     package_name = package_obj.name
 
     if object_name is None:
@@ -1653,7 +1671,7 @@ def info_object(session: "Session", params):
             for k, v in project.info().items():
                 pc.logging.info("INFO: %s: %s" % (k, pformat(v)))
             _report_implementations(pc, project)
-        return None
+        return answer()
 
     # 'pc info' has no '-r' of its own; '...' is how it is asked for one, which
     # is the whole reason the recursion is written on the package rather than
@@ -1667,7 +1685,7 @@ def info_object(session: "Session", params):
         targets = _targets(ctx, pc, packages, object_name, said, cmf=True)
         if not targets:
             _nowhere(pc, object_name, package_name)
-            return None
+            return answer()
     else:
         # Resolve the object against the package '--package' names, not against
         # the current one: 'get_current_project_path()' as the base drops the
@@ -1718,7 +1736,77 @@ def info_object(session: "Session", params):
             pc.logging.info("CONFIGURATION: %s" % pformat(obj.config))
             for k, v in obj.info().items():
                 pc.logging.info("INFO: %s: %s" % (k, pformat(v)))
-    return None
+    return answer()
+
+
+class _SaidLogging:
+    """A session's logging with what goes out at INFO kept, and what goes out at ERROR kept and logged."""
+
+    def __init__(self, logging, lines: list, errors: list):
+        self._logging = logging
+        self._lines = lines
+        self._errors = errors
+
+    def info(self, text, *args):
+        self._lines.append(str(text) % args if args else str(text))
+
+    def error(self, text, *args):
+        self._errors.append(str(text) % args if args else str(text))
+        self._logging.error(text, *args)
+
+    def __getattr__(self, name):
+        return getattr(self._logging, name)
+
+
+class _Said:
+    """The session's ``partcad`` for one request that is answered with what it would have logged.
+
+    Of the one request and held by nothing else, as everything of a request has
+    to be: the next one logs as ever.
+    """
+
+    def __init__(self, pc):
+        self._pc = pc
+        self.lines: list = []
+        self.errors: list = []
+        self.logging = _SaidLogging(pc.logging, self.lines, self.errors)
+
+    def __getattr__(self, name):
+        return getattr(self._pc, name)
+
+
+# The flag 'pc info' says each kind with; a part is said with none.
+_INFO_FLAGS = {
+    "interface": "-i",
+    "assembly": "-a",
+    "sketch": "-s",
+    "scene": "-S",
+    "software": "-w",
+    "material": "-m",
+    "color": "--color",
+    "finish": "--finish",
+}
+
+
+def _info_command(params) -> str:
+    """The ``pc info`` that prints what an 'info.object' request with these parameters answers."""
+    import shlex
+
+    words = ["pc", "info"]
+    if params.get("package"):
+        words += ["-P", str(params["package"])]
+    kind = _info_kind(params)
+    if kind in _INFO_FLAGS:
+        words.append(_INFO_FLAGS[kind])
+    try:
+        assigned = parameters.assignments(params.get("params"))
+    except ValueError:
+        assigned = {}
+    for name, value in assigned.items():
+        words += ["-p", "%s=%s" % (name, parameters.format_assignment(value))]
+    if params.get("object"):
+        words.append(str(params["object"]))
+    return " ".join(shlex.quote(word) for word in words)
 
 
 def _report_implementations(pc, project: "Project"):
@@ -4829,6 +4917,37 @@ def cmf_info(session: "Session", params):
     return {"object": path, "kind": kind, **report}
 
 
+def _cmf_item(project: "Project", kind: str, name: str) -> dict:
+    """One colour, material or finish of a package, as the explorer lists it (see '_cmf_items'). Raises when it cannot be read."""
+    from partcad import cmf
+    from partcad_utils.utils import escape_name
+
+    config = project.object_config(kind, name)
+    if cmf.is_enrich(config) and _enriches_elsewhere(project, kind, config):
+        # Made from another package's declaration, which making it
+        # would load: described by what it says itself, as an alias is.
+        row = {"name": name, "type": "enrich", "desc": config.get("desc") or "enrich of %s" % config["source"]}
+        if isinstance(config.get("display"), str) and "%" not in config["display"]:
+            row["display"] = config["display"]
+        row["manufacturable"] = config.get("manufacturable", True) is not False
+        return row
+    # Asked for by reference, which spells a reserved character escaped.
+    declaration = project.get_cmf(kind, escape_name(name), quiet=True)
+    if declaration is None:
+        raise Exception(project.cmf_failure(kind, escape_name(name)) or "the declaration cannot be read")
+    row = {
+        "name": name,
+        "type": "alias" if declaration.is_alias else "enrich" if declaration.is_enrich else kind,
+    }
+    desc = declaration.desc or ("alias of %s" % declaration.source if declaration.is_alias else None)
+    if desc:
+        row["desc"] = desc
+    if declaration.display_words() is not None:
+        row["display"] = declaration.display_words()
+    row["manufacturable"] = declaration.manufacturable
+    return row
+
+
 def _cmf_items(session: "Session", project: "Project", kind: str) -> list:
     """A package's colours, materials or finishes, as the explorer lists them.
 
@@ -4837,37 +4956,10 @@ def _cmf_items(session: "Session", project: "Project", kind: str) -> list:
     is in a package that may not have loaded yet, and listing a package must
     not load its neighbours. The CMF tab says the rest, once one is opened.
     """
-    from partcad import cmf
-    from partcad_utils.utils import escape_name
-
     described = []
     for name in project.object_names(kind):
         try:
-            config = project.object_config(kind, name)
-            if cmf.is_enrich(config) and _enriches_elsewhere(project, kind, config):
-                # Made from another package's declaration, which making it
-                # would load: described by what it says itself, as an alias is.
-                row = {"name": name, "type": "enrich", "desc": config.get("desc") or "enrich of %s" % config["source"]}
-                if isinstance(config.get("display"), str) and "%" not in config["display"]:
-                    row["display"] = config["display"]
-                row["manufacturable"] = config.get("manufacturable", True) is not False
-                described.append(row)
-                continue
-            # Asked for by reference, which spells a reserved character escaped.
-            declaration = project.get_cmf(kind, escape_name(name), quiet=True)
-            if declaration is None:
-                raise Exception(project.cmf_failure(kind, escape_name(name)) or "the declaration cannot be read")
-            row = {
-                "name": name,
-                "type": "alias" if declaration.is_alias else "enrich" if declaration.is_enrich else kind,
-            }
-            desc = declaration.desc or ("alias of %s" % declaration.source if declaration.is_alias else None)
-            if desc:
-                row["desc"] = desc
-            if declaration.display_words() is not None:
-                row["display"] = declaration.display_words()
-            row["manufacturable"] = declaration.manufacturable
-            described.append(row)
+            described.append(_cmf_item(project, kind, name))
         except Exception as e:  # pylint: disable=broad-except
             session.emitter.warning("Skipping the %s '%s:%s': %s" % (kind, project.name, name, e))
     return described
@@ -6167,7 +6259,14 @@ def params_object(session: "Session", params):
     )
     if not params.get("json"):
         pc.logging.info(implementation_parameters.table(path, rows))
-    return {"object": path, "kind": kind, "parameters": rows}
+    # What the object named is built with, an instance's values among them
+    # ('bolt;length=10'): what the IDE's Parameters drawer starts from.
+    applied = {
+        str(name): pc_parameters.parameter_value(each)
+        for name, each in (declared.items() if isinstance(declared, dict) else ())
+        if isinstance(each, dict)
+    }
+    return {"object": path, "kind": kind, "parameters": rows, "applied": applied}
 
 
 def _features_asked(params) -> tuple:
@@ -6246,8 +6345,10 @@ def requirements_check(session: "Session", params):
         answer = report.to_dict()
         answer.update(_package_requirements_sections(project))
         return answer
-    getters = {"part": ctx.get_part, "assembly": ctx.get_assembly, "scene": ctx.get_scene, "sketch": ctx.get_sketch}
-    refusal = "Only packages, parts, assemblies, scenes and sketches declare requirements; '%s' is none of them"
+    getters = _requirement_getters(ctx)
+    refusal = (
+        "Only packages, parts, assemblies, scenes, sketches and software declare requirements; '%s' is none of them"
+    )
     _refuse_said_kind(params, getters, refusal)
     resolved = _resolve_object(ctx, pc, params)
     if resolved is None:
@@ -6255,6 +6356,15 @@ def requirements_check(session: "Session", params):
     package, name = resolved
     path = _qualified(package, name)
     kind = _resolve_kind(ctx, params, package, name, getters, refusal)
+    if kind == "software":
+        # A file, and no shape: its features are sentences, so there is nothing
+        # to build, to run or to record (see 'requirements.check_software').
+        software = getters[kind](path)
+        if software is None:
+            raise JsonRpcError(USAGE_ERROR, "Software %s is not found" % path)
+        answer = requirements.check_software(package, software, verify=verify).to_dict()
+        answer.update(_requirements_sections(ctx, package, kind, name, software))
+        return answer
     obj = getters[kind](path)
     if obj is None:
         raise JsonRpcError(USAGE_ERROR, "%s %s is not found" % (kind.capitalize(), path))
@@ -6300,7 +6410,26 @@ def requirements_check(session: "Session", params):
 
 
 # The kinds of object a 'requirements:' section is read of, and so can be written to.
-_REQUIRED_KINDS = ("part", "assembly", "scene", "sketch")
+_REQUIRED_KINDS = ("part", "assembly", "scene", "sketch", "software")
+
+
+def _requirement_getters(ctx: "Context") -> dict:
+    """How each kind of object that declares requirements is found, by its qualified name."""
+
+    def get_software(path):
+        # Through its package: software is no shape, and nothing 'ctx.get_*'
+        # does for one applies to a file (see 'info.object').
+        package, _, name = path.rpartition(":")
+        project = ctx.get_project(package)
+        return project.get_software(name) if project is not None else None
+
+    return {
+        "part": ctx.get_part,
+        "assembly": ctx.get_assembly,
+        "scene": ctx.get_scene,
+        "sketch": ctx.get_sketch,
+        "software": get_software,
+    }
 
 
 def _requirements_sections(ctx: "Context", package, kind, name, obj: "Shape") -> dict:
@@ -6313,8 +6442,13 @@ def _requirements_sections(ctx: "Context", package, kind, name, obj: "Shape") ->
     being the features it is read as.
     ``editable`` is null when 'requirements.add' would write, and otherwise says
     why it would not -- so the IDE offers nothing it would then refuse. And what
-    the forms offer: the physical properties a requirement may name, the
-    yes-or-no requirements, the conditions a feature may state by kind of scenario
+    the forms offer, for an object of this kind ('requirements.REQUIRED_OF'):
+    the kinds of requirement (``kinds``, as 'pc req add' names them), the
+    physical properties a requirement may name, the yes-or-no requirements --
+    ``labels`` where a kind of requirement is called something else of this
+    kind of object, a sketch's physical properties being its size, and
+    ``vector_axes`` where a vector has fewer axes to say -- the conditions a
+    feature may state by kind of scenario
     (``condition_fields``), and the names a requirement is usually about -- the
     parameters the object declares (``parameter_names``), interfaces, objects to
     match and sketches (see 'requirements_edit.offered_names') -- though one may
@@ -6325,13 +6459,16 @@ def _requirements_sections(ctx: "Context", package, kind, name, obj: "Shape") ->
 
     config = getattr(obj, "config", None)
     config = config if isinstance(config, dict) else {}
-    resolved = final_config(obj)
+    # Software is no shape, and is nothing's alias: it is read with what it says.
+    resolved = config if kind == "software" else final_config(obj)
     own = config.get("requirements")
     declared = resolved.get("requirements") if isinstance(resolved, dict) else None
     try:
-        fields = requirements_edit.physics_fields()
+        fields = requirements.physics_fields_of(kind)
     except Exception:  # pylint: disable=broad-except
         fields = {}
+    offered = requirements.required_of(kind)
+    sketch = kind == "sketch"
 
     project = ctx.get_project(package)
 
@@ -6346,22 +6483,33 @@ def _requirements_sections(ctx: "Context", package, kind, name, obj: "Shape") ->
         "declared": structured(declared),
         "source": config.get("source_resolved"),
         "editable": _requirements_not_editable(ctx, package, kind, _declared_name(name), obj),
+        "kinds": [name for name, section in requirements_edit.KINDS.items() if section in offered.sections],
         "physics_fields": fields,
-        "has_names": requirements_edit.has_names(),
-        "parameter_names": sorted(requirements.declared_parameters(obj)),
-        "condition_fields": scenario_conditions.fields(),
+        "has_names": requirements.has_names_of(kind),
+        # A sketch's physical properties are its size, in its plane.
+        "labels": {"physics": "Size"} if sketch else {},
+        "vector_axes": {requirements.DIMENSIONS: ["x", "y"]} if sketch else {},
+        "parameter_names": [] if kind == "software" else sorted(requirements.declared_parameters(obj)),
+        # Software is not analysed: its feature is a sentence.
+        "condition_fields": {} if kind == "software" else scenario_conditions.fields(),
         **requirements_edit.offered_names(getattr(project, "config_obj", None), resolved, _declared_name(name)),
     }
 
 
-# The kinds of requirement a package's own section may hold: the rest are of one
-# object's geometry (see 'requirements.PACKAGE_SECTIONS').
-_PACKAGE_REQUIREMENTS = ("feature", "has")
+def _package_requirement_kinds() -> tuple:
+    """The kinds of requirement a package's own section may hold, as 'pc req add' names them.
+
+    The rest are of one object's geometry (see 'requirements.REQUIRED_OF').
+    """
+    from partcad import requirements, requirements_edit
+
+    offered = requirements.required_of("package").sections
+    return tuple(name for name, section in requirements_edit.KINDS.items() if section in offered)
 
 
 def _package_requirements_sections(project: "Project") -> dict:
     """'_requirements_sections' of a package: its own section, which is the one it is read with."""
-    from partcad import requirements_edit
+    from partcad import requirements, requirements_edit
 
     own = project.config_obj.get("requirements") if isinstance(project.config_obj, dict) else None
     section = None if own is None else requirements_edit.section_as_data(requirements_edit.structured(own))
@@ -6370,12 +6518,14 @@ def _package_requirements_sections(project: "Project") -> dict:
         "declared": section,
         "source": None,
         "editable": _package_not_editable(project),
-        "physics_fields": {},
-        "has_names": requirements_edit.has_names(),
+        "physics_fields": requirements.physics_fields_of("package"),
+        "has_names": requirements.has_names_of("package"),
+        "labels": {},
+        "vector_axes": {},
         "parameter_names": [],
         # A package's feature is a sentence: no scenario is run of a package.
         "condition_fields": {},
-        "kinds": list(_PACKAGE_REQUIREMENTS),
+        "kinds": list(_package_requirement_kinds()),
     }
 
 
@@ -6408,7 +6558,7 @@ def _edit_package_requirements(session: "Session", params, edit, what):
     # None only for a request naming an object.
     assert project is not None
     requirement = params.get("requirement")
-    if requirement not in _PACKAGE_REQUIREMENTS:
+    if requirement not in _package_requirement_kinds():
         raise JsonRpcError(
             USAGE_ERROR,
             "A package requires features and yes-or-no facts of its parts ('feature', 'has'), not '%s': require that"
@@ -6456,6 +6606,11 @@ def _requirements_not_editable(ctx: "Context", package, kind, name, obj: "Shape"
 
     section = OBJECT_KIND_SECTIONS.get(kind)
     declarations = project.config_obj.get(section) if isinstance(project.config_obj, dict) else None
+    if isinstance(declarations, dict) and isinstance(declarations.get(name), str):
+        return "it is declared in the short form, as '%s: %s': write it out as a mapping first" % (
+            name,
+            declarations[name],
+        )
     if not isinstance(declarations, dict) or not isinstance(declarations.get(name), dict):
         return "it is not declared in its package's 'partcad.yaml', so there is nowhere to write its requirements"
     try:
@@ -6474,8 +6629,8 @@ def _requirement_object(session: "Session", params):
     if ctx is None:
         return None
     pc = session.partcad
-    getters = {"part": ctx.get_part, "assembly": ctx.get_assembly, "scene": ctx.get_scene, "sketch": ctx.get_sketch}
-    refusal = "Only parts, assemblies, scenes and sketches declare requirements; '%s' is none of them"
+    getters = _requirement_getters(ctx)
+    refusal = "Only parts, assemblies, scenes, sketches and software declare requirements; '%s' is none of them"
     _refuse_said_kind(params, getters, refusal)
     resolved = _resolve_object(ctx, pc, params)
     if resolved is None:
@@ -6618,6 +6773,7 @@ def requirements_add(session: "Session", params):
                 value,
                 instances=instances or None,
                 replace=bool(params.get("replace")),
+                of=kind,
             ),
             "its requirements",
             keys=requirements_edit.TOUCHED,
@@ -6686,6 +6842,283 @@ def requirements_remove(session: "Session", params):
     _invalidate_context(session, params)
     session.partcad.logging.info("No longer required of %s: %s" % (_qualified(package, name), said))
     return {"object": _qualified(package, name), "kind": kind, "changed": said}
+
+
+# The kinds whose declaration 'describe.edit' writes: the ones with a Requirements tab, a package among them.
+_DESCRIBED_KINDS = ("part", "assembly", "scene", "sketch", "software")
+# And the kinds 'describe.object' reads besides: everything the IDE's Digital Thread shows by name.
+_HEADED_KINDS = _DESCRIBED_KINDS + ("interface",) + _CMF_FLAGS
+
+
+def _described(session: "Session", params, kinds=_DESCRIBED_KINDS):
+    """(ctx, project, kind, declared name, full name) of what a 'describe.*' request is about; None when not loaded.
+
+    ``kind: package``, or no ``object``, is the package ``package`` names, with
+    the declared name None. An instance ('bracket;length=10') is its
+    declaration's: what is described is what is written. A colour, a material
+    or a finish is found only when ``kind`` says it is one: its name is no
+    object's.
+    """
+    ctx = _ctx(session, params)
+    if ctx is None:
+        return None
+    pc = session.partcad
+    if _said_kind(params) == "package" or not params.get("object"):
+        project = _package_of_request(ctx, pc, {"package": params.get("package")})
+        assert project is not None
+        return ctx, project, "package", None, project.name
+    refusal = "A %s is not described here"
+    _refuse_said_kind(params, kinds, refusal)
+    resolved = _resolve_object(ctx, pc, params)
+    if resolved is None:
+        return None
+    package, name = resolved
+    kind = _resolve_kind(ctx, params, package, name, kinds, refusal)
+    project = ctx.get_project(package)
+    declared = _declared_name(name)
+    if kind in _CMF_FLAGS:
+        if project is None or not project.declares_cmf(kind, declared):
+            raise JsonRpcError(USAGE_ERROR, "%s %s is not found" % (kind.capitalize(), _qualified(package, name)))
+    elif project is None or project.object_config(kind, declared) is None:
+        raise JsonRpcError(USAGE_ERROR, "%s %s is not found" % (kind.capitalize(), _qualified(package, name)))
+    return ctx, project, kind, declared, _qualified(package, declared)
+
+
+def _description_not_editable(ctx: "Context", project: "Project", kind, declared):
+    """Why 'describe.edit' would not write, or None when it would: where the object's requirements are not written either."""
+    if kind == "package":
+        return _package_not_editable(project)
+    if kind not in _DESCRIBED_KINDS:
+        return "%s is described in its declaration, by hand" % (
+            "an interface" if kind == "interface" else "a %s" % kind
+        )
+    obj = _requirement_getters(ctx)[kind](_qualified(project.name, declared))
+    return _requirements_not_editable(ctx, project.name, kind, declared, obj)
+
+
+def _package_listing(project: "Project") -> dict:
+    """A package as the listing of the package above it describes it, less what it declares: what it is, and where.
+
+    Its sections -- every object it declares -- are left out: a listing of the
+    package is what says those.
+    """
+    declared = project.config_obj if isinstance(project.config_obj, dict) else {}
+    return {
+        **{key: value for key, value in declared.items() if not isinstance(value, (dict, list))},
+        "item_path": project.config_path if hasattr(project, "config_path") else None,
+        "item_dir": project.config_dir if hasattr(project, "config_dir") else project.path,
+    }
+
+
+def _object_listing(ctx: "Context", project: "Project", kind, declared) -> dict:
+    """One object as its package's listing describes it ('list.all'): its declaration, and the file it is made from."""
+    if kind in _CMF_FLAGS:
+        return _cmf_item(project, kind, declared)
+    path = _qualified(project.name, declared)
+    obj = (
+        project.get_software(declared)
+        if kind == "software"
+        else ctx.get_interface(path) if kind == "interface" else _shape_of_kind(ctx, kind, path)
+    )
+    config = getattr(obj, "config", None)
+    if not isinstance(config, dict):
+        config = project.object_config(kind, declared) or {}
+    file = getattr(obj, "path", None) if kind != "interface" else None
+    return {**config, "item_path": os.path.join(project.config_dir, file) if file else None}
+
+
+def describe_object(session: "Session", params):
+    """What an object, or a package, is as its declaration says it: what the IDE's object header is drawn from.
+
+    Not a CLI command. Of a part, an assembly, a scene, a sketch, an interface
+    or software by its name; of a colour, a material or a finish when ``kind``
+    says which; of a package with ``kind: package`` or with no ``object``.
+    Answers ``{object, kind, name, package, type, config, declared_in, desc,
+    images, editable}``:
+
+    * ``name`` and ``package`` are the two halves of the path -- of a package,
+      its own name and the package above it. ``type`` is the declaration's.
+    * ``config`` is the declaration as the listing of its package describes it
+      (``list.all``): what it says, and ``item_path``, the file it is made from
+      where it has one. The same answer whether the object was opened from a
+      listing or by name, which is what the header is asked here for.
+    * ``declared_in`` is the ``partcad.yaml`` that declares it, or null.
+    * ``desc`` and ``images`` are what the Requirements tab opens with.
+      ``images`` is null for a kind whose declaration has none, and otherwise an
+      entry per image declared: ``{path, mime, content}`` with the file as
+      base64 -- a client of a daemon elsewhere has no file to read -- ``{path,
+      url}`` for one that is an address, and ``{path, error}`` for a file that
+      is not there, is no picture, or is too large to hand out whole. Left out
+      (null) unless ``images`` is asked for, since the header has no use for them.
+    * ``editable`` is null where 'describe.edit' would write, and otherwise
+      says why it would not.
+
+    Nothing is built.
+    """
+    from partcad import description
+
+    found = _described(session, params, _HEADED_KINDS)
+    if found is None:
+        return None
+    ctx, project, kind, declared, qualified = found
+    if kind == "package":
+        config = _package_listing(project)
+        name = project.name
+        # The package above it, which is the root for one directly under it and nothing for the root.
+        above = project.name.rstrip("/").rpartition("/")[0]
+        package = None if project.name == "//" else above if above.strip("/") else "//"
+    else:
+        try:
+            config = _object_listing(ctx, project, kind, declared)
+        except JsonRpcError:
+            raise
+        except Exception as e:  # pylint: disable=broad-except
+            raise JsonRpcError(USAGE_ERROR, "%s cannot be read: %s" % (qualified, e)) from e
+        name = declared
+        package = project.name
+    said = description.read(config, kind)
+    directory = getattr(project, "config_dir", None)
+    images = said[description.IMAGES]
+    if images is not None and params.get("images"):
+        images = [description.image_data(directory, image) for image in images]
+    elif images is not None:
+        images = [{"path": image} for image in images]
+    config_path = getattr(project, "config_path", None)
+    return {
+        "object": qualified,
+        "kind": kind,
+        "name": name,
+        "package": package,
+        "type": config.get("type") if isinstance(config.get("type"), str) else None,
+        "config": config,
+        "declared_in": config_path if config_path and os.path.isfile(config_path) else None,
+        "desc": said[description.DESC],
+        "images": images,
+        "editable": _description_not_editable(ctx, project, kind, declared),
+    }
+
+
+def describe_edit(session: "Session", params):
+    """Write an object's, or a package's, ``desc:`` and ``images:`` into its declaration.
+
+    Not a CLI command: the Requirements tab's Description and Images. ``desc``
+    is the text, and null or empty takes the key out; ``images`` is the whole
+    list, files named relative to the package or addresses, and empty takes the
+    key out. One that is not sent is left as it is. ``attach`` is files to
+    copy into the package first, each ``{name, content}`` with the file as
+    base64: an image picked from outside the package, which is written under
+    ``images/`` of the package (a name taken there by other bytes gets a number)
+    and added to the list. Written as 'requirements.add' writes -- the comments
+    of the file kept -- and the package is read again. Answers ``{object, kind,
+    changed, attached}``, ``attached`` the names the files were written under.
+    """
+    from partcad import description
+
+    found = _described(session, params)
+    if found is None:
+        return None
+    ctx, project, kind, declared, qualified = found
+    why = _description_not_editable(ctx, project, kind, declared)
+    if why is not None:
+        raise JsonRpcError(USAGE_ERROR, "The description of %s cannot be changed: %s" % (qualified, why))
+    changes = {key: params.get(key) for key in description.TOUCHED if key in params}
+    directory = getattr(project, "config_dir", None)
+    attach = params.get("attach") or []
+    if not isinstance(attach, list) or not all(
+        isinstance(each, dict) and isinstance(each.get("name"), str) and isinstance(each.get("content"), str)
+        for each in attach
+    ):
+        raise JsonRpcError(USAGE_ERROR, "'attach' is a list of files, each {name, content}")
+    if attach and not description.takes_images(kind):
+        raise JsonRpcError(USAGE_ERROR, "%s has no 'images:' to attach a file to" % qualified)
+    attached: list = []
+    # The files this request wrote, to take back if the declaration is then not written.
+    written: list = []
+    try:
+        if attach:
+            # Only an object has 'images:', and an object has a name.
+            assert declared is not None
+            if description.IMAGES not in changes:
+                config = project.object_config(kind, declared)
+                changes[description.IMAGES] = description.read(config, kind)[description.IMAGES] or []
+            for each in attach:
+                name, created = _attach_image(directory, each["name"], each["content"])
+                attached.append(name)
+                if created is not None:
+                    written.append(created)
+            changes[description.IMAGES] = list(changes[description.IMAGES] or []) + attached
+
+        def edit(declaration):
+            return description.edit(declaration, kind, changes, directory)
+
+        if kind == "package":
+            said = project.edit_package_declaration(
+                edit, "its description", keys=description.TOUCHED, read_back=description.read_back(changes)
+            )
+        else:
+            assert declared is not None
+            said = project.edit_object_declaration(
+                kind,
+                declared,
+                edit,
+                "its description",
+                keys=description.TOUCHED,
+                read_back=description.read_back(changes),
+            )
+    except ValueError as e:
+        # Nothing was declared, so nothing is left behind: a file nobody names
+        # in the package would be one nobody knows to remove.
+        for path in written:
+            try:
+                os.remove(path)
+            except OSError:
+                pass
+        raise JsonRpcError(USAGE_ERROR, str(e)) from e
+    # Written behind the context's back, as 'copy.object' writes.
+    ctx.reload_packages([project.name])
+    _invalidate_context(session, params)
+    session.partcad.logging.info("Described %s: %s" % (qualified, said))
+    return {"object": qualified, "kind": kind, "changed": said, "attached": attached}
+
+
+def _attach_image(directory, name: str, content: str) -> tuple:
+    """Write one attached file into the package at 'directory': (the name it is declared by, the file written).
+
+    Under 'description.ATTACHED_DIR'. A file of that name with these very bytes
+    is the file already attached, and nothing is written (None); one with other
+    bytes keeps its name, and this one gets a number.
+    """
+    import base64
+    import binascii
+
+    from partcad import description
+
+    if not directory:
+        raise ValueError("The package has no directory to copy a file into")
+    base = os.path.basename(name.replace("\\", "/"))
+    if not base or base in (".", ".."):
+        raise ValueError("'%s' is not the name of a file" % name)
+    try:
+        data = base64.b64decode(content, validate=True)
+    except (binascii.Error, ValueError) as e:
+        raise ValueError("The file '%s' did not arrive whole: %s" % (name, e)) from e
+    folder = os.path.join(directory, description.ATTACHED_DIR)
+    os.makedirs(folder, exist_ok=True)
+    stem, extension = os.path.splitext(base)
+    for count in range(0, 1000):
+        candidate = base if count == 0 else "%s-%d%s" % (stem, count, extension)
+        path = os.path.join(folder, candidate)
+        created = None
+        if os.path.exists(path):
+            with open(path, "rb") as fp:
+                if fp.read() != data:
+                    continue
+        else:
+            with open(path, "wb") as fp:
+                fp.write(data)
+            created = path
+        return "%s/%s" % (description.ATTACHED_DIR, candidate), created
+    raise ValueError("Too many files are called '%s' in '%s'" % (base, folder))
 
 
 def _package_of_request(ctx: "Context", pc, params):

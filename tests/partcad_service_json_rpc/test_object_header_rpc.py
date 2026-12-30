@@ -1,0 +1,421 @@
+#
+# PartCAD, 2026
+#
+# Licensed under Apache License, Version 2.0.
+#
+"""What the IDE's object header, its drawers and the top of its Requirements tab ask the daemon.
+
+Which requirements each kind of object may state ('requirements.REQUIRED_OF'):
+what 'requirements.check' offers, and what 'requirements.add' refuses. Software's
+own requirements. 'info.object' answered as data. And 'describe.object' and
+'describe.edit', an object's 'desc:' and 'images:'. Against a real context of a
+package written to a temporary directory.
+"""
+
+import base64
+
+import pytest
+import yaml
+
+import partcad as pc
+from partcad import description, requirements, requirements_edit
+from partcad_service_json_rpc.core import operations
+from partcad_service_json_rpc.core.events import EventEmitter
+from partcad_service_json_rpc.core.session import Session
+from partcad_service_json_rpc.rpc.dispatcher import JsonRpcError
+from partcad_service_json_rpc.rpc.methods import build_registry
+from partcad_service_json_rpc.rpc.turns import CONTEXTS
+from partcad_utils import server_policy
+
+PACKAGE = """\
+name: //headerdemo
+desc: A package to describe
+
+sketches:
+  # The outline the bracket is cut from.
+  outline:
+    type: basic
+    circle: 5
+    requirements:
+      match:
+        ":bracket": { volume: 10 }
+
+parts:
+  bracket:
+    type: basic
+    desc: Holds a shelf
+    cuboid: [20, 10, 5]
+    parameters:
+      thickness:
+        type: float
+        default: 5.0
+  copy:
+    type: alias
+    source: bracket
+
+software:
+  # The image the controller boots.
+  firmware:
+    desc: The firmware
+    path: firmware.bin
+  short: firmware.bin
+"""
+
+# The smallest PNG there is: one transparent pixel.
+PNG = base64.b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
+)
+
+
+@pytest.fixture
+def package(tmp_path):
+    (tmp_path / "partcad.yaml").write_text(PACKAGE)
+    (tmp_path / "firmware.bin").write_bytes(b"\x00\x01")
+    return tmp_path
+
+
+@pytest.fixture
+def session(package):
+    session = Session(EventEmitter(lambda event, payload: None))
+    session.partcad = pc
+    session.partcad_ctx = pc.Context(str(package))
+    return session
+
+
+def _fresh(session):
+    session.partcad_ctx = pc.Context(session.partcad_ctx.root_path)
+    return session
+
+
+def _config(package) -> dict:
+    return yaml.safe_load((package / "partcad.yaml").read_text())
+
+
+def _check(session, name, **params):
+    return operations.requirements_check(session, {"package": "//headerdemo", "object": name, **params})
+
+
+def _add(session, name, requirement, target, value, **params):
+    request = {"package": "//headerdemo", "object": name, "requirement": requirement, "name": target, "value": value}
+    return operations.requirements_add(_fresh(session), {**request, **params})
+
+
+# ---------------------------------------------------------------------------
+# Which requirements apply to which kind
+# ---------------------------------------------------------------------------
+
+
+def test_the_table_is_of_the_kinds_of_requirement_there_are():
+    for kind, requires in requirements.REQUIRED_OF.items():
+        assert set(requires.sections) <= set(requirements.CHECKED), kind
+        assert set(requires.has) <= set(requirements_edit.has_names()), kind
+        if requires.physics is not None:
+            assert set(requires.physics) <= set(requirements_edit.physics_fields()), kind
+    # What a part and an assembly may require is everything, as it was.
+    for kind in ("part", "assembly"):
+        assert requirements.REQUIRED_OF[kind].sections == requirements.CHECKED
+        assert requirements.has_names_of(kind) == requirements_edit.has_names()
+        assert requirements.physics_fields_of(kind) == requirements_edit.physics_fields()
+    assert requirements.PACKAGE_SECTIONS == (requirements.FEATURES, requirements.HAS)
+
+
+def test_a_part_is_offered_everything(session):
+    answer = _check(session, "bracket")
+    assert answer["kinds"] == list(requirements_edit.KINDS)
+    assert answer["has_names"] == requirements_edit.has_names()
+    assert answer["physics_fields"] == requirements_edit.physics_fields()
+    assert answer["labels"] == {} and answer["vector_axes"] == {}
+
+
+def test_a_sketch_is_offered_its_size_and_what_it_is_built_from(session):
+    answer = _check(session, "outline")
+    assert answer["kinds"] == ["feature", "param", "port", "interface", "physics", "has"]
+    assert answer["physics_fields"] == {"dimensions": "vector"}
+    assert answer["has_names"] == ["dependencies", "private_dependencies"]
+    assert answer["labels"] == {"physics": "Size"}
+    assert answer["vector_axes"] == {"dimensions": ["x", "y"]}
+
+
+def test_a_package_is_offered_what_it_was(session):
+    answer = operations.requirements_check(session, {"package": "//headerdemo", "kind": "package"})
+    assert answer["kinds"] == ["feature", "has"]
+    assert answer["has_names"] == requirements_edit.has_names()
+    assert answer["physics_fields"] == {}
+
+
+@pytest.mark.parametrize(
+    "requirement, target, value, reason",
+    [
+        ("match", ":bracket", {"volume": 10}, "a sketch has no volume and no mass to match"),
+        ("price", "USD", "<5", "a sketch is not bought"),
+        ("has", "material", True, "a sketch is not made of anything, and has no mass"),
+        ("physics", "mass", ">0", "a sketch has a size and no other physical property"),
+    ],
+)
+def test_what_a_sketch_cannot_require_is_refused_with_the_reason(session, package, requirement, target, value, reason):
+    before = (package / "partcad.yaml").read_text()
+    with pytest.raises(JsonRpcError, match=reason):
+        _add(session, "outline", requirement, target, value)
+    assert (package / "partcad.yaml").read_text() == before
+
+
+def test_a_sketch_requires_its_size(session, package):
+    _add(session, "outline", "physics", "dimensions", ["<=10", "<=10", None])
+    assert _config(package)["sketches"]["outline"]["requirements"]["physics"] == {"dimensions": ["<=10", "<=10", None]}
+
+
+def test_what_is_written_already_goes_on_failing_rather_than_vanishing(session):
+    # The sketch's 'match:' was written before the table: it is still read, and still fails with its reason.
+    answer = _check(session, "outline", verify=True)
+    matches = [check for check in answer["requirements"] if check["section"] == "match"]
+    assert matches and all(check["passed"] is False for check in matches)
+    assert "a sketch has no volume and no mass to match" in matches[0]["detail"]
+
+
+# ---------------------------------------------------------------------------
+# Software
+# ---------------------------------------------------------------------------
+
+
+def test_software_requires_features_and_nothing_else(session, package):
+    answer = _check(session, "firmware")
+    assert answer["kind"] == "software"
+    assert answer["kinds"] == ["feature"]
+    assert answer["has_names"] == [] and answer["physics_fields"] == {} and answer["condition_fields"] == {}
+    assert answer["editable"] is None
+    assert answer["defined"] is False
+
+    _add(session, "firmware", "feature", "boots", "Boots in under a second")
+    assert _config(package)["software"]["firmware"]["requirements"] == {
+        "features": {"boots": "Boots in under a second"}
+    }
+    # The comment above the declaration is kept.
+    assert "# The image the controller boots." in (package / "partcad.yaml").read_text()
+
+    answer = _check(_fresh(session), "firmware", verify=True)
+    assert [feature["name"] for feature in answer["features"]] == ["boots"]
+    assert answer["verified"] is True and answer["requirements"] == []
+
+    with pytest.raises(JsonRpcError, match="software is a file"):
+        _add(session, "firmware", "has", "material", True)
+    with pytest.raises(JsonRpcError, match="software is a file"):
+        _add(session, "firmware", "physics", "mass", ">0")
+
+    operations.requirements_remove(
+        _fresh(session), {"package": "//headerdemo", "object": "firmware", "requirement": "feature", "name": "boots"}
+    )
+    assert "requirements" not in _config(package)["software"]["firmware"]
+
+
+def test_software_in_the_short_form_says_why_it_is_not_written(session):
+    assert "short form" in _check(session, "short")["editable"]
+
+
+def test_what_software_cannot_hold_fails_when_it_is_read():
+    declaration = requirements.parse_software({"features": {"a": "b"}, "physics": {"mass": ">0"}, "has_color": True})
+    assert declaration is not None
+    assert sorted(problem.section for problem in declaration.problems) == ["has", "physics"]
+    assert not declaration.physics and not declaration.has
+
+
+def test_the_schema_takes_softwares_requirements():
+    from partcad_utils import assy_lint
+
+    schema = assy_lint.get_schema(assy_lint.PARTCAD_SCHEMA)
+    assert "software-requirements" in schema["definitions"]
+    assert requirements_edit._schema_errors({"features": {"boots": "Boots"}}, "software") == []
+    assert requirements_edit._schema_errors({"physics": {"mass": 1}}, "software")
+
+
+# ---------------------------------------------------------------------------
+# 'info.object' as data
+# ---------------------------------------------------------------------------
+
+
+def test_info_is_answered_as_data_only_when_asked(session):
+    request = {"package": "//headerdemo", "object": "bracket"}
+    assert operations.info_object(session, request) is None
+
+    answer = operations.info_object(session, {**request, "params": {"thickness": 6.5}, "data": True})
+    assert answer["command"] == "pc info -P //headerdemo -p thickness=6.5 bracket"
+    assert answer["text"].startswith("CONFIGURATION: ")
+    assert "INFO: " in answer["text"]
+    assert answer["errors"] == []
+
+
+def test_info_as_data_says_the_kind_and_what_went_wrong(session):
+    answer = operations.info_object(
+        session, {"package": "//headerdemo", "object": "firmware", "software": True, "data": True}
+    )
+    assert answer["command"] == "pc info -P //headerdemo -w firmware"
+    assert "firmware.bin" in answer["text"]
+
+    answer = operations.info_object(session, {"package": "//headerdemo", "object": "nothing", "data": True})
+    assert answer["text"] == "" and answer["errors"]
+
+
+# ---------------------------------------------------------------------------
+# 'describe.object' and 'describe.edit'
+# ---------------------------------------------------------------------------
+
+
+def _describe(session, **params):
+    return operations.describe_object(_fresh(session), {"package": "//headerdemo", **params})
+
+
+def _edit(session, **params):
+    return operations.describe_edit(_fresh(session), {"package": "//headerdemo", **params})
+
+
+def test_both_are_daemon_methods_with_a_turn_and_a_role():
+    registry = build_registry()
+    for method in ("describe.object", "describe.edit"):
+        assert method in registry
+        assert method in CONTEXTS
+    assert server_policy.required_role("describe.object") == server_policy.VIEWER
+    assert server_policy.required_role("describe.edit") == server_policy.EDITOR
+
+
+def test_which_kinds_have_images_is_the_schemas_to_say():
+    assert [
+        kind
+        for kind in ("part", "assembly", "scene", "sketch", "software", "package")
+        if description.takes_images(kind)
+    ] == [
+        "part",
+        "assembly",
+        "scene",
+        "sketch",
+    ]
+    assert description.desc_limit("part") == 1000
+    assert description.desc_limit("package") == 5000
+
+
+def test_a_description_is_read_and_written_where_it_is_declared(session, package):
+    answer = _describe(session, object="bracket")
+    assert answer["object"] == "//headerdemo:bracket" and answer["kind"] == "part"
+    assert answer["desc"] == "Holds a shelf" and answer["images"] == [] and answer["editable"] is None
+
+    _edit(session, object="bracket", desc="Holds two shelves:\nthe upper and the lower")
+    assert _config(package)["parts"]["bracket"]["desc"].strip() == "Holds two shelves:\nthe upper and the lower"
+    assert "# The outline the bracket is cut from." in (package / "partcad.yaml").read_text()
+    assert _describe(session, object="bracket")["desc"] == "Holds two shelves:\nthe upper and the lower"
+
+    _edit(session, object="bracket", desc="")
+    assert "desc" not in _config(package)["parts"]["bracket"]
+
+
+def test_an_instance_is_described_by_its_declaration(session, package):
+    _edit(session, object="bracket;thickness=6.5", desc="Thicker")
+    assert _config(package)["parts"]["bracket"]["desc"] == "Thicker"
+
+
+def test_a_package_and_software_have_a_description_and_no_images(session, package):
+    assert _describe(session, kind="package")["desc"] == "A package to describe"
+    assert _describe(session, kind="package")["images"] is None
+    _edit(session, kind="package", desc="Described")
+    assert _config(package)["desc"] == "Described"
+
+    assert _describe(session, object="firmware")["images"] is None
+    _edit(session, object="firmware", desc="Newer firmware")
+    assert _config(package)["software"]["firmware"]["desc"] == "Newer firmware"
+    with pytest.raises(JsonRpcError, match="no 'images:'"):
+        _edit(session, object="firmware", images=["a.png"])
+
+
+def test_an_alias_says_why_it_is_not_written(session, package):
+    before = (package / "partcad.yaml").read_text()
+    assert "alias" in _describe(session, object="copy")["editable"]
+    with pytest.raises(JsonRpcError, match="cannot be changed"):
+        _edit(session, object="copy", desc="No")
+    assert (package / "partcad.yaml").read_text() == before
+
+
+def test_an_image_is_attached_listed_and_removed(session, package):
+    content = base64.b64encode(PNG).decode("ascii")
+    answer = _edit(session, object="bracket", attach=[{"name": "/somewhere/else/photo.png", "content": content}])
+    assert answer["attached"] == ["images/photo.png"]
+    assert (package / "images" / "photo.png").read_bytes() == PNG
+    assert _config(package)["parts"]["bracket"]["images"] == ["images/photo.png"]
+
+    # The same bytes again are the same file; other bytes under that name are another.
+    assert _edit(session, object="bracket", attach=[{"name": "photo.png", "content": content}])["attached"] == [
+        "images/photo.png"
+    ]
+    other = base64.b64encode(PNG + b"\x00").decode("ascii")
+    assert _edit(session, object="bracket", attach=[{"name": "photo.png", "content": other}])["attached"] == [
+        "images/photo-1.png"
+    ]
+
+    # The header asks for the names alone; the Requirements tab for the files.
+    assert _describe(session, object="bracket")["images"] == [
+        {"path": "images/photo.png"},
+        {"path": "images/photo-1.png"},
+    ]
+    images = _describe(session, object="bracket", images=True)["images"]
+    assert [image["path"] for image in images] == ["images/photo.png", "images/photo-1.png"]
+    assert images[0]["mime"] == "image/png" and base64.b64decode(images[0]["content"]) == PNG
+
+    _edit(session, object="bracket", images=["images/photo.png", "https://example.com/drawing.png", "gone.png"])
+    images = _describe(session, object="bracket", images=True)["images"]
+    assert images[1] == {"path": "https://example.com/drawing.png", "url": "https://example.com/drawing.png"}
+    assert "cannot be read" in images[2]["error"]
+
+    _edit(session, object="bracket", images=[])
+    assert "images" not in _config(package)["parts"]["bracket"]
+
+
+def test_an_image_outside_the_package_is_refused(session, package):
+    before = (package / "partcad.yaml").read_text()
+    for image in ("../outside.png", "/etc/passwd"):
+        with pytest.raises(JsonRpcError, match="not a file of the package"):
+            _edit(session, object="bracket", images=[image])
+    with pytest.raises(JsonRpcError, match="at most"):
+        _edit(session, object="bracket", desc="x" * 1001)
+    with pytest.raises(JsonRpcError, match="Jinja2"):
+        _edit(session, object="bracket", desc="{{ no }}")
+    assert (package / "partcad.yaml").read_text() == before
+
+
+# ---------------------------------------------------------------------------
+# What the object header is drawn from
+# ---------------------------------------------------------------------------
+
+
+def test_an_object_is_described_as_its_listing_describes_it(session, package):
+    answer = _describe(session, object="bracket;thickness=6.5")
+    assert answer["name"] == "bracket" and answer["package"] == "//headerdemo" and answer["type"] == "basic"
+    assert answer["declared_in"] == str(package / "partcad.yaml")
+    assert answer["config"]["item_path"] is None
+    assert set(answer["config"]["parameters"]) == {"thickness"}
+
+    answer = _describe(session, object="firmware")
+    assert answer["kind"] == "software" and answer["type"] == "raw"
+    assert answer["config"]["item_path"] == str(package / "firmware.bin")
+
+    answer = _describe(session, object="copy")
+    assert answer["type"] == "alias"
+
+
+def test_a_package_is_described_without_what_it_declares(session):
+    answer = _describe(session, kind="package")
+    assert answer["kind"] == "package" and answer["name"] == "//headerdemo" and answer["package"] == "//"
+    assert "parts" not in answer["config"] and answer["config"]["desc"] == "A package to describe"
+
+
+def test_the_applied_parameters_are_answered_with_the_declarations(session):
+    answer = operations.params_object(
+        session, {"package": "//headerdemo", "object": "bracket", "params": {"thickness": 6.5}, "json": True}
+    )
+    assert answer["applied"] == {"thickness": 6.5}
+    assert [row["name"] for row in answer["parameters"]] == ["thickness"]
+    part = session.partcad_ctx.get_part("//headerdemo:bracket;thickness=6.5")
+    assert part.applied_parameters() == {"thickness": 6.5}
+
+
+def test_a_file_attached_to_a_change_that_is_refused_is_not_left_behind(session, package):
+    content = base64.b64encode(PNG).decode("ascii")
+    with pytest.raises(JsonRpcError, match="at most"):
+        _edit(session, object="bracket", desc="x" * 1001, attach=[{"name": "photo.png", "content": content}])
+    assert not (package / "images" / "photo.png").exists()
+    assert "images" not in _config(package)["parts"]["bracket"]

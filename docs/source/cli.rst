@@ -791,7 +791,11 @@ Object commands
 
 ``pc req list``, ``pc req add``, ``pc req remove`` and ``pc req test``
   What an object is required to be: its ``requirements:`` section (see :ref:`requirements`), listed, changed
-  one requirement at a time, and tested.
+  one requirement at a time, and tested. Of a part, an assembly, a scene, a sketch or a software object, found
+  by its name. Each kind may require only what means something of it (see :ref:`requirements-by-kind`), and
+  ``pc req add`` refuses the rest, saying why: a sketch has no ``match`` and no ``price`` and of ``physics`` its
+  ``dimensions`` alone, a scene has no ``match``, and software, a file, has its features and nothing else --
+  which nothing is run to check, so ``pc req test`` has nothing to say of one.
 
   ``pc req list <object>`` prints the section as PartCAD reads it, as YAML -- or JSON with ``--json``;
   ``--yaml`` asks for the default by name. ``--kind`` keeps only the requirements of a kind (``feature``,
@@ -2933,10 +2937,13 @@ be ``pc inspect``, and ``pc adhoc ide open`` used to be ``pc open``; those names
   * ``explorer`` -- what is selected in the PartCAD Explorer: each row's ``kind`` (``part``, ``assembly``,
     ``package``, ...), its full ``path`` (``//pub/examples:cube``, or a package's own path), what it is declared
     as and the file it is read from.
-  * ``inspector`` -- the object the PartCAD Inspector shows: its properties, every parameter it declares with
-    what the field holds **now** (``value``), and what the object was last shown with (``applied``). The two
-    differ when a value has been typed and Update not pressed. ``live: false`` says the Inspector's panel could
-    not be asked -- it is collapsed -- and the values are the applied ones.
+  * ``inspector`` -- the object on screen, as the Digital Thread's header and its two drawers say it: its
+    ``properties`` (the rows of the **Details** drawer), every parameter it declares with what its field in the
+    **Parameters** drawer holds **now** (``value``), and what the object was last shown with (``applied``). The
+    two differ when a value has been typed and **Apply** not pressed. ``live: false`` says the panel could not be
+    asked -- it is closed, or behind another editor -- and the values are the applied ones. The entry is named
+    after the PartCAD Inspector, the view that used to say this and is now the header; the name and the fields
+    are kept, since scripts read them.
   * ``viewer`` -- the Digital Thread: the ``tab`` and ``subTab`` on screen (``design``/``2d``) and, where the sub-tab
     holds a strip of its own, the ``study`` (``analysis``/``analysis-fea``/``analysis-fea-static``), what every tab
     strip offers and which tabs are disabled, and for **each sub-tab** its ``filters`` -- what it would send

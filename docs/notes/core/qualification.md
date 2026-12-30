@@ -99,8 +99,17 @@
   and the git hook `pc init` installs (`pre_commit_hook.py`) asks git, in shell, whether each one is staged as
   it is on disk: git is the client's, on the client's machine, and the hook is where a commit is.
 
+- **What each kind may require is one table** (`requirements.REQUIRED_OF`, in the pattern of `PACKAGE_SECTIONS`,
+  which is now read off it): for a part, an assembly, a scene, a sketch, software and a package, the sections its
+  `requirements:` may hold, the physical properties and the yes-or-no requirements. The daemon answers from it,
+  `requirements_edit.add(of=...)` refuses by it -- so `pc req add` and `requirements.add` do -- and the IDE offers
+  what it lists. It says what is *offered*, never what is read: a section a kind cannot hold that is already
+  written goes on failing with its reason when checked (`_verify_match`, `price_async`, `_verify_has`), and for
+  the two kinds that are no shape `parse_package` and `parse_software` keep it as a requirement that cannot be
+  read. Software's are its features alone (`check_software`), which nothing is built or run for. An object's
+  `desc:` and `images:` are `description.py`'s.
 - **What an object is required to be is one module** (`requirements.py`): the `requirements:` section of a
-  part, an assembly, a scene or a sketch -- `features` in words (and, of behaviour, the conditions they hold under), `parameters`, `ports`,
+  part, an assembly, a scene, a sketch or a software object -- `features` in words (and, of behaviour, the conditions they hold under), `parameters`, `ports`,
   `interfaces`, `physics`
   and `price` where any part of each may be null and the rest is a constant or a comparison (`>0`, `!0`, joined with
   commas). Any such value may be a *constraint*: `%...%` expressions over the object's parameters

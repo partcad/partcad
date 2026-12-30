@@ -152,8 +152,8 @@ word.
 ## 6. Show it in the IDE
 
 In an IDE -- `TERM_PROGRAM` is `vscode`, or `pc --no-ansi ide state` answers
-rather than saying no IDE is running -- open the object; the Inspector beside
-the 3D view lists its parameters and lets the user change them:
+rather than saying no IDE is running -- open the object; the Parameters drawer
+above the 3D view lists its parameters and lets the user change them:
 
 ```sh
 pc --no-ansi ide view --design-3d plate 2>&1

@@ -485,8 +485,8 @@ export class PartcadExplorer implements vscode.TreeDataProvider<PartcadItem> {
      * 'partcad.inspectPart' and the others; undefined if the tree does not have
      * it.
      *
-     * Built by 'expandItems', as the row is, so that the file the Inspector is
-     * told about is decided in one place: the Inspector asks for it after a
+     * Built by 'expandItems', as the row is, so that the file an inspection is
+     * told about is decided in one place: it is asked for after a
      * conversion, when the object's type and file have just changed.
      */
     findObject<Kind extends string>(
@@ -922,8 +922,8 @@ export class PartcadExplorer implements vscode.TreeDataProvider<PartcadItem> {
         for (const item of software) {
             // 'item_path' of a software object is the file itself - a firmware
             // image, a disk image, a binary - and not source anyone edits, so it
-            // is not handed over as a file to open. The inspector shows it as
-            // the path it is.
+            // is not handed over as a file to open. The Digital Thread's Details
+            // drawer shows it as the path it is.
             elements.push(new PartcadItem(dir, item.name, items.name, item, undefined, ITEM_TYPE_SOFTWARE));
         }
 

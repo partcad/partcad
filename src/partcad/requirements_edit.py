@@ -267,8 +267,13 @@ def _written(value):
     return _text(value)
 
 
-def _schema_errors(section, package: bool = False) -> list:
-    """What the schema says of 'section' as a 'requirements:' section: [message], each with where."""
+# The schema's definition of the section for the kinds that are no shape, and how each is read.
+_DEFINITIONS = {"package": "package-requirements", "software": "software-requirements"}
+_PARSERS = {"package": req.parse_package, "software": req.parse_software}
+
+
+def _schema_errors(section, of=None) -> list:
+    """What the schema says of 'section' as the 'requirements:' section of an object of kind 'of': [message], each with where."""
     import jsonschema.validators
 
     from partcad_utils import assy_lint
@@ -277,7 +282,7 @@ def _schema_errors(section, package: bool = False) -> list:
     definitions = schema["definitions"]
     validator_class = jsonschema.validators.validator_for(schema)
     data = _plain(section)
-    definition = "package-requirements" if package else "requirements"
+    definition = _DEFINITIONS.get(of or "", "requirements")
     target = {"$ref": "#/definitions/%s" % definition}
     if isinstance(data, dict):
         # Against the mapping's own branch of the section's 'oneOf', which
@@ -295,19 +300,19 @@ def _schema_errors(section, package: bool = False) -> list:
     return messages
 
 
-def _problems(section, package: bool = False) -> list:
-    declaration = (req.parse_package if package else req.parse)(_plain(section))
+def _problems(section, of=None) -> list:
+    declaration = _PARSERS.get(of or "", req.parse)(_plain(section))
     if declaration is None:
         return []
     return ["%s: %s" % (problem.name, problem.detail) for problem in declaration.problems]
 
 
-def _check(before, after, package: bool = False) -> None:
+def _check(before, after, of=None) -> None:
     """Refuse an edit that leaves the section reading worse than it did: a problem, or a schema error, it lacked."""
-    new = [problem for problem in _problems(after, package) if problem not in _problems(before, package)]
+    new = [problem for problem in _problems(after, of) if problem not in _problems(before, of)]
     if after is not None:
-        known = [] if before is None else _schema_errors(before, package)
-        new += [error for error in _schema_errors(after, package) if error not in known]
+        known = [] if before is None else _schema_errors(before, of)
+        new += [error for error in _schema_errors(after, of) if error not in known]
     if new:
         raise EditError("Nothing was written, because the requirements would not read: %s" % "; ".join(new))
 
@@ -352,7 +357,14 @@ def _exists(what: str) -> EditError:
 
 
 def add(
-    declaration: dict, kind: str, name: str, value=None, instances=None, replace: bool = False, package: bool = False
+    declaration: dict,
+    kind: str,
+    name: str,
+    value=None,
+    instances=None,
+    replace: bool = False,
+    package: bool = False,
+    of=None,
 ) -> str:
     """Write one requirement into 'declaration' (the object's own), and say what was written.
 
@@ -366,19 +378,27 @@ def add(
 
     A feature that replaces one keeps what is not said of it: a sentence alone
     changes the sentence, and a mapping what it has a key for, which takes it out
-    where its value is empty. 'package' is whether the requirements are a
-    package's own, which some of what an object's may say is refused in.
+    where its value is empty. 'of' is the kind of object the requirements are
+    of -- 'package' for a package's own, which 'package' says too -- and what
+    that kind may not require is refused, with the reason
+    ('requirements.REQUIRED_OF'). Unsaid, nothing is refused by kind.
     """
+    of = "package" if package else of
     if kind not in KINDS:
         raise EditError("'%s' is not a kind of requirement: it is one of %s" % (kind, ", ".join(KINDS)))
     if not isinstance(name, str) or not name.strip():
         raise EditError("A requirement needs a name")
     name = name.strip()
+    if of is not None:
+        said_of = has_key(name)[len("has_") :] if kind == "has" else name
+        why = req.not_required(of, KINDS[kind], said_of)
+        if why is not None:
+            raise EditError("Nothing was written: %s" % why)
 
     def edit(target: dict) -> str:
         section, before = _section_of(target)
         said = globals()["_add_" + kind](section, target, name, copy.deepcopy(value), instances, replace)
-        _check(before, section, package)
+        _check(before, section, of)
         _store(target, section)
         return said
 

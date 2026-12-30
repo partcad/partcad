@@ -106,7 +106,7 @@ On the command line
   describe one nobody has yet, and :ref:`tools-section` for the other kinds.
 
 In the IDE
-  **My Shops**, between the Explorer and the Inspector: **+** on a shop adds a tool to it (see :ref:`tools-ide`).
+  **My Shops**, under the Explorer: **+** on a shop adds a tool to it (see :ref:`tools-ide`).
 
 With an agent
   ``/pc:mfg-tools`` finds or writes the description of a printer or another tool you have, and puts it in the shop.

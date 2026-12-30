@@ -1,6 +1,6 @@
 # My Shops
 
-`PartcadShops.ts` is the view between the Explorer and the Inspector: the user's shops and the tools in each. It is a
+`PartcadShops.ts` is the view under the Explorer, the last of the side bar: the user's shops and the tools in each. It is a
 second writer of the files `partcad_utils/shops.py` writes, and `common/shops.ts` is the twin of that module: the same
 layout, the same rules for an alias and a name, the same refusals. The view needs no daemon to list, make, rename or
 remove a shop, so it works before PartCAD has started; it asks for two things, `tool.find` (what there is to add) and

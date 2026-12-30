@@ -246,6 +246,13 @@ export interface ViewerMessage {
      */
     exploded?: boolean;
     /**
+     * On a show: the values the object was built with, by parameter, each as
+     * the object holds it - what the viewer's header says it with. Absent from
+     * a PartCAD older than the key and for an object that declares none. See
+     * KEY_PARAMS in the Python module.
+     */
+    params?: Record<string, unknown> | null;
+    /**
      * On a show of what a part's machine makes - the CAM tab's - the machine and
      * the settings tried, as they were asked for. See KEY_CAM in the Python module.
      */

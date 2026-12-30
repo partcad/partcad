@@ -1745,6 +1745,21 @@
         }
       ]
     },
+    "software-requirements": {
+      "description": "What this software is required to be, written before it is: the features it has to provide, in words. Software is a file, so nothing else a 'requirements:' section can say - a parameter, a port, a physical property, a price, what it is made of - is true of it. A paragraph, a list of paragraphs, or a mapping of headings to paragraphs is also accepted and read as features.",
+      "oneOf": [
+        { "type": "string", "minLength": 1 },
+        { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true },
+        {
+          "type": "object",
+          "properties": {
+            "features": { "$ref": "#/definitions/package-requirement-features" }
+          },
+          "not": { "anyOf": [{ "required": ["parameters"], "properties": { "parameters": { "not": { "anyOf": [{ "type": "null" }, { "type": "string", "not": { "pattern": "^[a-zA-Z0-9_/.-]+$" } }] } } } }, { "required": ["ports"] }, { "required": ["interfaces"] }, { "required": ["physics"] }, { "required": ["match"] }] },
+          "additionalProperties": { "type": "string", "minLength": 1 }
+        }
+      ]
+    },
     "requirement-parameters": {
       "description": "The parameters this object has to take, by name: each one has to be declared under the object's 'parameters:' and used by its design -- read by its script or its template ('param_<name>'), worked out into an expression of its declaration, or acted on by PartCAD itself (an object-type parameter such as 'material' or 'tolerance'). Null requires only that; otherwise what its declaration has to say. A name, or a list of names, requires each of them. A sentence here (anything that is not a name) is read as the feature 'parameters', which is what it was before the section had structure",
       "oneOf": [
@@ -4042,6 +4057,12 @@
                   "description": "'assy' is an Assembly YAML file read as a scene, which is the same format without the 'how' sections. 'walls' is the walls standing on a plan, a sketch of rooms, closed spaces in them and standalone walls ('sketch', 'height', 'wall', 'interiorWall'), with no file at all. An engine's own scene format is implemented by that engine's plugin package and is named through it - 'sim-gazebo:world' for a Gazebo world (SDFormat), 'sim-mujoco:mjcf' for a MuJoCo model - which is the spelling that resolves it"
                 },
                 "desc": { "type": "string", "maxLength": 1000 },
+                "images": {
+                  "description": "The images this object was modeled from -- a drawing, a photo, a sketch. Paths relative to the package, shown beside the object in the generated README.",
+                  "type": "array",
+                  "items": { "type": "string", "minLength": 1 },
+                  "uniqueItems": true
+                },
                 "comments": { "$ref": "#/definitions/comments" },
                 "url": { "$ref": "#/definitions/url", "description": "Where to read about this: its product page, its datasheet, its documentation." },
                 "path": { "type": "string", "minLength": 1 },
@@ -4140,6 +4161,12 @@
                   "pattern": "^(:[^:]+|[^:]+:[^:]+)$"
                 },
                 "desc": { "type": "string", "maxLength": 1000 },
+                "images": {
+                  "description": "The images this object was modeled from -- a drawing, a photo, a sketch. Paths relative to the package, shown beside the object in the generated README.",
+                  "type": "array",
+                  "items": { "type": "string", "minLength": 1 },
+                  "uniqueItems": true
+                },
                 "comments": { "$ref": "#/definitions/comments" },
                 "url": { "$ref": "#/definitions/url", "description": "Where to read about this: its product page, its datasheet, its documentation." },
                 "path": { "type": "string", "minLength": 1 },
@@ -4546,6 +4573,7 @@
                   "description": "'raw' is the file handed over as it is, and is the default."
                 },
                 "desc": { "type": "string", "maxLength": 1000 },
+                "requirements": { "$ref": "#/definitions/software-requirements" },
                 "comments": { "$ref": "#/definitions/comments" },
                 "version": { "type": ["string", "number"], "minLength": 1 },
                 "url": { "$ref": "#/definitions/url" },
