@@ -47,6 +47,15 @@ FORMAT_HELP = {
 }
 
 
+# Of the two 'pc design' commands: 'pc export' and 'pc render' are kept as they were.
+_BUILD_ONLY = click.option(
+    "--build-only",
+    help="Build everything the files are made from, and write none of them: what was built is in the cache",
+    is_flag=True,
+    show_envvar=True,
+)
+
+
 def where_to_options(verb=None):
     """Add '-t', '-O' and '-e' to a command; 'verb' is what '-t' lists ('export', 'render', or None for either)."""
     decorators = (
@@ -65,7 +74,11 @@ def where_to_options(verb=None):
             type=str,
             show_envvar=True,
         ),
-        click.option_panel(PANEL, options=["--format", "--output-dir", "--options-package"]),
+        *(() if verb is None else (_BUILD_ONLY,)),
+        click.option_panel(
+            PANEL,
+            options=["--format", "--output-dir", "--options-package", *(() if verb is None else ("--build-only",))],
+        ),
     )
 
     def decorate(command):
@@ -87,4 +100,6 @@ def where_to_params(kwargs: dict) -> dict:
         "output_dir": os.path.abspath(output_dir) if output_dir else None,
         "format": kwargs.pop("format"),
         "options_package": kwargs.pop("options_package"),
+        # Said only where it is asked for.
+        **({"discard": True} if kwargs.pop("build_only", False) else {}),
     }

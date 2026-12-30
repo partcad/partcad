@@ -16,7 +16,7 @@ from . import cae as pc_cae
 from . import cmf
 from . import logging as pc_logging
 from . import part_factory as pf
-from . import reference, telemetry
+from . import printers, reference, telemetry
 from .shape_config_store import resolve_store_properties
 
 if typing.TYPE_CHECKING:
@@ -101,13 +101,27 @@ class PartFactoryAlias(pf.PartFactory):
 
             # pc_logging.debug("Initialized an alias to %s" % self.source)
 
+    async def source_part_async(self):
+        """What this points at, or None: as the printer prints it where this is taken as printed on one.
+
+        A reference is its source under another name, so on a printer it is
+        what its source is on that printer (see 'partcad.printers').
+        """
+        source = await self.ctx._get_part_async(self.source, referrer=self.project.name)
+        return printers.carried(self.ctx, source, self.config)
+
+    def source_part(self):
+        """'source_part_async' for whoever cannot wait for it."""
+        source = self.ctx._get_part(self.source, referrer=self.project.name)
+        return printers.carried(self.ctx, source, self.config)
+
     async def prepare_async(self, obj: "Shape") -> None:
         """Resolve the source, then prepare it.
 
         Resolving is the point: the source may live in another package, and
         asking the context for it loads - and so downloads - that package.
         """
-        source = await self.ctx._get_part_async(self.source, referrer=self.project.name)
+        source = await self.source_part_async()
         if not source:
             raise Exception(f"The alias source {self.source} is not found")
         await source.prepare_async()
@@ -131,7 +145,7 @@ class PartFactoryAlias(pf.PartFactory):
     async def instantiate(self, obj: "Shape"):
         with pc_logging.Action("Alias", obj.project_name, f"{obj.name}:{self.source_part_name}"):
 
-            source = await self.ctx._get_part_async(self.source, referrer=self.project.name)
+            source = await self.source_part_async()
             if not source:
                 pc_logging.error(f"The alias source {self.source} is not found")
                 return None
@@ -183,7 +197,7 @@ class PartFactoryAlias(pf.PartFactory):
         geometry by the source's ports under its own conditions. Each section
         is one statement, so a reference that writes one replaces the source's.
         """
-        source = self.ctx._get_part(self.source, referrer=self.project.name)
+        source = self.source_part()
         if not source:
             raise Exception(f"The alias source {self.source} is not found")
         resolved = resolve_store_properties(source.get_final_config(), self.config)
@@ -193,6 +207,11 @@ class PartFactoryAlias(pf.PartFactory):
         if restated:
             resolved = dict(resolved)
             resolved.update(restated)
+        printer = printers.spec_of(self.config)
+        if printer is not None:
+            # A source that is not printed itself has none, and a reference to it
+            # that says how it is printed is printed on this one all the same.
+            resolved = {**resolved, printers.PRINTED_ON: printer}
         return resolved
 
     async def get_tolerance(self):
@@ -205,7 +224,7 @@ class PartFactoryAlias(pf.PartFactory):
         None, which the manufacturability test reads as a part type that cannot
         say, and failed.
         """
-        source = await self.ctx._get_part_async(self.source, referrer=self.project.name)
+        source = await self.source_part_async()
         if not source:
             return None
         return await source.get_tolerance()

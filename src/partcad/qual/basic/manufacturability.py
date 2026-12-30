@@ -99,8 +99,23 @@ def _suppliers_key(suppliers: dict) -> str:
     return json.dumps(sorted([str(name), extra] for name, extra in suppliers.items()), sort_keys=True, default=str)
 
 
+async def _made_of_async(ctx, shape) -> list:
+    """What 'shape' is made of: the stock of a part, and what is placed in an assembly put together."""
+    if isinstance(shape, Part):
+        if pc_procurement.stock_name(shape) is None:
+            return []
+        source = PartConfiguration.get_manufacturing_data(shape).source
+        assert source is not None  # it names a stock
+        stock = await resolve_reference(ctx, shape, source)
+        return [] if stock is None else [stock]
+    if isinstance(shape, Assembly) and not shape.is_declared_purchasable():
+        await shape.do_instantiate()
+        return [child.item for child in shape.children if isinstance(child.item, (Part, Assembly))]
+    return []
+
+
 async def _sold_async(ctx: "Context", shape: "Shape", seen=()) -> list:
-    """How 'shape' is sold, and everything it is made of: its stock, and what is placed in an assembly put together.
+    """How 'shape' is sold, and everything it is made of ('_made_of_async').
 
     None of it is in the hash of any of them, because it is not what a thing
     is. In the order things are placed, and by no name.
@@ -110,19 +125,7 @@ async def _sold_async(ctx: "Context", shape: "Shape", seen=()) -> list:
     seen = (*seen, shape)
     config = _final_config(shape)
     sold = [config.get(key) for key in ("vendor", "sku", "count_per_sku")]
-    made_of = []
-    if isinstance(shape, Part):
-        if pc_procurement.stock_name(shape) is not None:
-            source = PartConfiguration.get_manufacturing_data(shape).source
-            assert source is not None  # it names a stock
-            stock = await resolve_reference(ctx, shape, source)
-            if stock is not None:
-                made_of.append(await _sold_async(ctx, stock, seen))
-    elif isinstance(shape, Assembly) and not shape.is_declared_purchasable():
-        await shape.do_instantiate()
-        for child in shape.children:
-            if isinstance(child.item, (Part, Assembly)):
-                made_of.append(await _sold_async(ctx, child.item, seen))
+    made_of = [await _sold_async(ctx, item, seen) for item in await _made_of_async(ctx, shape)]
     if not any(sold) and not any(made_of):
         return []
     return [sold, made_of]
@@ -279,6 +282,37 @@ class ManufacturabilityTest(BasicQualification):
             return ""
         return ".declared=" + hashlib.sha256(";".join(declared).encode()).hexdigest()[:16]
 
+    async def printed_async(self, ctx, shape, test_ctx: dict | None = None) -> dict | None:
+        """The printers of everything it is made of: a print in it that its printer cannot make is a failure of it too.
+
+        However deep: the stock of a part in an assembly, and what that is cut
+        from. Not of what is bought as it is.
+        """
+        from ... import printers, workshop
+
+        if workshop.current() is None:
+            return await super().printed_async(ctx, shape, test_ctx)
+        # Whose Build vs Buy choices say what of it is bought: as 'test_assembly' and 'stock_failure' have it.
+        root = (test_ctx or {}).get(self.BVB_ROOT) or f"{shape.project_name}:{shape.name}"
+        found, seen, pending = {}, set(), [shape]
+        while pending:
+            item = pending.pop()
+            if id(item) in seen:
+                continue
+            seen.add(id(item))
+            pending += await _made_of_async(ctx, item)
+            if isinstance(item, Part):
+                said = printers.printed_said(await printers.as_made_async(ctx, item, root))
+                if said is not None:
+                    found[f"{item.project_name}:{item.name}"] = said
+        if not found:
+            return None
+        text = json.dumps(sorted((name, said["digest"]) for name, said in found.items()))
+        return {
+            "printer": ", ".join(sorted({said["printer"] for said in found.values()})),
+            "digest": hashlib.sha256(text.encode()).hexdigest()[:16],
+        }
+
     def cache_key_loaded(self, ctx: "Context", shape: "Shape") -> str:
         """What a kept verdict turns on that no hash covers: what is loaded, and what the user chose."""
         declared = []
@@ -354,11 +388,10 @@ class ManufacturabilityTest(BasicQualification):
     # of the package of the object that is to be made, as 'Project.get_suppliers'
     # gives them, and as a cart carries them ('ProviderCartItem.suppliers').
     SUPPLIERS = "suppliers"
-    # And the object whose Build vs Buy choices decide what is bought: the one
-    # the run started from, the assembly being tested, which is whose tree the
-    # user chose in (see 'build_plan.choice_for'). A part asked about on its
-    # own is its own.
-    BVB_ROOT = "bvb_root"
+    # And, as 'BVB_ROOT', the object whose Build vs Buy choices decide what is
+    # bought: the one the run started from, the assembly being tested, which is
+    # whose tree the user chose in (see 'build_plan.choice_for'). A part asked
+    # about on its own is its own.
 
     async def supply_failure(self, ctx, shape: "Shape", suppliers=None) -> str | None:
         """Why this object cannot be supplied, or None if it can.
@@ -793,7 +826,7 @@ class ManufacturabilityTest(BasicQualification):
         if "log_wrapper" in test_ctx:
             tasks = [t.test_log_wrapper(tests_to_run, ctx, resolved, test_ctx) for t in tests_to_run]
         else:
-            tasks = [t.test(tests_to_run, ctx, resolved, test_ctx) for t in tests_to_run]
+            tasks = [t.test_cached(tests_to_run, ctx, resolved, test_ctx) for t in tests_to_run]
         results = await asyncio.gather(*tasks)
         if test_ctx.get(self.NOT_CACHEABLE) or not_kept:
             own_ctx[self.NOT_CACHEABLE] = True
@@ -884,7 +917,7 @@ class ManufacturabilityTest(BasicQualification):
                 if "log_wrapper" in test_ctx:
                     tasks = [t.test_log_wrapper(tests_to_run, ctx, object, test_ctx) for t in tests_to_run]
                 else:
-                    tasks = [t.test(tests_to_run, ctx, object, test_ctx) for t in tests_to_run]
+                    tasks = [t.test_cached(tests_to_run, ctx, object, test_ctx) for t in tests_to_run]
                 results = await asyncio.gather(*tasks)
                 if self.TEST_FAILED in results:
                     # Do not stop here: test the other objects right away

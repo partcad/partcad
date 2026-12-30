@@ -254,6 +254,11 @@ The plugin folder is named `claude`, but the command namespace comes from
   PartCAD installed (`pc version`, `pc daemon status`) and restarts it when it
   does not, and says what `pc daemon reset`, `pc system reset` and
   `pc system prune` would delete before it runs any of them, or `pc upgrade`.
+- **`/pc:sys-server`** — sets up, secures and uses a PartCAD server, which does the
+  work of `pc` on another machine: its `server.yaml` and `pc server check`, a service
+  (`pc server install`), Compose, the chart, the Terraform modules, tokens and roles,
+  and `pc remote` on the client's side. It runs nothing that installs or deploys
+  without a yes to that command, and has the user, not the agent, handle a token.
 - **`/pc:ops-deps-add <source>`** — adds a dependency to the package: a folder
   beside it, a git repository or a tarball, with `pc ops deps add`, pinned to a
   commit and tracking a branch. It fetches it, checks that it loads and that the
@@ -471,9 +476,10 @@ The plugin folder is named `claude`, but the command namespace comes from
   price; it records the user's choices with `pc manuf bvb`, where the IDE's Build vs
   Buy tab, `pc bom`, `pc supply` and `pc instructions` read them, and only once the user has said yes to them.
 - **`/pc:mfg-tools <tool>`** — records what the user makes things with: finds or
-  writes the `tool:` section of a screwdriver, a vise or a machine, and puts it in
-  their shop with `pc manuf tools`, so that the instructions show it at the steps
-  it is for.
+  writes the `tool:` section of a printer, a screwdriver or a vise, from the
+  user's own figures and never from guesses, and puts it in their shop with
+  `pc manuf tools`, so that a printed part is routed, checked and analysed for the
+  printer it is really printed on.
 - **`/pc:mfg-buy <object>`** — works out what has to be procured and what it
   costs: the bill of materials (`pc bom`), who can supply each line
   (`pc supply find`), the quotes (`pc supply quote`, `--cheapest`), and signing

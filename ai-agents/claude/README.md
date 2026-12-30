@@ -12,6 +12,8 @@ It brings PartCAD's skills and one MCP server.
   extension into Visual Studio Code or VSCodium when the session runs there.
 - `/pc:sys-healthcheck` finds out why PartCAD is slow, stuck or failing on this
   machine and repairs what it can; `/pc:ops-deps-add` adds a package to depend on.
+- `/pc:sys-server` sets up a PartCAD server for a team, in a cloud or on a machine
+  you have, and connects this machine to one.
 - `/pc:sys-init` creates a package; `/pc:des-gen` generates a part, an assembly, a
   scene or a sketch from a description, and `/pc:des-part-gen`, `/pc:des-assy-gen`,
   `/pc:des-scene-gen` and `/pc:des-sketch-gen` each of those directly. They settle
@@ -26,7 +28,8 @@ It brings PartCAD's skills and one MCP server.
   `/pc:cae-multibody-add` a simulation that shows a behaviour, and
   `/pc:cae-fea-from-sim` turns a simulation into a stress analysis of one part.
 - `/pc:mfg-add` says how a part is made; `/pc:mfg-bvb` helps decide what to build
-  and what to buy; `/pc:mfg-tools` records the tools you have; `/pc:mfg-buy` lists what to procure and gets quotes, and
+  and what to buy; `/pc:mfg-tools` records the printer and the other tools you
+  have; `/pc:mfg-buy` lists what to procure and gets quotes, and
   `/pc:mfg-buy-order` lays out the order for you to place;
   `/pc:mfg-assy-instructions` writes and checks the assembly instructions.
 - `/pc:ops-comments` acts on review comments and answers them; `/pc:ops-impact`

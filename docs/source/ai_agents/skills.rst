@@ -154,6 +154,13 @@ Setting up
   and runs those, a fix that installs software, or ``pc upgrade`` only once you
   have said yes to that exact command.
 
+``/pc:sys-server``
+  Sets up a :doc:`PartCAD server </server/index>` -- as a service, with Docker Compose, on
+  Kubernetes or in a cloud -- and connects this machine to one. It writes the
+  configuration and has ``pc server check`` read it, says what each thing it would
+  make is and costs, and makes it only once you have said yes to that exact
+  command. A token is yours to handle: it asks you to run what prints one.
+
 ``/pc:ops-deps-add``
   Adds a dependency -- a folder beside the package, a git repository, a tarball
   -- with ``pc ops deps add``, pinned to a commit and tracking a branch; fetches
@@ -465,10 +472,10 @@ Making and buying
   ``pc bom``, ``pc supply`` and ``pc instructions`` read them. It recommends; you decide.
 
 ``/pc:mfg-tools``
-  Records what you make things with: finds or writes the description of a
-  screwdriver, a vise or a machine you have, and puts it in your shop (``pc manuf
-  tools``), so that the instructions show it at the steps it is for. See
-  :ref:`tools`.
+  Records what you make things with: finds or writes the description of your
+  printer, or of another tool, from your own figures and not from guesses, and
+  puts it in your shop (``pc manuf tools``), so that a printed part is routed,
+  checked and analysed for the printer it is printed on. See :ref:`tools`.
 
 ``/pc:mfg-buy``
   Lists what has to be procured (``pc bom``), asks every supplier that can

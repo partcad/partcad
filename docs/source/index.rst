@@ -51,6 +51,7 @@ product development process.**
    config_scenes.rst
    config_making.rst
    config_tools.rst
+   config_printers.rst
    config_bom.rst
    config_output.rst
    plugins/index.rst
@@ -72,6 +73,12 @@ product development process.**
    ai_agents/skills.rst
    ai_agents/plugins.rst
    ai_agents/mcp.rst
+
+.. toctree::
+   :maxdepth: 2
+   :caption: Server
+
+   server/index.rst
 
 .. toctree::
    :maxdepth: 2

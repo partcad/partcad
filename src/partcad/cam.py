@@ -168,6 +168,12 @@ MATERIALIZE_KEY = "materialize"
 STOCK_KEY = "stock"
 REPRESENTATION_KEY = "representation"
 
+# The request key that carries a program another implementation wrote for a
+# print, whose shape '//builtin/cam:gcode' then reads off it: a slicer answers
+# with its program and says nothing of what the program makes.
+PROGRAM_KEY = "program"
+PROGRAM_READER = "//builtin/cam:gcode"
+
 # What an implementation answers with, asked to materialize: the product as a
 # shape, as STEP text, and a print as an SDF script.
 PRODUCT_KEYS = ("product", "product_step", "sdf_script")

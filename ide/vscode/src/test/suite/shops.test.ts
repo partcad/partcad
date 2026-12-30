@@ -188,7 +188,7 @@ suite('The shop', () => {
         test('are sent, with the choices, to what makes something or judges how it is made', () => {
             keep(TOOLS);
             writeChoices('//pkg:arm', { '//pkg:bracket': 'build' }, home);
-            assert.deepStrictEqual(withWorkshop('assembly.guide', { object: 'arm' }, home), {
+            assert.deepStrictEqual(withWorkshop('cam.settings', { object: 'arm' }, home), {
                 object: 'arm',
                 bvb: { '//pkg:arm': { '//pkg:bracket': 'build' } },
                 tools: { '3d-printer': '//shop:mini', driver: '//shop:ph2' },
@@ -196,14 +196,14 @@ suite('The shop', () => {
         });
 
         test('are sent as none, and not left out, by a shop that has none', () => {
-            // Left out, they say that whoever asks knows of no tools.
-            assert.deepStrictEqual(withWorkshop('manufacturing.plan', {}, home), { bvb: {}, tools: {} });
+            // Left out, they say that whoever asks knows of no printers.
+            assert.deepStrictEqual(withWorkshop('qual.report', {}, home), { bvb: {}, tools: {} });
         });
 
         test('are not sent over what a request says itself, nor to anything else', () => {
             keep(TOOLS);
             const said = { bvb: {}, tools: { '3d-printer': '//shop:old' } };
-            assert.deepStrictEqual(withWorkshop('assembly.guide', said, home), said);
+            assert.deepStrictEqual(withWorkshop('cae.analyze', said, home), said);
             const params = { package: '//pkg' };
             assert.strictEqual(withWorkshop('list.parts', params, home), params);
         });

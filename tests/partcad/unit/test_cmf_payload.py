@@ -338,7 +338,7 @@ def test_a_part_an_assembly_is_made_of_is_held_to_its_cmf_whatever_it_says_of_it
 def test_the_check_is_registered_and_catalogued():
     from partcad.qual import catalog, registry
 
-    assert "cmf" in [test.name for test in registry.builtin(4)]
+    assert "cmf" in [test.name for test in registry.builtin()]
     assert catalog.describe("cmf")["title"]
 
 

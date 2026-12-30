@@ -50,10 +50,12 @@ import time
 from typing import Callable, Iterable, List, Optional, Sequence
 
 from partcad_utils.framing import read_message, write_message
+from partcad_utils.server_protocol import RESTART_METHOD
 from partcad_utils.workspace import (
     LIVENESS_TIMEOUT,
     determine_root_path,
     is_alive,
+    is_listening,
     legacy_workspaces_dir,
     pid_path,
     resolved_state_dir,
@@ -70,14 +72,17 @@ __all__ = [
     "STOP_TIMEOUT",
     "daemon_state_dirs",
     "determine_root_path",
+    "forwarder_endpoint",
     "is_alive",
     "legacy_workspaces_dir",
     "live_daemon_dirs",
+    "live_forwarders",
     "resolved_state_dir",
     "socket_path",
     "state_dir_flag",
     "stop_all_daemons",
     "stop_daemon",
+    "stop_forwarder",
     "user_workspaces_dir",
     "wait_until_stopped",
     "workspace_dir",
@@ -127,16 +132,106 @@ def stop_daemon(
     return stopped
 
 
+def restart_daemon(
+    root_path: Optional[str] = None, timeout: float = LIVENESS_TIMEOUT, state_dir: Optional[str] = None
+) -> bool:
+    """Ask the workspace's daemon to make way for another, once it has finished what it is serving; whether there was one.
+
+    It listens no more once this returns, so that another can be started at once
+    beside it. One of a release from before it could be asked is stopped instead,
+    and waited for.
+    """
+    root = root_path or determine_root_path()
+    state_dir = state_dir or resolved_state_dir()
+    if os.name == "nt":  # pragma: no cover - exercised only on Windows
+        from partcad_utils.win_pipe import is_pipe_alive, pipe_name, pipe_request
+
+        pipe = pipe_name(root, state_dir)
+        if not is_pipe_alive(pipe, timeout):
+            return False
+        reply = pipe_request(pipe, RESTART_METHOD, timeout)
+        taken = isinstance(reply, dict) and "result" in reply
+    else:
+        sock = socket_path(root, state_dir)
+        if not is_alive(sock, timeout):
+            return False
+        taken = _ask_socket_daemon(sock, RESTART_METHOD, timeout)
+    if not taken:
+        stop_daemon(root, timeout, wait=STOP_TIMEOUT, state_dir=state_dir)
+    return True
+
+
+# What a forwarder's socket is called beside the daemon's: 'remote-<name>.socket'.
+FORWARDER_PREFIX = "remote-"
+STOP_METHOD = "daemon.stop"
+
+
+def forwarder_endpoint(remote_name: str, root: str, state_dir: str) -> str:
+    """Where the forwarder of the remote ``remote_name`` for the workspace at ``root`` listens, or would.
+
+    A forwarder is this machine's end of a server the workspace is served by
+    (`partcad_client.remote.forwarder`): what `pc daemon start` starts and prints there
+    instead of a daemon. Here, with the daemons, because it is stopped with them and
+    its own module needs an HTTP client.
+    """
+    if os.name == "nt":
+        from partcad_utils.win_pipe import pipe_name
+
+        return "%s-%s%s" % (pipe_name(root, state_dir), FORWARDER_PREFIX, remote_name)
+    return os.path.join(workspace_dir(root, state_dir), "%s%s.socket" % (FORWARDER_PREFIX, remote_name))
+
+
+def live_forwarders(state_dir: Optional[str] = None) -> List[str]:
+    """The endpoints of this user's forwarders in ``state_dir`` that something listens on."""
+    state_dir = state_dir or resolved_state_dir()
+    if os.name == "nt":  # pragma: no cover - Windows only
+        from partcad_utils.win_pipe import PIPE_PREFIX, pipe_basename_prefix
+
+        with contextlib.suppress(OSError):
+            prefix = pipe_basename_prefix(state_dir)
+            names = [name for name in os.listdir(PIPE_PREFIX) if name.startswith(prefix)]
+            return ["%s\\%s" % (PIPE_PREFIX, name) for name in sorted(names) if "-" + FORWARDER_PREFIX in name]
+        return []
+    pattern = os.path.join(user_workspaces_dir(state_dir), "*", FORWARDER_PREFIX + "*.socket")
+    return [path for path in sorted(glob.glob(pattern)) if is_listening(path)]
+
+
+def stop_forwarder(endpoint: str, timeout: float = 5 * LIVENESS_TIMEOUT) -> bool:
+    """Ask the forwarder at ``endpoint`` to stop; whether one did.
+
+    Nothing is asked of it first: whatever else it is asked, it asks the server, and
+    stopping what runs on this machine is no business of the server's.
+    """
+    if os.name == "nt":  # pragma: no cover - Windows only
+        return stop_pipe_daemon(endpoint, timeout)
+    client = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    client.settimeout(timeout)
+    try:
+        client.connect(endpoint)
+        stream = client.makefile("rwb")
+        write_message(stream, {"jsonrpc": "2.0", "id": 0, "method": STOP_METHOD, "params": {}})
+        reply = read_message(stream)
+        return isinstance(reply, dict) and "result" in reply
+    except OSError:
+        return False
+    finally:
+        with contextlib.suppress(OSError):
+            client.close()
+
+
 def _stop_socket_daemon(sock: str, timeout: float = LIVENESS_TIMEOUT) -> bool:
     """Send ``daemon.stop`` to the daemon listening on ``sock``; True if acked."""
-    if not is_alive(sock, timeout):
-        return False
+    return is_alive(sock, timeout) and _ask_socket_daemon(sock, STOP_METHOD, timeout)
+
+
+def _ask_socket_daemon(sock: str, method: str, timeout: float) -> bool:
+    """Ask the daemon listening on ``sock`` for something of its process; True if it answered that it does it."""
     client = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     client.settimeout(timeout)
     try:
         client.connect(sock)
         stream = client.makefile("rwb")
-        write_message(stream, {"jsonrpc": "2.0", "id": 0, "method": "daemon.stop", "params": {}})
+        write_message(stream, {"jsonrpc": "2.0", "id": 0, "method": method, "params": {}})
         # Report success only on an acknowledged stop, so the CLI does not
         # claim "stopped" for a daemon that never answered.
         reply = read_message(stream)
@@ -262,6 +357,10 @@ def stop_all_daemons(
     safe.
     """
     stopped = []
+    # And the forwarders, which run from the same files: said nothing of, since they
+    # are no daemons, and a client that finds one gone starts another.
+    for endpoint in live_forwarders(state_dir):
+        stop_forwarder(endpoint)
     if os.name == "nt":  # pragma: no cover - exercised only on Windows
         from partcad_utils.win_pipe import is_pipe_alive
 

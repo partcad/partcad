@@ -21,6 +21,7 @@ import rich_click as click
 
 from partcad_utils import simulation_state
 
+from ... import workshop
 from ...analysis import chosen_kinds, kind_options, subject_options, subject_param
 from ...exported import kind_option_check, write_files
 from ...impl_params import impl_param_option, impl_param_params
@@ -135,6 +136,7 @@ def cli(
             # Only when said: a moment of a run in a world, which an analysis of a solid has none of.
             **({"at": at} if at else {}),
             **param_params(params),
+            **workshop.params(),
             **impl_param_params(impl_params),
         },
         needs_context=True,

@@ -11,7 +11,9 @@ not a distribution of its own; run all commands below from the repo root unless 
 `--offline`, `--force-update`, `--python-sandbox` when one was actually chosen, verbosity — which otherwise stop
 at the client's own `user_config`), while `stop` calls `partcad_client.daemon.stop_daemon()`. `start` asks for a
 daemon started *with those settings*: one already running with others restarts (`daemon.settings`, see
-`partcad_service_json_rpc/config_restart.py`) rather than being reused with the flags dropped. Every other
+`partcad_service_json_rpc/config_restart.py`) rather than being reused with the flags dropped. `pc daemon restart` asks
+for `daemon.restart`: a daemon of this machine makes way and another is started beside it, and in a workspace a remote
+serves it is the server that is asked, on a connection to no workspace, by its administrator's role. Every other
 command takes whatever daemon is running, since it sends its own configuration with each request.
 
 These two are also the VS Code extension's way in. It does not derive socket paths or probe liveness itself: it
@@ -46,13 +48,25 @@ writes `partcad.yaml` and `Render` alone, is left for the FreeCAD addon), `confi
 `user_config` with its `--threads-max`/`PC_*` overrides), `healthcheck` (diagnoses this host), and **all of
 `pc system ...`** — `system status`, `system reset` and `system set telemetry ...` act on the machine the CLI
 runs on, by definition: its internal state directory, its user configuration — and `upgrade`, which replaces
-that machine's installation. Still unmigrated: `supply order` and `supply caps`. (`supply find` and `supply quote`
+that machine's installation. `system locale show|set|locate|settings` is the same rule for where the *user* is:
+their country, address and location in their own file, and the location service of the computer they sit at
+(`partcad_client.location`). None of the four imports `partcad`; the editor extension's first-run question runs
+them with `--json` (see [Where the user is](../../docs/notes/vscode/locale.md)), and their shared reading of the file is
+`click/locale_state.py` -- not beside them, where the loader would take it for a command. Still unmigrated: `supply order` and `supply caps`. (`supply find` and `supply quote`
 are daemon commands: a provider is a plugin, whose code runs in a sandbox or a container the daemon owns. They send
 the Build vs Buy choices with the request, as `bom` and `instructions` do. `pc manuf bvb` makes those choices: it asks the
 daemon for the lines, `manufacturing.tree`, and writes this machine's shop itself. `pc bvb`, its old name, is kept as a
 hidden alias. `pc manuf shops` and `pc manuf tools` are the client's too, and ask the daemon for two things: `tool.info`,
 which reads a tool's `tool:` section, and `tool.find`, which tools there are to add. A command that builds, checks, routes or analyses sends the shop with its request:
 `**workshop.params()`, `click/workshop.py`, which reads the choices and the default tools of the shop in use.)
+
+Where a daemon command runs is not the command's to know. `service.run` connects through `partcad_client.client.connect`,
+which goes to the server a remote names (`--remote`, `PC_REMOTE`, `pc remote use`) or to this machine's daemon, and
+passes on what the command is about: the package of `-p`, and that `adhoc.*` is about files of this machine. `pc remote`
+and `pc server` are in-process: the first writes this user's configuration and the workspace's, the second runs a server
+here. The root command takes the two files of the workspace `-p` or the current directory is in
+(`client.follow_workspace`, `partcad_utils.workspace_config`) before it applies its own options over them. A command
+that needs the daemon to be on *this* machine asks `client.selected_remote()` and says so, as `pc ide view` does.
 
 `pc daemon ...` is the other side of that pair, command for command: `daemon start|stop` manage the process,
 while **`daemon status`** (with its `config` and `env` subcommands), **`daemon reset`** and **`daemon set
@@ -64,6 +78,11 @@ background daemon has nobody to ask for confirmation; a destructive confirmation
 in the client, before the call. (The daemon and the CLI share a machine today, so the two state directories
 coincide; they will not once a daemon can be remote, which is why the commands are separate. `daemon reset`
 carries a TODO to gate it behind access control before that happens.)
+
+**`pc server ...` is in-process, whole.** A PartCAD server (`partcad_service_json_rpc.server`, `docs/design/server.md`) is a service of
+the machine it runs on, as the daemon is, and what these commands do is run one in the foreground, say whether its
+configuration would start, and write the file of its tokens. Running one is `partcad-json-rpc --http`, called in this process. There is no method for any of it, on the daemon or on the
+server. `pc server` is about a server on *this* machine; pointing `pc` at one elsewhere is a group of its own.
 
 **`pc ide open` and `pc adhoc ide open` make the only daemon calls an in-process command makes**, and `IN_PROCESS_DAEMON_CALLS` in
 `tests/partcad_cli/unit/test_command_boundary.py` is where it is written down -- one method at a time, so

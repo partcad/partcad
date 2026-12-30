@@ -61,11 +61,11 @@ How PartCAD runs things at the same time without deadlocking, doing one thing tw
   process and it is the machine, not the thread pool, that decides how many fit; `threadsMax` sizes it. Both are
   polled rather than blocked on: they are taken from several event loops at once (a part is instantiated on a
   worker thread running a loop of its own), and a task that blocked its own loop waiting for a lock the task
-  beside it is about to release would never see it released. The slots are a process-wide count that can be
-  **resized**, because a daemon outlives every configuration it serves: `sandbox_lock.follow(config)` sizes them
-  for the configuration a request carries, and the daemon calls it in `context.create` and in `_ctx` (see
-  `src/partcad_service_json_rpc/AGENTS.md`). Sized once at import, they ignored the `PC_THREADS_MAX` of every
-  command a warm daemon served.
+  beside it is about to release would never see it released. The slots are the process's, sized once by its own
+  configuration, and nothing a request says changes them: a daemon serves several at once. Work asked for with a
+  *smaller* `threadsMax` is held to that many of them (`sandbox_lock.limit(config)`, for the context it is called in and
+  everything started from it), which is how the `PC_THREADS_MAX` of a command reaches a warm daemon (see
+  [What the daemon owns](../daemon/context.md)).
 
 - **`threadsMax` is never below `THREADS_MAX_MINIMUM` (4)**, and the floor is applied where the value is read, in
   `partcad_utils.user_config`: the file, `PC_THREADS_MAX`, a client's configuration (`from_dict`), and an

@@ -14,8 +14,10 @@ purchasable assembly has a supplier, the way it always has for a part.
 """
 
 import asyncio
+import types
 
 import partcad as pc
+from partcad.cache import Cache
 from partcad.qual.basic import manufacturability
 from partcad.qual.qualification import Qualification
 
@@ -53,6 +55,8 @@ class _Provider:
 def _context(suppliers=(PROVIDER_NAME,), available=True):
     """A context whose supplier lookup is answered locally"""
     ctx = pc.Context(SUPPLY_BOM_PACKAGE)
+    # No verdict is kept, or a check asked twice is one that was not asked.
+    ctx.cache_tests = Cache("tests", types.SimpleNamespace(cache=False))
 
     async def find_part_suppliers(cart_item, cart=None):
         return list(suppliers)

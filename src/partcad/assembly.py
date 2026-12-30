@@ -174,6 +174,8 @@ class Assembly(Shape):
     rendered_source: typing.Callable[[], str]
     import_factory: "AssemblyFactoryImported"
     step_factory: "AssemblyFactoryStep"
+    # The printers the prints in it are on, of a view of an assembly as it is made (see 'printers.as_made_async').
+    printed_with: typing.List[str]
 
     def __init__(self, project_name: str, config: dict = {}):
         super().__init__(project_name, config)

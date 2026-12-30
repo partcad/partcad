@@ -369,8 +369,8 @@ def test_execute_sends_the_choices_with_the_methods_that_take_them(tmp_path, mon
     assert request["bvb"] == {"//pkg:robot": {"//pkg:arm": "build"}}
 
 
-def test_every_client_sends_the_shop_to_what_works_in_it():
-    """A client that leaves the tools out is answered without them, and nothing says so.
+def test_every_client_sends_the_shop_to_what_asks_of_a_print():
+    """A client that leaves the tools out gets the part as it is declared, and nothing says so.
 
     So every method the daemon answers in the workshop of whoever asks
     ('operations._in_workshop') is one the MCP server sends the shop with, and
@@ -381,13 +381,13 @@ def test_every_client_sends_the_shop_to_what_works_in_it():
 
     working = operations._in_workshop(lambda session, params: None).__code__
     asked = {name for name, method in methods._OPERATIONS.items() if method.__code__ is working}
-    assert "assembly.guide" in asked and "qual.run" in asked
+    assert "cam.route" in asked and "qual.run" in asked
     assert asked <= mcp_server._TAKES_WORKSHOP
 
     source = Path(__file__).parents[2] / "ide" / "vscode" / "src" / "common" / "shops.ts"
     listed = re.search(r"WORKSHOP_METHODS.*?\(\[(.*?)\]\)", source.read_text(encoding="utf-8"), re.DOTALL)
-    # But for 'pc qual test', which it runs as a command.
-    assert set(re.findall(r"'([\w.]+)'", listed.group(1))) == asked - {"qual.run"}
+    # 'pc design cam', which the extension does not run, and 'pc qual test', which it runs as a command.
+    assert set(re.findall(r"'([\w.]+)'", listed.group(1))) == asked - {"cam.route", "qual.run"}
 
 
 @pytest.mark.parametrize("method", ["supply.find", "supply.quote.cart", "qual.run"])
@@ -412,6 +412,18 @@ def test_execute_leaves_the_choices_it_was_given_alone(tmp_path, monkeypatch):
     assert "bvb" not in chosen and chosen["choices"] == {"//pkg:arm": "buy"}
     (info,) = requests(daemon, "info.object")
     assert "bvb" not in info
+
+
+def test_execute_needs_no_shop_for_what_it_was_given(tmp_path, monkeypatch):
+    """A shop that cannot be read is no reason to refuse a request that says everything it would have been read for."""
+
+    def unreadable():
+        raise mcp_server.shops.ShopError("there is no shop 'gone'")
+
+    monkeypatch.setattr(mcp_server.shops, "workshop", unreadable)
+    daemon, server = serve(tmp_path, {"bom": lambda params, emit: {}})
+    call(server, "execute", {"method": "bom", "params": {"object": "robot", "bvb": {}, "tools": {}}})
+    assert requests(daemon, "bom")[0]["tools"] == {}
 
 
 # --- Results -----------------------------------------------------------------

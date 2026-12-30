@@ -190,9 +190,10 @@ hiddenimports += command_modules()
 hiddenimports += collect_submodules("partcad_utils")
 hiddenimports += collect_submodules("partcad_client")
 
-# The JSON-RPC service (`partcad-json-rpc`). Its HTTP transport imports aiohttp
-# lazily, inside a function that is only reached in HTTP mode, so PyInstaller's
-# static analysis does not see it; name it (and the service package) explicitly.
+# The JSON-RPC service (`partcad-json-rpc`). As a server (`--http`, `pc server`) it
+# imports aiohttp, its listeners and its authenticators only once it has a
+# configuration that asks for them, so PyInstaller's static analysis does not see
+# them; name them (and the service package) explicitly.
 hiddenimports += collect_submodules("partcad_service_json_rpc")
 hiddenimports += collect_submodules("aiohttp")
 
@@ -404,7 +405,7 @@ EXCLUDES += [
 # bundle:
 #
 #   * `Shape.convert("build123d"/"cadquery")` and `Shape.show()`'s live-object
-#     ancestry are library APIs, and this bundle is three console programs, not
+#     ancestry are library APIs, and this bundle is four console programs, not
 #     an importable library. `convert()` already warns and re-raises when the
 #     library is absent, which is what a wheel user without it sees too.
 #   * `Shape._to_envelope()` encodes a live shape a factory built in-process.

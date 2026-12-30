@@ -60,6 +60,10 @@ All of it
      - **Restart PartCAD**, **Update PartCAD**
      - ``pc healthcheck``, ``pc upgrade``
      - ``/pc:sys-healthcheck``
+   * - :ref:`Have a server do the work <howto-server>`
+     - --
+     - ``pc remote``, ``pc server``
+     - ``/pc:sys-server``
    * - :ref:`Report a problem with PartCAD <howto-report-issue>`
      - --
      - ``pc system issue``

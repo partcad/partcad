@@ -74,7 +74,7 @@ option_groups = [
     },
     {
         "name": "Dependency management options",
-        "options": ["--force-update", "--offline", "--devel-index", "--internal-state-dir"],
+        "options": ["--force-update", "--offline", "--devel-index", "--internal-state-dir", "--remote"],
     },
     {
         "name": "Sandbox options",
@@ -109,6 +109,7 @@ option_groups = [
             "--cache-memory-double-cache-max-entry-size",
             "--cache-remote",
             "--cache-remote-server",
+            "--cache-bucket",
             "--cache-s3",
             "--cache-s3-bucket",
             "--cache-s3-endpoint-url",
@@ -133,7 +134,9 @@ command_groups = [
         # `config`, `system` and `daemon` about the host it runs on, and `login`
         # writes the credentials of a plugin into that host's configuration.
         "name": "Host commands",
-        "commands": ["version", "upgrade", "config", "login", "system", "daemon"],
+        # 'server' and 'remote' beside 'daemon': all three are about which PartCAD
+        # does the work, here or on another machine.
+        "commands": ["version", "upgrade", "config", "login", "system", "daemon", "server", "remote"],
     },
     {
         "name": "Package commands",
@@ -340,11 +343,19 @@ click.rich_click.COMMAND_GROUPS = {
     help='The memcached server backing the remote cache, "host" or "host:port"',
 )
 @click.option(
+    "--cache-bucket",
+    type=str,
+    default=None,
+    show_envvar=True,
+    help="The bucket of the object store cache: s3://BUCKET/PREFIX (needs the 'aws' extra), gs://BUCKET/PREFIX or "
+    "az://ACCOUNT/CONTAINER/PREFIX",
+)
+@click.option(
     "--cache-s3",
     is_flag=True,
     default=None,
     show_envvar=True,
-    help="Enable the object store cache; needs the 'aws' extra",
+    help="Enable the object store cache in Amazon S3; needs the 'aws' extra. '--cache-bucket s3://...' says the same",
 )
 @click.option(
     "--cache-s3-bucket",
@@ -414,6 +425,16 @@ click.rich_click.COMMAND_GROUPS = {
         "~/.partcad/config.yaml ('pc system set internal-state-dir'), else ~/.partcad. Each directory has daemons "
         "of its own, with their sockets under DIR/workspaces/, so DIR can be at most about 60 characters long on "
         "macOS and 65 on Linux for a daemon to serve from it"
+    ),
+)
+@click.option(
+    "--remote",
+    type=str,
+    default=None,
+    show_envvar=True,
+    help=(
+        "Run against the PartCAD server of this name ('pc remote list'), whatever serves the workspace otherwise; "
+        "'local' is the daemon of this machine. Default: the remote the workspace was given to ('pc remote use'), if any"
     ),
 )
 @click.option(
@@ -534,6 +555,7 @@ def cli(ctx: click.Context, verbose: bool, quiet: bool, no_ansi: bool, path: str
         ("PC_CACHE_MEM", "cache_memory"),
         ("PC_CACHE_REMOTE", "cache_remote"),
         ("PC_CACHE_REMOTE_SERVER", "cache_remote_server"),
+        ("PC_CACHE_BUCKET", "cache_bucket"),
         ("PC_CACHE_S3", "cache_s3"),
         ("PC_CACHE_S3_BUCKET", "cache_s3_bucket"),
         ("PC_CACHE_S3_ENDPOINT_URL", "cache_s3_endpoint_url"),
@@ -542,6 +564,7 @@ def cli(ctx: click.Context, verbose: bool, quiet: bool, no_ansi: bool, path: str
         ("PC_JAVASCRIPT_SANDBOX", "javascript_sandbox"),
         ("IGNORE_BUNDLED_OPENSCAD", "ignore_bundled_openscad"),
         ("PC_INTERNAL_STATE_DIR", "internal_state_dir"),
+        ("PC_REMOTE", "remote"),
         ("PC_FORCE_UPDATE", "force_update"),
         ("PC_OFFLINE", "offline"),
         ("PC_DEVEL_INDEX", "devel_index"),
@@ -555,6 +578,15 @@ def cli(ctx: click.Context, verbose: bool, quiet: bool, no_ansi: bool, path: str
         ("PC_TELEMETRY_SENTRY_ATTACH_STACKTRACE", "telemetry_sentry_attach_stacktrace"),
         ("PC_TELEMETRY_SENTRY_TRACES_SAMPLE_RATE", "telemetry_sentry_traces_sample_rate"),
     ]
+
+    # The settings of the workspace this command is about, over the user's and under
+    # what the command line says next. Where they are is in the state directory, so
+    # that is applied first (see 'partcad_utils.workspace_config').
+    if kwargs.get("internal_state_dir") is not None:
+        pc_user_config.apply("internal_state_dir", kwargs["internal_state_dir"])
+    from partcad_client.client import follow_workspace
+
+    follow_workspace(path)
 
     for _env_var, attrib in user_config_options:
         value = kwargs.get(attrib, None)
@@ -667,6 +699,7 @@ def cli(ctx: click.Context, verbose: bool, quiet: bool, no_ansi: bool, path: str
             ("PC_CACHE_MEM", "cache_memory"),
             ("PC_CACHE_REMOTE", "cache_remote"),
             ("PC_CACHE_REMOTE_SERVER", "cache_remote_server"),
+            ("PC_CACHE_BUCKET", "cache_bucket"),
             ("PC_CACHE_S3", "cache_s3"),
             ("PC_CACHE_S3_BUCKET", "cache_s3_bucket"),
             ("PC_CACHE_S3_ENDPOINT_URL", "cache_s3_endpoint_url"),
@@ -675,6 +708,7 @@ def cli(ctx: click.Context, verbose: bool, quiet: bool, no_ansi: bool, path: str
             ("PC_JAVASCRIPT_SANDBOX", "javascript_sandbox"),
             ("IGNORE_BUNDLED_OPENSCAD", "ignore_bundled_openscad"),
             ("PC_INTERNAL_STATE_DIR", "internal_state_dir"),
+            ("PC_REMOTE", "remote"),
             ("PC_FORCE_UPDATE", "force_update"),
             ("PC_OFFLINE", "offline"),
             ("PC_DEVEL_INDEX", "devel_index"),
@@ -709,10 +743,7 @@ def cli(ctx: click.Context, verbose: bool, quiet: bool, no_ansi: bool, path: str
                 object_id, key, value = parse_override(override)
             except ValueError as e:
                 raise click.BadParameter(str(e), ctx=ctx, param_hint="'--extra-param'") from e
-            pc_user_config.parameter_config[object_id] = {
-                **(pc_user_config.parameter_config[object_id] or {}),
-                key: value,
-            }
+            pc_user_config.override_parameter(object_id, key, value)
 
         # Prepare the callboack to be used by command handlers should they need a PartCAD context object
         def get_partcad_context():

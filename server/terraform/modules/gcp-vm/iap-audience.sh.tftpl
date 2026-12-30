@@ -1,0 +1,16 @@
+# IAP's audience is this very backend service, by its number. It is made of this machine, and
+# so after it.
+metadata=http://metadata.google.internal/computeMetadata/v1
+backend=''
+for _ in $(seq 60); do
+  access="$(curl -sf -H 'Metadata-Flavor: Google' "$metadata/instance/service-accounts/default/token" |
+    sed -E 's/.*"access_token": *"([^"]+)".*/\1/' || true)"
+  backend="$(curl -sf --config <(printf 'header = "Authorization: Bearer %s"\n' "$access") \
+    'https://compute.googleapis.com/compute/v1/projects/${project}/global/backendServices/${backend}?fields=id' |
+    sed -nE 's/.*"id": *"([0-9]+)".*/\1/p' || true)"
+  [ -n "$backend" ] && break
+  sleep 10
+done
+[ -n "$backend" ] || { log "the backend service is not here, so nobody could be let in"; exit 1; }
+number="$(curl -sf -H 'Metadata-Flavor: Google' "$metadata/project/numeric-project-id")"
+sed -i "s|@IAP_AUDIENCE@|/projects/$number/global/backendServices/$backend|" "$CONFIG"

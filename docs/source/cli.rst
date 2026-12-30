@@ -266,7 +266,7 @@ of wheels, so while the daemon creates a sandbox or installs into one, ``pc`` wa
 five. On a network that is slow or down, the command ends with ``pip``'s own error -- a host it could not
 resolve, a package it could not fetch -- rather than with "the PartCAD service stopped responding".
 
-The daemon of a workspace runs one command at a time. A command that is typed while another one runs waits for it, and
+A daemon runs one command at a time for each workspace. A command that is typed while another one runs there waits for it, and
 says so after three seconds, unless it was asked to be quiet. It waits for as long as the one ahead has a declared
 timeout open, or goes on saying what it does. Behind one that does neither it gives up after its own five minutes, even
 if the one ahead was started with ``PC_DAEMON_IDLE_TIMEOUT=0``: set that for the one that waits as well.
@@ -392,6 +392,14 @@ Host commands
     convention, which has to be removed by hand. ``--stale`` narrows it to what is out of date: images built
     for another PartCAD release, and containers nothing is using.
   - ``pc system set`` — Set system-wide settings, such as the telemetry type, environment, and Sentry DSN.
+  - ``pc system locale`` — Where you are, for ordering manufacturing or handling manufacturing orders (see
+    :ref:`user-location-access`). ``show`` prints the country, language, currency, address and location this
+    computer's configuration says, and what PartCAD works out where it says nothing; ``set`` writes any of them
+    (an empty value removes one) together with ``--manufacturing-orders`` and ``--location-access``; ``locate``
+    asks this computer's location service -- Windows' location service, Core Location, GeoClue -- and with
+    ``--save`` keeps the answer, rounded to about a kilometre (``--if-allowed`` keeps it only while the configuration
+    says ``locationAccess: true``, which is how the IDE's daily refresh runs it); ``settings`` opens the system's location privacy
+    settings. Each takes ``--json``, which is how the PartCAD IDE and the VS Code extension run them.
   - ``pc system telemetry`` — Inspect or clear locally stored telemetry data (``info``, ``clear``).
 
 ``pc upgrade``
@@ -421,11 +429,16 @@ Host commands
   - ``pc daemon start`` — Start this workspace's daemon if it is not already running, and print the endpoint
     it serves on — a socket path, or a named pipe on Windows. This is also how the VS Code extension finds the
     daemon, so that "where is it" has one implementation rather than one per language. The endpoint is printed
-    once the daemon answers on it, so whoever reads it can connect straight away.
+    once the daemon answers on it, so whoever reads it can connect straight away. With ``--json`` it
+    prints an object: the ``endpoint``, and beside it the configuration of the workspace (``userConfig``), which an editor
+    extension begins its session with. That can have credentials in it.
   - ``pc daemon stop`` — Stop the daemon serving this workspace, and say whether one was running.
     ``--all`` stops every PartCAD daemon on this machine and waits for each to exit, which is what
     the IDE's uninstaller and ``install.sh --uninstall`` run before removing the files a daemon runs
     from; it exits non-zero if one did not stop.
+  - ``pc daemon restart`` — Have the daemon serving this workspace finish what it is doing and make way for a new one,
+    which is started at once. Where a PartCAD server serves the workspace, it is the server that restarts, for everybody
+    on it, and only its administrators may ask: see :doc:`server/machine`.
   - ``pc daemon status`` — Display the state of the internal data the daemon holds.
   - ``pc daemon status config`` — Dump the configuration the daemon itself resolved, the daemon-side
     counterpart of ``pc system status config``. The two differ on purpose: a daemon is warm and shared per
@@ -457,6 +470,118 @@ Host commands
     process rather than by forking; ``pc daemon start``/``stop`` work the same way and print the same kind of
     answer, and every other command uses that daemon as it does elsewhere — the same warm context the editor
     extension is served from.
+
+``pc server``
+  Run a PartCAD *server* on this machine: the same service the daemon is, for clients on other machines, or for
+  other users of this one. It listens where its configuration says, asks who is calling, and serves
+  every workspace it is configured with, side by side. ``partcad-json-rpc --http`` is the same program without
+  ``pc``.
+
+  - ``pc server run`` — Run one in the foreground, until it is interrupted. With no configuration it serves
+    the package it is started in, on ``127.0.0.1:8017``, to whoever has the token it prints the first time.
+  - ``pc server check`` — Say whether a server would start with its configuration, and what is wrong with it if
+    not. A listener that would serve the network without authenticating anybody, or be sent credentials in the
+    clear, is refused rather than warned about.
+  - ``pc server install`` — Have this machine keep one running: a systemd user unit or a LaunchAgent of yours, or with
+    ``--system`` (and ``sudo``) a service of the whole machine, as a user of its own, configured by
+    ``/etc/partcad/server.yaml``. ``pc server status`` says whether it runs and whether it answers (exit status 3 where it
+    does not), and ``pc server uninstall`` takes it back and leaves the machine as it was. ``systemctl reload``, or
+    ``SIGHUP``, reads the configuration and the certificates again and keeps the connections.
+  - ``pc server token add <name>`` — Make a token and print it, once. It is kept nowhere: the token file holds
+    its hash. ``--expires 90d`` (or ``12h``, ``30m``) makes one that ends. ``pc server token list`` shows the
+    names and when they expire, and ``pc server token remove <name>`` takes one back at once.
+    ``--file <path>`` names the token file itself, for a server elsewhere that is given it, such as a Secret of a
+    cluster's.
+  - ``pc server workspace list`` — The workspaces of the running server, where their files come from and how they
+    stand. ``pc server workspace sync <name>`` fetches one the server cloned and moves it to its branch; one with
+    changes of its own is left as it is, unless ``--discard`` throws them away. ``pc server workspace add <name>``
+    has the server serve one more, a ``--directory`` of its machine or a repository (``--git <url> --ref <branch>``),
+    and ``pc server workspace remove <name>`` one fewer. With ``pc --remote <name>`` these ask that server instead of
+    this machine's.
+
+  Each takes ``--config <file>``; without it the configuration is ``PC_SERVER_CONFIG``, else
+  ``/etc/partcad/server.yaml``, else ``server/server.yaml`` in the internal state directory. For example:
+
+  .. code-block:: yaml
+
+    listen:
+      - address: 127.0.0.1:8017
+        auth: [token]
+    roles:
+      administrator: ["token:default"]
+      editor: ["token:ana"]
+      viewer: ["*"]
+    workspaces:
+      list:
+        - name: robot
+          directory: /srv/cad/robot
+        - name: gripper          # cloned when somebody first asks for it
+          git:
+            url: https://github.com/example/gripper.git
+            ref: main
+            refresh: 300         # seconds, while nobody is connected
+
+  A private repository is read with the credentials of the server's own user: what ``git`` has on that machine, or
+  ``git.auth`` in that user's PartCAD configuration. A client's are never sent to a server.
+
+  Every key can also be set from the environment, as ``PC_SERVER_<KEY>`` with ``__`` between levels
+  (``PC_SERVER_WORKERS__MAX=4``). Beside its own tokens a server takes those of an identity provider (``auth: [oidc]``),
+  what an identity-aware proxy in front of it says (``proxy.jwt``, ``proxy.headers``), and client certificates (``mtls``).
+  Ten wrong credentials from one address turn it away for a minute; behind a load balancer, name it under the listener's
+  ``trustedProxies``, or all of its clients are one address. A server runs on Linux and macOS. **Whoever may change a workspace runs code on the
+  server**, since a workspace holds CAD scripts: serve two teams that must not see each other's work from two
+  servers.
+
+``pc remote``
+  Have a PartCAD server on another machine do the work of this one's commands. A *remote* is a server with a name, in
+  this user's configuration (``remotes``), and a command runs against one when ``--remote <name>`` or ``PC_REMOTE``
+  says so, or when the workspace it runs in was given to one; otherwise against this machine's daemon, as always.
+
+  - ``pc remote add <name> <url> --workspace <workspace>`` — Name a server and one of its workspaces. The URL is
+    ``https://partcad.example.com``, ``unix:///path/of/server.sock`` for a server on this machine,
+    ``http://localhost:<port>`` for one behind a tunnel, or ``ssh://ana@host/srv/cad/robot``, which needs no server at
+    all: PartCAD is run on that host over SSH, in that directory, for as long as the command runs. ``--ca-file`` names
+    who signed the server's certificate where this machine does not know them, and ``--credential-command`` a command
+    that prints a token, such as ``gcloud auth print-identity-token``. ``--cert-file`` and ``--key-file`` are the
+    certificate to show a server that asks for one.
+  - ``pc remote login <name>`` — Read a token from standard input, or ask for it, try it, and keep it for this user
+    alone. For a remote added with ``--auth oidc``, log in with the server's identity provider in a browser instead, or
+    with ``--device-code`` by typing a code into a page on any machine; the login is renewed as it runs out.
+    Behind a proxy that lets nobody past without a login, name the provider as well: ``--issuer``, ``--client-id``,
+    ``--login-token``.
+    ``pc remote logout <name>`` forgets it. ``PC_REMOTE_TOKEN`` is a token for a script that logs in to nothing. It goes
+    with ``PC_REMOTE`` (or ``--remote``), and is sent only to the remote those name: never to one that serves the
+    directory a command happens to run in.
+  - ``pc remote use <name>`` — Have that remote serve this workspace from now on, and no other: it is written into
+    the checkout's own settings (see :doc:`maintenance/automation`), so another workspace of yours can be served by
+    this machine at the same time. A server with a cache in a bucket has what this machine does for the workspace read
+    that too, and never write it. With ``--cache-only`` this machine goes on serving the workspace and reads that cache;
+    with ``--no-cache`` the remote serves it and its cache is left alone. ``pc remote use --local`` uses no remote,
+    whatever the repository says.
+    ``--save`` writes it into the repository instead, into ``.partcad/config.yaml``, for everybody who checks it out;
+    ``pc remote use --local --save`` takes it out again. See :doc:`server/clients` for what such a file may say.
+  - ``pc remote status [<name>]`` — Ask the server who you are to it, what release it runs, and which workspaces it has
+    for you and in which role; and where its cache is, how this workspace uses the two, and which file says so.
+  - ``pc remote list`` — The remotes, and which of them serves this workspace. ``pc remote remove <name>`` forgets one.
+
+  .. code-block:: bash
+
+    pc remote add farm https://partcad.example.com --workspace robot
+    pc remote login farm < token.txt
+    pc remote use farm
+    pc list parts                 # there
+    pc --remote local list parts  # here, this once
+    pc remote use farm --cache-only --save   # for the repository: built here, with what the server has built
+
+  A server that cannot be reached is an error, and never this machine's daemon instead: the two hold different copies of
+  the workspace, and what a command reads and writes is the server's. Paths in what it says are this machine's, so that
+  a message still names a file you can open once you have both. ``pc daemon start`` in such a workspace prints an
+  endpoint of this machine that leads to the server, which is how the editor extension and the FreeCAD addon work with
+  one; ``pc daemon stop`` ends that and leaves the server alone.
+
+  What needs this machine stays on it: ``pc adhoc`` works on files of yours, so it runs here unless ``--remote`` is
+  given with it, and ``pc ide open`` starts the application here on a copy of the server's file. ``pc ide view`` has the
+  server build the object and draws it in the editor on this machine.
 
 ****************
 Package commands
@@ -2024,6 +2149,14 @@ Object commands
   A printer's route is written like a router's (see :ref:`additive`); ``-m fff`` routes a printed part that
   names no printer, with the usual settings.
 
+  **A printed part is routed for the printer it is printed on**, where there is one: the default ``3d-printer`` of your
+  shop for a part you build, and the printer of the service for one you buy (see :ref:`tools-which`). The log says
+  which. The program is then that printer's own -- ``<part>.gcode``, starting and ending as the printer says, at its
+  speeds and temperatures, with the print in the middle of its bed -- and ``pc cae`` and ``pc qual test`` ask what they
+  ask of that same route. ``-i`` still names another implementation to write it. ``--materialize`` is the exception: the
+  part's file is the same on every machine, whatever is in your shop, so the file and the route written with it are of
+  the part as it is declared, and not of a printer. It warns so where there is one.
+
   Unlike the analyses, the check does **not** keep what it produced. An analysis writes its model beside the
   package because the model is the answer somebody asked for; a route produced by a check is a by-product, and
   one left beside the package would be indistinguishable from the one this command writes -- checked in by
@@ -2347,6 +2480,9 @@ Object commands
   ``pc design render -t svg`` is the picture of it instead (see below). Use ``-O`` to set the output directory, and
   ``-P <package>...`` or ``...:<name>`` to export the packages below this one too (see :ref:`recursive-names`).
   ``urdf`` writes a ``.urdf`` file plus a directory of the mesh files it references.
+
+  ``--build-only`` builds everything the files are made from and writes none of them, which leaves it in the cache for the
+  next command, or in a cache that is shared for somebody else's (see :doc:`server/clients`). ``pc design render`` has it too.
 
   ``pc design export`` and ``pc design render`` are the Design phase of the Digital Thread on the command line,
   with ``pc design cam`` beside them, and they are two **verbs**: an export is data for the next tool and takes
@@ -3283,6 +3419,9 @@ Other commands
   replaces PartCAD and leaves them where they are, so without this an agent goes on reading instructions for a
   CLI that has moved -- silently, since a stale skill looks exactly like a current one. ``--fix`` reinstalls
   them, for the agents that had them and no others.
+
+  ``CacheBucket`` asks the bucket of ``cacheBucket`` for something nobody stored, as this user. A cache that cannot be
+  read is otherwise silent, since everything in it is built instead.
 
 ``pc search``
   Search for objects by keyword. Subcommands: ``all``, ``parts``, ``sketches``, ``assemblies``,

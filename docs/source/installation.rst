@@ -697,21 +697,29 @@ Shared caching tiers
 
 Beyond memory and the local filesystem, PartCAD can keep its cache of built
 geometry on a memcached server shared by a team or a CI fleet
-(``cacheRemote``), and in an S3 bucket that outlives both (``cacheS3``). Both
+(``cacheRemote``), and in a bucket that outlives both (``cacheBucket``). Their
 clients are imported only when their tier is switched on.
 
 ``cacheRemote`` needs nothing installed: its client (``aiomcache``) is an
 ordinary dependency, so switching the tier on is all there is to it.
 
-``cacheS3`` is an extra, because its client pulls in ``botocore``, which is
-larger than the rest of PartCAD put together:
+A bucket of Google Cloud Storage or Azure Blob Storage needs nothing installed
+either. One in S3 needs an extra, because its client pulls in ``botocore``, which
+is larger than the rest of PartCAD put together:
 
 .. code-block:: shell
 
-    $ python -m pip install -U 'partcad[aws]'        # cacheS3
+    $ python -m pip install -U 'partcad[aws]'        # cacheBucket: s3://...
 
-Enabling ``cacheS3`` without it reports an error naming the package to install
+Naming one without it reports an error naming the package to install
 and leaves the remaining tiers working.
+
+======
+Server
+======
+
+Every installation of PartCAD has the program of a **PartCAD server**, which does the work of ``pc``, the editor and AI agents
+for other machines. See :doc:`/server/index` for running one and for connecting to one.
 
 .. _docker-image:
 
@@ -1006,7 +1014,8 @@ Which directory a command uses is decided in this order:
 
 Two things stay in ``~/.partcad`` whichever directory is chosen: ``config.yaml``, because it is what names the
 directory, and the telemetry id, because it identifies you, and an id that moved with the directory would
-count you as several people.
+count you as several people. What you set for one workspace alone (``pc remote use``) is in the state directory, and so
+in the one that was chosen as it was set.
 
 A daemon serves one workspace, for one user, out of one state directory. So two editors given two
 directories for the same folder run a daemon each, with caches of their own -- which is how different kinds of

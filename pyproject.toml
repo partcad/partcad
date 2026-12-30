@@ -32,7 +32,7 @@
 
 [project]
 name = "partcad"
-version = "0.10.164"
+version = "0.10.165"
 description = "Package manager for CAD models and a modelling framework"
 readme = "README.md"
 keywords = ["cadquery", "build123d", "sdf", "cad", "design", "openscad", "step", "stl"]
@@ -87,7 +87,7 @@ requires = ["setuptools>=77"]
 build-backend = "partcad_build_backend"
 backend-path = ["dev-tools/build-backend"]
 
-# Explicit rather than left to auto-discovery: this distribution ships six
+# Explicit rather than left to auto-discovery: this distribution ships seven
 # top-level packages, and that is not something to leave implicit.
 [tool.setuptools.packages.find]
 where = ["src"]
@@ -183,6 +183,10 @@ aws = {file = ["requirements-aws.txt"]}
 pythonpath = [
     "src",
     "tests/partcad/unit",
+    # And 'gateway_harness.py', which serves in process and stands in for a client.
+    "tests/partcad_service_json_rpc/server",
+    # The deployment tooling's ('deployment_harness.py'), which a job of its own runs.
+    "server/tests",
     # The FreeCAD addon is not a package that gets installed: FreeCAD loads it
     # from its own directory, which is what it is importable from here too.
     "cad/freecad",
@@ -197,9 +201,9 @@ pythonpath = [
 # The `--cov` list below names every package the one wheel ships, for the same
 # reason `dev-tools/coverage.rc` writes its `include` list out by hand: a name
 # that is missing is a package coverage never traces. `--cov=partcad` alone
-# traced exactly one of the six, and that is upstream of the report --
+# traced exactly one of them, and that is upstream of the report --
 # `coverage.rc` does list all of them, but an `include` filter cannot report a
-# file that was never measured. So every unit test of the other five counted for
+# file that was never measured. So every unit test of the others counted for
 # nothing, and their only coverage came from behave driving the installed `pc`.
 # That is end-to-end, so it walks success paths: the error branches those suites
 # test read as untested, and a pull request adding one was told its patch was
@@ -222,7 +226,7 @@ pythonpath = [
 # what the pytest job measures. That is already how it behaved; naming the
 # config only changes `branch`.
 #
-# The seventh entry is a path rather than a name, and it has to be: `wrappers/`
+# The eighth entry is a path rather than a name, and it has to be: `wrappers/`
 # is deliberately not a package -- the sandbox puts the directory on `sys.path`
 # and imports its modules top-level, which is how the tests reach them too. A
 # `source` naming the package `partcad` resolves its files by walking
@@ -232,9 +236,9 @@ pythonpath = [
 # wrapper does in the sandbox's *own* interpreter is measured another way, and
 # only on Linux in CI (`dev-tools/ci/sandbox_coverage.py`); its unit tests run in
 # this process, and without this entry they counted for nothing. That is the same
-# defect as the five missing package names above, one level down.
+# defect as the missing package names above, one level down.
 #
-# The eighth is a path for the same reason. `builtin/` holds the implementations
+# The ninth is a path for the same reason. `builtin/` holds the implementations
 # PartCAD ships - every file type `pc render` and `pc export` write, the CAM
 # route, the importers - as scripts the sandbox runs by path, and none of its
 # directories has an `__init__.py` either. Their tests load them in-process
@@ -244,7 +248,7 @@ pythonpath = [
 # with their tests passing, and a pull request changing them told its patch was
 # untested.
 #
-# The ninth is the FreeCAD addon, which is not a package at all -- FreeCAD runs
+# The tenth is the FreeCAD addon, which is not a package at all -- FreeCAD runs
 # the directory, and pytest imports `partcad_freecad` from it -- and is in the
 # report's scope (`coverage.rc`'s `include`, and `PACKAGES` in
 # `dev-tools/ci/coverage_report.py`) all the same. Nothing measured it, so the
@@ -796,6 +800,8 @@ rich-click = "^1.9.8"
 # `pc mcp`, restated for the same reason; requirements.txt says why it is an
 # ordinary dependency and why it stops below 3.
 mcp = ">=2.3.0,<3"
+# How a server verifies tokens, restated likewise.
+pyjwt = { version = ">=2.10.1,<3", extras = ["crypto"] }
 
 [tool.poetry.group.performance.dependencies]
 snakeviz = "^2.2.2"

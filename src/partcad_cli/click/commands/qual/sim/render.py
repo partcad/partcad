@@ -27,7 +27,7 @@ import typing
 
 import rich_click as click
 
-from .... import object_kind
+from .... import object_kind, workshop
 from ....canvas import NO_CREDIT, QUALITY, SIZE, credit_params
 from ....cut import cut_options, cut_params
 from ....data import data_params, run_data_options
@@ -143,6 +143,7 @@ def cli(cli_ctx: "CliContext", package, assembly, scene, filter_name, plugin, fo
         **moment_params(kwargs),
         **credit_params(kwargs.pop("no_credit")),
         **param_params(params),
+        **workshop.params(),
         **impl_param_params(impl_params),
     }
     for key in ("style", "background", "size", "quality", "preset", "fps", "codec"):

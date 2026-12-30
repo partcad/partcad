@@ -480,8 +480,11 @@ class Program:
     come out with its depths in millimetres and its moves in inches.
     """
 
-    def __init__(self, units, precision, comments):
+    def __init__(self, units, precision, comments, semicolons=False):
         self.lines = []
+        # A printer's firmware reads a comment from a ';' on, and most of them
+        # take a '(' for a command they do not know.
+        self.semicolons = bool(semicolons)
         self.scale = 1.0 / MM_PER_INCH if units == "in" else 1.0
         self.precision = int(precision)
         self.comments = bool(comments)
@@ -505,7 +508,9 @@ class Program:
         return text[:-2] if text.endswith(".0") else text
 
     def comment(self, text):
-        if self.comments:
+        if self.comments and self.semicolons:
+            self.lines.append("; %s" % " ".join(text.split()))
+        elif self.comments:
             # Parentheses are RS-274's own comment, and the one every controller
             # reads. A ')' inside would end it early, so it cannot travel.
             self.lines.append("(%s)" % text.replace("(", "[").replace(")", "]"))
@@ -1216,6 +1221,10 @@ STOCK_BOX_KEY = "_stock_box"
 # 'step' for its STEP text, 'sdf' for a print's distance field as a script.
 REPRESENTATION_KEY = "representation"
 
+# The request key that carries a program a slicer wrote for this print, to be
+# told what it lays instead of being asked for a route (see 'cam_program').
+PROGRAM_KEY = "program"
+
 # The request key that asks a print, beside its route, where it hangs over air,
 # spans air and is thinner than a line (see 'cam_printability'). Its value is the
 # check's limits, every one given: '{"maxOverhangAngle": 50, "minWall": 0.45, "maxBridge": 20}'.
@@ -1257,9 +1266,44 @@ def _product(machine, request, obj, removed, rotation):
             made = cam_product.drilled(stock, removed["holes"], float(removed["diameter"]))
         else:
             made = cam_product.removal(stock, removed, tolerance)
+    return _in_the_design(made, rotation)
+
+
+def _in_the_design(made, rotation):
+    """What was made in the machine's frame, back in the part's own."""
     if rotation is None:
         return made
     return (rotation.inverse() * _shape(made)).wrapped
+
+
+def _laid(path, request, obj, rotation):
+    """What a printer lays by running the program in the request, which is written to 'path' as it came."""
+    import cam_fff
+    import cam_program
+
+    # The pattern is what the slicer drew, whether this route draws it or not.
+    settings = cam_fff.Settings({**request, "infillPattern": None})
+    beads, floor = cam_program.read(request[PROGRAM_KEY], settings.filament)
+    cam_program.place(beads, floor, obj.bounding_box(), settings.line_width)
+    with open(path, "w", newline="\n", encoding="utf-8") as f:
+        f.write(request[PROGRAM_KEY])
+    stats = {
+        "machine": "fff",
+        "operation": "print",
+        "layers": len({bead.layer for bead in beads}),
+        "volume": sum(bead.length * bead.width * bead.height for bead in beads),
+        "printer": (request.get("printer") or {}).get("name"),
+    }
+    result = {"success": True, "exception": None, "warnings": [], "stats": stats}
+    if request.get(REPRESENTATION_KEY) == "sdf":
+        result["sdf_script"] = cam_fff.sdf_script(
+            beads, settings, request.get("shape_name"), request.get("tool_axis_vector")
+        )
+        return result
+    result["product"] = _in_the_design(cam_program.deposit(beads, settings.tolerance), rotation)
+    if request.get(REPRESENTATION_KEY) == "step":
+        result["product_step"] = _step_text(result["product"])
+    return result
 
 
 def _printability(request, removed, rotation):
@@ -1359,6 +1403,9 @@ def process(path, request):
         rotation = _orientation(request.get("tool_axis_vector"))
         if rotation is not None:
             obj = rotation * obj
+
+        if request.get(PROGRAM_KEY) is not None:
+            return _laid(path, request, obj, rotation)
 
         if request.get(STOCK_KEY) is not None:
             stock = _shape(request[STOCK_KEY])

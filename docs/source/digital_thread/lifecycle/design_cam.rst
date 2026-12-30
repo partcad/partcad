@@ -35,7 +35,9 @@ Down the left is **how it is made**:
 - what the part is, in its own words (its ``desc:``);
 - how it is made, by what and from what: printed on a filament printer after its
   design, cut on a router from its stock along a drawing, molded in a mold from
-  its cavity;
+  its cavity. A print names the printer it is printed on, where there is one --
+  yours for a part you build, the service's for one you buy (see
+  :ref:`tools-which`) -- and what the part does not state is then that printer's;
 - where its geometry is kept: in the file ``pc design cam --materialize`` wrote, or made
   on demand;
 - a field per **setting** of its machine, each in the units PartCAD reads it in

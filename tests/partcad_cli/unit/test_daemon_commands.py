@@ -17,6 +17,7 @@ more. These tests hold that: whatever `os.name` says, the command hands the
 question to `partcad_client` and prints what came back.
 """
 
+import json
 import os
 
 import pytest
@@ -36,6 +37,10 @@ ENDPOINTS = {
 def test_start_prints_the_endpoint_it_was_given(monkeypatch, os_name):
     monkeypatch.setattr(os, "name", os_name)
     monkeypatch.setattr(start_command.client, "start_daemon", lambda **_: ENDPOINTS[os_name])
+    # Which remote serves this workspace is read from the files of this machine, the way
+    # this machine reads them: not as the platform this test only says it is on.
+    monkeypatch.setattr(start_command.client, "selected_remote", lambda *_, **__: None)
+    monkeypatch.setattr(start_command.client, "repository_notice", lambda *_, **__: None)
 
     result = CliRunner().invoke(start_command.cli, [])
 
@@ -59,6 +64,25 @@ def test_start_where_no_daemon_can_serve_says_so_with_its_own_status(monkeypatch
     assert "No PartCAD daemon can be started: the socket path would be too long" in result.output
 
 
+@pytest.mark.parametrize("refused", [False, True])
+def test_start_says_what_a_session_begins_with(monkeypatch, refused):
+    """`--json`: the endpoint, or that there is none, and in either case the configuration `pc` resolved."""
+
+    def start(**_):
+        if refused:
+            raise EndpointError("the socket path would be too long")
+        return ENDPOINTS["posix"]
+
+    monkeypatch.setattr(start_command.client, "start_daemon", start)
+
+    result = CliRunner().invoke(start_command.cli, ["--json"])
+
+    assert result.exit_code == (ENDPOINT_EXIT_STATUS if refused else 0)
+    said = json.loads(result.stdout)
+    assert said["endpoint"] == (None if refused else ENDPOINTS["posix"])
+    assert "pythonSandbox" in said["userConfig"] and len(said["files"]) == 2 and said["notice"] is None
+
+
 def test_start_that_fails_otherwise_is_an_ordinary_failure(monkeypatch):
     def broken(**_):
         raise RuntimeError("the launcher crashed")
@@ -73,6 +97,8 @@ def test_start_that_fails_otherwise_is_an_ordinary_failure(monkeypatch):
 @pytest.mark.parametrize("os_name", ["posix", "nt"])
 def test_stop_reports_whether_one_was_running(monkeypatch, os_name):
     monkeypatch.setattr(os, "name", os_name)
+    # As in the test of 'start' above: read from this machine's files, the way this machine does.
+    monkeypatch.setattr(stop_command.client, "selected_remote", lambda *_, **__: None)
 
     monkeypatch.setattr(stop_command.daemon, "stop_daemon", lambda: True)
     stopped = CliRunner().invoke(stop_command.cli, [])

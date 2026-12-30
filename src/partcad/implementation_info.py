@@ -66,6 +66,9 @@ def describe(
         "url": own.get("url") or None,
         "path": own.get("path") or None,
     }
+    if own.get(output.PROXY_KEY):
+        # Whose program it is, for a script that hands its requests on.
+        result["proxy"] = own[output.PROXY_KEY]
     if section in output.ANALYSIS_SECTIONS:
         result["extension"] = own.get("extension") or None
         result["reads"] = sorted(impl.reads)
@@ -120,6 +123,7 @@ _LABELS = (
     ("package_desc", "Package"),
     ("url", "Url"),
     ("path", "Path"),
+    ("proxy", "Proxy"),
     ("extension", "Extension"),
     ("reads", "Reads"),
     ("measures", "Measures"),

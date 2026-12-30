@@ -23,6 +23,19 @@ asks the kernel who answered on the socket before it sends anything (`peer_probl
 reads them, and as base64 to any other, under the same key -- so a reader takes both (`framing.as_bytes`). The
 editor extension's copy is `ide/vscode/src/common/framing.ts`.
 
+`workspace_config` is the settings of one workspace, two files read over the user's (`defaults < the user's file < the
+repository's < the checkout's < PC_* < the command line`) by every client once it knows which workspace it acts on
+(`partcad_client.client.follow_workspace`). The checkout's is `config.yaml` beside that workspace's daemon, with the keys
+of the user's file, opened as `open_daemon_dir` opens the directory. The repository's is `<root>/.partcad/config.yaml`,
+and **a clone brings it**: only which server and which cache is taken of it (`carried`), each held to what it has to be, so
+a new option is not one a repository may say until somebody has thought about it. What a user said of a remote is for the
+address it was written beside (`laid_over`), as a login is (`partcad_client.remote.credentials`). `pc remote use` writes
+the first, and with `--save` the second. **No daemon and no server reads either**: a client resolves them and says the result
+as its session begins (`userConfig`, of `context.create` and `package.load`), and `pc daemon start --json` hands the editor
+extension and the FreeCAD addon theirs, so that which file outranks which is written once.
+`UserConfig.follow_workspace` reads everything again in place: what a command line says goes through
+`UserConfig.apply` (`apply_telemetry`, `override_parameter`), or it is lost there.
+
 `config_report` is here for the same reason one level down: it is how a configuration and a `PC_*`
 environment are *read back* — by `pc config`, by `pc system status config|env`, and by the daemon answering
 `pc daemon status config|env` for its own side. What it really holds is the redaction, and a redaction rule
@@ -60,12 +73,31 @@ that a test holds to this one: edit the one here and copy it over. The events a 
 travel as the timeout window's markers do, so an older client passes them over. A copy of the spool's layout on
 each side is a feed one side writes and the other never finds.
 
+`server_policy` and `server_protocol` are what a PartCAD *server* adds to that list (`docs/design/server.md`): which
+role may call each method of the daemon, which of its options and paths a client on another machine may set and name,
+and the headers, codes and version of the connection between the two. The first is read by the server and by the operations
+it serves, the second by the server and its clients. `frame_stream` reads the daemon's framing where it arrives in
+pieces, for the tunnel in the server and the link in the client. A new daemon method, a parameter of one that names a file, and a
+new option of the user configuration are each classified there, and a test fails until they are.
+
+`cache_place` is which bucket the cache's furthest tier is, whatever cloud it is in (`cacheBucket`, or the older
+`cacheS3*`): read by the tier (`partcad.cache_backend`), by a server saying which one is its own (`server.info`) and by
+`pc remote use`, which notes it beside the remote (`remotes.<name>.cache`): a workspace that uses that remote reads it and
+never writes it, whatever a file says, and the daemon is handed the result as options (`handed_over`). What a server or a
+repository may name there is held to `told_by_a_server`, since a user's own login to a cloud is what is sent. `credential_command` runs a command somebody
+configured to print a token, for that tier and for a remote alike.
+
+`shows` is how a show leaves the machine PartCAD runs on: `partcad.viewer` connects to the editor on its own 127.0.0.1,
+which for a client of a server is the wrong machine. That client's end of the connection asks for the shows of a request
+(`returnShows`), the service sends each as an event, and `partcad_client.remote.shows` draws it in the editor there. A
+server never connects to an editor itself, whatever operation shows something (`rpc.methods`).
+
 `interruption` is how a request's work is stopped from outside the thread doing it: the daemon serves every
 request inside a `Scope` and interrupts it on `$/cancelRequest` or when a newer request of the same client
 supersedes it (`core.lanes`), and PartCAD registers what can be stopped -- the sandbox cutting a section, killed
 (`partcad.section_cuts`), and the sandbox writing a file, an exact projection running for minutes among them
-(`interruption.interruptible`, in `Shape._run_together_locked`). `pc` sends `$/cancelRequest` on Ctrl-C
-(`partcad_client.client`): the daemon otherwise finds out a client has gone only at its next write, which a silent
+(`interruption.interruptible`, in `Shape._run_together_locked`). `pc` sends `$/cancelRequest` on Ctrl-C, SIGTERM and
+SIGHUP (`partcad_client.client`, which notices one whenever it comes: `partcad_client.wakeup`): the daemon otherwise finds out a client has gone only at its next write, which a silent
 sandbox does not make. What closes what was stopped -- the video of what ran -- is given time, and `pc qual sim
 render` waits for it; a second Ctrl-C (`"now": true`) or a client gone *abandons* the request (`Scope.abandon`),
 which stops that too. It is here because the daemon reloads `partcad` in place, modules and all: a context
@@ -110,14 +142,15 @@ referred to by its alias and shown by its name** (`shop.json`): the alias is the
 is one question with one answer, `shops.current()`: the user configuration's `shop` (`PC_SHOP`), else `default` ("My
 garage"), which is always there and keeps its alias; the IDE is told it by `pc system get internal-state-dir --json`
 rather than working it out, unless its workspace chose one (`partcad.shop`, kept in the workspace's settings by the
-My Shops view), which its terminals and its MCP server are then given as `PC_SHOP`. A request that depends on how
-something is made carries both, the choices as `bvb` and the default tool of each type as `tools` (`shops.workshop`;
-`withWorkshop` in the extension, `_with_workshop` in `mcp_server`): a client that sends no `tools` is answered as if
-there were none, so a new method that reads them (`_in_workshop` in the daemon) belongs in those lists.
+My Shops view), which its terminals and its MCP server are then given as `PC_SHOP`. A request that builds, checks,
+routes or analyses anything carries both, the choices as `bvb` and the default tool of each type as `tools`
+(`shops.workshop`; `withWorkshop` in the extension, `_with_workshop` in `mcp_server`): a client that sends no
+`tools` gets every printed part as it is declared, so a new method that analyses belongs in those lists.
 
 `tool_kinds` is the table of the kinds of tool there are -- a part's or an assembly's `tool: type:` -- with the
-interfaces each has to name and may. The client keeps tools by kind and the daemon reads their sections, and a test
-holds the schema and the extension to it: a kind is added there first.
+interfaces each has to name and may, and what a print service does with what it is sent (`TAKES`). The client keeps
+tools by kind and the daemon reads their sections, and a test holds the schema and the
+extension to it: a kind is added there first.
 
 `bvb` is what such a choice comes to on a line -- followed, or not because the line can only be bought or built --
 which the daemon procures by and `pc manuf bvb` refuses by; `ide/vscode/src/webview/bvb.ts` has the same rules, for a

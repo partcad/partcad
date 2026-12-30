@@ -314,7 +314,11 @@ def file_identity(f):
 # the last this many bytes of a big file, and all of one no bigger than twice
 # this, which is the same amount - so that no file costs more to fingerprint
 # than one at the threshold does. 'fileFingerprintSampleSize' in the user's
-# configuration says otherwise; see 'follow'.
+# configuration says otherwise: this process's, read once. A daemon serves several
+# callers side by side, and one of them setting it would set it for the others.
+# Nothing depends on two processes agreeing about it: every fingerprint says what
+# it was taken with, and is compared with one taken the same way
+# ('fingerprint_changed').
 _sample_size = None
 
 
@@ -332,22 +336,6 @@ def _configured_sample_size(config) -> int:
     from partcad_utils.user_config import FILE_FINGERPRINT_SAMPLE_SIZE, positive_int_or
 
     return positive_int_or(getattr(config, "file_fingerprint_sample_size", None), FILE_FINGERPRINT_SAMPLE_SIZE)
-
-
-def follow(config) -> None:
-    """Fingerprint files from now on as 'config' says ('fileFingerprintSampleSize').
-
-    The size is the process's, and a daemon's process outlives every
-    configuration it serves; like the sandbox slots ('sandbox_lock.follow'),
-    it is set again for each request from the configuration that request
-    carries. Nothing has to be fingerprinted again when it moves: every
-    fingerprint says what it was taken with, and is compared with one taken
-    the same way ('fingerprint_changed'), so a file is not taken for changed
-    because the setting was, nor two clients that disagree about it for each
-    other's edits.
-    """
-    global _sample_size
-    _sample_size = _configured_sample_size(config)
 
 
 def file_fingerprint(filename: str, sample: Optional[int] = None):

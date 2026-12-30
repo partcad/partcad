@@ -384,6 +384,179 @@ def finish(program, request):
         program.comment("take the print off the bed at %g C" % release)
 
 
+# How far the head goes between two paths before the filament is drawn back, in
+# mm: less, and it oozes less on the way than drawing it back leaves behind.
+RETRACT_OVER = 2.0
+
+# How far above the bed the head comes to the first path, in mm, on a printer
+# that does not lift.
+APPROACH = 1.0
+
+
+class Bed:
+    """The printer a print is laid on, where it is one that exists: what the request says of it ('printer:').
+
+    Where the print goes on its bed, what its program starts and ends with, and
+    how its head gets from one path to the next. The route itself -- `paths`, and
+    all that is made and judged from them -- stays where the design is: only the
+    program is written where the printer has its bed, the print in the middle
+    and its first layer on it.
+    """
+
+    def __init__(self, request, settings, paths, heights):
+        printer = request["printer"]
+        self.request = request
+        self.settings = settings
+        self.name = printer.get("name")
+        self.start = printer.get("start") or []
+        self.end = printer.get("end") or []
+        self.retraction = printer.get("retraction") or {}
+        self.travel = float(request["travel"])
+        self.volume = [float(length) for length in printer["volume"]]
+        half = settings.line_width / 2.0
+        xs = [point[0] for path in paths for point in path.points]
+        ys = [point[1] for path in paths for point in path.points]
+        low = (min(xs) - half, min(ys) - half)
+        high = (max(xs) + half, max(ys) + half)
+        top = max(path.z for path in paths) + settings.layer_height / 2.0
+        bottom = heights[0] - settings.layer_height / 2.0
+        size = (high[0] - low[0], high[1] - low[1], top - bottom)
+        if any(length > space + 1e-6 for length, space in zip(size, self.volume)):
+            raise Exception(
+                "it is %g x %g x %g mm as it is laid, and %s prints within %g x %g x %g mm: turn it "
+                "('manufacturing: fff: toolAxis:'), or print it on another printer"
+                % (tuple(round(length, 3) for length in size) + (self.name,) + tuple(self.volume))
+            )
+        middle = (0.0, 0.0) if printer.get("origin") == "center" else (self.volume[0] / 2.0, self.volume[1] / 2.0)
+        self.dx = middle[0] - (low[0] + high[0]) / 2.0
+        self.dy = middle[1] - (low[1] + high[1]) / 2.0
+        self.dz = -bottom
+        fan = _said(request, "fan")
+        self.values = {
+            "minX": low[0] + self.dx,
+            "minY": low[1] + self.dy,
+            "maxX": high[0] + self.dx,
+            "maxY": high[1] + self.dy,
+            "maxZ": size[2],
+            "volumeX": self.volume[0],
+            "volumeY": self.volume[1],
+            "volumeZ": self.volume[2],
+            "layerHeight": settings.layer_height,
+            "lineWidth": settings.line_width,
+            "filament": settings.filament,
+            "nozzle": _said(request, "nozzle"),
+            "nozzleTemperature": _said(request, "nozzleTemperature"),
+            "bedTemperature": _said(request, "bedTemperature"),
+            "chamberTemperature": _said(request, "chamberTemperature"),
+            "fan": None if fan is None else fan * 100.0,
+        }
+
+    def place(self, point):
+        return (point[0] + self.dx, point[1] + self.dy)
+
+    def written(self, program, template, what):
+        """Write a template of the printer's: its text, and the values it names, as PartCAD split them ('partcad.tool')."""
+        text = []
+        for kind, piece in template:
+            if kind == "text":
+                text.append(piece)
+                continue
+            value = self.values.get(piece)
+            if value is None:
+                raise Exception(
+                    "the '%s' of %s names '{%s}', which neither the part nor the printer states"
+                    % (what, self.name, piece)
+                )
+            text.append(("%.3f" % value).rstrip("0").rstrip("."))
+        for line in "".join(text).splitlines():
+            if line.strip():
+                program.code(line.rstrip())
+
+    def begin(self, program):
+        """Start the printer as it says it starts, and say again how a program of this kind is read.
+
+        A start may change the units and the modes, and may heat the printer by
+        a macro of its own: what it is to be at is said once more, without
+        waiting, so that the program says it wherever the printer's macro does not.
+        """
+        program.comment("printer: %s" % self.name)
+        chamber = _said(self.request, "chamberTemperature")
+        if chamber is not None:
+            program.comment("chamber: %g C" % chamber)
+        self.written(program, self.start, "tool: gcode: start:")
+        for word in ("G21", "G90", "M83"):
+            program.code(word)
+        bed, nozzle = _said(self.request, "bedTemperature"), _said(self.request, "nozzleTemperature")
+        fan = _said(self.request, "fan")
+        warnings = []
+        if not self.start:
+            # Said in the program as well: the file outlives whatever wrote it.
+            program.comment("NOT READY TO PRINT: %s states no 'tool: gcode: start:'" % self.name)
+            warnings.append(
+                "%s does not say how a program for it starts ('tool: gcode: start:'), so this one does not home it, nor "
+                "wait for it to be hot: do not run it as it is" % self.name
+            )
+        if bed is not None:
+            program.code("M140 S%g" % bed)
+        if nozzle is not None:
+            program.code("M104 S%g" % nozzle)
+        if fan is not None:
+            program.code("M106 S%d" % round(fan * 255.0))
+        elif _said(self.request, "coolingCoefficient") is not None:
+            warnings.append(
+                "'fff: coolingCoefficient:' says how the print is cooled and not how fast a fan runs, so the program "
+                "sets no fan: state 'fff: fan:' on the part or on the printer, and what the fan gives in the "
+                "printer's 'tool: cooling:'"
+            )
+        return warnings
+
+    def finish(self, program):
+        """End as the printer says it ends, the filament drawn back; the fan and the heaters are off whatever it says."""
+        if self.retraction:
+            program.code("G1 E-%.5f F%s" % (self.retraction["length"], program.feed(self.retraction["speed"])))
+        self.written(program, self.end, "tool: gcode: end:")
+        for word in ("M107", "M104 S0", "M140 S0"):
+            program.code(word)
+        release = _said(self.request, "releaseTemperature")
+        if release is not None:
+            program.comment("take the print off the bed at %g C" % release)
+
+    def over(self, z, lift):
+        """'lift' over 'z', and no higher than the printer goes."""
+        return max(z, min(z + lift, self.volume[2]))
+
+    def go(self, program, before, point, z, new_layer):
+        """To where a path starts, at the height it is laid at: the filament drawn back and the head lifted for a long way.
+
+        At the travel speed, said on every such move: 'G0' on most printers goes
+        at whatever feed was said last, which is the one it prints at.
+        """
+        travel = program.feed(self.travel)
+        x, y = self.place(point)
+        z = z + self.dz
+        move = "G0 X%s Y%s F%s" % (program.number(x), program.number(y), travel)
+        if before is None:
+            program.code("G0 Z%s F%s" % (program.number(self.over(z, self.retraction.get("lift") or APPROACH)), travel))
+            program.code(move)
+            program.code("G0 Z%s F%s" % (program.number(z), travel))
+            return
+        far = math.hypot(point[0] - before[0], point[1] - before[1]) > RETRACT_OVER
+        length, lift = self.retraction.get("length"), self.retraction.get("lift")
+        if not far or not length:
+            if new_layer:
+                program.code("G0 Z%s F%s" % (program.number(z), travel))
+            program.code(move)
+            return
+        speed = program.feed(self.retraction["speed"])
+        program.code("G1 E-%.5f F%s" % (length, speed))
+        if new_layer or lift:
+            program.code("G0 Z%s F%s" % (program.number(self.over(z, lift or 0.0)), travel))
+        program.code(move)
+        if lift:
+            program.code("G0 Z%s F%s" % (program.number(z), travel))
+        program.code("G1 E%.5f F%s" % (length, speed))
+
+
 def route(request, obj, units, helpers):
     """The program a filament printer runs, and the paths it was written from.
 
@@ -398,11 +571,20 @@ def route(request, obj, units, helpers):
     if not paths:
         raise Exception("This object has no section to print at any layer")
     paths = in_order(paths)
+    bed = Bed(request, settings, paths, heights) if request.get("printer") else None
+    if bed is not None:
+        # What every printer's firmware reads, whatever the package writes a router's program in.
+        units = "mm"
 
     feed = float(request.get("feed") or 1800.0)
     per_mm = settings.bead_area / (math.pi * (settings.filament / 2.0) ** 2)
     comments = request.get("comments")
-    program = helpers.Program(units, request.get("precision") or 3, True if comments is None else bool(comments))
+    program = helpers.Program(
+        units,
+        request.get("precision") or 3,
+        True if comments is None else bool(comments),
+        semicolons=bed is not None,
+    )
     program.comment("PartCAD route")
     name = request.get("shape_name")
     package = request.get("package_name")
@@ -424,17 +606,24 @@ def route(request, obj, units, helpers):
     program.code("G21" if units == "mm" else "G20")
     program.code("G90")
     program.code("M83")
-    warnings = prepare(program, request)
+    warnings = prepare(program, request) if bed is None else bed.begin(program)
 
     extruded = 0.0
     layer = None
+    before = None
     for path in paths:
-        if path.layer != layer:
-            layer = path.layer
-            # The nozzle sits on top of the bead it lays.
-            program.rapid_z(path.z + settings.layer_height / 2.0)
         points = path.polyline()
-        program.rapid_xy(points[0])
+        # The nozzle sits on top of the bead it lays.
+        z = path.z + settings.layer_height / 2.0
+        if bed is not None:
+            bed.go(program, before, points[0], z, path.layer != layer)
+            before = points[-1]
+            layer = path.layer
+        else:
+            if path.layer != layer:
+                layer = path.layer
+                program.rapid_z(z)
+            program.rapid_xy(points[0])
         first = True
         for a, b in zip(points, points[1:]):
             length = math.hypot(b[0] - a[0], b[1] - a[1])
@@ -442,14 +631,20 @@ def route(request, obj, units, helpers):
                 continue
             e = length * per_mm
             extruded += e
+            if bed is not None:
+                b = bed.place(b)
             program.code(
                 "G1 X%s Y%s E%.5f%s"
                 % (program.number(b[0]), program.number(b[1]), e, " F%s" % program.feed(feed) if first else "")
             )
             program.cut_length += length
             first = False
-    finish(program, request)
-    program.code("M30")
+    if bed is not None:
+        # No 'M30': it ends a router's program, and is how Marlin is told to delete a file.
+        bed.finish(program)
+    else:
+        finish(program, request)
+        program.code("M30")
 
     volume = sum(path.length for path in paths) * settings.bead_area
     stats = {
@@ -465,6 +660,9 @@ def route(request, obj, units, helpers):
         "volume": volume,
         "solid_volume": sum(area(region) for region in sections) * settings.layer_height,
     }
+    if bed is not None:
+        # Whose program this is, which is what says it was written for that printer ('Shape._route_run_locked').
+        stats["printer"] = bed.name
     return program, warnings, stats, paths, heights, sections
 
 
@@ -567,9 +765,10 @@ _SDF_SCRIPT = """# The print of %(name)s: the deposit of its route as a distance
 #
 # Written by PartCAD's '//builtin/cam' (cam_fff.sdf_script) from the route 'pc cam'
 # writes for it, and meshed by the 'sdf' part type. Every bead is a stadium
-# %(width)s mm wide and %(height)s mm tall laid along its path; the field of a
-# layer is the distance in the plane to the nearest path, sampled every
-# %(grid)s mm, and the bead's profile over it (docs/design/additive.md, 7.1).
+# laid along its path, %(bead)s;
+# the field of a layer is the distance in the plane to the flat middle of the
+# nearest bead, sampled every %(grid)s mm, and the bead's profile over it
+# (docs/design/additive.md, 7.1).
 import base64
 import json
 import math
@@ -582,25 +781,28 @@ ROUTE = json.loads(zlib.decompress(base64.b64decode(
     %(data)r
 )).decode("utf-8"))
 
-H = ROUTE["layerHeight"]
-W = ROUTE["lineWidth"]
 G = ROUTE["grid"]
+# Each its height, how tall it is, and its paths: closed or not, how wide a bead
+# is laid along it, and its points.
 LAYERS = ROUTE["layers"]
-_points = [xy for _z, paths in LAYERS for _closed, flat in paths for xy in zip(flat[0::2], flat[1::2])]
+W = max(width for _z, _tall, paths in LAYERS for _closed, width, _flat in paths)
+_points = [xy for _z, _tall, paths in LAYERS for _closed, _width, flat in paths for xy in zip(flat[0::2], flat[1::2])]
 X0 = min(x for x, _ in _points) - W
 Y0 = min(y for _, y in _points) - W
 NX = int(math.ceil((max(x for x, _ in _points) + W - X0) / G)) + 2
 NY = int(math.ceil((max(y for _, y in _points) + W - Y0) / G)) + 2
-ZS = np.array([z for z, _paths in LAYERS])
+ZS = np.array([z for z, _tall, _paths in LAYERS])
+HS = np.array([tall for _z, tall, _paths in LAYERS])
 # How far each path's distance is sampled from it, and so what a point beyond
-# every path's reach is known to be at least. Never more: the mesher skips a
-# region whose distance says no surface is near, and a distance that overstated
-# it would drop the beads across an infill gap.
+# every path's reach is known to be at least from a bead's middle. Never more:
+# the mesher skips a region whose distance says no surface is near, and a
+# distance that overstated it would drop the beads across an infill gap - or,
+# where the layers are of different heights, a thin one two layers away.
 REACH = W / 2.0 + 2.0 * G
-FAR = REACH
+MOST = REACH if HS.max() - HS.min() < 1e-6 else min(REACH, HS.min())
 
 
-def _splat(field, a, b):
+def _splat(field, a, b, middle):
     reach = REACH
     i0 = max(int(math.floor((min(a[0], b[0]) - reach - X0) / G)), 0)
     i1 = min(int(math.ceil((max(a[0], b[0]) + reach - X0) / G)) + 1, NX)
@@ -612,20 +814,21 @@ def _splat(field, a, b):
     dx, dy = b[0] - a[0], b[1] - a[1]
     length2 = dx * dx + dy * dy
     t = np.zeros_like(px) if length2 <= 0 else np.clip(((px - a[0]) * dx + (py - a[1]) * dy) / length2, 0.0, 1.0)
-    distance = np.hypot(px - (a[0] + t * dx), py - (a[1] + t * dy))
+    distance = np.hypot(px - (a[0] + t * dx), py - (a[1] + t * dy)) - middle
     view = field[j0:j1, i0:i1]
     np.minimum(view, distance, out=view)
 
 
 FIELDS = []
-for _z, paths in LAYERS:
-    field = np.full((NY, NX), FAR)
-    for closed, flat in paths:
+for _z, tall, paths in LAYERS:
+    # Of this layer's own beads: its profile takes half of its own height off it.
+    field = np.full((NY, NX), REACH - max((width - tall) / 2.0 for _closed, width, _flat in paths))
+    for closed, width, flat in paths:
         points = list(zip(flat[0::2], flat[1::2]))
         if closed:
             points.append(points[0])
         for a, b in zip(points, points[1:]):
-            _splat(field, a, b)
+            _splat(field, a, b, (width - tall) / 2.0)
     FIELDS.append(field)
 
 
@@ -640,13 +843,13 @@ def deposit():
         ty = np.clip(fy - j, 0.0, 1.0)
         # The layer nearest each sample, found by the layers' heights: a height
         # where the design has no section has no layer, so they are not one
-        # 'H' apart everywhere. Then the one below it and the one above it.
+        # layer apart everywhere. Then the one below it and the one above it.
         if len(ZS) > 1:
             above = np.clip(np.searchsorted(ZS, p[:, 2]), 1, len(ZS) - 1)
             nearest = np.where(p[:, 2] - ZS[above - 1] <= ZS[above] - p[:, 2], above - 1, above)
         else:
             nearest = np.zeros(len(p), dtype=int)
-        out = np.full(len(p), FAR)
+        out = np.full(len(p), MOST)
         for k in (-1, 0, 1):
             index = nearest + k
             inside = (index >= 0) & (index < len(ZS))
@@ -660,9 +863,9 @@ def deposit():
                     + D[jj + 1, ii] * (1 - ux) * uy
                     + D[jj + 1, ii + 1] * ux * uy
                 )
-                u = np.maximum(d - (W - H) / 2.0, 0.0)
+                u = np.maximum(d, 0.0)
                 v = p[chosen, 2] - ZS[layer]
-                out[chosen] = np.minimum(out[chosen], np.sqrt(u * u + v * v) - H / 2.0)
+                out[chosen] = np.minimum(out[chosen], np.sqrt(u * u + v * v) - HS[layer] / 2.0)
         return out.reshape((-1, 1))
 
     return f
@@ -671,9 +874,10 @@ def deposit():
 # Within the box the route fills, which is a true distance outside it: what the
 # mesher's bounds are found by. From the lowest layer to the highest, whatever
 # is missing between them.
+BOTTOM, TOP = ZS[0] - 1.5 * HS[0], ZS[-1] + 1.5 * HS[-1]
 BOUNDS = box(
-    (NX * G, NY * G, ZS[-1] - ZS[0] + 3 * H),
-    center=(X0 + NX * G / 2.0, Y0 + NY * G / 2.0, (ZS[0] + ZS[-1]) / 2.0),
+    (NX * G, NY * G, TOP - BOTTOM),
+    center=(X0 + NX * G / 2.0, Y0 + NY * G / 2.0, (BOTTOM + TOP) / 2.0),
 )
 print_ = (deposit() & BOUNDS)%(turn)s
 show_object(print_)
@@ -695,7 +899,12 @@ def _turn_back(tool_axis_vector) -> str:
 
 
 def sdf_script(paths, settings, name, tool_axis_vector=None) -> str:
-    """The script an SDF print is: its route, and the distance field of what the route deposits."""
+    """The script an SDF print is: its route, and the distance field of what the route deposits.
+
+    Each path is laid as wide and as tall as the settings say, or as it says
+    itself: what is read off a slicer's program ('cam_program.Bead') is of as
+    many widths and heights as that slicer laid.
+    """
     import base64
     import json
     import zlib
@@ -703,19 +912,21 @@ def sdf_script(paths, settings, name, tool_axis_vector=None) -> str:
     layers = {}
     for path in paths:
         flat = [round(coordinate, 4) for point in path.points for coordinate in point]
-        layers.setdefault(round(path.z, 6), []).append([bool(path.closed), flat])
+        width = round(getattr(path, "across", settings.line_width), 4)
+        height = round(getattr(path, "height", settings.layer_height), 4)
+        layers.setdefault((round(path.z, 6), height), []).append([bool(path.closed), width, flat])
     grid = round(settings.line_width / 8.0, 6)
     data = {
-        "layerHeight": settings.layer_height,
-        "lineWidth": settings.line_width,
         "grid": grid,
-        "layers": [[z, layer_paths] for z, layer_paths in sorted(layers.items())],
+        "layers": [[z, height, layer_paths] for (z, height), layer_paths in sorted(layers.items())],
     }
+    widths = sorted({width for layer_paths in layers.values() for _closed, width, _flat in layer_paths})
+    heights = sorted({height for _z, height in layers})
     encoded = base64.b64encode(zlib.compress(json.dumps(data, separators=(",", ":")).encode("utf-8"), 9))
     return _SDF_SCRIPT % {
         "name": name or "the part",
-        "width": settings.line_width,
-        "height": settings.layer_height,
+        "bead": "%s mm wide and %s mm tall"
+        % tuple("%g" % each[0] if len(each) == 1 else "%g to %g" % (each[0], each[-1]) for each in (widths, heights)),
         "grid": grid,
         "data": encoded.decode("ascii"),
         "turn": _turn_back(tool_axis_vector),

@@ -12,6 +12,19 @@ By default it connects over the per-workspace **daemon** (`partcad.serviceChanne
 Windows, which `net.connect` takes either way. `partcad.serviceChannel: stdio` runs a dedicated process over
 stdin/stdout instead. "Restart PartCAD"/reset runs `pc daemon stop` to tear down the warm context.
 
+In a workspace given to a PartCAD server (`pc remote use`) that endpoint leads to the server, and is spoken to the same
+way; `pc` knows of servers and this extension does not. `remoteNameIn` reads the server's name off the endpoint, for the
+one line the terminal view says of it: PartCAD then reads the server's copy of the files, not the ones the window has
+open. The Digital Thread is shown things there as by a daemon here: `pc`'s forwarder takes each show out of what the server sends
+and connects to this window's viewer port itself (`partcad_client.remote.shows`), so nothing here knows the difference.
+
+**A session brings the configuration of its workspace**, which `pc daemon start --json` answers beside the endpoint
+(`sessionStartIn`): the service reads none of a workspace's own files, and which of them outranks which is `pc`'s to know and
+nowhere in TypeScript. It goes with `package.load` as it came (`sessionParams`), and is never logged, since it can have
+credentials in it. The same answer names the files it is from: as one changes -- `pc remote use` in a terminal, a `git pull` --
+the window connects again and asks again (`watchFiles`). And it has what the user is to be told once, that a repository has a
+server serve the workspace. A `pc` from before `--json` is asked the old way.
+
 **What `pc daemon start` prints is checked before it is connected to** (`daemonEndpointIn`). A `pc` with no
 daemon for its platform answers with a *sentence* saying so — on stdout, with a zero exit status, which is
 where the endpoint goes. Windows `pc` did exactly that until the daemon there was un-gated, and "the first
@@ -108,8 +121,8 @@ before attachments never looks at the header and goes on sending base64 under th
 carries a file is read with `bytesOf`, which takes both and never returns a Node `Buffer` (a `Buffer` posted
 to a webview is turned into an array of numbers by its `toJSON`).
 
-**A request whose answer will be dropped is cancelled, not left to run.** The daemon serves one request at a
-time, so a stale one -- a tab asked for the object the user has since moved off, a render the Inspector asked for
+**A request whose answer will be dropped is cancelled, not left to run.** The daemon serves one request about a
+context at a time, so a stale one -- a tab asked for the object the user has since moved off, a render the Inspector asked for
 before a newer click -- used to run to the end while everything behind it waited, and its answer was then thrown
 away. Now such a request carries a `vscode.CancellationToken` (passed in the command's argument as
 `cancellation`, which arrives intact because commands run in this process), and `send` hands it to
@@ -170,7 +183,8 @@ passed, and the extension asks `pc system get internal-state-dir --json` once pe
 (`stateDir.ts`) instead of re-implementing PartCAD's order -- flag, `PC_INTERNAL_STATE_DIR`, `internalStateDir` in
 `config.yaml`, `~/.partcad`. That answer is what the shop is read from and written to
 (`<state dir>/shops/<shop>/bvb/`, and `tools.json` beside it, whose default tools `backend.send` adds to every
-request in `shops.ts`'s `WORKSHOP_METHODS`, so that a step says which of the user's tools it is done with); the same answer says which shop is in use where the workspace chose none (see [My Shops](./shops.md)). A `pc` that cannot answer leaves `~/.partcad`, and says so in the log. When the
+request in `shops.ts`'s `WORKSHOP_METHODS`, so that the CAM and Analysis tabs ask of the print the user's printer
+makes); the same answer says which shop is in use where the workspace chose none (see [My Shops](./shops.md)). A `pc` that cannot answer leaves `~/.partcad`, and says so in the log. When the
 answer's origin is `default` -- nothing chose it -- the extension says once per installation where the data goes and
 how much room is left, and offers another folder (`dataFolder.ts`); choosing one, then or later with "PartCAD: Change
 Data Folder…", runs `pc system set internal-state-dir`, which changes the default for every client of this user

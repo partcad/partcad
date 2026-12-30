@@ -8,9 +8,10 @@
 This is what the per-workspace daemon serves. Every connection is a bidirectional
 JSON-RPC endpoint using the same ``Content-Length`` framing as the stdio channel.
 A single shared warm :class:`Session` backs all connections, and requests are
-served one at a time by one thread (``dispatch.Dispatch``); while a request is
-handled the session emitter is bound to the calling connection's writer, so
-events (logs, items, stats, prompts) are routed back to that client only.
+served one at a time for each context, and the contexts side by side
+(``dispatch.Dispatch``); what a request emits (logs, items, stats, prompts) goes
+to the connection it came from and to no other, whichever thread made it
+(``core.serving``).
 
 Each connection has a thread that reads it and a thread that writes it
 (``writer.SocketWriter``), and neither waits for a request to be served: the
@@ -29,7 +30,7 @@ by the dispatcher: they are properties of the *connection*, and the dispatcher
 only ever sees ``(request, session)`` -- and the session is shared by every
 client of this daemon, so a setting stored there would be one client deciding
 for all of them. Whether a connection's client reads attachments is the same
-kind of thing, and is kept beside them (a ``framing.Peer`` per connection).
+kind of thing, and all of it is kept in one place (``connection.Connection``).
 """
 
 import os
@@ -39,22 +40,14 @@ import threading
 import typing
 from typing import Callable, Mapping, Optional
 
-from partcad_utils.framing import Peer, read_message, write_message
-from partcad_utils.logging_ansi_render import AnsiEventRenderer
+from partcad_utils.framing import read_message, write_message
+from partcad_utils.server_protocol import RESTART_METHOD
 from partcad_utils.workspace import LIVENESS_METHOD
 
 from ..config_restart import GRACE_SECONDS, SETTINGS_METHOD, Connections, settings_differ
-from ..core.cancellation import CANCEL_METHOD
-from ..core.events import (
-    EVENTS,
-    TERMINAL,
-    TERMINAL_TEXT,
-    forwarded_beside_drawing,
-    log_mode_result,
-    terminal_params,
-)
-from ..rpc.dispatcher import INVALID_PARAMS, Dispatcher, Handler
-from .dispatch import Dispatch, Job, Requests, client_level, state_level
+from ..rpc.dispatcher import Dispatcher, Handler
+from .connection import Connection
+from .dispatch import Dispatch
 from .writer import MAX_BACKLOG, WRITE_TIMEOUT, SocketWriter
 
 if typing.TYPE_CHECKING:
@@ -97,19 +90,6 @@ def peer_gone(conn) -> bool:
 
 STOP_METHOD = "daemon.stop"
 
-# "Send me the display, not the records." A client that cannot host the ANSI
-# progress state machine -- the VS Code extension, which is TypeScript -- asks
-# for this once, right after connecting, and from then on its log events arrive
-# as rendered bytes on the ``terminal`` notification instead of as structured
-# records on ``log``. Instead of, not as well as: the two carry the same
-# information, and sending both would double the traffic to no end.
-#
-# `"text": true` beside it says the client reads each piece of the drawing as a
-# JSON string (`events.TERMINAL_TEXT`) rather than as base64; a client that does
-# not say so is one from before, and gets the base64 it reads. The answer
-# repeats both, so a client can tell which it got.
-LOG_MODE_METHOD = "log.mode"
-
 
 class SocketServer:
     """Serves the shared session over a stream socket: a reader and a writer per connection, one dispatcher."""
@@ -127,8 +107,8 @@ class SocketServer:
         self._session = session
         self._dispatcher = Dispatcher(registry)
         self._on_shutdown = on_shutdown
-        # One request at a time, whichever connection it came from: the session
-        # is not safe to use from two threads (see 'dispatch').
+        # One request at a time for each context, whichever connection it came
+        # from, and the contexts side by side (see 'dispatch').
         self._dispatch = Dispatch(self._dispatcher, session)
         self._server_sock: Optional[socket.socket] = None
         self._path: Optional[str] = None
@@ -206,10 +186,6 @@ class SocketServer:
 
     def _handle_connection(self, conn: socket.socket, token: Optional[int] = None) -> None:
         rfile = conn.makefile("rb")
-        # What this client asked for and has not been answered yet: what a
-        # `$/cancelRequest` is looked up in, and cancelled wholesale if the
-        # client stops being reachable.
-        requests = Requests()
 
         def dropped(why):
             print("PartCAD daemon: dropped a connection: %s" % why, file=sys.stderr, flush=True)
@@ -219,60 +195,24 @@ class SocketServer:
         # own; nothing serving a request ever waits on the client to read.
         wfile = SocketWriter(conn, on_drop=dropped, timeout=self._write_timeout, max_backlog=self._max_backlog)
         write_lock = threading.Lock()
-        # What this client has said it reads: whether its files may go as raw
-        # attachments rather than as base64 (see 'partcad_utils.framing').
-        peer = Peer()
 
         def write(message):
-            write_message(wfile, message, attachments=peer.attachments)
-
-        # Per connection, because the ANSI footer is drawn by moving the cursor
-        # back over the lines it last wrote: one renderer shared between two
-        # clients would have each erasing lines from the other's terminal.
-        renderer: list = [None]
-        # Whether this client reads the drawing as text rather than base64
-        # (see `events.terminal_params`); said with `log.mode`.
-        as_text = [False]
-        # Whether it wants the progress markers and the warnings beside the
-        # drawing (see `events.EVENTS`); said with `log.mode` too.
-        beside = [False]
-        # What this client logs at, said with `log.mode` ('level'); None leaves
-        # the daemon's own (review G4 of the D re-check) - held by the session
-        # under this connection's own key while it lasts ('state_log_level').
-        level: list[Optional[int]] = [None]
-        connection = object()
-
-        def send(event, payload):
-            try:
-                with write_lock:
-                    write({"jsonrpc": "2.0", "method": event, "params": payload})
-            except (OSError, ValueError):
-                # The client went away. The renderer's ticking thread outlives
-                # the read loop by up to one tick, so this is reached in normal
-                # operation, not only on a crash.
-                pass
-
-        def sink(event, payload):
-            # Read once: `log.mode` is answered by the reader, which may swap
-            # the renderer while a request of this connection is emitting.
-            rendering = renderer[0]
-            if rendering is not None and event == "log":
-                # Rendered instead of forwarded. The renderer writes through
-                # `send` itself -- from the dispatch thread and from its own
-                # ticking thread -- so nothing is emitted here; but what the
-                # client asked to have beside the drawing goes as it is too.
-                rendering.handle(payload)
-                if beside[0] and forwarded_beside_drawing(payload):
-                    send(event, payload)
-                return
-            send(event, payload)
-
-        def start_rendering():
-            renderer[0] = AnsiEventRenderer(lambda text: send(TERMINAL, terminal_params(text, as_text[0])))
+            with write_lock:
+                write_message(wfile, message, attachments=peer.attachments)
 
         if token is None:
             token = self._connections.add()
-        self._connections.ready(token, send)
+        client = Connection(
+            self._session,
+            self._dispatch,
+            write,
+            # Busy from here until the answer is written: a restart waits for it,
+            # and tells this connection to reconnect only after.
+            begun=lambda: self._connections.begin(token),
+            ended=lambda: self._connections.end(token),
+        )
+        requests, peer = client.requests, client.peer
+        self._connections.ready(token, client.send)
         try:
             while not self._stop.is_set():
                 request = read_message(rfile, peer)
@@ -281,13 +221,21 @@ class SocketServer:
 
                 if isinstance(request, dict) and request.get("method") == STOP_METHOD:
                     if "id" in request:
-                        with write_lock:
-                            write({"jsonrpc": "2.0", "id": request["id"], "result": {"stopped": True}})
+                        write({"jsonrpc": "2.0", "id": request["id"], "result": {"stopped": True}})
                         # Sent before the daemon goes, not merely queued: the
                         # process may be gone before the writer gets to it.
                         wfile.wait_sent(_FLUSH_SECONDS)
                     self.stop()
                     break
+
+                if isinstance(request, dict) and request.get("method") == RESTART_METHOD:
+                    # What a changed configuration does ('config_restart'), asked for: whoever
+                    # is being served is let finish. Before answering, for the same reason
+                    # as below.
+                    self.restart()
+                    if "id" in request:
+                        write({"jsonrpc": "2.0", "id": request["id"], "result": {"restarting": True}})
+                    continue
 
                 if isinstance(request, dict) and request.get("method") == SETTINGS_METHOD:
                     differ = settings_differ(request.get("params"), self._launch_settings)
@@ -296,75 +244,8 @@ class SocketServer:
                         # answer the socket is gone, and it can bind its own.
                         self.restart()
                     if "id" in request:
-                        with write_lock:
-                            write_message(
-                                wfile,
-                                {
-                                    "jsonrpc": "2.0",
-                                    "id": request["id"],
-                                    "result": {"restarting": differ, "settings": self._launch_settings},
-                                },
-                            )
-                    continue
-
-                if isinstance(request, dict) and request.get("method") == LOG_MODE_METHOD:
-                    # Handled here, so `Dispatcher` never sees it -- and neither
-                    # does its parameter checking. JSON-RPC allows `params` to be
-                    # an array, and `.get` on a list raises, which would take the
-                    # connection down rather than answer the request.
-                    params = request.get("params")
-                    if params is not None and not isinstance(params, dict):
-                        if "id" in request:
-                            with write_lock:
-                                write_message(
-                                    wfile,
-                                    {
-                                        "jsonrpc": "2.0",
-                                        "id": request["id"],
-                                        "error": {
-                                            "code": INVALID_PARAMS,
-                                            "message": "Invalid params: expected an object",
-                                        },
-                                    },
-                                )
-                        continue
-                    if "level" in (params or {}):
-                        # What this client logs at, for its requests to be
-                        # logged at (see 'dispatch.client_level'): said alone by
-                        # 'pc', which leaves how this connection is drawn as it is.
-                        assert params is not None
-                        level[0] = client_level(params["level"])
-                        state_level(self._session, connection, level[0])
-                        if set(params) == {"level"}:
-                            if "id" in request:
-                                with write_lock:
-                                    write_message(
-                                        wfile,
-                                        {
-                                            "jsonrpc": "2.0",
-                                            "id": request["id"],
-                                            "result": log_mode_result(renderer[0] is not None, as_text[0], beside[0]),
-                                        },
-                                    )
-                            continue
-                    wants_ansi = bool((params or {}).get("ansi"))
-                    as_text[0] = bool((params or {}).get(TERMINAL_TEXT))
-                    beside[0] = bool((params or {}).get(EVENTS))
-                    if wants_ansi and renderer[0] is None:
-                        start_rendering()
-                    elif not wants_ansi and renderer[0] is not None:
-                        renderer[0].close()
-                        renderer[0] = None
-                    if "id" in request:
-                        with write_lock:
-                            write_message(
-                                wfile,
-                                {
-                                    "jsonrpc": "2.0",
-                                    "id": request["id"],
-                                    "result": log_mode_result(renderer[0] is not None, as_text[0], beside[0]),
-                                },
-                            )
+                        result = {"restarting": differ, "settings": self._launch_settings}
+                        write({"jsonrpc": "2.0", "id": request["id"], "result": result})
                     continue
 
                 if isinstance(request, dict) and request.get("method") == LIVENESS_METHOD:
@@ -375,23 +256,10 @@ class SocketServer:
                     # nothing to stop while one was busy or stuck.
                     response = self._dispatcher.dispatch(request, self._session)
                     if response is not None:
-                        with write_lock:
-                            write(response)
+                        write(response)
                     continue
 
-                if isinstance(request, dict) and request.get("method") == CANCEL_METHOD:
-                    # A notification, answered by the request it names: at once
-                    # if that one is still queued, by its handler if it is
-                    # running (see 'core.cancellation'). Sent as a request it is
-                    # answered as well, with nothing: JSON-RPC answers every
-                    # message that has an id, and its sender is waiting.
-                    requests.cancel(request.get("params"))
-                    if "id" in request:
-                        with write_lock:
-                            write({"jsonrpc": "2.0", "id": request["id"], "result": None})
-                    continue
-
-                self._submit(request, requests, sink, write, write_lock, token, level[0])
+                client.take(request)
         except OSError:
             pass
         finally:
@@ -414,37 +282,13 @@ class SocketServer:
                     requests.wait_idle()
                     break
             wfile.close(_FLUSH_SECONDS)
-            # Its level goes with it: PartCAD logs no lower for a client gone.
-            state_level(self._session, connection, None)
+            client.close()
             self._connections.remove(token)
-            if renderer[0] is not None:
-                # A client that disconnects mid-operation leaves a thread
-                # redrawing a footer into a closed socket.
-                renderer[0].close()
-                renderer[0] = None
             for closing in (rfile, conn):
                 try:
                     closing.close()
                 except OSError:
                     pass
-
-    def _submit(self, request, requests: Requests, sink, write, write_lock, token, level=None) -> None:
-        """Queue a request for dispatch, as this connection's next - logged at 'level', what its client said."""
-
-        def respond(response):
-            with write_lock:
-                write(response)
-
-        def finish(job):
-            requests.untrack(job)
-            self._connections.end(token)
-
-        job = Job(request, sink, respond, finish, level=level)
-        requests.track(job)
-        # Busy from here until the answer is written: a restart waits for it,
-        # and tells this connection to reconnect only after.
-        self._connections.begin(token)
-        self._dispatch.submit(job, requests)
 
     def restart(self) -> None:
         """Stop listening now, and stop serving once the connections are done.

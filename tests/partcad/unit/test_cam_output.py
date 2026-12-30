@@ -385,7 +385,7 @@ def test_the_check_is_selected_by_its_own_name():
     """
     from partcad.qual.registry import builtin as all_tests
 
-    names = [test.name for test in all_tests(4)]
+    names = [test.name for test in all_tests()]
     assert "cam" in names
     assert [name for name in names if name.startswith("cam")] == ["cam"]
     assert sorted(name for name in names if name.startswith("manufacturability")) == [

@@ -16,10 +16,12 @@ import functools
 import typing
 from typing import Any, Callable
 
-from partcad_utils import staging
+from partcad_utils import shows, staging
+from partcad_utils.server_policy import OutsideWorkspace
 
 from .. import debugger
 from ..core import operations, ops
+from .dispatcher import JsonRpcError
 
 if typing.TYPE_CHECKING:
     from ..core.session import Session
@@ -266,9 +268,65 @@ def _begins_a_command(fn):
     return begin
 
 
+def _confined(name, fn):
+    """Wrap an operation so that a client of a server is served its own workspace alone.
+
+    What a request names is a path of this machine, and a client of a server is
+    somebody on another one: every path its policy knows this method to take is
+    held to the workspace before the operation sees it
+    (``partcad_utils.server_policy.CONFINED_PATHS``). In the registry, for the
+    reason ``_begins_a_command`` is: here nothing can be added beside it.
+
+    A daemon's client has no policy, and passes everything as it always did.
+    """
+
+    @functools.wraps(fn)
+    def confine(session, params):
+        policy = getattr(session, "policy", None)
+        if policy is not None:
+            try:
+                params = policy.confine_request(name, params)
+            except OutsideWorkspace as e:
+                raise JsonRpcError(operations.USAGE_ERROR, str(e)) from e
+        return fn(session, params)
+
+    # 'wraps' names the operation behind the inner wrapper; what a caller asks
+    # '__wrapped__' for is the operation itself.
+    confine.__wrapped__ = getattr(fn, "__wrapped__", fn)
+    return confine
+
+
+def _shown_to_whoever_asked(fn):
+    """Wrap an operation so that what it shows goes to its client, where that is on another machine.
+
+    A client that says so (``partcad_utils.shows.RETURN``) is sent each show as an
+    event of its request. For one that does not, a server shows nothing
+    at all: the editor on this machine, if there is one, is somebody else's. Here,
+    so that no operation can show something past it.
+    """
+
+    @functools.wraps(fn)
+    def show(session, params):
+        wanted = params.get(shows.RETURN) if isinstance(params, dict) else None
+        if wanted is not None:
+            params = {key: value for key, value in params.items() if key != shows.RETURN}
+            take = operations.returned_show(session, wanted)
+        elif getattr(session, "policy", None) is not None:
+            take = shows.nobody
+        else:
+            return fn(session, params)
+        with shows.taken_by(take):
+            return fn(session, params)
+
+    show.__wrapped__ = getattr(fn, "__wrapped__", fn)
+    return show
+
+
 def build_registry() -> dict:
     """Return the full method registry, including the meta method ``rpc.discover``."""
-    registry: dict[str, Callable[..., Any]] = {name: _begins_a_command(fn) for name, fn in _OPERATIONS.items()}
+    registry: dict[str, Callable[..., Any]] = {
+        name: _confined(name, _shown_to_whoever_asked(_begins_a_command(fn))) for name, fn in _OPERATIONS.items()
+    }
 
     def discover(session: "Session", params):  # pylint: disable=unused-argument
         return {"methods": [{"name": name, "summary": _summary(fn)} for name, fn in sorted(registry.items())]}

@@ -1,6 +1,6 @@
 ---
 name: mfg-tools
-description: Put the tools the user has into their PartCAD shop - a screwdriver, a vise, a router, a printer - with `pc manuf tools` and `pc manuf shops`, write the `tool:` section that describes one nobody has described yet (what kind of tool it is, which of its interfaces works on the part and which it is held by), and name the tool a step of an assembly is done with. The instructions then show it at that step. Use for /pc:mfg-tools or when the user says what tools they have, asks what a step is done with, or keeps several workshops. To choose what is built and what is bought use /pc:mfg-bvb; to declare how a part is made use /pc:mfg-add.
+description: Put the tools the user has into their PartCAD shop - a 3D printer above all, and a router, a laser, a screwdriver, a vise - with `pc manuf tools` and `pc manuf shops`, and write the `tool:` section that describes one nobody has described yet (a printer's nozzle, speeds, temperatures per material, limits, fan and start and end G-code), from the user's own figures or a cited datasheet. A printed part is then routed, checked and analysed for the printer it is really printed on. Use for /pc:mfg-tools or when the user names their printer, asks for G-code their printer can run, wants a print time or warpage for their own machine, or keeps several workshops. To declare how a part is made use /pc:mfg-add; to choose what is built and what is bought use /pc:mfg-bvb.
 ---
 
 # pc:mfg-tools
@@ -12,9 +12,11 @@ has is in their **shop**, on their machine, beside their Build vs Buy choices:
 a list of tools, one of each type the default. Nothing about a shop is in a
 package, so nothing here is committed unless a new tool had to be described.
 
-What it changes: a step of an assembly that says it is done with a `driver` or a
-`holder` is shown with the default one of the user's shop, by `pc instructions`
-and by the IDE.
+What it changes: a printed part the user **builds** is routed for the default
+`3d-printer` of the shop, and `pc design cam`, `pc cae`, `pc qual test` and the
+IDE all ask of that route. One made to order is routed for the printer of the
+service that would make it, where that service names one, whatever is in the shop.
+One bought by its vendor and SKU has no printer: it is taken as it is declared.
 
 ## The requirements are not yours to change
 
@@ -59,7 +61,7 @@ and PartCAD's (`//builtin/tools:screwdriver`), marking those already in the shop
 For one of another package look with `/pc:des-search`; `pc --no-ansi info <object>
 2>&1` prints its declaration, and it is a tool if that has a `tool:` section. If
 there is none, describe it in the user's own package. The part needs some
-geometry (a STEP file of the tool, or a box of its size) and
+geometry (a STEP file of the machine, or a box of its size) and
 `manufacturable: false`.
 
 `type` is one of `cnc`, `laser`, `drill`, `saw`, `3d-printer`, `driver` (what
@@ -68,21 +70,64 @@ interfaces the object already implements: a `driver` has to name its `tip`, a
 `holder` its `hold`, and both may name their `grip`, the points they are held by.
 Those come first, with `/pc:des-interfaces-add`.
 
+A printer, every key of it:
+
 ```yaml
 parts:
-  hex-key:
+  my-printer:
     type: step
     manufacturable: false
-    implements:
-      hex-5-tip: [[0, 0, 0], [0, 0, 1], 0]   # Z into the tool: away from the screw
     tool:
-      type: driver
-      interfaces:
-        tip: hex-5-tip
+      type: 3d-printer
+      volume: [220 mm, 220 mm, 250 mm]
+      origin: corner              # or center: where X0 Y0 is on the bed
+      fff:                        # all eight are required
+        nozzle: 0.4 mm
+        filament: 1.75 mm
+        layerHeight: 0.2 mm
+        lineWidth: 0.45 mm
+        feed: 60 mm/s
+        travel: 150 mm/s
+        acceleration: 1500 mm/s^2
+        jerk: 8 mm/s
+      materials:                  # the temperatures: here for each, or in fff:
+        //pub/std/manufacturing/material/plastic:pla:
+          nozzleTemperature: 210 C
+          bedTemperature: 60 C
+          fan: 1.0
+      limits: {layerHeight: [0.1 mm, 0.3 mm], nozzleTemperature: 260 C, bedTemperature: 100 C}
+      cooling: {stopped: 10, full: 60}   # W/(m^2*K); only a warpage analysis needs it
+      gcode:
+        retraction: {length: 0.8 mm, speed: 35 mm/s, lift: 0.2 mm}
+        start: |
+          G28
+          M190 S{bedTemperature}
+          M109 S{nozzleTemperature}
+        end: |
+          M104 S0
+          M140 S0
+          M84
 ```
 
-Name what the object already has, and do not invent a size: take it from the
-drawing, the STEP file or the user.
+- **Never invent a figure.** These are written into a program that heats and moves
+  a real machine. Ask the user for their slicer's printer profile or their
+  firmware's settings (`M203`, `M204`, `M205`), or cite the maker's page in a
+  comment beside the figure. Leave out what is optional and unknown (`cooling`,
+  `limits`), and say what that costs: `pc cae warpage` needs `cooling:` to use a
+  `fan:`, and `chamberTemperature` (the air around the print) and
+  `releaseTemperature` (the bed as the print comes off it) in `fff:`.
+- **`start:` and `end:` are the user's own**, copied from the machine's profile
+  in their slicer, with PartCAD's names between the braces: a slicer's
+  `{first_layer_temperature}` is `{nozzleTemperature}` here. Any other name is
+  refused, with the ones there are. A brace that is not a name is doubled, `{{`.
+- Leave `toolAxis:` out: which way up a part is printed is the part's own.
+- A printer with a slicer of its own names it: `fff: implementation:
+  <package>:<file type>`, and its profile under `params:`. A slicer from
+  `//pub/feature/cam` knows nothing of this printer's bed, start or end: tell it
+  with a script of the printer's package, `cam: <type>: {path: slicer.py, proxy:
+  //pub/feature/cam/prusaslicer:gcode}`, whose `proxy(path, request)` runs that
+  slicer. `examples/feature_tools/slicer.py` in the PartCAD repository is one to
+  start from.
 
 ## 4. Put it in the shop
 
@@ -92,19 +137,38 @@ pc --no-ansi manuf tools add <tool> 2>&1              # its first of a type is t
 pc --no-ansi manuf tools add --default <tool> 2>&1    # or make this one the default
 ```
 
-`add` refuses what is no tool, and says why. `update --default <tool>` changes
-which one is used, and `remove` takes one out of the shop and leaves the object
-alone. Ask before changing a default or removing anything: other work reads the
-same shop.
+`add` refuses what is no tool, or a printer that leaves out what it needs, and
+says what. `update --default <tool>` changes which one is used, and `remove`
+takes one out of the shop and leaves the object alone. Ask before changing a
+default or removing anything: other work reads the same shop.
 
-## 5. Say what a step is done with
+## 5. Check what it does to a part
+
+```sh
+pc --no-ansi design cam --json -O <scratch dir> <part> 2>&1
+pc --no-ansi qual test -f print <part> 2>&1
+```
+
+The log says which printer the part `is printed on`, and why. If it names a
+service's, the part is bought: `/pc:mfg-bvb` is where the user chooses to build
+it. If it says the part `is taken as it is declared`, it says why there. A part
+the printer cannot print (another nozzle, a layer it does not lay, a temperature
+it does not reach, a part bigger than its volume) is an error that says so: it is
+the part or the printer that has to change, on the user's word.
+
+**Before the first real print**, tell the user to read the start and the end of
+the program and to run it with a hand on the power switch. PartCAD lays no
+supports, and nobody has run this program on that machine yet.
+
+## 6. Say what a step is done with
 
 A tool can be named where it is used, on the connection of an ASSY file: `how:
 tool: <object>`, or `how: tool: driver` for whatever this user drives screws with.
 The instructions then show it at that step. That belongs to whoever designs the
 assembly: `/pc:des-assy-gen`.
 
-## 6. Report
+## 7. Report
 
-The shop as it is now, by its name, with the default of each type; what was
-described and where each size came from; and the steps that now name a tool.
+The shop as it is now, by its name, with the default of each type; each figure of a new
+printer and where it came from; and, for the part the user asked about, the
+printer it is printed on, how long that takes, and what the checks said.

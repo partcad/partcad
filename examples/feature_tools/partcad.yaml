@@ -1,11 +1,12 @@
-desc: Tools - a screwdriver and a vise - and an assembly that says which of its steps is done with them.
+desc: Tools - a printer, a screwdriver and a vise - and an assembly made and put together with them.
 manufacturable: true # Objects in this package are manufacturable
 
 docs:
   intro: |
     A tool is a part or an assembly like any other, with a `tool:` section that says what kind of tool it is and which
     of its own interfaces that kind works with and is held by. `vise` below is one, a `holder` that holds with its two
-    jaws, and `//builtin/tools:screwdriver`, which PartCAD comes with, is another, a `driver`.
+    jaws; `//builtin/tools:screwdriver`, which PartCAD comes with, is a `driver`; and `desktop-printer` is a
+    `3d-printer`.
 
     `screw-in-block` is put together in one step: a screw is driven into the threaded hole of a printed block. The
     connection of the screw says what with, beside which way it turns and how tight:
@@ -21,6 +22,28 @@ docs:
 
     A tool is named by its path, or by its type. The tool of a type is the default one in your **shop**, the list of
     the tools you have, which is kept on your machine and in no package.
+
+    A **3D printer** says as well how it prints: its nozzle, its speeds, what it heats each material to, what it cannot
+    do, and what its programs start and end with. So the program of a printed part is written for a printer that
+    exists, and so is everything that is worked out from it: how long the print takes, how much it warps, whether it
+    holds. Which printer that is depends on who prints the part:
+
+    - bought, as `block` is here: the printer of the service, which its package describes the same way and its provider
+      names under `tools:`. `print-service` below runs the program it is sent, so what is delivered is what was
+      analysed;
+    - built: the default `3d-printer` of your shop.
+
+    `desktop-printer` has a **slicer of its own**, `desktop-slicer`. It is a page of Python (`slicer.py`) that tells
+    [PrusaSlicer](https://www.prusa3d.com/prusaslicer/) about the printer and lets it slice:
+
+    ```yaml
+    cam:
+      desktop-slicer:
+        path: slicer.py
+        proxy: //pub/feature/cam/prusaslicer:gcode
+    ```
+
+    With Docker, PrusaSlicer comes in the image that package names. Without it, install PrusaSlicer.
   usage: |
     ```shell
     # Put the vise in the shop: the first tool of a type is the default one
@@ -32,18 +55,32 @@ docs:
 
     # Whether the screw goes in, and what it is said to go in with is a tool
     pc qual test -a screw-in-block
+
+    # The program the block is printed by, on the printer of the service
+    pc design cam block
+
+    # Print it yourself rather than buy it: the program is another, by the slicer of your printer
+    pc manuf tools add desktop-printer
+    pc manuf bvb --build block block
+    pc design cam block
     ```
 
-# The store of 'examples/provider_store', which has the screw on the shelf. The
-# block is printed here: nobody else is asked to.
+# The store of 'examples/provider_store', which has the screw on the shelf, and
+# the print service below. The block is bought from it here, unless its Build vs
+# Buy choice says otherwise.
 suppliers:
   ../provider_store:myGarage:
+  print-service:
 
 interfaces:
   jaw:
     desc: The face of a vise that what it holds is pressed against
     ports:
       face:
+  print-bed:
+    desc: The plate that a print is laid on
+    ports:
+      center:
 
 parts:
   block-design:
@@ -71,21 +108,10 @@ parts:
       method: additive
       source: block-design
       fff:
-        # What the print is to be,
+        # What the print is to be. What prints it says the rest.
         layerHeight: 0.2 mm
         walls: 3
         infill: 25%
-        # and how a common desktop printer prints it in PETG.
-        nozzle: 0.4 mm
-        filament: 1.75 mm
-        lineWidth: 0.45 mm
-        feed: 60 mm/s
-        travel: 150 mm/s
-        acceleration: 1500 mm/s^2
-        jerk: 8 mm/s
-        nozzleTemperature: 240 C
-        bedTemperature: 80 C
-        fan: 0.4
 
   screw:
     desc: An M3 x 8 mm pan head screw with a No. 2 Phillips recess
@@ -96,6 +122,108 @@ parts:
     implements:
       # The underside of its head, Z into the head.
       //pub/std/metric/m:m3-bolt-8: [[0, 0, 0], [0, 0, 1], 0]
+
+  desktop-printer:
+    desc: A desktop filament printer, made up for this example
+    type: build123d
+    path: printer.py
+    manufacturable: false
+    implements:
+      print-bed: [[0, 0, 40], [0, 0, 1], 0]
+    tool:
+      type: 3d-printer
+      desc: What prints here
+      interfaces:
+        bed: print-bed
+      volume: [220 mm, 220 mm, 250 mm]
+      fff:
+        # What writes its programs: a script of this package, below.
+        implementation: :desktop-slicer
+        nozzle: 0.4 mm
+        filament: 1.75 mm
+        layerHeight: 0.2 mm
+        lineWidth: 0.45 mm
+        feed: 60 mm/s
+        travel: 150 mm/s
+        acceleration: 1500 mm/s^2
+        jerk: 8 mm/s
+      materials:
+        //pub/std/manufacturing/material/plastic:pla:
+          nozzleTemperature: 210 C
+          bedTemperature: 60 C
+          fan: 1.0
+        //pub/std/manufacturing/material/plastic:petg:
+          nozzleTemperature: 240 C
+          bedTemperature: 80 C
+          fan: 0.4
+      limits:
+        layerHeight: [0.1 mm, 0.3 mm]
+        nozzleTemperature: 260 C
+        bedTemperature: 100 C
+      cooling: # W/(m^2*K), with the fan stopped and at full speed
+        stopped: 10
+        full: 60
+      gcode:
+        retraction: {length: 0.8 mm, speed: 35 mm/s, lift: 0.2 mm}
+        start: |
+          M140 S{bedTemperature}
+          M104 S{nozzleTemperature}
+          G28
+          M190 S{bedTemperature}
+          M109 S{nozzleTemperature}
+          G92 E0
+        end: |
+          M104 S0
+          M140 S0
+          M107
+          G91
+          G1 Z5 F600
+          G90
+          M84
+
+  # Not a printer anybody has here: it describes what 'print-service' prints on.
+  service-printer:
+    desc: The printer of the print service
+    type: enrich
+    source: desktop-printer
+    manufacturable: false
+    tool:
+      type: 3d-printer
+      volume: [256 mm, 256 mm, 250 mm]
+      fff:
+        nozzle: 0.4 mm
+        filament: 1.75 mm
+        layerHeight: 0.2 mm
+        lineWidth: 0.42 mm
+        feed: 150 mm/s
+        travel: 400 mm/s
+        acceleration: 6000 mm/s^2
+        jerk: 9 mm/s
+        nozzleTemperature: 245 C
+        bedTemperature: 70 C
+        fan: 0.6
+      limits:
+        layerHeight: [0.08 mm, 0.28 mm]
+        nozzleTemperature: 300 C
+        bedTemperature: 110 C
+      cooling:
+        stopped: 10
+        full: 80
+      gcode:
+        retraction: {length: 0.8 mm, speed: 30 mm/s, lift: 0.4 mm}
+        start: |
+          M140 S{bedTemperature}
+          M104 S{nozzleTemperature}
+          G28
+          M190 S{bedTemperature}
+          M109 S{nozzleTemperature}
+          G92 E0
+        end: |
+          M104 S0
+          M140 S0
+          M107
+          G28 X
+          M84
 
   vise:
     desc: A small bench vise
@@ -115,6 +243,24 @@ assemblies:
   screw-in-block:
     desc: A screw driven into the threaded hole of a printed block, in one step
     type: assy
+
+providers:
+  print-service:
+    type: manufacturer
+    desc: A print service that runs the program it is sent
+    path: service.py
+    tools:
+      - object: service-printer
+        takes: program
+
+cam:
+  # The slicer of 'desktop-printer'. PrusaSlicer slices, and 'slicer.py' tells it
+  # of the printer. What it runs in, what its file is called and that it lays
+  # support are what that package says of PrusaSlicer.
+  desktop-slicer:
+    desc: PrusaSlicer, told which printer it slices for
+    path: slicer.py
+    proxy: //pub/feature/cam/prusaslicer:gcode
 
 render:
   readme:

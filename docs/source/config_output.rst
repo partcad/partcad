@@ -1731,6 +1731,53 @@ One that states nothing leaves the overhangs of the parts it prints unjudged:
 or each part states its own (``qual: topology: printability: maxOverhangArea``),
 as it fails a part whose printer does not state the line it lays.
 
+.. _cam-proxy:
+
+A slicer of your own that is mostly somebody else's
+---------------------------------------------------
+
+A route implementation may hand its requests on to another package's with
+``proxy:``, and do only what that one does not: say in its terms what your
+machine needs, and finish the program that comes back.
+
+.. code-block:: yaml
+
+  cam:
+    desktop-slicer:
+      path: slicer.py
+      proxy: //pub/feature/cam/prusaslicer:gcode   # <package>:<file type>
+
+The script finds a function ``proxy(path, request)`` beside its ``path`` and its
+``request``. It runs the implementation named, there and then, and returns its
+answer:
+
+.. code-block:: python
+
+  def process(path, request):
+      result = proxy(path, {**request, "infillPattern": "gyroid"})
+      if result["success"]:
+          with open(path, "a") as program:
+              program.write("; checked by the night shift\n")
+      return result
+
+The request it hands on is the script's to change, and its own is left as it was.
+Everything that one needs to run -- its ``dockerImage:``, its ``pythonVersion:``
+and its requirements -- and what it says of itself -- its ``extension:``, its
+``maxOverhangArea:``, its parameters and their defaults -- is this one's as well,
+unless this one says otherwise. Its code is part of what a cached route is told
+by, as this one's is. It may be a proxy itself; what comes back to where it
+started is refused.
+
+A printer that has a slicer of its own names one like this in its
+``tool: fff: implementation:`` (see :ref:`tools-slicer`).
+
+**What a slicer's program makes is read off the program.** A slicer answers with a
+program and says nothing of what it lays, so for a part that *is* what its printer
+makes PartCAD follows the program: every line that feeds filament is a bead, as
+wide as what is fed. What the slicer marks as something else than the part -- its
+skirt, brim, raft, support and prime tower -- is left out. It takes G-code that is
+text, laid in layers, of the one part.
+
 .. _drawing-ports:
 
 Drawing the ports and the interfaces

@@ -1,0 +1,19 @@
+# The configuration of 'compose.oauth2-proxy.yaml': whoever oauth2-proxy says is calling.
+#
+# Its headers are not signed. They are believed because of where they come from, the
+# network of 'compose.oauth2-proxy.yaml', on which there is nothing but the two; and one
+# that comes from anywhere else is refused.
+listen:
+  - address: 0.0.0.0:8017
+    tlsTerminatedUpstream: true
+    auth: [proxy.headers]
+    trustedProxies: [172.30.81.0/24]
+auth:
+  proxy:
+    headers:
+      preset: oauth2-proxy
+roles:
+  administrator: ["group:cad-admins"]
+  editor: ["group:engineering"]
+workspaces:
+  list: []

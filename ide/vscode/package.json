@@ -4,7 +4,7 @@
   "description": "Build system and package manager for CAD files, and assembly modeling framework",
   "markdown": "github",
   "icon": "resources/logo_128x128.png",
-  "version": "0.10.164",
+  "version": "0.10.165",
   "serverInfo": {
     "name": "PartCAD",
     "module": "partcad"
@@ -398,7 +398,7 @@
           },
           "partcad.shop": {
             "default": "default",
-            "markdownDescription": "The shop that what you build is made in, by its alias: whose tools the instructions show, and whose Build vs Buy choices are followed. Set by *Use in This Workspace* in the **My Shops** view, and kept in the workspace's settings. Where no settings file states it, the `shop` of PartCAD's own configuration is used.",
+            "markdownDescription": "The shop that what you build is made in, by its alias: whose tools printed parts are routed and analysed for, and whose Build vs Buy choices are followed. Set by *Use in This Workspace* in the **My Shops** view, and kept in the workspace's settings. Where no settings file states it, the `shop` of PartCAD's own configuration is used.",
             "scope": "window",
             "type": "string"
           }
@@ -518,6 +518,13 @@
         "category": "PartCAD",
         "command": "partcad.update",
         "icon": "$(cloud-download)",
+        "enablement": "!partcad.editingExternally"
+      },
+      {
+        "title": "Region, Address and Location",
+        "category": "PartCAD",
+        "command": "partcad.configureLocale",
+        "icon": "$(location)",
         "enablement": "!partcad.editingExternally"
       },
       {
@@ -1063,6 +1070,11 @@
           "command": "partcad.restart",
           "when": "view == partcadContext",
           "group": "navigation"
+        },
+        {
+          "command": "partcad.configureLocale",
+          "when": "view == partcadContext",
+          "group": "settings"
         },
         {
           "submenu": "partcad.submenu.add",

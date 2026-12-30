@@ -1,0 +1,24 @@
+# Behind Google's Identity-Aware Proxy, which signs who is calling.
+#
+# The proxy ends the TLS, and the network between it and here is its own. The audience
+# is this very backend's: the signature alone is good for every other customer of the
+# proxy.
+listen:
+  - address: 0.0.0.0:8017
+    tlsTerminatedUpstream: true
+    auth: [proxy.jwt]
+    # The load balancer's, so that the address in the audit log is the caller's.
+    trustedProxies: [35.191.0.0/16, 130.211.0.0/22]
+serverNames: [partcad.example.com]
+auth:
+  proxy:
+    jwt:
+      preset: iap
+      audiences: ["/projects/123456789012/global/backendServices/1234567890123456789"]
+roles:
+  administrator: ["iap:accounts.google.com:100000000000000000001"]
+  editor: ["*"]
+workspaces:
+  list:
+    - name: robot
+      git: { url: "https://github.com/example/robot.git", ref: main }

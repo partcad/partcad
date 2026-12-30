@@ -27,9 +27,11 @@ from types import SimpleNamespace
 import pytest
 import yaml
 
-from partcad_service_json_rpc.core import operations
+from partcad_service_json_rpc.core import operations, serving
+from partcad_service_json_rpc.core import session as session_module
 from partcad_service_json_rpc.core.events import EventEmitter
 from partcad_service_json_rpc.core.session import Session
+from partcad_service_json_rpc.rpc import turns
 from partcad_service_json_rpc.rpc.dispatcher import JsonRpcError
 
 
@@ -202,31 +204,18 @@ class FakeInstallAction:
 
 
 class FakeSandboxLock:
-    """``partcad.sandbox_lock``: records each configuration the slots were sized for.
+    """``partcad.sandbox_lock``: records each configuration a request was held to.
 
-    In order, so that a test can tell which request's configuration the slots
-    were left at -- they belong to the process, and every request moves them.
+    How many of the process's slots each one comes to is that module's own
+    question ('test_sandbox_lock.py'); which configuration it is asked with, and
+    when, is what is at stake here.
     """
 
     def __init__(self):
-        self.followed = []
+        self.held_to = []
 
-    def follow(self, config):
-        self.followed.append(config)
-
-
-class FakeCacheHash:
-    """``partcad.cache_hash``: records each configuration a file's fingerprint was set to follow.
-
-    Like the slots, the sample a fingerprint reads is the process's, and every
-    request moves it.
-    """
-
-    def __init__(self):
-        self.followed = []
-
-    def follow(self, config):
-        self.followed.append(config)
+    def limit(self, config):
+        self.held_to.append(config)
 
 
 class FakePartcad:
@@ -247,7 +236,6 @@ class FakePartcad:
         self.actions = SimpleNamespace(package=FakeInstallAction())
         self.user_config = user_config if user_config is not None else FakeUserConfig()
         self.sandbox_lock = FakeSandboxLock()
-        self.cache_hash = FakeCacheHash()
         self.contexts_built = []  # every context the daemon constructed, in order
         self.init_calls = []  # pc.init() must never be used to build one
         self.context_error = None  # raised by the next Context() call
@@ -924,14 +912,16 @@ def test_the_whole_configuration_travels_not_just_the_options_read_here(tmp_path
     assert settings["git.auth"] == {"github.com": {"username": "alice"}}
 
 
-def test_a_context_built_from_another_configuration_is_rebuilt(tmp_path):
+def test_a_context_built_from_another_configuration_is_another(tmp_path):
     """A warm context resolved its package graph against the other config."""
     session, _ = make_session()
     first = create_with_config(session, tmp_path, develIndex=False)
 
     second = create_with_config(session, tmp_path, develIndex=True)
 
-    assert first["context"] == second["context"]  # same workspace, same id
+    assert first["context"] != second["context"]
+    # One workspace all the same, whose requests take turns.
+    assert operations.root_of_context(first["context"]) == operations.root_of_context(second["context"])
     assert len(session.partcad.contexts_built) == 2  # rebuilt, not reused
     assert session.contexts[second["context"]] is session.partcad.contexts_built[1]
     assert session.contexts[second["context"]].user_config.devel_index is True
@@ -947,20 +937,92 @@ def test_the_same_configuration_still_reuses_the_warm_context(tmp_path):
     assert len(session.partcad.contexts_built) == 1
 
 
+def test_a_command_tried_with_many_configurations_leaves_few_graphs_behind(tmp_path):
+    session, _ = make_session()
+    made = [create_with_config(session, tmp_path, country=str(number))["context"] for number in range(20)]
+    # The last, and the one its connection was on until then: nobody is left who would ask for another.
+    assert set(session.contexts) == set(made[-2:])
+    # What a few were made from is a small thing to keep, and what all of them were is not.
+    assert set(session.context_sources) == set(session.context_turns) == set(made[-2 - session_module.IDLE_SOURCES :])
+    assert operations._kept_context(session, made[-5]).user_config.settings["country"] == "15"
+
+
 def test_switching_back_reuses_nothing_stale(tmp_path):
     """Off, on, off again: the last one must not be served the middle graph."""
     session, _ = make_session()
     create_with_config(session, tmp_path, develIndex=False)
     create_with_config(session, tmp_path, develIndex=True)
 
-    create_with_config(session, tmp_path, develIndex=False)
+    again = create_with_config(session, tmp_path, develIndex=False)["context"]
 
-    assert len(session.partcad.contexts_built) == 3
-    assert session.partcad.contexts_built[-1].user_config.devel_index is False
+    assert session.contexts[again].user_config.devel_index is False
+    assert len(session.partcad.contexts_built) == 2
+
+
+class Connected:
+    """One connection of a daemon's: what the dispatch does with each request of it."""
+
+    def __init__(self, session):
+        self.session, self.client = session, serving.Client()
+
+    def ask(self, operation, method, **params):
+        turn = turns.turn_of(self.session, {"method": method, "params": params}, self.client)[1]
+        with serving.serving(serving.Serving(client=self.client, turn=turn)):
+            return operation(self.session, params)
+
+
+def test_two_sessions_are_each_served_by_their_own_configuration(tmp_path):
+    """Specification 88 of docs/design/server.md, however the requests of the two fall."""
+    session, _ = make_session()
+    ours, theirs = Connected(session), Connected(session)
+    url = workspace_url(tmp_path)
+
+    def create(of, **settings):
+        return of.ask(operations.context_create, "context.create", url=url, userConfig=settings)["context"]
+
+    def used(of, context):
+        return of.ask(operations._ctx, "info", context=context).user_config.settings
+
+    mine, other = create(ours, offline=True), create(theirs, offline=False)
+    # One workspace, whose files either may write: whichever is named, the two are served in turn.
+    asked = [{"method": "info", "params": {"context": context}} for context in (mine, other)]
+    assert len({turns.turn_of(session, request, serving.Client()) for request in asked}) == 1
+    for _ in range(2):
+        assert used(ours, mine)["offline"] is True and used(theirs, other)["offline"] is False
+    # One that is dropped, as whoever changes the package drops it, is made again from its own.
+    session.drop_context(mine)
+    assert used(ours, mine)["offline"] is True and len(session.partcad.contexts_built) == 3
+    # A third configuration takes neither away while its session is there, and theirs once it is not.
+    third = Connected(session)
+    create(third, country="NL")
+    assert {mine, other} < set(session.contexts)
+    theirs.client.ids.clear()
+    create(third, country="SE")
+    assert mine in session.contexts and other not in session.contexts
+
+
+def test_what_a_session_begins_with_holds_for_what_it_asks_afterwards(tmp_path):
+    """The editor extension and the FreeCAD addon load a package, and say nothing of a configuration again."""
+    session, _ = make_session()
+    editor, other = Connected(session), Connected(session)
+
+    def load(session, params):
+        return operations._loaded_context(session, params["path"], params)
+
+    def own(session, params):
+        return operations._caller_user_config(session.partcad, params)[1]
+
+    ctx = editor.ask(load, "package.load", path=str(tmp_path), userConfig={"offline": True})
+    assert ctx.user_config.settings["offline"] is True
+    assert editor.ask(load, "package.load", path=str(tmp_path)) is ctx
+    assert editor.ask(own, "cae.defaults").settings["offline"] is True
+    # Of that session alone: one that brings none has the daemon's own.
+    assert other.ask(own, "cae.defaults") is session.partcad.user_config
+    assert other.ask(load, "package.load", path=str(tmp_path)).user_config is session.partcad.user_config
 
 
 def test_a_client_that_sends_no_configuration_gets_the_daemon_s_own(tmp_path):
-    """The VS Code extension configures the daemon once, at launch."""
+    """An older editor extension, which configures the daemon once, at launch."""
     own = FakeUserConfig(devel_index=True)
     session, _ = make_session(own)
 
@@ -972,77 +1034,42 @@ def test_a_client_that_sends_no_configuration_gets_the_daemon_s_own(tmp_path):
     assert len(session.partcad.contexts_built) == 1
 
 
-def test_the_sandbox_slots_are_sized_for_the_caller_before_the_context_is_built(tmp_path):
-    """PC_THREADS_MAX on a daemon started without it: the slots are the process's,
-    sized once at import from the daemon's own configuration, and a client's
-    'threadsMax' used to stop at the context."""
+def test_a_request_is_held_to_its_caller_s_threads_before_the_context_is_built(tmp_path):
+    """Building one can already run a sandbox, and the caller's 'threadsMax' is said to hold for all it asks."""
     session, _ = make_session()
     built_before = []
-    follow = session.partcad.sandbox_lock.follow
+    limit = session.partcad.sandbox_lock.limit
 
-    def follow_noting_what_was_built(config):
+    def limit_noting_what_was_built(config):
         built_before.append(len(session.partcad.contexts_built))
-        follow(config)
+        limit(config)
 
-    session.partcad.sandbox_lock.follow = follow_noting_what_was_built
+    session.partcad.sandbox_lock.limit = limit_noting_what_was_built
 
-    create_with_config(session, tmp_path, threadsMax=6)
+    with serving.serving(serving.Serving()):
+        create_with_config(session, tmp_path, threadsMax=6)
 
-    followed = session.partcad.sandbox_lock.followed
-    assert followed[0].settings == {"threadsMax": 6}
-    assert followed[0] is session.partcad.contexts_built[0].user_config
+    held_to = session.partcad.sandbox_lock.held_to
+    assert held_to[0].settings == {"threadsMax": 6}
+    assert held_to[0] is session.partcad.contexts_built[0].user_config
     assert built_before[0] == 0
 
 
-def test_each_operation_sizes_the_slots_for_its_own_context_again(tmp_path):
-    """Requests are served one at a time, and another client's may have run in
-    between: the slots are left at whatever that one asked for."""
+def test_each_operation_is_held_to_its_own_context_s_threads(tmp_path):
+    """Whichever context was made last, by this client or by another."""
     session, _ = make_session()
     first_dir, second_dir = tmp_path / "one", tmp_path / "two"
     first_dir.mkdir()
     second_dir.mkdir()
     six = create_with_config(session, first_dir, threadsMax=6)["context"]
     create_with_config(session, second_dir, threadsMax=8)
+    # Called directly, outside a request, neither held its caller to anything.
+    assert session.partcad.sandbox_lock.held_to == []
 
-    operations._ctx(session, {"context": six})
+    with serving.serving(serving.Serving()):
+        operations._ctx(session, {"context": six})
 
-    assert session.partcad.sandbox_lock.followed[-1] is session.contexts[six].user_config
-
-
-def test_the_fingerprint_sample_follows_the_caller_before_the_context_is_built_and_at_each_operation(tmp_path):
-    """'fileFingerprintSampleSize' is the process's too, and follows each request as the slots do."""
-    session, _ = make_session()
-    built_before = []
-    follow = session.partcad.cache_hash.follow
-
-    def follow_noting_what_was_built(config):
-        built_before.append(len(session.partcad.contexts_built))
-        follow(config)
-
-    session.partcad.cache_hash.follow = follow_noting_what_was_built
-    first_dir, second_dir = tmp_path / "one", tmp_path / "two"
-    first_dir.mkdir()
-    second_dir.mkdir()
-
-    small = create_with_config(session, first_dir, fileFingerprintSampleSize=1024)["context"]
-    create_with_config(session, second_dir, fileFingerprintSampleSize=4096)
-    operations._ctx(session, {"context": small})
-
-    followed = session.partcad.cache_hash.followed
-    assert followed[0].settings == {"fileFingerprintSampleSize": 1024}
-    assert built_before[0] == 0
-    assert followed[-1] is session.contexts[small].user_config
-
-
-def test_a_client_that_sends_no_configuration_gets_the_daemon_s_own_slots(tmp_path):
-    """The VS Code extension: the daemon's own 'threadsMax', not the last CLI's."""
-    own = FakeUserConfig()
-    session, _ = make_session(own)
-    operations.context_create(session, {"url": workspace_url(tmp_path)})
-
-    operations._ctx(session, {})
-
-    assert session.partcad.sandbox_lock.followed[-1] is own
+    assert session.partcad.sandbox_lock.held_to == [session.contexts[six].user_config]
 
 
 def test_two_workspaces_keep_their_own_configurations(tmp_path):

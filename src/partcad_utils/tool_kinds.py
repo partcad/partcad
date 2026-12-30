@@ -9,12 +9,13 @@ A tool is an object like any other, a part or an assembly, that something is
 made or put together with: a printer, a router, a screwdriver, a vise. It says
 so in a section of its own::
 
-    parts:
-      screwdriver:
-        type: step
+    assemblies:
+      printer:
+        type: assy
         tool:
-          type: driver
-          interfaces: {tip: phillips-2-tip, grip: fingertip}
+          type: 3d-printer
+          interfaces: {bed: plate}
+          fff: {nozzle: 0.4 mm, travel: 200 mm/s}
 
 This is the one table of them. `partcad.tool` reads the section by it, the
 schema's 'tool' and the editor extension are held to it by a test, `pc manuf
@@ -124,6 +125,23 @@ NAMES: typing.Tuple[str, ...] = tuple(kind.name for kind in KINDS)
 
 # The ones things are put together with, which is what a connection's 'how: tool:' names.
 ASSEMBLES: typing.Tuple[str, ...] = tuple(kind.name for kind in KINDS if kind.does in (DRIVES, HOLDS))
+
+# The one a printed part is printed on.
+PRINTER = "3d-printer"
+
+# What a provider does with what it is sent of a part it prints ('providers:
+# tools: takes:'), from the most of PartCAD's own route to the least of it.
+#
+#   program   it runs the program: what is delivered is what was routed, and so
+#             what was analysed
+#   project   it slices a project itself, with the settings that came in it: the
+#             same walls and layers, laid along a path of its own
+#   model     it slices the model itself, with settings of its own: the route is
+#             what its printer is expected to do, and no more
+TAKES_PROGRAM = "program"
+TAKES_PROJECT = "project"
+TAKES_MODEL = "model"
+TAKES: typing.Tuple[str, ...] = (TAKES_PROGRAM, TAKES_PROJECT, TAKES_MODEL)
 
 
 def not_a_kind(name) -> str:

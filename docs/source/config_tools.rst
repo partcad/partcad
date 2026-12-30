@@ -176,8 +176,9 @@ interfaces have an instance of that name. A list names several. A finger, a
 gripper and a robot's hand hold a screwdriver by the same two points, so ``grip``
 does not say whose they are.
 
-``desc`` is a line of text. That is all a tool says so far: what a machine cuts or
-prints with is still stated by the part that is made on it (see :ref:`cam`).
+``desc`` is a line of text. A ``3d-printer`` says how it prints as well (see
+:doc:`config_printers`), and no other kind does: a router's or a laser's settings
+are still the part's own (see :ref:`cam`).
 
 .. _tools-how:
 

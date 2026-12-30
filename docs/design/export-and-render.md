@@ -568,7 +568,7 @@ Both decided in review.
 - The fuser of a video that was asked for runs beside the producer and encodes each frame as it lands.
   `video_encode.Pipeline.run` takes an iterator of frames already; nothing in it waits for the last one.
 - A client that asked for the live feed is told of each frame on the notification stream of the request that is
-  running - the daemon serves one request at a time, so there is no second request to ask on. A poses frame is in the
+  running - the daemon serves one request about a context at a time, so there is no second request to ask on. A poses frame is in the
   event itself; a mesh or a raster frame is an attachment (`framing` carries attachments on any message; no
   notification uses them yet). An older client passes the events over, as it does a timeout window.
 - A run that fails or times out halfway leaves the video of the first half, which is the run somebody most wants to

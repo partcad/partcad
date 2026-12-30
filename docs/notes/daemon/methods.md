@@ -130,6 +130,26 @@ Server-to-client
 notifications carry the same semantics as the extension's legacy `?/partcad/*` events (`info`/`warn`/`error`, `items`,
 `stats`, `terminal`, `execute`, and the `*Done`/lifecycle signals).
 
+## A connection from another machine: its policy
+
+A daemon trusts its client, who is its own user. The clients of a PartCAD
+server (`--http`, `docs/design/server.md`) are other people on other machines. Their connection's policy
+(`partcad_utils.server_policy.ServerPolicy`, which `Session.policy` answers for the request that is running) is the
+difference, and None on every other connection:
+
+- `context.create` builds from the server's **own** configuration with only what a client may set over it
+  (`_caller_user_config`), where a daemon builds from its client's.
+- Every path a method takes is held to the one workspace, in the registry (`rpc/methods._confined`), before the operation
+  sees it. **A new method, or a new parameter naming a file, is declared in `partcad_utils/server_policy.py`**:
+  `METHOD_ACCESS` says which role may call it (a viewer's writes nothing into the workspace, whatever it computes) and
+  `CONFINED_PATHS` which of its parameters are paths. `tests/partcad_utils/test_server_policy.py` fails until both are,
+  and so it does for a new user-configuration option nobody classified.
+- An inline `cae.analyze` leaves no file beside the package, and an internal error carries no traceback.
+
+A server shows nothing in the 3D view: a show goes to 127.0.0.1 of the machine PartCAD runs on, and its client is on
+another (`operations._nowhere_to_show`, asked by every `inspect.*`). It says so in the request's log, and answers what the
+request has besides the show.
+
 ## `package`, `object` and the `...` suffix
 
 A `package` ending in `...` -- and an `object` whose package half ends in one, `...:bolt` or

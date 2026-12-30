@@ -23,7 +23,7 @@ import rich_click as click
 
 from partcad_utils import simulation_state
 
-from .... import object_kind
+from .... import object_kind, workshop
 from ....exported import kind_option_check, write_files
 from ....impl_params import impl_param_option, impl_param_params
 from ....parameters import param_option, param_params
@@ -131,6 +131,7 @@ def cli(
             # Only when said: a state's moment, and nothing for a kept type.
             **({"at": at} if at else {}),
             **param_params(params),
+            **workshop.params(),
             **impl_param_params(impl_params),
         },
         needs_context=True,

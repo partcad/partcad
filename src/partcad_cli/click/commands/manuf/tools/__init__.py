@@ -21,8 +21,9 @@ class ToolsCommands(ManufCommands):
     cls=ToolsCommands,
     help=(
         "The tools in a shop: printers, routers, lasers, screwdrivers, vises. Each is a part or an assembly with a "
-        "'tool:' section, and one of each type may be the default: the one 'pc instructions' shows at a step of an "
-        "assembly that is done with 'a driver' or 'a holder'"
+        "'tool:' section, and one of each type may be the default, which is what things are made with: 'pc design "
+        "cam', 'pc cae' and 'pc qual test' take a printed part that is built as the default printer prints it, and "
+        "'pc instructions' shows the default driver and holder at the steps that take one"
     ),
 )
 def cli() -> None:

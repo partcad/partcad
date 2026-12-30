@@ -2600,6 +2600,7 @@ class Context:
         section=None,
         tally=None,
         as_export=False,
+        readmes=True,
     ):
         if project_path is None:
             project_path = self.get_current_project_path()
@@ -2617,6 +2618,7 @@ class Context:
             verb=verb,
             section=section,
             tally=tally,
+            readmes=readmes,
             **cast("dict[str, Any]", {"as_export": True} if as_export else {}),
         )
 
@@ -3051,8 +3053,6 @@ class Context:
 
         from . import container_mounts
 
-        loop = asyncio.get_running_loop()
-
         def start():
             spec = container_mounts.spec_for(
                 self, role, image, "This implementation (%s)" % image, allowed_commands={command: None}
@@ -3062,7 +3062,7 @@ class Context:
         # Off the event loop: pulling and starting a container is seconds of
         # blocking calls, and every other part in the tree is waiting on this
         # loop meanwhile.
-        endpoint = await loop.run_in_executor(None, start)
+        endpoint = await asyncio.to_thread(start)
         created = runtime.Runtime(self, endpoint.name)
         created.use_container(endpoint)
         with self.runtimes_container_lock:
@@ -3129,4 +3129,4 @@ class Context:
         os.makedirs(path, exist_ok=True)
 
     def get_all_tests(self):
-        return all_tests(self.user_config.threads_max)
+        return all_tests()

@@ -16,11 +16,13 @@ bought and made is tried as bought first.
 """
 
 import asyncio
+import types
 
 import pytest
 
 import partcad as pc
 from partcad import procurement
+from partcad.cache import Cache
 from partcad.manufacturing_instructions import describe
 from partcad.part_config import PartConfiguration
 from partcad.plugin_provider_data_cart import ProviderCart
@@ -46,6 +48,8 @@ class _Provider:
 
 def _context(available=("//:sheet", "//:spacer")):
     ctx = pc.Context(PACKAGE)
+    # No verdict is kept, or a check asked twice is one that was not asked.
+    ctx.cache_tests = Cache("tests", types.SimpleNamespace(cache=False))
     asked = []
 
     async def find_part_suppliers(cart_item, cart=None):

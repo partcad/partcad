@@ -5,8 +5,11 @@ A note of [src/partcad_cli/AGENTS.md](../../../src/partcad_cli/AGENTS.md).
 The client's whenever the client sends one — as of the moment the command ran. `service.py::run` resolves the
 CLI's own `user_config` (file + `PC_*` environment + command line) and sends a copy of it,
 `UserConfig.to_dict()`, with every `context.create`; the daemon rebuilds it with `UserConfig.from_dict()` and
-builds the context from *that*, never from `pc.user_config`. A client that sends no `userConfig` leaves the
-daemon on its own configuration instead (see "The daemon keeps the configuration" below).
+builds the context from *that*, never from `pc.user_config`. Each configuration has a context of its own, kept while a
+connection uses it, so two sessions with two of them are each served by theirs. A client that sends no `userConfig` leaves
+the daemon on its own configuration instead (see "The daemon keeps the configuration" below). The editor extension and the
+FreeCAD addon send what `pc daemon start --json` answered, with the `package.load` their session begins with, and it holds
+for the whole of it.
 
 This is not a nicety. The daemon is warm and shared per workspace, so its own configuration is whatever the
 environment held when something first started it — possibly days ago, possibly from a VS Code window. Reading

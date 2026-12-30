@@ -20,7 +20,10 @@ learn there rather than here.
   (`partcad-json-rpc`), by default a background **daemon** per workspace. It owns the warm PartCAD context and the
   sandboxed Python runtimes CAD wrappers run in, and it is the backend of `ide/vscode`, `cad/freecad` and most `pc`
   commands. **A remote daemon is never told to upgrade itself**: there is no upgrade method in the JSON-RPC surface,
-  and none may be added.
+  and none may be added. **It serves a request for each context at the same time**, so nothing of a request may be kept
+  in a module, on the session or on a thread, in `src/partcad` either
+  ([transport](./docs/notes/daemon/transport.md)). With `--http` it is the **PartCAD server**, for clients on other
+  machines ([its `server/`](./src/partcad_service_json_rpc/server/AGENTS.md)).
 * [src/partcad_client](./src/partcad_client/AGENTS.md): what a client does and a daemon must not, all of it on **this
   machine**: finding a daemon, `pc upgrade`, opening a file in a CAD application, the MCP server (`pc mcp`).
 * [src/partcad_utils](./src/partcad_utils/AGENTS.md): what every package shares without a CAD-kernel dependency, and
@@ -42,6 +45,8 @@ learn there rather than here.
 * [web/](./web/AGENTS.md): PartCAD packages on a website, as six npm packages.
 * [incubator/](./incubator/AGENTS.md): PartCAD *packages* kept here until they have repositories of their own. CI
   does not build or test them.
+* [server/](./server/AGENTS.md): the PartCAD server as something to run and deploy: example configurations, service files,
+  Compose, a Helm chart and Terraform modules.
 * [README.md](./README.md) and [docs/source](./docs/source): human-friendly documentation, published to
   [Read the Docs](https://partcad.readthedocs.io/). The screenshots are retaken by a script, and a change to what the
   IDE draws makes most of them wrong: [docs/notes/screenshots.md](./docs/notes/screenshots.md).

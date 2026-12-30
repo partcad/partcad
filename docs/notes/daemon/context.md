@@ -20,10 +20,8 @@ The daemon owns two things its clients do not, and both decide what belongs on w
    content, so that an edit of the same size inside one tick of the file system's clock is seen and a file saved
    unchanged is not a change; above it, by its status and its first and last `fileFingerprintSampleSize` bytes,
    which misses only an edit of the same length confined to the middle inside one tick. That size is the
-   process's, so `_ctx` and `context.create` set it from each request's configuration (`cache_hash.follow`), as
-   they do the sandbox slots below; and every fingerprint carries the size it was taken with and is compared with
-   one taken the same way (`fingerprint_changed`), so moving the setting -- or two clients that disagree about it
-   -- reloads nothing by itself.
+   process's, read once from its own configuration; and every fingerprint carries the size it was taken with and is
+   compared with one taken the same way (`fingerprint_changed`), so moving the setting reloads nothing by itself.
    The packages the request is about are compared on every request, so that an edit saved a moment before is what
    the next command sees; their dependencies, and with `-r` everything underneath them, at most once per
    `CONFIG_CHECK_INTERVAL` (15 s), so that a burst of commands over a large tree does not read the same files again
@@ -79,16 +77,11 @@ print through `partcad_utils.config_report`, which is also where the redaction l
 credential before logging it, so a value the client has no business holding never reaches the wire.
 
 Building the context from the caller's configuration covers whatever the context reads. It does not cover what
-the **process** owns, and an option that sizes something process-wide has to be re-applied per request instead.
-`threadsMax` was the first: the sandbox process slots (`partcad.sandbox_lock`) are the daemon's, sized at
-import from its own configuration, and were deaf to every `PC_THREADS_MAX` and `--threads-max` sent afterwards.
-So `context.create` calls `pc.sandbox_lock.follow()` with the configuration it is about to build from, and `_ctx`
-calls it again with the context's own -- requests are served one at a time, and another client's may have
-moved the slots in between. A request that names no context at all carries no configuration either, and is
-served with the slots the last one left. `--http` is the exception to "one at a time": it dispatches requests
-concurrently, so there the ceiling is the one the most recent request set. `fileFingerprintSampleSize` is the
-second such option, followed the same way at the same two places (`cache_hash.follow`): how much of a file is
-read to tell whether it changed since a warm context read it (see "A warm PartCAD context" above). The thread pools (`partcad.sync_threads`) are not resized: they are not
-a strict limit, and nothing about them needs to follow the configuration -- nested work cannot starve a pool of
-any size (see `partcad.sync_threads`), and what does decide how much of the machine a command takes, the sandbox
-processes, already follows every request.
+the **process** owns, and **no request changes what the process is sized by**: several are served at once, and one
+that sized the sandbox slots, a pool or a gate for itself would size it for the others. Those are the daemon's own
+configuration's, once -- the sandbox process slots (`partcad.sandbox_lock`), the thread pools
+(`partcad.sync_threads`), how many checks run at once (`concurrency.default_limit`), how much of a file a
+fingerprint reads (`fileFingerprintSampleSize`). What a caller may still ask for is *less*: `context.create` and
+`_ctx` hold the request to its own `threadsMax` (`sandbox_lock.limit`), which is a number of the daemon's slots and
+is found through a context variable, so it binds that request's work on every thread and nobody else's. One that
+asks for more gets what the daemon has.

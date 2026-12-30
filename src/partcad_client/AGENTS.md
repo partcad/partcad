@@ -8,8 +8,10 @@ it (`daemon`, `client`), replacing this installation of PartCAD (`selfupdate`), 
 third-party CAD application on this machine (`external`), putting the PartCAD extension into an editor
 on this machine and opening a workspace in it, in the PartCAD workbench (`ide`: `pc ide install`,
 `pc ide workspace <directory>`), serving the Model Context Protocol to an AI agent on this machine
-(`mcp_server`: `pc mcp`), and finding PartCAD's own issues on GitHub for that agent with this user's access
-(`issues`: `pc system issue`).
+(`mcp_server`: `pc mcp`), finding PartCAD's own issues on GitHub for that agent with this user's access
+(`issues`: `pc system issue`), and asking this machine's location service where it is (`location`: Windows'
+location service, Core Location, GeoClue -- only when the user's `locationAccess` allows it, or when they ask
+by running `pc system locale locate`).
 
 `mcp_server` is a client like `pc` is: an MCP client starts it as a subprocess, it speaks MCP on stdio (the
 official `mcp` SDK, which is why the wheel and the bundle carry pydantic) and framed JSON-RPC to the
@@ -20,6 +22,25 @@ without a new tool, and a tool cannot come to mean something its command does no
 with the daemon's log attached, never protocol errors, and the paths an agent names are confined to the
 workspace unless `--allow-path` widens that. It is published five ways beyond the wheel and the image (see
 [docs/notes/packaging.md](../../docs/notes/packaging.md)).
+
+`remote` is the other end of a PartCAD server (`docs/design/server.md`, section 10): the named servers of the user's
+configuration (`pc remote`), which of them serves the workspace (its own settings say, `pc remote use`), and the *link* that `client.connect()` then opens in
+process instead of finding a daemon -- a WebSocket, or `ssh` running the service on the host -- with each path of the
+workspace named as the other end has it (`paths`). For a client that connects to an endpoint, `pc daemon start` starts
+the *forwarder*, this machine's end of the server, and prints that. Two rules hold everywhere: a server that cannot be
+used is a `RemoteError` and never the daemon here instead, which would answer from other files; and nothing in
+`partcad_client` imports `partcad_client.remote`, or an HTTP client, until a workspace is found to be a remote's. Of
+the user's configuration only what a server takes from a client is sent to one. Both ends of it that a client has are a
+`line.Line`, which outlives its tunnel: another takes its place where a token runs out or the server ends
+(`SIGTERM` and `daemon.restart` say the same to its clients), is told again what the connection was, and is asked once more what was not answered -- only what
+writes nothing, by the table the server itself decides with (`server_policy.required_role`).
+
+`wakeup` is how a client waits: for its service and for a signal at once, the signal writing to a descriptor
+(`signal.set_wakeup_fd`) that the wait is for as well. One that lands as a blocking call is about to be made interrupts
+nothing, and its handler runs when that call returns, which on a service at work is minutes later. So **the main thread
+of a client blocks in no read, no condition and no `asyncio.run`** of its own: a new way to wait is over `wakeup.Reader`
+(`PipeReader` for a Windows pipe, which nothing can wait for beside something else), `wakeup.Bell` or `wakeup.run`, and
+`signal_harness.py` makes a signal interrupt nothing on purpose, for its test.
 
 All of it acts on **this machine**, from the process running out of it. A daemon can be remote, where
 "update PartCAD" would mean updating somebody else's installation and "stop the local daemons" somebody

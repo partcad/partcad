@@ -84,12 +84,24 @@ export function editsOf(controls: CamControl[], entered: Record<string, string>)
     return edits;
 }
 
+/** What a printer does instead of what the part states of a setting, as a line under its field; null where nothing. */
+export function printedOf(control: CamControl, printer: string | null | undefined): string | null {
+    if (control.printed === undefined || control.printed === null || !printer) {
+        return null;
+    }
+    return `${control.printed} on ${printer}, whatever is stated here`;
+}
+
 /** How a part is made, as one sentence: by what, on what, from what. */
 export function makingOf(data: CamSettingsData): string {
     const machine = data.machine ?? '';
     const on = MACHINE_NAMES[machine] ? `${MACHINE_NAMES[machine]} ('${machine}')` : `'${machine}'`;
     const declared = data.declared === false ? ', its usual settings, since the part names none' : '';
     if (data.method === 'additive') {
+        if (data.printer) {
+            const design = data.design ? `'${data.design}'` : '(none named)';
+            return `Printed on ${data.printer}, which sets what the part does not, after its design ${design}.`;
+        }
         return `Printed on ${on}${declared}, after its design ${data.design ? `'${data.design}'` : '(none named)'}.`;
     }
     if (data.method === 'forming') {
@@ -370,6 +382,10 @@ export class CamView {
         field.setAttribute('aria-label', labelOf(control.key));
         this.fields.set(control.key, field);
         row.append(name, field);
+        const instead = printedOf(control, this.data?.printer);
+        if (instead !== null) {
+            row.append(el('span', 'cam-printed', instead));
+        }
         return row;
     }
 

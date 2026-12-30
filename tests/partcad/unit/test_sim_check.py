@@ -252,7 +252,7 @@ def test_pc_test_runs_it_as_multibody_and_what_it_was_called_goes_on_selecting_i
     """`pc qual test -f sim` selects it -- and, `-f` being a prefix, only it."""
 
     def selected(prefix):
-        return [test.name for test in select(all_tests(4), None, prefix)]
+        return [test.name for test in select(all_tests(), None, prefix)]
 
     assert selected("sim") == selected("multibody") == selected("multi") == ["multibody"]
     # Another question, and one that starts no simulator.

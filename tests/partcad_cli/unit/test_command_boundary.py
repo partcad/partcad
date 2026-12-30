@@ -75,6 +75,29 @@ IN_PROCESS = {
     # Asks the IDE on this machine what it is showing, over the IDE's own
     # socket. The IDE is wherever the person is, and a daemon can be remote.
     "ide/state.py": "asks the PartCAD IDE on the client's own machine what it is showing",
+    # A server is a service of the machine it runs on, like the daemon below, and
+    # its tokens are a file there. Nothing about one is asked of a daemon, which
+    # is what a server has behind it.
+    "server/run.py": "runs a PartCAD server on this machine, in this process",
+    "server/install.py": "has this machine keep a server running",
+    "server/uninstall.py": "takes back what 'install' wrote on this machine",
+    "server/status.py": "asks this machine's service manager and its server",
+    "server/check.py": "reads the configuration of this machine's server",
+    "server/token/add.py": "writes the token file of this machine's server",
+    "server/token/list.py": "reads the token file of this machine's server",
+    "server/token/remove.py": "writes the token file of this machine's server",
+    "server/workspace/list.py": "asks a server, which is no daemon of a workspace",
+    "server/workspace/add.py": "asks a server, which is no daemon of a workspace",
+    "server/workspace/sync.py": "asks a server, which is no daemon of a workspace",
+    "server/workspace/remove.py": "asks a server, which is no daemon of a workspace",
+    "remote/add.py": "writes this user's configuration of this machine",
+    "remote/list.py": "reads this user's configuration of this machine",
+    "remote/remove.py": "writes this user's configuration of this machine",
+    "remote/use.py": "writes this user's configuration of this machine",
+    "remote/login.py": "keeps a credential on this machine",
+    "remote/logout.py": "removes a credential from this machine",
+    "remote/status.py": "asks a server, whichever serves this workspace",
+    "remote/forward.py": "is this machine's end of a server's connections",
     "daemon/start.py": "manages the daemon process itself",
     "daemon/stop.py": "manages the daemon process itself",
     "system/telemetry/clear.py": "clears the client's own telemetry id under the client's state dir",
@@ -102,6 +125,14 @@ IN_PROCESS = {
     "system/set/telemetry/sentryDsn.py": "writes the client's own user configuration",
     "system/set/internal_state_dir.py": "writes the client's own user configuration, and stops its daemons",
     "system/get/internal_state_dir.py": "reports the client's own resolved internal state directory",
+    # Where the user is: their country, address and location, in their own
+    # file, and this machine's location service. None of it imports `partcad`,
+    # and none of it may go to a daemon, which can be on another machine -- not
+    # where the user is, and not where their file is.
+    "system/locale/show.py": "reports where the user is, from the client's own user configuration",
+    "system/locale/set.py": "writes the client's own user configuration",
+    "system/locale/locate.py": "asks the location service of the machine the user is at",
+    "system/locale/settings.py": "opens the location settings of the machine the user is at",
 }
 
 # The one thing an in-process command may ask the daemon for, and what it may

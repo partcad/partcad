@@ -26,6 +26,7 @@ import typing
 import rich_click as click
 
 from .. import object_kind
+from ..brought import Brought
 from ..service import run
 from ..shims import HIDDEN_HELP
 from ..subset import subset_options, subset_params
@@ -49,18 +50,14 @@ if typing.TYPE_CHECKING:
 @subset_options
 @click.pass_obj
 def cli(cli_ctx: "CliContext", **kwargs):
-    run(
-        cli_ctx,
-        "render.objects",
-        {
-            "label": "Export",
-            # Exports, as the name says (decided by the owner on 2026-12-15): a
-            # type that is both is written as the export, and nothing carries
-            # the credit line. Where each file goes is as it always was.
-            "as_export": True,
-            **where_to_params(kwargs),
-            **what_params(kwargs),
-            **subset_params(kwargs),
-        },
-        needs_context=True,
-    )
+    params = {
+        "label": "Export",
+        # Exports, as the name says (decided by the owner on 2026-12-15): a
+        # type that is both is written as the export, and nothing carries
+        # the credit line. Where each file goes is as it always was.
+        "as_export": True,
+        **where_to_params(kwargs),
+        **what_params(kwargs),
+        **subset_params(kwargs),
+    }
+    run(cli_ctx, "render.objects", params, needs_context=True, instead=Brought(params, "render.inline"))

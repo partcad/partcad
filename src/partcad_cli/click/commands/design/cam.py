@@ -9,7 +9,7 @@ import typing
 
 import rich_click as click
 
-from ... import object_kind
+from ... import object_kind, workshop
 from ...exclude import exclude_option, exclude_params
 from ...parameters import param_option, param_params
 from ...service import run
@@ -141,6 +141,7 @@ def cli(
             "materialize": materialize,
             "json": as_json,
             **param_params(params),
+            **workshop.params(),
             **exclude_params(exclude),
         },
         needs_context=True,

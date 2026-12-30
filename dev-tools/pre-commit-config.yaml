@@ -31,7 +31,17 @@ repos:
         # Fixtures that are Jinja2 templates rather than YAML: a '{% ... %}' at
         # the start of a line is not a YAML token, and rendering it is the whole
         # point of what they test.
-        exclude: "^tests/partcad/unit/data/(project_config_(template|include)\\.yaml|config_template/partcad\\.yaml)$"
+        #
+        # And the templates of the Helm chart, which are Go's and no YAML until
+        # Helm has rendered them: 'server/tests/test_chart.py' renders them, with
+        # every values file there is, and holds the result to Kubernetes' schemas.
+        # 'tests/dev_tools/test_pre_commit_yaml.py' reads what is left under
+        # 'server/' as this hook does.
+        exclude: |
+          (?x)^(
+            tests/partcad/unit/data/(project_config_(template|include)\.yaml|config_template/partcad\.yaml)
+            |server/helm/partcad-server/templates/[^/]+\.yaml
+          )$
       - id: check-added-large-files
       # https://github.com/docker/for-mac/issues/5029
       # - id: check-executables-have-shebangs

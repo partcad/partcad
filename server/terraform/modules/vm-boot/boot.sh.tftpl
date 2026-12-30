@@ -1,0 +1,323 @@
+#!/bin/bash
+# Written by PartCAD's Terraform modules (server/terraform/modules/vm-boot). Run by root as the
+# machine starts, each time: it makes what is not there yet and changes nothing that is.
+set -euo pipefail
+umask 022
+
+ROOT='${root}'
+IMAGE='${image}'
+CONFIG=/etc/partcad/server.yaml
+%{ if once ~}
+# cloud-init runs this when the machine is new and never again: from here on, at each start.
+AGAIN=/var/lib/cloud/scripts/per-boot/partcad
+if [ "$0" != "$AGAIN" ]; then install -D -m 0700 "$0" "$AGAIN"; fi
+%{ endif ~}
+
+log() { echo "partcad: $*" >&2; }
+
+# ---- the programs
+
+install_packages() {
+  if command -v apt-get >/dev/null; then
+    export DEBIAN_FRONTEND=noninteractive
+    for _ in $(seq 30); do
+      apt-get update -qq && apt-get install -y -qq "$@" && return 0
+      sleep 10
+    done
+    return 1
+  fi
+  for _ in $(seq 30); do
+    dnf install -y -q "$@" && return 0
+    sleep 10
+  done
+  return 1
+}
+if command -v apt-get >/dev/null; then docker_package=docker.io; else docker_package=docker; fi
+if ! command -v docker >/dev/null; then
+  # Amazon Linux has a 'curl' of another package, which the one of this name does not go beside.
+  if command -v curl >/dev/null; then curl_package=''; else curl_package=curl; fi
+  # shellcheck disable=SC2086
+  install_packages "$docker_package" $curl_package
+fi
+
+# ---- the disk the state is on, which outlives the machine
+
+DEVICE=''
+for _ in $(seq 60); do
+  DEVICE="$(${state_device} || true)"
+  if [ -n "$DEVICE" ] && [ -b "$DEVICE" ]; then break; fi
+  sleep 5
+done
+[ -b "$DEVICE" ] || { log "the disk of the state is not here"; exit 1; }
+# It says the same of a disk it cannot read as of one that is blank.
+head -c 65536 "$DEVICE" >/dev/null || { log "the disk of the state cannot be read"; exit 1; }
+FOUND=0
+blkid -p "$DEVICE" >/dev/null || FOUND=$?
+case "$FOUND" in
+  0) ;;                                             # there is something on it, and it stays
+  2) mkfs.ext4 -q -L partcad-state "$DEVICE" ;;     # nothing at all
+  *) log "the disk of the state cannot be read"; exit 1 ;;
+esac
+mkdir -p "$ROOT"
+if ! grep -q " $ROOT " /etc/fstab; then
+  # For a start of the machine at which this is not run.
+  echo "UUID=$(blkid -o value -s UUID "$DEVICE") $ROOT ext4 defaults,nofail 0 2" >>/etc/fstab
+fi
+mountpoint -q "$ROOT" || mount "$ROOT"
+mkdir -p "$ROOT/docker" /etc/docker /etc/systemd/system/docker.service.d
+# As the user of the image, who is in no group of this machine's.
+install -d -o 1000 -g 1000 -m 0700 "$ROOT/state"
+# Whoever is let onto the machine can reach a workspace by its path ('ssh://').
+install -d -o 1000 -g 1000 -m 0755 "$ROOT/workspaces"
+
+# ---- Docker, with its images on that disk too: a sandbox is gigabytes
+
+printf '{"data-root": "%s/docker", "log-driver": "journald"}\n' "$ROOT" >/etc/docker/daemon.json
+printf '[Unit]\nRequiresMountsFor=%s\n' "$ROOT" >/etc/systemd/system/docker.service.d/partcad.conf
+systemctl daemon-reload
+systemctl enable docker
+systemctl restart docker
+
+# ---- the configuration
+
+echo '${config}' | base64 -d >"$CONFIG"
+echo '${environment}' | base64 -d >/etc/partcad/environment
+${prepare}
+
+%{ if fetch_tokens != "" || fetch_config != "" ~}
+# ---- what the servers are told that Terraform is not: fetched by each, and looked at again
+#      while it runs. What was had stays where it cannot be had.
+
+install -d -o 1000 -g 1000 -m 0700 "$ROOT/state/server"
+cat >/usr/local/sbin/partcad-secrets <<'SECRETS'
+#!/bin/bash
+set -euo pipefail
+umask 077
+%{ if fetch_tokens != "" ~}
+tokens() {
+${fetch_tokens}
+}
+%{ endif ~}
+%{ if fetch_config != "" ~}
+config() {
+${fetch_config}
+}
+%{ endif ~}
+# In memory until it is whole, and then in one step.
+keep() {
+  local new
+  new="$("$1")" && [ -n "$new" ] || { echo "partcad: the $1 could not be fetched" >&2; return 1; }
+  if [ -e "$2" ] && [ "$new" = "$(cat "$2")" ]; then return 0; fi
+  printf '%s\n' "$new" >"$2.new"
+  chown 1000:1000 "$2.new"
+  chmod 0400 "$2.new"
+  mv -f "$2.new" "$2"
+}
+%{ if fetch_config != "" ~}
+keep config /etc/partcad/config.yaml
+%{ endif ~}
+%{ if fetch_tokens != "" ~}
+keep tokens '${root}/state/server/tokens'
+%{ endif ~}
+SECRETS
+chmod 0755 /usr/local/sbin/partcad-secrets
+FETCHED=''
+for _ in $(seq 30); do
+  if /usr/local/sbin/partcad-secrets; then FETCHED=1; break; fi
+  sleep 10
+done
+# A server with no tokens would make one, which would be a token of this machine alone.
+[ -n "$FETCHED" ] || { log "there is no server without its secrets"; exit 1; }
+
+%{ endif ~}
+# What the server is run with, and what makes its first token.
+CONTAINER=(--user 1000:1000 --group-add "$(stat -c %g /var/run/docker.sock)"
+  --env-file /etc/partcad/environment --env "PC_INTERNAL_STATE_DIR=$ROOT/state"
+  --env "MAMBA_ROOT_PREFIX=$ROOT/state/conda"
+  --volume "$ROOT/state:$ROOT/state" --volume "$ROOT/workspaces:$ROOT/workspaces"
+%{ if fetch_config != "" ~}
+  --volume /etc/partcad/config.yaml:/home/pc/.partcad/config.yaml:ro
+%{ endif ~}
+  --volume "$CONFIG:$CONFIG:ro" --volume /var/run/docker.sock:/var/run/docker.sock)
+
+for _ in $(seq 30); do
+  docker image inspect "$IMAGE" >/dev/null 2>&1 && break
+  docker pull --quiet "$IMAGE" && break
+  sleep 10
+done
+docker image inspect "$IMAGE" >/dev/null
+%{ if publish_token != "" ~}
+
+# ---- the first token: made here, and put by this machine into the secret store. Never in
+#      a log, in an argument or in Terraform's state.
+
+publish_token() {
+${publish_token}
+}
+if [ ! -e "$ROOT/state/server/tokens" ]; then
+  if docker run --rm --log-driver none "$${CONTAINER[@]}" "$IMAGE" \
+    pc server token add default --config "$CONFIG" 2>/dev/null | publish_token; then
+    log "the token 'default' is in the secret store"
+  else
+    # Nobody has it, so there is none: the next start makes another.
+    rm -f "$ROOT/state/server/tokens"
+    log "the token could not be put into the secret store"
+    exit 1
+  fi
+fi
+%{ endif ~}
+
+# ---- the services
+%{ if !identity ~}
+
+cat >/usr/local/sbin/partcad-no-identity <<'RULES'
+#!/bin/sh
+for address in 169.254.169.254 168.63.129.16; do
+  for port in 80 32526; do
+    set -- DOCKER-USER -d "$address" -p tcp --dport "$port" -j REJECT
+    iptables -C "$@" 2>/dev/null || iptables -I "$@" || exit 1
+  done
+done
+RULES
+chmod 0755 /usr/local/sbin/partcad-no-identity
+%{ endif ~}
+
+cat >/etc/systemd/system/partcad-server.service <<UNIT
+[Unit]
+Description=PartCAD server
+Requires=docker.service
+After=docker.service
+RequiresMountsFor=$ROOT
+
+[Service]
+%{ if !identity ~}
+# No container asks the machine who it is: a CAD script would be the machine to the cloud.
+# Not every port, since a cloud's name server can have the same address. The second address is
+# Azure's, whose agent has the machine's settings from it. The rule is of what Docker forwards: a
+# server that is somebody, for its cache, is on the machine's own network, and nothing else is.
+ExecStartPre=/usr/local/sbin/partcad-no-identity
+%{ endif ~}
+ExecStartPre=-/usr/bin/docker rm --force partcad-server
+ExecStart=/usr/bin/docker run --rm --name partcad-server --stop-timeout ${stop_seconds} ${network}${log_options != "" ? " ${log_options}" : ""} $${CONTAINER[*]} $IMAGE partcad-json-rpc --http --config $CONFIG
+ExecStop=/usr/bin/docker stop partcad-server
+ExecReload=/usr/bin/docker kill --signal HUP partcad-server
+TimeoutStopSec=${stop_seconds + 15}
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+%{ if caddy != "" ~}
+
+mkdir -p "$ROOT/caddy" /etc/caddy
+echo '${caddyfile}' | base64 -d >/etc/caddy/Caddyfile
+cat >/etc/systemd/system/partcad-caddy.service <<UNIT
+[Unit]
+Description=TLS for the PartCAD server
+Requires=docker.service
+After=partcad-server.service
+RequiresMountsFor=$ROOT
+
+[Service]
+ExecStartPre=-/usr/bin/docker rm --force partcad-caddy
+ExecStart=/usr/bin/docker run --rm --name partcad-caddy --network host --volume /etc/caddy/Caddyfile:/etc/caddy/Caddyfile:ro --volume $ROOT/caddy:/data caddy:2.10-alpine
+ExecStop=/usr/bin/docker stop partcad-caddy
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+%{ endif ~}
+
+%{ if fetch_tokens != "" || fetch_config != "" ~}
+cat >/etc/systemd/system/partcad-secrets.service <<'UNIT'
+[Unit]
+Description=What the PartCAD server is told by the cloud's secret store
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/partcad-secrets
+UNIT
+cat >/etc/systemd/system/partcad-secrets.timer <<'UNIT'
+[Unit]
+Description=A token that is taken back is one the PartCAD server hears of
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=5min
+
+[Install]
+WantedBy=timers.target
+UNIT
+
+%{ endif ~}
+%{ if leaving != "" ~}
+# ---- the machine is told that it is to go: the server finishes what it is serving, and the
+#      group is told once it has
+
+cat >/usr/local/sbin/partcad-leaving <<'LEAVING'
+#!/bin/bash
+set -uo pipefail
+told() {
+${leaving}
+}
+left() {
+${left}
+}
+until told; do sleep 5; done
+echo "partcad: this machine is to go; the server is told to finish" >&2
+systemctl stop partcad-server
+for _ in $(seq 60); do
+  left && exit 0
+  sleep 10
+done
+echo "partcad: the group could not be told that the server has stopped" >&2
+LEAVING
+chmod 0755 /usr/local/sbin/partcad-leaving
+cat >/etc/systemd/system/partcad-leaving.service <<'UNIT'
+[Unit]
+Description=Lets the PartCAD server finish before its machine goes
+After=partcad-server.service
+
+[Service]
+ExecStart=/usr/local/sbin/partcad-leaving
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+
+%{ endif ~}
+# What 'ssh://' runs in a workspace's directory: PartCAD, in the server's own container.
+cat >/usr/local/bin/partcad-json-rpc <<'WRAPPER'
+#!/bin/sh
+exec sudo docker exec --interactive --workdir "$PWD" partcad-server partcad-json-rpc "$@"
+WRAPPER
+chmod 0755 /usr/local/bin/partcad-json-rpc
+
+systemctl daemon-reload
+systemctl enable partcad-server%{ if caddy != "" } partcad-caddy%{ endif }
+systemctl restart partcad-server%{ if caddy != "" } partcad-caddy%{ endif }
+log "the server is starting"
+%{ if fetch_tokens != "" || fetch_config != "" ~}
+systemctl enable --now partcad-secrets.timer
+%{ endif ~}
+%{ if leaving != "" ~}
+systemctl enable partcad-leaving
+systemctl restart partcad-leaving
+%{ endif ~}
+%{ if ready != "" ~}
+
+# ---- the group is told once the server is warm, and not before: until then no other one leaves
+
+ready() {
+${ready}
+}
+until curl --fail --silent --max-time 10 --output /dev/null http://127.0.0.1:8017/readyz; do sleep 5; done
+log "the server is ready"
+for _ in $(seq 30); do
+  if ready; then break; fi
+  sleep 10
+done
+%{ endif ~}
