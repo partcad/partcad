@@ -1,0 +1,17 @@
+  local token access
+  token="$(cat)"
+  [ -n "$token" ] || return 1
+  # Its right to is given once the machine is there, and takes minutes to be known.
+  for _ in $(seq 60); do
+    access="$(curl -sf -H 'Metadata: true' \
+      'http://169.254.169.254/metadata/identity/oauth2/token?api-version=2018-02-01&resource=https%3A%2F%2Fvault.azure.net' |
+      sed -E 's/.*"access_token": *"([^"]+)".*/\1/')" || access=''
+    # Neither is ever an argument of a program, which anybody on the machine can list.
+    [ -n "$access" ] && curl -sf -o /dev/null --request PUT \
+      --config <(printf 'header = "Authorization: Bearer %s"\n' "$access") \
+      --header 'Content-Type: application/json' \
+      --data @<(printf '{"value":"%s"}' "$token") \
+      '${vault}secrets/partcad-token?api-version=7.4' && return 0
+    sleep 10
+  done
+  return 1

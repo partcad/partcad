@@ -20,17 +20,31 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
 
   A JSON-RPC service (`partcad-json-rpc` executable) exposing `partcad` functionality with methods that mirror
   the CLI. By default it runs a per-workspace background **daemon** (served over a socket / Windows named
-  pipe); it can also serve over stdin/stdout or HTTP. It is the backend for `ide/vscode`, for `cad/freecad`,
+  pipe); it can also serve over stdin/stdout, and with `--http` it is the PartCAD server. It is the backend for `ide/vscode`, for `cad/freecad`,
   and for most `pc` commands, and the CLI manages it via `pc daemon start`/`stop`.
 
   The daemon owns the warm PartCAD context **and** the sandboxed Python runtimes that CAD wrappers execute in,
   so a client need not have a CAD environment at all. That is what decides whether a command runs in the client
   or on the daemon — see "Command boundary" in `src/partcad_cli/AGENTS.md`.
 
+  **It serves a request for each context at the same time**, and one at a time on each (`transport/dispatch.py`,
+  `rpc/turns.py`, which says of every method whose turn it waits for). So nothing of a request may be kept in a module,
+  on the session or on a thread: it is found through context variables, and every thread PartCAD hands work to is given
+  them (`partcad.sync_threads`, `asyncio.to_thread`, never `run_in_executor`). Nor may a request size the process: see
+  "Requests are served one at a time for each context" in `src/partcad_service_json_rpc/AGENTS.md`.
+
   **A remote daemon is never told to upgrade itself.** There is no upgrade or self-update method in the
   JSON-RPC surface and none may be added; that is a protocol rule, and it is the reason this package does not
   import `partcad_client`. Updating a *local* installation is `pc upgrade`, run by the client on its own
   machine.
+
+  **The PartCAD server is this service, with `--http`** ([its `server/`](./src/partcad_service_json_rpc/server/AGENTS.md),
+  `pc server run`): one process on a machine, for clients on other machines, serving every workspace of it side by side.
+  It listens on loopback for whoever has a token by default, and elsewhere where its configuration says how a caller is
+  authenticated -- it does not start otherwise -- and decides who is calling, which workspace and with which role. What
+  confines a client is its connection's (a `ServerPolicy`), so nothing of it may be kept on the session either. A
+  workspace is a directory of that machine, or a repository it clones and moves to its ref when asked.
+  `docs/design/server.md` is its design and says which stages are built.
 
 * [src/partcad_utils](./src/partcad_utils):
 
@@ -49,6 +63,19 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
   `framing` is also how a file crosses: as raw bytes after the message (an *attachment*) to a client that says it
   reads them, and as base64 to any other, under the same key -- so a reader takes both (`framing.as_bytes`). The
   editor extension's copy is `ide/vscode/src/common/framing.ts`.
+
+  `workspace_config` is the settings of one workspace, two files read over the user's (`defaults < the user's file < the
+  repository's < the checkout's < PC_* < the command line`) by every client once it knows which workspace it acts on
+  (`partcad_client.client.follow_workspace`). The checkout's is `config.yaml` beside that workspace's daemon, with the keys
+  of the user's file, opened as `open_daemon_dir` opens the directory. The repository's is `<root>/.partcad/config.yaml`,
+  and **a clone brings it**: only which server and which cache is taken of it (`carried`), each held to what it has to be, so
+  a new option is not one a repository may say until somebody has thought about it. What a user said of a remote is for the
+  address it was written beside (`laid_over`), as a login is (`partcad_client.remote.credentials`). `pc remote use` writes
+  the first, and with `--save` the second. **No daemon and no server reads either**: a client resolves them and says the result
+  as its session begins (`userConfig`, of `context.create` and `package.load`), and `pc daemon start --json` hands the editor
+  extension and the FreeCAD addon theirs, so that which file outranks which is written once.
+  `UserConfig.follow_workspace` reads everything again in place: what a command line says goes through
+  `UserConfig.apply` (`apply_telemetry`, `override_parameter`), or it is lost there.
 
   `config_report` is here for the same reason one level down: it is how a configuration and a `PC_*`
   environment are *read back* — by `pc config`, by `pc system status config|env`, and by the daemon answering
@@ -87,12 +114,31 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
   travel as the timeout window's markers do, so an older client passes them over. A copy of the spool's layout on
   each side is a feed one side writes and the other never finds.
 
+  `server_policy` and `server_protocol` are what a PartCAD *server* adds to that list (`docs/design/server.md`): which
+  role may call each method of the daemon, which of its options and paths a client on another machine may set and name,
+  and the headers, codes and version of the connection between the two. The first is read by the server and by the operations
+  it serves, the second by the server and its clients. `frame_stream` reads the daemon's framing where it arrives in
+  pieces, for the tunnel in the server and the link in the client. A new daemon method, a parameter of one that names a file, and a
+  new option of the user configuration are each classified there, and a test fails until they are.
+
+  `cache_place` is which bucket the cache's furthest tier is, whatever cloud it is in (`cacheBucket`, or the older
+  `cacheS3*`): read by the tier (`partcad.cache_backend`), by a server saying which one is its own (`server.info`) and by
+  `pc remote use`, which notes it beside the remote (`remotes.<name>.cache`): a workspace that uses that remote reads it and
+  never writes it, whatever a file says, and the daemon is handed the result as options (`handed_over`). What a server or a
+  repository may name there is held to `told_by_a_server`, since a user's own login to a cloud is what is sent. `credential_command` runs a command somebody
+  configured to print a token, for that tier and for a remote alike.
+
+  `shows` is how a show leaves the machine PartCAD runs on: `partcad.viewer` connects to the editor on its own 127.0.0.1,
+  which for a client of a server is the wrong machine. That client's end of the connection asks for the shows of a request
+  (`returnShows`), the service sends each as an event, and `partcad_client.remote.shows` draws it in the editor there. A
+  server never connects to an editor itself, whatever operation shows something (`rpc.methods`).
+
   `interruption` is how a request's work is stopped from outside the thread doing it: the daemon serves every
   request inside a `Scope` and interrupts it on `$/cancelRequest` or when a newer request of the same client
   supersedes it (`core.lanes`), and PartCAD registers what can be stopped -- the sandbox cutting a section, killed
   (`partcad.section_cuts`), and the sandbox writing a file, an exact projection running for minutes among them
-  (`interruption.interruptible`, in `Shape._run_together_locked`). `pc` sends `$/cancelRequest` on Ctrl-C
-  (`partcad_client.client`): the daemon otherwise finds out a client has gone only at its next write, which a silent
+  (`interruption.interruptible`, in `Shape._run_together_locked`). `pc` sends `$/cancelRequest` on Ctrl-C, SIGTERM and
+  SIGHUP (`partcad_client.client`, which notices one whenever it comes: `partcad_client.wakeup`): the daemon otherwise finds out a client has gone only at its next write, which a silent
   sandbox does not make. What closes what was stopped -- the video of what ran -- is given time, and `pc qual sim
   render` waits for it; a second Ctrl-C (`"now": true`) or a client gone *abandons* the request (`Scope.abandon`),
   which stops that too. It is here because the daemon reloads `partcad` in place, modules and all: a context
@@ -232,6 +278,25 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
   with the daemon's log attached, never protocol errors, and the paths an agent names are confined to the
   workspace unless `--allow-path` widens that. It is published five ways beyond the wheel and the image (see
   "Packaging").
+
+  `remote` is the other end of a PartCAD server (`docs/design/server.md`, section 10): the named servers of the user's
+  configuration (`pc remote`), which of them serves the workspace (its own settings say, `pc remote use`), and the *link* that `client.connect()` then opens in
+  process instead of finding a daemon -- a WebSocket, or `ssh` running the service on the host -- with each path of the
+  workspace named as the other end has it (`paths`). For a client that connects to an endpoint, `pc daemon start` starts
+  the *forwarder*, this machine's end of the server, and prints that. Two rules hold everywhere: a server that cannot be
+  used is a `RemoteError` and never the daemon here instead, which would answer from other files; and nothing in
+  `partcad_client` imports `partcad_client.remote`, or an HTTP client, until a workspace is found to be a remote's. Of
+  the user's configuration only what a server takes from a client is sent to one. Both ends of it that a client has are a
+  `line.Line`, which outlives its tunnel: another takes its place where a token runs out or the server ends
+  (`SIGTERM` and `daemon.restart` say the same to its clients), is told again what the connection was, and is asked once more what was not answered -- only what
+  writes nothing, by the table the server itself decides with (`server_policy.required_role`).
+
+  `wakeup` is how a client waits: for its service and for a signal at once, the signal writing to a descriptor
+  (`signal.set_wakeup_fd`) that the wait is for as well. One that lands as a blocking call is about to be made interrupts
+  nothing, and its handler runs when that call returns, which on a service at work is minutes later. So **the main thread
+  of a client blocks in no read, no condition and no `asyncio.run`** of its own: a new way to wait is over `wakeup.Reader`
+  (`PipeReader` for a Windows pipe, which nothing can wait for beside something else), `wakeup.Bell` or `wakeup.run`, and
+  `signal_harness.py` makes a signal interrupt nothing on purpose, for its test.
 
   All of it acts on **this machine**, from the process running out of it. A daemon can be remote, where
   "update PartCAD" would mean updating somebody else's installation and "stop the local daemons" somebody
@@ -388,6 +453,12 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
   toolkits' tests run by hand: `cd incubator/_shared && pytest -c /dev/null --rootdir . .`, and the same in
   `incubator/_shared_slicer` and, with PartCAD's `src` on `PYTHONPATH`, `incubator/partcad-render-vdmc` (`tests`).
 
+* [server/](./server/AGENTS.md):
+
+  The PartCAD server as something to run and deploy: example configurations, the service files `pc server install` writes,
+  Compose, a Helm chart and Terraform modules. The Python that runs is `src/partcad_service_json_rpc/server`. Its tests are `server/tests`,
+  a job of their own, and none of them reaches a cloud.
+
 * [README.md](./README.md) and [docs/source](./docs/source):
 
   Human-friendly documentation. `docs/source` is the Sphinx tree published to
@@ -400,7 +471,8 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
 
 Full narrative guide (Docker/dev-container setup, PR merge criteria): `docs/source/contributing.rst`.
 Package-specific commands: `src/partcad/AGENTS.md`, `src/partcad_cli/AGENTS.md`,
-`src/partcad_service_json_rpc/AGENTS.md`, `src/partcad_ide_client/AGENTS.md`. Other components:
+`src/partcad_service_json_rpc/AGENTS.md`, `src/partcad_service_json_rpc/server/AGENTS.md`, `src/partcad_ide_client/AGENTS.md`. Other
+components:
 `ide/vscode/AGENTS.md`, `ide/standalone/AGENTS.md`, `cad/freecad/AGENTS.md`.
 
 **Every pull request targets `devel`; nothing merges to `main`**, which only moves by fast-forward from `devel`
@@ -1019,7 +1091,8 @@ points, with a `partcad-cli` shim published beside it from `dev-tools/shim/` so 
 working), the standalone PyInstaller bundles for users who have no Python, the PartCAD IDE, which carries those
 bundles inside it, the VS Code extension's `.vsix` (with the `ide/vscode-shim` `.vsix` published beside it, for the
 same reason the wheel has one), the npm packages in `web/`, the `pc` plugin for Claude Code, the snap, which wraps the Linux bundle and is
-built but not published yet, and the **PartCAD image**, `ghcr.io/partcad/partcad` (`tools/containers/partcad`).
+built but not published yet, the **PartCAD image**, `ghcr.io/partcad/partcad` (`tools/containers/partcad`), and the Helm
+chart of the PartCAD server.
 
 **The PartCAD image is PartCAD itself, for whoever would rather `docker run` it**, and not one of the
 `partcad-container-*` images beside it, which PartCAD pulls for itself: GHCR only, plain multi-architecture tags
@@ -1040,6 +1113,11 @@ MCP Registry. **Docker Hub only ever has it as `mcp/partcad`**, which Docker bui
 Catalog (`tools/containers/partcad/docker-mcp-catalog/server.yaml`, at a release's commit, with no build arguments --
 hence the Dockerfile's self-contained defaults); never publish to the `partcad` namespace there, which is not
 PartCAD's. See `tools/containers/partcad/README.md`.
+
+**The PartCAD server is not an artifact of its own but for its chart.** `partcad-json-rpc --http` is in the wheel, the bundles and
+the image; `server/helm/partcad-server` is published to `oci://ghcr.io/partcad/charts/partcad-server` by `publish-chart` in
+`deploy.yml`, after the image it installs, by `dev-tools/ci/publish-chart.sh`; and the Terraform modules are used at a
+release's tag. Each states the release once, and `dev-tools/bumpversion.toml` moves it.
 
 **The MCP server, `pc mcp`, is in the wheel, every bundle and the image, and is published five more ways**, none of
 them an artifact of its own: `server.json` at the root is the **MCP Registry** entry (`io.github.partcad/partcad`,

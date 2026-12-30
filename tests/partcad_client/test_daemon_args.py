@@ -24,6 +24,8 @@ from partcad_service_json_rpc.__main__ import build_parser, build_settings
 # What chooses how a service is reached, rather than how it behaves: a caller
 # says it, and a daemon's settings do not include it.
 CHANNEL_OPTIONS = {"--version", "--help", "--socket", "--stdio", "--http", "--replace-different", "--serve-pipe"}
+# And what a server is configured with, which no client of a daemon is.
+CHANNEL_OPTIONS |= {"--config", "--check"}
 
 
 def _config(**overrides):

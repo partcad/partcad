@@ -11,7 +11,9 @@ not a distribution of its own; run all commands below from the repo root unless 
 `--offline`, `--force-update`, `--python-sandbox` when one was actually chosen, verbosity — which otherwise stop
 at the client's own `user_config`), while `stop` calls `partcad_client.daemon.stop_daemon()`. `start` asks for a
 daemon started *with those settings*: one already running with others restarts (`daemon.settings`, see
-`partcad_service_json_rpc/config_restart.py`) rather than being reused with the flags dropped. Every other
+`partcad_service_json_rpc/config_restart.py`) rather than being reused with the flags dropped. `pc daemon restart` asks
+for `daemon.restart`: a daemon of this machine makes way and another is started beside it, and in a workspace a remote
+serves it is the server that is asked, on a connection to no workspace, by its administrator's role. Every other
 command takes whatever daemon is running, since it sends its own configuration with each request.
 
 These two are also the VS Code extension's way in. It does not derive socket paths or probe liveness itself: it
@@ -77,6 +79,12 @@ out of a command's keyword arguments and returns what goes over the wire. A comm
 decorator and cannot spell any of it differently; `design_command` refuses an option no group took, which is a
 command offering an option it never sends. A later command of the vocabulary -- `pc cae render`, `pc qual sim
 render` -- is the groups that apply to it, not a copy of them.
+
+**What a server refuses to write is brought here** (`click/brought.py`, `service.run(..., instead=...)`). Whoever may not
+write into a server's workspace is answered `-32005` to `design.export` and `design.render`, and the same is then asked with
+`inline`, whose files are written on this machine into `-O`. The server decides, by the role it gives the caller, so the
+client asks first and looks nothing up; the command says once which of the two happened. `pc render` and `pc export`, whose
+method has no `inline`, ask `render.inline` for one type of one object.
 
 **`pc cae export` and `pc qual sim export` hand out what a run kept, and write it here.** A run of an analysis or
 a simulation leaves a *record* -- its model and what the implementation keeps of the solver's or the simulator's
@@ -274,6 +282,14 @@ hidden alias. `pc manuf shops` and `pc manuf tools` are the client's too, and as
 which reads a tool's `tool:` section, and `tool.find`, which tools there are to add. A command that builds, checks, routes or analyses sends the shop with its request:
 `**workshop.params()`, `click/workshop.py`, which reads the choices and the default tools of the shop in use.)
 
+Where a daemon command runs is not the command's to know. `service.run` connects through `partcad_client.client.connect`,
+which goes to the server a remote names (`--remote`, `PC_REMOTE`, `pc remote use`) or to this machine's daemon, and
+passes on what the command is about: the package of `-p`, and that `adhoc.*` is about files of this machine. `pc remote`
+and `pc server` are in-process: the first writes this user's configuration and the workspace's, the second runs a server
+here. The root command takes the two files of the workspace `-p` or the current directory is in
+(`client.follow_workspace`, `partcad_utils.workspace_config`) before it applies its own options over them. A command
+that needs the daemon to be on *this* machine asks `client.selected_remote()` and says so, as `pc ide view` does.
+
 `pc daemon ...` is the other side of that pair, command for command: `daemon start|stop` manage the process,
 while **`daemon status`** (with its `config` and `env` subcommands), **`daemon reset`** and **`daemon set
 telemetry ...`** are the daemon-side counterparts of the `pc system` commands of the same name — they report
@@ -284,6 +300,11 @@ background daemon has nobody to ask for confirmation; a destructive confirmation
 in the client, before the call. (The daemon and the CLI share a machine today, so the two state directories
 coincide; they will not once a daemon can be remote, which is why the commands are separate. `daemon reset`
 carries a TODO to gate it behind access control before that happens.)
+
+**`pc server ...` is in-process, whole.** A PartCAD server (`partcad_service_json_rpc.server`, `docs/design/server.md`) is a service of
+the machine it runs on, as the daemon is, and what these commands do is run one in the foreground, say whether its
+configuration would start, and write the file of its tokens. Running one is `partcad-json-rpc --http`, called in this process. There is no method for any of it, on the daemon or on the
+server. `pc server` is about a server on *this* machine; pointing `pc` at one elsewhere is a group of its own.
 
 ## OBJECT, and what kind of object it is
 
@@ -343,8 +364,10 @@ neither, since it could not say whose values they are: each name carries its own
 The client's whenever the client sends one — as of the moment the command ran. `service.py::run` resolves the
 CLI's own `user_config` (file + `PC_*` environment + command line) and sends a copy of it,
 `UserConfig.to_dict()`, with every `context.create`; the daemon rebuilds it with `UserConfig.from_dict()` and
-builds the context from *that*, never from `pc.user_config`. A client that sends no `userConfig` leaves the
-daemon on its own configuration instead (see below).
+builds the context from *that*, never from `pc.user_config`. Each configuration has a context of its own, kept while a
+connection uses it, so two sessions with two of them are each served by theirs. A client that sends no `userConfig` leaves
+the daemon on its own configuration instead (see below). The editor extension and the FreeCAD addon send what
+`pc daemon start --json` answered, with the `package.load` their session begins with, and it holds for the whole of it.
 
 This is not a nicety. The daemon is warm and shared per workspace, so its own configuration is whatever the
 environment held when something first started it — possibly days ago, possibly from a VS Code window. Reading

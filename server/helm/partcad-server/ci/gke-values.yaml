@@ -1,0 +1,27 @@
+# GKE: IAP on a Gateway, gVisor, and an object-store cache by workload identity.
+hostnames: [partcad.example.com]
+auth: [proxy.jwt]
+trustedProxies: [35.191.0.0/16, 130.211.0.0/22]
+config:
+  auth:
+    proxy:
+      jwt:
+        preset: iap
+        audiences: ["/projects/123456789012/global/backendServices/1234567890123456789"]
+  roles:
+    administrator: ["iap:accounts.google.com:100000000000000000001"]
+    editor: ["*"]
+  workspaces:
+    list:
+      - name: robot
+        git: { url: "https://github.com/example/robot.git", ref: main, refresh: 300 }
+serviceAccount:
+  annotations:
+    iam.gke.io/gcp-service-account: partcad@example.iam.gserviceaccount.com
+persistence:
+  storageClass: premium-rwo
+  size: 100Gi
+httpRoute:
+  enabled: true
+  parentRefs: [{ name: external, namespace: gateways, sectionName: https }]
+runtimeClassName: gvisor

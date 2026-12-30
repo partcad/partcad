@@ -2205,7 +2205,7 @@ def install_fake_tests(monkeypatch, checks=()):
         monkeypatch,
         {
             "partcad.qual.registry": {
-                "builtin": lambda threads_max: list(checks),
+                "builtin": lambda: list(checks),
                 "select": select,
                 "for_shape": lambda quals, shape, subtypes=None, prefix=None: list(quals),
             },
@@ -2518,7 +2518,8 @@ def test_an_operation_that_answers_about_one_object_refuses_the_suffix(monkeypat
 
 def test_package_load_reports_the_root_packages_config_path():
     session, seen = make_session()
-    session.partcad.init = lambda path: session.partcad_ctx
+    ctx = session.partcad_ctx
+    session.partcad.Context = lambda path, user_config: ctx
 
     operations.package_load(session, {"path": "/abs"})
 
@@ -2529,7 +2530,8 @@ def test_package_load_reports_the_root_packages_config_path():
 
 def test_package_load_says_why_when_the_root_package_is_missing():
     session, seen = make_session()
-    session.partcad.init = lambda path: session.partcad_ctx
+    ctx = session.partcad_ctx
+    session.partcad.Context = lambda path, user_config: ctx
     # A context whose root never loaded, which is the real "no package here".
     session.partcad_ctx.root = None
 
@@ -4980,6 +4982,39 @@ def test_inline_hands_the_model_back_as_bytes(tmp_path, in_process_drawing):
     assert legacy["content"] == legacy["analyses"][0]["content"] == base64.b64encode(b"glTF-ish").decode()
 
 
+def test_a_worker_hands_the_model_back_and_leaves_no_file(tmp_path, in_process_drawing):
+    """Behind a server an inline analysis is a viewer's, so nothing of it is written beside the package.
+
+    Its answer names no file either, the one kept to cut sections from included, and that one is still found: the
+    directory made for one answer is no part of what was asked.
+    """
+    from partcad_utils.server_policy import ServerPolicy
+
+    class Writes(FakeAnalysablePart):
+        async def analyze_async(self, ctx, analysis, output_dir=None, **kwargs):
+            answer = await super().analyze_async(ctx, analysis, output_dir=output_dir, **kwargs)
+            path = os.path.join(str(output_dir), "bracket.fea.glb")
+            with open(path, "wb") as f:
+                f.write(b"glTF-ish")
+            return {**answer, "filepath": path}
+
+    session, part = make_cae_session(Writes("bracket"))
+    session.partcad.records = _records()
+    session.policy = ServerPolicy(str(tmp_path))
+
+    asked = {"package": "//", "object": "bracket", "analysis": "fea", "inline": True}
+    result = operations.cae_analyze(session, asked)
+
+    assert framing.as_bytes(result["content"]) == b"glTF-ish"
+    assert result["filepath"] is None and result["analyses"][0]["filepath"] is None
+    assert not os.path.exists(part.calls[0]["output_dir"])
+    assert os.listdir(tmp_path) == []
+    ((kept, _model),) = session.cae_results.values()
+    assert kept["filepath"] is None
+    operations.cae_analyze(session, asked)
+    assert len(session.cae_results) == 1
+
+
 def _cube_result(volume=True):
     """A result of a 10 mm cube as 'cae_support' writes one: with its volume, cut solid, or without, cut hollow."""
     import itertools
@@ -5126,7 +5161,7 @@ def test_the_models_a_session_holds_go_as_the_process_ends(tmp_path, no_cuts_kep
     operations.cae_analyze(session, {"package": "//", "object": "bracket", "analysis": "fea", "inline": True})
     [(_entry, held)] = list(session.cae_results.values())
     assert os.path.isfile(held)
-    operations._release_held_models()
+    operations.let_go_of_held_models()
     assert not os.path.exists(held) and not session.cae_results
 
 
@@ -7652,7 +7687,7 @@ def test_a_run_that_fails_says_the_remesh_it_was_asked_for_not_the_scenario_s():
 
 def test_cae_analyze_keeps_a_result_per_remesh():
     """A section of a result remeshed one way is not a section of one remeshed another."""
-    ctx = object()
+    ctx = FakeContext()
     plain = operations._cae_run_key(ctx, "//:bracket", "fea", "loaded", {})
     remeshed = operations._cae_run_key(ctx, "//:bracket", "fea", "loaded", {"remesh": "//x:quadmesh"})
     none = operations._cae_run_key(ctx, "//:bracket", "fea", "loaded", {"remesh": False})

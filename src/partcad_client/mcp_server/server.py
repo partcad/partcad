@@ -89,6 +89,8 @@ _REFUSED = {
     "`pc daemon reset`",
     "daemon.set.telemetry": "it changes the user's own configuration; ask the user to run `pc daemon set telemetry`",
     "daemon.stop": "it stops the daemon every client of this workspace shares; ask the user to run `pc daemon stop`",
+    "daemon.restart": "it restarts the daemon every client of this workspace shares, or the server everybody on it does; "
+    "ask the user to run `pc daemon restart`",
     "daemon.settings": "it restarts the daemon with other settings, under every client of this workspace",
     "daemon.debug": "it is the editor extension's question to a daemon it is debugging",
     "log.mode": "it changes how the daemon writes to this server's own connection",

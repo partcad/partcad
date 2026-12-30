@@ -201,6 +201,7 @@ jobs:
           # catches -- `packages.find` sees whatever is under `src/`.
           python -c "
           import partcad, partcad_cli, partcad_client, partcad_utils, partcad_service_json_rpc, partcad_ide_client
+          import partcad_service_json_rpc.server.server
           "
           # And the data it ships, not only the code. `pc init` installs the AI
           # agent skills out of the installation, so a wheel that packaged none

@@ -180,6 +180,72 @@ filename = "tools/containers/partcad/Dockerfile"
 search = "ARG PARTCAD_VERSION={current_version}"
 replace = "ARG PARTCAD_VERSION={new_version}"
 
+# What deploys the server ("server/"), which runs that image at the release it came
+# with: a deployment made from a release's files is that release.
+[[tool.bumpversion.files]]
+filename = "server/compose/compose.yaml"
+search = "PARTCAD_VERSION:-{current_version}"
+replace = "PARTCAD_VERSION:-{new_version}"
+
+# The chart's own version and the release it installs, which are one number. The
+# search is the whole of both lines, since each is there once.
+[[tool.bumpversion.files]]
+filename = "server/helm/partcad-server/Chart.yaml"
+search = "version: {current_version}\nappVersion: {current_version}"
+replace = "version: {new_version}\nappVersion: {new_version}"
+
+# The release a Terraform module's server is of, where nobody says another. A
+# module is used at the tag of a release, so this is that release.
+[[tool.bumpversion.files]]
+filename = "server/terraform/modules/gcp-vm/common.tf"
+search = "default     = \"{current_version}\""
+replace = "default     = \"{new_version}\""
+
+[[tool.bumpversion.files]]
+filename = "server/terraform/modules/aws-vm/common.tf"
+search = "default     = \"{current_version}\""
+replace = "default     = \"{new_version}\""
+
+[[tool.bumpversion.files]]
+filename = "server/terraform/modules/azure-vm/common.tf"
+search = "default     = \"{current_version}\""
+replace = "default     = \"{new_version}\""
+
+[[tool.bumpversion.files]]
+filename = "server/terraform/modules/gcp-gke/common.tf"
+search = "default     = \"{current_version}\""
+replace = "default     = \"{new_version}\""
+
+[[tool.bumpversion.files]]
+filename = "server/terraform/modules/aws-eks/common.tf"
+search = "default     = \"{current_version}\""
+replace = "default     = \"{new_version}\""
+
+[[tool.bumpversion.files]]
+filename = "server/terraform/modules/aws-ecs/common.tf"
+search = "default     = \"{current_version}\""
+replace = "default     = \"{new_version}\""
+
+[[tool.bumpversion.files]]
+filename = "server/terraform/modules/azure-aks/common.tf"
+search = "default     = \"{current_version}\""
+replace = "default     = \"{new_version}\""
+
+[[tool.bumpversion.files]]
+filename = "server/terraform/modules/gcp-fleet/common.tf"
+search = "default     = \"{current_version}\""
+replace = "default     = \"{new_version}\""
+
+[[tool.bumpversion.files]]
+filename = "server/terraform/modules/aws-fleet/common.tf"
+search = "default     = \"{current_version}\""
+replace = "default     = \"{new_version}\""
+
+[[tool.bumpversion.files]]
+filename = "server/terraform/modules/azure-fleet/common.tf"
+search = "default     = \"{current_version}\""
+replace = "default     = \"{new_version}\""
+
 # The browser extension `pc login` captures a plugin's credentials with, in its
 # two shapes. Both are published to the browser stores by "browsers.yml", and a
 # store refuses a version it has already seen -- so a manifest that stopped

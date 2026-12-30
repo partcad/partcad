@@ -104,7 +104,6 @@ def _raises(check, shape):
 
 
 def test_what_each_check_said_becomes_its_verdict_and_findings(ctx):
-    Qualification.MAX_CONCURRENT_TESTS = 8
     checks = [
         _Saying("passes", lambda check, shape: check.passed(shape, "all three met")),
         _Saying("fails", lambda check, shape: check.failed(shape, "it is %s", "wrong")),

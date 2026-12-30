@@ -822,6 +822,7 @@ REQUIRED = {
     "ruff.__main__": "`pc lint` of Python files",
     "aiomcache": "the 'cacheRemote' cache tier",
     "aioboto3": "the 'cacheS3' cache tier",
+    "jwt": "a server verifying an identity provider's tokens",
 }
 
 # Python 3.14 has zstd in the standard library as 'compression.zstd'; below
@@ -952,11 +953,11 @@ cp -a "${CONDA_PAYLOAD_DIR}" "${CONDA_BUNDLED_DIR}"
 # PyInstaller emits `pc`, `partcad` and `partcad-json-rpc` byte for byte
 # identical -- since PyInstaller 6 an `EXE` carries the whole `PYZ`, so each is
 # a full ~38MB copy of the compiled Python rather than the bootloader stub the
-# one-directory layout suggests. Three of them cost ~76MB unpacked and about as
+# one-directory layout suggests. Two spare copies cost ~76MB unpacked and about as
 # much again in the archive, because a stream compressor cannot see across
 # files that far apart.
 #
-# So keep one and point the other two at it. `entrypoint.py` dispatches on
+# So keep one and point the others at it. `entrypoint.py` dispatches on
 # `sys.argv[0]`, which is the name the user typed and therefore survives the
 # symlink, and PyInstaller's bootloader finds `_internal` beside the resolved
 # executable, which is the same directory either way. Both the tar and the
@@ -988,6 +989,13 @@ trap 'rm -rf "${SMOKE_DIR}"' EXIT
 (cd "${SMOKE_DIR}" && "${BUNDLE_DIR}/pc${EXE_SUFFIX}" version)
 (cd "${SMOKE_DIR}" && "${BUNDLE_DIR}/partcad${EXE_SUFFIX}" --help >/dev/null)
 (cd "${SMOKE_DIR}" && "${BUNDLE_DIR}/partcad-json-rpc${EXE_SUFFIX}" --version >/dev/null)
+# And that it reads the configuration of a server: the schema is a data file, and
+# what listens is imported only once there is a configuration. Not on Windows,
+# where a server refuses to run.
+if [ "${OS_NAME}" != "windows" ]; then
+  echo "listen: [{address: '127.0.0.1:8017', auth: [token]}]" >"${SMOKE_DIR}/server.yaml"
+  (cd "${SMOKE_DIR}" && "${BUNDLE_DIR}/partcad-json-rpc${EXE_SUFFIX}" --http --check --config server.yaml --internal-state-dir "${SMOKE_DIR}/state" >/dev/null)
+fi
 
 # `pc mcp` is the one path through the bundle that imports the `mcp` SDK, and
 # with it `pydantic`, `cryptography` and `httpx2` -- what the spec stopped

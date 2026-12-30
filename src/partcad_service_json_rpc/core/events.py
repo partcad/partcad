@@ -16,6 +16,8 @@ import base64
 import logging
 from typing import Any, Callable, Optional
 
+from . import serving
+
 # Event names (mirror the legacy ?/partcad/<name> notification suffixes).
 INFO = "info"
 # The VS Code extension listens on "?/partcad/warn"; keep the event name aligned
@@ -102,11 +104,16 @@ Sink = Callable[[str, Any], None]
 
 
 class EventEmitter:
-    """Delivers named events to a bound sink.
+    """Delivers named events to the connection of the request they are made for.
 
-    A ``sink`` is any callable accepting ``(event_name, payload)``. When no sink
-    is bound, emitting is a no-op, which keeps operations callable in tests and
-    in contexts that do not care about notifications.
+    A ``sink`` is any callable accepting ``(event_name, payload)``. Which one is
+    asked of the request the emitting code works for (``core.serving``), whatever
+    thread it is on: requests are served side by side, and one of them must not
+    be told what another says.
+
+    The sink bound here is for what is of no request, and most daemons bind none:
+    an event then reaches nobody, which also keeps operations callable in tests.
+    A channel with one client for its life (``--stdio``) binds that one.
     """
 
     def __init__(self, sink: Optional[Sink] = None):
@@ -121,8 +128,11 @@ class EventEmitter:
         self._sink = sink
 
     def emit(self, event: str, payload: Any = None) -> None:
-        if self._sink is not None:
-            self._sink(event, payload)
+        request = serving.current()
+        # Read once: the request may be answered while this emits.
+        sink = (request.sink if request is not None else None) or self._sink
+        if sink is not None:
+            sink(event, payload)
 
     def signal(self, event: str) -> None:
         """Emit a lifecycle event that carries no payload."""

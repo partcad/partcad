@@ -19,6 +19,7 @@ import collections
 import contextlib
 import functools
 import hashlib
+import itertools
 import math
 import os
 import re
@@ -39,7 +40,8 @@ from packaging.specifiers import SpecifierSet
 from partcad_utils import conda as pc_conda
 from partcad_utils import config_report, framing
 from partcad_utils import impl_params as impl_params_mod
-from partcad_utils import parameters, staging
+from partcad_utils import parameters, shows, staging
+from partcad_utils.server_policy import OutsideWorkspace
 from partcad_utils.utils import (
     canonical_instance_name,
     directory_size_mb,
@@ -50,7 +52,7 @@ from partcad_utils.utils import (
 )
 
 from ..rpc.dispatcher import INVALID_PARAMS, JsonRpcError
-from . import cancellation, events
+from . import cancellation, events, serving
 
 # PartCAD-specific JSON-RPC error code: a partcad.yaml could not be parsed. The
 # CLI turns this into its "Invalid configuration file" message + exit code.
@@ -80,35 +82,17 @@ def _ctx(session, params):
 
     Context-aware operations carry a ``context`` id (from ``context.create``);
     the daemon persists these indefinitely. When absent (e.g. the VS Code
-    extension's single-context flow), fall back to the session's default
-    context.
+    extension's single-context flow), it is the one this request's connection
+    loaded last (see 'serving.Client').
     """
     context_id = params.get("context")
-    if context_id is not None:
-        ctx = session.contexts.get(context_id)
-        if ctx is None:
-            # A stale id (daemon restarted since the client got it, or -- once
-            # the eviction TODO in context_create lands -- an expired context).
-            # Report it rather than no-op silently: the caller cannot otherwise
-            # tell "unknown context" from "nothing to do".
-            raise JsonRpcError(USAGE_ERROR, "Unknown context: %s" % context_id)
-    else:
-        ctx = session.partcad_ctx
+    ctx = _own_context(session) if context_id is None else _kept_context(session, context_id)
     if ctx is not None:
-        # The sandbox process slots are this process's, and the configuration
-        # is this request's: sized once, at import, they kept the daemon's own
-        # 'threadsMax' and ignored the PC_THREADS_MAX or '--threads-max' of every
-        # command served afterwards. Re-applied here because this is where every
-        # operation on a context passes, after 'context.create' -- which applies
-        # it too -- and another client's request may have run in between. The
-        # sample a file's fingerprint reads is the process's too, and follows
-        # the same way ('cache_hash.follow').
-        session.partcad.sandbox_lock.follow(ctx.user_config)
-        session.partcad.cache_hash.follow(ctx.user_config)
+        _hold_to_its_threads(session, ctx.user_config)
 
         # Every operation on a context comes through here first, whichever
-        # client sent it, and requests are dispatched one at a time: this is
-        # the point between commands, where nothing is using the packages a
+        # client sent it, and requests on one context are served in turn: this
+        # is the point between commands, where nothing is using the packages a
         # reload replaces. A warm context would otherwise go on answering from
         # the 'partcad.yaml' it read first, until the daemon is stopped.
         packages, recursive = _config_check_targets(ctx, params)
@@ -122,6 +106,99 @@ def _ctx(session, params):
         # what the request does next is the work it was asked for.
         cancellation.check()
     return ctx
+
+
+def _kept_context(session, context_id):
+    """The context the daemon keeps under 'context_id', made again if it was dropped.
+
+    One is dropped with the client that named it still about to use it: another
+    command added a part to the package, the editor had PartCAD loaded again.
+    What it was made from is kept ('Session.context_sources'), so the request is
+    answered from the workspace as it is now, rather than refused for what
+    somebody else did.
+    """
+    source = session.context_sources.get(context_id)
+    policy = session.policy
+    if policy is not None and session.context_turns.get(context_id) != session.current_turn:
+        # The name of a context is worked out from where its workspace is, and
+        # anybody can do that: one of another workspace is answered as one that is
+        # not there.
+        raise JsonRpcError(USAGE_ERROR, "Unknown context: %s" % context_id)
+    ctx = session.contexts.get(context_id)
+    if ctx is not None:
+        session.used_context(context_id)
+        return ctx
+    if source is None:
+        # A stale id: the daemon restarted since the client got it. Reported
+        # rather than passed over silently: the caller cannot otherwise tell
+        # "unknown context" from "nothing to do".
+        raise JsonRpcError(USAGE_ERROR, "Unknown context: %s" % context_id)
+    path, user_config, fingerprint = source
+    return _make_context(session, context_id, path, user_config, fingerprint)
+
+
+def _make_context(session, context_id, path, user_config, fingerprint):
+    """Load the workspace at 'path' and keep it under 'context_id'. In that context's own turn."""
+    pc = session.ensure_partcad()
+    # Before the context is built, which can already run a sandbox (a plugin
+    # enumerating a package).
+    _hold_to_its_threads(session, user_config)
+    try:
+        # Instantiate Context directly rather than via pc.init(): pc.init keeps
+        # a module-level singleton keyed by path, so a second init of the same
+        # path returns the first (now stale) context. The daemon serves many
+        # independent, long-lived contexts and must read each one fresh from
+        # disk -- especially after add/import mutate partcad.yaml.
+        ctx = pc.Context(path, user_config=user_config)
+    except (yaml.parser.ParserError, yaml.scanner.ScannerError) as e:
+        raise JsonRpcError(INVALID_CONFIG, "Invalid configuration file", data={"detail": str(e)}) from e
+    session.keep_context(context_id, ctx, (path, user_config, fingerprint))
+    return ctx
+
+
+def _own_context(session):
+    """The context of a request that names none: what its connection loaded, or None where it loaded nothing."""
+    ctx = session.partcad_ctx
+    if ctx is not None:
+        return ctx
+    # Dropped since, by a reload of PartCAD somebody else asked for: made again,
+    # as it was made.
+    again = session.own_context_id
+    if again is not None:
+        ctx = session.partcad_ctx = _kept_context(session, again)
+    return ctx
+
+
+def _loaded_context(session, path, params=None):
+    """The context 'package.load' is given for 'path': one for each root and configuration, warm as long as PartCAD is.
+
+    Beside the one 'context.create' keeps for the same root, and not the same
+    one: a command that changes the package drops its own, and a window goes on.
+    """
+    pc = session.ensure_partcad()
+    policy = session.policy
+    fingerprint, user_config = _caller_user_config(pc, params or {}, policy)
+    own_id = _kept_as(policy, loaded_root(session, {"path": path})) + ":loaded"
+    own_id = session.context_for(own_id, fingerprint)
+    kept = session.contexts.get(own_id)
+    if kept is None or not _root_loaded(kept):
+        session.drop_context(own_id)
+        kept = _make_context(session, own_id, path, user_config, fingerprint)
+    session.used_context(own_id)
+    session.partcad_ctx = kept
+    session.own_context_id = own_id
+    return kept
+
+
+def _hold_to_its_threads(session, user_config) -> None:
+    """Hold this request to the 'threadsMax' its caller is configured with.
+
+    Of the daemon's own sandbox processes, whose number no request changes (see
+    'sandbox_lock.limit'). Only while a request is served, which is in a context
+    of its own: an operation called directly would leave its caller held to it.
+    """
+    if serving.current() is not None:
+        session.partcad.sandbox_lock.limit(user_config)
 
 
 def _config_check_targets(ctx, params):
@@ -734,7 +811,7 @@ def instantiate_assembly(session, params):
         # Only now, and whatever the cache did with it: this daemon has built
         # it, so it never goes back on the list of things to build first.
         session.staged.add(assembly)
-        if not params.get(staging.CACHE_ONLY, True):
+        if not params.get(staging.CACHE_ONLY, True) and not _nowhere_to_show(session):
             assembly.show(ctx)
     # What was built, said the way it was asked for. Not "assembly": this
     # method builds a scene under exactly the same name.
@@ -742,6 +819,57 @@ def instantiate_assembly(session, params):
 
 
 # ---- inspection ------------------------------------------------------------
+
+
+# What a client of a server is told when it asks for a show and did not say that it takes one:
+# one from before 'shows.RETURN', or one that speaks to the server by itself.
+NOWHERE_TO_SHOW = (
+    "This workspace is served by a PartCAD server on another machine, which cannot draw in the 3D view of an editor "
+    "here, and this client did not ask for what there is to draw: a newer PartCAD on this machine does. The other tabs, "
+    "renders and exports work; 'pc --remote local' uses this machine's own PartCAD"
+)
+
+
+def _nowhere_to_show(session) -> bool:
+    """Whether a show would reach nobody, said once for the request: behind a server, the editor is elsewhere.
+
+    'partcad.viewer' connects to the editor on the machine it runs on. A server's
+    client is on another one, and where it did not ask for its shows
+    ('partcad_utils.shows.RETURN') they are nobody's, and are not tessellated.
+    """
+    if session.policy is None or shows.wanted():
+        return False
+    session.partcad.logging.warning(NOWHERE_TO_SHOW)
+    return True
+
+
+def returned_show(session, wanted):
+    """What sends the shows of a request to its client, as events of it ('partcad_utils.shows').
+
+    Held to 'exportMaxSize', all of a request's together, as every other file a
+    method hands out is: the geometry of an assembly is as large as its details
+    are fine, and what a client reads of it whole is asked for by a request. Over
+    it nothing is sent, and the request says so and why.
+    """
+    used = 0
+
+    def take(ctx, tree, options) -> bool:
+        nonlocal used
+        event = {shows.FOR: wanted, shows.TREE: tree, shows.OPTIONS: options}
+        # What is written, counted and not copied.
+        size = framing.frame_size(framing.encode_message(event, attachments=True))
+        budget = _export_budget(ctx)
+        if used + size > budget.limit:
+            session.partcad.logging.error(
+                "%s is %s to draw, and at most %s is sent to a client (%s): show less of it, or with less detail"
+                % (options.get("name") or "The shape", _size_text(size), _size_text(budget.limit), budget.whose)
+            )
+            return False
+        used += size
+        session.emitter.emit(shows.EVENT, event)
+        return True
+
+    return take
 
 
 def inspect_part(session, params):
@@ -765,7 +893,7 @@ def inspect_part(session, params):
     package, name = params["package"], params["name"]
     with session.partcad.logging.Process("Inspect", package, name):
         part = ctx.get_part(_qualified(package, name), _assigned(params))
-        if part:
+        if part and not _nowhere_to_show(session):
             part.show(ctx)
     session.emitter.signal(events.SHOW_PART_DONE)
     return None
@@ -779,7 +907,7 @@ def inspect_sketch(session, params):
     package, name = params["package"], params["name"]
     with session.partcad.logging.Process("Inspect", package, name):
         sketch = ctx.get_sketch(_qualified(package, name), _assigned(params))
-        if sketch:
+        if sketch and not _nowhere_to_show(session):
             sketch.show(ctx)
     session.emitter.signal(events.SHOW_PART_DONE)
     return None
@@ -793,7 +921,7 @@ def inspect_interface(session, params):
     package, name = params["package"], params["name"]
     with session.partcad.logging.Process("Inspect", package, name):
         interface = ctx.get_interface(_qualified(package, name))
-        if interface:
+        if interface and not _nowhere_to_show(session):
             interface.show(ctx)
     session.emitter.signal(events.SHOW_PART_DONE)
     return None
@@ -807,7 +935,7 @@ def inspect_assembly(session, params):
     package, name = params["package"], params["name"]
     with session.partcad.logging.Process("Inspect", package, name):
         assembly = ctx.get_assembly(_qualified(package, name), _assigned(params))
-        if assembly:
+        if assembly and not _nowhere_to_show(session):
             _stage_subassemblies(session, ctx, assembly)
             assembly.show(ctx)
     session.emitter.signal(events.SHOW_PART_DONE)
@@ -822,7 +950,7 @@ def inspect_scene(session, params):
     package, name = params["package"], params["name"]
     with session.partcad.logging.Process("Inspect", package, name):
         scene = ctx.get_scene(_qualified(package, name), _assigned(params))
-        if scene:
+        if scene and not _nowhere_to_show(session):
             # A scene is an assembly and is placed out of assemblies, so it is
             # staged like one.
             _stage_subassemblies(session, ctx, scene)
@@ -1067,10 +1195,7 @@ def _invalidate_context(session, params):
     context_id = params.get("context")
     if context_id is None:
         return
-    evicted = session.contexts.pop(context_id, None)
-    session.context_user_configs.pop(context_id, None)
-    if evicted is not None and session.partcad_ctx is evicted:
-        session.partcad_ctx = None
+    session.drop_context(context_id)
 
 
 # The 'partcad.yaml' section each kind of object 'pc add' can create is
@@ -2245,7 +2370,7 @@ async def _test_async(
     missing = []
     # The context's configuration -- the caller's -- rather than the daemon's
     # own, which says nothing about how this command was invoked.
-    tests_to_run = qual_registry.select(qual_registry.builtin(ctx.user_config.threads_max), subtypes, filter_prefix)
+    tests_to_run = qual_registry.select(qual_registry.builtin(), subtypes, filter_prefix)
 
     scheduled = set()
     for package in packages:
@@ -2519,7 +2644,7 @@ async def _lint_async(ctx, pc, packages, filter_prefix):
 
     tasks = []
     # The caller's, as for the tests above.
-    lint_checks = get_linting_checks(ctx.user_config.threads_max)
+    lint_checks = get_linting_checks()
     if filter_prefix:
         lint_checks = list(filter(lambda check: check.name.startswith(filter_prefix), lint_checks))
 
@@ -3546,9 +3671,7 @@ def daemon_reset(session, params):
                         pc.logging.info("Removed cache: '%s'" % subdir)
 
     # The warm contexts now reference deleted directories; drop them.
-    session.contexts.clear()
-    session.context_user_configs.clear()
-    session.partcad_ctx = None
+    session.drop_contexts()
     return None
 
 
@@ -3596,12 +3719,8 @@ def daemon_status_config(session, params):
     """
     pc = session.ensure_partcad()
     with pc.logging.Process("StatusConfig", "global"):
-        config_path = pc.user_config.get_config_path()
-        if not os.path.exists(config_path):
-            config_path += " (absent)"
-        pc.logging.info("Configuration file: %s" % config_path)
-        for key, value in config_report.resolved_options(pc.user_config):
-            pc.logging.info("%s: %s" % (key, value))
+        for line in config_report.report_lines(pc.user_config):
+            pc.logging.info(line)
     return None
 
 
@@ -3627,6 +3746,9 @@ def daemon_status_env(session, params):
     return None
 
 
+_TELEMETRY_SETTING = threading.Lock()
+
+
 def daemon_set_telemetry(session, params):
     """Set a telemetry setting in the daemon's own configuration.
 
@@ -3640,7 +3762,9 @@ def daemon_set_telemetry(session, params):
     key = params["key"]  # "type" | "env" | "sentryDsn"
     value = params["value"]
     process_name = {"type": "SysSetTelType", "env": "SysSetTelEnv", "sentryDsn": "SysSetTelDsn"}.get(key, "SysSet")
-    with pc.logging.Process(process_name, "global"):
+    # Read, changed and written back: one at a time, since it is served beside
+    # whatever else is.
+    with _TELEMETRY_SETTING, pc.logging.Process(process_name, "global"):
         yaml, config = pc_actions_config.system_config_get()
         if "telemetry" not in config:
             config["telemetry"] = {}
@@ -3742,6 +3866,10 @@ def inspect_object(session, params):
             summary = obj.get_summary(ctx.get_project(package))
             pc.logging.info("Summary: %s" % summary)
             return {"summary": summary}
+        if cam is None and _nowhere_to_show(session):
+            # The CAM tab's question is answered all the same: what a route comes to
+            # is in the answer, and only its picture is not.
+            return None
         if assembled:
             # After the verbal answer above, which is read off the declaration
             # and builds nothing: there is nothing to stage for a question the
@@ -3897,7 +4025,67 @@ def _url_to_path(url: str) -> str:
     raise JsonRpcError(INVALID_CONFIG, "Unsupported context URL scheme: %s" % (parsed.scheme,))
 
 
-def _caller_user_config(pc, params):
+def context_id_of(root: str) -> str:
+    """The name a workspace's root is known by to the daemon and its clients."""
+    return hashlib.sha256(root.encode("utf-8")).hexdigest()[:16]
+
+
+def root_of_context(context_id: str) -> str:
+    """The name of the root the context ``context_id`` is of: of one root there is one for each configuration."""
+    return re.split("[:-]", context_id, maxsplit=1)[0]
+
+
+def _kept_as(policy, root: str) -> str:
+    """What the context of ``root`` is kept as: its name, and one of the workspace's own for a package inside one.
+
+    A package inside a server's workspace can be a workspace of its own as well,
+    whose people are others, and whose turn is another: the two are two contexts.
+    """
+    if policy is None or root == policy.root:
+        return context_id_of(root)
+    return context_id_of("%s\n%s" % (policy.root, root))
+
+
+def context_root(session, params) -> str:
+    """The root 'context.create' is asked for, which is what its context is known by ('context_id_of')."""
+    return os.path.abspath(_context_path(session, params))
+
+
+def _context_path(session, params) -> str:
+    # Path.as_uri(), not "file://" + path: the latter is not a valid URL for a
+    # Windows path ("file://C:\\x" parses the drive as the authority), which
+    # would build the context on the wrong root and give it an id that never
+    # matches the one a client computes for the same directory.
+    policy = getattr(session, "policy", None)
+    url = params.get("url") or Path(policy.root if policy is not None else os.getcwd()).resolve().as_uri()
+    path = _url_to_path(url)
+    if policy is not None:
+        try:
+            path = policy.confine_root(path)
+        except OutsideWorkspace as e:
+            raise JsonRpcError(USAGE_ERROR, str(e)) from e
+    return path
+
+
+def loaded_root(session, params) -> str:
+    """The root 'package.load' is asked for: the directory of the package it names, as 'context_root' names it."""
+    policy = getattr(session, "policy", None)
+    path = params.get("path") or (policy.root if policy is not None else os.getcwd())
+    if policy is not None:
+        path = policy.confine_root(path)
+    path = os.path.abspath(path)
+    # It may name the file, which 'Context' takes as well.
+    return os.path.dirname(path) if os.path.basename(path) == "partcad.yaml" or os.path.isfile(path) else path
+
+
+def session_config():
+    """The configuration the running request's connection brought, None where it has brought none."""
+    request = serving.current()
+    client = request.client if request is not None else None
+    return client.config if client is not None else None
+
+
+def _caller_user_config(pc, params, policy=None):
     """The configuration a context has to be built from, and its fingerprint.
 
     The daemon's own ``user_config`` is the wrong answer here. It was resolved
@@ -3912,13 +4100,32 @@ def _caller_user_config(pc, params):
     data itself rather than a hash of it: the payload is small, comparing it is
     exact, and a hash would only add a way to be wrong.
 
-    A client that sends nothing -- the VS Code extension, which configures the
-    daemon once through its launch arguments -- keeps the daemon's own
-    configuration, as before.
+    Said once is said for the whole of a connection: a client that loads a
+    package and goes on asking about it -- the VS Code extension, the FreeCAD
+    addon -- brings what `pc` resolved for its workspace with 'package.load'.
+    One that never sends any has the daemon's own configuration.
+
+    Behind a server the answer turns round (``policy``, see
+    ``partcad_utils.server_policy``): the client is somebody on another machine,
+    whose sandbox, caches and credentials say nothing about this one, so the
+    configuration is the daemon's own with only what a client may set of the
+    sent one over it. The fingerprint is the result, so that two clients who
+    differ only in what is not taken share one warm context.
     """
     data = params.get("userConfig")
     if data is None:
+        data = session_config()
+    if data is None:
         return None, pc.user_config
+    if policy is not None:
+        data = policy.client_config(pc.user_config, data if isinstance(data, dict) else None)
+        config = pc.UserConfig.from_dict(data)
+        # Already the whole of it: PartCAD lays a context's overrides over the
+        # process's one parameter at a time, which would put this server's
+        # credentials back beside what the client said of the same plugin
+        # ('partcad.config.parameter_overrides').
+        config.complete_parameters()
+        return data, config
     data = _own_state_dir(pc, data)
     return data, pc.UserConfig.from_dict(data)
 
@@ -3985,8 +4192,8 @@ def _check_telemetry(pc, params) -> None:
 def context_create(session, params):
     """Create (or reuse) a PartCAD context for a repository URL; return its id.
 
-    The daemon persists contexts indefinitely, keyed by a deterministic id of
-    the resolved root, so later commands reuse the warm context by passing the
+    The daemon persists contexts indefinitely, one for each root and configuration
+    somebody uses it with, so later commands reuse the warm context by passing the
     returned id back as ``context``. An unparseable ``partcad.yaml`` surfaces as
     the ``INVALID_CONFIG`` error, which the CLI renders as "Invalid configuration
     file".
@@ -3994,32 +4201,23 @@ def context_create(session, params):
     without bound.
     """
     pc = session.ensure_partcad()
-    # Path.as_uri(), not "file://" + path: the latter is not a valid URL for a
-    # Windows path ("file://C:\\x" parses the drive as the authority), which
-    # would build the context on the wrong root and give it an id that never
-    # matches the one a client computes for the same directory.
-    url = params.get("url") or Path(os.getcwd()).resolve().as_uri()
-    path = _url_to_path(url)
-    root = os.path.abspath(path)
-    context_id = hashlib.sha256(root.encode("utf-8")).hexdigest()[:16]
-
-    fingerprint, user_config = _caller_user_config(pc, params)
-    _check_telemetry(pc, params)
-
-    # Before the context is built, which can already run a sandbox (a plugin
-    # enumerating a package): with the slots this caller's 'threadsMax' asks
-    # for, not the ones the daemon was started with. See '_ctx'.
-    pc.sandbox_lock.follow(user_config)
-    pc.cache_hash.follow(user_config)
+    policy = session.policy
+    path = _context_path(session, params)
+    fingerprint, user_config = _caller_user_config(pc, params, policy)
+    if policy is None:
+        # A server reports with its own telemetry, and there is no daemon for its
+        # client to stop.
+        _check_telemetry(pc, params)
 
     # A warm context resolved its package graph -- which dependencies, from
     # which revisions, through which proxy -- against the configuration it was
     # built with. Reusing it for a caller configured differently would answer
-    # this command from the other caller's graph, so it is rebuilt instead.
-    # Nothing on disk is discarded: the git cache keys each revision separately,
-    # so switching back and forth re-reads rather than re-clones.
-    if context_id in session.contexts and session.context_user_configs.get(context_id) != fingerprint:
-        session.contexts.pop(context_id, None)
+    # this command from the other caller's graph, so each configuration has one
+    # of its own, under a name of its own: two sessions with two of them are each
+    # answered from theirs, however their requests fall. Nothing on disk is
+    # discarded: the git cache keys each revision separately.
+    own_id = session.context_for(_kept_as(policy, os.path.abspath(path)), fingerprint)
+    kept = session.contexts.get(own_id)
 
     # A context whose root package did not load is dropped as well, and for a
     # sharper reason than staleness: it is a failure, and the errors saying so
@@ -4035,25 +4233,35 @@ def context_create(session, params):
     #
     # Nothing is paid for re-reading it: a root that did not load imported no
     # dependencies, so there is no package graph behind it to rebuild.
-    if context_id in session.contexts and not _root_loaded(session.contexts[context_id]):
-        session.contexts.pop(context_id, None)
+    if kept is not None and not _root_loaded(kept):
+        kept = None
 
-    if context_id not in session.contexts:
-        try:
-            # Instantiate Context directly rather than via pc.init(): pc.init keeps
-            # a module-level singleton keyed by path, so a second init of the same
-            # path returns the first (now stale) context. The daemon serves many
-            # independent, long-lived contexts and must read each one fresh from
-            # disk -- especially after add/import mutate partcad.yaml.
-            session.contexts[context_id] = pc.Context(path, user_config=user_config)
-        except (yaml.parser.ParserError, yaml.scanner.ScannerError) as e:
-            raise JsonRpcError(INVALID_CONFIG, "Invalid configuration file", data={"detail": str(e)}) from e
-        session.context_user_configs[context_id] = fingerprint
+    if kept is None:
+        session.drop_context(own_id)
+        kept = _make_context(session, own_id, path, user_config, fingerprint)
 
-    # Keep the most recently created context as the session default so the
-    # extension's context-less operations continue to work.
-    session.partcad_ctx = session.contexts[context_id]
-    return {"context": context_id}
+    # What this connection's requests that name no context are about from now on,
+    # and nobody else's.
+    session.used_context(own_id)
+    session.partcad_ctx = kept
+    session.own_context_id = own_id
+    return {"context": own_id}
+
+
+def warm_up(session, params):
+    """Load a workspace and build the sandboxes it asks for, before anybody asks for anything of it.
+
+    What a server does with the workspaces its configuration names ('warmup'), on a
+    connection of its own: no client has a method for it.
+    """
+    created = context_create(session, params)
+    ctx = _ctx(session, created)
+    if not _root_loaded(ctx):
+        return {**created, "problems": ["its package could not be loaded"]}
+    from partcad import sandbox_warmup
+
+    with session.partcad.logging.Process("WarmUp", "this"):
+        return {**created, "problems": asyncio.run(sandbox_warmup.warm_up_async(ctx))}
 
 
 def ensure_loaded(session, params):
@@ -4062,9 +4270,9 @@ def ensure_loaded(session, params):
     The legacy single-context entry point (still used by the VS Code extension).
     New CLI commands use ``context.create`` + a ``context`` id instead.
     """
-    pc = session.ensure_partcad()
-    if session.partcad_ctx is None:
-        session.partcad_ctx = pc.init(params.get("path") or os.getcwd(), user_config=pc.user_config)
+    session.ensure_partcad()
+    if _own_context(session) is None:
+        _loaded_context(session, params.get("path") or os.getcwd(), params)
     return {"loaded": session.partcad_ctx is not None}
 
 
@@ -4162,9 +4370,17 @@ def update(session, params):
 
 
 def activate(session, params):
-    """Load PartCAD, verify version, run health checks, and signal readiness."""
+    """Load PartCAD, verify version, run health checks, and signal readiness.
+
+    Loading it again is everybody's (see 'rpc.turns'): every warm context stands
+    on the modules it replaces. So on a server, which runs a release and serves
+    people who did not ask for it, it reloads nothing.
+    """
     try:
-        session.load_partcad()
+        if session.policy is None:
+            session.load_partcad()
+        else:
+            session.ensure_partcad()
         if session.partcad.__version__ not in SpecifierSet(">=0.10.164"):
             session.emitter.error("Failed to activate PartCAD: PartCAD Python module is not up-to-date.")
             session.emitter.signal(events.ACTIVATE_FAILED)
@@ -4197,19 +4413,18 @@ def init(session, params):
         return None
     try:
         path = params.get("path") or os.getcwd()
-        session.package_path = path
         if os.path.isdir(path):
             path = os.path.join(path, "partcad.yaml")
         if session.partcad.create_package(path):
             # The same "Render" command `pc init` adds, for the same reason: the
             # IDE shows it in "Run and Debug" as soon as the package exists.
             session.partcad.add_render_configuration(os.path.dirname(os.path.abspath(path)))
-            session.partcad_ctx = session.partcad.init(path)
+            ctx = _loaded_context(session, path, params)
             session.emitter.emit(
                 events.PACKAGE_LOADED,
-                {"configPath": _root_config_path(session.partcad_ctx), "root": session.partcad_ctx.name},
+                {"configPath": _root_config_path(ctx), "root": ctx.name},
             )
-            _load_package_contents(session, session.partcad_ctx.name)
+            _load_package_contents(session, ctx.name)
         else:
             session.emitter.signal(events.PACKAGE_LOAD_FAILED)
             session.emitter.error("Failed to create package")
@@ -4228,14 +4443,15 @@ def package_load(session, params):
         session.emitter.error("Load a package while PartCAD is not loaded")
         return None
     try:
-        path = params.get("path") or os.getcwd()
-        session.package_path = path
-        session.partcad_ctx = session.partcad.init(path)
+        ctx = _loaded_context(session, params.get("path") or os.getcwd(), params)
+        # As 'list_all' lists it: it may be one made before, for this window or
+        # for another, and a file edited since is read again.
+        _ctx(session, {"package": ctx.name})
         session.emitter.emit(
             events.PACKAGE_LOADED,
-            {"configPath": _root_config_path(session.partcad_ctx), "root": session.partcad_ctx.name},
+            {"configPath": _root_config_path(ctx), "root": ctx.name},
         )
-        _load_package_contents(session, session.partcad_ctx.name)
+        _load_package_contents(session, ctx.name)
     except session.partcad.exception.NeedsUpdateException:
         session.emitter.signal(events.NEEDS_UPDATE)
     except Exception as e:  # pylint: disable=broad-except
@@ -4258,7 +4474,7 @@ def package_refresh(session, params):
             # force a refresh of every import as well, which is 'pc update' --
             # and that moves a dependency by editing 'partcad.yaml', which is
             # not what a button that says "Reload the package" should do.
-            session.partcad_ctx.get_all_packages()
+            cast(Any, _own_context(session)).get_all_packages()
         _load_package_contents(session)
         session.emitter.info("Completed refreshing the packages")
     except session.partcad.exception.NeedsUpdateException:
@@ -4286,8 +4502,8 @@ def list_all(session, params):
         # no ':', names no package to '_config_check_targets'. The current
         # package was checked in its place, and a package below it that it
         # does not declare was listed from the file as it was first read.
-        _ctx(session, {**params, "package": name})
-        _load_package_contents(session, name)
+        ctx = _ctx(session, {**params, "package": name})
+        _load_package_contents(session, name, ctx)
     except session.partcad.exception.NeedsUpdateException:
         session.emitter.signal(events.NEEDS_UPDATE)
     except JsonRpcError as e:
@@ -5381,7 +5597,7 @@ def cae_defaults(session, params):
     # '_caller_user_config' answers with the caller's configuration where one was
     # sent and the daemon's own where none was; either way the second half of the
     # pair is the configuration to read.
-    _sent, config = _caller_user_config(pc, params)
+    _sent, config = _caller_user_config(pc, params, session.policy)
     return {analysis: config.cae_implementation(analysis) for analysis in pc.cae.ANALYSES}
 
 
@@ -6677,7 +6893,24 @@ def cae_analyze(session, params):
     analysis PartCAD does not run, a part that is not there, a part that
     declares no such section or one that cannot be read, and a ``scenario`` the
     section does not declare. Each carries the sentence that says which.
+
+    Behind a server (``session.policy``), an ``inline`` run that names no
+    ``output_dir`` writes nothing beside the package: it is what a viewer may ask
+    for, and a viewer changes nothing in the workspace. It runs in a directory of
+    this process's, and its answer names no file.
     """
+    if session.policy is None or not params.get("inline") or params.get("output_dir"):
+        return _cae_analyze(session, params)
+    pc = session.ensure_partcad()
+    staging_dir = pc.records.make_staging("partcad-cae-")
+    try:
+        return _cae_analyze(session, params, staging_dir)
+    finally:
+        pc.records.remove_staging(staging_dir)
+
+
+def _cae_analyze(session, params, staging_dir=None):
+    """``cae.analyze``, its models written into 'staging_dir' - the caller's to remove - where it is given."""
     import asyncio
 
     ctx = _ctx(session, params)
@@ -6696,7 +6929,7 @@ def cae_analyze(session, params):
         # A run in a world: no model to cut, to colour or to keep, and pictures
         # of it instead.
         with pc.records.holding():
-            return _cae_multibody(session, ctx, pc, params)
+            return _cae_multibody(session, ctx, pc, params, named=staging_dir is None)
     if section is not None and not params.get("inline"):
         # The file on disk is the whole result, which is what 'pc cae' names;
         # a cut is only ever what is sent back.
@@ -6753,8 +6986,11 @@ def cae_analyze(session, params):
                 entries.append(kept[0])
                 contents.append(kept[1])
                 continue
+            # The run is known by what was asked ('_cae_run_key' above), so that a
+            # directory made for this answer alone does not make it another run.
+            asked = params if staging_dir is None else {**params, "output_dir": staging_dir}
             entries.append(
-                asyncio.run(_cae_scenario_async(ctx, pc, shape, path, analysis, scenario, params, impl_params))
+                asyncio.run(_cae_scenario_async(ctx, pc, shape, path, analysis, scenario, asked, impl_params))
             )
             contents.append(None)
 
@@ -6776,6 +7012,10 @@ def cae_analyze(session, params):
 
             under = asyncio.run(scenario_conditions.conditions_of(ctx, shape, scenario))
             entry["asked_under"] = [each.to_dict() for each in under]
+        if staging_dir is not None:
+            # Of each point of a sweep as well as of the entry, below.
+            for point in entry.get("points") or ():
+                point["filepath"] = None
         if params.get("inline") and entry.get("filepath") is None and content is None:
             # Solved, with no model to hand back - why was said (review K2): the
             # findings are the answer, and there is nothing on screen to cut.
@@ -6783,11 +7023,15 @@ def cae_analyze(session, params):
             entry["content"] = None
         elif params.get("inline"):
             run = _cae_run_key(ctx, path, analysis, scenario.name, params)
+            filepath = entry["filepath"]
+            if staging_dir is not None:
+                # Gone by the time the answer is read, and no path of the workspace.
+                entry["filepath"] = None
             try:
                 if content is None:
                     # A copy of the whole model, held for the sections the tab
                     # asks of it next: copied, never read here (review N1).
-                    content = _hold_cae_model(pc, entry["filepath"], entry.get("extension"), session, ctx)
+                    content = _hold_cae_model(pc, filepath, entry.get("extension"), session, ctx)
                     _keep_cae_result(session, run, entry, content)
             except OSError as e:
                 # Nor is the model kept for it from a run before this one.
@@ -6853,7 +7097,9 @@ def cae_analyze(session, params):
                         ),
                     )
                 )
-            if entry.get("points"):
+            if staging_dir is not None:
+                pass
+            elif entry.get("points"):
                 for point in entry["points"]:
                     pc.logging.info(
                         "%s model at %s: %s"
@@ -6916,7 +7162,7 @@ def cae_analyze(session, params):
     return result
 
 
-def _cae_multibody(session, ctx, pc, params):
+def _cae_multibody(session, ctx, pc, params, named=True):
     """'cae.analyze' of 'multibody': each scenario of an object placed in its world and run.
 
     Answered as every analysis is - an entry per scenario under ``analyses``,
@@ -6927,6 +7173,9 @@ def _cae_multibody(session, ctx, pc, params):
     them as bytes too, as ``qual.simulate`` does (``images``, ``recording``), and
     where they were taken from (``viewport``); ``pictures`` false leaves them out.
     ``view``, ``viewport_origin`` and ``viewport_up`` take them from elsewhere.
+
+    ``named`` false names no file: whoever asked is on another machine, and has
+    them as bytes ('cae_analyze', behind a server).
 
     It is the run, and no qualification: ``pc qual test`` is what holds an object
     to its scenarios and writes its receipt.
@@ -6988,15 +7237,17 @@ def _cae_multibody(session, ctx, pc, params):
             run = entry.pop(pc_simulation.RUN_KEY, None)
             if run is not None and params.get("inline"):
                 _inline_run(pc, ctx, run, entry, budget, pictures=pictures)
+            if not named and entry["error"] is None:
+                entry.update(snapshots={}, video=None)
             entries.append(entry)
             if entry["error"] is None and not params.get("json"):
-                named = pc.cae.titled(analysis, entry["scenario"])
+                title = pc.cae.titled(analysis, entry["scenario"])
                 verdict = entry.get(pc.cae.VALIDATION)
                 pc.logging.info(
                     "%s: %s ran%s"
                     % (
                         path,
-                        named,
+                        title,
                         (
                             ""
                             if verdict is None
@@ -7007,9 +7258,9 @@ def _cae_multibody(session, ctx, pc, params):
                 for line in _validation().criteria_lines(verdict):
                     pc.logging.info("\t%s" % line)
                 for moment, where in (entry.get("snapshots") or {}).items():
-                    pc.logging.info("%s: %s: %s" % (named, moment, where))
+                    pc.logging.info("%s: %s: %s" % (title, moment, where))
                 if entry.get("video"):
-                    pc.logging.info("%s: video: %s" % (named, entry["video"]))
+                    pc.logging.info("%s: video: %s" % (title, entry["video"]))
     failed = [entry for entry in entries if entry["error"] is not None]
     return {
         "object": path,
@@ -7024,6 +7275,7 @@ def _cae_multibody(session, ctx, pc, params):
 
 # How many scenarios' whole results a session keeps to cut sections from.
 CAE_RESULTS_KEPT = 4
+CAE_RESULTS_KEPT_IN_ALL = 32
 
 
 def _analysis_legend(pc, ctx, shape, path, analysis, scenario, entry) -> list:
@@ -7049,6 +7301,21 @@ def _analysis_legend(pc, ctx, shape, path, analysis, scenario, entry) -> list:
         return []
 
 
+# A number of each context's own, for as long as it lives: 'id()' is given to
+# another object once this one has gone, and contexts come and go.
+_CONTEXT_NUMBERS: "weakref.WeakKeyDictionary[Any, int]" = weakref.WeakKeyDictionary()
+_NUMBERS = itertools.count(1)
+_NUMBERING = threading.Lock()
+
+
+def _number_of(ctx) -> int:
+    with _NUMBERING:
+        number = _CONTEXT_NUMBERS.get(ctx)
+        if number is None:
+            number = _CONTEXT_NUMBERS[ctx] = next(_NUMBERS)
+        return number
+
+
 def _modelled(scenario, entry):
     """The scenario as the model of 'entry' is of it: the point of its sweep that model is of, or itself."""
     points = entry.get("points") or ()
@@ -7066,7 +7333,7 @@ def _cae_run_key(ctx, path, analysis, scenario, params):
 
     given = impl_params_mod.for_analysis(params.get(impl_params_mod.REQUEST_KEY), analysis)
     return (
-        id(ctx),
+        _number_of(ctx),
         path,
         analysis,
         scenario,
@@ -7277,7 +7544,8 @@ def _release_cae_model(pc, model) -> None:
 _HOLDING = weakref.WeakSet()
 
 
-def _release_held_models() -> None:
+def let_go_of_held_models() -> None:
+    """Remove every model copy this process keeps, as it ends."""
     sessions = list(_HOLDING)
     if not sessions and _MODELS["held"] is None:
         # Nothing held - and nothing to import at exit: the process that only
@@ -7295,7 +7563,7 @@ def _release_held_models() -> None:
     _release_models_directory(pc)
 
 
-atexit.register(_release_held_models)
+atexit.register(let_go_of_held_models)
 
 
 def _release_kept(results, lock) -> None:
@@ -7304,7 +7572,7 @@ def _release_kept(results, lock) -> None:
         kept = list(results.values())
         results.clear()
     if not kept:
-        # Nothing to import for: see '_release_held_models'.
+        # Nothing to import for: see 'let_go_of_held_models'.
         return
     import partcad as pc
 
@@ -7337,7 +7605,12 @@ def _keep_cae_result(session, run, entry, content) -> None:
             dropped.append(replaced[1])
         session.cae_results[run] = (dict(entry), content)
         session.cae_results.move_to_end(run)
-        while len(session.cae_results) > CAE_RESULTS_KEPT:
+        # So many for each context: in a daemon that serves several, one person's
+        # results are not the ones another's make room for.
+        of_this = [key for key in session.cae_results if key[0] == run[0]]
+        for key in of_this[:-CAE_RESULTS_KEPT]:
+            dropped.append(session.cae_results.pop(key)[1])
+        while len(session.cae_results) > CAE_RESULTS_KEPT_IN_ALL:
             dropped.append(session.cae_results.popitem(last=False)[1][1])
     for model in dropped:
         _release_cae_model(pc, model)
@@ -7570,7 +7843,7 @@ def _export_budget(ctx) -> _ExportBudget:
     from partcad_utils.user_config import EXPORT_MAX_SIZE
 
     limit = getattr(own.user_config, "export_max_size", None) or EXPORT_MAX_SIZE
-    asked = getattr(ctx.user_config, "export_max_size", None)
+    asked = getattr(getattr(ctx, "user_config", None), "export_max_size", None)
     if asked and asked < limit:
         return _ExportBudget(
             asked,
@@ -12052,9 +12325,66 @@ def _design(session, params, verb):
         ),
     )
     params = {**params, "verb": verb}
-    if params.get("inline"):
+    if not params.get("inline"):
+        return render_objects(session, params)
+    _, name, recursive = _request(params)
+    if params.get("format") and name and not recursive and not params.get("discard"):
         return render_inline(session, params)
-    return render_objects(session, params)
+    return _design_run_inline(session, params, verb)
+
+
+def _design_run_inline(session, params, verb):
+    """What a run of 'pc design export|render' over more than one file writes, handed back and written nowhere here.
+
+    For whoever may not write into the workspace, which is everybody where it is
+    read-only. The run is the one that writes, with ``-O`` a directory of this
+    request's own, and ``files`` is what it left there: ``name``, relative to it,
+    and ``content``. All of it together is held to 'exportMaxSize', as one file is.
+
+    ``discard`` hands back their names alone: the objects are built, and with them
+    whatever this server's cache keeps, for others to find.
+
+    A README is of its package's directory - what it links to is beside it - so
+    none is written: one asked for by name is refused, and a run that names no
+    file type leaves them out, and says so.
+    """
+    if params.get("output_dir"):
+        raise JsonRpcError(INVALID_PARAMS, "'inline' hands the files back, and 'output_dir' writes them: ask for one")
+    if params.get("format") == "readme":
+        raise JsonRpcError(
+            USAGE_ERROR,
+            "A README is written into its package, which this request writes nothing into: write it where the "
+            "package can be changed",
+        )
+    ctx = _ctx(session, params)
+    if ctx is None:
+        return None
+    pc = session.partcad
+    directory = pc.records.make_staging("partcad-design-")
+    try:
+        render_objects(session, {**params, "output_dir": str(directory), "readmes": False})
+        names = sorted(pc.records.regular_files(directory))
+        if verb == "render" and not params.get("format"):
+            pc.logging.info("No README is among the files: each is written into its package, where that may be changed")
+        if params.get("discard"):
+            return {"files": [{"name": name} for name in names]}
+        files, budget = [], _export_budget(ctx)
+        for name in names:
+            path = os.path.join(str(directory), *name.split("/"))
+            handle = pc.records.open_written(path)
+            if handle is None:
+                raise RuntimeError("'%s' is no longer a regular file" % name)
+            with handle:
+                size = pc.records.size_of(handle)
+            _over_budget(budget, size, name, "an export" if verb == "export" else "a render")
+            content = pc.records.read_written(path, limit=size)
+            if content is None or len(content) != size:
+                raise RuntimeError("'%s' changed while it was read" % name)
+            budget.used += size
+            files.append({"name": name, "content": content})
+        return {"files": files}
+    finally:
+        pc.records.remove_staging(directory)
 
 
 @_answering_said
@@ -13598,6 +13928,8 @@ async def _render_packages_async(
     # data, and no credit line - decided by the owner on 2026-12-15 (see
     # 'Shape.render_async').
     as_export = _as_export(pc, params)
+    # Not where the files are handed back ('_design_run_inline').
+    readmes = params.get("readmes") is not False
 
     async def render_package(package):
         object_in_package = object_name
@@ -13622,6 +13954,7 @@ async def _render_packages_async(
                     verb=verb,
                     section=section,
                     tally=tally,
+                    readmes=readmes,
                     **({"as_export": True} if as_export else {}),
                 )
             else:
@@ -13668,6 +14001,7 @@ async def _render_packages_async(
                     **({"as_export": True} if as_export else {}),
                     section=section,
                     tally=tally,
+                    readmes=readmes,
                 )
 
     results = await asyncio.gather(*[render_package(package) for package in packages], return_exceptions=True)
@@ -13890,8 +14224,8 @@ def convert_object(session, params):
     return None
 
 
-def _load_package_contents(session, name="//"):
-    ctx = session.partcad_ctx
+def _load_package_contents(session, name="//", ctx=None):
+    ctx = ctx if ctx is not None else session.partcad_ctx
     with session.partcad.logging.Process("Load", name):
         project = ctx.get_project(name)
         if project is None or project.broken:

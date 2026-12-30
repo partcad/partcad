@@ -132,20 +132,21 @@ RUN set -eu; \
     chmod 0755 /usr/local/bin/micromamba; \
     micromamba --version
 
-# PartCAD, with the `lint` extra because the bundles carry it too: the wheel in
-# the `wheels` stage above when there is one -- the exact file the release
-# uploaded to PyPI, or in a test build the wheel of the tree under test, never a
-# second build of the source -- and otherwise this release from PyPI. Either way
-# it has to turn out to be `PARTCAD_VERSION`, which is what DL3013 asks for and
-# cannot see through the variable.
+# PartCAD, with the `lint` and `aws` extras because the bundles carry them too --
+# the second is what a cache in S3 (`cacheBucket`) is read with: the wheel in the
+# `wheels` stage above when there is one -- the exact file the release uploaded to
+# PyPI, or in a test build the wheel of the tree under test, never a second build
+# of the source -- and otherwise this release from PyPI. Either way it has to turn
+# out to be `PARTCAD_VERSION`, which is what DL3013 asks for and cannot see through
+# the variable.
 # hadolint ignore=DL3013
 RUN --mount=type=bind,from=wheels,target=/tmp/wheels \
     set -eu; \
     shopt -s nullglob; \
     wheels=(/tmp/wheels/partcad-*-py3-none-any.whl); \
     case "${#wheels[@]}" in \
-      0) requirement="partcad[lint]==${PARTCAD_VERSION}" ;; \
-      1) requirement="${wheels[0]}[lint]" ;; \
+      0) requirement="partcad[lint,aws]==${PARTCAD_VERSION}" ;; \
+      1) requirement="${wheels[0]}[lint,aws]" ;; \
       *) echo "the 'wheels' build context holds ${#wheels[@]} partcad wheels; it may hold one" >&2; exit 1 ;; \
     esac; \
     PIP_ROOT_USER_ACTION=ignore pip install --no-cache-dir "${requirement}"; \

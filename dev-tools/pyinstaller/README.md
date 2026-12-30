@@ -121,18 +121,18 @@ There is no Windows arm64 bundle -- not a platform PartCAD releases for.
 
 The bundle contains three console executables that share one interpreter, `PYZ`, and set of libraries/data:
 `pc` and `partcad` (the CLI) and `partcad-json-rpc` (the JSON-RPC service the VS Code extension launches by
-default). All three run `entrypoint.py`, which dispatches on `sys.argv[0]`: `partcad-json-rpc` starts the
-service, anything else runs the CLI.
+default, and with `--http` a server). All three run `entrypoint.py`, which dispatches on `sys.argv[0]`:
+`partcad-json-rpc` starts the service, anything else runs the CLI.
 
 They are not three separate payloads. Since PyInstaller 6 an `EXE` carries the whole `PYZ`, so what it emits is
 three byte-identical files -- ~14MB each -- rather than the bootloader stubs the one-directory layout suggests,
 and a stream compressor cannot see across files that far apart, so the duplication costs as much again in the
-archive. `build.sh` therefore keeps `pc` and replaces the other two with relative symlinks to it, right after
-the freeze and before the smoke test that runs all three. `sys.argv[0]` is the name the user typed, so the
+archive. `build.sh` therefore keeps `pc` and replaces the others with relative symlinks to it, right after
+the freeze and before the smoke test that runs all of them. `sys.argv[0]` is the name the user typed, so the
 dispatch is unaffected, and the bootloader looks for `_internal` beside the resolved executable, which is the
 same directory either way.
 
-Windows keeps three real copies: its archive is a zip, which stores a symlink as a copy of its target anyway,
+Windows keeps four real copies: its archive is a zip, which stores a symlink as a copy of its target anyway,
 and creating one there needs a privilege a runner does not have. Every unpacker has to preserve the links --
 `tarfile`'s `data` filter allows a relative link that stays inside the archive, and the two hand-rolled member
 policies (`selfupdate._reject_unsafe_links`, the addon's `_safe_members`) enforce the same rule. The addon

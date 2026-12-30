@@ -17,6 +17,7 @@ is where the interesting output actually arrives:
   that the protocol reports only as "nothing happened" can still be explained.
 """
 
+import base64
 import logging
 import os
 from typing import Callable, Optional
@@ -35,6 +36,11 @@ _FAILURE_EVENTS = {
     "activateFailed": "PartCAD could not be activated",
     "needsUpdate": "the package needs 'pc update' before it can be loaded",
 }
+
+
+# The requests a session begins with: each has the service load this package, and brings the
+# configuration it is loaded with.
+_BEGINNINGS = ("ensure_loaded", "package.load", "init")
 
 
 class ServiceFailure(RuntimeError):
@@ -72,6 +78,9 @@ class PartCadService:
         """Connect to (starting if needed) the daemon for this package directory."""
         if self._conn is None:
             self._conn = _client.connect(self.executable, self.package_dir, self.extra_args)
+            notice = getattr(self._conn, "notice", None)
+            if notice:
+                self._emit(logging.WARNING, notice)
 
     def close(self) -> None:
         """Drop this client's connection. The shared daemon keeps running, so the
@@ -79,6 +88,11 @@ class PartCadService:
         if self._conn is not None:
             self._conn.close()
             self._conn = None
+
+    @property
+    def remote(self) -> Optional[str]:
+        """The name of the PartCAD server doing the work, or None for this machine."""
+        return getattr(self._conn, "remote", None)
 
     @property
     def connected(self) -> bool:
@@ -123,7 +137,11 @@ class PartCadService:
         self._items = {}
         self._failures = []
         self._errors = []
-        return self._conn.call(method, params or {}, on_event=self._on_event)
+        params = dict(params or {})
+        config = getattr(self._conn, "user_config", None)
+        if config is not None and method in _BEGINNINGS:
+            params["userConfig"] = config
+        return self._conn.call(method, params, on_event=self._on_event)
 
     def _check(self, what: str) -> None:
         """Raise if the call just made reported a failure through its events."""
@@ -185,7 +203,13 @@ class PartCadService:
         ``export.part``/``export.assembly``/``export.scene`` report a failed
         render through the log stream and still return successfully, so the file
         itself is the verdict.
+
+        A server writes nothing on this machine, so it is asked for the file
+        itself (``render.inline``).
         """
+        self.connect()
+        if self.remote:
+            return self._export_from_a_server(item, path, params, format_name)
         method = {"assembly": "export.assembly", "scene": "export.scene"}.get(item.kind, "export.part")
         self.call(
             method,
@@ -200,4 +224,26 @@ class PartCadService:
         if not os.path.isfile(path) or os.path.getsize(path) == 0:
             detail = "; ".join(self._errors) if self._errors else "the service produced no output"
             raise ServiceFailure("failed to export %s: %s" % (item.qualified_name, detail))
+        return path
+
+    def _export_from_a_server(self, item, path: str, params: Optional[dict], format_name: str) -> str:
+        made = self.call(
+            "render.inline",
+            {
+                "package": item.package,
+                "object": item.name,
+                "kind": item.kind,
+                "params": params or {},
+                "format": format_name,
+                "as_export": True,
+            },
+        )
+        content = made.get("content") if isinstance(made, dict) else None
+        if not content:
+            detail = "; ".join(self._errors) if self._errors else "the server produced no output"
+            raise ServiceFailure("failed to export %s: %s" % (item.qualified_name, detail))
+        # base64, which is how a file is sent to a client that does not say it
+        # reads attachments (see 'framing').
+        with open(path, "wb") as f:
+            f.write(base64.b64decode(content))
         return path

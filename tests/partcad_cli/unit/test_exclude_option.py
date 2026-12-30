@@ -22,7 +22,7 @@ class _Recorder:
     def __init__(self):
         self.calls = []
 
-    def run(self, cli_ctx, method, params, needs_context=False):
+    def run(self, cli_ctx, method, params, needs_context=False, **kwargs):
         self.calls.append((method, params))
         return None
 

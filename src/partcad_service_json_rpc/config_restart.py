@@ -9,9 +9,14 @@ The daemon reads ``~/.partcad/config.yaml`` once, when it starts, and then stays
 warm for as long as anyone uses it. So an edit to that file -- the sandbox to
 build Python environments in, a proxy, a cache directory -- reached nothing that
 went through the daemon until somebody thought to run ``pc daemon stop``, and
-nothing said so. The editor extension never sends a configuration of its own
-(see ``operations._caller_user_config``), which made it the client that stayed
-wrong the longest.
+nothing said so. A client brings a configuration of its own with its session
+(``operations._caller_user_config``), but not what the process itself was started
+with: how many sandboxes it may run, its telemetry, what it does for a client that
+brings none.
+
+It is that file alone. What a workspace says over it (``partcad_utils.workspace_config``)
+is resolved by each client and comes with its session, so a daemon neither reads those
+files nor leaves because one of them changed.
 
 "Restart" here is the daemon *leaving*, and nothing more. It stops listening
 first, so the next client to look finds nothing answering and starts a fresh
@@ -287,11 +292,14 @@ def announce(path: str) -> None:
     )
 
 
-def watch(on_change: Callable[[], None], path: Optional[str] = None) -> Optional[ConfigWatcher]:
+def watch(
+    on_change: Callable[[], None], path: Optional[str] = None, say: Callable[[str], None] = announce
+) -> Optional[ConfigWatcher]:
     """Start watching the configuration file; ``None`` if it cannot be watched.
 
     ``PC_DAEMON_RESTART_ON_CONFIG=0`` turns it off, for a daemon somebody is
-    stepping through in a debugger and does not want to lose.
+    stepping through in a debugger and does not want to lose. ``say`` is told which
+    file it was, for whoever does something other than restart.
     """
     from partcad_utils.booleans import to_bool
 
@@ -300,7 +308,7 @@ def watch(on_change: Callable[[], None], path: Optional[str] = None) -> Optional
     path = path or config_path()
 
     def fire():
-        announce(path)
+        say(path)
         on_change()
 
     return ConfigWatcher(path, fire, baseline=_REMEMBERED.get(path)).start()

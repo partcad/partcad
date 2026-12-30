@@ -156,11 +156,11 @@ at all).
   process and it is the machine, not the thread pool, that decides how many fit; `threadsMax` sizes it. Both are
   polled rather than blocked on: they are taken from several event loops at once (a part is instantiated on a
   worker thread running a loop of its own), and a task that blocked its own loop waiting for a lock the task
-  beside it is about to release would never see it released. The slots are a process-wide count that can be
-  **resized**, because a daemon outlives every configuration it serves: `sandbox_lock.follow(config)` sizes them
-  for the configuration a request carries, and the daemon calls it in `context.create` and in `_ctx` (see
-  `src/partcad_service_json_rpc/AGENTS.md`). Sized once at import, they ignored the `PC_THREADS_MAX` of every
-  command a warm daemon served.
+  beside it is about to release would never see it released. The slots are the process's, sized once by its own
+  configuration, and nothing a request says changes them: a daemon serves several at once. Work asked for with a
+  *smaller* `threadsMax` is held to that many of them (`sandbox_lock.limit(config)`, for the context it is called in and
+  everything started from it), which is how the `PC_THREADS_MAX` of a command reaches a warm daemon (see
+  `src/partcad_service_json_rpc/AGENTS.md`).
 - **The file types of one object are written by one sandbox call** (`Shape.render_async` given a list,
   `_OutputBatch`, `Shape._run_together_locked`, `wrapper_export.run_together`). `Project.render_async` asks for
   every file type of a shape at once; each is still worked out, cached under its own key, logged under its own
@@ -209,7 +209,8 @@ at all).
   and `subprocess`'s alike -- returns when stdout and stderr reach their end, and whatever a sandbox interpreter
   starts inherits both. So an interpreter the out-of-memory killer took while a child of it lived on was
   waited for as long as the child lived, holding its process slot, the environment's lock, the shape's lock
-  and the daemon's one request at a time: every later command, `pc daemon status` included, stalled behind it. The
+  and the daemon's one request at a time (it serves one for each context now): every later command, `pc daemon status`
+  included, stalled behind it. The
   process is watched as well now: once it has exited, its output drains for `EXIT_GRACE` seconds, whatever
   can still write into its pipes is found by the pipe (`pipe_holders`: through `/proc` on Linux, and on macOS
   through `lsof`, which names the kernel handle each end of a pipe is joined to) and killed,
@@ -311,7 +312,7 @@ at all).
   the rest. `get_wrapped()` prepares before it takes its lock for the same reason. A caller that only needs the
   preparation started passes nothing and returns at once, as before.
 - **The cache's remote tiers do their I/O on one thread of their own** (`cache_io.py`,
-  `cache_backend.RemoteCacheBackend`). The memcached and S3 clients belong to an event loop that lives as long as
+  `cache_backend.RemoteCacheBackend`). The memcached and bucket clients belong to an event loop that lives as long as
   the process -- one client per server, shared by every context's tiers, closed at exit or by `partcad.fini()` --
   because every pool task is an `asyncio.run()` of its own and a client per loop was a connection (a TLS handshake,
   against S3) per read and per write of every shape. A remote write is **write-behind**: queued, sent from that loop,
@@ -324,7 +325,7 @@ at all).
   (`Cache._promote_async`), which judges it exactly as a write would (`Cache._admission_sizes`). So a test asserting on what a server holds flushes first (`cache_io.flush()`,
   `Cache.flush_async()`), and `tests/partcad/conftest.py` stops the thread after every test.
 - **A tier keeps what took long enough to build to be worth fetching** (`Cache.write_data_async(build_seconds=)`,
-  `CacheBackend.min_build_seconds`, `cacheFilesMinBuildTime` / `cacheRemoteMinBuildTime` / `cacheS3MinBuildTime`,
+  `CacheBackend.min_build_seconds`, `cacheFilesMinBuildTime` / `cacheRemoteMinBuildTime` / `cacheBucketMinBuildTime`,
   10, 50 and 50 ms). `Shape.get_wrapped` times a shape's build -- from the cache miss to the write, the validation,
   the move and the scale included -- and a tier whose threshold it did not reach is not offered the entry: a file read
   is milliseconds and a remote round trip tens of them, so an entry built faster costs about as much to fetch as to

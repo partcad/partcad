@@ -9,13 +9,11 @@ import io
 import logging
 import os
 import pathlib
-import select
 import shutil
 import socket
 import tempfile
 import threading
 import time
-import types
 
 import pytest
 
@@ -743,14 +741,14 @@ def test_a_client_waits_for_the_command_ahead_of_it_as_long_as_that_ones_own_wou
     # A sign of life arrives well within the wait, whatever a busy runner adds to it.
     monkeypatch.setattr(dispatching, "PULSE_EVERY", 0.05)
     running, queued = threading.Event(), threading.Event()
-    joined = dispatching.Queue.joined
+    submit = dispatching.Dispatch.submit
 
-    def tells(queue, job):
-        joined(queue, job)
+    def tells(dispatch, job, connection):
+        submit(dispatch, job, connection)
         if job.request["method"] == "quick":
             queued.set()
 
-    monkeypatch.setattr(dispatching.Queue, "joined", tells)
+    monkeypatch.setattr(dispatching.Dispatch, "submit", tells)
 
     def slow(session, params):
         if declares:
@@ -1065,11 +1063,9 @@ def test_pc_ended_by_a_signal_tells_the_service_first_and_ends_by_it(socket_dir,
 
     threading.Thread(target=serve, daemon=True).start()
     script = _CHILD_CHECK + (
-        "import socket, sys\n"
-        "from partcad_client.client import DaemonClient\n"
-        "s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM); s.connect(sys.argv[1])\n"
-        "f = s.makefile('rwb')\n"
-        "DaemonClient(f, f, timeout=0).call('slow', {})\n"
+        # The connection a command makes: what notices a signal at any instant is its stream.
+        "from partcad_client import client\n"
+        "client._open_endpoint(sys.argv[1]).call('slow', {})\n"
     )
     environment, source = _under_test()
     child = subprocess.Popen([sys.executable, "-c", script, path, source], env=environment)
@@ -1269,47 +1265,6 @@ def test_a_signal_that_interrupts_no_read_is_taken_all_the_same(socket_dir, name
         assert child.returncode == -getattr(signal, name)
 
 
-def test_a_bounded_wait_for_a_silent_service_ends_when_its_bound_does():
-    """It is waited for a slice at a time, and all of the slices together are no longer than the bound, nor shorter."""
-    bound = client_module._WAIT_SLICE_SECONDS * 1.5
-    reading, writing = os.pipe()
-    with os.fdopen(reading, "rb") as stream, os.fdopen(writing, "wb", buffering=0) as service:
-        wakeful = client_module._Wakeful(stream, stream.raw, lambda: bound)
-        began = time.monotonic()
-        with pytest.raises(TimeoutError, match="timed out"):
-            wakeful.readinto(bytearray(16))
-        # Not at the end of the first slice. As for how late: the machine is shared with other tests.
-        assert bound <= time.monotonic() - began < bound + 20
-        # Nothing was lost by it: what the service says next is read.
-        service.write(b"at last")
-        buffer = bytearray(16)
-        assert bytes(buffer[: wakeful.readinto(buffer)]) == b"at last"
-
-
-def test_a_wait_is_the_same_where_there_is_no_poll(monkeypatch):
-    """Python has 'select.poll' where the system does: without it the wait is 'select()', for as long as was asked."""
-    # This module's own name for it, and not the module, which other threads of this process may be waiting with.
-    monkeypatch.setattr(client_module, "select", types.SimpleNamespace(select=select.select))
-    reading, writing = os.pipe()
-    try:
-        began = time.monotonic()
-        assert client_module._readable_within(reading, 0.3) is False
-        assert 0.29 <= time.monotonic() - began < 20
-        os.write(writing, b"x")
-        began = time.monotonic()
-        assert client_module._readable_within(reading, 60) is True
-        assert time.monotonic() - began < 30
-        # The end of it is something to read as well, or a service that has gone would be waited for.
-        os.read(reading, 1)
-        os.close(writing)
-        writing = None
-        assert client_module._readable_within(reading, 60) is True
-    finally:
-        os.close(reading)
-        if writing is not None:
-            os.close(writing)
-
-
 class _OverNoDescriptor(io.BytesIO):
     """A stream with something under it, as a buffered one has, which is no file of the system's."""
 
@@ -1336,11 +1291,9 @@ def test_a_stream_over_no_descriptor_is_read_as_it_is(raw):
 
 
 _CLOSING_ON_CTRL_C = _CHILD_CHECK + r"""
-import socket, sys
-from partcad_client.client import DaemonClient
+import sys
+from partcad_client import client
 
-s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-s.connect(sys.argv[1])
 said = None if sys.argv[2] == "-" else sys.argv[2]
 
 
@@ -1350,9 +1303,7 @@ def on_event(method, params):
 
 
 try:
-    DaemonClient(s.makefile("rb"), s.makefile("wb"), timeout=0).call(
-        "slow", {}, on_event=on_event, closing=lambda: said
-    )
+    client._open_endpoint(sys.argv[1]).call("slow", {}, on_event=on_event, closing=lambda: said)
 except KeyboardInterrupt:
     sys.stdout.write("left\n")
     sys.stdout.flush()

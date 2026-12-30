@@ -1298,7 +1298,7 @@ ABORTED = 1
 # client of the test's own passed 'closing' itself, so a 'pc' that did not wait on
 # the first Ctrl-C passed it).
 _CTRL_C_CLIENT = r"""
-import os, socket, sys
+import os, sys
 
 path, out, marker, source = sys.argv[1:5]
 import partcad_client
@@ -1307,17 +1307,9 @@ if os.path.dirname(os.path.dirname(os.path.abspath(partcad_client.__file__))) !=
     sys.exit(3)
 from partcad_cli.click import exported
 from partcad_client import client as _client
-from partcad_client.client import DaemonClient
 from partcad_utils import feed
 
-
-def connect(*args, **kwargs):
-    connection = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-    connection.connect(path)
-    return DaemonClient(connection.makefile("rb"), connection.makefile("wb"), timeout=0)
-
-
-_client.connect = connect
+_client.connect = lambda *args, **kwargs: _client._open_endpoint(path)
 grow = exported.Growing.event
 
 
@@ -1344,7 +1336,7 @@ def served(fed, monkeypatch):
     ('Session._log_hook'), and the plugin's run killed where it waits when it is
     stopped, as every real sandbox's is; the run waits after frame 8 for a gate
     nobody opens. Besides 'qual.sim.render', 'noop': a request that waits its turn
-    behind whatever is being served, as every request does ('transport.dispatch').
+    behind the one being served on the same context ('transport.dispatch').
     """
     import socket
     import tempfile
@@ -1365,10 +1357,12 @@ def served(fed, monkeypatch):
     logger = logging.getLogger("partcad")
     logger.addHandler(handler)
     path = os.path.join(gate, "socket")
+    # Read here: while a request is served it is that request's connection's.
+    context = session.partcad_ctx
 
     def context_create(served_session, params):
         # The context 'pc' asks for is the fed one.
-        served_session.contexts["fed"] = served_session.partcad_ctx
+        served_session.contexts["fed"] = context
         return {"context": "fed"}
 
     server = SocketServer(
@@ -1442,7 +1436,7 @@ def _answered_next(path):
     connection.connect(path)
     stream = connection.makefile("rwb")
     try:
-        write_message(stream, {"jsonrpc": "2.0", "id": 1, "method": "noop"})
+        write_message(stream, {"jsonrpc": "2.0", "id": 1, "method": "noop", "params": {"context": "fed"}})
         while True:
             message = read_message(stream)
             assert message is not None, "the daemon closed the connection"

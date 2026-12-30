@@ -12,6 +12,8 @@ It brings PartCAD's skills and one MCP server.
   extension into Visual Studio Code or VSCodium when the session runs there.
 - `/pc:sys-healthcheck` finds out why PartCAD is slow, stuck or failing on this
   machine and repairs what it can; `/pc:ops-deps-add` adds a package to depend on.
+- `/pc:sys-server` sets up a PartCAD server for a team, in a cloud or on a machine
+  you have, and connects this machine to one.
 - `/pc:sys-init` creates a package; `/pc:des-gen` generates a part, an assembly, a
   scene or a sketch from a description, and `/pc:des-part-gen`, `/pc:des-assy-gen`,
   `/pc:des-scene-gen` and `/pc:des-sketch-gen` each of those directly. They settle

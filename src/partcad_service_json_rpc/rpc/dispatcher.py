@@ -59,7 +59,7 @@ class Dispatcher:
         # caller. True for the local transports (stdio/socket/pipe), whose
         # client is the user's own CLI or IDE and for whom it is a debugging
         # aid; the HTTP transport passes False, since it has no authentication
-        # and may be bound to a non-loopback address. The traceback is logged
+        # and any user of this machine can reach it. The traceback is logged
         # server-side either way, so nothing is lost.
         self._include_traceback = include_traceback
 
@@ -122,7 +122,10 @@ class Dispatcher:
             if is_notification:
                 return None
             error = {"code": INTERNAL_ERROR, "message": str(e) or e.__class__.__name__}
-            if self._include_traceback:
+            if self._include_traceback and getattr(session, "policy", None) is None:
+                # Not for a client of a server either, who is on another machine:
+                # it says where this one keeps things, and they can act on none
+                # of it.
                 error["data"] = {"traceback": detail}
             return {"jsonrpc": "2.0", "id": request_id, "error": error}
 

@@ -75,6 +75,29 @@ IN_PROCESS = {
     # Asks the IDE on this machine what it is showing, over the IDE's own
     # socket. The IDE is wherever the person is, and a daemon can be remote.
     "ide/state.py": "asks the PartCAD IDE on the client's own machine what it is showing",
+    # A server is a service of the machine it runs on, like the daemon below, and
+    # its tokens are a file there. Nothing about one is asked of a daemon, which
+    # is what a server has behind it.
+    "server/run.py": "runs a PartCAD server on this machine, in this process",
+    "server/install.py": "has this machine keep a server running",
+    "server/uninstall.py": "takes back what 'install' wrote on this machine",
+    "server/status.py": "asks this machine's service manager and its server",
+    "server/check.py": "reads the configuration of this machine's server",
+    "server/token/add.py": "writes the token file of this machine's server",
+    "server/token/list.py": "reads the token file of this machine's server",
+    "server/token/remove.py": "writes the token file of this machine's server",
+    "server/workspace/list.py": "asks a server, which is no daemon of a workspace",
+    "server/workspace/add.py": "asks a server, which is no daemon of a workspace",
+    "server/workspace/sync.py": "asks a server, which is no daemon of a workspace",
+    "server/workspace/remove.py": "asks a server, which is no daemon of a workspace",
+    "remote/add.py": "writes this user's configuration of this machine",
+    "remote/list.py": "reads this user's configuration of this machine",
+    "remote/remove.py": "writes this user's configuration of this machine",
+    "remote/use.py": "writes this user's configuration of this machine",
+    "remote/login.py": "keeps a credential on this machine",
+    "remote/logout.py": "removes a credential from this machine",
+    "remote/status.py": "asks a server, whichever serves this workspace",
+    "remote/forward.py": "is this machine's end of a server's connections",
     "daemon/start.py": "manages the daemon process itself",
     "daemon/stop.py": "manages the daemon process itself",
     "system/telemetry/clear.py": "clears the client's own telemetry id under the client's state dir",

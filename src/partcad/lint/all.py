@@ -1,4 +1,4 @@
-import os
+import threading
 
 from partcad_utils.assy_lint import PARTCAD_SCHEMA, get_schema
 
@@ -8,6 +8,7 @@ from .schema import AssySchemaLinting, SchemaLinting
 from .software import SoftwareLinting
 
 _global_lint_checks = []
+_global_lint_checks_lock = threading.Lock()
 
 
 def get_partcad_schema():
@@ -21,17 +22,16 @@ def get_partcad_schema():
     return get_schema(PARTCAD_SCHEMA)
 
 
-def get_linting_checks(concurrency_cap: int) -> list[Linting]:
-    if concurrency_cap is None:
-        concurrency_cap = max(os.cpu_count(), 8)
-    Linting.MAX_CONCURRENT_CHECKS = concurrency_cap
-    if len(_global_lint_checks) == 0:
-        _global_lint_checks.extend(
-            [
-                SchemaLinting("PartcadSchema"),
-                AssySchemaLinting("AssySchema"),
-                PythonLinting("Python"),
-                SoftwareLinting("Software"),
-            ]
-        )
-    return _global_lint_checks
+def get_linting_checks() -> list[Linting]:
+    """Every linting check, built once and shared by every caller; under a lock, as 'qual.registry.builtin' is."""
+    with _global_lint_checks_lock:
+        if not _global_lint_checks:
+            _global_lint_checks.extend(
+                [
+                    SchemaLinting("PartcadSchema"),
+                    AssySchemaLinting("AssySchema"),
+                    PythonLinting("Python"),
+                    SoftwareLinting("Software"),
+                ]
+            )
+        return _global_lint_checks

@@ -27,6 +27,7 @@ Absent, it sends what it always sent.
 import rich_click as click
 
 from .. import object_kind
+from ..brought import Brought
 from ..canvas import NO_CREDIT, credit_params, reproducible_option, reproducible_params
 from ..documents import documents_options, documents_params
 from ..link_filter import filter_option, filter_params
@@ -60,25 +61,21 @@ from ..where_to import where_to_options, where_to_params
 @filter_option
 @click.pass_obj
 def cli(cli_ctx, **kwargs):
-    run(
-        cli_ctx,
-        "render.objects",
-        {
-            "label": "Render",
-            **where_to_params(kwargs),
-            **documents_params(kwargs),
-            **camera_params(kwargs),
-            **reproducible_params(kwargs.pop("reproducible")),
-            **credit_params(kwargs.pop("no_credit")),
-            # Sent only when it says something: absent, each file type decides.
-            **visuals_params(kwargs.pop("no_visuals")),
-            **video_params(*(kwargs.pop(key) for key in _VIDEO_KEYS)),
-            **what_params(kwargs),
-            **overlays_params(kwargs),
-            **filter_params(kwargs.pop("link_filter")),
-        },
-        needs_context=True,
-    )
+    params = {
+        "label": "Render",
+        **where_to_params(kwargs),
+        **documents_params(kwargs),
+        **camera_params(kwargs),
+        **reproducible_params(kwargs.pop("reproducible")),
+        **credit_params(kwargs.pop("no_credit")),
+        # Sent only when it says something: absent, each file type decides.
+        **visuals_params(kwargs.pop("no_visuals")),
+        **video_params(*(kwargs.pop(key) for key in _VIDEO_KEYS)),
+        **what_params(kwargs),
+        **overlays_params(kwargs),
+        **filter_params(kwargs.pop("link_filter")),
+    }
+    run(cli_ctx, "render.objects", params, needs_context=True, instead=Brought(params, "render.inline"))
 
 
 # 'video_params' takes its options positionally, in this order.

@@ -48,7 +48,6 @@ class _PassTest(Qualification):
 
 
 def _cache_read_identity(manufacturable):
-    Qualification.MAX_CONCURRENT_TESTS = 8
     # No semaphore to reset between the two asyncio.run() calls below: the gate
     # in 'partcad.concurrency' keeps one per loop, which is what a daemon
     # serving a second command needs too.
@@ -111,7 +110,6 @@ class _FailTest(Qualification):
 def _run_twice(check, caplog):
     import logging
 
-    Qualification.MAX_CONCURRENT_TESTS = 8
     ctx = _FakeCtx()
     ctx.cache_tests = _MemoryCache()
     shape = _FakeShape(True)
@@ -211,7 +209,6 @@ def _collected(check, ctx, shape):
 
 
 def test_a_remembered_failure_keeps_what_it_left_behind():
-    Qualification.MAX_CONCURRENT_TESTS = 8
     check = _ArtifactTest()
     ctx = _FakeCtx()
     ctx.cache_tests = _MemoryCache()
@@ -335,7 +332,6 @@ def test_a_verdict_is_not_kept_once_a_part_the_assembly_links_to_changes(tmp_pat
     preparing it - remembered it under a key that left the parts out, and kept
     handing back the pass after one of them had changed.
     """
-    Qualification.MAX_CONCURRENT_TESTS = 8
     package = _package(tmp_path)
     cache = _KeyedCache()
     check = _DeclarationCheck()
@@ -366,7 +362,6 @@ def test_a_verdict_is_read_and_written_under_one_complete_key(tmp_path, caplog):
     """
     import logging
 
-    Qualification.MAX_CONCURRENT_TESTS = 8
     package = _package(tmp_path)
     cache = _KeyedCache()
     context = _Context(package, cache)
@@ -392,7 +387,6 @@ def test_every_check_waits_for_the_preparation_the_first_one_began(tmp_path, cap
     """
     import logging
 
-    Qualification.MAX_CONCURRENT_TESTS = 8
     package = _package(tmp_path)
     fresh = _Context(package, _KeyedCache())
     fetched = asyncio.run(fresh.ctx.get_part(":cube").get_cache_key_async())
@@ -449,7 +443,6 @@ def test_a_remembered_pass_says_what_it_found(caplog):
     """A remembered 'defects' pass used to read as a clean one: the pieces came back, the sentence did not."""
     import logging
 
-    Qualification.MAX_CONCURRENT_TESTS = 8
     check = _WarnTest()
     ctx = _FakeCtx()
     ctx.cache_tests = _MemoryCache()

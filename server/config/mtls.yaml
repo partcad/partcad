@@ -1,0 +1,17 @@
+# For machines, with certificates of a company's own authority: nobody without one gets
+# as far as a request, a health check included.
+listen:
+  - address: 0.0.0.0:8443
+    tls:
+      certFile: /etc/partcad/tls.crt
+      keyFile: /etc/partcad/tls.key
+      clientCaFile: /etc/partcad/clients-ca.crt
+    auth: [mtls]
+serverNames: [partcad.example.com]
+roles:
+  administrator: ["cert:cad-operations"]
+  editor: ["group:build.example.com"]
+workspaces:
+  list:
+    - name: robot
+      directory: /srv/cad/robot
