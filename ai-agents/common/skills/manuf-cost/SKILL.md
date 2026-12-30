@@ -128,8 +128,10 @@ nobody made is `buy`; a part made to order is then routed for the printer of
 the manufacturer that would make it, and one built here for the default
 printer of the user's shop. Read the part's own choice first (`pc --no-ansi
 manuf bvb --json <part>`, its line for itself), and the printer the command's
-log names. Put print figures in only labelled with that printer -- a supplier's
-when the choice is not `build` -- and leave them out when the log names none,
+log names. Put print figures in only labelled with that printer and with whose
+it is, as the log states it -- a supplier's, or the default printer of the
+user's shop (which a part nobody would make to order is routed for, whatever
+its choice) -- and leave them out when the log names none,
 which is what a built part gets from a shop with no default printer
 (`/pc:manuf-tools` records one). Never record a choice to change any of that
 without the user's yes (`/pc:manuf-bvb`).

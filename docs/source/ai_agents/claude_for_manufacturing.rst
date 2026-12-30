@@ -70,8 +70,9 @@ PartCAD's ``pc`` plugin, in the agent the packages are worked on in. In Claude C
   /pc:ops-impact-ecn since rfq/gearbox/2026-11-02
 
 Cowork runs a plugin's commands the same way, so with the ``pc`` plugin they are ``/pc:manuf-buy-rfq`` and the rest
-there too. An agent that has the skills from ``pc init`` or ``pc mcp`` has them as ``pc-<name>`` --
-``pc-manuf-buy-rfq``, ``pc-manuf-cost``, ``pc-ops-impact-ecn`` (see :doc:`/ai_agents/skills`).
+there too, and so are the copies ``pc init`` writes for Claude Code, which it installs as the same plugin. The copies it
+writes for every other agent, and the prompts of ``pc mcp``, are ``pc-<name>`` -- ``pc-manuf-buy-rfq``,
+``pc-manuf-cost``, ``pc-ops-impact-ecn`` (see :doc:`/ai_agents/skills`).
 
 Write the folders where Microsoft 365 can reach them -- a SharePoint library or a OneDrive folder synced to the
 machine -- so the Microsoft 365 connector of Claude for Manufacturing finds them.
