@@ -36,8 +36,9 @@ the TorchCAD part type -- a part is a TorchCAD program -- to `partcad/partcad-to
 in their repositories against the PartCAD beside them (`$PARTCAD_WRAPPERS`, or a checkout at `../partcad`): run
 those too. The print services as manufacturers that say what they print on (`tools:`) have moved out to
 `partcad/svc-manufacturing-additive-x3d` and `-3dapi`, and share `_shared_print/printing.py` the way the distributors share
-theirs. They were written from the services' documentation and tested against made-up services alone, so neither goes
-into the index before somebody with an account has quoted and ordered its `bracket`. Nothing here is
+theirs. X3D's was run against X3D with a test key; 3DAPI's was tested against a made-up service alone, so it does not go
+into the index before somebody with an account has quoted and ordered its `bracket`. A change to `printing.py` is tested
+on Python 3.11 as well, which is what PartCAD's sandbox runs it on. Nothing here is
 built, packaged or tested by CI (`changed-scopes` counts it as documentation); the linters read it, and the
 toolkits' tests run by hand: `cd incubator/_shared && pytest -c /dev/null --rootdir . .`, and the same in
 `incubator/_shared_slicer`, `incubator/_shared_print` and, with PartCAD's `src` on `PYTHONPATH`,

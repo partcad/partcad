@@ -79,8 +79,9 @@ their own:
 | [partcad/svc-manufacturing-additive-3dapi](https://github.com/partcad/svc-manufacturing-additive-3dapi) | [3DAPI](https://dapi.digital): PLA and PETG on a Bambu Lab P1S | a slicer's project, with the walls, layers and infill the part was analysed with (`takes: project`) | sliced by 3DAPI with those settings: the file it says it will print is read back and compared, and refused where it differs |
 | [partcad/svc-manufacturing-additive-x3d](https://github.com/partcad/svc-manufacturing-additive-x3d) | [X3D Studios](https://x3dstudios.com): five plastics on a Bambu Lab H2S or P2S | a mesh, and the settings it has a field for (`takes: model`) | sliced by X3D its own way: the analysis is what to expect of it |
 
-Both were written from the services' documentation and are tested against made-up ones: **nothing has been sent to
-either service**, so neither belongs in the index before somebody with an account has quoted and ordered its `bracket`.
+Both were written from the services' documentation. X3D's has since logged in, priced, ordered and cancelled at X3D
+itself, with a test key; no live key was used and nothing has been printed. **Nothing has been sent to 3DAPI**, so that
+one does not belong in the index before somebody with an account has quoted and ordered its `bracket`.
 The project the first one writes was sliced by OrcaSlicer 2.3.1, which kept every setting it was given. They share a
 toolkit ([`_shared_print/printing.py`](_shared_print/README.md)): the model as a mesh, the way up it is printed; the
 part's settings and colour; the calls, the money and the quote; and what an order keeps to. Both need PartCAD 0.10.165,

@@ -428,7 +428,8 @@ class Api:
             raise Refused("%s's file is over %d MB" % (self.service, limit // 1000000))
         return answer
 
-    def _send(self, method: str, address: str, data, headers: dict, limit: int = -1, opener=None) -> tuple:
+    def _send(self, method: str, address: str, data, headers: dict, limit=None, opener=None) -> tuple:
+        # No limit is None and not -1: Python 3.11 reads -1 of an answer sent in chunks with their markers in it.
         headers = dict(headers)
         headers.setdefault("User-Agent", "partcad")
         request = urllib.request.Request(address, data=data, method=method, headers=headers)
