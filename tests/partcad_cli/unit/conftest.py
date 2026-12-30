@@ -122,8 +122,8 @@ class Person:
 @pytest.fixture
 def person(click_runner, monkeypatch):
     """Whoever runs `pc` in this process, whose configuration is put back as it was."""
-    # Short, for the sockets in it.
-    directory = os.path.realpath(tempfile.mkdtemp(prefix="pcs-"))
+    # Short, for the sockets in it: macOS's own temporary directory is half of what a socket's path may have.
+    directory = os.path.realpath(tempfile.mkdtemp(prefix="pcs-", dir=None if os.name == "nt" else "/tmp"))
     for name in list(os.environ):
         if name.startswith(_NOT_OURS) and name != "PC_SANDBOX_COVERAGE":
             monkeypatch.delenv(name)
