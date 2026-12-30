@@ -1,20 +1,16 @@
 #!/usr/bin/env bash
 #
-# Copies the shared part of the print service plugins into every package beside
-# it, and into every directory named on the command line (the checkout of a
-# package that has a repository of its own already), and writes the digest each
-# package's tests hold its copy to.
+# Copies the shared part of the print service plugins into every directory named
+# on the command line -- the checkout of each package's repository -- and writes
+# the digest each package's tests hold its copy to.
 #
-#   incubator/_shared_print/copy.sh ../partcad-x3d ../partcad-3dapi
+#   incubator/_shared_print/copy.sh ../svc-manufacturing-additive-x3d ../svc-manufacturing-additive-3dapi
 #
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 targets=()
-for package in "${here}"/../partcad-x3d "${here}"/../partcad-3dapi; do
-	[ -d "${package}" ] && targets+=("$(cd "${package}" && pwd)")
-done
 for package in "$@"; do
 	targets+=("$(cd "${package}" && pwd)")
 done

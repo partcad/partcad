@@ -9,8 +9,7 @@ nothing of another package's, so each package carries a copy, with `conftest.py`
 its tests hold the copy to the digest in `printing.sha256`:
 
 ```shell
-incubator/_shared_print/copy.sh                      # the packages beside it
-incubator/_shared_print/copy.sh ../partcad-x3d       # and the checkout of one that has a repository of its own
+incubator/_shared_print/copy.sh ../svc-manufacturing-additive-x3d ../svc-manufacturing-additive-3dapi
 ```
 
 The tests run by hand, here and in each package:

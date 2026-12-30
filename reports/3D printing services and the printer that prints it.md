@@ -86,8 +86,8 @@ the print use the slicing PartCAD made and validated, and by that measure the or
 | Order | What | Why |
 | --- | --- | --- |
 | **1** | Teach `partcad/partcad-orca` about the printer: write Bambu's `.gcode.3mf` and a project `.3mf` | Everything below needs it. A Bambu printer starts with thousands of characters of commands that only its slicers can fill in, and PartCAD's own writer does not try |
-| **2** | A **3DAPI** provider, `takes: project`. *Written: `incubator/partcad-3dapi`* | A named printer, scoped keys, and a file handed back that can be checked. If `production_version` differs from the settings analysed, the plugin refuses the quote |
-| **3** | An **X3D Studios** provider for API orders, `takes: model`. *Written: `incubator/partcad-x3d`* | A named printer, and test keys that print and charge nothing, so it can be tested in CI. If they take G-code again, one word in the package changes |
+| **2** | A **3DAPI** provider, `takes: project`. *Written: `partcad/svc-manufacturing-additive-3dapi`* | A named printer, scoped keys, and a file handed back that can be checked. If `production_version` differs from the settings analysed, the plugin refuses the quote |
+| **3** | An **X3D Studios** provider for API orders, `takes: model`. *Written: `partcad/svc-manufacturing-additive-x3d`* | A named printer, and test keys that print and charge nothing, so it can be tested in CI. If they take G-code again, one word in the package changes |
 | **4** | Send a program to the user's own printer (OctoPrint, Moonraker, PrusaLink) | The exact print, for everyone who has a printer |
 | **5** | **BrallyWorks**, `takes: project` | The clearest rules of its tier, and a second source |
 | **6** | **Craftcloud**, then **Slant 3D** | Reach and price, with no promise about the print |
