@@ -11,7 +11,9 @@ git push git@github.com:partcad/partcad-svc-commerce-digikey.git digikey:main
 ```
 
 A repository needs what a directory here does not carry: a `LICENSE` (Apache 2.0, as the
-scripts say), a `.gitignore` for `__pycache__/`, and a CI job running its `pytest`. The
+scripts say), a `.gitignore` for `__pycache__/`, a `.gitattributes` with `* text=auto eol=lf`
+where its tests hold a shared file to a digest (Git for Windows checks out CRLF otherwise, and
+the digest differs), and a CI job running its `pytest`. The
 index's `svc/commerce/partcad.yaml` then pins it beside the other stores (see
 [Into the index](#into-the-index)). Nothing here is built, packaged or tested by
 PartCAD's CI (the linters still read it); each package's tests are run by hand, as below.

@@ -115,7 +115,7 @@ def test_what_the_service_refuses_is_said_in_its_words(service):
 
 
 def test_a_service_that_is_not_there_did_not_answer(service):
-    service.server.server_close()
+    service.close()
     with pytest.raises(printing.Unanswered, match="did not answer"):
         printing.Api("Acme", service.url, {}).call("GET", "/")
 
