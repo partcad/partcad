@@ -124,7 +124,7 @@ from . import feeds as pc_feeds
 from . import logging as pc_logging
 from . import object_hash, output
 from . import physics as pc_physics
-from . import records, request_paths
+from . import printers, records, request_paths
 from . import runtime as pc_runtime
 from . import scene_world, shape_envelope, source_key, subject_facts
 from . import validation as pc_validation
@@ -1210,6 +1210,7 @@ async def run_async(
     result.subject, result.kind = shape, kind
     say_error = pc_logging.error if report else pc_logging.debug
     say_info = pc_logging.info if report else pc_logging.debug
+    made = shape
 
     # The run's directory is this run's alone, and in use - 'pc system prune'
     # leaves it - until this returns, or until whoever asked for it has read it
@@ -1230,7 +1231,10 @@ async def run_async(
             run_params = {}
             if impl_params:
                 run_params = params_given(ctx, shape, declaration, impl_params)
-            scene = _resolve_scene_of(ctx, shape, kind, declaration)
+            scene = await _scene_as_made_async(ctx, shape, kind, declaration)
+            if declaration.validation:
+                # What a criterion reads of the object is read of what is simulated: a print weighs what its printer laid.
+                made = await _as_made_async(ctx, shape, object_name)
             # The gravity the scene states and the fluid it is filled with,
             # worked out before anything is exported: a medium nothing answers
             # to is a mistake in the declaration, and saying so here says it
@@ -1553,7 +1557,7 @@ async def run_async(
             say_error("%s: the simulation '%s' failed: %s" % (object_name, declaration.name, e))
             return result
 
-        result.verdict = await _judge_async(ctx, shape, scene, world, declaration, result.result, object_name)
+        result.verdict = await _judge_async(ctx, made, scene, world, declaration, result.result, object_name)
         if result.verdict is not None:
             result.passed, result.problem = result.verdict["holds"], result.verdict["problem"]
         result.findings = findings_of(result.result)
@@ -1690,6 +1694,29 @@ def _resolve_scene_of(ctx, shape, kind: str, declaration: SimulationDeclaration)
     return scene
 
 
+async def _scene_as_made_async(ctx, shape, kind: str, declaration: SimulationDeclaration):
+    """'_resolve_scene_of', with the prints in it as they are printed, where whoever asks says on what.
+
+    By the choices made for the object, and not for the scene it is placed in
+    ('partcad.printers'). What a print weighs and where its weight is are what
+    its printer laid.
+    """
+    scene = _resolve_scene_of(ctx, shape, kind, declaration)
+    return await _as_made_async(ctx, scene, "%s:%s" % (shape.project_name, shape.name))
+
+
+async def _as_made_async(ctx, shape, root: str):
+    """'shape' with its prints as they are printed, for a run of 'root'.
+
+    A printer that cannot be read is a mistake in what was declared, on every
+    machine, and not a simulator that cannot run on this one.
+    """
+    try:
+        return await printers.as_made_async(ctx, shape, root)
+    except ValueError as e:
+        raise SimulationConfigError(str(e)) from e
+
+
 def plugin_key(ctx, shape, declaration: SimulationDeclaration) -> str:
     """The hash of the simulator 'declaration' names: how it is declared, its code and what it runs on."""
     impl = _resolve_plugin_of(ctx, shape, declaration)
@@ -1723,7 +1750,7 @@ async def question_key_async(ctx, shape, kind: str, declaration: SimulationDecla
     object_name = "%s:%s" % (shape.project_name, shape.name)
     try:
         impl = _resolve_plugin_of(ctx, shape, declaration)
-        scene = _resolve_scene_of(ctx, shape, kind, declaration)
+        scene = await _scene_as_made_async(ctx, shape, kind, declaration)
         # The scene's world is part of what 'run_async' keys a run on, so it is
         # part of this key too; a world that cannot be made sense of is a run
         # that will fail, and nothing is remembered about one.
@@ -1886,7 +1913,8 @@ async def _artifact_hash(
     and the run itself is what reports why.
     """
     try:
-        subject_key = await scene.get_cache_key_async()
+        # As what it is derived from, for one whose prints are as they are printed.
+        subject_key = await scene.get_artifact_key_async()
         if not subject_key:
             return None
         format_name, export_impl, _ = _scene_export(ctx, scene, impl, os.curdir)
@@ -2764,7 +2792,7 @@ def _judge(
 
 
 async def _judge_async(ctx, shape, scene, world, declaration, result: dict, object_name: str, label=None):
-    """'_judge' with what its criteria read of the object, and over the object's parameters."""
+    """'_judge' with what its criteria read of the object, and over the object's parameters: 'shape', as it is made."""
     if not declaration.validation:
         return None
 
@@ -2814,7 +2842,14 @@ async def judge_async(ctx, shape, declaration: SimulationDeclaration, result: di
     await scene.prepare_async()
     object_name = "%s:%s" % (shape.project_name, shape.name)
     verdict = await _judge_async(
-        ctx, shape, scene, scene.world_facts(ctx), declaration, result, object_name, label=label
+        ctx,
+        await _as_made_async(ctx, shape, object_name),
+        scene,
+        scene.world_facts(ctx),
+        declaration,
+        result,
+        object_name,
+        label=label,
     )
     assert verdict is not None  # it states criteria
     return verdict

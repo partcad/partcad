@@ -29,6 +29,7 @@ import rich_click as click
 
 from partcad_utils import cae_kinds
 
+from . import workshop
 from .impl_params import impl_param_option, impl_param_params
 from .parameters import param_option, param_params
 from .service import run
@@ -252,6 +253,7 @@ def analysis_command(
             "scenario": filter_name,
             **subject_param((analysis,), assembly, scene),
             **param_params(params),
+            **workshop.params(),
             **impl_param_params(impl_params),
             "implementation": implementation,
             # Only when the run says something about it: absent, the scenario's

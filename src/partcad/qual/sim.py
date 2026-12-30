@@ -88,6 +88,7 @@ from partcad_utils import impl_params as pc_impl_params
 from .. import cae as pc_cae
 from .. import cae_from
 from .. import logging as pc_logging
+from .. import printers
 from .. import runtime as pc_runtime
 from .. import simulation as pc_simulation
 from .. import subject_facts as pc_subject_facts
@@ -129,12 +130,18 @@ async def identity_async(ctx, shape, declaration) -> dict:
     kind = pc_simulation.subject_kind(shape)
     said = {"plugin": None}
     try:
+        # As it is printed, where the run says on what: that is what was simulated ('Qualification.AS_MADE').
+        shape = await printers.as_made_async(ctx, shape)
+        printed = printers.printed_said(shape)
         said = {"plugin": pc_simulation.plugin_key(ctx, shape, declaration)}
         # A shape that declares simulations is a subject, so it has a kind.
         described = {
             "simulation": await _described_async(ctx, shape, cast(str, kind), declaration),
             "plugin": said["plugin"],
         }
+        if printed is not None:
+            said["printer"] = printed["printer"]
+            described["printed"] = printed
     except Exception as e:  # pylint: disable=broad-except
         pc_logging.debug("%s: the simulation '%s' has no hash: %s" % (shape.name, declaration.name, e))
         return {**said, "hash": None}

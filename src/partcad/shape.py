@@ -42,7 +42,7 @@ from . import logging as pc_logging
 from . import material as pc_material
 from . import output
 from . import physics as pc_physics
-from . import records, render_overlay, request_paths
+from . import printers, records, render_overlay, request_paths
 from . import runtime as pc_runtime
 from . import sandbox_versions, scene_look, scene_world, shape_ports, shape_section, source_key
 from . import subject_facts as pc_subject_facts
@@ -288,7 +288,8 @@ _NON_GEOMETRIC_CONFIG_KEYS = frozenset(
         # judges ('QualPlugin.cache_key_suffix') - keys on them itself.
         "export",
         "render",
-        # What the object is used for, not what it is (see 'partcad.tool').
+        # What the object is used for, not what it is: the printer it is, and
+        # what its nozzle is, are how *other* objects are made (see 'partcad.tool').
         "tool",
         # Outputs, not inputs. A part that gains a material has not become a
         # different shape (see test_shape_properties.py).
@@ -1027,13 +1028,15 @@ def _pinned_implementation(impl, options_project, format_name: str):
     own = output.normalize(((options_project.config_obj or {}).get(output.CAM) or {}).get(format_name))
     if not own.get("path"):
         return impl
+    # Which script it is, and which one that hands its requests on to.
+    picks = output.IMPLEMENTATION_KEYS | {output.PROXY_KEY}
     if impl.config.get("package") == options_project.name and all(
-        impl.config.get(key) == own.get(key) for key in output.IMPLEMENTATION_KEYS if key != "package"
+        impl.config.get(key) == own.get(key) for key in picks if key != "package"
     ):
         # Its own, as it declares it: a layer naming the package and another of its scripts is not.
         return impl
-    config = {key: value for key, value in impl.config.items() if key not in output.IMPLEMENTATION_KEYS}
-    config.update({key: own[key] for key in output.IMPLEMENTATION_KEYS if key in own})
+    config = {key: value for key, value in impl.config.items() if key not in picks}
+    config.update({key: own[key] for key in picks if key in own})
     config["package"] = options_project.name
     return output.Implementation(output.CAM, format_name, config, project=options_project)
 
@@ -3078,6 +3081,8 @@ class Shape(ShapeConfiguration):
                     added.append(requirement)
         if added:
             opts[output.CALLER_REQUIREMENTS_KEY] = added
+        if section == output.CAM:
+            opts = self._handed_on(ctx, format_name, opts, layers, implementing)
         if verb == output.EXPORT and format_name in output.BOTH and not defaults_only:
             declared = self._render_viewpoint(format_name, project, layers)
             if declared:
@@ -3108,6 +3113,32 @@ class Shape(ShapeConfiguration):
                     )
             opts[output.OWN_KEYS_KEY] = sorted(written)
         return opts, output_dir
+
+    def _handed_on(self, ctx, format_name, opts, layers, implementing) -> dict:
+        """'opts' of a route's implementation over what it takes of the one it hands its requests on to.
+
+        For one whose package says 'proxy:' beside its script ('output.PROXY_KEY'),
+        by its full name from here on; for any other, 'opts'. Said by a layer that
+        names no script, or another one, it is nobody's.
+        """
+        said, said_by = None, None
+        for package, _section_obj, entry in layers:
+            if entry is not None and implementing and output.implementation_key(ctx, entry) == implementing:
+                said, said_by = entry.get(output.PROXY_KEY), package
+        opts = {key: value for key, value in opts.items() if key != output.PROXY_KEY}
+        if not said:
+            return opts
+        opts[output.PROXY_KEY] = said
+        impl = output.Implementation(output.CAM, format_name, opts, project=ctx.get_project(implementing[0]))
+        # By a name of the package that wrote it, which may run another one's script.
+        declaring = ctx.get_project(said_by) or impl.project
+        if declaring is not None:
+            impl._proxied = output.proxied_implementation(declaring, str(said), {(declaring.name, format_name)})
+        proxied = impl.proxied
+        if proxied is None or proxied.project is None:
+            return opts
+        opts[output.PROXY_KEY] = "%s:%s" % (proxied.declared_in, proxied.format_name)
+        return output.merge(output.handed_on_options(impl), opts)
 
     def _render_viewpoint(self, format_name, project, layers) -> dict:
         """The viewpoint the object's 'render:' declares for 'format_name', for its export form to take (review P9).
@@ -3606,6 +3637,12 @@ class Shape(ShapeConfiguration):
 
         script_path = wrapper.get("export.py")
         config_dirs = [os.path.abspath(output_.impl.project.config_dir) for output_ in outputs]
+        # What a route's own implementation hands its request on to, in order
+        # ('output.PROXY_KEY'): never one of several, which are no routes.
+        handed_on = [
+            (os.path.abspath(each.project.config_dir), await self._materialize_output_script(ctx, each))
+            for each in ([] if together else getattr(impl, "handed_on", ()))
+        ]
         input_dirs = []
         session = None
 
@@ -3618,7 +3655,9 @@ class Shape(ShapeConfiguration):
             # only the files the command names would leave both unable to start:
             # the wrapper imports its siblings, and so does the implementation
             # script (see runtime.pack_directory).
-            input_dirs = [os.path.dirname(script_path), config_dirs[0]]
+            input_dirs = [os.path.dirname(script_path), config_dirs[0]] + [
+                directory for directory, _script in handed_on
+            ]
         else:
             runtime = ctx.get_python_runtime(
                 version=impl.python_version(), image=impl.docker_image, **output.gpu_argument(impl)
@@ -3639,6 +3678,8 @@ class Shape(ShapeConfiguration):
             command = [script_path]
             for output_, config_dir in zip(outputs, config_dirs):
                 command += [output_.path, config_dir, os.path.abspath(output_.script)]
+            for directory, handed_script in handed_on:
+                command += [output.PROXY_ARGUMENT, directory, os.path.abspath(handed_script)]
             # The package of the object, for a file whose request names a file
             # in it, where the sandbox would otherwise not see it: one that
             # exchanges files is sent what the arguments name and nothing else,
@@ -3924,8 +3965,9 @@ class Shape(ShapeConfiguration):
         output.use_index_urls(runtime, session, [url for output_ in outputs for url in output_.impl.python_index_urls])
         projects = []
         for output_ in outputs:
-            if all(output_.impl.project is not project for project in projects):
-                projects.append(output_.impl.project)
+            for impl in list(getattr(output_.impl, "handed_on", ())) + [output_.impl]:
+                if all(impl.project is not project for project in projects):
+                    projects.append(impl.project)
         for project in projects:
             await runtime.prepare_for_package(project, session=session)
         if len(outputs) == 1:
@@ -6627,6 +6669,27 @@ class Shape(ShapeConfiguration):
         """
         return pc_cam.CamConfigError("%s:%s: %s" % (self.project_name, self.name, error))
 
+    def _writes_for(self, ctx, printer: dict, impl, options_project, format_name: str) -> bool:
+        """Whether 'impl' is the implementation the printer names as its own ('tool: fff: implementation:').
+
+        That one asked for, and run: what the object or its package says under
+        'cam:' may have another package's script run in its place.
+        """
+        declared = (printer.get("settings") or {}).get("implementation")
+        if not declared:
+            return False
+        try:
+            project, name = self._route_implementation(ctx, None, declared=declared)
+        except Exception as e:  # pylint: disable=broad-except
+            pc_logging.debug("%s: its own implementation is not there: %s" % (printer.get("printer"), e))
+            return False
+        if (project.name, name) != (options_project.name, format_name):
+            return False
+        section = project.config_obj.get(output.CAM)
+        own = output.normalize(section.get(name)) if isinstance(section, dict) else {}
+        own = output.implementation_key(ctx, output.stamp(own, project.name))
+        return own is None or own == output.implementation_key(ctx, impl.config)
+
     async def _route_run_async(
         self,
         ctx: Context,
@@ -6703,6 +6766,16 @@ class Shape(ShapeConfiguration):
             # first before writing itself, and the run reports two.
             root, extension = os.path.splitext(final_filepath)
             final_filepath = "%s.%s%s" % (root, machine, extension)
+        if filepath is None or os.path.isdir(filepath):
+            # What the printer reads its programs from, where it says. Most read
+            # '.gcode', and none reads the '.nc' of a machine tool.
+            printer = printers.of_part(self)
+            if printer is not None:
+                root, extension = os.path.splitext(final_filepath)
+                extension = (printer.get("gcode") or {}).get("extension") or (
+                    "gcode" if extension == ".nc" else extension.lstrip(".")
+                )
+                final_filepath = "%s.%s" % (root, extension)
         final_filepath = os.path.abspath(final_filepath)
 
         # Clearing the path, writing it and checking it afterwards are one
@@ -6757,6 +6830,10 @@ class Shape(ShapeConfiguration):
             # a route written for a laser by a section that said 'machine'
             # would be a program for a machine nobody owns.
             request.update(self._route_machine_data(machine))
+            printer = printers.of_part(self) if request.get("printer") else None
+            if printer is not None and self._writes_for(ctx, printer, impl, options_project, format_name):
+                # What the printer tells its own slicer, and no other one.
+                request.update(printer["params"])
             # And then every layer of it converted together. The object's
             # own values are already numbers; the ones the package and
             # '//builtin/cam' contributed have never been near a parser, and
@@ -6848,17 +6925,33 @@ class Shape(ShapeConfiguration):
             raise Exception("The route for %s:%s was not written: %s" % (self.project_name, self.name, final_filepath))
         output.report_messages(result, "%s:%s" % (self.project_name, self.name))
 
+        stats = result.get("stats") or {}
+        warnings = output.messages(result, output.WARNINGS_KEY)
+        asked = (request.get("printer") or {}).get("name")
+        if (
+            asked
+            and stats.get("printer") != asked
+            and not self._writes_for(ctx, printers.of_part(self) or {}, impl, options_project, format_name)
+        ):
+            # Written by an implementation that was told of the printer, did not
+            # say it wrote for it, and is not the one the printer names.
+            warnings.append(
+                "'%s:%s' does not say it wrote this for %s, so how that printer starts and ends a program may not be in "
+                "it: name an implementation that does, or the printer's own slicer in its 'tool: fff: implementation:'"
+                % (options_project.name, format_name, asked)
+            )
         return {
             "object": "%s:%s" % (self.project_name, self.name),
             "implementation": "%s:%s" % (options_project.name, format_name),
+            **({"printer": asked} if asked else {}),
             "filepath": final_filepath,
             "extension": os.path.splitext(final_filepath)[1].lstrip("."),
             # Whatever the implementation counted. Reported rather than
             # interpreted: what is worth knowing about a route differs between a
             # router and a wire EDM, and a fixed set of keys here would be
             # PartCAD deciding that on their behalf (see 'cam.route_report').
-            "stats": result.get("stats") or {},
-            "warnings": list(result.get("warnings") or []),
+            "stats": stats,
+            "warnings": warnings,
             "notes": output.messages(result, output.NOTES_KEY),
             # What the machine makes by following the route, where it was
             # asked for (see 'materialize_async'), and where a print hangs over
@@ -6986,6 +7079,42 @@ class Shape(ShapeConfiguration):
                 " part it is cut after in 'manufacturing: instructions:'"
             )
         return await self.get_wrapped(ctx)
+
+    async def _read_off_program_async(self, ctx, route, machine, extra) -> dict:
+        """What the program of 'route' makes, for a slicer that says nothing of it: the keys of a product it answers with.
+
+        So that a part is what its printer's own program lays, whoever wrote it
+        (see '//builtin/cam''s 'cam_program').
+        """
+        # What a slicer left running put there in its place is not read.
+        data = records.read_written(route["filepath"])
+        if data is None:
+            raise pc_cam.CamFailed(
+                "%s:%s: '%s' wrote no program PartCAD can read"
+                % (self.project_name, self.name, route["implementation"])
+            )
+        try:
+            program = data.decode("utf-8")
+        except UnicodeDecodeError as e:
+            raise pc_cam.CamFailed(
+                "%s:%s: '%s' says nothing of what its program makes, and wrote it in a form PartCAD does not read: "
+                "it reads G-code that is text" % (self.project_name, self.name, route["implementation"])
+            ) from e
+        scratch = records.make_staging("partcad-materialize-")
+        try:
+            made = await self.route_async(
+                ctx,
+                implementation=pc_cam.PROGRAM_READER,
+                output_dir=scratch,
+                machine=machine,
+                own_directory=True,
+                purpose="materialize",
+                pinned=True,
+                **{**extra, pc_cam.PROGRAM_KEY: program},
+            )
+        finally:
+            records.remove_staging(scratch)
+        return {key: made.get(key) for key in pc_cam.PRODUCT_KEYS}
 
     async def materialize_async(
         self,
@@ -7126,15 +7255,20 @@ class Shape(ShapeConfiguration):
             output_dir = scratch
         try:
             if chosen.kind in ROUTED_MACHINES:
+                # By name where it was asked for or has to be: a printer the part
+                # does not name is printed on only when it is asked for.
+                asked = chosen.kind if (machine or len(data.machines) > 1 or not chosen.declared) else None
                 result = await self.route_async(
                     ctx,
                     implementation=implementation,
                     output_dir=output_dir,
-                    machine=chosen.kind if (machine or len(data.machines) > 1 or not chosen.declared) else None,
+                    machine=asked,
                     own_directory=scratch is not None,
                     purpose="materialize",
                     **extra,
                 )
+                if chosen.kind == MACHINE_FFF and not any(result.get(key) for key in pc_cam.PRODUCT_KEYS):
+                    result.update(await self._read_off_program_async(ctx, result, asked, extra))
             else:
                 result = await self._product_run_async(
                     ctx, chosen, implementation, extra, output_dir, own_directory=scratch is not None

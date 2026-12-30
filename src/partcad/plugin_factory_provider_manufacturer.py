@@ -13,12 +13,14 @@ import json
 import os
 from collections import OrderedDict
 
+from partcad_utils import tool_kinds
+
 from . import logging as pc_logging
-from . import records, telemetry
+from . import printers, records, telemetry
 from .plugin_factory_provider import PluginFactoryProvider
 from .plugin_provider import ProviderTestError, with_currency
 from .plugin_provider_data_cart import *
-from .plugin_provider_data_cart import resolve_cart_object
+from .plugin_provider_data_cart import print_data_of, resolve_cart_object
 from .plugin_request_provider_caps import ProviderRequestCaps
 from .plugin_request_provider_order import ProviderRequestOrder
 from .plugin_request_provider_quote import ProviderRequestQuote
@@ -183,7 +185,8 @@ class PluginFactoryProviderManufacturer(PluginFactoryProvider):
 
         A manufacturer is sent what it makes as a file (see 'load'), so one
         whose capabilities name no format PartCAD writes has nothing it could
-        be sent. A part that declares how it is made goes only to one whose
+        be sent, but for a print by one that runs the program it is sent
+        ('takes: program'). A part that declares how it is made goes only to one whose
         capabilities name that method (see 'procurement.makes_by'). One whose
         'caps' failed has said nothing it can do.
 
@@ -203,7 +206,7 @@ class PluginFactoryProviderManufacturer(PluginFactoryProvider):
         if not isinstance(caps, dict):
             pc_logging.debug("Provider %s did not say what it can do" % self.name)
             return False
-        if not accepts_cad(caps):
+        if not accepts_cad(caps) and not await self._runs_the_program_of(object):
             pc_logging.debug(
                 "Provider %s takes none of the formats PartCAD writes: %s" % (self.name, caps_formats(caps))
             )
@@ -242,7 +245,23 @@ class PluginFactoryProviderManufacturer(PluginFactoryProvider):
                     pc_logging.debug("Provider %s does not support finish %s" % (self.name, cart_item.finish))
                     pc_logging.debug("Supported finishes: %s" % materials[cart_item.material].get("finishes"))
                     return False
+        if object is not None:
+            try:
+                await printers.for_provider_async(self.ctx, object, self.plugin)
+            except ValueError as e:
+                # Not one its printer can print as the part says it is printed.
+                pc_logging.info("Not routing to %s: %s" % (self.name, e))
+                return False
         return True
+
+    async def _runs_the_program_of(self, object) -> bool:
+        """Whether 'object' is a print this manufacturer makes by running a program: that is what it is sent then."""
+        try:
+            found = await printers.for_provider_async(self.ctx, object, self.plugin) if object is not None else None
+        except ValueError as e:
+            pc_logging.info("Not routing to %s: %s" % (self.name, e))
+            return False
+        return found is not None and found[1] == tool_kinds.TAKES_PROGRAM
 
     async def load(self, cart_item: ProviderCartItem):
         """Load the CAD binary into the cart item based on the provider capabilities.
@@ -255,6 +274,7 @@ class PluginFactoryProviderManufacturer(PluginFactoryProvider):
         'private_refusal').
         """
         caps = await self.plugin.get_caps()
+        await self._load_print(cart_item)
         # TODO(clairbee): Make the below more generic
         if "step" in caps_formats(caps):
             # A cart item is a part most of the time, but it is an assembly
@@ -277,9 +297,33 @@ class PluginFactoryProviderManufacturer(PluginFactoryProvider):
                 if step is None:
                     raise RuntimeError("the STEP model of '%s' was not written, as reported above" % cart_item.name)
             cart_item.add_binary("step", step)
-        else:
+        elif not cart_item.program:
             # TODO(clairbee): add support for other formats
             pc_logging.error(f"Provider {self.plugin.name} does not support STEP format.")
+
+    async def _load_print(self, cart_item: ProviderCartItem):
+        """Put how a printed part comes out of this manufacturer's own printer into the cart item, and its program.
+
+        The settings it is printed at there, which are what the analysis of it
+        was made with (see 'partcad.printers'), and, for a manufacturer that
+        runs a program ('takes: program'), the program: the very one that was
+        analysed. One that says nothing of its printer is told what the part
+        states, as ever.
+        """
+        object = resolve_cart_object(self.ctx, cart_item.name) if cart_item.name else None
+        found = await printers.for_provider_async(self.ctx, object, self.plugin) if object is not None else None
+        if found is None:
+            return
+        made, takes = found
+        if (self.config or {}).get("private") is not True:
+            # A program is the part's shape as much as a model of it is.
+            why = private_refusal(cart_item.name, object, await _sent_geometry(self.ctx, object), self.plugin.name)
+            if why:
+                raise PrivateModelRefused(why)
+        cart_item.manufacturing = print_data_of(made)
+        if takes == tool_kinds.TAKES_PROGRAM:
+            program, extension = await printers.program_async(self.ctx, made)
+            cart_item.program = {"format": extension, "binary": program}
 
     async def query_caps(self, request: ProviderRequestCaps):
         # TODO(clairbee): does it make sense to run this in a separate thread?

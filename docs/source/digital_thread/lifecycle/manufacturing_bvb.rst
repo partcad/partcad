@@ -27,8 +27,8 @@ switch.
   made here, and one with a ``manufacturing:`` and no supplier cannot be
   bought.
 - A part with a ``manufacturing:`` can be bought too, **made to order**, when a
-  manufacturer takes its CAD model and works its material (see
-  :ref:`made-to-order`): it is then bought from that manufacturer until you
+  manufacturer takes its CAD model, or the program that prints it, and works its
+  material (see :ref:`made-to-order`): it is then bought from that manufacturer until you
   switch it to **Build**.
 - A line that can be neither is marked **Incomplete**. That is the useful
   failure of this tab: it is where a part nobody can obtain shows itself,
@@ -65,6 +65,14 @@ Where nothing has been chosen, a line that can be either is **bought**. A line
 that can only be one of the two is that one, whatever a file says: a choice
 saved for a line that has since lost its vendor, or whose steps no longer say
 how it goes together, is not followed.
+
+A printed part you build is printed on **your** printer, the default ``3d-printer``
+of your shop, and one you have made to order on the service's: which of the two it
+is decides what ``pc design cam`` writes and what ``pc cae`` and ``pc qual`` analyse
+(see :ref:`tools-which`). The service is the first that would make the part, which
+need not be the one you order from in the end, and it has to say what it prints on:
+otherwise, and for a part bought by its vendor and SKU, the part is analysed as it
+is declared, on no printer.
 
 The choices are those of the object whose table they were made in: choosing
 to build a part inside ``robot``'s table changes ``pc bom robot`` and not

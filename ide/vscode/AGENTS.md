@@ -187,7 +187,8 @@ passed, and the extension asks `pc system get internal-state-dir --json` once pe
 (`stateDir.ts`) instead of re-implementing PartCAD's order -- flag, `PC_INTERNAL_STATE_DIR`, `internalStateDir` in
 `config.yaml`, `~/.partcad`. That answer is what the shop is read from and written to
 (`<state dir>/shops/<shop>/bvb/`, and `tools.json` beside it, whose default tools `backend.send` adds to every
-request in `shops.ts`'s `WORKSHOP_METHODS`, so that a step says which of the user's tools it is done with); the same answer says which shop is in use where the workspace chose none (see "My Shops"). A `pc` that cannot answer leaves `~/.partcad`, and says so in the log. When the
+request in `shops.ts`'s `WORKSHOP_METHODS`, so that the CAM and Analysis tabs ask of the print the user's printer
+makes); the same answer says which shop is in use where the workspace chose none (see "My Shops"). A `pc` that cannot answer leaves `~/.partcad`, and says so in the log. When the
 answer's origin is `default` -- nothing chose it -- the extension says once per installation where the data goes and
 how much room is left, and offers another folder (`dataFolder.ts`); choosing one, then or later with "PartCAD: Change
 Data Folder…", runs `pc system set internal-state-dir`, which changes the default for every client of this user

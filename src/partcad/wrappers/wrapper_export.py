@@ -73,6 +73,17 @@ too:
 and never interpreted, so an implementation may put in it whatever a reader of
 its output would want to know.
 
+One whose file type says 'proxy:' - which other package's route implementation
+it hands its requests on to - finds a third global:
+
+    proxy(path, request) -- runs that implementation, here and now, and returns
+                its answer: the dict above. The request is this script's to
+                word, and the file it wrote at 'path' this script's to finish
+
+which is how a printer has a slicer of its own that is mostly somebody else's:
+the script says in that slicer's terms what the printer needs, and adds to the
+program what the slicer would not.
+
 and reports what happened in one of two ways, whichever suits it:
 
     output = {"success": True, "files": []}           # wrote the file, and only it
@@ -158,7 +169,9 @@ TESSELLATION_NAME).
 """
 
 import ast
+import contextlib
 import gc
+import glob
 import hashlib
 import json
 import os
@@ -207,6 +220,16 @@ SCRIPT_ARGUMENT = 3
 # in the request as its 'package_dir'. The twin of 'output.PACKAGE_DIR_ARGUMENT'.
 PACKAGE_DIR_ARGUMENT = "--package-dir"
 PACKAGE_DIR_KEY = "package_dir"
+
+# The scripts a route's own implementation hands its request on to, in order:
+# one group after the one file's triple for each, its package's directory and
+# itself,
+#
+#     <path> <directory> <script> --proxy <directory> <script> ...
+#
+# on the command line for the same reason as the script. The twin of
+# 'output.PROXY_ARGUMENT'.
+PROXY_ARGUMENT = "--proxy"
 
 # Where the object is handed to the implementation as live geometry, and where
 # the tree it was decoded from is handed beside it. Both always: what each node
@@ -432,7 +455,75 @@ def _failed(exception, script=None):
     return {"success": False, "exception": wrapper_common.exception_to_str(exception)}
 
 
-def process(script, path, request):
+# What 'sys.path' is before any implementation has added to it.
+_PATH = list(sys.path)
+
+
+@contextlib.contextmanager
+def _in_place_of(path, directory, script):
+    """Run 'script', which another implementation called, as it finds things when it is the one PartCAD called.
+
+    In its own package's directory, with its own arguments, and with the modules
+    beside it - each implementation puts its own directory on 'sys.path', and
+    two packages may each have a 'slicer.py'. Then everything as it was.
+    """
+    beside = os.path.dirname(os.path.abspath(script))
+    names = {name[:-3] for name in os.listdir(beside) if name.endswith(".py")}
+    # And the packages: a directory with Python in it is imported by its name as well.
+    names |= {name for name in os.listdir(beside) if glob.glob(os.path.join(glob.escape(beside), name, "*.py"))}
+
+    def taken():
+        """The modules loaded under a name something beside 'script' has."""
+        found = {name: module for name, module in sys.modules.items() if name.partition(".")[0] in names}
+        for name in found:
+            del sys.modules[name]
+        return found
+
+    kept = os.getcwd(), list(sys.argv), list(sys.path), taken()
+    try:
+        os.chdir(directory)
+        sys.argv[:] = [sys.argv[0], path, directory, script]
+        sys.path[:] = _PATH
+        yield
+    finally:
+        taken()
+        os.chdir(kept[0])
+        sys.argv[:], sys.path[:] = kept[1], kept[2]
+        sys.modules.update(kept[3])
+
+
+def _own(value):
+    """'value' as it can be changed with nobody else seeing it: its lists and mappings copied, and geometry shared."""
+    if type(value) is dict:
+        return {key: _own(each) for key, each in value.items()}
+    if type(value) in (list, tuple):
+        return type(value)(_own(each) for each in value)
+    return value
+
+
+def _proxy(handed_on):
+    """The 'proxy(path, request)' of a script whose file type says 'proxy:', or nothing for any other.
+
+    'handed_on' is the '(directory, script)' of each one a request is handed on
+    to, the next first.
+    """
+    if not handed_on:
+        return {}
+    (directory, script), rest = handed_on[0], handed_on[1:]
+
+    def proxy(path, request):
+        """Write 'path' with the implementation 'proxy:' names, and return what it answered.
+
+        'request' is what it is asked, which may be another than was asked of
+        this one; the caller's is left as it is.
+        """
+        with _in_place_of(path, directory, script):
+            return process(script, path, _own(request), rest)
+
+    return {"proxy": proxy}
+
+
+def process(script, path, request, handed_on=()):
     """Run one implementation script and normalize whatever it answered with.
 
     A script may set `output` or define `process(path, request)`; either way what
@@ -442,7 +533,7 @@ def process(script, path, request):
     try:
         result = runpy.run_path(
             script,
-            init_globals={"request": request, "path": path},
+            init_globals={"request": request, "path": path, **_proxy(handed_on)},
             run_name="__partcad_export__",
         )
     except Exception as e:
@@ -588,12 +679,12 @@ def decode(request, shared=None):
     return request
 
 
-def run(script, path, request, shared=None, decoded=None):
+def run(script, path, request, shared=None, decoded=None, handed_on=()):
     """Write one file, and say how it went: all of what this wrapper does for one of them.
 
     'request' is as it travelled, its envelopes undecoded; 'shared' as 'decode'
     has it. 'decoded', if given, is called once the request has been decoded and
-    before the implementation is handed it.
+    before the implementation is handed it. 'handed_on' as '_proxy' has it.
     """
     # Before the decode, while the envelopes - and so the properties they carry
     # - are still there to be read.
@@ -650,7 +741,7 @@ def run(script, path, request, shared=None, decoded=None):
     elif script is None:
         result = _failed(Exception("No implementation script was passed to the export wrapper"))
     else:
-        result = process(script, path, request)
+        result = process(script, path, request, handed_on)
     if prepared:
         result["warnings"] = prepared + list(result.get("warnings") or [])
     if unbounded and isinstance(result, dict) and not result.get("unbounded"):
@@ -670,6 +761,15 @@ def package_dirs(argv):
             found[int(argv[-2])] = os.path.normpath(argv[-1])
         except ValueError:
             break
+        del argv[-3:]
+    return found
+
+
+def proxies(argv):
+    """Take the '--proxy <directory> <script>' groups off the end of 'argv': '[(directory, script), ...]', in order."""
+    found = []
+    while len(argv) >= 4 and argv[-3] == PROXY_ARGUMENT:
+        found.insert(0, (os.path.normpath(argv[-2]), argv[-1]))
         del argv[-3:]
     return found
 
@@ -891,6 +991,7 @@ if __name__ == "__main__":
     path, request = wrapper_common.handle_input(decode=False)
     # The packages next: what is left of the arguments is then the triples.
     packages = package_dirs(sys.argv)
+    handed_on = proxies(sys.argv)
     outputs = arguments(sys.argv)
     if len(outputs) > 1:
         entries = request.get(OUTPUTS_KEY) if isinstance(request, dict) else None
@@ -902,4 +1003,4 @@ if __name__ == "__main__":
         if 0 in packages and isinstance(request, dict):
             request[PACKAGE_DIR_KEY] = packages[0]
         script = sys.argv[SCRIPT_ARGUMENT] if len(sys.argv) > SCRIPT_ARGUMENT else None
-        wrapper_common.handle_output(run(script, path, request))
+        wrapper_common.handle_output(run(script, path, request, handed_on=handed_on))

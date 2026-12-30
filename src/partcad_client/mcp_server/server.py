@@ -120,12 +120,23 @@ _PATH_PARAMS = ("path", "output_dir", "source", "input_filename", "output_filena
 # The daemon methods that work with the user's shop -- their Build vs Buy
 # choices and their tools -- which is sent with them as `pc` sends it, whichever
 # tool asks ('call'): it is kept on this machine, where the daemon does not look,
-# and without it a method answers for the defaults.
+# and without it a method answers for the defaults, and of a printed part as it is
+# declared.
 _TAKES_WORKSHOP = {
     "assembly.guide",
     "bom",
+    "cae.analyze",
+    "cae.export",
+    "cae.render",
+    "cam.route",
+    "cam.settings",
+    "inspect.object",
     "manufacturing.plan",
+    "qual.report",
     "qual.run",
+    "qual.sim.export",
+    "qual.sim.render",
+    "qual.simulate",
     "supply.find",
     "supply.quote",
     "supply.quote.cart",
@@ -138,7 +149,7 @@ _READS_ONE_OBJECTS_CHOICES = {"assembly.guide", "bom", "manufacturing.plan", "su
 
 def _with_workshop(method: str, request: dict) -> dict:
     """``request`` with this machine's shop, for a method that works with it and was not given it."""
-    if method not in _TAKES_WORKSHOP:
+    if method not in _TAKES_WORKSHOP or ("tools" in request and "bvb" in request):
         return request
     try:
         shop = shops.workshop()

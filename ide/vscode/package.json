@@ -398,7 +398,7 @@
           },
           "partcad.shop": {
             "default": "default",
-            "markdownDescription": "The shop that what you build is made in, by its alias: whose tools the instructions show, and whose Build vs Buy choices are followed. Set by *Use in This Workspace* in the **My Shops** view, and kept in the workspace's settings. Where no settings file states it, the `shop` of PartCAD's own configuration is used.",
+            "markdownDescription": "The shop that what you build is made in, by its alias: whose tools printed parts are routed and analysed for, and whose Build vs Buy choices are followed. Set by *Use in This Workspace* in the **My Shops** view, and kept in the workspace's settings. Where no settings file states it, the `shop` of PartCAD's own configuration is used.",
             "scope": "window",
             "type": "string"
           }

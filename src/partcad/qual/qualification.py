@@ -250,6 +250,11 @@ class Qualification(ABC):
     # not carry it.
     NAMED = "named"
 
+    # The object whose Build vs Buy choices apply, by its full name, where a
+    # check reaches what that object is made of: 'test_ctx' says it, and the
+    # object asked about is its own otherwise.
+    BVB_ROOT = "bvb_root"
+
     # A key the caller sets on 'test_ctx' to carry '--fast-only': a scenario that
     # says its run is slow ('timeout:') is passed over, as an assembly that says so
     # of itself is by whoever walks the package ('partcad.fast_only').
@@ -298,6 +303,14 @@ class Qualification(ABC):
     # 'partcad.qual.config.SUBTYPES'. Set by the four subclasses below; a check
     # is one of them, never this class directly.
     SUBTYPE: str = BASIC
+
+    # The kinds of object this check is asked of as they are really made: a
+    # printed part as the printer it is printed on makes it, where the run says
+    # which that is ('partcad.printers'), and an assembly with the parts in it
+    # so. A part, for most: what an assembly is checked for is how it is put
+    # together, which the printer of its parts has no say in, and only an
+    # analysis is worked out from what they come out as.
+    AS_MADE: tuple[str, ...] = ("part",)
 
     # Whether what 'info()' says is kept with the verdict, and said again when it
     # is read back (see '_replay_async'). Off for a note about one run -- what a
@@ -355,6 +368,24 @@ class Qualification(ABC):
         """
         return ""
 
+    async def as_made_async(self, ctx, shape, test_ctx: typing.Optional[dict] = None):
+        """'shape' as this check is asked of it: as it is really made, or as it is declared (see 'AS_MADE')."""
+        if getattr(shape, "kind", None) not in self.AS_MADE:
+            return shape
+        from .. import printers
+
+        return await printers.as_made_async(ctx, shape, (test_ctx or {}).get(self.BVB_ROOT))
+
+    async def printed_async(self, ctx, shape, test_ctx: typing.Optional[dict] = None) -> typing.Optional[dict]:
+        """What the verdict on 'shape', as it is made ('as_made_async'), is printed on: see 'printers.printed_said'.
+
+        More than that of a check that takes in the checks of what the object is
+        made of ('ManufacturabilityTest').
+        """
+        from .. import printers
+
+        return printers.printed_said(shape)
+
     async def implementation_async(self, ctx, shape) -> dict:
         """What decides the verdict, as a receipt says it: '{'version': N}' for a built-in check (see 'VERSION').
 
@@ -382,6 +413,11 @@ class Qualification(ABC):
         test_ctx = test_ctx or {}
         said = {"version": self.VERSION}
         try:
+            # What it is printed on is no more what the object is than who sells
+            # it: the object's hash is of the part as it is declared, the same on
+            # every machine, and this one says what it was looked at as.
+            shape = await self.as_made_async(ctx, shape, test_ctx)
+            printed = await self.printed_async(ctx, shape, test_ctx)
             said = await self.implementation_async(ctx, shape)
             config = final_config(shape)
             config = config if isinstance(config, dict) else {}
@@ -398,6 +434,9 @@ class Qualification(ABC):
                 "inputs": await self.cache_key_suffix(ctx, shape),
                 "given": self.cache_key_context(test_ctx),
             }
+            if printed is not None:
+                said = {**said, "printer": printed["printer"]}
+                described["printed"] = printed
             if not manufacturable:
                 # And, for an object that says it is not to be made, whether it
                 # is being held to being made all the same. The same object
@@ -510,6 +549,30 @@ class Qualification(ABC):
         # default argument is a single dict shared by every call that omits one.
         test_ctx = dict(test_ctx)
 
+        try:
+            made = await self.as_made_async(ctx, shape, test_ctx)
+        except Exception as e:  # pylint: disable=broad-except
+            # Which printer it is printed on cannot be told, or that printer
+            # cannot be read: a verdict on the part as somebody else would print
+            # it is not an answer. Nor is one to keep, by whoever asked either.
+            not_kept = test_ctx.get(self.NOT_KEPT)
+            if isinstance(not_kept, list):
+                not_kept.append(f"{shape.project_name}:{shape.name}")
+            return self.failed(shape, "%s", e)
+        if made is shape:
+            return await self._test_cached(tests_to_run, ctx, shape, test_ctx)
+        # What it says of the object as it is made is said of the object.
+        listening = _report.get()
+        if listening is None or listening[0] is not self or listening[1] is not shape:
+            return await self._test_cached(tests_to_run, ctx, made, test_ctx)
+        token = _report.set((self, made, listening[2]))
+        try:
+            return await self._test_cached(tests_to_run, ctx, made, test_ctx)
+        finally:
+            _report.reset(token)
+
+    async def _test_cached(self, tests_to_run: list["Qualification"], ctx, shape, test_ctx: dict) -> bool:
+        """'test_cached', of the object as this check is asked of it. 'test_ctx' is this call's own."""
         cache_key = await self._cache_key_async(ctx, shape, test_ctx)
         kept = await self._kept_async(ctx, shape, cache_key)
         if kept is not None:

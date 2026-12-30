@@ -2141,6 +2141,14 @@ Object commands
   A printer's route is written like a router's (see :ref:`additive`); ``-m fff`` routes a printed part that
   names no printer, with the usual settings.
 
+  **A printed part is routed for the printer it is printed on**, where there is one: the default ``3d-printer`` of your
+  shop for a part you build, and the printer of the service for one you buy (see :ref:`tools-which`). The log says
+  which. The program is then that printer's own -- ``<part>.gcode``, starting and ending as the printer says, at its
+  speeds and temperatures, with the print in the middle of its bed -- and ``pc cae`` and ``pc qual test`` ask what they
+  ask of that same route. ``-i`` still names another implementation to write it. ``--materialize`` is the exception: the
+  part's file is the same on every machine, whatever is in your shop, so the file and the route written with it are of
+  the part as it is declared, and not of a printer. It warns so where there is one.
+
   Unlike the analyses, the check does **not** keep what it produced. An analysis writes its model beside the
   package because the model is the answer somebody asked for; a route produced by a check is a by-product, and
   one left beside the package would be indistinguishable from the one this command writes -- checked in by

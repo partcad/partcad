@@ -5,7 +5,7 @@
 #
 """`pc manuf shops` and `pc manuf tools`: the user's shops and the tools in them, against a real daemon.
 
-On 'examples/feature_tools', which has a vise, and names PartCAD's own screwdriver.
+On 'examples/feature_tools', which has a vise and a printer, and names PartCAD's own screwdriver.
 """
 
 import json
@@ -149,6 +149,16 @@ def test_what_is_no_tool_goes_into_no_shop(pc):
     assert "is no tool" in pc("manuf", "tools", "add", "block", ok=False)
     assert "'gone' not found" in pc("manuf", "tools", "add", "gone", ok=False)
     assert shops.load_tools() == []
+
+
+def test_a_printer_goes_into_a_shop_once_it_says_how_it_prints(pc, tmp_path):
+    assert "the default 3d-printer" in pc("manuf", "tools", "add", "desktop-printer")
+    (tmp_path / "partcad.yaml").write_text(
+        "name: //attic\nparts: {old: {type: scad, path: old.scad, tool: {type: 3d-printer, fff: {nozzle: 0.4 mm}}}}\n"
+    )
+    (tmp_path / "old.scad").write_text("cube(1);")
+    assert "'filament:'" in pc("manuf", "tools", "add", "old", ok=False, path=str(tmp_path))
+    assert shops.default_tools() == {"3d-printer": PACKAGE + ":desktop-printer"}
 
 
 def test_the_tools_at_hand_are_found_and_the_ones_the_shop_has_are_marked(pc):

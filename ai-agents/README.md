@@ -476,9 +476,10 @@ The plugin folder is named `claude`, but the command namespace comes from
   price; it records the user's choices with `pc manuf bvb`, where the IDE's Build vs
   Buy tab, `pc bom`, `pc supply` and `pc instructions` read them, and only once the user has said yes to them.
 - **`/pc:mfg-tools <tool>`** — records what the user makes things with: finds or
-  writes the `tool:` section of a screwdriver, a vise or a machine, and puts it in
-  their shop with `pc manuf tools`, so that the instructions show it at the steps
-  it is for.
+  writes the `tool:` section of a printer, a screwdriver or a vise, from the
+  user's own figures and never from guesses, and puts it in their shop with
+  `pc manuf tools`, so that a printed part is routed, checked and analysed for the
+  printer it is really printed on.
 - **`/pc:mfg-buy <object>`** — works out what has to be procured and what it
   costs: the bill of materials (`pc bom`), who can supply each line
   (`pc supply find`), the quotes (`pc supply quote`, `--cheapest`), and signing
