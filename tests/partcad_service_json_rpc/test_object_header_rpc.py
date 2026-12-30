@@ -568,3 +568,71 @@ def test_a_value_json_cannot_spell_is_carried_as_its_text():
     )
     assert applied == {"made": "2024-01-01", "limit": "inf", "holes": [1, "nan"], "width": 6.5}
     json.loads(json.dumps(applied, allow_nan=False))
+
+
+def test_an_image_that_cannot_be_drawn_says_why_and_is_still_listed(package, monkeypatch):
+    (package / "photo.png").write_bytes(PNG)
+    (package / "notes.txt").write_text("not a picture")
+    directory = str(package)
+    assert description.image_data(directory, "../photo.png")["error"] == "it is outside the package"
+    assert description.image_data(None, "photo.png")["error"] == "it is outside the package"
+    assert description.image_data(directory, "notes.txt")["error"] == "it is not a picture this can draw"
+    assert "content" in description.image_data(directory, "photo.png")
+    monkeypatch.setattr(description, "MAX_IMAGE_BYTES", 1)
+    assert "too large" in description.image_data(directory, "photo.png")["error"]
+
+
+def test_a_change_that_is_not_one_is_refused_before_anything_is_written():
+    with pytest.raises(description.DescribeError, match="'images' is a list"):
+        description.edit({}, "part", {"images": "photo.png"})
+    with pytest.raises(description.DescribeError, match="'images' is a list"):
+        description.edit({}, "part", {"images": ["photo.png", " "]})
+    with pytest.raises(description.DescribeError, match="'desc' is text"):
+        description.edit({}, "part", {"desc": 5})
+    with pytest.raises(description.DescribeError, match="Nothing to change"):
+        description.edit({}, "part", {})
+    # Taking out what is not there changes nothing either.
+    with pytest.raises(description.DescribeError, match="Nothing to change"):
+        description.edit({}, "part", {"desc": None, "images": []})
+
+
+def test_what_is_about_to_be_written_has_to_read_back_as_it_was_asked():
+    check = description.read_back({"desc": "Holds a shelf", "images": ["a.png"]})
+    check(None, None, {"desc": "Holds a shelf", "images": ["a.png"]})
+    with pytest.raises(description.DescribeError, match="description would not read back"):
+        check(None, None, {"desc": "Holds", "images": ["a.png"]})
+    with pytest.raises(description.DescribeError, match="images would not read back"):
+        check(None, None, {"desc": "Holds a shelf", "images": ["b.png"]})
+
+
+def test_a_package_is_told_what_to_require_instead():
+    assert "of the objects that do" in requirements.not_required("package", requirements.PARAMETERS)
+    assert "of the objects it declares" in requirements.not_required("package", requirements.MATCH)
+    # A kind that requires nothing is not refused here: it has no requirements at all.
+    assert requirements.not_required("interface", requirements.FEATURES) is None
+
+
+def test_an_attachment_that_is_not_a_file_is_refused(session, package):
+    content = base64.b64encode(PNG).decode("ascii")
+    with pytest.raises(JsonRpcError, match="'attach' is a list of files"):
+        _edit(session, object="bracket", attach={"name": "photo.png", "content": content})
+    with pytest.raises(JsonRpcError, match="'attach' is a list of files"):
+        _edit(session, object="bracket", attach=[{"name": "photo.png"}])
+    with pytest.raises(JsonRpcError, match="is not the name of a file"):
+        _edit(session, object="bracket", attach=[{"name": "..", "content": content}])
+    with pytest.raises(JsonRpcError, match="did not arrive whole"):
+        _edit(session, object="bracket", attach=[{"name": "photo.png", "content": "not base64!"}])
+    assert not (package / "images").exists() or list((package / "images").iterdir()) == []
+    assert "images" not in _config(package)["parts"]["bracket"]
+
+
+def test_what_is_not_declared_is_not_described(session):
+    with pytest.raises(JsonRpcError, match="is not found"):
+        _describe(session, object="nothing", part=True)
+
+
+def test_a_file_is_not_attached_to_software_which_has_no_images(session, package):
+    content = base64.b64encode(PNG).decode("ascii")
+    with pytest.raises(JsonRpcError, match="has no 'images:' to attach a file to"):
+        _edit(session, object="firmware", software=True, attach=[{"name": "photo.png", "content": content}])
+    assert not (package / "images").exists()
