@@ -14,6 +14,7 @@
 import * as assert from 'assert';
 import * as fs from 'fs';
 import * as path from 'path';
+import * as vscode from 'vscode';
 
 import { kindFlag } from '../../common/backend';
 import { Inspection, inspectorState } from '../../inspection';
@@ -203,6 +204,32 @@ suite("The Digital Thread's object header: the host", () => {
             const before = inspection.claimsSoFar();
             inspection.keepEditor();
             assert.strictEqual(inspection.claimsSoFar(), before + 1);
+        });
+
+        test('a completion with no render waiting is not counted against the next one', async () => {
+            const inspection = new Inspection();
+            // Nothing is waiting: neither may be taken off the next render's count.
+            inspection.showDone();
+            inspection.showDone();
+            const commands = vscode.commands as { executeCommand: typeof vscode.commands.executeCommand };
+            const execute = commands.executeCommand;
+            // The render is asked for and returns at once; its completion is the daemon's to report.
+            commands.executeCommand = (async () => undefined) as typeof execute;
+            let settled = false;
+            try {
+                const waiting = inspection
+                    .inspectPart({ name: 'bracket', pkg: '//demo', itemPath: '' }, {}, { keepEditor: true })
+                    .then(() => {
+                        settled = true;
+                    });
+                await new Promise((resolve) => setTimeout(resolve, 20));
+                assert.strictEqual(settled, false);
+                inspection.showDone();
+                await waiting;
+                assert.strictEqual(settled, true);
+            } finally {
+                commands.executeCommand = execute;
+            }
         });
 
         test('the view, its script and its entries in the manifest are gone', () => {
