@@ -101,11 +101,18 @@ suite("The Digital Thread's object header: the host", () => {
             assert.strictEqual(packageFile(declaredIn, '/etc/passwd', paths), undefined);
             assert.strictEqual(packageFile(declaredIn, elsewhere, paths), undefined);
             assert.strictEqual(packageFile(undefined, 'images/photo.png', paths), undefined);
+            // A name that only begins with two dots is a file of the package.
+            assert.strictEqual(packageFile(declaredIn, '..photo.png', paths), paths.join(root, '..photo.png'));
 
             // As the declaration names a file on every platform: with '/'.
             assert.strictEqual(withinPackage(declaredIn, inside, paths), 'images/photo.png');
             assert.strictEqual(withinPackage(declaredIn, elsewhere, paths), undefined);
             assert.strictEqual(withinPackage(declaredIn, root, paths), undefined);
+            assert.strictEqual(
+                withinPackage(declaredIn, paths.join(root, '..hidden', 'p.png'), paths),
+                '..hidden/p.png',
+            );
+            assert.strictEqual(withinPackage(declaredIn, paths.join(root, '..', 'p.png'), paths), undefined);
             assert.strictEqual(withinPackage(null, inside, paths), undefined);
         });
     }

@@ -116,7 +116,12 @@ export function packageFile(
     const root = paths.dirname(declaredIn);
     const file = paths.join(root, image);
     const relative = paths.relative(root, file);
-    return !relative || relative.startsWith('..') || paths.isAbsolute(relative) ? undefined : file;
+    return !relative || leavesRoot(relative, paths) || paths.isAbsolute(relative) ? undefined : file;
+}
+
+/** Whether a relative path climbs out of where it starts: a first segment of '..', not a name that begins so. */
+function leavesRoot(relative: string, paths: path.PlatformPath): boolean {
+    return relative.split(paths.sep)[0] === '..';
 }
 
 /** 'file' as the package's declaration would name it, or undefined for one outside the package. */
@@ -129,7 +134,7 @@ export function withinPackage(
         return undefined;
     }
     const relative = paths.relative(paths.dirname(declaredIn), file);
-    if (!relative || relative.startsWith('..') || paths.isAbsolute(relative)) {
+    if (!relative || leavesRoot(relative, paths) || paths.isAbsolute(relative)) {
         return undefined;
     }
     return relative.split(paths.sep).join('/');
