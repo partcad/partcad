@@ -70,6 +70,17 @@ body {
     outline-offset: -1px;
 }
 
+/* How many things in a tab need looking at, in the colour of a failed test. */
+.tab-count {
+    margin-left: 0.4em;
+    padding: 0 0.45em;
+    border-radius: 0.8em;
+    background: var(--vscode-testing-iconFailed, #f14c4c);
+    color: var(--vscode-editor-background);
+    font-size: 0.8em;
+    font-weight: 600;
+}
+
 .panes {
     position: relative;
     flex: 1 1 auto;
@@ -1604,18 +1615,23 @@ table.grid .numeric {
  * editor's own test explorer uses for a passed and a failed test, which is what
  * they are: the verdicts of 'pc qual test -f requirements'.
  */
-/* One set of columns for every section, so that they line up from one to the next. */
+/* The widths are the header's to say: a list's own heading is a cell across all of them. */
 .requirements table.grid {
     table-layout: fixed;
 }
 
-.requirement-checks th:nth-child(1) {
+.requirement-checks thead th:nth-child(1) {
     width: 1.5em;
 }
 
-.requirement-checks th:nth-child(2),
-.requirement-features th:nth-child(1) {
+.requirement-checks thead th:nth-child(2),
+.requirement-features thead th:nth-child(1) {
     width: 18%;
+}
+
+.requirement-checks thead th:nth-child(5),
+.requirement-features thead th:nth-child(4) {
+    width: 3.6em;
 }
 
 /* When a feature has to hold, and what to expect then, under its sentence. */
@@ -1634,11 +1650,11 @@ table.grid .numeric {
     color: var(--vscode-descriptionForeground);
 }
 
-.requirement-checks th:nth-child(3) {
+.requirement-checks thead th:nth-child(3) {
     width: 32%;
 }
 
-.requirement-features th:nth-child(3) {
+.requirement-features thead th:nth-child(3) {
     width: 24%;
 }
 
@@ -1724,18 +1740,17 @@ table.grid .numeric {
 }
 
 .requirements .banner.pending,
-.requirements .banner.llm {
+.requirements .banner.review {
     background: transparent;
     border: 1px solid var(--vscode-badge-background, currentColor);
     color: var(--vscode-foreground);
 }
 
 /*
- * Its forms: the strip of kinds to add, a form over the lists, and Edit and
- * Remove on each row - 'pc req add' and 'pc req remove'. Buttons and fields as
- * the CAM tab draws its own, in the editor's colours.
+ * Its forms: Add in the heading of each list, Edit and Remove on each row, and
+ * the form under whichever was pressed - 'pc req add' and 'pc req remove'.
+ * Buttons and fields as the CAM tab draws its own, in the editor's colours.
  */
-.requirements-add,
 .requirements-buttons {
     display: flex;
     flex-wrap: wrap;
@@ -1744,9 +1759,100 @@ table.grid .numeric {
     margin: 0.3rem 0 0.6rem;
 }
 
-.requirements-add-label {
+/* The heading of a list: what it is, the button that adds to it and, while nothing is in it, what belongs there. */
+.requirements-list-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.1rem 0.6rem;
+    margin-top: 0.7em;
+}
+
+/* In line with the headings that are cells of a table. */
+.requirements > .requirements-list-head {
+    padding: 0 0.6em;
+}
+
+.requirements .requirements-list-head h2 {
+    margin: 0;
+    color: var(--vscode-foreground);
+}
+
+/* What PartCAD measures, apart from the features over it. */
+.requirement-checks {
+    margin-top: 1.2em;
+}
+
+.requirements-about {
     color: var(--vscode-descriptionForeground);
-    margin-right: 0.2rem;
+    font-weight: normal;
+}
+
+/* How many are not met, before the line that says how many are. */
+.requirements-unmet {
+    margin-right: 0.6em;
+    color: var(--vscode-testing-iconFailed, #f14c4c);
+    font-weight: 600;
+}
+
+.requirements-filter {
+    margin-left: 0.8em;
+}
+
+.requirements-filter[aria-pressed='true'] {
+    outline: 1px solid var(--vscode-focusBorder, currentColor);
+}
+
+/* What was last changed, and Undo: in sight however far down the change was made. */
+.requirements-changed {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    display: flex;
+    align-items: baseline;
+    gap: 0.6rem;
+    padding: 0.3rem 0;
+    background: var(--vscode-editor-background);
+    color: var(--vscode-foreground);
+}
+
+/* A form open under a row is part of it: no rule between the two, nor the row's padding round it. */
+.requirements .requirement-open > td {
+    padding: 0;
+    overflow-wrap: normal;
+}
+
+/* Edit, Remove and Copy: quiet until pointed at, since there is a pair on every row. */
+.requirements-icon {
+    padding: 0.15em;
+    border: none;
+    border-radius: 3px;
+    background: transparent;
+    color: var(--vscode-icon-foreground, var(--vscode-descriptionForeground));
+    line-height: 0;
+    vertical-align: middle;
+    cursor: pointer;
+}
+
+.requirements-glyph {
+    width: 1.15em;
+    height: 1.15em;
+    fill: currentColor;
+}
+
+.requirements-icon:hover:enabled {
+    background: var(--vscode-toolbar-hoverBackground, var(--vscode-button-secondaryHoverBackground));
+    color: var(--vscode-foreground);
+}
+
+.requirements-icon:disabled {
+    opacity: 0.4;
+    cursor: default;
+}
+
+.requirements-icon:focus-visible {
+    outline: 1px solid var(--vscode-focusBorder);
+    outline-offset: -1px;
 }
 
 .requirements-button {
@@ -1792,10 +1898,6 @@ table.grid .numeric {
 .requirements td.actions {
     white-space: nowrap;
     text-align: right;
-}
-
-.requirements td.actions .requirements-button + .requirements-button {
-    margin-left: 0.3rem;
 }
 
 .requirements-intro {
@@ -1927,6 +2029,82 @@ table.grid .numeric {
     flex-direction: column;
     gap: 0.15rem;
     min-width: 0;
+}
+
+/* Three values of one thing, X, Y and Z, on a line of their own; and a text of several lines. */
+.requirements-field.vector,
+.requirements-field.wide {
+    grid-column: 1 / -1;
+}
+
+.requirements-field.wide {
+    max-width: 42rem;
+}
+
+.requirements-axes {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.4rem 0.8rem;
+    max-width: 42rem;
+}
+
+.requirements-axis {
+    display: flex;
+    align-items: baseline;
+    gap: 0.35rem;
+}
+
+.requirements-axis .requirements-input {
+    flex: 1 1 auto;
+}
+
+.requirements-field-error {
+    color: var(--vscode-errorForeground, #f14c4c);
+    font-size: 0.9em;
+}
+
+.requirements-input[aria-invalid='true'] {
+    border-color: var(--vscode-inputValidation-errorBorder, var(--vscode-errorForeground, #f14c4c));
+}
+
+/* The fields most requirements do without. */
+.requirements-fold {
+    margin-top: 0.6rem;
+}
+
+.requirements-fold > summary {
+    margin-bottom: 0.3rem;
+    color: var(--vscode-descriptionForeground);
+    cursor: pointer;
+}
+
+.requirements-fold > summary:focus-visible {
+    outline: 1px solid var(--vscode-focusBorder);
+}
+
+/* When a feature has to hold: the kind of scenario, and a line for each condition. */
+.requirements-conditions {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.4rem;
+}
+
+.requirements-condition {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 0.4rem 0.8rem;
+    align-self: stretch;
+}
+
+.requirements-condition .requirements-field:not(.vector) {
+    flex: 0 1 14rem;
+}
+
+.requirements-condition .requirements-field.vector {
+    flex: 0 1 28rem;
 }
 
 .requirements-field-label {

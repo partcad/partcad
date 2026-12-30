@@ -105,8 +105,8 @@ What answers each tab of the IDE's viewer. The rest of the methods are in [metho
   from the tree it is built as (`partcad/physics.py`), while its ports are read off a tree that needs no build.
   Each line carries the `address` of the requirement it is of, and the answer carries the section itself --
   `section` as the object's own declaration holds it, `declared` as it is read -- with `editable` (null, or why the
-  requirements cannot be changed here) and what the forms offer (`physics_fields`, `has_names`). It is also
-  `pc req list`.
+  requirements cannot be changed here) and what the forms offer (`physics_fields`, `has_names`,
+  `condition_fields`, and the names of `requirements_edit.offered_names`). It is also `pc req list`.
 * `requirements.add` and `requirements.remove`, which are `pc req add` and `pc req remove` and the Requirements tab's
   forms: one requirement of an object's `requirements:`, addressed by `requirement` (its kind) and `name`, written
   into its package's `partcad.yaml` or taken out, by `partcad/requirements_edit.py`. `text: true` reads each string

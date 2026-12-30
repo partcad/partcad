@@ -8,8 +8,9 @@
 //
 // The verdicts are the daemon's ('partcad.requirements', the code 'pc qual test -f
 // requirements' runs). What is pinned here is that this side draws them as
-// they are - a requirement not yet measured is neither green nor red - and that
-// every feature offers the LLM, with the tooltip naming the skill.
+// they are - a requirement not yet measured is neither green nor red - that a
+// feature no program can judge says so, naming the skill that can, and that
+// every requirement is added, changed, removed and put back where it is listed.
 //
 
 // The keys of what the daemon sends and is sent are the YAML's and the JSON-RPC's own.
@@ -20,10 +21,14 @@ import * as assert from 'assert';
 import { LogMessage, setMessageSink } from '../../webview/banners';
 import { RequirementCheck, RequirementEdit, RequirementFeature, RequirementsData } from '../../webview/messages';
 import {
-    LLM_HINT,
+    CONDITIONS_FOLD,
+    LISTS,
+    LOCATION_FOLD,
     PACKAGE_INTRO,
     PROBLEMS,
+    REVIEW_HINT,
     RequirementsView,
+    SECTIONS,
     bannersOf,
     editFrom,
     ensuredBanner,
@@ -32,11 +37,19 @@ import {
     formFields,
     groupChecks,
     markOf,
+    nothingKnown,
+    nothingRequired,
     prefill,
     removalOf,
+    reviewCommand,
     summary,
+    undoOf,
+    unmetCount,
+    unmetOnly,
+    withoutVerdicts,
     writtenAt,
 } from '../../webview/requirements';
+import { FormError, conditionChoices, conditionsFrom, rowsOf } from '../../webview/requirementConditions';
 
 /** Just enough of an element for 'dom.ts'. */
 class FakeElement {
@@ -50,16 +63,35 @@ class FakeElement {
     public value = '';
     public placeholder = '';
     public spellcheck = true;
+    public open = false;
+    public id = '';
+    public selection: number[] = [];
     public readonly attributes: Record<string, string> = {};
-    public readonly listeners: Record<string, (() => void)[]> = {};
+    public readonly listeners: Record<string, ((event: unknown) => void)[]> = {};
+    /** The element the reader is in, as the document says it, and those that were scrolled to. */
+    public static active: FakeElement | undefined;
+    public static readonly scrolledTo: FakeElement[] = [];
 
-    public addEventListener(event: string, listener: () => void): void {
+    public addEventListener(event: string, listener: (event: unknown) => void): void {
         (this.listeners[event] ??= []).push(listener);
     }
 
-    /** What a person does: a click, or typing into a field. */
-    public fire(event: string): void {
-        (this.listeners[event] ?? []).forEach((listener) => listener());
+    /** What a person does: a click, typing into a field, or a key. */
+    public fire(event: string, details: Record<string, unknown> = {}): void {
+        const said = { preventDefault: () => undefined, stopPropagation: () => undefined, ...details };
+        (this.listeners[event] ?? []).forEach((listener) => listener(said));
+    }
+
+    public focus(): void {
+        FakeElement.active = this;
+    }
+
+    public scrollIntoView(): void {
+        FakeElement.scrolledTo.push(this);
+    }
+
+    public setSelectionRange(from: number, to: number): void {
+        this.selection = [from, to];
     }
     public readonly classList = {
         add: (...names: string[]) => {
@@ -78,6 +110,8 @@ class FakeElement {
 
     public replaceChildren(): void {
         this.children.length = 0;
+        // What is taken out of the page is no longer where the reader is.
+        FakeElement.active = undefined;
     }
 
     public setAttribute(name: string, value: string): void {
@@ -96,6 +130,51 @@ function find(root: FakeElement, className: string): FakeElement[] {
     };
     walk(root);
     return found;
+}
+
+/** The text of an element and of everything in it. */
+function said(node: FakeElement): string {
+    return node.textContent + node.children.map(said).join('');
+}
+
+/** Every element under 'root' of a tag, in the order drawn. */
+function tagged(root: FakeElement, tag: string): FakeElement[] {
+    return root.children.flatMap((child) => [...(child.tagName === tag ? [child] : []), ...tagged(child, tag)]);
+}
+
+/** The element under 'root' that is called 'label' to whoever cannot see it. */
+function labelled(root: FakeElement, label: string): FakeElement {
+    const found = [root, ...root.children.flatMap((child) => [child, ...descendants(child)])].find(
+        (node) => node.attributes['aria-label'] === label,
+    );
+    assert.ok(found, `nothing is called '${label}'`);
+    return found;
+}
+
+function descendants(root: FakeElement): FakeElement[] {
+    return root.children.flatMap((child) => [child, ...descendants(child)]);
+}
+
+/** The button under 'root' that says 'text'. */
+function button(root: FakeElement, text: string): FakeElement {
+    const found = tagged(root, 'button').find((node) => node.textContent === text);
+    assert.ok(found, `there is no button '${text}'`);
+    return found;
+}
+
+/** Type into the field called 'label'. */
+function type(root: FakeElement, label: string, text: string): FakeElement {
+    const input = labelled(root, label);
+    input.value = text;
+    input.fire('input');
+    return input;
+}
+
+/** Choose from the list called 'label'. */
+function choose(root: FakeElement, label: string, value: string): void {
+    const select = labelled(root, label);
+    select.value = value;
+    select.fire('change');
 }
 
 function check(section: string, name: string, passed: boolean | null): RequirementCheck {
@@ -119,6 +198,12 @@ const SECTION = {
     price: { USD: '<=%width * 0.05%', EUR: 20 },
     has_private_dependencies: false,
 };
+
+/** The headings of the lists drawn, in order. */
+function headings(root: FakeElement): string[] {
+    const own = root.tagName === 'h2' ? [root.textContent] : [];
+    return [...own, ...root.children.flatMap(headings)];
+}
 
 /** A part whose requirements can be changed here. */
 function editable(overrides: Partial<RequirementsData> = {}): RequirementsData {
@@ -176,7 +261,17 @@ suite('The Requirements tab', () => {
     suiteSetup(() => {
         (globalThis as unknown as { document: unknown }).document = {
             createElement: (tagName: string) => new FakeElement(tagName),
+            createElementNS: (_: string, tagName: string) => new FakeElement(tagName),
+            createTextNode: (text: string) => Object.assign(new FakeElement('#text'), { textContent: text }),
+            get activeElement() {
+                return FakeElement.active;
+            },
         };
+    });
+
+    setup(() => {
+        FakeElement.active = undefined;
+        FakeElement.scrolledTo.length = 0;
     });
 
     suiteTeardown(() => {
@@ -235,7 +330,10 @@ suite('The Requirements tab', () => {
 
         const [desc] = find(root, 'requirement-desc');
         assert.strictEqual(desc.textContent, 'How wide it is, in mm');
-        assert.strictEqual(find(root, 'name')[0].title, 'How wide it is, in mm');
+        assert.strictEqual(
+            find(root, 'name').find((each) => each.textContent === 'width')?.title,
+            'How wide it is, in mm',
+        );
     });
 
     test('a parameter requirement is filled from the declaration and sent as typed, its description as prose', () => {
@@ -328,7 +426,7 @@ suite('The Requirements tab', () => {
             replace: false,
             value: '<=25',
         });
-        assert.match(editFrom('price', { name: 'USD', value: ' ' }, part) as string, /the price is empty/);
+        assert.match((editFrom('price', { name: 'USD', value: ' ' }, part) as FormError).text, /the price is empty/);
     });
 
     test('a match with another object is a measured section of its own, after the physics', () => {
@@ -342,7 +440,7 @@ suite('The Requirements tab', () => {
             groups.map((group) => [group.heading, group.checks.map((item) => item.name)]),
             [
                 ['Physics', ['mass']],
-                ['Matches', ['mass of :bracket', 'volume of :bracket']],
+                ['Similar to', ['mass of :bracket', 'volume of :bracket']],
             ],
         );
     });
@@ -357,31 +455,31 @@ suite('The Requirements tab', () => {
         assert.deepStrictEqual(
             groups.map((group) => [group.heading, group.checks.map((item) => item.name)]),
             [
-                ['Matches', ['mass of :bracket']],
-                ['Specified', ['has_material', 'has_weight']],
+                ['Similar to', ['mass of :bracket']],
+                ['Must specify', ['has_material', 'has_weight']],
             ],
         );
     });
 
-    test('a feature lists the simulations that name it, and always the LLM last, with the skill as its tooltip', () => {
+    test('a feature lists the simulations that name it, and always last that it needs a reader, naming the skill', () => {
         const [stands, pretty] = data().features;
 
         assert.deepStrictEqual(
             bannersOf(stands).map((banner) => [banner.label, banner.kind]),
             [
                 ['upright', 'simulation'],
-                ['LLM', 'llm'],
+                ['Needs review', 'review'],
             ],
         );
         assert.deepStrictEqual(
             bannersOf(pretty).map((banner) => banner.label),
-            ['LLM'],
+            ['Needs review'],
         );
-        assert.strictEqual(bannersOf(pretty)[0].title, 'Validate using /pc-qual-test');
-        assert.strictEqual(LLM_HINT, 'Validate using /pc-qual-test');
+        assert.match(bannersOf(pretty)[0].title, /\/pc-qual-test$/);
+        assert.strictEqual(reviewCommand('//pkg:bracket'), '/pc-qual-test //pkg:bracket');
     });
 
-    test('a feature lists the analysis scenarios that demonstrate it, after the simulations and before the LLM', () => {
+    test('a feature lists the analysis scenarios that demonstrate it, after the simulations and before the reader', () => {
         const feature = {
             name: 'carries-a-shelf',
             desc: 'Holds a full shelf',
@@ -401,7 +499,7 @@ suite('The Requirements tab', () => {
                 ['Static FEA: loaded', 'analysis'],
                 ['Thermal FEA: sunlit', 'analysis'],
                 ['acoustic: hum', 'analysis'],
-                ['LLM', 'llm'],
+                ['Needs review', 'review'],
             ],
         );
         // The tooltip is the command that runs it, by the analysis's own id.
@@ -416,7 +514,7 @@ suite('The Requirements tab', () => {
         // A daemon from before analyses had scenarios says nothing of them.
         assert.deepStrictEqual(
             bannersOf({ name: 'stands', desc: '', simulations: [] }).map((banner) => banner.kind),
-            ['llm'],
+            ['review'],
         );
     });
 
@@ -485,15 +583,15 @@ suite('The Requirements tab', () => {
         const banners = find(root, 'banner');
         assert.deepStrictEqual(
             banners.map((banner) => banner.textContent),
-            ['upright', 'LLM', 'LLM', 'Static FEA: loaded', 'Thermal FEA: sunlit', 'LLM'],
+            ['upright', 'Needs review', 'Needs review', 'Static FEA: loaded', 'Thermal FEA: sunlit', 'Needs review'],
         );
         assert.deepStrictEqual(
             find(root, 'analysis').map((banner) => banner.className),
             ['banner analysis', 'banner analysis'],
         );
         assert.deepStrictEqual(
-            find(root, 'llm').map((banner) => banner.title),
-            [LLM_HINT, LLM_HINT, LLM_HINT],
+            find(root, 'review').map((banner) => banner.title),
+            [REVIEW_HINT, REVIEW_HINT, REVIEW_HINT],
         );
     });
 
@@ -585,12 +683,17 @@ suite('The Requirements tab', () => {
         });
     });
 
-    test('a form that says too little is answered here, and sends nothing', () => {
+    test('a form that says too little is answered here, with the field it is about, and sends nothing', () => {
         const part = editable();
-        assert.match(editFrom('physics', { name: '' }, part) as string, /name is empty/);
-        assert.match(editFrom('physics', { name: 'mass', value: '' }, part) as string, /value is empty/);
-        assert.match(editFrom('match', { name: ':old' }, part) as string, /how closely/);
-        assert.match(editFrom('feature', { name: 'fits' }, part) as string, /description is empty/);
+        const missing = (...[kind, values]: [Parameters<typeof editFrom>[0], Record<string, string>]) => {
+            const { field, text } = editFrom(kind, values, part) as FormError;
+            return [field, text];
+        };
+        assert.deepStrictEqual(missing('physics', { name: '' }), ['name', 'Say which: the name is empty.']);
+        assert.match(missing('physics', { name: 'mass', value: '' }).join(), /^value,.*value is empty/);
+        assert.match(missing('physics', { name: 'centerOfMass', value: '5' }).join(), /^vector\.x,.*one axis/);
+        assert.match(missing('match', { name: ':old' }).join(), /^volume,.*how closely/);
+        assert.match(missing('feature', { name: 'fits' }).join(), /^desc,.*description is empty/);
     });
 
     test('a row is removed by what it is about: one instance, one amount, a feature with what names it', () => {
@@ -615,110 +718,605 @@ suite('The Requirements tab', () => {
         ]);
     });
 
-    test('an object whose requirements can be changed offers every kind, and each row its buttons', () => {
+    /** The tab of an object, and what it sent. */
+    function drawn(shown: RequirementsData, checking = false) {
         const root = new FakeElement('div');
         const sent: RequirementEdit[] = [];
-        const view = new RequirementsView(root as unknown as HTMLElement, { onEdit: (edit) => sent.push(edit) });
+        const unmet: number[] = [];
+        const copied: string[] = [];
+        const view = new RequirementsView(root as unknown as HTMLElement, {
+            onEdit: (edit) => sent.push(edit),
+            onUnmet: (count) => unmet.push(count),
+            onCopy: (command) => copied.push(command),
+        });
+        view.show(shown, checking);
+        return { root, sent, view, unmet, copied };
+    }
 
-        view.show(editable(), false);
+    const NOTHING = { defined: false, features: [], requirements: [], section: null };
 
+    test('every list is drawn with its own Add, the features first, and what is measured under one header', () => {
+        const { root } = drawn(editable());
+
+        const lists = LISTS.map(({ heading }) => heading);
+        assert.deepStrictEqual(lists, [
+            'Features',
+            'Parameters',
+            'Ports',
+            'Interfaces',
+            'Physics',
+            'Similar to',
+            'Price',
+            'Must specify',
+        ]);
+        assert.deepStrictEqual(headings(root), [...lists, PROBLEMS]);
         assert.deepStrictEqual(
-            find(root, 'requirements-add')[0]
-                .children.slice(1)
-                .map((button) => button.textContent),
-            ['Feature', 'Parameter', 'Port', 'Interface', 'Physics', 'Match', 'Price', 'Specified'],
+            SECTIONS.map(([, heading]) => heading),
+            lists.slice(1),
         );
-        // Each check that is one requirement can be edited and removed; the one that is not, neither.
+        const adds = tagged(root, 'button').filter(({ textContent }) => textContent === 'Add');
+        assert.deepStrictEqual(
+            adds.map((add) => add.attributes['aria-label']),
+            LISTS.map(({ one }) => `Add ${one}`),
+        );
+        // What belongs in a list is said while nothing is in it.
+        assert.deepStrictEqual(
+            find(root, 'requirements-about').map(({ textContent }) => textContent),
+            LISTS.filter(({ heading }) => ['Parameters', 'Interfaces', 'Price', 'Must specify'].includes(heading)).map(
+                ({ about }) => about,
+            ),
+        );
+        assert.strictEqual(find(root, 'requirement-checks').length, 1);
+        assert.strictEqual(tagged(find(root, 'requirement-checks')[0], 'thead').length, 1);
+    });
+
+    test('each row that is one requirement has its Edit and Remove, and nothing more is sent until the answer', () => {
+        const { root, sent, view } = drawn(editable());
         const rows = find(root, 'requirement');
-        const buttons = rows.map((row) => find(row, 'small').map((button) => button.textContent));
-        assert.deepStrictEqual(buttons, [['Edit', 'Remove'], ['Edit', 'Remove'], ['Edit', 'Remove'], []]);
+        assert.deepStrictEqual(
+            rows.map((row) => find(row, 'requirements-icon').map((icon) => icon.attributes['aria-label'])),
+            [
+                ['Edit top', 'Remove top'],
+                ['Edit mass', 'Remove mass'],
+                ['Edit mass of :old', 'Remove mass of :old'],
+                // The one that is no one requirement has neither.
+                [],
+            ],
+        );
 
         // Remove on the match's row removes that amount.
-        find(rows[2], 'small')[1].fire('click');
+        labelled(root, 'Remove mass of :old').fire('click');
         assert.deepStrictEqual(sent, [{ op: 'remove', requirement: 'match', name: ':old', amounts: ['mass'] }]);
-        // And nothing more is sent until the answer is in.
-        assert.ok(find(root, 'small').every((button) => button.disabled));
+        assert.ok(find(root, 'requirements-icon').every((each) => each.disabled || /^Copy/.test(each.title)));
+        labelled(root, 'Remove top').fire('click');
+        assert.strictEqual(sent.length, 1);
+
+        // Made: what is drawn is from before it, so nothing is changed from it, and no verdict is held to.
         view.edited("matching the mass of ':old'");
-        assert.strictEqual(find(root, 'requirements-note')[0].textContent, "Changed: matching the mass of ':old'.");
+        assert.match(said(find(root, 'requirements-changed')[0]), /^Removed: matching the mass of ':old'\./);
+        assert.strictEqual(find(root, 'requirements-changed')[0].attributes.role, 'status');
+        assert.deepStrictEqual(
+            find(root, 'mark').map(({ textContent }) => textContent),
+            ['…', '…', '…', '…'],
+        );
+        assert.ok(button(root, 'Undo').disabled);
+        // And once it is read again, it can be.
+        view.show(editable(), true);
+        assert.ok(!button(root, 'Undo').disabled);
     });
 
-    test('a feature something names is removed only once the reader agrees to remove both', () => {
-        const root = new FakeElement('div');
-        const sent: RequirementEdit[] = [];
-        const view = new RequirementsView(root as unknown as HTMLElement, { onEdit: (edit) => sent.push(edit) });
+    test('Undo sends what puts the last change back, and is not itself undone', () => {
+        const { root, sent, view } = drawn(editable());
+        labelled(root, 'Remove top').fire('click');
+        view.edited("the port 'top'");
         view.show(editable(), false);
+        button(root, 'Undo').fire('click');
+        assert.deepStrictEqual(sent[1], {
+            op: 'add',
+            requirement: 'port',
+            name: 'top',
+            value: { direction: [0, 0, -1], sketch: 'm3' },
+            text: false,
+            replace: false,
+        });
+        // Refused, it can be tried again: the change is still there to undo.
+        const before = setMessageSink(() => undefined);
+        try {
+            view.editFailed('The file is not writable');
+        } finally {
+            setMessageSink(before);
+        }
+        button(root, 'Undo').fire('click');
+        assert.strictEqual(sent.length, 3);
+        view.edited("the port 'top'");
+        view.show(editable(), false);
+        assert.strictEqual(said(find(root, 'requirements-changed')[0]), "Undone: the port 'top'.");
+        // Another object: what was changed was of the last one.
+        view.show(editable({ object: '//pkg:other' }), false);
+        assert.deepStrictEqual(find(root, 'requirements-changed'), []);
+    });
 
-        const stands = find(find(root, 'requirement-features')[0], 'small');
-        stands[1].fire('click');
+    test('a change whose answer never comes, the reader having left the object, holds nothing back', () => {
+        const { root, view } = drawn(editable());
+        labelled(root, 'Remove top').fire('click');
+        assert.ok(labelled(root, 'Edit mass').disabled);
+        // The same object again: the panel waits for its declaration as if it were new.
+        view.setBusy('Asking…');
+        view.show(editable(), false);
+        assert.ok(!labelled(root, 'Edit mass').disabled);
+    });
+
+    test('what undoes a change is worked out from what was written before it', () => {
+        const part = editable();
+        const undo = (edit: Omit<RequirementEdit, 'name'> & { name?: string }) =>
+            undoOf({ name: 'x', ...edit } as RequirementEdit, part);
+        const raw = { op: 'add', text: false };
+
+        // Added: taken out again, and of a match or an interface only what was added.
+        assert.deepStrictEqual(undo({ op: 'add', requirement: 'port', replace: false }), {
+            op: 'remove',
+            requirement: 'port',
+            name: 'x',
+        });
+        assert.deepStrictEqual(
+            undo({ op: 'add', requirement: 'match', name: ':old', value: { displacement: '3' } })?.amounts,
+            ['displacement'],
+        );
+        assert.deepStrictEqual(
+            undo({ op: 'add', requirement: 'interface', name: 'm3', instances: ['right'] })?.instances,
+            ['right'],
+        );
+        // Changed: written back as it was, whatever it held that a form does not.
+        assert.deepStrictEqual(undo({ op: 'add', requirement: 'physics', name: 'mass', replace: true }), {
+            ...raw,
+            requirement: 'physics',
+            name: 'mass',
+            value: '>0,<=0.05',
+            replace: true,
+        });
+        assert.deepStrictEqual(undo({ op: 'add', requirement: 'feature', name: 'pretty', replace: true })?.value, {
+            desc: 'Looks good',
+            conditions: null,
+            expect: null,
+        });
+        // An amount the change added is taken out as the others are put back.
+        assert.deepStrictEqual(
+            undo({ op: 'add', requirement: 'match', name: ':old', value: { displacement: 3 }, replace: true })?.value,
+            { displacement: null, mass: 5, volume: '10%' },
+        );
+        // Removed: put back, beside what is left of it.
+        assert.deepStrictEqual(undo({ op: 'remove', requirement: 'interface', name: 'm3', instances: ['left'] }), {
+            ...raw,
+            requirement: 'interface',
+            name: 'm3',
+            value: { position: [0, 0, '>=5'] },
+            replace: false,
+            instances: ['left'],
+        });
+        const amount = undo({ op: 'remove', requirement: 'match', name: ':old', amounts: ['mass'] });
+        assert.deepStrictEqual([amount?.value, amount?.replace], [{ mass: 5, volume: '10%' }, true]);
+        assert.strictEqual(undo({ op: 'remove', requirement: 'has', name: 'has_private_dependencies' })?.value, false);
+        // What names a feature is not put back with it, and what is not written here is not known.
+        assert.strictEqual(
+            undo({ op: 'remove', requirement: 'feature', name: 'stands', with_references: true }),
+            undefined,
+        );
+        assert.strictEqual(undo({ op: 'remove', requirement: 'port', name: 'side' }), undefined);
+    });
+
+    test('a feature something names is removed only once the reader agrees, asked under its row, for good', () => {
+        const { root, sent, view } = drawn(editable());
+
+        labelled(root, 'Remove stands').fire('click');
         assert.deepStrictEqual(sent, []);
-        const both = find(root, 'requirements-button').find((button) => button.textContent === 'Remove both');
-        assert.ok(both);
-        both.fire('click');
+        const rows = tagged(find(root, 'requirement-features')[0], 'tr').slice(1);
+        assert.deepStrictEqual(
+            rows.slice(0, 2).map(({ className }) => className),
+            ['', 'requirement-open'],
+        );
+        assert.match(said(rows[1]), /'stands' is named by the simulation 'upright'.*cannot be undone/);
+        assert.strictEqual(FakeElement.active, button(root, 'Cancel'));
+        button(root, 'Remove both').fire('click');
         assert.deepStrictEqual(sent, [{ op: 'remove', requirement: 'feature', name: 'stands', with_references: true }]);
+        view.edited("the feature 'stands'");
+        assert.strictEqual(said(find(root, 'requirements-changed')[0]), "Removed: the feature 'stands'.");
     });
 
-    test('an edit is saved from the form it opens, and a refusal keeps the form as typed', () => {
-        const root = new FakeElement('div');
-        const sent: RequirementEdit[] = [];
-        const view = new RequirementsView(root as unknown as HTMLElement, { onEdit: (edit) => sent.push(edit) });
-        view.show(editable(), false);
+    test('an edit is saved from the form opened under its row, and a refusal keeps the form as typed', () => {
+        const { root, sent, view } = drawn(editable());
 
-        // Listed Ports first, then Physics: the second row is the mass.
-        find(find(root, 'requirement')[1], 'small')[0].fire('click');
-        const value = find(root, 'requirements-input').find((input) => input.attributes['aria-label'] === 'Value');
-        assert.ok(value);
-        assert.strictEqual(value.value, '>0,<=0.05');
-        value.value = '>1';
-        value.fire('input');
-        find(root, 'requirements-button')
-            .find((button) => button.textContent === 'Save')
-            ?.fire('click');
+        labelled(root, 'Edit mass').fire('click');
+        const [form] = find(root, 'requirements-form');
+        const rows = descendants(root).filter(({ tagName }) => tagName === 'tr');
+        const own = rows.findIndex((row) => row.children.some((cell) => cell.textContent === 'mass'));
+        assert.ok(descendants(rows[own + 1]).includes(form));
+        // Gone to: the first field that is not what names the row, and the form brought into sight.
+        assert.strictEqual(FakeElement.active, labelled(root, 'Value'));
+        assert.deepStrictEqual(FakeElement.scrolledTo, [form]);
+        assert.strictEqual(labelled(root, 'Value').value, '>0,<=0.05');
+
+        type(root, 'Value', '>1').fire('keydown', { key: 'Enter' });
         assert.deepStrictEqual(sent, [
             { op: 'add', requirement: 'physics', name: 'mass', text: true, replace: true, value: '>1' },
         ]);
 
-        // Said as an error, over the form, which keeps what was typed.
+        // Said as an error, and in the form, which keeps what was typed.
         const notices: LogMessage[] = [];
         const before = setMessageSink((message) => {
             notices.push(message);
         });
+        const refusal = "The requirements would not read: mass: '>heavy'";
         try {
-            view.editFailed("The requirements would not read: mass: '>heavy'");
+            view.editFailed(refusal);
         } finally {
             setMessageSink(before);
         }
+        assert.strictEqual(labelled(root, 'Value').value, '>1');
+        assert.deepStrictEqual(
+            find(root, 'requirements-field-error').map(({ textContent }) => textContent),
+            [refusal],
+        );
+        assert.deepStrictEqual(notices, [{ level: 'error', title: 'The requirement was not changed', text: refusal }]);
+    });
+
+    test('Escape closes the form with nothing sent, and goes back to the button it was opened by', () => {
+        const { root, sent } = drawn(editable());
+        labelled(root, 'Edit mass').fire('click');
+        type(root, 'Value', '>1');
+        find(root, 'requirements-form')[0].fire('keydown', { key: 'Escape' });
+        assert.deepStrictEqual([find(root, 'requirements-form'), sent], [[], []]);
+        assert.strictEqual(FakeElement.active, labelled(root, 'Edit mass'));
+
+        // Enter is a new line in a text of several: there it takes Ctrl, or Cmd.
+        labelled(root, 'Add a feature').fire('click');
+        type(root, 'Name', 'fits');
+        type(root, 'Description', 'Fits a slot').fire('keydown', { key: 'Enter' });
+        assert.deepStrictEqual(sent, []);
+        labelled(root, 'Description').fire('keydown', { key: 'Enter', ctrlKey: true });
+        assert.strictEqual(sent.length, 1);
+        // While it is written the form is not to be closed.
+        find(root, 'requirements-form')[0].fire('keydown', { key: 'Escape' });
         assert.strictEqual(find(root, 'requirements-form').length, 1);
-        assert.deepStrictEqual(notices, [
-            {
-                level: 'error',
-                title: 'The requirement was not changed',
-                text: "The requirements would not read: mass: '>heavy'",
-            },
-        ]);
-        assert.deepStrictEqual(find(root, 'error'), []);
+    });
+
+    test('what is missing is said beside its field, unfolded if it was folded away', () => {
+        const { root, sent } = drawn(editable({ condition_fields: CONDITION_FIELDS }));
+        const errors = () => find(root, 'requirements-field-error').map(({ textContent }) => textContent);
+
+        labelled(root, 'Add a feature').fire('click');
+        button(root, 'Save').fire('click');
+        assert.deepStrictEqual(errors(), ['Say which: the name is empty.']);
+        assert.strictEqual(labelled(root, 'Name').attributes['aria-invalid'], 'true');
+        assert.strictEqual(FakeElement.active, labelled(root, 'Name'));
+
+        type(root, 'Name', 'holds');
+        type(root, 'Description', 'Holds a shelf');
+        button(root, 'Add condition').fire('click');
+        find(root, 'requirements-fold')[0].open = false;
+        find(root, 'requirements-fold')[0].fire('toggle');
+        button(root, 'Save').fire('click');
+        assert.deepStrictEqual(errors(), ['Say which interface: the name is empty.']);
+        assert.strictEqual(find(root, 'requirements-fold')[0].open, true);
+        assert.strictEqual(FakeElement.active, labelled(root, 'On interface'));
+        assert.deepStrictEqual(sent, []);
+    });
+
+    test('a verdict that arrives while somebody types leaves them in their field, where they were in it', () => {
+        const { root, view } = drawn(editable(), true);
+        labelled(root, 'Add a parameter').fire('click');
+        const input = type(root, 'Min', '10');
+        Object.assign(input, { selectionStart: 1, selectionEnd: 2 });
+        input.focus();
+        view.show(editable(), false);
+        const again = labelled(root, 'Min');
+        assert.notStrictEqual(again, input);
+        assert.deepStrictEqual([again.value, again.selection], ['10', [1, 2]]);
+        assert.strictEqual(FakeElement.active, again);
+    });
+
+    test('a physical property is asked for a value, or for one per axis, whichever it is', () => {
+        const { root, sent } = drawn(editable());
+        const asked = () => find(root, 'requirements-input').map((input) => input.attributes['aria-label']);
+        labelled(root, 'Add a physical property').fire('click');
+        assert.deepStrictEqual(asked(), ['Property', 'Value']);
+        choose(root, 'Property', 'centerOfMass');
+        assert.deepStrictEqual(asked(), ['Property', 'Value X', 'Value Y', 'Value Z']);
+        type(root, 'Value Z', '<5');
+        button(root, 'Save').fire('click');
+        assert.deepStrictEqual([sent[0].name, sent[0].value], ['centerOfMass', ['', '', '<5']]);
+    });
+
+    test('where a port has to be is folded away until it is asked for, or is there already', () => {
+        const { root } = drawn(editable());
+        const folds = () => find(root, 'requirements-fold').map((fold) => [fold.children[0].textContent, fold.open]);
+        labelled(root, 'Add a port').fire('click');
+        assert.deepStrictEqual(folds(), [[LOCATION_FOLD, false]]);
+        labelled(root, 'Edit top').fire('click');
+        assert.deepStrictEqual(folds(), [[LOCATION_FOLD, true]]);
+        assert.strictEqual(find(root, 'vector').length, 2);
+        assert.strictEqual(labelled(root, 'Faces Z').value, '-1');
+    });
+
+    test('names there are already are offered as they are typed', () => {
+        const names = {
+            parameter_names: ['width'],
+            interface_names: ['m3', 'mount'],
+            object_names: [':old'],
+            sketch_names: ['outline'],
+        };
+        const { root } = drawn(editable(names));
+        const offered = (list: string, field: string) => {
+            labelled(root, list).fire('click');
+            const listed = tagged(root, 'datalist').find(({ id }) => id === labelled(root, field).attributes.list);
+            return listed?.children.map(({ value }) => value);
+        };
+        assert.deepStrictEqual(offered('Add a parameter', 'Parameter'), ['width']);
+        assert.deepStrictEqual(offered('Add an interface', 'Interface'), ['m3', 'mount']);
+        assert.deepStrictEqual(offered('Add an object to be similar to', 'Object'), [':old']);
+        assert.deepStrictEqual(offered('Add a port', 'Boundary sketch'), ['outline']);
+        // An older daemon offers none, and the field is typed in as it was.
+        assert.strictEqual(offered('Add a port', 'Port'), undefined);
+    });
+
+    test('how many are not met is said on the tab and over the lists, which narrow to those', () => {
+        const ensured = { ...check('features', 'stands', false), requirement: 'ensured by a scenario' };
+        const known = editable({ requirements: [...editable().requirements, ensured] });
+        assert.strictEqual(unmetCount(known), 3);
+        assert.deepStrictEqual(
+            unmetOnly(known).features.map(({ name }) => name),
+            ['stands'],
+        );
+
+        const { root, view, unmet } = drawn(known);
+        assert.strictEqual(unmet.at(-1), 3);
+        assert.strictEqual(find(root, 'requirements-unmet')[0].textContent, '3 not met');
+        button(root, 'Show only unmet').fire('click');
+        assert.strictEqual(button(root, 'Show only unmet').attributes['aria-pressed'], 'true');
+        assert.deepStrictEqual(headings(root), ['Features', 'Ports', PROBLEMS]);
+        assert.deepStrictEqual(
+            find(root, 'name').map(({ textContent }) => textContent),
+            ['stands', 'top', 'upright'],
+        );
+        // Taken back while the model is checked again: nothing is known to be unmet, so nothing is left out.
+        view.show(withoutVerdicts(known), true);
+        assert.strictEqual(unmet.at(-1), 0);
+        assert.strictEqual(headings(root).length, LISTS.length + 1);
+        // Still asked for once it is, and not of another object.
+        view.show(known, false);
+        assert.strictEqual(headings(root).length, 3);
+        view.show({ ...known, object: '//pkg:other' }, false);
+        assert.strictEqual(headings(root).length, LISTS.length + 1);
+        // All met: nothing to narrow to.
+        view.show(editable({ requirements: [check('ports', 'top', true)] }), false);
+        assert.deepStrictEqual(find(root, 'requirements-filter'), []);
+        view.setBusy('Asking…');
+        assert.strictEqual(unmet.at(-1), 0);
+    });
+
+    test('a feature for a reader has a button that copies what an agent is told', () => {
+        const { root, copied } = drawn(editable());
+        labelled(root, 'Copy /pc-qual-test for pretty').fire('click');
+        assert.deepStrictEqual(copied, ['/pc-qual-test //pkg:bracket']);
     });
 
     test('an object whose requirements are not its own to change says why, and offers nothing', () => {
-        const root = new FakeElement('div');
-        const view = new RequirementsView(root as unknown as HTMLElement, { onEdit: () => undefined });
+        const { root } = drawn(editable({ editable: "it is an alias of '//pkg:bracket'" }));
 
-        view.show(editable({ editable: "it is an alias of '//pkg:bracket'" }), false);
-
-        assert.deepStrictEqual(find(root, 'requirements-add'), []);
-        assert.deepStrictEqual(find(root, 'small'), []);
+        assert.deepStrictEqual(
+            tagged(root, 'button').filter(({ textContent }) => textContent !== 'Show only unmet').length,
+            // To copy what an agent is told changes nothing.
+            data().features.length,
+        );
+        // Nor the lists it has nothing in.
+        assert.deepStrictEqual(headings(root), ['Features', 'Ports', 'Physics', 'Similar to', PROBLEMS]);
         assert.match(find(root, 'requirements-note')[0].textContent, /alias of/);
     });
 
-    test('an object that requires nothing yet is where the first requirement is added', () => {
-        const root = new FakeElement('div');
-        const view = new RequirementsView(root as unknown as HTMLElement, { onEdit: () => undefined });
+    test('an object that requires nothing yet is where the first requirement is added, in any list', () => {
+        const nothing = editable(NOTHING);
+        const { root, view, sent } = drawn(nothing);
 
-        view.show(editable({ defined: false, features: [], requirements: [], section: null }), false);
-
-        assert.strictEqual(find(root, 'subtitle')[0].textContent, 'No requirements are declared.');
-        assert.strictEqual(find(root, 'requirements-add').length, 1);
+        assert.strictEqual(said(find(root, 'subtitle')[0]), 'No requirements defined yet.');
+        assert.deepStrictEqual(
+            headings(root),
+            LISTS.map(({ heading }) => heading),
+        );
+        // No header over a table of nothing.
+        assert.deepStrictEqual(tagged(root, 'thead'), []);
         // An object says nothing about where its requirements apply: they are its own.
         assert.deepStrictEqual(find(root, 'requirements-intro'), []);
+
+        for (const { one, heading } of LISTS) {
+            view.show(nothing, false);
+            labelled(root, `Add ${one}`).fire('click');
+            const [form] = find(root, 'requirements-form');
+            assert.strictEqual(form.children[0].textContent, `Add ${one}`);
+            // Under the heading it was opened from, and over the next.
+            const order = descendants(root).filter((node) => node === form || node.tagName === 'h2');
+            assert.strictEqual(order[order.indexOf(form) - 1].textContent, heading);
+        }
+
+        labelled(root, 'Add a feature').fire('click');
+        type(root, 'Name', 'mount');
+        type(root, 'Description', 'Bolts to a wall');
+        button(root, 'Save').fire('click');
+        assert.deepStrictEqual(sent, [
+            {
+                op: 'add',
+                requirement: 'feature',
+                name: 'mount',
+                text: false,
+                replace: false,
+                value: 'Bolts to a wall',
+            },
+        ]);
+        view.edited("the feature 'mount'");
+        assert.match(said(find(root, 'requirements-changed')[0]), /^Added: the feature 'mount'\./);
+    });
+
+    test('nothing required and nothing to be changed here: it says both, and offers no list to add to', () => {
+        const { root } = drawn(editable({ ...NOTHING, editable: "it is an alias of '//pkg:bracket'" }));
+
+        assert.strictEqual(said(find(root, 'subtitle')[0]), 'No requirements defined yet.');
+        assert.match(find(root, 'requirements-note')[0].textContent, /alias of/);
+        assert.deepStrictEqual(headings(root), []);
+        assert.deepStrictEqual(tagged(root, 'button'), []);
+    });
+
+    test('an object the daemon answered nothing about is drawn as one that requires nothing', () => {
+        const part = nothingKnown({ package: '//pkg', name: 'bracket', kind: 'part' });
+        // The name the daemon gives it, so that a form opened on it survives the next answer.
+        assert.strictEqual(part.object, data().object);
+        assert.ok(nothingRequired(part));
+        assert.ok(!nothingRequired(data()));
+
+        const { root, view } = drawn(part);
+        assert.strictEqual(said(find(root, 'subtitle')[0]), 'No requirements defined yet.');
+        assert.strictEqual(headings(root).length, LISTS.length);
+
+        const pkg = nothingKnown({ package: '//pkg', name: '//pkg', kind: 'package' });
+        assert.strictEqual(pkg.object, '//pkg');
+        view.show(pkg, false);
+        assert.deepStrictEqual(headings(root), ['Features', 'Must specify']);
+    });
+
+    // --- when a feature has to hold, as rows ----------------------------------
+
+    /** What a daemon says a scenario of each kind is asked under. */
+    const CONDITION_FIELDS: RequirementsData['condition_fields'] = {
+        fea: {
+            fix: { how: 'set', unit: '' },
+            load: { how: 'values', unit: 'N' },
+            gravity: { how: 'vector', unit: 'm/s^2' },
+        },
+        cfd: {
+            medium: { how: 'reference', unit: '' },
+            stream: { how: 'stream', unit: '', members: { speed: 'm/s', yaw: 'degrees' } },
+        },
+    };
+
+    test('the conditions of a feature are rows, and come back as what they were', () => {
+        const part = editable({ condition_fields: CONDITION_FIELDS });
+        const back = (raw: unknown) => {
+            const rows = rowsOf(part, raw);
+            assert.ok(rows);
+            return (conditionsFrom(part, rows) as { conditions: unknown }).conditions;
+        };
+        const raw = {
+            kind: 'fea',
+            fix: ['wall', 'floor'],
+            load: { shelf: '>=200 N', hook: { left: '>5', right: 3 } },
+            gravity: [null, 0, '<=-9'],
+        };
+        assert.deepStrictEqual(rowsOf(part, raw)?.rows, [
+            { what: 'fix', at: 'wall', value: '' },
+            { what: 'fix', at: 'floor', value: '' },
+            { what: 'load', at: 'shelf', value: '>=200 N' },
+            // An amount per instance is kept in the row as YAML writes it.
+            { what: 'load', at: 'hook', value: '{left: ">5", right: 3}' },
+            { what: 'gravity', 'value.x': '', 'value.y': '0', 'value.z': '<=-9' },
+        ]);
+        // Every value as text, for the daemon to read as it reads the file.
+        assert.deepStrictEqual(back(raw), {
+            ...raw,
+            load: { shelf: '>=200 N', hook: '{left: ">5", right: 3}' },
+            gravity: ['', '0', '<=-9'],
+        });
+        assert.deepStrictEqual(back({ fix: 'wall' }), { fix: 'wall' });
+        assert.deepStrictEqual(back({ fix: { wall: ['a', 'b'], floor: null } }), {
+            fix: { wall: '[a, b]', floor: null },
+        });
+        assert.deepStrictEqual(back({ kind: 'fea', gravity: '>=9' }), { kind: 'fea', gravity: '>=9' });
+        assert.deepStrictEqual(back({ kind: 'cfd', stream: { speed: '>=20', yaw: [0, 90] }, medium: ':air' }), {
+            kind: 'cfd',
+            stream: { speed: '>=20', yaw: '[0, 90]' },
+            medium: ':air',
+        });
+        // One no kind has is kept, for the daemon to say so.
+        assert.deepStrictEqual(back({ kind: 'fea', wind: 3 }), { kind: 'fea', wind: '3' });
+        assert.strictEqual(back(null), null);
+        // No mapping: not for rows to hold.
+        assert.strictEqual(rowsOf(part, 'when loaded'), undefined);
+        assert.deepStrictEqual(
+            conditionChoices(part, 'fea').map(({ label }) => label),
+            ['fix', 'load', 'gravity', 'gravity, its size'],
+        );
+        assert.deepStrictEqual(
+            conditionChoices(part, 'cfd').map(({ id }) => id),
+            ['medium', 'stream.speed', 'stream.yaw'],
+        );
+        const twice = conditionsFrom(part, {
+            kind: 'fea',
+            rows: [
+                { what: 'load', at: 'shelf', value: '5' },
+                { what: 'load', at: 'shelf', value: '6' },
+            ],
+        }) as FormError;
+        assert.deepStrictEqual([twice.field, /twice/.test(twice.text)], ['conditions.1.at', true]);
+    });
+
+    test('a feature that says when it has to hold is written from fields, with no YAML typed', () => {
+        const { root, sent } = drawn(editable({ condition_fields: CONDITION_FIELDS, interface_names: ['shelf'] }));
+        labelled(root, 'Add a feature').fire('click');
+        assert.deepStrictEqual(
+            find(root, 'requirements-fold').map((fold) => [fold.children[0].textContent, fold.open]),
+            [[CONDITIONS_FOLD, false]],
+        );
+        type(root, 'Name', 'holds');
+        type(root, 'Description', 'Holds a shelf');
+        choose(root, 'Kind of scenario', 'fea');
+        button(root, 'Add condition').fire('click');
+        assert.strictEqual(FakeElement.active, labelled(root, 'Condition'));
+        choose(root, 'Condition', 'load');
+        type(root, 'On interface', 'shelf');
+        type(root, 'Has to be', '>=20 N');
+        // Another, and taken out again.
+        button(root, 'Add condition').fire('click');
+        labelled(root, 'Remove the condition fix').fire('click');
+        type(root, 'Expected', 'peak_displacement <= 1');
+        button(root, 'Save').fire('click');
+        assert.deepStrictEqual(sent, [
+            {
+                op: 'add',
+                requirement: 'feature',
+                name: 'holds',
+                text: true,
+                replace: false,
+                value: {
+                    desc: 'Holds a shelf',
+                    conditions: { kind: 'fea', load: { shelf: '>=20 N' } },
+                    expect: 'peak_displacement <= 1',
+                },
+            },
+        ]);
+    });
+
+    test('conditions are typed as YAML where rows cannot hold them, and asked of no package', () => {
+        const kinds = (part: RequirementsData, asText = false) =>
+            formFields('feature', part, false, { asText }).map(({ key, kind }) => [key, kind]);
+        const rest = [
+            ['name', 'text'],
+            ['desc', 'textarea'],
+        ];
+        const conditions = (kind: string) => [...rest, ['conditions', kind], ['expect', 'textarea']];
+        const part = editable({ condition_fields: CONDITION_FIELDS });
+        assert.deepStrictEqual(kinds(part), conditions('conditions'));
+        assert.deepStrictEqual(kinds(part, true), conditions('textarea'));
+        // From a daemon that does not say what there is to ask for.
+        assert.deepStrictEqual(kinds(editable()), conditions('textarea'));
+        assert.deepStrictEqual(kinds(editable({ condition_fields: {} })), rest);
+    });
+
+    test('emptying an amount of a match takes it out', () => {
+        const part = editable();
+        const address = { requirement: 'match' as const, name: ':old' };
+        const filled = { ...prefill(part, address), mass: '' };
+        assert.deepStrictEqual((editFrom('match', filled, part, address) as RequirementEdit).value, {
+            volume: '10%',
+            mass: null,
+        });
+        const none = editFrom('match', { ...filled, volume: '' }, part, address) as FormError;
+        assert.match(none.text, /how closely/);
     });
 
     test('a package opens by saying its requirements apply to everything in it, whatever it requires', () => {
@@ -738,7 +1336,9 @@ suite('The Requirements tab', () => {
         const pkg = { object: '//pkg', kind: 'package', kinds: ['feature', 'has'] };
         view.show(editable({ ...pkg, defined: false, features: [], requirements: [], section: null }), false);
         assert.strictEqual(opening().textContent, PACKAGE_INTRO);
-        assert.strictEqual(root.children[1].textContent, 'No requirements are declared.');
+        assert.strictEqual(said(root.children[1]), 'No requirements defined yet.');
+        // Only the lists a package has.
+        assert.deepStrictEqual(headings(root), ['Features', 'Must specify']);
 
         // And just as first where it declares some.
         view.show(editable(pkg), false);
@@ -808,7 +1408,6 @@ suite('The Requirements tab', () => {
             { ...check('features', 'odd', false), requirement: 'unreadable' },
         ];
         view.show(data({ features: [stating(SHORT)], requirements }), false);
-        const said = (node: FakeElement): string => node.textContent + node.children.map(said).join('');
         assert.deepStrictEqual(find(root, 'requirement-condition').map(said), [
             'kind: fea',
             'load: shelf: >=200 N',

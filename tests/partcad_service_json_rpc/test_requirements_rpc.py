@@ -12,6 +12,7 @@ requirement asked for. What each kind of requirement means is pinned beside
 'partcad.requirements'; how each is written, beside 'partcad.requirements_edit'.
 """
 
+import json
 import threading
 
 import pytest
@@ -202,6 +203,15 @@ def test_requirements_check_says_what_is_written_and_whether_it_can_be_changed(s
     assert answer["editable"] is None
     assert "mass" in answer["physics_fields"]
     assert "private_dependencies" in answer["has_names"]
+    # And what its forms suggest: names, and what a feature may state for each kind of scenario.
+    assert answer["interface_names"] == ["mount"]
+    assert answer["object_names"] == [":old-bracket", ":copy"]
+    assert answer["sketch_names"] == []
+    fields = answer["condition_fields"]
+    assert fields["fea"]["load"] == {"how": "values", "unit": "N"}
+    assert fields["fea"]["fix"]["how"] == "set"
+    assert fields["cfd"]["stream"]["members"] == {"speed": "m/s", "yaw": "degrees", "pitch": "degrees"}
+    json.dumps(answer)
 
     alias = operations.requirements_check(session, {"package": "//reqdemo", "object": "copy"})
     assert alias["section"] is None
@@ -473,6 +483,15 @@ def test_a_feature_with_conditions_is_written_as_a_form_sends_it(session, packag
         "conditions": {"kind": "fea", "load": {"mount": ">=20 N"}},
         "expect": {"small": "peak_displacement <= 1"},
     }
+    # And as its rows send them: a mapping, every value of it as typed.
+    rows = {"kind": "fea", "fix": "mount", "load": {"mount": ">=20 N"}, "gravity": ["", None, "<=-9"]}
+    _add(
+        session, requirement="feature", name="rows", text=True, value={"desc": "x", "conditions": rows, "expect": None}
+    )
+    assert _requirements(package)["features"]["rows"] == {
+        "desc": "x",
+        "conditions": {"kind": "fea", "fix": "mount", "load": {"mount": ">=20 N"}, "gravity": [None, None, "<=-9"]},
+    }
     # An expression that starts as a list does is an expression still.
     _add(session, requirement="feature", name="odd", text=True, value={"desc": "x", "expect": "[1, 2][0] < mass"})
     assert _requirements(package)["features"]["odd"]["expect"] == "[1, 2][0] < mass"
@@ -581,3 +600,6 @@ def test_a_package_s_feature_states_no_conditions(session, package):
             },
         )
     assert "fast" not in (package / "partcad.yaml").read_text()
+    # So its form offers none.
+    answer = operations.requirements_check(session, {"package": "//reqdemo", "kind": "package"})
+    assert answer["condition_fields"] == {}

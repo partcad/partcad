@@ -247,7 +247,14 @@ import {
 import { PictureControls, pictureFormat, pictureReadings } from './picture';
 import { FormatsAnswer, TypeReads } from './reads';
 import { RenderView } from './render';
-import { RequirementsView, nextToRun, withFeatures } from './requirements';
+import {
+    RequirementsView,
+    nextToRun,
+    nothingKnown,
+    nothingRequired,
+    withFeatures,
+    withoutVerdicts,
+} from './requirements';
 import { DependenciesView } from './dependencies';
 import { ImpactView } from './impact';
 import { OpsAnswer, OpsCallbacks, OpsSubject, OpsWritten } from './operations';
@@ -519,6 +526,9 @@ const requirementsView = new RequirementsView(panes.requirements, {
     onEdit: (edit) => sendRequirementEdit(edit),
     onOpen: (analysis, scenario) => openScenario(analysis, scenario),
     onRun: (feature) => runRequirement(feature),
+    onCopy: (command) => copyText(command),
+    onUnmet: (count) =>
+        tabs.setCount('requirements', count, `${count} ${count === 1 ? 'requirement is' : 'requirements are'} not met`),
 });
 /**
  * A package's Contents tab: its README, parsed here into a document of the
@@ -3025,6 +3035,9 @@ function requirementsOffered(message: ShowMessage | undefined): boolean {
 /** The change to a requirement waiting for its answer, by its token. */
 let requirementEditing: number | undefined;
 
+/** Whether what was asked for last is the declaration as a change left it, which the model is to be checked against next. */
+let requirementsReread = false;
+
 /** A form of the Requirements tab was saved, or a row removed: 'pc req add' or 'pc req remove', by the host. */
 function sendRequirementEdit(edit: RequirementEdit): void {
     if (shown === undefined) {
@@ -3058,10 +3071,13 @@ function onRequirementEdited(message: RequirementEditedMessage): void {
     requirementsView.edited(message.changed);
     // What was drawn is the declaration as it was before the change: a form
     // filled from it now would write the old values back over the new ones. It
-    // is let go of, so that the tab waits for the declaration as it now is.
+    // is let go of, and the declaration read again first, which takes no time:
+    // the tab waits for that alone, and not for the model to be checked.
     requirements = undefined;
-    requested.delete('requirements');
-    verifyRequirements();
+    requirementsRun = { asked: new Set(), answers: new Map() };
+    requirementsReread = true;
+    requested.add('requirements');
+    request('requirements', { verify: false });
 }
 
 function byId(id: string): HTMLElement {
@@ -3546,6 +3562,7 @@ async function show(message: ShowMessage): Promise<void> {
     }
     // So is what it is required to be: a read of the declaration, which the
     // tab draws while the verdicts wait for it to be opened.
+    requirementsReread = false;
     if (requirements !== undefined && requirements.object !== identify(message)) {
         requirements = undefined;
         requirementEditing = undefined;
@@ -4736,9 +4753,10 @@ function verifyRequirements(): void {
         return;
     }
     requested.add('requirements');
+    requirementsReread = false;
     const known = requirementsShown();
     if (known !== undefined) {
-        requirementsView.show({ ...known, verified: false, requirements: pending(known) }, true);
+        requirementsView.show(withoutVerdicts(known), true);
     } else {
         requirementsView.setBusy(working('Checking the requirements…'));
     }
@@ -4816,11 +4834,6 @@ function onRequirementRun(data: RequirementsData | undefined, error: string | un
     continueRequirements(merged);
 }
 
-/** The checks with their verdicts taken back: a new check is under way, and the old marks are not its answer. */
-function pending(data: RequirementsData): RequirementsData['requirements'] {
-    return data.requirements.map((check) => ({ ...check, passed: null, detail: null }));
-}
-
 /**
  * What the object is required to be has arrived: remember it, and draw it.
  *
@@ -4837,9 +4850,27 @@ function onRequirements(data: RequirementsData | undefined, error: string | unde
         onRequirementRun(data ?? undefined, error);
         return;
     }
+    const reread = requirementsReread;
+    requirementsReread = false;
+    if (reread && error === undefined && data) {
+        requirements = { object: identify(shown), data };
+        verifyRequirements();
+        return;
+    }
     if (error !== undefined || data === undefined || data === null) {
         if (requested.has('requirements')) {
-            requirementsView.showError(error ?? 'PartCAD had nothing to say about what this is required to be.');
+            const known = requirementsShown();
+            if (error !== undefined) {
+                requirementsView.showError(error);
+            } else if (reread || (known !== undefined && !nothingRequired(known))) {
+                // The daemon answers nothing, having said why in its log, when the object's package is not loaded.
+                // Something is known to be required, or was changed, so the tab does not say that nothing is.
+                requirementsView.showError(
+                    'The requirements could not be checked: the package of this object is not loaded (see its log).',
+                );
+            } else {
+                requirementsView.show(nothingKnown(shown), false);
+            }
             return;
         }
         requirements = undefined;

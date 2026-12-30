@@ -837,24 +837,32 @@ requirements` reaches, because both are `partcad/requirements.py`. While they ar
 pending — a requirement nobody has measured yet is neither met nor unmet. Then each port, interface and physical
 property required gets a green or a red mark (the editor's own test-explorer colours) beside what was required and
 what was found. A `qual: sim:` entry or an analysis scenario naming a feature that is not declared, and a
-requirement that cannot be read, are listed after them as problems, and fail the same way.
+requirement that cannot be read, are listed last as problems, and fail the same way.
 
-The features follow, as a table: the name, what the feature is, and what validates it — a banner per
+The features come before them, as a table: the name, what the feature is, and what validates it — a banner per
 `qual: sim:` entry that names it (`feature:`), then a banner per analysis scenario that names it (an entry of a
 part's `fea:`, `dynamic:`, `thermal:` or `cfd:` with a `feature:`), labelled with its analysis as its tab is --
 **FEA: loaded** -- because scenarios are named within an analysis, in a colour of its own and with the command
-that runs it as its tooltip (`pc cae fea -f loaded`), then an **LLM** banner on every feature, whose tooltip
-names the skill that does it: "Validate using /pc-qual-test". The LLM is on the features a simulation or an
+that runs it as its tooltip (`pc cae fea -f loaded`), then **Needs review** on every feature, whose tooltip
+names the skill that does it, `/pc-qual-test`, and beside it a button that copies that command for the object. It is
+on the features a simulation or an
 analysis already stands behind as well, because each demonstrates the claim it was written for and cannot say
 whether that is the whole of the feature. A plugin's check that names a feature has a banner too, and a banner of
 a scenario is a button: it opens the tab that scenario is judged on, on that scenario (`openScenario` in
 `viewer.ts`) -- of a simulation, Qualification's **Multibody**.
 
-A feature that states `conditions:` or `expect:` is PartCAD's to judge, so it has no **LLM** banner. Its conditions
+A feature that states `conditions:` or `expect:` is PartCAD's to judge, so it does not say **Needs review**. Its conditions
 are listed under its sentence as the daemon words them (`conditions`, `expect`), and the first banner is its verdict
 (`ensured`): **ensured by loaded**, **not ensured** or **not known**, the reason spelled out beside the last two, and
 **not checked yet** until the tab is verified. `verify: true` runs the scenarios such a feature needs, through the
-cache their own tabs read. The form's **Conditions** are sent as typed and read by the daemon as `partcad.yaml` is.
+cache their own tabs read. Its form asks for the conditions a row at a time (`requirementConditions.ts`), out of the
+vocabulary the daemon sends (`condition_fields`), and every value is sent as typed and read by the daemon as
+`partcad.yaml` is.
+
+Every list is drawn whether it is empty or not, with an **Add** button, and a form opens in its list or under its row,
+where it says what is wrong beside the field. The line that says what was changed has an **Undo**: the request that
+puts back what was written before (`undoOf`). How many requirements are not met is on the tab (`Tabs.setCount`), and
+**Show only unmet** narrows the lists to them.
 
 A **package**'s Requirements tab is always offered -- it is where a package's first requirement is added -- and
 it opens by saying what such a requirement is: "Package requirements apply to all objects contained in the

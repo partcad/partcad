@@ -603,7 +603,7 @@ As decided. Where the record was silent, or was not followed to the letter:
   Requirements tab draws everything that takes no run first, then asks for one feature after another; one whose
   scenario declares a `timeout:` above the ordinary five minutes says "not run yet", with a button. The receipt is
   written once nothing is left out.
-- **The Requirements tab has no LLM banner on such a feature**: whether it is met is not a reader's to say. A banner of
+- **The Requirements tab does not say "Needs review" of such a feature**: whether it is met is not a reader's to say. A banner of
   a simulation opens Qualification's Multibody, where it is judged, not Analysis's.
 - **The IDE's Conditions panel** shows the ports an analysis's conditions landed on, each as it is drawn on the model;
   what `conditions_of` gives is in `cae.info` (`asked_under`) and on the Requirements tab, and - since stage 7 - in the

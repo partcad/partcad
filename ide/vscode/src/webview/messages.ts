@@ -2599,6 +2599,15 @@ export interface ContentsData {
     packages: Record<string, string>;
 }
 
+/** One condition of a kind of scenario: how it is stated, and the unit it is in. */
+export interface ConditionField {
+    /** 'set' (interfaces held), 'values' (one per interface), 'vector', 'stream', or a value: 'number', 'word', 'reference'. */
+    how: string;
+    unit?: string;
+    /** The conditions a mapping of them holds, each with its unit: a stream's speed, yaw and pitch. */
+    members?: Record<string, string>;
+}
+
 /** The 'requirements' tab's data: 'partcad.requirements.Report.to_dict()'. */
 export interface RequirementsData {
     object: string;
@@ -2640,6 +2649,26 @@ export interface RequirementsData {
      */
     // eslint-disable-next-line @typescript-eslint/naming-convention
     parameter_names?: string[];
+    /**
+     * What the other forms suggest, read off the package's declarations: the
+     * interfaces of the object and of its package, the objects it may be
+     * matched with (':bracket-v1') and the sketches a port may be bounded by.
+     * Absent from an older daemon; never the whole of what may be named.
+     */
+    // eslint-disable-next-line @typescript-eslint/naming-convention
+    interface_names?: string[];
+    // eslint-disable-next-line @typescript-eslint/naming-convention
+    object_names?: string[];
+    // eslint-disable-next-line @typescript-eslint/naming-convention
+    sketch_names?: string[];
+    /**
+     * The conditions a feature may state, by the kind of scenario that is asked
+     * under them ('partcad.scenario_conditions.fields'). Empty for a package,
+     * whose features state none; absent from a daemon that does not say, whose
+     * conditions are typed as YAML.
+     */
+    // eslint-disable-next-line @typescript-eslint/naming-convention
+    condition_fields?: Record<string, Record<string, ConditionField>>;
     /**
      * The kinds of requirement this object may hold, as 'pc req add' names
      * them, where it is not all of them: a package's own section is features

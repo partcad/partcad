@@ -472,4 +472,22 @@ suite('The tab strips', () => {
         button(bar, 'CFD').click();
         assert.strictEqual(tabs.current, 'analysis-cfd');
     });
+
+    test('a tab says how many things in it need looking at, through a rebuild, until there are none', () => {
+        const { bar, tabs, panes } = strip();
+        const both = specs(panes, { fea: true, cfd: true });
+        tabs.setTabs(both);
+        const said = () =>
+            bar.children.map((each) =>
+                [each.textContent, ...each.children.map((badge) => badge.textContent)].join(' '),
+            );
+        assert.deepStrictEqual(said(), ['FEA', 'CFD']);
+        tabs.setCount(both[1].id, 2, '2 requirements are not met');
+        const counted = ['FEA', 'CFD 2'];
+        assert.deepStrictEqual(said(), counted);
+        tabs.setTabs(both);
+        assert.deepStrictEqual(said(), counted);
+        tabs.setCount(both[1].id, 0, '');
+        assert.deepStrictEqual(said(), ['FEA', 'CFD']);
+    });
 });
