@@ -611,6 +611,8 @@ OPTION_KEYS = (
     "language",
     "currency",
     "location",
+    "locationAccess",
+    "manufacturingOrders",
     "git.clone.timeout",
     "git.clone.retry.max",
     "git.clone.retry.patience",
@@ -663,6 +665,10 @@ SECTION_PATHS = (
     "user",
     LOOK_OPTION,
 )
+
+# The fields of the 'user' section that make up an address, in the order they
+# are written: what 'UserConfig.address' reads, and what 'save_options' may set.
+ADDRESS_FIELDS = ("line1", "line2", "city", "stateCode", "zipCode", "countryCode")
 
 
 # Which implementation each CAE analysis is run by when nothing says otherwise.
@@ -1206,10 +1212,9 @@ class UserConfig(vyper.Vyper):
         """
         section = self.pii_config.to_dict() if hasattr(self, "pii_config") else {}
         shipping = section.get("shippingAddress") or {}
-        fields = ("line1", "line2", "city", "stateCode", "zipCode", "countryCode")
         return {
             field: section.get(field) or shipping.get(field)
-            for field in fields
+            for field in ADDRESS_FIELDS
             if section.get(field) or shipping.get(field)
         }
 
@@ -2282,6 +2287,47 @@ class UserConfig(vyper.Vyper):
             # through to the environment.
             self.set(key, getattr(self, key) or "")
 
+        # option: locationAccess
+        # description: whether PartCAD may ask this machine's operating system
+        #              where it is - Windows' location service, macOS' Core
+        #              Location, GeoClue on Linux - each of which asks the user
+        #              for its own permission the first time. With it on, the
+        #              IDE keeps 'location' up to date from there when it
+        #              starts, and 'pc system locale locate --save' does it on
+        #              demand. With it off, PartCAD never asks: 'location' is
+        #              what was typed in, or nothing. See
+        #              'partcad_client.location'.
+        # values: [True | False]
+        # default: False
+        #
+        # option: manufacturingOrders
+        # description: what the user uses PartCAD for, of the two things that
+        #              need the options above: 'place' (ordering the
+        #              manufacturing of parts and assemblies) and 'handle'
+        #              (handling such orders themselves). A list, or
+        #              "place,handle" (PC_MANUFACTURING_ORDERS); an empty list,
+        #              or 'none', is "neither, I design". It is what the IDE's
+        #              first-run question writes, and the question is asked
+        #              while the option is missing - once per user, whether in
+        #              the IDE or in another editor carrying the extension.
+        # values: <list>
+        # default: none (never asked)
+        #
+        # Read the way the four above are: from what the caller sent when this
+        # is a daemon rebuilding a client's configuration, and from nothing of
+        # the daemon's own. Neither is used by a daemon - asking an operating
+        # system where it is is a client's to do - but a configuration that
+        # travels has to arrive whole. "Never asked" travels as an empty
+        # string, as an unset location does, so that it is not filled in from
+        # the daemon's own file on the way.
+        self.set_default("locationAccess", False)
+        self.bind_env("locationAccess", "PC_LOCATION_ACCESS")
+        self.bind_env("manufacturingOrders", "PC_MANUFACTURING_ORDERS")
+        self.location_access = user_locale.location_access(_locale_option("locationAccess"))
+        self.manufacturing_orders = user_locale.manufacturing_orders(_locale_option("manufacturingOrders"))
+        self.set("locationAccess", self.location_access)
+        self.set("manufacturingOrders", "" if self.manufacturing_orders is None else self.manufacturing_orders)
+
         # option: offline
         # description: offline mode
         # values: [True | False]
@@ -2534,14 +2580,9 @@ def save_parameter_overrides(
     typed into the file by hand does. Nothing else in the file is touched, its
     comments included: it is round-tripped, not regenerated.
 
-    The values are often credentials. So the file is replaced in one step, and
-    readable by its owner only.
-
-    Two logins can finish at once -- two 'pc login's, or an agent's parallel
-    'login' calls through 'pc mcp' -- and each reads the file, adds its own
-    plugin's values and replaces it: unguarded, the later replace drops what
-    the earlier one wrote. So reading, merging and replacing happen under one
-    lock beside the file, which every caller of this function takes.
+    The values are often credentials, which is why 'update_config_file' leaves
+    the file readable by its owner only, and why it takes the lock that keeps
+    two logins finishing at once from dropping each other's values.
 
     A value of a parameter named in 'shared' is the package's ('shared: true',
     see 'partcad_utils.parameters'), and is written under 'package_name' rather
@@ -2551,40 +2592,173 @@ def save_parameter_overrides(
 
     Returns the path written.
     """
+    from ruamel.yaml.comments import CommentedMap
+
+    from .parameters import place_saved_overrides
+
+    path = path or UserConfig.get_config_path()
+
+    def merge(document):
+        section = document.get("parameters")
+        if section is None:
+            section = document["parameters"] = CommentedMap()
+        if not isinstance(section, dict):
+            raise ValueError("'parameters' in %s is not a mapping" % path)
+        for key in (object_name, package_name):
+            if key is not None and section.get(key) is not None and not isinstance(section.get(key), dict):
+                raise ValueError("'parameters: %s' in %s is not a mapping" % (key, path))
+        place_saved_overrides(section, object_name, values, package_name, shared)
+
+    return update_config_file(merge, path)
+
+
+def save_options(options: Optional[dict] = None, user: Optional[dict] = None, path: Optional[str] = None) -> str:
+    """Set or remove top-level options, and fields of the 'user' section, in the user's configuration file.
+
+    ``options`` maps option names ('country', 'locationAccess', ...) to their
+    new values; ``user`` does the same for the fields of the 'user' section
+    (see 'ADDRESS_FIELDS'). A value of None removes the key - which is how
+    "leave it blank" is written, so that the option goes back to whatever
+    PartCAD works out for itself rather than to an empty one - and a 'user'
+    section left with nothing in it is removed with its last field.
+
+    This is how 'pc system locale set' writes, and through it the IDE's
+    first-run question: the file is the user's, so everything else in it -
+    every other option, every comment - is left as it was. Writing it makes a
+    daemon that read the file restart itself, as any edit does (see
+    'partcad_service_json_rpc.config_restart').
+
+    Returns the path written.
+    """
+    from ruamel.yaml.comments import CommentedMap
+
+    path = path or UserConfig.get_config_path()
+
+    def merge(document):
+        for key, value in (options or {}).items():
+            if value is None:
+                document.pop(key, None)
+            else:
+                document[key] = value
+        if user:
+            section = document.get("user")
+            if section is None:
+                section = CommentedMap()
+            if not isinstance(section, dict):
+                raise ValueError("'user' in %s is not a mapping" % path)
+            for key, value in user.items():
+                if value is None:
+                    section.pop(key, None)
+                else:
+                    section[key] = value
+            if section:
+                document["user"] = section
+            else:
+                document.pop("user", None)
+
+    return update_config_file(merge, path)
+
+
+# What 'save_located' did, as 'pc system locale locate --save --json' reports it.
+LOCATION_SAVED = "saved"
+LOCATION_UNCHANGED = "unchanged"
+LOCATION_NOT_ALLOWED = "not allowed"
+
+
+def save_located(found: dict, accuracy_m=None, only_if_allowed: bool = False, path: Optional[str] = None):
+    """Write a location a location service gave as 'location', when it is somewhere else than the one saved.
+
+    Decided under the configuration file's lock, against what the file holds
+    when it is written: its own 'location' (or the 'user' section's), not the
+    one PartCAD resolved, which 'PC_LOCATION' can override and which says
+    nothing about the file. Deciding outside the lock let a refresh that had
+    been waiting for the location service write back a location the user had
+    just cleared.
+
+    'only_if_allowed' is the IDE's daily refresh: it writes nothing unless the
+    file says 'locationAccess: true' at that moment, so that turning access off
+    in the form wins over a refresh already under way. Somebody running
+    'pc system locale locate --save' asked, and is not held to it.
+
+    Returns what happened - LOCATION_SAVED, LOCATION_UNCHANGED or
+    LOCATION_NOT_ALLOWED - and the path of the file.
+    """
+    outcome = {}
+
+    def change(document):
+        raw_user = document.get("user")
+        user = raw_user if isinstance(raw_user, dict) else {}
+        if only_if_allowed and not user_locale.location_access(document.get("locationAccess")):
+            outcome["result"] = LOCATION_NOT_ALLOWED
+            return False
+        stored = user_locale.location(document.get("location")) or user_locale.location(user.get("location"))
+        if not user_locale.moved(stored, found, accuracy_m):
+            outcome["result"] = LOCATION_UNCHANGED
+            return False
+        place = user_locale.location(found) or {}
+        document["location"] = {"latitude": place.get("latitude"), "longitude": place.get("longitude")}
+        # The other place a location is read from: left there, it would be the
+        # location again the moment this one was removed.
+        if isinstance(raw_user, dict) and "location" in raw_user:
+            del raw_user["location"]
+            if not raw_user:
+                del document["user"]
+        outcome["result"] = LOCATION_SAVED
+        return True
+
+    path = update_config_file(change, path)
+    return outcome.get("result", LOCATION_UNCHANGED), path
+
+
+def update_config_file(change, path: Optional[str] = None) -> str:
+    """Change the user's configuration file in place: read it, hand it to 'change', and replace it.
+
+    'change' is given the file's content as a mapping it may alter - read and
+    written back with ruamel, so the comments, the order and the quoting of
+    everything it does not touch survive - and an empty one when there is no
+    file yet. A 'change' that returns False changed nothing, and the file is
+    left as it was rather than written again: a write restarts the daemon that
+    read the file.
+
+    Two writers can finish at once -- two 'pc login's, an agent's parallel
+    'login' calls through 'pc mcp', the IDE saving where the user is while a
+    terminal does either -- and each reads the file, changes its part and
+    replaces it: unguarded, the later replace drops what the earlier one wrote.
+    So reading, changing and replacing happen under one lock beside the file,
+    which every caller of this function takes.
+
+    The file is replaced in one step, and readable by its owner only: it holds
+    credentials and the user's address.
+
+    Returns the path written.
+    """
     from filelock import FileLock
 
     path = path or UserConfig.get_config_path()
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     with FileLock(path + ".lock", timeout=CONFIG_LOCK_TIMEOUT, mode=0o600):
-        _merge_parameter_overrides(path, object_name, values, package_name, shared)
+        _rewrite_config_file(path, change)
     return path
 
 
-def _merge_parameter_overrides(path: str, object_name: str, values: dict, package_name=None, shared=()) -> None:
+def _rewrite_config_file(path: str, change) -> None:
     from ruamel.yaml import YAML
     from ruamel.yaml.comments import CommentedMap
-
-    from .parameters import place_saved_overrides
 
     yaml = YAML()
     yaml.preserve_quotes = True
     document = None
     if os.path.exists(path):
-        with open(path, "r", encoding="utf-8") as f:
-            document = yaml.load(f)
+        # Read as the configuration is read ('read_config_text'), and written
+        # back as UTF-8: a file an older PartCAD wrote in the locale's code
+        # page is not a reason to refuse a save.
+        document = yaml.load(read_config_text(path))
     if document is None:
         document = CommentedMap()
     if not isinstance(document, dict):
-        raise ValueError("%s is not a mapping, so there is nowhere to put 'parameters' in it" % path)
-    section = document.get("parameters")
-    if section is None:
-        section = document["parameters"] = CommentedMap()
-    if not isinstance(section, dict):
-        raise ValueError("'parameters' in %s is not a mapping" % path)
-    for key in (object_name, package_name):
-        if key is not None and section.get(key) is not None and not isinstance(section.get(key), dict):
-            raise ValueError("'parameters: %s' in %s is not a mapping" % (key, path))
-    place_saved_overrides(section, object_name, values, package_name, shared)
+        raise ValueError("%s is not a mapping, so there is nowhere to put an option in it" % path)
+    if change(document) is False:
+        return
 
     temporary = "%s.%d.tmp" % (path, os.getpid())
     descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
