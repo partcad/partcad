@@ -96,7 +96,9 @@ On the command line
 
     pc ops impact --since v1.2 --load --measure --test --json   # what changed, what it reaches, what fails
     pc ops rev diff --since v1.2 bracket                        # what changed in it
-    pc bom --json //shop/robot@v1.2:robot                       # the bill of materials then, to set beside now
+    pc bom --json //shop/robot@v1.2:robot                       # the bill of materials then
+    pc bom --json //shop/robot@WORKTREE:robot                   # and now, with no Build vs Buy choices either
+    mkdir -p before
     pc design render -t png --view iso -O before //shop/robot@v1.2:bracket   # and how it looked
 
 With an agent

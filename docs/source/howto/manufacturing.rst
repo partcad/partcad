@@ -189,6 +189,7 @@ On the command line
     pc manuf tools list                                         # what your shop can make things with
     pc info :panel                                              # method, material, tolerance, size, mass
     pc ops hash :panel                                          # what the receipt's verdicts are recorded under
+    mkdir -p rfq/parts rfq/drawings rfq/assembly                # -O expects the directory to exist
     pc design export -t step -O rfq/parts :panel                # the model the shop works from
     pc design render -t //builtin/draft:pdf -O rfq/drawings :panel   # and the drawing
     pc instructions -r -b -t pdf -O rfq/assembly robot          # when the shop assembles it too

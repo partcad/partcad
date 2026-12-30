@@ -69,13 +69,16 @@ Region, Address and Location") or `pc system locale set`:
 pc --no-ansi system locale show --json 2>/dev/null
 ```
 
-It runs on this machine and asks no daemon. Read `resolved`: the `country`
+It runs on this machine and asks no daemon, so the MCP server has no tool for
+it: without a shell, ask the user for the country, state and city to deliver
+to, the currency and the language, and assume none of them. Read `resolved`: the `country`
 (ISO 3166-1), the `currency` (ISO 4217) and the `language`, each worked out from
 the address or the locale where nothing was written; `configured.address`, the
 user's address (`line1`, `line2`, `city`, `stateCode`, `zipCode`,
 `countryCode`); and `manufacturingOrders`, whether they said they order
-manufacturing (`place`). A `shippingAddress` in `~/.partcad/config.yaml`
-replaces the user's address for delivery; read it there when it is set.
+manufacturing (`place`). An address only for deliveries is `user.shippingAddress`
+in `~/.partcad/config.yaml`; deliver to it when it is set, taking each field it
+leaves out from the same field of `user`.
 
 What goes into the request is what PartCAD itself tells a supplier's plugin,
 and no more: the **country**, the **state** and the **city** to deliver to, the
@@ -131,7 +134,9 @@ that the user is not making themselves:
 - any line the user names.
 
 Multiply each `count` by the quantity. A line whose `choice` is null is not
-dropped: it goes under *Open items* with its `reason`. A line bought by its
+dropped: it goes under *Open items* with its `reason` -- unless the reason is
+that it, or its package, is declared `manufacturable: false` and `pc bom` buys
+it by its vendor and SKU, which makes it a bought line like any other. A line bought by its
 vendor and SKU is not a shop's to make, and goes in only as §6 says.
 
 With the MCP server only, `execute(method="manufacturing.tree",
@@ -149,8 +154,7 @@ pc --no-ansi qual test -f manufacturability <line> 2>&1
 A check that passes prints nothing; a finding is logged as a warning or an
 error naming the check, and an error is a failure. A failing line goes under
 *Open items*, not into the request as if it were fine. The run rewrites the
-package's qualification receipt (`partcad-qual.yaml`); leave that for the user
-to commit.
+package's qualification receipt (§5); leave that for the user to commit.
 
 ## 5. What each line is
 
@@ -173,7 +177,18 @@ picture:
 | volume | `Volume`, in mm³ |
 | mass | `MassProperties.mass`, with its `source`; "unknown" where it says so |
 | hash | `pc ops hash`: what the line is made of, which moves when anything it is made of does |
-| qualified | the line's entry in the package's `partcad-qual.yaml`: its `verdict`, if its `hash` is the one `pc ops hash` printed; otherwise "not qualified as it is" |
+| qualified | the line's entry in the package's receipt, if its `hash` is the one `pc ops hash` printed, and otherwise "not qualified as it is"; see below |
+
+The receipt is `partcad-qual.yaml` beside the package's `partcad.yaml`, unless
+the package's `qual: receipt:` names another file, or says `false`, in which case
+there is none and every line is "no receipt". An entry's `verdict` sums up the
+tests recorded for that hash and nothing else: after §4 ran manufacturability
+alone on a line nothing qualified before, `passed` means *manufacturability
+passed*. So write which tests it stands for: `passed (full)` only when the full
+`pc --no-ansi qual test <line>` ran on this hash in this task; otherwise the
+names of the tests its `tests` record as passed (`passed: manufacturability`),
+and `failed: <the tests that failed>` whenever one did. Run the full test first
+when the user wants the request to say a line is qualified.
 
 A line with parameters is read, exported and drawn with the same values each
 time: `-p <name>=<value>`, or the name `"<line>;<name>=<value>"`, quoted.

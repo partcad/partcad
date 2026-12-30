@@ -44,10 +44,19 @@ and ask.
   ```
 
 - **To**: by default the files on disk (`WORKTREE`), which includes what is not
-  committed; `--to HEAD` for what is committed only, or `--to STAGED`. Say in
-  the notice which, and whether anything was uncommitted (`pc ops rev status`).
+  committed; `HEAD` for what is committed only, or `STAGED`. Say in the notice
+  which, and whether anything was uncommitted (`pc ops rev status`).
 - **The destination**: as `/pc:mfg-buy-rfq` §1, defaulting to
   `./out/ecn/<package>-<from>-<YYYY-MM-DD>/`.
+
+Everything on the *after* side of the notice is of that one state, `<to>`, or
+the pictures, bills of materials, tests and hashes would describe something
+other than the change the impact was worked out for. So every object below is
+named at it -- `<package>@<to>:<object>` -- and, where `<to>` is `WORKTREE`, by
+its plain name, which is the same files (except for a bill of materials, §4). A
+command that refuses an object named at a state is a check that was not run
+against that state: say so under *Not checked*, and never run it on the plain
+name instead.
 
 Resolve `pc` as `/pc:sys-init` does, pass `--no-ansi`, and read both streams.
 Without a shell, the MCP server's `ops_impact`, `ops_rev_diff`, `ops_rev_list`,
@@ -60,8 +69,9 @@ Run the analysis `/pc:ops-impact` §5 describes, over the two states, with
 everything it can measure and test:
 
 ```sh
-pc --no-ansi ops impact --since <from> --load --measure --test --json 2>/dev/null > impact.json
-pc --no-ansi ops impact --from <from> --to HEAD --load --measure --test --json 2>/dev/null   # committed only
+mkdir -p <destination>
+pc --no-ansi ops impact --since <from> --load --measure --test --json 2>/dev/null > <destination>/impact.json             # <to> is WORKTREE
+pc --no-ansi ops impact --from <from> --to <to> --load --measure --test --json 2>/dev/null > <destination>/impact.json   # HEAD or STAGED
 ```
 
 First build or search the package's ASSY assemblies, as `/pc:ops-impact` §3
@@ -107,12 +117,13 @@ the object:
 ```sh
 mkdir -p <destination>/views/before <destination>/views/after
 pc --no-ansi design render -t png --view iso -O <destination>/views/before <package>@<from>:<object> 2>&1
-pc --no-ansi design render -t png --view iso -O <destination>/views/after <object> 2>&1
+pc --no-ansi design render -t png --view iso -O <destination>/views/after <package>@<to>:<object> 2>&1
 ```
 
 For a part whose shape moved by more than its tolerance allows, `pc compare
---json --surface-distance 1 <package>@<from>:<part> <part>` says where and by
-how much, point by point, beyond the volume and mass `--measure` gave.
+--json --surface-distance 1 <package>@<from>:<part> <package>@<to>:<part>` says
+where and by how much, point by point, beyond the volume and mass `--measure`
+gave.
 
 ## 4. What it does to each bill of materials
 
@@ -120,21 +131,25 @@ For each product and each affected assembly someone orders or builds:
 
 ```sh
 pc --no-ansi bom --json <package>@<from>:<assembly> 2>/dev/null > before.json
-pc --no-ansi bom --json <assembly> 2>/dev/null > after.json
+pc --no-ansi bom --json <package>@<to>:<assembly> 2>/dev/null > after.json      # @WORKTREE too, here
 ```
 
-Compare them line by line by `name`, after dropping the `@<commit id>` an item
-of this package carries on the revision's side. A line is **added**,
+Name the *after* side at its state even when it is `WORKTREE`: that is what
+makes the two comparable. Build vs Buy choices (`/pc:mfg-bvb`) are saved under
+an object's plain name, so an assembly named at any state is listed with
+nothing chosen -- every line that can be both bought and built, bought -- on
+both sides alike, and a difference between the two is a difference in the
+design. Compare them line by line by `name`, after dropping the `@<state or
+commit id>` an item of this package may carry. A line is **added**,
 **removed**, **quantity** changed (`count`), **source** changed (`vendor`,
 `sku`, `count_per_sku`), or unchanged; only the first four go into
 `bom-delta.csv`.
 
-Build vs Buy choices (`/pc:mfg-bvb`) are saved under an object's name, and the
-assembly at a revision has another one, so its bill of materials is the one with
-nothing chosen: every line that can be both is bought. When
-`pc --no-ansi manuf bvb --json <assembly>` shows such a line chosen `build`, it is
-listed now as what it is made of and at the revision as itself. That is the
-choice, not the change: say so, rather than reporting it as a delta.
+What the user will actually procure differs from that where they chose to build
+a line: `pc --no-ansi manuf bvb --json <assembly>` lists those (`choice`
+`build` on a line that is not `fixed`). Name them in the notice beside the
+delta, as what the shop procures as their stock or their own parts instead, and
+keep them out of the delta itself.
 
 ## 5. Does it all still pass
 
@@ -143,24 +158,27 @@ declares requirements or `qual:` tests. As `/pc:ops-impact` §6 says, test the
 rest of what was reached too:
 
 ```sh
-pc --no-ansi qual test <reached object> 2>&1
-pc --no-ansi req list --json --verify <reached object> 2>/dev/null
+pc --no-ansi qual test <package>@<to>:<reached object> 2>&1         # the plain name when <to> is WORKTREE
+pc --no-ansi req list --json --verify <package>@<to>:<reached object> 2>/dev/null
 ```
 
 A check that passes prints nothing; a finding is a warning or an error naming
 the check, and an error is a failure. Report failures verbatim, and a breaking
 finding of `ops impact` the same way: a change that breaks something or fails a
 test is not one to release, and the notice says so first. A requirement whose
-features are prose is judged by `/pc:qual-test`; name those and suggest it. The
-runs rewrite the package's `partcad-qual.yaml`; leave it for the user to commit.
+features are prose is judged by `/pc:qual-test`; name those and suggest it. A
+run on the plain name rewrites the package's qualification receipt; leave it for
+the user to commit. A run on an object named at a state writes none.
 
 ## 6. What is out of date, and who is told
 
 - **Files**: the drawings, STEP files and meshes of each changed object, and the
   assembly instructions of each affected assembly. A folder written by
   `/pc:mfg-buy-rfq` or `/pc:mfg-cost` from the old state is out of date when a
-  hash in its `manifest.json` differs from what `pc --no-ansi ops hash <line>`
-  prints now: name it, and the lines that moved.
+  hash in its `manifest.json` differs from what `pc --no-ansi ops hash
+  <package>@<to>:<line>` prints, or when that command answers that the package
+  declares no such object because the line was removed: name the folder, and
+  the lines that moved or were removed.
 - **Suppliers**: the `vendor` of each bought line added, removed or changed, and
   whoever makes each changed part that is made outside -- which PartCAD does not
   know, so leave it for the user rather than guessing.
@@ -213,7 +231,7 @@ As headings, in this order:
 ### `manifest.json`
 
 The shape `/pc:mfg-buy-rfq` §6 gives, with `"kind": "ops-impact-ecn"`, the two
-states, the hash now of each changed object, and every command whose output a
+states, the hash at `<to>` of each changed object, and every command whose output a
 figure in `ecn.md` came from.
 
 ## 8. Report

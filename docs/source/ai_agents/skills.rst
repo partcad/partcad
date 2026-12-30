@@ -97,7 +97,7 @@ without a skill is told it too.
 The skills PartCAD ships
 ========================
 
-Thirty-five of them. The name in each heading is what you type in Claude Code; under
+Thirty-seven of them. The name in each heading is what you type in Claude Code; under
 every other agent, and as a prompt of ``pc mcp``, the same skill is ``pc-<name>``,
 and an agent that chooses skills by their description will reach for the right one
 without being told.

@@ -83,17 +83,22 @@ they are written to: the quoting and sourcing skills then work from them as they
 One person, both plugins
 ========================
 
-Claude's plugins page installs plugins from a GitHub marketplace, or from an uploaded ``.zip``. Every
-`PartCAD release <https://github.com/partcad/partcad/releases>`_ carries the ``pc`` plugin as
-``pc-<version>.zip``; upload it beside Claude for Manufacturing (`Use plugins in Claude
+Claude's plugins page (**Customize** > **Plugins**) adds plugins from a GitHub marketplace, or from a plugin file
+you upload. Every `PartCAD release <https://github.com/partcad/partcad/releases>`_ carries the ``pc`` plugin as
+``pc-<version>.zip``: upload it beside Claude for Manufacturing (`Use plugins in Claude
 <https://support.claude.com/en/articles/13837440-use-plugins-in-claude>`_ says how, and what an administrator can
-restrict). The ``pc`` plugin's skills then run in the same conversation as the manufacturing ones.
+restrict). Plugins added there are also in Claude Code when it is signed in with the same account.
 
-Its MCP server, ``pc mcp``, runs on the computer, so that computer needs PartCAD (``/pc:sys-setup`` installs it).
-The plugin starts the server for the project the session is in. If the server does not find your package there,
-add it as a local server of its own with the package named by an absolute path, as for Claude Desktop (see
-:doc:`/ai_agents/mcp`). The folders are written inside the package's workspace in that case, which is the only
-place the server writes to unless it is started with ``--allow-path``.
+**Work in Cowork** (or Claude Code). A plugin's skills load in Chat too, but its local MCP server runs only in Cowork
+and Claude Code, and ``pc mcp`` is how the ``pc`` skills reach PartCAD without a shell of their own. In Chat -- on the
+web or in Claude Desktop's Chat tab -- the server does not start; to use PartCAD from Claude Desktop's Chat, add
+``pc mcp`` as a local server of its own in ``claude_desktop_config.json``, with the package named by an absolute path
+(see :doc:`/ai_agents/mcp`). That is a step of its own, not a fallback.
+
+The server runs on the computer, so that computer needs PartCAD (``/pc:sys-setup`` installs it). In Cowork the plugin
+starts it for the project the session is in; if it does not find your package there, add it as a local server the
+same way. The folders are then written inside the package's workspace, which is the only place the server writes to
+unless it is started with ``--allow-path``.
 
 =====================
 What is in the folder

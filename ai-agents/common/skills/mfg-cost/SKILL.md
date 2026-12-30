@@ -57,9 +57,12 @@ Sort every line into one of:
 
 Both commands follow the user's Build vs Buy choices (`/pc:mfg-bvb`), in the
 shop they use (`PC_SHOP`, `default` otherwise); say that they do, and which
-lines were never chosen and so are bought. A line whose
-`choice` is null is *Incomplete*: it goes under *Open items*, never into a
-subtotal. A printed part names no stock, so no line of the bill of materials:
+lines were never chosen and so are bought. A line is *Incomplete* when its
+`choice` is null and `pc bom` procures nothing for it -- neither the line itself
+nor its stock: it goes under *Open items*, never into a subtotal. A null that
+`pc bom` does list -- a part declared `manufacturable: false`, on itself or its
+package, that has a vendor and SKU -- is a `buy` line like any other, priced
+from the quote. A printed part names no stock, so no line of the bill of materials:
 its material is its mass.
 
 Multiply each count by the quantity. A bought line or a stock line is ordered
@@ -78,7 +81,9 @@ pc --no-ansi supply quote --cheapest --ignore-missing --json <object>#<quantity>
 and take from it, per supplier, the `price` and `currency` of the cart, its
 `expire`, `etaMin` and `etaMax`, `cart.skus` (how many of each SKU), and the
 per-SKU `lines` where a distributor gives them. A line may be split between
-suppliers; add the shares up. A `made-to-order` line is priced by
+suppliers, each with its own share, price and currency: keep every share as a
+row of its own (§6), and add the shares' quantities up only to check that the
+line is covered. A `made-to-order` line is priced by
 the manufacturer that would make it, where the package has one that answers, or
 by a shop's reply to a `/pc:mfg-buy-rfq`. Write a price into the sheet only from
 a quote or from a figure the user gave, with its source and its date.
@@ -133,12 +138,19 @@ assembly time is quoted from those.
 ### `costing.csv`
 
 ```
-line,item,kind,description,quantity_per_build,quantity,count_per_sku,order_skus,vendor,sku,supplier,unit_price,currency,price_source,price_date,expires,extended_price,method,material,stock,tolerance_mm,size_x_mm,size_y_mm,size_z_mm,volume_mm3,mass_g,cut_length_mm,print_time_s,filament_mm,assembly_steps,notes
+line,item,kind,description,quantity_per_build,quantity,count_per_sku,order_skus,vendor,sku,supplier,price_per,unit_price,currency,price_source,price_date,expires,extended_price,method,material,stock,tolerance_mm,size_x_mm,size_y_mm,size_z_mm,volume_mm3,mass_g,cut_length_mm,print_time_s,filament_mm,assembly_steps,notes
 ```
 
-`unit_price` is the price of one SKU and `extended_price` is
-`order_skus × unit_price`; both stay empty where nobody gave a price, and no
-cell is filled whose `price_source` is empty.
+One row per line, and per supplier's share where a line is split: such a line
+has a row for each supplier, all with the same `line` and `item`, each with its
+own `quantity`, `order_skus`, `supplier`, prices, `currency` and source.
+
+`price_per` says what `unit_price` is the price of: `sku` for a line ordered by
+SKU, where `extended_price` is `order_skus × unit_price`; `part` for a line with
+no SKU -- a made-to-order part a manufacturer or a shop priced per piece --
+where `order_skus` stays empty and `extended_price` is `quantity × unit_price`.
+All three stay empty where nobody gave a price, and no cell is filled whose
+`price_source` is empty.
 
 ### `cost-basis.md`
 
