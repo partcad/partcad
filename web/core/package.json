@@ -1,6 +1,6 @@
 {
   "name": "@partcad/core",
-  "version": "0.10.165",
+  "version": "0.10.166",
   "description": "Reads, addresses and draws PartCAD packages rendered ahead of time, without a framework",
   "keywords": [
     "partcad",
