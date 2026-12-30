@@ -97,9 +97,10 @@ def test_every_tutorial_shows_the_package_there_is():
 
 def test_nothing_is_taken_from_an_unmerged_branch_or_from_the_incubator():
     """What a tutorial, a page of analyses, an example or a skill names is in the index (section 13.1 of the record)."""
-    # Three packages moved out of 'incubator/' into repositories of their own (D18), and are nowhere else any more.
+    # Four packages moved out of 'incubator/' into repositories of their own (D18, and FieldCraft's after them), and
+    # are nowhere else any more.
     named = re.compile(
-        r"incubator/partcad-cae-(?:screening|aerosandbox|capytaine)"
+        r"incubator/partcad-cae-(?:screening|aerosandbox|capytaine|fieldcraft)"
         r"|claude/analysis-framework|branch of its (?:package|repository)"
     )
     naming = set()

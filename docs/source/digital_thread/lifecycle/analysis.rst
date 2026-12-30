@@ -416,6 +416,9 @@ configuration option named after the analysis: ``caeFeaImplementation``,
    * - `partcad-cae-code-saturne <https://github.com/partcad/partcad-cae-code-saturne>`_
      - `code_saturne <https://www.code-saturne.org/>`_
      - ``cfd``
+   * - `partcad-cae-fieldcraft <https://github.com/partcad/partcad-cae-fieldcraft>`_
+     - `FieldCraft <https://github.com/tangency-labs/fieldcraft>`_
+     - ``fea`` (and linear buckling), ``dynamic``, ``thermal``, ``cfd``
 
 ``caeWarpageImplementation`` is ``//pub/feature/cae/dawn:warpage``, which is not in
 the index yet (see :doc:`/digital_thread/lifecycle/analysis_warpage`).
@@ -426,6 +429,10 @@ Each package's README says what it needs and what every parameter means. Each
 names a ``dockerImage`` carrying its solver and mesher, so a container runtime is
 all it asks of a host that has neither installed -- and each also runs a solver
 installed on the host, when there is no container runtime or it is turned off.
+``partcad-cae-fieldcraft`` asks for neither: FieldCraft is one self-contained
+executable per platform (Linux x86_64, macOS on Apple silicon, Windows x64), which
+it fetches for the host it runs on and checks against the release's SHA-256. It
+needs PartCAD 0.10.157 or later.
 ``pc cae fea --implementation`` overrides the choice for one run, and so does
 choosing or typing another solver in "Analysed by" over the model in the IDE's
 analysis tabs.

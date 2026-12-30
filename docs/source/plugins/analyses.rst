@@ -315,7 +315,7 @@ it decides what a shared package costs everybody who opens it.
 An example
 ==========
 
-Six solver packages exist, each wrapping one program:
+Seven solver packages exist, each driving one program:
 
 .. list-table::
    :header-rows: 1
@@ -341,11 +341,17 @@ Six solver packages exist, each wrapping one program:
    * - `partcad-cae-code-saturne <https://github.com/partcad/partcad-cae-code-saturne>`_
      - `code_saturne <https://www.code-saturne.org/>`_
      - ``cfd``
+   * - `partcad-cae-fieldcraft <https://github.com/partcad/partcad-cae-fieldcraft>`_
+     - `FieldCraft <https://github.com/tangency-labs/fieldcraft>`_
+     - ``fea`` (and linear buckling), ``dynamic``, ``thermal``, ``cfd``
 
 Each names a ``dockerImage`` carrying its solver and mesher, so a container
 runtime is all it asks of a host that has neither installed -- and each also
 runs a solver installed on the host, when there is no container runtime or it is
-turned off. Each package's README says what every parameter means.
+turned off. ``partcad-cae-fieldcraft`` is the exception: FieldCraft's solvers are
+its own, in one self-contained executable per platform, which the package fetches
+for the host and checks against the release's SHA-256, so it asks for neither.
+Each package's README says what every parameter means.
 
 ``examples/feature_cae`` is the set of cases to check an implementation
 against -- a cantilever analysed for stress, for its natural frequencies and for

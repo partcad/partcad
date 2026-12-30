@@ -341,12 +341,7 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
 
   PartCAD *packages* - plugins, not code of the wheel - kept here until they have repositories of their own
   that the public index pins. Each directory is one future repository, named as it will be, and moves out
-  whole. Three are here today. `partcad-cae-fieldcraft` is the `fea`, `dynamic`, `thermal` and `cfd` analyses
-  (and linear buckling) by FieldCraft, a Rust CAE application with solvers of its own, driven over its MCP interface
-  on PartCAD's own gmsh mesh and fetched as one checksum-pinned executable, so it needs no container. It is on the
-  analysis framework (`measurements`, `result: values`, `keeps:`, `mesh_study`) and written against `cae_support` and
-  `record` in `src/partcad/wrappers`, so a change to those is run against its tests too; its README has how, and the
-  incubator README what else FieldCraft could do for PartCAD. `partcad-render-vdmc` is `vmesh`, a render type a package supplies, which
+  whole. Two are here today. `partcad-render-vdmc` is `vmesh`, a render type a package supplies, which
   takes a run's or an analysis's mesh frames (`frames: mesh`) and encodes them as MPEG V-DMC with the reference
   software its `Dockerfile` builds at a pinned commit (BSD, (c) ISO/IEC; the licences kept beside the binaries).
   `partcad-cae-dawn` is the `warpage` analysis by Dawn, which `caeWarpageImplementation` names by default; it runs
@@ -357,6 +352,12 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
   byte for byte: change it in both. They are written against `cae_support`, `flow_shape` and `record` in `src/partcad/wrappers`,
   and each repository's tests run every night against `devel`, so a change to those is held to them there: run them too. With
   the PartCAD beside them that is `PYTHONPATH=../partcad/src pytest -c /dev/null --rootdir . .`.
+  `partcad/partcad-cae-fieldcraft`, incubated here, is the `fea`, `dynamic`, `thermal` and `cfd` analyses (and linear
+  buckling) by FieldCraft, a Rust CAE application with solvers of its own, driven over its MCP interface on PartCAD's own
+  gmsh mesh and fetched as one checksum-pinned executable, so it needs no container. It is written against `cae_support`
+  and `record`, and its tests -- the closed forms against the real solver among them -- run every night against `devel`
+  on Linux, macOS and Windows: with a PartCAD checkout beside it, `pytest` there runs them. The incubator README keeps
+  what else FieldCraft could do for PartCAD.
   `partdown`, the part type and the assembly type that read the designs (`.part`) and assemblies (`.asm`) of Claude's 3D
   Builds with UpPart, has moved out to `partcad/partcad-3d-builds`. DigiKey, Octopart, McMaster-Carr and
   Mouser -- each a store provider and
@@ -378,7 +379,7 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
   those too. Nothing here is
   built, packaged or tested by CI (`changed-scopes` counts it as documentation); the linters read it, and the
   toolkits' tests run by hand: `cd incubator/_shared && pytest -c /dev/null --rootdir . .`, and the same in
-  `incubator/_shared_slicer`, `incubator/partcad-cae-fieldcraft` and, with PartCAD's `src` on `PYTHONPATH`,
+  `incubator/_shared_slicer` and, with PartCAD's `src` on `PYTHONPATH`,
   `incubator/partcad-render-vdmc` (`tests`).
 
 * [README.md](./README.md) and [docs/source](./docs/source):

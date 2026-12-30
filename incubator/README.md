@@ -63,52 +63,33 @@ What decides how PartCAD can use it, as of 0.11.0:
 * **It judges little of its own.** A material may state its strengths (`model.material.strength`, 0.11.0), which
   gives a `safety_factor` field and the static check of a fatigue assessment; no allowable decides anything.
 
-### What was built
+### The package, moved out
 
-[`partcad-cae-fieldcraft`](partcad-cae-fieldcraft/README.md) implements `fea` (with optional linear
-buckling), `dynamic`, `thermal` and `cfd` (`domain: self` and `inside`, an inlet driven by `load:` or let in
-by `flow:`/`speed:`), on PartCAD's analysis framework
-([`docs/design/analysis-framework.md`](../docs/design/analysis-framework.md); `analysis:`, `partcad:
-">=0.10.157"`). PartCAD imprints the ports and gmsh meshes the part, as for every other implementation; the
-mesh goes to `fieldcraft-cli mcp --headless` as MSH 4.1, with one `batch` of engine commands; the fields come
-back as VTU. What it hands back is what the framework reads:
+The package was incubated here and has moved out, with its history, to
+[partcad/partcad-cae-fieldcraft](https://github.com/partcad/partcad-cae-fieldcraft). It implements `fea`
+(with optional linear buckling), `dynamic`, `thermal` and `cfd` (`domain: self` and `inside`, an inlet driven by
+`load:` or let in by `flow:`/`speed:`) on PartCAD's analysis framework: measurements by PartCAD's names, the
+result as values, the files it wrote for `pc cae export` (FieldCraft's own solved model, Abaqus, Nastran and
+LS-DYNA decks, an OpenFOAM case), PartCAD's shared verdicts, `quality` and a mesh study. PartCAD imprints the
+ports and gmsh meshes the part; FieldCraft solves it over its MCP interface; and with no `fieldcraft-cli` on the
+machine the package fetches the release it pins (0.11.0), checked against the SHA-256 the release states, so it
+needs neither a container nor an installation. Its image (`ghcr.io/partcad/partcad-cae-fieldcraft`) carries the
+same release, for a `dockerImage:` pin nothing makes yet.
 
-* **`measurements`** by PartCAD's names and units -- `peak_von_mises`, `peak_displacement`, `reaction`;
-  `first_frequency`, `frequencies`; `peak_temperature`, `min_temperature`; `flow_rate`, `peak_speed`,
-  `mean_speed`, `pressure_drop`, `reynolds` -- and `buckling_factor`, `load_factors` and `heat_input` of its
-  own, each declared under `measures:`, so that criteria and a requirement's `expect:` read them;
-* **the result as values** (`result: values`): the fields at every node, a step per mode with its frequency,
-  the stress tensor, the heat flux, and the limits judged, which PartCAD colours;
-* **the files it wrote**, for `pc cae export` (`keeps:`): the mesh, the commands as a script `fieldcraft-cli
-  run` replays, the VTU, FieldCraft's own solved model (`.fc`), and Abaqus, Nastran and LS-DYNA decks -- each
-  extra asked for in a batch of its own, so a format that cannot say what an analysis is costs nothing else;
-* **PartCAD's shared verdicts** as its findings, **`quality`** (what solved it, the mesh, the system's size,
-  the modes' mass participation, a flow's Mach number and why it stopped) and a **mesh study**, on by
-  default, with `mesh_sensitivity` past which the answer fails the scenario.
+Against FieldCraft 0.11.0 on the conformance parts of `examples/feature_cae`, whose tables now have its rows, the
+bar reads as Elmer, Code_Aster and MOOSE do, to the printed digit (0.2005 mm, 813.26 Hz, 40 C), and its buckling
+load is within 0.9 % of the closed form for lateral-torsional buckling, which none of them answers. The pipe reads
+3.1 % high (1.611 mL/s against 1.5625) where they read within 1.2 %: a lattice with a circle a handful of cells
+across, converging but not monotonically. Those closed forms are among its tests, which run against the real
+solver on Linux, macOS and Windows on every change, and every night against PartCAD's `devel`.
 
-It needs no container and no installation: with no `fieldcraft-cli` on the machine it fetches the release it
-pins (0.11.0) and checks the SHA-256 the release states. Unlike the other directories here it carries what its
-repository needs (`LICENSE.txt`, `.gitignore`, a `Test` workflow against the real release on all three
-platforms, an `Image` workflow).
-
-### Status
-
-**Run against FieldCraft 0.11.0**, the release it fetches, on the conformance parts of `examples/feature_cae`, by
-its tests and through PartCAD 0.10.163: `pc cae fea|dynamic|thermal|cfd`, every scenario with criteria over the
-measurements, which held with nothing to report, the mesh study included; a flow let in by `flow:`; `pc cae
-export` of the decks, the model, the modes and the OpenFOAM case; and `pc qual test`, whose analysis checks
-passed. The bar reads as Elmer, Code_Aster and MOOSE do, to the printed digit (0.2005 mm, 813.26 Hz, 40 C), and
-its buckling load is within 0.9 % of the closed form for lateral-torsional buckling, which none of them answers.
-The pipe reads 3.1 % high (1.611 mL/s against 1.5625) where they read within 1.2 %: a lattice with a circle a
-handful of cells across, converging but not monotonically. The package's README has the table.
-
-Running it found four things the stand-in could not, now fixed in the package: at FieldCraft's 8 cells across a
-port the pipe failed its own mesh study (16 by default now); FieldCraft writes no deck of a heat step; an inlet
-driven by `flow:` let in a voxelised area's worth too much (the package now counts the cells as FieldCraft does);
-and, stepped by FieldCraft for the inlet's speed alone, the fluid was compressed by a fifth and let out a quarter
-more than came in (the package now gives it the step for the drop such a flow causes). It asks for PartCAD
-0.10.157, which is not on PyPI yet (0.10.152 is): like `partcad-cae-dawn`, it runs with PartCAD from its sources
-until then, and its `Test` workflow checks out `devel` for the helpers.
+Running it for real found four things its stand-in could not, fixed before it moved: at FieldCraft's 8 cells
+across a port the pipe failed its own mesh study (16 by default now); FieldCraft writes no deck of a heat step; an
+inlet driven by `flow:` let in a voxelised area's worth too much (the package counts the cells as FieldCraft
+does); and, stepped by FieldCraft for the inlet's speed alone, the fluid was compressed by a fifth and let out a
+quarter more than came in (the package gives it the step for the drop such a flow causes). It asks for PartCAD
+0.10.157, which is not on PyPI yet (0.10.152 is), so until then it runs with PartCAD from its sources, which read
+the index's `devel` -- where `//pub/feature/cae/fieldcraft` goes first ([Into the index](#into-the-index)).
 
 Two things are left out on purpose. A scenario's `timeout:` (D20) stops a run and keeps nothing of it, and
 FieldCraft's lattice could stop itself short of it with a partial answer (`max_seconds`) -- but only on its
@@ -127,7 +108,7 @@ it does well.
 
 | | what | kind | needs from PartCAD | effort |
 | --- | --- | --- | --- | --- |
-| 1 | The package on the framework | done: "What was built" above | nothing | -- |
+| 1 | The package on the framework | done: "The package, moved out" above | nothing | -- |
 | 2 | **Cooling of an enclosure** | `cfd` of an assembly, `domain: inside`, with heat | heat as a condition of a flow, `disk:` and gravity inside, what each member reaches | large, and the most valuable |
 | 3 | A slow flow around an object | `cfd` reading `domain.around`, in the regime FieldCraft verified | nothing | medium |
 | 4 | FieldCraft's own meshers, and its meshless solver | a parameter of the package | nothing | medium |
@@ -294,10 +275,8 @@ can be trusted at, which is what 3 above has to state.
 
 ### Next
 
-1. Move it out to `partcad/partcad-cae-fieldcraft`, then the index and the solver tables in
-   `docs/source/digital_thread/lifecycle/analysis.rst`, `docs/source/plugins/analyses.rst` and
-   `examples/feature_cae/README.md` (its numbers are in the package's README); its `Test` workflow then runs
-   the closed forms against the release on all three platforms every night. Only Linux x86_64 has run them.
+1. The index's `devel`, then its `main` once a PartCAD of 0.10.157 or later is on PyPI ("Releasing the two
+   repositories, in order" in `docs/source/contributing.rst`).
 2. Propose the heat of item 2, and item 5, in PartCAD; then build item 2 in the package.
 3. Items 4 and 3, in that order: the first makes the package better at what it does, the second is new and
    narrow until FieldCraft's turbulence work lands.
@@ -560,29 +539,20 @@ dependencies:
 ```
 
 `partcad-cae-fieldcraft` goes beside the other solvers in the index's `feature/cae/partcad.yaml`, as
-`//pub/feature/cae/fieldcraft`, the name its `partcad.yaml` already gives itself:
-
-```yaml
-dependencies:
-  fieldcraft:
-    desc: Static stress and buckling, modal, heat transfer and flow analysis by FieldCraft.
-    type: git
-    url: https://github.com/partcad/partcad-cae-fieldcraft
-    track: main
-    revision: <commit>
-```
+`//pub/feature/cae/fieldcraft`, the name its `partcad.yaml` already gives itself. The entry is on the index's
+branch `claude/busy-pasteur-2yx885`, pinned to `9d64864` of its `main`, for the index's `devel`; the index's
+`main` takes it once a PartCAD of 0.10.157 or later is on PyPI.
 
 ## Testing
 
 Each package's tests run in its own repository's CI, and by hand there with `pytest`; they need
 PartCAD's `plugin_models`, which `conftest.py` finds in an installed `partcad` (`pip install
 --no-deps partcad` is enough), in `$PARTCAD_WRAPPERS`, or in a PartCAD checkout beside the
-package's own. The toolkit's own tests, and the FieldCraft package's, run here:
+package's own. The toolkits' own tests run here:
 
 ```shell
 (cd incubator/_shared && pytest -c /dev/null --rootdir . .)
 (cd incubator/_shared_slicer && pytest -c /dev/null --rootdir . .)
-(cd incubator/partcad-cae-fieldcraft && pytest -c /dev/null --rootdir . .)
 ```
 
 and so do the render type's, with PartCAD's sources on the path (its round trip is skipped,

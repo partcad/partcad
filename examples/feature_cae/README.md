@@ -36,10 +36,10 @@ the analysis, and `-f` runs one: `pc cae fea -f tip-load :cantilever`.
 
 | analysis | the part names | also implemented by |
 | --- | --- | --- |
-| `fea` | [`calculix`](https://github.com/partcad/partcad-cae-calculix) | [`elmer`](https://github.com/partcad/partcad-cae-elmer), [`code_aster`](https://github.com/partcad/partcad-cae-code-aster), [`moose`](https://github.com/partcad/partcad-cae-moose) |
-| `dynamic` | [`elmer`](https://github.com/partcad/partcad-cae-elmer) | `code_aster`, `moose` |
-| `thermal` | [`elmer`](https://github.com/partcad/partcad-cae-elmer) | `code_aster`, `moose` |
-| `cfd` | [`openfoam`](https://github.com/partcad/partcad-cae-openfoam) | `elmer`, `moose`, [`code_saturne`](https://github.com/partcad/partcad-cae-code-saturne) |
+| `fea` | [`calculix`](https://github.com/partcad/partcad-cae-calculix) | [`elmer`](https://github.com/partcad/partcad-cae-elmer), [`code_aster`](https://github.com/partcad/partcad-cae-code-aster), [`moose`](https://github.com/partcad/partcad-cae-moose), [`fieldcraft`](https://github.com/partcad/partcad-cae-fieldcraft) |
+| `dynamic` | [`elmer`](https://github.com/partcad/partcad-cae-elmer) | `code_aster`, `moose`, `fieldcraft` |
+| `thermal` | [`elmer`](https://github.com/partcad/partcad-cae-elmer) | `code_aster`, `moose`, `fieldcraft` |
+| `cfd` | [`openfoam`](https://github.com/partcad/partcad-cae-openfoam) | `elmer`, `moose`, [`code_saturne`](https://github.com/partcad/partcad-cae-code-saturne), `fieldcraft` |
 
 Any of them answers for one run with `-i`: `pc cae fea -i //pub/feature/cae/elmer:fea :cantilever`.
 
@@ -47,7 +47,10 @@ What an analysis needs is a **container runtime**, or the solver installed on
 this machine. Every implementation names an image carrying its solver and
 mesher, so with a container runtime there is nothing to install; without one,
 PartCAD runs it in an ordinary sandbox and it finds a solver installed here (each
-package's README says where it looks). On a machine with no container runtime
+package's README says where it looks). `fieldcraft` is the exception, and needs
+neither: FieldCraft is one self-contained executable per platform, which it
+fetches for the machine it runs on (Linux x86_64, macOS on Apple silicon,
+Windows x64), checked against the SHA-256 its release states. On a machine with no container runtime
 `pc qual test` **skips** a part whose implementation names an image rather than
 failing it: a container is the only way PartCAD has of supplying what pip cannot
 install, so on such a machine the question was never really put. The skip is a
@@ -126,13 +129,20 @@ model of a *perfectly* clamped beam should land at **0.2016 mm**, +0.8 %.
 | Elmer | **0.2005 mm** | 60.43 MPa | the root face |
 | Code_Aster | **0.2005 mm** | 60.62 MPa | the root face |
 | MOOSE | **0.2005 mm** | 59.33 MPa | the root face |
+| FieldCraft | **0.2005 mm** | 60.30 MPa | the root face |
 | CalculiX | 0.1655 mm | 58.28 MPa | every node within 7.5 mm of the port |
 
 The same quadratic mesh (2,370 tetrahedra at `mesh_size: 0.03`), the same
-material. The three that clamp the face agree with each other to every printed
-digit and land 0.5 % under the Timoshenko figure, which is a clamp that also
-stops the root face's Poisson contraction: a slightly stiffer beam than the
-textbook's, as a real clamp is.
+material; FieldCraft's run meshed the bar into 2,326 with the gmsh it had. The
+four that clamp the face agree with each other to every printed digit and land
+0.5 % under the Timoshenko figure, which is a clamp that also stops the root
+face's Poisson contraction: a slightly stiffer beam than the textbook's, as a
+real clamp is.
+
+FieldCraft also answers the one question the others do not, with `buckling: true`:
+the load factor at which the bar buckles sideways under the tip load, **534**,
+against `4.013 √(EI·GJ) / L²` = 53.9 kN = 538.7 × 100 N for the lateral-torsional
+buckling of a cantilever (Timoshenko and Gere), 0.9 % under.
 
 CalculiX reads 17.9 % low, and that is the model rather than the solver. Its
 implementation turns a port into "every mesh node within `port_radius` of this
@@ -183,8 +193,10 @@ bending mode comes twice — once in each plane, at the same frequency.
 | Elmer | 813.25, 813.27 Hz | 4877.7, 4877.8 Hz | 7226.1 Hz |
 | Code_Aster | 813.25, 813.27 Hz | 4877.7, 4877.8 Hz | 7226.1 Hz |
 | MOOSE | 813.25, 813.27 Hz | 4877.7, 4877.8 Hz | 7226.1 Hz |
+| FieldCraft | 813.26, 813.27 Hz | 4877.9, 4878.0 Hz | 7233.9 Hz |
 
-Three solvers, three eigensolvers, the same digits. The first pair is 0.26 %
+Three solvers, three eigensolvers, the same digits -- and a fourth, on its own
+mesh, within 0.11 % of them. The first pair is 0.26 %
 under Euler–Bernoulli, which is the shear deformation and rotary inertia a solid
 model has and a beam formula leaves out; both matter more the shorter the
 wavelength, which is why the second pair is 4.5 % under. Torsion is 0.5 % over
@@ -207,6 +219,7 @@ One-dimensional conduction: the temperature rises linearly from the root, by
 | Elmer | 20 °C | **40 °C** |
 | Code_Aster | 20 °C | **40 °C** |
 | MOOSE | 20 °C | **40 °C** |
+| FieldCraft | 20 °C | **40 °C** |
 
 Exact, as it should be: quadratic elements represent a linear temperature field
 without error, and the heat input is spread over exactly the tip face's area.
@@ -249,6 +262,7 @@ The regime is checked, not assumed: `Re = ρu_mean·d/μ` = **1.79**, far below 
 | Elmer | **1.551 mL/s** (−0.7 %) | 0.04004 m/s | 1.78 |
 | MOOSE | **1.544 mL/s** (−1.2 %) | 0.04002 m/s | 1.77 |
 | code_saturne | **1.572 mL/s** (+0.6 %) | 0.03991 m/s | 1.80 |
+| FieldCraft | **1.611 mL/s** (+3.1 %) | 0.04015 m/s | 1.85 |
 | CalculiX | does not converge | | |
 
 All at `mesh_size: 0.008`, about six cells across the radius. OpenFOAM solves on
@@ -260,6 +274,13 @@ posed in it as a reservoir, whose pressure is the inlet's *total* pressure where
 the others hold its static one, so it is driven by the 0.18 Pa of dynamic
 pressure more. The peak speeds are a cell or a node's value, so within a few
 tenths of a percent of the centreline is the most they can say.
+
+FieldCraft is the one on a lattice: a lattice Boltzmann solver on cubic cells,
+with no mesh of gmsh's, at its own default of 16 cells across the narrowest port
+(0.625 mm here, finer than `mesh_size` asks), its walls placed between cells
+where the surface crosses them. It reads 3.1 % high, and converges without
+doing so monotonically while the circle is a handful of cells across: +7.1 % at
+8 cells across the bore, +2.9 % at 12.5, +1.1 % at 25.
 
 CalculiX's `*CFD` solver diverges on this problem — and on a deck built by hand
 for it, driven by pressure or by velocity, at every mesh tried: it demands a gas
