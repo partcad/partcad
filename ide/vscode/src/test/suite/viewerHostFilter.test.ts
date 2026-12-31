@@ -1013,10 +1013,16 @@ suite('The Digital Thread host, moving on', () => {
             viewer.handle({ type: 'show', name: 'nut', kind: 'part', package: '//pkg', object: null, ...more });
         // Behind a file it stays, as it always has, and behind quotes in another column.
         show();
-        viewer.neighbour = () => vscode.ViewColumn.Three;
+        const quotes = { viewColumn: vscode.ViewColumn.Three, visible: true };
+        viewer.neighbour = () => quotes;
         show();
         assert.deepStrictEqual(revealed, []);
-        viewer.neighbour = () => vscode.ViewColumn.Two;
+        quotes.viewColumn = vscode.ViewColumn.Two;
+        // Both behind a file.
+        quotes.visible = false;
+        show();
+        assert.deepStrictEqual(revealed, []);
+        quotes.visible = true;
         // The same object drawn another way was not chosen now.
         show({ keepCamera: true });
         assert.deepStrictEqual(revealed, []);

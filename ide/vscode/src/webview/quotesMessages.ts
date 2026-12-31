@@ -53,6 +53,8 @@ export interface QuotesMessage {
 export interface QuoteAction {
     type: 'resume' | 'again' | 'stop' | 'remove' | 'copyOrder' | 'copyId' | 'openFolder';
     id: string;
+    /** The one it was shown in: another shop can have made the same request, under the same id. */
+    shop: string;
 }
 
 export type FromQuotesView = { type: 'ready' } | { type: 'error'; message: string } | QuoteAction;

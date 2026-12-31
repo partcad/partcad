@@ -111,14 +111,14 @@ export class QuotesPanel implements vscode.Disposable {
         this.subscriptions.forEach((one) => one.dispose());
     }
 
-    /** The column the view is in, where it is open. */
-    get column(): vscode.ViewColumn | undefined {
-        return this.panel?.viewColumn;
+    /** Where the view is, if it is open. */
+    get place(): Pick<vscode.WebviewPanel, 'viewColumn' | 'visible'> | undefined {
+        return this.panel;
     }
 
     /** Show the quotes of a shop: in the view there is, or in a new one. */
     show(shop: string): void {
-        this.about(shop);
+        this.shop = shop;
         if (this.panel === undefined) {
             this.attach(
                 vscode.window.createWebviewPanel(
@@ -137,17 +137,9 @@ export class QuotesPanel implements vscode.Disposable {
     /** VS Code brought the tab back after a reload of the window: it goes on with the shop it was about. */
     restore(panel: vscode.WebviewPanel, state: unknown): void {
         this.panel?.dispose();
-        this.about(text((state as { shop?: unknown } | null | undefined)?.shop) ?? currentShop());
+        this.shop = text((state as { shop?: unknown } | null | undefined)?.shop) ?? currentShop();
         this.attach(panel);
         this.refresh();
-    }
-
-    /** The shop it is about. What is on screen of another one until this one is read can be acted on no more. */
-    private about(shop: string): void {
-        if (shop !== this.shop) {
-            this.shop = shop;
-            this.quotes = [];
-        }
     }
 
     /** Read the shop again, and show what is there now. */
@@ -214,8 +206,9 @@ export class QuotesPanel implements vscode.Disposable {
             traceError(`Quotes: ${message.message}`);
             return;
         }
-        const quote = this.quotes.find((one) => one.id === message.id);
         const { shop } = this;
+        // Pressed before the page had drawn the shop it was turned to, it is about the one before.
+        const quote = message.shop === shop ? this.quotes.find((one) => one.id === message.id) : undefined;
         if (quote === undefined || shop === undefined) {
             this.refresh();
             return;

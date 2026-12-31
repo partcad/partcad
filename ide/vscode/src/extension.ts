@@ -1533,7 +1533,7 @@ location: [[100, 0, 0], [0, 0, 1], 0]
     /* What suppliers quoted for the things one of the user's shops had them quote for,
        in the Digital Thread's column. */
     const quotes = new QuotesPanel(context.extensionUri, () => partcadViewer?.column);
-    partcadViewer.neighbour = () => quotes.column;
+    partcadViewer.neighbour = () => quotes.place;
     context.subscriptions.push(
         quotes,
         vscode.window.registerWebviewPanelSerializer(QuotesPanel.viewType, {

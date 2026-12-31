@@ -216,10 +216,10 @@ suite('The Quotes view', () => {
         }
         button(`copyOrder ${A}`).act('click');
         assert.deepStrictEqual(sent, [
-            { type: 'resume', id: C },
-            { type: 'again', id: C },
-            { type: 'remove', id: C },
-            { type: 'copyOrder', id: A },
+            { type: 'resume', id: C, shop: 'default' },
+            { type: 'again', id: C, shop: 'default' },
+            { type: 'remove', id: C, shop: 'default' },
+            { type: 'copyOrder', id: A, shop: 'default' },
         ]);
     });
 
@@ -329,8 +329,8 @@ suite('The Quotes view', () => {
         view.show(message([READY, other, { ...READY, id: D, elsewhere: '/work/robot' }]));
         button('resume all').act('click');
         assert.deepStrictEqual(sent, [
-            { type: 'resume', id: C },
-            { type: 'resume', id: A },
+            { type: 'resume', id: C, shop: 'default' },
+            { type: 'resume', id: A, shop: 'default' },
         ]);
         assert.deepStrictEqual(actions(entries()[2]), ['Open That Folder', 'Remove']);
         assert.match(line(entries()[2], 'quote-said')[0], /^Requested in \/work\/robot, which is not/);
@@ -461,12 +461,12 @@ suite('The panel of the Quotes view', () => {
         describeShop('lab', { name: 'The attic' }, home);
         quotes.refresh();
         assert.strictEqual((await told()).shop.name, 'The attic');
-        assert.strictEqual(quotes.column, vscode.ViewColumn.Two);
+        assert.strictEqual(quotes.place?.viewColumn, vscode.ViewColumn.Two);
         // And one that is there no more leaves nothing to show.
         removeShop('lab', home);
         quotes.refresh();
         await new Promise((resolve) => setTimeout(resolve, 50));
-        assert.strictEqual(quotes.column, undefined);
+        assert.strictEqual(quotes.place?.viewColumn, undefined);
     });
 
     test('says what stands in the way of asking', async () => {
@@ -496,11 +496,11 @@ suite('The panel of the Quotes view', () => {
         };
         quotes.show('default');
         await told();
-        send({ type: 'resume', id: B });
-        send({ type: 'resume', id: B });
+        send({ type: 'resume', id: B, shop: 'default' });
+        send({ type: 'resume', id: B, shop: 'default' });
         await told((one) => one.asking.length === 1);
         await told((one) => one.asking.length === 0);
-        send({ type: 'again', id: B });
+        send({ type: 'again', id: B, shop: 'default' });
         await told((one) => one.asking.length === 1);
         await told((one) => one.asking.length === 0);
         assert.deepStrictEqual(
@@ -515,11 +515,11 @@ suite('The panel of the Quotes view', () => {
         answer = async () => {
             throw new Error('it is no longer sold');
         };
-        send({ type: 'resume', id: B });
+        send({ type: 'resume', id: B, shop: 'default' });
         const shown = await told((one) => one.problems[B] !== undefined);
         assert.deepStrictEqual([shown.problems[B], shown.asking], ['it is no longer sold', []]);
         answer = async () => ({ replaced: false });
-        send({ type: 'resume', id: B });
+        send({ type: 'resume', id: B, shop: 'default' });
         assert.deepStrictEqual((await told()).problems, {});
     });
 
@@ -530,9 +530,9 @@ suite('The panel of the Quotes view', () => {
             new Promise((_resolve, reject) =>
                 asked[0].cancellation.onCancellationRequested(() => reject(new RequestCancelledError())),
             );
-        send({ type: 'resume', id: B });
+        send({ type: 'resume', id: B, shop: 'default' });
         await told((one) => one.asking.length === 1);
-        send({ type: 'stop', id: B });
+        send({ type: 'stop', id: B, shop: 'default' });
         const shown = await told((one) => one.asking.length === 0);
         assert.deepStrictEqual([shown.problems, shown.quotes.length], [{}, 2]);
     });
@@ -547,17 +547,17 @@ suite('The panel of the Quotes view', () => {
         quotes.show('default');
         await told();
         const settled = () => new Promise((resolve) => setTimeout(resolve, 50));
-        send({ type: 'again', id: A });
-        send({ type: 'remove', id: A });
+        send({ type: 'again', id: A, shop: 'default' });
+        send({ type: 'remove', id: A, shop: 'default' });
         await settled();
         assert.strictEqual(asked.length, 0);
         assert.strictEqual(loadQuotes('default', home).length, 2);
         assert.match(questions[0], /^Request this quote again\? The quote there is \(\$5\.00 until .+\) is replaced/);
         assert.match(questions[1], /^Remove this quote\? It still holds \(\$5\.00 until /);
         agreed = 'Remove';
-        send({ type: 'remove', id: A });
+        send({ type: 'remove', id: A, shop: 'default' });
         await told((one) => one.quotes.length === 1);
-        send({ type: 'remove', id: B });
+        send({ type: 'remove', id: B, shop: 'default' });
         await told((one) => one.quotes.length === 0);
         assert.strictEqual(questions.length, 3);
     });
@@ -567,28 +567,29 @@ suite('The panel of the Quotes view', () => {
         await told();
         // Pressed before the view has heard that another one was loaded.
         setLoadedPackage(path.join(home, 'elsewhere', 'partcad.yaml'));
-        send({ type: 'resume', id: B });
-        send({ type: 'again', id: B });
+        send({ type: 'resume', id: B, shop: 'default' });
+        send({ type: 'again', id: B, shop: 'default' });
         await new Promise((resolve) => setTimeout(resolve, 50));
         assert.deepStrictEqual(asked, []);
         assert.strictEqual((await told((one) => one.quotes[0]?.elsewhere !== undefined)).asking.length, 0);
     });
 
-    test('does nothing to the shop it turns to for what is on screen of the one before', async () => {
+    test('does nothing to the shop it turned to for what is on screen of the one before', async () => {
         addShop('lab', {}, home);
-        const [first] = loadQuotes('default', home);
-        const failed = { ...record, id: first.id, status: 'failed', error: 'no' };
-        keep([failed], 'lab', { workspace: package_ }, home);
+        // One request has one id, whichever shop it is made in.
+        keep([{ ...record, id: B, status: 'pending' }], 'lab', { workspace: package_ }, home);
+        quotes.show('default');
+        await told();
         quotes.show('lab');
         await told();
-        quotes.show('default');
-        send({ type: 'remove', id: first.id });
+        // Pressed before the page had drawn what it was sent.
+        send({ type: 'remove', id: B, shop: 'default' });
+        send({ type: 'resume', id: B, shop: 'default' });
         await new Promise((resolve) => setTimeout(resolve, 50));
-        assert.deepStrictEqual(
-            [loadQuotes('default', home).length, loadQuotes('lab', home).length],
-            [2, 1],
-            'nothing was removed',
-        );
+        assert.deepStrictEqual([asked, loadQuotes('lab', home).length], [[], 1]);
+        send({ type: 'remove', id: B, shop: 'lab' });
+        await told((one) => one.quotes.length === 0);
+        assert.strictEqual(loadQuotes('default', home).length, 2);
     });
 
     test('is brought back on the shop it was about', async () => {

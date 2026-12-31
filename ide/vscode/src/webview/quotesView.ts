@@ -279,6 +279,11 @@ export class QuotesView {
         return node;
     }
 
+    /** Do something to a quote of the shop that is on screen, which the host may have turned from by now. */
+    private act(type: QuoteAction['type'], quote: ShownQuote): void {
+        this.host.send({ type, id: quote.id, shop: this.message?.shop.alias ?? '' });
+    }
+
     private drawHeading(message: QuotesMessage): void {
         empty(this.heading);
         this.heading.appendChild(el('h1', undefined, 'Quotes'));
@@ -311,7 +316,7 @@ export class QuotesView {
             const button = this.key(el('button', 'button primary', `Resume All (${ready.length})`), 'resume all');
             button.title = 'Ask every supplier that can have something new by now';
             button.addEventListener('click', () => {
-                ready.forEach((quote) => this.host.send({ type: 'resume', id: quote.id }));
+                ready.forEach((quote) => this.act('resume', quote));
             });
             this.all.appendChild(button);
         }
@@ -437,7 +442,7 @@ export class QuotesView {
             node.title = title;
             node.disabled = off;
             node.setAttribute('aria-label', `${text}: ${what}, ${quote.provider}`);
-            node.addEventListener('click', () => this.host.send({ type, id: quote.id }));
+            node.addEventListener('click', () => this.act(type, quote));
             actions.appendChild(node);
         };
         if (asking) {
@@ -530,7 +535,7 @@ export class QuotesView {
         const copy = this.key(el('button', 'link', 'Copy'), `copyId ${quote.id}`);
         copy.title = "What 'pc supply quote --request-id' goes on with it by, in a terminal";
         copy.setAttribute('aria-label', `Copy the request id ${quote.id}`);
-        copy.addEventListener('click', () => this.host.send({ type: 'copyId', id: quote.id }));
+        copy.addEventListener('click', () => this.act('copyId', quote));
         known.appendChild(copy);
         details.appendChild(known);
     }

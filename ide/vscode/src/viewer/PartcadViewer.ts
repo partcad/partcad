@@ -550,11 +550,11 @@ export class PartcadViewer implements vscode.Disposable {
         return this.panel?.viewColumn;
     }
 
-    /** Which column the Quotes view is in: the two share one, whichever was opened first. */
-    public neighbour: () => vscode.ViewColumn | undefined = () => undefined;
+    /** Where the Quotes view is, if it is open: the two share a column, whichever was opened first. */
+    public neighbour: () => Pick<vscode.WebviewPanel, 'viewColumn' | 'visible'> | undefined = () => undefined;
 
     private newColumn(): vscode.ViewColumn {
-        return this.neighbour() ?? vscode.ViewColumn.Beside;
+        return this.neighbour()?.viewColumn ?? vscode.ViewColumn.Beside;
     }
 
     /** Open the viewer (or bring it forward) without changing what it displays. */
@@ -718,7 +718,7 @@ export class PartcadViewer implements vscode.Disposable {
         } else if (!this.panel.visible && message.keepCamera !== true) {
             // Behind the Quotes view, which has its column: what was chosen since is to be seen.
             const quotes = this.neighbour();
-            if (quotes !== undefined && quotes === this.panel.viewColumn) {
+            if (quotes?.visible === true && quotes.viewColumn === this.panel.viewColumn) {
                 this.panel.reveal(undefined, true);
             }
         }
