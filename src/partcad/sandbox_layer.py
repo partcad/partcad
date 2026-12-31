@@ -146,7 +146,8 @@ def gave_way_said(own: typing.Iterable[str], departed: typing.Iterable[tuple]) -
     held = [
         "%s %s and not '%s'" % (sandbox_versions.distribution_name(each), version, each) for each, version in departed
     ]
-    return "%s take %s" % (", ".join("'%s'" % each for each in own), ", ".join(held))
+    own = ["'%s'" % each for each in own]
+    return "%s %s %s" % (", ".join(own), "takes" if len(own) == 1 else "take", ", ".join(held))
 
 
 # What runs a step's answer back into 'Layer.steps', and what it yields.

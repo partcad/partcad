@@ -19,7 +19,7 @@ from packaging.requirements import Requirement
 
 import partcad as pc
 from partcad import runtime as pc_runtime
-from partcad import sandbox_layer, sandbox_versions
+from partcad import runtime_python, sandbox_layer, sandbox_versions
 from partcad.runtime_python import (
     BASE_SITE_DIRS_COMMAND,
     LAYER_GUARD,
@@ -798,6 +798,12 @@ def test_the_default_gives_way_to_a_python_it_is_too_new_for(tmp_path, monkeypat
     PythonRuntime.provision_layer_onced_locked(runtime, session)
     (installed,) = _installs(done)
     assert "cadquery" in installed and sandbox_versions.CADQUERY not in installed
+
+    # What is said of it names the Python, as nothing else was asked for.
+    said = []
+    monkeypatch.setattr(runtime_python.pc_logging, "info", said.append)
+    runtime.layer_of(session).gave_way([(sandbox_versions.CADQUERY, "2.7.0")])
+    assert said == ["//some:part: 'Python 3.10' takes cadquery 2.7.0 and not '%s'" % sandbox_versions.CADQUERY]
 
     # A build123d part has the default there, and shares the sandbox.
     session = PythonRuntime.get_session(runtime, "//some:other")

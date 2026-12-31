@@ -1793,10 +1793,14 @@ class PythonRuntime(runtime.Runtime):
         """A requirement as this sandbox installs it: 'partcad' is the local package during tests (get_local_partcad_pkg)."""
         return get_local_partcad_pkg(python_package) if python_package == "partcad" else python_package
 
-    @staticmethod
-    def _said_by_somebody(session) -> list:
-        """What of what a session asks for is somebody's request, and not PartCAD's own choice."""
-        return [each for each in session["deps"] if not isinstance(each, sandbox_versions.Default)]
+    def _said_by_somebody(self, session) -> list:
+        """What of what a session asks for is somebody's request, and not PartCAD's own choice.
+
+        The Python, where that is all that was asked for: a default can give way
+        to it too (see 'sandbox_versions.gives_way_to_python').
+        """
+        said = [each for each in session["deps"] if not isinstance(each, sandbox_versions.Default)]
+        return said or ["Python %s" % self.interpreter_version()]
 
     def _offered(self, session) -> list:
         """What a session is offered that this sandbox's Python can have: one that cannot is not offered, and no error."""
