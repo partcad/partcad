@@ -12,6 +12,7 @@ being Windows changes the answer. Actually running an interpreter over there is
 the job of the integration legs in CI, which have a Docker daemon.
 """
 
+import asyncio
 import inspect
 import os
 import pathlib
@@ -22,7 +23,7 @@ import types
 import docker
 import pytest
 
-from partcad import docker_mount, output, runtime, runtime_python_docker, wrapper
+from partcad import docker_mount, output, runtime, runtime_python, runtime_python_docker, sandbox_versions, wrapper
 
 
 def _ctx(tmp_path):
@@ -189,6 +190,46 @@ def test_two_images_are_two_sandboxes(tmp_path):
     assert one.container_name != two.container_name
 
 
+def _made_with(made, version):
+    """The environment of a sandbox, as '-m venv' leaves it."""
+    os.makedirs(os.path.join(made.path, "bin"))
+    with open(os.path.join(made.path, "bin", "python"), "w"):
+        pass
+    with open(os.path.join(made.path, "pyvenv.cfg"), "w") as f:
+        f.write("home = /usr/local/bin\ninclude-system-site-packages = false\nversion = %s\n" % version)
+
+
+def test_an_image_of_another_python_than_was_asked_for_is_an_error(tmp_path, monkeypatch):
+    """The sandbox would be of a version nobody asked for, under the name of the one they did."""
+    made = _runtime(tmp_path, version="3.12")
+    assert made.interpreter_version() == "3.12"
+    _made_with(made, "3.11.9")
+    for once in (made.once, lambda: asyncio.run(made.once_async())):
+        with pytest.raises(
+            RuntimeError, match="Python 3.12 was asked for, and the image ghcr.io/x/solver:abc carries 3.11"
+        ):
+            once()
+
+
+def test_a_package_that_asks_for_no_python_has_the_one_its_image_carries(tmp_path):
+    """Which is decided by it: what is installed is for that Python, and not for the default."""
+    default = sandbox_versions.Default("3.14")
+    made = _runtime(tmp_path, version=default)
+    # Not the sandbox of whoever asked for 3.14.
+    assert made.path != _runtime(tmp_path, version="3.14").path
+
+    assert made.zstd_requirement() is None
+    _made_with(made, "3.11.9")
+    made._refuse_another_version()
+    assert made.interpreter_version() == "3.11"
+    assert made.zstd_requirement() == sandbox_versions.ZSTD
+
+    refused = _runtime(tmp_path / "other", version=sandbox_versions.Default("3.14", minimum="3.12"))
+    _made_with(refused, "3.11.9")
+    with pytest.raises(RuntimeError, match="Python 3.12 or newer was asked for"):
+        refused._refuse_another_version()
+
+
 def test_the_same_image_is_the_same_sandbox(tmp_path):
     """So that two packages naming one image share a container rather than starting two."""
     one = _runtime(tmp_path, image="ghcr.io/x/solver:abc")
@@ -242,7 +283,7 @@ def test_the_sandbox_directory_says_which_sandbox_it_is(tmp_path):
     """'pc-' and the method are what somebody reads in a file browser."""
     made = _runtime(tmp_path)
     assert os.path.basename(made.path).startswith("pc-py-docker-")
-    assert made.path.endswith("-3.11-layered")
+    assert made.path.endswith("-3.11-" + runtime_python.SANDBOX_LAYOUT)
 
 
 # --------------------------------------------------------------------------- #

@@ -82,13 +82,12 @@ class PartFactoryJavaScript(PartFactoryFile):
         the environment directory is named after, so there is nothing to resolve
         again here.
 
-        The version is the one the package asked for, not the one the runtime
-        ended up being. They differ only in the 'none' sandbox, which runs
-        whatever Node.js the host has and warns when that is not what was asked
-        for; keying on the host's would key one shape differently there and on
-        'conda', and every sandbox type is expected to produce the same shape.
-        The Python 'venv' sandbox, which cannot provision an interpreter either,
-        has always keyed on the version asked for.
+        The version is the one the package asked for, or the default, and not
+        the one the runtime ended up being. Those differ only where nobody asked
+        and the 'none' sandbox runs the Node.js the host has; keying on the
+        host's would key one shape differently there and on 'conda', and every
+        sandbox type is expected to produce the same shape. A Python part is
+        keyed the same way.
         """
         return sandbox_versions.environment_cache_key("nodejs", self.javascript_version_declared, self.session["deps"])
 

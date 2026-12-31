@@ -19,9 +19,9 @@ reason it is the fallback rather than either of them:
 
 This one creates a virtual environment at the sandbox's own path and both
 installs into it and runs from it, which is what a sandbox is for. It cannot
-choose an interpreter version -- a venv is made *from* an interpreter, so what
-the host has is what a package gets -- and it says so when the host's version is
-not the one asked for, rather than quietly rendering on the wrong one.
+bring an interpreter -- a venv is made *from* one, so it is of a version the host
+has. A package that names none gets the host's that suits PartCAD best, and one
+that names a version gets that one, or is told that the host has not got it.
 """
 
 import os
@@ -62,29 +62,31 @@ class VenvPythonRuntime(runtime_python.PythonRuntime):
     def _host_interpreter(self) -> str:
         """The host interpreter to build this environment from.
 
-        The one named for the version asked for where the host has it, so a
-        package that asks for 3.11 gets 3.11 on a host that has several. Failing
+        The one of the version somebody asked for, whichever name the host has it
+        under. Where the host has none, the first it has at all, which is only
+        ever named: '_create_locked' refuses to build from it.
+
+        For a default, the one named for it where the host has that; failing
         that, whatever 'python3' is, and failing that the interpreter PartCAD
         itself is running on -- which always exists, and is the answer that needs
-        no PATH at all.
-
-        Except that a sandbox carrying the CAD stack passes over any of those
-        that is newer than sandbox_versions.MAX_PYTHON_VERSION_CAD while the
-        host has one that is not: the stack has no wheel there, so a sandbox
-        built from it renders nothing. PartCAD running on 3.15, with 'python3'
-        on PATH being that same 3.15, built every such sandbox from it and every
-        part failed on "No module named 'OCP'". It looks for the others by
-        name (see '_candidates_by_version'), and only when the host has none of
-        them settles for the first of the above -- which then fails installing
-        the stack, saying so.
+        no PATH at all. But one newer than sandbox_versions.MAX_PYTHON_VERSION_CAD
+        only where the host has none that is not: the CAD stack has no wheel
+        there, so a sandbox built from it renders nothing. PartCAD running on
+        3.15, with 'python3' on PATH being that same 3.15, built every such
+        sandbox from it and every part failed on "No module named 'OCP'". It
+        looks for the others by name (see '_candidates_by_version').
         """
         candidates = self._candidates()
-        if self.carries_cad_stack:
-            for path, version in candidates:
-                if self._renders_on(path, version):
-                    return path
+        for path, version in candidates:
+            if self._suits(path, version):
+                return path
+        if isinstance(self.version, sandbox_versions.Default):
             for path, version in self._candidates_by_version():
-                if self._renders_on(path, version):
+                if self._suits(path, version):
+                    return path
+            # None the stack is built for, so one that will at least do as a Python.
+            for path, version in candidates:
+                if self._suits(path, version, cad=False):
                     return path
         return candidates[0][0]
 
@@ -92,7 +94,11 @@ class VenvPythonRuntime(runtime_python.PythonRuntime):
         """The host's interpreters, best first, each with its version where its name says it."""
         found = []
         if os.name != "nt":
-            for name, version in (("python%s" % self.version, self.version), ("python3", None), ("python", None)):
+            named = [("python%s" % self.version, self.version), ("python3", None), ("python", None)]
+            if self.version.count(".") > 1:
+                # What an interpreter is installed under: "3.13", of a "3.13.1".
+                named.insert(1, ("python%s" % sandbox_versions.major_minor(self.version), None))
+            for name, version in named:
                 path = shutil.which(name)
                 if path is not None:
                     found.append((path, version))
@@ -107,12 +113,9 @@ class VenvPythonRuntime(runtime_python.PythonRuntime):
         """'python3.<minor>' for each version a CAD sandbox can be built from, nearest the one asked for first.
 
         The one asked for, then each after it up to the CAD ceiling, then each
-        before it down to sandbox_versions.MIN_PYTHON_VERSION_CADQUERY: newer
-        first, because a version is asked for as a floor more often than as a
-        ceiling, and no lower than CadQuery's floor, below which part of the
-        stack would not install either. A version asked for with a patch
-        component ("3.13.1") is looked for by its "3.13", which is the name an
-        interpreter is installed under.
+        before it down to sandbox_versions.MIN_PYTHON_VERSION_CADQUERY: no
+        lower than CadQuery's floor, below which part of the stack would not
+        install either.
 
         Not on Windows, where an interpreter is not installed under its version's
         name; the 'py' launcher that knows them is not an interpreter to build a
@@ -120,10 +123,7 @@ class VenvPythonRuntime(runtime_python.PythonRuntime):
         """
         if os.name == "nt":
             return []
-        try:
-            asked = sandbox_versions.major_minor_tuple(self.version)
-        except ValueError:
-            asked = sandbox_versions.major_minor_tuple(sandbox_versions.DEFAULT_PYTHON_VERSION)
+        asked = sandbox_versions.major_minor_tuple(self.version)
         ceiling = sandbox_versions.major_minor_tuple(sandbox_versions.MAX_PYTHON_VERSION_CAD)
         floor = sandbox_versions.major_minor_tuple(sandbox_versions.MIN_PYTHON_VERSION_CADQUERY)
         minors = list(range(asked[1], ceiling[1] + 1)) + list(
@@ -137,26 +137,31 @@ class VenvPythonRuntime(runtime_python.PythonRuntime):
                 found.append((path, version))
         return found
 
-    def _renders_on(self, path: str, version) -> bool:
-        """Whether the CAD stack can be installed on 'path': at or below the ceiling, or of a version unknown.
+    def _suits(self, path: str, version, cad: bool = True) -> bool:
+        """Whether this environment may be built from 'path': a Python that was asked for, or whose version is unknown.
 
-        Asked of the interpreter itself when its name does not say, and not
-        remembered: what 'interpreter_version' later asks is the environment's
-        question, and this is only the choice of what to build it from.
+        And, for a default, one the CAD stack can be installed on, unless 'cad'
+        says that nothing better is to be had. Asked of the interpreter itself
+        when its name does not say, and not remembered: what
+        'interpreter_version' later asks is the environment's question, and this
+        is only the choice of what to build it from.
         """
         if version is None:
             version = self._probe_version(path)
-        return version is None or sandbox_versions.carries_cad_stack(version)
+        if version is None:
+            return True
+        if not self._is_asked_for(version, path):
+            return False
+        default = isinstance(self.version, sandbox_versions.Default)
+        return not (cad and default) or sandbox_versions.carries_cad_stack(version)
 
     def interpreter_version(self) -> str:
         """The version of the interpreter the environment is, or is about to be, built from.
 
-        Not the version asked for: a venv is made *from* an interpreter, and the
-        host's is what this one gets (see '_host_interpreter'). Everything
-        version-dependent that the base installs is decided from this, since it
-        is what pip resolves against -- asked for 3.11 on a host with only 3.14,
-        deciding from the request installed 'backports.zstd', which has no
-        release for 3.14, and the command failed on pip after its work was done.
+        Asked of it, and not read from the version asked for: a venv is made
+        *from* an interpreter of the host's (see '_host_interpreter'), and
+        everything version-dependent that the base installs is decided from this,
+        since it is what pip resolves against.
 
         The environment's own interpreter once it exists, the host's until then;
         the two are the same Python, unless the host's changed since the
@@ -184,32 +189,6 @@ class VenvPythonRuntime(runtime_python.PythonRuntime):
             self.interpreter_version()
         return super().flags_for(cmd)
 
-    def _report_version(self) -> None:
-        """Say so when the host cannot give the version that was asked for.
-
-        Once per sandbox, and a warning rather than a refusal: rendering on
-        3.12 when a package asked for 3.11 usually works, and refusing to render
-        at all is worse than saying which interpreter did it. What is installed
-        follows the interpreter rather than the request (see
-        'interpreter_version'), so the warning is about the rendering alone.
-        """
-        actual = self.interpreter_version()
-        if actual != self.version:
-            message = (
-                "Python %s was asked for and this host has %s; the '%s' sandbox is built from the host's"
-                " interpreter, so %s is what this renders on. Install conda for a sandbox that can provision"
-                " an interpreter of its own." % (self.version, actual, self.sandbox, actual)
-            )
-            if self.carries_cad_stack and not sandbox_versions.carries_cad_stack(actual):
-                # What will fail next is pip, on the first package of the stack,
-                # saying only that it found no version of it.
-                message += (
-                    " The CAD packages PartCAD pins are built for Python %s at the newest, so they cannot be"
-                    " installed on %s: a Python %s or older on PATH would do as well."
-                    % (sandbox_versions.MAX_PYTHON_VERSION_CAD, actual, sandbox_versions.MAX_PYTHON_VERSION_CAD)
-                )
-            pc_logging.warning(message)
-
     def _create_locked(self) -> list:
         """The command that builds the environment, or an empty list.
 
@@ -219,8 +198,10 @@ class VenvPythonRuntime(runtime_python.PythonRuntime):
         if os.path.exists(self.venv_exec_path):
             self.exec_path = self.venv_exec_path
             return []
+        self.refuse_version(
+            self.interpreter_version(), self.host_exec_path, "is built from an interpreter of the host's"
+        )
         os.makedirs(os.path.dirname(os.path.abspath(self.path)), exist_ok=True)
-        self._report_version()
         # Built by the host's interpreter, so 'exec_path' has to be that one for
         # the length of this command and the environment's own one afterwards.
         self.exec_path = self.host_exec_path

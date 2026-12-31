@@ -6,19 +6,14 @@
 """A JavaScript sandbox that runs the Node.js already installed on the host.
 
 The twin of runtime_python_none: no interpreter is provisioned, only the
-dependency tree is. What the package asked for is therefore a request rather
-than a guarantee - so this runtime is identified by the Node.js it actually
-found, not by the one it was asked for.
+dependency tree is. So this runtime is of the Node.js it found, where nobody
+asked for another, and refuses to make a sandbox where somebody did: the conda
+sandbox provides whichever version is asked for.
 
-That distinction matters for the sandbox directory, which is named after the
-version: two packages asking for different versions that both run on the host's
-one share it rather than install the same tree twice. It does not reach the
-cache key. A shape is keyed on the version its package *declared* (see
-PartFactoryJavaScript.environment_cache_key), because every sandbox type is
-expected to produce the same shape and a key naming the host's Node.js would
-key it differently here and on conda. A host whose Node.js is not the one asked
-for is warned about instead; use the conda sandbox when a version has to be
-enforced rather than observed.
+The sandbox directory is named after the version found, which does not reach the
+cache key: a shape is keyed on the version its package declared, or the default
+(see PartFactoryJavaScript.environment_cache_key), because every sandbox type is
+expected to produce the same shape.
 """
 
 import os
@@ -85,24 +80,19 @@ class NoneJavaScriptRuntime(runtime_javascript.JavaScriptRuntime):
     def __init__(self, ctx: "Context", version=None):
         exec_path = find_node()
         detected = host_node_version(exec_path)
-        if detected is not None and version is not None:
-            requested = sandbox_versions.node_major_version(str(version))
-            if requested != detected:
-                # Not an error: the Python 'none' sandbox is equally free to be
-                # a different interpreter than the one a package asked for, and
-                # refusing here would make this sandbox unusable for anyone
-                # whose Node.js is not the default. Saying so is what matters,
-                # because the shape is about to be cached as the version the
-                # package asked for, which is not the one rendering it.
-                pc_logging.warning(
-                    "This package asks for Node.js %s but the host has %s, which is what will render it. "
-                    "Set the 'javascriptSandbox' user configuration option to 'conda' to have PartCAD "
-                    "provision the requested version instead." % (requested, detected)
-                )
+        # The one somebody asked for, if this host has another; see 'verify_node'.
+        self.refused = None
+        if detected is not None:
+            if (
+                version is not None
+                and not isinstance(version, sandbox_versions.Default)
+                and sandbox_versions.node_major_version(version) != detected
+            ):
+                self.refused = detected
+            else:
+                version = detected
 
-        # The version that actually renders, so the sandbox directory describes
-        # what is in it. The cache key is the declared one (see the header).
-        super().__init__(ctx, "none", detected if detected is not None else version)
+        super().__init__(ctx, "none", version)
 
         self.exec_path = exec_path
         self.npm_path = find_npm()
@@ -130,6 +120,13 @@ class NoneJavaScriptRuntime(runtime_javascript.JavaScriptRuntime):
             raise Exception(
                 "ERROR: PartCAD found Node.js at %s but no 'npm' next to it, and npm is what installs "
                 "the CAD stack into a sandbox." % self.exec_path
+            )
+        if self.refused is not None:
+            raise RuntimeError(
+                "Node.js %s was asked for ('javascriptVersion') and this host has %s: the 'none' sandbox runs the"
+                " Node.js on PATH, and is never of another version than the one asked for. Install that one, or set"
+                " the 'javascriptSandbox' user configuration option to 'conda' to have PartCAD provision it."
+                % (self.version, self.refused)
             )
         if not sandbox_versions.is_at_least(self.version, sandbox_versions.MIN_NODE_VERSION):
             raise Exception(

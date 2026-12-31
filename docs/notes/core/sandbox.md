@@ -140,11 +140,50 @@ How a wrapper is started, forked, waited for and killed, and what environment it
   collapse the two lists back into one, and do not hand `-I` to anything but a `-m` command.
   Which list a `-m` command gets, and every other version-dependent choice of what a sandbox installs (the
   `backports.zstd` that only an interpreter below 3.14 needs), is decided from
-  `PythonRuntime.interpreter_version()`, not from the version asked for. They are the same everywhere but
-  `venv`, which is built from whatever interpreter the host has and asks it: deciding from the request installed
-  the 3.11 backport into a 3.14 environment, where it has no release, and failed the command on pip after its
-  work was done. The sandbox keeps the requested version in its name.
+  `PythonRuntime.interpreter_version()`, not from the default a sandbox was chosen by. They are the same
+  everywhere but where the interpreter is one that is there already -- `venv` and `none`, and a package's own image
+  -- and that one is asked: deciding from the default installed the 3.11 backport into a 3.14 environment, where it
+  has no release, and failed the command on pip after its work was done.
   `tests/partcad/unit/test_python_env.py` asserts the outcomes (a `venv.py`/`pip.py` beside the interpreter
   never wins; a wrapper's sibling import is never shadowed by a file in PartCAD's working directory; the hash
   seed is honored on every version) on whichever version is running, so both branches are covered by the CI
   matrix rather than by a comment.
+
+- **A version somebody asks for is met, or it is an error; only a version PartCAD chose may give way**
+  (`sandbox_versions.Default`). Every pin in `sandbox_versions` and `DEFAULT_PYTHON_VERSION` is a `Default`, a `str`
+  whose type is all that tells it from a request, and what a package, an object or a file type declares is a plain
+  `str`. So do not pass a default through `str()`, `%` or an f-string on its way to a sandbox: what comes out is a
+  request, and fails where the default would have given way. Hand a version to `yaml.safe_dump` as `str(version)`:
+  it represents no subclass. This replaced exchanging what a package asked for for PartCAD's pin with a warning,
+  which rendered a package written for CadQuery 2.5 on 2.8.
+
+  * **Requirements.** The base environment holds PartCAD's defaults alone. What a session asks for beyond them goes
+    into one layer, resolved by *one* `pip install` of all of it, so that a real conflict is pip's to find and a
+    failure names everything that was asked for. The layer is `linked` -- it sees the base through a `.pth` -- where
+    what was asked for goes with the defaults, and its `own` -- it sees nothing of the base -- where a request
+    `departs_from_defaults`, or where pip says that the linked set conflicts. In one of its own the stack's defaults
+    are asked for by name alone, for pip to find the release that goes with the requests, and what gave way is said.
+    `sandbox_layer.Layer` is that provisioning as a generator of steps, driven by the local sandboxes and, on the
+    service's side of a container, by `remote_sandbox.Environments`: how a layer is made is written once.
+  * **pip does not know what OCP is.** `cadquery-ocp` and `cadquery-ocp-novtk` write one module, and `ocpsvg` and
+    `ocp-gordon` do not declare the OCP they were compiled against, so pip will put an `ocpsvg` for OCP 8 beside
+    OCP 7.8. After an install `sandbox_layer` looks at what came of it (`_one_generation`,
+    `sandbox_versions.companions_out_of_step`), and installs again with what pip was not told.
+  * **PartCAD's own wrappers run in a package's environment**, so an environment with an OCP they cannot use would
+    install and then fail in PartCAD's code: `runtime_python.SUPPORTED_CONSTRAINTS` bounds it, and is given to pip
+    for every environment. `PIP_CONSTRAINTS`, which holds the *defaults* together, is given for the base and the
+    linked layers only.
+  * **A library's default that has no release for the Python asked for** is refused before pip is asked
+    (`sandbox_versions.unavailable`), since pip says only that it found no version of it. One that is merely
+    *offered* (`offer_async`: CadQuery for a plugin's script, which may not import it) is left out instead.
+  * **Python.** `sandbox_versions.resolve_python_version` reads `pythonVersion:`: a version is a request; `">=3.12"`
+    is a `Default` that carries its `minimum`; nothing is `DEFAULT_PYTHON_VERSION`. Only `Context.get_python_runtime`
+    turns a default into what this machine has of it (`runtime_python_all.version_here`: `venv` and `none` run the
+    host's), so a sandbox is named after the Python it is of. A request that the host or the image cannot meet is
+    refused as the sandbox is *made* (`PythonRuntime.refuse_version`), not as the package loads: `pc list` has to
+    work on a machine that cannot render. A package's image with no `pythonVersion:` runs on the Python the image
+    carries, in a sandbox told apart from the one of whoever asked for the default's version by name
+    (`DockerPythonRuntime.interpreter_version` reads `pyvenv.cfg`; `Environments.version_in` asks the image). Most
+    images published for the index carry 3.11 and do not say so, which moving the default must not break.
+  * **Node.js** follows the same rule: `NoneJavaScriptRuntime.verify_node`, and `PartFactoryChili3d` for one older
+    than Chili3D runs on.

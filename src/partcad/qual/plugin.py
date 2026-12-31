@@ -418,7 +418,7 @@ class PluginQualification(Qualification):
             request["subject_format"] = impl.config.get("format")
 
         script = await output.materialize_script(ctx, impl)
-        # Not held down to the CAD ceiling: the subject arrives as a file and
+        # 'cad=False': the subject arrives as a file and
         # nothing in 'wrapper_qual' imports OCP. A check that writes geometry
         # brings its own kernel, in what it declares.
         runtime = ctx.get_python_runtime(

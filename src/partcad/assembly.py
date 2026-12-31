@@ -819,7 +819,7 @@ class Assembly(Shape):
                 "keep_common": bool(keep_common),
             }
 
-            runtime = ctx.get_python_runtime(version="3.11")
+            runtime = ctx.get_python_runtime(version=sandbox_versions.DEFAULT_PYTHON_VERSION)
             await runtime.ensure_async(sandbox_versions.OCP)
 
             # The wrapper writes nothing, but every wrapper is invoked with an

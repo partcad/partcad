@@ -26,10 +26,6 @@ class PartFactoryBuild123d(PartFactoryPython):
     WRAPPERS = ("build123d.py",)
 
     def __init__(self, ctx: "Context", source_project: "Project", target_project: "Project", config, can_create=False):
-        python_version = source_project.python_version
-        if python_version is None:
-            # Stay one step ahead of the minimum required Python version
-            python_version = sandbox_versions.DEFAULT_PYTHON_VERSION
         with pc_logging.Action("InitBuild123d", target_project.name, config["name"]):
             super().__init__(
                 ctx,
@@ -37,7 +33,7 @@ class PartFactoryBuild123d(PartFactoryPython):
                 target_project,
                 config,
                 can_create=can_create,
-                python_version=python_version,
+                python_version=source_project.python_version,
             )
             # Complement the config object here if necessary
             self._create(config)

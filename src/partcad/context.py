@@ -443,11 +443,13 @@ class Context:
         self.runtimes_container = {}
         self.runtimes_container_lock = threading.RLock()
         self.runtimes_python_lock = threading.Lock()
-        # Python versions already reported as held down to MAX_PYTHON_VERSION_CAD,
-        # so the warning is said once rather than once per part.
-        self.python_versions_held = set()
-        # And those reported as given a sandbox with no CAD stack in it, above
-        # MAX_PYTHON_VERSION_CAD, for the same reason.
+        # The Python each sandbox that runs one of the host's has for a default
+        # ('get_python_runtime'), by the sandbox and the default.
+        self.python_versions_here = {}
+
+        # Python versions already reported as given a sandbox with no CAD stack in
+        # it, above MAX_PYTHON_VERSION_CAD, so that it is said once rather than
+        # once per part.
         self.python_versions_bare = set()
         # Whether the 'useDockerPython' deprecation has been said, so that a
         # command over a tree of parts says it once rather than per part.
@@ -2820,92 +2822,37 @@ class Context:
     def get_python_runtime(self, version=None, python_runtime=None, image=None, cad=True, gpu=False):
         """The Python sandbox of 'version' this machine uses, created on first use.
 
+        'version' is what somebody asked for, as 'pythonVersion' spells it, or a
+        'sandbox_versions.Default', or None for the default. One that was asked
+        for is the one the sandbox is of, or the sandbox fails to be made and says
+        why: it is never another one instead. A default is the one this machine
+        has where the sandbox is made of the machine's own interpreter ('venv',
+        'none').
+
         'cad' says whether what runs in it exchanges shapes with PartCAD, and so
-        needs the CAD stack PartCAD pins. Only a plugin, a simulation and a
-        qualification check say False: their wrappers import no OCP, so they get
-        the Python they asked for even above
-        sandbox_versions.MAX_PYTHON_VERSION_CAD, in a sandbox with none of the
-        stack (see sandbox_versions.carries_cad_stack). At or below it they share
-        the sandbox everything else renders in, stack and all, as they always did.
+        needs the CAD stack PartCAD pins. A plugin, a simulation and a
+        qualification check say False: their wrappers import no OCP, so that a
+        Python the stack is not built for is no mistake of theirs (see
+        sandbox_versions.carries_cad_stack).
 
         'gpu' is an implementation that needs an NVIDIA GPU ('gpu: true'), and
         is run where it can reach one: see '_gpu_sandbox'.
         """
         with self.runtimes_python_lock:
-            if version is None:
-                version = sandbox_versions.DEFAULT_PYTHON_VERSION
-            # A version like 3.11 declared in YAML arrives as a float; keep it a
-            # string so the runtime name below can be built by concatenation.
-            version = str(version)
-
-            # Every Python sandbox up to the ceiling is given the CAD stack (see
-            # runtime_python.once), so the ceiling belongs here rather than in
-            # the handful of factories that happen to render with it: above it,
-            # pip finds no wheel for anything the sandbox is preloaded with and
-            # every part rendered in it dies on an import of something that was
-            # never installed. Held rather than refused, because a package
-            # asking for a Python newer than these pins is asking for something
-            # reasonable that PartCAD cannot supply yet, and the pins move.
-            #
-            # Only for what needs the stack ('cad'), and for any version that
-            # would be given it anyway: a "3.14.1" asked for by a plugin is a
-            # sandbox with the stack in it (sandbox_versions.carries_cad_stack),
-            # and is held to "3.14" as it always was. The rest -- above the
-            # ceiling, and needing no stack -- is given the version it asked
-            # for, in a sandbox without the stack, so the two never meet in one
-            # environment.
-            #
-            # Only the ceiling. The floor is CadQuery's alone and stays with the
-            # factories that need CadQuery: a 3.10 sandbox is a perfectly good
-            # place to convert an STL.
-            requested = version
-            try:
-                if cad or sandbox_versions.carries_cad_stack(version):
-                    version = sandbox_versions.at_most(version, sandbox_versions.MAX_PYTHON_VERSION_CAD)
-            except ValueError:
-                # The schema's 'pythonVersion' pattern permits a leading ">=",
-                # and 'pc init' writes ">=<the host's version>" into every new
-                # package, so a value that is not a plain "<major>.<minor>" is
-                # something a real package really does carry. It is already not
-                # a version this or the sandbox naming can reason about, and
-                # making the bound the thing that discovers that would turn a
-                # long-standing oddity into a crash. Pass it through untouched,
-                # exactly as before.
-                pass
-            if version != requested and requested not in self.python_versions_held:
-                self.python_versions_held.add(requested)
-                pc_logging.warning(
-                    "Python %s was asked for, but the CAD packages PartCAD pins are built for %s at the newest;"
-                    " using %s instead" % (requested, sandbox_versions.MAX_PYTHON_VERSION_CAD, version)
-                )
-            if not sandbox_versions.carries_cad_stack(version) and version not in self.python_versions_bare:
-                # Said, because what fails without it is a script's own import of
-                # cadquery or build123d, and that names neither the version nor
-                # the reason. Not a warning above the ceiling, where only what
-                # needs no stack arrives: asking for it is not a mistake. Below
-                # the floor (sandbox_versions.MIN_PYTHON_VERSION_CAD) nothing is
-                # held up, so what renders arrives too, and for that it is one.
-                self.python_versions_bare.add(version)
-                if sandbox_versions.is_at_least(version, sandbox_versions.MIN_PYTHON_VERSION_CAD):
-                    pc_logging.info(
-                        "Python %s sandbox: the CAD packages PartCAD pins are built for %s at the newest, so it has"
-                        " none of them (OCP, build123d, CadQuery); a script that imports them needs pythonVersion %s"
-                        " or older"
-                        % (version, sandbox_versions.MAX_PYTHON_VERSION_CAD, sandbox_versions.MAX_PYTHON_VERSION_CAD)
-                    )
-                else:
-                    (pc_logging.warning if cad else pc_logging.info)(
-                        "Python %s sandbox: the CAD packages PartCAD pins are built for %s at the oldest, so it has"
-                        " none of them (OCP, build123d, CadQuery); a script that imports them needs pythonVersion %s"
-                        " or newer"
-                        % (version, sandbox_versions.MIN_PYTHON_VERSION_CAD, sandbox_versions.MIN_PYTHON_VERSION_CAD)
-                    )
+            # One already resolved is left as it is: what chose it may have
+            # chosen another default than PartCAD's.
+            if not isinstance(version, sandbox_versions.Default):
+                version = sandbox_versions.resolve_python_version(version)
 
             requested = python_runtime is not None
             if python_runtime is None:
                 python_runtime = self.preferred_python_sandbox()
                 if python_runtime == "docker" and not self._sandbox_was_declared():
                     python_runtime = self._docker_or_next_best(version)
+
+            if isinstance(version, sandbox_versions.Default):
+                version = self._python_version_here(python_runtime, version)
+            self._note_python_without_cad(version, cad)
 
             # A package's own image is a preference and not a requirement (see
             # 'dockerImage' in the documentation), so an image this machine
@@ -2940,6 +2887,9 @@ class Context:
                     self._note_image_skipped(image, self._why_not_docker(python_runtime, version, requested))
                 image = None
             runtime_name = python_runtime + "-" + version + ("@" + image if image else "") + ("+gpu" if gpus else "")
+            if image and isinstance(version, sandbox_versions.Default):
+                # Of whichever Python the image has, and so not the one somebody asked for this very version in.
+                runtime_name += "+default"
             if runtime_name not in self.runtimes_python:
                 # 'gpus' only where it is asked for, so that a sandbox is asked
                 # for as it always was otherwise.
@@ -2947,6 +2897,38 @@ class Context:
                     self, version, python_runtime, image=image, **({"gpus": True} if gpus else {})
                 )
             return self.runtimes_python[runtime_name]
+
+    def _python_version_here(self, python_runtime: str, version):
+        """The Python a sandbox of this kind is of here, where 'version' is a default and may give way.
+
+        A 'venv' and a 'none' sandbox run an interpreter of this machine's, so
+        the default is the one of those that suits it best and the sandbox is
+        named after what it is. Every other kind provides the default itself.
+        Asked of the machine once per context.
+        """
+        key = (python_runtime, version, version.minimum)
+        if key not in self.python_versions_here:
+            self.python_versions_here[key] = runtime_python_all.version_here(self, version, python_runtime)
+        return self.python_versions_here[key]
+
+    def _note_python_without_cad(self, version: str, cad: bool) -> None:
+        """Say once that the sandboxes of this Python hold none of the CAD stack, where they do not.
+
+        Because what fails without it may be a script's own import of cadquery or
+        build123d, and that names neither the version nor the reason. A warning
+        to what renders, and not to what needs no stack ('cad').
+        """
+        if sandbox_versions.carries_cad_stack(version) or version in self.python_versions_bare:
+            return
+        self.python_versions_bare.add(version)
+        newer = sandbox_versions.is_at_least(version, sandbox_versions.MIN_PYTHON_VERSION_CAD)
+        bound = sandbox_versions.MAX_PYTHON_VERSION_CAD if newer else sandbox_versions.MIN_PYTHON_VERSION_CAD
+        (pc_logging.warning if cad else pc_logging.info)(
+            "Python %s sandbox: the CAD packages PartCAD pins are built for %s at the %s, so it has none of them"
+            " (OCP, build123d, CadQuery); a script that imports them needs pythonVersion %s or %s, or"
+            " pythonRequirements that name versions built for this one"
+            % (version, bound, "newest" if newer else "oldest", bound, "older" if newer else "newer")
+        )
 
     def _gpu_sandbox(self, version: str, image, requested: bool):
         """Where an implementation that needs a GPU runs, when the sandbox would be 'docker': (sandbox, image, gpus).
@@ -3081,17 +3063,21 @@ class Context:
         with self.runtimes_javascript_lock:
             if version is None:
                 version = sandbox_versions.DEFAULT_NODE_VERSION
-            # A version like 22 declared in YAML arrives as an int, and one like
-            # 22.11 as a float; both name the same major line.
-            version = sandbox_versions.node_major_version(str(version))
+            elif not isinstance(version, sandbox_versions.Default):
+                # A version like 22 declared in YAML arrives as an int, and one
+                # like 22.11 as a float; both name the same major line.
+                version = sandbox_versions.node_major_version(str(version))
             if javascript_runtime is None:
                 javascript_runtime = self.user_config.javascript_sandbox
             runtime_name = javascript_runtime + "-" + version
+            if isinstance(version, sandbox_versions.Default):
+                # Which may turn out to be another one, where the host's is run.
+                runtime_name += "+default"
             if runtime_name not in self.runtimes_javascript:
                 runtime = runtime_javascript_all.create(self, version, javascript_runtime)
-                # A runtime does not have to end up being the version that was
-                # asked for: the 'none' sandbox is whatever Node.js the host
-                # has, and reports that (see NoneJavaScriptRuntime). Two
+                # A runtime does not have to end up being the default it was
+                # asked for: the 'none' sandbox is of whatever Node.js the host
+                # has, and says so (see NoneJavaScriptRuntime). Two
                 # requests that resolve to the same one have to be the same
                 # object, or they would hold separate in-process locks over one
                 # sandbox directory and each re-check its install guards.

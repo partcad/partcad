@@ -48,7 +48,7 @@ def _wanted(ctx) -> Dict[Tuple[str, Optional[str], Tuple[str, ...]], Tuple[Any, 
     # What reads a file, measures and draws runs here, whatever the packages say.
     wanted: Dict[Tuple[str, Optional[str], Tuple[str, ...]], Tuple[Any, dict]] = {(default, None, ()): (None, {})}
     for project in _own_packages(ctx):
-        version = str(project.python_version or default)
+        version = project.python_version or default
         for section in _SECTIONS:
             for config in (project.config_obj.get(section) or {}).values():
                 config = config if isinstance(config, dict) else {}

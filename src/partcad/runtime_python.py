@@ -22,7 +22,16 @@ import typing
 from partcad_utils import net_retry
 
 from . import logging as pc_logging
-from . import process_crash, runtime, sandbox_coverage, sandbox_lock, sandbox_versions, sandbox_zygote, telemetry
+from . import (
+    process_crash,
+    runtime,
+    sandbox_coverage,
+    sandbox_layer,
+    sandbox_lock,
+    sandbox_versions,
+    sandbox_zygote,
+    telemetry,
+)
 from .process_crash import (  # noqa: F401  (re-exported)
     describe_exit_code,
     describe_termination,
@@ -32,6 +41,14 @@ from .process_crash import (  # noqa: F401  (re-exported)
 from .process_output import answer as stdout_of
 from .process_output import decode as decode_output
 from .process_output import loggable
+from .sandbox_layer import (  # noqa: F401  (re-exported)
+    BASE_SITE_DIRS_COMMAND,
+    LAYER_PTH,
+    LINK_LAYER_COMMAND,
+    layer_created,
+    layer_linked,
+    read_site_dirs,
+)
 
 if typing.TYPE_CHECKING:
     from .context import Context
@@ -47,6 +64,11 @@ if typing.TYPE_CHECKING:
 # same additions shares one; it is written only while it is being provisioned,
 # and read by any number of runs at once afterwards.
 #
+# What the base holds is what PartCAD chose, and it is shared only by runs that
+# can do with it. One that asks for the CAD stack at another version, or for
+# something the base does not go with, gets a layer that does not see the base at
+# all (see 'sandbox_layer', which is how a layer is provisioned).
+#
 # Why not '--system-site-packages': a v-env made by an interpreter that is
 # itself a venv's -- the 'venv' and 'docker' sandboxes -- would see the system
 # interpreter's site-packages through it rather than the sandbox's.
@@ -55,45 +77,12 @@ if typing.TYPE_CHECKING:
 # lock recover the layer's hash from the path alone.
 VENV_PREFIX = "v-env-"
 
-# The file in a layer's site-packages that puts the base's site-packages on
-# sys.path after the layer's own.
-LAYER_PTH = "_partcad_base.pth"
-
-# The guard recording that a layer has been linked to its base -- written once
-# LAYER_PTH is, so a layer whose creation was interrupted is linked again.
+# The guard recording that a layer holds everything it is for. Written once, when
+# the last step of provisioning it has succeeded, so a layer whose provisioning
+# was interrupted or failed is provisioned again. One guard and not one per
+# requirement: a layer is named after everything it is to hold ('place_session')
+# and everything is installed in it together, so it is either done or it is not.
 LAYER_GUARD = "partcad:layer"
-
-# What the base's own interpreter is asked for the directories its packages are
-# in: the ones a layer has to see.
-BASE_SITE_DIRS_COMMAND = (
-    "-c",
-    "import sysconfig; print(sysconfig.get_path('purelib')); print(sysconfig.get_path('platlib'))",
-)
-
-# Run by a layer's interpreter, with the base's directories as its arguments:
-# writes LAYER_PTH where that interpreter keeps its own packages. Run there
-# rather than written from here because only the layer's interpreter knows where
-# that is -- in the 'docker' sandbox it is a path inside the container.
-LINK_LAYER_COMMAND = (
-    "-c",
-    "import pathlib, sys, sysconfig; "
-    "pathlib.Path(sysconfig.get_path('purelib'), %r).write_text('\\n'.join(sys.argv[1:]) + '\\n')" % LAYER_PTH,
-)
-
-
-def read_site_dirs(exitcode, stdout, stderr) -> list:
-    """The base's package directories, from what BASE_SITE_DIRS_COMMAND printed, each once."""
-    site_dirs = []
-    for line in (stdout or "").splitlines():
-        line = line.strip()
-        if line and line not in site_dirs:
-            site_dirs.append(line)
-    if exitcode != 0 or not site_dirs:
-        raise Exception(
-            "Failed to find where the sandbox keeps its packages: %s"
-            % ((stderr or "").strip() or "exit code %s" % exitcode)
-        )
-    return site_dirs
 
 
 # How much of what a failed pip said a failure quotes: its last lines, which is
@@ -107,29 +96,14 @@ def _said_last(stderr) -> str:
     return "\n".join(lines[-_SAID_LINES:])
 
 
-def layer_created(path, exitcode, stderr) -> None:
-    """Fail with what went wrong when '-m venv' did not build a layer."""
-    if exitcode != 0:
-        raise Exception(
-            "Failed to create the layer %s: %s" % (path, (stderr or "").strip() or "exit code %s" % exitcode)
-        )
-
-
-def layer_linked(path, exitcode, stderr) -> None:
-    """Record that a layer sees its base, or fail with why it does not."""
-    if exitcode != 0:
-        raise Exception(
-            "Failed to link the layer %s to its sandbox: %s"
-            % (path, (stderr or "").strip() or "exit code %s" % exitcode)
-        )
-    pathlib.Path(get_guard_path(path, LAYER_GUARD)).touch()
-
-
-# Part of every Python sandbox's directory name. A sandbox provisioned before
-# sandboxes were layered holds CadQuery's OCP in its own environment and was
-# written to by every render; it is left as it is -- a PartCAD of that release
-# may still be running out of it -- and the layered one is built beside it.
-SANDBOX_LAYOUT = "layered"
+# Part of every Python sandbox's directory name. A sandbox laid out another way is
+# left as it is -- a PartCAD of the release that made it may still be running out
+# of it -- and this one is built beside it. Before 'layered' a sandbox held
+# CadQuery's OCP in its own environment and was written to by every render.
+# Before 'layered-2' one named after a Python version could have been built from
+# another, a layer was recorded as linked before anything was installed in it, and
+# what was installed in it was what PartCAD chose, whatever had been asked for.
+SANDBOX_LAYOUT = "layered-2"
 
 
 def get_local_partcad_pkg(dep: str) -> str:
@@ -140,12 +114,15 @@ def get_local_partcad_pkg(dep: str) -> str:
     return dep
 
 
-# Dependencies are installed one "pip install" invocation at a time, so pip
-# never sees the constraints of the whole environment at once and cannot detect
-# a conflict between them. That matters most for OCP: loading two OCP builds
-# into one interpreter crashes the wrapper process with no Python traceback and
-# no stderr at all. These constraints are passed to every "pip install" so the
-# bound holds regardless of the order the factories install things in.
+# What the default CAD stack is held to, in the base and in what is linked over it.
+# The base is installed one "pip install" invocation at a time, so pip never sees
+# all of it at once and cannot detect a conflict within it. That matters most for
+# OCP: loading two OCP builds into one interpreter crashes the wrapper process
+# with no Python traceback and no stderr at all. So these are passed to every
+# "pip install" that has the base in sight.
+#
+# And to no other: they bound what PartCAD chose. A layer of its own, which is
+# where a version somebody asked for goes, is given SUPPORTED_CONSTRAINTS.
 #
 # Since 7.9 both 'cadquery-ocp' (what cadquery depends on) and
 # 'cadquery-ocp-novtk' (what build123d 0.11 depends on) declare
@@ -162,7 +139,7 @@ def get_local_partcad_pkg(dep: str) -> str:
 # ocpsvg is bounded for the same reason: it depends on the proxy directly and
 # build123d's own bound on it is wide.
 #
-# The numba entry is a different problem that lands in the same file: a platform
+# PLATFORM_CONSTRAINTS is a different problem that lands in the same file: a platform
 # gap, the one sandbox_versions.NLOPT documents, one layer further down and with
 # the opposite failure mode. 'cadquery' 2.8 depends on numba, numba depends on
 # llvmlite, and the two dropped macOS x86_64 wheels in lockstep -- numba 0.62.1
@@ -187,10 +164,24 @@ def get_local_partcad_pkg(dep: str) -> str:
 #
 # The residual gap NLOPT describes applies here too: Intel macOS wheels stop at
 # cp313, so a 3.14 sandbox on that platform still finds nothing to install.
+PLATFORM_CONSTRAINTS = [
+    'numba<=0.62.1; sys_platform == "darwin" and platform_machine == "x86_64"',
+]
 PIP_CONSTRAINTS = [
     "cadquery-ocp-proxy>=7.9,<8.0",
     "ocpsvg>=0.6,<0.7",
-    'numba<=0.62.1; sys_platform == "darwin" and platform_machine == "x86_64"',
+    *PLATFORM_CONSTRAINTS,
+]
+
+# What a layer of its own is held to: the releases PartCAD's wrappers run on.
+# They import OCP themselves, whatever the version, so one they cannot run on is
+# one nothing can be built with, and pip saying that it is out of bounds is said
+# sooner and better than an import failing in the middle of a wrapper.
+SUPPORTED_CONSTRAINTS = [
+    "cadquery-ocp>=7.7,<8",
+    "cadquery-ocp-novtk>=7.7,<8",
+    "build123d<0.13",
+    *PLATFORM_CONSTRAINTS,
 ]
 
 
@@ -341,21 +332,14 @@ def shape_requirements(config) -> list[str]:
 
 
 def environment_requirements(project, config) -> list[str]:
-    """Everything installed into the sandbox a shape renders in.
+    """Everything installed into the sandbox a shape renders in (see 'sandbox_versions.environment_requirements').
 
     The CAD stack PartCAD supplies comes first: every sandbox carries it, the
-    base or a layer over it, and 'reconcile_requirement()' holds a package to
-    those versions, so a bump moves every sandboxed shape - which is the point,
-    since those versions are what produced it.
-
-    The package's and the shape's own requirements are then reconciled the same
-    way the installer reconciles them, so that a requirement PartCAD would
-    override does not key as though it had been honored.
+    base or a layer over it, so a bump moves every sandboxed shape - which is the
+    point, since those versions are what produced it. A shape that asks for
+    another version of it carries what it asked for instead.
     """
-    requirements = list(sandbox_versions.PINNED_REQUIREMENTS)
-    requirements += package_requirements(project)
-    requirements += shape_requirements(config)
-    return [sandbox_versions.reconcile_requirement(requirement)[0] for requirement in requirements]
+    return sandbox_versions.environment_requirements(package_requirements(project) + shape_requirements(config))
 
 
 @telemetry.instrument()
@@ -430,10 +414,12 @@ def _indexes(index_urls) -> dict:
     return {"index_urls": urls} if urls else {}
 
 
-def _index_argument(session) -> dict:
-    """The 'index_urls' an install into a session's layer is given: only where the session names any."""
-    urls = list(session.get("index_urls") or ())
-    return {"index_urls": urls} if urls else {}
+def _next_step(steps, answer):
+    """The step of provisioning a layer that follows the one 'answer' is of ('sandbox_layer.Layer.steps'); None at the end."""
+    try:
+        return steps.send(answer)
+    except StopIteration:
+        return None
 
 
 # The environments this process has provisioned, or found provisioned, by whichever
@@ -458,8 +444,8 @@ class PythonRuntime(runtime.Runtime):
         self.is_mamba = False
 
         # Where the base keeps its packages, as its own interpreter reports
-        # them: what every layer's LAYER_PTH names. Asked once per runtime.
-        self.base_site_dirs = None
+        # them: what every linked layer's LAYER_PTH names. Asked once per runtime.
+        self.base_site_dirs = []
 
         # Whether once() has run to completion in this process. The sandbox
         # itself is provisioned once and for all, but every run_async(),
@@ -468,10 +454,6 @@ class PythonRuntime(runtime.Runtime):
         # interpreter to ask the prefix its version -- several times for every
         # single file rendered.
         self.provisioned = False
-
-        # Requirements already reported as superseded by the pinned CAD stack,
-        # so the warning is emitted once per runtime instead of once per part.
-        self.superseded_requirements = set()
 
         # The path to the Python executable
         self.exec_path = None
@@ -567,17 +549,78 @@ class PythonRuntime(runtime.Runtime):
         asked for 3.11 and handed 3.14, the backport of 'compression.zstd' has
         no release that installs.
 
-        The version asked for, here: 'conda' and 'docker' provision exactly
-        that interpreter. 'venv' and 'none' cannot, and answer what they got instead.
+        The version asked for, here: 'conda' provisions exactly that
+        interpreter. A sandbox made of one that is there already asks it.
         """
         return self.version
 
-    def _probe_version(self, interpreter: str) -> str | None:
-        """Ask 'interpreter' its 'major.minor', or None if it would not say."""
+    def zstd_requirement(self) -> str | None:
+        """What this sandbox has to install for zstd (see 'sandbox_versions.zstd_requirement')."""
+        return sandbox_versions.zstd_requirement(self.interpreter_version())
+
+    def version_here(self) -> str:
+        """The default this sandbox was asked for, as the version it is of here (see 'runtime_python_all.version_here').
+
+        The version its interpreter is, where that will do; and the default as it
+        was where not, for making the sandbox to say why.
+        """
+        if not isinstance(self.version, sandbox_versions.Default):
+            return self.version
+        actual = self.interpreter_version()
+        if not self._is_asked_for(actual, self.exec_path):
+            return self.version
+        return sandbox_versions.Default(actual, minimum=self.version.minimum)
+
+    def _is_asked_for(self, actual: str, interpreter: str | None = None) -> bool:
+        """Whether a sandbox asked for at 'self.version' may run on Python 'actual', which 'interpreter' is.
+
+        Only the very version, where somebody named one, down to the patch
+        release if they named that; any that is not too old, where it is a
+        default.
+        """
+        default = isinstance(self.version, sandbox_versions.Default)
+        asked = getattr(self.version, "minimum", None) if default else self.version
+        if asked is None:
+            return True
+        if asked.count(".") > actual.count(".") and interpreter is not None:
+            actual = self._probe_version(interpreter, components=3) or actual
+        if asked.count(".") > actual.count("."):
+            # It would not say its patch release, so it is taken at its minor one.
+            asked = sandbox_versions.major_minor(asked)
+        return sandbox_versions.is_at_least(actual, asked) if default else sandbox_versions.python_is(asked, actual)
+
+    def refuse_version(self, actual: str, interpreter: str | None, of: str, on_path: str = "a Python %s") -> None:
+        """Fail where the interpreter of this machine's that the sandbox would run is not the Python asked for.
+
+        'of' says which interpreter that is, and 'on_path' what would have to be on PATH for it to be the right one.
+        """
+        if self._is_asked_for(actual, interpreter):
+            return
+        minimum = getattr(self.version, "minimum", None)
+        raise RuntimeError(
+            "Python %s was asked for and this host has %s: the '%s' sandbox %s, and is never of another version than"
+            " the one asked for. Have %s on PATH, or use a sandbox that brings its own: 'conda' or 'docker'"
+            " ('pythonSandbox').%s"
+            % (
+                "%s or newer" % minimum if minimum else self.version,
+                actual,
+                self.sandbox,
+                of,
+                on_path % (minimum or self.version),
+                (
+                    ""
+                    if minimum
+                    else " Any newer one will do for a package that says so: 'pythonVersion: \">=%s\"'." % self.version
+                ),
+            )
+        )
+
+    def _probe_version(self, interpreter: str, components: int = 2) -> str | None:
+        """Ask 'interpreter' its 'major.minor' (or as many components as said), or None if it would not say."""
         try:
             return (
                 subprocess.run(
-                    [interpreter, "-c", "import sys; print('%d.%d' % sys.version_info[:2])"],
+                    [interpreter, "-c", "import sys; print('.'.join(map(str, sys.version_info[:%d])))" % components],
                     capture_output=True,
                     text=True,
                     # Python prints in the locale's encoding, which text mode reads it
@@ -638,75 +681,143 @@ class PythonRuntime(runtime.Runtime):
 
     # ------------------------------------------------------------- layers --
     #
-    # Each step comes in the two flavours the rest of this class does, and the
-    # caller holds the layer's lock for writing. See VENV_PREFIX for what a
-    # layer is.
+    # What the steps are is 'sandbox_layer''s to say; here they are run, in the
+    # two flavours the rest of this class does. The caller holds the layer's
+    # lock for writing. See VENV_PREFIX for what a layer is.
+
+    def layer_of(self, session) -> sandbox_layer.Layer:
+        """The layer a session runs in, and what it is to hold."""
+        asked_for = session["deps"]
+        own = [*self.own_base_requirements(), *asked_for]
+        return sandbox_layer.Layer(
+            session["path"],
+            None if session["own"] else sandbox_versions.linked_requirements([*asked_for, *self._offered(session)]),
+            sandbox_versions.own_requirements(own),
+            linked_constraints=PIP_CONSTRAINTS,
+            own_constraints=[*SUPPORTED_CONSTRAINTS, *sandbox_versions.ocp_build_constraints(asked_for)],
+            index_urls=session.get("index_urls") or (),
+            pip_flags=self.pip_flags,
+            install_flags=self.pip_install_flags,
+            said=_said_last,
+            conflicts=lambda *answer: self.report_dependency_conflicts(*answer, path=session["path"]),
+            gave_way=lambda departed: pc_logging.info(
+                "%s: %s" % (session["name"], sandbox_layer.gave_way_said(self._said_by_somebody(session), departed))
+            ),
+            constraints_path=os.path.join(session["path"], sandbox_layer.CONSTRAINTS_FILE),
+        )
+
+    def own_base_requirements(self) -> list:
+        """What every layer of its own is given besides what its session asks for.
+
+        What the base has and such a layer does not see: what a wrapper reads its
+        request and the shapes in it with, and what this kind of sandbox adds to
+        its base. Nothing here is named by a version unless it is: see
+        'sandbox_versions.own_requirements'.
+        """
+        zstd = self.zstd_requirement()
+        requirements = [zstd] if zstd else []
+        if self.carries_cad_stack:
+            requirements += [sandbox_versions.OCP, sandbox_versions.NUMPY, *self.EXTRA_BASE_REQUIREMENTS]
+        return requirements
 
     def provision_layer_onced_locked(self, session) -> None:
-        """Build a session's layer if need be, link it to the base and install what it adds."""
+        """Make a session's layer hold what the session asks for."""
+        with self._provisioning(session) as steps:
+            answer = None
+            while (step := _next_step(steps, answer)) is not None:
+                attempt = 0
+                while True:
+                    with self._running_step(session, step, attempt):
+                        answer = self.run_onced_locked(step.command, path=self._path_of_step(session, step))
+                    patience = self._patience_with_step(step, attempt, answer)
+                    if patience is None:
+                        break
+                    time.sleep(patience)
+                    attempt += 1
+
+    async def provision_layer_async_onced_locked(self, session) -> None:
+        """The asynchronous twin of provision_layer_onced_locked()."""
+        with self._provisioning(session) as steps:
+            answer = None
+            while (step := _next_step(steps, answer)) is not None:
+                attempt = 0
+                while True:
+                    with self._running_step(session, step, attempt):
+                        answer = await self.run_async_onced_locked(step.command, path=self._path_of_step(session, step))
+                    patience = self._patience_with_step(step, attempt, answer)
+                    if patience is None:
+                        break
+                    await asyncio.sleep(patience)
+                    attempt += 1
+
+    @contextlib.contextmanager
+    def _provisioning(self, session):
+        """The steps that provision a session's layer, said once; the layer is recorded as provisioned after the last."""
         path = session["path"]
+        self.refuse_unavailable(session["missing"] if not session["own"] else ())
         with self.installing(session["missing"], path, made=self.layer_made(path)):
-            self.provision_layer_onced_locked_said(session)
+            yield self.layer_of(session).steps(os.path.exists(path), self.base_site_dirs)
+        pathlib.Path(get_guard_path(path, LAYER_GUARD)).touch()
+        # A zygote of this environment imported what was there before.
+        sandbox_zygote.retire(path)
+
+    @contextlib.contextmanager
+    def _running_step(self, session, step, attempt):
+        """Around one command of provisioning a layer: what it is said to be, and whose its failure is to say.
+
+        Never this command's own: 'sandbox_layer' raises what a failure means, or
+        goes another way, and an error logged as well would fail a command whose
+        layer was then provisioned.
+        """
+        path = session["path"]
+        if step.installs:
+            label = "%s in %s" % (", ".join(self.install_label(each, None) for each in step.installs), path)
+            said = [
+                pc_logging.Action("PipInst", self.version, label),
+                self.install_window(label, "installing " + label),
+            ]
+        elif step.command[:2] == ["-m", "venv"]:
+            pc_logging.debug("Creating a layer: %s" % path)
+            said = [
+                pc_logging.Action("v-env", self.version, session["name"]),
+                self.install_window(session["name"], "creating the layer " + path),
+            ]
+        else:
+            said = []
+        with contextlib.ExitStack() as stack:
+            for each in said:
+                stack.enter_context(each)
+            stack.enter_context(process_crash.failure_said_by_caller())
+            yield
+
+    @staticmethod
+    def _path_of_step(session, step):
+        """The environment whose interpreter runs a step, as 'run_onced_locked' takes it."""
+        return session["path"] if step.by == sandbox_layer.LAYER else None
+
+    def _patience_with_step(self, step, attempt, answer):
+        """How long to wait before running a step that failed again; None where it is not to be run again."""
+        if not step.installs:
+            return None
+        exitcode, _, stderr = answer
+        label = ", ".join(self.install_label(each, None) for each in step.installs)
+        return self.install_patience(label, attempt, exitcode, stderr)
 
     def layer_made(self, path):
         """What 'installing' says is made for a layer at 'path': the layer, if it is not there yet."""
         return None if os.path.exists(path) else "the layer " + path
 
-    def provision_layer_onced_locked_said(self, session) -> None:
-        """provision_layer_onced_locked(), once what it does has been said."""
-        path = session["path"]
-        created = not os.path.exists(path)
-        if created:
-            with (
-                pc_logging.Action("v-env", self.version, session["name"]),
-                self.install_window(session["name"], "creating the layer " + path),
-            ):
-                pc_logging.debug("Creating a layer: %s" % path)
-                exitcode, _, stderr = self.run_onced_locked(["-m", "venv", "--upgrade-deps", path])
-            layer_created(path, exitcode, stderr)
-        if not os.path.exists(get_guard_path(path, LAYER_GUARD)):
-            site_dirs = self.base_site_dirs
-            if site_dirs is None:
-                exitcode, stdout, stderr = self.run_onced_locked(list(BASE_SITE_DIRS_COMMAND))
-                site_dirs = read_site_dirs(exitcode, stdout, stderr)
-                self.base_site_dirs = site_dirs
-            exitcode, _, stderr = self.run_onced_locked([*LINK_LAYER_COMMAND, *site_dirs], path=path)
-            layer_linked(path, exitcode, stderr)
-        for requirement in session["missing"]:
-            self.ensure_onced_locked(requirement, path=path, **_index_argument(session))
-        if created:
-            self.check_deps_onced_locked(path=path)
+    def refuse_unavailable(self, requirements) -> None:
+        """Fail where a default has no release for the Python this sandbox was asked for, saying what to ask for instead.
 
-    async def provision_layer_async_onced_locked(self, session) -> None:
-        """The asynchronous twin of provision_layer_onced_locked()."""
-        path = session["path"]
-        with self.installing(session["missing"], path, made=self.layer_made(path)):
-            await self.provision_layer_async_onced_locked_said(session)
-
-    async def provision_layer_async_onced_locked_said(self, session) -> None:
-        """The asynchronous twin of provision_layer_onced_locked_said()."""
-        path = session["path"]
-        created = not os.path.exists(path)
-        if created:
-            with (
-                pc_logging.Action("v-env", self.version, session["name"]),
-                self.install_window(session["name"], "creating the layer " + path),
-            ):
-                pc_logging.debug("Creating a layer: %s" % path)
-                exitcode, _, stderr = await self.run_async_onced_locked(["-m", "venv", "--upgrade-deps", path])
-            layer_created(path, exitcode, stderr)
-        if not os.path.exists(get_guard_path(path, LAYER_GUARD)):
-            site_dirs = self.base_site_dirs
-            if site_dirs is None:
-                exitcode, stdout, stderr = await self.run_async_onced_locked(list(BASE_SITE_DIRS_COMMAND))
-                site_dirs = read_site_dirs(exitcode, stdout, stderr)
-                self.base_site_dirs = site_dirs
-            exitcode, _, stderr = await self.run_async_onced_locked([*LINK_LAYER_COMMAND, *site_dirs], path=path)
-            layer_linked(path, exitcode, stderr)
-        for requirement in session["missing"]:
-            await self.ensure_async_onced_locked(requirement, path=path, **_index_argument(session))
-        if created:
-            await self.check_deps_async_onced_locked(path=path)
+        pip would say only that it found no version of it. That is somebody's
+        request that cannot be met -- of a Python -- and it is not met by
+        rendering on another one.
+        """
+        for requirement in requirements:
+            reason = sandbox_versions.unavailable(requirement, self.interpreter_version())
+            if reason:
+                raise RuntimeError(reason)
 
     def environment_path(self, session=None, path=None) -> str:
         """The environment a command with these arguments runs out of.
@@ -782,13 +893,13 @@ class PythonRuntime(runtime.Runtime):
 
         The install guard makes this a single stat() once it has run.
         """
-        zstd = sandbox_versions.zstd_requirement(self.interpreter_version())
+        zstd = self.zstd_requirement()
         if zstd:
             self.ensure_onced_locked(zstd)
 
     async def ensure_zstd_onced_locked_async(self):
         """Asynchronous counterpart of ensure_zstd_onced_locked()."""
-        zstd = sandbox_versions.zstd_requirement(self.interpreter_version())
+        zstd = self.zstd_requirement()
         if zstd:
             await self.ensure_async_onced_locked(zstd)
 
@@ -868,7 +979,7 @@ class PythonRuntime(runtime.Runtime):
 
     def base_set(self) -> list:
         """Everything 'once' installs into the sandbox's own environment, in the order it does."""
-        zstd = sandbox_versions.zstd_requirement(self.interpreter_version())
+        zstd = self.zstd_requirement()
         return ([zstd] if zstd else []) + list(self.sandbox_base_requirements(self.version))
 
     def sandbox_base_requirements(self, version: str) -> list:
@@ -1183,49 +1294,34 @@ class PythonRuntime(runtime.Runtime):
         self.once()
         self.ensure_onced(python_package, session=session, path=path, force=force)
 
-    def reconcile_requirement(self, python_package):
-        """Hold the CAD stack in a sandbox to the versions PartCAD pins.
+    def _for_the_base(self, python_package) -> str:
+        """'python_package' as it is installed into the sandbox's own environment, for an install without a session.
 
-        Only in a sandbox that carries that stack (see 'carries_cad_stack').
-
-        A part that asks for its own version of cadquery-ocp, build123d,
-        cadquery, ocp-tessellate, ocpsvg or nlopt would otherwise get it in a
-        layer of its own, over a sandbox holding the pinned one -- a second CAD
-        stack on disk, and half of each on sys.path, which dies inside the
-        wrapper with an ImportError or AttributeError that names neither the
-        offending package nor the version that caused it. Before sandboxes were
-        layered it downgraded the stack under every part sharing the package's
-        v-env instead (see sandbox_versions.PINNED_REQUIREMENTS).
-
-        Substituting the pinned version keeps the sandbox coherent, and the
-        warning - once per runtime, not once per part - says what was overridden
-        so a package that genuinely needs another version is not left guessing.
+        The default that satisfies it, where one does. A version of the CAD stack
+        that departs from the default cannot be installed there at all: every
+        other run of the sandbox reads that environment, and would load half of
+        one generation and half of another. It takes a session, which puts it in
+        a layer of its own, so a caller without one is a mistake to be told of.
         """
-        if not self.carries_cad_stack:
-            # Nothing to hold it to: a sandbox above the CAD ceiling has no
-            # stack of PartCAD's for a second one to collide with, and the pins
-            # have no wheel there. What runs in it asked for what it needs, at
-            # versions that may well install where PartCAD's do not.
-            return python_package
-        python_package, superseded = sandbox_versions.reconcile_requirement(python_package)
-        if superseded is not None and superseded not in self.superseded_requirements:
-            self.superseded_requirements.add(superseded)
-            pc_logging.warning(
-                "Installing '%s' instead of '%s': PartCAD pins the CAD stack across a sandbox, "
-                "and mixing versions of it breaks the other parts that share the same environment."
-                % (python_package, superseded)
+        if self.carries_cad_stack and sandbox_versions.departs_from_defaults(python_package):
+            raise RuntimeError(
+                "'%s' is not the version the %s sandbox holds, and has to be asked for with a session"
+                % (python_package, self.sandbox)
             )
+        python_package = sandbox_versions.resolve_requirement(python_package)
+        self.refuse_unavailable([python_package])
         return python_package
 
     def ensure_onced(self, python_package, session=None, path=None, force=False):
-        python_package = self.reconcile_requirement(python_package)
+        if session:
+            self.ask_of_session(session, python_package)
+            return
+        python_package = self._for_the_base(python_package)
         if path is None:
             path = self.path
 
         force = force or needs_reassert(path, python_package)
-        if session:
-            self.ask_of_session(session, python_package, path)
-        elif not self.installed_onced(python_package, path, force):
+        if not self.installed_onced(python_package, path, force):
             self.warn_base_install(python_package, path)
             with self.sync_lock(path=path, write=True):
                 with self.sync_lock_install():
@@ -1274,10 +1370,9 @@ class PythonRuntime(runtime.Runtime):
         return pc_logging.Timeout(INSTALL_WINDOW_SECONDS, self.version, item, reason=reason)
 
     def missing_of(self, requirements, path) -> list:
-        """Those of ``requirements`` that 'path' does not hold yet, as they will be installed."""
+        """Those of ``requirements`` that 'path' does not hold yet, once each."""
         missing = []
         for requirement in requirements:
-            requirement = self.reconcile_requirement(requirement)
             if requirement in missing:
                 continue
             if not self.installed_onced(requirement, path, needs_reassert(path, requirement)):
@@ -1429,47 +1524,58 @@ class PythonRuntime(runtime.Runtime):
         self.record_install(python_package, path)
 
     def ensure_onced_locked(self, python_package, session=None, path=None, force=False, index_urls=()):
-        python_package = self.reconcile_requirement(python_package)
+        if session:
+            self.ask_of_session(session, python_package)
+            return
+        python_package = self._for_the_base(python_package)
         if path is None:
             path = self.path
 
         force = force or needs_reassert(path, python_package)
-        if session:
-            self.ask_of_session(session, python_package, path)
-        else:
-            self.install_onced_locked(python_package, path, force, index_urls)
+        self.install_onced_locked(python_package, path, force, index_urls)
 
     async def ensure_async(self, python_package, session=None, path=None, force=False):
         await self.once_async()
         await self.ensure_async_onced(python_package, session=session, path=path, force=force)
 
+    async def offer_async(self, python_package, session):
+        """Give a run something it may use without having asked for it: CadQuery, to a plugin that may model with it.
+
+        It is there wherever it goes with what was asked for, and left out where
+        it does not. 'ensure_async' is for what a run cannot do without, which
+        fails where it cannot be had.
+        """
+        await self.once_async()
+        self.ask_of_session(session, python_package, offered=True)
+
     async def ensure_async_onced(self, python_package, session=None, path=None, force=False):
-        python_package = self.reconcile_requirement(python_package)
+        if session:
+            self.ask_of_session(session, python_package)
+            return
+        python_package = self._for_the_base(python_package)
         if path is None:
             path = self.path
 
         # TODO(clairbee): expire the guard file after a certain time
         force = force or needs_reassert(path, python_package)
-        if session:
-            self.ask_of_session(session, python_package, path)
-        elif not self.installed_onced(python_package, path, force):
+        if not self.installed_onced(python_package, path, force):
             self.warn_base_install(python_package, path)
             async with self.async_lock(path=path, write=True):
                 async with self.async_lock_install():
                     await self.install_async_onced_locked(python_package, path, force)
 
     async def ensure_async_onced_locked(self, python_package, session=None, path=None, force=False, index_urls=()):
-        python_package = self.reconcile_requirement(python_package)
+        if session:
+            self.ask_of_session(session, python_package)
+            return
+        python_package = self._for_the_base(python_package)
         if path is None:
             path = self.path
 
         # TODO(clairbee): expire the guard file after a certain time
 
         force = force or needs_reassert(path, python_package)
-        if session:
-            self.ask_of_session(session, python_package, path)
-        else:
-            await self.install_async_onced_locked(python_package, path, force, index_urls)
+        await self.install_async_onced_locked(python_package, path, force, index_urls)
 
     def installing_unless_layered(self, requirements, session):
         """'installing' for a set installed into the sandbox's own environment; nothing for one a layer takes.
@@ -1479,7 +1585,7 @@ class PythonRuntime(runtime.Runtime):
         """
         if session:
             return contextlib.nullcontext()
-        return self.installing(requirements, self.path)
+        return self.installing([sandbox_versions.resolve_requirement(each) for each in requirements], self.path)
 
     async def prepare_for_package(self, project: "Project", session=None):
         await self.once_async()
@@ -1550,8 +1656,8 @@ class PythonRuntime(runtime.Runtime):
         while holding the layer for reading is a run installing behind the back
         of every wrapper reading it.
 
-        Asked of the layer itself -- its guards, which an install writes only
-        once it has finished -- rather than of what this session has seen
+        Asked of the layer itself -- its guard, which is written only once
+        provisioning it has finished -- rather than of what this session has seen
         installed. Every part has a session of its own, and a session that had
         to find out for itself would take its layer for writing on its first
         run, and so wait for every run of the layer in progress to end; the
@@ -1562,30 +1668,33 @@ class PythonRuntime(runtime.Runtime):
         return not self.layer_ready(session)
 
     def layer_ready(self, session) -> bool:
-        """Whether a session's layer has been linked to the base and holds what the session adds."""
-        path = session["path"]
-        if not os.path.exists(get_guard_path(path, LAYER_GUARD)):
-            return False
-        return all(self.installed_onced(requirement, path) for requirement in session["missing"])
+        """Whether a session's layer holds what the session asks for: it is named after all of it, so whether it is done."""
+        return os.path.exists(get_guard_path(session["path"], LAYER_GUARD))
 
     def get_session(self, name: str):
         """What a run needs beyond the base, and so which layer it runs in, if any.
 
-        A session collects what its run asks for ('ensure*(session=...)'). What
-        the base already holds costs nothing; anything else makes the session
-        'dirty' and is added to 'missing', and the session's layer is the one
-        named after 'missing' (see 'place_session'). 'name' is what the session
-        is for, and is only ever shown.
+        A session collects what its run asks for ('ensure*(session=...)'), and
+        what it is given besides ('offer_async'). What the base already holds
+        costs nothing; anything else makes the session 'dirty' and is 'missing',
+        and the session has a layer (see 'place_session'). 'name' is what the
+        session is for, and is only ever shown.
         """
         return {
             "name": name,
             "hash": None,
             "path": None,
             "dirty": False,
-            # Everything asked for, in the order asked.
+            # Everything asked for, as it was asked for and in that order.
             "deps": [],
-            # What of 'deps' the base does not hold: what the layer adds.
+            # What it may use without having asked: see 'offer_async'.
+            "offered": [],
+            # What of them the base does not hold: what the layer adds. All of
+            # them, for a layer of its own.
             "missing": [],
+            # Whether what is asked for departs from the default CAD stack, and
+            # so takes a layer that does not see the base.
+            "own": False,
             # Where besides PyPI the layer's requirements may come from: see
             # 'use_index_urls'.
             "index_urls": [],
@@ -1603,39 +1712,69 @@ class PythonRuntime(runtime.Runtime):
         """
         urls = [url for url in index_urls or () if url]
         session["index_urls"] = list(dict.fromkeys(urls))
-        if session["missing"]:
-            self.place_session(session)
+        self.place_session(session)
 
     def place_session(self, session) -> None:
-        """Name the layer a session runs in after what it adds to the base.
+        """Work out what a session's run needs beyond the base, and name the layer it runs in after that.
 
-        The name is a digest of those requirements as a set, so every run that
-        adds the same ones -- every CadQuery part, whatever its package, and the
-        3MF export -- shares one layer, and a package whose parts ask for
-        nothing the base lacks has none. And of the indexes it may come from,
-        where there are any (see 'use_index_urls'), so that a layer of
-        PyPI's alone keeps the name it always had.
+        Where all of it is PartCAD's own choice the name is a digest of what the
+        base lacks, as a set, so every run that adds the same -- every CadQuery
+        part, whatever its package, and the 3MF export -- shares one layer, and a
+        run that asks for nothing the base lacks has none.
+
+        Where somebody's request is among it, everything the session asks for is
+        in the name, what the base holds included: whether the request goes with
+        that is what the layer is resolved for, and a run that needs something
+        else beside the same request is another question.
+
+        And the indexes it may come from, where there are any (see
+        'use_index_urls').
         """
-        named = "\n".join(sorted(set(session["missing"])))
-        if session.get("index_urls"):
-            named += "\n--extra-index-url\n" + "\n".join(session["index_urls"])
-        digest = hashlib.sha256(named.encode()).hexdigest()[:16]
-        session["hash"] = digest
-        session["path"] = os.path.join(self.path, VENV_PREFIX + digest)
-
-    def ask_of_session(self, session, python_package, path=None) -> None:
-        """Note that a session's run needs a package, and whether the base has it."""
-        session["deps"].append(python_package)
-        if self.installed_onced(python_package, self.path if path is None else path):
+        asked_for = session["deps"]
+        session["own"] = any(sandbox_versions.departs_from_defaults(requirement) for requirement in asked_for)
+        own = sandbox_versions.own_requirements([*self.own_base_requirements(), *asked_for])
+        linked = sandbox_versions.linked_requirements([*asked_for, *self._offered(session)])
+        if session["own"]:
+            session["missing"] = own
+            named = ["--own", *sorted(own)]
+        else:
+            session["missing"] = [each for each in linked if not self.installed_onced(each, self.path)]
+            named = sorted(session["missing"])
+            if not all(isinstance(requirement, sandbox_versions.Default) for requirement in session["missing"]):
+                named = ["--linked", *sorted(linked), "--own", *sorted(own)]
+        session["dirty"] = bool(session["missing"])
+        if not session["dirty"]:
+            session["hash"] = session["path"] = None
             return
-        if python_package == "partcad":
-            # The local package during tests (see get_local_partcad_pkg), which
-            # is what the layer's guard is then named after.
-            python_package = get_local_partcad_pkg(python_package)
-        if python_package not in session["missing"]:
-            session["missing"].append(python_package)
-            self.place_session(session)
-        session["dirty"] = True
+        if session["index_urls"]:
+            named += ["--extra-index-url", *session["index_urls"]]
+        session["hash"] = hashlib.sha256("\n".join(named).encode()).hexdigest()[:16]
+        session["path"] = os.path.join(self.path, VENV_PREFIX + session["hash"])
+
+    def ask_of_session(self, session, python_package, offered=False) -> None:
+        """Note that a session's run needs a package, or is offered one, and where that has it run."""
+        python_package = self._as_installed_here(python_package)
+        noted = session["offered" if offered else "deps"]
+        # A default and the same words from somebody are two things to ask for.
+        is_default = isinstance(python_package, sandbox_versions.Default)
+        if any(each == python_package and isinstance(each, sandbox_versions.Default) == is_default for each in noted):
+            return
+        noted.append(python_package)
+        self.place_session(session)
+
+    def _as_installed_here(self, python_package) -> str:
+        """A requirement as this sandbox installs it: 'partcad' is the local package during tests (get_local_partcad_pkg)."""
+        return get_local_partcad_pkg(python_package) if python_package == "partcad" else python_package
+
+    @staticmethod
+    def _said_by_somebody(session) -> list:
+        """What of what a session asks for is somebody's request, and not PartCAD's own choice."""
+        return [each for each in session["deps"] if not isinstance(each, sandbox_versions.Default)]
+
+    def _offered(self, session) -> list:
+        """What a session is offered that this sandbox's Python can have: one that cannot is not offered, and no error."""
+        version = self.interpreter_version()
+        return [each for each in session["offered"] if not sandbox_versions.unavailable(each, version)]
 
     def warn_base_install(self, python_package, path) -> None:
         """Say so when something installs into the base after it was provisioned.

@@ -2466,7 +2466,7 @@ async def _plugin_runtime_async(ctx: Context, impl: Implementation):
     # - Gazebo - can only arrive in a sandbox built from an image that carries
     # it.
     #
-    # Not held down to the CAD ceiling: the scene goes in as a file and JSON
+    # 'cad=False': the scene goes in as a file and JSON
     # comes out, so the wrapper never imports OCP (see 'wrapper_simulate').
     #
     # A plugin that needs a GPU ('gpu: true') runs where it can reach one (see

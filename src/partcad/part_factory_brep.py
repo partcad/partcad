@@ -2,7 +2,7 @@ import os
 import typing
 
 from . import logging as pc_logging
-from . import shape_envelope, telemetry, wrapper
+from . import sandbox_versions, shape_envelope, telemetry, wrapper
 from .exception import PartFactoryError
 from .part_factory_file import PartFactoryFile
 from .process_crash import command_failure
@@ -17,7 +17,7 @@ if typing.TYPE_CHECKING:
 class PartFactoryBrep(PartFactoryFile):
     WRAPPERS = ("brep.py",)
 
-    PYTHON_SANDBOX_VERSION = "3.10"
+    PYTHON_SANDBOX_VERSION = sandbox_versions.DEFAULT_PYTHON_VERSION
 
     def __init__(self, ctx: "Context", source_project: "Project", target_project: "Project", config):
         """

@@ -169,8 +169,9 @@ def test_creating_a_layer_runs_inside_a_window_that_names_it(
     python_runtime, announced, monkeypatch, tmp_path, asynchronous
 ):
     """'venv --upgrade-deps' downloads pip, which is the same silence."""
-    layer = str(tmp_path / (runtime_python.VENV_PREFIX + "0123456789abcdef"))
-    session = {"name": "0123456789abcdef", "path": layer, "missing": [], "dirty": True}
+    session = python_runtime.get_session("//some:part")
+    python_runtime.ask_of_session(session, "alpha==1")
+    layer = session["path"]
     while_venv_ran = []
 
     def run(cmd):
@@ -191,7 +192,13 @@ def test_creating_a_layer_runs_inside_a_window_that_names_it(
     window = runtime_python.INSTALL_WINDOW_SECONDS
     reason = "creating the layer " + layer
     assert while_venv_ran == [("timeout_start", window, reason)]
-    assert _windows(announced) == [("timeout_start", window, reason), ("timeout_end", window, reason)]
+    installing = "installing alpha==1 in " + layer
+    assert _windows(announced) == [
+        ("timeout_start", window, reason),
+        ("timeout_end", window, reason),
+        ("timeout_start", window, installing),
+        ("timeout_end", window, installing),
+    ]
 
 
 # What is said, besides the window: one line when a sandbox or a layer is made and
@@ -269,8 +276,10 @@ def test_an_install_on_its_own_says_its_own_line(python_runtime, said, monkeypat
 def test_a_layer_says_one_line_for_making_it_and_what_it_installs(
     python_runtime, said, monkeypatch, tmp_path, asynchronous
 ):
-    layer = str(tmp_path / (runtime_python.VENV_PREFIX + "0123456789abcdef"))
-    session = {"name": "0123456789abcdef", "path": layer, "missing": ["alpha==1", "beta==2"], "dirty": True}
+    session = python_runtime.get_session("//some:part")
+    for requirement in ("alpha==1", "beta==2"):
+        python_runtime.ask_of_session(session, requirement)
+    layer = session["path"]
 
     def run(cmd):
         if cmd[:2] == ["-m", "venv"]:
@@ -299,13 +308,12 @@ def test_a_shape_s_requirements_are_said_once_and_only_where_they_are_installed(
     """With a session nothing is installed there and then: its layer says what it installs when it is made."""
     _runs(python_runtime, monkeypatch, lambda cmd: (0, "", ""))
     monkeypatch.setattr(python_runtime, "warn_base_install", lambda python_package, path: None)
-    session = {"name": "s", "path": "/nowhere", "missing": [], "dirty": False} if layered else None
-    if layered:
-        monkeypatch.setattr(python_runtime, "ask_of_session", lambda session, package, path: None)
+    session = python_runtime.get_session("//some:part") if layered else None
 
     asyncio.run(python_runtime.prepare_for_shape({"pythonRequirements": ["alpha==1", "beta==2"]}, session))
 
     if layered:
+        assert session["missing"] == ["alpha==1", "beta==2"]
         assert _waits(said) == []
     else:
         assert _waits(said) == [

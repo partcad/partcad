@@ -145,7 +145,7 @@ Besides the package properties and, optionally, a list of imported dependencies,
   poc: <(optional) point of contact, maintainer's email>
   partcad: <(optional) the PartCAD releases that can read this package, as an expression: ">=0.10.23"; see "The PartCAD it needs">
   pythonVersion: <(optional) python version for sandboxing if applicable; defaults to the version PartCAD pins, not the one it runs on; see "The Python it runs on">
-  pythonRequirements: <(python scripts only) the list of dependencies to install>
+  pythonRequirements: <(python scripts only) the list of dependencies to install; see "The libraries it runs with">
   javascriptVersion: <(optional) Node.js major version for sandboxing if applicable>
   javascriptRequirements: <(JavaScript scripts only) the list of npm dependencies to install>
   chili3dVersion: <(Chili3D parts only) the version of Chili3D to render with>
@@ -435,23 +435,62 @@ the version asked for.
 
 .. code-block:: yaml
 
-  pythonVersion: "3.12"
+  pythonVersion: "3.12"       # this one
+  pythonVersion: ">=3.12"     # this one or any newer
 
-Every sandbox a part, an assembly or a file type is made in holds the CAD stack
-PartCAD pins -- OCP and build123d, and CadQuery for a script that imports it --
-so a version newer than the newest that stack is built for (Python 3.14 today)
-is held down to that one, with a warning that says so. Nothing is held up to the
-oldest (Python 3.10): a sandbox asked for an older Python has none of the stack,
-and PartCAD warns once, as it creates the sandbox, that what is made in it needs
-3.10 or newer.
+A version that is asked for is the version there is. Where the sandbox cannot be
+of it -- a ``venv`` or ``none`` sandbox on a machine without that Python, an image
+that carries another -- PartCAD fails and says what would have worked. It never
+runs the script on another one instead. A package that says nothing gets the
+version PartCAD prefers, and one that says only the oldest it can use gets that
+too where it is new enough: neither named a version, so a ``venv`` or a ``none``
+sandbox is then of a Python the machine has, and a sandbox made in a package's
+own ``dockerImage`` is of the one that image carries.
 
-A plugin, a simulation and a qualification check are the exception. What they
-answer is data, not a shape, so they get the version they asked for even above
-3.14 -- in a sandbox with **none** of the CAD stack in it, since none of it can be
-installed there. A script in such a sandbox that imports CadQuery or build123d
-fails on the import, and PartCAD says once, as it creates the sandbox, why. From
-3.10 to 3.14 they share a sandbox with everything else, stack and all.
+The CAD libraries PartCAD installs where a package names no version of them --
+OCP, build123d, CadQuery -- are built for Python 3.10 to 3.14 (CadQuery from
+3.11). A package that asks for another Python, and whose script needs one of
+them, has to ask for a version of the library that Python can have as well (see
+:ref:`python-requirements`). What needs none of them runs all the same: a
+plugin, a simulation and a qualification check answer with data, not a shape. A
+script of theirs that imports CadQuery or build123d in such a sandbox fails on the
+import, and PartCAD says why, once, as it creates the sandbox.
 
+.. _python-requirements:
+
+The libraries it runs with
+--------------------------
+
+``pythonRequirements`` -- on the package, on an object, or on both -- is what is
+installed for a package's scripts, written as in ``requirements.txt``:
+
+.. code-block:: yaml
+
+  pythonRequirements:
+    - bd_warehouse==0.3.0
+    - numpy==1.26.4
+
+Nothing has to be said for OCP, build123d, CadQuery and what they come with:
+PartCAD installs versions of its own choosing that are known to go together. A
+package that names one of them, or a range of it, gets what it named.
+
+- What PartCAD chose is kept wherever it meets every requirement, and the sandbox
+  is then shared with everything else that runs on it.
+- Where it does not, the package's requirements are installed together into an
+  environment of its own, and it is PartCAD's choices that give way:
+  ``cadquery==2.7.0`` comes with the OCP that release is built for, and
+  ``numpy==1.26.4`` with the newest CadQuery that works with it. PartCAD says
+  which of its choices gave way.
+- Requirements that cannot be met together are an error, with what ``pip`` said of
+  them, and so is a version that does not exist.
+
+PartCAD's own scripts run beside the package's and exchange shapes with them, so
+an environment with OCP in it has to have one they can use: from 7.7 up to, and
+not including, 8.0. A requirement that leads to another is an error too.
+
+==========
+Validation
+==========
 ==========
 Validation
 ==========

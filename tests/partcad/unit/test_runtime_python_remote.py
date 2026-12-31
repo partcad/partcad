@@ -21,7 +21,7 @@ import types
 
 import pytest
 
-from partcad import runtime, runtime_python_remote
+from partcad import runtime, runtime_python_remote, sandbox_versions
 from partcad_utils import container_files, container_service
 
 IMAGE = "ghcr.io/x/solver:abc"
@@ -159,6 +159,25 @@ def test_the_request_names_the_image_and_the_version(tmp_path, monkeypatch):
 
     assert service.params["image"] == IMAGE
     assert service.params["python_version"] == "3.11"
+    assert "python_default" not in service.params
+
+
+@pytest.mark.parametrize("minimum", [None, "3.10"])
+def test_a_version_nobody_asked_for_is_sent_as_the_default_it_is(tmp_path, monkeypatch, minimum):
+    """The image may carry another, and is then what decides: here and of what zstd needs, which is for pip to say."""
+    service = _Service()
+    monkeypatch.setattr(runtime_python_remote, "RuntimeJsonRpcClient", service)
+    default = sandbox_versions.Default("3.14", minimum=minimum)
+
+    runtime_python_remote.RemotePythonRuntime(_ctx(tmp_path), default, image=IMAGE).run(["-c", "pass"])
+    assert service.params["python_version"] == "3.14"
+    assert service.params["python_default"] == {"minimum": minimum}
+    assert sandbox_versions.ZSTD + '; python_version < "3.14"' in service.params["requirements"]
+
+    # PartCAD's own image is the one of the version, whoever chose it.
+    runtime_python_remote.RemotePythonRuntime(_ctx(tmp_path), default).run(["-c", "pass"])
+    assert "python_default" not in service.params
+    assert not [each for each in service.params["requirements"] if "zstd" in each]
 
 
 def test_the_command_carries_no_interpreter(tmp_path, monkeypatch):
@@ -192,6 +211,66 @@ def test_requirements_accumulate_and_travel_with_every_request(tmp_path, monkeyp
     assert sent[-2:] == ["numpy==2.4.1", "trimesh"]
     assert [r for r in sent if r in base] == base
     assert len(sent) == len(set(sent))
+
+
+class _ServiceBeforeLayers(_Service):
+    """A service that takes frames and keeps one environment for everybody."""
+
+    def protocol(self):
+        return container_service.LAYER_PROTOCOL - 1
+
+
+def _run_a_part(tmp_path, monkeypatch, service, *asked):
+    """Run a command with the session of a CadQuery part that asked for 'asked'."""
+    monkeypatch.setattr(runtime_python_remote, "RuntimeJsonRpcClient", service)
+    made = _runtime(tmp_path)
+    session = made.get_session("//some:part")
+    for requirement in [sandbox_versions.CADQUERY, sandbox_versions.CADQUERY_OCP, *asked]:
+        made.ensure(requirement, session=session)
+    answer = made.run(["-c", "pass"], session=session)
+    return made, session, answer
+
+
+@pytest.mark.parametrize("asked, own", [([], False), (["requests"], False), (["cadquery==2.7.0"], True)])
+def test_what_a_run_needs_beyond_every_environment_is_a_layer_over_there(tmp_path, monkeypatch, asked, own):
+    """As in every other sandbox: a version somebody asked for is nobody else's, and is never exchanged."""
+    service = _Service()
+    made, session, _ = _run_a_part(tmp_path, monkeypatch, service, *asked)
+    layer = service.params["layer"]
+
+    assert layer["name"] == os.path.basename(session["path"])
+    assert service.params["requirements"] == made.base_set()
+    if own:
+        assert layer["linked"] is None
+        assert "cadquery==2.7.0" in layer["own"] and sandbox_versions.CADQUERY not in layer["own"]
+    else:
+        assert layer["linked"] == [sandbox_versions.CADQUERY, sandbox_versions.CADQUERY_OCP, *asked]
+
+
+def test_a_run_that_needs_nothing_more_names_no_layer(tmp_path, monkeypatch):
+    service = _Service()
+    monkeypatch.setattr(runtime_python_remote, "RuntimeJsonRpcClient", service)
+    made = _runtime(tmp_path)
+    session = made.get_session("//some:part")
+    made.ensure(sandbox_versions.BUILD123D, session=session)
+    made.run(["-c", "pass"], session=session)
+    assert "layer" not in service.params
+
+
+def test_a_service_from_before_layers_is_told_the_default_stack_as_it_was(tmp_path, monkeypatch):
+    service = _ServiceBeforeLayers()
+    made, _, _ = _run_a_part(tmp_path, monkeypatch, service, "requests")
+    assert "layer" not in service.params
+    added = [sandbox_versions.CADQUERY, sandbox_versions.CADQUERY_OCP, "requests"]
+    assert service.params["requirements"] == made.base_set() + added
+
+
+def test_a_service_from_before_layers_cannot_have_another_version_of_the_stack(tmp_path, monkeypatch):
+    """One environment for everybody: installed there it would be everybody's, and left out nobody would know."""
+    service = _ServiceBeforeLayers()
+    with pytest.raises(RuntimeError, match="'cadquery==2.7.0'.*Update 'partcad-service-remote-docker'"):
+        _run_a_part(tmp_path, monkeypatch, service, "cadquery==2.7.0")
+    assert service.command is None
 
 
 def test_stdin_travels_as_the_bytes_it_is(tmp_path, monkeypatch):

@@ -51,6 +51,6 @@ poetry --project ../partcad run python ../partcad/dev-tools/profiling/capture_re
 ```
 
 The interpreter is the one PartCAD would have rendered with, which the capture records (and prints): for a PNG, the
-layer under `~/.partcad/sandbox/pc-py-<sandbox>-<version>-layered/` that carries what rasterizing needs beyond the
+layer under `~/.partcad/sandbox/pc-py-<sandbox>-<version>-layered-2/` that carries what rasterizing needs beyond the
 sandbox's own environment, which it sees through a `.pth` file (see `VENV_PREFIX` in `runtime_python.py`).
 The capture builds whatever the object is made of that is not cached yet.

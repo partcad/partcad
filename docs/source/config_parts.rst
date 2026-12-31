@@ -478,11 +478,11 @@ part's choice wins over its package's. Note that not every Chili3D release
 publishes the WebAssembly kernel PartCAD needs - one that does not fails with a
 message naming the version.
 
-Unlike the Python script types, where PartCAD pins CadQuery and build123d and
-overrides a package that asks for a different version, this really is the
-package's choice. A Node.js sandbox is identified by the set of dependencies it
-holds, so a package on its own Chili3D gets an environment of its own and
-changes nothing for any other package - or for another part of the same one.
+A Node.js sandbox is identified by the set of dependencies it holds, so a
+package on its own Chili3D gets an environment of its own and changes nothing
+for any other package - or for another part of the same one. A Node.js that is
+asked for is the one that is used: where the sandbox cannot provide it (see
+:ref:`javascript-sandbox`), or it is too old for Chili3D, that is an error.
 
 Two notes on how this differs from the Python script types:
 

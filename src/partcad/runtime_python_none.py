@@ -37,7 +37,7 @@ class NonePythonRuntime(runtime_python.PythonRuntime):
         self._interpreter_version = None
 
     def interpreter_version(self) -> str:
-        """The version of the interpreter on PATH, which is what this runs whatever version was asked for.
+        """The version of the interpreter on PATH, which is the only one this can run.
 
         Asked for 3.11 - the default - on a host with 3.14, deciding from the
         request installed 'backports.zstd', which has no release for 3.14, and
@@ -49,10 +49,17 @@ class NonePythonRuntime(runtime_python.PythonRuntime):
             self._interpreter_version = probed or self.version
         return self._interpreter_version
 
+    def _refuse_another_version(self) -> None:
+        self.refuse_version(
+            self.interpreter_version(), self.exec_path, "runs the Python on PATH", "a 'python' that is %s"
+        )
+
     def once(self):
+        self._refuse_another_version()
         os.makedirs(self.path, exist_ok=True)
         super().once()
 
     async def once_async(self):
+        self._refuse_another_version()
         os.makedirs(self.path, exist_ok=True)
         await super().once_async()

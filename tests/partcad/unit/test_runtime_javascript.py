@@ -18,6 +18,7 @@ from types import SimpleNamespace
 
 import pytest
 
+import partcad as pc
 from partcad import sandbox_versions
 from partcad.runtime_javascript import (
     BASE_ENV_DIR,
@@ -32,6 +33,7 @@ from partcad.runtime_javascript import (
     package_dir_name,
     runtime_exit_description,
 )
+from partcad.user_config import UserConfig
 
 
 def _bare_runtime(path):
@@ -130,10 +132,28 @@ def test_node_major_version(version, expected):
 
 def test_min_node_version_is_not_above_the_default():
     """A package that asks for nothing must not get a sandbox below the floor."""
-    assert (
-        sandbox_versions.at_least(sandbox_versions.DEFAULT_NODE_VERSION, sandbox_versions.MIN_NODE_VERSION)
-        == sandbox_versions.DEFAULT_NODE_VERSION
-    )
+    assert sandbox_versions.is_at_least(sandbox_versions.DEFAULT_NODE_VERSION, sandbox_versions.MIN_NODE_VERSION)
+
+
+def test_the_host_s_node_is_the_default_and_not_the_one_somebody_asked_for(tmp_path, monkeypatch):
+    """The 'none' sandbox has one Node.js to run. Another that was asked for is refused, as it is about to be used."""
+    monkeypatch.setattr("partcad.runtime_javascript_none.find_node", lambda: "/host/node")
+    monkeypatch.setattr("partcad.runtime_javascript_none.find_npm", lambda: "/host/npm")
+    monkeypatch.setattr("partcad.runtime_javascript_none.host_node_version", lambda path: "24")
+    (tmp_path / "partcad.yaml").write_text("desc: which Node.js\n")
+    user_config = UserConfig()
+    user_config.javascript_sandbox = "none"
+    ctx = pc.Context(str(tmp_path), search_root=False, user_config=user_config)
+
+    default = ctx.get_javascript_runtime()
+    default.verify_node()
+    assert default.version == "24"
+    assert ctx.get_javascript_runtime("24") is default
+
+    asked = ctx.get_javascript_runtime(str(sandbox_versions.DEFAULT_NODE_VERSION))
+    assert asked is not default
+    with pytest.raises(RuntimeError, match="22 was asked for .* has 24"):
+        asked.verify_node()
 
 
 #

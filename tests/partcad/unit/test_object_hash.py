@@ -207,7 +207,7 @@ def test_the_python_of_the_package_is_in_it(tmp_path):
 def test_the_python_it_would_run_on_anyway_is_no_other(tmp_path):
     """What is hashed is the version it comes to, not whether the package wrote it down."""
     default = sandbox_versions.DEFAULT_PYTHON_VERSION
-    assert not _changed(tmp_path, lambda package: package.update(pythonVersion=default))
+    assert not _changed(tmp_path, lambda package: package.update(pythonVersion=str(default)))
 
 
 def test_requirements_are_the_same_wherever_they_are_said(tmp_path):

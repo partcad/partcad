@@ -26,13 +26,6 @@ class PartFactoryCadquery(PartFactoryPython):
     WRAPPERS = ("cadquery.py",)
 
     def __init__(self, ctx: "Context", source_project: "Project", target_project: "Project", config, can_create=False):
-        python_version = source_project.python_version
-        if python_version is None:
-            # Stay one step ahead of the minimum required Python version
-            python_version = sandbox_versions.DEFAULT_PYTHON_VERSION
-        # CadQuery has no release for Python 3.10, so a package that asks for
-        # it still gets rendered on the oldest interpreter CadQuery supports.
-        python_version = sandbox_versions.at_least(python_version, sandbox_versions.MIN_PYTHON_VERSION_CADQUERY)
         with pc_logging.Action("InitCadQuery", target_project.name, config["name"]):
             super().__init__(
                 ctx,
@@ -40,7 +33,7 @@ class PartFactoryCadquery(PartFactoryPython):
                 target_project,
                 config,
                 can_create=can_create,
-                python_version=python_version,
+                python_version=source_project.python_version,
             )
             # Complement the config object here if necessary
             self._create(config)

@@ -7766,7 +7766,7 @@ class Shape(ShapeConfiguration):
                 request["solidify"] = True
             request_serialized = shape_envelope.serialize(request)
 
-            runtime = ctx.get_python_runtime(version="3.11")
+            runtime = ctx.get_python_runtime(version=sandbox_versions.DEFAULT_PYTHON_VERSION)
             await runtime.ensure_async(sandbox_versions.OCP)
 
             with tempfile.TemporaryDirectory(prefix="partcad-solidity-") as unused_dir:

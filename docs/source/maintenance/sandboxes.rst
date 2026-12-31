@@ -49,11 +49,11 @@ That is what lets one package render against build123d 0.11 while another wants
                      where a container is available.
 ``venv``             A plain virtual environment of PartCAD's own, one per interpreter
                      version, under the internal state directory. The default when neither a
-                     container runtime nor conda is installed. Built from whichever Python
-                     the host has, so a package asking for a version the host does not have
-                     is rendered on the host's and told so -- and so not something the
-                     standalone tools can fall back to, since the machine they exist for is
-                     the one with no Python.
+                     container runtime nor conda is installed. Built from a Python the host
+                     has: the one PartCAD prefers of those for a package that names none, and
+                     for one that names a version, that version or an error (see
+                     :ref:`python-version`). So it is not something the standalone tools can
+                     fall back to, since the machine they exist for is the one with no Python.
 ``remote``           A container that does **not** share a filesystem with PartCAD: the
                      inputs are sent to it and the outputs are sent back. This is what a
                      sandbox on another machine needs. Chosen rather than fallen back to,
@@ -62,7 +62,8 @@ That is what lets one package render against build123d 0.11 while another wants
 ``none``             No environment at all: scripts run on the host's own interpreter and
                      their dependencies are installed **into it**. Fast and shares whatever
                      is already there, at the price of writing the CAD stack into the Python
-                     you work with -- and unusable where that Python is not writable.
+                     you work with -- and unusable where that Python is not writable, or is
+                     not the version a package asks for.
 ``pypy``             A conda environment built around PyPy.
 ==================== =========================================================================
 
@@ -344,8 +345,8 @@ that has to be isolated. **The dependency tree is**, and that is provisioned eit
 of the two values is in force.
 
 ``javascriptVersion`` asks for a major version of Node.js, per package or per part, the way
-``pythonVersion`` asks for a Python. Under ``conda`` that is provisioned; under ``none`` a host Node.js that
-does not match is reported rather than silently used.
+``pythonVersion`` asks for a Python. Under ``conda`` that is provisioned; under ``none`` a host Node.js of
+another version is an error, and is used only for a package that asks for none.
 
 .. code-block:: yaml
 

@@ -27,6 +27,7 @@ pinning is *which* commands are run, in what order, and how often.
 """
 
 import json
+import re
 import threading
 import time
 from typing import Any, Callable, Optional
@@ -34,7 +35,8 @@ from typing import Any, Callable, Optional
 from partcad_utils import container_files, containers, framing, net_retry
 from partcad_utils.json_rpc_client import RuntimeJsonRpcClient
 
-from . import sandbox_versions
+from . import logging as pc_logging
+from . import sandbox_layer, sandbox_versions
 from .process_crash import failure_detail, killed_by_signal
 
 # Where the volume is mounted inside every container this service starts. Fixed
@@ -78,7 +80,11 @@ def volume_name(image: str) -> str:
 # build build123d brings, every environment built here that held both had the
 # novtk one, and every CadQuery part in it failed to import. The old directory
 # stays in the volume until the volume is removed.
-GENERATION = 2
+#
+# 3: everything any package asked for was installed into the one environment, one
+# requirement at a time, so what is in an older one is whatever was asked for
+# last. This one holds what every sandbox does, and the rest goes into layers.
+GENERATION = 3
 
 
 def environment_path(version: str) -> str:
@@ -104,6 +110,58 @@ def lock_for(version: str, exclusive: bool) -> dict:
     return {"path": environment_path(version) + ".lock", "exclusive": exclusive}
 
 
+# What a layer may be called: the name is a request's, and it becomes a path.
+_LAYER_NAME = re.compile(r"v-env-[0-9a-f]{8,64}")
+
+# The file in a layer that says it holds everything it is for, written last.
+_LAYER_DONE = ".partcad.provisioned"
+
+# Whether a layer is there (3) and whether it is done (0), asked of the
+# environment it is a layer of: its own interpreter may not exist.
+_LAYER_STATE_COMMAND = (
+    "-c",
+    "import os, sys; layer = sys.argv[1]; "
+    "sys.exit(0 if os.path.exists(os.path.join(layer, %r)) else 3 if os.path.exists(os.path.join(layer, 'bin', 'python'))"
+    " else 4)" % _LAYER_DONE,
+)
+_LAYER_DONE_COMMAND = ("-c", "import pathlib, sys; pathlib.Path(sys.prefix, %r).touch()" % _LAYER_DONE)
+
+
+def layer_path(version: str, layer: dict) -> str:
+    """Where a layer of the environment for one Python version lives: in it, as every other sandbox keeps them."""
+    name = layer.get("name")
+    if not isinstance(name, str) or not _LAYER_NAME.fullmatch(name):
+        raise ValueError("'layer' must have a 'name' that is one: %r" % (name,))
+    return "%s/%s" % (environment_path(version), name)
+
+
+def locks_for(version: str, layer: Optional[dict], exclusive: bool = False):
+    """What a command running out of an environment holds: its lock, and a layer's as well where it runs in one.
+
+    The environment's first, always, so that no two commands wait for each
+    other. 'exclusive' is of the layer, by what provisions it; the environment
+    it is laid over is only read.
+    """
+    if not layer:
+        return lock_for(version, exclusive=exclusive)
+    return [
+        lock_for(version, exclusive=False),
+        {"path": layer_path(version, layer) + ".lock", "exclusive": exclusive},
+    ]
+
+
+# What an interpreter is asked its version with.
+_VERSION_COMMAND = ("-c", "import sys; print('.'.join(map(str, sys.version_info[:3])))")
+
+
+def _is_python(version: str, built: str) -> bool:
+    """Whether what an interpreter said of itself is the Python 'version' names."""
+    try:
+        return sandbox_versions.python_is(version, built)
+    except ValueError:
+        return False
+
+
 def pip_installed(stdout: Optional[str]) -> bool:
     """Whether 'pip install --quiet --report -' installed anything, from what it printed.
 
@@ -127,7 +185,7 @@ class Environments:
     ``run`` is how a command reaches the container -- the service passes
     something that forwards over JSON-RPC, and a test passes something that
     records. It is called as ``run(image, command, lock)``, ``lock`` being
-    `lock_for` the environment, and must return ``(exit_code, stdout, stderr)``.
+    `lock_for` the environment (`locks_for` a layer of it), and must return ``(exit_code, stdout, stderr)``.
 
     ``which`` is how the container is asked which of `IMAGE_PYTHONS` it has,
     called as ``which(image, names)`` and answering what the service's ``which``
@@ -138,7 +196,7 @@ class Environments:
 
     def __init__(
         self,
-        run: Callable[[str, list, dict], tuple],
+        run: Callable[[str, list, Any], tuple],
         which: Optional[Callable[[str, list], Optional[dict]]] = None,
     ):
         self._run = run
@@ -147,8 +205,14 @@ class Environments:
         # (image, version) -> set of requirements already installed there.
         self._installed = {}
         self._built = set()
+        # (image, version, layer's name) of the layers known to be provisioned.
+        self._layers = set()
+        # (image, version) -> where that environment keeps its packages.
+        self._site_dirs = {}
         # image -> the name its interpreter answers to; see '_image_python'.
         self._pythons = {}
+        # image -> the 'major.minor' of that interpreter; see 'version_in'.
+        self._versions = {}
         # (image, version) -> requirements whose files an install since has
         # overwritten, so that their next install is forced; see '_install'.
         self._clobbered = {}
@@ -160,12 +224,17 @@ class Environments:
         with self._lock:
             return self._gates.setdefault(key, threading.Lock())
 
-    def ensure(self, image: str, version: str, requirements: Optional[list] = None) -> str:
-        """Make sure the environment exists and holds ``requirements``.
+    def ensure(
+        self, image: str, version: str, requirements: Optional[list] = None, layer: Optional[dict] = None
+    ) -> str:
+        """Make sure the environment exists and holds ``requirements``, and that ``layer`` of it does where one is named.
 
         Returns the interpreter to run things with. Idempotent, and cheap after
         the first call for a given environment: what it costs then is a
         dictionary lookup, not a round trip to the container.
+
+        ``layer`` is what a run needs beyond what every run has: a 'name', and
+        what it is to hold ('sandbox_layer.Layer.described').
         """
         key = (image, version)
         requirements = list(requirements or [])
@@ -195,7 +264,94 @@ class Environments:
                             self._installed[key].discard(other)
                             clobbered.add(other)
 
-        return interpreter_path(version)
+        if not layer:
+            return interpreter_path(version)
+        path = layer_path(version, layer)
+        known = (image, version, path)
+        with self._gate(known):
+            if known not in self._layers:
+                self._provision(image, version, layer, path)
+                with self._lock:
+                    self._layers.add(known)
+        return path + "/bin/python"
+
+    def _provision(self, image: str, version: str, layer: dict, path: str) -> None:
+        """Make a layer hold what it is for, unless the volume has it already ('sandbox_layer' says how)."""
+        locks = locks_for(version, layer, exclusive=True)
+        state = [interpreter_path(version), *_LAYER_STATE_COMMAND, path]
+        found, _, _ = self._run(image, state, locks_for(version, layer))
+        if found == 0:
+            return
+        made = sandbox_layer.Layer.from_description(
+            path,
+            layer,
+            install_flags=["--no-input", "--prefer-binary"],
+            said=lambda stderr: failure_detail(stderr, 1),
+            gave_way=lambda departed: pc_logging.info(sandbox_layer.gave_way_said(layer["own"], departed)),
+        )
+        with self._lock:
+            site_dirs = self._site_dirs.setdefault((image, version), [])
+        steps = made.steps(found == 3, site_dirs)
+        try:
+            step = next(steps)
+            while True:
+                interpreter = interpreter_path(version) if step.by == sandbox_layer.SANDBOX else path + "/bin/python"
+                command = [interpreter, *step.command]
+                if step.installs:
+                    answer = self._patiently(image, command, locks, ", ".join(step.installs))
+                else:
+                    answer = self._run(image, command, locks)
+                step = steps.send(answer)
+        except StopIteration:
+            pass
+        exitcode, _, stderr = self._run(image, [path + "/bin/python", *_LAYER_DONE_COMMAND], locks)
+        if exitcode != 0:
+            raise RuntimeError("Could not finish %s in %s: %s" % (path, image, failure_detail(stderr, exitcode)))
+
+    def _patiently(self, image: str, command: list, lock, what: str) -> tuple:
+        """Run a 'pip install', again where it failed for the moment only: '(exit code, out, err)'."""
+        attempt = 0
+        while True:
+            exitcode, stdout, stderr = self._run(image, command, lock)
+            if exitcode == 0 or killed_by_signal(exitcode) or not net_retry.says_passing(stderr):
+                break
+            patience = net_retry.again("Installing '%s'" % what, attempt, stderr)
+            if patience is None:
+                break
+            time.sleep(patience)
+            attempt += 1
+        return exitcode, stdout, stderr
+
+    def version_in(self, image: str, version: str) -> str:
+        """The Python of the environment to run in: 'version', or the image's own where that is only a default.
+
+        A package that names an image and no Python has its scripts run on the
+        one the image carries, whatever PartCAD's default is. The environment is
+        named after it, so that it is the one of whoever asks for that very
+        version. Asked of an image once.
+        """
+        if not isinstance(version, sandbox_versions.Default):
+            return version
+        with self._lock:
+            found = self._versions.get(image)
+        if found is None:
+            exitcode, stdout, stderr = self._run(
+                image, [self._image_python(image), *_VERSION_COMMAND], lock_for(version, exclusive=False)
+            )
+            found = (stdout or "").strip()
+            if exitcode != 0 or not _is_python("3", found):
+                raise RuntimeError(
+                    "Could not ask %s which Python it carries: %s"
+                    % (image, failure_detail(stderr, exitcode) if exitcode else "it said '%s'" % found)
+                )
+            with self._lock:
+                self._versions[image] = found
+        if version.minimum is not None and not sandbox_versions.is_at_least(found, version.minimum):
+            raise RuntimeError(
+                "Python %s or newer was asked for, and the image %s carries %s: name an image that carries one, or ask"
+                " for the one it has ('pythonVersion')." % (version.minimum, image, found)
+            )
+        return sandbox_versions.major_minor(found)
 
     def _create(self, image: str, version: str) -> None:
         """Build the environment, if the volume does not already hold one.
@@ -222,15 +378,13 @@ class Environments:
         # imports a wheel built for the other one.
         exitcode, stdout, stderr = self._run(
             image,
-            [interpreter_path(version), "-c", "import sys; print('%d.%d' % sys.version_info[:2])"],
+            [interpreter_path(version), *_VERSION_COMMAND],
             lock_for(version, exclusive=False),
         )
         built = (stdout or "").strip()
-        if exitcode != 0 or built != version:
-            # Said with the way out, because the version asked for is rarely
-            # one anybody chose: an implementation that states none is given
-            # PartCAD's default, and the one place that knows what its image
-            # carries is the implementation naming that image.
+        if exitcode != 0 or not _is_python(version, built):
+            # Said with the way out: the one place that knows what its image
+            # carries is the package naming that image.
             raise RuntimeError(
                 "The remote environment for Python %s in %s is Python %s: that image carries a different "
                 "interpreter than the version asked for. Declare the version the image carries "
@@ -295,16 +449,9 @@ class Environments:
             # With its dependencies, for the reason 'FORCE_REINSTALL_FLAGS' in
             # 'runtime_python' gives: the VTK build fails to load without VTK.
             command.append("--force-reinstall")
-        attempt = 0
-        while True:
-            exitcode, stdout, stderr = self._run(image, command + [requirement], lock_for(version, exclusive=True))
-            if exitcode == 0 or killed_by_signal(exitcode) or not net_retry.says_passing(stderr):
-                break
-            patience = net_retry.again("Installing '%s'" % requirement, attempt, stderr)
-            if patience is None:
-                break
-            time.sleep(patience)
-            attempt += 1
+        exitcode, stdout, stderr = self._patiently(
+            image, command + [requirement], lock_for(version, exclusive=True), requirement
+        )
         if exitcode != 0:
             raise RuntimeError(
                 "Could not install '%s' into the remote environment for Python %s in %s: %s"
@@ -328,7 +475,9 @@ class Environments:
             for key in [k for k in self._built if k[0] == image]:
                 self._built.discard(key)
                 self._installed.pop(key, None)
+            self._layers = {known for known in self._layers if known[0] != image}
             self._pythons.pop(image, None)
+            self._versions.pop(image, None)
 
 
 class ContainerError(RuntimeError):
@@ -587,7 +736,19 @@ def execute(pool, environments, params: dict, timeout: Optional[float] = None, f
     if not version:
         raise ValueError("'python_version' is required: it says which environment to run in")
 
-    interpreter = environments.ensure(image, version, params.get("requirements") or [])
+    default = params.get("python_default")
+    if default is not None:
+        # Nobody asked for that version: it is PartCAD's own choice, for an
+        # image that may carry another one, not older than the one named here.
+        minimum = default.get("minimum") if isinstance(default, dict) else default
+        if minimum is not None and not isinstance(minimum, str):
+            raise ValueError("'python_default' must be an object, and its 'minimum' a version")
+        version = environments.version_in(image, sandbox_versions.Default(version, minimum=minimum))
+
+    layer = params.get("layer")
+    if layer is not None and not isinstance(layer, dict):
+        raise ValueError("'layer' must be an object")
+    interpreter = environments.ensure(image, version, params.get("requirements") or [], layer)
 
     live = params.get("live")
     ident = live.get("id") if isinstance(live, dict) else None
@@ -621,7 +782,7 @@ def execute(pool, environments, params: dict, timeout: Optional[float] = None, f
                 forwarded["live"] = live
         # Shared: any number of commands may run out of the environment at
         # once, and none while something installs into it.
-        forwarded["lock"] = lock_for(version, exclusive=False)
+        forwarded["lock"] = locks_for(version, layer)
         if frames:
             answer = rpc.call("execute", dict(forwarded, command=[interpreter] + list(command)), timeout=timeout)
         else:

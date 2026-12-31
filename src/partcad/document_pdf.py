@@ -35,7 +35,7 @@ DEFAULT_PAGE_SIZE = "A4"
 # The interpreter the PDF is composed in, and what is installed into it on top
 # of the stack every sandbox carries. Named once, because they are both what is
 # asked for and part of what a cached PDF is keyed on.
-_PYTHON_VERSION = "3.11"
+_PYTHON_VERSION = sandbox_versions.DEFAULT_PYTHON_VERSION
 _DEPENDENCIES = (sandbox_versions.REPORTLAB, sandbox_versions.SVGLIB)
 
 

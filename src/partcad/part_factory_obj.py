@@ -12,7 +12,7 @@ import typing
 from pathlib import Path
 
 from . import logging as pc_logging
-from . import records, shape_envelope, wrapper
+from . import records, sandbox_versions, shape_envelope, wrapper
 from .exception import PartFactoryError
 from .part_factory_file import PartFactoryFile, companion_inside
 from .process_crash import command_failure
@@ -135,7 +135,7 @@ class PartFactoryObj(PartFactoryFile):
     # which states none of its own.
     WRAPPERS = ("obj.py",)
 
-    PYTHON_SANDBOX_VERSION = "3.10"
+    PYTHON_SANDBOX_VERSION = sandbox_versions.DEFAULT_PYTHON_VERSION
 
     def __init__(self, ctx: "Context", source_project: "Project", target_project: "Project", config):
         """

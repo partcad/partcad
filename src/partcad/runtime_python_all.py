@@ -52,3 +52,14 @@ def create(ctx: "Context", version, python_runtime=None, image=None, gpus=False)
         return runtime_python_remote.RemotePythonRuntime(ctx, version, image=image)
     else:
         raise Exception("ERROR: invalid python runtime type (sandbox type) %s" % python_runtime)
+
+
+def version_here(ctx: "Context", version, python_runtime):
+    """The Python the sandbox of a default 'version' is of on this machine, still as a default.
+
+    Another one than that only where the sandbox runs an interpreter the machine
+    has, which is what 'venv' and 'none' do.
+    """
+    if python_runtime in ("none", "venv"):
+        return create(ctx, version, python_runtime).version_here()
+    return version

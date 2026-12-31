@@ -59,7 +59,7 @@ from partcad_utils import container_image, containers, docker_mount
 
 from . import container_mounts, docker_image
 from . import logging as pc_logging
-from . import runtime, runtime_python, runtime_python_remote, sandbox_coverage, telemetry
+from . import runtime, runtime_python, runtime_python_remote, sandbox_coverage, sandbox_versions, telemetry
 
 # The images PartCAD publishes to run its own sandboxes in, one per supported
 # Python version and architecture. The tag is completed by the release and the
@@ -474,10 +474,17 @@ class DockerPythonRuntime(runtime_python.PythonRuntime):
         # A container handed the GPU is a sandbox of its own too: it is another
         # container, and its environments are not built under the same locks as
         # the one beside it of the same image.
-        super().__init__(ctx, "docker-" + _short(image) + ("-gpu" if gpus else ""), version)
+        # So is one that has whichever Python the image does, because nobody asked
+        # for another: named apart from the one of a version somebody asked for.
+        sandbox = "docker-" + _short(image) + ("-gpu" if gpus else "")
+        if not own_image and isinstance(version, sandbox_versions.Default):
+            sandbox += "-default"
+        super().__init__(ctx, sandbox, version)
 
         self.image = image
         self.gpus = bool(gpus)
+        # The Python the environment was made with, once it is known; see 'interpreter_version'.
+        self._python_built_with = None
         # Named after the image and the mounts -- see 'sandbox_spec'. Worked
         # out here for an ordinary host, where it is final; '_start' works it
         # out again from what the daemon really sees, which differs only in a
@@ -887,6 +894,42 @@ class DockerPythonRuntime(runtime_python.PythonRuntime):
             )
         self.exec_path = docker_mount.rewrite(self._host_venv_python, self._mounted)
 
+    def interpreter_version(self) -> str:
+        """The version of the image's Python, which the environment is made with, and the one asked for until it is.
+
+        Read from what '-m venv' says it was made with: the interpreter itself is
+        one only the container can run.
+        """
+        if self._python_built_with is None:
+            try:
+                with open(os.path.join(self.path, "pyvenv.cfg"), encoding="utf-8") as f:
+                    said = dict(line.split("=", 1) for line in f if "=" in line)
+                built = next(value.strip() for name, value in said.items() if name.strip() == "version")
+                sandbox_versions.major_minor(built)
+            except (OSError, StopIteration, ValueError):
+                return self.version
+            self._python_built_with = built
+        return sandbox_versions.major_minor(self._python_built_with)
+
+    def _refuse_another_version(self) -> None:
+        """Fail where the image a package named carries another Python than the one it asked for.
+
+        The environment is made with the image's, whichever that is, so it would
+        be a sandbox of a version nobody asked for under the name of the one they
+        did. A package that asked for none has the image's, which is the one it
+        said its scripts run best in.
+        """
+        actual = self.interpreter_version()
+        self.python_provisioning_flags = runtime_python.provisioning_flags(actual)
+        if self._is_asked_for(self._python_built_with or actual):
+            return
+        minimum = getattr(self.version, "minimum", None)
+        raise RuntimeError(
+            "Python %s was asked for, and the image %s carries %s: a sandbox in a container is of the Python its image"
+            " has. Ask for that one ('pythonVersion') beside the 'dockerImage', or name an image that carries the one"
+            " asked for." % ("%s or newer" % minimum if minimum else self.version, self.image, actual)
+        )
+
     def _adopt(self) -> bool:
         if not self._environment_built:
             return False
@@ -907,6 +950,7 @@ class DockerPythonRuntime(runtime_python.PythonRuntime):
                 self._created(exitcode, stderr)
             elif self._environment_built:
                 self.exec_path = docker_mount.rewrite(self._host_venv_python, self._mounted)
+            self._refuse_another_version()
         super().once()
 
     async def once_async(self):
@@ -923,6 +967,7 @@ class DockerPythonRuntime(runtime_python.PythonRuntime):
                 self._created(exitcode, stderr)
             elif self._environment_built:
                 self.exec_path = docker_mount.rewrite(self._host_venv_python, self._mounted)
+            self._refuse_another_version()
         await super().once_async()
 
 

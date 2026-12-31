@@ -95,7 +95,8 @@ def describe(
     # reported as what it is rather than failing the whole description: that
     # is exactly the package somebody runs 'info' on.
     for key, ask in (
-        ("python_version", impl.python_version),
+        # As plain text: this is written out as JSON and YAML.
+        ("python_version", lambda: str(impl.python_version())),
         # The package's own requirements, which its sandbox installs too
         # ('RuntimePython.prepare_for_package()'), and the file type's on top.
         (

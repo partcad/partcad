@@ -3365,7 +3365,7 @@
     "pythonVersion": {
       "type": "string",
       "pattern": "^(>)?(=)?([0-9]+\\.)?[0-9]+\\.[0-9]+(\\.[0-9]+)?$",
-      "description": "The interpreter this package's sandboxes are built on. Defaults to the one PartCAD pins, not to the one PartCAD is running on, so a package renders on the same Python for everyone who opens it. A version newer than the CAD packages PartCAD pins are built for is held down to the newest that has wheels, and says so -- except for plugins, simulations and qualification checks, which get the version asked for in a sandbox without those packages."
+      "description": "The Python this package's scripts run on: a version (\"3.12\"), which is that one or an error, or the oldest that will do (\">=3.12\"). Defaults to the one PartCAD prefers, not to the one PartCAD is running on. The CAD packages PartCAD installs by itself are built for 3.10 to 3.14: a script that needs one of them on another Python has to name a version of it that Python can have, in 'pythonRequirements'."
     },
     "pythonRequirements": {
       "type": "array",

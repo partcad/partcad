@@ -64,27 +64,23 @@ def test_the_default_sandbox_is_the_default_node(javascript_config):
 
     ctx.get_part("cube")
 
-    assert "none-" + sandbox_versions.DEFAULT_NODE_VERSION in ctx.runtimes_javascript
+    assert "none-" + sandbox_versions.DEFAULT_NODE_VERSION + "+default" in ctx.runtimes_javascript
 
 
-def test_a_node_below_the_floor_is_raised_to_it(tmp_path, javascript_config):
-    """The wrapper needs a Node.js new enough to load the way it loads.
-
-    A package asking for an older one is rendered on the floor rather than
-    failing during the wrapper's own bootstrap, which is where the CadQuery
-    factory puts a package that asks for a Python CadQuery has no release for.
-    """
+def test_a_node_below_the_floor_is_an_error_and_not_raised_to_it(tmp_path, javascript_config):
+    """The wrapper needs a Node.js new enough to load the way it loads, and an older one was asked for."""
     (tmp_path / "partcad.yaml").write_text(
         'javascriptVersion: "18"\n\nparts:\n  cube:\n    type: chili3d\n',
     )
     (tmp_path / "cube.chili").write_text("show(shapeFactory.box(chili3d.Plane.XY, 1, 1, 1).value);\n")
     ctx = pc.Context(str(tmp_path), user_config=javascript_config)
 
-    ctx.get_part("cube")
+    part = ctx.get_part("cube")
+    assert "none-18" in ctx.runtimes_javascript
+    assert "none-" + sandbox_versions.MIN_NODE_VERSION not in ctx.runtimes_javascript
 
-    assert "none-" + sandbox_versions.MIN_NODE_VERSION in ctx.runtimes_javascript
-    # ... and the version below the floor was never asked for at all
-    assert "none-18" not in ctx.runtimes_javascript
+    with pytest.raises(RuntimeError, match="Node.js 18 was asked for .* needs 20 or newer"):
+        asyncio.run(part.instantiate(part))
 
 
 #

@@ -56,7 +56,7 @@ What an object, a file and a produced artifact are keyed on, and where the resul
 - **An object has one hash, and it is `Shape.hash`** (`object_hash.py`, read with `Shape.get_hash_async()`): what its
   cache entries are kept under, what a qualification receipt records it at and what `pc ops hash` prints. A second
   one for some purpose of its own is a second answer to "is this the same object", so there is none to add. It covers
-  the declaration less `_NON_GEOMETRIC_CONFIG_KEYS`; the files; the environment that builds it, *reconciled* -- the
+  the declaration less `_NON_GEOMETRIC_CONFIG_KEYS`; the files; the environment that builds it, *resolved* -- the
   package's `pythonVersion:`/`pythonRequirements:`, the object's, its type's and the pinned stack, as
   `runtime_python.environment_requirements` puts them together, so the same requirement said in either place is one
   hash (`_ENVIRONMENT_CONFIG_KEYS` keeps the raw keys out of the declaration that is hashed); the code versions; the

@@ -49,7 +49,8 @@ How PartCAD runs things at the same time without deadlocking, doing one thing tw
   wrapper reads its request with (`runtime_python.base_requirements`), and it is written only while it is
   provisioned. Whatever a run asks for beyond that goes into a layer: a v-env that sees the base through a `.pth`
   file, after its own packages, and is named after what it adds, so every run adding the same packages shares
-  one. CadQuery runs in one, because its OCP build is the one *with* VTK and writes the same native module as the
+  one. (A run that asks for other versions than the base holds gets a layer that does not see it at all: see
+  "A version somebody asks for" in [sandbox.md](sandbox.md).) CadQuery runs in one, because its OCP build is the one *with* VTK and writes the same native module as the
   other; so does a PNG, for the rasterizer. Nothing may install into the base afterwards -- an install there
   rewrites packages under every wrapper reading it, which is the race layers exist to remove -- and one that
   does is logged as a warning naming the package. A requirement asked for without a session is one the caller

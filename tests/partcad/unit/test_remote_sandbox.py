@@ -16,7 +16,7 @@ import json
 
 import pytest
 
-from partcad import remote_sandbox, sandbox_versions
+from partcad import remote_sandbox, sandbox_layer, sandbox_versions
 
 
 class _Recorder:
@@ -88,7 +88,7 @@ def test_each_image_gets_a_volume_of_its_own():
 
 def test_each_python_version_gets_an_environment_of_its_own():
     assert remote_sandbox.environment_path("3.11") != remote_sandbox.environment_path("3.12")
-    assert remote_sandbox.environment_path("3.11") == "/pc-sandbox/v2-env-3.11"
+    assert remote_sandbox.environment_path("3.11") == "/pc-sandbox/v3-env-3.11"
     assert remote_sandbox.interpreter_path("3.11").endswith("/bin/python")
     assert remote_sandbox.interpreter_path("3.11").startswith(remote_sandbox.environment_path("3.11"))
 
@@ -258,6 +258,36 @@ def test_an_image_carrying_another_version_is_a_failure():
     # With the way out: the one place that knows what the image carries is the
     # implementation naming it, and the version asked for is usually a default.
     assert "pythonVersion" in str(refused.value)
+
+
+@pytest.mark.parametrize("carried", ["3.11", "3.11.9"])
+def test_a_default_is_the_python_the_image_carries(carried):
+    """A package that names an image and no Python runs on the image's, in the environment of whoever asks for that one."""
+    run = _Recorder(version=carried)
+    environments = remote_sandbox.Environments(run)
+
+    version = environments.version_in("ghcr.io/x/a:1", sandbox_versions.Default("3.14"))
+    assert version == "3.11"
+    assert not isinstance(version, sandbox_versions.Default)
+    environments.version_in("ghcr.io/x/a:1", sandbox_versions.Default("3.14", minimum="3.10"))
+    assert len(run.calls) == 1
+
+    # And whoever asked for a version is told that one, whatever the image has.
+    assert environments.version_in("ghcr.io/x/a:1", "3.14") == "3.14"
+
+
+def test_an_image_whose_python_is_too_old_is_refused():
+    environments = remote_sandbox.Environments(_Recorder(version="3.11.9"))
+    with pytest.raises(
+        RuntimeError, match="Python 3.12 or newer was asked for, and the image ghcr.io/x/a:1 carries 3.11"
+    ):
+        environments.version_in("ghcr.io/x/a:1", sandbox_versions.Default("3.14", minimum="3.12"))
+
+
+def test_an_image_that_does_not_say_which_python_it_has_is_an_error():
+    environments = remote_sandbox.Environments(_Recorder(fail_on="sys.version_info"))
+    with pytest.raises(RuntimeError, match="Could not ask ghcr.io/x/a:1 which Python it carries"):
+        environments.version_in("ghcr.io/x/a:1", sandbox_versions.Default("3.14"))
 
 
 def test_a_mismatched_version_is_not_remembered_as_built():
@@ -464,6 +494,128 @@ def test_a_repair_that_failed_is_still_owed_after_the_container_is_forgotten():
 
 
 # --------------------------------------------------------------------------- #
+# Layers                                                                       #
+# --------------------------------------------------------------------------- #
+
+_IMAGE = "ghcr.io/x/a:1"
+_CONFLICT = (1, "", "ERROR: ResolutionImpossible: for help visit https://pip.pypa.io/")
+
+
+def _layer(name="v-env-0123456789abcdef", linked=("cadquery==2.8.0",), own=("cadquery",)):
+    """A layer as a client describes it."""
+    made = sandbox_layer.Layer(name, None if linked is None else list(linked), list(own), ["linked<1"], ["own<1"])
+    return {"name": name, **made.described()}
+
+
+class _Layers(_Recorder):
+    """A recorder whose volume holds what was made in it, and whose 'pip install's answer what they are told to."""
+
+    def __init__(self, installs_answer=(), installed="{}"):
+        _Recorder.__init__(self)
+        self.answers = list(installs_answer)
+        self.installed_versions = installed
+        # The layers whose interpreter is there, and those that are done.
+        self.made, self.done = set(), set()
+
+    def __call__(self, image, command, lock=None):
+        self.calls.append((image, command))
+        self.locks.append(lock)
+        words = tuple(command[1:3])
+        if words == remote_sandbox._LAYER_STATE_COMMAND:
+            return (0 if command[-1] in self.done else 3 if command[-1] in self.made else 4), "", ""
+        if words == remote_sandbox._LAYER_DONE_COMMAND:
+            self.done.add(command[0].rsplit("/bin/", 1)[0])
+        if words == ("-m", "venv"):
+            self.made.add(command[-1])
+        if words == sandbox_layer.BASE_SITE_DIRS_COMMAND:
+            return 0, "/env/site-packages\n", ""
+        if words == sandbox_layer.INSTALLED_COMMAND:
+            return 0, self.installed_versions, ""
+        if "sys.version_info" in " ".join(command):
+            return 0, _asked_version(command[0]), ""
+        if "--constraint" in command and self.answers:
+            return self.answers.pop(0)
+        return 0, "{}", ""
+
+    def into_layers(self):
+        """What each 'pip install' into a layer was asked for."""
+        return [c[c.index("--constraint") + 2 :] for c in self.commands() if "--constraint" in c]
+
+
+def test_a_layer_is_made_in_its_environment_and_its_interpreter_returned():
+    run = _Layers()
+    interpreter = remote_sandbox.Environments(run).ensure(_IMAGE, "3.11", ["numpy"], _layer())
+
+    path = remote_sandbox.environment_path("3.11") + "/v-env-0123456789abcdef"
+    # The shape of path the service in the container runs an interpreter by.
+    assert interpreter == path + "/bin/python"
+    assert [remote_sandbox.interpreter_path("3.11"), "-m", "venv", "--upgrade-deps", path] in run.commands()
+    assert run.into_layers() == [["cadquery==2.8.0"]]
+    # And the environment everybody shares was given none of it.
+    into_base = [c for c in run.commands() if "install" in c and c[0] == remote_sandbox.interpreter_path("3.11")]
+    assert [c[-1] for c in into_base] == ["numpy"]
+
+
+def test_a_layer_is_provisioned_once_and_found_done_by_the_next_service():
+    run = _Layers()
+    environments = remote_sandbox.Environments(run)
+    environments.ensure(_IMAGE, "3.11", [], _layer())
+    asked = len(run.calls)
+    environments.ensure(_IMAGE, "3.11", [], _layer())
+    assert len(run.calls) == asked
+
+    # Another process over the same volume asks it, and installs nothing.
+    remote_sandbox.Environments(run).ensure(_IMAGE, "3.11", [], _layer())
+    assert run.into_layers() == [["cadquery==2.8.0"]]
+
+
+def test_the_default_gives_way_over_there_too():
+    run = _Layers([_CONFLICT])
+    remote_sandbox.Environments(run).ensure(
+        _IMAGE, "3.11", [], _layer(linked=["build123d==0.11.1", "x==1"], own=["build123d", "x==1"])
+    )
+    assert run.into_layers() == [["build123d==0.11.1", "x==1"], ["build123d", "x==1"]]
+    assert any(tuple(c[1:3]) == sandbox_layer.UNLINK_LAYER_COMMAND for c in run.commands())
+
+
+def test_requests_that_cannot_be_met_are_an_error_and_the_layer_is_not_done():
+    run = _Layers([_CONFLICT, _CONFLICT])
+    environments = remote_sandbox.Environments(run)
+    layer = _layer(linked=None, own=["cadquery==2.8.0", "build123d==0.9.1"])
+    for _ in range(2):
+        with pytest.raises(sandbox_layer.LayerError, match="cannot be had together"):
+            environments.ensure(_IMAGE, "3.11", [], layer)
+    assert not run.done
+
+
+def test_a_command_in_a_layer_holds_the_environment_it_is_laid_over_as_well():
+    """The environment's first, always: two commands that took them in two orders could wait for each other."""
+    run = _Layers()
+    remote_sandbox.Environments(run).ensure(_IMAGE, "3.11", [], _layer())
+    shared = remote_sandbox.lock_for("3.11", exclusive=False)
+    installing = [lock for command, lock in zip(run.commands(), run.locks) if "--constraint" in command]
+
+    ((over, layer),) = installing
+    assert over == shared and layer["exclusive"]
+    assert layer["path"] == remote_sandbox.environment_path("3.11") + "/v-env-0123456789abcdef.lock"
+    assert remote_sandbox.locks_for("3.11", _layer()) == [shared, dict(layer, exclusive=False)]
+    assert remote_sandbox.locks_for("3.11", None) == shared
+
+
+@pytest.mark.parametrize("name", ["../v-env-0123456789abcdef", "v-env-", "v-env-0123456789abcdef/../../x", None, 5])
+def test_a_layer_is_never_a_path_a_request_chose(name):
+    run = _Layers()
+    with pytest.raises(ValueError, match="'layer' must have a 'name'"):
+        remote_sandbox.Environments(run).ensure(_IMAGE, "3.11", [], dict(_layer(), name=name))
+
+
+def test_a_layer_that_does_not_say_what_it_holds_is_refused():
+    run = _Layers()
+    with pytest.raises(ValueError, match="'own' of a layer"):
+        remote_sandbox.Environments(run).ensure(_IMAGE, "3.11", [], dict(_layer(), own="cadquery"))
+
+
+# --------------------------------------------------------------------------- #
 # Forgetting                                                                   #
 # --------------------------------------------------------------------------- #
 
@@ -481,6 +633,16 @@ def test_forgetting_an_image_makes_the_next_request_check_again():
     # that already holds one is cheap, and pip on an installed package is a
     # no-op, so re-checking costs little and assuming costs correctness.
     assert len(run.builds()) == 4
+
+
+def test_forgetting_an_image_makes_a_layer_be_asked_about_again():
+    run = _Layers()
+    environments = remote_sandbox.Environments(run)
+    environments.ensure(_IMAGE, "3.11", [], _layer())
+    environments.forget(_IMAGE)
+    run.done.clear()
+    environments.ensure(_IMAGE, "3.11", [], _layer())
+    assert len(run.into_layers()) == 2
 
 
 def test_forgetting_one_image_leaves_another_alone():

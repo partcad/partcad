@@ -12,7 +12,7 @@ import threading
 import typing
 
 from . import logging as pc_logging
-from . import shape_envelope, telemetry, wrapper
+from . import sandbox_versions, shape_envelope, telemetry, wrapper
 from .part_factory_file import PartFactoryFile
 from .process_crash import command_failure
 
@@ -25,7 +25,7 @@ if typing.TYPE_CHECKING:
 class PartFactoryStep(PartFactoryFile):
     WRAPPERS = ("step.py",)
 
-    PYTHON_SANDBOX_VERSION = "3.11"
+    PYTHON_SANDBOX_VERSION = sandbox_versions.DEFAULT_PYTHON_VERSION
 
     # A STEP file is where a manufacturing tolerance belongs when the file
     # states one: AP242 carries the whole of GD&T, and a part read from a file

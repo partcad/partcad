@@ -19,13 +19,14 @@ from packaging.requirements import Requirement
 
 import partcad as pc
 from partcad import runtime as pc_runtime
-from partcad import sandbox_versions
+from partcad import sandbox_layer, sandbox_versions
 from partcad.runtime_python import (
     BASE_SITE_DIRS_COMMAND,
     LAYER_GUARD,
     LAYER_PTH,
     LINK_LAYER_COMMAND,
     PIP_CONSTRAINTS,
+    SUPPORTED_CONSTRAINTS,
     VENV_PREFIX,
     PythonRuntime,
     base_requirements,
@@ -54,6 +55,10 @@ def _bare_runtime(path):
     runtime.constraints_path = None
     # Whether the CAD stack belongs in it is read from this.
     runtime.version = sandbox_versions.DEFAULT_PYTHON_VERSION
+    runtime.sandbox = "test"
+    runtime.pip_flags = []
+    runtime.pip_install_flags = []
+    runtime.base_site_dirs = []
     return runtime
 
 
@@ -333,7 +338,7 @@ def test_a_layer_resolved_against_another_index_is_another_layer(tmp_path):
     _ask(runtime, nvidia, "isaacsim==6.2.0.0")
 
     assert plain["path"] != nvidia["path"]
-    # And the layer of PyPI alone is named as it always was.
+    # And the layer of PyPI alone is one layer, whoever asks for it.
     unnamed = PythonRuntime.get_session(runtime, "simulation:other")
     _ask(runtime, unnamed, "isaacsim==6.2.0.0")
     assert unnamed["path"] == plain["path"]
@@ -507,22 +512,10 @@ def test_a_layer_installs_what_it_adds_from_the_indexes_its_session_names(tmp_pa
     session = PythonRuntime.get_session(runtime, "simulation:isaac")
     PythonRuntime.use_index_urls(runtime, session, [NVIDIA])
     _ask(runtime, session, "isaacsim==6.2.0.0")
-    installed = []
-    monkeypatch.setattr(
-        type(runtime),
-        "ensure_onced_locked",
-        lambda self, requirement, session=None, path=None, force=False, index_urls=(): installed.append(
-            (requirement, path, tuple(index_urls))
-        ),
-        raising=False,
-    )
-    monkeypatch.setattr(type(runtime), "run_onced_locked", lambda *a, **k: (0, "", ""), raising=False)
-    os.makedirs(session["path"], exist_ok=True)
-    from partcad.runtime_python import LAYER_GUARD, get_guard_path
-
-    pathlib.Path(get_guard_path(session["path"], LAYER_GUARD)).touch()
+    done = _record_provisioning(runtime, monkeypatch)
     PythonRuntime.provision_layer_onced_locked(runtime, session)
-    assert installed == [("isaacsim==6.2.0.0", session["path"], (NVIDIA,))]
+    ((_, command, _),) = [each for each in done if "install" in each[1]]
+    assert command[-3:] == ["--extra-index-url", NVIDIA, "isaacsim==6.2.0.0"]
 
 
 def test_a_session_never_installs_into_the_base(tmp_path, monkeypatch):
@@ -576,10 +569,8 @@ def test_a_layer_that_could_not_be_made_says_why(tmp_path):
         layer_created(str(tmp_path), 1, "disk full")
     with pytest.raises(Exception, match="exit code 2"):
         layer_linked(str(tmp_path), 2, "")
-    assert not os.path.exists(get_guard_path(str(tmp_path), LAYER_GUARD))
-
+    layer_created(str(tmp_path), 0, "")
     layer_linked(str(tmp_path), 0, "")
-    assert os.path.exists(get_guard_path(str(tmp_path), LAYER_GUARD))
 
 
 def _venv_python(venv):
@@ -664,94 +655,147 @@ def test_ensure_zstd_installs_nothing_where_the_stdlib_has_it(tmp_path, monkeypa
     assert requested == []
 
 
-def test_reconcile_requirement_forces_the_pinned_cad_stack():
-    """A part asking for its own CAD version gets the sandbox-wide pin instead.
+def _requests_of(tmp_path, *requirements):
+    """A session that asked for these, in a sandbox that holds the default stack."""
+    runtime = _provisioned_runtime(tmp_path)
+    session = PythonRuntime.get_session(runtime, "//some:part")
+    _ask(runtime, session, *requirements)
+    return runtime, session
 
-    These three are the versions part_factory_sdf.py used to pin. Installed into
-    a session v-env they downgraded the stack under every other part of the same
-    package, and the next CadQuery render died on OCP 7.7 with "type object
-    'OCP.TopoDS.TopoDS' has no attribute 'Vertex'".
+
+# What a CadQuery part asks for besides its own requirements.
+_CADQUERY_PART = [
+    sandbox_versions.OCP_TESSELLATE,
+    sandbox_versions.NLOPT,
+    sandbox_versions.CADQUERY,
+    sandbox_versions.CADQUERY_OCP,
+    sandbox_versions.NUMPY,
+    sandbox_versions.TYPING_EXTENSIONS,
+]
+
+
+@pytest.mark.parametrize("asked", ["cadquery==2.7.0", "cadquery-ocp==7.8.1.1", "build123d<0.11"])
+def test_another_version_of_the_stack_takes_an_environment_of_its_own(tmp_path, asked):
+    """What was asked for is what is installed, and nothing of the default stack is in sight of it.
+
+    Installed over the default stack it would load half of each: the next render
+    died on OCP 7.7 with "type object 'OCP.TopoDS.TopoDS' has no attribute
+    'Vertex'". It used to be exchanged for the default because of that, with a
+    warning.
     """
-    for stale, pinned in [
-        ("cadquery-ocp==7.7.2", sandbox_versions.CADQUERY_OCP),
-        ("ocp-tessellate==3.0.9", sandbox_versions.OCP_TESSELLATE),
-        ("build123d==0.8.0", sandbox_versions.BUILD123D),
-    ]:
-        assert sandbox_versions.reconcile_requirement(stale) == (pinned, stale)
+    runtime, session = _requests_of(tmp_path, *_CADQUERY_PART, asked)
+    layer = runtime.layer_of(session)
+
+    assert session["own"] and session["dirty"]
+    assert asked in session["missing"]
+    assert layer.linked is None
+    assert asked in layer.own
+    # The rest of the stack is there for pip to choose, and never at PartCAD's version.
+    assert "ocp-tessellate" in layer.own
+    assert not any(str(each) in layer.own for each in _CADQUERY_PART if each != sandbox_versions.NUMPY)
 
 
-def test_reconcile_requirement_normalizes_the_distribution_name():
-    """Full PEP 503 normalization, so no spelling of a pinned name slips past.
+def test_a_default_that_satisfies_a_request_is_what_it_gets(tmp_path):
+    """Every CadQuery part shares one layer, one that says 'cadquery>=2.5' included."""
+    runtime, plain = _requests_of(tmp_path, *_CADQUERY_PART)
+    _, bounded = _requests_of(tmp_path, *_CADQUERY_PART, "cadquery>=2.5", "CadQuery")
 
-    pip accepts '.', '-' and '_' interchangeably and collapses runs of them, so
-    anything less than the whole rule leaves a way to name the pinned CAD stack
-    and still get an arbitrary version installed.
-    """
-    for spelling, expected in [
-        ("cadquery_ocp==7.7.2", sandbox_versions.CADQUERY_OCP),
-        ("CadQuery-OCP==7.7.2", sandbox_versions.CADQUERY_OCP),
-        ("cadquery.ocp==7.7.2", sandbox_versions.CADQUERY_OCP),
-        ("cadquery--ocp==7.7.2", sandbox_versions.CADQUERY_OCP),
-        ("cadquery_.-ocp==7.7.2", sandbox_versions.CADQUERY_OCP),
-        ("OCP_Tessellate==3.0.9", sandbox_versions.OCP_TESSELLATE),
-        ("build123d[ocp]==0.8.0", sandbox_versions.BUILD123D),
-    ]:
-        assert sandbox_versions.reconcile_requirement(spelling) == (expected, spelling)
+    assert not plain["own"] and not bounded["own"]
+    assert sandbox_versions.CADQUERY in runtime.layer_of(bounded).linked
 
 
-def test_reconcile_requirement_keeps_the_environment_marker():
-    """Only the version is overridden; the caller's condition is preserved.
+def test_a_request_beside_the_stack_is_resolved_with_it_first(tmp_path):
+    """A library is laid over the default stack where the two go together, and is a layer of its own where they do not."""
+    runtime, session = _requests_of(tmp_path, *_CADQUERY_PART, "bd_warehouse==0.4.0")
+    layer = runtime.layer_of(session)
 
-    Dropping the marker would install the package unconditionally, which is not
-    what a requirement guarded by one asked for.
-    """
-    marked = 'build123d==0.8.0; sys_platform == "linux"'
-    reconciled, superseded = sandbox_versions.reconcile_requirement(marked)
-
-    assert superseded == marked
-    assert reconciled == '%s; sys_platform == "linux"' % sandbox_versions.BUILD123D
+    assert not session["own"]
+    assert sandbox_versions.CADQUERY in layer.linked and "bd_warehouse==0.4.0" in layer.linked
+    assert "cadquery" in layer.own and "bd_warehouse==0.4.0" in layer.own
 
 
-def test_reconcile_requirement_leaves_a_pinned_requirement_with_a_marker_alone():
-    """Already at the pinned version, marker and all -> nothing to report."""
-    already = '%s; sys_platform == "linux"' % sandbox_versions.BUILD123D
-
-    assert sandbox_versions.reconcile_requirement(already) == (already, None)
-
-
-def test_reconcile_requirement_leaves_everything_else_alone():
-    """Only the co-dependent CAD stack is pinned; other packages are the package's own business."""
-    for untouched in ["sdf-fork", "numpy>=2.2,<3", "requests", sandbox_versions.CADQUERY_OCP]:
-        assert sandbox_versions.reconcile_requirement(untouched) == (untouched, None)
-
-
-def test_runtime_reconciles_a_requirement_and_warns_once(tmp_path, monkeypatch):
-    """The substitution is visible, but does not repeat for every part."""
-    runtime = _bare_runtime(tmp_path / "sandbox")
-    runtime.superseded_requirements = set()
-    recorded = _record_warnings(monkeypatch)
-
-    assert runtime.reconcile_requirement("cadquery-ocp==7.7.2") == sandbox_versions.CADQUERY_OCP
-    assert runtime.reconcile_requirement("cadquery-ocp==7.7.2") == sandbox_versions.CADQUERY_OCP
-
-    assert len(recorded) == 1
-    assert "cadquery-ocp==7.7.2" in recorded[0]
-    assert sandbox_versions.CADQUERY_OCP in recorded[0]
+def test_what_is_only_offered_is_left_out_of_an_environment_of_its_own(tmp_path):
+    """A plugin that asked for a build123d of its own did not ask for a CadQuery to go with it."""
+    runtime = _provisioned_runtime(tmp_path)
+    for asked, own in [("requests", False), ("build123d==0.9.1", True)]:
+        session = PythonRuntime.get_session(runtime, "//some:plugin")
+        PythonRuntime.ask_of_session(runtime, session, sandbox_versions.CADQUERY, offered=True)
+        _ask(runtime, session, asked)
+        layer = runtime.layer_of(session)
+        assert session["own"] is own
+        assert "cadquery" not in layer.own
+        if own:
+            assert layer.linked is None
+        else:
+            assert sandbox_versions.CADQUERY in layer.linked
 
 
-def test_a_sandbox_above_the_cad_ceiling_reconciles_nothing(tmp_path, monkeypatch):
-    """There is no stack of PartCAD's in it for a second one to collide with.
+def test_an_offer_this_python_cannot_have_is_not_one(tmp_path):
+    """There is no CadQuery for Python 3.10 to go with what a plugin did ask for, and that is no error."""
+    runtime = _provisioned_runtime(tmp_path)
+    runtime.version = "3.10"
+    session = PythonRuntime.get_session(runtime, "//some:plugin")
+    PythonRuntime.ask_of_session(runtime, session, sandbox_versions.CADQUERY, offered=True)
+    _ask(runtime, session, "requests")
+    assert session["missing"] == ["requests"]
 
-    And substituting the pin would replace what a plugin asked for, which may
-    well install there, with what certainly does not.
-    """
-    runtime = _bare_runtime(tmp_path / "sandbox")
-    runtime.version = "3.15"
-    runtime.superseded_requirements = set()
-    recorded = _record_warnings(monkeypatch)
 
-    assert runtime.reconcile_requirement("cadquery-ocp==7.9.0") == "cadquery-ocp==7.9.0"
-    assert recorded == []
+def test_a_shape_can_be_read_in_an_environment_of_its_own(tmp_path):
+    """The wrapper of a script that asked for no OCP reads one with it, out of the default stack's sight."""
+    runtime, session = _requests_of(tmp_path, "ocp-tessellate==3.3.0")
+    assert "cadquery-ocp-novtk" in runtime.layer_of(session).own
+
+
+def test_the_other_ocp_build_is_held_to_the_version_asked_for(tmp_path):
+    """The two are one module, and pip knows them as two packages."""
+    runtime, session = _requests_of(tmp_path, *_CADQUERY_PART, "cadquery-ocp==7.8.1.1")
+    layer = runtime.layer_of(session)
+
+    assert "cadquery-ocp-novtk==7.8.1.1" in layer.own_constraints
+    assert layer.own_constraints[: len(SUPPORTED_CONSTRAINTS)] == SUPPORTED_CONSTRAINTS
+
+
+def test_the_default_stacks_constraints_are_not_a_requests(tmp_path):
+    """'ocpsvg<0.7' is what goes with the default OCP; what goes with another one is another."""
+    runtime, session = _requests_of(tmp_path, *_CADQUERY_PART, "cadquery==2.7.0")
+    layer = runtime.layer_of(session)
+
+    assert layer.linked_constraints == PIP_CONSTRAINTS
+    for constraint in PIP_CONSTRAINTS[:2]:
+        assert constraint not in layer.own_constraints
+
+
+def test_another_version_of_the_stack_is_never_installed_into_the_base(tmp_path):
+    """Without a session there is nowhere else for it to go, so it is refused and not exchanged."""
+    runtime = _provisioned_runtime(tmp_path)
+
+    with pytest.raises(RuntimeError, match="cadquery-ocp==7.7.2"):
+        PythonRuntime.ensure_onced(runtime, "cadquery-ocp==7.7.2")
+
+
+@pytest.mark.parametrize("version, said", [("3.10", "Python 3.11 to"), ("3.15", "Python 3.11 to")])
+def test_a_python_the_default_has_no_release_for_is_an_error_naming_both_ways_out(tmp_path, monkeypatch, version, said):
+    runtime = _locking_runtime(tmp_path)
+    runtime.version = version
+    done = _record_provisioning(runtime, monkeypatch)
+    session = PythonRuntime.get_session(runtime, "//some:part")
+    _ask(runtime, session, sandbox_versions.CADQUERY)
+
+    with pytest.raises(RuntimeError, match=said) as raised:
+        PythonRuntime.provision_layer_onced_locked(runtime, session)
+    assert "pythonVersion" in str(raised.value) and "pythonRequirements" in str(raised.value)
+    assert done == []
+
+
+def test_a_python_the_default_has_no_release_for_can_have_the_version_asked_for(tmp_path, monkeypatch):
+    runtime = _locking_runtime(tmp_path)
+    runtime.version = "3.10"
+    done = _record_provisioning(runtime, monkeypatch)
+    session = PythonRuntime.get_session(runtime, "//some:part")
+    _ask(runtime, session, sandbox_versions.CADQUERY, "cadquery==2.7.0")
+
+    PythonRuntime.provision_layer_onced_locked(runtime, session)
+    assert any("cadquery==2.7.0" in command for _, command, _ in done)
 
 
 def test_the_base_is_nothing_above_the_cad_ceiling():
@@ -773,11 +817,11 @@ def test_a_container_sandbox_above_the_cad_ceiling_is_given_no_pillow_either():
 
 
 def test_no_factory_pins_its_own_version_of_the_shared_cad_stack():
-    """Regression guard for the bug this file's reconciliation exists to prevent.
+    """Everything must go through sandbox_versions.
 
-    A session v-env is shared by every part of a package, so a factory that
-    hardcodes its own version of a pinned distribution corrupts that environment
-    for the other parts. Everything must go through sandbox_versions.
+    A version a factory hardcodes is, to the sandbox, a version somebody asked
+    for: it would take every part of that factory away from the default stack
+    and into an environment of its own.
     """
     pinned_names = {sandbox_versions.distribution_name(req) for req in sandbox_versions.PINNED_REQUIREMENTS}
     assert _SRC.is_dir(), _SRC
@@ -786,7 +830,7 @@ def test_no_factory_pins_its_own_version_of_the_shared_cad_stack():
         if path.name == "sandbox_versions.py":
             continue
         for literal in re.findall(r"""["']([A-Za-z0-9_.\-\[\]]+==[^"']+)["']""", path.read_text()):
-            if sandbox_versions.distribution_name(literal) in pinned_names:
+            if "%" not in literal and sandbox_versions.distribution_name(literal) in pinned_names:
                 offenders.append("%s: %s" % (path.name, literal))
     assert offenders == [], offenders
 
@@ -876,84 +920,184 @@ def test_a_session_needs_its_layer_for_writing_only_until_it_is_provisioned(tmp_
     assert PythonRuntime.session_needs_install(runtime, session)
 
 
-def _record_provisioning(runtime, monkeypatch):
-    """What provisioning a layer runs and installs, without running or installing it."""
+def _record_provisioning(runtime, monkeypatch, answers=None):
+    """What provisioning a layer runs, without running it: '(whose interpreter, command, layer)'.
+
+    'answers' are what commands answer besides success, by a word of theirs:
+    each a list of answers, given one after another, the last of them again.
+    """
     done = []
+    answers = {word: list(given) for word, given in (answers or {}).items()}
 
     def run(self, cmd, stdin="", cwd=None, session=None, path=None):
-        done.append(("run", list(cmd), path))
-        if list(cmd)[: len(LINK_LAYER_COMMAND)] == list(LINK_LAYER_COMMAND):
-            return 0, "", ""
-        if list(cmd)[:2] == ["-m", "venv"]:
+        cmd = list(cmd)
+        done.append(("sandbox" if path is None else "layer", cmd, path))
+        if cmd[:2] == ["-m", "venv"]:
             os.makedirs(cmd[-1])
-            return 0, "", ""
+        for word, given in answers.items():
+            if word in cmd or (word == "installed" and cmd == list(sandbox_layer.INSTALLED_COMMAND)):
+                return given.pop(0) if len(given) > 1 else given[0]
+        if cmd == list(sandbox_layer.INSTALLED_COMMAND):
+            return 0, "{}", ""
         return 0, "/base/site-packages\n", ""
 
     async def run_async(self, cmd, stdin="", cwd=None, session=None, path=None):
         return run(self, cmd, stdin, cwd, session, path)
 
-    def ensure(self, package, session=None, path=None, force=False):
-        done.append(("install", package, path))
-        pathlib.Path(get_guard_path(path, package)).touch()
-
-    async def ensure_async(self, package, session=None, path=None, force=False):
-        ensure(self, package, session, path, force)
-
-    def check(self, path=None):
-        done.append(("check", path))
-
-    async def check_async(self, path=None):
-        check(self, path)
-
     monkeypatch.setattr(type(runtime), "run_onced_locked", run, raising=False)
     monkeypatch.setattr(type(runtime), "run_async_onced_locked", run_async, raising=False)
-    monkeypatch.setattr(type(runtime), "ensure_onced_locked", ensure, raising=False)
-    monkeypatch.setattr(type(runtime), "ensure_async_onced_locked", ensure_async, raising=False)
-    monkeypatch.setattr(type(runtime), "check_deps_onced_locked", check, raising=False)
-    monkeypatch.setattr(type(runtime), "check_deps_async_onced_locked", check_async, raising=False)
     return done
 
 
+def _provision(runtime, session, asynchronous=False):
+    if asynchronous:
+        asyncio.run(PythonRuntime.provision_layer_async_onced_locked(runtime, session))
+    else:
+        PythonRuntime.provision_layer_onced_locked(runtime, session)
+
+
+def _installs(done):
+    """What each 'pip install' of 'done' was asked for."""
+    return [
+        [each for each in command[command.index("--constraint") + 2 :] if not each.startswith("-")]
+        for _, command, _ in done
+        if "install" in command
+    ]
+
+
+CONFLICT = (1, "", "ERROR: ResolutionImpossible: for help visit https://pip.pypa.io/")
+
+
 @pytest.mark.parametrize("asynchronous", [False, True])
-def test_a_layer_is_made_linked_and_given_what_it_adds(tmp_path, monkeypatch, asynchronous):
+def test_a_layer_is_made_linked_and_given_all_it_adds_at_once(tmp_path, monkeypatch, asynchronous):
     runtime = _locking_runtime(tmp_path)
-    runtime.base_site_dirs = None
     done = _record_provisioning(runtime, monkeypatch)
     session = PythonRuntime.get_session(runtime, "//some:package")
     _ask(runtime, session, sandbox_versions.CADQUERY, sandbox_versions.CADQUERY_OCP)
+    assert PythonRuntime.session_needs_install(runtime, session)
 
-    def provision(session):
-        if asynchronous:
-            asyncio.run(PythonRuntime.provision_layer_async_onced_locked(runtime, session))
-        else:
-            PythonRuntime.provision_layer_onced_locked(runtime, session)
-
-    provision(session)
+    _provision(runtime, session, asynchronous)
 
     layer = session["path"]
+    constraints = os.path.join(layer, sandbox_layer.CONSTRAINTS_FILE)
     assert done == [
-        ("run", ["-m", "venv", "--upgrade-deps", layer], None),
-        ("run", list(BASE_SITE_DIRS_COMMAND), None),
-        ("run", [*LINK_LAYER_COMMAND, "/base/site-packages"], layer),
-        ("install", sandbox_versions.CADQUERY, layer),
-        ("install", sandbox_versions.CADQUERY_OCP, layer),
-        ("check", layer),
+        ("sandbox", ["-m", "venv", "--upgrade-deps", layer], None),
+        ("sandbox", list(BASE_SITE_DIRS_COMMAND), None),
+        ("layer", [*LINK_LAYER_COMMAND, "/base/site-packages"], layer),
+        ("layer", [*sandbox_layer.WRITE_CONSTRAINTS_COMMAND, *PIP_CONSTRAINTS], layer),
+        (
+            "layer",
+            [*"-m pip install --constraint".split(), constraints]
+            + [sandbox_versions.CADQUERY, sandbox_versions.CADQUERY_OCP],
+            layer,
+        ),
+        ("layer", ["-m", "pip", "check"], layer),
     ]
     assert not PythonRuntime.session_needs_install(runtime, session)
 
-    # A layer whose directory is there already -- its creation was interrupted
-    # before it was linked -- is linked and given what it adds, and the base
-    # is not asked where its packages are a second time.
+    # A layer whose directory is there already -- its provisioning was
+    # interrupted -- is provisioned again, and the base is not asked where its
+    # packages are a second time.
     del done[:]
     other = PythonRuntime.get_session(runtime, "//other:package")
     _ask(runtime, other, sandbox_versions.CADQUERY, "something-else==1.0")
     os.makedirs(other["path"])
-    provision(other)
-    assert done == [
-        ("run", [*LINK_LAYER_COMMAND, "/base/site-packages"], other["path"]),
-        ("install", sandbox_versions.CADQUERY, other["path"]),
-        ("install", "something-else==1.0", other["path"]),
+    _provision(runtime, other, asynchronous)
+    assert [command[:2] for _, command, _ in done] == [["-c", LINK_LAYER_COMMAND[1]]] + [
+        ["-c", sandbox_layer.WRITE_CONSTRAINTS_COMMAND[1]],
+        ["-m", "pip"],
     ]
+    assert _installs(done) == [[sandbox_versions.CADQUERY, "something-else==1.0"]]
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+def test_the_default_stack_gives_way_to_what_does_not_go_with_it(tmp_path, monkeypatch, asynchronous):
+    """And the conflict that said so is no error: an error logged would fail the command that then went well."""
+    runtime = _locking_runtime(tmp_path)
+    installed = '{"build123d": "0.12.0", "cadquery-ocp-novtk": "7.9.3.1.1"}'
+    done = _record_provisioning(
+        runtime, monkeypatch, {"install": [CONFLICT, (0, "", "")], "installed": [(0, installed, "")]}
+    )
+    said, errors = [], []
+    monkeypatch.setattr(pc.logging, "info", said.append)
+    monkeypatch.setattr(pc.logging, "error", errors.append)
+    session = PythonRuntime.get_session(runtime, "//some:part")
+    _ask(runtime, session, sandbox_versions.BUILD123D, "bd_warehouse==0.4.0")
+
+    _provision(runtime, session, asynchronous)
+
+    assert _installs(done) == [
+        [sandbox_versions.BUILD123D, "bd_warehouse==0.4.0"],
+        # And what a wrapper reads its request with, which is out of sight now.
+        [sandbox_versions.ZSTD, "numpy", "build123d", "bd_warehouse==0.4.0"],
+    ]
+    # What it saw of the sandbox is taken out of its sight in between.
+    commands = [command for _, command, _ in done]
+    unlinked = commands.index(list(sandbox_layer.UNLINK_LAYER_COMMAND))
+    assert ["install" in command for command in commands].index(True) < unlinked
+    assert not PythonRuntime.session_needs_install(runtime, session)
+    assert errors == []
+    assert any("bd_warehouse==0.4.0" in each and "build123d 0.12.0" in each for each in said)
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+def test_requests_that_cannot_be_met_together_are_an_error_and_the_layer_is_not_provisioned(
+    tmp_path, monkeypatch, asynchronous
+):
+    runtime = _locking_runtime(tmp_path)
+    _record_provisioning(runtime, monkeypatch, {"install": [CONFLICT]})
+    session = PythonRuntime.get_session(runtime, "//some:part")
+    _ask(runtime, session, "cadquery==2.8.0", "build123d==0.9.1")
+
+    with pytest.raises(sandbox_layer.LayerError, match="cannot be had together") as raised:
+        _provision(runtime, session, asynchronous)
+    assert "'cadquery==2.8.0'" in str(raised.value) and "'build123d==0.9.1'" in str(raised.value)
+    assert PythonRuntime.session_needs_install(runtime, session)
+
+
+def test_a_failure_that_is_no_conflict_does_not_make_the_default_give_way(tmp_path, monkeypatch):
+    """A wheel that could not be built is not a stack that does not fit."""
+    runtime = _locking_runtime(tmp_path)
+    done = _record_provisioning(runtime, monkeypatch, {"install": [(1, "", "error: metadata-generation-failed")]})
+    session = PythonRuntime.get_session(runtime, "//some:part")
+    _ask(runtime, session, sandbox_versions.BUILD123D, "some-library")
+
+    with pytest.raises(sandbox_layer.LayerError, match="metadata-generation-failed"):
+        _provision(runtime, session)
+    assert len(_installs(done)) == 1
+
+
+def test_what_was_compiled_for_another_ocp_is_replaced(tmp_path, monkeypatch):
+    """An old build123d takes any 'ocpsvg', and pip the newest: one compiled for an OCP that is not there."""
+    runtime = _locking_runtime(tmp_path)
+    installed = '{"build123d": "0.9.1", "cadquery-ocp": "7.8.1.1", "ocpsvg": "0.7.0", "ocp-tessellate": "3.7.0"}'
+    done = _record_provisioning(runtime, monkeypatch, {"installed": [(0, installed, "")]})
+    session = PythonRuntime.get_session(runtime, "//some:part")
+    _ask(runtime, session, "build123d==0.9.1")
+
+    _provision(runtime, session)
+
+    assert _installs(done) == [[sandbox_versions.ZSTD, "numpy", "build123d==0.9.1"]] * 2
+    written = [command[2:] for _, command, _ in done if command[:2] == list(sandbox_layer.WRITE_CONSTRAINTS_COMMAND)]
+    assert written == [SUPPORTED_CONSTRAINTS, SUPPORTED_CONSTRAINTS + ["ocpsvg>=0.4,<0.6"]]
+
+
+@pytest.mark.parametrize("novtk", ["7.9.3.1.1", "7.8.1.1"])
+def test_a_layer_of_its_own_holds_one_build_of_ocp(tmp_path, monkeypatch, novtk):
+    """CadQuery and build123d each bring one, and they are one file on disk: the one with VTK serves both."""
+    runtime = _locking_runtime(tmp_path)
+    installed = '{"cadquery-ocp": "7.9.3.1.1", "cadquery-ocp-novtk": "%s", "ocpsvg": "0.6.0"}' % novtk
+    done = _record_provisioning(runtime, monkeypatch, {"installed": [(0, installed, "")]})
+    session = PythonRuntime.get_session(runtime, "//some:part")
+    _ask(runtime, session, "cadquery==2.8.0", "build123d==0.12.0")
+
+    if novtk != "7.9.3.1.1":
+        with pytest.raises(sandbox_layer.LayerError, match="one native module"):
+            _provision(runtime, session)
+        return
+    _provision(runtime, session)
+    again = [command for _, command, _ in done if "--force-reinstall" in command]
+    assert len(again) == 1 and "--no-deps" in again[0] and again[0][-1] == "cadquery-ocp==7.9.3.1.1"
 
 
 def _forbid_locking(runtime, monkeypatch):

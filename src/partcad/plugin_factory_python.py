@@ -101,19 +101,12 @@ class PluginFactoryPython(PluginFactoryFile):
         self.cwd = config.get("cwd", None)
 
         if python_version is None:
-            # TODO(clairbee): stick to a default constant or configured version
             python_version = self.project.python_version
-        if python_version is None:
-            # Stay one step ahead of the minimum required Python version
-            python_version = sandbox_versions.DEFAULT_PYTHON_VERSION
-        # A provider script may use either CadQuery or build123d, so it takes
-        # the stricter of the two floors.
-        python_version = sandbox_versions.at_least(python_version, sandbox_versions.MIN_PYTHON_VERSION_CADQUERY)
 
-        # Not held down to the CAD ceiling: what a plugin answers is a dict of
-        # strings, which the wrapper reads without OCP. Asked for above the
-        # ceiling it gets that Python, and no CAD stack to use (see
-        # 'query_async'); at or below it, the stack as before.
+        # What a plugin answers is a dict of strings, which the wrapper reads
+        # without OCP. Asked for above the newest Python the CAD stack is built
+        # for it gets that Python, and no CAD stack to use (see 'query_async');
+        # at or below it, the stack as before.
         self.runtime = self.ctx.get_python_runtime(
             python_version, image=shape_docker_image(self.config, self.project), cad=False
         )
@@ -266,11 +259,12 @@ class PluginFactoryPython(PluginFactoryFile):
             # TODO-200: Create a version resolution mechanism that can handle dependency conflicts
             # TODO-201: Implement a version update strategy for security patches
             #
-            # CadQuery for a script that may use it -- in a sandbox that carries
-            # the CAD stack. Above the ceiling none of it has a wheel, and a
-            # plugin that asked for such a Python is given what it declared.
+            # CadQuery for a script that may use it, and did not ask for it: in a
+            # sandbox that carries the CAD stack, and where it goes with what the
+            # plugin did ask for. One that asked for a Python the stack has no
+            # wheel for, or for a build123d of its own, is given what it declared.
             for requirement in self.cad_requirements():
-                await self.runtime.ensure_async(requirement, session=self.session)
+                await self.runtime.offer_async(requirement, session=self.session)
             cwd = self.project.config_dir
             if self.cwd is not None:
                 cwd = os.path.join(self.project.config_dir, self.cwd)

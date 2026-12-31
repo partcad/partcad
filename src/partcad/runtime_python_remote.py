@@ -41,7 +41,7 @@ from typing import Any, Callable, Optional
 from partcad_utils.utils import redacted_url
 
 from . import logging as pc_logging
-from . import runtime, runtime_python, telemetry
+from . import runtime, runtime_python, sandbox_versions, telemetry
 from .runtime_json_rpc import RuntimeJsonRpcClient
 
 if typing.TYPE_CHECKING:
@@ -180,14 +180,17 @@ class RemotePythonRuntime(runtime_python.PythonRuntime):
     # carry a wheel of: what decodes an image other than a PNG - a JPEG a 3MF
     # export splits, a texture a shaded picture draws - without every package
     # having to ask for it (see 'pillow_required').
-    EXTRA_BASE_REQUIREMENTS = (runtime_python.sandbox_versions.PILLOW,)
+    EXTRA_BASE_REQUIREMENTS = (sandbox_versions.PILLOW,)
 
     def __init__(self, ctx: "Context", version=None, image=None, endpoint=None):
+        # Whether the environment is of whichever Python the image carries: a
+        # package names the image, and nobody a version (see 'Environments.version_in').
+        self.image_decides = image is not None and isinstance(version, sandbox_versions.Default)
         if image is None:
             from . import runtime_python_docker
 
-            image = runtime_python_docker.image_for(version or runtime_python.sandbox_versions.DEFAULT_PYTHON_VERSION)
-        super().__init__(ctx, self.SANDBOX_PREFIX + _short(image), version)
+            image = runtime_python_docker.image_for(version or sandbox_versions.DEFAULT_PYTHON_VERSION)
+        super().__init__(ctx, self.SANDBOX_PREFIX + _short(image) + ("-default" if self.image_decides else ""), version)
 
         self.image = image
         # What each command running now declared may be asked of it while it
@@ -233,32 +236,54 @@ class RemotePythonRuntime(runtime_python.PythonRuntime):
         and every wrapper, which deserializes its request with OCP, failed on
         the import before doing anything at all.
         """
-        zstd = runtime_python.sandbox_versions.zstd_requirement(self.version)
-        if zstd:
-            self._want(zstd)
-        for requirement in self.sandbox_base_requirements(self.version):
+        for requirement in self.base_set():
             self._want(requirement)
+
+    def base_set(self) -> list:
+        """What the environment over there holds whatever is run in it: what a session's layer is told apart from."""
+        zstd = self.zstd_requirement()
+        return [str(each) for each in ([zstd] if zstd else []) + self.sandbox_base_requirements(self.version)]
+
+    def zstd_requirement(self):
+        """The backport of zstd where the Python over there needs it, which only it can say where the image decides."""
+        if self.image_decides:
+            return sandbox_versions.Default(
+                '%s; python_version < "%s"' % (sandbox_versions.ZSTD, sandbox_versions.MIN_PYTHON_VERSION_ZSTD_STDLIB)
+            )
+        return super().zstd_requirement()
+
+    def installed_onced(self, python_package, path, force=False) -> bool:
+        """Whether every environment over there holds this: nothing is installed here, so nothing here says it is."""
+        return path == self.path and str(python_package) in self.base_set()
+
+    def _as_installed_here(self, python_package) -> str:
+        """As it was asked for: a package on this machine is not on that one."""
+        return python_package
 
     def ensure(self, python_package, session=None, path=None, force=False):
         self.once()
-        self._want(python_package)
+        if session:
+            self.ask_of_session(session, python_package)
+        else:
+            self._want(self._for_the_base(python_package))
 
     async def ensure_async(self, python_package, session=None, path=None, force=False):
         await self.once_async()
-        self._want(python_package)
+        if session:
+            self.ask_of_session(session, python_package)
+        else:
+            self._want(self._for_the_base(python_package))
 
     async def prepare_for_package(self, project: "Project", session=None):
-        await self.once_async()
         for dep in runtime_python.package_requirements(project):
-            self._want(dep)
+            await self.ensure_async(dep, session=session)
 
     async def prepare_for_shape(self, config, session=None):
-        await self.once_async()
         for req in runtime_python.shape_requirements(config):
-            self._want(req)
+            await self.ensure_async(req, session=session)
 
     def use_index_urls(self, session, index_urls) -> None:
-        """Not done: the service installs into one environment from its own configuration, and is told no index.
+        """Not done: the service installs from its own configuration, and is told no index.
 
         Said rather than ignored, so that a requirement only another index
         serves fails with the reason beside it -- each index redacted, since
@@ -343,12 +368,50 @@ class RemotePythonRuntime(runtime_python.PythonRuntime):
         output_files = [records.held_file(name) for name in output_files or ()]
         return input_dirs, output_files, held or None
 
-    def _what_is_wanted(self) -> dict:
-        """What the service needs to know besides the command: which container, which environment, holding what."""
-        return {"image": self.image, "python_version": self.version, "requirements": list(self.requirements)}
+    def _what_is_wanted(self, session, client) -> dict:
+        """What the service needs to know besides the command: which container, which environment, holding what.
+
+        What the session of a run needs beyond every environment is a layer, as
+        in any other sandbox, and the service makes it. One from before it kept
+        layers has a single environment, which everything asked for goes into in
+        the order it was asked: it can have the default stack that way, and what
+        is laid over it, and not another version of the stack beside it.
+        """
+        requirements = list(self.requirements)
+        wanted = {"image": self.image, "python_version": str(self.version), "requirements": requirements}
+        if self.image_decides:
+            wanted["python_default"] = {"minimum": getattr(self.version, "minimum", None)}
+        if not session or not session["dirty"]:
+            return wanted
+        if not session["own"]:
+            self.refuse_unavailable(session["missing"])
+        from partcad_utils import container_service
+
+        if self._speaks(client, container_service.LAYER_PROTOCOL):
+            wanted["layer"] = {"name": os.path.basename(session["path"]), **self.layer_of(session).described()}
+        elif session["own"]:
+            raise RuntimeError(
+                "%s asks for %s, which takes an environment of its own, and the remote sandbox service at %s is of a"
+                " release that keeps one for everybody. Update 'partcad-service-remote-docker' there."
+                % (
+                    session["name"],
+                    ", ".join("'%s'" % each for each in self._said_by_somebody(session)),
+                    self.endpoint,
+                )
+            )
+        else:
+            requirements += [str(each) for each in session["missing"] if str(each) not in requirements]
+        return wanted
 
     @staticmethod
-    def _speaks_frames(client) -> bool:
+    def _speaks(client, protocol_needed: int) -> bool:
+        """Whether ``client``'s service is of a release that speaks 'protocol_needed' (see `_speaks_frames`)."""
+        protocol: Optional[Callable[[], Optional[int]]] = getattr(client, "protocol", None)
+        found = protocol() if callable(protocol) else None
+        return bool(found) and found >= protocol_needed
+
+    @classmethod
+    def _speaks_frames(cls, client) -> bool:
         """Whether ``client``'s service takes frames (see `partcad_utils.container_service`).
 
         Asked, because `partcad-service-remote-docker` runs on another machine
@@ -358,16 +421,16 @@ class RemotePythonRuntime(runtime_python.PythonRuntime):
         """
         from partcad_utils import container_service
 
-        protocol: Optional[Callable[[], Optional[int]]] = getattr(client, "protocol", None)
-        found = protocol() if callable(protocol) else None
-        return bool(found) and found >= container_service.FRAME_PROTOCOL
+        return cls._speaks(client, container_service.FRAME_PROTOCOL)
 
-    def _params(self, cmd, stdin, cwd, input_files, output_files, input_dirs, output_dirs=None, live=None) -> dict:
+    def _params(
+        self, cmd, stdin, cwd, input_files, output_files, input_dirs, output_dirs=None, live=None, wanted=None
+    ) -> dict:
         """The request in the JSON dialect, for a service that does not take frames."""
         if input_dirs is None:
             input_dirs = input_dirs_for(cmd, cwd)
         params = self._rpc_params(stdin, cwd, input_files or [], output_files or [], input_dirs, output_dirs)
-        params.update(self._what_is_wanted())
+        params.update(wanted or {})
         if live:
             params["live"] = live
         return params
@@ -454,7 +517,18 @@ class RemotePythonRuntime(runtime_python.PythonRuntime):
         return self._finished(cmd, stdout, stderr, returncode)
 
     def _send(
-        self, cmd, stdin, cwd, timeout, input_files, output_files, input_dirs, output_dirs, live=None, ident=None
+        self,
+        cmd,
+        stdin,
+        cwd,
+        timeout,
+        input_files,
+        output_files,
+        input_dirs,
+        output_dirs,
+        live=None,
+        ident=None,
+        session=None,
     ):
         """One command, from what it reads to what it wrote: blocking, and the whole of it.
 
@@ -469,8 +543,9 @@ class RemotePythonRuntime(runtime_python.PythonRuntime):
         sent = dict((key, value) for key, value in declared.items() if key != "_entries")
         try:
             client = self._client()
+            wanted = self._what_is_wanted(session, client)
             if not self._speaks_frames(client):
-                params = self._params(cmd, stdin, cwd, input_files, output_files, input_dirs, output_dirs, sent)
+                params = self._params(cmd, stdin, cwd, input_files, output_files, input_dirs, output_dirs, sent, wanted)
                 answer = client.execute(list(cmd), params, timeout=timeout)
                 return self._answer(cmd, answer, output_files, output_dirs)
 
@@ -484,7 +559,7 @@ class RemotePythonRuntime(runtime_python.PythonRuntime):
                 input_dirs=input_dirs or (),
                 output_dirs=output_dirs or (),
             )
-            request.params.update(self._what_is_wanted())
+            request.params.update(wanted)
             request.params["live"] = sent
             answer = client.run(list(cmd), request, timeout=timeout, route={"image": self.image})
             return self._answer(cmd, answer, output_files, output_dirs, frames=True)
@@ -625,7 +700,9 @@ class RemotePythonRuntime(runtime_python.PythonRuntime):
         # skipped it, so the base stack was never asked for and every wrapper
         # died on its first import.
         self.once()
-        return self._send(cmd, stdin, cwd, None, input_files, output_files, input_dirs, output_dirs, live)
+        return self._send(
+            cmd, stdin, cwd, None, input_files, output_files, input_dirs, output_dirs, live, session=session
+        )
 
     async def run_async(
         self,
@@ -654,7 +731,18 @@ class RemotePythonRuntime(runtime_python.PythonRuntime):
         # unresponsive service held the render open with nothing to wait for.
         try:
             return await asyncio.to_thread(
-                self._send, cmd, data, cwd, timeout, input_files, output_files, input_dirs, output_dirs, live, ident
+                self._send,
+                cmd,
+                data,
+                cwd,
+                timeout,
+                input_files,
+                output_files,
+                input_dirs,
+                output_dirs,
+                live,
+                ident,
+                session,
             )
         except asyncio.CancelledError:
             # Cancelled where it waits - its request stopped, its client gone:

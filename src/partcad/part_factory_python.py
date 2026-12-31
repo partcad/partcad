@@ -46,9 +46,13 @@ class PartFactoryPython(PartFactoryHomogen, PartFactoryFile):
         self.cwd = config.get("cwd", None)
 
         if python_version is None:
-            # TODO(clairbee): stick to a default constant or configured version
             python_version = self.project.python_version
-        self.runtime = self.ctx.get_python_runtime(python_version, image=shape_docker_image(self.config, self.project))
+        # What was asked for, or chosen where nothing was. The sandbox of a
+        # default may be of another Python, the one this machine has.
+        self.python_version = python_version or sandbox_versions.DEFAULT_PYTHON_VERSION
+        self.runtime = self.ctx.get_python_runtime(
+            self.python_version, image=shape_docker_image(self.config, self.project)
+        )
         self.session = self.runtime.get_session(source_project.name)
 
     def environment_cache_key(self) -> str | None:
@@ -60,7 +64,7 @@ class PartFactoryPython(PartFactoryHomogen, PartFactoryFile):
         """
         return sandbox_versions.environment_cache_key(
             "python",
-            self.runtime.version,
+            self.python_version,
             environment_requirements(self.project, self.config),
             # What the package declared, never what this machine's sandbox was
             # built in: every sandbox type is expected to produce the same shape,

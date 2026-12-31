@@ -1450,6 +1450,13 @@ def test_a_lock_outside_the_sandbox_root_is_refused(allowed, sandbox_root, tmp_p
             ["python", "-c", "pass"], allowed=allowed, lock={"path": path.format(root=sandbox_root)}
         )
     assert not (tmp_path / "escape.lock").exists()
+    # Nor behind one that is allowed, and then none of them is taken.
+    good = str(sandbox_root / "good.lock")
+    with pytest.raises(service.ExecuteError):
+        service.handle_execute_command(
+            ["python", "-c", "pass"], allowed=allowed, lock=[{"path": good}, {"path": path.format(root=sandbox_root)}]
+        )
+    assert not os.path.exists(good)
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="the service runs on Linux; flock is POSIX")
@@ -1476,6 +1483,28 @@ def test_a_shared_holder_waits_for_an_exclusive_one(allowed, sandbox_root, tmp_p
     installer.join()
 
     assert order == ["installed", "ran"]
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the service runs on Linux; flock is POSIX")
+def test_each_of_several_locks_is_held_and_let_go(sandbox_root):
+    """What a command run out of an environment laid over another one holds."""
+    import fcntl
+
+    def free(path):
+        with open(path, "a", encoding="utf-8") as f:
+            try:
+                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                return True
+            except OSError:
+                return False
+
+    under, over = str(sandbox_root / "env.lock"), str(sandbox_root / "env" / "layer.lock")
+    with service._held([{"path": under}, {"path": over, "exclusive": True}]):
+        assert not free(under) and not free(over)
+        # The one under it is shared, by anything else that runs out of it.
+        with service._held({"path": under}):
+            pass
+    assert free(under) and free(over)
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="the service runs on Linux; flock is POSIX")

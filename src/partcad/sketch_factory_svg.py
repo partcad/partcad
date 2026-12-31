@@ -83,17 +83,13 @@ class SketchFactorySvg(SketchFactoryPython):
 
     def __init__(self, ctx: "Context", source_project: "Project", target_project: "Project", config, can_create=False):
         with pc_logging.Action("InitSVG", target_project.name, config["name"]):
-            python_version = source_project.python_version
-            if python_version is None:
-                # Stay one step ahead of the minimum required Python version
-                python_version = sandbox_versions.DEFAULT_PYTHON_VERSION
             super().__init__(
                 ctx,
                 source_project,
                 target_project,
                 config,
                 can_create=can_create,
-                python_version=python_version,
+                python_version=source_project.python_version,
                 extension=".svg",
             )
 

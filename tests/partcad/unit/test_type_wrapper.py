@@ -60,6 +60,9 @@ class _Runtime:
     async def ensure_async(self, *args, **kwargs):
         pass
 
+    async def offer_async(self, *args, **kwargs):
+        pass
+
     async def run_async(self, command, request, session=None):
         self.commands.append((command, request))
         return self.exitcode, self.answer, self.errors

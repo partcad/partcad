@@ -683,9 +683,8 @@ extension (``sheet: {package: //builtin/draft, path: render_draft.py,
 extension: sheet.png}`` gets what the drawing's ``png`` needs). It could not be otherwise: the
 caller may be a package of STEP files with no Python in it at all, and it has
 never heard of what that script imports. Where the implementing package declares
-no interpreter, it is a fixed default rather than whichever one PartCAD itself is
-running on, which would otherwise scatter the sandbox across versions depending
-on how PartCAD was installed.
+no interpreter, it is PartCAD's default (see :ref:`python-version`) rather than
+whichever one PartCAD itself is running on.
 
 A ``pythonRequirements`` the asking package states on a file type of its own
 that runs somebody else's script is installed besides, for a module that script
@@ -847,12 +846,11 @@ as written, so a release does not move the key of anything rendered in it.
 
 An image that is not built on one of those -- a simulator's, a distribution's --
 needs a ``python3`` on its ``PATH``, which is all that Debian and Ubuntu install:
-it is what runs the service PartCAD starts in every container. Say which version
-it is with ``pythonVersion`` beside the ``dockerImage``. An implementation that
-states none is given PartCAD's default, and under
-:ref:`useDockerRemote <use-docker-remote>`, where the environment is built inside
-the container, an image carrying another version is refused rather than used.
-That environment is built with the image's ``python`` where it has one, as
+it is what runs the service PartCAD starts in every container. A script runs on
+the version the image carries. ``pythonVersion`` beside the ``dockerImage`` says
+which one the script needs, there and where the image is not used, and an image
+carrying another is refused rather than used.
+The environment is built with the image's ``python`` where it has one, as
 PartCAD's own images do, and with its ``python3`` otherwise.
 
 What it costs

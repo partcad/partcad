@@ -207,7 +207,7 @@ class TypeWrapperFactory:
                 pc_logging.debug("%s: the Python sandbox could not be made: %s" % (config["name"], e))
 
     def _python_version(self) -> str:
-        return str(self.project.python_version or sandbox_versions.DEFAULT_PYTHON_VERSION)
+        return self.project.python_version or sandbox_versions.DEFAULT_PYTHON_VERSION
 
     def _python_sandbox(self):
         """The Python sandbox this type's script runs in, made the first time it is asked for."""
@@ -288,8 +288,8 @@ class TypeWrapperFactory:
             return wrapper_container.cache_key(self.container)
         return sandbox_versions.environment_cache_key(
             "python",
-            # The version asked for, where the sandbox could not be made here.
-            self.runtime.version if self.runtime is not None else self._python_version(),
+            # The version asked for, or the default: not the one this machine has instead of it.
+            self._python_version(),
             environment_requirements(self.project, self.config) + self._from_type,
             # What the package declared, never what this machine's sandbox was
             # built in: every sandbox type is expected to produce the same shape,
@@ -350,13 +350,13 @@ class TypeWrapperFactory:
     def _type_requirements(self) -> tuple:
         """What the type's script is given on top of what the object's own environment has: '(added, conflicting)'.
 
-        The type's package's requirements and the type's, held to the stack
-        PartCAD pins as the installer holds them ('_prepare_sandbox_async'), and
-        less what the object's package or the object asks for already.
-        'conflicting' are those of a distribution the object asks for another
-        version of: the type's is installed last, so which of the two said which
-        decides what is there, and one list of both would not say. None of
-        either for a type that runs in a container, which is given nothing.
+        The type's package's requirements and the type's, as they are installed
+        ('_prepare_sandbox_async'), and less what the object's package or the
+        object asks for already. 'conflicting' are those of a distribution the
+        object asks for as well, in other words: both are to be met, and who said
+        which is part of the answer where the default stack gives way to only one
+        of them. None of either for a type that runs in a container, which is
+        given nothing.
         """
         if self.container is not None:
             return [], []
@@ -695,20 +695,20 @@ class TypeWrapperFactory:
         for req in type_config.get("pythonRequirements", []) or []:
             await self.runtime.ensure_async(req, session=self.session)
 
-        # The geometry stack the sandbox needs so a wrapper can build and
-        # serialize shapes. The versions come from sandbox_versions: a session
-        # v-env is shared by every object of a package, so a factory that pins
-        # its own version corrupts it for all the others. The core itself never
-        # imports OCP - shapes cross the boundary as BREP envelopes (see
-        # shape_envelope).
-        await self.runtime.ensure_async(sandbox_versions.OCP_TESSELLATE, session=self.session)
-        await self.runtime.ensure_async(sandbox_versions.TYPING_EXTENSIONS, session=self.session)
-        await self.runtime.ensure_async(sandbox_versions.OCPSVG, session=self.session)
-        await self.runtime.ensure_async(sandbox_versions.BUILD123D, session=self.session)
-        # The OCP build build123d depends on, which is the one the sandbox's own
-        # environment holds. A type that imports CadQuery says so in its
-        # 'pythonRequirements', and runs in a layer that carries CadQuery's own
-        # build.
+        # What a type may model with without having said so: what the sandbox's own
+        # environment holds. Offered, because a type that asks for a version of
+        # its own - a CadQuery, an OCP - runs where that is not in sight, and
+        # did not ask for a build123d to go with it.
+        await self.runtime.offer_async(sandbox_versions.OCP_TESSELLATE, session=self.session)
+        await self.runtime.offer_async(sandbox_versions.TYPING_EXTENSIONS, session=self.session)
+        await self.runtime.offer_async(sandbox_versions.OCPSVG, session=self.session)
+        await self.runtime.offer_async(sandbox_versions.BUILD123D, session=self.session)
+        # What the wrapper builds and serializes shapes with. The core itself
+        # never imports OCP - shapes cross the boundary as BREP envelopes (see
+        # shape_envelope). This is the build build123d depends on, which is the
+        # one the sandbox's own environment holds: a type that imports CadQuery
+        # says so in its 'pythonRequirements', and runs in a layer that carries
+        # CadQuery's own build.
         await self.runtime.ensure_async(sandbox_versions.OCP, session=self.session)
 
     async def record_reported_async(self, shape: "Shape", response) -> None:

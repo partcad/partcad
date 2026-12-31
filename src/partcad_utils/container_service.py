@@ -198,14 +198,20 @@ from socketserver import ThreadingMixIn
 # PATH and rewrites `cwd`; 3 holds a `lock` around a command; 4 takes `env` and
 # answers `which`; 5 speaks frames, keeps a store, and answers `missing`; 6
 # answers `collect` while an `execute` is still running; 7 answers `deliver` and
-# `tail` while it runs, and `stop`s it. All of them reach only what the `execute`
-# declared `live`, under the id its caller gave it.
+# `tail` while it runs, and `stop`s it: all of them reach only what the `execute`
+# declared `live`, under the id its caller gave it. 8 holds several locks around
+# a command, which is what running out of an environment laid over another one
+# needs; and `partcad-service-remote-docker` keeps such environments ("layer").
 #
 # A container always runs the release of the PartCAD that started it, so
 # nothing PartCAD starts needs to ask. `partcad-service-remote-docker` reports
 # the same number on its own `GET /`, and it is a service on another machine,
 # installed on its own -- so that is where a client does ask.
-PROTOCOL = 7
+PROTOCOL = 8
+
+# The protocol `partcad-service-remote-docker` keeps layers from: an environment
+# per set of requirements, and not one environment everything goes into.
+LAYER_PROTOCOL = 8
 
 # The protocol `collect` arrived in.
 COLLECT_PROTOCOL = 6
@@ -955,8 +961,13 @@ def tree_back(directory, sent=None):
     return {"files": files, "dirs": dirs}
 
 
+def _locks(lock):
+    """Each lock of a request's ``lock``, which is one or a list of them, in the order they are taken."""
+    return lock if isinstance(lock, list) else [lock]
+
+
 def _lock_path(lock):
-    """Where a request's ``lock`` is kept, refused unless it is a file under the sandbox root."""
+    """Where one lock of a request is kept, refused unless it is a file under the sandbox root."""
     if not isinstance(lock, dict) or not isinstance(lock.get("path"), str) or not lock["path"]:
         raise ExecuteError(-32602, "'lock' must be an object with a 'path'")
     root = os.path.normpath(SANDBOX_ROOT)
@@ -978,20 +989,27 @@ def _held(lock):
     through replacing it. Taken here, by the service, because a request in
     'upload' mode cannot run 'flock' itself -- it is not on any allowlist -- and
     because a lock must live on the same disk as what it guards.
+
+    A list of them is taken in its order, which is the caller's to keep the same
+    in every request: an environment laid over another one is run out of both.
     """
     if lock is None:
         yield
         return
     import fcntl
 
-    path = _lock_path(lock)
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    descriptor = os.open(path, os.O_RDWR | os.O_CREAT, 0o666)
+    descriptors = []
     try:
-        fcntl.flock(descriptor, fcntl.LOCK_EX if lock.get("exclusive") else fcntl.LOCK_SH)
+        for each in _locks(lock):
+            path = _lock_path(each)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            descriptor = os.open(path, os.O_RDWR | os.O_CREAT, 0o666)
+            descriptors.append(descriptor)
+            fcntl.flock(descriptor, fcntl.LOCK_EX if each.get("exclusive") else fcntl.LOCK_SH)
         yield
     finally:
-        os.close(descriptor)
+        for descriptor in reversed(descriptors):
+            os.close(descriptor)
 
 
 # --------------------------------------------------------------------------- #
@@ -1251,7 +1269,8 @@ def _check_request(env, lock):
             -32602, "env may not set %s; it may set: %s" % (", ".join(refused), ", ".join(sorted(ENV_ALLOWED)))
         )
     if lock is not None:
-        _lock_path(lock)
+        for each in _locks(lock):
+            _lock_path(each)
     return env
 
 
@@ -1373,8 +1392,8 @@ def handle_execute_command(
 ):
     """Run one command in the JSON dialect, and answer with what it produced: payloads base64.
 
-    ``lock`` is ``{"path": ..., "exclusive": bool}``: a file under the sandbox
-    root held around the command (see `_held`). ``env`` sets variables for this
+    ``lock`` is ``{"path": ..., "exclusive": bool}``, or a list of them: files
+    under the sandbox root held around the command (see `_held`). ``env`` sets variables for this
     one command, from `ENV_ALLOWED` only. ``live`` is what may be asked of it
     while it runs (see the module's docstring).
     """

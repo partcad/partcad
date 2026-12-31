@@ -893,7 +893,7 @@ class _Environments:
     def __init__(self):
         self.forgotten = []
 
-    def ensure(self, image, version, requirements=None):
+    def ensure(self, image, version, requirements=None, layer=None):
         return "/pc-sandbox/v-env-%s/bin/python" % version
 
     def forget(self, image):

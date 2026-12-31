@@ -114,7 +114,7 @@ class _Container:
 class _Environments:
     """Every environment built already: provisioning is `test_remote_sandbox.py`'s."""
 
-    def ensure(self, image, version, requirements=None):
+    def ensure(self, image, version, requirements=None, layer=None):
         return remote_sandbox.interpreter_path(version)
 
     def forget(self, image):
@@ -249,7 +249,7 @@ def test_a_file_that_changed_while_it_was_being_sent_is_sent_as_it_is_now(servic
     made = runtime_python_remote.RemotePythonRuntime(_ctx(tmp_path, service), VERSION, image=IMAGE)
     made.once()
     request = container_files.Request(input_dirs=[str(package)], output_files=[str(tmp_path / "x")])
-    request.params.update(made._what_is_wanted())
+    request.params.update(made._what_is_wanted(None, made._client()))
     # Hashed above, changed here, read to be sent below.
     (package / "helper.py").write_text("WORD = 'changed'\n")
 

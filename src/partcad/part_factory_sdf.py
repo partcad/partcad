@@ -23,7 +23,7 @@ class PartFactorySdf(PartFactoryPython):
             target_project,
             config,
             can_create=can_create,
-            python_version="3.11",
+            python_version=sandbox_versions.DEFAULT_PYTHON_VERSION,
             extension=".py",
         )
         self._create(config)

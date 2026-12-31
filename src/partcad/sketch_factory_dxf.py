@@ -52,20 +52,13 @@ class SketchFactoryDxf(SketchFactoryPython):
 
     def __init__(self, ctx: "Context", source_project: "Project", target_project: "Project", config, can_create=False):
         with pc_logging.Action("InitDXF", target_project.name, config["name"]):
-            python_version = source_project.python_version
-            if python_version is None:
-                # Stay one step ahead of the minimum required Python version
-                python_version = sandbox_versions.DEFAULT_PYTHON_VERSION
-            # CadQuery has no release for Python 3.10, so a package that asks
-            # for it still gets rendered on the oldest interpreter it supports.
-            python_version = sandbox_versions.at_least(python_version, sandbox_versions.MIN_PYTHON_VERSION_CADQUERY)
             super().__init__(
                 ctx,
                 source_project,
                 target_project,
                 config,
                 can_create=can_create,
-                python_version=python_version,
+                python_version=source_project.python_version,
                 extension=".dxf",
             )
 

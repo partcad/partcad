@@ -236,11 +236,10 @@ def test_a_python_part_keys_on_what_it_asks_for_itself(tmp_path, config):
 
 
 def test_a_python_part_keys_on_what_will_be_installed(tmp_path, config):
-    """A requirement PartCAD overrides must not key as though it was honored.
+    """The version asked for, which is what the sandbox will hold, and not the default it is there instead of.
 
-    Asking for another CadQuery does not get you one - reconcile_requirement()
-    holds the sandbox to the pinned stack - so the key has to say what the
-    sandbox will actually hold.
+    What the default's own version is says nothing about such a part, so a bump
+    of it must not move the part's key either.
     """
     part = _part(
         tmp_path,
@@ -249,8 +248,20 @@ def test_a_python_part_keys_on_what_will_be_installed(tmp_path, config):
         "thing.py",
     )
 
-    assert "cadquery==2.7.0" not in part.environment_cache_key
-    assert sandbox_versions.CADQUERY in part.environment_cache_key
+    assert "cadquery==2.7.0" in part.environment_cache_key
+    assert sandbox_versions.CADQUERY not in part.environment_cache_key
+    assert sandbox_versions.OCP_TESSELLATE not in part.environment_cache_key
+
+
+def test_a_python_part_the_default_satisfies_keys_on_the_default(tmp_path, config):
+    """Whatever it wrote: it is the default that is installed."""
+    asked, plain = (
+        _part(_package(tmp_path, name), config, "parts:\n  thing:\n    type: cadquery\n" + more, "thing.py")
+        for name, more in [("asked", '    pythonRequirements: ["cadquery>=2.5"]\n'), ("plain", "")]
+    )
+
+    assert sandbox_versions.CADQUERY in asked.environment_cache_key
+    assert asked.environment_cache_key == plain.environment_cache_key
 
 
 def test_a_javascript_part_keys_on_node_and_its_dependencies(tmp_path, config):

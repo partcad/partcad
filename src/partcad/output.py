@@ -1560,12 +1560,12 @@ class Implementation:
         would scatter the render sandbox across versions depending on how the
         user installed PartCAD.
         """
-        if self.proxied is not None:
-            return self._declared("pythonVersion") or self.proxied.python_version()
-        return (
-            self._declared("pythonVersion")
-            or getattr(self.project, "python_version_declared", None)
-            or sandbox_versions.DEFAULT_PYTHON_VERSION
+        declared = self._declared("pythonVersion")
+        if not declared and self.proxied is not None:
+            return self.proxied.python_version()
+        # A range is one here too: "'>=3.12'" is the default where that will do.
+        return sandbox_versions.resolve_python_version(
+            declared or getattr(self.project, "python_version_declared", None) or None
         )
 
     @property

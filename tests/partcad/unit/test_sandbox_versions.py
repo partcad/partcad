@@ -11,25 +11,6 @@ from packaging.specifiers import SpecifierSet
 from partcad import sandbox_versions
 
 
-@pytest.mark.parametrize(
-    "asked, minimum, expected",
-    [
-        # Below the floor: the floor wins.
-        ("3.10", "3.11", "3.11"),
-        # At or above it: what the package asked for wins.
-        ("3.11", "3.11", "3.11"),
-        ("3.12", "3.11", "3.12"),
-        ("3.14", "3.11", "3.14"),
-        # Compared numerically, not lexicographically -- "3.9" sorts after
-        # "3.11" as a string, which is exactly the bug this guards against.
-        ("3.9", "3.11", "3.11"),
-        ("3.100", "3.11", "3.100"),
-    ],
-)
-def test_at_least(asked, minimum, expected):
-    assert sandbox_versions.at_least(asked, minimum) == expected
-
-
 def test_cad_pins_are_exact():
     """The CAD stack has to be pinned, not floated.
 
@@ -78,21 +59,88 @@ def test_nlopt_spans_the_platform_gap():
     assert "==" not in sandbox_versions.NLOPT
 
 
-def test_nlopt_range_still_reconciles_like_a_pin():
-    """A range must not weaken the guard that forces the CAD stack's versions.
+def test_a_request_the_default_satisfies_is_the_default():
+    """So that everything that can share the default stack does, however it was spelled."""
+    for request in ["cadquery", "CadQuery", "cadquery>=2.5", "cadquery~=2.8", str(sandbox_versions.CADQUERY)]:
+        assert sandbox_versions.resolve_requirement(request) == sandbox_versions.CADQUERY, request
+        assert not sandbox_versions.departs_from_defaults(request), request
 
-    'reconcile_requirement' finds a pin by distribution name, so the specifier
-    has to stay parseable by 'distribution_name' -- a range written in a way that
-    did not would silently stop overriding a package's own nlopt version, which
-    is the drift PINNED_REQUIREMENTS exists to prevent.
+
+@pytest.mark.parametrize(
+    "request_",
+    [
+        "cadquery==2.7.0",
+        "cadquery<2.8",
+        "cadquery_ocp==7.7.2",
+        "CadQuery.OCP==7.7.2",
+        "cadquery_.-ocp==7.7.2",
+        "OCP_Tessellate==3.0.9",
+        "build123d[ocp_vscode]==0.8.0",
+        "cadquery @ git+https://github.com/CadQuery/cadquery.git",
+    ],
+)
+def test_a_request_the_default_does_not_satisfy_is_kept_as_it_is(request_):
+    """Never exchanged for the default: it departs from it, and is met or is an error.
+
+    Whatever the spelling: pip takes '.', '-' and '_' for one another and
+    collapses runs of them.
     """
-    assert sandbox_versions.distribution_name(sandbox_versions.NLOPT) == "nlopt"
-    reconciled, superseded = sandbox_versions.reconcile_requirement("nlopt==2.7.1")
-    assert reconciled == sandbox_versions.NLOPT
-    assert superseded == "nlopt==2.7.1"
-    # And an environment marker the caller attached still survives the override.
-    reconciled, _ = sandbox_versions.reconcile_requirement('nlopt==2.7.1; sys_platform == "linux"')
-    assert reconciled == '%s; sys_platform == "linux"' % sandbox_versions.NLOPT
+    assert sandbox_versions.resolve_requirement(request_) == request_
+    assert sandbox_versions.departs_from_defaults(request_)
+    assert request_ in sandbox_versions.own_requirements([sandbox_versions.CADQUERY, request_])
+
+
+def test_what_a_request_says_besides_its_version_is_kept():
+    """The extras and the condition are part of what was asked for."""
+    marked = 'build123d; sys_platform == "linux"'
+    assert sandbox_versions.resolve_requirement(marked) == '%s; sys_platform == "linux"' % sandbox_versions.BUILD123D
+    extra = sandbox_versions.resolve_requirement("build123d[ocp_vscode]")
+    assert extra == str(sandbox_versions.BUILD123D).replace("==", "[ocp_vscode]==")
+
+
+def test_what_is_not_the_stack_departs_from_nothing():
+    """Other packages are the package's own business, and are laid over the default stack."""
+    for request in ["sdf-fork", "numpy>=2.2,<3", "requests", "nlopt==2.9.1"]:
+        assert sandbox_versions.resolve_requirement(request) == request
+        assert not sandbox_versions.departs_from_defaults(request)
+
+
+def test_a_default_is_only_what_nobody_asked_for():
+    """The same text written by somebody is a request."""
+    assert isinstance(sandbox_versions.CADQUERY, sandbox_versions.Default)
+    assert not isinstance(str(sandbox_versions.CADQUERY), sandbox_versions.Default)
+
+
+def test_an_environment_of_its_own_is_given_one_ocp():
+    """The one its libraries bring, or the one asked for; never the default beside either."""
+    own = sandbox_versions.own_requirements(
+        [sandbox_versions.CADQUERY, sandbox_versions.CADQUERY_OCP, "cadquery==2.7.0", sandbox_versions.OCP_TESSELLATE]
+    )
+    assert own == ["cadquery==2.7.0", "ocp-tessellate"]
+    # Where nothing brings one, the default is asked for by its name.
+    own = sandbox_versions.own_requirements([sandbox_versions.OCP, "ocp-tessellate==3.3.0"])
+    assert own == ["cadquery-ocp-novtk", "ocp-tessellate==3.3.0"]
+
+
+def test_what_goes_with_each_ocp():
+    installed = {"cadquery-ocp": "7.8.1.1.post1", "ocpsvg": "0.7.0", "ocp-gordon": "0.1.18"}
+    assert sandbox_versions.companions_out_of_step(installed) == ["ocpsvg>=0.4,<0.6"]
+    assert sandbox_versions.companions_out_of_step({**installed, "ocpsvg": "0.5.0"}) == []
+    assert sandbox_versions.companions_out_of_step({"ocpsvg": "0.7.0"}) == []
+
+
+def test_which_defaults_gave_way():
+    own = sandbox_versions.own_requirements([sandbox_versions.CADQUERY, sandbox_versions.NLOPT, "numpy==1.26.4"])
+    held = {"cadquery": "2.4.0", "nlopt": "2.10.0", "numpy": "1.26.4"}
+    assert sandbox_versions.defaults_given_way(own, held) == [(sandbox_versions.CADQUERY, "2.4.0")]
+
+
+@pytest.mark.parametrize("python, has_one", [("3.10", False), ("3.11", True), ("3.14", True), ("3.15", False)])
+def test_whether_the_default_cadquery_can_be_had(python, has_one):
+    said = sandbox_versions.unavailable(sandbox_versions.CADQUERY, python)
+    assert (said is None) is has_one
+    # What somebody asked for is pip's to find or not.
+    assert sandbox_versions.unavailable("cadquery==2.8.0", python) is None
 
 
 def test_default_python_version_is_supported():
@@ -185,21 +233,49 @@ def test_cadquery_floor_excludes_the_oldest_supported_python():
 
 
 @pytest.mark.parametrize(
-    "asked, maximum, expected",
+    "asked, default, expected, minimum",
     [
-        # Above the ceiling: the ceiling wins.
-        ("3.15", "3.14", "3.14"),
-        ("4.0", "3.14", "3.14"),
-        # At or below it: what the package asked for wins.
-        ("3.14", "3.14", "3.14"),
-        ("3.11", "3.14", "3.11"),
-        # A patch component compares numerically, the way at_least's does: as
-        # strings "3.9" would sort above "3.14".
-        ("3.9", "3.14", "3.9"),
+        # A version is a request, and comes out as it went in.
+        ("3.12", "3.11", "3.12", None),
+        ("=3.12", "3.11", "3.12", None),
+        ("3.12.4", "3.11", "3.12.4", None),
+        ("3.9", "3.11", "3.9", None),
+        (3.12, "3.11", "3.12", None),
+        # Nothing asked for: the default.
+        (None, "3.11", sandbox_versions.Default("3.11"), None),
+        # A range: the default where that is in it, and its oldest where not.
+        (">=3.10", "3.11", sandbox_versions.Default("3.11"), "3.10"),
+        (">= 3.11", "3.11", sandbox_versions.Default("3.11"), "3.11"),
+        (">=3.13", "3.11", sandbox_versions.Default("3.13"), "3.13"),
+        # Compared as numbers: as strings "3.9" sorts after "3.11".
+        (">=3.9", "3.11", sandbox_versions.Default("3.11"), "3.9"),
+        (">3.12", "3.11", sandbox_versions.Default("3.13"), "3.13"),
+        (">=3.11.4", "3.11", sandbox_versions.Default("3.11.4"), "3.11.4"),
+        # One resolved already, against a default of its own.
+        (sandbox_versions.Default("3.14"), "3.13", sandbox_versions.Default("3.13"), None),
+        (sandbox_versions.Default("3.14", minimum="3.14"), "3.13", sandbox_versions.Default("3.14"), "3.14"),
     ],
 )
-def test_at_most(asked, maximum, expected):
-    assert sandbox_versions.at_most(asked, maximum) == expected
+def test_the_python_that_is_asked_for_is_the_one_or_a_default(asked, default, expected, minimum):
+    resolved = sandbox_versions.resolve_python_version(asked, default=default)
+    assert resolved == expected
+    assert isinstance(resolved, sandbox_versions.Default) == isinstance(expected, sandbox_versions.Default)
+    assert getattr(resolved, "minimum", None) == minimum
+
+
+@pytest.mark.parametrize("asked", ["newest", "3", "<3.12", ">=3.11,<3.13", "", "3.12rc1"])
+def test_a_python_that_cannot_be_read_is_an_error(asked):
+    with pytest.raises(ValueError, match="not a Python version"):
+        sandbox_versions.resolve_python_version(asked)
+
+
+@pytest.mark.parametrize(
+    "asked, actual, expected",
+    [("3.12", "3.12", True), ("3.12", "3.12.4", True), ("3.12.4", "3.12.4", True), ("3.12.4", "3.12.5", False)]
+    + [("3.1", "3.12", False), ("3.12", "3.13", False)],
+)
+def test_which_python_is_the_one_asked_for(asked, actual, expected):
+    assert sandbox_versions.python_is(asked, actual) is expected
 
 
 @pytest.mark.parametrize(
@@ -218,7 +294,6 @@ def test_at_most(asked, maximum, expected):
         ("3.15.1", False),
         ("4.0", False),
         # Unreadable: given the stack, as every sandbox was before the ceiling.
-        (">=3.12", True),
         ("3", True),
     ],
 )
@@ -248,7 +323,7 @@ def test_the_cad_ceiling_is_above_the_cadquery_floor():
 
 
 def test_the_default_python_is_one_the_pins_cover():
-    """Otherwise every package that names no interpreter is silently held down."""
+    """Otherwise every package that names no interpreter is given a sandbox without them."""
     assert sandbox_versions.is_at_least(
         sandbox_versions.MAX_PYTHON_VERSION_CAD, sandbox_versions.DEFAULT_PYTHON_VERSION
     )

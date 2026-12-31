@@ -293,7 +293,7 @@ class Configuration:
 
         # option: "pythonVersion"
         # description: the version of python to use in sandboxed environments if any
-        # values: string (e.g. "3.10")
+        # values: string (e.g. "3.12", or ">=3.12" for any that is not older)
         # default: sandbox_versions.DEFAULT_PYTHON_VERSION
         if "pythonVersion" in self.config_obj:
             python_version = self.config_obj["pythonVersion"]
@@ -307,8 +307,8 @@ class Configuration:
                 python_version = str(python_version)
                 if python_version == "3.1":
                     python_version = "3.10"
-            self.python_version = python_version
-            # Kept apart from the resolved value below, because "this package
+            self.python_version = sandbox_versions.resolve_python_version(python_version)
+            # Kept apart from the resolved value above, because "this package
             # asked for 3.13" and "nobody asked, so it got the default" are
             # different answers and one caller has to tell them apart: an output
             # implementation runs on the interpreter the package that ships it
@@ -319,9 +319,8 @@ class Configuration:
             # NOT the interpreter PartCAD itself is running on, which is what
             # this used to be. Nothing was gained by matching it: under 'conda'
             # the sandbox is built from scratch at whatever version is asked
-            # for and the host interpreter is never reused, and under 'none'
-            # the version is ignored altogether (runtime_python_none takes
-            # whatever 'python' is on PATH). All it did was make the sandbox a
+            # for and the host interpreter is never reused, and under 'none' and
+            # 'venv' a default gives way to what the host has. All it did was make the sandbox a
             # property of how PartCAD happened to be installed - so the same
             # package rendered on a different interpreter for each developer,
             # changed under one of them when they upgraded their Python, and,

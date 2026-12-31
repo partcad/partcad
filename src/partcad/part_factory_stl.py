@@ -11,7 +11,7 @@ import os
 import typing
 
 from . import logging as pc_logging
-from . import shape_envelope, telemetry, wrapper
+from . import sandbox_versions, shape_envelope, telemetry, wrapper
 from .file_source import BinarySourceFile
 from .part_factory_file import PartFactoryFile
 from .part_factory_homogen import PartFactoryHomogen
@@ -27,7 +27,7 @@ if typing.TYPE_CHECKING:
 class PartFactoryStl(BinarySourceFile, PartFactoryHomogen, PartFactoryFile):  # STL is binary as often as not
     WRAPPERS = ("stl.py",)
 
-    PYTHON_SANDBOX_VERSION = "3.11"
+    PYTHON_SANDBOX_VERSION = sandbox_versions.DEFAULT_PYTHON_VERSION
 
     def __init__(self, ctx: "Context", source_project: "Project", target_project: "Project", config):
         with pc_logging.Action("InitSTL", target_project.name, config["name"]):

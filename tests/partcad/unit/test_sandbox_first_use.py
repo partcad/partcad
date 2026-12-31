@@ -123,7 +123,7 @@ def test_a_first_build_does_not_wait_for_a_script_of_another_context(made, how):
 def test_what_is_missing_is_installed_and_waits_for_the_environment(made, lost):
     first = made()
     first.once()
-    guard = runtime_python.get_guard_path(first.path, first.reconcile_requirement(first.base_set()[0]))
+    guard = runtime_python.get_guard_path(first.path, first.base_set()[0])
     assert os.path.exists(guard)
     os.unlink(guard if lost == "package" else first.interpreter)
     second = made()

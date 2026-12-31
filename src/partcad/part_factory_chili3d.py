@@ -61,14 +61,6 @@ class PartFactoryChili3d(PartFactoryJavaScript):
         javascript_version = config.get("javascriptVersion", None)
         if javascript_version is None:
             javascript_version = source_project.javascript_version
-        if javascript_version is None:
-            javascript_version = sandbox_versions.DEFAULT_NODE_VERSION
-        javascript_version = sandbox_versions.node_major_version(str(javascript_version))
-        # A Node.js below the floor would fail inside the wrapper's own
-        # bootstrap rather than anywhere the user could act on, so a package
-        # that asks for one is rendered on the floor instead - the same thing
-        # the CadQuery factory does with a Python CadQuery has no release for.
-        javascript_version = sandbox_versions.at_least(javascript_version, sandbox_versions.MIN_NODE_VERSION)
 
         self.chili3d_requirement, self.chili3d_is_default = resolve_chili3d(config, source_project)
 
@@ -100,6 +92,15 @@ class PartFactoryChili3d(PartFactoryJavaScript):
             if not os.path.exists(part.path) or os.path.getsize(part.path) == 0:
                 pc_logging.error("Chili3D script is empty or does not exist: %s" % part.path)
                 return None
+
+            # One that is asked for is asked for: it is not raised to the oldest
+            # that would do, and what would come of running it is a failure
+            # inside the wrapper's own bootstrap that names nothing to act on.
+            if not sandbox_versions.is_at_least(self.javascript_version_declared, sandbox_versions.MIN_NODE_VERSION):
+                raise RuntimeError(
+                    "%s: Node.js %s was asked for ('javascriptVersion'), and a Chili3D script needs %s or newer"
+                    % (part.name, self.javascript_version_declared, sandbox_versions.MIN_NODE_VERSION)
+                )
 
             # Finish initialization of JavaScriptRuntime
             # which was too expensive to do in the constructor
