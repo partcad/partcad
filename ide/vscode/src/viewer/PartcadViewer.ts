@@ -16,6 +16,7 @@ import { traceError, traceInfo, traceVerbose } from '../common/log/logging';
 import { activity, ActivitySnapshot, Level, WorkHandle } from '../common/activity';
 import { ViewerLookSettings, getViewerLookFromSetting, getViewerPerformanceDebugFromSetting } from '../common/settings';
 import { SaveTarget, designShown, preferredTypes, recordShown, saveTo } from '../common/saveTo';
+import { ShowMarks, showMarks } from '../common/showMarks';
 import { resolvedStateDir } from '../common/stateDir';
 import * as utils from '../utils';
 import { declaredName } from '../common/objectParams';
@@ -512,10 +513,15 @@ export class PartcadViewer implements vscode.Disposable {
     /**
      * 'memento' is where the view panels' boxes are kept between windows: the
      * extension's 'globalState'. Left out, they are not kept ('panelChoices.ts').
+     *
+     * 'marks' says which of the shows this window asked for is still wanted
+     * ('common/showMarks.ts'): what a show made here begins another of, and
+     * what a show arriving is held to ('handle').
      */
     constructor(
         private readonly extensionUri: vscode.Uri,
         private readonly memento?: vscode.Memento,
+        private readonly marks: ShowMarks = showMarks,
     ) {
         // What PartCAD is doing, drawn as the panel's banners whenever it changes.
         const stopActivity = activity.onChange(() => this.postActivitySoon());
@@ -592,7 +598,7 @@ export class PartcadViewer implements vscode.Disposable {
      * No tab is asked for: a declaration's panel has the one.
      */
     public showDeclaration(pkg: string, name: string, kind: string): void {
-        this.handle({ type: MSG_SHOW, name, kind, package: pkg, object: null });
+        this.showHere({ type: MSG_SHOW, name, kind, package: pkg, object: null });
     }
 
     /**
@@ -604,7 +610,7 @@ export class PartcadViewer implements vscode.Disposable {
      * about any object, with the package as both the package and the name.
      */
     public showPackage(pkg: string): void {
-        this.handle({ type: MSG_SHOW, name: pkg, kind: 'package', package: pkg, object: null });
+        this.showHere({ type: MSG_SHOW, name: pkg, kind: 'package', package: pkg, object: null });
     }
 
     /**
@@ -616,7 +622,22 @@ export class PartcadViewer implements vscode.Disposable {
      * required to be and what became of it, as it asks about any object.
      */
     public showSoftware(pkg: string, name: string): void {
-        this.handle({ type: MSG_SHOW, name, kind: 'software', package: pkg, object: null });
+        this.showHere({ type: MSG_SHOW, name, kind: 'software', package: pkg, object: null });
+    }
+
+    /**
+     * Show something this host makes the show of itself, with no render behind
+     * it: a package, software, a colour, a material or a finish.
+     *
+     * It is on screen at once, and nothing comes after it. So a render asked
+     * for before it and still under way has to be told apart when its show
+     * arrives, or the panel ends up on the object the user moved off: this
+     * begins a mark, which makes every show asked for before it stale
+     * ('common/showMarks.ts').
+     */
+    private showHere(message: ViewerMessage): void {
+        this.marks.begin();
+        this.handle(message);
     }
 
     /** Whether the panel shows this object now, with whatever values: what a conversion asks before it shows it again. */
@@ -697,6 +718,16 @@ export class PartcadViewer implements vscode.Disposable {
         if (message.type !== MSG_SHOW) {
             return;
         }
+        if (this.marks.stale(message.mark)) {
+            // Asked for by this window, which has asked for something else
+            // since: a render cancelled past the last point it could be stopped
+            // at, showing what it built all the same. What replaced it is on
+            // screen, or on its way.
+            traceVerbose(
+                `Digital Thread: not showing '${message.package ?? ''}:${message.name ?? ''}', asked for before what is shown now`,
+            );
+            return;
+        }
 
         let object: ViewerNode | null;
         try {
@@ -707,7 +738,16 @@ export class PartcadViewer implements vscode.Disposable {
             return;
         }
 
-        this.lastShow = { ...message, object };
+        // "The same object again" is whoever sent the show's to say, by what
+        // it showed last - and what it showed last is not always what is on
+        // screen: a show of its own that was dropped above, or one this host
+        // made since. Kept only for the object the panel shows, so that the
+        // ticks, the section and the settings tried are never another's.
+        const again =
+            this.lastShow !== undefined &&
+            this.lastShow.package === message.package &&
+            this.lastShow.name === message.name;
+        this.lastShow = { ...message, object, keepCamera: message.keepCamera === true && again };
         // A file rendered for the previous object is not this one's to save.
         this.forgetRendered();
 
@@ -1184,6 +1224,10 @@ export class PartcadViewer implements vscode.Disposable {
         // panel holds the request, and this host says what came of it instead.
         const asking = this.panel;
         const target = this.lastShow;
+        // The mark of the object on screen, taken before anything is awaited:
+        // it is that object shown again, and a show of it arriving after the
+        // user has moved on is dropped like any other ('common/showMarks.ts').
+        const mark = this.marks.current();
         if (!target?.package || !target.name) {
             post({ error: 'PartCAD did not say which package this object belongs to.' });
             return;
@@ -1201,6 +1245,7 @@ export class PartcadViewer implements vscode.Disposable {
                 // section alone is the request it always was.
                 ...(drawing.extraDetails !== undefined ? { extraDetails: drawing.extraDetails } : {}),
                 ...(drawing.cam ? { cam: drawing.cam } : {}),
+                mark,
             })) as { stats?: unknown } | null | undefined;
             // What a product came to, for the CAM tab; nothing for any other drawing.
             post(answer?.stats !== undefined && answer?.stats !== null ? { stats: answer.stats } : {});

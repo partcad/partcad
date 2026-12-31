@@ -144,6 +144,25 @@ leaves one half sent.
 `isCancellation` is what tells the two apart. A daemon from before this ignores the notification, and the answer
 is dropped here as it always was.
 
+**A show this window asked for and has moved on from is dropped by its mark.** Cancelling is not enough for a
+show: it is pushed over the viewer protocol, not answered, and an inspection cancelled past the daemon's last safe
+point still shows what it built -- after what replaced it. Between two renders that was a flash of the first.
+Over what the host shows itself (`PartcadViewer.showPackage`, `showSoftware`, `showDeclaration`) nothing comes
+after, and the panel was left on the object the user had moved off. So every request that shows something
+carries a mark (`showMark`, `src/common/showMarks.ts`), the daemon puts it on each show the request makes
+(`partcad_utils.shows.MARK`, `KEY_MARK`), and `PartcadViewer.handle` drops a show carrying a mark of this window's
+that is not the newest. A mark is a generation: `ShowMarks.begin` starts one whenever something else is to be on
+screen -- `Inspection.inspect`, the host's own shows, `partcad.inspectFile` -- and what shows the object on screen
+again (a section, "Extra details", the CAM tab's drawing) asks under `current`, taken before anything is awaited.
+**The mark is given by whoever asks, as it asks**, in the command's argument like `cancellation`: by the time a
+command runs, something newer may have been asked for. A show with no mark (`pc ide view` in a terminal, a
+notebook, a daemon older than the key) and one with another window's mark (two windows share the viewer port) are
+drawn as they always were. `handle` also keeps `keepCamera` only for the object the panel shows: whoever sends a
+show says "the same object again" by what *it* showed last, which a dropped show, or one the host made since, has
+made another object -- and the ticks, the section and the CAM settings tried would be that one's.
+`showMarks.test.ts` covers the three places, and `tests/partcad_ide_client/unit/test_protocol.py` holds the two
+names to the Python ones.
+
 **A backend that never starts reports itself in the `PartCAD` terminal view**, not only in the output channel.
 Everything else in that view arrives over the backend's own `?/partcad/terminal` and `?/partcad/log`
 notifications, which is precisely what a missing backend cannot send, so `terminal.ts` carries a

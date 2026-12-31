@@ -143,6 +143,12 @@ What answers each tab of the IDE's viewer. The rest of the methods are in [metho
 * `params.object` answers `applied` beside `parameters`: the value of each parameter the object named is built
   with, an instance's among them (`bolt;length=10`). And every show carries them (`KEY_PARAMS`,
   `Shape.applied_parameters`), which is how the header says what `pc ide view -p ...` was built with.
+* A request may mark its shows (`showMark`, `partcad_utils.shows.MARK`): a string of the client's own, taken out of
+  the parameters by the registry (`_shown_to_whoever_asked`, so no operation reads it) and put on every show made
+  until the operation returns (`KEY_MARK`), on this machine's editor and in the show sent back to a client on
+  another. A show is not an answer, and a request cancelled past its last safe point still shows what it built:
+  the mark is how the editor tells that show from the one it asked for since, and drops it. A request that gives
+  none marks nothing.
 * `qual.report` (and its older name `test.report`), behind the Digital Thread's Qualification tabs: every test
   `pc qual test <object>` runs of the `subtypes` asked for (`basic`, `topology`, `sim`, `other`; all of them when
   absent), as a list -- each with its subtype, its verdict (`passed`, `failed`, `warned`, `skipped`,

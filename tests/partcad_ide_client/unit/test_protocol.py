@@ -365,6 +365,27 @@ def _ts_constant(source, name):
     return match.group(1).strip()
 
 
+def test_the_extension_marks_its_requests_and_reads_the_mark_of_a_show_as_this_side_spells_them():
+    """`showMarks.ts` gives the mark and drops by it; a name that differs is a stale show drawn after all."""
+    from partcad_utils import shows
+
+    src = os.path.join(os.path.dirname(_PROTOCOL_TS), "..")
+    with open(os.path.join(src, "common", "showMarks.ts"), encoding="utf-8") as f:
+        marks = f.read()
+    assert re.search(r"export const SHOW_MARK_PARAM = '%s';" % shows.MARK, marks)
+    with open(_PROTOCOL_TS, encoding="utf-8") as f:
+        message = re.search(r"export interface ViewerMessage \{(.*?)\n\}", f.read(), re.S)
+    assert message, "ViewerMessage is not where this test looks for it in %s" % _PROTOCOL_TS
+    assert re.search(r"\n    %s\?: " % protocol.KEY_MARK, message.group(1))
+    # What 'deliver' hands the editor of a client on another machine is what
+    # 'show' takes by name: a mark it did not take would be dropped on the way.
+    import inspect
+
+    from partcad_ide_client import client
+
+    assert "mark" in inspect.signature(client.show).parameters
+
+
 def test_the_extension_reads_the_kinds_and_says_the_capabilities_this_side_sends_and_asks_for():
     """Two independently released halves: a name that differs is a capability neither side ever sees."""
     with open(_PROTOCOL_TS, encoding="utf-8") as f:
