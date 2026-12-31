@@ -48,6 +48,7 @@ import {
     simulateDrawRequest,
     simulateRunRequest,
 } from '../../common/backend';
+import { showMarks } from '../../common/showMarks';
 import { PartcadViewer, inFlightKey } from '../../viewer/PartcadViewer';
 import { ANALYSES } from '../../webview/messages';
 import { standIn } from './standIn';
@@ -606,12 +607,16 @@ suite('The Digital Thread host, and the view panel', () => {
             const { viewer, host, posted } = bracket();
             await host.showSection(7, { x: [0, 5] });
             // The name it was shown under, parameter values and all, and its kind.
-            assert.deepStrictEqual(asked[0], {
+            const { mark, ...request } = asked[0];
+            assert.deepStrictEqual(request, {
                 pkg: '//pkg',
                 name: 'bracket;length=10',
                 kind: 'assembly',
                 section: { x: [0, 5] },
             });
+            // And the mark of what is on screen: it is that object again, and
+            // its show is dropped if the user has moved on by the time it lands.
+            assert.strictEqual(mark, showMarks.current());
             assert.deepStrictEqual(posted[posted.length - 1], { type: 'sectionShown', token: 7 });
 
             fail = true;

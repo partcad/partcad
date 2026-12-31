@@ -20,6 +20,15 @@ tree with its glTF as bytes (so attachments), :data:`OPTIONS`, the rest of what 
 show says, and :data:`FOR`, whatever the request gave as :data:`RETURN`, which is how
 whoever reads it knows whose it is. Whether the camera stays is not among them:
 that is about what *that* editor showed last, which is its own machine's to know.
+
+**A mark** is the other thing a request may say about its shows: :data:`MARK`, a
+string of the client's own, which goes with every show the request makes
+(``partcad_ide_client.protocol.KEY_MARK``) wherever that show is drawn. A show is
+not an answer, so an editor that asked for one object and then for another has no
+other way to tell which of the two a show arriving is of: a request it cancelled may
+be past the last point it could be stopped at, and its show then lands after what
+replaced it. The editor drops a show carrying a mark of its own that it has moved on
+from. A request that gives none marks nothing, and its shows are drawn as they come.
 """
 
 import contextlib
@@ -32,6 +41,8 @@ EVENT = "show"
 FOR = "for"
 TREE = "tree"
 OPTIONS = "options"
+# The parameter of a request that marks its shows; its value goes with each of them.
+MARK = "showMark"
 
 # Takes a show: the context it was built in, its tree and its options. Whether it was taken.
 Take = Callable[[Any, Any, dict], bool]
@@ -47,6 +58,24 @@ def taken_by(take: Take) -> Iterator[None]:
         yield
     finally:
         _take.reset(token)
+
+
+_mark: "contextvars.ContextVar[Optional[str]]" = contextvars.ContextVar("partcad_show_mark", default=None)
+
+
+@contextlib.contextmanager
+def marked(value: Optional[str]) -> Iterator[None]:
+    """Mark every show made while this is entered with ``value``; None marks none."""
+    token = _mark.set(value)
+    try:
+        yield
+    finally:
+        _mark.reset(token)
+
+
+def mark() -> Optional[str]:
+    """What the shows of this request are marked with; None for a request that gave no mark."""
+    return _mark.get()
 
 
 def nobody(ctx: Any, tree: Any, options: dict) -> bool:  # pylint: disable=unused-argument

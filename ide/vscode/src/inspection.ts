@@ -18,6 +18,7 @@
 
 import * as vscode from 'vscode';
 import { isCancellation } from './common/cancellation';
+import { ShowMarks, showMarks } from './common/showMarks';
 import { traceError } from './common/log/logging';
 import { declaredName } from './common/objectParams';
 import { ConvertKind } from './conversions';
@@ -113,7 +114,14 @@ export class Inspection {
     /** What an inspection last asked to be shown; the panel may show something else since (`Screen.shows`). */
     private shown: Shown | undefined;
 
-    constructor(private readonly screen?: Screen) {}
+    /**
+     * 'marks' is what tells the panel which show is still wanted: every
+     * inspection begins a mark, and its render carries it (`showMarks.ts`).
+     */
+    constructor(
+        private readonly screen?: Screen,
+        private readonly marks: ShowMarks = showMarks,
+    ) {}
 
     /** Nothing is inspected any more: the package went, or another one was loaded. */
     public clear(): void {
@@ -159,8 +167,11 @@ export class Inspection {
      * (`PartcadViewer.showPackage`, `showSoftware`, `showDeclaration`).
      */
     public shownWithoutRender(kind: string, item: ItemData): void {
-        // A render still under way is superseded, as by any newer inspection:
-        // its show would otherwise land over what is shown now.
+        // A render still under way is superseded, as by any newer inspection.
+        // Cancelling it is not what keeps its show off the screen, though: one
+        // past the last point it can be stopped at still shows what it built,
+        // and the panel drops that by its mark, which whatever shows this
+        // object has begun another of (`showMarks.ts`).
         this._rendering?.cancel();
         this.shown = { kind, item, params: {} };
     }
@@ -224,6 +235,10 @@ export class Inspection {
 
             this._rendering?.cancel();
             const rendering = (this._rendering = new vscode.CancellationTokenSource());
+            // Begun here, as the render is asked for, and handed over with it:
+            // a show of anything asked for before this is one the panel drops,
+            // the superseded render's included when it could not be stopped.
+            const mark = this.marks.begin();
             const rendered = (async () => {
                 try {
                     await vscode.commands.executeCommand(command, {
@@ -231,6 +246,7 @@ export class Inspection {
                         name: itemName,
                         params,
                         cancellation: rendering.token,
+                        mark,
                     });
                 } catch (error) {
                     // A render that never started will never be reported

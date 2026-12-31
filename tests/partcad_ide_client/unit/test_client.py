@@ -105,6 +105,22 @@ def test_show_carries_the_tab_asked_for(ide):
     assert message[protocol.KEY_TAB] == "analysis-fea-static"
 
 
+def test_show_carries_the_mark_of_the_request_it_is_made_for(ide):
+    """What tells the IDE which of the shows it asked for this is: one it moved on from is not drawn."""
+    client.show(protocol.make_node(b"glTF"), name="//pkg:beam", kind="part", package="//pkg", mark="window/3")
+
+    (message,) = ide.received
+    assert message[protocol.KEY_MARK] == "window/3"
+
+
+def test_show_of_a_request_that_gave_no_mark_sends_no_mark_key(ide):
+    """So that the IDE draws it whatever it has asked for since: nobody said which request it is of."""
+    client.show(protocol.make_node(b"glTF"), name="//pkg:beam", kind="part", package="//pkg")
+    client.show(protocol.make_node(b"glTF"), name="//pkg:beam", kind="part", package="//pkg", mark="")
+
+    assert [protocol.KEY_MARK in message for message in ide.received] == [False, False]
+
+
 def test_show_carries_the_section_it_was_cut_to(ide):
     client.show(protocol.make_node(b"glTF"), name="//pkg:beam", section={"z": [0.0, 2.5]})
 
