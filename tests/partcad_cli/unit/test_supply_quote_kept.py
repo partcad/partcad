@@ -31,6 +31,11 @@ def shop(tmp_path, monkeypatch):
     return tmp_path / "rationed"
 
 
+def _said(result):
+    """What a command said, on one line: an error is wrapped in a box, wherever the paths in it leave room to."""
+    return " ".join(result.output.replace("│", " ").split())
+
+
 def _supply(click_runner, shop, *args):
     return click_runner.invoke(cli, ["--no-ansi", "--path", str(shop), "supply", *args])
 
@@ -89,11 +94,11 @@ def test_a_quote_is_gone_on_with_by_its_id_from_anywhere(click_runner, shop, tmp
     # Nor in a package it is not of, where the same names are something else.
     (elsewhere / "partcad.yaml").write_text((shop / "partcad.yaml").read_text())
     result = _supply(click_runner, elsewhere, "quote", "--request-id", kept["id"])
-    assert result.exit_code != 0 and "can be asked for again only there" in result.output
+    assert result.exit_code != 0 and "can be asked for again only there" in _said(result)
     assert not (elsewhere / "asked.jsonl").exists() and quotes.load_quotes() == [done]
 
     result = click_runner.invoke(cli, ["--no-ansi", "supply", "quote", "--request-id", "ffff"])
-    assert result.exit_code != 0 and "There is no quote 'ffff'" in result.output
+    assert result.exit_code != 0 and "There is no quote 'ffff'" in _said(result)
 
 
 def test_a_quote_whose_part_has_changed_is_asked_for_as_what_it_is_now(click_runner, shop):
@@ -177,11 +182,11 @@ def test_an_order_that_is_not_waited_for_may_have_been_placed(click_runner, shop
     monkeypatch.setattr(ask_again, "pause", interrupted)
     result = _supply(click_runner, shop, "order", "--provider", "//:shop", "--yes", "--wait", LINES)
     assert result.exit_code != 0
-    assert "it may have been ordered all the same: check with //:shop" in result.output
+    assert "it may have been ordered all the same: check with //:shop" in _said(result)
     assert len(_asked(shop, "order")) == 2
 
 
 def test_an_order_is_not_waited_for_unless_it_is_to_be(click_runner, shop):
     result = _supply(click_runner, shop, "order", "--provider", "//:shop", "--yes", LINES)
     assert result.exit_code != 0
-    assert "only 2 can be ordered at a time" in result.output
+    assert "only 2 can be ordered at a time" in _said(result)
