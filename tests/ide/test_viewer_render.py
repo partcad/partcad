@@ -795,19 +795,22 @@ def test_a_pane_whose_webgl_is_gone_goes_on_without_a_gpu(lose_webgl, pane):
 
     The pane draws the same model from the same place with the painter - as many pixels of it, give or take its
     edges - and an error says what happened. Lost while a section slider was dragged, which WebGL clips the model
-    for and the painter cannot, it is drawn whole. The wheel zooms on the canvas that took the other's place.
+    for and the painter cannot, it is drawn whole. The wheel zooms on the canvas that took the other's place, and
+    Fit works, though the model was being dragged and the pointer was let go of after the canvas was gone.
     """
     answer = lose_webgl(pane, "gone")
     _drawn_on_the_cpu(answer)
     assert answer["before"] > 1000, answer
     assert abs(answer["after"] - answer["before"]) < 0.05 * answer["before"], answer
     if pane != "simulation":
-        assert answer["clipped"] is True and answer["half"] < 0.95 * answer["before"], answer
+        assert answer["clipped"] is True, answer
+        assert 0.2 * answer["before"] < answer["half"] < 0.95 * answer["before"], answer
         assert answer["clips"] is False, answer
         assert answer["zoomed"] is True, answer
     if pane == "scene":
         # The panel is told, for its Animate box.
         assert answer["told"] == 1 and answer["onCpu"] is True, answer
+        assert answer["fits"] is True, answer
     if pane == "simulation":
         assert answer["said"] == "software", answer
 

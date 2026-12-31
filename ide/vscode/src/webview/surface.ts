@@ -747,8 +747,11 @@ export async function createSurface(what: string, options: SurfaceOptions = {}):
  */
 export function replaceSurface(surface: Surface, next: Surface, controls: OrbitControls | undefined): void {
     next.domElement.className = surface.domElement.className;
-    // Let go of first, so that a drag under way does not go on with a canvas that is gone.
+    // Let go of first, so that a drag under way does not go on with a canvas that is
+    // gone. The controls then hear nothing of the pointer let go of, so its 'end' is
+    // sent here: what a pane holds back while it is dragged is not held back for good.
     controls?.disconnect();
+    controls?.dispatchEvent({ type: 'end' });
     surface.domElement.replaceWith(next.domElement);
     controls?.connect(next.domElement);
     surface.dispose();

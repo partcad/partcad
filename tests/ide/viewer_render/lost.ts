@@ -15,9 +15,11 @@ import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
 
 import { setMessageSink } from '../../../ide/vscode/src/webview/banners';
 import { CaeResult } from '../../../ide/vscode/src/webview/cae';
+import { FIT_MILLISECONDS } from '../../../ide/vscode/src/webview/cameraView';
 import { RESTORE_MS } from '../../../ide/vscode/src/webview/contextLoss';
 import { Bounds } from '../../../ide/vscode/src/webview/section';
 import { playRun3d } from '../../../ide/vscode/src/webview/simulation3d';
+import { Viewpoint } from '../../../ide/vscode/src/webview/viewpoint';
 
 type Pane = 'scene' | 'analysis' | 'simulation';
 /**
@@ -52,12 +54,14 @@ interface Shown {
     clip?(): boolean;
     /** Where it is looked at from, for a pane that says. */
     viewpoint?(): unknown;
+    /** Whether Fit brings the box back from afar, for a pane that has a Fit. */
+    fits?(): Promise<boolean>;
     /** What only this pane can be asked. */
     extra(): Record<string, unknown>;
 }
 
-/** One half of the box, in PartCAD's frame. */
-const HALF = { min: [-50, -50, -50], max: [0, 50, 50] } as Bounds;
+/** One half of the box, in PartCAD's frame. Past its other faces: cut at a face, that face is drawn in specks. */
+const HALF = { min: [-60, -60, -60], max: [0, 60, 60] } as Bounds;
 
 const PANE = 'position:relative;width:400px;height:300px';
 
@@ -87,6 +91,14 @@ async function showScene(): Promise<Shown> {
         end: () => undefined,
         clip: () => scene.previewSection(HALF),
         viewpoint: () => scene.viewpoint(),
+        fits: async () => {
+            const near = scene.viewpoint() as Viewpoint;
+            const away = (from: Viewpoint) => Math.hypot(...from.origin);
+            scene.setViewpoint({ ...near, origin: near.origin.map((along) => along * 2) as Viewpoint['origin'] });
+            scene.fit();
+            await wait(FIT_MILLISECONDS + 500);
+            return away(scene.viewpoint() as Viewpoint) < away(near) * 1.2;
+        },
         extra: () => ({ told, onCpu: scene.onCpu }),
     };
 }
@@ -202,6 +214,11 @@ async function takeWebGLAway(pane: Pane, how: How): Promise<Record<string, unkno
     // In the middle of a section slider's drag, which WebGL clips the model for.
     const clipped = how === 'gone' ? shown.clip?.() : undefined;
     const half = clipped === true ? await goldenIn(shown) : undefined;
+    if (how === 'gone') {
+        // And of a drag of the model. A pointer the browser does not know cannot be captured.
+        canvas.setPointerCapture = () => undefined;
+        canvas.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 1, button: 0, bubbles: true }));
+    }
     const extension = context.getExtension('WEBGL_lose_context');
     if (how !== 'shader') {
         extension?.loseContext();
@@ -228,6 +245,9 @@ async function takeWebGLAway(pane: Pane, how: How): Promise<Record<string, unkno
         clips: shown.clip?.(),
         ...shown.extra(),
     };
+    // Let go of only now. Before the wheel, which ends a drag of its own.
+    document.dispatchEvent(new PointerEvent('pointerup', { pointerId: 1, button: 0, bubbles: true }));
+    answer.fits = await shown.fits?.();
     // The wheel turned on the canvas there is now moves the camera.
     const lookedFrom = JSON.stringify(shown.viewpoint?.());
     canvases[0]?.dispatchEvent(new WheelEvent('wheel', { deltaY: -300, bubbles: true, cancelable: true }));
