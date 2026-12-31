@@ -32,6 +32,8 @@ def cli(as_json):
             one["choices"],
             "" if one["choices"] == 1 else "s",
         )
+        if one["quotes"]:
+            held += ", %d quote%s" % (one["quotes"], "" if one["quotes"] == 1 else "s")
         click.echo(
             "%s %-*s  %-*s  %s%s"
             % (

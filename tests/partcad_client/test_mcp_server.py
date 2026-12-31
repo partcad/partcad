@@ -426,6 +426,53 @@ def test_execute_needs_no_shop_for_what_it_was_given(tmp_path, monkeypatch):
     assert requests(daemon, "bom")[0]["tools"] == {}
 
 
+@pytest.fixture
+def shop_of_quotes(tmp_path, monkeypatch):
+    """The current shop, with an unfinished quote in it, in a directory of the test's own."""
+    monkeypatch.setattr(mcp_server.shops, "shops_root", lambda *_, **__: str(tmp_path / "shops"))
+    monkeypatch.setattr(mcp_server.shops, "current", lambda: "default")
+    pending = _quote("pending", state={"cookie": "secret"}, retryAfter=0, message="1 of 2 are priced")
+    mcp_server.quotes.keep([pending], workspace="/work/robot", objects=["//:robot"])
+
+
+def _quote(status, **more):
+    return {
+        "id": "00000000000000a1",
+        "provider": "//x3d:x3d",
+        "items": [{"name": "//:arm", "count": 2}],
+        "status": status,
+        **more,
+    }
+
+
+@pytest.mark.parametrize("method", sorted(mcp_server._ASKS_FOR_QUOTES))
+def test_execute_goes_on_from_the_quotes_the_shop_keeps_and_keeps_what_comes_of_it(tmp_path, shop_of_quotes, method):
+    answer = {"quotes": {}, "records": [_quote("completed", answer={"price": 4.0})]}
+    daemon, server = serve(tmp_path, {method: lambda params, emit: answer})
+    result = call(server, "execute", {"method": method, "params": {"package": "//", "object": "robot"}})
+    (request,) = requests(daemon, method)
+    assert request["quotes"]["00000000000000a1"]["state"] == {"cookie": "secret"}
+    # An agent is told of the quotes, and not of what is between PartCAD and the supplier.
+    assert "records" not in body(result)["result"]
+    (kept,) = mcp_server.quotes.load_quotes()
+    assert (kept["status"], kept["answer"], kept["objects"]) == ("completed", {"price": 4.0}, ["//:robot"])
+
+
+def test_execute_asks_again_for_a_quote_by_its_id(tmp_path, shop_of_quotes):
+    changed = {**_quote("pending", retryAfter=5), "id": "00000000000000b2"}
+    daemon, server = serve(tmp_path, {"supply.quote.request": lambda params, emit: {"records": [changed]}})
+    call(server, "execute", {"method": "supply.quote.request", "params": {"quote": {"id": "0000"}}})
+    (request,) = requests(daemon, "supply.quote.request")
+    assert request["quote"]["items"] == [{"name": "//:arm", "count": 2}]
+    assert request["quote"]["state"] == {"cookie": "secret"}
+    (kept,) = mcp_server.quotes.load_quotes()
+    assert (kept["id"], kept["workspace"], kept["objects"]) == ("00000000000000b2", "/work/robot", ["//:robot"])
+
+    result = call(server, "execute", {"method": "supply.quote.request", "params": {"quote": "ffff"}})
+    assert result.is_error and "There is no quote 'ffff'" in json.dumps(body(result))
+    assert len(requests(daemon, "supply.quote.request")) == 1
+
+
 # --- Results -----------------------------------------------------------------
 
 

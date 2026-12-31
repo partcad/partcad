@@ -16,6 +16,7 @@ from collections import OrderedDict
 
 from partcad_utils import tool_kinds
 
+from . import cmf
 from . import logging as pc_logging
 from . import printers, records, telemetry
 from .plugin_factory_provider import PluginFactoryProvider
@@ -99,6 +100,31 @@ def request_key(composed: dict) -> str:
         return value
 
     return hashlib.sha256(json.dumps(plain(composed), sort_keys=True, default=str).encode()).hexdigest()
+
+
+# How many of what there is are named to somebody who asked for what there is not.
+NAMED_INSTEAD = 8
+
+
+def _names(entries) -> list:
+    """The names in a list of capabilities, each '{"name": ...}' or the name itself."""
+    return [entry.get("name") if isinstance(entry, dict) else entry for entry in entries or []]
+
+
+def _instead(wanted: str, names) -> str:
+    """What there is instead of 'wanted': those called the same by another package first, for one of them is likely meant."""
+
+    def word(name):
+        return name.partition(";")[0].rpartition(":")[2].lower()
+
+    names = sorted((name for name in names if isinstance(name, str)), key=lambda name: word(name) != word(wanted))
+    if not names:
+        return "it lists none"
+    more = len(names) - NAMED_INSTEAD
+    return "it has %s%s" % (
+        ", ".join("'%s'" % name for name in names[:NAMED_INSTEAD]),
+        " and %d more" % more if more > 0 else "",
+    )
 
 
 async def _sent_geometry(ctx: "Context", object):
@@ -200,64 +226,77 @@ class PluginFactoryProviderManufacturer(PluginFactoryProvider):
         were not there, before it is asked anything, and a cart goes to a
         private one or to none.
         """
+        why = await self.why_not_async(cart_item)
+        if why is None:
+            return True
+        pc_logging.debug("Not routing %s to %s: %s" % (cart_item.name, self.name, why))
+        # For whoever is left with nobody to ask, or asked for this very one.
+        refusals = getattr(cart_item, "refusal_by_provider", None)
+        if isinstance(refusals, dict):
+            refusals[self.plugin.name] = why
+        return False
+
+    async def why_not_async(self, cart_item: ProviderCartItem) -> typing.Optional[str]:
+        """Why this manufacturer does not make 'cart_item', in words, or None where it does (see 'is_part_available')."""
         object = resolve_cart_object(self.ctx, cart_item.name) if cart_item.name else None
         if object is not None and (self.config or {}).get("private") is not True:
             why = private_refusal(cart_item.name, object, await _sent_geometry(self.ctx, object), self.plugin.name)
             if why:
-                pc_logging.debug("Not routing to %s: %s" % (self.name, why))
-                return False
+                return why
         # TODO(clairbee): add vendor/SKU-based availability check
         caps = await self.plugin.get_caps()
         if not isinstance(caps, dict):
-            pc_logging.debug("Provider %s did not say what it can do" % self.name)
-            return False
+            return "it did not say what it can do"
         if not accepts_cad(caps) and not await self._runs_the_program_of(object):
-            pc_logging.debug(
-                "Provider %s takes none of the formats PartCAD writes: %s" % (self.name, caps_formats(caps))
-            )
-            return False
+            return "it takes none of the formats PartCAD writes: %s" % ", ".join(caps_formats(caps))
         method = manufacturing_method(object) if object is not None else None
         if not makes_by(caps, method):
-            pc_logging.debug(
-                "Provider %s does not make parts by %s: it makes them by %s" % (self.name, method, caps_methods(caps))
-            )
-            return False
-        materials = caps.get("materials") or {}
-        if cart_item.material:
-            if cart_item.material not in materials:
-                return False
-            if cart_item.color:
-                # TODO(clairbee): implement color mapping as a function in
-                #                 the corresponding module
-                #                 (resolve cart_item.color as a color object)
-                if cart_item.color not in list(
-                    map(
-                        lambda c: c.get("name") if isinstance(c, dict) else c,
-                        materials[cart_item.material].get("colors") or [],
-                    )
-                ):
-                    return False
-            if cart_item.finish:
-                # TODO(clairbee): implement finish mapping as a function in
-                #                 the corresponding module
-                #                 (resolve cart_item.finish as a finish object)
-                if cart_item.finish not in list(
-                    map(
-                        lambda f: f["name"],
-                        materials[cart_item.material].get("finishes") or [],
-                    )
-                ):
-                    pc_logging.debug("Provider %s does not support finish %s" % (self.name, cart_item.finish))
-                    pc_logging.debug("Supported finishes: %s" % materials[cart_item.material].get("finishes"))
-                    return False
+            return "it does not make parts by %s, but by %s" % (method, ", ".join(caps_methods(caps)))
+        why = self._not_worked_in(caps, cart_item)
+        if why:
+            return why
         if object is not None:
             try:
                 await printers.for_provider_async(self.ctx, object, self.plugin)
             except ValueError as e:
                 # Not one its printer can print as the part says it is printed.
                 pc_logging.info("Not routing to %s: %s" % (self.name, e))
-                return False
-        return True
+                return str(e)
+        return None
+
+    def _lists(self, kind: str, value, names) -> typing.Optional[str]:
+        """'value' as this provider's capabilities spell it, or None where 'names' of them has no such thing."""
+        return cmf.listed(self.ctx, kind, value, names, self.project.name)
+
+    def _not_worked_in(self, caps: dict, cart_item: ProviderCartItem) -> typing.Optional[str]:
+        """Why not in the item's material, colour and finish: what of them the capabilities do not list, or None."""
+        materials = caps.get("materials") or {}
+        if not cart_item.material:
+            return None
+        material = self._lists("material", cart_item.material, materials)
+        if material is None:
+            return "it has no '%s': %s" % (cart_item.material, _instead(cart_item.material, materials))
+        for kind, wanted, has in (
+            ("color", cart_item.color, _names(materials[material].get("colors"))),
+            ("finish", cart_item.finish, _names(materials[material].get("finishes"))),
+        ):
+            if wanted and self._lists(kind, wanted, has) is None:
+                what = "%s '%s'" % (cmf.NOUNS[kind], wanted)
+                return "it does not make '%s' in the %s: %s" % (material, what, _instead(wanted, has))
+        return None
+
+    def _spell_as_listed(self, caps, cart_item: ProviderCartItem) -> None:
+        """Name the item's material, colour and finish as the capabilities do: what the provider's script knows them by."""
+        materials = (caps.get("materials") or {}) if isinstance(caps, dict) else {}
+        material = self._lists("material", cart_item.material, materials) if cart_item.material else None
+        if material is None:
+            return
+        cart_item.material = material
+        for kind, has in (("color", "colors"), ("finish", "finishes")):
+            wanted = getattr(cart_item, kind)
+            found = self._lists(kind, wanted, _names(materials[material].get(has))) if wanted else None
+            if found is not None:
+                setattr(cart_item, kind, found)
 
     async def _runs_the_program_of(self, object) -> bool:
         """Whether 'object' is a print this manufacturer makes by running a program: that is what it is sent then."""
@@ -279,6 +318,7 @@ class PluginFactoryProviderManufacturer(PluginFactoryProvider):
         'private_refusal').
         """
         caps = await self.plugin.get_caps()
+        self._spell_as_listed(caps, cart_item)
         await self._load_print(cart_item)
         # TODO(clairbee): Make the below more generic
         if "step" in caps_formats(caps):

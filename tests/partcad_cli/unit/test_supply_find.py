@@ -18,10 +18,19 @@ supply.
 
 import json
 
+import pytest
+
 from partcad_cli.click.command import cli
+from partcad_utils import shops
 
 PART = "//pub/examples/partcad/provider_store:screw_m8_35mm#3"
 PROVIDER = "//pub/examples/partcad/provider_store:myGarage"
+
+
+@pytest.fixture(autouse=True)
+def a_shop_of_its_own(monkeypatch, tmp_path):
+    """A quote is kept in the shop, and the user's is not a test's to write."""
+    monkeypatch.setattr(shops, "shops_root", lambda *args, **kwargs: str(tmp_path / "shops"))
 
 
 def _supply(click_runner, command, *args):

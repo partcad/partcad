@@ -510,6 +510,47 @@ def enriched(kind: str, own: dict, source) -> tuple:
     return configuration, "display" in inherited and "display" not in own
 
 
+def in_full(ctx: typing.Optional["Context"], kind: str, value, relative_to: str):
+    """'value', the 'kind' an object of package 'relative_to' states, as a reference that means the same in any package.
+
+    What leaves the package has to: 'store:black' and ':red' are read against the
+    package they are written in, and whoever makes the object is in another one.
+    A bare name is a reference where the package declares it, and otherwise the
+    word it is - 'none', or a colour from before colours were declarations.
+    Nothing is loaded to say so, and an alias stays the alias it is.
+    """
+    if not isinstance(value, str) or not value.strip():
+        return value
+    value = value.strip()
+    if ":" in value.partition(";")[0] or lookup(ctx, kind, value, relative_to, quiet=True, follow=False) is not None:
+        return _absolute(value, relative_to)
+    return value
+
+
+def listed(ctx: typing.Optional["Context"], kind: str, value: str, names, relative_to: str) -> typing.Optional[str]:
+    """Which of 'names', the ones package 'relative_to' lists of a 'kind', is 'value' ('in_full'); None if none of them.
+
+    By name, and then by what the names stand for: an alias of a colour is that
+    colour. Two colours that two packages declare are two colours, whatever they
+    are called. What comes back is the name as it is listed, which is the one its
+    package knows.
+
+    A word is that word, and not what the other package declares by it. A
+    colour's is also the display-only colour it is read as everywhere
+    ('canonical'), which who has one like it may list.
+    """
+    names = [name for name in names if isinstance(name, str)]
+    if value in names:
+        return value
+    if ":" not in value:
+        if kind != "color" or css_color.parse(value) is None:
+            return None
+        meant = canonical(None, kind, value)
+    else:
+        meant = canonical(ctx, kind, value, relative_to)
+    return next((name for name in names if canonical(ctx, kind, name, relative_to) == meant), None)
+
+
 def _split(ref: str, relative_to: str) -> tuple:
     """'(package, name with its parameters)' of a reference written in 'relative_to'.
 

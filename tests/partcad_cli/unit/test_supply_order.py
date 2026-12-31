@@ -34,7 +34,7 @@ def asked(monkeypatch):
 
     def recording(self):
         composed = compose(self)
-        requests.append({key: value for key, value in composed.items() if key != "canWait"})
+        requests.append({key: value for key, value in composed.items() if key != "nonBlocking"})
         return composed
 
     monkeypatch.setattr(ProviderRequestOrder, "compose", recording)

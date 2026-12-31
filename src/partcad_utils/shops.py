@@ -6,7 +6,7 @@
 """What a user decided about building an object, and what they build it with, kept on their own machine.
 
 A "shop" is a workshop of the user's: what they have chosen to make themselves
-and what they will buy, and the tools they make it with. It holds two things.
+and what they will buy, and the tools they make it with. It holds three things.
 
 The Build vs Buy choice of every line item of an object (see
 `partcad.build_plan`), one file per object browsed:
@@ -21,7 +21,12 @@ as the one that is used where nothing says otherwise:
     <internalStateDir>/shops/<shop>/tools.json
     {"tools": [{"object": "//pkg:mk4", "type": "3d-printer", "default": true}, ...]}
 
-The type is the object's to say. It is kept beside its name so that a client can
+And the quotes it has asked suppliers for, one file each, until they run out
+(see `partcad_utils.quotes`):
+
+    <internalStateDir>/shops/<shop>/quotes/<request id>.json
+
+The type of a tool is the object's to say. It is kept beside its name so that a client can
 list the tools, and say which is the default driver, without a daemon: it is
 what the object said when it was added, or updated ('pc manuf tools update').
 
@@ -266,12 +271,15 @@ def label(shop: str) -> str:
 
 def shop_info(shop: str) -> dict:
     """What there is to say of a shop: its alias, its name, its description, and how much it holds."""
+    from . import quotes  # Which is about shops, and so imports this.
+
     return {
         "alias": shop,
         "name": shop_name(shop),
         "desc": _about(shop).get("desc"),
         "tools": len(load_tools(shop)),
         "choices": sum(1 for choices in load_all_bvb(shop).values() if choices),
+        "quotes": len(quotes.load_quotes(shop)),
     }
 
 
@@ -369,13 +377,14 @@ def remove_shop(shop: str, holding: bool = False) -> None:
         raise ShopError("The shop 'default' is always there, and cannot be removed")
     require_shop(shop)
     about = shop_info(shop)
-    if (about["tools"] or about["choices"]) and not holding:
+    if (about["tools"] or about["choices"] or about["quotes"]) and not holding:
         raise ShopError(
-            "The shop %s holds %d tool%s and the Build vs Buy choices of %d object%s"
+            "The shop %s holds %d tool%s%s and the Build vs Buy choices of %d object%s"
             % (
                 label(shop),
                 about["tools"],
                 "" if about["tools"] == 1 else "s",
+                ", %d quote%s" % (about["quotes"], "" if about["quotes"] == 1 else "s") if about["quotes"] else "",
                 about["choices"],
                 "" if about["choices"] == 1 else "s",
             )

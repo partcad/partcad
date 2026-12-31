@@ -42,7 +42,7 @@ from partcad_utils import ask_again
 
 from . import logging as pc_logging
 from . import supply_split
-from .supply_wait import Quotes
+from .quote_requests import Quotes, quote_of
 
 if typing.TYPE_CHECKING:
     from .context import Context
@@ -71,9 +71,9 @@ async def quote_async(
     not quoted, what it is made of is. 'totals' is 'totals()' of the items.
     'currency' is the one all of it is to be bought in: what a line takes of what
     a supplier has is by its cheapest option in it, not by its cheapest number.
-    'asking' is for somebody who can wait for a supplier that is to be asked again
-    later (see 'supply_wait'): the option of one says so as its 'retryAfter', and the
-    answer carries 'asking.rest()'.
+    'asking' is for somebody who keeps quotes (see 'quote_requests'): the option of a supplier
+    that has none yet says so, in its 'status' and its 'retryAfter', and the answer carries
+    'asking.rest()'.
     """
     from .plugin_provider_data_cart import ProviderCart, resolve_cart_object
 
@@ -84,7 +84,7 @@ async def quote_async(
     except Exception as e:
         raise QuoteError("Nothing to supply for %s: %s" % (path, e)) from e
 
-    asking = asking or Quotes()
+    asking = asking or Quotes(ctx)
     suppliers = {name: await item_suppliers(ctx, cart_item, cart) for name, cart_item in cart.parts.items()}
     together = await _ask_together(ctx, cart, suppliers, qos, asking)
 
@@ -199,16 +199,18 @@ async def _options_together(provider, provider_name: str, lines: list, qos, aski
     cart = ProviderCart(qos=qos)
     try:
         items = [await _loaded(cart, provider, provider_name, cart_item) for cart_item in lines]
-        request = ProviderRequestQuote(cart)
-        result = await asking.ask_async(provider, request)
+        record = await asking.ask_async(provider, ProviderRequestQuote(cart))
     except Exception as e:  # pylint: disable=broad-except
         pc_logging.debug("No quote from %s for %d items together: %s" % (provider_name, len(lines), e))
         return None
-    if not isinstance(result, dict):
+    options = [{**_offer(provider, provider_name, item), "requestId": record["id"]} for item in items]
+    if record["status"] in ask_again.UNFINISHED:
+        return [_to_come(option, record) for option in options]
+    result = quote_of(record)
+    if result is None:
+        pc_logging.debug("No quote from %s for %d items together: %s" % (provider_name, len(lines), record["error"]))
+        asking.forget(record)
         return None
-    options = [_offer(provider, provider_name, item) for item in items]
-    if ask_again.seconds(result) is not None:
-        return [_to_come(option, result) for option in options]
     price, prices = as_price(result.get("price")), result.get("prices")
     names = [item.name for item in items]
     if price is None and isinstance(prices, dict):
@@ -224,6 +226,7 @@ async def _options_together(provider, provider_name: str, lines: list, qos, aski
     each = _shared_out(price, prices, names)
     if each is None:
         provider.prices_each = False
+        asking.forget(record)
         pc_logging.debug("%s does not say what each of several items comes to: asked for one at a time" % provider_name)
         return None
     whole = {"price": price, "items": names}
@@ -323,14 +326,13 @@ def _quoted(option: dict, result: dict) -> dict:
     }
 
 
-def _to_come(option: dict, result: dict) -> dict:
-    """An option of a supplier that is to be asked again later: no price yet, and when there will be."""
-    wait = ask_again.seconds(result) or 0.0
-    why = ask_again.said(result)
+def _to_come(option: dict, record: dict) -> dict:
+    """An option of a supplier that has no quote yet: how far it is, and when to ask it again."""
     return {
         **option,
-        ask_again.RETRY_AFTER: wait,
-        "error": "%sthere is a price in %s" % (why.rstrip(".") + ": " if why else "", ask_again.duration(wait)),
+        ask_again.STATUS: record[ask_again.STATUS],
+        ask_again.RETRY_AFTER: record[ask_again.RETRY_AFTER],
+        "error": ask_again.in_words(record),
     }
 
 
@@ -349,18 +351,19 @@ async def supplier_option(
     item = None
     try:
         item = await _loaded(cart, provider, provider_name, cart_item)
-        request = ProviderRequestQuote(cart)
-        result = await (asking or Quotes()).ask_async(provider, request) or {}
+        record = await (asking or Quotes(ctx)).ask_async(provider, ProviderRequestQuote(cart))
     except Exception as e:
         # One supplier that will not quote is not a failure of the request: the
         # others still have prices, and why this one did not is worth showing.
         pc_logging.debug("No quote from %s for %s: %s" % (provider_name, cart_item.name, e))
         return {**_offer(provider, provider_name, item or cart.parts.get(cart_item.name)), "error": str(e)}
 
-    option = _offer(provider, provider_name, item)
-    if ask_again.seconds(result) is not None:
-        return _to_come(option, result)
-    return _quoted(option, result)
+    option = {**_offer(provider, provider_name, item), "requestId": record["id"]}
+    if record["status"] in ask_again.UNFINISHED:
+        return _to_come(option, record)
+    if record["status"] == ask_again.FAILED and record["error"]:
+        return {**option, "error": record["error"]}
+    return _quoted(option, quote_of(record) or {})
 
 
 async def split_options(

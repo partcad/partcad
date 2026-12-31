@@ -1,0 +1,30 @@
+desc: A shop that prints one material in two colours of its own
+
+providers:
+  shop:
+    type: manufacturer
+    path: shop.py
+
+colors:
+  black: { desc: Black, display: "#101010" }
+  red: { desc: Red, display: "#C01010" }
+materials:
+  pla: { desc: PLA, density: 1240 }
+finishes:
+  satin: { desc: As it is printed }
+
+sketches:
+  circle:
+    type: basic
+    circle: 5.0
+
+parts:
+  sample:
+    type: extrude
+    sketch: circle
+    depth: 5
+    parameters:
+      material: { type: string, default: ":pla" }
+      color: { type: string, default: black }
+    manufacturing:
+      method: additive

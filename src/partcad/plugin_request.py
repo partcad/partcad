@@ -19,18 +19,22 @@ class PluginRequest(abc.ABC):
         # It should not be instantiated directly
         # Instead, use one of the child classes
         self.result = None
-        # Whether whoever asks can be told to ask again later, and what the script
-        # answered last time to continue from: see 'partcad_utils.ask_again'.
-        self.can_wait = False
-        self.resume: typing.Any = None
+        # Whether the script is to answer at once, with how far it is, what it said
+        # the last time to go on from, and what the request is called: see
+        # 'partcad_utils.ask_again'.
+        self.non_blocking = False
+        self.state: typing.Any = None
+        self.request_id: typing.Optional[str] = None
 
-    def patience(self) -> dict:
-        """What a request that can wait says of it, for 'compose()' to add. Nothing, for one that cannot."""
-        if not self.can_wait:
+    def protocol(self) -> dict:
+        """What of a request is about how it is answered, for 'compose()' to add. Nothing, for one that waits."""
+        if not self.non_blocking:
             return {}
-        said: dict = {ask_again.CAN_WAIT: True}
-        if self.resume is not None:
-            said[ask_again.RESUME] = self.resume
+        said: dict = {ask_again.NON_BLOCKING: True}
+        if self.state is not None:
+            said[ask_again.STATE] = self.state
+        if self.request_id:
+            said[ask_again.REQUEST_ID] = self.request_id
         return said
 
     def compose(self) -> dict:

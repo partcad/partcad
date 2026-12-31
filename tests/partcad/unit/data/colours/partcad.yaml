@@ -1,0 +1,69 @@
+desc: >
+  Parts in the colours a shop in another package prints in, named in each way
+  a package names what another one declares - and in colours it does not have.
+
+dependencies:
+  store:
+    type: local
+    path: store
+  other:
+    type: local
+    path: other
+
+suppliers:
+  store:shop:
+
+colors:
+  mine:
+    desc: This package's own name for the shop's black
+    type: alias
+    source: store:black
+  red:
+    desc: A red of this package's own, which is not the shop's
+    display: "#FF0000"
+
+sketches:
+  circle:
+    type: basic
+    circle: 5.0
+
+parts:
+  in_full: &knob
+    type: extrude
+    sketch: circle
+    depth: 5
+    parameters:
+      material: { type: string, default: "//store:pla" }
+      color: { type: string, default: "//store:black" }
+    manufacturing:
+      method: additive
+  by_its_import:
+    <<: *knob
+    parameters:
+      material: { type: string, default: "store:pla" }
+      color: { type: string, default: "store:black" }
+      finish: { type: string, default: "store:satin" }
+  by_an_alias:
+    <<: *knob
+    parameters:
+      material: { type: string, default: "store:pla" }
+      color: { type: string, default: mine }
+  own_red:
+    <<: *knob
+    parameters:
+      material: { type: string, default: "store:pla" }
+      color: { type: string, default: ":red" }
+  another_shops_black:
+    <<: *knob
+    parameters:
+      material: { type: string, default: "store:pla" }
+      color: { type: string, default: "other:black" }
+  another_material:
+    <<: *knob
+    parameters:
+      material: { type: string, default: "other:petg" }
+      color: { type: string, default: "store:black" }
+  borrowed:
+    desc: Another package's part, whose colour is written as that package writes it
+    type: alias
+    source: store:sample

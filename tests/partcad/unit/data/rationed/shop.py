@@ -18,27 +18,32 @@ said = request["parameters"]
 api = __name__
 if api != "avail":
     with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "asked.jsonl"), "a", encoding="utf-8") as f:
-        asked = {"provider": request["plugin"], "api": api, "canWait": request.get("canWait", False)}
+        asked = {"provider": request["plugin"], "api": api, "nonBlocking": request.get("nonBlocking", False)}
         if api == "quote":
             asked["parts"] = {name: part["count"] for name, part in sorted(request["cart"]["parts"].items())}
         else:
             asked["dryRun"] = request.get("dryRun")
-        asked["knew"] = sorted((request.get("resume") or {}).get("done", {}))
+        asked["knew"] = sorted((request.get("state") or {}).get("done", {}))
         f.write(json.dumps(asked) + "\n")
 
 
 def in_rations(work):
     """'work' done as far as the ration goes: '(what is done, whether that is all)'."""
-    done = dict((request.get("resume") or {}).get("done", {}))
+    done = dict((request.get("state") or {}).get("done", {}))
     for name in [name for name in work if name not in done][: int(said["ration"])]:
         done[name] = work[name]
     return done, len(done) == len(work)
 
 
 def later(done, work, what):
-    if not request.get("canWait"):
+    if not request.get("nonBlocking"):
         raise Exception("only %d can be %s at a time" % (int(said["ration"]), what))
-    return {"retryAfter": 0.01, "message": "%d of %d are %s" % (len(done), len(work), what), "resume": {"done": done}}
+    return {
+        "status": "pending",
+        "retryAfter": 0.01,
+        "message": "%d of %d are %s" % (len(done), len(work), what),
+        "state": {"done": done},
+    }
 
 
 if api == "avail":
@@ -49,6 +54,7 @@ elif api == "quote":
     done, all_of_it = in_rations(work)
     if all_of_it:
         output = {
+            "status": "completed",
             "price": sum(work.values()) + said["fee"],
             "currency": "USD",
             "cartId": " ".join("%s=%d" % (part["sku"], part["count"]) for _name, part in sorted(parts.items())),

@@ -145,6 +145,7 @@ CONTEXTS = frozenset(_MAKERS) | {
     "supply.prices",
     "supply.quote",
     "supply.quote.cart",
+    "supply.quote.request",
     "test",
     "update",
 }

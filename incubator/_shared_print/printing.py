@@ -83,7 +83,11 @@ class ApiError(Refused):
 
 
 class Unanswered(Refused):
-    """The service did not answer, so whether it did what was asked is not known."""
+    """The service did not answer, or not with what it should have, so whether it did what was asked is not known."""
+
+
+class Unreachable(Unanswered):
+    """Nothing came back at all: the network, or the service, is down."""
 
 
 class Later(Refused):
@@ -95,14 +99,36 @@ class Later(Refused):
 
 
 #
-# Being asked again later
+# Answering at once
 #
-# PartCAD stops a script after three minutes, and a service can take, or allow, no more until
-# the next hour. So a script says how far it got ('resume'), and when to ask it for
-# the rest ('retryAfter'); PartCAD waits, and hands it back what it said. Only a request that says
-# 'canWait' is answered that: an older PartCAD, or somebody who will not wait, is
-# told what went wrong.
+# A service can take minutes to price a part, or give so many prices an hour, and PartCAD stops a
+# script after three minutes. So a script does not wait for one: it does what can be done now and says
+# how far that is ('status'), what it needs to go on ('state'), and when that is worth a try
+# ('retryAfter'). PartCAD keeps it with the quote, and hands 'state' back the next time. This is what a
+# request that says 'nonBlocking' is answered; a PartCAD from before it does not say
+# so, and is waited for and told what went wrong, as ever.
 #
+
+COMPLETED = "completed"
+PENDING = "pending"
+CONNECTING = "connecting"
+FAILED = "failed"
+
+# How long a script goes on starting things, in seconds, before it says how far it is.
+AT_ONCE = 30.0
+# When somebody who is not there is tried again.
+RECONNECT = 30.0
+# What a gateway answers for a service that is not there now.
+GATEWAY = (502, 503, 504)
+
+
+def non_blocking(request: dict) -> bool:
+    return request.get("nonBlocking") is True
+
+
+def not_there(e) -> bool:
+    """Whether what failed is that the service was not reached, rather than something it said."""
+    return isinstance(e, Unreachable) or (isinstance(e, ApiError) and e.status in GATEWAY)
 
 
 def wait_after(e):
@@ -112,25 +138,54 @@ def wait_after(e):
     if isinstance(e, ApiError) and e.status == 429:
         # A service that does not say is asked again in a minute.
         return 60.0 if e.retry_after is None else e.retry_after
+    if not_there(e):
+        return getattr(e, "retry_after", None) or RECONNECT
     return None
 
 
-def can_wait(request: dict) -> bool:
-    return request.get("canWait") is True
+def goes_on(request: dict, e) -> bool:
+    """Whether what failed is to be gone on with later rather than given up."""
+    return non_blocking(request) and wait_after(e) is not None
 
 
 def resumed(request: dict, whose: str) -> dict:
     """What this script said the last time, to go on from; empty the first time, and for what another account was told."""
-    known = request.get("resume")
+    known = request.get("state")
     return known if isinstance(known, dict) and known.get("k") == whose else {}
 
 
 def later(request: dict, e: Refused, message: str, whose: str, **known) -> dict:
-    """The answer in place of the one that is not finished; for somebody who cannot wait, or where it is no help, 'e'."""
-    after = wait_after(e)
-    if after is None or not can_wait(request):
+    """The answer in place of the one that is not finished; for somebody who waits for it, or where it is no help, 'e'."""
+    if not goes_on(request, e):
         raise e
-    return {"retryAfter": after, "message": message, "resume": dict(known, k=whose)}
+    return {
+        "status": CONNECTING if not_there(e) else PENDING,
+        "retryAfter": wait_after(e),
+        "message": "%s: %s" % (message, e) if not_there(e) else message,
+        "state": dict(known, k=whose),
+    }
+
+
+def gave_up(request: dict, e: Refused, whose: str, **known) -> dict:
+    """The answer in place of the one that is not to be had, with what was found out all the same; 'e' for who waits."""
+    if not non_blocking(request):
+        raise e
+    return {"status": FAILED, "error": str(e), "state": dict(known, k=whose)}
+
+
+def answered(request: dict, ask) -> dict:
+    """What 'ask()' answers, with the status it has: it is done, or says how far it is, or why it is not to be had."""
+    if not non_blocking(request):
+        return ask()
+    try:
+        return dict({"status": COMPLETED}, **ask())
+    except Refused as e:
+        # What was found out before it went wrong is still so, and is there for whoever tries again.
+        state = request.get("state")
+        if goes_on(request, e):
+            status = CONNECTING if not_there(e) else PENDING
+            return {"status": status, "retryAfter": wait_after(e), "message": str(e), "state": state}
+        return {"status": FAILED, "error": str(e), "state": state}
 
 
 #
@@ -412,11 +467,16 @@ class Api:
     'headers' is what carries the key. The key goes to 'base' and nowhere else:
     'put' and 'fetch', which are for the storage a service hands out signed
     addresses of, send none. It is made as the script starts, and nothing it
-    asks outlasts the script's time ('left').
+    asks outlasts the script's time ('left'). One that does not wait ('waits')
+    says so to who is to be asked again later, instead of asking again itself.
     """
 
-    def __init__(self, service: str, base: str, headers: dict, timeout: float = 60.0, sleep=time.sleep):
+    def __init__(
+        self, service: str, base: str, headers: dict, timeout: float = 60.0, sleep=time.sleep, *, waits: bool = True
+    ):
         self.service = service
+        self.waits = waits
+        self.began = None
         self.base = base.rstrip("/")
         self.headers = headers
         self.timeout = timeout
@@ -431,10 +491,24 @@ class Api:
         """The seconds the script has left."""
         return self.until - time.time()
 
+    def time_for(self, lasts: float) -> bool:
+        """Whether there is time to start something that takes 'lasts' seconds, the script answering at once or not.
+
+        The first thing there always is, once there is time for it at all, so that a
+        script that is asked again gets further every time.
+        """
+        if self.left() < lasts:
+            return False
+        if self.waits:
+            return True
+        if self.began is None:
+            self.began = time.time()
+        return time.time() - self.began < AT_ONCE
+
     def call(self, method: str, path: str, body=None, fields=None, files=None, headers=None, query=None) -> dict:
         """The answer to one request: 'body' is sent as JSON, 'fields' and 'files' as a form.
 
-        Asked to slow down for up to half a minute, it does, and asks again.
+        Asked to slow down for up to half a minute, one that waits does, and asks again.
         """
         address = self.base + path
         if query:
@@ -452,7 +526,7 @@ class Api:
             if status != 429:
                 break
             wait = seconds(answered.get("Retry-After"))
-            if not again or wait is None or wait > min(30, self.left()):
+            if not again or not self.waits or wait is None or wait > min(30, self.left()):
                 break
             self.sleep(wait)
         try:
@@ -498,7 +572,7 @@ class Api:
             with e:
                 return e.code, e.headers, e.read()
         except (urllib.error.URLError, OSError) as e:
-            raise Unanswered(
+            raise Unreachable(
                 "%s did not answer: %s" % (urllib.parse.urlsplit(address).hostname, getattr(e, "reason", None) or e)
             )
 

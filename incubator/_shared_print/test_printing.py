@@ -262,7 +262,7 @@ def test_a_part_is_read_as_partcad_hands_it_over():
 
 
 #
-# Being asked again later
+# Answering at once
 #
 
 
@@ -273,7 +273,13 @@ def test_a_part_is_read_as_partcad_hands_it_over():
         # One that does not say when.
         (printing.ApiError("Shop", 429, "", "Slow down."), 60.0),
         (printing.Later("Still slicing it", 20.0), 20.0),
-        (printing.ApiError("Shop", 503, "", "Down.", 30.0), None),
+        # One that is not there now.
+        (printing.ApiError("Shop", 503, "", "Down.", 90.0), 90.0),
+        (printing.Unreachable("shop.example.com did not answer"), 30.0),
+        # And one that is, and says no, or nothing that can be used.
+        (printing.ApiError("Shop", 500, "", "Broken.", 30.0), None),
+        (printing.Unanswered("Shop answered without a usable 'price'"), None),
+        (printing.NotLoggedIn("No key."), None),
         (Refused("No."), None),
     ],
 )
@@ -295,21 +301,79 @@ def test_a_refusal_says_when_to_ask_again_where_the_service_did_not():
     assert not any("ask again" in one for one in said[1:])
 
 
-def test_who_can_wait_is_told_when_and_goes_on_from_there():
+def test_a_script_says_how_far_it_is_and_goes_on_from_there():
     e = printing.ApiError("Shop", 429, "", "Slow down.", 740.0)
-    said = printing.later({"canWait": True}, e, "1 of 2 are priced", "me", priced={"a": 1})
-    assert said == {"retryAfter": 740.0, "message": "1 of 2 are priced", "resume": {"k": "me", "priced": {"a": 1}}}
-    assert printing.resumed({"resume": said["resume"]}, "me")["priced"] == {"a": 1}
+    said = printing.later({"nonBlocking": True}, e, "1 of 2 are priced", "me", priced={"a": 1})
+    assert said == {
+        "status": "pending",
+        "retryAfter": 740.0,
+        "message": "1 of 2 are priced",
+        "state": {"k": "me", "priced": {"a": 1}},
+    }
+    assert printing.resumed({"state": said["state"]}, "me")["priced"] == {"a": 1}
     # Not what another account was told, nor anything that is not ours.
-    for known in (said["resume"], None, "what", {}):
-        assert printing.resumed({"resume": known}, "you") == {}
+    for known in (said["state"], None, "what", {}):
+        assert printing.resumed({"state": known}, "you") == {}
+    down = printing.later({"nonBlocking": True}, printing.Unreachable("it is down"), "1 of 2 are priced", "me")
+    assert (down["status"], down["message"]) == ("connecting", "1 of 2 are priced: it is down")
 
 
-@pytest.mark.parametrize("asked", [{}, {"canWait": False}, {"canWait": "no"}])
-def test_who_cannot_wait_is_told_what_went_wrong(asked):
+@pytest.mark.parametrize("asked", [{}, {"nonBlocking": False}, {"nonBlocking": "no"}])
+def test_who_waits_for_a_script_is_told_what_went_wrong(asked):
     e = printing.ApiError("Shop", 429, "", "Slow down.", 740.0)
     with pytest.raises(printing.ApiError, match="Slow down"):
         printing.later(asked, e, "1 of 2 are priced", "me")
+
+    def refuse():
+        raise e
+
+    with pytest.raises(printing.ApiError, match="Slow down"):
+        printing.answered(asked, refuse)
+    assert printing.answered(asked, lambda: {"price": 1.0}) == {"price": 1.0}
+
+
+def test_every_answer_has_a_status():
+    request = {"nonBlocking": True, "state": {"k": "me"}}
+
+    def answered(e):
+        def ask():
+            raise e
+
+        return printing.answered(request, ask)
+
+    assert printing.answered(request, lambda: {"price": 1.0}) == {"status": "completed", "price": 1.0}
+    assert printing.answered(request, lambda: {"status": "pending"}) == {"status": "pending"}
+    assert answered(Refused("No.")) == {"status": "failed", "error": "No.", "state": {"k": "me"}}
+    assert answered(printing.NotLoggedIn("No key."))["status"] == "failed"
+    down = {"status": "connecting", "retryAfter": 30.0, "message": "it is down", "state": {"k": "me"}}
+    assert answered(printing.Unreachable("it is down")) == down
+    assert answered(printing.ApiError("Shop", 429, "", "Slow down.", 5.0))["status"] == "pending"
+    # What nobody foresaw is a fault of the script, and is raised as one.
+    with pytest.raises(KeyError):
+        answered(KeyError("price"))
+
+
+def test_what_was_found_out_before_it_went_wrong_is_there_for_the_next_try():
+    said = printing.gave_up({"nonBlocking": True}, Refused("No."), "me", priced={"a": 1})
+    assert said == {"status": "failed", "error": "No.", "state": {"k": "me", "priced": {"a": 1}}}
+    with pytest.raises(Refused, match="No."):
+        printing.gave_up({}, Refused("No."), "me", priced={"a": 1})
+
+
+def test_a_script_that_answers_at_once_starts_nothing_more_after_a_while(monkeypatch):
+    now = [1000.0]
+    monkeypatch.setattr(printing.time, "time", lambda: now[0])
+    at_once = printing.Api("Shop", "https://shop.example.com", {}, waits=False)
+    waits = printing.Api("Shop", "https://shop.example.com", {})
+    # However long it took to get there, there is time for one.
+    now[0] += 60
+    assert at_once.time_for(40)
+    now[0] += 29
+    assert at_once.time_for(40)
+    now[0] += 2
+    assert not at_once.time_for(40) and waits.time_for(40)
+    now[0] += 60
+    assert not waits.time_for(40)
 
 
 def test_requests_are_told_apart_by_their_fields_and_their_file():

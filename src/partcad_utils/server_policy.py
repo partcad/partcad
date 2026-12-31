@@ -97,7 +97,7 @@ METHOD_ACCESS = {
     # "quote" -- 'incubator/_shared/distributor.py' answers no 'cartId', and those of
     # 'examples' work one out. The plugin's contract lets one make a cart to order
     # later, so a provider that leaves anything with a supplier under the server's
-    # account would make these an editor's: all three, since each asks the same quote,
+    # account would make these an editor's: all of them, since each asks the same quote,
     # and 'render.inline' with its component prices as well.
     "supply.find": VIEWER,
     "supply.find.list": VIEWER,
@@ -108,6 +108,7 @@ METHOD_ACCESS = {
     "tool.find": VIEWER,
     "supply.quote": VIEWER,
     "supply.quote.cart": VIEWER,
+    "supply.quote.request": VIEWER,
     "supply.prices": VIEWER,
     "cmf.info": VIEWER,
     "cmf.clusters": VIEWER,
